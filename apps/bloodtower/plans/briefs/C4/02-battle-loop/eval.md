@@ -5,16 +5,17 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: none
 - Done-when: EV-01 … EV-32; survival evals last (EV-11, EV-19, EV-32).
+- Amended 2026-11-28: EV-01's order and EV-08's stances (Bob, option A; #611). Needs Bob's approval row.
 - Amended 2026-11-18: EV-22 to EV-32 moved from F1 / 01-tomb-to-battle (#505), Bob 2026-11-18 7:12 AM ET (F1 became cards-only). Needs Bob's new approval row.
 
 ## Checks
 
 ### EV-01 — Rounds follow MEC-038's order
-- Requirement: MEC-038.
+- Requirement: MEC-038, DEC-907. Stance, then the end check, then foe abilities (.37 to .44). A foe Bold kills never uses its entry ability (EV-24).
 - Method: unit
 - How: fixed seed, 2 heroes vs level-2 foe.
-- Pass evidence: ordered log events: `battle.abilities`, `battle.stance`, `round.choice`, `round.actions`, `round.spells`, `round.card`, `round.result`.
-- Fails if: any step out of order.
+- Pass evidence: ordered log events: `battle.stance`, `battle.abilities`, `round.choice`, `round.reveal`, `round.actions`, `round.spells`, `round.card`, `round.result`. `round.choice` is Fight or Retreat; `round.reveal` is the card shown before the action picks; `round.card` is where that card lands.
+- Fails if: any step out of order, or abilities before the stance.
 
 ### EV-02 — Round cards never repeat before 8
 - Requirement: DEC-649.
@@ -58,11 +59,11 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Pass evidence: each present hero −1 HP and log `battle.abilities` before the first `round.choice`.
 - Fails if: the ability fires in round 1 or not at all.
 
-### EV-08 — Bold and on guard apply before round 1
-- Requirement: DEC-607.
+### EV-08 — Bold and on guard apply once, before round 1
+- Requirement: DEC-607. The sizes of the cut and the hit are EV-22 and EV-25.
 - Method: unit
 - How: enter bold; then a second run entered on guard.
-- Pass evidence: bold: +1 strength in round 1 only; on guard: a lost round 1 hits no one.
+- Pass evidence: each applies once, before round 1, and not again. Bold: before round 1 the foe loses 1 head (1 wound for a lone foe, DEC-533); no card drawn. On guard: before round 1 the foe makes its last attack (DEC-318) once.
 - Fails if: either applies after round 1 or in every round.
 
 ### EV-09 — Retreat by the group ends the battle

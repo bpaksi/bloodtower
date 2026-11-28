@@ -5,6 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: none
 - Done-when: EV-01 … EV-21; survival evals last (EV-14, EV-18, EV-21).
+- Amended 2026-11-28: EV-04's first-strike note and EV-19's Pit, total fall and TB-09 pointer (Bob, option A; #591). Needs Bob's approval row.
 - Amended 2026-11-22: EV-19 to EV-21 moved from D2 / 01 (#585; DEC-906, DEC-907, DEC-939 to DEC-941), Bob "Yes, option (a)". Needs Bob's approval row.
 - Amended 2026-11-18: EV-15 to EV-18 moved from F1 / 01-tomb-to-battle (#505), Bob 2026-11-18 7:12 AM ET (F1 became cards-only). Needs Bob's new approval row.
 
@@ -35,7 +36,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-587.
 - Method: unit
 - How: listen then enter a battle room.
-- Pass evidence: group on guard in round 1.
+- Pass evidence: group on guard in round 1. A listened battle room therefore takes the foe's first strike (DEC-587's trade).
 - Fails if: not.
 
 ### EV-05 — Guardian at the quest's level +1 gives the Signet
@@ -145,9 +146,10 @@ Source: F1 / 01-tomb-to-battle eval.md and docs/audits/2026-11-12-f1-tomb-to-bat
 ### EV-19 — A trap fall in the Tomb (moved from D2 EV-01, 02, 05, 06, 07, 16, 17)
 - Requirement: DEC-906, DEC-939, DEC-940, DEC-642, DEC-676, DEC-177; the Tomb calls `springTrap` (`rules/trap`) and honours `allFell`, `gameLost`, `roomCleared`.
 - Method: unit
-- How: (a) Pit at 4 HP of two heroes, and Falling Rocks fell one of two: the next room prompt is offered with both heroes in the group, none benched. (b) Every hero falls (Rocks 2 and 1 HP; solo Pit at 4 HP; purse 30). (c) Solo hero at 3 HP and 2 corruptions, Pit. (d) A at 2 HP with 2 corruptions, B at 2 HP, Rocks, in both group orders. (e) Re-enter a spent trap room later, after (a) and after (b).
-- Pass evidence: (a) prompt offered, fallen hero at 1 HP. (b) Tomb result `failed`, quest failed, group on the Tomb's board space, purse 30, no room prompt, no gold line, trap room cleared in the kept layout. (c) and (d) the one game-loss unwind (outcome `corruption`) runs once; no Tomb result, room prompt or quest result after it; (d) A 3 corruptions, B 1, same in both orders. (e) the room is empty: no trap, no HP lost.
+- How: (a) Pit at 4 HP of two heroes, and Falling Rocks fell one of two: the next room prompt is offered with both heroes in the group, none benched. A 5 HP solo hero takes the Pit (above the loss). (b) Every hero falls (Rocks 2 and 1 HP; solo Pit at 4 HP; purse 30). (c) Solo hero at 3 HP and 2 corruptions, Pit. (d) A at 2 HP with 2 corruptions, B at 2 HP, Rocks, in both group orders. (e) Re-enter a spent trap room later, after (a) and after (b).
+- Pass evidence: (a) prompt offered, fallen hero at 1 HP; the 5 HP solo hero ends at 1 HP, does not fall (no corruption), and gets the next-room prompt. (b) Tomb result `failed`, quest failed, group on the Tomb's board space, purse 30, no room prompt, no gold line, trap room cleared in the kept layout; each hero at 1 HP, corruptions +1 (DEC-906). (c) and (d) the one game-loss unwind (outcome `corruption`) runs once; no Tomb result, room prompt or quest result after it; (d) A 3 corruptions, B 1, same in both orders. (e) the room is empty: no trap, no HP lost.
 - Fails if: a fallen hero is benched, gold is taken, a further room is offered after a total fall or a loss, the unwind runs twice, or a spent trap is paid again.
+- The F1 TB-09 battle-room regression (a retreat leaves the battle room uncleared) is already EV-17(c) and EV-18.
 
 ### EV-20 — Trap fall through the session (moved from D2 EV-15)
 - Requirement: R04, DEC-906, DEC-907.
