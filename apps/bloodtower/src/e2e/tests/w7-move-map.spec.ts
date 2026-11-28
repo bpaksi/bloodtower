@@ -14,6 +14,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, actOn, deviceMain, readStatus } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
@@ -34,18 +35,6 @@ const spaces = JSON.parse(
 
 const spaceById = new Map(spaces.spaces.map((space) => [space.id, space]));
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
-const status = (page: Page) => deviceMain(page).locator("p").first();
-
 const offerIds = async (page: Page) =>
   page.locator("main button[data-prompt-id]").evaluateAll((nodes) =>
     nodes
@@ -54,19 +43,6 @@ const offerIds = async (page: Page) =>
       .sort()
       .join("|"),
   );
-
-const readStatus = async (page: Page) => {
-  const line = status(page);
-  return {
-    day: await line.getAttribute("data-day"),
-    moves: await line.getAttribute("data-moves"),
-    space: await line.getAttribute("data-space"),
-    inside: await line.getAttribute("data-inside"),
-    building: await line.getAttribute("data-building"),
-    hero: await line.getAttribute("data-acting-hero"),
-    roll: await line.getAttribute("data-roll"),
-  };
-};
 
 const marker = async (page: Page) => {
   const now = await readStatus(page);
@@ -93,14 +69,14 @@ const finishSetup = async (page: Page) => {
   for (const id of SETUP_IDS) {
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
     await expect(deviceMain(page)).toHaveAttribute("data-setup-step", id);
-    if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-    await clickAct(page, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+    await act(page, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(page, "continue", "continue-begin");
+  await act(page, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
     await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
-    await clickAct(page, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(page, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
   await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
@@ -112,14 +88,14 @@ const skipTowerToClaim = async (page: Page, joinCode: string) => {
   await expect(page).toHaveURL(/\/device/);
   await enterWithoutTower(page);
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
-  await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(page, "continue", "continue-game-settings");
+  await act(page, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(page, "continue-game-settings", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
 };
 
 const takeMoveRoll = async (page: Page) => {
   const before = await marker(page);
-  await clickAct(page, "continue");
+  await actByAction(page, "continue");
   await settle(page, before);
   await expect.poll(async () => (await readStatus(page)).moves).not.toBeNull();
 };
@@ -203,7 +179,7 @@ const openTable = async (browser: Browser, testInfo: TestInfo, session: Acceptan
   await board.goto("/board");
   await skipTowerToClaim(device, session.host.joinCode);
   await holdHeroesFromTest(device, [...HERO_IDS]);
-  await clickAct(device, "continue", "continue-claim-heroes");
+  await act(device, "continue-claim-heroes", "continue");
   await finishSetup(device);
   await takeMoveRoll(device);
   return { context, board, device };
@@ -359,7 +335,7 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
     expect(nextId).toBeTruthy();
     const beforeWalk = await marker(device);
     const movesBefore = Number(now.moves);
-    await device.locator(`button[data-prompt-id="walk--${now.hero}--${nextId}"]`).click();
+    await act(device, `walk--${now.hero}--${nextId}`, "walk");
     await settle(device, beforeWalk);
     const walked = await readStatus(device);
     expect(walked.space).toBe(nextId);
@@ -372,7 +348,7 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
     const leftover = Number(walked.moves);
     expect(leftover).toBeGreaterThanOrEqual(1);
     const beforeEnd = await marker(device);
-    await clickAct(device, "end-turn", `end-turn--${now.hero}`);
+    await act(device, `end-turn--${now.hero}`, "end-turn");
     await settle(device, beforeEnd);
     await expect(device.locator(`[data-prompt-id^="walk--${now.hero}--"]`)).toHaveCount(0);
     await expect(device.locator(`[data-prompt-id="end-turn--${now.hero}"]`)).toHaveCount(0);
@@ -401,7 +377,7 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
       const acting = await readStatus(device);
       const before = await marker(device);
       const groupLeftover = Number(acting.moves);
-      await clickAct(device, "end-turn");
+      await actByAction(device, "end-turn");
       await settle(device, before);
       const skullNow = device.locator(SKULL_STEP);
       if ((await skullNow.count()) > 0) {
@@ -454,21 +430,21 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
       const before = await marker(device);
       const rollButton = device.locator('button[data-prompt-id*="roll-done"]');
       if ((await rollButton.count()) > 0) {
-        await rollButton.click();
+        await actOn(device, rollButton);
         await settle(device, before);
         continue;
       }
       const skull = device.locator('button[data-prompt-id*="skull-drop"]');
       if ((await skull.count()) > 0) {
-        await skull.click();
+        await actOn(device, skull);
         await settle(device, before);
         continue;
       }
       const record = device.locator('button[data-action-id="record"]');
       if ((await record.count()) > 0) {
         const inside = device.locator('button[data-prompt-id$="--inside"]');
-        if ((await inside.count()) > 0) await inside.click();
-        else await record.first().click();
+        if ((await inside.count()) > 0) await actOn(device, inside);
+        else await actOn(device, record);
         await settle(device, before);
         continue;
       }
@@ -503,7 +479,7 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
         await expect(board.locator("[data-waiting-dialog]")).toHaveCount(0);
         await expect(board.locator("[data-band]")).toHaveCount(0);
         const moves = now.moves;
-        await clickAct(device, "leave", `leave--${now.hero}`);
+        await act(device, `leave--${now.hero}`, "leave");
         await settle(device, before);
         const after = await readStatus(device);
         expect(after.inside).toBe("false");
@@ -542,7 +518,7 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
           ).toBeVisible();
         }
         const moves = now.moves;
-        await clickAct(device, "enter", `enter--${now.hero}--${now.space}`);
+        await act(device, `enter--${now.hero}--${now.space}`, "enter");
         await settle(device, before);
         expect((await readStatus(device)).moves).toBe(moves);
         expect((await readStatus(device)).inside).toBe("true");
@@ -550,21 +526,20 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
       }
       if (!now.moves || Number(now.moves) < 1) {
         const end = device.locator('button[data-action-id="end-turn"]');
-        if ((await end.count()) > 0) {
-          await end.click();
-          await settle(device, before);
-        } else await device.waitForTimeout(50);
+        // With no End turn offered the table waits for its next view (a timer, the next roll).
+        if ((await end.count()) > 0) await actOn(device, end);
+        await settle(device, before);
         continue;
       }
       const path = now.space ? nearestMissing(now.space, seen) : null;
       const nextId = path?.[1];
       const here = now.space ? spaceById.get(now.space) : undefined;
       if (!nextId || !here?.adjacent.includes(nextId)) {
-        await clickAct(device, "end-turn");
+        await actByAction(device, "end-turn");
         await settle(device, before);
         continue;
       }
-      await device.locator(`button[data-prompt-id="walk--${now.hero}--${nextId}"]`).click();
+      await act(device, `walk--${now.hero}--${nextId}`, "walk");
       await settle(device, before);
     }
     expect([...seen].sort()).toEqual([...PLACE_TYPES].sort());
@@ -591,14 +566,14 @@ test("W7 continue keeps an entered place and Leave returns to the move map", asy
       const route = now.space ? routeToEnter(now.space, moves) : null;
       if (!route) {
         const before = await marker(device);
-        await clickAct(device, "end-turn");
+        await actByAction(device, "end-turn");
         await settle(device, before);
         continue;
       }
       for (const step of route.slice(1)) {
         const before = await marker(device);
         const prior = Number((await readStatus(device)).moves);
-        await device.locator(`button[data-prompt-id="walk--${now.hero}--${step}"]`).click();
+        await act(device, `walk--${now.hero}--${step}`, "walk");
         await settle(device, before);
         expect(Number((await readStatus(device)).moves)).toBe(prior - 1);
       }
@@ -607,7 +582,7 @@ test("W7 continue keeps an entered place and Leave returns to the move map", asy
       expect(atDoor.building).toBeTruthy();
       const movesAtDoor = atDoor.moves;
       const beforeEnter = await marker(device);
-      await clickAct(device, "enter", `enter--${atDoor.hero}--${atDoor.space}`);
+      await act(device, `enter--${atDoor.hero}--${atDoor.space}`, "enter");
       await settle(device, beforeEnter);
       const inside = await readStatus(device);
       expect(inside.inside).toBe("true");
@@ -644,7 +619,7 @@ test("W7 continue keeps an entered place and Leave returns to the move map", asy
     await installSessionSocketHook(page);
     await page.goto(`/join?code=${restarted.host.joinCode}`);
     await setSoundAndKeep(page);
-    await clickAct(page, "continue", "continue-saved-game");
+    await act(page, "continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
     await holdHeroesFromTest(page, [...HERO_IDS]);
     await finishPieceCheck(page);
@@ -687,7 +662,7 @@ test("W7 continue keeps an entered place and Leave returns to the move map", asy
     await expect(board.locator("[data-waiting]")).toHaveCount(0);
     await expect(board.locator("[data-waiting-dialog]")).toHaveCount(0);
     const beforeLeave = await marker(page);
-    await clickAct(page, "leave", `leave--${restored.hero}`);
+    await act(page, `leave--${restored.hero}`, "leave");
     await settle(page, beforeLeave);
     const outside = await readStatus(page);
     expect(outside.inside).toBe("false");

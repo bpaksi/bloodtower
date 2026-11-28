@@ -5,6 +5,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, pressOpen, untilScreen } from "./support/device.ts";
 
 /**
  * CU/09 (DEC-571): the Hints row on Game settings, the first-time hint on the Story board, and the
@@ -19,14 +20,6 @@ const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as cons
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const BUILDING_HINT = "Entering a building is free. Each choice inside costs one move.";
 
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 /** Up to Game settings (Hints row visible) on one iPad, with a Story board beside it. */
 const openSettings = async (browser: Browser, testInfo: TestInfo) => {
   const session = await startAcceptanceHost(testInfo, { seed: "cu09-1" });
@@ -38,47 +31,53 @@ const openSettings = async (browser: Browser, testInfo: TestInfo) => {
   await installSessionSocketHook(pad);
   await pad.goto(`/join?code=${session.host.joinCode}`);
   await enterWithoutTower(pad);
-  await clickAct(pad, "continue", "continue-pick-story-test");
-  // The click returns before the Game settings view arrives; reading the rows sooner finds none.
-  await expect(pad.locator("main.bt-device")).toHaveAttribute("data-screen", "game-settings", {
-    timeout: 20_000,
-  });
+  await act(pad, "continue-pick-story-test", "continue");
+  // The press is taken before the Game settings view is on screen; wait for it before reading rows.
+  await untilScreen(pad, "game-settings");
   await expect(pad.locator('main.bt-device div[data-setting="hints"]')).toBeVisible();
   return { session, context, pad, board };
 };
 
 /** From Game settings to the first play screen. */
 const beginPlay = async (pad: Page) => {
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [...FOUR]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(pad.locator("main.bt-device")).toHaveAttribute("data-setup-step", id, {
       timeout: 20_000,
     });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
 };
 
 /** Presses Continue, a walk and Enter until the building's Leave is offered or a hint shows. */
 const walkIntoBuilding = async (pad: Page, board: Page) => {
   const deadline = Date.now() + 90_000;
-  const open = (name: string) => pad.locator(`button[data-action-id="${name}"]:enabled`).first();
+  const hint = board.locator("[data-hint]");
+  const leave = pad.locator('button[data-action-id="leave"]:enabled');
+  const actions = ["continue", "enter", "walk", "end-turn"];
+  const pressable = pad.locator(
+    actions.map((name) => `main.bt-device button[data-action-id="${name}"]:enabled`).join(", "),
+  );
+  const arrived = async () => (await hint.count()) > 0 || (await leave.count()) > 0;
   while (Date.now() < deadline) {
-    if ((await board.locator("[data-hint]").count()) > 0) return;
-    if ((await pad.locator('button[data-action-id="leave"]:enabled').count()) > 0) return;
-    for (const action of ["continue", "enter", "walk", "end-turn"]) {
-      if ((await open(action).count()) > 0) {
-        await open(action).click();
-        break;
-      }
+    // Wait for the next thing to act on: the hint or Leave (arrived) or one of the four buttons.
+    await expect
+      .poll(async () => (await arrived()) || (await pressable.count()) > 0, { timeout: 20_000 })
+      .toBe(true);
+    if (await arrived()) return;
+    const pressed = await pressOpen(pad, { prefer: actions, skip: [] });
+    if (pressed?.actionId === "enter") {
+      // The building opens on the board (the hint) or on the iPad (Leave).
+      await expect.poll(arrived, { timeout: 20_000 }).toBe(true);
+      return;
     }
-    await pad.waitForTimeout(100);
   }
   throw new Error("Never reached a building.");
 };

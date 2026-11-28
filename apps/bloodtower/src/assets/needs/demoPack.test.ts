@@ -495,7 +495,9 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
 
 describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", () => {
   // Renders every declared picture of packs/test at 3840x2160 with fake providers. With the
-  // 31 draft pictures (2026-11-26) it took 157 s alone on the box, so the limit is 300 s (was 120 s).
+  // 31 draft pictures (2026-11-26) it took 157 s alone on the box (181 s on 2026-11-28). It hit its
+  // limit while `pnpm check` ran beside e2e runs (#590), where it can take several times as long.
+  // The limit is 900 s: about five times the time alone. The work is unchanged.
   it("exposes the line and the mask entries on a temp copy of packs/test", async () => {
     const packs = tempDir("packs");
     cpSync(join(REPO_PACKS, "test"), join(packs, "test"), { recursive: true });
@@ -539,7 +541,7 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
     };
     expect(index.assets[LINE_ID]?.captions).toEqual([LINE_TEXT]);
     writeFileSync(join(workFolder, ".keep"), "");
-  }, 300000);
+  }, 900_000);
 });
 
 describe("A1-8b-1 Done when 7: no packed files are committed under packs/test/assets", () => {
