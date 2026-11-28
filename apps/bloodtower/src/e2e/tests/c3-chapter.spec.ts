@@ -11,6 +11,7 @@ import {
   startAcceptanceHost,
   type WaitClock,
 } from "./support/acceptance.ts";
+import { act, betweenTurnButtons, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
 
 /**
  * C3/15 (UI-020, UI-044, PT-21): the chapter card, the stamped won card, the close Scroll, the
@@ -31,7 +32,6 @@ const HELP_CARD = "This is your chapter goal. Finish it before the days run out.
 const HELP_TABLE =
   "Tick the rows that show as an aid, then tap Done. You do not have to tick them all.";
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
 const c3Packs = (): string => {
@@ -46,14 +46,6 @@ const c3Packs = (): string => {
   if (edited === text) throw new Error("The tuning has no C3 switch to turn on.");
   writeFileSync(file, edited);
   return root;
-};
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
 };
 
 type Table = {
@@ -99,7 +91,7 @@ const openTable = async (
   await pad.goto(`/join?code=${host.host.joinCode}`);
   if (options.tower) await enterWithTower(pad);
   else await enterWithoutTower(pad);
-  await clickAct(pad, "continue", "continue-pick-story-test");
+  await act(pad, "continue-pick-story-test", "continue");
   const size = pad.locator('button[data-setting="party-size"][data-option="n-1"]');
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
@@ -107,17 +99,17 @@ const openTable = async (
   const hintsOff = pad.locator('button[data-setting="hints"][data-option="off"]');
   await hintsOff.click();
   await expect(hintsOff).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, ["hero-a"]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   return {
     host,
@@ -177,25 +169,25 @@ const expectNoNext = async (pad: Page) => {
 const playUntilStamp = async (table: Table) => {
   await table.host.host.applyTestSeed("~test-quests-done:herald+ambush");
   for (let guard = 0; guard < 150; guard += 1) {
-    if ((await deviceMain(table.pad).getAttribute("data-chapter-stage")) === "stamp") return;
-    const next = table.pad
-      .locator(
-        'button[data-action-id="continue"]:enabled, button[data-action-id="record"]:enabled, button[data-action-id="end-turn"]:enabled',
-      )
-      .first();
-    if ((await next.count()) > 0) {
-      await next.click({ force: true, timeout: 2_000 }).catch((error: unknown) => {
-        // A lost click is the panel swapping out; the loop looks again, and the stage check
-        // after it fails the test when the state is wrong.
-        const lost =
-          error instanceof Error &&
-          (error.name === "TimeoutError" || /not visible|detached/.test(error.message));
-        if (!lost) throw error;
-      });
-    } else {
-      table.clock.advance(4_000);
+    const atStamp = async () =>
+      (await deviceMain(table.pad).getAttribute("data-chapter-stage")) === "stamp";
+    if (await atStamp()) return;
+    if (!(await pressBetween(table.pad, { actions: ["continue", "record", "end-turn"] }))) {
+      // Nothing is offered: each poll moves the clock, until a button or the stamp shows.
+      await expect
+        .poll(
+          async () => {
+            const ready =
+              (await atStamp()) ||
+              (await betweenTurnButtons(table.pad, ["continue", "record", "end-turn"]).count()) > 0;
+            // Look first, then move the clock: an advance past a beat would skip it.
+            if (!ready) table.clock.advance(4_000);
+            return ready;
+          },
+          { timeout: 20_000 },
+        )
+        .toBe(true);
     }
-    await table.pad.waitForTimeout(150);
   }
   await stageIs(table, "stamp");
 };
@@ -231,7 +223,7 @@ const resumeTable = async (
   await board.goto("/board");
   await installSessionSocketHook(pad);
   await pad.goto(`/join?code=${host.host.joinCode}`);
-  await clickAct(pad, "continue", "continue-saved-game");
+  await act(pad, "continue-saved-game", "continue");
   // Continue seats the saved party on the iPads joined now (CU/16).
   await holdHeroesFromTest(pad, ["hero-a"]);
   await finishPieceCheck(pad);
@@ -276,8 +268,9 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await shot(pad, testInfo, "ipad-card");
       // EV-11: 4 s with no audio; not before.
       clock.advance(3_800);
-      await pad.waitForTimeout(300);
-      await expect(deviceMain(pad)).toHaveAttribute("data-chapter-stage", "card");
+      await holdsFor(300, () =>
+        expect(deviceMain(pad)).toHaveAttribute("data-chapter-stage", "card"),
+      );
       clock.advance(200);
       await expect(deviceMain(pad)).not.toHaveAttribute("data-chapter-stage", "card", {
         timeout: 20_000,
@@ -333,8 +326,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
     try {
       await stageIs(table, "card");
       table.clock.advance(4_500);
-      await table.pad.waitForTimeout(500);
-      await stageIs(table, "card");
+      await holdsFor(500, () => stageIs(table, "card"));
       await table.board.evaluate((id) => {
         const socket = (window as unknown as { __btBoardSocket?: WebSocket }).__btBoardSocket;
         if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error("No board socket.");
@@ -391,8 +383,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expectHelp(pad, "set-the-table", HELP_TABLE, "table");
       // EV-19: it never moves on by itself; no auto tick line.
       clock.advance(30_000);
-      await pad.waitForTimeout(500);
-      await stageIs(table, "table");
+      await holdsFor(500, () => stageIs(table, "table"));
       await expect(pad.locator("[data-tick-auto]")).toHaveCount(0);
       // EV-22: the screenshots, without the tower.
       await shot(board, testInfo, "board-set-table-no-tower");

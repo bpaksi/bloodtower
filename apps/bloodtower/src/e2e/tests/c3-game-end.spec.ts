@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { errors, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { openDatabase } from "../../server/db/client.ts";
 import { projectGameRecords } from "../../server/events/gameStats.ts";
 import { createEventStore } from "../../server/events/store.ts";
@@ -10,6 +10,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, deviceMain, pressOpen } from "./support/device.ts";
 
 /**
  * C3/10 EV-06 (DEC-214, SCR-021): a game that ends shows on tonight's games as won or lost, never
@@ -35,57 +36,23 @@ const SKULLS = east
   .join(",");
 const SEED = `c3-end-1~test-event:none~test-skulls:${SKULLS}~test-kingdom:E`;
 
-type HookWindow = {
-  __btSessionSocket?: WebSocket;
-  __btLastDeviceView?: { actions: { promptId: string; actionId: string; open: boolean }[] };
-};
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
-/** Sends the next press a table makes between turns; never Quit, a move or a regroup. */
-const pressOnce = (pad: Page) =>
-  pad.evaluate(() => {
-    const win = window as unknown as HookWindow;
-    const socket = win.__btSessionSocket;
-    const view = win.__btLastDeviceView;
-    if (!socket || socket.readyState !== WebSocket.OPEN || !view) return false;
-    const open = view.actions.filter((action) => action.open);
-    const prefer = ["continue", "end-turn", "record", "done", "leave"];
-    const pick =
-      open.find((action) => action.promptId === "regroup-done") ??
-      prefer.map((id) => open.find((action) => action.actionId === id)).find(Boolean) ??
-      null;
-    if (!pick) return false;
-    socket.send(
-      JSON.stringify({
-        v: 2,
-        type: "act",
-        payload: { promptId: pick.promptId, actionId: pick.actionId, args: {} },
-      }),
-    );
-    return true;
-  });
-
+/** Presses what a table presses between turns (never Quit, a move or a regroup) until the session screen. */
 const playToSession = async (pad: Page) => {
+  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
+  const onSession = async () =>
+    (await deviceMain(pad).getAttribute("data-screen", { timeout: 5_000 })) === "session";
   const deadline = Date.now() + 150_000;
   while (Date.now() < deadline) {
-    if ((await deviceMain(pad).getAttribute("data-screen")) === "session") return;
-    if (!(await pressOnce(pad))) {
-      await pad.waitForTimeout(100);
-      continue;
-    }
-    try {
-      await pad.waitForTimeout(150);
-    } catch (error) {
-      if (!(error instanceof errors.TimeoutError)) throw error;
+    if (await onSession()) return;
+    const pressed = await pressOpen(pad, {
+      preferPrompts: ["regroup-done"],
+      prefer: ["continue", "end-turn", "record", "done", "leave"],
+    });
+    if (!pressed) {
+      // Nothing to press yet: wait for a button or the session screen.
+      await expect
+        .poll(async () => (await onSession()) || (await open.count()) > 0, { timeout: 30_000 })
+        .toBe(true);
     }
   }
   throw new Error("Timed out before the session screen.");
@@ -116,29 +83,29 @@ test.describe("C3/10 tonight's games shows how a game ended", () => {
     try {
       await pad.goto(`/join?code=${host.joinCode}`);
       await enterWithoutTower(pad);
-      await clickAct(pad, "continue", "continue-pick-story-test");
+      await act(pad, "continue-pick-story-test", "continue");
       const size = pad.locator(
         `button[data-setting="party-size"][data-option="n-1"][data-action="set"]`,
       );
       await size.click();
       await expect(size).toHaveAttribute("aria-pressed", "true");
-      await clickAct(pad, "continue", "continue-game-settings");
+      await act(pad, "continue-game-settings", "continue");
       await holdHeroesFromTest(pad, [HERO]);
-      await clickAct(pad, "continue", "continue-claim-heroes");
+      await act(pad, "continue-claim-heroes", "continue");
       for (const id of SETUP_IDS) {
         await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-        if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-        await clickAct(pad, "continue", `continue-setup-${id}`);
+        if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+        await act(pad, `continue-setup-${id}`, "continue");
       }
-      await clickAct(pad, "continue", "continue-begin");
+      await act(pad, "continue-begin", "continue");
       for (const id of OPENING_IDS) {
-        await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+        await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
       }
 
       await playToSession(pad);
       // C3/16 lands on Game stats for the finished game; Back shows Tonight's games on the session screen.
       if ((await pad.locator("[data-game-stats]").count()) > 0) {
-        await clickAct(pad, "back", "stats-back");
+        await act(pad, "stats-back", "back");
         await expect(pad.locator("[data-session-buttons]")).toBeVisible({ timeout: 20_000 });
       }
 
