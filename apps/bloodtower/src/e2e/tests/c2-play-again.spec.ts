@@ -18,6 +18,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { act, deviceMain, readStatus, untilScreen } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 import { walkTo } from "./support/walk.ts";
 
@@ -30,17 +31,10 @@ const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-st
 const REPLACE_LINE = "This replaces the saved game. Are you sure?";
 
 // The board and the iPads do not depend on the project's viewport, so one project runs this.
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 const bodyButtons = (page: Page) => page.locator("main.bt-device .bt-scroll button");
 const bodyLabels = async (page: Page) =>
   (await bodyButtons(page).allInnerTexts()).map((text) => text.trim().replace(/\s+/g, " "));
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const openBoard = async (browser: Browser, baseURL: string) => {
   const context = await browser.newContext({ baseURL, viewport: BOARD });
@@ -127,11 +121,11 @@ const joinedDevices = (databasePath: string): number =>
   );
 
 const playToBegin = async (pad: Page, hold: () => Promise<void>) => {
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(pad, "continue-game-settings", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes");
   await hold();
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   await setupToBegin(pad);
 };
 
@@ -139,34 +133,30 @@ const playToBegin = async (pad: Page, hold: () => Promise<void>) => {
 const setupToBegin = async (pad: Page) => {
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
 };
 
 /**
  * The opening already sits on the play screen, so `data-screen="play"` says nothing about the
- * last press. Each press is taken once its button is gone; without that wait the play loop
- * below can pick up the last opening Continue and click a button that is about to vanish.
+ * last press. `act` returns once the host has taken the press and its view is on screen, so the
+ * play loop below never picks up the last opening Continue and clicks a button about to vanish.
  */
 const playThroughOpening = async (pad: Page) => {
   for (const id of OPENING_IDS) {
-    const promptId = `continue-opening-${id}`;
-    await clickAct(pad, "continue", promptId);
-    await expect(pad.locator(`button[data-prompt-id="${promptId}"]`)).toHaveCount(0, {
-      timeout: 20_000,
-    });
+    await act(pad, `continue-opening-${id}`, "continue");
   }
-  await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
+  await untilScreen(pad, "play");
 };
 
 const quitGame = async (pad: Page) => {
   const dismissWake = pad.locator('[data-action="dismiss-wake-notice"]');
   if ((await dismissWake.count()) > 0) await dismissWake.click();
   await pad.locator('[data-action="menu"]').click();
-  await clickAct(pad, "quit-story", "menu-quit");
+  await act(pad, "menu-quit", "quit-story");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
 };
 
@@ -186,8 +176,7 @@ const openPlayButtons = (pad: Page): Promise<Pressable[]> =>
     )
     .then((rows) => rows.filter((row) => !row.promptId.startsWith("menu-")));
 
-const dayOf = async (pad: Page) =>
-  Number(await deviceMain(pad).locator("[data-step-instruction]").first().getAttribute("data-day"));
+const dayOf = async (pad: Page) => Number((await readStatus(pad)).day ?? Number.NaN);
 
 /**
  * Plays by the first sensible press until the day shows `untilDay`. It takes the roll, makes one
@@ -220,26 +209,11 @@ const playUntilDay = async (pad: Page, untilDay: number) => {
     }
     if (pick.actionId === "enter") made.enters += 1;
     if (pick.actionId === "end-turn") walked = false;
-    const button = pad.locator(
-      `button[data-prompt-id="${pick.promptId}"][data-action-id="${pick.actionId}"]`,
-    );
-    // A bounded click: a button that vanishes before the click fails here, not at the test timeout.
-    await button.click({ timeout: 20_000 });
-    // The press is taken once its button is gone, or re-offered under a new view.
-    await expect(button.and(pad.locator(":not([disabled])"))).toHaveCount(0, { timeout: 20_000 });
+    // Bounded and diagnosed: a button that vanishes fails here, not at the test timeout. The press
+    // is taken once the host has acked it and the view that shows it is on screen.
+    await act(pad, pick.promptId, pick.actionId);
   }
   throw new Error(`Day ${untilDay} was not reached.`);
-};
-
-const readStatus = async (pad: Page) => {
-  const line = deviceMain(pad).locator("[data-step-instruction]").first();
-  const roster = deviceMain(pad).locator("[data-roster]");
-  return {
-    day: await line.getAttribute("data-day"),
-    roll: await line.getAttribute("data-roll"),
-    space: await line.getAttribute("data-space"),
-    roster: (await roster.count()) > 0 ? (await roster.innerText()).trim() : "",
-  };
 };
 
 const statRows = async (board: Page) => {
@@ -284,7 +258,7 @@ test("drill in to a quit game, Play again with prefilled claims, and its seed (E
 
     // EV-01, EV-13: the game is picked on the iPad; the board shows its stats, with no button.
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "session");
-    await clickAct(pad.page, "open-game", "session-game-1");
+    await act(pad.page, "session-game-1", "open-game");
     await expect(boardMain(board.page).locator("[data-startup-panel='game-stats']")).toBeVisible();
     await expect(boardMain(board.page).locator("h1")).toHaveText("Game 1");
     await expect(boardMain(board.page).locator("[data-stat-row]")).toHaveCount(7);
@@ -316,7 +290,7 @@ test("drill in to a quit game, Play again with prefilled claims, and its seed (E
     await expect(pad.page.locator('button[data-prompt-id="stats-play-again"]')).toBeEnabled();
 
     // EV-07: Back returns to the session screen, Continue still first.
-    await clickAct(pad.page, "back", "stats-back");
+    await act(pad.page, "stats-back", "back");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session");
     await expect(boardMain(board.page).locator("[data-session-rows]")).toBeVisible();
     await expect
@@ -324,8 +298,8 @@ test("drill in to a quit game, Play again with prefilled claims, and its seed (E
       .toEqual(["Continue", "New game", "Game 1 quit", "Done for tonight"]);
 
     // EV-06, EV-14: an autosave exists, so Play again asks first.
-    await clickAct(pad.page, "open-game", "session-game-1");
-    await clickAct(pad.page, "play-again", "stats-play-again");
+    await act(pad.page, "session-game-1", "open-game");
+    await act(pad.page, "stats-play-again", "play-again");
     await expect(deviceMain(pad.page)).toContainText(REPLACE_LINE);
     await expect.poll(() => bodyLabels(pad.page)).toEqual(["Play again", "Back"]);
     await expect(bodyButtons(pad.page).first()).toHaveClass(/bt-primary/);
@@ -335,15 +309,15 @@ test("drill in to a quit game, Play again with prefilled claims, and its seed (E
     await shot(board.page, "play-again-confirm-board", testInfo);
     await shot(pad.page, "play-again-confirm-ipad", testInfo);
     // No: the save stays and the stats come back.
-    await clickAct(pad.page, "back", "session-confirm-back");
+    await act(pad.page, "session-confirm-back", "back");
     await expect(boardMain(board.page).locator("[data-startup-panel='game-stats']")).toBeVisible();
     expect(autosaveGameId(databasePath)).toBe(quitGameId);
     expect(autosaveSeed(databasePath)).toBe(seed);
 
     // Yes: straight to the claims; Pick story and Game settings never show.
     const before = (await screensSeen(pad.page)).length;
-    await clickAct(pad.page, "play-again", "stats-play-again");
-    await clickAct(pad.page, "play-again", "session-play-again-confirm");
+    await act(pad.page, "stats-play-again", "play-again");
+    await act(pad.page, "session-play-again-confirm", "play-again");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "claim-heroes", {
       timeout: 20_000,
     });
@@ -368,7 +342,7 @@ test("drill in to a quit game, Play again with prefilled claims, and its seed (E
     await shot(pad.page, "claims-prefilled-ipad", testInfo);
 
     // One press confirms; the pack's setup steps run again, then Begin.
-    await confirm.click();
+    await act(pad.page, "continue-claim-heroes", "continue");
     await setupToBegin(pad.page);
     await playThroughOpening(pad.page);
     const screens = (await screensSeen(pad.page)).slice(before);
@@ -404,17 +378,17 @@ test("Continue after Play again resumes the new game's seed and replay (EV-11)",
     await quitGame(pad.page);
     expect(autosaveSeed(databasePath)).toBe(seed);
 
-    await clickAct(pad.page, "open-game", "session-game-1");
-    await clickAct(pad.page, "play-again", "stats-play-again");
-    await clickAct(pad.page, "play-again", "session-play-again-confirm");
+    await act(pad.page, "session-game-1", "open-game");
+    await act(pad.page, "stats-play-again", "play-again");
+    await act(pad.page, "session-play-again-confirm", "play-again");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "claim-heroes", {
       timeout: 20_000,
     });
-    await clickAct(pad.page, "continue", "continue-claim-heroes");
+    await act(pad.page, "continue-claim-heroes", "continue");
     await setupToBegin(pad.page);
     await playThroughOpening(pad.page);
     // Day 1: the roll, then one walk.
-    await clickAct(pad.page, "continue", "day-1-roll-done");
+    await act(pad.page, "day-1-roll-done", "continue");
     // Read the status only once the walk's view shows the walked-to space (#599).
     await walkTo(pad.page);
     before = await readStatus(pad.page);
@@ -437,7 +411,7 @@ test("Continue after Play again resumes the new game's seed and replay (EV-11)",
       timeout: 30_000,
     });
     expect(autosaveSeed(databasePath)).toBe(newSeed);
-    await clickAct(pad.page, "continue", "continue-saved-game");
+    await act(pad.page, "continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
     // The saved game never linked a tower, so the re-pick does not open a tower pause.
     await holdHeroesFromTest(pad.page, [...HERO_IDS]);
@@ -486,9 +460,9 @@ test("an iPad that left loses its prefill, and Confirm stays closed until all fo
     contexts.splice(contexts.indexOf(padB.context), 1);
     await expect.poll(() => joinedDevices(databasePath)).toBe(1);
 
-    await clickAct(padA.page, "open-game", "session-game-1");
-    await clickAct(padA.page, "play-again", "stats-play-again");
-    await clickAct(padA.page, "play-again", "session-play-again-confirm");
+    await act(padA.page, "session-game-1", "open-game");
+    await act(padA.page, "stats-play-again", "play-again");
+    await act(padA.page, "session-play-again-confirm", "play-again");
     await expect(deviceMain(padA.page)).toHaveAttribute("data-screen", "claim-heroes", {
       timeout: 20_000,
     });

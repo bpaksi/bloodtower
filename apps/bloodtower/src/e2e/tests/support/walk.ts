@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { act } from "./device.ts";
 
 /** The iPad's play status line, which carries the acting group's `data-space`. */
 const statusLine = (pad: Page) => pad.locator("main.bt-device [data-step-instruction]").first();
@@ -26,7 +27,7 @@ export const walkTo = async (pad: Page, target?: string): Promise<string> => {
   if (!promptId.startsWith("walk--") || !space) {
     throw new Error(`A walk button has no walk--<group>--<space> prompt id: "${promptId}".`);
   }
-  await walk.click();
+  await act(pad, promptId, "walk");
   await expect(statusLine(pad)).toHaveAttribute("data-space", space, { timeout: 20_000 });
   return space;
 };

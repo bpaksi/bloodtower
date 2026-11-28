@@ -12,6 +12,7 @@ import {
   passChapterCard,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, actOn, deviceMain, readStatus, untilScreen } from "./support/device.ts";
 import { walkTo } from "./support/walk.ts";
 
 /**
@@ -60,17 +61,6 @@ const pathTo = (from: string, to: string): string[] => {
   return path;
 };
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-const where = (pad: Page) => deviceMain(pad).locator("p[data-space]").first();
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 type WaitTicker = { advance: (ms: number) => void };
 
 /** Ends the quest's rewards step and its end hook (the wait clock), until the building menu is back. */
@@ -78,11 +68,31 @@ const endQuestSteps = async (pad: Page, waitClock: { advance: (ms: number) => vo
   const menu = deviceMain(pad).locator('[data-building="menu"]');
   for (const expected of ["result", "result"]) {
     await expect(deviceMain(pad).locator(`[data-building="${expected}"]`)).toBeVisible();
+    // The step ends on the host's wait clock; its next view follows the advance.
+    const { seq } = await readStatus(pad);
     waitClock?.advance(5_000);
-    await pad.waitForTimeout(300);
+    await untilScreen(pad, "play", { afterSeq: seq ?? 0 });
   }
   await expect(menu).toBeVisible();
 };
+
+/** The buttons a table presses between turns: the roll, the skull, done, a turn end. */
+const BETWEEN = ["continue", "record", "done", "end-turn"] as const;
+
+/**
+ * Advances the host's wait clock until `ready` holds. Each poll advances it, so a step the clock
+ * ends and a view the clock brings are both waited for, with no fixed sleep.
+ */
+const advanceUntil = (waitClock: WaitTicker | null, ready: () => Promise<boolean>) =>
+  expect
+    .poll(
+      async () => {
+        waitClock?.advance(5_000);
+        return ready();
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
 
 const options = (pad: Page) => deviceMain(pad).locator("[data-building-option]");
 const labelsOf = async (pad: Page) => {
@@ -103,61 +113,61 @@ const optionByLabel = (pad: Page, label: string) =>
 
 const startGame = async (pad: Page, board: Page, waitClock: WaitTicker | null) => {
   await enterWithoutTower(pad);
-  await clickAct(pad, "continue", "continue-pick-story-test");
+  await act(pad, "continue-pick-story-test", "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-1"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [HERO]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await passChapterCard(pad, waitClock);
-  await clickAct(pad, "continue");
+  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 };
 
-/** Presses what a table presses between turns: the roll, the skull, done, a turn end. */
+/** The buttons of `BETWEEN` the iPad offers now, in page order. */
+const betweenButtons = (pad: Page) =>
+  deviceMain(pad).locator(BETWEEN.map((id) => `button[data-action-id="${id}"]:enabled`).join(", "));
+
+/** Presses what a table presses between turns. False when none of its buttons is offered. */
 const pressBetween = async (pad: Page): Promise<boolean> => {
-  const next = pad
-    .locator(
-      'button[data-action-id="continue"]:enabled, button[data-action-id="record"]:enabled, button[data-action-id="done"]:enabled, button[data-action-id="end-turn"]:enabled',
-    )
-    .first();
+  const next = betweenButtons(pad).first();
   if ((await next.count()) === 0) return false;
-  // The roll panel animates, so its button is never "stable": press it without waiting. A short,
-  // lost click is the panel swapping out; the caller looks again.
-  await next.click({ force: true, timeout: 2_000 }).catch((error: unknown) => {
-    // A lost click is the panel swapping out or the screen changing; the caller looks again and
-    // the assertions after the loop still fail the test when the state is wrong.
-    const lost =
-      error instanceof Error &&
-      (error.name === "TimeoutError" || /not visible|detached/.test(error.message));
-    if (!lost) throw error;
-  });
+  const ids = await next.evaluate((node) => ({
+    promptId: node.getAttribute("data-prompt-id") ?? "",
+    actionId: node.getAttribute("data-action-id") ?? "",
+  }));
+  try {
+    await act(pad, ids.promptId, ids.actionId, { timeout: 10_000 });
+  } catch (error: unknown) {
+    // The roll panel swaps out under the press: if that very button is gone, the screen moved on
+    // and the caller looks again. Any other failure is real and is thrown.
+    const stillOffered = await deviceMain(pad)
+      .locator(`button[data-prompt-id="${ids.promptId}"][data-action-id="${ids.actionId}"]`)
+      .count();
+    if (stillOffered > 0) throw error;
+  }
   return true;
 };
 
 /** Walks by the move map, day after day, until Enter shows at `target`. */
 const walkToEnter = async (pad: Page, target: string, waitClock: WaitTicker | null) => {
   const enter = pad.locator('button[data-action-id="enter"]');
+  const walks = pad.locator('button[data-action-id="walk"]:enabled');
   for (let guard = 0; guard < 120; guard += 1) {
-    const at = await where(pad)
-      .getAttribute("data-space", { timeout: 1_000 })
-      .catch(() => null);
     // Quest costs 1 move: a landing with none left waits for the next turn at the same space.
-    const moves = await where(pad)
-      .getAttribute("data-moves", { timeout: 1_000 })
-      .catch(() => null);
+    const { space: at, moves } = await readStatus(pad);
     if (at === target && (await enter.count()) > 0 && Number(moves) >= 1) return;
     if (at && at !== target) {
       const step = pathTo(at, target)[0];
@@ -168,8 +178,10 @@ const walkToEnter = async (pad: Page, target: string, waitClock: WaitTicker | nu
       }
     }
     if (!(await pressBetween(pad))) {
-      waitClock?.advance(5_000);
-      await pad.waitForTimeout(250);
+      await advanceUntil(
+        waitClock,
+        async () => (await betweenButtons(pad).count()) > 0 || (await walks.count()) > 0,
+      );
     }
   }
   throw new Error(`Never reached Enter at ${target}.`);
@@ -231,7 +243,7 @@ test.describe("F1/04 chapter 1 won through Enter on the wild marker", { tag: "@i
       await walkToEnter(pad, FOREST, waitClock);
       // The label is "Enter"; the button carries a leading icon glyph in its text.
       await expect(pad.locator('button[data-action-id="enter"]').first()).toHaveText(/Enter$/);
-      await clickAct(pad, "enter");
+      await actByAction(pad, "enter");
       await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({
         timeout: 20_000,
       });
@@ -242,40 +254,42 @@ test.describe("F1/04 chapter 1 won through Enter on the wild marker", { tag: "@i
       const quest = optionByLabel(pad, "Quest");
       await expect(quest).toBeEnabled();
       await expect(quest).toContainText("1 move");
-      await quest.click();
+      await actOn(pad, quest);
       await expect(deviceMain(pad).locator('[data-building="quest"]')).toBeVisible();
       expect(await idsOf(pad)).toEqual([TOLL, LEAVE]);
-      await optionById(pad, TOLL).click();
+      await actOn(pad, optionById(pad, TOLL));
       await endQuestSteps(pad, waitClock);
       await expect(optionByLabel(pad, "Quest")).toHaveCount(0);
-      await pad.locator('button[data-action-id="leave"]').click();
+      await actByAction(pad, "leave");
       await expect(deviceMain(pad).locator("section[data-building]")).toHaveCount(0, {
         timeout: 20_000,
       });
 
       // Egan's End: the Herald.
       await walkToEnter(pad, VILLAGE, waitClock);
-      await clickAct(pad, "enter");
+      await actByAction(pad, "enter");
       await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({
         timeout: 20_000,
       });
       expect((await labelsOf(pad))[0]).toBe("Quest");
-      await optionByLabel(pad, "Quest").click();
-      await optionById(pad, PAY).click();
+      await actOn(pad, optionByLabel(pad, "Quest"));
+      await actOn(pad, optionById(pad, PAY));
       await endQuestSteps(pad, waitClock);
-      await pad.locator('button[data-action-id="leave"]').click();
+      await actByAction(pad, "leave");
 
       // Play on to the day's end: the game ends won and the record is written once.
+      const onSession = async () =>
+        (await deviceMain(pad).getAttribute("data-screen", { timeout: 5_000 })) === "session";
       for (let guard = 0; guard < 200; guard += 1) {
-        if ((await deviceMain(pad).getAttribute("data-screen")) === "session") break;
+        if (await onSession()) break;
         if (!(await pressBetween(pad))) {
-          waitClock?.advance(5_000);
-          await pad.waitForTimeout(250);
+          await advanceUntil(
+            waitClock,
+            async () => (await onSession()) || (await betweenButtons(pad).count()) > 0,
+          );
         }
       }
-      await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", {
-        timeout: 20_000,
-      });
+      await untilScreen(pad, "session");
       // The board leaves play too.
       await expect(board.locator("main.bt-board")).toHaveAttribute("data-screen", "session", {
         timeout: 20_000,

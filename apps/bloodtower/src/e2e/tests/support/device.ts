@@ -144,6 +144,62 @@ export const act = async (
 };
 
 /**
+ * `act` for a prompt button a spec picks with a locator (by label, by action, by a prompt-id
+ * suffix) because its prompt id carries a hero, a space or a day number the spec does not know.
+ * Waits for the first match, reads its prompt and action ids, then goes through `act`, so the same
+ * `data-acked` wait covers the press. The locator must resolve to a `button[data-prompt-id][data-action-id]`
+ * inside `main.bt-device`.
+ */
+export const actOn = async (
+  pad: Page,
+  button: Locator,
+  options?: { timeout?: number },
+): Promise<number> => {
+  const timeout = options?.timeout ?? DEFAULT_TIMEOUT_MS;
+  const deadline = Date.now() + timeout;
+  let ids: { promptId: string | null; actionId: string | null };
+  try {
+    ids = await button.first().evaluate(
+      (node) => ({
+        promptId: node.getAttribute("data-prompt-id"),
+        actionId: node.getAttribute("data-action-id"),
+      }),
+      undefined,
+      { timeout },
+    );
+  } catch (error: unknown) {
+    const diag = await formatDiag(pad);
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `actOn(${String(button)}) found no button (${diag}, timeout=${timeout}ms): ${detail}`,
+      { cause: error },
+    );
+  }
+  if (!ids.promptId || !ids.actionId) {
+    const diag = await formatDiag(pad);
+    throw new Error(
+      `actOn(${String(button)}): the button has no data-prompt-id and data-action-id (${diag})`,
+    );
+  }
+  return act(pad, ids.promptId, ids.actionId, { timeout: Math.max(1, deadline - Date.now()) });
+};
+
+/**
+ * `act` for a press a spec names by its action alone: waits for the first enabled button with
+ * `actionId` in `main.bt-device`, then goes through `actOn`.
+ */
+export const actByAction = async (
+  pad: Page,
+  actionId: string,
+  options?: { timeout?: number },
+): Promise<number> =>
+  actOn(
+    pad,
+    deviceMain(pad).locator(`button[data-action-id=${JSON.stringify(actionId)}]:not([disabled])`),
+    options,
+  );
+
+/**
  * Waits for `main.bt-device` to render a host view on `screen` (and `data-setup-step` or
  * `data-piece-check-step` when `step` is given). Use for views this pad did not cause: another
  * iPad's press, a timer, a reconnect, or a host restart. Returns the rendered `data-view-seq`.
