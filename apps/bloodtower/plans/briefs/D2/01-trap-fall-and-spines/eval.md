@@ -76,15 +76,15 @@ All fixtures: own-turn Tomb visit or plain battle as named; no Advantage, compan
 ### EV-10 — Spines does not fire on the final cut
 - Requirement: DEC-907 (CB-06), DEC-553.
 - Method: unit
-- How: `R04-EV-10`. Plain battle, Spine Fiends at count 1; solo hero at 1 HP, 0 corruptions; inject a won round (cut 1).
+- How: `R04-EV-10`. Plain battle, Spine Fiends at count 1; solo hero at 1 HP, 0 corruptions; inject a won round (cut 2, `wonRoundMinimum`; the last head goes).
 - Pass evidence: result won; hero 1 HP and corruptions 0; Spines not logged as fired; the battle reward paid once; no fall penalty and no gold loss; no Fight/Retreat after the cut.
 - Fails if: Spines fires after the cut, the battle closes fallen or as both, or the reward is paid twice or not at all.
 
 ### EV-11 — Spines on a non-final cut
 - Requirement: DEC-907, DEC-553, DEC-119, DEC-177.
 - Method: unit
-- How: `R04-EV-11`. Spine Fiends at count 3, foe level L. (a) Solo hero at 1 HP, 0 corruptions; inject a won round (cut 1). (b) Two heroes, fight numbers 3 and 1 (no tie), the first at 1 HP, the second at 5 HP; inject a won round (cut 1).
-- Pass evidence: (a) foe count 2; Spines fires once; the hero falls (corruptions 1); the battle closes fallen once: foe count 2 kept, gold loss by level L once, no reward; the hero is back at 1 HP at battle end. (b) Spines hits the hero with fight number 3 only; that hero sits out with corruptions 1; the other hero is still 5 HP; the battle goes on to the next Fight/Retreat with one standing hero.
+- How: `R04-EV-11`. Spine Fiends at count 3, foe level L, on the real tuning (no test override; #591 Q10 A, 2026-11-28). (a) Solo hero at 1 HP, 0 corruptions; inject a won round (cut 2, `wonRoundMinimum`). (b) Two heroes, fight numbers 3 and 1 (no tie), the first at 1 HP, the second at 5 HP; inject a won round (cut 2).
+- Pass evidence: (a) foe count 1; Spines fires once; the hero falls (corruptions 1); the battle closes fallen once: foe count 1 kept, gold loss by level L once, no reward; the hero is back at 1 HP at battle end. (b) Spines hits the hero with fight number 3 only; that hero sits out with corruptions 1; the other hero is still 5 HP; the battle goes on to the next Fight/Retreat with one standing hero.
 - Fails if: Spines does not fire while the foe stands, hits the wrong hero, the battle closes as won, the fall penalty runs twice, or (b) ends the battle.
 
 ### EV-12 — Spines' third corruption loses the game first

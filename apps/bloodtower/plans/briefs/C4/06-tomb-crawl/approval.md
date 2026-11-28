@@ -7,3 +7,4 @@
 | eval.md | Bob, via Warden | 2026-11-18 7:12 AM ET (F1 tests move into C4 02, 03 and 06) and 7:04 AM ET (a room clears only on a win, battle rooms only), in Warden's chat; adds the EVs moved from F1 (#505) | | blob d98d0bf4 |
 | eval.md | Bob | 2026-11-22, chat "Yes, option (a)"; adds EV-19 to EV-21 moved from D2 / 01 (#585) | | blob 68c5b81b |
 | eval.md | Bob, via Warden | 2026-11-27, gap-check batches 1–5 | | |
+| eval.md | Bob | 2026-11-28, 8:06 AM ET, in chat ("Approve both"), #591 rulings Q7–Q11 (rulings-2026-11-28.md) | | blob c5a6de62 |
