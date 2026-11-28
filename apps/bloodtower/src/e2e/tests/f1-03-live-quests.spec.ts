@@ -8,6 +8,13 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import {
+  act,
+  actByAction,
+  betweenTurnButtons,
+  deviceMain,
+  pressBetween,
+} from "./support/device.ts";
 
 /**
  * F1/03 EV-10 (DEC-949, DEC-948, DEC-821, C3-19): a real Ruined Keep game, with no `~test-quest:`,
@@ -57,16 +64,6 @@ const pathTo = (from: string, to: string): string[] => {
   return path;
 };
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 const options = (pad: Page) => deviceMain(pad).locator("[data-building-option]");
 const labelsOf = async (pad: Page) => {
   await expect(options(pad).first()).toBeVisible({ timeout: 20_000 });
@@ -86,25 +83,25 @@ const optionByLabel = (pad: Page, label: string) =>
 
 const startGame = async (pad: Page, board: Page) => {
   await enterWithoutTower(pad);
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-1"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [HERO]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
-  await clickAct(pad, "continue");
+  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 };
 
@@ -141,7 +138,7 @@ test.describe("F1/03 a real game's Herald, from the story pack", { tag: "@ipad-o
       }
       await expect(deviceMain(one.pad).locator("p").first()).toHaveAttribute("data-moves", "1");
 
-      await clickAct(one.pad, "enter");
+      await actByAction(one.pad, "enter");
       await expect(deviceMain(one.pad).locator("section[data-building]")).toBeVisible({
         timeout: 20_000,
       });
@@ -192,7 +189,7 @@ test.describe("F1/03 a real game's Herald, from the story pack", { tag: "@ipad-o
     const two = await openBoard(browser, restarted.baseURL);
     try {
       await two.pad.goto(`/join?code=${restarted.host.joinCode}`);
-      await clickAct(two.pad, "continue", "continue-saved-game");
+      await act(two.pad, "continue-saved-game", "continue");
       // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
       await holdHeroesFromTest(two.pad, [HERO]);
       await finishPieceCheck(two.pad);
@@ -203,26 +200,26 @@ test.describe("F1/03 a real game's Herald, from the story pack", { tag: "@ipad-o
       // Play on, as a table does, to the group's next turn at Egan's End; then Enter.
       const enter = two.pad.locator('button[data-action-id="enter"]');
       await test.step("play on to the next turn", async () => {
+        const actions = ["continue", "record", "done"];
         for (let guard = 0; guard < 60 && (await enter.count()) === 0; guard += 1) {
-          const next = two.pad
-            .locator(
-              'button[data-action-id="continue"]:enabled, button[data-action-id="record"]:enabled, button[data-action-id="done"]:enabled',
-            )
-            .first();
-          // The roll panel animates, so its button is never "stable": press it without waiting.
-          // The panel can swap or unmount between the count and the click (an event scene, the
-          // next prompt). A short, lost click is that race: look again. The loop guard and the
-          // assertion below still fail the test when Enter never comes.
-          if ((await next.count()) > 0) {
-            await next.click({ force: true, timeout: 2_000 }).catch((error: unknown) => {
-              if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
-            });
-          } else await two.pad.waitForTimeout(250);
+          // The panel can swap or unmount under a press (an event scene, the next prompt): that
+          // lost press is looked at again. The loop guard and the assertion below still fail the
+          // test when Enter never comes.
+          if (!(await pressBetween(two.pad, { actions }))) {
+            await expect
+              .poll(
+                async () =>
+                  (await enter.count()) > 0 ||
+                  (await betweenTurnButtons(two.pad, actions).count()) > 0,
+                { timeout: 20_000 },
+              )
+              .toBe(true);
+          }
         }
         await expect(enter).toHaveCount(1, { timeout: 5_000 });
       });
       await test.step("press Enter at Egan's End", async () => {
-        await enter.click({ timeout: 10_000 });
+        await actByAction(two.pad, "enter", { timeout: 10_000 });
         await expect(deviceMain(two.pad).locator("section[data-building]")).toBeVisible({
           timeout: 20_000,
         });

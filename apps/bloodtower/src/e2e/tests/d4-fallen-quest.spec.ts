@@ -5,6 +5,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain } from "./support/device.ts";
 
 /**
  * D4/01 EV-11 (DEC-910, DEC-943): a fallen village that holds an open quest still shows Enter and
@@ -20,16 +21,6 @@ const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as cons
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const VILLAGE = "N-egans-end";
 const SEED = `d4~test-event:none~test-at:${VILLAGE}~test-skulls:${VILLAGE}=4~test-seat-together`;
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const options = (pad: Page) => deviceMain(pad).locator("[data-building-option]");
 const labelsOf = async (pad: Page) => {
@@ -56,25 +47,25 @@ test.describe("D4/01 a fallen building keeps its quest", { tag: "@ipad-only" }, 
       await installSessionSocketHook(pad);
       await pad.goto(`/join?code=${session.host.joinCode}`);
       await enterWithoutTower(pad);
-      await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+      await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
       const size = pad.locator(
         `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
       );
       await size.click();
       await expect(size).toHaveAttribute("aria-pressed", "true");
-      await clickAct(pad, "continue", "continue-game-settings");
+      await act(pad, "continue-game-settings", "continue");
       await holdHeroesFromTest(pad, [...FOUR]);
-      await clickAct(pad, "continue", "continue-claim-heroes");
+      await act(pad, "continue-claim-heroes", "continue");
       for (const id of SETUP_IDS) {
         await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-        if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-        await clickAct(pad, "continue", `continue-setup-${id}`);
+        if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+        await act(pad, `continue-setup-${id}`, "continue");
       }
-      await clickAct(pad, "continue", "continue-begin");
+      await act(pad, "continue-begin", "continue");
       for (const id of OPENING_IDS) {
-        await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+        await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
       }
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 
       // The move map: Enter is there and the fallen note is not.
@@ -82,7 +73,7 @@ test.describe("D4/01 a fallen building keeps its quest", { tag: "@ipad-only" }, 
       await expect(deviceMain(pad).locator("[data-fallen-box]")).toHaveCount(0);
 
       // Enter: exactly two rows, Quest then Leave. Leave is the toolbar button, not a row.
-      await clickAct(pad, "enter");
+      await actByAction(pad, "enter");
       await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({
         timeout: 20_000,
       });

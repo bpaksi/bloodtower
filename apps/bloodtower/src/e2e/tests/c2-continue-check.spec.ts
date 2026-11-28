@@ -19,6 +19,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { act, actOn, deviceMain, tableChanged } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 /**
@@ -46,7 +47,6 @@ type HookWindow = {
   __btLastBoardView?: { table?: WireTable | null; screen?: string };
 };
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
 const installBoardHook = async (page: Page) => {
@@ -115,15 +115,6 @@ const openPad = async (
   return { page, gate };
 };
 
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const selector = promptId
-    ? `button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`
-    : `button[data-action-id="${actionId}"]`;
-  const button = page.locator(selector).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 const closeAll = async (contexts: BrowserContext[]) => {
   for (const context of contexts.splice(0)) {
     await context.close().catch(() => undefined);
@@ -134,12 +125,13 @@ const quitToSession = async (pad: Page) => {
   const dismissWake = pad.locator('[data-action="dismiss-wake-notice"]');
   if ((await dismissWake.count()) > 0) await dismissWake.click();
   await pad.locator('[data-action="menu"]').click();
+  await expect(pad.locator("[data-menu]")).toBeVisible();
   const quitItem = pad.locator('button[data-gear-item="save-and-quit"]');
   if ((await quitItem.count()) > 0) {
     await quitItem.click();
     await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
   } else {
-    await clickAct(pad, "quit-story", "menu-quit");
+    await act(pad, "menu-quit", "quit-story");
   }
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
 };
@@ -150,24 +142,24 @@ const startTowerGameToDay1 = async (
   waitClock: { advance: (ms: number) => void } | null,
 ) => {
   await enterWithTower(pad);
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   await pad.locator('button[data-setting="party-size"][data-option="n-2"]').click();
   await pad.locator('button[data-setting="hints"][data-option="off"]').click();
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes", { timeout: 20_000 });
   await holdHeroesFromTest(pad, [...HEROES_2]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
   for (const moment of OPENING_MOMENTS) {
-    await clickAct(pad, "continue", openingPromptId(moment));
+    await act(pad, openingPromptId(moment), "continue");
   }
   await passChapterCard(pad, waitClock);
 };
@@ -182,9 +174,10 @@ const playDay1ToDay2WithTower = async (
   while (Date.now() < deadline) {
     const table = await wireTable(board);
     if (table?.day && table.day >= 2) return;
+    const before = JSON.stringify(table);
     if (table?.phase === "effects" && waitClock) {
       waitClock.advance(4_100);
-      await pad.waitForTimeout(150);
+      await tableChanged(board, before);
       continue;
     }
     // Prefer building skull records (never `inside`) so EV-01 has 0 trapped skulls.
@@ -192,8 +185,8 @@ const playDay1ToDay2WithTower = async (
       .locator('button[data-action-id="record"]:not([data-prompt-id$="--inside"]):enabled')
       .first();
     if ((await buildingRecord.count()) > 0) {
-      await buildingRecord.click();
-      await pad.waitForTimeout(150);
+      await actOn(pad, buildingRecord);
+      await tableChanged(board, before);
       continue;
     }
     const next = deviceMain(pad)
@@ -202,12 +195,12 @@ const playDay1ToDay2WithTower = async (
       )
       .first();
     if ((await next.count()) > 0) {
-      await next.click();
-      await pad.waitForTimeout(150);
+      await actOn(pad, next);
+      await tableChanged(board, before);
       continue;
     }
     if (waitClock) waitClock.advance(4_100);
-    await pad.waitForTimeout(150);
+    await tableChanged(board, before);
   }
   throw new Error("Never reached Day 2.");
 };
@@ -332,7 +325,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       };
       await recordScreen();
 
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
 
       // Walk through the check steps in order.
       for (const expectedStep of ["hero-minis", "skulls", "quest-tokens"]) {
@@ -347,7 +340,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         });
         await recordScreen();
         seenSteps.push(expectedStep);
-        await clickAct(pad, "confirm", `piece-check-${expectedStep}`);
+        await act(pad, `piece-check-${expectedStep}`, "confirm");
       }
 
       // Resumes Day 2 directly with no setup/settings/claim/tower screens shown.
@@ -406,7 +399,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
 
       await startTowerGameToDay1(padA.page, session.waitClock);
       await quitToSession(padA.page);
-      await clickAct(padA.page, "continue", "continue-saved-game");
+      await act(padA.page, "continue-saved-game", "continue");
 
       // Step 1 (hero-minis): both iPads show Done and Skip. Hold both presses and release together.
       for (const pad of [padA.page, padB.page]) {
@@ -437,11 +430,11 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       }
 
       // Skip skulls; Done quest-tokens.
-      await clickAct(padB.page, "skip", "piece-check-skulls");
+      await act(padB.page, "piece-check-skulls", "skip");
       await expect(deviceMain(padA.page)).toHaveAttribute("data-piece-check-step", "quest-tokens", {
         timeout: 20_000,
       });
-      await clickAct(padA.page, "confirm", "piece-check-quest-tokens");
+      await act(padA.page, "piece-check-quest-tokens", "confirm");
 
       // In play: board top band shows outline badge beside Tower; heroes are not marked.
       await expect(deviceMain(padA.page)).toHaveAttribute("data-screen", "play", {
@@ -515,11 +508,11 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         },
       );
       const sentBeforeContinue = session.tower.sent().length;
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "tower-choice", {
         timeout: 20_000,
       });
-      await clickAct(pad, "play-without-tower", "play-without-tower");
+      await act(pad, "play-without-tower", "play-without-tower");
 
       // Must show minis, skulls, and quest-tokens ONLY — no drums, no trapped-skulls.
       const seenSteps: string[] = [];
@@ -531,7 +524,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
           timeout: 20_000,
         });
         seenSteps.push(expected);
-        await clickAct(pad, "confirm", `piece-check-${expected}`);
+        await act(pad, `piece-check-${expected}`, "confirm");
       }
 
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
@@ -569,7 +562,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         "~test-quests-done:herald+ambush~test-skulls:N-dayside=1,E-duwani=2~test-foes:brigand@N-dayside~test-broken-seals:road-seal~test-drums:2,1,0~test-inside:2",
       );
       await quitToSession(pad);
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
 
       const checkBoardStep = async (
         stepId: string,
@@ -685,7 +678,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       await quitToSession(pad);
 
       // Run (a): with mock tower — Done on all except Skip on quest-tokens.
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       const seenA: Array<{ step: string; number: string }> = [];
       const expectedA = [
         { step: "hero-minis", number: "1" },
@@ -708,12 +701,12 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         seenA.push({ step: item.step, number: item.number });
 
         if (item.step === "quest-tokens") {
-          await clickAct(pad, "skip", "piece-check-quest-tokens");
+          await act(pad, "piece-check-quest-tokens", "skip");
         } else if (item.step === "drums") {
-          await clickAct(pad, "turn-drums", "piece-check-drums");
-          await clickAct(pad, "confirm", "piece-check-drums");
+          await act(pad, "piece-check-drums", "turn-drums");
+          await act(pad, "piece-check-drums", "confirm");
         } else {
-          await clickAct(pad, "confirm", `piece-check-${item.step}`);
+          await act(pad, `piece-check-${item.step}`, "confirm");
         }
       }
 
@@ -753,11 +746,11 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         },
       );
       const sentBeforeB = session.tower.sent().length;
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "tower-choice", {
         timeout: 20_000,
       });
-      await clickAct(pad, "play-without-tower", "play-without-tower");
+      await act(pad, "play-without-tower", "play-without-tower");
 
       const expectedB = [
         { step: "hero-minis", number: "1" },
@@ -773,7 +766,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         });
         await expect(boardMain(board)).toHaveAttribute("data-piece-check-number", item.number);
         seenB.push({ step: item.step, number: item.number });
-        await clickAct(pad, "confirm", `piece-check-${item.step}`);
+        await act(pad, `piece-check-${item.step}`, "confirm");
       }
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
       expect(seenB).toEqual([...expectedB]);
@@ -807,7 +800,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       await startTowerGameToDay1(pad, session.waitClock);
       await session.host.applyTestSeed("~test-skulls:N-dayside=1~test-drums:2,1,0~test-inside:2");
       await quitToSession(pad);
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
 
       // EV-09 (1-2): hero-minis
       await expect(boardMain(board)).toHaveAttribute("data-piece-check-step", "hero-minis", {
@@ -816,13 +809,13 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       await waitForBoardAnimationsSettled(board);
       await shoot(board, "c2-11-minis-board", testInfo);
       await shoot(pad, "c2-11-minis-ipad", testInfo);
-      await clickAct(pad, "confirm", "piece-check-hero-minis");
+      await act(pad, "piece-check-hero-minis", "confirm");
 
       // Step 2: skulls
       await expect(boardMain(board)).toHaveAttribute("data-piece-check-step", "skulls", {
         timeout: 20_000,
       });
-      await clickAct(pad, "confirm", "piece-check-skulls");
+      await act(pad, "piece-check-skulls", "confirm");
 
       // EV-22 (9-10): quest-tokens
       await expect(boardMain(board)).toHaveAttribute("data-piece-check-step", "quest-tokens", {
@@ -831,7 +824,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       await waitForBoardAnimationsSettled(board);
       await shoot(board, "c2-11-quest-tokens-board", testInfo);
       await shoot(pad, "c2-11-quest-tokens-ipad", testInfo);
-      await clickAct(pad, "confirm", "piece-check-quest-tokens");
+      await act(pad, "piece-check-quest-tokens", "confirm");
 
       // EV-09 (3-4): drums BEFORE press
       await expect(boardMain(board)).toHaveAttribute("data-piece-check-step", "drums", {
@@ -842,14 +835,14 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       await shoot(pad, "c2-11-drums-before-ipad", testInfo);
 
       // EV-09 (5-6): drums AFTER press
-      await clickAct(pad, "turn-drums", "piece-check-drums");
+      await act(pad, "piece-check-drums", "turn-drums");
       await expect(deviceMain(pad).locator('button[data-action-id="confirm"]')).toBeEnabled({
         timeout: 20_000,
       });
       await waitForBoardAnimationsSettled(board);
       await shoot(board, "c2-11-drums-after-board", testInfo);
       await shoot(pad, "c2-11-drums-after-ipad", testInfo);
-      await clickAct(pad, "confirm", "piece-check-drums");
+      await act(pad, "piece-check-drums", "confirm");
 
       // EV-09 (7-8): trapped-skulls
       await expect(boardMain(board)).toHaveAttribute("data-piece-check-step", "trapped-skulls", {
@@ -858,7 +851,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       await waitForBoardAnimationsSettled(board);
       await shoot(board, "c2-11-trapped-skulls-board", testInfo);
       await shoot(pad, "c2-11-trapped-skulls-ipad", testInfo);
-      await clickAct(pad, "confirm", "piece-check-trapped-skulls");
+      await act(pad, "piece-check-trapped-skulls", "confirm");
 
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
     } finally {

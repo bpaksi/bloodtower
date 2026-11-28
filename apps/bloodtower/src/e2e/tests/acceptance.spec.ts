@@ -10,23 +10,13 @@ import {
   holdHeroesFromTest,
   installSessionSocketHook,
   releaseTogether,
-  sendPlayPressFromTest,
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actOn, deviceMain, pressOpen } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page
-        .locator(`button[data-action-id="${actionId}"], button[data-action="${actionId}"]`)
-        .first();
-  await expect(button).toBeEnabled({ timeout: 30_000 });
-  await button.click();
-};
 
 const readDayNumber = async (page: Page): Promise<number | null> => {
   const text = await deviceMain(page).locator("p").first().textContent();
@@ -37,6 +27,7 @@ const readDayNumber = async (page: Page): Promise<number | null> => {
 /** Autoplay presses until the device shows the given day number (inclusive). */
 const playUntilDay = async (page: Page, targetDay: number) => {
   await holdHeroesFromTest(page, [...HERO_IDS]);
+  const open = deviceMain(page).locator("button[data-prompt-id][data-action-id]:not([disabled])");
   const deadline = Date.now() + 240_000;
   while (Date.now() < deadline) {
     const day = await readDayNumber(page);
@@ -45,14 +36,16 @@ const playUntilDay = async (page: Page, targetDay: number) => {
     if (screen === "pause") {
       await holdHeroesFromTest(page, [...HERO_IDS]);
     }
-    const pressed = await sendPlayPressFromTest(page);
-    if (!pressed) await page.waitForTimeout(50);
-    else await page.waitForTimeout(10);
+    const pressed = await pressOpen(page, {
+      prefer: ["continue", "record", "end-turn", "leave", "enter"],
+    });
+    if (!pressed) {
+      // Nothing to press yet: wait for a button.
+      await expect.poll(async () => (await open.count()) > 0, { timeout: 30_000 }).toBe(true);
+    }
   }
   throw new Error(`Timed out before reaching day ${targetDay}`);
 };
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 
 const waitForPlayScreen = async (page: Page) => {
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play", { timeout: 60_000 });
@@ -63,8 +56,8 @@ const walkFullSetup = async (page: Page, joinCode: string, board?: Page) => {
   await page.goto(`/join?code=${joinCode}`);
   await expect(page).toHaveURL(/\/device/, { timeout: 30_000 });
   await enterWithTower(page);
-  await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(page, "continue", "continue-game-settings");
+  await act(page, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(page, "continue-game-settings", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes", {
     timeout: 15_000,
   });
@@ -96,7 +89,7 @@ const walkFullSetup = async (page: Page, joinCode: string, board?: Page) => {
       'button[data-prompt-id="continue-claim-heroes"][data-action-id="continue"]:not([disabled])',
     ),
   ).toBeEnabled({ timeout: 15_000 });
-  await clickAct(page, "continue", "continue-claim-heroes");
+  await act(page, "continue-claim-heroes", "continue");
 
   // Wait until each step is the one on screen. Reading the attribute and clicking
   // immediately can still see the previous step after Done, then miss that button.
@@ -104,12 +97,12 @@ const walkFullSetup = async (page: Page, joinCode: string, board?: Page) => {
   for (const id of setupIds) {
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
     await expect(deviceMain(page)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-    await clickAct(page, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+    await act(page, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
   await holdHeroesFromTest(page, [...HERO_IDS]);
-  await clickAct(page, "continue", "continue-begin");
+  await act(page, "continue-begin", "continue");
   await waitForPlayScreen(page);
 };
 
@@ -158,7 +151,7 @@ test("quit from pause lands on session; continue resumes after host restart", as
     const quitPrompt = await quit.getAttribute("data-prompt-id");
     expect(quitPrompt).toMatch(/^pause-\d+-quit$/);
     const connectsBefore = tower.sent().filter((item) => item.type === "connect").length;
-    await clickAct(page, "quit-story", quitPrompt ?? undefined);
+    await act(page, quitPrompt ?? "", "quit-story");
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });
@@ -200,7 +193,7 @@ test("quit from pause lands on session; continue resumes after host restart", as
     ).toBeVisible({
       timeout: 20_000,
     });
-    await clickAct(page2, "continue", "continue-saved-game");
+    await act(page2, "continue-saved-game", "continue");
     await holdHeroesFromTest(page2, [...HERO_IDS]);
     await finishPieceCheck(page2);
     await expect(deviceMain(page2)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
@@ -213,11 +206,24 @@ test("quit from pause lands on session; continue resumes after host restart", as
         .locator('button[data-action-id="walk"]:not([disabled])')
         .first();
       if ((await walkBtn.count()) > 0) {
-        await walkBtn.click();
+        await actOn(page2, walkBtn);
         walked = true;
         break;
       }
-      if (!(await sendPlayPressFromTest(page2))) await page2.waitForTimeout(50);
+      if (
+        !(await pressOpen(page2, { prefer: ["continue", "record", "end-turn", "leave", "enter"] }))
+      ) {
+        // Nothing to press yet: wait for a button.
+        await expect
+          .poll(
+            async () =>
+              (await deviceMain(page2)
+                .locator("button[data-prompt-id][data-action-id]:not([disabled])")
+                .count()) > 0,
+            { timeout: 30_000 },
+          )
+          .toBe(true);
+      }
     }
     expect(walked).toBe(true);
     await expect(deviceMain(page2)).toHaveAttribute("data-screen", "play");
@@ -260,14 +266,20 @@ test("core: one winner per press, private wire, disconnect pause, run from event
     await pageB.goto(joinPage);
 
     await test.step("one tower-connect press wins when both devices press together", async () => {
-      await clickAct(pageA, "board-set-up", "base-board-done");
+      await act(pageA, "base-board-done", "board-set-up");
       await expect(deviceMain(pageB)).toHaveAttribute("data-screen", "tower-choice", {
         timeout: 20_000,
       });
       gateA.hold();
       gateB.hold();
-      await clickAct(pageA, "tower-connect", "tower-connect");
-      await clickAct(pageB, "tower-connect", "tower-connect");
+      // Both presses are held at the gate until released together, so no ack comes yet: a plain
+      // click, not `act`.
+      const connectButton = (page: Page) =>
+        deviceMain(page).locator(
+          'button[data-prompt-id="tower-connect"][data-action-id="tower-connect"]',
+        );
+      await connectButton(pageA).click();
+      await connectButton(pageB).click();
       await gateA.held(1);
       await gateB.held(1);
       expect(releaseTogether(gateA, gateB)).toBe(2);
@@ -279,10 +291,10 @@ test("core: one winner per press, private wire, disconnect pause, run from event
       expect(tower.sent().filter((item) => item.type === "connect")).toHaveLength(1);
     });
 
-    await clickAct(pageA, "tower-calibrate", "tower-calibrate");
+    await act(pageA, "tower-calibrate", "tower-calibrate");
     await setSoundAndKeep(pageA);
-    await clickAct(pageA, "continue", `continue-pick-story-${STORY_ID}`);
-    await clickAct(pageA, "continue", "continue-game-settings");
+    await act(pageA, `continue-pick-story-${STORY_ID}`, "continue");
+    await act(pageA, "continue-game-settings", "continue");
     await expect(deviceMain(pageA)).toHaveAttribute("data-screen", "claim-heroes", {
       timeout: 15_000,
     });
@@ -307,7 +319,7 @@ test("core: one winner per press, private wire, disconnect pause, run from event
 
     await holdHeroesFromTest(pageA, [...HERO_IDS]);
     await holdHeroesFromTest(pageB, [...HERO_IDS]);
-    await clickAct(pageA, "continue", "continue-claim-heroes");
+    await act(pageA, "continue-claim-heroes", "continue");
     // Name each setup step. A generic Continue retargets after that button
     // detaches and can press Begin before this loop looks for it.
     const setupIds = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
@@ -318,15 +330,15 @@ test("core: one winner per press, private wire, disconnect pause, run from event
       await expect(pageA.getByText("Only Hero A hears this.")).toBeVisible();
       await expect(pageA.getByText("Only Hero D hears this.")).toHaveCount(0);
       sawPrivateLine = true;
-      if (id === "starting-purse") await clickAct(pageA, "spin", "spin-setup-starting-purse");
-      await clickAct(pageA, "continue", `continue-setup-${id}`);
+      if (id === "starting-purse") await act(pageA, "spin-setup-starting-purse", "spin");
+      await act(pageA, `continue-setup-${id}`, "continue");
     }
     await expect(deviceMain(pageA)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
     await expect(pageA.getByText("Only Hero A hears this.")).toBeVisible();
     await expect(pageA.getByText("Only Hero D hears this.")).toHaveCount(0);
     sawPrivateLine = true;
     await holdHeroesFromTest(pageA, [...HERO_IDS]);
-    await clickAct(pageA, "continue", "continue-begin");
+    await act(pageA, "continue-begin", "continue");
     expect(sawPrivateLine).toBe(true);
     await waitForPlayScreen(pageA);
 
