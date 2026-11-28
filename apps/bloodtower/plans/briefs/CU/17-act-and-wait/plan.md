@@ -12,9 +12,9 @@ Keep this a checklist; do not write a second design doc.
 - Evals: ./eval.md
 - Mockup: none (no screen change)
 - Risk: Med (a protocol field and the host's send path; nothing physical)
-- Depends on: its approval.md on main. PR 1 starts after #603 merges (it edits `c3-hints.spec.ts` and `c2-play-again.spec.ts`, which PR 2 rewrites).
-- Deps change: PR 3 only (root `package.json` `check:repo` script line; no dependency added or changed)
-- Runs: PR 1 and PR 2 local (protocol and host send path; the flakes show on Bob's Mac). PR 3 to PR 7 cloud.
+- Depends on: its approval.md on main. PR 1 starts after #603 merges (it edits `c3-hints.spec.ts` and `c2-play-again.spec.ts`, which PR A rewrites). Two PRs follow PR 1: PR A (#590, every spec) and PR B (#612, the check), PR B after PR A.
+- Deps change: PR B only (root `package.json` `check:repo` script line; no dependency added or changed)
+- Runs: PR 1 local (protocol and host send path). PR A and PR B cloud.
 - Model: PR 1 opus (protocol and host). The rest sonnet.
 
 ### The problem, from main (ed60eebe)
@@ -38,34 +38,32 @@ Keep this a checklist; do not write a second design doc.
    - `untilScreen(pad, screen, step?, { timeout })`: waits for `data-screen` (and the setup step, using the attribute the screen already renders; inspect first). For views the pad did not cause: another iPad's press, a timer, a host restart.
    - `readStatus(pad)`: reads every status attribute (day, moves, space, inside, building, acting hero, roll) and `seq` in one `evaluate`, so all fields come from the same render. Missing attributes come back `null`, never `0` or `""`.
    - `pressOpen(pad, { prefer, skip })`: replaces the five `pressOnce` copies. It picks from the buttons rendered on screen, then goes through `act`.
-4. **Specs move to the helpers** and their local copies are deleted (PR 2, PR 4 to PR 7). A fixed sleep becomes a wait on a named attribute; a read straight after a press comes after `act` or `untilScreen`.
-5. **A repo check** (PR 3): `scripts/check-e2e-waits.mjs`, run by `pnpm check:repo`, with `scripts/check-e2e-waits.test.mjs`. In `apps/bloodtower/src/e2e/tests/**/*.ts` it counts, per file:
+4. **Specs move to the helpers** and their local copies are deleted (PR A). A fixed sleep becomes a wait on a named attribute; a read straight after a press comes after `act` or `untilScreen`. A claim that nothing happens (the tower is sent nothing without a press) has no event to wait for, so it runs through `holdsFor`, which checks the claim every 100 ms for the window and fails the moment it breaks.
+5. **A repo check** (PR B): `scripts/check-e2e-waits.mjs`, run by `pnpm check:repo`, with `scripts/check-e2e-waits.test.mjs`. In `apps/bloodtower/src/e2e/tests/**/*.ts` it counts, per file:
    - `wait`: any `waitForTimeout(`.
    - `read-after-press`: a non-retrying read (`evaluateAll`, `allInnerTexts`, `allTextContents`, `getAttribute`, `count`, `innerText`, `textContent`, `inputValue`, `isVisible`, `isEnabled`, `isChecked`) after a press (`.click(`, `.tap(`, `clickAct(`, `pressOnce(`, a raw `send(` of an `act`) in the same function, with no wait between (`act(`, `untilScreen(`, `await expect(`, `expect.poll(`, `toPass(`, `waitFor`).
    - The allowlist `scripts/e2e-waits-allowlist.json` holds today's counts per file and rule. More than the allowlist fails. Fewer also fails, with the line to lower, so the list only shrinks. A file not in the list is allowed 0. `support/device.ts` is exempt by name.
 
 ### PRs (one branch each, in order)
 
-| PR | Branch | What | Touches |
+Two PRs after PR 1 instead of six (2026-11-28): PR A moves every active spec in one go, and PR B adds the repo check once nothing is left to allowlist.
+
+| PR | Issue / branch | What | Touches |
 |---|---|---|---|
-| 1 | `feat/bloodtower-cu17-view-seq` | Design 1 to 3, plus `support/device.test` spec proving the helpers (EV-01 to EV-06) | `apps/bloodtower/src/protocols/v2/views.ts`, `protocols/v2/schema.test.ts`, `src/server/hub/host.ts`, `src/server/hub/*.test.ts` (added cases), `src/server/core/session.ts` (the `acked` count and the send after a press), `src/server/core/*.test.ts` (added cases), `src/web/components/device/CoreDeviceScreen.tsx` (two attributes), `src/e2e/tests/support/device.ts` (new), `src/e2e/tests/act-and-wait.spec.ts` (new) |
-| 2 | `chore/bloodtower-cu17-flaky-specs` | The specs that flaked: `c2-play-again`, `c3-hints`, `f1-04-chapter-one-win`, `w7-move-map`, `w7-fix-position`. Local copies deleted. `--repeat-each=10` evidence (EV-08) | those five spec files |
-| 3 | `chore/bloodtower-cu17-e2e-waits-check` | The repo check and the allowlist at the counts left after PR 2 (EV-09 to EV-11) | `scripts/check-e2e-waits.mjs` (new), `scripts/check-e2e-waits.test.mjs` (new), `scripts/e2e-waits-allowlist.json` (new), root `package.json` (`check:repo` line only), root `CLAUDE.md` (one Commands row) |
-| 4 | `chore/bloodtower-cu17-specs-w` | `w1-chrome`, `w2-step-1`, `w3-pick-story`, `w4-party`, `w5-setup`, `w6-board-layers`, `startup-frames-fit`, `sound-unlock`, `sound-dialog`, `smoke` | those spec files, `scripts/e2e-waits-allowlist.json` |
-| 5 | `chore/bloodtower-cu17-specs-c2` | `c2-dialog-border`, `c2-ipad-awake`, `c2-session-enter`, `c2-session-screen`, `c2-tower-lost`, `join-hydration`, `ipad-parchment-shell`, `cu16-continue-repick` | those spec files, the allowlist |
-| 6 | `chore/bloodtower-cu17-specs-c3` | `c3-building`, `c3-corruption-mark`, `c3-day`, `c3-event`, `c3-game-end`, `c3-panels`, `c3-quest`, `c3-skull-lines` | those spec files, the allowlist |
-| 7 | `chore/bloodtower-cu17-specs-rest` | `a1-asset-id-label`, `a1-demo-playback`, `acceptance`, `area-077`, `c4-tuning-switches`, `d1-skull-loss`, `d4-fallen-quest`, `d5-pool`, `d6-fortunate`, `ee01-quest-pick`, `f1-03-live-quests` | those spec files, the allowlist, `support/acceptance.ts` and `support/walk.ts` if they hold copies |
+| 1 | #610, `feat/bloodtower-cu17-view-seq` (merged) | Design 1 to 3, plus `support/device.test` spec proving the helpers (EV-01 to EV-06) | `apps/bloodtower/src/protocols/v2/views.ts`, `protocols/v2/schema.test.ts`, `src/server/hub/host.ts`, `src/server/hub/*.test.ts` (added cases), `src/server/core/session.ts` (the `acked` count and the send after a press), `src/server/core/*.test.ts` (added cases), `src/web/components/device/CoreDeviceScreen.tsx` (two attributes), `src/e2e/tests/support/device.ts` (new), `src/e2e/tests/act-and-wait.spec.ts` (new) |
+| A | #590, `plan/590-e2e-act-until-screen` | Test-only; merges on green with no review. Every active spec moves onto the shared helpers, in commits one group at a time (a red shard points at one group): (1) the flaky five `c2-play-again`, `c3-hints`, `f1-04-chapter-one-win`, `w7-move-map`, `w7-fix-position`, plus the two under-load timeouts in `demoPack.test.ts` and `battle.test.ts`; (2) `w1-chrome`, `w2-step-1`, `w3-pick-story`, `w4-party`, `w5-setup`, `w6-board-layers`, `startup-frames-fit`, `sound-unlock`, `sound-dialog`, `smoke`; (3) `c2-dialog-border`, `c2-ipad-awake`, `c2-session-enter`, `c2-session-screen`, `c2-tower-lost`, `join-hydration`, `ipad-parchment-shell`, `cu16-continue-repick`; (4) `c3-building`, `c3-chapter`, `c3-corruption-mark`, `c3-day`, `c3-event`, `c3-game-end`, `c3-panels`, `c3-quest`, `c3-skull-lines`; (5) `a1-asset-id-label`, `a1-demo-playback`, `acceptance`, `area-077`, `c4-tuning-switches`, `d1-skull-loss`, `d4-fallen-quest`, `d5-pool`, `d6-fortunate`, `ee01-quest-pick`, `f1-03-live-quests`, `c2-continue-check`, `c3-outcome`, `c3-stats`, and the helper copies in `support/acceptance.ts` and `support/walk.ts`. Local copies deleted, `releaseHeroes()` removed from `c3-event` (CU/16 #582). `--repeat-each=10` evidence for the flaky five (EV-08). The body gives each file's `waitForTimeout(` and read-after-press count before and after, so PR B can seed its allowlist at 0 | the spec files above, `src/e2e/tests/support/acceptance.ts`, `support/walk.ts`, `support/device.ts` (added `actOn`, `actByAction`, `pressBetween`, `holdsFor`, `tableChanged`), `src/assets/needs/demoPack.test.ts` and `src/engine/loops/battle/battle.test.ts` (timeouts only), this `plan.md` |
+| B | #612, `chore/bloodtower-cu17-e2e-waits-check` | The repo check and its allowlist (EV-09 to EV-11). The allowlist starts at 0 for every active spec; only the ignored visual specs and `support/animations.ts` keep their counts | `scripts/check-e2e-waits.mjs` (new), `scripts/check-e2e-waits.test.mjs` (new), `scripts/e2e-waits-allowlist.json` (new), root `package.json` (`check:repo` line only), root `CLAUDE.md` (one Commands row) |
 
 - Every path above is under `apps/bloodtower/` unless it starts with `scripts/` or is a root file.
-- PR 4 to PR 7 each share the allowlist, so they merge one after another (no batch runs two of them). A PR that finds a spec too large for its group (`c3-day` 1,410 lines, `w1-chrome` 1,328) may split off one file into its own PR; that updates this table in the same commit.
+- A spec that is too large for one commit (`c3-day` 1,410 lines, `w1-chrome` 1,328) stays in its group's commit; the group order is what lets one red shard point at one group.
 - The specs `playwright.config.ts` ignores (`visual-layer`, `board-look`, `backdrop-flicker`, `hunter-portraits`, `keeper-fit`, `opening-screens`, `startup-shell`, `landing`) stay as they are and stay in the allowlist.
-- **The test-lock hook.** PR 2 and PR 4 to PR 7 are `chore/` branches (Bob, 2026-11-23): they change tests only and fix no app bug, so review fixes to a spec go on the same branch.
+- **The test-lock hook.** PR A is a `plan/` branch and changes tests only (no app bug is fixed), so review fixes to a spec go on the same branch.
 
 ### Overlaps
 
-- `chore/bloodtower-e2e-shards` (if still open) edits project gating in specs. Whichever lands second rebases; PR 2 to PR 7 keep each spec's `test.skip(testInfo.project.name ...)` lines as they are.
+- `chore/bloodtower-e2e-shards` (if still open) edits project gating in specs. Whichever lands second rebases; PR A keeps each spec's `test.skip(testInfo.project.name ...)` lines as they are.
 - CU/16 (`CoreDeviceScreen.tsx` ~852, ~882, ~1091 to ~1130) and C3/12 PR 2 (`web/components/device/**`): PR 1's hunks are ~922 and ~995 only. Separate hunks; the second rebases.
-- #603 (`c3-hints`, `c2-play-again`): PR 1 waits for it; PR 2 rewrites the same helpers on top of it.
+- #603 (`c3-hints`, `c2-play-again`): PR 1 waits for it; PR A rewrites the same helpers on top of it.
 
 ## What it does
 
@@ -96,9 +94,8 @@ Cutover: Y
 Contract is ./eval.md. List EV IDs; do not restate them.
 
 - [ ] PR 1: EV-01 to EV-07 pass (verifier table on PR).
-- [ ] PR 2: EV-08 passes: the five specs at `--repeat-each=10` on their projects, 0 failures, run on Bob's Mac and in CI, results in the PR body.
-- [ ] PR 3: EV-09 to EV-11 pass.
-- [ ] PR 4 to PR 7: EV-12 passes for that PR's files, and the full e2e suite is green in CI.
+- [ ] PR A: EV-08 passes: the five specs at `--repeat-each=10` on their projects, 0 failures, results in the PR body. EV-12 passes for every file the PR lists (no local copy, no `waitForTimeout(`, no read after a press, every `EV-` title kept), the two under-load timeouts are gone, and the full e2e suite is green in CI.
+- [ ] PR B: EV-09 to EV-11 pass, with the allowlist at 0 for every active spec.
 - [ ] Each PR: `pnpm check` passes; the PR body names the step (CU/17 PR n).
 - Not required: a physical Tower run; migrating the board-side waits; zeroing the allowlist for the ignored visual specs.
 
@@ -112,7 +109,7 @@ Contract is ./eval.md. List EV IDs; do not restate them.
 
 - **Ruled by Bob, 2026-11-23:**
   1. **The press signal. RULED (Bob, 2026-11-23, chat): `seq` and `acked`**, as above. `act` waits for `acked`, so a broadcast from a timer or another iPad cannot pass for the press. (The other choice was `seq` only, which a hint timer, the tower watch or another iPad's press could satisfy before the press is handled.)
-  2. **test-lock on the migration branches. RULED (Bob, 2026-11-23, chat): `chore/bloodtower-cu17-...`** for PR 2 and PR 4 to PR 7. (The other choice was `fix/`, where test-lock allows spec changes only in the first commit.)
+  2. **test-lock on the migration branches. RULED (Bob, 2026-11-23, chat): `chore/bloodtower-cu17-...`** for the spec-migration PRs (now PR A and PR B; plan-run names the branches `plan/<issue>-<slug>` and `chore/...`, and test-lock only restricts `fix/` branches). (The other choice was `fix/`, where test-lock allows spec changes only in the first commit.)
 - **Left out. RULED (Bob, 2026-11-23):** the board side (`main.bt-board`) gets no `seq`.
 
 ## Eval approval

@@ -6,6 +6,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, deviceMain, holdsFor, pressOpen } from "./support/device.ts";
 
 /**
  * D1 / 01-skull-loss-dispatch EV-09 (DEC-905, DEC-931, DEC-915; C3/10 EV-08). The fatal skull of a
@@ -59,53 +60,20 @@ const installBoardHook = async (page: Page) => {
 const wireTable = (page: Page) =>
   page.evaluate(() => (window as unknown as HookWindow).__btLastBoardView?.table ?? null);
 
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
-const SKIP = ["quit-story", "reconnect", "go-on-without", "new-game", "done-for-tonight", "back"];
-const PREFER = ["continue", "end-turn", "record", "leave", "enter"];
-const pressOnce = (pad: Page) =>
-  pad.evaluate(
-    ({ prefer, skip }) => {
-      const win = window as unknown as HookWindow;
-      const socket = win.__btSessionSocket;
-      const view = win.__btLastDeviceView;
-      if (!socket || socket.readyState !== WebSocket.OPEN || !view) return false;
-      const open = view.actions.filter((action) => action.open);
-      let pick = open.find((action) => action.promptId === "regroup-done") ?? null;
-      for (const actionId of prefer) {
-        if (pick) break;
-        pick = open.find((action) => action.actionId === actionId) ?? null;
-      }
-      pick = pick ?? open.find((action) => !skip.includes(action.actionId)) ?? null;
-      if (!pick) return false;
-      socket.send(
-        JSON.stringify({
-          v: 2,
-          type: "act",
-          payload: { promptId: pick.promptId, actionId: pick.actionId, args: {} },
-        }),
-      );
-      return true;
-    },
-    {
-      prefer: PREFER,
-      skip: [...SKIP, "split", "join", "walk", "tower-connect", "tower-calibrate"],
-    },
-  );
-
+/** Presses open body buttons on the iPad (each waits for the host's ack) until the board is on `phase`. */
 const playUntil = async (pad: Page, board: Page, phase: string, what: string) => {
+  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
   const deadline = Date.now() + 150_000;
   while (Date.now() < deadline) {
     if ((await wireTable(board))?.phase === phase) return;
     const before = JSON.stringify(await wireTable(board));
-    if (!(await pressOnce(pad))) {
-      await pad.waitForTimeout(50);
+    if (!(await pressOpen(pad, { preferPrompts: ["regroup-done"] }))) {
+      // Nothing to press yet: wait for a button, or for the phase.
+      await expect
+        .poll(async () => (await wireTable(board))?.phase === phase || (await open.count()) > 0, {
+          timeout: 30_000,
+        })
+        .toBe(true);
       continue;
     }
     try {
@@ -149,23 +117,23 @@ const startGame = async (browser: Browser, testInfo: TestInfo, markers: string) 
   });
   await pad.goto(`/join?code=${session.host.joinCode}`);
   await enterWithoutTower(pad);
-  await clickAct(pad, "continue", "continue-pick-story-test");
+  await act(pad, "continue-pick-story-test", "continue");
   await pad
     .locator(`button[data-setting="party-size"][data-option="n-4"][data-action="set"]`)
     .click();
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [...FOUR]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(pad.locator("main.bt-device")).toHaveAttribute("data-setup-step", id, {
       timeout: 20_000,
     });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   return { session, context, pad, board };
 };
@@ -201,7 +169,7 @@ const playFatalNight = async (
     await expect(board.locator("#skull [data-skull-line]")).toHaveText(`A skull falls on ${line}.`);
 
     // Press past the line.
-    await clickAct(pad, "continue", "skull-sim-day-1");
+    await act(pad, "skull-sim-day-1", "continue");
     await check({ pad, board });
   } finally {
     await context.close();
@@ -217,8 +185,7 @@ test.describe("D1 the fatal skull ends the game", () => {
   }, testInfo) => {
     test.setTimeout(300_000);
     await playFatalNight(browser, testInfo, async ({ board }) => {
-      await board.waitForTimeout(1_000);
-      await expect(board.locator(EFFECTS_PANEL)).toHaveCount(0);
+      await holdsFor(1_000, () => expect(board.locator(EFFECTS_PANEL)).toHaveCount(0));
     });
   });
 
