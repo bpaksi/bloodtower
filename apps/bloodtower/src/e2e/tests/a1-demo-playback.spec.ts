@@ -64,7 +64,11 @@ const variant = (label: string, drop: string[]) => {
 };
 
 test.beforeAll(async ({ browser: _browser }) => {
-  test.setTimeout(240_000);
+  // The render draws every picture of packs/test at 3840x2160 (about 180 s alone, as in demoPack.test.ts).
+  // On main's CI shard 4 (2 workers) this hook ended inside the old 240 s with little to spare (the
+  // spec's first test finished 196 s after the shard started); a slower run of the same code timed
+  // out on PR #667 (#590). 600 s is about three times the time on main. The work is unchanged.
+  test.setTimeout(600_000);
   work = tempDir("work");
   packed = tempDir("packs");
   const repoPacks = loadConfig({ env: {} }).packsDir;
