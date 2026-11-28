@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { errors, expect, type Locator, type Page } from "@playwright/test";
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 
@@ -142,6 +142,62 @@ export const act = async (
     );
   }
 };
+
+/**
+ * `act` for a prompt button a spec picks with a locator (by label, by action, by a prompt-id
+ * suffix) because its prompt id carries a hero, a space or a day number the spec does not know.
+ * Waits for the first match, reads its prompt and action ids, then goes through `act`, so the same
+ * `data-acked` wait covers the press. The locator must resolve to a `button[data-prompt-id][data-action-id]`
+ * inside `main.bt-device`.
+ */
+export const actOn = async (
+  pad: Page,
+  button: Locator,
+  options?: { timeout?: number },
+): Promise<number> => {
+  const timeout = options?.timeout ?? DEFAULT_TIMEOUT_MS;
+  const deadline = Date.now() + timeout;
+  let ids: { promptId: string | null; actionId: string | null };
+  try {
+    ids = await button.first().evaluate(
+      (node) => ({
+        promptId: node.getAttribute("data-prompt-id"),
+        actionId: node.getAttribute("data-action-id"),
+      }),
+      undefined,
+      { timeout },
+    );
+  } catch (error: unknown) {
+    const diag = await formatDiag(pad);
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `actOn(${String(button)}) found no button (${diag}, timeout=${timeout}ms): ${detail}`,
+      { cause: error },
+    );
+  }
+  if (!ids.promptId || !ids.actionId) {
+    const diag = await formatDiag(pad);
+    throw new Error(
+      `actOn(${String(button)}): the button has no data-prompt-id and data-action-id (${diag})`,
+    );
+  }
+  return act(pad, ids.promptId, ids.actionId, { timeout: Math.max(1, deadline - Date.now()) });
+};
+
+/**
+ * `act` for a press a spec names by its action alone: waits for the first enabled button with
+ * `actionId` in `main.bt-device`, then goes through `actOn`.
+ */
+export const actByAction = async (
+  pad: Page,
+  actionId: string,
+  options?: { timeout?: number },
+): Promise<number> =>
+  actOn(
+    pad,
+    deviceMain(pad).locator(`button[data-action-id=${JSON.stringify(actionId)}]:not([disabled])`),
+    options,
+  );
 
 /**
  * Waits for `main.bt-device` to render a host view on `screen` (and `data-setup-step` or
@@ -301,4 +357,88 @@ export const pressOpen = async (
 
   const seq = await act(pad, pick.promptId, pick.actionId, { timeout: options?.timeout });
   return { promptId: pick.promptId, actionId: pick.actionId, seq };
+};
+
+/** The buttons a table presses between turns: the roll, the skull, done, a turn end. */
+export const BETWEEN_TURNS = ["continue", "record", "done", "end-turn"] as const;
+
+/** The `BETWEEN_TURNS` buttons the iPad offers now, in page order. */
+export const betweenTurnButtons = (pad: Page, actions: readonly string[] = BETWEEN_TURNS) =>
+  deviceMain(pad).locator(actions.map((id) => `button[data-action-id="${id}"]:enabled`).join(", "));
+
+/**
+ * Presses the first of the `BETWEEN_TURNS` buttons the iPad offers, through `act`. Returns false
+ * when none is offered. A roll panel can swap out under the press: if that very button is gone
+ * afterwards, the screen moved on and the caller looks again. Any other failure is thrown.
+ */
+export const pressBetween = async (
+  pad: Page,
+  options?: { actions?: readonly string[]; timeout?: number },
+): Promise<boolean> => {
+  const next = betweenTurnButtons(pad, options?.actions).first();
+  if ((await next.count()) === 0) return false;
+  const ids = await next.evaluate((node) => ({
+    promptId: node.getAttribute("data-prompt-id") ?? "",
+    actionId: node.getAttribute("data-action-id") ?? "",
+  }));
+  try {
+    await act(pad, ids.promptId, ids.actionId, { timeout: options?.timeout ?? 10_000 });
+  } catch (error: unknown) {
+    const stillOffered = await deviceMain(pad)
+      .locator(
+        `button[data-prompt-id=${JSON.stringify(ids.promptId)}][data-action-id=${JSON.stringify(ids.actionId)}]`,
+      )
+      .count();
+    if (stillOffered > 0) throw error;
+  }
+  return true;
+};
+
+/**
+ * True once the board's table differs from `before` (its JSON), within `timeout` ms; false if it
+ * never does. Reads `window.__btLastBoardView`, which a spec's own board hook keeps. A press that
+ * changes nothing on the board (a turn ending in place) is expected, so only that timeout is
+ * turned into `false`; any other failure is thrown.
+ */
+export const tableChanged = async (
+  board: Page,
+  before: string,
+  timeout = 2_000,
+): Promise<boolean> => {
+  try {
+    await board.waitForFunction(
+      (seen) =>
+        JSON.stringify(
+          (window as unknown as { __btLastBoardView?: { table?: unknown } }).__btLastBoardView
+            ?.table ?? null,
+        ) !== seen,
+      before,
+      { timeout },
+    );
+    return true;
+  } catch (error: unknown) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    return false;
+  }
+};
+
+/**
+ * For "nothing happens" claims, such as the tower is sent nothing without a press. There is no
+ * event to wait for when nothing should happen, so the claim needs a stretch of real time. This
+ * runs `check` at once, again every `every` ms, and once more at the end of `ms`, and throws the
+ * moment it fails, so a violation is caught where it happens and not only after a fixed sleep.
+ */
+export const holdsFor = async (
+  ms: number,
+  check: () => void | Promise<void>,
+  every = 100,
+): Promise<void> => {
+  const deadline = Date.now() + ms;
+  await check();
+  while (Date.now() < deadline) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, Math.min(every, Math.max(1, deadline - Date.now())));
+    });
+    await check();
+  }
 };

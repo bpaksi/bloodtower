@@ -20,6 +20,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, actOn, deviceMain, readStatus } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
@@ -40,18 +41,6 @@ const spaces = JSON.parse(
 
 const spaceById = new Map(spaces.spaces.map((space) => [space.id, space]));
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
-const status = (page: Page) => deviceMain(page).locator("p").first();
-
 const offerIds = async (page: Page) =>
   page.locator("main button[data-prompt-id]").evaluateAll((nodes) =>
     nodes
@@ -60,20 +49,6 @@ const offerIds = async (page: Page) =>
       .sort()
       .join("|"),
   );
-
-const readStatus = async (page: Page) => {
-  const line = status(page);
-  return {
-    day: await line.getAttribute("data-day"),
-    moves: await line.getAttribute("data-moves"),
-    space: await line.getAttribute("data-space"),
-    inside: await line.getAttribute("data-inside"),
-    building: await line.getAttribute("data-building"),
-    hero: await line.getAttribute("data-acting-hero"),
-    roll: await line.getAttribute("data-roll"),
-    modifier: await line.getAttribute("data-modifier"),
-  };
-};
 
 const nearestMissing = (start: string, seen: Set<string>): string[] | null => {
   const queue: string[][] = [[start]];
@@ -111,14 +86,14 @@ const finishSetup = async (page: Page) => {
   for (const id of SETUP_IDS) {
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
     await expect(deviceMain(page)).toHaveAttribute("data-setup-step", id);
-    if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-    await clickAct(page, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+    await act(page, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(page, "continue", "continue-begin");
+  await act(page, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
     await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
-    await clickAct(page, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(page, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
   await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
@@ -130,8 +105,8 @@ const skipTowerToClaim = async (page: Page, joinCode: string) => {
   await expect(page).toHaveURL(/\/device/);
   await enterWithoutTower(page);
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
-  await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(page, "continue", "continue-game-settings");
+  await act(page, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(page, "continue-game-settings", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
 };
 
@@ -242,11 +217,11 @@ const reachPlay = async (device: Page, joinCode: string, linked: boolean) => {
     await enterWithoutTower(device);
   }
   await expect(deviceMain(device)).toHaveAttribute("data-screen", "pick-story");
-  await clickAct(device, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(device, "continue", "continue-game-settings");
+  await act(device, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(device, "continue-game-settings", "continue");
   await expect(deviceMain(device)).toHaveAttribute("data-screen", "claim-heroes");
   await holdHeroesFromTest(device, [...HERO_IDS]);
-  await clickAct(device, "continue", "continue-claim-heroes");
+  await act(device, "continue-claim-heroes", "continue");
   await finishSetup(device);
   // The mock browser has no wake lock, so its notice can sit over the phone's Menu dialog.
   const dismissWake = device.locator('[data-action="dismiss-wake-notice"]');
@@ -295,7 +270,7 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
     await contextB.close();
 
     await holdHeroesFromTest(device, [...HERO_IDS]);
-    await clickAct(device, "continue", "continue-claim-heroes");
+    await act(device, "continue-claim-heroes", "continue");
     await finishSetup(device);
 
     await expect(device.locator("[data-kingdom='Arisilon (N)']")).toContainText(
@@ -344,7 +319,7 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
     expect(Number(rolled.roll)).toBeLessThanOrEqual(8);
     expect(rolled.modifier).toBe("none");
     expect(await deviceMain(device).innerText()).not.toMatch(/modifier|\+\d/i);
-    await clickAct(device, "continue");
+    await actByAction(device, "continue");
     await expect.poll(async () => (await readStatus(device)).moves).not.toBeNull();
 
     const seen = new Set<string>();
@@ -357,33 +332,33 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
       const before = await marker(device);
       const rollButton = device.locator('button[data-prompt-id*="roll-done"]');
       if ((await rollButton.count()) > 0) {
-        await rollButton.click();
+        await actOn(device, rollButton);
         await settle(device, before);
         continue;
       }
       const skull = device.locator('button[data-prompt-id*="skull-drop"]');
       if ((await skull.count()) > 0) {
-        await skull.click();
+        await actOn(device, skull);
         await settle(device, before);
         continue;
       }
       // Without the tower the app draws the drop; the iPad only acknowledges it (DEC-305).
       const drop = device.locator('button[data-prompt-id^="skull-sim-day-"]');
       if ((await drop.count()) > 0) {
-        await drop.click();
+        await actOn(device, drop);
         await settle(device, before);
         continue;
       }
       const record = device.locator('button[data-action-id="record"]');
       if ((await record.count()) > 0) {
         const inside = device.locator('button[data-prompt-id$="--inside"]');
-        if ((await inside.count()) > 0) await inside.click();
-        else await record.first().click();
+        if ((await inside.count()) > 0) await actOn(device, inside);
+        else await actOn(device, record);
         await settle(device, before);
         continue;
       }
       if (now.hero && now.hero !== tourHero) {
-        await clickAct(device, "end-turn");
+        await actByAction(device, "end-turn");
         await settle(device, before);
         continue;
       }
@@ -402,7 +377,7 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
         expect(image.status()).toBe(200);
         const moves = now.moves;
         const hero = now.hero;
-        await clickAct(device, "leave");
+        await actByAction(device, "leave");
         await settle(device, before);
         const afterLeave = await readStatus(device);
         if (moves && Number(moves) > 0) {
@@ -417,37 +392,36 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
           await expect(device.locator('button[data-action-id="walk"]').first()).toBeVisible();
         }
         const moves = now.moves;
-        await clickAct(device, "enter");
+        await actByAction(device, "enter");
         await settle(device, before);
         expect((await readStatus(device)).moves).toBe(moves);
         continue;
       }
       if (!now.moves || Number(now.moves) < 1) {
         const end = device.locator('button[data-action-id="end-turn"]');
-        if ((await end.count()) > 0) {
-          await end.click();
-          await settle(device, before);
-        } else await device.waitForTimeout(50);
+        // With no End turn offered the table waits for its next view (a timer, the next roll).
+        if ((await end.count()) > 0) await actOn(device, end);
+        await settle(device, before);
         continue;
       }
       const path = now.space ? nearestMissing(now.space, seen) : null;
       const nextId = path?.[1];
       const here = now.space ? spaceById.get(now.space) : undefined;
       if (!nextId || !here?.adjacent.includes(nextId)) {
-        await clickAct(device, "end-turn");
+        await actByAction(device, "end-turn");
         await settle(device, before);
         continue;
       }
       const next = spaceById.get(nextId);
       const walk = device.locator(`button[data-prompt-id="walk--${tourHero}--${nextId}"]`);
       await expect(walk).toContainText(next?.name ?? nextId);
-      await walk.click();
+      await act(device, `walk--${tourHero}--${nextId}`, "walk");
       await settle(device, before);
     }
     expect([...seen].sort()).toEqual([...PLACE_TYPES].sort());
 
     await device.locator('[data-action="menu"]').click();
-    await clickAct(device, "quit-story", "menu-quit");
+    await act(device, "menu-quit", "quit-story");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "session");
     const boardMain = board.locator("main.bt-board");
     await expect(boardMain).toHaveAttribute("data-screen", "session");
@@ -532,8 +506,9 @@ test("AREA-077 one shared press wins and a private line stays on its iPad", asyn
 
     gateA.hold();
     gateB.hold();
-    await clickAct(pageA, "continue", "continue-claim-heroes");
-    await clickAct(pageB, "continue", "continue-claim-heroes");
+    // Both presses wait at the gate until released together, so no ack comes yet: plain clicks.
+    await pageA.locator('button[data-prompt-id="continue-claim-heroes"]').click();
+    await pageB.locator('button[data-prompt-id="continue-claim-heroes"]').click();
     await gateA.held(1);
     await gateB.held(1);
     expect(releaseTogether(gateA, gateB)).toBe(2);
@@ -567,9 +542,9 @@ test("AREA-077 continue after a walk stays in play when the tower was never conn
   try {
     await skipTowerToClaim(device, session.host.joinCode);
     await holdHeroesFromTest(device, [...HERO_IDS]);
-    await clickAct(device, "continue", "continue-claim-heroes");
+    await act(device, "continue-claim-heroes", "continue");
     await finishSetup(device);
-    await clickAct(device, "continue");
+    await actByAction(device, "continue");
     await device.locator('[data-action="menu"]').click();
     // A game that never had the tower reaches it from the Menu's Tower item (DEC-301).
     await expect(device.locator('button[data-gear-item="tower"]')).toBeEnabled();
@@ -603,7 +578,7 @@ test("AREA-077 continue after a walk stays in play when the tower was never conn
     await installSessionSocketHook(page);
     await page.goto(`/join?code=${restarted.host.joinCode}`);
     await setSoundAndKeep(page);
-    await clickAct(page, "continue", "continue-saved-game");
+    await act(page, "continue-saved-game", "continue");
     await holdHeroesFromTest(page, [...HERO_IDS]);
     await finishPieceCheck(page);
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
@@ -634,7 +609,7 @@ test("AREA-077 a connected tower pauses on drop and a never-connected one does n
   try {
     await skipTowerToClaim(coldDevice, cold.host.joinCode);
     await holdHeroesFromTest(coldDevice, [...HERO_IDS]);
-    await clickAct(coldDevice, "continue", "continue-claim-heroes");
+    await act(coldDevice, "continue-claim-heroes", "continue");
     await finishSetup(coldDevice);
     cold.tower.loseConnection();
     await expect(deviceMain(coldDevice)).toHaveAttribute("data-screen", "play");
@@ -653,10 +628,10 @@ test("AREA-077 a connected tower pauses on drop and a never-connected one does n
     await installSessionSocketHook(device);
     await device.goto(`/join?code=${linked.host.joinCode}`);
     await enterWithTower(device);
-    await clickAct(device, "continue", `continue-pick-story-${STORY_ID}`);
-    await clickAct(device, "continue", "continue-game-settings");
+    await act(device, `continue-pick-story-${STORY_ID}`, "continue");
+    await act(device, "continue-game-settings", "continue");
     await holdHeroesFromTest(device, [...HERO_IDS]);
-    await clickAct(device, "continue", "continue-claim-heroes");
+    await act(device, "continue-claim-heroes", "continue");
     await finishSetup(device);
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "play");
     linked.tower.loseConnection();
@@ -686,7 +661,7 @@ test("AREA-077 Done for tonight idles a connected tower once and replay does not
     expect(session.tower.sent().some((item) => item.type === "connect")).toBe(true);
     expect(session.tower.sent().some((item) => item.type === "calibrate")).toBe(true);
     await device.locator('[data-action="menu"]').click();
-    await clickAct(device, "quit-story", "menu-quit");
+    await act(device, "menu-quit", "quit-story");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "session");
     expect(session.tower.sent().filter((item) => item.type === "idle")).toHaveLength(0);
 
@@ -724,7 +699,7 @@ test("AREA-077 a refused idle ends the session anyway and toasts once", async ({
     await board.goto("/board");
     await reachPlay(device, session.host.joinCode, true);
     await device.locator('[data-action="menu"]').click();
-    await clickAct(device, "quit-story", "menu-quit");
+    await act(device, "menu-quit", "quit-story");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "session");
     session.tower.failNextIdle();
     await finishTonight(device);
@@ -750,14 +725,14 @@ test("AREA-077 New game keeps the quit autosave until Begin and sends no idle", 
   try {
     await reachPlay(device, session.host.joinCode, false);
     await device.locator('[data-action="menu"]').click();
-    await clickAct(device, "quit-story", "menu-quit");
+    await act(device, "menu-quit", "quit-story");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "session");
     const sitting = readSitting(session.databasePath);
     expect(sitting.autosaveGameId).toBeTruthy();
     expect(session.tower.sent().filter((item) => item.type === "idle")).toHaveLength(0);
 
-    await clickAct(device, "new-game", "session-new-game");
-    await clickAct(device, "new-game", "session-new-confirm");
+    await act(device, "session-new-game", "new-game");
+    await act(device, "session-new-confirm", "new-game");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "pick-story");
     const after = readSitting(session.databasePath, sitting.autosaveGameId ?? undefined);
     expect(after.autosaveGameId).toBe(sitting.autosaveGameId);

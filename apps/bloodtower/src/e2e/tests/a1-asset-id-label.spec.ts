@@ -5,6 +5,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, actOn, untilScreen } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 /**
@@ -20,14 +21,6 @@ const SAFE_Y = 17.28;
 
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 type Box = { x: number; y: number; width: number; height: number };
 const intersects = (a: Box, b: Box) =>
@@ -82,27 +75,32 @@ test(
       await installSessionSocketHook(device);
       await device.goto(`/join?code=${session.host.joinCode}`);
       await enterWithoutTower(device);
-      await clickAct(device, "continue", "continue-pick-story-test");
-      await clickAct(device, "continue", "continue-game-settings");
+      await act(device, "continue-pick-story-test", "continue");
+      await act(device, "continue-game-settings", "continue");
       await holdHeroesFromTest(device, [...HERO_IDS]);
-      await clickAct(device, "continue", "continue-claim-heroes");
+      await act(device, "continue-claim-heroes", "continue");
 
       const main = device.locator("main.bt-device");
-      const deadline = Date.now() + 60_000;
-      while ((await main.getAttribute("data-screen")) !== "play") {
-        if (Date.now() > deadline) throw new Error("Did not reach play.");
+      // Setup steps and Begin, one acked press at a time, until the play screen.
+      for (let guard = 0; guard < 12; guard += 1) {
+        await expect
+          .poll(() => main.getAttribute("data-screen"), { timeout: 30_000 })
+          .toMatch(/^(setup|begin|play)$/);
         const screen = await main.getAttribute("data-screen");
+        if (screen === "play") break;
         if (screen === "setup") {
-          const step = device.locator(
-            'button[data-prompt-id^="continue-setup-"][data-action-id="continue"]',
+          // The starting-purse step asks for its Spin before Continue (CU/15).
+          const spin = device.locator('button[data-action-id="spin"]');
+          if ((await spin.count()) > 0) await actOn(device, spin);
+          await actOn(
+            device,
+            device.locator('button[data-prompt-id^="continue-setup-"][data-action-id="continue"]'),
           );
-          if ((await step.count()) > 0 && (await step.first().isEnabled()))
-            await step.first().click();
-        } else if (screen === "begin") {
-          await clickAct(device, "continue", "continue-begin");
+        } else {
+          await act(device, "continue-begin", "continue");
         }
-        await device.waitForTimeout(100);
       }
+      await untilScreen(device, "play");
 
       for (const id of OPENING_IDS) {
         await expect(board.locator("main")).toHaveAttribute("data-moment", id);
@@ -119,7 +117,7 @@ test(
         } else {
           await expect(board.locator("[data-asset-id-label]")).toHaveCount(0);
         }
-        await clickAct(device, "continue", `continue-opening-${id.replace(".", "-")}`);
+        await act(device, `continue-opening-${id.replace(".", "-")}`, "continue");
       }
 
       const roll = device.locator('button[data-prompt-id*="roll-done"]');
@@ -130,10 +128,10 @@ test(
         })
         .toBe("ready");
       if ((await roll.count()) > 0) {
-        await roll.click();
+        await actOn(device, roll);
         await expect(enter).toBeVisible({ timeout: 20_000 });
       }
-      await clickAct(device, "enter");
+      await actByAction(device, "enter");
       await expect(board.locator("main")).toHaveAttribute("data-board-layer", "place");
       const stillId = await board.locator("[data-still]").getAttribute("data-still");
       expect(stillId).toMatch(/^place\./u);

@@ -14,6 +14,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
  * CU/10 (PT-17): the corruption mark on the edge band. The counts come from the test-only seed
@@ -31,8 +32,6 @@ const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-st
 const label = (name: string) => `${name} has two corruptions. A third ends the game.`;
 
 type HookWindow = { __btSent?: number };
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 
 /** Counts every frame the page sends, so "display only" can be shown. */
 const installSendHook = async (page: Page) => {
@@ -58,14 +57,6 @@ const grantWakeLock = async (page: Page) => {
     };
     Object.defineProperty(navigator, "wakeLock", { configurable: true, get: () => lock });
   });
-};
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
 };
 
 const expectToolbar = async (page: Page) => {
@@ -97,30 +88,30 @@ const startGame = async (
   await grantWakeLock(pad);
   await pad.goto(`/join?code=${session.host.joinCode}`);
   await enterWithoutTower(pad);
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-${heroes.length}"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [...heroes]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   return { session, context, pad, board };
 };
 
 /** The band at mid-turn: past the roll panel, the days-left line is showing. */
 const toMidTurn = async (pad: Page, board: Page) => {
-  await clickAct(pad, "continue");
+  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 };
 
@@ -193,9 +184,12 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
       const stateBefore = await board.locator("main.bt-board").evaluate((el) => el.outerHTML);
       const sentBefore = await sent(board);
       await mark.click({ force: true });
-      await board.waitForTimeout(300);
-      expect(await sent(board)).toBe(sentBefore);
-      expect(await board.locator("main.bt-board").evaluate((el) => el.outerHTML)).toBe(stateBefore);
+      await holdsFor(300, async () => {
+        expect(await sent(board)).toBe(sentBefore);
+        expect(await board.locator("main.bt-board").evaluate((el) => el.outerHTML)).toBe(
+          stateBefore,
+        );
+      });
 
       // EV-09: save and quit, restart the host, Continue: the mark is recomputed, B only.
       await pad.locator('[data-action="menu"]').click();
@@ -220,7 +214,7 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
       await installSessionSocketHook(pad2);
       await grantWakeLock(pad2);
       await pad2.goto(`/join?code=${restarted.host.joinCode}`);
-      await clickAct(pad2, "continue", "continue-saved-game");
+      await act(pad2, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad2, [...FOUR]);
       await finishPieceCheck(pad2);
       await expect(deviceMain(pad2)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });

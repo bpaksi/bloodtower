@@ -8,19 +8,10 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, deviceMain, readStatus, untilScreen } from "./support/device.ts";
 
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d", "hero-e", "hero-f"] as const;
 const NAMES = ["Hero A", "Hero B", "Hero C", "Hero D", "Hero E", "Hero F"] as const;
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const sendTake = async (page: Page, heroId: string) => {
   await page.evaluate((id) => {
@@ -44,18 +35,18 @@ const toSettings = async (page: Page, joinCode: string) => {
   await expect(page).toHaveURL(/\/device/);
   await enterWithoutTower(page);
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
-  await clickAct(page, "continue", "continue-pick-story-test");
+  await act(page, "continue-pick-story-test", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "game-settings");
 };
 
 /** The tower question is asked once, in the Enter, so Game settings goes straight to Party Join. */
 const throughTowerToClaim = async (page: Page) => {
-  await clickAct(page, "continue", "continue-game-settings");
+  await act(page, "continue-game-settings", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
 };
 
 const backToGameSettings = async (page: Page) => {
-  await clickAct(page, "back", "back-claim-heroes");
+  await act(page, "back-claim-heroes", "back");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "game-settings");
 };
 
@@ -67,13 +58,13 @@ const finishSetup = async (page: Page) => {
   for (const id of SETUP_IDS) {
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
     await expect(deviceMain(page)).toHaveAttribute("data-setup-step", id);
-    if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-    await clickAct(page, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+    await act(page, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(page, "continue", "continue-begin");
+  await act(page, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(page, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(page, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 };
@@ -141,8 +132,10 @@ test(
       await expect(board.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText(
         "2",
       );
+      // Choosing the size already chosen changes nothing: wait for the host's answer, then look.
+      const seqBeforeRepeat = (await readStatus(page)).seq ?? 0;
       await page.locator('button[data-option="n-2"]').click();
-      await page.waitForTimeout(300);
+      await untilScreen(page, "game-settings", { afterSeq: seqBeforeRepeat });
       await expect(deviceMain(page)).toContainText("Party size: 2");
       await expect(board.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText(
         "2",
@@ -208,8 +201,10 @@ test(
         await expect(button).toHaveAttribute("data-claim", "open");
         await expect(button).toBeDisabled();
       }
+      // A third pick is refused: wait for the host's answer to it, then look.
+      const seqBeforeTake = (await readStatus(page)).seq ?? 0;
       await sendTake(page, "hero-c");
-      await page.waitForTimeout(300);
+      await untilScreen(page, "claim-heroes", { afterSeq: seqBeforeTake });
       await expect(page.locator("[data-pick-status]")).toHaveText("2 of 2 picked");
       await expect(page.locator('button[data-hunter="hero-c"]')).toHaveAttribute(
         "data-claim",
@@ -369,7 +364,7 @@ test("W4 the default party sits one hero on each citadel", async ({ browser }, t
     await expect(page.locator("[data-pick-status]")).toHaveText("4 of 4 picked");
     await expect(page.locator('button[data-hunter="hero-e"]')).toBeDisabled();
     await expect(page.locator('button[data-hunter="hero-f"]')).toBeDisabled();
-    await clickAct(page, "continue", "continue-claim-heroes");
+    await act(page, "continue-claim-heroes", "continue");
     await finishSetup(page);
     await expect(page.locator("[data-alone='true']")).toHaveCount(4);
     await expect(page.locator('[data-hero-place="hero-a"]')).toHaveAttribute(
@@ -415,7 +410,7 @@ test("W4 N=2 seats hero-a on Arisilon and hero-e on Brynthia", async ({ browser 
     await page.locator('button[data-hunter="hero-e"]').click();
     await page.locator('button[data-hunter="hero-a"]').click();
     await expect(page.locator("[data-pick-status]")).toHaveText("2 of 2 picked");
-    await clickAct(page, "continue", "continue-claim-heroes");
+    await act(page, "continue-claim-heroes", "continue");
     await finishSetup(page);
     await expect(page.locator("[data-alone='true']")).toHaveCount(2);
     await expect(page.locator('[data-hero-place="hero-a"]')).toHaveAttribute(
@@ -495,11 +490,11 @@ test(
       await expect(again.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeDisabled();
 
       await backToGameSettings(again);
-      await clickAct(again, "back", "back-game-settings");
+      await act(again, "back-game-settings", "back");
       await expect(deviceMain(again)).toHaveAttribute("data-screen", "pick-story");
       // The rejoined iPad is a new browser session, so it unlocks its own sound first.
       await setSoundAndKeep(again);
-      await clickAct(again, "continue", "continue-pick-story-test");
+      await act(again, "continue-pick-story-test", "continue");
       await expect(deviceMain(again)).toHaveAttribute("data-screen", "game-settings");
       await expect(again.locator('button[data-option="n-4"]')).toHaveAttribute(
         "aria-pressed",
@@ -544,7 +539,7 @@ test(
         expect(frame).not.toContain(".private.");
       }
       await holdHeroesFromTest(pageA, ["hero-b", "hero-c", "hero-d"]);
-      await clickAct(pageA, "continue", "continue-claim-heroes");
+      await act(pageA, "continue-claim-heroes", "continue");
       await expect(deviceMain(pageA)).toHaveAttribute("data-screen", /^(setup|begin)$/);
       await expect(pageA.getByText("Only Hero A hears this.")).toBeVisible();
     } finally {
@@ -585,11 +580,11 @@ test(
       await expect(
         page.locator('button[data-prompt-id="continue-pick-story-dracula"]'),
       ).toBeEnabled();
-      await clickAct(page, "continue", "continue-pick-story-dracula");
+      await act(page, "continue-pick-story-dracula", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "not-playable");
       await expect(page.locator("[data-setting]")).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Not playable yet");
-      await clickAct(page, "back", "back-not-playable");
+      await act(page, "back-not-playable", "back");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
     } finally {
       await context.close();

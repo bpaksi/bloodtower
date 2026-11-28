@@ -15,6 +15,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, deviceMain } from "./support/device.ts";
 
 /**
  * C4 / 01-tuning-switches, the survival evals.
@@ -27,14 +28,6 @@ const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-stair-04"] as const;
 const SKIPPED_LOG = "save skipped: pre-C4 format";
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const openPad = async (browser: Browser, baseURL: string, joinCode: string) => {
   const context = await browser.newContext({
@@ -118,19 +111,19 @@ const chapterPlanSaved = (databasePath: string): SavedPlan | null => {
 };
 
 const playToBegin = async (pad: Page) => {
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(pad, "continue-game-settings", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes");
   await holdHeroesFromTest(pad, [...HERO_IDS]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(pad, "continue", "continue-begin");
-  for (const id of OPENING_IDS) await clickAct(pad, "continue", `continue-opening-${id}`);
+  await act(pad, "continue-begin", "continue");
+  for (const id of OPENING_IDS) await act(pad, `continue-opening-${id}`, "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 };
 
@@ -138,7 +131,7 @@ const quitGame = async (pad: Page) => {
   const dismissWake = pad.locator('[data-action="dismiss-wake-notice"]');
   if ((await dismissWake.count()) > 0) await dismissWake.click();
   await pad.locator('[data-action="menu"]').click();
-  await clickAct(pad, "quit-story", "menu-quit");
+  await act(pad, "menu-quit", "quit-story");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
 };
 
@@ -186,7 +179,7 @@ test("EV-05: the tuning read at Begin survives Continue, whatever the file says 
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });
-    await clickAct(pad.page, "continue", "continue-saved-game");
+    await act(pad.page, "continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
     // The saved game never linked a tower, so the re-pick does not open a tower pause.
     await holdHeroesFromTest(pad.page, [...HERO_IDS]);

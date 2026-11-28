@@ -17,7 +17,8 @@ import { DEMO_LINE_ENV, DEMO_PROMPT_ID } from "../../server/core/demoLine.ts";
 import { type SessionHost, startSessionHost } from "../../server/hub/host.ts";
 import { createMockTower } from "../../server/tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../../server/tower/testAdapter.ts";
-import { installSessionSocketHook } from "./support/acceptance.ts";
+import { installSessionSocketHook, waitForBoardAnimationsSettled } from "./support/acceptance.ts";
+import { holdsFor } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 /**
@@ -63,7 +64,11 @@ const variant = (label: string, drop: string[]) => {
 };
 
 test.beforeAll(async ({ browser: _browser }) => {
-  test.setTimeout(240_000);
+  // The render draws every picture of packs/test at 3840x2160 (about 180 s alone, as in demoPack.test.ts).
+  // On main's CI shard 4 (2 workers) this hook ended inside the old 240 s with little to spare (the
+  // spec's first test finished 196 s after the shard started); a slower run of the same code timed
+  // out on PR #667 (#590). 600 s is about three times the time on main. The work is unchanged.
+  test.setTimeout(600_000);
   work = tempDir("work");
   packed = tempDir("packs");
   const repoPacks = loadConfig({ env: {} }).packsDir;
@@ -342,7 +347,7 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
       return `${style.maskSize || style.webkitMaskSize} ${style.maskPosition || style.webkitMaskPosition}`;
     });
     expect(glowFit).toBe(paintingFit);
-    await board.page.waitForTimeout(300);
+    await waitForBoardAnimationsSettled(board.page);
     const png = await shot(board.page, testInfo, "a1-8b-2-cover-and-glow");
     // The cover stays visible under the glow. asset-studio's fake mask is white over the left half,
     // so that half is where an opaque glow would hide the painting: sample it above the caption.
@@ -364,11 +369,13 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
         { type: "ended", id: LINE_ID },
       ]);
     await expect(scene).toHaveCount(0, { timeout: 20_000 });
-    await board.page.waitForTimeout(1_000);
-    expect(await mediaEvents(board.page)).toEqual([
-      { type: "play", id: LINE_ID },
-      { type: "ended", id: LINE_ID },
-    ]);
+    // Once the scene is gone the line stays played once and ended once.
+    await holdsFor(1_000, async () =>
+      expect(await mediaEvents(board.page)).toEqual([
+        { type: "play", id: LINE_ID },
+        { type: "ended", id: LINE_ID },
+      ]),
+    );
 
     // Files came by asset id from the host; no portrait or mouth was asked for.
     const byId = board.requests.filter((url) => url.includes("/packs/test/by-id/"));
@@ -417,14 +424,12 @@ test("EV-11: a reload does not replay the line; the explicit replay plays it onc
     // Restore: reload the board, wait 5 seconds. Nothing starts.
     await board.page.reload();
     await expectBoardReady(board.page);
-    await board.page.waitForTimeout(5_000);
-    expect(await mediaEvents(board.page)).toEqual([]);
+    await holdsFor(5_000, async () => expect(await mediaEvents(board.page)).toEqual([]), 250);
     await expect(board.page.locator("[data-packed-line]")).toHaveCount(0);
 
     // A second `play` is refused (once only); the board stays silent.
     await sendDemo(pad.page, "play");
-    await board.page.waitForTimeout(1_500);
-    expect(await mediaEvents(board.page)).toEqual([]);
+    await holdsFor(1_500, async () => expect(await mediaEvents(board.page)).toEqual([]));
 
     // The explicit replay entry plays it once.
     await sendDemo(pad.page, "replay");
@@ -485,10 +490,11 @@ test("EV-05: with the packed audio file missing the caption still shows, with no
     await expect(board.page.locator("audio")).toHaveCount(0);
     await shot(board.page, testInfo, "a1-8b-2-caption-only");
     // Still on screen a moment later: the caption is held for a reading time.
-    await board.page.waitForTimeout(2_000);
-    await expect(caption).toBeVisible();
-    await expect(board.page.getByText("The mists close in")).toHaveCount(0);
-    expect(await mediaEvents(board.page)).toEqual([]);
+    await holdsFor(2_000, async () => {
+      await expect(caption).toBeVisible();
+      await expect(board.page.getByText("The mists close in")).toHaveCount(0);
+      expect(await mediaEvents(board.page)).toEqual([]);
+    });
     expect(board.requests.filter((url) => url.includes(encodeURIComponent(LINE_ID)))).toEqual([]);
     expect(board.errors).toEqual([]);
   } finally {

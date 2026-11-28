@@ -9,6 +9,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, actOn, deviceMain, readStatus } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
@@ -23,16 +24,6 @@ const projectViewport = (testInfo: TestInfo) => {
   return { width: 1280, height: 720 };
 };
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 
 /** One setup step or Begin. A bare Continue also matches the next opening prompt. */
@@ -41,25 +32,26 @@ const clickCurrentSetupOrBegin = async (page: Page) => {
   if (screen === "setup") {
     // The starting-purse step asks for its Spin before Continue (CU/15).
     const spin = page.locator('button[data-action-id="spin"]');
-    if ((await spin.count()) > 0) {
-      await spin.click();
-      await expect(spin).toHaveCount(0);
-    }
-    const step = page.locator(
-      'button[data-prompt-id^="continue-setup-"][data-action-id="continue"]',
+    if ((await spin.count()) > 0) await actOn(page, spin);
+    await actOn(
+      page,
+      page.locator('button[data-prompt-id^="continue-setup-"][data-action-id="continue"]'),
     );
-    await expect(step).toBeEnabled({ timeout: 20_000 });
-    const promptId = await step.getAttribute("data-prompt-id");
-    await step.click();
-    if (promptId) {
-      await expect(page.locator(`button[data-prompt-id="${promptId}"]`)).toHaveCount(0);
-    }
     return;
   }
-  if (screen === "begin") {
-    await clickAct(page, "continue", "continue-begin");
-    await expect(page.locator('button[data-prompt-id="continue-begin"]')).toHaveCount(0);
+  if (screen === "begin") await act(page, "continue-begin", "continue");
+};
+
+/** Setup steps and Begin, one press at a time, until the play screen is on the iPad. */
+const throughSetupToPlay = async (page: Page) => {
+  for (let guard = 0; guard < 12; guard += 1) {
+    await expect
+      .poll(async () => deviceMain(page).getAttribute("data-screen"), { timeout: 30_000 })
+      .toMatch(/^(setup|begin|play)$/);
+    if ((await deviceMain(page).getAttribute("data-screen")) === "play") return;
+    await clickCurrentSetupOrBegin(page);
   }
+  throw new Error("Did not reach play.");
 };
 
 /** W5 grey-stair moments sit on the play screen before the move band. */
@@ -69,22 +61,9 @@ const passOpening = async (device: Page, board: Page) => {
     await expect(board.locator("main")).toHaveAttribute("data-moment", id);
     await expect(board.locator("main")).toHaveAttribute("data-board-layer", "move");
     await expect(board.locator("[data-band]")).toHaveCount(0);
-    await clickAct(device, "continue", promptId);
+    await act(device, promptId, "continue");
   }
   await expect(board.locator("main")).not.toHaveAttribute("data-moment", /.+/);
-};
-
-const readStatus = async (page: Page) => {
-  const line = deviceMain(page).locator("p").first();
-  return {
-    day: await line.getAttribute("data-day"),
-    moves: await line.getAttribute("data-moves"),
-    space: await line.getAttribute("data-space"),
-    inside: await line.getAttribute("data-inside"),
-    building: await line.getAttribute("data-building"),
-    hero: await line.getAttribute("data-acting-hero"),
-    spaceName: await line.getAttribute("data-space-name"),
-  };
 };
 
 const checkpointSeed = (databasePath: string): string => {
@@ -136,17 +115,11 @@ test("W6 waiting line honours reduced motion", async ({ browser }, testInfo) => 
     await installSessionSocketHook(device);
     await device.goto(`/join?code=${session.host.joinCode}`);
     await enterWithoutTower(device);
-    await clickAct(device, "continue", `continue-pick-story-${STORY_ID}`);
-    await clickAct(device, "continue", "continue-game-settings");
+    await act(device, `continue-pick-story-${STORY_ID}`, "continue");
+    await act(device, "continue-game-settings", "continue");
     await holdHeroesFromTest(device, [...HERO_IDS]);
-    await clickAct(device, "continue", "continue-claim-heroes");
-    const deadline = Date.now() + 30_000;
-    while ((await deviceMain(device).getAttribute("data-screen")) !== "play") {
-      if (Date.now() > deadline) throw new Error("Did not reach play.");
-      const screen = await deviceMain(device).getAttribute("data-screen");
-      if (screen === "setup" || screen === "begin") await clickCurrentSetupOrBegin(device);
-      else await device.waitForTimeout(50);
-    }
+    await act(device, "continue-claim-heroes", "continue");
+    await throughSetupToPlay(device);
     await passOpening(device, board);
     await expect(board.locator("[data-waiting]")).toBeVisible();
     await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/);
@@ -175,17 +148,11 @@ test("W6 continue keeps the place still, then the move layer after Leave", async
     await installSessionSocketHook(first.device);
     await first.device.goto(`/join?code=${session.host.joinCode}`);
     await enterWithoutTower(first.device);
-    await clickAct(first.device, "continue", `continue-pick-story-${STORY_ID}`);
-    await clickAct(first.device, "continue", "continue-game-settings");
+    await act(first.device, `continue-pick-story-${STORY_ID}`, "continue");
+    await act(first.device, "continue-game-settings", "continue");
     await holdHeroesFromTest(first.device, [...HERO_IDS]);
-    await clickAct(first.device, "continue", "continue-claim-heroes");
-    const deadline = Date.now() + 40_000;
-    while ((await deviceMain(first.device).getAttribute("data-screen")) !== "play") {
-      if (Date.now() > deadline) throw new Error("Did not reach play.");
-      const screen = await deviceMain(first.device).getAttribute("data-screen");
-      if (screen === "setup" || screen === "begin") await clickCurrentSetupOrBegin(first.device);
-      else await first.device.waitForTimeout(50);
-    }
+    await act(first.device, "continue-claim-heroes", "continue");
+    await throughSetupToPlay(first.device);
     await passOpening(first.device, first.board);
     const roll = first.device.locator('button[data-prompt-id*="roll-done"]');
     const enter = first.device.locator('button[data-action-id="enter"]');
@@ -200,11 +167,11 @@ test("W6 continue keeps the place still, then the move layer after Leave", async
       )
       .not.toBe("");
     if ((await roll.count()) > 0) {
-      await roll.click();
+      await actOn(first.device, roll);
       await expect(enter).toBeVisible({ timeout: 20_000 });
     }
     const beforeEnter = await readStatus(first.device);
-    await clickAct(first.device, "enter");
+    await actByAction(first.device, "enter");
     // The first building's hint holds the iPad's screen for its 4 s (CU/09): wait past it.
     await expect
       .poll(async () => (await readStatus(first.device)).inside, { timeout: 20_000 })
@@ -232,7 +199,7 @@ test("W6 continue keeps the place still, then the move layer after Leave", async
     await installSessionSocketHook(second.device);
     await second.device.goto(`/join?code=${restarted.host.joinCode}`);
     await setSoundAndKeep(second.device);
-    await clickAct(second.device, "continue", "continue-saved-game");
+    await act(second.device, "continue-saved-game", "continue");
     await holdHeroesFromTest(second.device, [...HERO_IDS]);
     await finishPieceCheck(second.device);
     await expect(deviceMain(second.device)).toHaveAttribute("data-screen", "play");
@@ -249,7 +216,7 @@ test("W6 continue keeps the place still, then the move layer after Leave", async
     expect(checkpointSeed(databasePath)).toBe("w6-continue");
     expect(restarted.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
     await expect(deviceMain(second.device)).not.toHaveAttribute("data-screen", "pause");
-    await clickAct(second.device, "leave");
+    await actByAction(second.device, "leave");
     await expect
       .poll(async () => (await readStatus(second.device)).inside, { timeout: 20_000 })
       .toBe("false");
@@ -269,7 +236,7 @@ test("W6 continue keeps the place still, then the move layer after Leave", async
     await installSessionSocketHook(third.device);
     await third.device.goto(`/join?code=${again.host.joinCode}`);
     await setSoundAndKeep(third.device);
-    await clickAct(third.device, "continue", "continue-saved-game");
+    await act(third.device, "continue-saved-game", "continue");
     await holdHeroesFromTest(third.device, [...HERO_IDS]);
     await finishPieceCheck(third.device);
     await expect(deviceMain(third.device)).toHaveAttribute("data-screen", "play");
