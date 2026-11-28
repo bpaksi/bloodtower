@@ -58,6 +58,35 @@ describe("EV-12 a silent seat draws 'Pick for <hero>' on the other iPads", () =>
   });
 });
 
+describe("DEC-928 a group on one iPad", () => {
+  it("never offers the silent hero's iPad its own hero while another iPad can press; with only one iPad it is offered there", () => {
+    const shared = (a: string, b: string) =>
+      startBattle(
+        config({
+          heroes: [
+            hero("a", { deviceId: a }),
+            hero("b", { deviceId: b }),
+            hero("c", { deviceId: a }),
+          ],
+        }),
+      );
+    // C is silent. Its iPad also holds A, but another iPad (B's) exists: only B's is offered it.
+    let s = tick(
+      pick(choose(shared("pad-x", "pad-y"), "pad-x", "fight"), "a", { kind: "attack" }),
+      30,
+    );
+    s = pick(s, "b", { kind: "attack" });
+    expect(offers(s)).toEqual([{ kind: "pick-for", heroId: "c", shownOn: ["pad-y"] }]);
+    // Everyone on the one iPad: it is the only place the offer can show.
+    let solo = tick(
+      pick(choose(shared("pad-x", "pad-x"), "pad-x", "fight"), "a", { kind: "attack" }),
+      30,
+    );
+    solo = pick(solo, "b", { kind: "attack" });
+    expect(offers(solo)).toEqual([{ kind: "pick-for", heroId: "c", shownOn: ["pad-x"] }]);
+  });
+});
+
 describe("EV-13 pressing it sets Guard and the round goes on", () => {
   it("the first press wins; a later one changes and logs nothing", () => {
     let s = inActions(four());

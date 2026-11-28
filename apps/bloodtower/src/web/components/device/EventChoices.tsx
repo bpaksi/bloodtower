@@ -27,7 +27,7 @@ export const isEventChoice = (action: Offered): boolean => action.actionId === "
 
 /**
  * UI-041 on the iPad: one button per option for the present heroes, or the waiting line for the
- * other group. A Fight option is never drawn in C3, enabled or not (Q-C3-02). Steps that move on
+ * other group. A Fight option is drawn when the host offers one (C4/02; hidden in C3, Q-C3-02). Steps that move on
  * by themselves (result, Quiet, Reveal, saved) draw nothing here, and no Next.
  */
 export function EventChoices({
@@ -49,7 +49,8 @@ export function EventChoices({
       </p>
     );
   }
-  const options = scene.options.filter((option) => option.optionId !== "fight");
+  // Fight is on from C4/02: the host offers it when `fight_enabled` is on, and it starts the battle.
+  const options = scene.options;
   return (
     <section className="mt-4" data-event-choices={scene.type}>
       <div className="mt-3 flex flex-col gap-3">
