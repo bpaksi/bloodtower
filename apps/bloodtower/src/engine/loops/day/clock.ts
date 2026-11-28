@@ -15,6 +15,8 @@ export type HeroSheet = {
   items?: string[];
   /** Virtue ids held (CU/14). Absent or empty: none. */
   virtues?: string[];
+  /** The Advantages the hero brings to an attack, each with what it adds (DEC-324, DEC-466). */
+  advantages?: { id: string; value: number }[];
 };
 
 export type MoveShift = {
@@ -64,6 +66,8 @@ export type DayClock = {
   effectsLine?: string | null;
   /** TEST ONLY: the narration line id a building result's wait ends on (seed hook). Absent: no audio. */
   buildingLine?: string | null;
+  /** TEST ONLY: the narration line id each battle result beat ends on (seed hook). Absent: no audio. */
+  battleLine?: string | null;
 };
 
 export type DayResume = {
@@ -146,6 +150,7 @@ export const setHeroSheet = (play: PlayState, heroId: string, sheet: HeroSheet):
     ...(sheet.gold !== undefined ? { gold: sheet.gold } : {}),
     ...(sheet.items ? { items: [...sheet.items] } : {}),
     ...(sheet.virtues ? { virtues: [...sheet.virtues] } : {}),
+    ...(sheet.advantages ? { advantages: sheet.advantages.map((a) => ({ ...a })) } : {}),
   };
 };
 

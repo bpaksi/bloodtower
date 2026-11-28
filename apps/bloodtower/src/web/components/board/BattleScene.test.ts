@@ -1,0 +1,246 @@
+import { battleSceneSchema, type BattleScene as Scene } from "bloodtower-protocols";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { BattleScene } from "./BattleScene.tsx";
+
+/** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
+
+const hero = (id: string, name: string, over: Partial<Scene["heroes"][number]> = {}) => ({
+  heroId: id,
+  name,
+  hp: { hp: 10, max: 10 },
+  out: false,
+  corruptions: 0,
+  picked: false,
+  pickLabel: null,
+  canGuard: false,
+  spells: [],
+  cursed: null,
+  marked: false,
+  ...over,
+});
+
+const scene = (over: Partial<Scene> = {}): Scene =>
+  battleSceneSchema.parse({
+    battleId: "hero-a-day-1",
+    groupId: "hero-a",
+    stage: "choice",
+    round: 0,
+    canRetreat: true,
+    guard: null,
+    foe: {
+      id: "foe-level-2",
+      name: "Barrow Wights",
+      level: 2,
+      wounds: 8,
+      start: 8,
+      traits: ["Undead", "Melee"],
+    },
+    heroes: [hero("hero-a", "Hero A"), hero("hero-b", "Hero B")],
+    waiting: [],
+    choice: null,
+    warn: [],
+    pickFor: [],
+    beat: null,
+    horn: true,
+    lastRound: null,
+    ...over,
+  });
+
+const html = (s: Scene) => renderToStaticMarkup(createElement(BattleScene, { scene: s }));
+/** The page's words: tags dropped with no space left, so a number inside a span reads in its line. */
+const text = (markup: string) =>
+  markup
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+describe("C4/09 EV-01, EV-12 the foe panel", () => {
+  it("shows the painting, name, two trait chips, the strength bar and every present hero", () => {
+    const markup = html(scene());
+    expect(markup).toContain('data-foe-painting="level-2"');
+    expect(markup).toContain('data-foe-name=""');
+    expect(markup.match(/data-foe-trait=/g)).toHaveLength(2);
+    expect(markup).toMatch(/data-foe-trait="undead"[^>]*>Undead</);
+    expect(markup).toMatch(/data-foe-trait="melee"[^>]*>Melee</);
+    expect(markup).toContain('data-foe-strength="8"');
+    expect(markup).toContain('data-battle-hero="hero-a"');
+    expect(markup).toContain('data-battle-hero="hero-b"');
+    expect(text(markup)).toContain("Foe: Barrow Wights. Strength left: 8.");
+  });
+});
+
+describe("C4/09 EV-03 a Cursed hero's panel", () => {
+  it('says "4 of 6 count" and carries the chip', () => {
+    const cursed = { total: 6, limit: 4, counted: ["adv-1", "adv-2"], dimmed: ["adv-5"] };
+    const markup = html(scene({ heroes: [hero("hero-a", "Hero A", { cursed })] }));
+    expect(text(markup)).toContain("Hero A is Cursed: 4 of 6 count.");
+    expect(markup).toContain('data-cursed-chip="6"');
+    expect(markup).toContain('data-cursed-dimmed="adv-5"');
+  });
+  it("a hero who is not Cursed has no such line", () => {
+    expect(html(scene())).not.toContain("Cursed");
+  });
+});
+
+describe("C4/09 EV-05, EV-13 the round result lines", () => {
+  const won = scene({
+    stage: "beat",
+    round: 1,
+    heroes: [hero("hero-a", "Hero A")],
+    beat: {
+      kind: "round-won",
+      round: 1,
+      heroId: "hero-a",
+      cut: 2,
+      hit: null,
+      holdMs: 4000,
+      lineId: null,
+    },
+  });
+  const lost = scene({
+    stage: "beat",
+    round: 2,
+    heroes: [hero("hero-a", "Hero A", { hp: { hp: 8, max: 10 } })],
+    beat: {
+      kind: "round-lost",
+      round: 2,
+      heroId: "hero-a",
+      cut: null,
+      hit: 2,
+      holdMs: 4000,
+      lineId: null,
+    },
+  });
+  it("a won round reads exactly `Round 1: {hero} struck for 2.`", () => {
+    expect(text(html(won))).toContain("Round 1: Hero A struck for 2.");
+  });
+  it("a lost round names the hit hero, shows −2 hit points beside them and their HP", () => {
+    const markup = html(lost);
+    expect(text(markup)).toContain("Round 2: the foe hit Hero A.");
+    expect(markup).toContain('data-hit-chip="2"');
+    expect(text(markup)).toContain("−2 hit points");
+    expect(markup).toContain('data-hp="8/10"');
+  });
+  it("has no Next button on any beat and says it moves on by itself (EV-10)", () => {
+    for (const beat of [won, lost]) {
+      const markup = html(beat);
+      expect(markup).not.toMatch(/<button/);
+      expect(text(markup)).toContain("Moves on by itself.");
+    }
+  });
+  it("victory reads `The foe falls. Victory.`", () => {
+    const markup = html(
+      scene({
+        stage: "beat",
+        beat: {
+          kind: "victory",
+          round: 1,
+          heroId: null,
+          cut: null,
+          hit: null,
+          holdMs: 4000,
+          lineId: null,
+        },
+      }),
+    );
+    expect(text(markup)).toContain("The foe falls. Victory.");
+  });
+});
+
+describe("C4/09 EV-17 to EV-20, EV-25 the near-defeat warning (PT-17)", () => {
+  const marked = (id: string, name: string) => hero(id, name, { corruptions: 2, marked: true });
+  it("Fight or Retreat? keeps its line and adds the warning naming the marked hero only", () => {
+    const markup = html(
+      scene({
+        heroes: [marked("hero-a", "Hero A"), hero("hero-b", "Hero B", { corruptions: 1 })],
+        warn: ["hero-a"],
+      }),
+    );
+    expect(text(markup)).toContain("Fight or Retreat?");
+    expect(markup.match(/data-corruption-warning/g)).toHaveLength(1);
+    expect(text(markup)).toContain("Hero A: two corruptions. A third ends the game.");
+    expect(markup.match(/data-corruption-mark/g)).toHaveLength(1);
+    expect(markup).toMatch(/data-battle-hero="hero-a"[\s\S]*data-corruption-mark/);
+    expect(markup).toContain('aria-label="Hero A has two corruptions. A third ends the game."');
+  });
+  it("names every marked hero in one line, one element", () => {
+    const markup = html(
+      scene({
+        heroes: [marked("hero-a", "Hero A"), marked("hero-b", "Hero B"), hero("hero-c", "Hero C")],
+        warn: ["hero-a", "hero-b"],
+      }),
+    );
+    expect(markup.match(/data-corruption-warning/g)).toHaveLength(1);
+    expect(text(markup)).toContain("Hero A and Hero B: two corruptions. A third ends the game.");
+    expect(text(markup)).not.toContain("Hero C:");
+  });
+  it("no warning without a marked hero, and none for a hero sat out at 0 HP", () => {
+    expect(html(scene())).not.toContain("data-corruption-warning");
+    const out = hero("hero-a", "Hero A", { corruptions: 2, out: true, hp: { hp: 0, max: 10 } });
+    const markup = html(scene({ heroes: [out, hero("hero-b", "Hero B")], warn: [] }));
+    expect(markup).not.toContain("data-corruption-warning");
+    expect(markup).not.toContain("data-corruption-mark");
+  });
+  it("the warning shows at Fight or Retreat only, not while picks wait", () => {
+    const markup = html(
+      scene({
+        stage: "actions",
+        round: 1,
+        heroes: [marked("hero-a", "Hero A")],
+        warn: ["hero-a"],
+        waiting: ["hero-a"],
+      }),
+    );
+    expect(markup).not.toContain("data-corruption-warning");
+    expect(text(markup)).toContain("Waiting on: Hero A.");
+  });
+});
+
+describe("C4/10 DEC-928 a solo hero's Pick for shows on the Story board", () => {
+  const offer = (shownTo: string[]) => ({
+    heroId: "hero-a",
+    name: "Hero A",
+    promptId: "battle-pickfor--hero-a--r1",
+    shownTo,
+  });
+  const solo = (shownTo: string[]) =>
+    scene({
+      stage: "actions",
+      round: 1,
+      heroes: [hero("hero-a", "Hero A")],
+      waiting: ["hero-a"],
+      pickFor: [offer(shownTo)],
+    });
+  it("draws the offer and its note when no iPad can show it", () => {
+    const markup = html(solo([]));
+    expect(markup).toContain('data-board-pick-for=""');
+    expect(text(markup)).toContain(
+      "Pick for Hero A. Sets Guard, or a normal attack if they cannot Guard.",
+    );
+    expect(text(markup)).toContain("Waiting on: Hero A.");
+  });
+  it("draws nothing extra when another iPad shows it", () => {
+    expect(html(solo(["hero-b"]))).not.toContain("data-board-pick-for");
+  });
+});
+
+describe("C4/10 the board ticks each hero who has picked (Q-C4-16)", () => {
+  it("names who is waited on and who has picked", () => {
+    const markup = html(
+      scene({
+        stage: "actions",
+        round: 1,
+        heroes: [
+          hero("hero-a", "Hero A", { picked: true, pickLabel: "Attack" }),
+          hero("hero-b", "Hero B"),
+        ],
+        waiting: ["hero-b"],
+      }),
+    );
+    expect(text(markup)).toContain("Waiting on: Hero B.");
+    expect(text(markup)).toContain("Hero A has picked.");
+    expect(markup).toMatch(/data-battle-hero="hero-a"[^>]*data-picked="true"/);
+  });
+});

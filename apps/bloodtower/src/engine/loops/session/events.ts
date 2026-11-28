@@ -125,6 +125,18 @@ export const waitEndEventV1 = z.object({
 });
 
 /**
+ * PT-20 (C4/02): the open battle action step has been silent for the tuned seconds, so "Pick for
+ * <hero>" is offered. The host sends it from its timer and does not log it: the clock restarts at 0
+ * on Continue (Bob, 2026-11-14), so a replay must never see it. It carries no seconds: the engine
+ * holds the value in the tuning (EV-15).
+ */
+export const battleSilentEventV1 = z.object({
+  kind: z.literal("battle-silent"),
+  v: z.literal(1),
+  key: z.string().min(1).max(120),
+});
+
+/**
  * TEST ONLY (C3/20). The test-seed markers set on a running game. Only a host built for tests
  * writes it, so a replay of a test game sees the same seed once; a real game's log never holds it.
  */
@@ -174,6 +186,7 @@ export const shellEventSchema = z.discriminatedUnion("kind", [
   gearEventV1,
   hintEndEventV1,
   waitEndEventV1,
+  battleSilentEventV1,
   testSeedEventV1,
   pieceCheckStartEventV1,
   pieceCheckDrumResultEventV1,
