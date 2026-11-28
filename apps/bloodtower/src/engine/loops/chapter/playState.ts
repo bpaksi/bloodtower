@@ -301,6 +301,11 @@ export const TEST_DRUMS = "~test-drums:";
  * with no move left, DEC-313). A guard virtue comes from `~test-virtue-ids:hero-a=guard`.
  */
 export const TEST_ADVANTAGES = "~test-advantages:";
+/**
+ * TEST ONLY (C4/09 EV-11): `~test-battle-line:<lineId>` gives each battle result beat a narration
+ * line, so a test reaches the audio-end path with mock audio. No clip is packed yet.
+ */
+export const TEST_BATTLE_LINE = "~test-battle-line:";
 export const TEST_NO_RETREAT = "~test-no-retreat";
 
 /** Every marker the hook reads. A seed with none of them is a real seed. */
@@ -335,6 +340,7 @@ export const TEST_SEED_MARKERS = [
   TEST_DRUMS,
   TEST_ADVANTAGES,
   TEST_NO_RETREAT,
+  TEST_BATTLE_LINE,
 ] as const;
 
 export const isTestSeed = (seed: string): boolean =>
@@ -443,6 +449,11 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
     if (ids.length === 0) throw new Error("The test quests-done seed needs quest ids.");
     const quests = ensureQuests(play);
     for (const id of ids) if (!quests.done.includes(id)) quests.done.push(id);
+  }
+  const battleLine = markerBody(seed, TEST_BATTLE_LINE, /^[\w.-]*/);
+  if (battleLine !== null) {
+    if (battleLine === "") throw new Error("The test battle-line seed needs a line id.");
+    clock.battleLine = battleLine;
   }
   const buildingLine = markerBody(seed, TEST_BUILDING_LINE, /^[\w.-]*/);
   if (buildingLine !== null) {

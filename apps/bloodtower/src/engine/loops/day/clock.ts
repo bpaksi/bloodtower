@@ -66,6 +66,8 @@ export type DayClock = {
   effectsLine?: string | null;
   /** TEST ONLY: the narration line id a building result's wait ends on (seed hook). Absent: no audio. */
   buildingLine?: string | null;
+  /** TEST ONLY: the narration line id each battle result beat ends on (seed hook). Absent: no audio. */
+  battleLine?: string | null;
 };
 
 export type DayResume = {

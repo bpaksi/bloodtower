@@ -699,13 +699,13 @@ export const changePick = (state: BattleState, heroId: string): BattleState => {
 
 /**
  * The iPads of the acting group that show "Pick for <hero>": every one but the silent hero's own
- * (the sat-out heroes' iPads included). When the silent hero's iPad is the only iPad there is, it
- * shows the offer itself, so a group on one iPad is never stuck (DEC-928).
+ * (the sat-out heroes' iPads included). When there is no other iPad (a solo hero, or a whole
+ * group on the silent hero's one iPad) the list is empty and the offer shows on the Story board
+ * instead (DEC-928, DEC-954, Bob 2026-11-27 D1).
  */
 const shownOnFor = (s: BattleState, heroId: string): string[] => {
   const own = new Set(s.heroes.filter((h) => h.id === heroId).map((h) => h.deviceId));
-  const others = [...new Set(s.heroes.filter((h) => !own.has(h.deviceId)).map((h) => h.deviceId))];
-  return others.length > 0 ? others : [...own];
+  return [...new Set(s.heroes.filter((h) => !own.has(h.deviceId)).map((h) => h.deviceId))];
 };
 
 /** PT-20: the iPads that may press "Pick for <hero>" once a seat has been silent long enough. */

@@ -16,6 +16,9 @@ export const BATTLE_COPY = {
   lost: (round: number, hero: string) => `Round ${round}: the foe hit ${hero}.`,
   victory: "The foe falls. Victory.",
   tick: "Moves on by itself.",
+  // C4/10 Copy `button.pick-for` and `ipad.pick-for.note`, drawn on the board for a solo hero (DEC-928).
+  pickFor: (hero: string) => `Pick for ${hero}`,
+  pickForNote: "Sets Guard, or a normal attack if they cannot Guard.",
   warning: (names: string) => `${names}: two corruptions. A third ends the game.`,
   // C4/11 owns the retreat and fall lines; until its copy lands these stand in for them.
   retreat: "[COPY: battle.retreat]",
@@ -96,6 +99,15 @@ const stepLines = (scene: Scene): { key: string; attr: string; text: string }[] 
           text: BATTLE_COPY.picked(hero.name),
         });
       }
+    }
+    // DEC-928: with no other iPad to show it on (a solo hero), Pick for shows on the Story board.
+    for (const offer of scene.pickFor) {
+      if (offer.shownTo.length > 0) continue;
+      lines.push({
+        key: `pick-for-${offer.heroId}`,
+        attr: "data-board-pick-for",
+        text: `${BATTLE_COPY.pickFor(offer.name)}. ${BATTLE_COPY.pickForNote}`,
+      });
     }
     return lines;
   }
