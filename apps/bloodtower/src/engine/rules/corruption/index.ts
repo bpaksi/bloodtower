@@ -6,8 +6,9 @@ export * from "./tuning.ts";
 
 /*
  * Corruption (MEC-080, C3-08). A hero's corruptions are stored by ID, each a seeded draw from the
- * C3 set, never one the hero already holds (Q-C3-15). Cursed (DEC-466) is C4; Suspicious and Weak
- * (DEC-467, DEC-469) are 1.1 (DEC-718). None of the three is ever drawn here (EV-08).
+ * C3 set, never one the hero already holds (Q-C3-15). Cursed (DEC-466) joined the set in C4 and is
+ * in every draw (Q-C4-06); a save from before it holds only the older IDs, which stay valid
+ * (DEC-895). Suspicious and Weak (DEC-467, DEC-469) are 1.1 (DEC-718) and are never drawn (EV-08).
  */
 
 export const CORRUPTION_IDS = [
@@ -20,6 +21,7 @@ export const CORRUPTION_IDS = [
   "feverish",
   "selfish",
   "tempted",
+  "cursed",
 ] as const;
 
 export type CorruptionId = (typeof CORRUPTION_IDS)[number];

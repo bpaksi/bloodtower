@@ -346,11 +346,49 @@ describe("C3-08 corruption", () => {
     expect(hands["hero-a"]).toEqual(["courage", "signet", "mercy", "lamp"]);
   });
 
-  it("EV-08: 1,000 draws never give Cursed, Suspicious or Weak", () => {
+  it("EV-08: 1,000 draws give every ID in the set and never Suspicious or Weak (1.1)", () => {
     const seen = new Set<string>();
     for (let i = 0; i < 1000; i++) seen.add(drawCorruption(eventRng("ev-08", i), []));
     expect([...seen].sort()).toEqual([...CORRUPTION_IDS].sort());
-    for (const banned of ["cursed", "suspicious", "weak"]) expect(seen.has(banned)).toBe(false);
+    for (const banned of ["suspicious", "weak"]) expect(seen.has(banned)).toBe(false);
+  });
+
+  describe("C4-05: Cursed (DEC-466, DEC-895)", () => {
+    it("EV-04: Cursed is in every draw, at one in the set's size, and a draw never repeats a held ID", () => {
+      expect(CORRUPTION_IDS).toContain("cursed");
+      let cursed = 0;
+      const draws = 10_000;
+      for (let i = 0; i < draws; i++) {
+        if (drawCorruption(eventRng("c4-05-ev-04", i), []) === "cursed") cursed += 1;
+      }
+      const expected = 1 / CORRUPTION_IDS.length;
+      expect(Math.abs(cursed / draws - expected)).toBeLessThan(0.01);
+      for (let i = 0; i < 200; i++) {
+        const held = CORRUPTION_IDS.filter((_, at) => at !== i % CORRUPTION_IDS.length);
+        expect(drawCorruption(eventRng("c4-05-ev-04-held", i), held)).toBe(
+          CORRUPTION_IDS[i % CORRUPTION_IDS.length],
+        );
+      }
+    });
+
+    it("EV-03: a Cursed hero's move roll takes the −1 every corruption gives", () => {
+      const shiftFor = (named: CorruptionId[]) => {
+        const { play, group } = setup();
+        setHeroSheet(play, "hero-a", { helpingVirtues: 0, corruptions: named.length, named });
+        rollDayMoves(play, SEED);
+        return ensureClock(play).shifts[group.id];
+      };
+      expect(shiftFor([])?.corruption).toBe(0);
+      expect(shiftFor(["cursed"])?.corruption).toBe(-1);
+    });
+
+    it("DEC-895: a save with only pre-Cursed named corruptions still reads and keeps them", () => {
+      const { play } = setup();
+      hold(play, "hero-a", ["cruel", "feral"]);
+      const back = ensureClock(play).heroes["hero-a"];
+      expect(back?.named).toEqual(["cruel", "feral"]);
+      expect(drawCorruption(eventRng("c4-05-save", 0), ["cruel", "feral"])).not.toBe("cruel");
+    });
   });
 
   describe("EV-11: price order", () => {

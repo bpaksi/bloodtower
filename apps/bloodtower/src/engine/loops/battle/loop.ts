@@ -7,6 +7,7 @@ import {
   roundOdds,
   wonRoundCut,
 } from "../../rules/battle/index.ts";
+import { type Advantage, roundStrength } from "../../rules/battle/strength.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 
 /*
@@ -62,6 +63,10 @@ export type BattleHeroInput = {
   canGuard: boolean;
   spells?: SpellId[];
   corruptions?: number;
+  /** The Advantages the hero brings to an attack; all count unless the hero is Cursed (DEC-466). */
+  advantages?: Advantage[];
+  /** The hero holds Cursed: at most 4 of their Advantages count in a round (DEC-466). */
+  cursed?: boolean;
 };
 
 export type Stance = "none" | "bold" | "on-guard";
@@ -394,6 +399,22 @@ const spines = (s: BattleState, ports: BattlePorts): void => {
   hit(s, target, 1, ports);
 };
 
+/** DEC-556: with two guards the one with more hit points takes the hit; a tie is the first in seat order. */
+const guardOf = (s: BattleState): BattleHero | undefined => {
+  let best: BattleHero | undefined;
+  for (const h of standing(s)) {
+    if (s.picks[h.id]?.kind !== "guard") continue;
+    if (!best || h.hp > best.hp) best = h;
+  }
+  return best;
+};
+
+/** DEC-556: a guarded hit is a seeded quarter to half of the normal hit, rounded up, at least 1. */
+const guardedHit = (s: BattleState, normal: number): number => {
+  const half = rand(s).int(0, 1) === 1;
+  return Math.max(1, Math.ceil(normal / (half ? 2 : 4)));
+};
+
 const resolveRound = (s: BattleState, ports: BattlePorts): void => {
   note(s, "round.actions", { round: s.round, picks: structuredClone(s.picks) });
   // .8: spells cut first, flat cuts before any halving (DEC-655).
@@ -421,26 +442,38 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
   // .36, DEC-643: a foe the spells felled ends the round: no Strike, roll or card lands.
   if (settle(s, ports)) return;
   const attackers = standing(s).filter((h) => s.picks[h.id]?.kind === "attack");
-  const strength = attackers.reduce((sum, h) => sum + h.fight, 0);
+  // DEC-466: a Cursed hero's strength counts at most 4 Advantages; the record names which ones (EV-06).
+  const counted: Record<string, string[]> = {};
+  const ignored: Record<string, string[]> = {};
+  let strength = 0;
+  for (const h of attackers) {
+    const one = roundStrength(h);
+    strength += one.strength;
+    if (one.counted.length > 0) counted[h.id] = one.counted.map((a) => a.id);
+    if (one.ignored.length > 0) ignored[h.id] = one.ignored.map((a) => a.id);
+  }
   const won = roll(s, strength);
   const card = s.cards.find((c) => c.id === s.deck[s.deckPos - 1]);
   note(s, "round.card", { round: s.round, card: card?.id ?? null, lands: !won });
   if (won) {
     const cut = wonRoundCut(s.tuning, strength);
     s.foe.wounds = Math.max(0, s.foe.wounds - cut);
-    note(s, "round.result", { round: s.round, won: true, strength, cut });
+    note(s, "round.result", { round: s.round, won: true, strength, cut, counted, ignored });
     // DEC-907: the cut comes first. A foe the cut leaves gone is won at once and Spines never fires.
     if (settle(s, ports)) return;
     if (s.foe.wonRoundAbility === "spines") spines(s, ports);
   } else {
-    const guard = standing(s).find((h) => s.picks[h.id]?.kind === "guard");
+    const guard = guardOf(s);
     const target = guard ?? pickTarget(s, standing(s));
-    // EV-10: a guard virtue takes the hit down to 0 (DEC-319's "reduced, variable" is Q-207, open).
-    const amount = guard ? 0 : card ? cardHit(s, card) : s.foe.level;
+    const normal = card ? cardHit(s, card) : s.foe.level;
+    // DEC-319, DEC-556: the guard takes the hit for the party, cut to a seeded quarter to half.
+    const amount = guard ? guardedHit(s, normal) : normal;
     note(s, "round.result", {
       round: s.round,
       won: false,
       strength,
+      counted,
+      ignored,
       heroId: target.id,
       amount,
       guarded: Boolean(guard),

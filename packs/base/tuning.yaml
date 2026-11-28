@@ -106,6 +106,7 @@ battle:
     per_match: 1
     max: 10
   potion_hit_points: 4
+  silent_seat_seconds: 30 # PT-20 placeholder: a seat silent this long draws "Pick for <hero>" (C4/02)
 
 heroes:
   fighter: {fight: 3, hit_points: 12}

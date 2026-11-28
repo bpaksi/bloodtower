@@ -12,7 +12,6 @@ import {
 
 /** D2 / 01: R04 EV-10, EV-11, EV-12, EV-14, EV-18 (the won round: cut, then the gate, then Spines). */
 
-const oneCutTuning = () => ({ ...tuning(), wonRoundMinimum: 1 });
 const fiends = (wounds: number) => ({
   id: "spine-fiends",
   level: 2,
@@ -26,7 +25,10 @@ const heroOf = (s: BattleState, id: string) => {
   if (!found) throw new Error(`no hero ${id}`);
   return found;
 };
-/** A won round: every standing hero attacks, the roll is injected as won, the cut is 1 (fight 1). */
+/**
+ * A won round: every standing hero attacks and the roll is injected as won. The tests run on the real
+ * tuning, so a won round cuts at least 2 (`wonRoundMinimum`, Bob 2026-11-28, #591 Q10 via #665).
+ */
 const wonRound = (s: BattleState, ports = {}): BattleState => {
   let next = choose(s, "pad-a", "fight", ports);
   for (const h of next.heroes)
@@ -34,7 +36,7 @@ const wonRound = (s: BattleState, ports = {}): BattleState => {
   return next;
 };
 const make = (over: Partial<BattleConfig>, ports = {}) =>
-  startBattle(config({ tuning: oneCutTuning(), script: { rolls: [true] }, ...over }), ports);
+  startBattle(config({ tuning: tuning(), script: { rolls: [true] }, ...over }), ports);
 
 describe("R04-EV-10 Spines does not fire on the final cut", () => {
   it("wins at once with the hero untouched", () => {
@@ -53,10 +55,11 @@ describe("R04-EV-10 Spines does not fire on the final cut", () => {
 describe("R04-EV-11 Spines on a non-final cut", () => {
   it("(a) a solo hero at 1 HP falls with the foe standing: closed fallen once", () => {
     const s = wonRound(make({ foe: fiends(3), heroes: [hero("a", { fight: 1, hp: 1, max: 5 })] }));
-    expect(s.foe.wounds).toBe(2);
+    // The cut is 2 (the real tuning's minimum), so a count of 3 leaves 1.
+    expect(s.foe.wounds).toBe(1);
     expect(kinds(s).filter((k) => k === "round.spines")).toHaveLength(1);
     expect(s.result?.kind).toBe("fallen");
-    expect(s.result?.foeWounds).toBe(2);
+    expect(s.result?.foeWounds).toBe(1);
     expect(s.result?.goldLoss).toBe(4);
     expect(s.result?.reward).toBeNull();
     expect(heroOf(s, "a").corruptions).toBe(1);
