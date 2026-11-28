@@ -12,7 +12,16 @@ import {
   passChapterCard,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, actByAction, actOn, deviceMain, readStatus, untilScreen } from "./support/device.ts";
+import {
+  act,
+  actByAction,
+  actOn,
+  betweenTurnButtons,
+  deviceMain,
+  pressBetween,
+  readStatus,
+  untilScreen,
+} from "./support/device.ts";
 import { walkTo } from "./support/walk.ts";
 
 /**
@@ -76,9 +85,6 @@ const endQuestSteps = async (pad: Page, waitClock: { advance: (ms: number) => vo
   await expect(menu).toBeVisible();
 };
 
-/** The buttons a table presses between turns: the roll, the skull, done, a turn end. */
-const BETWEEN = ["continue", "record", "done", "end-turn"] as const;
-
 /**
  * Advances the host's wait clock until `ready` holds. Each poll advances it, so a step the clock
  * ends and a view the clock brings are both waited for, with no fixed sleep.
@@ -87,8 +93,10 @@ const advanceUntil = (waitClock: WaitTicker | null, ready: () => Promise<boolean
   expect
     .poll(
       async () => {
+        // Look first, then move the clock: an advance past a step would skip it.
+        if (await ready()) return true;
         waitClock?.advance(5_000);
-        return ready();
+        return false;
       },
       { timeout: 20_000 },
     )
@@ -136,31 +144,6 @@ const startGame = async (pad: Page, board: Page, waitClock: WaitTicker | null) =
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 };
 
-/** The buttons of `BETWEEN` the iPad offers now, in page order. */
-const betweenButtons = (pad: Page) =>
-  deviceMain(pad).locator(BETWEEN.map((id) => `button[data-action-id="${id}"]:enabled`).join(", "));
-
-/** Presses what a table presses between turns. False when none of its buttons is offered. */
-const pressBetween = async (pad: Page): Promise<boolean> => {
-  const next = betweenButtons(pad).first();
-  if ((await next.count()) === 0) return false;
-  const ids = await next.evaluate((node) => ({
-    promptId: node.getAttribute("data-prompt-id") ?? "",
-    actionId: node.getAttribute("data-action-id") ?? "",
-  }));
-  try {
-    await act(pad, ids.promptId, ids.actionId, { timeout: 10_000 });
-  } catch (error: unknown) {
-    // The roll panel swaps out under the press: if that very button is gone, the screen moved on
-    // and the caller looks again. Any other failure is real and is thrown.
-    const stillOffered = await deviceMain(pad)
-      .locator(`button[data-prompt-id="${ids.promptId}"][data-action-id="${ids.actionId}"]`)
-      .count();
-    if (stillOffered > 0) throw error;
-  }
-  return true;
-};
-
 /** Walks by the move map, day after day, until Enter shows at `target`. */
 const walkToEnter = async (pad: Page, target: string, waitClock: WaitTicker | null) => {
   const enter = pad.locator('button[data-action-id="enter"]');
@@ -180,7 +163,7 @@ const walkToEnter = async (pad: Page, target: string, waitClock: WaitTicker | nu
     if (!(await pressBetween(pad))) {
       await advanceUntil(
         waitClock,
-        async () => (await betweenButtons(pad).count()) > 0 || (await walks.count()) > 0,
+        async () => (await betweenTurnButtons(pad).count()) > 0 || (await walks.count()) > 0,
       );
     }
   }
@@ -285,7 +268,7 @@ test.describe("F1/04 chapter 1 won through Enter on the wild marker", { tag: "@i
         if (!(await pressBetween(pad))) {
           await advanceUntil(
             waitClock,
-            async () => (await onSession()) || (await betweenButtons(pad).count()) > 0,
+            async () => (await onSession()) || (await betweenTurnButtons(pad).count()) > 0,
           );
         }
       }
