@@ -12,6 +12,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act } from "./support/device.ts";
 
 declare global {
   interface Window {
@@ -27,12 +28,6 @@ const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const spyAudioContexts = () => {
   const Original = window.AudioContext;
@@ -115,6 +110,17 @@ const trackContexts = () => {
     constructor(options?: AudioContextOptions) {
       super(options);
       made.push(this);
+      // Tell the test from inside the page, with no evaluate call from Playwright (an evaluate
+      // gives the page user activation and would hide a suspended context): the context is made,
+      // then the page has drawn 90 frames (about 1.5 s) after it.
+      console.debug("bt:audio-context-made");
+      let frames = 0;
+      const tick = () => {
+        frames += 1;
+        if (frames >= 90) console.debug("bt:audio-settled");
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
     }
   };
   // An untrusted key is not a user activation. It is sent from the page, because Playwright's
@@ -145,6 +151,10 @@ test(
       const context = await strict.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
       await context.addInitScript(trackContexts);
       const page = await context.newPage();
+      const settled = page.waitForEvent("console", {
+        predicate: (message) => message.text() === "bt:audio-settled",
+        timeout: 30_000,
+      });
       await page.goto("/", { waitUntil: "domcontentloaded" });
       const audio = () =>
         page.evaluate(() => {
@@ -163,7 +173,7 @@ test(
       await test.step("before a trusted click or key, nothing is playing", async () => {
         // One read, after the page's own Escape loop. An earlier evaluate would grant
         // user activation and let that untrusted key resume the context.
-        await page.waitForTimeout(1500);
+        await settled;
         const early = await audio();
         expect(early.playing).toBe(false);
         expect(early.count).toBeGreaterThan(0);
@@ -252,7 +262,8 @@ test(
         await page.locator("[data-banner]").click({ position: { x: 8, y: 8 } });
         await expect(page).toHaveURL(/\/board$/);
         await expect(page.locator("main.bt-board")).toBeVisible();
-        await page.waitForTimeout(3_000);
+        // The bed is playing in this document before the one read below.
+        await expectBed(page);
         const bed = await readBed(page);
         expect(bed.path).toBe("/board");
         expect(bed.navs).toBe(1);
@@ -281,14 +292,14 @@ test(
       });
 
       await test.step("setup", async () => {
-        await clickAct(pad as Page, "continue", `continue-pick-story-${STORY_ID}`);
-        await clickAct(pad as Page, "continue", "continue-game-settings");
+        await act(pad as Page, `continue-pick-story-${STORY_ID}`, "continue");
+        await act(pad as Page, "continue-game-settings", "continue");
         await expect((pad as Page).locator("main.bt-device")).toHaveAttribute(
           "data-screen",
           "claim-heroes",
         );
         await holdHeroesFromTest(pad as Page, [...HERO_IDS]);
-        await clickAct(pad as Page, "continue", "continue-claim-heroes");
+        await act(pad as Page, "continue-claim-heroes", "continue");
         await expect(page.locator("main.bt-board")).toHaveAttribute("data-screen", "setup");
         await expectBed(page);
         for (const id of SETUP_IDS) {
@@ -296,9 +307,8 @@ test(
             "data-setup-step",
             id,
           );
-          if (id === "starting-purse")
-            await clickAct(pad as Page, "spin", "spin-setup-starting-purse");
-          await clickAct(pad as Page, "continue", `continue-setup-${id}`);
+          if (id === "starting-purse") await act(pad as Page, "spin-setup-starting-purse", "spin");
+          await act(pad as Page, `continue-setup-${id}`, "continue");
         }
       });
 
@@ -307,7 +317,7 @@ test(
           "data-screen",
           "begin",
         );
-        await clickAct(pad as Page, "continue", "continue-begin");
+        await act(pad as Page, "continue-begin", "continue");
         await expect(page.locator("main.bt-board")).toHaveAttribute("data-screen", "play", {
           timeout: 20_000,
         });
@@ -335,7 +345,7 @@ test(
         await expect(quit).toBeEnabled();
         const promptId = await quit.getAttribute("data-prompt-id");
         expect(promptId).toBeTruthy();
-        await clickAct(rejoined, "quit-story", promptId ?? "");
+        await act(rejoined, promptId ?? "", "quit-story");
         await expect(page.locator("main.bt-board")).toHaveAttribute("data-screen", "session", {
           timeout: 20_000,
         });

@@ -5,6 +5,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act } from "./support/device.ts";
 
 // Brings back the Story board startup checks that left with the W6 weekend frames test (#410):
 // the startup screens never scroll or clip (SCR-013), and the join QR shrinks to a corner after
@@ -20,12 +21,6 @@ const projectViewport = (testInfo: TestInfo) => {
     return { width: viewport.width, height: viewport.height };
   }
   return { width: 1280, height: 720 };
-};
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
 };
 
 /** Holds server frames on the board socket so the splash can be read before the join code arrives. */
@@ -161,8 +156,8 @@ test("Story board startup screens fit at 1920x1080 and the join QR resizes (SCR-
     await expect(board.locator(`[data-story-focus="${STORY_ID}"]`)).toBeVisible();
     await assertStartupFrame(board, "pick-story");
 
-    await clickAct(device, "continue", `continue-pick-story-${STORY_ID}`);
-    await clickAct(device, "continue", "continue-game-settings");
+    await act(device, `continue-pick-story-${STORY_ID}`, "continue");
+    await act(device, "continue-game-settings", "continue");
     await expect(device.locator("main.bt-device")).toHaveAttribute("data-screen", "claim-heroes");
     await holdHeroesFromTest(device, ["hero-a"]);
     await expect(board.locator('[data-startup-panel="claim-heroes"]')).toHaveCount(1);
