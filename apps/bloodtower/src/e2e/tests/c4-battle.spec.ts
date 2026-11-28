@@ -11,7 +11,9 @@ import {
   padsOf,
   playToBattle,
   quitToSession,
+  reportNarrationEnded,
   resumeGame,
+  shoot,
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
@@ -45,7 +47,7 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
   }, testInfo) => {
     test.setTimeout(420_000);
     const game = await playToBattle(browser, testInfo, { seed: battleSeed("panel") });
-    const { board } = game;
+    const { board, pad } = game;
     try {
       await expect(board.locator("[data-foe-painting]")).toBeVisible();
       await expect(board.locator("[data-foe-name]")).toHaveText(/\S/);
@@ -62,6 +64,8 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       const horn = board.locator('audio[data-battle-cue="snd.battle_start"]');
       await expect(horn).toHaveAttribute("data-cue-plays", "1");
       await holdsFor(HOLD_MS, () => expect(horn).toHaveAttribute("data-cue-plays", "1"));
+      // C4/09 EV-04: the board and the iPad at Fight or Retreat, for the mockup's `#battle`.
+      await shoot(testInfo, "c4-09-ev04-battle", pad, board);
     } finally {
       await closeAll(game);
     }
@@ -80,10 +84,38 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       // No Next on the iPad: nothing to press while the result shows (Q-C4-17).
       await expect(deviceMain(pad).locator('button[data-action-id="battle"]')).toHaveCount(0);
       await expect(deviceMain(pad).locator('button[data-action-id="continue"]')).toHaveCount(0);
-      // It holds (the clock has not moved) ...
+      // The mockup's `#round-won` or `#round-lost`, whichever this seed's round was.
+      const kind = await board.locator("[data-battle-beat]").getAttribute("data-battle-beat");
+      await shoot(testInfo, `c4-09-ev04-${kind ?? "round"}`, pad, board);
+      // It holds (the clock has not moved) and at 3.8 s, 200 ms short of the 4 s ...
       await holdsFor(HOLD_MS, () => expect(result(board)).toHaveCount(1));
-      // ... and goes with the 4 s.
-      tick(game, 4_100);
+      tick(game, 3_800);
+      await holdsFor(HOLD_MS, () => expect(result(board)).toHaveCount(1));
+      // ... and goes with the last 200 ms.
+      tick(game, 300);
+      await expect(result(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-11: a beat with narration holds past 4 s and moves on only when its audio ends", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const line = "battle.beat.01";
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("narrated", `~test-battle-line:${line}`),
+    });
+    const { board } = game;
+    try {
+      await fightAndAttack(game);
+      await expect(result(board)).toHaveText(ROUND_LINE, { timeout: WAIT_MS });
+      // 4.5 s of the host's clock with no audio end: the beat is still on.
+      tick(game, 4_500);
+      await holdsFor(HOLD_MS, () => expect(result(board)).toHaveCount(1));
+      // Its audio ends: it moves on.
+      await reportNarrationEnded(board, line);
       await expect(result(board)).toHaveCount(0, { timeout: WAIT_MS });
     } finally {
       await closeAll(game);
@@ -152,9 +184,10 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
     const game = await playToBattle(browser, testInfo, {
       seed: battleSeed("warn", "~test-corruption:hero-a=2,hero-b=2,hero-c=1"),
     });
-    const { board } = game;
+    const { board, pad } = game;
     try {
       await expect(prompt(board)).toHaveText("Fight or Retreat?");
+      await shoot(testInfo, "c4-09-ev23-battle-warn", pad, board);
       await expect(warning(board)).toHaveCount(1);
       await expect(warning(board)).toHaveText(
         /^.+ and .+: two corruptions\. A third ends the game\.$/,
@@ -176,6 +209,49 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       );
     } finally {
       await closeAll(game);
+    }
+  });
+
+  test("EV-25: a sat-out hero at 0 HP is not named or marked; with every marked hero sat out there is no warning", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    // Hero A stands at 2 corruptions, hero B is at 2 and 0 HP, hero C has none.
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed(
+        "sat-out",
+        "~test-corruption:hero-a=2,hero-b=2~test-hp:hero-a=9/9,hero-b=0/9,hero-c=9/9,hero-d=9/9",
+      ),
+    });
+    const { board } = game;
+    try {
+      await expect(warning(board)).toHaveCount(1);
+      await expect(warning(board)).not.toContainText(" and ");
+      await expect(marks(board)).toHaveCount(1);
+      await expect(board.locator('[data-battle-hero="hero-a"] [data-corruption-mark]')).toHaveCount(
+        1,
+      );
+      await expect(board.locator('[data-battle-hero="hero-b"] [data-corruption-mark]')).toHaveCount(
+        0,
+      );
+      await expect(board.locator('[data-battle-hero="hero-c"] [data-corruption-mark]')).toHaveCount(
+        0,
+      );
+    } finally {
+      await closeAll(game);
+    }
+    const alsoOut = await playToBattle(browser, testInfo, {
+      seed: battleSeed(
+        "all-sat-out",
+        "~test-corruption:hero-a=2,hero-b=2~test-hp:hero-a=0/9,hero-b=0/9,hero-c=9/9,hero-d=9/9",
+      ),
+    });
+    try {
+      await expect(prompt(alsoOut.board)).toHaveText("Fight or Retreat?");
+      await expect(warning(alsoOut.board)).toHaveCount(0);
+      await expect(marks(alsoOut.board)).toHaveCount(0);
+    } finally {
+      await closeAll(alsoOut);
     }
   });
 

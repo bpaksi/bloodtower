@@ -16,6 +16,7 @@ import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
+import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { foeEntry, foeInput } from "./foes.ts";
 import {
   type Action,
@@ -158,10 +159,23 @@ const foeLevelOf = (play: PlayState): number => tryChapters(play)?.foeLevel ?? 1
 const battleSeed = (play: PlayState, groupId: string): string =>
   `${shellState().seed}:battle:${play.dayNumber}:${groupId}`;
 
+/**
+ * A battle cue to the tower. A sound goes out at the volume the table kept on Pick story, like the
+ * move-roll cue: the host refuses a `sound.play-stateful` with no volume.
+ */
+export const towerCueParams = (
+  capabilityId: string,
+  params: Record<string, unknown>,
+  keptVolume: number | null,
+): Record<string, unknown> =>
+  capabilityId === "sound.play-stateful"
+    ? { ...params, volume: keptVolume ?? DEFAULT_TOWER_VOLUME }
+    : params;
+
 const towerCue = (capabilityId: string, params: Record<string, unknown>): void => {
   const shell = shellState();
   if (!shell.towerLinked || shell.towerWithout) return;
-  requestTowerCommand(capabilityId, params);
+  requestTowerCommand(capabilityId, towerCueParams(capabilityId, params, shell.keptVolume));
 };
 
 /** Writes each hero's hit points back to the sheet, so the party panel and a Continue agree. */
@@ -176,7 +190,9 @@ const syncHeroes = (play: PlayState, battle: BattleState): void => {
 const beatWait = (local: BattleLocal): BattleWait => ({
   id: `battle-${local.groupId}-${local.serial}`,
   maxMs: AUTO_ADVANCE_MS,
-  lineId: null,
+  // A beat with narration waits for its audio end, never for the 4 s (Q-C4-17, C4/09 EV-11). No
+  // battle clip is packed yet, so only a test seed gives one.
+  lineId: ensureClock(playState()).battleLine ?? null,
 });
 
 /** Turns the log rows added since the last look into result beats and the cues that go with them. */
@@ -330,7 +346,10 @@ const offerBattle = (
       offer(battleActPrompt(hero.id, s.round, `spell-${spell}`));
     }
   }
-  for (const row of offers(s)) offer(battlePickForPrompt(row.heroId, s.round));
+  // A solo board offer (no other iPad) has no button to press, so no prompt (DEC-928).
+  for (const row of offers(s)) {
+    if (row.shownOn.length > 0) offer(battlePickForPrompt(row.heroId, s.round));
+  }
 };
 
 const rewardHeroes = (play: PlayState, local: BattleLocal): void => {
@@ -367,7 +386,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
   enter: () => {
     const play = playState();
     const input = play.childInput;
-    if (!input || input.kind !== "battle") {
+    if (input?.kind !== "battle") {
       throw new Error("The battle needs childInput from the event.");
     }
     play.childInput = null;

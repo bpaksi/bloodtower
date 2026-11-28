@@ -9,11 +9,12 @@ import { openDayWait } from "../day/wait.ts";
 import { enterWithoutEvents } from "../session/enterKit.ts";
 import type { ShellEvent } from "../session/events.ts";
 import { TEST_STORY } from "../session/pack.ts";
+import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
 import { projectShellView } from "../session/view.ts";
 import { tuningRoot } from "./fixtures.ts";
-import { openBattleSilence } from "./play.ts";
+import { openBattleSilence, towerCueParams } from "./play.ts";
 
 /**
  * C4/02, C4/09, C4/10 through the shell, as the host drives it: a foes event, Fight, the battle
@@ -46,9 +47,9 @@ const STORY = {
   })),
 };
 
-const reachPlay = (): ShellState => {
+const reachPlay = (together = true): ShellState => {
   // The four heroes sit in one group, so a battle has several picks to wait for (C4/10).
-  const seed = `battle${TEST_SEAT_TOGETHER}`;
+  const seed = `battle${together ? TEST_SEAT_TOGETHER : ""}`;
   let state = stepShell(initialShellState({ sessionId: "s", seed, stories: [STORY] }), {
     kind: "start-session",
     v: 1,
@@ -100,8 +101,19 @@ const packTuning = (silentSeatSeconds = 30) => ({
 });
 
 /** Rolls the day, seeds the markers, ends the first group's turn and presses Fight at the event. */
-const toBattle = (markers = "", tuning: unknown = packTuning()): ShellState => {
-  let state = reachPlay();
+const toBattle = (markers = "", tuning: unknown = packTuning()): ShellState =>
+  fightAtEvent(atEvent(markers, tuning)).state;
+
+/** The Fight press at the foes event, with the effects the step asked for. */
+const fightAtEvent = (state: ShellState) => {
+  const fight = open(state).find((offer) => offer.promptId.endsWith("--fight"));
+  if (!fight) throw new Error("The event offers no Fight.");
+  return stepShell(state, press(fight.promptId, fight.actionId, holderOf(state)));
+};
+
+/** A game at the foes event, Fight on offer. */
+const atEvent = (markers = "", tuning: unknown = packTuning(), together = true): ShellState => {
+  let state = reachPlay(together);
   if (!state.play) throw new Error("No play state.");
   state.play.content = { ...state.play.content, tuning };
   const roll = open(state).find((offer) => offer.promptId.endsWith("-roll-done"));
@@ -116,14 +128,12 @@ const toBattle = (markers = "", tuning: unknown = packTuning()): ShellState => {
   state = step(state, {
     kind: "test-seed",
     v: 1,
-    markers: `~test-event:foes~test-skulls:${skulls}${all("~test-hp:", "9/9")}${markers}`,
+    // A seed marker is read once, so a test that sets hit points names every hero's own.
+    markers: `~test-event:foes~test-skulls:${skulls}${markers.includes("~test-hp:") ? "" : all("~test-hp:", "9/9")}${markers}`,
   });
   const end = open(state).find((offer) => offer.actionId === "end-turn");
   if (!end) throw new Error("The first group cannot end its turn.");
-  state = step(state, press(end.promptId, end.actionId));
-  const fight = open(state).find((offer) => offer.promptId.endsWith("--fight"));
-  if (!fight) throw new Error("The event offers no Fight.");
-  return step(state, press(fight.promptId, fight.actionId, holderOf(state)));
+  return step(state, press(end.promptId, end.actionId));
 };
 
 const battleOf = (state: ShellState) => projectShellView(state).table?.battle ?? null;
@@ -153,6 +163,152 @@ const endWait = (state: ShellState): ShellState => {
   if (!wait) throw new Error("No wait is open.");
   return step(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
 };
+
+describe("C4/09 EV-06 the tower cues carry the volume the table kept (CUE-010)", () => {
+  const towerCommands = (effects: ReturnType<typeof stepShell>["effects"]) =>
+    effects.filter((effect) => effect.kind === "tower-command");
+
+  it("the horn is sound 37 at the kept volume", () => {
+    const state = atEvent();
+    state.towerLinked = true;
+    state.towerWithout = false;
+    state.keptVolume = 1;
+    expect(towerCommands(fightAtEvent(state).effects)).toEqual([
+      {
+        kind: "tower-command",
+        v: 1,
+        capabilityId: "sound.play-stateful",
+        params: { soundIndex: 37, volume: 1 },
+      },
+    ]);
+  });
+
+  it("with no volume kept the default is sent, never none", () => {
+    expect(towerCueParams("sound.play-stateful", { soundIndex: 38 }, null)).toEqual({
+      soundIndex: 38,
+      volume: DEFAULT_TOWER_VOLUME,
+    });
+  });
+
+  it("a light sequence has no sound to give a volume to", () => {
+    expect(towerCueParams("lighting.sequence", { sequence: "battle-hit" }, 1)).toEqual({
+      sequence: "battle-hit",
+    });
+  });
+
+  it("with no tower linked nothing is sent", () => {
+    const state = atEvent();
+    expect(towerCommands(fightAtEvent(state).effects)).toEqual([]);
+  });
+});
+
+describe("C4/10 DEC-928 a solo hero's Pick for is a board offer, on no iPad", () => {
+  it("shows on the board's scene and sends no Pick for prompt to any iPad", () => {
+    // Not seated together: the first group is one hero, and no other iPad is in the battle.
+    let state = step(
+      atEvent("", packTuning(), false),
+      // The test pack's first group acts; its Fight is pressed below.
+    );
+    state = fightAtEvent(state).state;
+    const scene0 = battleOf(state);
+    expect(scene0?.heroes).toHaveLength(1);
+    const heroId = scene0?.heroes[0]?.heroId ?? "";
+    state = step(state, press(offer(state, "--fight").promptId, "battle", state.holdings[heroId]));
+    state = step(state, {
+      kind: "battle-silent",
+      v: 1,
+      key: openBattleSilence(state.loops.stack)?.key ?? "",
+    });
+    const scene = battleOf(state);
+    expect(scene?.pickFor).toEqual([expect.objectContaining({ heroId, shownTo: [] })]);
+    expect(open(state).some((o) => o.promptId.startsWith("battle-pickfor"))).toBe(false);
+    // Nothing is picked without a press (Q-C4-11).
+    expect(scene?.heroes[0]?.picked).toBe(false);
+  });
+});
+
+describe("C4/09 EV-21 the board only displays: state is untouched by drawing the warning", () => {
+  it("projecting the warning and the mark for every audience changes nothing in the saved state", () => {
+    const state = toBattle("~test-corruption:hero-a=2");
+    const before = JSON.stringify(serializeShellState(state));
+    const view = projectShellView(state);
+    expect(view.table?.battle?.warn).toEqual(["hero-a"]);
+    project(view, { kind: "board" });
+    for (const deviceId of ["ipad-0", "ipad-1", "ipad-2", "ipad-3"]) {
+      project(view, { kind: "device", deviceId });
+    }
+    expect(JSON.stringify(serializeShellState(state))).toBe(before);
+  });
+
+  it("the warning blocks no pick, and a third corruption still loses the game at once (DEC-676)", () => {
+    const state = toBattle(`${all("~test-corruption:", "2")}${all("~test-hp:", "1/9")}`);
+    const heroes = battleOf(state)?.heroes.map((h) => h.heroId) ?? [];
+    expect(battleOf(state)?.warn.length).toBe(heroes.length);
+    // The warning is only a line: Retreat is still pressable, and its last attack fells a hero at 1
+    // HP, who takes the third corruption: the game is lost at once.
+    const after = stepShell(
+      state,
+      press(offer(state, "--retreat").promptId, "battle", holderOf(state)),
+    );
+    // The day ends with a loss for corruption, and no group turn, skull or second day follows it.
+    const ended = after.effects.find((e) => e.kind === "loop-end" && e.loopId === "day");
+    expect(ended).toMatchObject({ result: { lost: { reason: "corruption" } } });
+    expect(after.state.loops.stack.some((f) => f.loopId === "battle")).toBe(false);
+  });
+});
+
+describe("C4/09 EV-25 a sat-out hero at 0 HP is not named or marked (PT-17)", () => {
+  it("names only the standing hero at 2 corruptions", () => {
+    const state = toBattle(
+      "~test-corruption:hero-a=2,hero-b=2~test-hp:hero-a=9/9,hero-b=0/9,hero-c=9/9,hero-d=9/9",
+    );
+    const scene = battleOf(state);
+    const byId = (id: string) => scene?.heroes.find((h) => h.heroId === id);
+    expect(byId("hero-b")?.out).toBe(true);
+    expect(byId("hero-b")?.corruptions).toBe(2);
+    expect(scene?.warn).toEqual(["hero-a"]);
+    expect(byId("hero-a")?.marked).toBe(true);
+    expect(byId("hero-b")?.marked).toBe(false);
+    expect(byId("hero-c")?.marked).toBe(false);
+  });
+  it("with every marked hero sat out there is no warning at all", () => {
+    const state = toBattle(
+      "~test-corruption:hero-a=2,hero-b=2~test-hp:hero-a=0/9,hero-b=0/9,hero-c=9/9,hero-d=9/9",
+    );
+    expect(battleOf(state)?.warn).toEqual([]);
+    expect(battleOf(state)?.heroes.some((h) => h.marked)).toBe(false);
+  });
+});
+
+describe("C4/09 EV-11 a beat with narration waits for its audio end, not the 4 s", () => {
+  it("carries the line, so the host never starts the 4 s timer for it", () => {
+    let state = toBattle("~test-battle-line:battle.beat.01");
+    state = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+    for (const hero of battleOf(state)?.heroes ?? []) {
+      state = step(
+        state,
+        press(
+          offer(state, `${hero.heroId}--r1--attack`).promptId,
+          "battle",
+          state.holdings[hero.heroId],
+        ),
+      );
+    }
+    expect(battleOf(state)?.beat?.lineId).toBe("battle.beat.01");
+    const wait = openDayWait(state.loops.stack);
+    expect(wait?.lineId).toBe("battle.beat.01");
+    // The beat holds until its own wait ends; another wait's end does not move it.
+    const other = step(state, { kind: "wait-end", v: 1, waitId: "not-this-one", cause: "timeout" });
+    expect(battleOf(other)?.stage).toBe("beat");
+    const done = step(state, {
+      kind: "wait-end",
+      v: 1,
+      waitId: wait?.id ?? "",
+      cause: "audio-end",
+    });
+    expect(battleOf(done)?.beat?.round).not.toBe(battleOf(state)?.beat?.round ?? -1);
+  });
+});
 
 describe("C4/02 hint.first-battle (CU/09 registry)", () => {
   it("the battle's first view earns the hint once, and its end clears it", () => {

@@ -10,10 +10,11 @@ import {
   playToBattle,
   quitToSession,
   resumeGame,
+  shoot,
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
-import { act, actOn, deviceMain, holdsFor } from "./support/device.ts";
+import { actOn, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
  * C4/10 (UI-027, DEC-129, PT-20) and the C4/02 Playwright halves: the round picker on the iPads
@@ -28,6 +29,8 @@ const PICKER_HELP =
 
 const board = (game: Pick<Game, "board">) => game.board;
 const pickFor = (pad: Page) => pad.locator("main.bt-device [data-pick-for]");
+/** A solo hero's Pick for is drawn on the Story board, never on an iPad (DEC-928). */
+const boardPickFor = (board: Page) => board.locator("[data-board-pick-for]");
 const waiting = (page: Page) => page.locator("[data-battle-waiting]");
 const result = (page: Page) => page.locator("[data-battle-result]");
 const picker = (pad: Page, state: string) =>
@@ -83,6 +86,8 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         ).toHaveCount(0);
         await expectToolbar(page);
       }
+      // C4/10 EV-04: the iPad at Fight or Retreat, for the mockup's `#choice`.
+      await shoot(testInfo, "c4-10-ev04-choice", pad, board(game));
       // No one presses for 300 s: no Pick for, nothing chosen (EV-21).
       tick(game, 300_000);
       await holdsFor(HOLD_MS, async () => {
@@ -125,6 +130,8 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
       await expect(picker(pad, "actions")).toBeVisible({ timeout: WAIT_MS });
       await expect(picker(pad2, "actions")).toBeVisible({ timeout: WAIT_MS });
       await expect(waiting(board(game))).toContainText("Waiting on:");
+      // C4/10 EV-04: the iPad's action picks, for the mockup's `#actions`.
+      await shoot(testInfo, "c4-10-ev04-actions", pad, board(game));
       // Hero D picks Attack: the board ticks them, the iPad shows the summary and Change pick.
       await attack(pad2, "hero-d");
       await expect(
@@ -244,6 +251,8 @@ test.describe("C4/10 PT-20 the silent seat", { tag: "@ipad-only" }, () => {
         "Sets Guard, or a normal attack if they cannot Guard.",
       );
       await expect(pickFor(pad2)).toHaveCount(0);
+      // C4/10 EV-18: the iPad with the Pick for button, for the mockup's `#pick-for`.
+      await shoot(testInfo, "c4-10-ev18-pick-for", pad, board(game));
       // The board still names the silent hero; nothing was picked without a press (Q-C4-11).
       await expect(waiting(board(game))).toContainText("Waiting on:");
       await expect(result(board(game))).toHaveCount(0);
@@ -315,9 +324,10 @@ test.describe("C4/10 survival: Continue after a restart", { tag: "@ipad-only" },
     try {
       await fightFrom(game.pad);
       await attack(game.pad, "hero-a", "hero-b");
-      // One iPad holds every hero, so it is the only place Pick for can show (DEC-928).
+      // One iPad holds every hero, so no other iPad can show Pick for: the Story board does (DEC-928).
       tick(game, 30_000);
-      await expect(pickFor(game.pad)).not.toHaveCount(0, { timeout: WAIT_MS });
+      await expect(boardPickFor(game.board)).toHaveCount(2, { timeout: WAIT_MS });
+      await expect(pickFor(game.pad)).toHaveCount(0);
       const databasePath = game.session.databasePath;
       await quitToSession(game.pad);
       await closeAll(game);
@@ -331,7 +341,7 @@ test.describe("C4/10 survival: Continue after a restart", { tag: "@ipad-only" },
       await expect(
         resumedBoard.locator('[data-battle-hero="hero-b"][data-picked="true"]'),
       ).toHaveCount(1);
-      await expect(pickFor(pad)).toHaveCount(0);
+      await expect(boardPickFor(resumedBoard)).toHaveCount(0);
       // The gear comes back closed, the game is not paused, the toolbar is back (EV-12).
       await expect(resumedBoard.locator("[data-menu]")).toHaveCount(0);
       await expect(resumedBoard.locator("[data-panel]")).toHaveCount(0);
@@ -339,17 +349,10 @@ test.describe("C4/10 survival: Continue after a restart", { tag: "@ipad-only" },
       await expectToolbar(pad);
       // The clock restarts at 0: nothing at 29.9 s, the offer at 30 s.
       session.waitClock?.advance(29_900);
-      await holdsFor(HOLD_MS, () => expect(pickFor(pad)).toHaveCount(0));
+      await holdsFor(HOLD_MS, () => expect(boardPickFor(resumedBoard)).toHaveCount(0));
       session.waitClock?.advance(100);
-      await expect(pickFor(pad)).not.toHaveCount(0, { timeout: WAIT_MS });
-      await act(
-        pad,
-        (await pad
-          .locator("main.bt-device [data-pick-for]")
-          .first()
-          .getAttribute("data-prompt-id")) ?? "",
-        "battle",
-      );
+      await expect(boardPickFor(resumedBoard)).toHaveCount(2, { timeout: WAIT_MS });
+      await expect(pickFor(pad)).toHaveCount(0);
     } finally {
       if (resumed) {
         await resumed.context.close();

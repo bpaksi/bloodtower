@@ -58,8 +58,19 @@ describe("EV-12 a silent seat draws 'Pick for <hero>' on the other iPads", () =>
   });
 });
 
-describe("DEC-928 a group on one iPad", () => {
-  it("never offers the silent hero's iPad its own hero while another iPad can press; with only one iPad it is offered there", () => {
+describe("DEC-928 the solo board (Bob, 2026-11-27, D1)", () => {
+  it("a solo hero's Pick for shows on no iPad: the Story board shows it", () => {
+    let s = tick(
+      choose(startBattle(config({ heroes: [hero("a", { deviceId: "pad-x" })] })), "pad-x", "fight"),
+      30,
+    );
+    expect(offers(s)).toEqual([{ kind: "pick-for", heroId: "a", shownOn: [] }]);
+    // Nobody can press it from an iPad, and nothing is picked without a press (Q-C4-11).
+    s = pickFor(s, { deviceId: "pad-x", heroId: "a" });
+    expect(s.picks.a).toBeUndefined();
+  });
+
+  it("never offers the silent hero's iPad its own hero while another iPad can press; with only one iPad it shows on the board", () => {
     const shared = (a: string, b: string) =>
       startBattle(
         config({
@@ -77,13 +88,13 @@ describe("DEC-928 a group on one iPad", () => {
     );
     s = pick(s, "b", { kind: "attack" });
     expect(offers(s)).toEqual([{ kind: "pick-for", heroId: "c", shownOn: ["pad-y"] }]);
-    // Everyone on the one iPad: it is the only place the offer can show.
+    // Everyone on the one iPad: no other iPad exists, so the offer is for the board.
     let solo = tick(
       pick(choose(shared("pad-x", "pad-x"), "pad-x", "fight"), "a", { kind: "attack" }),
       30,
     );
     solo = pick(solo, "b", { kind: "attack" });
-    expect(offers(solo)).toEqual([{ kind: "pick-for", heroId: "c", shownOn: ["pad-x"] }]);
+    expect(offers(solo)).toEqual([{ kind: "pick-for", heroId: "c", shownOn: [] }]);
   });
 });
 

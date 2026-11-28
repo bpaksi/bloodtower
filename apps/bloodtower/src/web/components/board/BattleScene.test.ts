@@ -198,6 +198,34 @@ describe("C4/09 EV-17 to EV-20, EV-25 the near-defeat warning (PT-17)", () => {
   });
 });
 
+describe("C4/10 DEC-928 a solo hero's Pick for shows on the Story board", () => {
+  const offer = (shownTo: string[]) => ({
+    heroId: "hero-a",
+    name: "Hero A",
+    promptId: "battle-pickfor--hero-a--r1",
+    shownTo,
+  });
+  const solo = (shownTo: string[]) =>
+    scene({
+      stage: "actions",
+      round: 1,
+      heroes: [hero("hero-a", "Hero A")],
+      waiting: ["hero-a"],
+      pickFor: [offer(shownTo)],
+    });
+  it("draws the offer and its note when no iPad can show it", () => {
+    const markup = html(solo([]));
+    expect(markup).toContain('data-board-pick-for=""');
+    expect(text(markup)).toContain(
+      "Pick for Hero A. Sets Guard, or a normal attack if they cannot Guard.",
+    );
+    expect(text(markup)).toContain("Waiting on: Hero A.");
+  });
+  it("draws nothing extra when another iPad shows it", () => {
+    expect(html(solo(["hero-b"]))).not.toContain("data-board-pick-for");
+  });
+});
+
 describe("C4/10 the board ticks each hero who has picked (Q-C4-16)", () => {
   it("names who is waited on and who has picked", () => {
     const markup = html(

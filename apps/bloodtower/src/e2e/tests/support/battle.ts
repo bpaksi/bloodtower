@@ -15,6 +15,7 @@ import {
   passChapterCard,
   setSoundAndKeep,
   startAcceptanceHost,
+  waitForBoardAnimationsSettled,
 } from "./acceptance.ts";
 import { act, actByAction, actOn, deviceMain } from "./device.ts";
 
@@ -44,7 +45,34 @@ const SKULLS = `~test-skulls:${BUILDINGS.map((id) => `${id}=1`).join(",")}`;
 
 /** A foes event at the village, every hero at 9/9 hit points, plus any extra markers. */
 export const battleSeed = (name: string, extra = "") =>
-  `c4-${name}~test-event:foes~test-at:${VILLAGE}${SKULLS}${each("~test-hp:", () => "9/9")}${extra}`;
+  // A seed marker is read once: extra markers that set hit points name every hero's own.
+  `c4-${name}~test-event:foes~test-at:${VILLAGE}${SKULLS}${extra.includes("~test-hp:") ? "" : each("~test-hp:", () => "9/9")}${extra}`;
+
+/** The board says the narration line `lineId` ended, as its audio would (C4/09 EV-11). */
+export const reportNarrationEnded = (board: Page, lineId: string) =>
+  board.evaluate((id) => {
+    const socket = (window as unknown as { __btBoardSocket?: WebSocket }).__btBoardSocket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error("No board socket.");
+    socket.send(JSON.stringify({ v: 2, type: "narration-ended", payload: { lineId: id } }));
+  }, lineId);
+
+/**
+ * Screenshots of both screens for the verifier: attached to the report, and written to
+ * `BT_SHOTS_DIR` when it is set. `name` carries the mockup id it is compared with.
+ */
+export const shoot = async (testInfo: TestInfo, name: string, pad: Page, board: Page) => {
+  await waitForBoardAnimationsSettled(board);
+  const dir = process.env.BT_SHOTS_DIR;
+  if (dir) {
+    await pad.screenshot({ path: `${dir}/${name}-ipad.png` });
+    await board.screenshot({ path: `${dir}/${name}-board.png` });
+  }
+  await testInfo.attach(`${name}-ipad`, { body: await pad.screenshot(), contentType: "image/png" });
+  await testInfo.attach(`${name}-board`, {
+    body: await board.screenshot(),
+    contentType: "image/png",
+  });
+};
 
 export const installBoardSocket = async (page: Page) => {
   await page.addInitScript(() => {

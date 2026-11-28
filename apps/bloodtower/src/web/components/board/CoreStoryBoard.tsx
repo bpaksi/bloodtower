@@ -142,7 +142,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
             <Fragment key={group.heroId}>
               <span data-hero-panel={group.heroId}>
                 <BandHealth name={group.heroName} hp={eventHero(group.heroId)?.hp} />
-                <HeroCorruptionMarks table={table} heroId={group.heroId} />
+                {/* In a battle the foe panel carries each hero's mark (C4/09 EV-20): one mark, not two. */}
+                {battle ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
                 <HeroCorruptions table={table} heroId={group.heroId} />
               </span>
               {/* The other present heroes of the acting group get their own panel while an event shows (EV-01). */}
