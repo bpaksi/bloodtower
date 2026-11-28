@@ -5,6 +5,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain } from "./support/device.ts";
 
 /**
  * F1/02 EV-10 (EE-01, DEC-948): the Quest row on the iPad, a quest won, the turn spent.
@@ -21,16 +22,6 @@ const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as cons
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const VILLAGE = "N-egans-end";
 const SEED = `ee01~test-event:none~test-at:${VILLAGE}~test-quest:${VILLAGE}=herald~test-hp:hero-a=4/12~test-seat-together`;
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const options = (pad: Page) => deviceMain(pad).locator("[data-building-option]");
 const labelsOf = async (pad: Page) => {
@@ -57,29 +48,29 @@ test.describe("F1/02 the Quest row and the quest pick", { tag: "@ipad-only" }, (
       await installSessionSocketHook(pad);
       await pad.goto(`/join?code=${session.host.joinCode}`);
       await enterWithoutTower(pad);
-      await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+      await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
       const size = pad.locator(
         `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
       );
       await size.click();
       await expect(size).toHaveAttribute("aria-pressed", "true");
-      await clickAct(pad, "continue", "continue-game-settings");
+      await act(pad, "continue-game-settings", "continue");
       await holdHeroesFromTest(pad, [...FOUR]);
-      await clickAct(pad, "continue", "continue-claim-heroes");
+      await act(pad, "continue-claim-heroes", "continue");
       for (const id of SETUP_IDS) {
         await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-        if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-        await clickAct(pad, "continue", `continue-setup-${id}`);
+        if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+        await act(pad, `continue-setup-${id}`, "continue");
       }
-      await clickAct(pad, "continue", "continue-begin");
+      await act(pad, "continue-begin", "continue");
       for (const id of OPENING_IDS) {
-        await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+        await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
       }
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 
       // The group's menu at the village: Quest first, with its cost.
-      await clickAct(pad, "enter");
+      await actByAction(pad, "enter");
       await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({
         timeout: 20_000,
       });

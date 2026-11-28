@@ -11,6 +11,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, actOn, deviceMain, readStatus } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
@@ -30,18 +31,6 @@ const spaces = JSON.parse(
 
 const spaceById = new Map(spaces.spaces.map((space) => [space.id, space]));
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
-const status = (page: Page) => deviceMain(page).locator("p").first();
-
 const offerIds = async (page: Page) =>
   page.locator("main button[data-prompt-id]").evaluateAll((nodes) =>
     nodes
@@ -50,19 +39,6 @@ const offerIds = async (page: Page) =>
       .sort()
       .join("|"),
   );
-
-const readStatus = async (page: Page) => {
-  const line = status(page);
-  return {
-    day: await line.getAttribute("data-day"),
-    moves: await line.getAttribute("data-moves"),
-    space: await line.getAttribute("data-space"),
-    inside: await line.getAttribute("data-inside"),
-    building: await line.getAttribute("data-building"),
-    hero: await line.getAttribute("data-acting-hero"),
-    roll: await line.getAttribute("data-roll"),
-  };
-};
 
 const marker = async (page: Page) => {
   const now = await readStatus(page);
@@ -89,14 +65,14 @@ const finishSetup = async (page: Page) => {
   for (const id of SETUP_IDS) {
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
     await expect(deviceMain(page)).toHaveAttribute("data-setup-step", id);
-    if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-    await clickAct(page, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+    await act(page, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(page, "continue", "continue-begin");
+  await act(page, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
     await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
-    await clickAct(page, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(page, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
   await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
@@ -108,14 +84,14 @@ const skipTowerToClaim = async (page: Page, joinCode: string) => {
   await expect(page).toHaveURL(/\/device/);
   await enterWithoutTower(page);
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
-  await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(page, "continue", "continue-game-settings");
+  await act(page, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(page, "continue-game-settings", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
 };
 
 const takeMoveRoll = async (page: Page) => {
   const before = await marker(page);
-  await clickAct(page, "continue");
+  await actByAction(page, "continue");
   await settle(page, before);
   await expect.poll(async () => (await readStatus(page)).moves).not.toBeNull();
 };
@@ -133,7 +109,7 @@ const openTable = async (browser: Browser, testInfo: TestInfo, session: Acceptan
   await board.goto("/board");
   await skipTowerToClaim(device, session.host.joinCode);
   await holdHeroesFromTest(device, [...HERO_IDS]);
-  await clickAct(device, "continue", "continue-claim-heroes");
+  await act(device, "continue-claim-heroes", "continue");
   await finishSetup(device);
   await takeMoveRoll(device);
   return { context, board, device };
@@ -160,7 +136,7 @@ test("CU/05 Back undoes a tap, repeats, and is gone at the turn start (EV-05, EV
     const first = here?.adjacent[0];
     expect(first).toBeTruthy();
     let before = await marker(device);
-    await clickAct(device, "walk", `walk--${start.hero}--${first}`);
+    await act(device, `walk--${start.hero}--${first}`, "walk");
     await settle(device, before);
     expect((await readStatus(device)).moves).toBe(String(moves - 1));
     await expect(back).toBeEnabled();
@@ -177,7 +153,7 @@ test("CU/05 Back undoes a tap, repeats, and is gone at the turn start (EV-05, EV
       contentType: "image/png",
     });
     before = await marker(device);
-    await back.click();
+    await actOn(device, back);
     await settle(device, before);
     const undone = await readStatus(device);
     expect(undone.space).toBe(start.space);
@@ -248,7 +224,7 @@ test("CU/05 Back still works after a host restart and Continue (EV-21)", async (
     const next = here?.adjacent[0];
     expect(next).toBeTruthy();
     const before = await marker(first.device);
-    await clickAct(first.device, "walk", `walk--${start.hero}--${next}`);
+    await act(first.device, `walk--${start.hero}--${next}`, "walk");
     await settle(first.device, before);
     expect((await readStatus(first.device)).moves).toBe(String(Number(start.moves) - 1));
   } finally {
@@ -268,14 +244,14 @@ test("CU/05 Back still works after a host restart and Continue (EV-21)", async (
     await device.goto(`/join?code=${restarted.host.joinCode}`);
     await expect(device).toHaveURL(/\/device/);
     await setSoundAndKeep(device);
-    await clickAct(device, "continue", "continue-saved-game");
+    await act(device, "continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
     await holdHeroesFromTest(device, [...HERO_IDS]);
     await finishPieceCheck(device);
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
     const back = device.locator('button[data-action="back"]');
     await expect(back).toBeEnabled({ timeout: 20_000 });
-    await back.click();
+    await actOn(device, back);
     await expect
       .poll(async () => (await readStatus(device)).space, { timeout: 15_000 })
       .toBe(start.space);

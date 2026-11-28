@@ -5,6 +5,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain } from "./support/device.ts";
 
 /**
  * D5 / 01-pool-pays, EV-12 (DEC-911, DEC-944): a hero with no gold buys from the party.
@@ -24,16 +25,6 @@ const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as cons
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const CITADEL = "N-radiant-mountains";
 const SEED = `d5-pool~test-event:none~test-at:${CITADEL}~test-hp:hero-a=4/12,hero-b=4/12,hero-c=4/12,hero-d=4/12`;
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 /** The Rally row, found by its pick id in the prompt id (`--pick--rally`), not by its words. */
 const rallyRow = (pad: Page) =>
@@ -61,25 +52,25 @@ test.describe("D5 the pool pays", { tag: "@ipad-only" }, () => {
       await installSessionSocketHook(pad);
       await pad.goto(`/join?code=${session.host.joinCode}`);
       await enterWithoutTower(pad);
-      await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+      await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
       const size = pad.locator(
         `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
       );
       await size.click();
       await expect(size).toHaveAttribute("aria-pressed", "true");
-      await clickAct(pad, "continue", "continue-game-settings");
+      await act(pad, "continue-game-settings", "continue");
       await holdHeroesFromTest(pad, [...FOUR]);
-      await clickAct(pad, "continue", "continue-claim-heroes");
+      await act(pad, "continue-claim-heroes", "continue");
       for (const id of SETUP_IDS) {
         await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-        if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-        await clickAct(pad, "continue", `continue-setup-${id}`);
+        if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+        await act(pad, `continue-setup-${id}`, "continue");
       }
-      await clickAct(pad, "continue", "continue-begin");
+      await act(pad, "continue-begin", "continue");
       for (const id of OPENING_IDS) {
-        await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+        await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
       }
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 
       // The acting group is one hero (the heroes sit apart). Read who it is from the board.
@@ -92,7 +83,7 @@ test.describe("D5 the pool pays", { tag: "@ipad-only" }, () => {
       await session.host.applyTestSeed(`~test-gold:${gold}`);
 
       // The citadel menu: Rally is open with no refusal, though the acting hero holds nothing.
-      await clickAct(pad, "enter");
+      await actByAction(pad, "enter");
       await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({
         timeout: 20_000,
       });

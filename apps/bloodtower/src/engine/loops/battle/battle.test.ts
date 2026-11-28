@@ -121,7 +121,9 @@ describe("EV-05 no timer: the round waits for a silent hero", () => {
 });
 
 describe("EV-06 headless battles finish", () => {
-  it("1,000 seeded battles each exit won, retreated or fallen", () => {
+  // Fast alone (well under 5 s), but `pnpm check` runs it while e2e runs share the machine, and
+  // vitest's 5 s default timed out under that load (#590). The 1,000 battles stay; only the limit moves.
+  it("1,000 seeded battles each exit won, retreated or fallen", { timeout: 120_000 }, () => {
     const seen = new Set<string>();
     for (let i = 0; i < 1000; i++) {
       const heroes = Array.from({ length: 1 + (i % 4) }, (_, n) =>

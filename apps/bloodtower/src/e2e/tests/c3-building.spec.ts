@@ -15,7 +15,9 @@ import {
   passChapterCard,
   setSoundAndKeep,
   startAcceptanceHost,
+  waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
  * C3/13 PR A (UI-043): the building menu through the real host, on the iPad's fallback render.
@@ -69,8 +71,6 @@ const reportNarrationEnded = (board: Page, lineId: string) =>
     socket.send(JSON.stringify({ v: 2, type: "narration-ended", payload: { lineId: id } }));
   }, lineId);
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
 const grantWakeLock = async (page: Page) => {
   await page.addInitScript(() => {
     const lock = {
@@ -82,14 +82,6 @@ const grantWakeLock = async (page: Page) => {
     };
     Object.defineProperty(navigator, "wakeLock", { configurable: true, get: () => lock });
   });
-};
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
 };
 
 /** Join, skip the tower, pick the test story, hold the four heroes, run setup and the opening. */
@@ -137,32 +129,32 @@ const startGame = async (
   } else {
     await enterWithoutTower(pad);
   }
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   if (pad2) {
     await holdHeroesFromTest(pad, FOUR.slice(0, -1));
     await holdHeroesFromTest(pad2, FOUR.slice(-1));
   } else {
     await holdHeroesFromTest(pad, [...FOUR]);
   }
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await passChapterCard(pad, session.waitClock);
   // Past the roll panel: a hero's group is acting.
-  await clickAct(pad, "continue");
+  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
   return { session, context, pad, board, pad2, context2 };
 };
@@ -185,7 +177,7 @@ const optionByLabel = (pad: Page, label: string) =>
 
 /** Press Enter on the move map and wait for the building's menu. */
 const enterBuilding = async (pad: Page) => {
-  await clickAct(pad, "enter");
+  await actByAction(pad, "enter");
   await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({ timeout: 20_000 });
 };
 
@@ -332,7 +324,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
       await openGearItem(pad, "current-party");
       await expect(heroRow(board, "hero-a")).toContainText("HP 10/12", { timeout: 20_000 });
       await pad.locator("[data-gear-panel] button.bt-primary", { hasText: "Done" }).click();
-      await clickAct(pad, "build");
+      await actByAction(pad, "build");
       await expect(deviceMain(pad).locator('[data-building="menu"]')).toBeVisible();
       await pickOffer(pad, "Rest");
       await expect(deviceMain(pad).locator('[data-building="rest-moves"]')).toBeVisible();
@@ -367,7 +359,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
       );
       // The board names the hero and the corruption that went.
       await expect(board.locator("[data-building-board-detail]")).toHaveText("Hero A · Lost");
-      await clickAct(pad, "build");
+      await actByAction(pad, "build");
       // Hero A still holds Feral: the Cure's hero list still names Hero A.
       await expect(deviceMain(pad).locator('[data-building="menu"]')).toBeVisible();
       await optionByLabel(pad, "Cure").click();
@@ -405,7 +397,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
       await expect(deviceMain(pad).locator("[data-building-result]")).toHaveText(
         "The corruption is lifted.",
       );
-      await clickAct(pad, "build");
+      await actByAction(pad, "build");
       await expect(deviceMain(pad).locator('[data-building="menu"]')).toBeVisible();
       // The free cure is spent: the next one shows its price.
       await expect(optionByLabel(pad, "Cure")).toContainText("gold");
@@ -436,7 +428,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
       await installSessionSocketHook(pad2);
       await grantWakeLock(pad2);
       await pad2.goto(`/join?code=${restarted.host.joinCode}`);
-      await clickAct(pad2, "continue", "continue-saved-game");
+      await act(pad2, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad2, [...FOUR]);
       await finishPieceCheck(pad2);
       await expect(deviceMain(pad2)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
@@ -494,7 +486,7 @@ const boardMoves = (board: Page) => board.locator("[data-building-board]");
 
 /** Shots for EV-05: the iPad portrait and the board, attached to the report. */
 const shoot = async (testInfo: TestInfo, name: string, pad: Page, board: Page) => {
-  await board.waitForTimeout(400);
+  await waitForBoardAnimationsSettled(board);
   const dir = process.env.BT_SHOTS_DIR;
   if (dir) {
     await pad.screenshot({ path: `${dir}/${name}-ipad.png` });
@@ -531,7 +523,7 @@ const resumeGame = async (
   await installSendCounter(pad);
   await grantWakeLock(pad);
   await pad.goto(`/join?code=${session.host.joinCode}`);
-  await clickAct(pad, "continue", "continue-saved-game");
+  await act(pad, "continue-saved-game", "continue");
   await holdHeroesFromTest(pad, [...FOUR]);
   await finishPieceCheck(pad);
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
@@ -579,8 +571,7 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
       await checkHelp(pad, "result");
       // 3.9 s: still here. 4.1 s: back on the menu (or the move map).
       session.waitClock?.advance(3_800);
-      await pad.waitForTimeout(300);
-      await expect(stepIs(pad, "result")).toBeVisible();
+      await holdsFor(300, () => expect(stepIs(pad, "result")).toBeVisible());
       session.waitClock?.advance(300);
       await expect(stepIs(pad, "menu")).toBeVisible({ timeout: 20_000 });
       // The 5 gold left the purse: 15 gold; one pick of 20 is not enough for two Virtue draws.
@@ -668,8 +659,7 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
       await shoot(testInfo, "ev05-give-back", pad, board);
       // Still here 5 s later, with or without an audio-end event.
       session.waitClock?.advance(5_000);
-      await pad.waitForTimeout(300);
-      await expect(stepIs(pad, "give-back")).toBeVisible();
+      await holdsFor(300, () => expect(stepIs(pad, "give-back")).toBeVisible());
       await optionByLabel(pad, "Tile 5 \\(new\\)").click();
       await expect(stepIs(pad, "menu")).toBeVisible({ timeout: 20_000 });
       // Group holds 4: a second draw reveals and gives back again (it would not with 3).
@@ -703,8 +693,7 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
       await expectToolbar(pad);
       await shoot(testInfo, "ev05-cleanse", pad, board);
       session.waitClock?.advance(3_800);
-      await pad.waitForTimeout(300);
-      await expect(stepIs(pad, "result")).toBeVisible();
+      await holdsFor(300, () => expect(stepIs(pad, "result")).toBeVisible());
       session.waitClock?.advance(300);
       await expect(stepIs(pad, "result")).toHaveCount(0, { timeout: 20_000 });
     } finally {
@@ -746,9 +735,9 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
       await expect(deviceMain(pad).locator("[data-building-result]")).toHaveText(
         "You rest and recover.",
       );
-      await clickAct(pad, "build");
+      await actByAction(pad, "build");
       await expect(stepIs(pad, "menu")).toBeVisible();
-      await clickAct(pad, "leave");
+      await actByAction(pad, "leave");
       await expect(deviceMain(pad).locator("[data-move-map]")).toBeVisible({ timeout: 20_000 });
       await expect(pad.locator("[data-menu]")).toHaveCount(0);
       await expect(pad.locator("[data-help]")).toHaveCount(0);
@@ -939,13 +928,11 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
         await expect(pad.locator('button[data-action-id="build"]')).toHaveCount(0);
         // 4.5 s on the clock, no audio end: the iPad and the board are still on the step.
         session.waitClock?.advance(4_500);
-        await pad.waitForTimeout(300);
-        await expect(stepIs(pad, "result")).toBeVisible();
+        await holdsFor(300, () => expect(stepIs(pad, "result")).toBeVisible());
         await expect(board.locator("[data-building-board-line]")).toBeVisible();
         // Another line's end does nothing.
         await reportNarrationEnded(board, "another.line");
-        await pad.waitForTimeout(300);
-        await expect(stepIs(pad, "result")).toBeVisible();
+        await holdsFor(300, () => expect(stepIs(pad, "result")).toBeVisible());
         // Its own line's end moves on, to the menu (3 tiles held: no give-back).
         await reportNarrationEnded(board, line);
         await expect(stepIs(pad, "menu")).toBeVisible({ timeout: 20_000 });

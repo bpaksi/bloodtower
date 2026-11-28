@@ -17,6 +17,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { settlePageAnimations } from "./support/animations.ts";
+import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
  * C3/14 (UI-042, UI-025, UI-036, MEC-037): the quest scene on the board and the iPad, through the
@@ -48,8 +49,6 @@ const openQuestAtVillage = (
   game: { session: { host: { applyTestSeed: (m: string) => Promise<void> } } },
   quest: string,
 ) => game.session.host.applyTestSeed(`~test-quest:${VILLAGE}=${quest}`);
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 
 const installSendCounter = async (page: Page) => {
   await page.addInitScript(() => {
@@ -107,14 +106,6 @@ const grantWakeLock = async (page: Page) => {
   });
 };
 
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 const openTable = async (
   browser: Browser,
   session: { baseURL: string; host: { joinCode: string } },
@@ -147,26 +138,26 @@ const startGame = async (
   });
   const { context, pad, board } = await openTable(browser, session);
   await enterWithoutTower(pad);
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-${party.length}"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [...party]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await passChapterCard(pad, session.waitClock);
-  await clickAct(pad, "continue");
+  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
   return { session, context, pad, board };
 };
@@ -175,7 +166,7 @@ type Game = Awaited<ReturnType<typeof startGame>>;
 
 /** Enter the village and press Quest: the quest scene is up. */
 const openQuest = async (game: Game) => {
-  await clickAct(game.pad, "enter");
+  await actByAction(game.pad, "enter");
   const quest = deviceMain(game.pad)
     .locator("[data-building-option]")
     .filter({ hasText: /^Quest/ });
@@ -200,11 +191,15 @@ const optionById = (pad: Page, id: string) =>
 const heroButtons = (pad: Page) =>
   deviceMain(pad).locator('[data-building-option][data-prompt-id*="--qhero--"]');
 
-/** Time on the host's fake clock, then a beat for the views to arrive. */
+/**
+ * Time on the host's fake clock. What it ends is waited for by the retrying check after it; what
+ * it must not end is held with `holdsFor` there, for the time the host's views take to arrive.
+ */
 const tick = async (game: Game, ms: number) => {
   game.session.waitClock?.advance(ms);
-  await game.pad.waitForTimeout(300);
 };
+
+const HOLD_MS = 300;
 
 const expectToolbar = async (page: Page) => {
   const footer = page.locator("footer.bt-bar--bottom");
@@ -320,8 +315,10 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
       await shoot(testInfo, "ev05-choice", pad, board);
       // No auto-advance: still on the choice 5 s later.
       await tick(game, 5_000);
-      await expect(phase(board, "choose")).toBeVisible();
-      await expect(questOptions(pad)).toHaveCount(2);
+      await holdsFor(HOLD_MS, async () => {
+        await expect(phase(board, "choose")).toBeVisible();
+        await expect(questOptions(pad)).toHaveCount(2);
+      });
 
       // EV-03: the item Reveal and the hero pick, one button per present hero, no auto-assign.
       await optionById(pad, "take-the-job").click();
@@ -335,7 +332,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
       await expect(deviceMain(pad).locator("[data-quest-step-label]")).toHaveText("Item");
       await shoot(testInfo, "ev05-item", pad, board);
       await tick(game, 5_000);
-      await expect(heroButtons(pad)).toHaveCount(4);
+      await holdsFor(HOLD_MS, () => expect(heroButtons(pad)).toHaveCount(4));
       await deviceMain(pad)
         .locator('[data-building-option][data-prompt-id$="--qhero--hero-b"]')
         .click();
@@ -358,7 +355,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
 
       // EV-13: it moves on by itself, at 4 s; the end hook is next.
       await tick(game, 3_800);
-      await expect(phase(board, "rewards")).toBeVisible();
+      await holdsFor(HOLD_MS, () => expect(phase(board, "rewards")).toBeVisible());
       await tick(game, 400);
       await expect(phase(board, "end")).toBeVisible({ timeout: 20_000 });
       await expect(lines(board)).toHaveText([END_HOOK]);
@@ -500,7 +497,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
       await expect(heroButtons(pad)).toHaveText(["Hero A", "Hero B"]);
       await expectToolbar(pad);
       await tick(game, 5_000);
-      await expect(heroButtons(pad)).toHaveText(["Hero A", "Hero B"]);
+      await holdsFor(HOLD_MS, () => expect(heroButtons(pad)).toHaveText(["Hero A", "Hero B"]));
       await deviceMain(pad)
         .locator('[data-building-option][data-prompt-id$="--qhero--hero-b"]')
         .click();
@@ -540,11 +537,10 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
         await expect(deviceMain(pad).locator("[data-building-option]")).toHaveCount(0);
         // 4.5 s on the clock, no audio end: the iPad and the board are still on the step.
         await tick(game, 4_500);
-        await expect(here).toBeVisible();
+        await holdsFor(HOLD_MS, () => expect(here).toBeVisible());
         // Another line's end does nothing.
         await reportNarrationEnded(board, "another.line");
-        await pad.waitForTimeout(300);
-        await expect(here).toBeVisible();
+        await holdsFor(HOLD_MS, () => expect(here).toBeVisible());
         // Its own line's end moves on.
         await reportNarrationEnded(board, line);
         if (next === "end") await expect(phase(board, "end")).toBeVisible({ timeout: 20_000 });
@@ -601,7 +597,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
         fakeWait: true,
       });
       const { context, pad, board } = await openTable(browser, session);
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
       await holdHeroesFromTest(pad, [...FOUR]);
       await finishPieceCheck(pad);
@@ -733,7 +729,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
     const { context, pad, board } = await openTable(browser, session);
     const game: Game = { session, context, pad, board };
     try {
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
       await holdHeroesFromTest(pad, [...FOUR]);
       await finishPieceCheck(pad);
@@ -767,7 +763,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
         fakeWait: true,
       });
       const { context, pad, board } = await openTable(browser, session);
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad, [...FOUR]);
       await finishPieceCheck(pad);
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });

@@ -7,6 +7,7 @@ import { type SessionHost, startSessionHost } from "../../../server/hub/host.ts"
 import type { HostLogger } from "../../../server/log/hostLog.ts";
 import { createMockTower, type MockTower } from "../../../server/tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../../../server/tower/testAdapter.ts";
+import { act, actOn, readStatus } from "./device.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../../web/out");
 
@@ -171,7 +172,14 @@ export const waitForBoardAnimationsSettled = async (page: Page) => {
     });
     return finiteStillRunning.length === 0;
   });
-  await page.waitForTimeout(1500);
+  // Every image is loaded and two frames are drawn: the screenshot sees the settled page.
+  await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
 };
 
 /** Every text frame the page receives on any socket, from before the first navigation. */
@@ -282,69 +290,10 @@ export const installSessionSocketHook = async (page: Page) => {
   });
 };
 
-const PLAY_PRESS_PREFERENCE = ["continue", "record", "end-turn", "leave", "enter", "walk"] as const;
-
-const PLAY_PRESS_SKIP = new Set([
-  "quit-story",
-  "reconnect",
-  "go-on-without",
-  "new-game",
-  "done-for-tonight",
-  "back",
-  "tower-connect",
-  "tower-calibrate",
-]);
-
-/** Sends one open play/setup press on the live session socket (same connection as the UI). */
-export const sendPlayPressFromTest = async (page: Page): Promise<boolean> => {
-  await page.waitForFunction(
-    () => {
-      const socket = (window as unknown as { __btSessionSocket?: WebSocket }).__btSessionSocket;
-      return socket != null && socket.readyState === WebSocket.OPEN;
-    },
-    { timeout: 15_000 },
-  );
-  return page.evaluate(
-    ({ prefer, skip }) => {
-      const win = window as unknown as {
-        __btSessionSocket?: WebSocket;
-        __btLastDeviceView?: {
-          screen: string;
-          actions: { promptId: string; actionId: string; open: boolean }[];
-        };
-      };
-      const socket = win.__btSessionSocket;
-      const view = win.__btLastDeviceView;
-      if (!socket || socket.readyState !== WebSocket.OPEN || !view) return false;
-      const open = view.actions.filter((action) => action.open);
-      if (open.length === 0) return false;
-      let pick = null as { promptId: string; actionId: string } | null;
-      for (const actionId of prefer) {
-        const hit = open.find((action) => action.actionId === actionId);
-        if (hit) {
-          pick = { promptId: hit.promptId, actionId: hit.actionId };
-          break;
-        }
-      }
-      if (!pick) {
-        const hit = open.find((action) => !skip.includes(action.actionId));
-        if (hit) pick = { promptId: hit.promptId, actionId: hit.actionId };
-      }
-      if (!pick) return false;
-      socket.send(
-        JSON.stringify({
-          v: 2,
-          type: "act",
-          payload: { promptId: pick.promptId, actionId: pick.actionId, args: {} },
-        }),
-      );
-      return true;
-    },
-    { prefer: [...PLAY_PRESS_PREFERENCE], skip: [...PLAY_PRESS_SKIP] },
-  );
-};
-
-/** Sends hero-hold on the page's live session socket (same connection as the UI). */
+/**
+ * Sends hero-hold on the page's live session socket (same connection as the UI), then waits until
+ * the host has answered every one of the presses (`data-acked` rises by one for each).
+ */
 export const holdHeroesFromTest = async (page: Page, heroIds: string[]) => {
   await page.waitForFunction(
     () => {
@@ -353,6 +302,10 @@ export const holdHeroesFromTest = async (page: Page, heroIds: string[]) => {
     },
     { timeout: 15_000 },
   );
+  const { acked } = await readStatus(page);
+  if (acked === null) {
+    throw new Error("holdHeroesFromTest: main.bt-device shows no data-acked yet.");
+  }
   await page.evaluate((heroes) => {
     const socket = (window as unknown as { __btSessionSocket?: WebSocket }).__btSessionSocket;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
@@ -368,7 +321,21 @@ export const holdHeroesFromTest = async (page: Page, heroIds: string[]) => {
       );
     }
   }, heroIds);
-  await page.waitForTimeout(250);
+  try {
+    await page.waitForFunction(
+      (target) => {
+        const raw = document.querySelector("main.bt-device")?.getAttribute("data-acked");
+        return raw != null && Number(raw) >= target;
+      },
+      acked + heroIds.length,
+      { timeout: 20_000 },
+    );
+  } catch (error: unknown) {
+    throw new Error(
+      `holdHeroesFromTest: the host did not answer ${heroIds.length} hero-hold press(es) from acked=${acked}.`,
+      { cause: error },
+    );
+  }
 };
 
 /**
@@ -403,10 +370,8 @@ export const setSoundAndKeep = async (pad: Page) => {
   await expect(main).toHaveAttribute("data-screen", "pick-story", { timeout: 20_000 });
   const volume = main.locator('button[data-prompt-id="volume-1"]');
   if ((await volume.count()) === 0) return;
-  await volume.click();
-  const keep = main.locator('button[data-prompt-id="volume-keep"]');
-  await expect(keep).toBeEnabled({ timeout: 20_000 });
-  await keep.click();
+  await actOn(pad, volume);
+  await actOn(pad, main.locator('button[data-prompt-id="volume-keep"]'));
   await expect(main.locator('button[data-prompt-id="volume-keep"]')).toHaveCount(0);
 };
 
@@ -414,13 +379,9 @@ export const setSoundAndKeep = async (pad: Page) => {
 export const enterWithoutTowerKeepSound = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
   await expect(main).toHaveAttribute("data-screen", "base-board", { timeout: 20_000 });
-  const setUp = main.locator('button[data-prompt-id="base-board-done"]');
-  await expect(setUp).toBeEnabled({ timeout: 20_000 });
-  await setUp.click();
+  await act(pad, "base-board-done", "board-set-up");
   await expect(main).toHaveAttribute("data-screen", "tower-choice", { timeout: 20_000 });
-  const skip = main.locator('button[data-prompt-id="play-without-tower"]');
-  await expect(skip).toBeEnabled({ timeout: 20_000 });
-  await skip.click();
+  await act(pad, "play-without-tower", "play-without-tower");
   await expect(main).not.toHaveAttribute("data-screen", "tower-choice", { timeout: 20_000 });
 };
 
@@ -434,12 +395,10 @@ export const enterWithTower = async (pad: Page) => {
 export const enterWithTowerKeepSound = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
   await expect(main).toHaveAttribute("data-screen", "base-board", { timeout: 20_000 });
-  await main.locator('button[data-prompt-id="base-board-done"]').click();
+  await act(pad, "base-board-done", "board-set-up");
   await expect(main).toHaveAttribute("data-screen", "tower-choice", { timeout: 20_000 });
-  await main.locator('button[data-prompt-id="tower-connect"]').click();
-  const calibrate = main.locator('button[data-prompt-id="tower-calibrate"]');
-  await expect(calibrate).toBeEnabled({ timeout: 20_000 });
-  await calibrate.click();
+  await act(pad, "tower-connect", "tower-connect");
+  await act(pad, "tower-calibrate", "tower-calibrate");
   await expect(main).not.toHaveAttribute("data-screen", "tower-wake", { timeout: 20_000 });
 };
 
@@ -449,10 +408,8 @@ export const enterWithTowerKeepSound = async (pad: Page) => {
  */
 export const finishTonight = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
-  await main.locator('button[data-prompt-id="session-done-tonight"]').click();
-  const confirm = main.locator('button[data-prompt-id="session-done-confirm"]');
-  await expect(confirm).toBeEnabled({ timeout: 20_000 });
-  await confirm.click();
+  await act(pad, "session-done-tonight", "done-for-tonight");
+  await act(pad, "session-done-confirm", "done-for-tonight");
   await expect(main).toHaveAttribute("data-screen", "session-over", { timeout: 20_000 });
 };
 
@@ -461,37 +418,33 @@ const TEST_STORY_ID = "test";
 const TEST_HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"];
 const TEST_SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"];
 
-const pressAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 /**
  * From Pick story's story list to the first day's roll: story, settings, four heroes held by
  * this iPad, setup, Begin and the opening moments. The move-roll cue goes out on the way.
  */
 export const playToDayRoll = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
-  await pressAct(pad, "continue", `continue-pick-story-${TEST_STORY_ID}`);
-  await pressAct(pad, "continue", "continue-game-settings");
+  await act(pad, `continue-pick-story-${TEST_STORY_ID}`, "continue");
+  await act(pad, "continue-game-settings", "continue");
   await expect(main).toHaveAttribute("data-screen", "claim-heroes", { timeout: 20_000 });
   await holdHeroesFromTest(pad, TEST_HERO_IDS);
-  await pressAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   await expect(main).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
   for (const id of TEST_SETUP_IDS) {
-    if (id === "starting-purse") await pressAct(pad, "spin", "spin-setup-starting-purse");
-    await pressAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await pressAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   await expect(main).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
+  // The opening moments come first: press each one's Continue, until the day's roll (or a walk).
   const day = pad.locator('button[data-prompt-id*="roll-done"], button[data-action-id="walk"]');
-  for (let i = 0; i < 8 && (await day.count()) === 0; i += 1) {
-    const opening = pad.locator('button[data-prompt-id^="continue-opening-"]').first();
-    if (await opening.isEnabled({ timeout: 1_000 }).catch(() => false)) {
-      await opening.click({ timeout: 3_000 }).catch(() => undefined);
-    }
-    await pad.waitForTimeout(200);
+  const opening = main.locator('button[data-prompt-id^="continue-opening-"]:enabled').first();
+  for (let i = 0; i < 8; i += 1) {
+    await expect
+      .poll(async () => (await day.count()) > 0 || (await opening.count()) > 0, { timeout: 20_000 })
+      .toBe(true);
+    if ((await day.count()) > 0) break;
+    await actOn(pad, opening);
   }
   await expect(day.first()).toBeVisible({ timeout: 20_000 });
 };
@@ -512,14 +465,12 @@ export const finishPieceCheck = async (pad: Page) => {
     const step = await main.getAttribute("data-piece-check-step");
     const turn = main.locator('button[data-action-id="turn-drums"]');
     if ((await turn.count()) > 0 && (await turn.isEnabled())) {
-      await turn.click();
+      await actOn(pad, turn);
       await expect(main.locator('button[data-action-id="confirm"]')).toBeEnabled({
         timeout: 20_000,
       });
     }
-    const confirm = main.locator('button[data-action-id="confirm"]');
-    await expect(confirm).toBeEnabled({ timeout: 20_000 });
-    await confirm.click();
+    await actOn(pad, main.locator('button[data-action-id="confirm"]'));
     await expect
       .poll(
         async () => {

@@ -9,17 +9,10 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const box = async (locator: Locator) => {
   const found = await locator.boundingBox();
@@ -132,7 +125,13 @@ const expectReplayInert = async (page: Page, hosted: boolean) => {
   const before = await frameCount(page);
   const screen = await deviceMain(page).getAttribute("data-screen");
   await replay.click({ force: true });
-  await page.waitForTimeout(150);
+  // A send would run in the click handler itself; two animation frames let the page settle after it.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
   expect(await frameCount(page)).toBe(before);
   await expect(deviceMain(page)).toHaveAttribute("data-screen", screen ?? "");
   const offered = await page.evaluate(
@@ -180,7 +179,7 @@ const toClaim = async (page: Page, joinCode: string, ipad: boolean) => {
     await expect(deviceMain(page)).toHaveAttribute("data-screen", screen);
     await expectBar(page, ipad);
     await expectMuted(page);
-    await clickAct(page, "continue", promptId);
+    await act(page, promptId, "continue");
   }
   await expectBar(page, ipad);
   await expectMuted(page);
@@ -301,7 +300,7 @@ test(
         for (const [screen, promptId] of walk) {
           await expect(deviceMain(page)).toHaveAttribute("data-screen", screen);
           await checkScreen();
-          await clickAct(page, "continue", promptId);
+          await act(page, promptId, "continue");
         }
         await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
         await checkScreen();
@@ -581,19 +580,19 @@ const reach = async (
   await page.goto(`/join?code=${joinCode}`);
   if (tower === "connect") await enterWithTower(page);
   else await enterWithoutTower(page);
-  await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(page, "continue", "continue-game-settings");
+  await act(page, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(page, "continue-game-settings", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
   if (stop === "claim") return;
   await holdHeroesFromTest(page, [...HERO_IDS]);
-  await clickAct(page, "continue", "continue-claim-heroes");
+  await act(page, "continue-claim-heroes", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
   if (stop === "setup") return;
   for (const id of SETUP_IDS) {
-    if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-    await clickAct(page, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+    await act(page, `continue-setup-${id}`, "continue");
   }
-  await clickAct(page, "continue", "continue-begin");
+  await act(page, "continue-begin", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
   await advanceOpenings(page);
 };
@@ -626,25 +625,25 @@ test(
       await installSessionSocketHook(page);
       await page.goto(`/join?code=${session.host.joinCode}`);
       await enterWithTower(page);
-      await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
-      await clickAct(page, "continue", "continue-game-settings");
+      await act(page, `continue-pick-story-${STORY_ID}`, "continue");
+      await act(page, "continue-game-settings", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
       await openMenu(page);
       await expectCloseLast(page);
       await page.locator('[data-action="menu"]').click();
 
       await holdHeroesFromTest(page, [...HERO_IDS]);
-      await clickAct(page, "continue", "continue-claim-heroes");
+      await act(page, "continue-claim-heroes", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
       await openMenu(page);
       await expectCloseLast(page);
       await page.locator('[data-action="menu"]').click();
 
       for (const id of SETUP_IDS) {
-        if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-        await clickAct(page, "continue", `continue-setup-${id}`);
+        if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+        await act(page, `continue-setup-${id}`, "continue");
       }
-      await clickAct(page, "continue", "continue-begin");
+      await act(page, "continue-begin", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
       await openMenu(page);
       await expectCloseLast(page);
@@ -936,30 +935,30 @@ test(
       await page.goto(`/join?code=${session.host.joinCode}`);
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "base-board");
       await checkHelp(page, "base-board-setup");
-      await clickAct(page, "board-set-up", "base-board-done");
+      await act(page, "base-board-done", "board-set-up");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "tower-choice");
       await checkHelp(page, "tower-choice");
-      await clickAct(page, "tower-connect", "tower-connect");
-      await clickAct(page, "tower-calibrate", "tower-calibrate");
+      await act(page, "tower-connect", "tower-connect");
+      await act(page, "tower-calibrate", "tower-calibrate");
       await setSoundAndKeep(page);
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
       await checkHelp(page, "pick-story");
-      await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
+      await act(page, `continue-pick-story-${STORY_ID}`, "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "game-settings");
       await checkHelp(page, "story-settings");
-      await clickAct(page, "continue", "continue-game-settings");
+      await act(page, "continue-game-settings", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
       await checkHelp(page, "claim");
       await holdHeroesFromTest(page, [...HERO_IDS]);
-      await clickAct(page, "continue", "continue-claim-heroes");
+      await act(page, "continue-claim-heroes", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
       for (const id of SETUP_IDS) {
         await expectToolbar(page);
         await checkHelp(page, "base-board-setup");
-        if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-        await clickAct(page, "continue", `continue-setup-${id}`);
+        if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+        await act(page, `continue-setup-${id}`, "continue");
       }
-      await clickAct(page, "continue", "continue-begin");
+      await act(page, "continue-begin", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
       await advanceOpenings(page);
       await checkHelp(page, "day-on-the-board");
@@ -984,27 +983,27 @@ test(
 );
 
 const finishFromClaim = async (page: Page) => {
-  await clickAct(page, "continue", "continue-claim-heroes");
+  await act(page, "continue-claim-heroes", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
   for (const id of SETUP_IDS) {
-    if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-    await clickAct(page, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+    await act(page, `continue-setup-${id}`, "continue");
   }
-  await clickAct(page, "continue", "continue-begin");
+  await act(page, "continue-begin", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
   await advanceOpenings(page);
 };
 
 const resumeSavedGame = async (page: Page, options: { goOnWithoutTower?: boolean } = {}) => {
   await setSoundAndKeep(page);
-  await clickAct(page, "continue", "continue-saved-game");
+  await act(page, "continue-saved-game", "continue");
   // Continue seats the saved party on the iPads joined now (CU/16): a fresh browser is a new iPad,
   // so it picks the heroes, then play goes on.
   await holdHeroesFromTest(page, [...HERO_IDS]);
   if (options.goOnWithoutTower) {
     // The restarted table has no tower: once the heroes are picked its pause shows (ask, confirm).
     await page.locator('button[data-pause-ask="go-on-without"]').click({ timeout: 20_000 });
-    await page.locator('button[data-action-id="go-on-without"]').click();
+    await actByAction(page, "go-on-without");
   }
   await finishPieceCheck(page);
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
