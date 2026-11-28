@@ -51,6 +51,10 @@ export const loopsEntered = (
     if (effect.kind === "loop-trace" && effect.phase === "enter" && effect.loopId === "encounter") {
       out.push("building");
     }
+    // C4/02: the battle loop's first view earns `hint.first-battle`.
+    if (effect.kind === "loop-trace" && effect.phase === "enter" && effect.loopId === "battle") {
+      out.push("battle");
+    }
   }
   // The loop runtime mutates the stack in place, so a before/after compare sees no change. The
   // night phases are asked about directly; a hint already shown is dropped by the registry.

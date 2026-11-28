@@ -5,7 +5,9 @@ import {
   BATTLE_LOOP_ID,
   type BattleConfig,
   type BattleState,
+  changePick,
   choose,
+  coverRetreat,
   pick,
   startBattle,
 } from "./index.ts";
@@ -121,6 +123,72 @@ describe("EV-05 no timer: the round waits for a silent hero", () => {
   });
 });
 
+describe("C4/10 EV-09 a hero can change a pick until the last hero picks (Q-C4-18)", () => {
+  it("uses the changed pick, and refuses a change once the round has run", () => {
+    let s = fight(
+      startBattle(config({ heroes: [hero("a", { spells: ["lightning"] }), hero("b")] })),
+    );
+    s = pick(s, "a", { kind: "attack" });
+    s = changePick(s, "a");
+    expect(s.picks.a).toBeUndefined();
+    s = pick(s, "a", { kind: "spell", spell: "lightning" });
+    s = pick(s, "b", { kind: "attack" });
+    const spells = s.log.find((e) => e.kind === "round.spells");
+    expect(spells?.data).toMatchObject({ cuts: [{ heroId: "a", spell: "lightning" }] });
+    const after = changePick(s, "a");
+    expect(after).toBe(s);
+  });
+});
+
+describe("C4/10 EV-23 Retreat asks the guard before the last attack (DEC-680)", () => {
+  const retreating = (heroes = [hero("a", { canGuard: true }), hero("b")]) =>
+    choose(startBattle(config({ heroes })), "pad-b", "retreat");
+
+  it("with a guard virtue the battle waits on that hero's answer, with no last attack yet", () => {
+    const s = retreating();
+    expect(s.node).toBe("retreat-guard");
+    expect(s.retreatGuard).toBe("a");
+    expect(s.result).toBeNull();
+    expect(kinds(s)).not.toContain("battle.last-attack");
+  });
+
+  it("covering lands a guarded hit on the guard, whoever the card would have hit (DEC-556)", () => {
+    const s = coverRetreat(retreating(), "a", true);
+    expect(s.result?.kind).toBe("retreated");
+    expect(heroOf(s, "a").hp).toBe(9);
+    expect(heroOf(s, "b").hp).toBe(10);
+  });
+
+  it("declining leaves the last attack as it was: the full hit on one hero", () => {
+    const s = coverRetreat(retreating(), "a", false);
+    expect(s.result?.kind).toBe("retreated");
+    const lost = s.heroes.reduce((sum, h) => sum + (h.max - h.hp), 0);
+    expect(lost).toBe(2);
+  });
+
+  it("with no guard virtue the prompt is skipped and the retreat runs at once", () => {
+    const s = retreating([hero("a"), hero("b")]);
+    expect(s.result?.kind).toBe("retreated");
+    expect(s.node).toBe("closed");
+  });
+
+  it("with two guards the one with more hit points is asked; a tie is the first in seat order", () => {
+    const pair = (hpA: number, hpB: number) =>
+      retreating([hero("a", { canGuard: true, hp: hpA }), hero("b", { canGuard: true, hp: hpB })])
+        .retreatGuard;
+    expect(pair(5, 9)).toBe("b");
+    expect(pair(9, 5)).toBe("a");
+    expect(pair(7, 7)).toBe("a");
+  });
+
+  it("only the asked hero answers, and the answer is taken once", () => {
+    const s = retreating();
+    expect(coverRetreat(s, "b", true)).toBe(s);
+    const done = coverRetreat(s, "a", true);
+    expect(coverRetreat(done, "a", false)).toBe(done);
+  });
+});
+
 describe("EV-06 headless battles finish", () => {
   // Fast alone (well under 5 s), but `pnpm check` runs it while e2e runs share the machine, and
   // vitest's 5 s default timed out under that load (#590). The 1,000 battles stay; only the limit moves.
@@ -222,9 +290,20 @@ describe("EV-09 retreat by the group ends the battle", () => {
     expect(s.foe.wounds).toBe(wounds);
     expect(s.result?.foeWounds).toBe(wounds);
   });
-  it("refuses a retreat when no move is left", () => {
+  it("with no move left Retreat is not offered, so the round opens on the picks at once (C4/10 EV-22, DEC-313)", () => {
     const s = startBattle(config({ canRetreat: false }));
-    expect(() => choose(s, "pad-a", "retreat")).toThrow(/retreat/i);
+    expect(s.node).toBe("actions");
+    expect(s.round).toBe(1);
+    expect(kinds(s).slice(-2)).toEqual(["round.choice", "round.reveal"]);
+    expect(s.log.find((e) => e.kind === "round.choice")?.data).toMatchObject({ choice: "fight" });
+    // After a round it opens on the next picks too, never on Fight or Retreat.
+    const next = pick(pick(s, "a", { kind: "attack" }), "b", { kind: "attack" });
+    expect(next.node === "actions" || next.node === "closed").toBe(true);
+    if (next.node === "actions") expect(next.round).toBe(2);
+  });
+  it("a retreat is refused when none is offered", () => {
+    const s = startBattle(config({ canRetreat: false }));
+    expect(choose(s, "pad-a", "retreat")).toEqual(s);
   });
   it("the first press decides; a second press changes nothing", () => {
     const s = choose(startBattle(config()), "pad-a", "fight");

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { ControlPress } from "bloodtower-protocols";
+import { openBattleSilence } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayContent } from "../../engine/loops/chapter/playState.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
@@ -544,7 +545,9 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       event.action === "done" ||
       (event.action === "pick" &&
         (event.item === "split" || event.item === "items" || event.item === "fix-position"));
-    if (persistGear) appendShell(logged, deviceId);
+    // The silent seat's clock is not part of the saved game: it restarts at 0 on Continue (Bob,
+    // 2026-11-14, C4/02 EV-19), so its event is never logged and a replay never sees it.
+    if (persistGear && event.kind !== "battle-silent") appendShell(logged, deviceId);
     if (pieceCheckStartEvent) appendShell(pieceCheckStartEvent, null);
     if (event.kind === "press") {
       const open =
@@ -715,6 +718,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     persistSessionMarker();
     scheduleHintEnd();
     scheduleEffectsWait();
+    scheduleBattleSilence();
   };
 
   // The day loop's effects wait (C3/20). The engine names it; this runs it. With a narration line
@@ -754,6 +758,32 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       waitCancel = undefined;
       enqueue({ kind: "wait-end", v: 1, waitId: key, cause: "timeout" }, null);
     }, wait.maxMs);
+  };
+
+  // PT-20 (C4/02): a battle action step silent for the tuned seconds draws "Pick for <hero>". The
+  // engine names the step and its seconds; this runs the clock and sends `battle-silent`. The clock
+  // runs only while play does (no pause, no open gear panel) and starts at 0 for each step and again
+  // after a Continue (Bob, 2026-11-14), so a pause or a Menu opening restarts the count.
+  let silenceCancel: (() => void) | undefined;
+  let silenceFor: string | null = null;
+  const scheduleBattleSilence = (): void => {
+    const open = openBattleSilence(state.loops.stack);
+    const running =
+      open !== null &&
+      state.screen === "play" &&
+      state.stage === "playing" &&
+      state.pause === null &&
+      !state.gearPaused;
+    const key = running && open ? open.key : null;
+    if (key === silenceFor) return;
+    silenceCancel?.();
+    silenceCancel = undefined;
+    silenceFor = key;
+    if (!key || !open) return;
+    silenceCancel = startWaitTimer(() => {
+      silenceCancel = undefined;
+      enqueue({ kind: "battle-silent", v: 1, key }, null);
+    }, open.seconds * 1000);
   };
 
   // A first-time hint ends after the engine's one auto-advance time (CU/09). The timer only asks:
@@ -1309,6 +1339,9 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       waitCancel?.();
       waitCancel = undefined;
       waitTimerFor = null;
+      silenceCancel?.();
+      silenceCancel = undefined;
+      silenceFor = null;
       if (hintTimer) clearTimeout(hintTimer);
       hintTimer = undefined;
       for (const record of devices.values()) {

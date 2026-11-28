@@ -7,8 +7,8 @@ export const RULES_PAGE_MISSING = "rules-page-missing" as const;
 
 /**
  * The five loops that open with a hint, by loop id, in the order a game first meets them.
- * `battle` and `event` have no loop on main yet: C4-02 wires `battle`, the event loop wires
- * `event`; both are tested with a synthetic loop-entered event.
+ * `battle` is wired by C4-02 (the battle loop's enter trace, `loopsEntered` in flow.ts). `event`
+ * has no loop of its own yet: the event loop wires it, tested with a synthetic loop-entered event.
  */
 export const HINT_FOR_LOOP: Readonly<Record<string, HintId>> = {
   battle: "hint.first-battle",

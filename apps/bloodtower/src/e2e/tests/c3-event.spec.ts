@@ -379,7 +379,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     }
   });
 
-  test("EV-02, EV-05: foes offer Go around and Pay them off, no Fight; the purse gates the pay-off", async ({
+  test("EV-02, EV-05: foes offer Fight, Go around and Pay them off (Fight is on from C4/02); the purse gates the pay-off", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
@@ -398,17 +398,17 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
       const { pad, board } = game;
       try {
         await expect(words(board)).toHaveText("Foes block the way. Stand fast or turn back.");
-        await expect(options(pad)).toHaveCount(2);
+        await expect(options(pad)).toHaveCount(3);
         await expect(pad.locator('[data-event-option="go-around"]')).toHaveText("Go around");
         const pay = pad.locator('[data-event-option="pay-off"]');
         await expect(pay).toHaveText("Pay them off (5 gold)");
         if (enabled) await expect(pay).toBeEnabled();
         else await expect(pay).toBeDisabled();
         await expect(pad.locator('[data-event-option="go-around"]')).toBeEnabled();
-        await expect(deviceMain(pad).getByRole("button", { name: /fight/i })).toHaveCount(0);
-        await expect(pad.locator('[data-event-option="fight"]')).toHaveCount(0);
+        await expect(pad.locator('[data-event-option="fight"]')).toHaveText("Fight");
+        await expect(pad.locator('[data-event-option="fight"]')).toBeEnabled();
         await tick(game, 5_000);
-        await holdsFor(HOLD_MS, () => expect(options(pad)).toHaveCount(2));
+        await holdsFor(HOLD_MS, () => expect(options(pad)).toHaveCount(3));
         if (enabled) await shoot(testInfo, "ev05-foes", pad, board);
       } finally {
         await closeAll(game);
@@ -589,11 +589,14 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     const { pad, board } = game;
     try {
       await expect(words(board)).toHaveText("Foes block the way. Stand fast or turn back.");
-      await expect(options(pad)).toHaveCount(2);
-      expect(await options(pad).allInnerTexts()).toEqual(["Go around", "Pay them off (5 gold)"]);
-      await expect(deviceMain(pad).getByRole("button", { name: /fight/i })).toHaveCount(0);
+      await expect(options(pad)).toHaveCount(3);
+      expect(await options(pad).allInnerTexts()).toEqual([
+        "Fight",
+        "Go around",
+        "Pay them off (5 gold)",
+      ]);
       await tick(game, 5_000);
-      await holdsFor(HOLD_MS, () => expect(options(pad)).toHaveCount(2));
+      await holdsFor(HOLD_MS, () => expect(options(pad)).toHaveCount(3));
       await expectToolbar(pad);
     } finally {
       await closeAll(game);

@@ -1,5 +1,6 @@
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopFrame } from "../../loop/types.ts";
+import { openBattleWait } from "../battle/play.ts";
 import { openBuildingWait } from "../encounter/loop.ts";
 
 /**
@@ -51,4 +52,4 @@ export const openEventWait = (stack: readonly LoopFrame[]): EffectsWait | null =
 
 /** Whichever wait the day loop is in: the effects panel's or an event's. The host runs it. */
 export const openDayWait = (stack: readonly LoopFrame[]): EffectsWait | null =>
-  openEffectsWait(stack) ?? openEventWait(stack);
+  openEffectsWait(stack) ?? openEventWait(stack) ?? openBattleWait(stack);

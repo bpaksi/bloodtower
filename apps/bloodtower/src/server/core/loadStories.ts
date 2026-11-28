@@ -101,6 +101,7 @@ const storyPlayData = (
   tuning: LoadedStory["base"]["tuning"],
 ): StoryPlayData => ({
   quests: { chapters: story.chapters, scenes: story.scenes },
+  ...(tuning ? { tuning } : {}),
   chapters: tuning
     ? {
         chapters: story.chapters.map((chapter) => ({

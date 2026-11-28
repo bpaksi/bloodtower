@@ -1,0 +1,321 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  attackAll,
+  attackButton,
+  battleSeed,
+  checkHelp,
+  closeAll,
+  expectToolbar,
+  fightAndAttack,
+  type Game,
+  padsOf,
+  playToBattle,
+  quitToSession,
+  resumeGame,
+  tick,
+  WAIT_MS,
+} from "./support/battle.ts";
+import { act, deviceMain, holdsFor } from "./support/device.ts";
+
+/**
+ * C4/09 (UI-026, CUE-010, PT-17) and the C4/02 and C4/05 Playwright halves: the battle on the
+ * Story board through the real host. A foes event, Fight, then the board's panel, lines and cues.
+ * Time is the host's fake wait clock: a result beat's 4 s is moved with `tick`, never waited for.
+ */
+
+const HOLD_MS = 400;
+const BOARD_HELP =
+  "Pick Fight or Retreat on your iPad, then Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard.";
+const PICKER_HELP =
+  "Choose Fight or Retreat, then each hero picks Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard. The round starts when everyone has picked.";
+
+const scene = (board: Page) => board.locator("[data-battle-scene]");
+const result = (board: Page) => board.locator("[data-battle-result]");
+const prompt = (board: Page) => board.locator("[data-battle-prompt]");
+const warning = (board: Page) => board.locator("[data-corruption-warning]");
+const marks = (board: Page) => board.locator("[data-corruption-mark]");
+const strength = (board: Page) => board.locator("[data-foe-strength]");
+
+/** The beat after a round: its words are the round result or, when the battle ends, a close line. */
+const ROUND_LINE = /^Round 1: (.+ struck for \d+\.|the foe hit .+\.)$/;
+
+test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () => {
+  test("EV-01, EV-02, EV-12, EV-18: the foe panel, the horn once, no warning without a marked hero", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, { seed: battleSeed("panel") });
+    const { board } = game;
+    try {
+      await expect(board.locator("[data-foe-painting]")).toBeVisible();
+      await expect(board.locator("[data-foe-name]")).toHaveText(/\S/);
+      await expect(board.locator("[data-foe-trait]")).toHaveCount(2);
+      await expect(board.locator("[data-foe-trait]").first()).toHaveText("Beast");
+      await expect(board.locator("[data-foe-trait]").last()).toHaveText("Melee");
+      // Level 1, four heroes: 4 + 3 wounds (DEC-563).
+      await expect(strength(board)).toHaveAttribute("data-foe-strength", "7");
+      await expect(board.locator("[data-battle-hero]")).toHaveCount(4);
+      await expect(prompt(board)).toHaveText("Fight or Retreat?");
+      await expect(warning(board)).toHaveCount(0);
+      await expect(marks(board)).toHaveCount(0);
+      // The horn plays once, on the board speakers with no tower (Q-C4-14).
+      const horn = board.locator('audio[data-battle-cue="snd.battle_start"]');
+      await expect(horn).toHaveAttribute("data-cue-plays", "1");
+      await holdsFor(HOLD_MS, () => expect(horn).toHaveAttribute("data-cue-plays", "1"));
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-05, EV-10, EV-11, EV-13: a round's result line, no Next, and it moves on after 4 s", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, { seed: battleSeed("round") });
+    const { board, pad } = game;
+    try {
+      await fightAndAttack(game);
+      await expect(result(board)).toHaveText(ROUND_LINE, { timeout: WAIT_MS });
+      await expect(board.locator("[data-battle-tick]")).toHaveText("Moves on by itself.");
+      // No Next on the iPad: nothing to press while the result shows (Q-C4-17).
+      await expect(deviceMain(pad).locator('button[data-action-id="battle"]')).toHaveCount(0);
+      await expect(deviceMain(pad).locator('button[data-action-id="continue"]')).toHaveCount(0);
+      // It holds (the clock has not moved) ...
+      await holdsFor(HOLD_MS, () => expect(result(board)).toHaveCount(1));
+      // ... and goes with the 4 s.
+      tick(game, 4_100);
+      await expect(result(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-07, EV-08, EV-09: the toolbar and the help are on every state; the gear is never needed", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, { seed: battleSeed("toolbar") });
+    const { board, pad } = game;
+    try {
+      // Fight or Retreat and the picks: the iPad has a choice to make, so it shows the picker's help.
+      await expectToolbar(pad);
+      await checkHelp(pad, "round-picker", PICKER_HELP);
+      await act(
+        pad,
+        (await pad.locator('button[data-prompt-id$="--fight"]').getAttribute("data-prompt-id")) ??
+          "",
+        "battle",
+      );
+      await expectToolbar(pad);
+      await checkHelp(pad, "round-picker", PICKER_HELP);
+      await attackAll(game);
+      // A result: the iPad has nothing to choose and shows the board's help.
+      await expect(result(board)).toBeVisible({ timeout: WAIT_MS });
+      await expectToolbar(pad);
+      await checkHelp(pad, "battle-board", BOARD_HELP);
+      await expect(board.locator("[data-menu]")).toHaveCount(0);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-03: a Cursed hero's panel reads `4 of 6 count`, and the round names the 4 that counted", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("cursed", "~test-named:hero-a=cursed~test-advantages:hero-a=1+1+1+2+2+3"),
+    });
+    const { board } = game;
+    try {
+      await expect(board.locator('[data-cursed-line="hero-a"]')).toHaveText(
+        /is Cursed: 4 of 6 count\.$/,
+      );
+      await expect(board.locator("[data-cursed-chip]")).toHaveText("4 of 6");
+      await fightAndAttack(game);
+      await expect(result(board)).toBeVisible({ timeout: WAIT_MS });
+      // The chip names the Advantages that counted and the ones dimmed (Q-C4-05, DEC-466).
+      const chip = board.locator("[data-cursed-chip]");
+      const counted = (await chip.getAttribute("data-cursed-counted")) ?? "";
+      const dimmed = (await chip.getAttribute("data-cursed-dimmed")) ?? "";
+      expect(counted.split(" ").filter(Boolean)).toHaveLength(4);
+      expect(dimmed.split(" ").filter(Boolean)).toHaveLength(2);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-17, EV-19, EV-20, EV-25: one line names every hero one fall from defeat, with a mark on each", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("warn", "~test-corruption:hero-a=2,hero-b=2,hero-c=1"),
+    });
+    const { board } = game;
+    try {
+      await expect(prompt(board)).toHaveText("Fight or Retreat?");
+      await expect(warning(board)).toHaveCount(1);
+      await expect(warning(board)).toHaveText(
+        /^.+ and .+: two corruptions\. A third ends the game\.$/,
+      );
+      await expect(marks(board)).toHaveCount(2);
+      await expect(board.locator('[data-battle-hero="hero-a"] [data-corruption-mark]')).toHaveCount(
+        1,
+      );
+      await expect(board.locator('[data-battle-hero="hero-b"] [data-corruption-mark]')).toHaveCount(
+        1,
+      );
+      // A hero at 1 corruption is not marked, and the mark is more than a colour.
+      await expect(board.locator('[data-battle-hero="hero-c"] [data-corruption-mark]')).toHaveCount(
+        0,
+      );
+      await expect(marks(board).first()).toHaveAttribute(
+        "aria-label",
+        /has two corruptions\. A third ends the game\.$/,
+      );
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-24, EV-14, EV-16: the warning, the foe and the picks come back after a restart and Continue", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    // Hero B is Cursed (C4/05 EV-05): the corruption survives Continue with the hero's panel.
+    const seed = battleSeed("restart", "~test-corruption:hero-a=2~test-named:hero-b=cursed");
+    const game = await playToBattle(browser, testInfo, { seed });
+    let resumed: Awaited<ReturnType<typeof resumeGame>> | null = null;
+    try {
+      await expect(warning(game.board)).toHaveCount(1);
+      await expect(
+        game.board.locator('[data-battle-hero="hero-b"] [data-cursed-chip]'),
+      ).toHaveCount(1);
+      const wounds = await strength(game.board).getAttribute("data-foe-strength");
+      const databasePath = game.session.databasePath;
+      await quitToSession(game.pad);
+      await closeAll(game);
+      resumed = await resumeGame(browser, testInfo, { databasePath, seed });
+      const { board, pad } = resumed;
+      await expect(scene(board)).toBeVisible({ timeout: WAIT_MS });
+      await expect(strength(board)).toHaveAttribute("data-foe-strength", wounds ?? "");
+      await expect(board.locator("[data-battle-hero]")).toHaveCount(4);
+      // The warning and the mark are redrawn from the saved count, for the same hero (EV-24).
+      await expect(warning(board)).toHaveCount(1);
+      await expect(marks(board)).toHaveCount(1);
+      await expect(board.locator('[data-battle-hero="hero-a"] [data-corruption-mark]')).toHaveCount(
+        1,
+      );
+      await expect(board.locator('[data-battle-hero="hero-b"] [data-cursed-chip]')).toHaveCount(1);
+      // The gear comes back closed and the game is not paused (EV-16).
+      await expect(board.locator("[data-menu]")).toHaveCount(0);
+      await expect(board.locator("[data-panel]")).toHaveCount(0);
+      await expect(deviceMain(pad)).toHaveAttribute("data-paused", "false");
+      await expectToolbar(pad);
+    } finally {
+      if (resumed) {
+        await resumed.context.close();
+        await resumed.session.host.close();
+      }
+    }
+  });
+
+  test("EV-11 (C4/02), EV-15: a pick made before the restart is kept, and a round is not run twice", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const seed = battleSeed("picks");
+    const game = await playToBattle(browser, testInfo, { seed });
+    let resumed: Awaited<ReturnType<typeof resumeGame>> | null = null;
+    try {
+      const first = padsOf(game)[0] as Page;
+      await act(
+        first,
+        (await first.locator('button[data-prompt-id$="--fight"]').getAttribute("data-prompt-id")) ??
+          "",
+        "battle",
+      );
+      const pickPrompt = await attackButton(first, "hero-a").getAttribute("data-prompt-id");
+      await act(first, pickPrompt ?? "", "battle");
+      await expect(
+        game.board.locator('[data-battle-hero="hero-a"][data-picked="true"]'),
+      ).toHaveCount(1);
+      const databasePath = game.session.databasePath;
+      const wounds = await strength(game.board).getAttribute("data-foe-strength");
+      await quitToSession(game.pad);
+      await closeAll(game);
+      resumed = await resumeGame(browser, testInfo, { databasePath, seed });
+      const { board, pad } = resumed;
+      // Same round, same wounds, the one pick kept (C4/02 EV-11, C4/09 EV-14).
+      await expect(board.locator('[data-battle-hero="hero-a"][data-picked="true"]')).toHaveCount(
+        1,
+        {
+          timeout: WAIT_MS,
+        },
+      );
+      await expect(board.locator('[data-battle-hero="hero-b"][data-picked="true"]')).toHaveCount(0);
+      await expect(strength(board)).toHaveAttribute("data-foe-strength", wounds ?? "");
+      await expect(pad.locator('[data-hero-picker="hero-a"][data-picked="true"]')).toBeVisible();
+    } finally {
+      if (resumed) {
+        await resumed.context.close();
+        await resumed.session.host.close();
+      }
+    }
+  });
+});
+
+test.describe("C4/09 the hit and victory cues (CUE-010) with the tower", {
+  tag: "@ipad-only",
+}, () => {
+  test("EV-06: the horn once at the start, a hit light for each lost round, the victory sound once", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(900_000);
+    const game: Game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("cues"),
+      tower: true,
+    });
+    const { board, session } = game;
+    try {
+      let lost = 0;
+      let won = false;
+      let over = false;
+      const beat = board.locator("[data-battle-scene][data-battle-beat]");
+      const beatKind = async () =>
+        (await beat.count()) === 0
+          ? "none"
+          : ((await beat.getAttribute("data-battle-beat")) ?? "none");
+      for (let round = 1; round <= 30 && !over; round += 1) {
+        await fightAndAttack(game);
+        // A round's result, then (when it ends the battle) the victory or the fall, then the next Fight.
+        for (let step = 0; step < 4; step += 1) {
+          await expect(beat).toBeVisible({ timeout: WAIT_MS });
+          const kind = await beatKind();
+          if (kind === "round-lost") lost += 1;
+          if (kind === "victory") won = true;
+          const terminal = kind === "victory" || kind === "fall" || kind === "retreat";
+          tick(game, 4_100);
+          if (terminal) {
+            over = true;
+            await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+            break;
+          }
+          await expect.poll(beatKind, { timeout: WAIT_MS }).not.toBe(kind);
+          if ((await beatKind()) === "none") break;
+        }
+      }
+      const sent = session.tower.sent();
+      expect(sent.filter((row) => row.type === "sound" && row.soundIndex === 37)).toHaveLength(1);
+      expect(
+        sent.filter((row) => row.type === "sequence" && row.sequence === "battle-hit"),
+      ).toHaveLength(lost);
+      expect(sent.filter((row) => row.type === "sound" && row.soundIndex === 38)).toHaveLength(
+        won ? 1 : 0,
+      );
+    } finally {
+      await closeAll(game);
+    }
+  });
+});
