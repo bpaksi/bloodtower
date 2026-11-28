@@ -6,6 +6,7 @@ import { joinWarning, pauseText } from "../../lib/boardView";
 import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { claimCount, isStartupScreen } from "../../lib/startupBoard";
 import { AssetIdLabel } from "./AssetIdLabel";
+import { BattleHorn, BattleScene } from "./BattleScene";
 import { BuildingBoardPanel } from "./BuildingBoardPanel";
 import { ChanceSpin } from "./ChanceSpin";
 import { ChapterCard } from "./ChapterCard";
@@ -88,6 +89,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
   const holding = hint !== null && !hint.caption;
   // An event scene replaces the day panels while it shows (C3/12); health and purse join the band.
   const event = showMove ? (table?.event ?? null) : null;
+  // A battle (C4/09) replaces the day panels and the event while it shows.
+  const battle = showMove ? (table?.battle ?? null) : null;
   // A quest in progress replaces the building's still and panel with its own scene (C3/14).
   const quest = layer === "place" ? (table?.building?.quest ?? null) : null;
   const eventHero = (heroId: string) => event?.heroes.find((hero) => hero.heroId === heroId);
@@ -139,7 +142,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
             <Fragment key={group.heroId}>
               <span data-hero-panel={group.heroId}>
                 <BandHealth name={group.heroName} hp={eventHero(group.heroId)?.hp} />
-                <HeroCorruptionMarks table={table} heroId={group.heroId} />
+                {/* In a battle the foe panel carries each hero's mark (C4/09 EV-20): one mark, not two. */}
+                {battle ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
                 <HeroCorruptions table={table} heroId={group.heroId} />
               </span>
               {/* The other present heroes of the acting group get their own panel while an event shows (EV-01). */}
@@ -212,6 +216,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
       {showMove && table && !outcome ? <ThreatBar table={table} /> : null}
       {outcome && !holding ? <OutcomeScene outcome={outcome} /> : null}
       {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
+      <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
+      {battle && !outcome && !paused && !holding ? <BattleScene scene={battle} /> : null}
       {beat && !outcome && !holding ? (
         beat.stage === "reveal" ? (
           <SealBreak beat={beat} />
@@ -220,10 +226,10 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
         )
       ) : null}
       {beat?.table && !outcome && !holding ? <SetTheTableBoard table={beat.table} /> : null}
-      {showMove && table && !outcome && !event && !beat && !paused && !holding ? (
+      {showMove && table && !outcome && !event && !battle && !beat && !paused && !holding ? (
         <DayPanel table={table} />
       ) : null}
-      {showMove && table?.virtue && !outcome && !event && !paused && !holding ? (
+      {showMove && table?.virtue && !outcome && !event && !battle && !paused && !holding ? (
         <VirtuePanel table={table} />
       ) : null}
       {momentId && layer !== "place" ? <OpeningMoment momentId={momentId} /> : null}
@@ -232,6 +238,7 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
       !outcome &&
       !table.virtue &&
       !event &&
+      !battle &&
       !paused &&
       !holding ? (
         <DialogFrame size="compact" className="bt-ink-in" data-play-waiting="" role="status">

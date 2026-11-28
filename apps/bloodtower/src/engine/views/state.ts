@@ -1,5 +1,5 @@
 import type { ViewScreen } from "../../protocols/v2/common.ts";
-import type { GearView, HintView, PieceCheckView } from "../../protocols/v2/views.ts";
+import type { BattleScene, GearView, HintView, PieceCheckView } from "../../protocols/v2/views.ts";
 import type { CompassSlot } from "../loops/chapter/board.ts";
 import type { HeroCardData } from "../loops/session/pack.ts";
 import type { ChapterBeatView } from "./chapter.ts";
@@ -242,6 +242,8 @@ export type TableBand = {
   virtue?: VirtuePanelView | null;
   /** The event scene after a group's turn, only while it shows (C3/12). */
   event?: EventSceneView | null;
+  /** The battle: foe panel, heroes, picks and results, only while one runs (C4). */
+  battle?: BattleScene | null;
   /** The building menu while a group is inside a building (C3/13). */
   building?: BuildingPanelView | null;
   /** The chapter's card, stamp, close, Reveal or Set the table, only while it shows (C3/15). */

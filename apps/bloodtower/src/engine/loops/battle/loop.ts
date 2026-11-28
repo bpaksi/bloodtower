@@ -7,6 +7,7 @@ import {
   roundOdds,
   wonRoundCut,
 } from "../../rules/battle/index.ts";
+import { type Advantage, roundStrength } from "../../rules/battle/strength.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 
 /*
@@ -62,6 +63,10 @@ export type BattleHeroInput = {
   canGuard: boolean;
   spells?: SpellId[];
   corruptions?: number;
+  /** The Advantages the hero brings to an attack; all count unless the hero is Cursed (DEC-466). */
+  advantages?: Advantage[];
+  /** The hero holds Cursed: at most 4 of their Advantages count in a round (DEC-466). */
+  cursed?: boolean;
 };
 
 export type Stance = "none" | "bold" | "on-guard";
@@ -107,7 +112,7 @@ export type BattleResult = {
   stepUp: boolean;
 };
 
-export type BattleNode = "entry" | "choice" | "actions" | "closed";
+export type BattleNode = "entry" | "choice" | "actions" | "retreat-guard" | "closed";
 
 export type BattleState = {
   v: 1;
@@ -139,6 +144,8 @@ export type BattleState = {
   gameLost: boolean;
   round: number;
   choice: "fight" | "retreat" | null;
+  /** The guard asked to cover a retreat's last attack, while the node is `retreat-guard` (DEC-680). */
+  retreatGuard?: string | null;
   picks: Record<string, Action>;
   deck: string[];
   deckPos: number;
@@ -366,11 +373,28 @@ const applyStance = (s: BattleState, ports: BattlePorts): void => {
   s.stanceApplied = true;
 };
 
-const retreat = (s: BattleState, ports: BattlePorts): void => {
+/** DEC-680: the standing guard asked to cover a retreat: more hit points first, a tie the first in seat order. */
+const retreatGuardOf = (s: BattleState): BattleHero | undefined => {
+  let best: BattleHero | undefined;
+  for (const h of standing(s)) {
+    if (h.canGuard && (!best || h.hp > best.hp)) best = h;
+  }
+  return best;
+};
+
+/** MEC-038's last attack. `coveredBy` is the guard who covers it: a guarded hit on them (DEC-680, DEC-556). */
+const retreat = (s: BattleState, ports: BattlePorts, coveredBy: string | null = null): void => {
   const card = drawCard(s);
-  const target = pickTarget(s, standing(s));
-  note(s, "battle.last-attack", { card: card.id, heroId: target.id, amount: cardHit(s, card) });
-  hit(s, target, cardHit(s, card), ports);
+  const target = coveredBy ? heroById(s, coveredBy) : pickTarget(s, standing(s));
+  const normal = cardHit(s, card);
+  const amount = coveredBy ? guardedHit(s, normal) : normal;
+  note(s, "battle.last-attack", {
+    card: card.id,
+    heroId: target.id,
+    amount,
+    guarded: coveredBy !== null,
+  });
+  hit(s, target, amount, ports);
   const verdict = gate(s, ports);
   // A retreat that fells everyone is a fall (DEC-671); the foe is never gone here.
   close(s, verdict === "game-lost" ? "game-lost" : verdict === "fallen" ? "fallen" : "retreated");
@@ -392,6 +416,22 @@ const spines = (s: BattleState, ports: BattlePorts): void => {
   const target = tied.length === 1 ? (tied[0] as BattleHero) : rand(s).pick(tied);
   note(s, "round.spines", { heroId: target.id, amount: 1, tied: tied.length });
   hit(s, target, 1, ports);
+};
+
+/** DEC-556: with two guards the one with more hit points takes the hit; a tie is the first in seat order. */
+const guardOf = (s: BattleState): BattleHero | undefined => {
+  let best: BattleHero | undefined;
+  for (const h of standing(s)) {
+    if (s.picks[h.id]?.kind !== "guard") continue;
+    if (!best || h.hp > best.hp) best = h;
+  }
+  return best;
+};
+
+/** DEC-556: a guarded hit is a seeded quarter to half of the normal hit, rounded up, at least 1. */
+const guardedHit = (s: BattleState, normal: number): number => {
+  const half = rand(s).int(0, 1) === 1;
+  return Math.max(1, Math.ceil(normal / (half ? 2 : 4)));
 };
 
 const resolveRound = (s: BattleState, ports: BattlePorts): void => {
@@ -421,26 +461,38 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
   // .36, DEC-643: a foe the spells felled ends the round: no Strike, roll or card lands.
   if (settle(s, ports)) return;
   const attackers = standing(s).filter((h) => s.picks[h.id]?.kind === "attack");
-  const strength = attackers.reduce((sum, h) => sum + h.fight, 0);
+  // DEC-466: a Cursed hero's strength counts at most 4 Advantages; the record names which ones (EV-06).
+  const counted: Record<string, string[]> = {};
+  const ignored: Record<string, string[]> = {};
+  let strength = 0;
+  for (const h of attackers) {
+    const one = roundStrength(h);
+    strength += one.strength;
+    if (one.counted.length > 0) counted[h.id] = one.counted.map((a) => a.id);
+    if (one.ignored.length > 0) ignored[h.id] = one.ignored.map((a) => a.id);
+  }
   const won = roll(s, strength);
   const card = s.cards.find((c) => c.id === s.deck[s.deckPos - 1]);
   note(s, "round.card", { round: s.round, card: card?.id ?? null, lands: !won });
   if (won) {
     const cut = wonRoundCut(s.tuning, strength);
     s.foe.wounds = Math.max(0, s.foe.wounds - cut);
-    note(s, "round.result", { round: s.round, won: true, strength, cut });
+    note(s, "round.result", { round: s.round, won: true, strength, cut, counted, ignored });
     // DEC-907: the cut comes first. A foe the cut leaves gone is won at once and Spines never fires.
     if (settle(s, ports)) return;
     if (s.foe.wonRoundAbility === "spines") spines(s, ports);
   } else {
-    const guard = standing(s).find((h) => s.picks[h.id]?.kind === "guard");
+    const guard = guardOf(s);
     const target = guard ?? pickTarget(s, standing(s));
-    // EV-10: a guard virtue takes the hit down to 0 (DEC-319's "reduced, variable" is Q-207, open).
-    const amount = guard ? 0 : card ? cardHit(s, card) : s.foe.level;
+    const normal = card ? cardHit(s, card) : s.foe.level;
+    // DEC-319, DEC-556: the guard takes the hit for the party, cut to a seeded quarter to half.
+    const amount = guard ? guardedHit(s, normal) : normal;
     note(s, "round.result", {
       round: s.round,
       won: false,
       strength,
+      counted,
+      ignored,
       heroId: target.id,
       amount,
       guarded: Boolean(guard),
@@ -448,8 +500,30 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
     hit(s, target, amount, ports);
   }
   if (settle(s, ports)) return;
+  toChoice(s);
+};
+
+/** MEC-038 .28: a round begins: the seeded card is revealed before the picks (rulings 2026-11-28). */
+const beginRound = (s: BattleState): void => {
+  s.round += 1;
+  s.picks = {};
+  s.silence = { elapsed: 0, paused: false };
+  const card = drawCard(s);
+  note(s, "round.reveal", { round: s.round, card: card.id });
+  s.node = "actions";
+};
+
+/**
+ * Fight or Retreat is next. With no Retreat to offer (no move left, DEC-313) the group has nothing
+ * to choose, so the round opens on the action picks at once (C4/10 EV-22).
+ */
+const toChoice = (s: BattleState): void => {
   s.node = "choice";
   s.choice = null;
+  if (s.canRetreat) return;
+  s.choice = "fight";
+  note(s, "round.choice", { round: s.round + 1, choice: "fight", by: "auto" });
+  beginRound(s);
 };
 
 /** Runs every node that needs no press, stopping at the next prompt or the close. */
@@ -467,7 +541,7 @@ const advance = (s: BattleState, ports: BattlePorts): void => {
       applyAbility(s, ports);
     }
     if (settle(s, ports)) return;
-    s.node = "choice";
+    toChoice(s);
   }
   if (s.node === "actions" && waitingFor(s).length === 0) resolveRound(s, ports);
 };
@@ -550,21 +624,37 @@ export const choose = (
   const s = structuredClone(state);
   knownDevice(s, deviceId);
   if (s.node !== "choice") return s;
-  if (choice === "retreat" && !s.canRetreat) {
-    throw new Error("The group has no move left to retreat with (DEC-313).");
-  }
+  // DEC-313: with no move left Retreat is never offered, so a stale press for it changes nothing.
+  if (choice === "retreat" && !s.canRetreat) return state;
   s.choice = choice;
   note(s, "round.choice", { round: s.round + 1, choice, by: deviceId });
   if (choice === "retreat") {
+    // DEC-680: a standing guard is asked whether they cover the last attack, before the result.
+    const guard = retreatGuardOf(s);
+    if (guard) {
+      s.node = "retreat-guard";
+      s.retreatGuard = guard.id;
+      return s;
+    }
     retreat(s, ports);
     return s;
   }
-  s.round += 1;
-  s.picks = {};
-  s.silence = { elapsed: 0, paused: false };
-  const card = drawCard(s);
-  note(s, "round.reveal", { round: s.round, card: card.id });
-  s.node = "actions";
+  beginRound(s);
+  return s;
+};
+
+/** DEC-680: the asked guard covers the last attack or does not; the first answer stands. */
+export const coverRetreat = (
+  state: BattleState,
+  heroId: string,
+  cover: boolean,
+  ports: BattlePorts = {},
+): BattleState => {
+  if (state.node !== "retreat-guard" || state.retreatGuard !== heroId) return state;
+  const s = structuredClone(state);
+  note(s, "round.cover", { heroId, cover });
+  s.retreatGuard = null;
+  retreat(s, ports, cover ? heroId : null);
   return s;
 };
 
@@ -597,13 +687,34 @@ export const pick = (
   return s;
 };
 
+/** Q-C4-18: a hero may change a pick until the last present hero has picked (then the round runs). */
+export const changePick = (state: BattleState, heroId: string): BattleState => {
+  const s = structuredClone(state);
+  const hero = heroById(s, heroId);
+  if (s.node !== "actions" || hero.out || !s.picks[hero.id]) return state;
+  delete s.picks[hero.id];
+  note(s, "round.change-pick", { heroId: hero.id });
+  return s;
+};
+
+/**
+ * The iPads of the acting group that show "Pick for <hero>": every one but the silent hero's own
+ * (the sat-out heroes' iPads included). When there is no other iPad (a solo hero, or a whole
+ * group on the silent hero's one iPad) the list is empty and the offer shows on the Story board
+ * instead (DEC-928, DEC-954, Bob 2026-11-27 D1).
+ */
+const shownOnFor = (s: BattleState, heroId: string): string[] => {
+  const own = new Set(s.heroes.filter((h) => h.id === heroId).map((h) => h.deviceId));
+  return [...new Set(s.heroes.filter((h) => !own.has(h.deviceId)).map((h) => h.deviceId))];
+};
+
 /** PT-20: the iPads that may press "Pick for <hero>" once a seat has been silent long enough. */
 export const offers = (s: BattleState): PickForOffer[] => {
   if (s.node !== "actions" || s.silence.elapsed < s.tuning.silentSeatSeconds) return [];
   return waitingFor(s).map((heroId) => ({
     kind: "pick-for",
     heroId,
-    shownOn: [...new Set(s.heroes.filter((h) => h.id !== heroId).map((h) => h.deviceId))],
+    shownOn: shownOnFor(s, heroId),
   }));
 };
 
@@ -657,7 +768,7 @@ export const continueBattle = (saved: string, ports: BattlePorts = {}): BattleSt
     throw new Error(`The saved battle is not usable: ${message}`);
   }
   const s = raw as BattleState;
-  if (s?.v !== 1 || !["entry", "choice", "actions", "closed"].includes(s.node)) {
+  if (s?.v !== 1 || !["entry", "choice", "actions", "retreat-guard", "closed"].includes(s.node)) {
     throw new Error("The saved battle is not usable.");
   }
   s.silence = { elapsed: 0, paused: false };

@@ -1,4 +1,5 @@
 import type { LoopContext, LoopDefinition } from "../../loop/types.ts";
+import type { BattleDone } from "../battle/play.ts";
 import { nextPlayRng, playState } from "../chapter/playState.ts";
 import {
   chooseOption,
@@ -65,6 +66,8 @@ export type DayLocal = {
   eventGroup?: string | null;
   /** The option a press picked. The body applies it once and clears it. */
   eventPicked?: OptionId | null;
+  /** The event's Fight started the battle loop, which is on the stack now (C4/02). */
+  battleChild?: boolean;
 };
 
 /** Prompt id of one event choice (C3/12). The choice list is the same for any event. */
@@ -259,7 +262,7 @@ const eventScene = (
 ): ReturnType<NonNullable<typeof dayLoop.body>> => {
   const play = playState();
   const shell = shellState();
-  const tuning = eventTuningFrom();
+  const tuning = eventTuningFrom(play.content.tuning);
   const groupId = local.eventGroup;
   const open = eventState(play).open;
   if (!groupId || !open || open.groupId !== groupId) {
@@ -291,7 +294,39 @@ const eventScene = (
   }
 
   if (open.status === "battle") {
-    throw new Error("A fight in an event waits for the battle loop, which is not built yet.");
+    // C4/02: Fight at an event enters the battle loop. It runs on top of the day; its end clears
+    // the event and the day goes on to the next group (the battle's own beats showed the result).
+    if (!local.battleChild) {
+      play.childInput = {
+        kind: "battle",
+        groupId,
+        canRetreat: play.testNoRetreat !== true,
+        disaster: open.type === "disaster",
+      };
+      play.testNoRetreat = false;
+      ctx.startChild("battle");
+      return { local: { ...local, battleChild: true }, passComplete: false };
+    }
+    const finished = ctx.getParentResult() as BattleDone | undefined;
+    if (!finished?.kind) return { local, passComplete: false };
+    open.status = "resolved";
+    open.result = null;
+    open.log.push(`battle ${finished.kind}`);
+    const gameId = shell.activeGameId ?? shell.autosave?.gameId;
+    if (gameId) requestCheckpoint(gameId, play.dayNumber);
+    return dayLoop.body(
+      {
+        ...local,
+        phase: "groups",
+        eventStage: undefined,
+        eventGroup: null,
+        eventPicked: null,
+        wait: null,
+        waitDone: false,
+        battleChild: false,
+      },
+      ctx,
+    );
   }
 
   if (!local.wait) {
@@ -403,7 +438,9 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
           awaitingPress: false,
         };
         // MEC-034 .9: a group that ended in the wild or at a skulled building draws (MEC-072).
-        if (eventForGroup(play, shell.seed, finished.groupId, eventTuningFrom())) {
+        if (
+          eventForGroup(play, shell.seed, finished.groupId, eventTuningFrom(play.content.tuning))
+        ) {
           noteNode(play, ".9");
           local = enterEvent(local, finished.groupId);
         }

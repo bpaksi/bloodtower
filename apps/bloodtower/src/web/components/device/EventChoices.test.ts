@@ -114,9 +114,12 @@ describe("C3/12 the event choices on the iPad", () => {
     expect(markup).not.toMatch(/>pay-off</);
   });
 
-  it("never draws a Fight option, even if one is offered (Q-C3-02)", () => {
+  it("draws Fight first when the host offers it (C4/02; it was hidden in C3, Q-C3-02)", () => {
     const markup = html(view(scene("foes", ["fight", "go-around", "pay-off"])));
-    expect(markup).not.toMatch(/fight/i);
+    expect(markup).toMatch(/data-event-option="fight"[^>]*>Fight<\/button>/);
+    expect(markup.indexOf('data-event-option="fight"')).toBeLessThan(
+      markup.indexOf('data-event-option="go-around"'),
+    );
   });
 
   it("an iPad with none of the present heroes shows the waiting line and no choices (EV-03)", () => {

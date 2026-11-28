@@ -6,6 +6,14 @@ import { HINT_IDS, HINTS_AFTER_SETUP, RULES_PAGE_MISSING } from "../../hints/reg
 import { advanceLoops, resumeAfterPrompt, startRootLoop } from "../../loop/runtime.ts";
 import type { LoopFrame } from "../../loop/types.ts";
 import { isPurseAmount } from "../../rules/purse/index.ts";
+import {
+  applyBattleSilence,
+  BATTLE_ACTION,
+  type BattleLocal,
+  endBattleWait,
+  restoreBattleFrame,
+  takeBattleRefusal,
+} from "../battle/play.ts";
 import { endChapterWait } from "../chapter/chapters.ts";
 import type { ChapterLocal } from "../chapter/loop.ts";
 import {
@@ -562,6 +570,30 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     return withEffects(next, effects);
   }
 
+  if (e.kind === "battle-silent") {
+    // PT-20: the host's clock says the open action step has been silent for the tuned seconds. A
+    // late or repeated one, or one for another step, changes nothing: an expected race, one debug line.
+    const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
+    if (!applyBattleSilence(next.loops.stack, e.key)) {
+      return {
+        state: next,
+        effects,
+        logs: [
+          {
+            level: "debug",
+            code: "battle-silent-ignored",
+            message: `Ignored a battle-silent for "${e.key}": that step is not open.`,
+          },
+        ],
+      };
+    }
+    bindShellState(next);
+    resumeLoopsOrPauseOffers(next, eventSeq, effects);
+    clearShellState();
+    effects.push({ kind: "view-refresh", v: 1 });
+    return withEffects(next, effects);
+  }
+
   if (e.kind === "wait-end") {
     // The effects wait, or an event's result wait (C3/12), is over (C3/20). A late or repeated end, or one for another wait, changes
     // nothing: an expected race, not an error, so one debug line.
@@ -573,13 +605,19 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       // A building result's wait (C3/13), a chapter beat's (C3/15), or an outcome beat's (C3/16) ends the same way.
       const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
       const buildingEnded = endBuildingWait(next.loops.stack, e.waitId);
-      const chapterEnded = !buildingEnded && endChapterWait(next.loops.stack, next.play, e.waitId);
+      // A battle's result beat (C4/09): no Next, it ends on its own wait.
+      const battleEnded = !buildingEnded && endBattleWait(next.loops.stack, e.waitId);
+      const chapterEnded =
+        !buildingEnded && !battleEnded && endChapterWait(next.loops.stack, next.play, e.waitId);
       const outcomeEnded =
-        !buildingEnded && !chapterEnded && endOutcomeWait(next.loops.stack, e.waitId);
-      if (buildingEnded || chapterEnded || outcomeEnded) {
+        !buildingEnded &&
+        !battleEnded &&
+        !chapterEnded &&
+        endOutcomeWait(next.loops.stack, e.waitId);
+      if (buildingEnded || battleEnded || chapterEnded || outcomeEnded) {
         // A building wait's end moves the step on (rewards to the end hook, a result to the menu).
         // A press saves, so this must too: a host that stops now must not resume a step behind (#589).
-        if (buildingEnded && next.play && next.activeGameId) {
+        if ((buildingEnded || battleEnded) && next.play && next.activeGameId) {
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
         bindShellState(next);
@@ -973,7 +1011,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     } else {
       const before = playFingerprint(next);
       const skullBefore = next.play?.lastSkull;
-      updatePlayFrameOnPress(next.loops.stack, e.promptId, e.actionId);
+      updatePlayFrameOnPress(next.loops.stack, e.promptId, e.actionId, e.deviceId);
       if (parseEventChoicePrompt(e.promptId)) {
         // C3/12: a pick the scene did not take is an error to log, never a silent no-op.
         const top = next.loops.stack.at(-1);
@@ -1005,6 +1043,22 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         const refusal = takeBuildingRefusal(next.loops.stack);
         if (refusal) {
           effects.push({ kind: "press-error", v: 1, code: "invalid-state", message: refusal });
+        } else if (next.play && next.activeGameId) {
+          requestCheckpoint(next.activeGameId, next.play.dayNumber);
+        }
+      }
+      if (e.actionId === BATTLE_ACTION) {
+        // C4: a battle press the loop did not take is an error to log, never a silent no-op. A press
+        // it took changed picks, wounds or hit points, so a Continue must see it.
+        const refusal = takeBattleRefusal(next.loops.stack);
+        if (refusal) {
+          effects.push({
+            kind: "press-error",
+            v: 1,
+            code: "invalid-state",
+            message: refusal,
+            deviceId: e.deviceId,
+          });
         } else if (next.play && next.activeGameId) {
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
@@ -1046,6 +1100,9 @@ export const refreshOffersAfterRestore = (state: ShellState): ShellEffect[] => {
     } else if (frame.loopId === "encounter") {
       const local = frame.local as EncounterLocal;
       frame.local = { ...local, awaitingLeave: false, awaitingPress: false };
+    } else if (frame.loopId === "battle") {
+      // C4/02 EV-19: the picks are kept, the silence clock restarts at 0 and no stale offer shows.
+      frame.local = restoreBattleFrame(frame.local as BattleLocal);
     } else if (frame.loopId === "chapter") {
       // Set the table's Done or a freed skull's prompt is offered again (C3/15, EV-23).
       const local = frame.local as ChapterLocal;

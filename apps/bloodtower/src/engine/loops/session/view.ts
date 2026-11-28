@@ -3,7 +3,12 @@ import {
   OPENING_PLACEHOLDER,
   openingActiveIndex,
 } from "../../../protocols/opening.ts";
-import { AUTO_ADVANCE_MS, type GearView, type HintView } from "../../../protocols/v2/views.ts";
+import {
+  AUTO_ADVANCE_MS,
+  type BattleScene,
+  type GearView,
+  type HintView,
+} from "../../../protocols/v2/views.ts";
 import {
   HINT_TEXT,
   HINTS_COPY,
@@ -36,6 +41,7 @@ import type {
   VirtuePanelView,
 } from "../../views/state.ts";
 import { type GameStatsInput, gameStatsLines } from "../../views/stats.ts";
+import { BATTLE_ACTION, type BattleLocal, battleLabel, battleSceneOf } from "../battle/play.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
 import { ensureClock, heroCount, heroSheet, isFallen } from "../day/clock.ts";
 import { type DayLocal, eventChoicePromptId, parseEventChoicePrompt } from "../day/loop.ts";
@@ -159,6 +165,7 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   }
   if (actionId === "leave") return "Leave";
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);
+  if (actionId === BATTLE_ACTION) return battleLabel(promptId, (id) => heroName(state, id));
   if (actionId === "build") return buildingLabel(state, promptId);
   if (actionId === "end-turn") return "End turn";
   // Set the table's one Done (C3/15 Copy `table.done`).
@@ -389,6 +396,11 @@ export const actingGroupOf = (state: ShellState): ActingGroup => {
   if (!play) return { actingId, movesLeft, waiting };
 
   for (const frame of [...state.loops.stack].reverse()) {
+    if (frame.loopId === "battle") {
+      // The battle belongs to the group that met the foe; its heroes answer together (C4/10).
+      actingId = (frame.local as BattleLocal).groupId;
+      continue;
+    }
     if (frame.loopId === "encounter") {
       const local = frame.local as EncounterLocal;
       actingId = local.groupId;
@@ -602,8 +614,16 @@ const buildVirtue = (state: ShellState): VirtuePanelView | null => {
   };
 };
 
+/** The battle (C4): only while its loop is on the stack. Words come from the board and the iPad. */
+const buildBattle = (state: ShellState): BattleScene | null => {
+  if (!state.play) return null;
+  return battleSceneOf(state.play, state.loops.stack, (id) => heroName(state, id));
+};
+
 /** The event scene (C3/12): only while the day loop is at an event. Words come from the board. */
 const buildEvent = (state: ShellState): EventSceneView | null => {
+  // A fight at the event hands the board to the battle (C4/09).
+  if (state.loops.stack.some((frame) => frame.loopId === "battle")) return null;
   const play = state.play;
   const day = state.loops.stack.find((frame) => frame.loopId === "day");
   const local = day?.local as DayLocal | undefined;
@@ -616,7 +636,7 @@ const buildEvent = (state: ShellState): EventSceneView | null => {
   if (event.status === "open") refreshLedger(play, group.id);
   const options =
     stage === "choose" && event.status === "open"
-      ? eventOptions(play, eventTuningFrom()).map((option) => ({
+      ? eventOptions(play, eventTuningFrom(play.content.tuning)).map((option) => ({
           promptId: eventChoicePromptId(group.id, option.id),
           optionId: option.id,
           enabled: option.enabled,
@@ -713,6 +733,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     ...dayPanels,
     virtue: outcome ? null : buildVirtue(state),
     event: outcome ? null : buildEvent(state),
+    battle: outcome ? null : buildBattle(state),
     building: outcome ? null : buildBuilding(state),
     chapterBeat: outcome ? null : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId),
     outcome,

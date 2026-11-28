@@ -61,7 +61,11 @@ export {
   welcomePayloadSchema,
 } from "./server.ts";
 export {
+  BATTLE_BEATS,
+  type BattleBeatKind,
+  type BattleScene,
   type BoardView,
+  battleSceneSchema,
   boardViewMessageSchema,
   boardViewPayloadSchema,
   type DeviceView,
