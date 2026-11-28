@@ -5,6 +5,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain } from "./support/device.ts";
 
 /**
  * #592 / #594: every iPad screen sits on one full Theme B parchment page with dark ink,
@@ -22,8 +23,6 @@ const CITADEL = "N-radiant-mountains";
 const MIN_CONTRAST = 4.5;
 const MIN_DISABLED_CONTRAST = 2.5;
 const MIN_INPUT_BORDER_CONTRAST = 3;
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 
 type PaintText = {
   text: string;
@@ -485,14 +484,6 @@ const expectDialogsOnThemeB = async (page: Page, prefix: string) => {
   await expect(help).toHaveCount(0);
 };
 
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 const startAtBuilding = async (browser: Browser, testInfo: TestInfo) => {
   const session = await startAcceptanceHost(testInfo, {
     seed: `ipad-shell~test-event:none~test-at:${CITADEL}`,
@@ -538,7 +529,7 @@ test.describe("#592 / #594 the iPad shell is one Theme B parchment page", {
 
       await pad.goto(`/join?code=${session.host.joinCode}`);
       await enterWithoutTower(pad);
-      await clickAct(pad, "continue", "continue-pick-story-test");
+      await act(pad, "continue-pick-story-test", "continue");
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "game-settings", {
         timeout: 20_000,
       });
@@ -550,26 +541,26 @@ test.describe("#592 / #594 the iPad shell is one Theme B parchment page", {
       expect(settingsPaint.bar?.back?.opacity).toBe(1);
 
       await pad.locator(`button[data-setting="party-size"][data-option="n-4"]`).click();
-      await clickAct(pad, "continue", "continue-game-settings");
+      await act(pad, "continue-game-settings", "continue");
       await holdHeroesFromTest(pad, [...FOUR]);
-      await clickAct(pad, "continue", "continue-claim-heroes");
+      await act(pad, "continue-claim-heroes", "continue");
       for (const id of SETUP_IDS) {
         await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-        if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
+        if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
         await expectParchmentShell(pad, `setup-${id}`);
-        await clickAct(pad, "continue", `continue-setup-${id}`);
+        await act(pad, `continue-setup-${id}`, "continue");
       }
-      await clickAct(pad, "continue", "continue-begin");
+      await act(pad, "continue-begin", "continue");
       for (const id of OPENING_IDS) {
-        await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+        await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
       }
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await expect(pad.locator("[data-move-map]")).toBeVisible({ timeout: 20_000 });
       await expectParchmentShell(pad, "move-map");
       await expectMoveMapClearsBar(pad);
       await expectDialogsOnThemeB(pad, "move-map");
 
-      await clickAct(pad, "enter");
+      await actByAction(pad, "enter");
       await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({
         timeout: 20_000,
       });

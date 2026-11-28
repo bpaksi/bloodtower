@@ -14,6 +14,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, deviceMain, pressOpen, readStatus } from "./support/device.ts";
 
 /**
  * CU/16: Continue seats the saved party on the iPads joined now (DEC-952), and the iPad-drop
@@ -44,7 +45,6 @@ type HookWindow = {
   __btLastDeviceView?: { actions: { promptId: string; actionId: string; open: boolean }[] };
 };
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 const panel = (page: Page, heroId: string) =>
   deviceMain(page).locator(`section[data-hero-panel="${heroId}"]`);
@@ -95,73 +95,38 @@ const grantWakeLock = async (page: Page) => {
 const wireTable = (page: Page) =>
   page.evaluate(() => (window as unknown as HookWindow).__btLastBoardView?.table ?? null);
 
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
+/** True once the board's table differs from `before` (JSON), within 2 s; false if it never does. */
+const tableChanged = async (board: Page, before: string): Promise<boolean> => {
+  try {
+    await board.waitForFunction(
+      (seen) =>
+        JSON.stringify((window as unknown as HookWindow).__btLastBoardView?.table ?? null) !== seen,
+      before,
+      { timeout: 2_000 },
+    );
+    return true;
+  } catch (error) {
+    // A press that changes nothing on the board (a turn ending in place) is expected: go on.
+    // Anything but that timeout is a real failure.
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    return false;
+  }
 };
 
-const PREFER = ["continue", "end-turn", "record", "leave", "enter"] as const;
-const SKIP = new Set([
-  "quit-story",
-  "reconnect",
-  "go-on-without",
-  "new-game",
-  "done-for-tonight",
-  "back",
-  "tower-connect",
-  "tower-calibrate",
-  "split",
-  "join",
-  "walk",
-]);
-/** One open body press on the iPad's own socket. */
-const pressOnce = (pad: Page) =>
-  pad.evaluate(
-    ({ prefer, skip }) => {
-      const win = window as unknown as HookWindow;
-      const socket = win.__btSessionSocket;
-      const view = win.__btLastDeviceView;
-      if (!socket || socket.readyState !== WebSocket.OPEN || !view) return false;
-      const open = view.actions.filter((action) => action.open);
-      let pick: (typeof open)[number] | null = null;
-      for (const actionId of prefer) {
-        if (pick) break;
-        pick = open.find((action) => action.actionId === actionId) ?? null;
-      }
-      pick = pick ?? open.find((action) => !skip.includes(action.actionId)) ?? null;
-      if (!pick) return false;
-      socket.send(
-        JSON.stringify({
-          v: 2,
-          type: "act",
-          payload: { promptId: pick.promptId, actionId: pick.actionId, args: {} },
-        }),
-      );
-      return true;
-    },
-    { prefer: [...PREFER], skip: [...SKIP] },
-  );
-
+/** Presses open body buttons on the iPad (each waits for the host's ack) until `reached` holds. */
 const playUntil = async (pad: Page, board: Page, reached: () => Promise<boolean>, what: string) => {
+  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
     if (await reached()) return;
     const before = JSON.stringify(await wireTable(board));
-    if (!(await pressOnce(pad))) {
-      await pad.waitForTimeout(50);
-      continue;
-    }
-    try {
-      await board.waitForFunction(
-        (seen) =>
-          JSON.stringify((window as unknown as HookWindow).__btLastBoardView?.table ?? null) !==
-          seen,
-        before,
-        { timeout: 2_000 },
-      );
-    } catch (error) {
-      if (!(error instanceof errors.TimeoutError)) throw error;
+    if (await pressOpen(pad)) {
+      await tableChanged(board, before);
+    } else {
+      // Nothing to press yet: wait for a button, or for the goal.
+      await expect
+        .poll(async () => (await reached()) || (await open.count()) > 0, { timeout: 30_000 })
+        .toBe(true);
     }
   }
   throw new Error(`Timed out before ${what}`);
@@ -218,28 +183,28 @@ const closeAll = async (contexts: BrowserContext[]) => {
 const startAndPlayToDay2 = async (rig: Rig) => {
   const pad1 = await rig.open();
   await enterWithoutTower(pad1);
-  await clickAct(pad1, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad1, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad1.locator(
     'button[data-setting="party-size"][data-option="n-2"][data-action="set"]',
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad1, "continue", "continue-game-settings");
+  await act(pad1, "continue-game-settings", "continue");
   const pad2 = await rig.open();
   await holdHeroesFromTest(pad1, ["hero-a"]);
   await holdHeroesFromTest(pad2, ["hero-b"]);
-  await clickAct(pad1, "continue", "continue-claim-heroes");
+  await act(pad1, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad1)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad1, "spin", "spin-setup-starting-purse");
-    await clickAct(pad1, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad1, "spin-setup-starting-purse", "spin");
+    await act(pad1, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad1, "continue", "continue-begin");
+  await act(pad1, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad1, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad1, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await playUntil(pad1, rig.board, atRoll(rig.board, 2), "day 2's roll");
-  await clickAct(pad1, "continue", await rollPrompt(pad1));
+  await act(pad1, await rollPrompt(pad1), "continue");
   await expect(rig.board.locator("#band [data-day]")).toHaveText("Day 2", { timeout: 20_000 });
   return { pad1, pad2 };
 };
@@ -269,7 +234,7 @@ const noteGame = async (rig: Rig) => {
 
 const saveAndQuit = async (pad: Page) => {
   await pad.locator('[data-action="menu"]').click();
-  await clickAct(pad, "quit-story", "menu-quit");
+  await act(pad, "menu-quit", "quit-story");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
 };
 
@@ -316,14 +281,12 @@ const pickAndResume = async (
  */
 const actsFor = async (rig: Rig, pad: Page, other: Page, heroId: string) => {
   const deadline = Date.now() + 90_000;
-  const acting = () =>
-    deviceMain(pad).locator("[data-step-instruction]").first().getAttribute("data-acting-hero");
   while (Date.now() < deadline) {
     const before = JSON.stringify(await wireTable(rig.board));
-    const mine = (await acting()) === heroId;
-    const pressed = await pressOnce(mine ? pad : other);
-    await pad.waitForTimeout(150);
-    if (mine && pressed && JSON.stringify(await wireTable(rig.board)) !== before) return;
+    const mine = (await readStatus(pad)).hero === heroId;
+    const pressed = await pressOpen(mine ? pad : other);
+    // A press that moves the table is the iPad acting; one that moves nothing is tried again.
+    if (pressed && (await tableChanged(rig.board, before)) && mine) return;
   }
   throw new Error(`The iPad could not act for ${heroId}.`);
 };
@@ -347,12 +310,15 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
       // iPad 1 and iPad 2 go; the grace passes.
       const old = contexts.splice(1);
       await closeAll(old);
-      await rig.board.waitForTimeout(600);
+      // The grace has passed once the board shows the last iPad dropped.
+      await expect(
+        boardMain(rig.board).locator("[data-startup-panel='session-dropped']"),
+      ).toBeVisible({ timeout: 20_000 });
 
       const pad3 = await rig.open();
       const pad4 = await rig.open();
       await expect(deviceMain(pad3)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
-      await clickAct(pad3, "continue", "continue-saved-game");
+      await act(pad3, "continue-saved-game", "continue");
       for (const pad of [pad3, pad4]) {
         await expectOpenPick(pad, { a: "unclaimed", b: "unclaimed" }, "0 of 2 picked");
       }
@@ -414,7 +380,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
         timeout: 20_000,
       });
       const pad4 = await rig.open();
-      await clickAct(pad3, "continue", "continue-saved-game");
+      await act(pad3, "continue-saved-game", "continue");
       for (const pad of [pad3, pad4]) {
         await expectOpenPick(pad, { a: "unclaimed", b: "unclaimed" }, "0 of 2 picked");
       }
@@ -436,7 +402,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
         timeout: 20_000,
       });
       const pad3 = await rig.open();
-      await clickAct(pad3, "continue", "continue-saved-game");
+      await act(pad3, "continue-saved-game", "continue");
       await expectOpenPick(pad1, { a: "this iPad", b: "unclaimed" }, "1 of 2 picked");
       await expectOpenPick(pad3, { a: "another iPad", b: "unclaimed" }, "1 of 2 picked");
       await expect(boardMain(rig.board).locator("[data-pick-status]")).toHaveText("1 of 2 picked");
@@ -465,7 +431,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
         timeout: 20_000,
       });
       const pad4 = await second.rig.open();
-      await clickAct(pad3, "continue", "continue-saved-game");
+      await act(pad3, "continue-saved-game", "continue");
       for (const pad of [pad3, pad4]) {
         await expectOpenPick(pad, { a: "unclaimed", b: "unclaimed" }, "0 of 2 picked");
       }
@@ -482,7 +448,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
         timeout: 20_000,
       });
       const pad4 = await third.rig.open();
-      await clickAct(pad3, "continue", "continue-saved-game");
+      await act(pad3, "continue-saved-game", "continue");
       for (const pad of [pad3, pad4]) {
         await expectOpenPick(pad, { a: "unclaimed", b: "unclaimed" }, "0 of 2 picked");
       }
