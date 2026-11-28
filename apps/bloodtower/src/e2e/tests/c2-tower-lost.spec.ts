@@ -172,7 +172,13 @@ const pressUntil = async (pad: Page, done: () => Promise<boolean>, maxPresses: n
     if (await done()) return;
     const pressed = await pressOpen(pad, { prefer: PLAY_PREFER });
     if (!pressed) {
-      await expect.poll(async () => (await done()) || (await open.count()) > 0).toBe(true);
+      // The host holds some screens with no button for about 4 s of real time (measured: 3.98 s
+      // at the first play screen after Go on without and again further on). Playwright's 5 s
+      // default left 1 s of margin and failed on a loaded CI runner (#667). The old loop waited
+      // up to 200 x 50 ms per call and more; 30 s is the budget the other play loops use.
+      await expect
+        .poll(async () => (await done()) || (await open.count()) > 0, { timeout: 30_000 })
+        .toBe(true);
     }
   }
   throw new Error(`Still not there after ${maxPresses} presses.`);
