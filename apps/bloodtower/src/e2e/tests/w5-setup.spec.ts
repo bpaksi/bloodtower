@@ -11,6 +11,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, deviceMain } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
@@ -26,16 +27,7 @@ const LABELS: Record<(typeof SETUP_IDS)[number], string> = {
 const PACK_ROOT = join(import.meta.dirname, "../../../../../packs/test");
 const STAND_IN = /hero\.webp|dialog-frame|place\.(village|bazaar|citadel|sanctuary)/;
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const openingPrompt = (momentId: string) => `continue-opening-${momentId.replace(".", "-")}`;
 
@@ -45,14 +37,14 @@ const skipTowerToClaim = async (page: Page, joinCode: string) => {
   await expect(page).toHaveURL(/\/device/);
   await enterWithoutTower(page);
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
-  await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(page, "continue", "continue-game-settings");
+  await act(page, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(page, "continue-game-settings", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
 };
 
 const claimAndEnterSetup = async (page: Page) => {
   await holdHeroesFromTest(page, [...HERO_IDS]);
-  await clickAct(page, "continue", "continue-claim-heroes");
+  await act(page, "continue-claim-heroes", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
   await expect(deviceMain(page)).toHaveAttribute("data-setup-step", "seals-and-skulls");
 };
@@ -115,9 +107,9 @@ test("W5 claim Continue lands on seals, with Begin locked, and Back returns", as
     await expect(device.locator('button[data-prompt-id="continue-begin"]')).toBeDisabled();
     await expect(device.locator("main img")).toHaveCount(0);
 
-    await clickAct(device, "back", "back-setup-seals-and-skulls");
+    await act(device, "back-setup-seals-and-skulls", "back");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "claim-heroes");
-    await clickAct(device, "continue", "continue-claim-heroes");
+    await act(device, "continue-claim-heroes", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "setup");
     await expect(deviceMain(device)).toHaveAttribute("data-setup-step", "seals-and-skulls");
     await expect(device.locator("[data-begin-lock]")).toBeVisible();
@@ -159,12 +151,12 @@ test("W5 setup steps stay in order on the iPad and the Story board", async ({
       await assertNoStandIn(board);
 
       if (index < SETUP_IDS.length - 1) {
-        if (id === "starting-purse") await clickAct(device, "spin", "spin-setup-starting-purse");
-        await clickAct(device, "continue", `continue-setup-${id}`);
+        if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
+        await act(device, `continue-setup-${id}`, "continue");
       }
     }
 
-    await clickAct(device, "back", "back-setup-starting-purse");
+    await act(device, "back-setup-starting-purse", "back");
     await expect(deviceMain(device)).toHaveAttribute("data-setup-step", "place-heroes");
     await expect(board.locator("[data-setup-progress]")).toHaveText("Step 2 of 3");
     expect(session.tower.sent()).toEqual([]);
@@ -187,8 +179,8 @@ test("W5 Done on place-heroes opens Begin, and Back locks it again", async ({
     await skipTowerToClaim(device, session.host.joinCode);
     await claimAndEnterSetup(device);
     for (const id of SETUP_IDS) {
-      if (id === "starting-purse") await clickAct(device, "spin", "spin-setup-starting-purse");
-      await clickAct(device, "continue", `continue-setup-${id}`);
+      if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
+      await act(device, `continue-setup-${id}`, "continue");
       expect(session.tower.sent()).toEqual([]);
     }
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "begin");
@@ -197,7 +189,7 @@ test("W5 Done on place-heroes opens Begin, and Back locks it again", async ({
     await expect(board.locator('[data-startup-panel="begin"]')).toContainText("The table is set.");
     await expect(board.locator("main button")).toHaveCount(0);
 
-    await clickAct(device, "back", "back-begin");
+    await act(device, "back-begin", "back");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "setup");
     // The purse is already spun, so Back from Begin lands on its Continue (CU/15).
     await expect(deviceMain(device)).toHaveAttribute("data-setup-step", "starting-purse");
@@ -229,11 +221,11 @@ test("W5 two iPads pressing Begin together open one grey-stair.01", async ({
     await pageB.goto(`/join?code=${session.host.joinCode}`);
     await expect(deviceMain(pageB)).toHaveAttribute("data-screen", "claim-heroes");
     await holdHeroesFromTest(pageA, [...HERO_IDS]);
-    await clickAct(pageA, "continue", "continue-claim-heroes");
+    await act(pageA, "continue-claim-heroes", "continue");
     for (const id of SETUP_IDS) {
       await expect(deviceMain(pageA)).toHaveAttribute("data-setup-step", id);
-      if (id === "starting-purse") await clickAct(pageA, "spin", "spin-setup-starting-purse");
-      await clickAct(pageA, "continue", `continue-setup-${id}`);
+      if (id === "starting-purse") await act(pageA, "spin-setup-starting-purse", "spin");
+      await act(pageA, `continue-setup-${id}`, "continue");
     }
     await expect(deviceMain(pageA)).toHaveAttribute("data-screen", "begin");
     await expect(deviceMain(pageB)).toHaveAttribute("data-screen", "begin");
@@ -242,8 +234,9 @@ test("W5 two iPads pressing Begin together open one grey-stair.01", async ({
 
     gateA.hold();
     gateB.hold();
-    await clickAct(pageA, "continue", "continue-begin");
-    await clickAct(pageB, "continue", "continue-begin");
+    // Both presses wait at the gate until released together, so no ack comes yet: plain clicks.
+    await pageA.locator('button[data-prompt-id="continue-begin"]').click();
+    await pageB.locator('button[data-prompt-id="continue-begin"]').click();
     await gateA.held(1);
     await gateB.held(1);
     expect(releaseTogether(gateA, gateB)).toBe(2);
@@ -291,10 +284,10 @@ test("W5 Begin plays four opening moments before any walk", async ({ browser }, 
     await skipTowerToClaim(device, session.host.joinCode);
     await claimAndEnterSetup(device);
     for (const id of SETUP_IDS) {
-      if (id === "starting-purse") await clickAct(device, "spin", "spin-setup-starting-purse");
-      await clickAct(device, "continue", `continue-setup-${id}`);
+      if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
+      await act(device, `continue-setup-${id}`, "continue");
     }
-    await clickAct(device, "continue", "continue-begin");
+    await act(device, "continue-begin", "continue");
 
     for (const id of OPENING_IDS) {
       await expect(boardMain(board)).toHaveAttribute("data-moment", id);
@@ -319,7 +312,15 @@ test("W5 Begin plays four opening moments before any walk", async ({ browser }, 
           await board.emulateMedia({ reducedMotion: "reduce" });
           await expect(image).toHaveAttribute("data-camera-reduced", "true");
           const held = await image.evaluate((node) => (node as HTMLElement).style.transform);
-          await board.waitForTimeout(400);
+          // Reduced motion holds the camera: the transform stays put across a run of frames.
+          await board.evaluate(
+            () =>
+              new Promise<void>((resolve) => {
+                let frames = 0;
+                const tick = () => (++frames >= 30 ? resolve() : requestAnimationFrame(tick));
+                requestAnimationFrame(tick);
+              }),
+          );
           expect(await image.evaluate((node) => (node as HTMLElement).style.transform)).toBe(held);
           await board.emulateMedia({ reducedMotion: "no-preference" });
         } else {
@@ -356,7 +357,7 @@ test("W5 Begin plays four opening moments before any walk", async ({ browser }, 
         }
       }
 
-      await clickAct(device, "continue", openingPrompt(id));
+      await act(device, openingPrompt(id), "continue");
     }
 
     await expect(boardMain(board)).not.toHaveAttribute("data-moment", /.+/);
@@ -390,7 +391,7 @@ test("W5 a restart before Begin does not skip an undone setup step", async ({
   try {
     await skipTowerToClaim(device, session.host.joinCode);
     await claimAndEnterSetup(device);
-    await clickAct(device, "continue", "continue-setup-seals-and-skulls");
+    await act(device, "continue-setup-seals-and-skulls", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-setup-step", "place-heroes");
     expect(session.tower.sent()).toEqual([]);
   } finally {
@@ -417,10 +418,10 @@ test("W5 a restart before Begin does not skip an undone setup step", async ({
     await expect(page.locator('button[data-prompt-id="continue-begin"]')).toBeDisabled();
     await expect(boardMain(board)).toHaveAttribute("data-screen", "setup");
     await expect(boardMain(board)).not.toHaveAttribute("data-moment", /.+/);
-    await clickAct(page, "continue", "continue-setup-place-heroes");
+    await act(page, "continue-setup-place-heroes", "continue");
     await expect(deviceMain(page)).toHaveAttribute("data-setup-step", "starting-purse");
-    await clickAct(page, "spin", "spin-setup-starting-purse");
-    await clickAct(page, "continue", "continue-setup-starting-purse");
+    await act(page, "spin-setup-starting-purse", "spin");
+    await act(page, "continue-setup-starting-purse", "continue");
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin");
     expect(restarted.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
   } finally {
@@ -443,12 +444,12 @@ test("W5 a restart on grey-stair.02 reloads that moment and offers no walk", asy
     await skipTowerToClaim(device, session.host.joinCode);
     await claimAndEnterSetup(device);
     for (const id of SETUP_IDS) {
-      if (id === "starting-purse") await clickAct(device, "spin", "spin-setup-starting-purse");
-      await clickAct(device, "continue", `continue-setup-${id}`);
+      if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
+      await act(device, `continue-setup-${id}`, "continue");
     }
-    await clickAct(device, "continue", "continue-begin");
+    await act(device, "continue-begin", "continue");
     await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.01");
-    await clickAct(device, "continue", openingPrompt("grey-stair.01"));
+    await act(device, openingPrompt("grey-stair.01"), "continue");
     await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.02");
     await expect(device.locator('button[data-action-id="walk"]')).toHaveCount(0);
   } finally {
@@ -468,7 +469,7 @@ test("W5 a restart on grey-stair.02 reloads that moment and offers no walk", asy
     await installSessionSocketHook(page);
     await page.goto(`/join?code=${restarted.host.joinCode}`);
     await setSoundAndKeep(page);
-    await clickAct(page, "continue", "continue-saved-game");
+    await act(page, "continue-saved-game", "continue");
     await holdHeroesFromTest(page, [...HERO_IDS]);
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
     await expect(reopened.board.locator("main")).toHaveAttribute("data-moment", "grey-stair.02");
@@ -498,16 +499,16 @@ test("W5 quit on grey-stair.01 ends the session without a tower command", async 
     await skipTowerToClaim(device, session.host.joinCode);
     await claimAndEnterSetup(device);
     for (const id of SETUP_IDS) {
-      if (id === "starting-purse") await clickAct(device, "spin", "spin-setup-starting-purse");
-      await clickAct(device, "continue", `continue-setup-${id}`);
+      if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
+      await act(device, `continue-setup-${id}`, "continue");
     }
-    await clickAct(device, "continue", "continue-begin");
+    await act(device, "continue-begin", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "play");
     await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.01");
     await expect(device.locator('button[data-action-id="walk"]')).toHaveCount(0);
 
     await device.locator('[data-action="menu"]').click();
-    await clickAct(device, "quit-story", "menu-quit");
+    await act(device, "menu-quit", "quit-story");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "session");
     await finishTonight(device);
     await expect(boardMain(board)).toHaveAttribute("data-screen", "session-over");

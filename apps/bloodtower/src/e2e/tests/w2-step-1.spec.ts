@@ -10,19 +10,12 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, untilScreen } from "./support/device.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
 const STORY_ID = "test";
 
 const mainOf = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 test("W2 landing shows an open Blood Tower banner and a Sound control", async ({
   page,
@@ -162,9 +155,9 @@ test(
       await expectStep(page, "Base board", /Set the tower on the board\./);
       const setUp = mainOf(page).locator('button[data-prompt-id="base-board-done"]');
       await expect(setUp).toHaveAccessibleName("Board is set up");
-      await setUp.click();
+      await act(page, "base-board-done", "board-set-up");
 
-      await expect(mainOf(page)).toHaveAttribute("data-screen", "tower-choice");
+      await untilScreen(page, "tower-choice");
       await expectStep(page, "Tower", "Wake the tower, or play tonight without it?");
       const primary = mainOf(page).locator('[data-primary="true"]');
       await expect(primary).toHaveCount(1);
@@ -179,16 +172,16 @@ test(
       }
       expect(session.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
 
-      await skip.click();
-      await expect(mainOf(page)).toHaveAttribute("data-screen", "pick-story");
+      await act(page, "play-without-tower", "play-without-tower");
+      await untilScreen(page, "pick-story");
       await setSoundAndKeep(page);
       await expectStep(page, "Pick Story", "The Ruined Keep");
       await expect(page.getByRole("button", { name: "Pick Hero A" })).toHaveCount(0);
-      await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
+      await act(page, `continue-pick-story-${STORY_ID}`, "continue");
 
       await expect(mainOf(page)).toHaveAttribute("data-screen", "game-settings");
       await expectStep(page, "Game settings", /.+/);
-      await clickAct(page, "continue", "continue-game-settings");
+      await act(page, "continue-game-settings", "continue");
 
       await expect(mainOf(page)).toHaveAttribute("data-screen", "claim-heroes");
       expect(session.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
@@ -226,8 +219,8 @@ test(
       await installSessionSocketHook(device);
       await device.goto(`/join?code=${joinCode}`);
       await enterWithoutTower(device);
-      await clickAct(device, "continue", `continue-pick-story-${STORY_ID}`);
-      await clickAct(device, "continue", "continue-game-settings");
+      await act(device, `continue-pick-story-${STORY_ID}`, "continue");
+      await act(device, "continue-game-settings", "continue");
       await expect(mainOf(device)).toHaveAttribute("data-screen", "claim-heroes");
       await device.locator('button[data-hunter="hero-a"]').click();
       await expect(device.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
