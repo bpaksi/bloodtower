@@ -15,11 +15,19 @@ import {
   finishPieceCheck,
   holdHeroesFromTest,
   installSessionSocketHook,
-  sendPlayPressFromTest,
   setSoundAndKeep,
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import {
+  act,
+  actByAction,
+  actOn,
+  deviceMain,
+  holdsFor,
+  pressOpen,
+  readStatus,
+} from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 const BOARD = { width: 1920, height: 1080 } as const;
@@ -32,19 +40,12 @@ const QUIET_LINE = "The tower has gone quiet. The game waits.";
 const QUIT_LINE = "Leave the game? It will be saved.";
 
 // The board and the iPads do not depend on the project's viewport, so one project runs this.
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
 /** The iPad's body buttons: everything but the bottom bar. */
 const bodyButtons = (page: Page) => page.locator("main.bt-device .bt-scroll button");
 const bodyLabels = async (page: Page) =>
   (await bodyButtons(page).allInnerTexts()).map((text) => text.trim().replace(/\s+/g, " "));
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const openBoard = async (browser: Browser, baseURL: string) => {
   const context = await browser.newContext({ baseURL, viewport: BOARD });
@@ -124,11 +125,11 @@ const toFirstSetup = async (pad: Page, track: "connect" | "without") => {
   if (track === "connect") await enterWithTowerKeepSound(pad);
   else await enterWithoutTowerKeepSound(pad);
   await setSoundAndKeep(pad);
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(pad, "continue-game-settings", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes");
   await holdHeroesFromTest(pad, [...HERO_IDS]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", SETUP_IDS[0], {
     timeout: 20_000,
   });
@@ -138,12 +139,12 @@ const toFirstSetup = async (pad: Page, track: "connect" | "without") => {
 const setupToPlay = async (pad: Page) => {
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(pad, "continue", "continue-begin");
-  for (const id of OPENING_IDS) await clickAct(pad, "continue", `continue-opening-${id}`);
+  await act(pad, "continue-begin", "continue");
+  for (const id of OPENING_IDS) await act(pad, `continue-opening-${id}`, "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 };
 
@@ -153,38 +154,45 @@ const toPlay = async (pad: Page, track: "connect" | "without") => {
 };
 
 /** The play screen's status: day, moves, who acts, where. */
-const readStatus = async (pad: Page) => {
-  const line = deviceMain(pad).locator("[data-step-instruction]").first();
-  return {
-    day: await line.getAttribute("data-day"),
-    moves: await line.getAttribute("data-moves"),
-    roll: await line.getAttribute("data-roll"),
-    hero: await line.getAttribute("data-acting-hero"),
-    space: await line.getAttribute("data-space"),
-  };
+const playStatus = async (pad: Page) => {
+  const { day, moves, roll, hero, space } = await readStatus(pad);
+  return { day, moves, roll, hero, space };
+};
+
+/** What play presses on with: the first sensible press, never a walk by choice. */
+const PLAY_PREFER = ["continue", "record", "end-turn", "leave", "enter"] as const;
+
+/**
+ * Presses on, one press at a time (each waits for the host's ack), until `done` holds. With
+ * nothing open to press, it waits for the next view that offers a press or finishes `done`.
+ */
+const pressUntil = async (pad: Page, done: () => Promise<boolean>, maxPresses: number) => {
+  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
+  for (let guard = 0; guard < maxPresses; guard += 1) {
+    if (await done()) return;
+    const pressed = await pressOpen(pad, { prefer: PLAY_PREFER });
+    if (!pressed) {
+      await expect.poll(async () => (await done()) || (await open.count()) > 0).toBe(true);
+    }
+  }
+  throw new Error(`Still not there after ${maxPresses} presses.`);
 };
 
 /** Presses on until a walk button shows, takes one walk, and returns the status after it. */
 const walkOnce = async (pad: Page) => {
   const walk = deviceMain(pad).locator('button[data-action-id="walk"]:not([disabled])').first();
-  for (let guard = 0; guard < 200 && (await walk.count()) === 0; guard += 1) {
-    if (!(await sendPlayPressFromTest(pad))) await pad.waitForTimeout(50);
-    else await pad.waitForTimeout(20);
-  }
+  await pressUntil(pad, async () => (await walk.count()) > 0, 200);
   await expect(walk).toBeVisible();
-  const before = await readStatus(pad);
-  await walk.click();
-  await expect.poll(async () => (await readStatus(pad)).space).not.toBe(before.space);
-  return readStatus(pad);
+  const before = await playStatus(pad);
+  await actOn(pad, walk);
+  await expect.poll(async () => (await playStatus(pad)).space).not.toBe(before.space);
+  return playStatus(pad);
 };
 
 /** Reads the open walk press (prompt and action ids) off the move map without taking it. */
 const captureWalkPress = async (pad: Page) => {
   const walk = deviceMain(pad).locator('[data-move-map] button[data-action-id="walk"]').first();
-  for (let guard = 0; guard < 200 && (await walk.count()) === 0; guard += 1) {
-    if (!(await sendPlayPressFromTest(pad))) await pad.waitForTimeout(50);
-    else await pad.waitForTimeout(20);
-  }
+  await pressUntil(pad, async () => (await walk.count()) > 0, 200);
   const promptId = await walk.getAttribute("data-prompt-id");
   if (!promptId) throw new Error("The move map offers no walk to capture.");
   return { promptId, actionId: "walk" };
@@ -208,11 +216,14 @@ const types = (tower: MockTower) => tower.sent().map((row) => row.type);
 /** Presses on (never a walk or Enter by choice) until the iPad offers the simulated drop's Continue. */
 const playToSimulatedDrop = async (pad: Page, board: Page) => {
   const drop = deviceMain(pad).locator('button[data-prompt-id^="skull-sim-day-"]');
-  for (let guard = 0; guard < 3000 && (await drop.count()) === 0; guard += 1) {
-    await expect(deviceMain(pad).locator('button[data-action-id="record"]')).toHaveCount(0);
-    if (!(await sendPlayPressFromTest(pad))) await pad.waitForTimeout(50);
-    else await pad.waitForTimeout(10);
-  }
+  await pressUntil(
+    pad,
+    async () => {
+      await expect(deviceMain(pad).locator('button[data-action-id="record"]')).toHaveCount(0);
+      return (await drop.count()) > 0;
+    },
+    3000,
+  );
   await expect(drop).toBeVisible();
   // CU/03: the no-tower lines stack in the skull panel; the waiting box is gone in skull-sim.
   const line = boardMain(board).locator("#skull [data-skull-line]").first();
@@ -238,10 +249,8 @@ test("connect track: the pause, Go on without, and the stand-ins (EV-01, 02, 03,
     await dropTower(session, pad.page);
     await expect.poll(() => bodyLabels(pad.page)).toEqual(["Reconnect", "Go on without", "Quit"]);
     await expect(boardMain(board.page).locator("[data-tower-lost]")).toHaveText("Tower lost");
-    await clickAct(pad.page, "reconnect", await reconnectPrompt(pad.page));
-    const calibrate = pad.page.locator('button[data-prompt-id="tower-calibrate"]');
-    await expect(calibrate).toBeEnabled({ timeout: 20_000 });
-    await calibrate.click();
+    await act(pad.page, await reconnectPrompt(pad.page), "reconnect");
+    await act(pad.page, "tower-calibrate", "tower-calibrate");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-setup-step", SETUP_IDS[0], {
       timeout: 20_000,
     });
@@ -257,8 +266,7 @@ test("connect track: the pause, Go on without, and the stand-ins (EV-01, 02, 03,
     await expect.poll(() => bodyLabels(pad.page)).toEqual(["Reconnect", "Go on without", "Quit"]);
     await expect(bodyButtons(pad.page).first()).toHaveClass(/bt-primary/);
     const pressesBefore = pressCount(databasePath, gameId);
-    await pad.page.waitForTimeout(300);
-    expect(pressCount(databasePath, gameId)).toBe(pressesBefore);
+    await holdsFor(300, () => expect(pressCount(databasePath, gameId)).toBe(pressesBefore));
 
     // EV-01: a tap on a move-map space while paused registers nothing. The map is not drawn
     // during the pause, so this replays the walk press captured before the drop over the same
@@ -305,11 +313,10 @@ test("connect track: the pause, Go on without, and the stand-ins (EV-01, 02, 03,
 
     // EV-06: nothing reconnects on its own, and a press that fails shows its code on this iPad.
     const sentAtDrop = tower.sent().length;
-    await pad.page.waitForTimeout(5000);
-    expect(tower.sent().length).toBe(sentAtDrop);
+    await holdsFor(5000, () => expect(tower.sent().length).toBe(sentAtDrop));
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pause");
     tower.failNextConnect();
-    await clickAct(pad.page, "reconnect", await reconnectPrompt(pad.page));
+    await act(pad.page, await reconnectPrompt(pad.page), "reconnect");
     await expect(
       deviceMain(pad.page).locator('[data-error-code="tower-command-failed"]'),
     ).toBeVisible({
@@ -320,7 +327,13 @@ test("connect track: the pause, Go on without, and the stand-ins (EV-01, 02, 03,
 
     // EV-13, EV-06: Reconnecting has no body button; then the tower check; play waits for it.
     const release = session.holdNextConnect();
-    await clickAct(pad.page, "reconnect", await reconnectPrompt(pad.page));
+    // The connect is held until `release()`, and the host acks a press only when its tower call
+    // ends, so this press has no ack yet: a plain click, not `act`.
+    await deviceMain(pad.page)
+      .locator(
+        `button[data-prompt-id="${await reconnectPrompt(pad.page)}"][data-action-id="reconnect"]`,
+      )
+      .click();
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "tower-wake", {
       timeout: 20_000,
     });
@@ -329,17 +342,15 @@ test("connect track: the pause, Go on without, and the stand-ins (EV-01, 02, 03,
     await expect(bodyButtons(pad.page)).toHaveCount(0);
     await expect(pad.page.locator('button[data-action-id="reconnect-cancel"]')).toHaveCount(0);
     release();
-    const check = pad.page.locator('button[data-prompt-id="tower-calibrate"]');
-    await expect(check).toBeEnabled({ timeout: 20_000 });
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "tower-wake");
-    await check.click();
+    await act(pad.page, "tower-calibrate", "tower-calibrate");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
-    expect(await readStatus(pad.page)).toEqual(walked);
+    expect(await playStatus(pad.page)).toEqual(walked);
 
     // EV-08: Quit from the pause asks, then lands on the session screen as quit.
     await dropTower(session, pad.page);
     await pad.page.locator('button[data-pause-ask="quit-story"]').click();
-    await pad.page.locator('button[data-action-id="quit-story"]').click();
+    await actByAction(pad.page, "quit-story");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
       timeout: 20_000,
     });
@@ -378,9 +389,9 @@ test("Go on without: confirm, no tower command, the board names the drop, the Me
     ).toBeVisible();
     await pad.page.locator('button[data-pause-ask="go-on-without"]').click();
     const sentAtConfirm = tower.sent().length;
-    await pad.page.locator('button[data-action-id="go-on-without"]').click();
+    await actByAction(pad.page, "go-on-without");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
-    expect(await readStatus(pad.page)).toEqual(walked);
+    expect(await playStatus(pad.page)).toEqual(walked);
     await expect(
       deviceMain(pad.page).locator('button[data-action-id="walk"]').first(),
     ).toBeVisible();
@@ -388,6 +399,7 @@ test("Go on without: confirm, no tower command, the board names the drop, the Me
     // EV-14: the Menu's Table group, in order, with Tower enabled and Close last.
     await pad.page.locator('[data-action="menu"]').click();
     const menu = deviceMain(pad.page).locator("[data-menu]");
+    await expect(menu).toBeVisible();
     const table = menu.locator('section[aria-label="Table"] [data-gear-item]');
     expect(
       (await table.locator(".bt-gear-label").allInnerTexts()).map((text) => text.trim()),
@@ -437,17 +449,12 @@ test("Go on without: confirm, no tower command, the board names the drop, the Me
 
     // Yes connects and runs the tower check; the rest of the game uses the tower again.
     await bodyButtons(pad.page).getByText("Yes", { exact: true }).click();
-    const check = pad.page.locator('button[data-prompt-id="tower-calibrate"]');
-    await expect(check).toBeEnabled({ timeout: 20_000 });
-    await check.click();
+    await act(pad.page, "tower-calibrate", "tower-calibrate");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
-    const soundsBefore = types(tower).filter((type) => type === "sound").length;
-    for (let guard = 0; guard < 600; guard += 1) {
-      if (types(tower).filter((type) => type === "sound").length > soundsBefore) break;
-      if (!(await sendPlayPressFromTest(pad.page))) await pad.page.waitForTimeout(50);
-      else await pad.page.waitForTimeout(10);
-    }
-    expect(types(tower).filter((type) => type === "sound").length).toBeGreaterThan(soundsBefore);
+    const soundCount = () => types(tower).filter((type) => type === "sound").length;
+    const soundsBefore = soundCount();
+    await pressUntil(pad.page, async () => soundCount() > soundsBefore, 600);
+    expect(soundCount()).toBeGreaterThan(soundsBefore);
     expect(sentAtConfirm).toBeGreaterThan(0);
   } finally {
     await closeAll(contexts);
@@ -471,7 +478,7 @@ test("Go on without: the day ends with a seeded drop named on the board, then Qu
     await dropTower(session, pad.page);
     await pad.page.locator('button[data-pause-ask="go-on-without"]').click();
     const sentAtConfirm = tower.sent().length;
-    await pad.page.locator('button[data-action-id="go-on-without"]').click();
+    await actByAction(pad.page, "go-on-without");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 
     // The day ends with no "where did it land" prompt: the board names the building.
@@ -479,7 +486,7 @@ test("Go on without: the day ends with a seeded drop named on the board, then Qu
     expect(named).toMatch(/^A skull falls on \w+/);
     expect(tower.sent().length).toBe(sentAtConfirm);
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "play");
-    await clickAct(pad.page, "continue", await dropPrompt(pad.page));
+    await act(pad.page, await dropPrompt(pad.page), "continue");
 
     // EV-08: a quit after Go on without reads without the tower on the session screen.
     await quitFromMenu(pad.page);
@@ -513,7 +520,7 @@ test("Play without Tower: no pause, simulated drops, no tower command (EV-05)", 
       const named = await playToSimulatedDrop(pad.page, board.page);
       expect(named).toMatch(/^A skull falls on \w+/);
       await expect(deviceMain(pad.page)).not.toHaveAttribute("data-screen", "pause");
-      await clickAct(pad.page, "continue", await dropPrompt(pad.page));
+      await act(pad.page, await dropPrompt(pad.page), "continue");
       await expect(
         deviceMain(pad.page).locator('button[data-prompt-id^="skull-sim-day-"]'),
       ).toHaveCount(0);
@@ -539,7 +546,7 @@ test("Continue keeps without the tower after a host restart (EV-11)", async ({
     await toPlay(pad.page, "connect");
     await dropTower(session, pad.page);
     await pad.page.locator('button[data-pause-ask="go-on-without"]').click();
-    await pad.page.locator('button[data-action-id="go-on-without"]').click();
+    await actByAction(pad.page, "go-on-without");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
     await walkOnce(pad.page);
     await quitFromMenu(pad.page);
@@ -565,7 +572,7 @@ test("Continue keeps without the tower after a host restart (EV-11)", async ({
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });
-    await clickAct(pad.page, "continue", "continue-saved-game");
+    await act(pad.page, "continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
     // The save already went on without the tower, and this host has it connected again.
     await holdHeroesFromTest(pad.page, [...HERO_IDS]);
@@ -585,7 +592,7 @@ const quitFromMenu = async (pad: Page) => {
   const dismissWake = pad.locator('[data-action="dismiss-wake-notice"]');
   if ((await dismissWake.count()) > 0) await dismissWake.click();
   await pad.locator('[data-action="menu"]').click();
-  await clickAct(pad, "quit-story", "menu-quit");
+  await act(pad, "menu-quit", "quit-story");
 };
 
 /** The prompt id of the pause's Reconnect press. It carries the pause's serial. */

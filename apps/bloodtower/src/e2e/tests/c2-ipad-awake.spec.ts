@@ -12,6 +12,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, deviceMain, holdsFor } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
@@ -27,14 +28,6 @@ test.describe.configure({ mode: "serial" });
 
 type WakeMode = "grant" | "reject" | "missing";
 type WakeCall = { type: string; path: string };
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const wakeCalls = async (page: Page): Promise<WakeCall[]> =>
   page.evaluate(() => {
@@ -348,22 +341,22 @@ test(
       await joinDevice(page, session.host.joinCode);
       await expect.poll(async () => screenCalls(await wakeCalls(page)).length).toBe(1);
       await enterWithoutTower(page);
-      await clickAct(page, "continue", `continue-pick-story-${STORY_ID}`);
-      await clickAct(page, "continue", "continue-game-settings");
+      await act(page, `continue-pick-story-${STORY_ID}`, "continue");
+      await act(page, "continue-game-settings", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
       await holdHeroesFromTest(page, [...HERO_IDS]);
-      await clickAct(page, "continue", "continue-claim-heroes");
+      await act(page, "continue-claim-heroes", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
       for (const id of SETUP_IDS) {
         await expect(deviceMain(page)).toHaveAttribute("data-setup-step", id);
-        if (id === "starting-purse") await clickAct(page, "spin", "spin-setup-starting-purse");
-        await clickAct(page, "continue", `continue-setup-${id}`);
+        if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
+        await act(page, `continue-setup-${id}`, "continue");
       }
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin");
-      await clickAct(page, "continue", "continue-begin");
+      await act(page, "continue-begin", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
       await page.locator('[data-action="menu"]').click();
-      await clickAct(page, "quit-story", "menu-quit");
+      await act(page, "menu-quit", "quit-story");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "session");
       const beforeLeave = screenCalls(await wakeCalls(page)).length;
       await finishTonight(page);
@@ -371,8 +364,9 @@ test(
         .poll(async () => (await wakeCalls(page)).filter((call) => call.type === "release").length)
         .toBe(1);
       expect(screenCalls(await wakeCalls(page))).toHaveLength(beforeLeave);
-      await page.waitForTimeout(700);
-      expect(screenCalls(await wakeCalls(page))).toHaveLength(beforeLeave);
+      await holdsFor(700, async () =>
+        expect(screenCalls(await wakeCalls(page))).toHaveLength(beforeLeave),
+      );
     } finally {
       await context.close().catch(() => undefined);
       await session.host.close();
