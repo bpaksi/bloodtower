@@ -278,6 +278,54 @@ export const attackAll = async (game: Game) => {
   }
 };
 
+/** C4/11: the Give to buttons of the reward Reveal, on a pad. */
+export const giveButtons = (pad: Page) => pad.locator("main.bt-device button[data-give]");
+
+/**
+ * Walks the battle's close to the day (C4/11): a reward Reveal that waits is given to the first
+ * hero offered; every other close beat ends on the fake clock's 4 s. Stops when the battle is gone.
+ */
+export const finishBattleEnd = async (game: Game) => {
+  const scene = game.board.locator("[data-battle-scene]");
+  for (let step = 0; step < 6; step += 1) {
+    if ((await scene.count()) === 0) return;
+    const before = await scene.getAttribute("data-battle-beat");
+    // A Reveal that waits for its pick has no "Moves on by itself." under it.
+    const waits =
+      before === "reward" &&
+      (await game.board.locator("[data-battle-reward] [data-battle-tick]").count()) === 0;
+    if (waits) {
+      const pads = padsOf(game);
+      await expect
+        .poll(
+          async () =>
+            (await Promise.all(pads.map((p) => giveButtons(p).count()))).some((n) => n > 0),
+          {
+            timeout: WAIT_MS,
+          },
+        )
+        .toBe(true);
+      for (const page of pads) {
+        if ((await giveButtons(page).count()) > 0) {
+          await actOn(page, giveButtons(page));
+          break;
+        }
+      }
+    } else {
+      tick(game, 4_100);
+    }
+    await expect
+      .poll(
+        async () =>
+          (await scene.count()) === 0 ? "gone" : await scene.getAttribute("data-battle-beat"),
+        {
+          timeout: WAIT_MS,
+        },
+      )
+      .not.toBe(before);
+  }
+};
+
 export const expectToolbar = async (page: Page) => {
   const footer = page.locator("footer.bt-bar--bottom");
   await expect(footer).toBeVisible();

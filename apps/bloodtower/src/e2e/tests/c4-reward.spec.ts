@@ -1,0 +1,300 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  battleSeed,
+  checkHelp,
+  chooseButton,
+  closeAll,
+  expectToolbar,
+  fightAndAttack,
+  type Game,
+  giveButtons,
+  playToBattle,
+  quitToSession,
+  reportNarrationEnded,
+  resumeGame,
+  shoot,
+  tick,
+  WAIT_MS,
+} from "./support/battle.ts";
+import { actOn, deviceMain, holdsFor } from "./support/device.ts";
+
+/**
+ * C4/11 (UI-039, UI-040) with C4/03's close underneath: the reward Reveal and who takes the card,
+ * the retreat and fall results, their auto-advance, the toolbar and help, and restart survival.
+ * `~test-battle:` fixes the foe level, its count, the round rolls and the step-up roll; time is the
+ * host's fake wait clock, moved with `tick`.
+ */
+
+const HOLD_MS = 400;
+const HELP = "Tap Give to {hero} on an iPad to choose who takes the card.";
+const FOUR_GOLD = "~test-gold:hero-a=0,hero-b=0,hero-c=0,hero-d=0";
+
+const scene = (board: Page) => board.locator("[data-battle-scene]");
+const beat = (board: Page, kind: string) =>
+  board.locator(`[data-battle-scene][data-battle-beat="${kind}"]`);
+const rewardLines = (board: Page) => board.locator("[data-reward-line]");
+const menuOpens = (pad: Page) => pad.locator("[data-menu]");
+
+/** Fight one won round, then let the round's beat and the victory move on: the Reveal is next. */
+const winToReveal = async (game: Game) => {
+  await fightAndAttack(game);
+  await expect(beat(game.board, "round-won")).toBeVisible({ timeout: WAIT_MS });
+  tick(game, 4_100);
+  await expect(beat(game.board, "victory")).toBeVisible({ timeout: WAIT_MS });
+  tick(game, 4_100);
+  await expect(beat(game.board, "reward")).toBeVisible({ timeout: WAIT_MS });
+};
+
+test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-only" }, () => {
+  test("EV-01, EV-02, EV-06, EV-07, EV-08, EV-09, EV-10, EV-12: two iPads pick, the first Give to wins", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("reward", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w`),
+      layout: "two-pads",
+    });
+    const { board, pad } = game;
+    const pad2 = game.pad2 as Page;
+    try {
+      await winToReveal(game);
+      // EV-01: the gold and the card on a Reveal.
+      await expect(rewardLines(board).first()).toHaveText("Victory. You found 4 gold and a card.");
+      await expect(rewardLines(board).last()).toHaveText("Who takes Healing potion?");
+      await expect(board.locator("[data-reveal-gold]")).toHaveAttribute("data-reveal-gold", "4");
+      await expect(board.locator('[data-reveal-card="potion"]')).toBeVisible();
+      // EV-02: both iPads list every present hero.
+      await expect(giveButtons(pad)).toHaveCount(4, { timeout: WAIT_MS });
+      await expect(giveButtons(pad2)).toHaveCount(4, { timeout: WAIT_MS });
+      // EV-07, EV-09: the toolbar and this screen's help on the Give to state.
+      await expectToolbar(pad);
+      await checkHelp(pad, "reward-and-retreat", HELP);
+      await shoot(testInfo, "c4-11-ev04-reward", pad, board);
+      // EV-12: the Reveal waits for the pick, however long.
+      tick(game, 30_000);
+      await holdsFor(HOLD_MS, () => expect(beat(board, "reward")).toHaveCount(1));
+      // EV-06: two iPads press 100 ms apart; the first press's hero takes the card.
+      const first = giveButtons(pad2).filter({ hasText: /./ }).nth(2);
+      const firstName = ((await first.textContent()) ?? "").replace("Give to ", "");
+      await Promise.all([
+        actOn(pad2, first),
+        (async () => {
+          await pad.waitForTimeout(100);
+          // The second iPad's press, if its button is still on the page (the first may have closed it).
+          await pad.evaluate(() => {
+            const late = document.querySelector<HTMLButtonElement>(
+              "main.bt-device button[data-give]",
+            );
+            late?.click();
+          });
+        })(),
+      ]);
+      await expect(beat(board, "taken")).toBeVisible({ timeout: WAIT_MS });
+      await expect(rewardLines(board)).toHaveText(`${firstName} takes Healing potion.`);
+      await expect(giveButtons(pad)).toHaveCount(0);
+      await expect(giveButtons(pad2)).toHaveCount(0);
+      // EV-10: Card taken has no Next and moves on 4 s after it shows.
+      await expect(deviceMain(pad).locator('button[data-action-id="continue"]')).toHaveCount(0);
+      await expectToolbar(pad);
+      await checkHelp(pad, "reward-and-retreat", HELP);
+      tick(game, 3_800);
+      await holdsFor(HOLD_MS, () => expect(beat(board, "taken")).toHaveCount(1));
+      tick(game, 300);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+      // EV-08: the happy path never opened the Menu.
+      await expect(menuOpens(pad)).toHaveCount(0);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-01: a level-3 win shows the gold and no card, and moves on by itself", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("gold-only", `${FOUR_GOLD}~test-battle:level=3+wounds=1+rolls=w`),
+    });
+    const { board, pad } = game;
+    try {
+      await winToReveal(game);
+      await expect(rewardLines(board)).toHaveText("Victory. You found 6 gold.");
+      await expect(board.locator("[data-reveal-card]")).toHaveCount(0);
+      await expect(giveButtons(pad)).toHaveCount(0);
+      await expect(pad.locator("main.bt-device [data-see-board]")).toBeVisible();
+      tick(game, 4_100);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+});
+
+test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () => {
+  test("EV-03, EV-07, EV-09, EV-10, EV-11: a retreat shows its cost and the step-up, and moves on when its narration ends", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const line = "battle.end.01";
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("retreat", `~test-battle:level=2+step=up~test-battle-line:${line}`),
+    });
+    const { board, pad } = game;
+    try {
+      await actOn(pad, chooseButton(pad, "retreat"));
+      await expect(beat(board, "retreat")).toBeVisible({ timeout: WAIT_MS });
+      await expect(board.locator("[data-result-line]")).toHaveText(
+        "You fell back. It cost 2 hit points.",
+      );
+      await expect(board.locator("[data-step-up]")).toHaveText("The foe grows stronger.");
+      await expect(board.locator("[data-foe-level]")).toHaveAttribute("data-foe-level", "2 → 3");
+      await expect(board.locator("[data-foe-painting]")).toBeVisible();
+      await expectToolbar(pad);
+      await checkHelp(pad, "reward-and-retreat", HELP);
+      await expect(pad.locator("main.bt-device [data-battle-tick]")).toHaveText(
+        "Moves on by itself.",
+      );
+      await shoot(testInfo, "c4-11-ev04-retreat", pad, board);
+      // EV-11: with narration playing, 4.5 s is not enough; its end moves the result on.
+      tick(game, 4_500);
+      await holdsFor(HOLD_MS, () => expect(beat(board, "retreat")).toHaveCount(1));
+      await reportNarrationEnded(board, line);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-05, EV-07, EV-09, EV-10: the fall names the fallen and what it cost, then moves on after 4 s", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    // Four lost rounds against a level-3 foe fell four heroes at 3 hit points. The loss is 6:
+    // shares of 1 (hero B gives 1, C and D hold none), the 2 left from the richest, hero A.
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed(
+        "fall",
+        "~test-hp:hero-a=3/9,hero-b=3/9,hero-c=3/9,hero-d=3/9~test-gold:hero-a=25,hero-b=2,hero-c=0,hero-d=0~test-battle:level=3+rolls=llll+step=no",
+      ),
+    });
+    const { board, pad } = game;
+    try {
+      for (let round = 0; round < 4; round += 1) {
+        await fightAndAttack(game);
+        await expect
+          .poll(async () => await scene(board).getAttribute("data-battle-beat"), {
+            timeout: WAIT_MS,
+          })
+          .toMatch(/^(round-lost|fall)$/);
+        if ((await beat(board, "fall").count()) > 0) break;
+        tick(game, 4_100);
+        await expect(beat(board, "round-lost")).toHaveCount(0, { timeout: WAIT_MS });
+      }
+      await expect(beat(board, "fall")).toBeVisible({ timeout: WAIT_MS });
+      await expect(board.locator("[data-result-line]")).toHaveText(/ fell\. It cost 4 gold\.$/);
+      await expect(board.locator('[data-hero-gold="hero-a"]')).toHaveAttribute("data-gold", "22");
+      await expect(board.locator('[data-hero-gold="hero-b"]')).toHaveAttribute("data-gold", "1");
+      await expect(board.locator("[data-step-up]")).toHaveCount(0);
+      await expectToolbar(pad);
+      await checkHelp(pad, "reward-and-retreat", HELP);
+      await shoot(testInfo, "c4-11-ev04-fall", pad, board);
+      tick(game, 3_800);
+      await holdsFor(HOLD_MS, () => expect(beat(board, "fall")).toHaveCount(1));
+      tick(game, 300);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+});
+
+test.describe("C4/11 survival: Continue after a restart", { tag: "@ipad-only" }, () => {
+  test("EV-13, EV-15, EV-16 (C4/03 EV-11 shape): an untaken card waits again, the gear is closed, the card is given once", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(900_000);
+    const seed = battleSeed("survive-reward", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w`);
+    const game = await playToBattle(browser, testInfo, { seed });
+    let resumed: Awaited<ReturnType<typeof resumeGame>> | null = null;
+    let again: Awaited<ReturnType<typeof resumeGame>> | null = null;
+    try {
+      await winToReveal(game);
+      await expect(giveButtons(game.pad)).toHaveCount(4, { timeout: WAIT_MS });
+      const databasePath = game.session.databasePath;
+      await quitToSession(game.pad);
+      await closeAll(game);
+      // EV-13: Continue shows the same Reveal with the same card and the pick.
+      resumed = await resumeGame(browser, testInfo, { databasePath, seed });
+      await expect(beat(resumed.board, "reward")).toBeVisible({ timeout: WAIT_MS });
+      await expect(resumed.board.locator('[data-reveal-card="potion"]')).toBeVisible();
+      await expect(giveButtons(resumed.pad)).toHaveCount(4, { timeout: WAIT_MS });
+      // EV-15: the gear comes back closed, not paused, the toolbar back.
+      await expect(resumed.board.locator("[data-menu]")).toHaveCount(0);
+      await expect(resumed.board.locator("[data-panel]")).toHaveCount(0);
+      await expect(deviceMain(resumed.pad)).toHaveAttribute("data-paused", "false");
+      await expectToolbar(resumed.pad);
+      // EV-16: give the card, then restart during "Card taken".
+      const give = giveButtons(resumed.pad).first();
+      const name = ((await give.textContent()) ?? "").replace("Give to ", "");
+      await actOn(resumed.pad, give);
+      await expect(beat(resumed.board, "taken")).toBeVisible({ timeout: WAIT_MS });
+      await quitToSession(resumed.pad);
+      await resumed.context.close();
+      await resumed.session.host.close();
+      resumed = null;
+      again = await resumeGame(browser, testInfo, { databasePath, seed });
+      // "Card taken" shows again (or the day has moved on); the card is given once, never offered.
+      await expect
+        .poll(
+          async () =>
+            (await beat(again?.board as Page, "taken").count()) > 0 ||
+            (await scene(again?.board as Page).count()) === 0,
+          { timeout: WAIT_MS },
+        )
+        .toBe(true);
+      await expect(giveButtons(again.pad)).toHaveCount(0);
+      if ((await beat(again.board, "taken").count()) > 0) {
+        await expect(rewardLines(again.board)).toHaveText(`${name} takes Healing potion.`);
+        tick(again, 4_100);
+        await expect(scene(again.board)).toHaveCount(0, { timeout: WAIT_MS });
+      }
+    } finally {
+      for (const run of [resumed, again]) {
+        if (run) {
+          await run.context.close();
+          await run.session.host.close();
+        }
+      }
+    }
+  });
+
+  test("EV-14, C4/03 EV-11: a restart during the retreat result shows it again with the grown foe, applied once", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const seed = battleSeed("survive-retreat", "~test-battle:level=2+step=up");
+    const game = await playToBattle(browser, testInfo, { seed });
+    let resumed: Awaited<ReturnType<typeof resumeGame>> | null = null;
+    try {
+      await actOn(game.pad, chooseButton(game.pad, "retreat"));
+      await expect(beat(game.board, "retreat")).toBeVisible({ timeout: WAIT_MS });
+      const hp = await game.board.locator("[data-battle-hero] [data-hp]").allTextContents();
+      const databasePath = game.session.databasePath;
+      await quitToSession(game.pad);
+      await closeAll(game);
+      resumed = await resumeGame(browser, testInfo, { databasePath, seed });
+      const { board } = resumed;
+      await expect(beat(board, "retreat")).toBeVisible({ timeout: WAIT_MS });
+      // The grown foe keeps its level, and the last attack is not run again.
+      await expect(board.locator("[data-foe-level]")).toHaveAttribute("data-foe-level", "2 → 3");
+      expect(await board.locator("[data-battle-hero] [data-hp]").allTextContents()).toEqual(hp);
+      tick(resumed, 4_100);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      if (resumed) {
+        await resumed.context.close();
+        await resumed.session.host.close();
+      }
+    }
+  });
+});

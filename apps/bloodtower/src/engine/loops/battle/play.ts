@@ -2,14 +2,9 @@ import type { BattleBeatKind, BattleScene } from "../../../protocols/v2/views.ts
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition, LoopFrame } from "../../loop/types.ts";
 import { battleTuningFrom, foeWounds } from "../../rules/battle/index.ts";
+import type { GoldMap, RewardCard } from "../../rules/battle/reward.ts";
 import { CURSED_ADVANTAGE_LIMIT, countedAdvantages } from "../../rules/corruption/cursed.ts";
-import {
-  type GoldMap,
-  gainPresent,
-  payPool,
-  poolSides,
-  poolTotal,
-} from "../../rules/purse/index.ts";
+import { poolSides } from "../../rules/purse/index.ts";
 import { GUARD_VIRTUE } from "../../rules/virtues/index.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
@@ -17,6 +12,7 @@ import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.t
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
+import { type BattleClose, closeBattle } from "./close.ts";
 import { foeEntry, foeInput } from "./foes.ts";
 import {
   type Action,
@@ -61,6 +57,24 @@ export type BattleBeat = {
   hit: number | null;
   wait: BattleWait;
   waitDone: boolean;
+  /** The reward Reveal with a card to give: it waits for the Give to press, not its wait (C4/11 EV-12). */
+  waitsForPick?: boolean;
+};
+
+/** What the close gave and took (C4/03), kept on the frame so a Continue shows it and applies nothing. */
+export type BattleEnd = {
+  kind: "won" | "retreated" | "fallen";
+  gold: number;
+  card: RewardCard | null;
+  takenBy: string | null;
+  lost: number;
+  lastHit: number | null;
+  moveSpent: boolean;
+  fallen: string[];
+  foeLevel: { from: number; to: number } | null;
+  /** The present heroes who share the reward and the loss, seat order, and their gold after. */
+  heroes: string[];
+  purse: GoldMap;
 };
 
 export type BattleWait = { id: string; maxMs: number; lineId: string | null };
@@ -78,8 +92,10 @@ export type BattleLocal = {
   /** The result beats still to show, the first one now. No press moves one on. */
   beats: BattleBeat[];
   serial: number;
-  /** The reward and the loss are paid once the last beat ends. */
+  /** The close's reward and loss were written, once, when the battle closed (C4/03 EV-14). */
   applied: boolean;
+  /** The close's summary for the board, set with `applied`. Absent on a save from before C4/03. */
+  end?: BattleEnd | null;
   done: boolean;
   /** The round whose picks the board last showed counted, for Cursed's dimmed row (Q-C4-05). */
   last: { round: number; heroes: { heroId: string; counted: string[]; dimmed: string[] }[] } | null;
@@ -195,6 +211,78 @@ const beatWait = (local: BattleLocal): BattleWait => ({
   lineId: ensureClock(playState()).battleLine ?? null,
 });
 
+/** C4/11: the card goes into the hero's hand once, and the state log says so (EV-16). */
+const giveCard = (play: PlayState, heroId: string, card: RewardCard): void => {
+  const clock = ensureClock(play);
+  const sheet = heroSheet(clock, heroId);
+  setHeroSheet(play, heroId, { ...sheet, items: [...(sheet.items ?? []), card.id] });
+  clock.events.push({ kind: "card.taken" });
+};
+
+/**
+ * C4/03: the close written to the game, once (EV-14): the reward or the fall's loss on the present
+ * heroes' sheets, a lone hero's card, and the foe a retreat or fall leaves standing. A game lost in
+ * the battle writes nothing here: the game's own loss path owns it (DEC-676).
+ */
+const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
+  if (local.applied) return local;
+  const s = local.battle;
+  const result = s.result;
+  if (!result || result.kind === "game-lost") return { ...local, applied: true, end: null };
+  const clock = ensureClock(play);
+  const group = groupById(play, local.groupId);
+  const heroes = poolSides(play, local.groupId).present.filter(
+    (id) => heroSheet(clock, id).gold !== undefined,
+  );
+  const gold: GoldMap = Object.fromEntries(
+    heroes.map((id) => [id, heroSheet(clock, id).gold ?? 0]),
+  );
+  const spaceId = group?.spaceId ?? "";
+  const close: BattleClose = closeBattle(s, {
+    // In 1.0 a battle comes only from the event after a group's turn: the turn's moves are spent,
+    // and the game keeps no space the group came from. So the retreat is the free kind, as at the
+    // day's close (DEC-670), and the group stays where it is (assumption, PR for #446).
+    when: "day-close",
+    movesLeft: 0,
+    spaceId,
+    cameFrom: null,
+    atBuilding: Boolean(play.content.board.spaceById.get(spaceId)?.building),
+    heroes,
+    gold,
+  });
+  for (const id of heroes) {
+    const sheet = heroSheet(clock, id);
+    const after = close.gold[id];
+    if (after !== undefined && after !== sheet.gold)
+      setHeroSheet(play, id, { ...sheet, gold: after });
+  }
+  for (const row of close.log) clock.events.push({ kind: row.kind });
+  // UI-040 (Bob, 2026-11-27): with one hero present the card is that hero's, and no one picks.
+  const solo = s.heroes.length === 1 ? (s.heroes[0]?.id ?? null) : null;
+  if (close.card && solo) giveCard(play, solo, close.card);
+  if (close.foe && close.boardFoe && group) {
+    const left = { id: close.foe.id, level: close.foe.to, wounds: close.foe.wounds, spaceId };
+    play.standingFoes = [...(play.standingFoes ?? []).filter((f) => f.spaceId !== spaceId), left];
+  }
+  return {
+    ...local,
+    applied: true,
+    end: {
+      kind: result.kind,
+      gold: close.gained,
+      card: close.card,
+      takenBy: close.card ? solo : null,
+      lost: close.lost,
+      lastHit: close.lastHit?.amount ?? null,
+      moveSpent: close.log.some((row) => row.kind === "move.spent"),
+      fallen: close.fallen,
+      foeLevel: close.foe ? { from: close.foe.from, to: close.foe.to } : null,
+      heroes,
+      purse: close.gold,
+    },
+  };
+};
+
 /** Turns the log rows added since the last look into result beats and the cues that go with them. */
 const takeBeats = (local: BattleLocal): BattleLocal => {
   const rows = local.battle.log.slice(local.seen);
@@ -253,9 +341,32 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
     if (!beat) continue;
     // A game lost here ends the loop at once: no beat holds it (DEC-676).
     if (beat.kind === "game-lost") continue;
-    next = { ...next, serial: next.serial + 1 };
-    next.beats.push({ ...beat, wait: beatWait(next), waitDone: false });
+    next = pushBeat(next, beat);
+    if (row.kind === "battle.close") {
+      // C4/03: the close is written now, once, so its beats show what it gave and took.
+      next = applyClose(playState(), next);
+      if (beat.kind === "victory") {
+        // C4/11 UI-040: the reward Reveal. With a card and two or more heroes it waits for the pick.
+        const pending = Boolean(next.end?.card && !next.end.takenBy);
+        next = pushBeat(next, { ...beat, kind: "reward" }, pending);
+      }
+    }
   }
+  return next;
+};
+
+const pushBeat = (
+  local: BattleLocal,
+  beat: Omit<BattleBeat, "wait" | "waitDone">,
+  waitsForPick = false,
+): BattleLocal => {
+  const next = { ...local, serial: local.serial + 1, beats: [...local.beats] };
+  next.beats.push({
+    ...beat,
+    wait: beatWait(next),
+    waitDone: false,
+    ...(waitsForPick ? { waitsForPick } : {}),
+  });
   return next;
 };
 
@@ -281,6 +392,10 @@ export const battlePickForPrompt = (heroId: string, round: number) =>
 export const battleCoverPrompt = (heroId: string, round: number, answer: "yes" | "no") =>
   `battle-cover--${heroId}--r${round}--${answer}`;
 
+/** C4/11 UI-040: "Give to {hero}", one per present hero, while the reward card waits for its taker. */
+export const battleGivePrompt = (heroId: string, round: number) =>
+  `battle-give--${heroId}--r${round}`;
+
 export const isBattlePrompt = (promptId: string): boolean => promptId.startsWith("battle-");
 
 /** The exact button labels (C4/10 Copy: button.fight, button.retreat, button.attack, ...). */
@@ -293,6 +408,8 @@ export const battleLabel = (promptId: string, nameOf: (heroId: string) => string
   // DEC-680: the guard's question before a retreat. No Copy row yet, so these stand in (C4/11).
   if (verb === "battle-cover") return last === "yes" ? "Cover the last attack" : "Do not cover it";
   if (verb === "battle-pickfor") return `Pick for ${nameOf(parts[1] ?? "")}`;
+  // C4/11 Copy `button.give`.
+  if (verb === "battle-give") return `Give to ${nameOf(parts[1] ?? "")}`;
   if (last === "attack") return "Attack";
   if (last === "guard") return "Guard";
   if (last.startsWith("spell-")) return SPELL_LABEL[last.slice("spell-".length) as SpellId] ?? last;
@@ -322,6 +439,11 @@ const offerBattle = (
     ctx.offerPrompt(promptId, BATTLE_ACTION);
     recordOffer(promptId, BATTLE_ACTION);
   };
+  if (local.beats[0]?.waitsForPick) {
+    for (const hero of s.heroes) offer(battleGivePrompt(hero.id, s.round));
+    return;
+  }
+  if (local.beats.length > 0) return;
   if (s.node === "choice") {
     offer(battleChoosePrompt(local.groupId, s.round, "fight"));
     if (s.canRetreat) offer(battleChoosePrompt(local.groupId, s.round, "retreat"));
@@ -352,33 +474,24 @@ const offerBattle = (
   }
 };
 
-const rewardHeroes = (play: PlayState, local: BattleLocal): void => {
-  const result = local.battle.result;
-  const group = groupById(play, local.groupId);
-  if (!result || !group) return;
-  const clock = ensureClock(play);
-  const present = group.heroIds.filter((id) => heroSheet(clock, id).gold !== undefined);
-  if (present.length === 0) return;
-  const gold = (id: string) => heroSheet(clock, id).gold ?? 0;
-  if (result.reward) {
-    const held: GoldMap = Object.fromEntries(present.map((id) => [id, gold(id)]));
-    const next = gainPresent(held, present, result.reward.gold);
-    for (const id of present) {
-      setHeroSheet(play, id, { ...heroSheet(clock, id), gold: next[id] ?? gold(id) });
-    }
-  }
-  if (result.goldLoss > 0) {
-    // DEC-177, DEC-179: the loss comes off the purse, never below 0.
-    const sides = poolSides(play, local.groupId);
-    const before: GoldMap = Object.fromEntries(
-      [...sides.present, ...sides.absent].map((id) => [id, gold(id)]),
-    );
-    const owed = Math.min(result.goldLoss, poolTotal(before));
-    const paid = payPool(before, sides.present, sides.absent, owed);
-    for (const id of [...sides.present, ...sides.absent]) {
-      setHeroSheet(play, id, { ...heroSheet(clock, id), gold: paid.gold[id] ?? gold(id) });
-    }
-  }
+/**
+ * The foe a battle on the group's space fights: one a retreat or fall left there (its level and
+ * count kept, DEC-314, DEC-555), else the chapter's level. A test seed may set the next one.
+ */
+const takeFoe = (
+  play: PlayState,
+  spaceId: string,
+): { level: number; wounds: number | undefined; rolls: boolean[]; stepUp: boolean | undefined } => {
+  const test = play.testBattle ?? null;
+  play.testBattle = null;
+  const left = (play.standingFoes ?? []).find((foe) => foe.spaceId === spaceId);
+  if (left) play.standingFoes = (play.standingFoes ?? []).filter((foe) => foe !== left);
+  return {
+    level: test?.level ?? left?.level ?? foeLevelOf(play),
+    wounds: test?.wounds ?? left?.wounds,
+    rolls: test?.rolls ?? [],
+    stepUp: test?.stepUp,
+  };
 };
 
 export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
@@ -392,16 +505,24 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     play.childInput = null;
     const group = groupById(play, input.groupId);
     if (!group) throw new Error(`Unknown group ${input.groupId}.`);
-    const level = foeLevelOf(play);
+    const foe = takeFoe(play, group.spaceId);
+    const level = foe.level;
     const entry = foeEntry(level);
     const seed = battleSeed(play, input.groupId);
     const battle = startBattle(
       {
         seed,
         tuning: battleTuning(play),
-        foe: foeInput(level, input.disaster),
+        foe: {
+          ...foeInput(level, input.disaster),
+          ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
+        },
         heroes: group.heroIds.map((id) => heroInput(play, id)),
         canRetreat: input.canRetreat,
+        script: {
+          rolls: foe.rolls,
+          ...(foe.stepUp === undefined ? {} : { stepUp: foe.stepUp }),
+        },
       },
       playPorts(play, seed),
     );
@@ -441,10 +562,15 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     // DEC-676: a third corruption (or any loss) stops the battle at once.
     if (isGameLost(play)) return { local: { ...local, done: true }, passComplete: true };
     if (local.done) return { local, passComplete: true };
-    if (local.beats.length > 0) return { local, passComplete: false };
+    if (local.beats.length > 0) {
+      // The reward Reveal's Give to buttons are its only press (C4/11); other beats offer none.
+      offerBattle(local, ctx);
+      return { local, passComplete: false };
+    }
     if (local.battle.node === "closed") {
-      if (!local.applied) rewardHeroes(play, local);
-      return { local: { ...local, applied: true, done: true }, passComplete: true };
+      // A save from before C4/03 closed without writing the close: write it now, once.
+      const closed = applyClose(play, local);
+      return { local: { ...closed, done: true }, passComplete: true };
     }
     offerBattle(local, ctx);
     return { local, passComplete: false };
@@ -476,6 +602,34 @@ const holds = (local: BattleLocal, deviceId: string | undefined, heroId: string)
 };
 
 /**
+ * C4/11 UI-040: Give to {hero}. Any present hero's iPad may press it; the first press gives the
+ * card, once, and the Reveal makes way for "{hero} takes {item}." (EV-06, EV-16). A late press finds
+ * the pick closed and is refused.
+ */
+const give = (
+  play: PlayState,
+  local: BattleLocal,
+  heroId: string,
+  deviceId: string | undefined,
+): BattleLocal => {
+  const beat = local.beats[0];
+  const end = local.end;
+  if (!beat?.waitsForPick || !end?.card || end.takenBy) {
+    return refused(local, "The card has already been given.");
+  }
+  if (!local.battle.heroes.some((h) => h.id === heroId)) return refused(local);
+  if (!deviceId || !local.battle.heroes.some((h) => h.deviceId === deviceId)) {
+    return refused(local, "Only an iPad of the group can give the card.");
+  }
+  giveCard(play, heroId, end.card);
+  const rest = { ...local, beats: local.beats.slice(1), end: { ...end, takenBy: heroId } };
+  const taken = pushBeat(rest, { kind: "taken", round: beat.round, heroId, cut: null, hit: null });
+  // The "taken" beat shows next, before any beat that was queued after the Reveal.
+  const last = taken.beats.at(-1) as BattleBeat;
+  return { ...taken, refusal: null, beats: [last, ...taken.beats.slice(0, -1)] };
+};
+
+/**
  * One press on the battle's own buttons (action `battle`). A press that does not fit the step it
  * names is refused, not ignored: `refusal` carries the words, and the shell logs and tells the iPad.
  */
@@ -490,6 +644,7 @@ export const handleBattlePress = (
     return refused(local, "That press is for a round the battle has moved past.");
   const play = playState();
   const ports = playPorts(play, s.seed);
+  if (press.verb === "battle-give") return give(play, local, press.parts[0] ?? "", deviceId);
   try {
     if (press.verb === "battle-choose") {
       const choice = press.parts[1];
@@ -540,7 +695,8 @@ export const openBattleWait = (
   stack: readonly { loopId: string; local: unknown }[],
 ): BattleWait | null => {
   const beat = battleFrame(stack)?.local.beats[0];
-  return beat && !beat.waitDone ? beat.wait : null;
+  // The reward Reveal with a pick open waits for the Give to press, never a timer (C4/11 EV-12).
+  return beat && !beat.waitDone && !beat.waitsForPick ? beat.wait : null;
 };
 
 /** Ends the open beat when `waitId` names it. False means nothing was open for it. */
@@ -550,7 +706,9 @@ export const endBattleWait = (
 ): boolean => {
   const frame = battleFrame(stack);
   const beat = frame?.local.beats[0];
-  if (!frame || !beat || beat.waitDone || beat.wait.id !== waitId) return false;
+  if (!frame || !beat || beat.waitDone || beat.waitsForPick || beat.wait.id !== waitId) {
+    return false;
+  }
   frame.local = { ...frame.local, beats: frame.local.beats.slice(1) };
   return true;
 };
@@ -695,6 +853,31 @@ export const battleSceneOf = (
           hit: beat.hit,
           holdMs: beat.wait.maxMs,
           lineId: beat.wait.lineId,
+          waitsForPick: beat.waitsForPick === true,
+        }
+      : null,
+    end: local.end
+      ? {
+          kind: local.end.kind,
+          gold: local.end.gold,
+          card: local.end.card,
+          takenBy: local.end.takenBy,
+          give: beat?.waitsForPick
+            ? s.heroes.map((hero) => ({
+                heroId: hero.id,
+                name: nameOf(hero.id),
+                promptId: battleGivePrompt(hero.id, s.round),
+              }))
+            : [],
+          lost: local.end.lost,
+          lastHit: local.end.lastHit,
+          moveSpent: local.end.moveSpent,
+          fallen: local.end.fallen,
+          foeLevel: local.end.foeLevel,
+          purse: local.end.heroes.map((heroId) => ({
+            heroId,
+            gold: local.end?.purse[heroId] ?? 0,
+          })),
         }
       : null,
     horn: s.horn,

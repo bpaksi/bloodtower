@@ -7,6 +7,7 @@ import {
   closeAll,
   expectToolbar,
   fightAndAttack,
+  finishBattleEnd,
   type Game,
   padsOf,
   playToBattle,
@@ -372,12 +373,14 @@ test.describe("C4/09 the hit and victory cues (CUE-010) with the tower", {
           if (kind === "round-lost") lost += 1;
           if (kind === "victory") won = true;
           const terminal = kind === "victory" || kind === "fall" || kind === "retreat";
-          tick(game, 4_100);
           if (terminal) {
             over = true;
+            // C4/11: a win shows its reward Reveal (and its taker) before the day goes on.
+            await finishBattleEnd(game);
             await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
             break;
           }
+          tick(game, 4_100);
           await expect.poll(beatKind, { timeout: WAIT_MS }).not.toBe(kind);
           if ((await beatKind()) === "none") break;
         }

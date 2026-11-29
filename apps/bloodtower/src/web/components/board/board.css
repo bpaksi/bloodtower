@@ -3404,6 +3404,47 @@
   font-style: italic;
 }
 
+/* C4/11 (UI-039, UI-040): the close's lines, the Reveal and each hero's gold, under the foe panel. */
+.bt-battle-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+  text-align: center;
+}
+
+.bt-battle-end .bt-caption {
+  margin: 0;
+}
+
+.bt-battle-end .bt-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bt-battle-end .bt-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid #8a6828;
+  font-weight: 700;
+}
+
+.bt-battle-purse {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.2rem;
+}
+
+.bt-battle-purse .bt-row {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  padding: 0;
+}
+
 /* C4/10 (UI-027): the round picker is the iPad body's own column of buttons. */
 .bt-round-picker {
   display: flex;
