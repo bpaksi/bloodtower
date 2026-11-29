@@ -46,6 +46,7 @@ const scene = (over: Record<string, unknown> = {}) => ({
   beat: null,
   horn: true,
   lastRound: null,
+  end: null,
   ...over,
 });
 
@@ -143,6 +144,7 @@ describe("C4/10 EV-05 the other iPad after the group's Retreat", () => {
         hit: null,
         holdMs: 4000,
         lineId: null,
+        waitsForPick: false,
       },
     });
     const markup = html(view(["a"], retreating, []));
@@ -278,6 +280,7 @@ describe("C4/09 EV-09, C4/10 EV-08 help names this screen", () => {
       hit: null,
       holdMs: 4000,
       lineId: null,
+      waitsForPick: false,
     },
   });
   it("a state with a choice to make shows round-picker help; a result beat shows battle-board's", () => {

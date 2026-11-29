@@ -7,6 +7,7 @@ import {
   roundOdds,
   wonRoundCut,
 } from "../../rules/battle/index.ts";
+import { stepFoe } from "../../rules/battle/reward.ts";
 import { type Advantage, roundStrength } from "../../rules/battle/strength.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 
@@ -83,7 +84,7 @@ export type BattleConfig = {
   /** A battle room of a Tomb: only a win clears it. */
   tombRoom?: boolean;
   /** Injected outcomes, consumed in order, for tests and replays. */
-  script?: { rolls?: boolean[]; targets?: string[]; cardOrder?: string[] };
+  script?: { rolls?: boolean[]; targets?: string[]; cardOrder?: string[]; stepUp?: boolean };
 };
 
 export type BattleHero = BattleHeroInput & {
@@ -136,7 +137,7 @@ export type BattleState = {
   stance: Stance;
   canRetreat: boolean;
   tombRoom: boolean;
-  script: { rolls: boolean[]; targets: string[]; cardOrder: string[] };
+  script: { rolls: boolean[]; targets: string[]; cardOrder: string[]; stepUp?: boolean };
   node: BattleNode;
   horn: boolean;
   stanceApplied: boolean;
@@ -315,7 +316,10 @@ const close = (s: BattleState, kind: ResultKind): void => {
   const t = s.tuning;
   const won = kind === "won";
   const standingFoe = kind === "retreated" || kind === "fallen";
-  const stepUp = standingFoe && eventRng(`${s.seed}:step-up`, 0).int(1, t.stepUp.d) <= t.stepUp.n;
+  // DEC-555: 1 in 3, seeded; a lethal foe never steps. A test script may force the roll.
+  const rolled =
+    s.script.stepUp ?? eventRng(`${s.seed}:step-up`, 0).int(1, t.stepUp.d) <= t.stepUp.n;
+  const stepUp = standingFoe && stepFoe(s.foe.level, rolled).stepped;
   s.result = {
     kind,
     foeWounds: s.foe.wounds,
@@ -587,6 +591,7 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
       rolls: [...(config.script?.rolls ?? [])],
       targets: [...(config.script?.targets ?? [])],
       cardOrder: [...(config.script?.cardOrder ?? [])],
+      ...(config.script?.stepUp === undefined ? {} : { stepUp: config.script.stepUp }),
     },
     node: "entry",
     horn: false,

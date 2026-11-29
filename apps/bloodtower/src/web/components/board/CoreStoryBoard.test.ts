@@ -721,6 +721,7 @@ describe("corruption mark on the band", () => {
           beat: null,
           horn: true,
           lastRound: null,
+          end: null,
         },
       },
       place: null,
