@@ -11,6 +11,13 @@ import { ChromeBar } from "./ChromeBar.tsx";
 import { EventChoices, eventSceneFor, isEventChoice } from "./EventChoices.tsx";
 import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
+import {
+  EndTick,
+  REWARD_HELP_SCREEN,
+  RewardTaker,
+  showsBattleEnd,
+  showsRewardTaker,
+} from "./RewardTaker.tsx";
 import { battleSceneFor, isBattleButton, RoundPicker, showsRoundPicker } from "./RoundPicker.tsx";
 
 const openActions = (actions: OfferedAction[]) => actions.filter((action) => action.open);
@@ -977,9 +984,11 @@ export function CoreDeviceScreen({
   // this iPad has a choice to make, the board's while a result shows.
   const battleScene = battleSceneFor(view);
   const battleHelp = battleScene
-    ? showsRoundPicker(view, battleScene)
-      ? "round-picker"
-      : "battle-board"
+    ? showsBattleEnd(battleScene)
+      ? REWARD_HELP_SCREEN
+      : showsRoundPicker(view, battleScene)
+        ? "round-picker"
+        : "battle-board"
     : null;
   const quit =
     actions.find((action) => action.promptId === "menu-quit") ??
@@ -1419,8 +1428,13 @@ export function CoreDeviceScreen({
             {eventScene ? (
               <EventChoices view={view} scene={eventScene} live={live} onAct={onAct} />
             ) : null}
-            {battleScene ? (
+            {battleScene && showsRewardTaker(battleScene) ? (
+              <RewardTaker view={view} scene={battleScene} live={live} onAct={onAct} />
+            ) : battleScene ? (
               <RoundPicker view={view} scene={battleScene} live={live} onAct={onAct} />
+            ) : null}
+            {battleScene && showsBattleEnd(battleScene) && !showsRewardTaker(battleScene) ? (
+              <EndTick />
             ) : null}
             {virtueAsk ? (
               <section className="mt-4" data-virtue-choice={virtueAsk.virtueId}>
