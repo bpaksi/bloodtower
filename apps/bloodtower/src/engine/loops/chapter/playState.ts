@@ -95,7 +95,20 @@ export type PlayState = {
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
   testNoRetreat?: boolean;
+  /**
+   * Foes a retreat or a fall left standing outside a Tomb (DEC-016, DEC-313): each keeps its level,
+   * step-up included, and its count (DEC-314, DEC-555). The next battle on that space fights it.
+   * Absent in saves with none.
+   */
+  standingFoes?: StandingFoe[];
+  /** TEST ONLY (C4/03, C4/11): the next battle's foe level, count, round rolls and step-up roll. */
+  testBattle?: TestBattle | null;
 };
+
+/** A foe left standing by a retreat or a fall (C4 / 03). */
+export type StandingFoe = { id: string; level: number; wounds: number; spaceId: string };
+
+export type TestBattle = { level?: number; wounds?: number; rolls?: boolean[]; stepUp?: boolean };
 
 let activePlay: PlayState | null = null;
 
@@ -307,6 +320,29 @@ export const TEST_ADVANTAGES = "~test-advantages:";
  */
 export const TEST_BATTLE_LINE = "~test-battle-line:";
 export const TEST_NO_RETREAT = "~test-no-retreat";
+/**
+ * TEST ONLY (C4/03, C4/11): `~test-battle:level=3+wounds=1+rolls=wl+step=up` sets the next battle's
+ * foe level and count, its round rolls in order (`w` won, `l` lost) and the step-up roll (`up` or
+ * `no`). Each part is optional. Real seeds never carry it.
+ */
+export const TEST_BATTLE = "~test-battle:";
+
+const testBattleFrom = (body: string): TestBattle => {
+  const out: TestBattle = {};
+  for (const part of body.split("+").filter((row) => row.length > 0)) {
+    const [key, value = ""] = part.split("=");
+    if ((key === "level" || key === "wounds") && /^\d+$/.test(value)) {
+      out[key] = Number(value);
+    } else if (key === "rolls" && /^[wl]+$/.test(value)) {
+      out.rolls = [...value].map((c) => c === "w");
+    } else if (key === "step" && (value === "up" || value === "no")) {
+      out.stepUp = value === "up";
+    } else {
+      throw new Error(`The test battle seed cannot read "${part}".`);
+    }
+  }
+  return out;
+};
 
 /** Every marker the hook reads. A seed with none of them is a real seed. */
 export const TEST_SEED_MARKERS = [
@@ -341,6 +377,7 @@ export const TEST_SEED_MARKERS = [
   TEST_ADVANTAGES,
   TEST_NO_RETREAT,
   TEST_BATTLE_LINE,
+  TEST_BATTLE,
 ] as const;
 
 export const isTestSeed = (seed: string): boolean =>
@@ -400,6 +437,8 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
     });
   }
   if (seed.includes(TEST_NO_RETREAT)) play.testNoRetreat = true;
+  const battle = markerBody(seed, TEST_BATTLE, /^[\w=+]*/);
+  if (battle !== null) play.testBattle = testBattleFrom(battle);
   for (const [spaceId, value] of testMarker(seed, TEST_SKULLS, /^\d$/)) {
     if (!play.content.board.spaceById.get(spaceId)?.building) {
       throw new Error(`The test skull seed names "${spaceId}", which is not a building.`);

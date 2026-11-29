@@ -4,8 +4,10 @@ import type { BattleScene as Scene } from "bloodtower-protocols";
 import { useEffect, useRef } from "react";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { BattleReward } from "./BattleReward";
 import { DialogFrame } from "./DialogFrame";
 import { FOE_COPY, FoePanel, joinNames } from "./FoePanel";
+import { RetreatResult } from "./RetreatResult";
 
 /** Copy table, C4/09 and C4/10 (Loremaster 2026-11-12). Words in braces are filled in by the app. */
 export const BATTLE_COPY = {
@@ -20,10 +22,10 @@ export const BATTLE_COPY = {
   pickFor: (hero: string) => `Pick for ${hero}`,
   pickForNote: "Sets Guard, or a normal attack if they cannot Guard.",
   warning: (names: string) => `${names}: two corruptions. A third ends the game.`,
-  // C4/11 owns the retreat and fall lines; until its copy lands these stand in for them.
-  retreat: "[COPY: battle.retreat]",
-  fall: "[COPY: battle.fall]",
 } as const;
+
+/** The close's beats, drawn by C4/11's BattleReward and RetreatResult, not by a line here. */
+const END_BEATS: readonly string[] = ["reward", "taken", "retreat", "fall"];
 
 /** SND-037, the horn (CUE-010). The board plays it when no tower is linked (Q-C4-14). */
 export const HORN_ASSET_ID = "snd.battle_start";
@@ -42,11 +44,12 @@ export const beatLine = (scene: Scene): string | null => {
       return BATTLE_COPY.lost(beat.round, nameOf(scene, beat.heroId));
     case "victory":
       return BATTLE_COPY.victory;
+    case "reward":
+    case "taken":
     case "retreat":
-      return BATTLE_COPY.retreat;
     case "fall":
     case "game-lost":
-      return BATTLE_COPY.fall;
+      return null;
   }
 };
 
@@ -163,6 +166,8 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
 export function BattleScene({ scene }: { scene: Scene }) {
   const lines = stepLines(scene);
   const cursed = scene.heroes.filter((hero) => hero.cursed && !hero.out);
+  const endBeat = scene.beat !== null && END_BEATS.includes(scene.beat.kind);
+  const won = scene.beat?.kind === "reward" || scene.beat?.kind === "taken";
   return (
     <section
       className="bt-battle"
@@ -183,8 +188,10 @@ export function BattleScene({ scene }: { scene: Scene }) {
               {FOE_COPY.cursedLine(hero.name, hero.cursed?.total ?? 0)}
             </p>
           ))}
-          {scene.beat ? <p data-battle-tick="">{BATTLE_COPY.tick}</p> : null}
+          {scene.beat && !endBeat ? <p data-battle-tick="">{BATTLE_COPY.tick}</p> : null}
         </div>
+        {endBeat && won ? <BattleReward scene={scene} /> : null}
+        {endBeat && !won ? <RetreatResult scene={scene} /> : null}
       </DialogFrame>
     </section>
   );

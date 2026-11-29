@@ -45,6 +45,7 @@ const scene = (over: Partial<Scene> = {}): Scene =>
     beat: null,
     horn: true,
     lastRound: null,
+    end: null,
     ...over,
   });
 
@@ -97,6 +98,7 @@ describe("C4/09 EV-05, EV-13 the round result lines", () => {
       hit: null,
       holdMs: 4000,
       lineId: null,
+      waitsForPick: false,
     },
   });
   const lost = scene({
@@ -111,6 +113,7 @@ describe("C4/09 EV-05, EV-13 the round result lines", () => {
       hit: 2,
       holdMs: 4000,
       lineId: null,
+      waitsForPick: false,
     },
   });
   it("a won round reads exactly `Round 1: {hero} struck for 2.`", () => {
@@ -142,6 +145,7 @@ describe("C4/09 EV-05, EV-13 the round result lines", () => {
           hit: null,
           holdMs: 4000,
           lineId: null,
+          waitsForPick: false,
         },
       }),
     );

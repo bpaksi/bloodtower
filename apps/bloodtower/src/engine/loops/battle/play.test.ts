@@ -511,6 +511,12 @@ describe("C4/10 Retreat, the guard's question and the way back to the day", () =
         state = endWait(state);
         continue;
       }
+      // C4/11: a won battle's card waits for its taker.
+      const give = open(state).find((o) => o.promptId.startsWith("battle-give--"));
+      if (give) {
+        state = step(state, press(give.promptId, "battle", holderOf(state)));
+        continue;
+      }
       const fight = open(state).find((o) => o.promptId.endsWith("--fight"));
       if (fight) {
         state = step(state, press(fight.promptId, "battle", holderOf(state)));
@@ -652,5 +658,179 @@ describe("C4/02 PT-20 the silent seat", () => {
     expect(battleOf(back)?.heroes.find((h) => h.heroId === first)?.picked).toBe(true);
     expect(battleOf(back)?.pickFor).toEqual([]);
     expect(openBattleSilence(back.loops.stack)?.seconds).toBe(30);
+  });
+});
+
+/** C4/03 and C4/11 through the shell: the close written once, its beats, the card's taker. */
+describe("C4/03, C4/11 the battle's end in a game", () => {
+  const restore = (state: ShellState): ShellState => {
+    const back = deserializeShellState(JSON.parse(JSON.stringify(serializeShellState(state))));
+    refreshOffersAfterRestore(back);
+    return back;
+  };
+  const events = (state: ShellState, kind: string) =>
+    state.play ? ensureClock(state.play).events.filter((e) => e.kind === kind).length : 0;
+  const inBattle = (state: ShellState) => state.loops.stack.some((f) => f.loopId === "battle");
+  /** Fight one round: every standing hero attacks. */
+  const fightRound = (state: ShellState): ShellState => {
+    let next = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+    for (const hero of battleOf(next)?.heroes ?? []) {
+      if (hero.out) continue;
+      const attack = open(next).find((o) => o.promptId.startsWith(`battle-act--${hero.heroId}--`));
+      if (attack) next = step(next, press(attack.promptId, "battle", next.holdings[hero.heroId]));
+    }
+    return next;
+  };
+  /** Ends timed beats until one waits for a press, or the battle is over. */
+  const endBeats = (state: ShellState): ShellState => {
+    let next = state;
+    for (let guard = 0; guard < 10 && openDayWait(next.loops.stack) && inBattle(next); guard++) {
+      next = endWait(next);
+    }
+    return next;
+  };
+  const gold0 = all("~test-gold:", "0");
+
+  it("a level-3 win pays 6 gold, split with the remainder to one hero, and draws no card (EV-01)", () => {
+    let state = toBattle(`${gold0}~test-battle:level=3+wounds=1+rolls=w`);
+    state = fightRound(state);
+    expect(battleOf(state)?.beat?.kind).toBe("round-won");
+    state = endWait(state);
+    expect(battleOf(state)?.beat?.kind).toBe("victory");
+    state = endWait(state);
+    const scene = battleOf(state);
+    expect(scene?.beat).toMatchObject({ kind: "reward", waitsForPick: false });
+    expect(scene?.end).toMatchObject({ kind: "won", gold: 6, card: null, give: [] });
+    const golds = ALL.map((id) => sheetOf(state, id).gold ?? 0);
+    // Shares of 1, and the 2 left to the first poorest in seat order (DEC-646).
+    expect(golds.reduce((a, b) => a + b, 0)).toBe(6);
+    expect([...golds].sort()).toEqual([1, 1, 1, 3]);
+    expect(open(state).some((o) => o.promptId.startsWith("battle-give--"))).toBe(false);
+    state = endWait(state);
+    expect(inBattle(state)).toBe(false);
+    expect(events(state, "battle.reward")).toBe(1);
+    expect(ALL.some((id) => (sheetOf(state, id).items ?? []).length > 0)).toBe(false);
+  });
+
+  /** A level-2 win with the four heroes together: the reward Reveal waits for Give to. */
+  const atPick = () => {
+    let state = toBattle(`${gold0}~test-battle:level=2+wounds=1+rolls=w`);
+    state = endBeats(fightRound(state));
+    return state;
+  };
+
+  it("with two or more heroes the Reveal waits for Give to, with no timer (EV-02, EV-12)", () => {
+    const state = atPick();
+    const scene = battleOf(state);
+    expect(scene?.beat).toMatchObject({ kind: "reward", waitsForPick: true });
+    expect(scene?.end?.card).toMatchObject({ id: "potion", name: "Healing potion" });
+    // One Give to per present hero, in the group's order.
+    const heroes = scene?.heroes ?? [];
+    expect(scene?.end?.give.map((g) => g.heroId)).toEqual(heroes.map((h) => h.heroId));
+    expect(openDayWait(state.loops.stack)).toBeNull();
+    expect(bodyActions(state).map((a) => a.label)).toEqual(heroes.map((h) => `Give to ${h.name}`));
+  });
+
+  it("the first Give to wins: the card goes to that hero once, a late press is refused (EV-06, EV-16)", () => {
+    let state = atPick();
+    state = step(
+      state,
+      press(offer(state, "battle-give--hero-b--r1").promptId, "battle", holderOf(state)),
+    );
+    expect(sheetOf(state, "hero-b").items).toEqual(["potion"]);
+    expect(battleOf(state)?.beat).toMatchObject({ kind: "taken", heroId: "hero-b" });
+    expect(battleOf(state)?.end?.takenBy).toBe("hero-b");
+    // The pick is closed: no Give to is offered, and a late press gives nothing.
+    expect(open(state).some((o) => o.promptId.startsWith("battle-give--"))).toBe(false);
+    const late = stepShell(state, press("battle-give--hero-c--r1", "battle", holderOf(state)));
+    expect(sheetOf(late.state, "hero-c").items ?? []).toEqual([]);
+    expect(battleOf(late.state)?.end?.takenBy).toBe("hero-b");
+    // A restart during "Card taken" shows it again and gives nothing twice (EV-16).
+    const back = restore(late.state);
+    expect(battleOf(back)?.beat?.kind).toBe("taken");
+    expect(sheetOf(back, "hero-b").items).toEqual(["potion"]);
+    expect(events(back, "card.taken")).toBe(1);
+    const done = endWait(back);
+    expect(inBattle(done)).toBe(false);
+    expect(events(done, "card.taken")).toBe(1);
+  });
+
+  it("an untaken card survives Continue: the same pick is offered again (EV-13)", () => {
+    const back = restore(atPick());
+    expect(battleOf(back)?.beat).toMatchObject({ kind: "reward", waitsForPick: true });
+    expect(battleOf(back)?.end?.card?.id).toBe("potion");
+    expect(open(back).filter((o) => o.promptId.startsWith("battle-give--"))).toHaveLength(4);
+  });
+
+  it("a lone hero's card is theirs, with no pick (UI-040)", () => {
+    let state = fightAtEvent(
+      atEvent(`${gold0}~test-battle:level=2+wounds=1+rolls=w`, packTuning(), false),
+    ).state;
+    // The round's beat, then the victory: the reward Reveal is next.
+    state = endWait(endWait(fightRound(state)));
+    const scene = battleOf(state);
+    const solo = scene?.heroes[0]?.heroId ?? "";
+    expect(scene?.heroes).toHaveLength(1);
+    expect(scene?.beat).toMatchObject({ kind: "reward", waitsForPick: false });
+    expect(scene?.end?.takenBy).toBe(solo);
+    expect(sheetOf(state, solo).items).toEqual(["potion"]);
+    expect(open(state).some((o) => o.promptId.startsWith("battle-give--"))).toBe(false);
+  });
+
+  it("a fall costs 2 × the foe's level, split and capped on the group only, once (EV-03, EV-14)", () => {
+    // Four lost rounds against a level-3 foe fell four heroes at 3 hit points.
+    let state = toBattle(
+      `${all("~test-hp:", "3/9")}~test-gold:hero-a=25,hero-b=2,hero-c=0,hero-d=0~test-battle:level=3+rolls=llll+step=no`,
+    );
+    for (let round = 0; round < 4 && battleOf(state)?.beat?.kind !== "fall"; round++) {
+      state = fightRound(state);
+      if (battleOf(state)?.beat?.kind === "round-lost") state = endWait(state);
+    }
+    const scene = battleOf(state);
+    expect(scene?.beat?.kind).toBe("fall");
+    // 6 owed: shares of 1 (b pays 1, c and d nothing), the 2 left from the richest, a.
+    expect(scene?.end).toMatchObject({
+      kind: "fallen",
+      lost: 4,
+      foeLevel: { from: 3, to: 3 },
+    });
+    expect([...(scene?.end?.fallen ?? [])].sort()).toEqual(ALL);
+    expect(sheetOf(state, "hero-a").gold).toBe(22);
+    expect(sheetOf(state, "hero-b").gold).toBe(1);
+    for (const id of ALL) {
+      expect(sheetOf(state, id).hp?.hp).toBe(1);
+      expect(sheetOf(state, id).corruptions).toBe(1);
+    }
+    // A restart during the fall beat applies nothing twice (C4/11 EV-14).
+    const back = restore(state);
+    expect(battleOf(back)?.beat?.kind).toBe("fall");
+    expect(sheetOf(back, "hero-a").gold).toBe(22);
+    const done = endWait(back);
+    expect(inBattle(done)).toBe(false);
+    expect(events(done, "battle.fall-penalty")).toBe(1);
+    expect(events(done, "battle.end")).toBe(1);
+    expect(events(done, "battle.reward")).toBe(0);
+  });
+
+  it("a retreat that steps the foe up leaves it standing at its new level, kept on Continue (EV-02, EV-11)", () => {
+    let state = toBattle("~test-battle:level=2+step=up");
+    state = step(state, press(offer(state, "--retreat").promptId, "battle", holderOf(state)));
+    const scene = battleOf(state);
+    expect(scene?.beat?.kind).toBe("retreat");
+    expect(scene?.end).toMatchObject({ kind: "retreated", foeLevel: { from: 2, to: 3 }, lost: 0 });
+    expect(scene?.end?.lastHit).toBe(2);
+    const back = restore(endWait(state));
+    expect(back.play?.standingFoes).toEqual([
+      expect.objectContaining({ level: 3, spaceId: back.play?.groups[0]?.spaceId }),
+    ]);
+    expect(events(back, "foe.step-up")).toBe(1);
+  });
+
+  it("a game lost in the battle writes no reward and no penalty (EV-14)", () => {
+    const state = toBattle(`${all("~test-corruption:", "2")}${all("~test-hp:", "1/9")}`);
+    const after = step(state, press(offer(state, "--retreat").promptId, "battle", holderOf(state)));
+    expect(inBattle(after)).toBe(false);
+    expect(events(after, "battle.reward")).toBe(0);
+    expect(events(after, "battle.fall-penalty")).toBe(0);
   });
 });

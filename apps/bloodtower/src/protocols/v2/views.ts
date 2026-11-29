@@ -421,6 +421,10 @@ export const BATTLE_BEATS = [
   "round-won",
   "round-lost",
   "victory",
+  /** C4/11 UI-040: the reward Reveal. It waits for the Give to pick when there is one to make. */
+  "reward",
+  /** C4/11: "{hero} takes {item}." after the Give to press. */
+  "taken",
   "retreat",
   "fall",
   "game-lost",
@@ -475,6 +479,54 @@ const battleBeatSchema = z.strictObject({
   /** The battle's close; absent on a round's own beat. */
   holdMs: z.number().int().min(1).max(60_000),
   lineId: z.string().min(1).max(80).nullable(),
+  /** The beat waits for a press (the reward's Give to pick), never for its narration or 4 s. */
+  waitsForPick: z.boolean(),
+});
+
+/**
+ * C4/11 (UI-039, UI-040): what the battle's close gave, took and moved, for the reward Reveal, the
+ * retreat result and the fall result. Null until the battle closes.
+ */
+const battleEndSchema = z.strictObject({
+  kind: z.enum(["won", "retreated", "fallen"]),
+  /** Reward gold (DEC-547). */
+  gold: z.number().int().min(0).max(9999),
+  /** The drawn card, or null (a level-3 win is gold only, DEC-120). `placeholder` until the decks land. */
+  card: z
+    .strictObject({
+      id: z.string().min(1).max(80),
+      name: z.string().min(1).max(80),
+      placeholder: z.boolean(),
+    })
+    .nullable(),
+  /** Who holds the card now, or null while the group picks. */
+  takenBy: heroIdSchema.nullable(),
+  /** The Give to buttons while the pick is open: one per present hero (UI-040). */
+  give: z
+    .array(
+      z.strictObject({
+        heroId: heroIdSchema,
+        name: z.string().min(1).max(80),
+        promptId: z.string().min(1).max(200),
+      }),
+    )
+    .max(16),
+  /** The fall's cost in gold the heroes paid (DEC-177: a shortfall is not passed on). */
+  lost: z.number().int().min(0).max(9999),
+  /** The retreat's last attack, in hit points, and whether it spent a move (DEC-313). */
+  lastHit: z.number().int().min(0).max(999).nullable(),
+  moveSpent: z.boolean(),
+  /** The heroes who fell, seat order (DEC-119). */
+  fallen: z.array(heroIdSchema).max(16),
+  /** A standing foe's level before and after the step-up roll (DEC-555). */
+  foeLevel: z
+    .strictObject({
+      from: z.number().int().min(1).max(9),
+      to: z.number().int().min(1).max(9),
+    })
+    .nullable(),
+  /** Each present hero's gold after the close. */
+  purse: z.array(z.strictObject({ heroId: heroIdSchema, gold: z.number().int().min(0) })).max(16),
 });
 
 export const battleSceneSchema = z.strictObject({
@@ -518,6 +570,8 @@ export const battleSceneSchema = z.strictObject({
     .max(16),
   /** The result beat on now: no Next; it moves on when its narration or cue ends, or after `holdMs`. */
   beat: battleBeatSchema.nullable(),
+  /** The close's gains and costs (C4/11), or null while the battle runs. */
+  end: battleEndSchema.nullable(),
   /** The horn plays once at the battle's start (CUE-010). */
   horn: z.boolean(),
   /** The one standing Cursed hero's last round, for the dimmed row, or null. */
