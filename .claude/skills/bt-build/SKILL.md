@@ -34,6 +34,25 @@ Then do plan-run's step 0 with these answers already given, and tell Bob them in
 
 So `bt-build` with nothing open to decide asks no questions at all.
 
+## Reviewers
+
+Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026-11-30), in place of plan-run's Claude reviewer. This overrides plan-run step 2 item 6 ("on Hammer, dispatch Claude Code tasks") for reviewers only. Everything else about them is plan-run's ("Dispatching a reviewer"): the brief, one reviewer per head, the retry, and the fix-check in rounds 2 and 3. Implementation children, fix rounds and the Review A task stay on Claude.
+
+**Choosing the model.** Call `orchestrator_capabilities` once at intake (and with the machine's `environmentId` for a linked machine). Take the provider instance whose `driverKind` is `antigravity` and its model labelled "Gemini 4 Neon" (today `providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`), and use the ids it returns. If no such provider or model is offered, or it says it can't run a child task, say so in the start report and use plan-run's Claude reviewer for the session.
+
+**Dispatching.** Build the `delegate_task` call exactly as plan-run's "Dispatching a reviewer" does, then set `target.providerInstanceId` and `target.model` to the ids above. Keep every other field plan-run sets: `role`, `mode`, `isolation`, the title, and on a linked machine `target.environmentId` and `target.projectId`. If that call fails on a linked machine, try this machine once, as plan-run says, still on Neon.
+
+**The brief.** plan-run's reviewer brief as written, with two changes:
+- Its header line is `Review B (Gemini Neon on <machine>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Low review (Gemini Neon on <machine>), …`) and its last line names Neon the same way.
+- Add: "You run in Antigravity. Where this brief names Claude Code tools, use the matching tools from GEMINI.md's tool mapping (Read → `read_file`, Write → `write_file`). For Grep, which the mapping doesn't list, use Antigravity's own file search."
+
+**Approval stalls.** Foundry's Hammer allowlist covers Claude only, so a Neon reviewer there may stop for approval on its commands. A stalled child neither finishes nor wakes you, and you can't see the stall directly: `task_status` reports only `workState` and `summary`, and plan-run forbids calling it on a running child, so don't. Go by what's missing instead.
+- Say once in the start report that a Neon review may wait on Bob's approval in its own thread.
+- **A missing review.** When you're woken for a PR (a CI result, a comment, a review), and that head's CI has finished and every other review it needs has posted, but its Review B or Low review comment hasn't (read the PR's comments with `gh pr view <pr> --json comments`), tell Bob: "Review <B|Low> for PR #<pr>, head <sha>, hasn't posted. It may be waiting for your approval in <reviewer thread link>." Say it once per head. You can't tell a stalled reviewer from a slow one, so don't call it stalled, and don't cancel it or switch it to Claude.
+- **Fix rounds don't wait for it.** If that head has findings (from Review A or a failing CI), start the fix round with them and say the Neon review hadn't posted. When the fix round pushes a new head, cancel the old head's reviewer with `task_cancel`, since its head is out of date, and dispatch a new one for the new head. If a review for the old head posts anyway, carry its findings that still apply to the new head into the next fix round, and count it toward nothing else.
+- **Nothing to fix.** For a `kind:config` or `kind:art` PR the Low review is the only review, so with green CI there is nothing to start: the PR waits on Bob's approval in the reviewer's thread. Say so in your report.
+- A head is never `plan:ready` without its Review B or Low review approving that head.
+
 ## Report
 
 When you start: the batch, the machine for each issue, the cap, and any skipped issues with the reason. When the batch ends: plan-run's final report, plus the issues now ready for the next `bt-build`.
