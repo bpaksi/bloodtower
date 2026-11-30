@@ -50,6 +50,8 @@ export const QUEST_SCENE_COPY = {
   rewardsLine: (reward: string) => `You gain: ${reward}`,
   badgeGold: (n: number) => `+${n}`,
   badgeQuestGold: (n: number) => `quest +${n}`,
+  /** DEC-827 (BE-03): the quest pays the group once. Placeholder wording until Loremaster's line. */
+  questGold: (n: number) => `${n} gold to the group`,
   auto: "Moves on by itself.",
   /** Copy table `choice.prompt` (Loremaster): the question over the options. */
   choicePrompt: "Will you help?",
@@ -113,7 +115,7 @@ export function QuestScene({ quest }: { quest: Quest }) {
     ? [
         ...(rewards.gold > 0 ? [`${rewards.gold} gold`] : []),
         ...rewards.items.map(questItemName),
-        ...(rewards.questGold > 0 ? [`${rewards.questGold} gold each`] : []),
+        ...(rewards.questGold > 0 ? [QUEST_SCENE_COPY.questGold(rewards.questGold)] : []),
       ]
     : [];
   return (
@@ -174,7 +176,7 @@ export function QuestScene({ quest }: { quest: Quest }) {
             ))}
             {Array.from({ length: rewards.presentHeroes }, (_, index) => (
               <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: one badge per present hero, in order
+                // biome-ignore lint/suspicious/noArrayIndexKey: positional badges; the engine sends 1 (DEC-827)
                 key={index}
                 className="bt-quest-badge"
                 data-badge="quest-gold"

@@ -382,6 +382,24 @@ export const QUEST_MOVES = 1;
 export const questMovesNeeded = (play: PlayState, groupId: string): number =>
   freePickPending(play, groupId) ? 0 : QUEST_MOVES;
 
+/**
+ * Why the group cannot take the Quest pick now, or null. The village row and the wild-space row
+ * both read it. A group with no heroes present cannot run a quest at all, so it is never paid
+ * (DEC-957); otherwise the pick needs its move, which a pending free pick waives (DEC-948, DEC-913).
+ */
+const questBlocked = (play: PlayState, groupId: string): PickRefusal | null => {
+  if ((groupById(play, groupId)?.heroIds.length ?? 0) === 0) return "no-target";
+  if ((ensurePicks(play).moves[groupId] ?? 0) < questMovesNeeded(play, groupId)) return "no-moves";
+  return null;
+};
+
+const questEntry = (play: PlayState, groupId: string): MenuEntry => ({
+  id: "quest",
+  label: "Quest",
+  price: null,
+  disabled: questBlocked(play, groupId) !== null,
+});
+
 const spaceOf = (play: PlayState, groupId: string) => {
   const group = groupById(play, groupId);
   if (!group) return null;
@@ -398,17 +416,7 @@ export const openMenu = (
   // A wild space with an open quest marker: Quest, then Leave. Not a building: no Cleanse (DEC-951).
   if (!here.space.building) {
     if (!questOpenAt(play, here.space.id)) return { ok: false, reason: "unknown-group" };
-    return {
-      ok: true,
-      entries: [
-        {
-          id: "quest",
-          label: "Quest",
-          price: null,
-          disabled: (ensurePicks(play).moves[groupId] ?? 0) < QUEST_MOVES,
-        },
-      ],
-    };
+    return { ok: true, entries: [questEntry(play, groupId)] };
   }
   // A fallen building with an open quest still opens: Quest, then Leave (DEC-910).
   if (isFallen(play, here.space.id) && !questOpenAt(play, here.space.id)) {
@@ -423,15 +431,8 @@ export const openMenu = (
     questOpenAt(play, here.space.id),
   );
   const entries: MenuEntry[] = labels.map((label) => {
-    if (label === "Quest") {
-      // Listed while a quest is open; greyed with no move left (DEC-948).
-      return {
-        id: "quest",
-        label,
-        price: null,
-        disabled: (store.moves[groupId] ?? 0) < questMovesNeeded(play, groupId),
-      };
-    }
+    // Listed while a quest is open; greyed with no move left (DEC-948) or no hero present (DEC-957).
+    if (label === "Quest") return questEntry(play, groupId);
     const kind = LABEL_TO_KIND[label];
     if (!kind) return { id: label.toLowerCase(), label, price: null, disabled: false };
     // A cure's price depends on the hero; the menu shows the group's cheapest.
@@ -488,12 +489,9 @@ export const questPickGate = (
   if (!opened.ok) return opened;
   if (!opened.entries.some((entry) => entry.id === "quest"))
     return { ok: false, reason: "not-offered" };
-  const store = ensurePicks(play);
-  if (store.giveBack[groupId]) return { ok: false, reason: "give-back-first" };
-  if ((store.moves[groupId] ?? 0) < questMovesNeeded(play, groupId)) {
-    return { ok: false, reason: "no-moves" };
-  }
-  return { ok: true };
+  if (ensurePicks(play).giveBack[groupId]) return { ok: false, reason: "give-back-first" };
+  const blocked = questBlocked(play, groupId);
+  return blocked ? { ok: false, reason: blocked } : { ok: true };
 };
 
 /** The quest pick took hold: its move is spent, or the pending free pick is (DEC-913). */

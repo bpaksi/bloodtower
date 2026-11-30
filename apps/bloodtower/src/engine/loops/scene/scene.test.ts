@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { ensureClock, heroSheet } from "../day/clock.ts";
-import { ensurePicks, setHeroHp, setPurse } from "../encounter/picks.ts";
+import type { PlayState } from "../chapter/playState.ts";
+import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
+import {
+  ensurePicks,
+  loadLive,
+  openMenu,
+  QUEST_MOVES,
+  questMovesNeeded,
+  questPickGate,
+  setHeroHp,
+  setMoves,
+  setPurse,
+  setQuestMarker,
+  settleGold,
+} from "../encounter/picks.ts";
 import { AMBUSH, HERALD, LOCK, questPlay } from "../quest/fixtures.ts";
 import { beginQuest, chooseOption, pickHero } from "../quest/quest.ts";
 import { chapterProgress, configureQuests, ensureQuests, heroItems } from "../quest/store.ts";
@@ -16,7 +29,7 @@ describe("plain scenes", () => {
     const a = questPlay(["h1", "h2"], 0);
     ok(beginQuest(a.play, a.groupId, "herald"));
     ok(chooseOption(a.play, a.groupId, "herald", "pay"));
-    expect(ensurePicks(a.play).purse[a.groupId]).toBe(10 + 10); // +5 per present hero
+    expect(ensurePicks(a.play).purse[a.groupId]).toBe(10 + 10); // the Herald's 10, then the quest's 10
     expect(heroItems(a.play, "h1")).toEqual([]);
 
     const b = questPlay(["h1", "h2"], 0);
@@ -108,13 +121,101 @@ describe("plain scenes", () => {
     expect(ensurePicks(rich.play).purse[rich.groupId]).toBe(2 + 10);
   });
 
-  it("EV-06: a done quest pays quest gold to present heroes only and counts", () => {
+  it("EV-06: a done quest pays its 10 gold once to the group present and counts", () => {
     const { play, groupId } = questPlay(["h1", "h2"], 0);
     ok(beginQuest(play, groupId, "herald"));
     ok(chooseOption(play, groupId, "herald", "pay"));
-    expect(ensurePicks(play).purse[groupId]).toBe(10 + 5 * 2);
+    expect(ensurePicks(play).purse[groupId]).toBe(10 + 10);
     expect(chapterProgress(play, 1)).toEqual({ done: 1, total: 2 });
     expect(ensureClock(play).questsWon).toBe(1);
+  });
+
+  describe("the quest's 10 gold is split among the heroes present (DEC-827, DEC-646)", () => {
+    const quiet: PlainScene = {
+      id: "quiet",
+      options: [
+        { id: "a", label: "A", effects: [{ kind: "flag", flag: "a" }] },
+        { id: "b", label: "B", effects: [{ kind: "flag", flag: "b" }] },
+      ],
+    };
+    const winWith = (start: Record<string, number>): Record<string, number | undefined> => {
+      const heroes = Object.keys(start);
+      const { play, groupId } = questPlay(heroes);
+      configureQuests(play, { defs: [{ id: "quiet", chapter: 1, scene: quiet }] });
+      for (const hero of heroes) {
+        setHeroSheet(play, hero, { ...heroSheet(ensureClock(play), hero), gold: start[hero] });
+      }
+      loadLive(play, groupId, 1);
+      ok(beginQuest(play, groupId, "quiet"));
+      ok(chooseOption(play, groupId, "quiet", "a"));
+      settleGold(play, groupId);
+      return Object.fromEntries(
+        heroes.map((hero) => [hero, heroSheet(ensureClock(play), hero).gold]),
+      );
+    };
+
+    it("3 heroes get 4/3/3: on a gold tie the extra 1 goes to the first in seat order", () => {
+      expect(winWith({ h1: 0, h2: 0, h3: 0 })).toEqual({ h1: 4, h2: 3, h3: 3 });
+    });
+
+    it("the extra 1 goes to the poorest hero", () => {
+      expect(winWith({ h1: 2, h2: 0, h3: 1 })).toEqual({ h1: 5, h2: 4, h3: 4 });
+    });
+
+    it("2 heroes get 5 each, 1 hero gets all 10", () => {
+      expect(winWith({ h1: 0, h2: 0 })).toEqual({ h1: 5, h2: 5 });
+      expect(winWith({ h1: 3 })).toEqual({ h1: 13 });
+    });
+  });
+
+  describe("the Quest row: its move cost and an empty group", () => {
+    const FOREST = "N-muted-forest";
+    const VILLAGE = "N-egans-end";
+    const at = (space: string, heroIds: string[], moves: number, freePick = false) => {
+      const { play, groupId } = questPlay(heroIds, 7);
+      const group = play.groups[0];
+      if (!group) throw new Error("no group");
+      group.spaceId = space;
+      setQuestMarker(play, space, true);
+      setMoves(play, groupId, moves);
+      if (freePick) ensurePicks(play).freePending = { [groupId]: space };
+      return { play, groupId };
+    };
+    const questRow = (play: PlayState, groupId: string) => {
+      const menu = openMenu(play, groupId);
+      if (!menu.ok) throw new Error(menu.reason);
+      return menu.entries.find((entry) => entry.id === "quest");
+    };
+
+    it.each([FOREST, VILLAGE])(
+      "%s: a pending free pick opens the row with no move left",
+      (space) => {
+        const { play, groupId } = at(space, ["h1"], 0, true);
+        expect(questRow(play, groupId)?.disabled).toBe(false);
+        expect(questMovesNeeded(play, groupId)).toBe(0);
+        expect(questPickGate(play, groupId)).toEqual({ ok: true });
+      },
+    );
+
+    it.each([FOREST, VILLAGE])("%s: with no free pick the row costs QUEST_MOVES", (space) => {
+      const none = at(space, ["h1"], QUEST_MOVES - 1);
+      expect(questRow(none.play, none.groupId)?.disabled).toBe(true);
+      expect(questPickGate(none.play, none.groupId)).toEqual({ ok: false, reason: "no-moves" });
+      const one = at(space, ["h1"], QUEST_MOVES);
+      expect(questRow(one.play, one.groupId)?.disabled).toBe(false);
+      expect(questPickGate(one.play, one.groupId)).toEqual({ ok: true });
+    });
+
+    it.each([FOREST, VILLAGE])(
+      "%s: a group with no heroes present cannot quest and is not paid (DEC-957)",
+      (space) => {
+        const { play, groupId } = at(space, [], QUEST_MOVES, true);
+        expect(questRow(play, groupId)?.disabled).toBe(true);
+        expect(questPickGate(play, groupId)).toEqual({ ok: false, reason: "no-target" });
+        expect(ensurePicks(play).purse[groupId]).toBe(7);
+        expect(ensurePicks(play).moves[groupId]).toBe(QUEST_MOVES);
+      },
+    );
   });
 
   it("EV-07: the board waits during a quest", () => {
@@ -151,7 +252,7 @@ describe("plain scenes", () => {
     const b = view(6);
     expect(b.v.options[0]?.disabled).toBe(false);
     ok(chooseOption(b.play, b.groupId, "ambush", "toll"));
-    expect(ensurePicks(b.play).purse[b.groupId]).toBe(10); // 0 + 5 per hero
+    expect(ensurePicks(b.play).purse[b.groupId]).toBe(10); // 0 + the quest's 10 to the group
     expect(ensurePicks(b.play).hp.h1?.hp).toBe(1);
     expect(ensurePicks(b.play).hp.h2?.hp).toBe(7);
     expect(ensureQuests(b.play).done).toContain("ambush");
