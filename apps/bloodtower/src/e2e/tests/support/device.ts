@@ -423,6 +423,88 @@ export const tableChanged = async (
 };
 
 /**
+ * How long a loop waits for "a button, or the goal" when nothing is open to press. The host holds
+ * some screens with no button for about 4 s of real time (measured: 3.98 s at the first play
+ * screen after Go on without, #667); Playwright's 5 s default left 1 s of margin and failed on a
+ * loaded CI runner. 30 s is the one budget every play loop uses.
+ */
+export const BUTTON_OR_GOAL_TIMEOUT_MS = 30_000;
+
+/** The iPad's open prompt buttons: any enabled `button[data-prompt-id][data-action-id]`. */
+const openButtons = (pad: Page) =>
+  deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
+
+/**
+ * Waits until `reached()` holds or the iPad offers a button to press. For a play loop that found
+ * nothing to press: the host has not sent the next view yet. Throws on timeout (a failed poll).
+ */
+export const untilButtonOrGoal = async (
+  pad: Page,
+  reached: () => Promise<boolean>,
+  timeout = BUTTON_OR_GOAL_TIMEOUT_MS,
+): Promise<void> => {
+  const open = openButtons(pad);
+  await expect
+    .poll(async () => (await reached()) || (await open.count()) > 0, { timeout })
+    .toBe(true);
+};
+
+/**
+ * Presses on, one press at a time (each waits for the host's ack through `pressOpen`), until
+ * `done` holds. With nothing open to press, it waits for the next view that offers a press or
+ * finishes `done`. `done` is checked before every press. Throws after `maxPresses` presses.
+ */
+export const pressUntil = async (
+  pad: Page,
+  done: () => Promise<boolean>,
+  maxPresses: number,
+  press?: PressOpenOptions,
+): Promise<void> => {
+  for (let guard = 0; guard < maxPresses; guard += 1) {
+    if (await done()) return;
+    if (!(await pressOpen(pad, press))) await untilButtonOrGoal(pad, done);
+  }
+  throw new Error(`Still not there after ${maxPresses} presses.`);
+};
+
+type BoardTableWindow = { __btLastBoardView?: { table?: unknown } };
+
+/** The board's table as JSON, as `tableChanged` compares it (`null` before the first view). */
+export const boardTableJson = async (board: Page): Promise<string> =>
+  JSON.stringify(
+    await board.evaluate(
+      () => (window as unknown as BoardTableWindow).__btLastBoardView?.table ?? null,
+    ),
+  );
+
+/**
+ * Presses open body buttons on the iPad (each waits for the host's ack) until `reached` holds,
+ * checking before every press. After a press it waits for the board's next table, so a step is
+ * never pressed past before `reached` sees it. With nothing to press, it waits for a button or
+ * for `reached`. Throws `Timed out before ${what}` after `budgetMs`. The board page must keep
+ * `window.__btLastBoardView` (see `tableChanged`).
+ */
+export const playUntil = async (
+  pad: Page,
+  board: Page,
+  reached: () => Promise<boolean>,
+  what: string,
+  options?: { press?: PressOpenOptions; budgetMs?: number },
+): Promise<void> => {
+  const deadline = Date.now() + (options?.budgetMs ?? 120_000);
+  while (Date.now() < deadline) {
+    if (await reached()) return;
+    const before = await boardTableJson(board);
+    if (await pressOpen(pad, options?.press)) {
+      await tableChanged(board, before);
+    } else {
+      await untilButtonOrGoal(pad, reached);
+    }
+  }
+  throw new Error(`Timed out before ${what}`);
+};
+
+/**
  * For "nothing happens" claims, such as the tower is sent nothing without a press. There is no
  * event to wait for when nothing should happen, so the claim needs a stretch of real time. This
  * runs `check` at once, again every `every` ms, and once more at the end of `ms`, and throws the
