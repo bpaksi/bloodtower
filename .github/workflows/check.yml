@@ -200,10 +200,22 @@ jobs:
   # is the combined result: failure if any shard failed, cancelled if any was cancelled,
   # skipped when the job's `if` skips the whole matrix, success otherwise. The gate in
   # `check` reads it that way unchanged.
+  #
+  # The job runs in Microsoft's Playwright image, which already has the browsers (at
+  # PLAYWRIGHT_BROWSERS_PATH=/ms-playwright) and their system libraries, so no step downloads
+  # them from the runner's Ubuntu mirror (#633: a slow mirror once stalled a shard 12 min).
+  # The tag's version must equal @playwright/test in apps/bloodtower/src/e2e/package.json;
+  # scripts/check-playwright-image.mjs (`pnpm check:repo`) fails when they differ. No
+  # bluetooth or udev headers: pnpm runs install scripts only for esbuild and lefthook
+  # (pnpm-workspace.yaml), so nothing here compiles the native tower library.
   e2e:
     needs: scope
     if: github.event_name == 'pull_request' && needs.scope.outputs.needs_e2e == 'true'
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.0-noble
+      # Playwright's CI docs: Chromium can run out of shared memory without the host IPC.
+      options: --ipc=host
     timeout-minutes: 25
     strategy:
       # One shard failing must not hide the others.
@@ -219,30 +231,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      # Bluetooth headers for the native tower library; nothing in CI connects to a tower.
-      # Drop the unused packages.microsoft.com APT source first so transient 403s do not break apt-get update or playwright --with-deps.
-      - name: bluetooth and udev headers
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q 'packages\.microsoft\.com' "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update && sudo apt-get install -y libbluetooth-dev libudev-dev
       - name: pnpm install
         run: pnpm install --frozen-lockfile
-      # The browser downloads are cached per Playwright version. `--with-deps` still installs the
-      # system packages on a cache hit; only the download is skipped.
-      - name: playwright version
-        id: playwright
-        run: echo "version=$(pnpm -F bloodtower-e2e exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - name: playwright browser cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
-      - name: playwright browsers
-        run: pnpm -F bloodtower-e2e exec playwright install --with-deps chromium webkit
       # The same build the e2e webServer would run (pack lint, then next build). Done once
       # here; E2E_PREBUILT=1 tells the webServer not to build it again.
       - name: build
