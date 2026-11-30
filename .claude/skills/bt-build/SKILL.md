@@ -44,12 +44,14 @@ Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026
 
 **The brief.** plan-run's reviewer brief as written, with two changes:
 - Its header line is `Review B (Gemini Neon on <machine>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Low review (Gemini Neon on <machine>), …`) and its last line names Neon the same way.
-- Add: "You run in Antigravity. Where this brief names Claude Code tools (Read, Grep, Write), use the matching tools from GEMINI.md's tool mapping."
+- Add: "You run in Antigravity. Where this brief names Claude Code tools, use the matching tools from GEMINI.md's tool mapping (Read → `read_file`, Write → `write_file`). For Grep, which the mapping doesn't list, use Antigravity's own file search."
 
-**Approval stalls.** Foundry's Hammer allowlist covers Claude only, so a Neon reviewer there may stop for approval on its commands, and a stalled child neither finishes nor wakes you.
-- Say this once in the start report, so Bob knows a review may wait on him.
-- Each time you're woken for anything else (a child finishing, a PR event), read `task_status` once for each Neon reviewer still running. That's a check on a wake you already have, not polling. If one shows `pendingApproval` or `hasPendingQuestion`, name it and its PR in your report for Bob. Don't cancel it and don't switch it to Claude.
-- Don't hold a fix round for it. When every other review this head needs has posted (or CI failed), start the fix round with the findings you have, and say the Neon review was still waiting. If the fix round pushes a new head, cancel the old head's waiting reviewer with `task_cancel` (its head is out of date) and dispatch a new one for the new head. A head is never `plan:ready` without its Review B or Low review approving it.
+**Approval stalls.** Foundry's Hammer allowlist covers Claude only, so a Neon reviewer there may stop for approval on its commands. A stalled child neither finishes nor wakes you, and you can't see the stall directly: `task_status` reports only `workState` and `summary`, and plan-run forbids calling it on a running child, so don't. Go by what's missing instead.
+- Say once in the start report that a Neon review may wait on Bob's approval in its own thread.
+- **A missing review.** When you're woken for a PR (a CI result, a comment, a review), and that head's CI has finished and every other review it needs has posted, but its Review B or Low review comment hasn't (read the PR's comments with `gh pr view <pr> --json comments`), tell Bob: "Review <B|Low> for PR #<pr>, head <sha>, hasn't posted. It may be waiting for your approval in <reviewer thread link>." Say it once per head. You can't tell a stalled reviewer from a slow one, so don't call it stalled, and don't cancel it or switch it to Claude.
+- **Fix rounds don't wait for it.** If that head has findings (from Review A or a failing CI), start the fix round with them and say the Neon review hadn't posted. When the fix round pushes a new head, cancel the old head's reviewer with `task_cancel`, since its head is out of date, and dispatch a new one for the new head. If a review for the old head posts anyway, carry its findings that still apply to the new head into the next fix round, and count it toward nothing else.
+- **Nothing to fix.** For a `kind:config` or `kind:art` PR the Low review is the only review, so with green CI there is nothing to start: the PR waits on Bob's approval in the reviewer's thread. Say so in your report.
+- A head is never `plan:ready` without its Review B or Low review approving that head.
 
 ## Report
 
