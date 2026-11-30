@@ -85,7 +85,7 @@ cd apps/bloodtower
 pnpm dev      # server (tsx watch, port 4787) + next dev on port 3000
 pnpm build    # pack:lint:all, then the web static export
 pnpm start    # one process serving the export; run pnpm build first
-pnpm e2e      # builds, then Playwright on port 4788 (first time: pnpm -F bloodtower-e2e e2e:install)
+pnpm e2e      # builds, then Playwright on port 4788 (first time: pnpm -F bloodtower-e2e e2e:install); watch, slow down or narrow it: docs/e2e-local.md
 pnpm simulate --games 1000 --days 10 --seed s   # headless Proving Grounds slice
 pnpm playtest # guided playtest: builds and starts the host, walks Bob through each check (add --tower for the real tower), saves docs/playtests/<stamp>.{json,md}
 ```
