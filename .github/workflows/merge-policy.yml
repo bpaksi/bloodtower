@@ -1,0 +1,55 @@
+# Labels each PR merge:auto, merge:trial or merge:bob (issue #702). Label only: it merges
+# nothing, and Bob still merges every PR.
+#
+# Safety: `pull_request_target` and `issue_comment` both run with main's copy of this file,
+# and the job checks out main (never the PR head) and runs main's scripts/merge-policy.mjs.
+# The script reads the PR's file list, diff, labels and comments through `gh`; it never runs
+# or imports PR code. So a PR can't relabel itself by editing the policy, and a PR that edits
+# the policy is labelled merge:bob by main's copy.
+#
+# Triggers: a new or updated PR, a label change (needs-owner, plan:hitl, or someone setting a
+# merge:* label by hand, which this run puts back), and a PR comment (a review line such as
+# `Review B (...), head <sha>, verdict APPROVE` can move a PR to trial). Label writes made
+# with GITHUB_TOKEN don't start new workflow runs, so this can't loop.
+#
+# The script creates any missing merge:* label before it labels.
+name: merge-policy
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  # Checkout of main's scripts.
+  contents: read
+  # The linked issue's kind label and Touches line.
+  issues: read
+  # Labels on the PR.
+  pull-requests: write
+
+concurrency:
+  group: merge-policy-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    # Comments re-run it only on open PRs; a comment on an issue or a closed PR does nothing.
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request && github.event.issue.state == 'open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: classify and label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        # The runner image ships Node and gh; the script has no dependencies.
+        run: node scripts/merge-policy.mjs --apply "$PR_NUMBER"

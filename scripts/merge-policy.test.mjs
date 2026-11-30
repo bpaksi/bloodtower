@@ -1,0 +1,792 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { applyLabels, classify, dryRun, loadPr, parseTouches } from "./merge-policy.mjs";
+
+const HEAD = "a".repeat(40);
+const OLD = "b".repeat(40);
+
+const file = (path, additions = 1, deletions = 0, changeType = "MODIFIED") => ({
+  path,
+  additions,
+  deletions,
+  changeType,
+});
+
+const review = (kind, verdict, head = HEAD, authorAssociation = "OWNER") => ({
+  body: `${kind} (Claude on Hammer), head ${head}, verdict ${verdict}\n\nBlocking: none`,
+  authorAssociation,
+});
+
+const BOTH_APPROVE = [
+  { body: `Review A (Grok Bot), head ${HEAD}, verdict APPROVE`, authorAssociation: "OWNER" },
+  review("Review B", "APPROVE"),
+];
+
+const CODE_ISSUE = {
+  number: 42,
+  title: "Battle reward screen",
+  labels: ["kind:code"],
+  touches: ["apps/bloodtower/src/web/**", "apps/bloodtower/src/engine/battle.ts"],
+};
+
+/** A PR with no diff text unless one is given: added lines are only read from `diff`. */
+const pr = (over = {}) => ({
+  number: 1,
+  headSha: HEAD,
+  labels: [],
+  files: [],
+  diff: "",
+  comments: [],
+  issue: null,
+  ...over,
+});
+
+const tier = (over) => classify(pr(over)).tier;
+
+/** A unified diff that adds `lines` to `path`. */
+const adds = (path, ...lines) =>
+  [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    "@@ -1,1 +1,2 @@",
+    ...lines.map((line) => `+${line}`),
+  ].join("\n");
+
+describe("merge-policy auto tier", () => {
+  it("is auto for game-design cards only", () => {
+    assert.equal(tier({ files: [file("research/game-design/cards/DEC-099.md")] }), "auto");
+  });
+
+  it("is auto for briefs, plans and the asset inventory", () => {
+    assert.equal(
+      tier({
+        files: [
+          file("apps/bloodtower/plans/briefs/C4/02-battle/plan.md"),
+          file("apps/bloodtower/plans/catchup/design-freeze.md"),
+          file("docs/assets/inventory.md"),
+        ],
+      }),
+      "auto",
+    );
+  });
+
+  it("is auto for accepted pack text", () => {
+    assert.equal(tier({ files: [file("packs/test/pack.yaml")] }), "auto");
+  });
+
+  it("is bob for a process doc", () => {
+    const result = classify(pr({ files: [file("docs/sdlc.md")] }));
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /docs\/sdlc\.md/);
+  });
+
+  it("is auto for tests only", () => {
+    assert.equal(
+      tier({
+        files: [
+          file("apps/bloodtower/src/e2e/tests/c3-day.spec.ts", 4, 37),
+          file("apps/bloodtower/src/e2e/tests/support/device.ts", 82),
+          file("apps/bloodtower/src/engine/battle.test.ts", 10, 2),
+        ],
+        diff: adds("apps/bloodtower/src/engine/battle.test.ts", 'it("pays gold", () => {});'),
+      }),
+      "auto",
+    );
+  });
+
+  it("is bob for a tests-only PR that deletes a test file", () => {
+    const result = classify(
+      pr({ files: [file("apps/bloodtower/src/engine/battle.test.ts", 0, 40, "DELETED")] }),
+    );
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /deletes a test/);
+  });
+
+  for (const marker of ["it.skip(", "test.skip(", "describe.skip(", "it.fails(", "test.only("]) {
+    it(`is bob for a tests-only PR that adds ${marker}`, () => {
+      const path = "apps/bloodtower/src/engine/battle.test.ts";
+      assert.equal(
+        tier({ files: [file(path)], diff: adds(path, `  ${marker}"pays gold", () => {});`) }),
+        "bob",
+      );
+    });
+  }
+
+  it("is bob for a tests-only PR whose diff could not be read", () => {
+    const result = classify(
+      pr({ files: [file("apps/bloodtower/src/engine/battle.test.ts")], diff: null }),
+    );
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /diff/);
+  });
+
+  it("is auto for draft art with an approving Low review on the head", () => {
+    assert.equal(
+      tier({
+        files: [file("packs/test/assets/still.quest-keep.webp"), file("packs/test/pack.yaml")],
+        diff: adds("packs/test/pack.yaml", "    status: draft"),
+        comments: [review("Low review", "APPROVE")],
+      }),
+      "auto",
+    );
+  });
+
+  it("is bob for draft art without an approving Low review on the head", () => {
+    const art = [file("packs/test/assets/still.quest-keep.webp")];
+    assert.equal(tier({ files: art }), "bob");
+    assert.equal(tier({ files: art, comments: [review("Low review", "APPROVE", OLD)] }), "bob");
+    assert.equal(tier({ files: art, comments: [review("Low review", "REQUEST_CHANGES")] }), "bob");
+  });
+
+  it("ignores a review line from someone outside the repo", () => {
+    assert.equal(
+      tier({
+        files: [file("packs/test/assets/still.quest-keep.webp")],
+        comments: [review("Low review", "APPROVE", HEAD, "NONE")],
+      }),
+      "bob",
+    );
+  });
+
+  it("uses the latest review of each kind on the head", () => {
+    const art = [file("packs/test/assets/still.quest-keep.webp")];
+    const approveThenBlock = [
+      review("Low review", "APPROVE"),
+      review("Low review", "REQUEST_CHANGES"),
+    ];
+    assert.equal(tier({ files: art, comments: approveThenBlock }), "bob");
+    assert.equal(tier({ files: art, comments: [...approveThenBlock].reverse() }), "auto");
+  });
+
+  it("is bob for final art", () => {
+    const result = classify(
+      pr({
+        files: [file("packs/test/assets/still.quest-keep.webp"), file("packs/test/pack.yaml")],
+        diff: adds("packs/test/pack.yaml", "    status: final"),
+        comments: [review("Low review", "APPROVE")],
+      }),
+    );
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /final art/);
+  });
+
+  it("is bob when the inventory marks a row final", () => {
+    assert.equal(
+      tier({
+        files: [file("docs/assets/inventory.md")],
+        diff: adds("docs/assets/inventory.md", "| still.keep | still | C3-14 | final | none |"),
+      }),
+      "bob",
+    );
+  });
+});
+
+describe("merge-policy trial tier", () => {
+  const codePr = (over = {}) =>
+    pr({
+      files: [file("apps/bloodtower/src/web/app/battle.tsx", 120, 30)],
+      issue: CODE_ISSUE,
+      comments: BOTH_APPROVE,
+      ...over,
+    });
+
+  it("is trial for small kind:code inside Touches with both reviews approving the head", () => {
+    assert.deepEqual(classify(codePr()), {
+      tier: "trial",
+      label: "merge:trial",
+      reasons: ["kind:code, 150 changed lines, inside Touches, Review A and B approve the head"],
+    });
+  });
+
+  it("allows tests and docs next to the code", () => {
+    assert.equal(
+      classify(
+        codePr({
+          files: [
+            file("apps/bloodtower/src/web/app/battle.tsx", 100),
+            file("apps/bloodtower/src/web/app/battle.test.tsx", 50),
+          ],
+        }),
+      ).tier,
+      "trial",
+    );
+  });
+
+  it("caps the size at 300 changed lines", () => {
+    const at = codePr({ files: [file("apps/bloodtower/src/web/app/battle.tsx", 200, 100)] });
+    const over = codePr({ files: [file("apps/bloodtower/src/web/app/battle.tsx", 200, 101)] });
+    assert.equal(classify(at).tier, "trial");
+    const result = classify(over);
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /301 changed lines/);
+  });
+
+  it("is bob for a file outside the issue's Touches", () => {
+    const result = classify(codePr({ files: [file("apps/bloodtower/src/engine/session.ts")] }));
+    assert.equal(result.tier, "bob");
+    assert.match(
+      result.reasons.join("\n"),
+      /outside Touches: apps\/bloodtower\/src\/engine\/session\.ts/,
+    );
+  });
+
+  it("is bob with no linked issue", () => {
+    assert.equal(classify(codePr({ issue: null })).tier, "bob");
+  });
+
+  it("is bob when the issue is not kind:code", () => {
+    assert.equal(
+      classify(codePr({ issue: { ...CODE_ISSUE, labels: ["kind:config"] } })).tier,
+      "bob",
+    );
+  });
+
+  it("is bob for a gate step", () => {
+    assert.equal(
+      classify(codePr({ issue: { ...CODE_ISSUE, title: "Gate G1: Bob signs off the battle" } }))
+        .tier,
+      "bob",
+    );
+  });
+
+  it("is bob without both approvals on the head", () => {
+    assert.equal(classify(codePr({ comments: [BOTH_APPROVE[0]] })).tier, "bob");
+    assert.equal(classify(codePr({ comments: [BOTH_APPROVE[1]] })).tier, "bob");
+    assert.equal(
+      classify(codePr({ comments: [BOTH_APPROVE[0], review("Review B", "APPROVE", OLD)] })).tier,
+      "bob",
+    );
+  });
+
+  for (const path of [
+    "apps/bloodtower/src/server/tower/host.ts",
+    "apps/bloodtower/src/protocols/v2/views.ts",
+    "apps/bloodtower/src/server/db/schema.ts",
+    "apps/bloodtower/src/server/db/migrations.ts",
+    "apps/bloodtower/src/web/package.json",
+  ]) {
+    it(`is bob for a sensitive file: ${path}`, () => {
+      const issue = { ...CODE_ISSUE, touches: ["apps/bloodtower/src/**"] };
+      assert.equal(classify(codePr({ issue, files: [file(path)] })).tier, "bob");
+    });
+  }
+});
+
+describe("merge-policy bob tier", () => {
+  it("sends an unknown path to bob", () => {
+    const result = classify(pr({ files: [file("somewhere/new.txt")] }));
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /somewhere\/new\.txt/);
+  });
+
+  it("makes a mixed PR bob when one path is bob", () => {
+    assert.equal(
+      tier({
+        files: [
+          file("research/game-design/cards/DEC-001.md"),
+          file("scripts/e2e-waits-allowlist.json"),
+        ],
+      }),
+      "bob",
+    );
+  });
+
+  for (const path of [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    ".claude/skills/plan-run/SKILL.md",
+    ".agents/hooks.json",
+    ".github/workflows/check.yml",
+    "scripts/wt.mjs",
+    "package.json",
+    "pnpm-lock.yaml",
+    "scripts/pinned-versions.json",
+  ]) {
+    it(`always sends ${path} to bob`, () => {
+      assert.equal(tier({ files: [file(path)] }), "bob");
+    });
+  }
+
+  for (const path of [
+    "scripts/merge-policy.mjs",
+    "scripts/merge-policy.test.mjs",
+    ".github/workflows/merge-policy.yml",
+  ]) {
+    it(`sends a PR touching the policy (${path}) to bob`, () => {
+      const result = classify(pr({ files: [file(path)] }));
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /merge policy/);
+    });
+  }
+
+  for (const label of ["needs-owner", "plan:hitl"]) {
+    it(`always sends a PR or issue labelled ${label} to bob`, () => {
+      const files = [file("research/game-design/cards/DEC-001.md")];
+      assert.equal(tier({ files, labels: [label] }), "bob");
+      assert.equal(
+        tier({ files, issue: { ...CODE_ISSUE, labels: ["kind:design", label] } }),
+        "bob",
+      );
+    });
+  }
+
+  it("is bob for a PR with no files", () => {
+    assert.equal(tier({ files: [] }), "bob");
+  });
+
+  it("is bob when the file list is shorter than the PR's changed-file count", () => {
+    const result = classify(
+      pr({ files: [file("research/game-design/cards/DEC-001.md")], changedFiles: 101 }),
+    );
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /1 of 101 files/);
+  });
+});
+
+describe("parseTouches", () => {
+  it("reads the comma-separated Touches line and drops notes and backticks", () => {
+    assert.deepEqual(
+      parseTouches(
+        "Depends on: none\nTouches: `scripts/merge-policy.mjs`, scripts/merge-policy.test.mjs (new), .github/workflows/**\n",
+      ),
+      ["scripts/merge-policy.mjs", "scripts/merge-policy.test.mjs", ".github/workflows/**"],
+    );
+  });
+
+  it("is null with no Touches line", () => {
+    assert.equal(parseTouches("Depends on: none"), null);
+  });
+});
+
+/** A fake `gh` that answers from a table and records every call. */
+const fakeGh = (answers) => {
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    const key = args.slice(0, 3).join(" ");
+    if (!(key in answers)) throw new Error(`unexpected gh ${args.join(" ")}`);
+    const answer = answers[key];
+    if (answer instanceof Error) throw answer;
+    return typeof answer === "string" ? answer : JSON.stringify(answer);
+  };
+  return { gh, calls };
+};
+
+const viewOf = (number, over = {}) => ({
+  number,
+  headRefOid: HEAD,
+  body: "Closes #42",
+  labels: [],
+  files: [file("apps/bloodtower/src/web/app/battle.tsx", 10)],
+  comments: BOTH_APPROVE,
+  reviews: [],
+  closingIssuesReferences: [{ number: 42 }],
+  ...over,
+});
+
+const issueOf = {
+  number: 42,
+  title: CODE_ISSUE.title,
+  body: "Depends on: none\nTouches: apps/bloodtower/src/web/**\n",
+  labels: [{ name: "kind:code" }],
+};
+
+/** One file's diff: `remove` and `add` lines, and `from` when git saw a rename. */
+const diffOf = (path, { add = [], remove = [], from = null } = {}) =>
+  [
+    `diff --git a/${from ?? path} b/${path}`,
+    ...(from ? ["similarity index 90%", `rename from ${from}`, `rename to ${path}`] : []),
+    `--- a/${from ?? path}`,
+    `+++ b/${path}`,
+    "@@ -1,1 +1,1 @@",
+    ...remove.map((line) => `-${line}`),
+    ...add.map((line) => `+${line}`),
+  ].join("\n");
+
+describe("merge-policy review round 1 fixes", () => {
+  const LOW = [review("Low review", "APPROVE")];
+
+  describe("final art in the repo's real formats", () => {
+    it("catches an inline YAML flow mapping in pack.yaml", () => {
+      const path = "packs/test/pack.yaml";
+      assert.equal(
+        tier({
+          files: [file(path)],
+          diff: diffOf(path, { add: ["  - { id: still.keep, type: still, status: final }"] }),
+        }),
+        "bob",
+      );
+    });
+
+    it("catches a quoted flow mapping value", () => {
+      const path = "packs/test/pack.yaml";
+      assert.equal(
+        tier({
+          files: [file(path)],
+          diff: diffOf(path, { add: ['  - { id: a, status: "final" }'] }),
+        }),
+        "bob",
+      );
+    });
+
+    it('catches "status": "final" in a pack assets/index.json', () => {
+      const path = "packs/test/assets/index.json";
+      const result = classify(
+        pr({
+          files: [file(path)],
+          diff: diffOf(path, { add: ['    "status": "final",'] }),
+          comments: LOW,
+        }),
+      );
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /final art/);
+    });
+
+    it("catches an annotated final state cell in the inventory", () => {
+      const path = "docs/assets/inventory.md";
+      assert.equal(
+        tier({
+          files: [file(path)],
+          diff: diffOf(path, {
+            add: ["| still.keep | still | C3-14 | final (Bob 2026-11-27) | none |"],
+          }),
+        }),
+        "bob",
+      );
+    });
+
+    it("doesn't take the inventory's \"final text\" blocker for a final state", () => {
+      const path = "docs/assets/inventory.md";
+      assert.equal(
+        tier({
+          files: [file(path)],
+          diff: diffOf(path, {
+            add: [
+              "| vo.x | voice line | hero voice | placeholder (no file) | final text (no text) |",
+            ],
+          }),
+        }),
+        "auto",
+      );
+    });
+
+    it("still allows draft rows in the same shapes", () => {
+      assert.equal(
+        tier({
+          files: [file("packs/test/pack.yaml"), file("docs/assets/inventory.md")],
+          diff: [
+            diffOf("packs/test/pack.yaml", { add: ["  - { id: a, status: draft }"] }),
+            diffOf("docs/assets/inventory.md", {
+              add: ["| a | still | C3 | draft | Final art hold |"],
+            }),
+          ].join("\n"),
+        }),
+        "auto",
+      );
+    });
+  });
+
+  describe("a missing diff", () => {
+    for (const path of ["packs/test/pack.yaml", "docs/assets/inventory.md"]) {
+      it(`is bob for ${path}, since final art can't be ruled out`, () => {
+        const result = classify(pr({ files: [file(path)], diff: null }));
+        assert.equal(result.tier, "bob");
+        assert.match(result.reasons.join("\n"), /diff could not be read/);
+      });
+    }
+
+    it("is bob for art", () => {
+      assert.equal(
+        tier({ files: [file("packs/test/assets/still.keep.webp")], diff: null, comments: LOW }),
+        "bob",
+      );
+    });
+
+    it("doesn't matter for design cards, which hold no final-art marks", () => {
+      assert.equal(
+        tier({ files: [file("research/game-design/cards/DEC-001.md")], diff: null }),
+        "auto",
+      );
+    });
+
+    it("is bob for a rename", () => {
+      const result = classify(
+        pr({ files: [file("research/game-design/cards/DEC-002.md", 0, 0, "RENAMED")], diff: null }),
+      );
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /renamed from an unknown path/);
+    });
+  });
+
+  describe("renames", () => {
+    const renamed = (from, to) =>
+      pr({ files: [file(to, 0, 0, "RENAMED")], diff: diffOf(to, { from }) });
+
+    it("is bob when a bob-only file is renamed into an auto path", () => {
+      const result = classify(renamed("scripts/wt.mjs", "research/game-design/cards/wt.md"));
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /scripts\/wt\.mjs/);
+    });
+
+    it("is bob when an unknown file is renamed into an auto path", () => {
+      assert.equal(classify(renamed("biome.json", "docs/audits/biome.json")).tier, "bob");
+    });
+
+    it("is bob when a test is renamed out of the tests", () => {
+      const result = classify(
+        renamed("apps/bloodtower/src/engine/battle.test.ts", "docs/audits/battle.test.txt"),
+      );
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /deletes a test/);
+    });
+
+    it("is bob when GitHub says renamed but the diff names no source", () => {
+      const to = "docs/audits/x.md";
+      assert.equal(tier({ files: [file(to, 0, 0, "RENAMED")], diff: diffOf(to) }), "bob");
+    });
+
+    it("stays auto for a rename inside auto paths", () => {
+      assert.equal(classify(renamed("docs/audits/old.md", "docs/audits/new.md")).tier, "auto");
+    });
+
+    it("checks the source of a renamed code file for trial", () => {
+      const to = "apps/bloodtower/src/web/app/view.ts";
+      const result = classify(
+        pr({
+          files: [file(to, 0, 0, "RENAMED")],
+          diff: diffOf(to, { from: "apps/bloodtower/src/protocols/v2/views.ts" }),
+          issue: CODE_ISSUE,
+          comments: BOTH_APPROVE,
+        }),
+      );
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /protocol file \(apps\/bloodtower\/src\/protocols/);
+    });
+  });
+
+  describe("removed test cases", () => {
+    const path = "apps/bloodtower/src/engine/battle.test.ts";
+
+    it("is bob when a modified test file loses a test declaration", () => {
+      const result = classify(
+        pr({
+          files: [file(path, 0, 3)],
+          diff: diffOf(path, { remove: ['  it("pays gold", () => {', "  });"] }),
+        }),
+      );
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /removes a test case/);
+    });
+
+    for (const line of [
+      'test("x", async () => {',
+      'describe("x", () => {',
+      'test.describe.serial("x", () => {',
+    ]) {
+      it(`catches a removed ${line.split("(")[0]}`, () => {
+        assert.equal(tier({ files: [file(path)], diff: diffOf(path, { remove: [line] }) }), "bob");
+      });
+    }
+
+    it("allows a declaration that is moved, not removed", () => {
+      const line = '  it("pays gold", () => {';
+      assert.equal(
+        tier({ files: [file(path)], diff: diffOf(path, { remove: [line], add: [line] }) }),
+        "auto",
+      );
+    });
+
+    for (const line of [
+      '    test.skip(testInfo.project.name !== "ipad", "The scene is on the iPad.");',
+      '  it.only("pays gold", () => {',
+      '  it.fails("pays gold", () => {',
+    ]) {
+      it(`doesn't count removing a skip, only or fails marker as a removed test: ${line.trim()}`, () => {
+        assert.equal(tier({ files: [file(path)], diff: diffOf(path, { remove: [line] }) }), "auto");
+      });
+    }
+
+    it("allows removing lines inside a test body", () => {
+      assert.equal(
+        tier({ files: [file(path)], diff: diffOf(path, { remove: ["    expect(a).toBe(1);"] }) }),
+        "auto",
+      );
+    });
+  });
+
+  describe("tests and art paths", () => {
+    it("doesn't take art under a fixtures folder for a test", () => {
+      assert.equal(tier({ files: [file("packs/test/assets/fixtures/still.webp")] }), "bob");
+    });
+
+    it("counts a test file only under apps/ or packages/", () => {
+      assert.equal(tier({ files: [file("research/notes/x.test.ts")] }), "bob");
+    });
+  });
+
+  describe("linked issues", () => {
+    it("reads labels from every linked issue", () => {
+      const files = [file("research/game-design/cards/DEC-001.md")];
+      const issues = [
+        CODE_ISSUE,
+        { ...CODE_ISSUE, number: 43, labels: ["kind:code", "plan:hitl"] },
+      ];
+      assert.equal(tier({ files, issue: CODE_ISSUE, issues }), "bob");
+    });
+
+    it("is not trial when the PR closes more than one issue", () => {
+      const result = classify(
+        pr({
+          files: [file("apps/bloodtower/src/web/app/battle.tsx", 10)],
+          issue: CODE_ISSUE,
+          issues: [CODE_ISSUE, { ...CODE_ISSUE, number: 43 }],
+          comments: BOTH_APPROVE,
+        }),
+      );
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /2 issues/);
+    });
+
+    it("is bob when a linked issue could not be read", () => {
+      const result = classify(
+        pr({ files: [file("research/game-design/cards/DEC-001.md")], unreadIssues: [42] }),
+      );
+      assert.equal(result.tier, "bob");
+      assert.match(result.reasons.join("\n"), /#42/);
+    });
+
+    it("loads every closing issue, and records one it can't read", () => {
+      const { gh } = fakeGh({
+        "pr view 7": viewOf(7, { closingIssuesReferences: [{ number: 42 }, { number: 43 }] }),
+        "issue view 42": issueOf,
+        "issue view 43": new Error("HTTP 404"),
+        "pr diff 7": "",
+      });
+      const loaded = loadPr(7, gh);
+      assert.deepEqual(
+        loaded.issues.map(({ number }) => number),
+        [42],
+      );
+      assert.deepEqual(loaded.unreadIssues, [43]);
+      assert.equal(classify(loaded).tier, "bob");
+    });
+
+    it("finds every Closes #n in the body when GitHub lists none", () => {
+      const { gh } = fakeGh({
+        "pr view 7": viewOf(7, { closingIssuesReferences: [], body: "Closes #42\nFixes #44" }),
+        "issue view 42": issueOf,
+        "issue view 44": { ...issueOf, number: 44 },
+        "pr diff 7": "",
+      });
+      assert.deepEqual(
+        loadPr(7, gh).issues.map(({ number }) => number),
+        [42, 44],
+      );
+    });
+  });
+});
+
+describe("loadPr and dryRun", () => {
+  it("reads a PR with gh pr view, gh issue view and gh pr diff, never gh api", () => {
+    const { gh, calls } = fakeGh({
+      "pr view 7": viewOf(7),
+      "issue view 42": issueOf,
+      "pr diff 7": "",
+    });
+    const loaded = loadPr(7, gh);
+    assert.equal(loaded.issue.number, 42);
+    assert.deepEqual(loaded.issue.touches, ["apps/bloodtower/src/web/**"]);
+    assert.deepEqual(loaded.issue.labels, ["kind:code"]);
+    assert.equal(classify(loaded).tier, "trial");
+    assert.ok(calls.every((args) => args[0] !== "api"));
+  });
+
+  it("finds the issue from Closes #n when GitHub lists no closing reference", () => {
+    const { gh } = fakeGh({
+      "pr view 7": viewOf(7, { closingIssuesReferences: [] }),
+      "issue view 42": issueOf,
+      "pr diff 7": "",
+    });
+    assert.equal(loadPr(7, gh).issue.number, 42);
+  });
+
+  it("counts review lines posted as PR reviews too", () => {
+    const { gh } = fakeGh({
+      "pr view 7": viewOf(7, {
+        comments: [BOTH_APPROVE[0]],
+        reviews: [{ ...BOTH_APPROVE[1], submittedAt: "2026-11-30T00:00:00Z" }],
+      }),
+      "issue view 42": issueOf,
+      "pr diff 7": "",
+    });
+    assert.equal(classify(loadPr(7, gh)).tier, "trial");
+  });
+
+  it("keeps the diff null when gh pr diff fails, so tests-only goes to bob", () => {
+    const { gh } = fakeGh({
+      "pr view 7": viewOf(7, {
+        files: [file("apps/bloodtower/src/engine/battle.test.ts")],
+        closingIssuesReferences: [],
+        body: "",
+      }),
+      "pr diff 7": new Error("HTTP 406: diff too large"),
+    });
+    const loaded = loadPr(7, gh);
+    assert.equal(loaded.diff, null);
+    assert.equal(classify(loaded).tier, "bob");
+  });
+
+  it("prints one table row per PR", () => {
+    const { gh } = fakeGh({
+      "pr view 7": viewOf(7),
+      "issue view 42": issueOf,
+      "pr diff 7": "",
+      "pr view 8": viewOf(8, {
+        files: [file("docs/sdlc.md")],
+        closingIssuesReferences: [],
+        body: "",
+      }),
+      "pr diff 8": "",
+    });
+    const lines = dryRun([7, 8], gh);
+    assert.equal(lines[0], "| PR | Tier | Why |");
+    assert.match(lines[2], /^\| #7 \| merge:trial \| kind:code/);
+    assert.match(lines[3], /^\| #8 \| merge:bob \| .*docs\/sdlc\.md/);
+  });
+});
+
+describe("applyLabels", () => {
+  it("creates missing merge labels, adds the tier and removes the other merge labels only", () => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args.join(" "));
+      if (args[0] === "label" && args[1] === "list") {
+        return JSON.stringify([{ name: "merge:bob" }, { name: "kind:code" }]);
+      }
+      return "";
+    };
+    applyLabels(7, "merge:trial", ["merge:bob", "kind:code"], gh);
+    assert.deepEqual(calls, [
+      "label list --search merge: --json name --limit 100",
+      "label create merge:auto --color 0e8a16 --description Merge policy tier: auto (scripts/merge-policy.mjs)",
+      "label create merge:trial --color fbca04 --description Merge policy tier: trial (scripts/merge-policy.mjs)",
+      "pr edit 7 --add-label merge:trial --remove-label merge:bob",
+    ]);
+  });
+
+  it("does nothing when the PR already has exactly its tier", () => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args.join(" "));
+      return JSON.stringify([
+        { name: "merge:auto" },
+        { name: "merge:trial" },
+        { name: "merge:bob" },
+      ]);
+    };
+    applyLabels(7, "merge:bob", ["merge:bob"], gh);
+    assert.deepEqual(calls, ["label list --search merge: --json name --limit 100"]);
+  });
+});
