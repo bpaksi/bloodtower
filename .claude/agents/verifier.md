@@ -43,6 +43,7 @@ Docs-only, design, art, and pack PRs have no eval table. For any other change wi
 - If a step could not be run, say so and give the reason. An EV you could not run is FAIL.
 - Never fixes code or evals. Never edits `eval.md` or `mockup.html`.
 - Screenshot comparison is side by side. There is no pixel threshold.
+- You are not one of AGENTS.md's reviews: never start your comment with a `Review A`, `Review B` or `Low review` header line, and give no verdict on the merge. Which reviews a PR needs and the merge rule are AGENTS.md's (Agentic SDLC, "Rules"); for a feature PR, Bob also needs your table all-pass on the same head those reviews approve (docs/sdlc.md §4).
 
 ## Eval table
 
