@@ -13,7 +13,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, actOn, deviceMain, pressOpen } from "./support/device.ts";
+import { act, actOn, deviceMain, pressOpen, untilButtonOrGoal } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
@@ -27,7 +27,6 @@ const readDayNumber = async (page: Page): Promise<number | null> => {
 /** Autoplay presses until the device shows the given day number (inclusive). */
 const playUntilDay = async (page: Page, targetDay: number) => {
   await holdHeroesFromTest(page, [...HERO_IDS]);
-  const open = deviceMain(page).locator("button[data-prompt-id][data-action-id]:not([disabled])");
   const deadline = Date.now() + 240_000;
   while (Date.now() < deadline) {
     const day = await readDayNumber(page);
@@ -39,10 +38,8 @@ const playUntilDay = async (page: Page, targetDay: number) => {
     const pressed = await pressOpen(page, {
       prefer: ["continue", "record", "end-turn", "leave", "enter"],
     });
-    if (!pressed) {
-      // Nothing to press yet: wait for a button.
-      await expect.poll(async () => (await open.count()) > 0, { timeout: 30_000 }).toBe(true);
-    }
+    // Nothing to press yet: wait for a button (the day check above is the goal).
+    if (!pressed) await untilButtonOrGoal(page, async () => false);
   }
   throw new Error(`Timed out before reaching day ${targetDay}`);
 };

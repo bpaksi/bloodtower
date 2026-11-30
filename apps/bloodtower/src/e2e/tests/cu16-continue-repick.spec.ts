@@ -1,7 +1,6 @@
 import {
   type Browser,
   type BrowserContext,
-  errors,
   expect,
   type Page,
   type TestInfo,
@@ -14,7 +13,14 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, deviceMain, pressOpen, readStatus } from "./support/device.ts";
+import {
+  act,
+  deviceMain,
+  playUntil,
+  pressOpen,
+  readStatus,
+  tableChanged,
+} from "./support/device.ts";
 
 /**
  * CU/16: Continue seats the saved party on the iPads joined now (DEC-952), and the iPad-drop
@@ -94,43 +100,6 @@ const grantWakeLock = async (page: Page) => {
 
 const wireTable = (page: Page) =>
   page.evaluate(() => (window as unknown as HookWindow).__btLastBoardView?.table ?? null);
-
-/** True once the board's table differs from `before` (JSON), within 2 s; false if it never does. */
-const tableChanged = async (board: Page, before: string): Promise<boolean> => {
-  try {
-    await board.waitForFunction(
-      (seen) =>
-        JSON.stringify((window as unknown as HookWindow).__btLastBoardView?.table ?? null) !== seen,
-      before,
-      { timeout: 2_000 },
-    );
-    return true;
-  } catch (error) {
-    // A press that changes nothing on the board (a turn ending in place) is expected: go on.
-    // Anything but that timeout is a real failure.
-    if (!(error instanceof errors.TimeoutError)) throw error;
-    return false;
-  }
-};
-
-/** Presses open body buttons on the iPad (each waits for the host's ack) until `reached` holds. */
-const playUntil = async (pad: Page, board: Page, reached: () => Promise<boolean>, what: string) => {
-  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    if (await reached()) return;
-    const before = JSON.stringify(await wireTable(board));
-    if (await pressOpen(pad)) {
-      await tableChanged(board, before);
-    } else {
-      // Nothing to press yet: wait for a button, or for the goal.
-      await expect
-        .poll(async () => (await reached()) || (await open.count()) > 0, { timeout: 30_000 })
-        .toBe(true);
-    }
-  }
-  throw new Error(`Timed out before ${what}`);
-};
 
 const atRoll = (board: Page, day: number) => async () => {
   const table = await wireTable(board);

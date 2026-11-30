@@ -10,7 +10,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, deviceMain, pressOpen } from "./support/device.ts";
+import { act, deviceMain, pressOpen, untilButtonOrGoal } from "./support/device.ts";
 
 /**
  * C3/10 EV-06 (DEC-214, SCR-021): a game that ends shows on tonight's games as won or lost, never
@@ -38,7 +38,6 @@ const SEED = `c3-end-1~test-event:none~test-skulls:${SKULLS}~test-kingdom:E`;
 
 /** Presses what a table presses between turns (never Quit, a move or a regroup) until the session screen. */
 const playToSession = async (pad: Page) => {
-  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
   const onSession = async () =>
     (await deviceMain(pad).getAttribute("data-screen", { timeout: 5_000 })) === "session";
   const deadline = Date.now() + 150_000;
@@ -48,12 +47,8 @@ const playToSession = async (pad: Page) => {
       preferPrompts: ["regroup-done"],
       prefer: ["continue", "end-turn", "record", "done", "leave"],
     });
-    if (!pressed) {
-      // Nothing to press yet: wait for a button or the session screen.
-      await expect
-        .poll(async () => (await onSession()) || (await open.count()) > 0, { timeout: 30_000 })
-        .toBe(true);
-    }
+    // Nothing to press yet: wait for a button or the session screen.
+    if (!pressed) await untilButtonOrGoal(pad, onSession);
   }
   throw new Error("Timed out before the session screen.");
 };
