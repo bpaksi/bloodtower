@@ -31,8 +31,8 @@ A placeholder that has no file is marked "(no file)".
 
 | Pack | Total | Final | Draft | Placeholder | Missing file | Not declared |
 |---|---|---|---|---|---|---|
-| packs/base | 9 | 0 | 6 | 0 | 3 | 0 |
-| packs/test (The Ruined Keep) | 50 | 0 | 29 | 13 (no file) | 6 | 2 |
+| packs/base | 10 | 0 | 6 | 0 | 4 | 0 |
+| packs/test (The Ruined Keep) | 57 | 0 | 29 | 13 (no file) | 13 | 2 |
 | packs/dracula: pictures | 112 | 0 | 0 | 0 | 5 | 107 |
 | packs/dracula: voice lines (D-06 manifest) | 255 | 0 | 0 | 0 | 255 | 0 |
 | UI (app-level) | 15 file rows (64 files) + 2 code-only rows | 1 row (Keeper avatar, 14 files) | 0 | 0 | 0 | 14 rows |
@@ -55,6 +55,7 @@ Not counted above:
 | `snd.listen-nothing` | effect | Tomb listen, no room (C5-05:108; engine default, DEC-618) | draft (`packs/base/pack.yaml`, `packs/base/assets/snd.listen-nothing.m4a`, ffmpeg placeholder, m4a 2.5 s, ≈ −20 LUFS, 2026-11-27, by Bob's direction: calm music, faint drips, very slight breeze) | Bob's tick in approval.md (base pack listen sounds) |
 | `snd.listen-trap` | effect | Tomb listen, trap (C5-05:109) | draft (`packs/base/pack.yaml`, `packs/base/assets/snd.listen-trap.m4a`, ffmpeg placeholder, m4a 2.5 s, ≈ −20 LUFS, 2026-11-27, by Bob's direction: ambience drops out, dread music only, no mechanism) | Bob's tick in approval.md (base pack listen sounds) |
 | `snd.listen-battle` | effect | Tomb listen, battle (C5-05:110) | draft (`packs/base/pack.yaml`, `packs/base/assets/snd.listen-battle.m4a`, ffmpeg placeholder, m4a 2.5 s, ≈ −20 LUFS, 2026-11-27, by Bob's direction: low talking and fire over tenser music) | Bob's tick in approval.md (base pack listen sounds) |
+| `snd.battle_start` | effect | The battle horn, SND-037 (CUE-010; DEC-616 beat 1), played once on the Story board at a battle's start when no tower is connected (`BattleScene.tsx:31` `HORN_ASSET_ID`, Q-C4-14) | missing file. Not declared: the id can't be declared as written, because `assetIdSchema` (`apps/bloodtower/src/protocols/pack-v2/ids.ts:17`) allows no `_`. The board fetches it from `/packs/base/by-id/snd.battle_start`, which serves only `assets/index.json` entries (`server/pack/serve.ts:73-93`), and no pack has an `index.json` yet | a code change to rename the id (for example `snd.battle-start`) in `BattleScene.tsx`, its e2e (`c4-battle.spec.ts:65`) and the C4/09 screen spec; then an m4a and `index.json` (`assets:pack`, or a `path:` fallback on `by-id`) |
 
 ### packs/test: The Ruined Keep
 
@@ -112,6 +113,15 @@ The 43 ids from `approval.md:12-54`, then the assets that code needs.
 | `night1-ambient.m4a` | ambience | Night 1 mood (`tracks.ts:37`) | missing file | Bob's art hold |
 | `night2-ambient.m4a` | ambience | Night 2 mood (`tracks.ts:38`) | missing file | Bob's art hold |
 | `pg-music.m4a` | ambience | Waiting music (`tracks.ts:39`) | missing file | Bob's art hold |
+| `painting.quest-herald` | painting | Quest scene, The Herald (ch 1, `pack.yaml:67`; `QuestScene.tsx:138-141`, UI-042) | missing file (proposed id; 1920×1080 like the other scene paintings) | Illusionist's AI draft; then the `QuestScene.tsx` code change and Bob's tick |
+| `painting.quest-ambush` | painting | Quest scene, The Ambush (ch 1, `pack.yaml:68`; `QuestScene.tsx:138-141`) | missing file (proposed id; 1920×1080) | Illusionist's AI draft; then the code change and Bob's tick |
+| `painting.quest-shrine` | painting | Quest scene, the Shrine (ch 2, `pack.yaml:82`; `QuestScene.tsx:138-141`) | missing file (proposed id; 1920×1080) | Illusionist's AI draft; then the code change and Bob's tick |
+| `painting.quest-last-stand` | painting | Quest scene, The Last Stand (ch 3, `pack.yaml:104`; `QuestScene.tsx:138-141`) | missing file (proposed id; 1920×1080) | Illusionist's AI draft; then the code change and Bob's tick |
+| The Lock quest painting (no new id) | painting | Quest scene, The Lock (ch 3, `pack.yaml:103`) | covered: reuses `painting.keep-sealed-door` (draft, `pack.yaml:216`), which C5-05 §1 already maps to The Lock (DEC-662, DEC-674) | the code change to show it in `QuestScene.tsx` |
+| The Barrow quest painting (no new id) | painting | The Barrow (ch 2, `pack.yaml:81`, `quest_type: tomb`, no `scene:`) | not needed: a Tomb quest has no plain scene, so it never reaches `QuestScene` (`engine/loops/quest/store.ts:117-136`); it runs the Tomb, which uses the six `painting.keep-crypt~*` drafts above | nothing |
+| `item.tomas-map` | item | Item Reveal card (UI-036; `QuestScene.tsx:129-135`), from The Herald, Take the job (`pack.yaml:182`, DEC-461) | missing file (proposed id; prefix `item`, C5-05:9) | Illusionist's AI draft; then the code change and Bob's tick |
+| `item.signet` | item | Item Reveal card, The Warden's Signet, from The Barrow (`pack.yaml:186`, DEC-674). The Barrow is a Tomb, which doesn't reach `QuestScene`, so the code follow-up settles where this Reveal shows | missing file (proposed id) | Illusionist's AI draft; then the code change and Bob's tick |
+| `item.oath-blade` | item | Item Reveal card, The oath-blade, from the Shrine, Pray at the altar (`pack.yaml:191`, DEC-673) | missing file (proposed id) | Illusionist's AI draft; then the code change and Bob's tick |
 
 ### packs/dracula: The Count of Vellmoor (`playable: false`, `pack.yaml:15`)
 
@@ -315,6 +325,9 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
     - `visuals-prompts.md` lines 13–38, which are stale
 
     kind:art. Touches: `apps/bloodtower/public/`, `apps/bloodtower/src/web/components/board/OpeningMoment.tsx`, `apps/bloodtower/plans/visuals-prompts.md`.
+
+17. **Ruined Keep quest paintings and quest item art** (#694). Ids: `painting.quest-{herald,ambush,shrine,last-stand}` (4, 1920×1080) and `item.{tomas-map,signet,oath-blade}` (3). The Lock reuses `painting.keep-sealed-door`; The Barrow is a Tomb and needs no quest painting. kind:art. Touches: `packs/test/assets/`, `packs/test/pack.yaml`, this file. Then a kind:code follow-up: `QuestScene.tsx` shows the quest painting (and `painting.keep-sealed-door` for The Lock) and the item art in place of the two placeholders.
+18. **Base pack battle horn** (#671, SND-037). Id: `snd.battle_start`, which the pack schema refuses (no `_` in `assetIdSchema`). First a kind:code change renames it (for example `snd.battle-start`) in `BattleScene.tsx`, its e2e and the C4/09 screen spec, and makes `by-id` able to serve it (an `index.json` from `assets:pack`, or a `path:` fallback). Then kind:art: an m4a in `packs/base/assets/`, declared `draft` in `packs/base/pack.yaml`. Touches: `packs/base/assets/`, `packs/base/pack.yaml`, this file.
 
 ---
 
