@@ -36,13 +36,20 @@ So `bt-build` with nothing open to decide asks no questions at all.
 
 ## Reviewers
 
-Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026-11-30), in place of plan-run's Claude reviewer. Everything else about them is plan-run's ("Dispatching a reviewer"): the brief, one reviewer per head, the retry, and the fix-check in rounds 2 and 3.
+Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026-11-30), in place of plan-run's Claude reviewer. This overrides plan-run step 2 item 6 ("on Hammer, dispatch Claude Code tasks") for reviewers only. Everything else about them is plan-run's ("Dispatching a reviewer"): the brief, one reviewer per head, the retry, and the fix-check in rounds 2 and 3. Implementation children, fix rounds and the Review A task stay on Claude.
 
-- Dispatch with `target: {providerInstanceId: "antigravity", model: "gemini-4-neon"}` and the same `role`, `mode`, `isolation` and title plan-run gives.
-- The reviewer's header names it: `Review B (Gemini Neon on <machine>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>`, and the same for `Low review`. Put that exact line in the brief.
-- Call `orchestrator_capabilities` once at intake. If Antigravity or `gemini-4-neon` isn't offered, say so in the start report and use plan-run's Claude reviewer for this session.
-- Foundry's Hammer allowlist covers Claude only, so a Neon reviewer there may stop for approval on its commands. If one is waiting on an approval, name it in your report for Bob. Don't cancel it and don't switch it to Claude.
-- Implementation children, fix rounds and the Review A task stay on Claude, as plan-run says.
+**Choosing the model.** Call `orchestrator_capabilities` once at intake (and with the machine's `environmentId` for a linked machine). Take the provider instance whose `driverKind` is `antigravity` and its model labelled "Gemini 4 Neon" (today `providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`), and use the ids it returns. If no such provider or model is offered, or it says it can't run a child task, say so in the start report and use plan-run's Claude reviewer for the session.
+
+**Dispatching.** Build the `delegate_task` call exactly as plan-run's "Dispatching a reviewer" does, then set `target.providerInstanceId` and `target.model` to the ids above. Keep every other field plan-run sets: `role`, `mode`, `isolation`, the title, and on a linked machine `target.environmentId` and `target.projectId`. If that call fails on a linked machine, try this machine once, as plan-run says, still on Neon.
+
+**The brief.** plan-run's reviewer brief as written, with two changes:
+- Its header line is `Review B (Gemini Neon on <machine>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Low review (Gemini Neon on <machine>), …`) and its last line names Neon the same way.
+- Add: "You run in Antigravity. Where this brief names Claude Code tools (Read, Grep, Write), use the matching tools from GEMINI.md's tool mapping."
+
+**Approval stalls.** Foundry's Hammer allowlist covers Claude only, so a Neon reviewer there may stop for approval on its commands, and a stalled child neither finishes nor wakes you.
+- Say this once in the start report, so Bob knows a review may wait on him.
+- Each time you're woken for anything else (a child finishing, a PR event), read `task_status` once for each Neon reviewer still running. That's a check on a wake you already have, not polling. If one shows `pendingApproval` or `hasPendingQuestion`, name it and its PR in your report for Bob. Don't cancel it and don't switch it to Claude.
+- Don't hold a fix round for it. When every other review this head needs has posted (or CI failed), start the fix round with the findings you have, and say the Neon review was still waiting. If the fix round pushes a new head, cancel the old head's waiting reviewer with `task_cancel` (its head is out of date) and dispatch a new one for the new head. A head is never `plan:ready` without its Review B or Low review approving it.
 
 ## Report
 
