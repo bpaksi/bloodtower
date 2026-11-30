@@ -31,8 +31,8 @@ A placeholder that has no file is marked "(no file)".
 
 | Pack | Total | Final | Draft | Placeholder | Missing file | Not declared |
 |---|---|---|---|---|---|---|
-| packs/base | 9 | 0 | 6 | 0 | 3 | 0 |
-| packs/test (The Ruined Keep) | 50 | 0 | 29 | 13 (no file) | 6 | 2 |
+| packs/base | 10 | 0 | 10 | 0 | 0 | 0 |
+| packs/test (The Ruined Keep) | 57 | 0 | 36 | 13 (no file) | 6 | 2 |
 | packs/dracula: pictures | 112 | 0 | 0 | 0 | 5 | 107 |
 | packs/dracula: voice lines (D-06 manifest) | 255 | 0 | 0 | 0 | 255 | 0 |
 | UI (app-level) | 15 file rows (64 files) + 2 code-only rows | 1 row (Keeper avatar, 14 files) | 0 | 0 | 0 | 14 rows |
@@ -55,6 +55,7 @@ Not counted above:
 | `snd.listen-nothing` | effect | Tomb listen, no room (C5-05:108; engine default, DEC-618) | draft (`packs/base/pack.yaml`, `packs/base/assets/snd.listen-nothing.m4a`, ffmpeg placeholder, m4a 2.5 s, ≈ −20 LUFS, 2026-11-27, by Bob's direction: calm music, faint drips, very slight breeze) | Bob's tick in approval.md (base pack listen sounds) |
 | `snd.listen-trap` | effect | Tomb listen, trap (C5-05:109) | draft (`packs/base/pack.yaml`, `packs/base/assets/snd.listen-trap.m4a`, ffmpeg placeholder, m4a 2.5 s, ≈ −20 LUFS, 2026-11-27, by Bob's direction: ambience drops out, dread music only, no mechanism) | Bob's tick in approval.md (base pack listen sounds) |
 | `snd.listen-battle` | effect | Tomb listen, battle (C5-05:110) | draft (`packs/base/pack.yaml`, `packs/base/assets/snd.listen-battle.m4a`, ffmpeg placeholder, m4a 2.5 s, ≈ −20 LUFS, 2026-11-27, by Bob's direction: low talking and fire over tenser music) | Bob's tick in approval.md (base pack listen sounds) |
+| `snd.battle_start` | effect | The battle horn, SND-037 (CUE-010; DEC-616 beat 1), played once on the Story board at a battle's start when no tower is connected (`BattleScene.tsx` `HORN_ASSET_ID`, Q-C4-14) | draft (`packs/base/pack.yaml:105`, `packs/base/assets/snd.battle_start.m4a`, 2026-11-30, m4a AAC-LC mono 48 kHz, 2.90 s source / 3.07 s packaged, ≈ −20 LUFS). Source: Wikimedia Commons [File:Carnyx.ogg](https://commons.wikimedia.org/wiki/File:Carnyx.ogg), a recording of a Celtic carnyx (war trumpet) played and uploaded by Kabuto 7, 6 May 2012, [CC BY-SA 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/). The packed file is a CC BY-SA 3.0 adaptation: one blast trimmed (4.95–7.85 s of the original), light outdoor early-reflection reverb, mono 48 kHz, loudness-normalized to −20 LUFS. `assetIdSchema` allows `_`, so the id is declared as written | Bob's tick in approval.md (base pack). A later code follow-up may still be needed so `/packs/base/by-id/snd.battle_start` can serve a `path:` pack entry (today `by-id` reads `assets/index.json`, which is not in the repo) |
 
 ### packs/test: The Ruined Keep
 
@@ -112,6 +113,15 @@ The 43 ids from `approval.md:12-54`, then the assets that code needs.
 | `night1-ambient.m4a` | ambience | Night 1 mood (`tracks.ts:37`) | missing file | Bob's art hold |
 | `night2-ambient.m4a` | ambience | Night 2 mood (`tracks.ts:38`) | missing file | Bob's art hold |
 | `pg-music.m4a` | ambience | Waiting music (`tracks.ts:39`) | missing file | Bob's art hold |
+| `painting.quest-herald` | painting | Quest scene, The Herald (ch 1, `pack.yaml:67`; `QuestScene.tsx`, UI-042). Script: Tomas the herald meets you at the well | draft (`pack.yaml:221`, `assets/painting.quest-herald.webp`, AI draft 1920×1080, 2026-11-30; redone the same day after Bob's 12:48 PM ET verdict: the herald is now a small human-scale figure at the well. The first two tries were too large relative to the cottages and the well) | Bob's tick; a kind:code follow-up so `QuestScene.tsx` shows the painting |
+| `painting.quest-ambush` | painting | Quest scene, The Ambush (ch 1, `pack.yaml:68`; `QuestScene.tsx`). Script: felled trees block the forest road; men with bows; shields with the crest scratched off | draft (`pack.yaml:222`, `assets/painting.quest-ambush.webp`, AI draft 1920×1080, 2026-11-30) | Bob's tick and the `QuestScene.tsx` code change |
+| `painting.quest-shrine` | painting | Quest scene, The Shrine (ch 2, `pack.yaml:82`; `QuestScene.tsx`). Script: a cracked roadside altar; the oath is suggested as worn grooves only (no readable text; shrine can be done before The Barrow, so no whole Warden crest) | draft (`pack.yaml:223`, `assets/painting.quest-shrine.webp`, AI draft 1920×1080, 2026-11-30; first generation had baked letters and was discarded) | Bob's tick and the `QuestScene.tsx` code change |
+| `painting.quest-last-stand` | painting | Quest scene, The Last Stand (ch 3, `pack.yaml:104`; `QuestScene.tsx`). Script: sworn guard in a line on the Grass Sea, crest worn openly | draft (`pack.yaml:224`, `assets/painting.quest-last-stand.webp`, AI draft 1920×1080, 2026-11-30; redone the same day after Bob's 12:48 PM ET verdict: seven distinct figures in age, build, face, armor, weapon and pose, no clones) | Bob's tick and the `QuestScene.tsx` code change |
+| The Lock quest painting (no new id) | painting | Quest scene, The Lock (ch 3, `pack.yaml:103`) | covered: reuses `painting.keep-sealed-door` (draft, `pack.yaml:216`), which C5-05 §1 already maps to The Lock (DEC-662, DEC-674) | the code change to show it in `QuestScene.tsx` |
+| The Barrow quest painting (no new id) | painting | The Barrow (ch 2, `pack.yaml:81`, `quest_type: tomb`, no `scene:`) | not needed: a Tomb quest has no plain scene, so it never reaches `QuestScene`; it runs the Tomb, which uses the six `painting.keep-crypt~*` drafts above | nothing |
+| `item.tomas-map` | item | Item Reveal card (UI-036; `QuestScene.tsx`), Tomas's Map, from The Herald, Take the job (`pack.yaml:181`, DEC-461). UI-036 names no pixel size | draft (`pack.yaml:225`, `assets/item.tomas-map.webp`, AI draft 1024×1024, 2026-11-30) | Bob's tick and the Reveal code change |
+| `item.signet` | item | Item Reveal card, The Warden's Signet, from The Barrow (`pack.yaml:185`, DEC-674). The Barrow is a Tomb, which doesn't reach `QuestScene`, so the code follow-up settles where this Reveal shows | draft (`pack.yaml:226`, `assets/item.signet.webp`, AI draft 1024×1024, 2026-11-30) | Bob's tick and the Reveal code change |
+| `item.oath-blade` | item | Item Reveal card, The oath-blade, from the Shrine, Pray at the altar (`pack.yaml:190`, DEC-673) | draft (`pack.yaml:227`, `assets/item.oath-blade.webp`, AI draft 1024×1024, 2026-11-30) | Bob's tick and the Reveal code change |
 
 ### packs/dracula: The Count of Vellmoor (`playable: false`, `pack.yaml:15`)
 
@@ -315,6 +325,10 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
     - `visuals-prompts.md` lines 13–38, which are stale
 
     kind:art. Touches: `apps/bloodtower/public/`, `apps/bloodtower/src/web/components/board/OpeningMoment.tsx`, `apps/bloodtower/plans/visuals-prompts.md`.
+
+17. **Ruined Keep quest paintings and quest item art** (#694). Ids: `painting.quest-{herald,ambush,shrine,last-stand}` (4, 1920×1080) and `item.{tomas-map,signet,oath-blade}` (3, 1024×1024; UI-036 names no pixel size). The Lock reuses `painting.keep-sealed-door`; The Barrow is a Tomb and needs no quest painting. **Drafts made 2026-11-30:** all seven declared `draft` in `packs/test/pack.yaml:221-227` with files under `packs/test/assets/`. **Redone the same day after Bob's 12:48 PM ET verdict:** `painting.quest-herald` (herald at true human scale beside the well; first two tries were too large) and `painting.quest-last-stand` (seven distinct figures, no clones). Ambush, Shrine, and the three item stills were kept. kind:art. Touches: `packs/test/assets/`, `packs/test/pack.yaml`, this file. Left: Bob's ticks, and a kind:code follow-up so `QuestScene.tsx` shows the quest painting (and `painting.keep-sealed-door` for The Lock) and the item art in place of the two placeholders.
+
+18. **Base pack battle horn** (#671, SND-037). Id: `snd.battle_start`. **Draft made 2026-11-30, redone the same day after Bob's 12:48 PM ET verdict** (the first ffmpeg synth was too futuristic): declared `draft` in `packs/base/pack.yaml:105` (`packs/base/assets/snd.battle_start.m4a`, AAC-LC mono 48 kHz, ≈ −20 LUFS). Source is Wikimedia Commons `File:Carnyx.ogg` (Kabuto 7, 2012), [CC BY-SA 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/); the packed file is a CC BY-SA 3.0 adaptation (one blast trimmed, light outdoor reverb, loudness-normalized). `assetIdSchema` allows `_`, so the id did not need renaming. Left: Bob's tick, `index.json` (made by `assets:pack`, not run), and a kind:code follow-up if `/packs/base/by-id/` still cannot serve a `path:` pack entry. Touches: `packs/base/assets/`, `packs/base/pack.yaml`, this file.
 
 ---
 
