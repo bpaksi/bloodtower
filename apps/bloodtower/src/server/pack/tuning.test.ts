@@ -92,7 +92,8 @@ const DEC_703 = {
   },
   gold: {
     won_battle: { per_level: 2, disaster: "double" },
-    won_quest: 5,
+    // DEC-827 (BE-03): the group's total for a won quest, not an amount a hero.
+    won_quest: 10,
     lost_on_fall: { per_level: 2, split: true, capped: true },
     citadel_rally: { gold: 5, moves: 1, heal: "full" },
     sanctuary_cure: { gold: 10, moves: 1, corruption: 1, first_each_chapter: "free" },
@@ -166,7 +167,7 @@ describe("tuning.yaml", () => {
     expect(tuning.skulls.supply).toBe(24);
     expect(tuning.day.move_roll).toEqual({ dice: "2d3", floor: 2 });
     expect(tuning.day.event_chance).toEqual({ short: 30, standard: 40 });
-    expect(tuning.gold.won_quest).toBe(5);
+    expect(tuning.gold.won_quest).toBe(10);
     expect(tuning.gold.sanctuary_cure.gold).toBe(10);
     expect(tuning).toEqual(DEC_703);
   });
@@ -177,7 +178,7 @@ describe("tuning.yaml", () => {
         .replace("\n  supply: 24\n", "\n  supply: 30\n")
         .replace("dice: 2d3\n    floor: 2", "dice: 2d3\n    floor: 3")
         .replace("standard: 40", "standard: 50")
-        .replace("won_quest: 5", "won_quest: 7"),
+        .replace("won_quest: 10", "won_quest: 7"),
     );
     try {
       expect(result.ok).toBe(true);
@@ -219,6 +220,20 @@ describe("tuning.yaml", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("a won quest pays won_quest once to the group, whatever its size (DEC-827, BE-03)", () => {
+    const started = beginGame("won-quest-group", tuningOf(basePack));
+    const before = started.play?.gold ?? Number.NaN;
+    for (const heroes of [1, 2, 3, 6]) {
+      expect(winQuest(started, heroes).play?.gold).toBe(before + 10);
+    }
+  });
+
+  it("a group with no heroes present cannot win a quest and is not paid (DEC-957)", () => {
+    const started = beginGame("won-quest-empty", tuningOf(basePack));
+    expect(() => winQuest(started, 0)).toThrow(/no heroes/);
+    expect(started.play?.gold).toBe(0);
   });
 
   it("cuts a flat 4 with Lightning and with Fireball, and Fireball no longer halves (DEC-801)", () => {

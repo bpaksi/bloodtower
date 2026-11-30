@@ -346,7 +346,8 @@ const questRewards = (
     questGold: store.tuning.questGold,
     items: effects.flatMap((e) => (e.kind === "item" ? [e.item] : [])),
     // DEC-827: the base pays the group once, so the board shows one payout badge, not one a hero.
-    presentHeroes: (groupById(play, local.groupId)?.heroIds.length ?? 0) > 0 ? 1 : 0,
+    // A group with no heroes present never gets here: questPickGate refuses its Quest pick (DEC-957).
+    presentHeroes: 1,
     tollShort,
   };
 };
