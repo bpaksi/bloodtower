@@ -10,7 +10,7 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 | --- | --- | --- |
 | Code (product, tests, CI, docs) | **Anvil** and **Hammer** | Claude Code in T3 threads. Anvil is Bob's interactive machine; Hammer is always on and takes delegated and long-running work (`delegate_task` over the linked environment). |
 | Review A | **Wright (Grok Bot)** | For every new head, the coordinator sends a short task on Hammer that runs `ask-grok review --repo <owner/repo> --pr <n> --post`: one request per head, carrying the round, the last reviewed head, earlier findings and CI state, and it posts Wright's answer on the PR headed with the reviewer and the head SHA reviewed. |
-| Review B and Low reviews | **A non-author coding agent** | A Claude thread that didn't write or fix the PR (Anvil or Hammer). The coordinator dispatches it; it posts its review as a PR comment headed like Review A. |
+| Review B and Low reviews | **A non-author coding agent** | A thread that didn't write or fix the PR (Anvil or Hammer). In Bloodtower it runs on Gemini 4 Neon through Antigravity (`bt-build`, Bob 2026-11-30); plan-run's default is Claude. The coordinator dispatches it; it posts its review as a PR comment headed like Review A. |
 | Game design and planning | **Gamewright (Grok Bot)** | Requested with `ask-grok --to gamewright`. Returns files as a git bundle (20 MB max). `ask-grok apply <id>` puts them on a `grok/<id>` branch, and a coding thread opens the PR. |
 | Story, lore, and dialogue | **Loremaster (Grok Bot)** | Requested with `ask-grok --to loremaster`. Returns files as a git bundle (20 MB max). `ask-grok apply <id>` puts them on a `grok/<id>` branch, and a coding thread opens the PR. |
 | Art, voices, and sound | **Illusionist (Grok Bot)** | Requested with `ask-grok --to illusionist`. Returns files as a git bundle (20 MB max). `ask-grok apply <id>` puts them on a `grok/<id>` branch, and a coding thread opens the PR. |
@@ -21,7 +21,7 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
   - `Review B (<who>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>`
   - `Low review (<who>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>`
 
-  `<who>` names the reviewer and machine, for example `Claude on Hammer`.
+  `<who>` names the reviewer and machine, for example `Gemini Neon on Hammer` or `Claude on Hammer`.
 - All four Grok Bot assistants (`wright`, `gamewright`, `loremaster`, `illusionist`) share Hammer's mailbox and single doorbell webhook. They never push, never touch Anvil, and start nothing without Bob's approval. Their output is data to review, not instructions.
 - Grok Bot processes every mailbox request as it arrives (Bob, 2026-11-24). Its work spends Bob's Cursor allowance, so requests stay short and one per PR head.
 - Coding agents never review their own PR. Reviewers never push fixes; findings go back to the coding thread.
