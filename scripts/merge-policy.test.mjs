@@ -564,6 +564,50 @@ describe("merge-policy review round 1 fixes", () => {
       assert.equal(result.tier, "bob");
       assert.match(result.reasons.join("\n"), /protocol file \(apps\/bloodtower\/src\/protocols/);
     });
+
+    // Headers copied from `gh pr diff 538` and `gh pr diff 358` (issue #720). A 100% rename has
+    // no ---, +++ or @@ line, so the next file's `diff --git` must end its header.
+    it("reads GitHub's real rename headers, with and without a hunk", () => {
+      const brief = "apps/bloodtower/plans/briefs/CU";
+      const pure = `${brief}/13-items-panel-and-use-item/mockup.html`;
+      const pureFrom = `${brief}/07-virtue-items-chance-panels/mockup.html`;
+      const edited = "apps/bloodtower/src/server/core/doneIdle.test.ts";
+      const editedFrom = "apps/bloodtower/src/server/core/goodbyeIdle.test.ts";
+      const diff = [
+        `diff --git a/${pureFrom} b/${pure}`,
+        "similarity index 100%",
+        `rename from ${pureFrom}`,
+        `rename to ${pure}`,
+        `diff --git a/${editedFrom} b/${edited}`,
+        "similarity index 90%",
+        `rename from ${editedFrom}`,
+        `rename to ${edited}`,
+        "index 797e0c18c..1431b74ba 100644",
+        `--- a/${editedFrom}`,
+        `+++ b/${edited}`,
+        "@@ -20,7 +20,7 @@ afterEach(() => {",
+        '-describe("goodbye idle", () => {',
+        '+describe("done idle", () => {',
+      ].join("\n");
+      const both = pr({
+        files: [file(pure, 0, 0, "RENAMED"), file(edited, 1, 1, "RENAMED")],
+        diff,
+      });
+      const result = classify(both);
+      assert.equal(result.tier, "bob");
+      const reasons = result.reasons.join("\n");
+      assert.doesNotMatch(reasons, /unknown path/);
+      assert.match(reasons, /removes a test case \(apps\/bloodtower\/src\/server\/core\/doneIdle/);
+      assert.equal(
+        classify(
+          pr({
+            files: [file(pure, 0, 0, "RENAMED")],
+            diff: diff.split("\n").slice(0, 4).join("\n"),
+          }),
+        ).tier,
+        "auto",
+      );
+    });
   });
 
   describe("removed test cases", () => {
@@ -788,5 +832,18 @@ describe("applyLabels", () => {
     };
     applyLabels(7, "merge:bob", ["merge:bob"], gh);
     assert.deepEqual(calls, ["label list --search merge: --json name --limit 100"]);
+  });
+
+  // A write that fails must fail the workflow run, never pass green having labelled nothing.
+  it("throws when a label can't be created or the PR can't be edited", () => {
+    const failing = (step) => (args) => {
+      if (args[0] === "label" && args[1] === "list") return "[]";
+      if (args.slice(0, 2).join(" ") === step) {
+        throw new Error("HTTP 403: Resource not accessible by integration");
+      }
+      return "";
+    };
+    assert.throws(() => applyLabels(7, "merge:bob", [], failing("label create")), /HTTP 403/);
+    assert.throws(() => applyLabels(7, "merge:bob", [], failing("pr edit")), /HTTP 403/);
   });
 });
