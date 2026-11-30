@@ -61,7 +61,9 @@ This overrides these parts of plan-run step 5 ("When a watched PR changes"):
 - **"After a merge" item 1, the "Done when" ticks**, and **item 2, "Filing follow-ups"**: done at `plan:ready`.
 - **"After a merge" item 3, "Clean up"**: done at `plan:ready`; at the merge it only re-checks.
 - **The "Green, mergeable … approved" bullet**: it gains the closeout below.
-- **The "Closed without merging" bullet**: it also closes the follow-ups filed from the PR.
+- **The "Closed without merging" bullet**: it also removes `plan:ready` and closes the follow-ups filed from the PR.
+- **The fix-round and update-round messages**: they also say the worktree may have been removed (step 3 below).
+- **"Reconcile first"**: it also catches a `plan:ready` PR that closed without merging between sessions ([below](#closed-without-merging)).
 
 Everything else in "After a merge" stays at the merge: closing the issue, removing its `plan:*` labels, `unwatch_pull_request`, the `plan-run: done in PR #<pr>` comment, the remote-branch note, and the `plan-run: after merge` comment that "Reconcile first" looks for.
 
@@ -69,28 +71,56 @@ Everything else in "After a merge" stays at the merge: closing the issue, removi
 
 Do this without asking, right after the swap and before you tell Bob the PR is ready:
 
-1. **File the follow-ups.** Collect them as "After a merge" item 2 says (the PR body's `## Follow-ups`, each review's `Follow-ups:` list and unfixed findings, doable `## Not verified` items, and the "Done when" boxes step 2 leaves unticked), drop what an open plan issue already covers, and file the rest the same way: PLAN-FORMAT.md format, grouped by kind and area, labelled, in this plan's milestone. Each new issue's What to build starts with the line `From PR #<pr>, pending merge.` That line is how the later steps find the issues filed from a PR.
+1. **File the follow-ups.** Collect them from the four sources "After a merge" item 2 names: the PR body's `## Follow-ups`; each review's `Follow-ups:` list and any finding the Round log doesn't show as fixed; the `## Not verified` items someone can actually do; and the "Done when" boxes step 2 leaves unticked. Drop what an open plan issue already covers, and file the rest the same way: PLAN-FORMAT.md format, grouped by kind and area, labelled, in this plan's milestone. Two additions for a follow-up filed before the merge:
+   - Its What to build starts with the line `From PR #<pr>, pending merge.` That line is how the later steps find the issues filed from a PR.
+   - Its `Depends on:` line includes the plan issue (`#<n>`, the one the PR closes), so plan.py holds it as waiting until the PR merges and closes `#<n>`. Otherwise a follow-up whose `Touches` doesn't overlap the PR is dispatchable at once and would build on `origin/main` without the PR's code.
 2. **Tick the "Done when" boxes** the PR meets on this head (its Test evidence, the approved reviews), as "After a merge" item 1 says. Leave a box unticked if the PR doesn't show it, or if only the merge can show it, and file it as a follow-up in step 1.
 3. **Clean up** on the machine that built the PR, with "After a merge" item 3's tests unchanged: remove the child's worktree under `<home>/.plan-worktrees/<repo>/<name>` only if it's clean and fully pushed, then delete the local `plan/<n>-…` branch (and the `t3/*` branch the child started on) only if no worktree has it checked out and its tip equals the PR's `headRefOid`. Leave anything that fails a test and name it in the comment. On a linked machine, use a short `delegate_task` there (no isolation, the repo's project). Leave T3's own worktrees and the remote branch alone. Removing these is safe while the PR is open: the worktree path comes from the branch name, so a later fix or update round recreates it from the remote branch (plan-run's "Fix round" row, `git worktree add <W> -B <pr-branch> origin/<pr-branch>`).
-4. **Comment on the PR:** `bt-build: closeout ready: follow-ups <#a, #b | none>, cleaned <what was removed | nothing>`, plus anything left for Bob.
+4. **Comment on the PR:** `bt-build: closeout ready: head <full headRefOid>, follow-ups <#a, #b | none>, cleaned <what was removed | nothing>`, plus anything left for Bob. The head is what "At the merge" compares against.
 
 Run it again each time the PR comes back to `plan:ready` on a new head (step 1 then files only what's new; see below).
 
+### A fix or update round after the closeout
+
+A fix round (from Bob's review or a late finding) or an update round can follow the closeout. plan-run continues the author's own thread with `t3_thread_send` when it can, and that thread last saw its worktree in place. So whenever the closeout's step 3 removed the worktree or branch, add to the fix-round or update-round message:
+
+```text
+The coordinator removed your worktree <W> and local branch <pr-branch> when
+the PR was marked ready. Before anything else run `git fetch origin`. If <W>
+doesn't exist, recreate it with `git worktree add <W> -B <pr-branch>
+origin/<pr-branch>`, cd into it and work there. If it exists, cd into it, stop
+and report if `git status --porcelain --untracked-files=no` isn't empty, and
+otherwise run `git switch <pr-branch>`, then `git merge --ff-only
+origin/<pr-branch>`.
+```
+
+`<W>` is the literal path from step 3. This is plan-run's "Fix round" row written out, so a fresh `delegate_task` round that already follows that row needs nothing extra. On a T3-isolated round (worktree isolation on this machine), say instead: "Your local branch may be gone; `gh pr checkout <pr>` restores it from the remote."
+
 ### A new head after `plan:ready`
 
-A fix round from Bob's review, or an update round, can push a new head after the closeout; the PR goes back to `plan:in-progress` as plan-run says. When the new head is pushed, read the PR body again and compare its `## Follow-ups` (and any new review `Follow-ups:` lists) with the open issues whose body says `From PR #<pr>, pending merge`:
+The new head sends the PR back to `plan:in-progress` as plan-run says. When the new head is pushed, collect its follow-ups again from the same four sources as step 1 (the PR body's `## Follow-ups`; review `Follow-ups:` lists and unfixed findings, including reviews of the new head; doable `## Not verified` items; and the plan issue's "Done when" boxes the PR no longer shows). Compare them with the open issues whose body says `From PR #<pr>, pending merge`:
 - an item with no issue: file one as in step 1;
 - an issue whose item the new head dropped or did: close it with `gh issue close <n> --comment "PR #<pr> head <sha> no longer needs this."`.
 
-Leave the ticks on the original issue as they are until the next closeout re-checks them. When the head is green and approved again, run the closeout again.
+Leave the ticks on the original issue as they are until the next closeout re-checks them. When the head is green and approved again, run the closeout again; its comment names the new head.
 
 ### At the merge
 
-Run plan-run's "After a merge" with the parts above already done. Before item 2, read the PR's last `bt-build: closeout ready` comment. If no later head was pushed after it, file only follow-ups posted since (a late review comment). If there's no closeout comment (it was ready before this override, or the coordinator lost track), run items 1–3 in full as plan-run says. Item 3 still runs, since a later round may have recreated the worktree. Then post the `plan-run: after merge` comment, which "Reconcile first" needs either way. Its follow-ups list names the issues filed at `plan:ready` and any added since.
+Run plan-run's "After a merge" with the parts above already done. Before item 2, read the PR's last `bt-build: closeout ready` comment and compare its `head` with the PR's final `headRefOid`:
+- **Same head:** items 1 and 2 are done. File only follow-ups posted since the comment (a late review comment).
+- **Different head** (a later head was pushed and merged without a new closeout), **or no closeout comment** (it was ready before this override, or the coordinator lost track): run items 1 and 2 in full as plan-run says, on the final head. Drop what the earlier closeout already filed, and close any of its `pending merge` issues the final head no longer needs, as in "A new head after `plan:ready`".
+
+Item 3 always runs, since a later round may have recreated the worktree. Then post the `plan-run: after merge` comment, which "Reconcile first" needs either way. Its follow-ups list names the issues filed at `plan:ready` and any added since.
 
 ### Closed without merging
 
-As well as plan-run's "Closed without merging" bullet: close every open issue whose body says `From PR #<pr>, pending merge`, each with `gh issue close <n> --comment "PR #<pr> closed without merging, so this follow-up is dropped. Reopen it if the work comes back."`. Untick the "Done when" boxes the closeout ticked on the plan issue, since nothing merged. Name the closed issues in your report.
+As well as plan-run's "Closed without merging" bullet:
+- Remove `plan:ready` from the plan issue too (plan-run only removes `plan:in-progress`). Otherwise plan.py keeps it as awaiting merge and holds every overlapping issue.
+- Close every open issue whose body says `From PR #<pr>, pending merge`, each with `gh issue close <n> --comment "PR #<pr> closed without merging, so this follow-up is dropped. Reopen it if the work comes back."`.
+- Untick the "Done when" boxes the closeout ticked on the plan issue, since nothing merged.
+- Name the closed issues in your report.
+
+**Between sessions.** In plan-run's "Reconcile first", after its step 4, also check every open plan issue that still has `plan:ready`: run `gh pr list --state closed --limit 50 --json number,state,closingIssuesReferences` once, and for a PR with `state` `CLOSED` (not `MERGED`) that closes one of those issues, run the steps above for it. Report it in reconcile's list.
 
 ## Report
 
