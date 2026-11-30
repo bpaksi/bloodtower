@@ -182,6 +182,80 @@ describe("merge-policy auto tier", () => {
   });
 });
 
+// Bob's ruling on issue #721 (2026-11-30): pack copy notes and app READMEs are auto, top level only.
+describe("merge-policy copy notes and app READMEs", () => {
+  it("is auto for a copy note directly in a pack folder", () => {
+    const result = classify(pr({ files: [file("packs/base/COPY-battle-and-quest.md")] }));
+    assert.equal(result.tier, "auto");
+    assert.match(result.reasons.join("\n"), /docs/);
+  });
+
+  it("is auto for an app's top-level README", () => {
+    assert.equal(tier({ files: [file("apps/bloodtower/README.md")] }), "auto");
+  });
+
+  it("doesn't let a .md under a pack's assets past the art rule", () => {
+    const path = "packs/test/assets/x.md";
+    assert.equal(tier({ files: [file(path)] }), "bob");
+    assert.equal(
+      tier({ files: [file(path)], comments: [review("Low review", "APPROVE")] }),
+      "auto",
+    );
+  });
+
+  it("is bob for a .md deeper in a pack that is not art", () => {
+    const result = classify(pr({ files: [file("packs/base/notes/COPY-x.md")] }));
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /not on the allowlist: packs\/base\/notes\/COPY-x\.md/);
+  });
+
+  // A README under src is still code: never auto, and trial only on the code rules.
+  it("keeps a nested README under src on bob", () => {
+    const result = classify(pr({ files: [file("apps/bloodtower/src/web/README.md")] }));
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /code with no linked issue/);
+  });
+
+  it("is bob for a README next to a code file, for the code file only", () => {
+    const code = "apps/bloodtower/src/e2e/playwright.config.ts";
+    const readme = file("apps/bloodtower/README.md");
+    const result = classify(pr({ files: [readme, file(code)] }));
+    assert.equal(result.tier, "bob");
+    assert.doesNotMatch(result.reasons.join("\n"), /README|not on the allowlist/);
+    assert.deepEqual(result, classify(pr({ files: [file(code)] })));
+  });
+
+  it("is bob when a copy note marks an asset final", () => {
+    const path = "packs/base/COPY-x.md";
+    const result = classify(
+      pr({ files: [file(path)], diff: diffOf(path, { add: ["status: final"] }) }),
+    );
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /final art/);
+  });
+
+  it("is bob for a copy note whose diff could not be read", () => {
+    assert.equal(tier({ files: [file("packs/base/COPY-x.md")], diff: null }), "bob");
+  });
+
+  it("still sends a pack.yaml that marks final art to bob next to a copy note", () => {
+    const yaml = "packs/base/pack.yaml";
+    assert.equal(
+      tier({
+        files: [file("packs/base/COPY-x.md"), file(yaml)],
+        diff: diffOf(yaml, { add: ["    status: final"] }),
+      }),
+      "bob",
+    );
+  });
+
+  for (const path of ["packs/base/AGENTS.md", "apps/bloodtower/CLAUDE.md", "README.md"]) {
+    it(`doesn't open ${path}`, () => {
+      assert.equal(tier({ files: [file(path)] }), "bob");
+    });
+  }
+});
+
 describe("merge-policy trial tier", () => {
   const codePr = (over = {}) =>
     pr({
