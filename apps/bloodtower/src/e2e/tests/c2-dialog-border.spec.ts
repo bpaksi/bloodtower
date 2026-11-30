@@ -6,6 +6,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, actByAction, actOn } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d", "hero-e", "hero-f"] as const;
@@ -20,14 +21,6 @@ const FIXTURE_LINES = Array.from(
   (_, index) =>
     `Setup line ${index + 1}. Lay the kingdoms edge to edge, sort every hero, foe, and skull, and leave the drums where the card shows them so this line stays whole.`,
 );
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 type Gap = {
   screen: string;
@@ -205,17 +198,17 @@ test(
       await expect(board.locator("main.bt-board")).toHaveAttribute("data-screen", "base-board");
       await expect(device.locator("main.bt-device")).toHaveAttribute("data-screen", "base-board");
       await measure("base-board");
-      await clickAct(device, "board-set-up", "base-board-done");
+      await act(device, "base-board-done", "board-set-up");
       await expect(board.locator("main")).toHaveAttribute("data-screen", "tower-choice");
       await measure("tower-choice");
-      await clickAct(device, "play-without-tower", "play-without-tower");
+      await act(device, "play-without-tower", "play-without-tower");
       await expect(board.locator("main")).toHaveAttribute("data-screen", "pick-story");
       await measure("pick-story");
       await setSoundAndKeep(device);
-      await clickAct(device, "continue", "continue-pick-story-test");
+      await act(device, "continue-pick-story-test", "continue");
       await expect(board.locator("main")).toHaveAttribute("data-screen", "game-settings");
       await measure("game-settings");
-      await clickAct(device, "continue", "continue-game-settings");
+      await act(device, "continue-game-settings", "continue");
       await expect(board.locator("main")).toHaveAttribute("data-screen", "claim-heroes");
       await expect(board.locator("[data-hero]")).toHaveCount(6);
       for (const heroId of HEROES) {
@@ -223,7 +216,7 @@ test(
       }
       await holdHeroesFromTest(device, [...PARTY]);
       await measure("claim-heroes");
-      await clickAct(device, "continue", "continue-claim-heroes");
+      await act(device, "continue-claim-heroes", "continue");
 
       const steps: string[] = [];
       for (let guard = 0; guard < 6; guard += 1) {
@@ -231,12 +224,11 @@ test(
         const step = (await board.locator("main").getAttribute("data-setup-step")) ?? "setup";
         steps.push(step);
         await measure(`setup:${step}`);
-        if (step === "starting-purse") await clickAct(device, "spin", "spin-setup-starting-purse");
+        if (step === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
         const prompt = device.locator(
           'button[data-prompt-id^="continue-setup-"][data-action-id="continue"]',
         );
-        await expect(prompt).toBeEnabled();
-        await prompt.click();
+        await actOn(device, prompt);
         await expect(board.locator("main")).not.toHaveAttribute("data-setup-step", step);
         const next = await board.locator("main").getAttribute("data-screen");
         if (next !== "setup") break;
@@ -249,12 +241,12 @@ test(
 
       await expect(board.locator("main")).toHaveAttribute("data-screen", "begin");
       await measure("begin");
-      await clickAct(device, "continue", "continue-begin");
+      await act(device, "continue-begin", "continue");
 
       for (let guard = 0; guard < 6; guard += 1) {
         const moment = await board.locator("main").getAttribute("data-moment");
         if (!moment) break;
-        await clickAct(device, "continue");
+        await actByAction(device, "continue");
       }
       await expect(board.locator("[data-play-waiting]")).toBeVisible({ timeout: 20_000 });
       await measure("play-waiting");
@@ -272,7 +264,7 @@ test(
       await expect(again.locator('button[data-action-id="quit-story"]')).toBeVisible({
         timeout: 20_000,
       });
-      await again.locator('button[data-action-id="quit-story"]').click();
+      await actByAction(again, "quit-story");
       await expect(board.locator("main")).toHaveAttribute("data-screen", "session");
       await measure("session");
 

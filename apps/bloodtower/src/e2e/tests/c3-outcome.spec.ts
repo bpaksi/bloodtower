@@ -16,6 +16,7 @@ import {
   type WaitClock,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { act, betweenTurnButtons, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
 
 /**
  * C3/16 (SCR-018, UI-046): the outcome scene on the Story board (1920×1080) and iPad portrait
@@ -56,7 +57,6 @@ const EAST_BUILDINGS = (
 ).spaces.filter((space) => space.kingdom === "E" && space.building);
 if (EAST_BUILDINGS.length < 4) throw new Error("The base board needs four buildings in E.");
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
 const c3Packs = (): string => {
@@ -108,14 +108,6 @@ const reportNarrationEnded = (board: Page, lineId: string) =>
     socket.send(JSON.stringify({ v: 2, type: "narration-ended", payload: { lineId: id } }));
   }, lineId);
 
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 type Table = {
   host: Awaited<ReturnType<typeof startAcceptanceHost>>;
   pad: Page;
@@ -148,7 +140,7 @@ const openTable = async (
   await pad.goto(`/join?code=${host.host.joinCode}`);
   if (options.tower) await enterWithTower(pad);
   else await enterWithoutTower(pad);
-  await clickAct(pad, "continue", "continue-pick-story-test");
+  await act(pad, "continue-pick-story-test", "continue");
   const size = pad.locator('button[data-setting="party-size"][data-option="n-1"]');
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
@@ -160,17 +152,17 @@ const openTable = async (
     const hintsOnBtn = pad.locator('button[data-setting="hints"][data-option="on"]');
     await expect(hintsOnBtn).toHaveAttribute("aria-pressed", "true");
   }
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, ["hero-a"]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await passChapterCard(pad, clock);
   return {
@@ -251,22 +243,24 @@ const playUntilOutcome = async (table: Table) => {
       });
       return;
     }
-    const next = table.pad
-      .locator(
-        'button[data-action-id="continue"]:enabled, button[data-action-id="record"]:enabled, button[data-action-id="end-turn"]:enabled',
-      )
-      .first();
-    if ((await next.count()) > 0) {
-      await next.click({ force: true, timeout: 2_000 }).catch((error: unknown) => {
-        const lost =
-          error instanceof Error &&
-          (error.name === "TimeoutError" || /not visible|detached/.test(error.message));
-        if (!lost) throw error;
-      });
-    } else {
-      table.clock.advance(4_000);
+    const actions = ["continue", "record", "end-turn"];
+    // A press the panel swaps out from under is looked at again on the next pass.
+    if (!(await pressBetween(table.pad, { actions }))) {
+      // Nothing is offered: each poll moves the clock, until a button or the outcome shows.
+      await expect
+        .poll(
+          async () => {
+            const ready =
+              (await deviceMain(table.pad).getAttribute("data-outcome-stage")) !== null ||
+              (await betweenTurnButtons(table.pad, actions).count()) > 0;
+            // Look first, then move the clock: an advance past the scene would skip it.
+            if (!ready) table.clock.advance(4_000);
+            return ready;
+          },
+          { timeout: 20_000 },
+        )
+        .toBe(true);
     }
-    await table.pad.waitForTimeout(120);
   }
   await expect(deviceMain(table.pad)).toHaveAttribute("data-outcome-stage", "scene", {
     timeout: 20_000,
@@ -352,8 +346,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
 
       // EV-11: 4 s (±200 ms) auto-advance without audio.
       clock.advance(3_800);
-      await pad.waitForTimeout(250);
-      await outcomeStageIs(table, "scene");
+      await holdsFor(250, () => outcomeStageIs(table, "scene"));
       clock.advance(200);
       await outcomeStageIs(table, "summary");
 
@@ -371,8 +364,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
 
       // EV-06 & EV-11: summary holds 4 s (±200 ms), then moves both devices to Game stats (not session list).
       clock.advance(3_800);
-      await pad.waitForTimeout(250);
-      await outcomeStageIs(table, "summary");
+      await holdsFor(250, () => outcomeStageIs(table, "summary"));
       clock.advance(200);
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
       await expect(pad.locator("[data-game-stats]")).toBeVisible({ timeout: 20_000 });
@@ -421,8 +413,8 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board } = table;
-      await clickAct(pad, "continue", "day-1-roll-done");
-      await clickAct(pad, "enter", "enter--hero-a--N-dayside");
+      await act(pad, "day-1-roll-done", "continue");
+      await act(pad, "enter--hero-a--N-dayside", "enter");
       await pad.locator('button[data-prompt-id$="--pick--quest"]').click();
       await pad.locator('button[data-prompt-id$="--qopt--take-the-curse"]').click();
       await pad.locator('button[data-prompt-id$="--qhero--hero-a"]').click();
@@ -559,13 +551,11 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
 
       // EV-12: 4.5 s on the fake clock without audio-end does NOT advance.
       clock.advance(4_500);
-      await pad.waitForTimeout(350);
-      await outcomeStageIs(table, "scene");
+      await holdsFor(350, () => outcomeStageIs(table, "scene"));
 
       // Another line's end does nothing.
       await reportNarrationEnded(board, "unrelated.line");
-      await pad.waitForTimeout(250);
-      await outcomeStageIs(table, "scene");
+      await holdsFor(250, () => outcomeStageIs(table, "scene"));
 
       // Its own narration-ended moves to summary.
       await reportNarrationEnded(board, "outcome.loss-1");
@@ -573,8 +563,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
 
       // EV-06: summary holds 4 s (±200 ms), then moves to Game stats.
       clock.advance(3_800);
-      await pad.waitForTimeout(250);
-      await outcomeStageIs(table, "summary");
+      await holdsFor(250, () => outcomeStageIs(table, "summary"));
       clock.advance(200);
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
       await expect(pad.locator("[data-game-stats]")).toBeVisible({ timeout: 20_000 });
@@ -638,7 +627,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(board.locator("[data-session-row='game']").first()).toContainText(/lost/i);
 
       // Continue resumes the outcome scene.
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad, ["hero-a"]);
       await finishPieceCheck(pad);
       await outcomeStageIs({ pad, board }, "scene");
@@ -702,9 +691,9 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await board.goto("/board");
       await installSessionSocketHook(pad);
       await pad.goto(`/join?code=${restarted.host.joinCode}`);
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       // A saved game that used the tower asks whether to reconnect or go on without on Continue.
-      await clickAct(pad, "play-without-tower", "play-without-tower");
+      await act(pad, "play-without-tower", "play-without-tower");
       await holdHeroesFromTest(pad, ["hero-a"]);
       await finishPieceCheck(pad);
       await outcomeStageIs({ pad, board }, "scene");
@@ -754,7 +743,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(pad.locator("[data-session-buttons]")).toBeVisible({ timeout: 20_000 });
 
       // Continue from the session screen resumes the exact summary step and advances once.
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad, ["hero-a"]);
       await finishPieceCheck(pad);
       await outcomeStageIs(table, "summary");
@@ -789,8 +778,8 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board, clock } = corruptionTable;
-      await clickAct(pad, "continue", "day-1-roll-done");
-      await clickAct(pad, "enter", "enter--hero-a--N-dayside");
+      await act(pad, "day-1-roll-done", "continue");
+      await act(pad, "enter--hero-a--N-dayside", "enter");
       // First building hint runs on the 4 s real timer; wait until the quest option is enabled.
       const questBtn = pad.locator('button[data-prompt-id$="--pick--quest"]');
       await expect(questBtn).toBeEnabled({ timeout: 20_000 });
@@ -807,8 +796,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(scene).toBeVisible();
       await expect(scene.locator("[data-outcome-caption]")).toHaveText(COPY.lossCorruption);
       clock.advance(3_800);
-      await pad.waitForTimeout(250);
-      await outcomeStageIs(corruptionTable, "scene");
+      await holdsFor(250, () => outcomeStageIs(corruptionTable, "scene"));
       clock.advance(200);
       await outcomeStageIs(corruptionTable, "summary");
     } finally {
@@ -823,8 +811,8 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board, clock } = skullsTable;
-      await clickAct(pad, "continue", "day-1-roll-done");
-      await clickAct(pad, "end-turn", "end-turn--hero-a");
+      await act(pad, "day-1-roll-done", "continue");
+      await act(pad, "end-turn--hero-a", "end-turn");
       // First skull-drop hint runs on the 4 s real timer; wait until skull-drop continue enables,
       // then record the skull landing.
       const dropBtn = pad.locator('button[data-action-id="continue"]').first();
@@ -843,8 +831,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(scene).toBeVisible();
       await expect(scene.locator("[data-outcome-caption]")).toHaveText(COPY.lossSkulls);
       clock.advance(3_800);
-      await pad.waitForTimeout(250);
-      await outcomeStageIs(skullsTable, "scene");
+      await holdsFor(250, () => outcomeStageIs(skullsTable, "scene"));
       clock.advance(200);
       await outcomeStageIs(skullsTable, "summary");
       clock.advance(4_000);

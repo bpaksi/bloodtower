@@ -7,5 +7,6 @@
 | mockup.html | n/a | | | no mockup: no screen change |
 | plan.md | Bob | 2026-11-22, chat "Yes, option (a)"; re-scope: rule and battle level here, Tomb clauses to C4-06 | | blob c32783b7 |
 | eval.md (EV-14, EV-18 fixture numbers only) | Bob | 2026-11-22, coordinator-session chat: "Approve D2 EV-14/18 eval fixes, blob b905eda0" | | blob b905eda0 |
+| eval.md | Bob | 2026-11-28, 8:06 AM ET, in chat ("Approve both"), #591 Q10: EV-10/EV-11 cut 2 on the real tuning (rulings-2026-11-28.md) | | blob 36e1600f |
 
 APPROVED. This brief was drafted on 2026-11-18 for issue #500 (rulings DEC-906 and DEC-907, #509). Bob approved eval.md at 7:02 AM ET (blob superseded); Gamewright's follow-up then changed it, and Bob, via Warden, approved the changed eval.md and plan.md at 7:04 AM ET (second row: eval blob 41aa02dc, plan blob 23c88cbf). The build may start.

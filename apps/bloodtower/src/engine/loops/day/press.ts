@@ -13,7 +13,7 @@ export const handleDayPress = (local: DayLocal, promptId: string, actionId: stri
     const press = parseEventChoicePrompt(promptId);
     const play = playState();
     if (local.eventGroup) refreshLedger(play, local.eventGroup);
-    const open = eventOptions(play, eventTuningFrom());
+    const open = eventOptions(play, eventTuningFrom(play.content.tuning));
     const taken = local.eventPicked ?? null;
     if (
       press &&

@@ -11,6 +11,14 @@ import { ChromeBar } from "./ChromeBar.tsx";
 import { EventChoices, eventSceneFor, isEventChoice } from "./EventChoices.tsx";
 import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
+import {
+  EndTick,
+  REWARD_HELP_SCREEN,
+  RewardTaker,
+  showsBattleEnd,
+  showsRewardTaker,
+} from "./RewardTaker.tsx";
+import { battleSceneFor, isBattleButton, RoundPicker, showsRoundPicker } from "./RoundPicker.tsx";
 
 const openActions = (actions: OfferedAction[]) => actions.filter((action) => action.open);
 
@@ -960,6 +968,7 @@ export function CoreDeviceScreen({
       action.promptId !== SAVED_CONTINUE_PROMPT &&
       !isVirtueOption(action) &&
       !isEventChoice(action) &&
+      !isBattleButton(action) &&
       action.actionId !== "build" &&
       !action.promptId.startsWith("table-done--"),
   );
@@ -971,6 +980,16 @@ export function CoreDeviceScreen({
   // the virtue. Another group's iPad holds none of its heroes, so it draws no list.
   const virtueAsk = virtueChoiceFor(view);
   const eventScene = eventSceneFor(view);
+  // The battle (C4/10): the round picker draws its own buttons, and its help is the picker's while
+  // this iPad has a choice to make, the board's while a result shows.
+  const battleScene = battleSceneFor(view);
+  const battleHelp = battleScene
+    ? showsBattleEnd(battleScene)
+      ? REWARD_HELP_SCREEN
+      : showsRoundPicker(view, battleScene)
+        ? "round-picker"
+        : "battle-board"
+    : null;
   const quit =
     actions.find((action) => action.promptId === "menu-quit") ??
     actions.find((action) => action.actionId === "quit-story");
@@ -1040,7 +1059,13 @@ export function CoreDeviceScreen({
   if (soundStep) {
     // Pick story opens on the volume step on the connect track (DEC-903). No iPad plays sound.
     return (
-      <main className="bt-device" data-screen={view.screen} data-sound-step="levels">
+      <main
+        className="bt-device"
+        data-screen={view.screen}
+        data-sound-step="levels"
+        data-view-seq={view.seq ?? undefined}
+        data-acked={view.acked ?? undefined}
+      >
         <div className="bt-scroll">
           {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
           <>
@@ -1098,7 +1123,7 @@ export function CoreDeviceScreen({
           back={back}
           quit={quit}
           onAct={onAct}
-          helpScreen={helpScreenFor(view, eventScene !== null)}
+          helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}
           menu={menuContext(view)}
         />
       </main>
@@ -1117,6 +1142,8 @@ export function CoreDeviceScreen({
     <main
       className="bt-device"
       data-screen={view.screen}
+      data-view-seq={view.seq ?? undefined}
+      data-acked={view.acked ?? undefined}
       data-setup-step={setupStep}
       data-piece-check-step={pieceCheck?.stepId ?? undefined}
       data-piece-check-number={pieceCheck?.stepNumber ?? undefined}
@@ -1401,6 +1428,14 @@ export function CoreDeviceScreen({
             {eventScene ? (
               <EventChoices view={view} scene={eventScene} live={live} onAct={onAct} />
             ) : null}
+            {battleScene && showsRewardTaker(battleScene) ? (
+              <RewardTaker view={view} scene={battleScene} live={live} onAct={onAct} />
+            ) : battleScene ? (
+              <RoundPicker view={view} scene={battleScene} live={live} onAct={onAct} />
+            ) : null}
+            {battleScene && showsBattleEnd(battleScene) && !showsRewardTaker(battleScene) ? (
+              <EndTick />
+            ) : null}
             {virtueAsk ? (
               <section className="mt-4" data-virtue-choice={virtueAsk.virtueId}>
                 <h2 className="text-lg font-medium" data-virtue-prompt="">
@@ -1510,7 +1545,7 @@ export function CoreDeviceScreen({
         back={back}
         quit={quit}
         onAct={onAct}
-        helpScreen={helpScreenFor(view, eventScene !== null)}
+        helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}
         menu={menuContext(view)}
       />
     </main>

@@ -21,6 +21,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { act, deviceMain, holdsFor, readStatus } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 const BOARD = { width: 1920, height: 1080 } as const;
@@ -33,19 +34,12 @@ const REPLACE_LINE = "This replaces the saved game. Are you sure?";
 const JOIN_LINE = "Scan with each iPad. Then pick who this iPad speaks for at the table";
 
 // The board and the iPads do not depend on the project's viewport, so one project runs this.
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
 /** The iPad's body buttons: everything but the bottom bar (EV-15). */
 const bodyButtons = (page: Page) => page.locator("main.bt-device .bt-scroll button");
 const bodyLabels = async (page: Page) =>
   (await bodyButtons(page).allInnerTexts()).map((text) => text.trim().replace(/\s+/g, " "));
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const openBoard = async (browser: Browser, baseURL: string) => {
   const context = await browser.newContext({ baseURL, viewport: BOARD });
@@ -114,23 +108,23 @@ const joinedDevices = (databasePath: string): number =>
 
 /** Pick story to Begin, the opening, then the first play screen. The iPad is past the sound step. */
 const playToBegin = async (pad: Page) => {
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(pad, "continue-game-settings", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes");
   await holdHeroesFromTest(pad, [...HERO_IDS]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
 };
 
 const playThroughOpening = async (pad: Page) => {
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id}`);
+    await act(pad, `continue-opening-${id}`, "continue");
   }
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 };
@@ -139,7 +133,7 @@ const quitGame = async (pad: Page) => {
   const dismissWake = pad.locator('[data-action="dismiss-wake-notice"]');
   if ((await dismissWake.count()) > 0) await dismissWake.click();
   await pad.locator('[data-action="menu"]').click();
-  await clickAct(pad, "quit-story", "menu-quit");
+  await act(pad, "menu-quit", "quit-story");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
 };
 
@@ -151,19 +145,6 @@ const playOneGame = async (pad: Page, track: "connect" | "without") => {
   await playToBegin(pad);
   await playThroughOpening(pad);
   await quitGame(pad);
-};
-
-/** The play screen's status: day, the roll, who acts, where, and the roster text. */
-const readStatus = async (pad: Page) => {
-  const line = deviceMain(pad).locator("[data-step-instruction]").first();
-  const roster = deviceMain(pad).locator("[data-roster]");
-  return {
-    day: await line.getAttribute("data-day"),
-    roll: await line.getAttribute("data-roll"),
-    hero: await line.getAttribute("data-acting-hero"),
-    space: await line.getAttribute("data-space"),
-    roster: (await roster.count()) > 0 ? ((await roster.innerText()).trim() as string) : "",
-  };
 };
 
 const rowTexts = async (board: Page) =>
@@ -224,7 +205,7 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
     await shot(pad.page, "session-screen-ipad", testInfo);
 
     // EV-16, EV-04: New game asks, with exactly two answers; Back changes nothing.
-    await clickAct(pad.page, "new-game", "session-new-game");
+    await act(pad.page, "session-new-game", "new-game");
     await expect(deviceMain(pad.page)).toContainText(REPLACE_LINE);
     expect(await bodyLabels(pad.page)).toEqual(["New game", "Back"]);
     await expect(bodyButtons(pad.page).first()).toHaveClass(/bt-primary/);
@@ -232,7 +213,7 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
     await noButtons(boardMain(board.page));
     await shot(board.page, "replace-save-confirm-board", testInfo);
     await shot(pad.page, "replace-save-confirm-ipad", testInfo);
-    await clickAct(pad.page, "back", "session-confirm-back");
+    await act(pad.page, "session-confirm-back", "back");
     await expect(
       deviceMain(pad.page).locator('button[data-prompt-id="continue-saved-game"]'),
     ).toBeVisible();
@@ -245,21 +226,21 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
     expect(autosaveGameId(databasePath)).toBe(quitGameId);
 
     // EV-16, EV-05: Done asks first; Back returns, and no tower command goes out (EV-07).
-    await clickAct(pad.page, "done-for-tonight", "session-done-tonight");
+    await act(pad.page, "session-done-tonight", "done-for-tonight");
     await expect(deviceMain(pad.page)).toContainText("Done for tonight");
     await expect(deviceMain(pad.page)).toContainText("Are you sure?");
     expect(await bodyLabels(pad.page)).toEqual(["Done for tonight", "Back"]);
     await expect(bodyButtons(pad.page).first()).toHaveClass(/bt-primary/);
     await expect(boardMain(board.page)).toContainText("Are you sure?");
-    await clickAct(pad.page, "back", "session-confirm-back");
+    await act(pad.page, "session-confirm-back", "back");
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "session");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session");
     expect(tower.sent().length).toBe(sentAfterQuit);
     expect(types(tower).filter((type) => type === "idle")).toHaveLength(0);
 
     // EV-05, EV-07, EV-17: Yes ends the night. One idle, no disconnect, the painting, no button.
-    await clickAct(pad.page, "done-for-tonight", "session-done-tonight");
-    await clickAct(pad.page, "done-for-tonight", "session-done-confirm");
+    await act(pad.page, "session-done-tonight", "done-for-tonight");
+    await act(pad.page, "session-done-confirm", "done-for-tonight");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session-over");
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "session-over");
     await expect(boardMain(board.page).locator(".bt-dialog-frame")).toHaveCount(0);
@@ -268,9 +249,10 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
     await expect(bodyButtons(pad.page)).toHaveCount(0);
     await noButtons(boardMain(board.page));
     await expect.poll(() => types(tower).filter((type) => type === "idle")).toHaveLength(1);
-    await pad.page.waitForTimeout(1000);
-    expect(types(tower).filter((type) => type === "idle")).toHaveLength(1);
-    expect(types(tower)).not.toContain("disconnect");
+    await holdsFor(1000, () => {
+      expect(types(tower).filter((type) => type === "idle")).toHaveLength(1);
+      expect(types(tower)).not.toContain("disconnect");
+    });
     expect(autosaveGameId(databasePath)).toBe(quitGameId);
     await expect.poll(() => joinedDevices(databasePath)).toBe(0);
     await shot(board.page, "session-over-board", testInfo);
@@ -279,6 +261,7 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
     // EV-17: the toolbar stays; "?" opens help; every gear item is disabled with the reason.
     await expect(pad.page.locator('[data-action="help"]')).toBeVisible();
     await pad.page.locator('[data-action="menu"]').click();
+    await expect(pad.page.locator("[data-menu]")).toBeVisible();
     const items = pad.page.locator("[data-menu] [data-gear-item]");
     expect(await items.count()).toBeGreaterThan(0);
     for (const item of await items.all()) {
@@ -317,7 +300,7 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
       order.indexOf(`continue-pick-story-${STORY_ID}`),
     );
     expect(autosaveSeed(databasePath)).toBe(seed);
-    await clickAct(pad.page, "continue", "continue-saved-game");
+    await act(pad.page, "continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
     // This evening already connected the tower, so the re-pick ends on play.
     await holdHeroesFromTest(pad.page, [...HERO_IDS]);
@@ -367,25 +350,25 @@ test("without the tower: two games newest first, New game replaces the save only
     await expect(deviceMain(padB.page)).toHaveAttribute("data-screen", "session");
 
     // EV-04: Yes goes to Pick story, Continue is gone, the old row stays until Begin.
-    await clickAct(padA.page, "new-game", "session-new-game");
-    await clickAct(padA.page, "new-game", "session-new-confirm");
+    await act(padA.page, "session-new-game", "new-game");
+    await act(padA.page, "session-new-confirm", "new-game");
     await expect(deviceMain(padA.page)).toHaveAttribute("data-screen", "pick-story");
     await expect(padA.page.locator('button[data-prompt-id="continue-saved-game"]')).toHaveCount(0);
     expect(autosaveGameId(databasePath)).toBe(firstGame);
-    await clickAct(padA.page, "continue", `continue-pick-story-${STORY_ID}`);
-    await clickAct(padA.page, "continue", "continue-game-settings");
+    await act(padA.page, `continue-pick-story-${STORY_ID}`, "continue");
+    await act(padA.page, "continue-game-settings", "continue");
     await holdHeroesFromTest(padA.page, [...HERO_IDS]);
-    await clickAct(padA.page, "continue", "continue-claim-heroes");
+    await act(padA.page, "continue-claim-heroes", "continue");
     for (const id of SETUP_IDS) {
       await expect(deviceMain(padA.page)).toHaveAttribute("data-setup-step", id, {
         timeout: 20_000,
       });
-      if (id === "starting-purse") await clickAct(padA.page, "spin", "spin-setup-starting-purse");
-      await clickAct(padA.page, "continue", `continue-setup-${id}`);
+      if (id === "starting-purse") await act(padA.page, "spin-setup-starting-purse", "spin");
+      await act(padA.page, `continue-setup-${id}`, "continue");
     }
     await expect(deviceMain(padA.page)).toHaveAttribute("data-screen", "begin");
     expect(autosaveGameId(databasePath)).toBe(firstGame);
-    await clickAct(padA.page, "continue", "continue-begin");
+    await act(padA.page, "continue-begin", "continue");
     await expect.poll(() => autosaveGameId(databasePath)).not.toBe(firstGame);
     await playThroughOpening(padA.page);
     await quitGame(padA.page);
@@ -408,14 +391,15 @@ test("without the tower: two games newest first, New game replaces the save only
       "Done for tonight",
     ]);
     // A game row is pressable: it opens that game's stats, and Back returns (C2/07).
-    await clickAct(padA.page, "open-game", "session-game-1");
+    await act(padA.page, "session-game-1", "open-game");
     await expect(boardMain(board.page).locator("[data-startup-panel='game-stats']")).toBeVisible();
-    await clickAct(padA.page, "back", "stats-back");
+    await act(padA.page, "stats-back", "back");
     await expect(boardMain(board.page).locator("[data-session-rows]")).toBeVisible();
 
     // EV-09: one drop blocks nothing; the last drop shows the join QR; a join brings it back.
     await padB.context.close();
-    await padA.page.waitForTimeout(600);
+    // The host has noticed the drop once it counts one iPad joined.
+    await expect.poll(() => joinedDevices(databasePath)).toBe(1);
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "session");
     await expect(deviceMain(padA.page)).toHaveAttribute("data-screen", "session");
     await expect(deviceMain(padA.page)).not.toHaveAttribute("data-paused", "true");
@@ -516,7 +500,7 @@ test("a restart during play: Pick story with Continue above the stories, no Ente
     expect(order.indexOf("continue-saved-game")).toBeLessThan(
       order.indexOf(`continue-pick-story-${STORY_ID}`),
     );
-    await clickAct(pad.page, "continue", "continue-saved-game");
+    await act(pad.page, "continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
     // The saved game never linked a tower, so the re-pick does not open a tower pause.
     await holdHeroesFromTest(pad.page, [...HERO_IDS]);
@@ -554,9 +538,8 @@ const quitThenLoseTower = async (
     { timeout: 20_000 },
   );
   const sent = session.tower.sent().length;
-  await pad.page.waitForTimeout(5000);
   // EV-08: nothing reconnects by itself, and no Reconnect button is offered.
-  expect(session.tower.sent().length).toBe(sent);
+  await holdsFor(5000, () => expect(session.tower.sent().length).toBe(sent));
   await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session");
   await expect(pad.page.getByRole("button", { name: /reconnect/i })).toHaveCount(0);
   await expect(boardMain(board.page).getByText(/reconnect/i)).toHaveCount(0);
@@ -579,14 +562,14 @@ test("Tower lost: New game runs the tower block before Pick story (EV-08, EV-13,
     const { board, pad, sent } = await quitThenLoseTower(browser, session, contexts);
     await shot(board.page, "tower-lost-board", testInfo);
     await shot(pad.page, "tower-lost-ipad", testInfo);
-    await clickAct(pad.page, "new-game", "session-new-game");
-    await clickAct(pad.page, "new-game", "session-new-confirm");
+    await act(pad.page, "session-new-game", "new-game");
+    await act(pad.page, "session-new-confirm", "new-game");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "tower-choice");
     await expect(pad.page.locator('button[data-prompt-id="tower-connect"]')).toBeVisible();
     await expect(pad.page.locator('button[data-prompt-id="play-without-tower"]')).toBeVisible();
     expect(session.tower.sent().length).toBe(sent);
     // The block ends where New game was going: Pick story.
-    await pad.page.locator('button[data-prompt-id="play-without-tower"]').click();
+    await act(pad.page, "play-without-tower", "play-without-tower");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
     // Choosing to play without the tower clears the link: after the next game the line says so.
     await playToBegin(pad.page);
@@ -610,10 +593,10 @@ test("Tower lost: Continue runs the tower block before the resumed game (EV-08)"
   const contexts: BrowserContext[] = [];
   try {
     const { pad, sent } = await quitThenLoseTower(browser, session, contexts);
-    await clickAct(pad.page, "continue", "continue-saved-game");
+    await act(pad.page, "continue-saved-game", "continue");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "tower-choice");
     expect(session.tower.sent().length).toBe(sent);
-    await pad.page.locator('button[data-prompt-id="play-without-tower"]').click();
+    await act(pad.page, "play-without-tower", "play-without-tower");
     await finishPieceCheck(pad.page);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
   } finally {

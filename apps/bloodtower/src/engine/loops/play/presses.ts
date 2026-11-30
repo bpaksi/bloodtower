@@ -1,4 +1,5 @@
 import type { LoopFrame } from "../../loop/types.ts";
+import { BATTLE_ACTION, type BattleLocal, handleBattlePress } from "../battle/play.ts";
 import { type ChapterLocal, handleChapterPress } from "../chapter/loop.ts";
 import type { DayLocal } from "../day/loop.ts";
 import { handleDayPress } from "../day/press.ts";
@@ -11,9 +12,18 @@ export const updatePlayFrameOnPress = (
   stack: LoopFrame[],
   promptId: string,
   actionId: string,
+  deviceId?: string,
 ): void => {
   const top = stack.at(-1);
   if (!top) return;
+
+  if (top.loopId === "battle") {
+    // C4: Fight or Retreat, a hero's pick, a change of pick and "Pick for" (first press wins).
+    if (actionId === BATTLE_ACTION) {
+      top.local = handleBattlePress(top.local as BattleLocal, promptId, deviceId);
+    }
+    return;
+  }
 
   if (top.loopId === "group-turn") {
     top.local = handleGroupTurnPress(top.local as GroupTurnLocal, promptId, actionId);

@@ -24,6 +24,13 @@ export const HELP_LINES: Record<string, string> = {
   "event-scene":
     "Something happened on the road. Make a choice if one is shown; the scene moves on by itself.",
   "building-menu": "Choose what to do in this building, or Leave.",
+  // C4/09 and C4/10 (Loremaster 2026-10-31): the battle's two help sheets.
+  "battle-board":
+    "Pick Fight or Retreat on your iPad, then Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard.",
+  "round-picker":
+    "Choose Fight or Retreat, then each hero picks Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard. The round starts when everyone has picked.",
+  // C4/11 (Loremaster 2026-10-31): the reward, retreat and fall states share one sheet.
+  "reward-and-retreat": "Tap Give to {hero} on an iPad to choose who takes the card.",
   "quest-scene": "A quest is in front of you. Pick one of its options.",
   "chapter-card": "This is your chapter goal. Finish it before the days run out.",
   "set-the-table":
@@ -45,15 +52,18 @@ export const helpScreenFor = (
       | undefined;
   },
   inEvent: boolean,
+  battle: "round-picker" | "battle-board" | "reward-and-retreat" | null = null,
 ): string | undefined => {
   const onPlay = !view.screen || view.screen === "play";
   return onPlay && view.table?.outcome
     ? "outcome-scene"
-    : inEvent
-      ? "event-scene"
-      : onPlay && view.table?.building?.quest
-        ? "quest-scene"
-        : view.gear?.helpScreen;
+    : battle
+      ? battle
+      : inEvent
+        ? "event-scene"
+        : onPlay && view.table?.building?.quest
+          ? "quest-scene"
+          : view.gear?.helpScreen;
 };
 
 export const MENU_VERSION = "v0.0.0";
