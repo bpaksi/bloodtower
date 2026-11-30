@@ -12,6 +12,8 @@ rmSync(dataDir, { recursive: true, force: true });
 mkdirSync(dataDir, { recursive: true });
 const baseURL = `http://127.0.0.1:${port}`;
 const repoRoot = join(import.meta.dirname, "../../../..");
+// Local watching only: E2E_SLOWMO=<ms> pauses after every browser action. Unset in CI.
+const slowMo = Number(process.env.E2E_SLOWMO ?? 0) || 0;
 
 // Specs kept out of every project.
 const ignored = [
@@ -73,6 +75,7 @@ export default defineConfig({
     // c2-ipad-awake stubs navigator.wakeLock itself to test the refusal.
     permissions: ["screen-wake-lock"],
     launchOptions: {
+      slowMo,
       // A lost gesture must fail. Chromium's default would let a suspended context look running.
       args: ["--autoplay-policy=user-gesture-required"],
     },
