@@ -41,6 +41,7 @@ import type {
   VirtuePanelView,
 } from "../../views/state.ts";
 import { type GameStatsInput, gameStatsLines } from "../../views/stats.ts";
+import { foeEntry } from "../battle/foes.ts";
 import { BATTLE_ACTION, type BattleLocal, battleLabel, battleSceneOf } from "../battle/play.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
 import { ensureClock, heroCount, heroSheet, isFallen } from "../day/clock.ts";
@@ -734,6 +735,17 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     virtue: outcome ? null : buildVirtue(state),
     event: outcome ? null : buildEvent(state),
     battle: outcome ? null : buildBattle(state),
+    ...(!outcome && (play.standingFoes?.length ?? 0) > 0
+      ? {
+          standingFoes: (play.standingFoes ?? []).map((foe) => ({
+            foeId: foe.id,
+            name: foeEntry(foe.level).name,
+            level: foe.level,
+            spaceId: foe.spaceId,
+            spaceName: board.spaceById.get(foe.spaceId)?.name ?? foe.spaceId,
+          })),
+        }
+      : {}),
     building: outcome ? null : buildBuilding(state),
     chapterBeat: outcome ? null : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId),
     outcome,

@@ -59,6 +59,15 @@ const tableGroupSchema = z.strictObject({
   fallen: z.boolean().optional(),
 });
 
+/** A foe left standing on a space after a retreat or fall: the next battle there fights it again. */
+const standingFoeSchema = z.strictObject({
+  foeId: z.string().min(1).max(80),
+  name: z.string().min(1).max(80),
+  level: z.number().int().min(1).max(99),
+  spaceId: z.string().min(1).max(80),
+  spaceName: z.string().min(1).max(80),
+});
+
 /** One group's move roll: the raw 2d3 and each modifier, so the board can show the sum (UI-021). */
 const dayRollSchema = z.strictObject({
   groupId: z.string().min(1).max(80),
@@ -610,6 +619,8 @@ const tableBandSchema = z.strictObject({
   chapterBeat: chapterBeatSchema.nullable().optional(),
   /** The battle: foe panel, heroes, the round's picks and results, only while one runs (C4). */
   battle: battleSceneSchema.nullable().optional(),
+  /** Foes a retreat or fall left standing on the board, with their level (C4/03 EV-11, #675). */
+  standingFoes: z.array(standingFoeSchema).max(8).optional(),
   /** The outcome scene and summary at the end of a game, only while it shows (C3/16). */
   outcome: outcomeViewSchema.nullable().optional(),
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */
