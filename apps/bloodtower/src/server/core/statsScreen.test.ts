@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ChapterPlan, configureChapters } from "../../engine/loops/chapter/chapters.ts";
 import {
   ensureClock,
@@ -42,7 +42,17 @@ const harness = () => {
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
   closers.push(() => opened.close());
-  const store = createEventStore(opened.db);
+  const real = createEventStore(opened.db);
+  // The stats read starts from the list of games: count it, and make it fail on demand.
+  const reads = { count: 0, fail: null as string | null };
+  const store: EventStore = {
+    ...real,
+    listGameIds: () => {
+      reads.count += 1;
+      if (reads.fail !== null) throw new Error(reads.fail);
+      return real.listGameIds();
+    },
+  };
   const log = createHostLogger({ dataDir: dir, mirror: false });
   const clock = stepClock();
   let count = 0;
@@ -77,7 +87,7 @@ const harness = () => {
     devices: [],
     holdings: [],
   });
-  return { boot, store, clock };
+  return { boot, store, clock, log, reads };
 };
 
 type Seed = {
@@ -402,5 +412,66 @@ describe("the game stats screen reads the stored record (C3/17)", () => {
     // The quit's own record is not in the average: this game alone, 15 min, is the first win.
     expect(lengthLine(lines)).toBe("Length: 15 min (Best: this game · average 15 min)");
     expect(projectGameRecords(store).map((record) => record.outcome)).toEqual(["won"]);
+  });
+});
+
+describe("the stats read is cached and its failures are logged once each (#637)", () => {
+  /** From the open stats screen: Play again, then quit the new game back to the session screen. */
+  const playAgainAndQuit = async (session: CoreSession, pad: Pad) => {
+    await pad.act("stats-play-again", "play-again");
+    for (const heroId of ["hero-a", "hero-b"]) {
+      if (session.state().holdings[heroId] == null) await pad.act("hero-hold", "take", { heroId });
+    }
+    await pad.act("continue-claim-heroes", "continue");
+    for (const step of session.state().setupSteps) {
+      if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
+      await pad.act(`continue-setup-${step.id}`, "continue");
+    }
+    await pad.act("continue-begin", "continue");
+    for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+    await pad.act("menu-quit", "quit-story");
+    expect(session.state().games.map((game) => game.outcome)).toEqual(["won", "quit"]);
+  };
+
+  it("a finished game's stats are read once across projections, and again after another game's record changes", async () => {
+    const { boot, clock, reads } = harness();
+    const session = await boot();
+    const pad = await playGame(session, clock, "win", 50);
+    reads.count = 0;
+    const first = boardStats(session);
+    for (let n = 0; n < 4; n += 1) expect(boardStats(session)).toEqual(first);
+    expect(first?.[0]).toBe("Outcome: Won");
+    expect(reads.count).toBe(1);
+
+    await playAgainAndQuit(session, pad);
+    await pad.act("session-game-1", "open-game");
+    reads.count = 0;
+    expect(boardStats(session)).toEqual(first);
+    expect(boardStats(session)).toEqual(first);
+    expect(reads.count).toBe(1);
+  });
+
+  it("the same failure logs once; a different failure on the same game logs again; a failed read is never cached", async () => {
+    const { boot, clock, log, reads } = harness();
+    const session = await boot();
+    await playGame(session, clock, "win", 50);
+    const errors = vi.spyOn(log, "error");
+    reads.fail = "disk said no";
+    // The C2 read-out shows in its place, so the screen is never blank.
+    expect(boardStats(session)?.[0]).not.toBe("Outcome: Won");
+    boardStats(session);
+    boardStats(session);
+    reads.fail = "database is locked";
+    boardStats(session);
+    boardStats(session);
+    const statsErrors = () => errors.mock.calls.filter(([code]) => code === "game-stats");
+    expect(statsErrors().map(([, message]) => message)).toEqual([
+      "disk said no",
+      "database is locked",
+    ]);
+
+    reads.fail = null;
+    expect(boardStats(session)?.[0]).toBe("Outcome: Won");
+    expect(statsErrors()).toHaveLength(2);
   });
 });
