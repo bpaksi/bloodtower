@@ -39,18 +39,20 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
     );
   });
 
-  it("EV-04: the rewards step lists quest gold for each present hero, and moves on by itself", () => {
+  it("EV-04: the rewards step lists the quest's gold to the group once, and moves on by itself", () => {
     const html = render({
       ...base,
       phase: "rewards",
       optionId: "ask-pay-first",
       track: { done: 1, total: 1 },
-      rewards: { gold: 10, questGold: 5, items: [], presentHeroes: 2, tollShort: false },
+      rewards: { gold: 10, questGold: 10, items: [], presentHeroes: 1, tollShort: false },
     });
     expect(html).toContain("Tomas counts ten gold out of the village box.");
-    expect(html).toContain("You gain: 10 gold, 5 gold each");
-    expect(html.match(/data-badge="quest-gold"/g)).toHaveLength(2);
-    expect(html).toContain("quest +5");
+    // DEC-827 (BE-03): the quest pays the group 10 gold, not an amount a hero.
+    expect(html).toContain("You gain: 10 gold, 10 gold to the group");
+    expect(html).not.toContain("gold each");
+    expect(html.match(/data-badge="quest-gold"/g)).toHaveLength(1);
+    expect(html).toContain("quest +10");
     expect(html).toContain("Moves on by itself.");
     expect(html).toContain('data-track-done="1"');
     // An item reward is a red badge naming the item.

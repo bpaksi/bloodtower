@@ -448,7 +448,7 @@ describe("C3-18 EV-07: the engine reads the pack", () => {
     expect(view.view.options.map((o) => o.id)).toEqual(["toll"]);
     const chosen = chooseOption(state, groupId, "ambush", "toll");
     expect(chosen.ok).toBe(true);
-    // 20 - toll 10, then the quest gold (5 each, two heroes) as in the fixture-based suite.
+    // 20 - toll 10, then the quest's 10 gold to the group, as in the fixture-based suite.
     expect(ensurePicks(state).purse[groupId]).toBe(20);
     expect(store.log).toEqual(["cost-toll", "flag:paid"]);
     expect(store.done).toEqual(["ambush"]);

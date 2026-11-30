@@ -111,18 +111,22 @@ export const drawStandardEvent = (state: EngineState): { state: EngineState; hit
   return { state: { ...state, eventSeq: state.eventSeq + 1 }, hit };
 };
 
-/** Adds the tuning's won-quest gold once for each hero in the group. */
+/**
+ * Adds the tuning's won-quest gold once, to the group (DEC-827, BE-03). The live game splits it among
+ * the heroes present (DEC-646); this total is the same whatever the group's size. A group with no
+ * heroes present cannot run a quest, so it is an illegal state, not a payout of 0 (DEC-957).
+ */
 export const winQuest = (state: EngineState, heroesInGroup: number): EngineState => {
   const play = requirePlay(state);
   if (!Number.isInteger(heroesInGroup) || heroesInGroup < 1) {
-    throw new Error("A won quest awards gold to each hero in the group.");
+    throw new Error("A group with no heroes present cannot win a quest.");
   }
   return {
     ...state,
     play: Object.freeze({
       tuning: play.tuning,
       skullSupply: play.skullSupply,
-      gold: play.gold + play.tuning.gold.won_quest * heroesInGroup,
+      gold: play.gold + play.tuning.gold.won_quest,
     }),
   };
 };

@@ -126,7 +126,7 @@ spells:
 
 gold:
   won_battle: {per_level: 2, disaster: double}
-  won_quest: 5
+  won_quest: 10  # the group's total, split among the heroes present (DEC-827, DEC-646)
   lost_on_fall: {per_level: 2, split: true, capped: true}
   citadel_rally: {gold: 5, moves: 1, heal: full}
   sanctuary_cure: {gold: 10, moves: 1, corruption: 1, first_each_chapter: free}
