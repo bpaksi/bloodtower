@@ -35,7 +35,10 @@ concurrency:
 
 jobs:
   label:
-    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
+    # Comments re-run it only on open PRs; a comment on an issue or a closed PR does nothing.
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request && github.event.issue.state == 'open')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
