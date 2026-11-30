@@ -1,3 +1,4 @@
+import { type BattleLocal, restoreBattleFrame } from "../../engine/loops/battle/play.ts";
 import { type BoardGraph, buildBoardGraph } from "../../engine/loops/chapter/board.ts";
 import {
   type ChapterStore,
@@ -186,6 +187,15 @@ export const deserializeShellState = ({
   gearSecondHero: null,
   gearPieceChecks: 0,
   gearOpens: 0,
+  // A saved battle restarts the silent seat's clock at 0 and offers everything again (C4/02 EV-19).
+  loops: {
+    ...row.loops,
+    stack: row.loops.stack.map((frame) =>
+      frame.loopId === "battle"
+        ? { ...frame, local: restoreBattleFrame(frame.local as BattleLocal) }
+        : frame,
+    ),
+  },
   devices: new Set(row.devices),
   registry: createShellRegistry(),
   playContent: row.playContent ? rehydratePlayContent(row.playContent) : null,

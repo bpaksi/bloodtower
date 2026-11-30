@@ -5,16 +5,17 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: none
 - Done-when: EV-01 … EV-32; survival evals last (EV-11, EV-19, EV-32).
+- Amended 2026-11-28 (#611): EV-01 lists the stance before the foe's ability and the card reveal before the picks; EV-08 is the "once, before round 1" check, sized by DEC-607 (Bob, 2026-11-28, rulings file for #611 (reviewed by Warden and Gamewright)).
 - Amended 2026-11-18: EV-22 to EV-32 moved from F1 / 01-tomb-to-battle (#505), Bob 2026-11-18 7:12 AM ET (F1 became cards-only). Needs Bob's new approval row.
 
 ## Checks
 
 ### EV-01 — Rounds follow MEC-038's order
-- Requirement: MEC-038.
+- Requirement: MEC-038 (.37 to .44 at entry; .3 to .16 in a round), DEC-907.
 - Method: unit
-- How: fixed seed, 2 heroes vs level-2 foe.
-- Pass evidence: ordered log events: `battle.abilities`, `battle.stance`, `round.choice`, `round.actions`, `round.spells`, `round.card`, `round.result`.
-- Fails if: any step out of order.
+- How: fixed seed, 2 heroes vs a level-2 foe with a before-round-1 ability, entered Bold.
+- Pass evidence: ordered log events: `battle.stance`, `battle.abilities`, `round.choice`, `round.reveal`, `round.actions`, `round.spells`, `round.card`, `round.result`. The stance comes before the ability, so a foe Bold kills never uses it (EV-24). The card is revealed before the picks (MEC-038 .28) and lands after the roll (.13). (Bob, 2026-11-28, rulings file for #611 (reviewed by Warden and Gamewright): Q1 A, Q2 A.)
+- Fails if: any step out of order, the ability runs before the stance, or the card is revealed after the picks.
 
 ### EV-02 — Round cards never repeat before 8
 - Requirement: DEC-649.
@@ -59,11 +60,11 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Fails if: the ability fires in round 1 or not at all.
 
 ### EV-08 — Bold and on guard apply before round 1
-- Requirement: DEC-607.
+- Requirement: DEC-607, MEC-038 .37 to .39.
 - Method: unit
-- How: enter bold; then a second run entered on guard.
-- Pass evidence: bold: +1 strength in round 1 only; on guard: a lost round 1 hits no one.
-- Fails if: either applies after round 1 or in every round.
+- How: enter Bold; then a second run entered On guard; play three rounds each.
+- Pass evidence: each stance is logged once (`battle.stance`), before round 1's `round.choice`, and never in a later round. Its size is DEC-607's and is checked elsewhere: Bold cuts 1 head, or 1 wound for a lone foe, with no card drawn (EV-22); On guard lands the foe's last attack, the next card in full, once (EV-25). (Bob, 2026-11-28, rulings file for #611 (reviewed by Warden and Gamewright): Q3 A, Q4 A, Q5 A. The listen penalty is DEC-587, "Listening costs Bold".)
+- Fails if: either stance applies after round 1, more than once, or in every round; Bold adds strength instead of cutting; or On guard spares a lost round instead of landing the last attack.
 
 ### EV-09 — Retreat by the group ends the battle
 - Requirement: DEC-118.
@@ -249,6 +250,8 @@ Source: F1 / 01-tomb-to-battle eval.md (TB-01 to TB-14) and docs/audits/2026-11-
 ## OPEN questions
 
 - Resolved Q-C4-11 **[Bob taste call]**: Does a battle round have a timer on the iPads? Options: (a) no timer; the round waits for every present hero; (b) 30 seconds, then a missing pick becomes a normal attack (DEC-129). Gamewright pick: (a) (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET).
+- ANSWERED (#611, Bob, 2026-11-28, rulings file for #611 (reviewed by Warden and Gamewright)): EV-01 order is stance, end check, then ability (MEC-038, DEC-907), and lists `round.reveal` before the picks.
+- ANSWERED (#611, Bob, 2026-11-28, rulings file for #611 (reviewed by Warden and Gamewright)): Bold and On guard are DEC-607 as written; EV-08 is the once-only check. EV-10 was settled 2026-11-27 (#651).
 - ANSWERED (PT-20, Bob, 2026-11-14, adopted): "Pick for <hero>" sets Guard if the hero can Guard, otherwise a normal attack (DEC-129's no-pick default); EV-13, EV-20.
 - ANSWERED (PT-20, Bob, 2026-11-14, adopted): any iPad of the acting group shows the offer, sat-out heroes' iPads included, only for standing heroes who have not picked; round pick only (EV-12, EV-21).
 - ANSWERED (PT-20, Bob, 2026-11-14, adopted): the tuning key name for the 30 s is left to the PR (e.g. under the battle tuning block).

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { dayTuningFrom } from "../../engine/loops/day/rules.ts";
 import { eventTuningFrom } from "../../engine/loops/event/rules.ts";
+import { battleTuningFrom } from "../../engine/rules/battle/index.ts";
 import {
   autosaveGame,
   beginGame,
@@ -71,6 +72,7 @@ const DEC_703 = {
     shield_wall: { cut_less: 1, small_group_max_heroes: 2, small_group_minimum_cut: 2 },
     automatic_advantage: { per_match: 1, max: 10 },
     potion_hit_points: 4,
+    silent_seat_seconds: 30,
   },
   heroes: {
     fighter: { fight: 3, hit_points: 12 },
@@ -277,6 +279,29 @@ describe("tuning.yaml", () => {
     expect(loaded.c3_end_after_chapter_1).toBe(false);
     expect(loaded.c4_end_after_chapter_3).toBe(true);
     expect(eventTuningFrom(loaded).fightEnabled).toBe(true);
+  });
+
+  it("C4/02 EV-15 the base file carries battle.silent_seat_seconds: 30 and the battle reads it (PT-20)", () => {
+    const raw = parseYaml(readFileSync(join(basePack, "tuning.yaml"), "utf8")) as Tuning;
+    expect(raw.battle.silent_seat_seconds).toBe(30);
+    expect(battleTuningFrom(tuningOf(basePack)).silentSeatSeconds).toBe(30);
+  });
+
+  it("C4/02 EV-15 a missing or misspelled silent_seat_seconds is rejected and named", () => {
+    const dirs: string[] = [];
+    try {
+      for (const edit of [
+        (text: string) => text.replace(/\n {2}silent_seat_seconds: 30[^\n]*\n/, "\n"),
+        (text: string) => text.replace("silent_seat_seconds: 30", "silent_seat_second: 30"),
+        (text: string) => text.replace("silent_seat_seconds: 30", "silent_seat_seconds: 0"),
+      ]) {
+        const run = withTuning(edit);
+        dirs.push(run.dir);
+        expectLint(run.result, "silent_seat_second");
+      }
+    } finally {
+      for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("C4-01 EV-04 an unknown switch is rejected and the field is named", () => {

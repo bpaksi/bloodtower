@@ -11,6 +11,7 @@ import {
   playToDayRoll,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { actOn, deviceMain, holdsFor, readStatus, untilScreen } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
@@ -25,7 +26,6 @@ const QUESTION = "Wake the tower, or play tonight without it?";
 const FAILED_LINE = "The tower did not answer. Try again, or play without it.";
 
 // The board and the iPads do not depend on the project's viewport, so one project runs this.
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
 /** The iPad's body buttons: everything but the bottom bar (EV-14). */
@@ -35,11 +35,9 @@ const bodyButtons = (page: Page) =>
 const bodyLabels = async (page: Page) =>
   (await bodyButtons(page).allInnerTexts()).map((t) => t.trim());
 
-const press = async (page: Page, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
+/** Presses the iPad's button for `promptId`, once the host has taken it and its view is on screen. */
+const press = (page: Page, promptId: string) =>
+  actOn(page, deviceMain(page).locator(`button[data-prompt-id="${promptId}"]`));
 
 const openBoard = async (browser: Browser, baseURL: string) => {
   const context = await browser.newContext({ baseURL, viewport: BOARD });
@@ -127,7 +125,8 @@ test("base board setup shows its steps and waits for one press", async ({ browse
     // One press moves on. A second iPad's press after it changes nothing.
     await press(padA.page, "base-board-done");
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "tower-choice");
-    await expect(deviceMain(padB.page)).toHaveAttribute("data-screen", "tower-choice");
+    await untilScreen(padB.page, "tower-choice");
+    const seqBeforeLate = (await readStatus(padB.page)).seq ?? 0;
     await padB.page.evaluate(() => {
       const socket = (window as unknown as { __btSessionSocket?: WebSocket }).__btSessionSocket;
       socket?.send(
@@ -138,7 +137,8 @@ test("base board setup shows its steps and waits for one press", async ({ browse
         }),
       );
     });
-    await padB.page.waitForTimeout(500);
+    // The host refuses the late press and still answers it: wait for that answer, then look.
+    await untilScreen(padB.page, "tower-choice", { afterSeq: seqBeforeLate });
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "tower-choice");
     const presses = session.host.loadRun().presses.filter((p) => p.promptId === "base-board-done");
     expect(presses.filter((p) => p.winner)).toHaveLength(1);
@@ -161,8 +161,7 @@ test("base board setup shows its steps and waits for one press", async ({ browse
     await expect(deviceMain(padA.page)).toHaveAttribute("data-screen", "pick-story");
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "pick-story");
     await expect(board.page.locator("[data-join-corner]")).toHaveCount(1);
-    await padA.page.waitForTimeout(1000);
-    expect(session.tower.sent()).toEqual([]);
+    await holdsFor(1000, () => expect(session.tower.sent()).toEqual([]));
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
     await session.host.close();
@@ -182,13 +181,11 @@ test("a failed connect or calibrate asks again; nothing physical happens without
     const pad = await openPad(browser, session.baseURL, session.host.joinCode);
     contexts.push(pad.context);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "base-board");
-    await pad.page.waitForTimeout(1000);
-    expect(sentTypes(tower)).toEqual([]);
+    await holdsFor(1000, () => expect(sentTypes(tower)).toEqual([]));
 
     await press(pad.page, "base-board-done");
-    await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "tower-choice");
-    await pad.page.waitForTimeout(1000);
-    expect(sentTypes(tower)).toEqual([]);
+    await untilScreen(pad.page, "tower-choice");
+    await holdsFor(1000, () => expect(sentTypes(tower)).toEqual([]));
 
     // EV-08: a failed connect shows its code on the iPad, a toast on the board, then asks again.
     tower.failNextConnect();
@@ -205,16 +202,14 @@ test("a failed connect or calibrate asks again; nothing physical happens without
     await expect.poll(() => bodyLabels(pad.page)).toEqual(["Connect Tower", "Play without Tower"]);
     await shot(board.page, "tower-failed-board", testInfo);
     await shot(pad.page, "tower-failed-ipad", testInfo);
-    await pad.page.waitForTimeout(3000);
-    expect(sentTypes(tower)).toEqual([]);
+    await holdsFor(3000, () => expect(sentTypes(tower)).toEqual([]));
 
     // EV-07: connect goes out only on its press; calibrate waits for its own press.
     await press(pad.page, "tower-connect");
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "tower-wake");
     await expect(board.page.locator("[data-tower-progress]")).not.toBeEmpty();
     await expect.poll(() => bodyLabels(pad.page)).toEqual(["Calibrate"]);
-    await pad.page.waitForTimeout(3000);
-    expect(sentTypes(tower)).toEqual(["connect"]);
+    await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(["connect"]));
     await expect(board.page.locator("main button")).toHaveCount(0);
     await shot(board.page, "tower-wake-board", testInfo);
 
@@ -223,14 +218,12 @@ test("a failed connect or calibrate asks again; nothing physical happens without
     await expect(pad.page.locator('[data-error-code="tower-command-failed"]')).toBeVisible();
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "tower-choice");
     await expect.poll(() => bodyLabels(pad.page)).toEqual(["Connect Tower", "Play without Tower"]);
-    await pad.page.waitForTimeout(3000);
-    expect(sentTypes(tower)).toEqual(["connect"]);
+    await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(["connect"]));
 
     await press(pad.page, "tower-connect");
     await press(pad.page, "tower-calibrate");
-    await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
-    await pad.page.waitForTimeout(3000);
-    expect(sentTypes(tower)).toEqual(["connect", "calibrate"]);
+    await untilScreen(pad.page, "pick-story");
+    await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(["connect", "calibrate"]));
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
     await session.host.close();
@@ -285,13 +278,14 @@ for (const track of ["without", "connect"] as const) {
       restarted = await restartHost(session, seed, tower);
       const again = await openPad(browser, session.baseURL, restarted.joinCode);
       contexts.push(again.context);
-      await expect(deviceMain(again.page)).toHaveAttribute("data-screen", "pick-story");
-      await again.page.waitForTimeout(1500);
-      await expect(again.page.locator('button[data-prompt-id="base-board-done"]')).toHaveCount(0);
-      await expect(again.page.locator('button[data-prompt-id="play-without-tower"]')).toHaveCount(
-        0,
-      );
-      await expect(again.page.locator('button[data-prompt-id="tower-connect"]')).toHaveCount(0);
+      await untilScreen(again.page, "pick-story");
+      await holdsFor(1500, async () => {
+        await expect(again.page.locator('button[data-prompt-id="base-board-done"]')).toHaveCount(0);
+        await expect(again.page.locator('button[data-prompt-id="play-without-tower"]')).toHaveCount(
+          0,
+        );
+        await expect(again.page.locator('button[data-prompt-id="tower-connect"]')).toHaveCount(0);
+      });
       if (track === "without") {
         // EV-13: no tower question and no volume step; the story list shows at once.
         await expect(
@@ -333,8 +327,7 @@ test("a restart in the middle of the Enter starts again from the join and sends 
     contexts.push(board.context);
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "table-join");
     await expect(board.page.locator("[data-join-code] .bt-qr-lg")).toBeVisible();
-    await board.page.waitForTimeout(3000);
-    expect(tower.sent()).toEqual([]);
+    await holdsFor(3000, () => expect(tower.sent()).toEqual([]));
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
     await restarted?.close().catch(() => undefined);
@@ -495,9 +488,10 @@ test("Play without Tower: no volume step, no volume line, the story list at once
       expect(await bodyText(pad.page)).not.toContain("Enable");
     }
     await expect(board.page.getByText(/How loud/)).toHaveCount(0);
-    await padA.page.waitForTimeout(1000);
-    expect(soundCommands(session.tower)).toEqual([]);
-    expect(session.tower.sent()).toEqual([]);
+    await holdsFor(1000, () => {
+      expect(soundCommands(session.tower)).toEqual([]);
+      expect(session.tower.sent()).toEqual([]);
+    });
     await shot(board.page, "no-volume-board", testInfo);
     await shot(padA.page, "no-volume-ipad", testInfo);
   } finally {
@@ -548,8 +542,7 @@ test("the gear Volume item in a game: greyed with the reason without the tower, 
     const before = await sentFrames(pad.page);
     await item.dispatchEvent("click");
     await item.click({ force: true });
-    await pad.page.waitForTimeout(800);
-    expect(await sentFrames(pad.page)).toBe(before);
+    await holdsFor(800, async () => expect(await sentFrames(pad.page)).toBe(before));
     await expect(board.page.locator('[data-panel="volume"]')).toHaveCount(0);
     await expect(boardMain(board.page)).toHaveAttribute("data-paused", "false");
     expect(without.tower.sent()).toEqual([]);
@@ -600,8 +593,7 @@ test("nothing physical without a press: join, Pick story, reload each iPad, rest
       await pad.page.reload();
       await expect.poll(() => bodyLabels(pad.page)).toEqual(VOLUME_ROWS);
     }
-    await padA.page.waitForTimeout(2000);
-    expect(soundCommands(session.tower)).toEqual([]);
+    await holdsFor(2000, () => expect(soundCommands(session.tower)).toEqual([]));
 
     // One game on the way, so the restart has a saved game to Continue.
     await press(padA.page, "volume-1");
@@ -622,8 +614,7 @@ test("nothing physical without a press: join, Pick story, reload each iPad, rest
       await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
       await expect.poll(() => bodyLabels(pad.page)).toEqual(VOLUME_ROWS);
     }
-    await againA.page.waitForTimeout(2000);
-    expect(tower.sent()).toEqual([]);
+    await holdsFor(2000, () => expect(tower.sent()).toEqual([]));
 
     // A restart never reconnects the tower, so the link is down: a Volume press counts as played
     // for Keep but sends nothing. Then Continue restores the saved game, still silent.
@@ -635,8 +626,7 @@ test("nothing physical without a press: join, Pick story, reload each iPad, rest
     await expect(deviceMain(againA.page)).toHaveAttribute("data-screen", /^(play|pause)$/, {
       timeout: 30_000,
     });
-    await againA.page.waitForTimeout(2000);
-    expect(tower.sent()).toEqual([]);
+    await holdsFor(2000, () => expect(tower.sent()).toEqual([]));
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
     await restarted?.close().catch(() => undefined);
@@ -658,13 +648,11 @@ test("connect track: a volume plays Dungeon Complete on the tower only on its pr
     contexts.push(pad.context);
     await enterWithTowerKeepSound(pad.page);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
-    await pad.page.waitForTimeout(3000);
-    expect(sentTypes(tower)).toEqual(["connect", "calibrate"]);
+    await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(["connect", "calibrate"]));
 
     const keep = pad.page.locator('button[data-prompt-id="volume-keep"]');
     await expect(keep).toBeDisabled();
-    await pad.page.waitForTimeout(1000);
-    expect(soundCommands(tower)).toEqual([]);
+    await holdsFor(1000, () => expect(soundCommands(tower)).toEqual([]));
 
     // Volume 0 plays once.
     await press(pad.page, "volume-0");
@@ -672,8 +660,7 @@ test("connect track: a volume plays Dungeon Complete on the tower only on its pr
       .poll(() => soundCommands(tower))
       .toEqual([{ type: "sound", soundIndex: 58, volume: 0 }]);
     await expect(keep).toBeEnabled();
-    await pad.page.waitForTimeout(3000);
-    expect(soundCommands(tower)).toHaveLength(1);
+    await holdsFor(3000, () => expect(soundCommands(tower)).toHaveLength(1));
 
     // EV-09: Volume 1, Try another, Volume 2, Keep. Two more sounds, one per press.
     await press(pad.page, "volume-again");
@@ -688,8 +675,7 @@ test("connect track: a volume plays Dungeon Complete on the tower only on its pr
     await expect(
       pad.page.locator('button[data-prompt-id^="continue-pick-story-"]').first(),
     ).toBeVisible();
-    await pad.page.waitForTimeout(1500);
-    expect(soundCommands(tower)).toHaveLength(3);
+    await holdsFor(1500, () => expect(soundCommands(tower)).toHaveLength(3));
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
     await session.host.close();

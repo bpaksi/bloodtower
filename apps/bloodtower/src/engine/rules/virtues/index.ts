@@ -103,8 +103,17 @@ const fixture: VirtueDef = {
   apply: (_ctx, optionId) => FIXTURE_OPTIONS.some((o) => o.id === optionId),
 };
 
+/**
+ * A guard virtue (DEC-129, DEC-319, DEC-556): in a battle round its holder may Guard, taking the
+ * foe's hit for the party. It shows no line at the turn's start. 1.0's virtue cards are not in the
+ * engine yet, so this one id stands for them: a hero holding it can Guard (C4 / 02, 10).
+ */
+export const GUARD_VIRTUE = "guard";
+
+const guard: VirtueDef = { id: GUARD_VIRTUE, name: "Guard", effect: () => null };
+
 export const VIRTUES: ReadonlyMap<string, VirtueDef> = new Map(
-  [infused, fortunate, fixture].map((def) => [def.id, def]),
+  [infused, fortunate, fixture, guard].map((def) => [def.id, def]),
 );
 
 /** The virtue ids a hero holds. Absent: none. */

@@ -15,7 +15,9 @@ import {
   passChapterCard,
   setSoundAndKeep,
   startAcceptanceHost,
+  waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
  * C3/12 PR 2 (UI-041): the event scene on the board and the iPad, through the real host. A group
@@ -97,8 +99,6 @@ const sendAct = (page: Page, promptId: string, actionId: string) =>
     { promptId, actionId },
   );
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
 const grantWakeLock = async (page: Page) => {
   await page.addInitScript(() => {
     const lock = {
@@ -110,14 +110,6 @@ const grantWakeLock = async (page: Page) => {
     };
     Object.defineProperty(navigator, "wakeLock", { configurable: true, get: () => lock });
   });
-};
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
 };
 
 const startGame = async (
@@ -157,31 +149,31 @@ const startGame = async (
   } else {
     await enterWithoutTower(pad);
   }
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   if (pad2) {
     await holdHeroesFromTest(pad, FOUR.slice(0, -1));
     await holdHeroesFromTest(pad2, FOUR.slice(-1));
   } else {
     await holdHeroesFromTest(pad, [...FOUR]);
   }
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await passChapterCard(pad, session.waitClock);
-  await clickAct(pad, "continue");
+  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
   return { session, context, pad, board, pad2, context2 };
 };
@@ -247,11 +239,15 @@ const expectPartyHealth = async (pad: Page, board: Page, hp: string) => {
   }
 };
 
-/** Time on the host's fake clock, then a beat for the views to arrive. */
+/**
+ * Time on the host's fake clock. What it ends is waited for by the retrying check after it; what
+ * it must not end is held with `holdsFor` there, for the time the host's views take to arrive.
+ */
 const tick = async (game: Game, ms: number) => {
   game.session.waitClock?.advance(ms);
-  await game.pad.waitForTimeout(300);
 };
+
+const HOLD_MS = 300;
 
 const expectToolbar = async (page: Page) => {
   const footer = page.locator("footer.bt-bar--bottom");
@@ -289,7 +285,7 @@ const checkHelp = async (pad: Page, board: Page) => {
 };
 
 const shoot = async (testInfo: TestInfo, name: string, pad: Page, board: Page) => {
-  await board.waitForTimeout(400);
+  await waitForBoardAnimationsSettled(board);
   const dir = process.env.BT_SHOTS_DIR;
   if (dir) {
     await pad.screenshot({ path: `${dir}/${name}-ipad.png` });
@@ -300,33 +296,6 @@ const shoot = async (testInfo: TestInfo, name: string, pad: Page, board: Page) =
     body: await board.screenshot(),
     contentType: "image/png",
   });
-};
-
-/**
- * The iPad hands its heroes back before the host goes down. A save keeps the holder's device id,
- * and a host restart cannot log that device's drop (a quit stops the replay before it), so
- * without this the new iPad cannot take the heroes and is not at the event (DEC-019). The
- * releases are logged presses: a Continue replays them.
- */
-const releaseHeroes = async (pad: Page) => {
-  await pad.evaluate(
-    (heroes) => {
-      const socket = (window as unknown as { __btSessionSocket?: WebSocket }).__btSessionSocket;
-      if (!socket || socket.readyState !== WebSocket.OPEN)
-        throw new Error("Session socket is not open.");
-      for (const heroId of heroes) {
-        socket.send(
-          JSON.stringify({
-            v: 2,
-            type: "act",
-            payload: { promptId: "hero-hold", actionId: "release", args: { heroId } },
-          }),
-        );
-      }
-    },
-    [...FOUR],
-  );
-  await pad.waitForTimeout(500);
 };
 
 const quitToSession = async (pad: Page) => {
@@ -358,7 +327,7 @@ const resumeGame = async (
   await installSendCounter(pad);
   await grantWakeLock(pad);
   await pad.goto(`/join?code=${session.host.joinCode}`);
-  await clickAct(pad, "continue", "continue-saved-game");
+  await act(pad, "continue-saved-game", "continue");
   await holdHeroesFromTest(pad, [...FOUR]);
   await finishPieceCheck(pad);
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
@@ -393,10 +362,10 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
       await shoot(testInfo, "ev05-hazard", pad, board);
       // 5 s on the clock, with and without an audio end: still on the choice.
       await tick(game, 5_000);
-      await expect(options(pad)).toHaveCount(2);
+      await holdsFor(HOLD_MS, () => expect(options(pad)).toHaveCount(2));
       await reportNarrationEnded(board, "event.hazard.1");
       await tick(game, 5_000);
-      await expect(options(pad)).toHaveCount(2);
+      await holdsFor(HOLD_MS, () => expect(options(pad)).toHaveCount(2));
       await expect(board.locator("[data-event-cost]")).toHaveCount(0);
       await expect(health(board, "hero-a")).toHaveAttribute("data-health", "9/9");
       // The hit-point cost: the cost line, and −2 on every present hero.
@@ -410,7 +379,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     }
   });
 
-  test("EV-02, EV-05: foes offer Go around and Pay them off, no Fight; the purse gates the pay-off", async ({
+  test("EV-02, EV-05: foes offer Fight, Go around and Pay them off (Fight is on from C4/02); the purse gates the pay-off", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
@@ -429,17 +398,17 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
       const { pad, board } = game;
       try {
         await expect(words(board)).toHaveText("Foes block the way. Stand fast or turn back.");
-        await expect(options(pad)).toHaveCount(2);
+        await expect(options(pad)).toHaveCount(3);
         await expect(pad.locator('[data-event-option="go-around"]')).toHaveText("Go around");
         const pay = pad.locator('[data-event-option="pay-off"]');
         await expect(pay).toHaveText("Pay them off (5 gold)");
         if (enabled) await expect(pay).toBeEnabled();
         else await expect(pay).toBeDisabled();
         await expect(pad.locator('[data-event-option="go-around"]')).toBeEnabled();
-        await expect(deviceMain(pad).getByRole("button", { name: /fight/i })).toHaveCount(0);
-        await expect(pad.locator('[data-event-option="fight"]')).toHaveCount(0);
+        await expect(pad.locator('[data-event-option="fight"]')).toHaveText("Fight");
+        await expect(pad.locator('[data-event-option="fight"]')).toBeEnabled();
         await tick(game, 5_000);
-        await expect(options(pad)).toHaveCount(2);
+        await holdsFor(HOLD_MS, () => expect(options(pad)).toHaveCount(3));
         if (enabled) await shoot(testInfo, "ev05-foes", pad, board);
       } finally {
         await closeAll(game);
@@ -541,7 +510,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
       await expectToolbar(pad);
       await checkHelp(pad, board);
       await tick(game, 3_800);
-      await expect(scene(board)).toBeVisible();
+      await holdsFor(HOLD_MS, () => expect(scene(board)).toBeVisible());
       await tick(game, 300);
       await expect(scene(board)).toHaveCount(0, { timeout: 20_000 });
     } finally {
@@ -620,11 +589,14 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     const { pad, board } = game;
     try {
       await expect(words(board)).toHaveText("Foes block the way. Stand fast or turn back.");
-      await expect(options(pad)).toHaveCount(2);
-      expect(await options(pad).allInnerTexts()).toEqual(["Go around", "Pay them off (5 gold)"]);
-      await expect(deviceMain(pad).getByRole("button", { name: /fight/i })).toHaveCount(0);
+      await expect(options(pad)).toHaveCount(3);
+      expect(await options(pad).allInnerTexts()).toEqual([
+        "Fight",
+        "Go around",
+        "Pay them off (5 gold)",
+      ]);
       await tick(game, 5_000);
-      await expect(options(pad)).toHaveCount(2);
+      await holdsFor(HOLD_MS, () => expect(options(pad)).toHaveCount(3));
       await expectToolbar(pad);
     } finally {
       await closeAll(game);
@@ -642,7 +614,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
       await expect(hazard.board.locator("[data-event-cost]")).toBeVisible();
       await expect(bodyButtons(hazard.pad).filter({ hasText: /Next|Continue/ })).toHaveCount(0);
       await tick(hazard, 3_800);
-      await expect(scene(hazard.board)).toBeVisible();
+      await holdsFor(HOLD_MS, () => expect(scene(hazard.board)).toBeVisible());
       await tick(hazard, 300);
       await expect(scene(hazard.board)).toHaveCount(0, { timeout: 20_000 });
     } finally {
@@ -652,10 +624,9 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     const quiet = await play(browser, testInfo, seedFor("quiet", "~test-event-line:event.quiet.1"));
     try {
       await tick(quiet, 4_500);
-      await expect(scene(quiet.board)).toBeVisible();
+      await holdsFor(HOLD_MS, () => expect(scene(quiet.board)).toBeVisible());
       await reportNarrationEnded(quiet.board, "another.line");
-      await quiet.pad.waitForTimeout(300);
-      await expect(scene(quiet.board)).toBeVisible();
+      await holdsFor(HOLD_MS, () => expect(scene(quiet.board)).toBeVisible());
       await reportNarrationEnded(quiet.board, "event.quiet.1");
       await expect(scene(quiet.board)).toHaveCount(0, { timeout: 20_000 });
     } finally {
@@ -740,7 +711,6 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
       await expect(options(first.pad)).toHaveCount(2, { timeout: 30_000 });
       before = await options(first.pad).allInnerTexts();
       expect(before).toHaveLength(2);
-      await releaseHeroes(first.pad);
       await quitToSession(first.pad);
     } finally {
       await closeAll(first);
@@ -778,10 +748,10 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
       menuBefore = await readMenu(first.pad);
       expect(menuBefore.length).toBeGreaterThan(0);
       const volume = first.pad.locator('[data-menu] button[data-gear-item="volume"]');
+      await expect(volume).toBeVisible();
       if (await volume.isEnabled()) await volume.click();
       else await first.pad.locator('[data-menu] button[data-gear-item="current-party"]').click();
       await expect(first.board.locator("[data-panel]")).toBeVisible({ timeout: 20_000 });
-      await releaseHeroes(first.pad);
     } finally {
       await closeAll(first);
     }

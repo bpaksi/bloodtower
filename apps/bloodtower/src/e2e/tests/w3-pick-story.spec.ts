@@ -15,6 +15,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { act, deviceMain } from "./support/device.ts";
 
 const BOARD_SIZES = [
   { width: 1024, height: 594 },
@@ -27,14 +28,6 @@ const DAY_SLICE = "Raiders have closed the roads around Greyford. The herald ask
 const COUNT_LINE = "The Count has taken Lenka. Bring her home before she's his.";
 const WAITING = "Waiting for an iPad to choose a story.";
 const PLAYERS = "1\u20134 players";
-
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
-const clickAct = async (page: Page, actionId: string, promptId: string) => {
-  const button = page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`);
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
 
 const boxOf = async (locator: Locator) => {
   const box = await locator.boundingBox();
@@ -279,7 +272,7 @@ test("Pick story lists the same stories in the same order as main (C3-01 EV-03)"
       await expect(focus).toHaveAttribute("data-story-focus", "dracula", { timeout: 500 });
     }).toPass();
     await expect(focus).toHaveAttribute("data-playable", "false");
-    await clickAct(device, "continue", "continue-pick-story-dracula");
+    await act(device, "continue-pick-story-dracula", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "not-playable");
     await expect(device.getByRole("button", { name: "Long", exact: true })).toHaveCount(0);
   } finally {
@@ -386,7 +379,7 @@ test("Choose on Dracula stops, and Back still chooses The Ruined Keep", async ({
       "dracula",
     );
     const before = session.tower.sent().filter((item) => item.type === "connect").length;
-    await clickAct(device, "continue", "continue-pick-story-dracula");
+    await act(device, "continue-pick-story-dracula", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "not-playable");
     await expect(board.locator("main")).toHaveAttribute("data-screen", "not-playable");
     await expect(board.locator("main")).not.toHaveAttribute("data-screen", "game-settings");
@@ -449,7 +442,7 @@ test("Choose on Dracula stops, and Back still chooses The Ruined Keep", async ({
     await expect(countChoose).toBeEnabled();
     await device.locator('button[data-action="story-prev"]').click();
     await expect(board.locator("[data-story-focus]")).toHaveAttribute("data-story-focus", "test");
-    await clickAct(device, "continue", "continue-pick-story-test");
+    await act(device, "continue-pick-story-test", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "game-settings");
     await expect(board.locator("main")).toHaveAttribute("data-screen", "game-settings");
     await expect(deviceMain(device)).not.toHaveAttribute("data-screen", "not-playable");
@@ -468,7 +461,7 @@ test("a not-ready visit does not resume the Count", async ({ browser }, testInfo
   try {
     await reachPickStory(device, session.host.joinCode);
     await device.locator('button[data-action="story-next"]').click();
-    await clickAct(device, "continue", "continue-pick-story-dracula");
+    await act(device, "continue-pick-story-dracula", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "not-playable");
   } finally {
     await context.close();
@@ -513,9 +506,38 @@ const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as cons
 const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-stair-04"] as const;
 const PICK_WAIT_MS = 5000;
 
+/**
+ * The iPad's `data-screen` values over a window of `ms`, in order: the one on screen when it
+ * starts, then each change a MutationObserver sees. A screen that waits for a press shows one value.
+ */
+const screensDuring = (page: Page, ms: number) =>
+  page.evaluate(
+    (windowMs) =>
+      new Promise<string[]>((resolve) => {
+        const current = () =>
+          document.querySelector("main.bt-device")?.getAttribute("data-screen") ?? "none";
+        const seen = [current()];
+        const observer = new MutationObserver(() => {
+          const now = current();
+          if (seen.at(-1) !== now) seen.push(now);
+        });
+        observer.observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ["data-screen"],
+        });
+        setTimeout(() => {
+          observer.disconnect();
+          resolve(seen);
+        }, windowMs);
+      }),
+    ms,
+  );
+
 /** Pick story with both doors and the iPad's carousel controls; nothing has moved on. */
 const expectPickStoryWaiting = async (board: Page, device: Page) => {
-  await device.waitForTimeout(PICK_WAIT_MS);
+  expect(await screensDuring(device, PICK_WAIT_MS)).toEqual(["pick-story"]);
   await expect(deviceMain(device)).toHaveAttribute("data-screen", "pick-story");
   await expect(board.locator("main")).toHaveAttribute("data-screen", "pick-story");
   await expect(board.locator("main")).not.toHaveAttribute("data-screen", "game-settings");
@@ -527,26 +549,26 @@ const expectPickStoryWaiting = async (board: Page, device: Page) => {
 
 /** From Pick story on The Ruined Keep to the session screen: a whole setup, the opening, Quit. */
 const playToQuit = async (device: Page) => {
-  await clickAct(device, "continue", "continue-pick-story-test");
-  await clickAct(device, "continue", "continue-game-settings");
+  await act(device, "continue-pick-story-test", "continue");
+  await act(device, "continue-game-settings", "continue");
   await expect(deviceMain(device)).toHaveAttribute("data-screen", "claim-heroes");
   await holdHeroesFromTest(device, [...HERO_IDS]);
-  await clickAct(device, "continue", "continue-claim-heroes");
+  await act(device, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(device)).toHaveAttribute("data-setup-step", id, {
       timeout: 20_000,
     });
-    if (id === "starting-purse") await clickAct(device, "spin", "spin-setup-starting-purse");
-    await clickAct(device, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
+    await act(device, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(device)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await clickAct(device, "continue", "continue-begin");
-  for (const id of OPENING_IDS) await clickAct(device, "continue", `continue-opening-${id}`);
+  await act(device, "continue-begin", "continue");
+  for (const id of OPENING_IDS) await act(device, `continue-opening-${id}`, "continue");
   await expect(deviceMain(device)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
   const dismissWake = device.locator('[data-action="dismiss-wake-notice"]');
   if ((await dismissWake.count()) > 0) await dismissWake.click();
   await device.locator('[data-action="menu"]').click();
-  await clickAct(device, "quit-story", "menu-quit");
+  await act(device, "menu-quit", "quit-story");
   await expect(deviceMain(device)).toHaveAttribute("data-screen", "session", {
     timeout: 20_000,
   });
@@ -581,14 +603,14 @@ test("Pick story waits 5 s on a cold start and after a quit; the iPad shows the 
 
     // Quit a game, then New game: Pick story waits again.
     await playToQuit(device);
-    await clickAct(device, "new-game", "session-new-game");
-    await clickAct(device, "new-game", "session-new-confirm");
+    await act(device, "session-new-game", "new-game");
+    await act(device, "session-new-confirm", "new-game");
     await expectPickStoryWaiting(board, device);
     await expect(device.locator('button[data-prompt-id="continue-saved-game"]')).toHaveCount(0);
 
     // Choosing Dracula stops on not-ready and binds nothing.
     await next.click();
-    await clickAct(device, "continue", "continue-pick-story-dracula");
+    await act(device, "continue-pick-story-dracula", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "not-playable");
     await expect(board.locator("main")).toHaveAttribute("data-screen", "not-playable");
     await expect(board.locator("[data-setting]")).toHaveCount(0);
@@ -606,8 +628,8 @@ test("a restart on Pick story keeps Continue and the focused door (EV-05)", asyn
   const { databasePath } = first.session;
   try {
     await playToQuit(first.device);
-    await clickAct(first.device, "new-game", "session-new-game");
-    await clickAct(first.device, "new-game", "session-new-confirm");
+    await act(first.device, "session-new-game", "new-game");
+    await act(first.device, "session-new-confirm", "new-game");
     await expect(deviceMain(first.device)).toHaveAttribute("data-screen", "pick-story");
     await first.device.locator('button[data-action="story-next"]').click();
     await expect(first.board.locator("[data-story-focus]")).toHaveAttribute(
@@ -643,7 +665,7 @@ test("a restart on Pick story keeps Continue and the focused door (EV-05)", asyn
     expect(order.indexOf("continue-saved-game")).toBeLessThan(
       order.indexOf("continue-pick-story-dracula"),
     );
-    await device.waitForTimeout(PICK_WAIT_MS);
+    expect(await screensDuring(device, PICK_WAIT_MS)).toEqual(["pick-story"]);
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "pick-story");
   } finally {
     await context.close();

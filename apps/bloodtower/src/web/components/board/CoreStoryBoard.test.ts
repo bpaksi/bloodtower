@@ -662,6 +662,75 @@ describe("corruption mark on the band", () => {
     ]);
   });
 
+  it("C4/09 EV-20: in a battle the foe panel carries the mark, the band's is not drawn twice", () => {
+    const heroRow = (id: string, name: string, marked: boolean) => ({
+      heroId: id,
+      name,
+      hp: { hp: 9, max: 9 },
+      out: false,
+      corruptions: marked ? 2 : 0,
+      picked: false,
+      pickLabel: null,
+      canGuard: false,
+      spells: [],
+      cursed: null,
+      marked,
+    });
+    const markup = html({
+      screen: "play",
+      levels: [join, { id: "play", label: "play", shows: "Day 1" }],
+      heroes,
+      narration: null,
+      actions: [],
+      table: {
+        chapter: "Proving Grounds",
+        day: 1,
+        health: "unavailable",
+        purse: "unavailable",
+        actingGroup: "Hero A",
+        actingHeroId: "hero-a",
+        movesLeft: 0,
+        moveRoll: 3,
+        modifier: "none",
+        waitingFor: null,
+        groups: [groupOf("hero-a", "Hero A")],
+        corruptions: [
+          { heroId: "hero-a", heroName: "Hero A", panelHeroId: "hero-a", count: 2 },
+          { heroId: "hero-b", heroName: "Hero B", panelHeroId: "hero-a", count: 2 },
+        ],
+        battle: {
+          battleId: "hero-a-day-1",
+          groupId: "hero-a",
+          stage: "choice",
+          round: 0,
+          canRetreat: true,
+          guard: null,
+          foe: {
+            id: "f",
+            name: "Cave Wolves",
+            level: 1,
+            wounds: 7,
+            start: 7,
+            traits: ["Beast", "Melee"],
+          },
+          heroes: [heroRow("hero-a", "Hero A", true), heroRow("hero-b", "Hero B", true)],
+          waiting: [],
+          choice: null,
+          warn: ["hero-a", "hero-b"],
+          pickFor: [],
+          beat: null,
+          horn: true,
+          lastRound: null,
+          end: null,
+        },
+      },
+      place: null,
+    } as BoardView);
+    expect(markup.match(/data-corruption-mark=/g)).toHaveLength(2);
+    expect(markup).not.toContain('data-corruption-mark="hero-a"');
+    expect(markup.match(/data-corruption-warning/g)).toHaveLength(1);
+  });
+
   it("EV-03: the threshold is the engine's loss limit minus one", () => {
     limit.value = 3;
     expect(CORRUPTION_LOSS_LIMIT).toBe(3);

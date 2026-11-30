@@ -14,6 +14,7 @@ import {
   startAcceptanceHost,
   type WaitClock,
 } from "./support/acceptance.ts";
+import { act, betweenTurnButtons, deviceMain, pressBetween } from "./support/device.ts";
 
 /**
  * C3/17 (SCR-019, DEC-116, DEC-117, DEC-627, PT-03, PT-04, PT-10): the Game stats screen on the
@@ -35,7 +36,6 @@ const HELP = "Here's how tonight went. Rate it if you like, then tap Play again.
 /** The rows of a finished game, in order (SCR-019, DEC-627). No skulls, seals or tap row. */
 const ROWS = ["Outcome", "Time played", "Days", "Quests done", "Corruptions", "Gold", "Length"];
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 const statsPanel = (board: Page) => board.locator('[data-startup-panel="game-stats"]');
 
@@ -127,14 +127,6 @@ const installSendCounter = async (page: Page) => {
 const sentCount = (page: Page) =>
   page.evaluate(() => (window as unknown as { __btSent?: number }).__btSent ?? 0);
 
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 type Table = {
   host: Awaited<ReturnType<typeof startAcceptanceHost>>;
   pad: Page;
@@ -169,24 +161,24 @@ const openTable = async (
   await pad.goto(`/join?code=${host.host.joinCode}`);
   if (options.tower) await enterWithTower(pad);
   else await enterWithoutTower(pad);
-  await clickAct(pad, "continue", "continue-pick-story-test");
+  await act(pad, "continue-pick-story-test", "continue");
   const size = pad.locator('button[data-setting="party-size"][data-option="n-1"]');
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
   const hintsOff = pad.locator('button[data-setting="hints"][data-option="off"]');
   await hintsOff.click();
   await expect(hintsOff).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, ["hero-a"]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await passChapterCard(pad, clock);
   return {
@@ -217,22 +209,24 @@ const outcomeStageIs = async (table: Pick<Table, "pad" | "board">, stage: string
 const playUntilOutcome = async (table: Table) => {
   for (let guard = 0; guard < 150; guard += 1) {
     if (await deviceMain(table.pad).getAttribute("data-outcome-stage")) return;
-    const next = table.pad
-      .locator(
-        'button[data-action-id="continue"]:enabled, button[data-action-id="record"]:enabled, button[data-action-id="end-turn"]:enabled',
-      )
-      .first();
-    if ((await next.count()) > 0) {
-      await next.click({ force: true, timeout: 2_000 }).catch((error: unknown) => {
-        const lost =
-          error instanceof Error &&
-          (error.name === "TimeoutError" || /not visible|detached/.test(error.message));
-        if (!lost) throw error;
-      });
-    } else {
-      table.clock.advance(4_000);
+    const actions = ["continue", "record", "end-turn"];
+    // A press the panel swaps out from under is looked at again on the next pass.
+    if (!(await pressBetween(table.pad, { actions }))) {
+      // Nothing is offered: each poll moves the clock, until a button or the outcome shows.
+      await expect
+        .poll(
+          async () => {
+            const ready =
+              (await deviceMain(table.pad).getAttribute("data-outcome-stage")) !== null ||
+              (await betweenTurnButtons(table.pad, actions).count()) > 0;
+            // Look first, then move the clock: an advance past the scene would skip it.
+            if (!ready) table.clock.advance(4_000);
+            return ready;
+          },
+          { timeout: 20_000 },
+        )
+        .toBe(true);
     }
-    await table.pad.waitForTimeout(120);
   }
   await outcomeStageIs(table, "scene");
 };
@@ -240,11 +234,17 @@ const playUntilOutcome = async (table: Table) => {
 /** From the outcome scene through its beats to the stats screen on both screens. */
 const reachStats = async (table: Table) => {
   await playUntilOutcome(table);
-  for (let guard = 0; guard < 6; guard += 1) {
-    if ((await deviceMain(table.pad).getAttribute("data-screen")) === "session") break;
-    table.clock.advance(4_000);
-    await table.pad.waitForTimeout(250);
-  }
+  // Each beat ends on the wait clock: each poll moves it, until the session screen shows.
+  await expect
+    .poll(
+      async () => {
+        if ((await deviceMain(table.pad).getAttribute("data-screen")) === "session") return true;
+        table.clock.advance(4_000);
+        return false;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
   await expect(deviceMain(table.pad)).toHaveAttribute("data-screen", "session", {
     timeout: 20_000,
   });
@@ -374,7 +374,7 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
       // EV-02, EV-11: rating is optional; Back needs none and the rating is kept.
       await rate(pad, 4);
       await expect.poll(async () => (await boardRows(board)).value("How was tonight?")).toBe("4");
-      await clickAct(pad, "back", "stats-back");
+      await act(pad, "stats-back", "back");
       await expect(pad.locator("[data-session-buttons]")).toBeVisible({ timeout: 20_000 });
       await expect(board.locator("[data-session-row='game']").first()).toContainText(/lost/i);
 
@@ -418,13 +418,13 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
       await expect(statsPanel(board)).not.toContainText("No win yet to compare");
 
       // EV-07: Back, open the finished game, Play again starts the same story's setup.
-      await clickAct(pad, "back", "stats-back");
+      await act(pad, "stats-back", "back");
       await expect(pad.locator("[data-session-buttons]")).toBeVisible({ timeout: 20_000 });
       await expect(board.locator("[data-session-row='game']").first()).toContainText(/won/i);
       await pad.locator("[data-game-row]").first().click();
       await expect(pad.locator("[data-game-stats]")).toBeVisible({ timeout: 20_000 });
       // No rating was given and Play again is still pressable (EV-02).
-      await clickAct(pad, "play-again", "stats-play-again");
+      await act(pad, "stats-play-again", "play-again");
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes", {
         timeout: 20_000,
       });
@@ -442,13 +442,13 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
       const { pad, board } = table;
       // Quit mid-game: tonight's games list it as quit.
       await pad.locator('[data-action="menu"]').click();
-      await clickAct(pad, "quit-story", "menu-quit");
+      await act(pad, "menu-quit", "quit-story");
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
       await expect(pad.locator("[data-game-row]")).toHaveCount(1);
       await expect(pad.locator("[data-game-row]").first()).toContainText(/quit/i);
 
       // Continue it and win it.
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad, ["hero-a"]);
       await finishPieceCheck(pad);
       await table.host.host.applyTestSeed("~test-quests-done:herald+ambush");
@@ -461,7 +461,7 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
       const numbers = ROWS.map((label) => after.value(label));
 
       // One row for the game, marked won; no row reads quit.
-      await clickAct(pad, "back", "stats-back");
+      await act(pad, "stats-back", "back");
       await expect(pad.locator("[data-session-buttons]")).toBeVisible({ timeout: 20_000 });
       const rowTexts = (await pad.locator("[data-game-row]").allInnerTexts()).map((text) =>
         text.trim().replace(/\s+/g, " "),

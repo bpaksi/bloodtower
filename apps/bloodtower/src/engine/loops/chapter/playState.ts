@@ -27,6 +27,12 @@ export type StartAssignment = {
 export type PlayContent = {
   board: BoardGraph;
   moveRoll: MoveRollConfig;
+  /**
+   * The story's base tuning, as the pack gave it (C4/02). The battle reads its numbers here (the
+   * silent seat's seconds among them), and the event reads `fight_enabled`. Absent in a save from
+   * before it and in a hand-made test content: the event then keeps its defaults.
+   */
+  tuning?: unknown;
   start: {
     mode: "one-per-kingdom-citadel";
     assignments: StartAssignment[];
@@ -85,8 +91,24 @@ export type PlayState = {
   childInput:
     | { kind: "group-turn"; groupId: string; moves: number }
     | { kind: "encounter"; groupId: string; movesLeft?: number }
+    | { kind: "battle"; groupId: string; canRetreat: boolean; disaster: boolean }
     | null;
+  /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
+  testNoRetreat?: boolean;
+  /**
+   * Foes a retreat or a fall left standing outside a Tomb (DEC-016, DEC-313): each keeps its level,
+   * step-up included, and its count (DEC-314, DEC-555). The next battle on that space fights it.
+   * Absent in saves with none.
+   */
+  standingFoes?: StandingFoe[];
+  /** TEST ONLY (C4/03, C4/11): the next battle's foe level, count, round rolls and step-up roll. */
+  testBattle?: TestBattle | null;
 };
+
+/** A foe left standing by a retreat or a fall (C4 / 03). */
+export type StandingFoe = { id: string; level: number; wounds: number; spaceId: string };
+
+export type TestBattle = { level?: number; wounds?: number; rolls?: boolean[]; stepUp?: boolean };
 
 let activePlay: PlayState | null = null;
 
@@ -286,6 +308,41 @@ export const TEST_FOES = "~test-foes:";
 export const TEST_BROKEN_SEALS = "~test-broken-seals:";
 export const TEST_INSIDE = "~test-inside:";
 export const TEST_DRUMS = "~test-drums:";
+/**
+ * TEST ONLY (C4/05, C4/10): `~test-advantages:hero-a=1+1+2+3` gives a hero those Advantages (each
+ * its value, ids `adv-1`...), `~test-no-retreat` makes the next battle offer no Retreat (a group
+ * with no move left, DEC-313). A guard virtue comes from `~test-virtue-ids:hero-a=guard`.
+ */
+export const TEST_ADVANTAGES = "~test-advantages:";
+/**
+ * TEST ONLY (C4/09 EV-11): `~test-battle-line:<lineId>` gives each battle result beat a narration
+ * line, so a test reaches the audio-end path with mock audio. No clip is packed yet.
+ */
+export const TEST_BATTLE_LINE = "~test-battle-line:";
+export const TEST_NO_RETREAT = "~test-no-retreat";
+/**
+ * TEST ONLY (C4/03, C4/11): `~test-battle:level=3+wounds=1+rolls=wl+step=up` sets the next battle's
+ * foe level and count, its round rolls in order (`w` won, `l` lost) and the step-up roll (`up` or
+ * `no`). Each part is optional. Real seeds never carry it.
+ */
+export const TEST_BATTLE = "~test-battle:";
+
+const testBattleFrom = (body: string): TestBattle => {
+  const out: TestBattle = {};
+  for (const part of body.split("+").filter((row) => row.length > 0)) {
+    const [key, value = ""] = part.split("=");
+    if ((key === "level" || key === "wounds") && /^\d+$/.test(value)) {
+      out[key] = Number(value);
+    } else if (key === "rolls" && /^[wl]+$/.test(value)) {
+      out.rolls = [...value].map((c) => c === "w");
+    } else if (key === "step" && (value === "up" || value === "no")) {
+      out.stepUp = value === "up";
+    } else {
+      throw new Error(`The test battle seed cannot read "${part}".`);
+    }
+  }
+  return out;
+};
 
 /** Every marker the hook reads. A seed with none of them is a real seed. */
 export const TEST_SEED_MARKERS = [
@@ -317,6 +374,10 @@ export const TEST_SEED_MARKERS = [
   TEST_BROKEN_SEALS,
   TEST_INSIDE,
   TEST_DRUMS,
+  TEST_ADVANTAGES,
+  TEST_NO_RETREAT,
+  TEST_BATTLE_LINE,
+  TEST_BATTLE,
 ] as const;
 
 export const isTestSeed = (seed: string): boolean =>
@@ -368,6 +429,16 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
   for (const [heroId, value] of testMarker(seed, TEST_VIRTUE_IDS, SHAPE_IDS)) {
     merge(heroId, { virtues: value.split("+") });
   }
+  for (const [heroId, value] of testMarker(seed, TEST_ADVANTAGES, /^\d+(\+\d+)*$/)) {
+    merge(heroId, {
+      advantages: value
+        .split("+")
+        .map((amount, at) => ({ id: `adv-${at + 1}`, value: Number(amount) })),
+    });
+  }
+  if (seed.includes(TEST_NO_RETREAT)) play.testNoRetreat = true;
+  const battle = markerBody(seed, TEST_BATTLE, /^[\w=+]*/);
+  if (battle !== null) play.testBattle = testBattleFrom(battle);
   for (const [spaceId, value] of testMarker(seed, TEST_SKULLS, /^\d$/)) {
     if (!play.content.board.spaceById.get(spaceId)?.building) {
       throw new Error(`The test skull seed names "${spaceId}", which is not a building.`);
@@ -417,6 +488,11 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
     if (ids.length === 0) throw new Error("The test quests-done seed needs quest ids.");
     const quests = ensureQuests(play);
     for (const id of ids) if (!quests.done.includes(id)) quests.done.push(id);
+  }
+  const battleLine = markerBody(seed, TEST_BATTLE_LINE, /^[\w.-]*/);
+  if (battleLine !== null) {
+    if (battleLine === "") throw new Error("The test battle-line seed needs a line id.");
+    clock.battleLine = battleLine;
   }
   const buildingLine = markerBody(seed, TEST_BUILDING_LINE, /^[\w.-]*/);
   if (buildingLine !== null) {

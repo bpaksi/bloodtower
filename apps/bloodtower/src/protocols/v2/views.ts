@@ -411,6 +411,185 @@ const outcomeViewSchema = z.strictObject({
 });
 export type OutcomeWire = z.infer<typeof outcomeViewSchema>;
 
+/**
+ * A battle on the board and the iPads (C4 / 02, 05, 09, 10). Structured, never worded: the Story
+ * board and the round picker word it from their Copy tables. `heroes` are the group's heroes in seat
+ * order, with what the board needs to draw each panel; an iPad holds the ones it holds (`view.heroes`).
+ * Unknown hit points are never sent as 0: the battle only starts with hit points known.
+ */
+export const BATTLE_BEATS = [
+  "round-won",
+  "round-lost",
+  "victory",
+  /** C4/11 UI-040: the reward Reveal. It waits for the Give to pick when there is one to make. */
+  "reward",
+  /** C4/11: "{hero} takes {item}." after the Give to press. */
+  "taken",
+  "retreat",
+  "fall",
+  "game-lost",
+] as const;
+export type BattleBeatKind = (typeof BATTLE_BEATS)[number];
+
+const battleHeroSchema = z.strictObject({
+  heroId: heroIdSchema,
+  name: z.string().min(1).max(80),
+  hp: z.strictObject({
+    hp: z.number().int().min(0).max(999),
+    max: z.number().int().min(0).max(999),
+  }),
+  /** At 0 hit points: sits out the rest of the battle (DEC-119). */
+  out: z.boolean(),
+  corruptions: z.number().int().min(0).max(99),
+  /** The hero has picked this round (Q-C4-16). */
+  picked: z.boolean(),
+  /** What the pick is, for the summary line "{hero}: {action}" (Copy `pick.summary`). */
+  pickLabel: z.string().min(1).max(60).nullable(),
+  canGuard: z.boolean(),
+  spells: z
+    .array(
+      z.strictObject({
+        id: z.enum(["magic_missile", "lightning", "fireball"]),
+        label: z.string().min(1).max(40),
+        used: z.boolean(),
+      }),
+    )
+    .max(3),
+  /** Cursed (DEC-466): "4 of N count". `counted` and `dimmed` are Advantage ids; null when not Cursed. */
+  cursed: z
+    .strictObject({
+      total: z.number().int().min(0).max(99),
+      limit: z.number().int().min(1).max(9),
+      counted: z.array(z.string().min(1).max(40)).max(9),
+      dimmed: z.array(z.string().min(1).max(40)).max(99),
+    })
+    .nullable(),
+  /** One corruption from the loss (PT-17, DEC-676): 2 corruptions while standing. */
+  marked: z.boolean(),
+});
+
+const battleBeatSchema = z.strictObject({
+  kind: z.enum(BATTLE_BEATS),
+  round: z.number().int().min(0).max(999),
+  heroId: heroIdSchema.nullable(),
+  /** A won round's cut, in wounds (DEC-703). */
+  cut: z.number().int().min(0).max(999).nullable(),
+  /** A lost round's hit, in hit points (DEC-703, DEC-556). */
+  hit: z.number().int().min(0).max(999).nullable(),
+  /** The battle's close; absent on a round's own beat. */
+  holdMs: z.number().int().min(1).max(60_000),
+  lineId: z.string().min(1).max(80).nullable(),
+  /** The beat waits for a press (the reward's Give to pick), never for its narration or 4 s. */
+  waitsForPick: z.boolean(),
+});
+
+/**
+ * C4/11 (UI-039, UI-040): what the battle's close gave, took and moved, for the reward Reveal, the
+ * retreat result and the fall result. Null until the battle closes.
+ */
+const battleEndSchema = z.strictObject({
+  kind: z.enum(["won", "retreated", "fallen"]),
+  /** Reward gold (DEC-547). */
+  gold: z.number().int().min(0).max(9999),
+  /** The drawn card, or null (a level-3 win is gold only, DEC-120). `placeholder` until the decks land. */
+  card: z
+    .strictObject({
+      id: z.string().min(1).max(80),
+      name: z.string().min(1).max(80),
+      placeholder: z.boolean(),
+    })
+    .nullable(),
+  /** Who holds the card now, or null while the group picks. */
+  takenBy: heroIdSchema.nullable(),
+  /** The Give to buttons while the pick is open: one per present hero (UI-040). */
+  give: z
+    .array(
+      z.strictObject({
+        heroId: heroIdSchema,
+        name: z.string().min(1).max(80),
+        promptId: z.string().min(1).max(200),
+      }),
+    )
+    .max(16),
+  /** The fall's cost in gold the heroes paid (DEC-177: a shortfall is not passed on). */
+  lost: z.number().int().min(0).max(9999),
+  /** The retreat's last attack, in hit points, and whether it spent a move (DEC-313). */
+  lastHit: z.number().int().min(0).max(999).nullable(),
+  moveSpent: z.boolean(),
+  /** The heroes who fell, seat order (DEC-119). */
+  fallen: z.array(heroIdSchema).max(16),
+  /** A standing foe's level before and after the step-up roll (DEC-555). */
+  foeLevel: z
+    .strictObject({
+      from: z.number().int().min(1).max(9),
+      to: z.number().int().min(1).max(9),
+    })
+    .nullable(),
+  /** Each present hero's gold after the close. */
+  purse: z.array(z.strictObject({ heroId: heroIdSchema, gold: z.number().int().min(0) })).max(16),
+});
+
+export const battleSceneSchema = z.strictObject({
+  /** One id per battle, so the board plays the horn once per battle, never on a reload. */
+  battleId: z.string().min(1).max(120),
+  groupId: z.string().min(1).max(80),
+  /** `choice`: Fight or Retreat; `actions`: the round picks; `beat`: a result shows; `closed`: over. */
+  stage: z.enum(["choice", "actions", "retreat-guard", "beat", "closed"]),
+  round: z.number().int().min(0).max(999),
+  canRetreat: z.boolean(),
+  /** DEC-680: the guard asked whether they cover a retreat's last attack, in `retreat-guard`. */
+  guard: heroIdSchema.nullable(),
+  foe: z.strictObject({
+    id: z.string().min(1).max(80),
+    name: z.string().min(1).max(80),
+    level: z.number().int().min(1).max(9),
+    /** "Strength left" (DEC-563): the foe's wounds now and at the start. */
+    wounds: z.number().int().min(0).max(999),
+    start: z.number().int().min(0).max(999),
+    /** Two chips from DEC-068's set, read from the foe entry (DEC-579). */
+    traits: z.array(z.string().min(1).max(20)).max(2),
+  }),
+  heroes: z.array(battleHeroSchema).min(1).max(16),
+  /** Heroes standing who have not picked (Copy `board.waiting`). */
+  waiting: z.array(heroIdSchema).max(16),
+  /** The group's pick for the round: the first press decides (DEC-019). */
+  choice: z.enum(["fight", "retreat"]).nullable(),
+  /** Heroes one corruption from the loss and still standing (PT-17); a sat-out hero is not named. */
+  warn: z.array(heroIdSchema).max(16),
+  /** PT-20: a silent seat's "Pick for" offers, one per hero who has not picked. */
+  pickFor: z
+    .array(
+      z.strictObject({
+        heroId: heroIdSchema,
+        name: z.string().min(1).max(80),
+        promptId: z.string().min(1).max(200),
+        /** Heroes whose iPads show the button. */
+        shownTo: z.array(heroIdSchema).max(16),
+      }),
+    )
+    .max(16),
+  /** The result beat on now: no Next; it moves on when its narration or cue ends, or after `holdMs`. */
+  beat: battleBeatSchema.nullable(),
+  /** The close's gains and costs (C4/11), or null while the battle runs. */
+  end: battleEndSchema.nullable(),
+  /** The horn plays once at the battle's start (CUE-010). */
+  horn: z.boolean(),
+  /** The one standing Cursed hero's last round, for the dimmed row, or null. */
+  lastRound: z
+    .strictObject({
+      round: z.number().int().min(0).max(999),
+      heroes: z.array(
+        z.strictObject({
+          heroId: heroIdSchema,
+          counted: z.array(z.string().min(1).max(40)),
+          dimmed: z.array(z.string().min(1).max(40)),
+        }),
+      ),
+    })
+    .nullable(),
+});
+export type BattleScene = z.infer<typeof battleSceneSchema>;
+
 const tableBandSchema = z.strictObject({
   chapter: z.string().min(1).max(120),
   day: z.number().int().min(0).max(99),
@@ -429,6 +608,8 @@ const tableBandSchema = z.strictObject({
   event: eventViewSchema.nullable().optional(),
   /** The chapter's card, stamp, close, Reveal or Set the table, only while it shows (C3/15). */
   chapterBeat: chapterBeatSchema.nullable().optional(),
+  /** The battle: foe panel, heroes, the round's picks and results, only while one runs (C4). */
+  battle: battleSceneSchema.nullable().optional(),
   /** The outcome scene and summary at the end of a game, only while it shows (C3/16). */
   outcome: outcomeViewSchema.nullable().optional(),
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */
@@ -790,6 +971,10 @@ export const deviceViewPayloadSchema = z
     gear: gearViewSchema.optional(),
     /** Continue's piece check step (C2-11). Present only while screen is "piece-check". */
     pieceCheck: pieceCheckViewSchema.nullable().optional(),
+    /** Per-device broadcast counter stamped by the host (CU/17). Starts at 1 per device id in a host process. */
+    seq: z.number().int().min(0).optional(),
+    /** Count of presses from this device the host has finished handling (CU/17). */
+    acked: z.number().int().min(0).optional(),
   })
   .superRefine((value, ctx) => {
     uniqueIds(

@@ -19,6 +19,14 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import {
+  act,
+  actByAction,
+  deviceMain,
+  holdsFor,
+  readStatus,
+  untilScreen,
+} from "./support/device.ts";
 
 /**
  * CU/13 (54a): the party items panel (UI-013) and the use-item flow. Items, hit points and gold
@@ -46,8 +54,6 @@ const BARE_SEED = "c3-day-1";
 
 type HookWindow = { __btSessionSocket?: WebSocket };
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
-
 const grantWakeLock = async (page: Page) => {
   await page.addInitScript(() => {
     const lock = {
@@ -59,14 +65,6 @@ const grantWakeLock = async (page: Page) => {
     };
     Object.defineProperty(navigator, "wakeLock", { configurable: true, get: () => lock });
   });
-};
-
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
 };
 
 /** Join, skip the tower, pick the test story, hold the four heroes, run setup and the opening. */
@@ -109,31 +107,31 @@ const startGame = async (
   } else {
     await enterWithoutTower(pad);
   }
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   if (pad2) {
     await holdHeroesFromTest(pad, FOUR.slice(0, -1));
     await holdHeroesFromTest(pad2, FOUR.slice(-1));
   } else {
     await holdHeroesFromTest(pad, [...FOUR]);
   }
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   // Past the roll panel: a hero's group is acting.
-  await clickAct(pad, "continue");
+  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
   return { session, context, pad, board, pad2, context2 };
 };
@@ -292,8 +290,11 @@ test.describe("CU/13 the party items panel and the use-item flow", { tag: "@ipad
       await expect(row).toBeDisabled();
       await expect(row.locator("[data-reason]")).toHaveText(NO_ITEMS);
       // A forced act is refused with no panel and no error toast.
+      const { seq } = await readStatus(pad);
+      const screen = (await deviceMain(pad).getAttribute("data-screen")) ?? "play";
       await sendAct(pad, "gear", "open", { item: "use-potion" });
-      await pad.waitForTimeout(500);
+      // The host refuses it and still answers it: wait for that answer, then look.
+      await untilScreen(pad, screen, { afterSeq: seq ?? 0 });
       await expect(board.locator("[data-panel]")).toHaveCount(0);
       await expect(board.locator("[data-error-code]")).toHaveCount(0);
     } finally {
@@ -339,7 +340,7 @@ test.describe("CU/13 the party items panel and the use-item flow", { tag: "@ipad
       await installSessionSocketHook(pad2);
       await grantWakeLock(pad2);
       await pad2.goto(`/join?code=${restarted.host.joinCode}`);
-      await clickAct(pad2, "continue", "continue-saved-game");
+      await act(pad2, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad2, [...FOUR]);
       await finishPieceCheck(pad2);
       await expect(deviceMain(pad2)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
@@ -543,13 +544,13 @@ const reachPurseStep = async (
   await pad.goto(`/join?code=${session.host.joinCode}`);
   if (options.tower) await enterWithTower(pad);
   else await enterWithoutTower(pad);
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
+  await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [...FOUR]);
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS.slice(0, -1)) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    await act(pad, `continue-setup-${id}`, "continue");
   }
   await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", "starting-purse", {
     timeout: 20_000,
@@ -574,8 +575,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       await expect(chance).toContainText("Starting purse");
       await expect(chance.locator("[data-chance-result]")).toHaveCount(0);
       // Ten seconds of waiting: the tower receives nothing on its own.
-      await pad.waitForTimeout(10_000);
-      expect(sequences(session.tower.sent())).toHaveLength(0);
+      await holdsFor(10_000, () => expect(sequences(session.tower.sent())).toHaveLength(0), 250);
       const spin = pad.locator('button[data-prompt-id="spin-setup-starting-purse"]');
       await expect(spin).toHaveText("Spin");
       await expect(pad.locator("main.bt-device [data-gear-panel], main.bt-device img")).toHaveCount(
@@ -649,8 +649,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
         ),
       ).toEqual(["result"]);
       const text = await result.textContent();
-      await pad.waitForTimeout(1_000);
-      await expect(result).toHaveText(text ?? "");
+      await holdsFor(1_000, () => expect(result).toHaveText(text ?? ""));
       expect(await coinCues(board)).toBe(1);
       expect(sequences(session.tower.sent())).toHaveLength(0);
       await expect(chance).not.toContainText(/tower|lights/i);
@@ -674,7 +673,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
     const { databasePath } = first.session;
     let amount = "";
     try {
-      await clickAct(first.pad, "spin", "spin-setup-starting-purse");
+      await act(first.pad, "spin-setup-starting-purse", "spin");
       const result = first.board.locator("#chance [data-chance-result]");
       await expect(result).toHaveText(/gold\.$/, { timeout: 20_000 });
       expect(sequences(first.session.tower.sent())).toHaveLength(1);
@@ -710,16 +709,18 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       await expect(
         pad.locator('button[data-prompt-id="continue-setup-starting-purse"]'),
       ).toBeEnabled();
-      await pad.waitForTimeout(2_000);
-      expect(await coinCues(board)).toBe(0);
-      expect(sequences(restarted.tower.sent())).toHaveLength(0);
+      await holdsFor(2_000, async () => {
+        expect(await coinCues(board)).toBe(0);
+        expect(sequences(restarted.tower.sent())).toHaveLength(0);
+      });
       // The same purse goes on with Continue.
-      await clickAct(pad, "continue", "continue-setup-starting-purse");
+      await act(pad, "continue-setup-starting-purse", "continue");
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin");
       // Nothing runs after Continue either: no chase resumes or repeats, no cue plays.
-      await pad.waitForTimeout(2_000);
-      expect(sequences(restarted.tower.sent())).toHaveLength(0);
-      expect(await coinCues(board)).toBe(0);
+      await holdsFor(2_000, async () => {
+        expect(sequences(restarted.tower.sent())).toHaveLength(0);
+        expect(await coinCues(board)).toBe(0);
+      });
     } finally {
       await closeAll(context, restarted.host);
     }

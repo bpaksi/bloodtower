@@ -23,6 +23,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { act, actByAction, deviceMain, holdsFor, pressOpen } from "./support/device.ts";
 
 /**
  * C3 feature 11, the day on the board. Every eval this spec can drive with the real host is
@@ -78,7 +79,6 @@ type HookWindow = {
   __btLastDeviceView?: { actions: { promptId: string; actionId: string; open: boolean }[] };
 };
 
-const deviceMain = (page: Page) => page.locator("main.bt-device");
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
 /** The board's last `boardView` payload, read the way the board got it (no test-only route). */
@@ -169,14 +169,6 @@ const sentCount = (page: Page) =>
 const wireTable = (page: Page) =>
   page.evaluate(() => (window as unknown as HookWindow).__btLastBoardView?.table ?? null);
 
-const clickAct = async (page: Page, actionId: string, promptId?: string) => {
-  const button = promptId
-    ? page.locator(`button[data-prompt-id="${promptId}"][data-action-id="${actionId}"]`)
-    : page.locator(`button[data-action-id="${actionId}"]`).first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  await button.click();
-};
-
 const expectToolbar = async (page: Page) => {
   const footer = page.locator("footer.bt-bar--bottom");
   await expect(footer).toBeVisible();
@@ -214,61 +206,22 @@ const checkHelp = async (pad: Page, board: Page, stateSelector: string) => {
 };
 
 /**
- * One open body press on the iPad's own socket. There is no Regroup prompt (CU/04), and the
- * toolbar and gear are never used here, so a press never splits the party.
- */
-const PREFER = ["continue", "end-turn", "record", "leave", "enter"] as const;
-const SKIP = new Set([
-  "quit-story",
-  "reconnect",
-  "go-on-without",
-  "new-game",
-  "done-for-tonight",
-  "back",
-  "tower-connect",
-  "tower-calibrate",
-  "split",
-  "join",
-  "walk",
-]);
-const pressOnce = (pad: Page) =>
-  pad.evaluate(
-    ({ prefer, skip }) => {
-      const win = window as unknown as HookWindow;
-      const socket = win.__btSessionSocket;
-      const view = win.__btLastDeviceView;
-      if (!socket || socket.readyState !== WebSocket.OPEN || !view) return false;
-      const open = view.actions.filter((action) => action.open);
-      let pick: (typeof open)[number] | null = null;
-      for (const actionId of prefer) {
-        if (pick) break;
-        pick = open.find((action) => action.actionId === actionId) ?? null;
-      }
-      pick = pick ?? open.find((action) => !skip.includes(action.actionId)) ?? null;
-      if (!pick) return false;
-      socket.send(
-        JSON.stringify({
-          v: 2,
-          type: "act",
-          payload: { promptId: pick.promptId, actionId: pick.actionId, args: {} },
-        }),
-      );
-      return true;
-    },
-    { prefer: [...PREFER], skip: [...SKIP] },
-  );
-
-/**
- * Presses through the day until `reached` holds, checking before every press. After a press it
- * waits for the board's next view, so a step is never pressed past before the check sees it.
+ * Presses through the day until `reached` holds, checking before every press. Each press goes
+ * through `pressOpen`, which waits for the host's ack; after it the loop waits for the board's
+ * next view, so a step is never pressed past before the check sees it. There is no Regroup prompt
+ * (CU/04), and the toolbar and gear are never used here, so a press never splits the party.
  */
 const playUntil = async (pad: Page, board: Page, reached: () => Promise<boolean>, what: string) => {
+  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
     if (await reached()) return;
     const before = JSON.stringify(await wireTable(board));
-    if (!(await pressOnce(pad))) {
-      await pad.waitForTimeout(50);
+    if (!(await pressOpen(pad))) {
+      // Nothing to press yet: wait for a button, or for the goal.
+      await expect
+        .poll(async () => (await reached()) || (await open.count()) > 0, { timeout: 30_000 })
+        .toBe(true);
       continue;
     }
     try {
@@ -350,28 +303,28 @@ const startGame = async (
   } else {
     await enterWithoutTower(pad);
   }
-  await clickAct(pad, "continue", `continue-pick-story-${STORY_ID}`);
+  await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-${heroes.length}"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
-  await clickAct(pad, "continue", "continue-game-settings");
+  await act(pad, "continue-game-settings", "continue");
   if (pad2) {
     await holdHeroesFromTest(pad, heroes.slice(0, -1));
     await holdHeroesFromTest(pad2, heroes.slice(-1));
   } else {
     await holdHeroesFromTest(pad, [...heroes]);
   }
-  await clickAct(pad, "continue", "continue-claim-heroes");
+  await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
     await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", id, { timeout: 20_000 });
-    if (id === "starting-purse") await clickAct(pad, "spin", "spin-setup-starting-purse");
-    await clickAct(pad, "continue", `continue-setup-${id}`);
+    if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
+    await act(pad, `continue-setup-${id}`, "continue");
   }
-  await clickAct(pad, "continue", "continue-begin");
+  await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
-    await clickAct(pad, "continue", `continue-opening-${id.replace(".", "-")}`);
+    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
   }
   await passChapterCard(pad, session.waitClock);
   return { session, context, pad, board, padFrames, boardFrames, pad2, pad2Frames, context2 };
@@ -426,7 +379,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await shot(pad, testInfo, "ev06-ipad-roll");
 
       // Mid-turn, night 1 with 4 heroes: the bar shows the 1 coming skull only (EV-07).
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       const band = board.locator("#band");
       await expect(band.locator("[data-days-left]")).toBeVisible({ timeout: 20_000 });
       await expect(band.locator("[data-day]")).toHaveText("Day 1");
@@ -465,7 +418,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       // There is no Regroup prompt on the way (CU/04 EV-01).
       await playUntil(pad, board, atPhase(board, "roll", 2), "day 2's roll");
       await expectRollMatchesEngine(board, 2);
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await expect(band.locator("[data-day]")).toHaveText("Day 2", { timeout: 20_000 });
       await expect(board.locator("[data-threat]")).toHaveAttribute("data-threat", "2");
       await expect(board.locator("[data-threat-count]")).toHaveText("2 coming");
@@ -484,7 +437,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
   /** Two heroes to day 2's turn: 31 days left on day 1, 30 after day 1's drop (EV-02; D6 EV-05). */
   const toDayTwo = async (pad: Page, board: Page) => {
     const band = board.locator("#band");
-    await clickAct(pad, "continue");
+    await actByAction(pad, "continue");
     await expect(band.locator("[data-days-left]")).toHaveText("31 days left", {
       timeout: 20_000,
     });
@@ -534,7 +487,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", {
         timeout: 30_000,
       });
-      await clickAct(pad, "continue", "continue-saved-game");
+      await act(pad, "continue-saved-game", "continue");
       // Continue seats the saved party on the iPads joined now (CU/16): pick, then play goes on.
       await holdHeroesFromTest(pad, [...TWO]);
       await finishPieceCheck(pad);
@@ -588,7 +541,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       );
     let menuBefore: Awaited<ReturnType<typeof readMenu>> = [];
     try {
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
       await pad.locator('[data-action="menu"]').click();
       menuBefore = await readMenu(pad);
@@ -611,7 +564,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await installSessionSocketHook(pad2);
       await pad2.goto(`/join?code=${restarted.host.joinCode}`);
       await setSoundAndKeep(pad2);
-      await clickAct(pad2, "continue", "continue-saved-game");
+      await act(pad2, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad2, [...FOUR]);
       // The restarted table has no tower. The re-pick (CU/16) ends the iPad pause and the tower
       // pause shows; the table goes on without it, as before this test's Continue.
@@ -659,7 +612,9 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
     await expect(board.locator("#effects")).toBeVisible();
   };
 
-  const effectLines = (board: Page) => board.locator("#effects [data-effect]").allTextContents();
+  const effectLines = async (board: Page) => {
+    return board.locator("#effects [data-effect]").allTextContents();
+  };
   const reportNarrationEnded = (board: Page, lineId: string) =>
     board.evaluate((id) => {
       const socket = (window as unknown as HookWindow).__btBoardSocket;
@@ -729,8 +684,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await shot(pad, testInfo, "ev06-ipad-effects");
       // No audio: still here at 3.9 s, gone at 4.1 s (EV-14), and the day goes on.
       session.waitClock?.advance(3_900);
-      await pad.waitForTimeout(200);
-      await expect(board.locator("#effects")).toBeVisible();
+      await holdsFor(200, () => expect(board.locator("#effects")).toBeVisible());
       session.waitClock?.advance(200);
       await expect(board.locator("#band [data-day]")).toHaveText("Day 3", { timeout: 20_000 });
       await expect(board.locator("#effects")).toHaveCount(0);
@@ -761,13 +715,11 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await expect(deviceMain(pad).locator('button[data-action-id="continue"]')).toHaveCount(0);
       // 4.5 s with no audio end: the iPad and the board are still on the step.
       session.waitClock?.advance(4_500);
-      await pad.waitForTimeout(300);
-      await expect(board.locator("#effects")).toBeVisible();
+      await holdsFor(300, () => expect(board.locator("#effects")).toBeVisible());
       expect((await wireTable(board))?.phase).toBe("effects");
       // Another line's end does nothing.
       await reportNarrationEnded(board, "another.line");
-      await pad.waitForTimeout(300);
-      await expect(board.locator("#effects")).toBeVisible();
+      await holdsFor(300, () => expect(board.locator("#effects")).toBeVisible());
       // Its own line's end moves on.
       await reportNarrationEnded(board, "effects.line-1");
       await expect(board.locator("#band [data-day]")).toHaveText("Day 3", { timeout: 20_000 });
@@ -815,7 +767,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
           await grantWakeLock(pad);
           await pad.goto(`/join?code=${host.host.joinCode}`);
           await setSoundAndKeep(pad);
-          await clickAct(pad, "continue", "continue-saved-game");
+          await act(pad, "continue-saved-game", "continue");
           await holdHeroesFromTest(pad, [...TWO]);
           await finishPieceCheck(pad);
           await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", {
@@ -829,7 +781,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
           await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", {
             timeout: 30_000,
           });
-          await clickAct(pad, "continue", "continue-saved-game");
+          await act(pad, "continue-saved-game", "continue");
           await holdHeroesFromTest(pad, [...TWO]);
           await finishPieceCheck(pad);
           await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", {
@@ -941,19 +893,18 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       const first = await wireTable(board);
       expect(first?.skull?.kingdomLabel).toContain("(E)");
       expect((first?.skull?.buildings ?? []).map((row) => row.spaceId).sort()).toEqual(standingInE);
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await expect(record(1, other.id)).toBeVisible({ timeout: 20_000 });
       expect(await padBuildings()).toEqual(standingInE);
       await record(1, other.id).click();
 
       // Night 2, first skull: E again, with the 3-skull building listed and not auto-advanced.
       await playUntil(pad, board, atPhase(board, "skull", 2), "day 2's skull placement");
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await expect(record(2, target.id)).toBeVisible({ timeout: 20_000 });
       expect(await padBuildings()).toEqual(standingInE);
       session.waitClock?.advance(5_000);
-      await pad.waitForTimeout(300);
-      expect((await wireTable(board))?.phase).toBe("skull");
+      await holdsFor(300, async () => expect((await wireTable(board))?.phase).toBe("skull"));
       const seeded = (await wireTable(board))?.skull?.buildings.find(
         (row) => row.spaceId === target.id,
       );
@@ -983,7 +934,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       true,
     );
     try {
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
       expect((await wireTable(board))?.groups).toHaveLength(1);
       await sendAct(pad, "gear", "pick", { item: "split", pick: "split", heroId: "hero-b" });
@@ -1076,7 +1027,7 @@ const saveQuitContinue = async (pad: Page, heroes: readonly string[]) => {
   await pad.locator('button[data-gear-item="save-and-quit"]').click();
   await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
-  await clickAct(pad, "continue", "continue-saved-game");
+  await act(pad, "continue-saved-game", "continue");
   await holdHeroesFromTest(pad, [...heroes]);
   await finishPieceCheck(pad);
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
@@ -1115,7 +1066,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
     const game = await startGame(browser, testInfo, TWO, undefined, true, true);
     const { session, context, pad, board } = game;
     try {
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       for (const day of [2, 3, 4]) {
         await playUntil(pad, board, atPhase(board, "roll", day), `day ${day}'s roll`);
         for (const [index, page] of bothPads(game).entries()) {
@@ -1164,7 +1115,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
     const { session, context, pad, board } = game;
     const pad2 = bothPads(game)[1] as Page;
     try {
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
 
       // C3-11 EV-16 (split half): one "Split party" item, enabled, no reason; no Rejoin item.
@@ -1198,7 +1149,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       await expect(boardPanel.locator("button")).toHaveCount(0);
       await expect(boardMain(board)).toHaveAttribute("data-paused", "true");
       // EV-09: the panel next to the draft's #gear-split.
-      await pad.waitForTimeout(800);
+      await waitForBoardAnimationsSettled(pad);
       const ipadShot = testInfo.outputPath("cu04-ev09-ipad-split-panel.png");
       await pad.screenshot({ path: ipadShot });
       await testInfo.attach("cu04-ev09-ipad-split-panel", {
@@ -1277,10 +1228,11 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
 
       // EV-21 and EV-25: day 4 adds no split and shows no card on a quiet day.
       await playUntil(pad, board, atPhase(board, "roll", 4), "day 4's roll");
-      await pad.waitForTimeout(1_000);
-      await expect(board.locator("[data-groups-card]")).toHaveCount(0);
-      expect((await wireTable(board))?.groupsCard ?? null).toBeNull();
-      expect((await wireTable(board))?.groups).toHaveLength(2);
+      await holdsFor(1_000, async () => {
+        await expect(board.locator("[data-groups-card]")).toHaveCount(0);
+        expect((await wireTable(board))?.groupsCard ?? null).toBeNull();
+        expect((await wireTable(board))?.groups).toHaveLength(2);
+      });
       for (const [index, page] of bothPads(game).entries()) {
         await expectNoRegroupOnPad(page, `iPad ${index + 1}, quiet day 4`);
       }
@@ -1299,7 +1251,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
     const { session, context, pad, board } = game;
     const pad2 = bothPads(game)[1] as Page;
     try {
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
       await sendAct(pad, "gear", "pick", { item: "split", pick: "split", heroId: "hero-b" });
       await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's roll");
@@ -1307,7 +1259,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
 
       // The second iPad queues the Rejoin while the two groups share a space.
       await sendAct(pad2, "gear", "pick", { item: "split", pick: "join", heroId: "hero-b" });
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       // The first group walks off, so at day 4 the groups no longer share a space.
       // Poll: the walk prompt reaches the iPad a moment after the Continue.
       const sendWalk = () =>
@@ -1365,7 +1317,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       true,
     );
     try {
-      await clickAct(pad, "continue");
+      await actByAction(pad, "continue");
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
 
       // EV-29: the host's split action, with no panel open, gives the iPad pick's queue entry.
@@ -1381,9 +1333,10 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       await expect(panel.locator("[data-queued]")).toHaveCount(0);
       await closeSplitPanel(pad);
       await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's roll");
-      await pad.waitForTimeout(1_000);
-      await expect(board.locator("[data-groups-card]")).toHaveCount(0);
-      expect((await wireTable(board))?.groups).toHaveLength(1);
+      await holdsFor(1_000, async () => {
+        await expect(board.locator("[data-groups-card]")).toHaveCount(0);
+        expect((await wireTable(board))?.groups).toHaveLength(1);
+      });
       await expect(board.locator('[data-error-code="regroup-dropped"]')).toHaveCount(0);
 
       // EV-29: the host's split, then its rejoin, each at the next day start through the queue.

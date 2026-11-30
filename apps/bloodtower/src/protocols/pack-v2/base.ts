@@ -297,6 +297,8 @@ export const tuningSchema = z
         max: positiveIntSchema,
       }),
       potion_hit_points: positiveIntSchema,
+      /** PT-20: seconds a seat is silent before the other iPads are offered "Pick for <hero>". */
+      silent_seat_seconds: positiveIntSchema,
     }),
     heroes: z.strictObject({
       fighter: heroRowSchema,
