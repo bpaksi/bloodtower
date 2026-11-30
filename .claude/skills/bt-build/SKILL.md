@@ -34,6 +34,16 @@ Then do plan-run's step 0 with these answers already given, and tell Bob them in
 
 So `bt-build` with nothing open to decide asks no questions at all.
 
+## Reviewers
+
+Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026-11-30), in place of plan-run's Claude reviewer. Everything else about them is plan-run's ("Dispatching a reviewer"): the brief, one reviewer per head, the retry, and the fix-check in rounds 2 and 3.
+
+- Dispatch with `target: {providerInstanceId: "antigravity", model: "gemini-4-neon"}` and the same `role`, `mode`, `isolation` and title plan-run gives.
+- The reviewer's header names it: `Review B (Gemini Neon on <machine>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>`, and the same for `Low review`. Put that exact line in the brief.
+- Call `orchestrator_capabilities` once at intake. If Antigravity or `gemini-4-neon` isn't offered, say so in the start report and use plan-run's Claude reviewer for this session.
+- Foundry's Hammer allowlist covers Claude only, so a Neon reviewer there may stop for approval on its commands. If one is waiting on an approval, name it in your report for Bob. Don't cancel it and don't switch it to Claude.
+- Implementation children, fix rounds and the Review A task stay on Claude, as plan-run says.
+
 ## Report
 
 When you start: the batch, the machine for each issue, the cap, and any skipped issues with the reason. When the batch ends: plan-run's final report, plus the issues now ready for the next `bt-build`.
