@@ -19,6 +19,19 @@ import type { BattleState, LogEntry, ResultKind } from "./loop.ts";
 /** Where the battle is: in a group's turn, at the day's close, or in a Tomb room. */
 export type CloseWhen = "group-turn" | "day-close" | "tomb";
 
+/**
+ * Where a battle was entered, kept with it so its close reads the real turn (#675). A battle from
+ * the event after a group's turn has none: its moves are spent and the game keeps no space the
+ * group came from, so its retreat is the free kind (DEC-670).
+ */
+export type BattleContext = Pick<CloseContext, "when" | "movesLeft" | "cameFrom">;
+
+export const DAY_CLOSE_CONTEXT: BattleContext = {
+  when: "day-close",
+  movesLeft: 0,
+  cameFrom: null,
+};
+
 export type CloseContext = {
   when: CloseWhen;
   /** The group's moves left in its turn (MEC-035). */

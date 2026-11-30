@@ -225,6 +225,14 @@ export type BuildingPanelView = {
   quest?: QuestSceneView | null;
 };
 
+export type StandingFoeView = {
+  foeId: string;
+  name: string;
+  level: number;
+  spaceId: string;
+  spaceName: string;
+};
+
 export type TableBand = {
   chapter: string;
   day: number;
@@ -244,6 +252,8 @@ export type TableBand = {
   event?: EventSceneView | null;
   /** The battle: foe panel, heroes, picks and results, only while one runs (C4). */
   battle?: BattleScene | null;
+  /** Foes a retreat or fall left standing on the board, with their level (C4/03 EV-11). */
+  standingFoes?: StandingFoeView[];
   /** The building menu while a group is inside a building (C3/13). */
   building?: BuildingPanelView | null;
   /** The chapter's card, stamp, close, Reveal or Set the table, only while it shows (C3/15). */

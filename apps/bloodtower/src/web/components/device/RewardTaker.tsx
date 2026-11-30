@@ -1,22 +1,21 @@
 "use client";
 
 import type { BattleScene, DeviceView } from "bloodtower-protocols";
+import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
 
 /** Copy table, C4/11 (Loremaster 2026-11-12). Words in braces are filled in by the app. */
 export const TAKER_COPY = {
   give: (hero: string) => `Give to ${hero}`,
   seeBoard: "See the Story board.",
-  tick: "Moves on by itself.",
+  tick: BATTLE_TICK_COPY,
 } as const;
 
 /** The help sheet of every C4/11 state (Copy `help.reward-and-retreat`). */
 export const REWARD_HELP_SCREEN = "reward-and-retreat";
 
-const END_BEATS: readonly string[] = ["reward", "taken", "retreat", "fall"];
-
 /** True while the battle shows one of C4/11's states: the reward Reveal, Card taken, retreat, fall. */
 export const showsBattleEnd = (scene: BattleScene): boolean =>
-  scene.beat !== null && scene.end !== null && END_BEATS.includes(scene.beat.kind);
+  scene.beat !== null && scene.end !== null && isEndBeat(scene.beat.kind);
 
 /**
  * The reward's own states, drawn by RewardTaker. The retreat and fall results keep the round

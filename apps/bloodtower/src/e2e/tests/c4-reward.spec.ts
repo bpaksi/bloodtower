@@ -35,6 +35,37 @@ const beat = (board: Page, kind: string) =>
 const rewardLines = (board: Page) => board.locator("[data-reward-line]");
 const menuOpens = (pad: Page) => pad.locator("[data-menu]");
 
+/** A raw battle press frame, sent without waiting to see it answered (a true race, EV-06). */
+const sendBattlePress = (page: Page, promptId: string) =>
+  page.evaluate((prompt) => {
+    const socket = (window as unknown as { __btSessionSocket?: WebSocket }).__btSessionSocket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error("No session socket.");
+    socket.send(
+      JSON.stringify({
+        v: 2,
+        type: "act",
+        payload: { promptId: prompt, actionId: "battle", args: {} },
+      }),
+    );
+  }, promptId);
+
+/** The fall's lost rounds, each ended the way the test asks, until the fall result shows. */
+const loseToFall = async (game: Game, rounds: number, endRound: () => Promise<void>) => {
+  const { board } = game;
+  for (let round = 0; round < rounds; round += 1) {
+    await fightAndAttack(game);
+    await expect
+      .poll(async () => await scene(board).getAttribute("data-battle-beat"), {
+        timeout: WAIT_MS,
+      })
+      .toMatch(/^(round-lost|fall)$/);
+    if ((await beat(board, "fall").count()) > 0) break;
+    await endRound();
+    await expect(beat(board, "round-lost")).toHaveCount(0, { timeout: WAIT_MS });
+  }
+  await expect(beat(board, "fall")).toBeVisible({ timeout: WAIT_MS });
+};
+
 /** Fight one won round, then let the round's beat and the victory move on: the Reveal is next. */
 const winToReveal = async (game: Game) => {
   await fightAndAttack(game);
@@ -108,6 +139,108 @@ test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-on
     }
   });
 
+  test("EV-06: two iPads press different heroes' live Give to before either is acknowledged", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("reward-race", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w`),
+      layout: "two-pads",
+    });
+    const { board, pad } = game;
+    const pad2 = game.pad2 as Page;
+    try {
+      await winToReveal(game);
+      await expect(giveButtons(pad)).toHaveCount(4, { timeout: WAIT_MS });
+      await expect(giveButtons(pad2)).toHaveCount(4, { timeout: WAIT_MS });
+      // Both prompts are read while both buttons are live; then both presses go out together,
+      // as raw frames, so neither iPad has seen the other's press answered (the true race).
+      const promptOf = async (page: Page, heroId: string) =>
+        (await page
+          .locator(`main.bt-device button[data-give="${heroId}"]`)
+          .getAttribute("data-prompt-id")) ?? "";
+      const nameOf = async (page: Page, heroId: string) =>
+        ((await page.locator(`main.bt-device button[data-give="${heroId}"]`).textContent()) ?? "")
+          .replace("Give to ", "")
+          .trim();
+      const promptA = await promptOf(pad, "hero-a");
+      const promptD = await promptOf(pad2, "hero-d");
+      const names = [await nameOf(pad, "hero-a"), await nameOf(pad2, "hero-d")];
+      expect(promptA).not.toBe("");
+      expect(promptD).not.toBe("");
+      await Promise.all([sendBattlePress(pad, promptA), sendBattlePress(pad2, promptD)]);
+      await expect(beat(board, "taken")).toBeVisible({ timeout: WAIT_MS });
+      // One press won: the card is Taken once, by one of the two heroes pressed.
+      await expect(rewardLines(board)).toHaveCount(1);
+      const line = (await rewardLines(board).first().textContent()) ?? "";
+      expect(names.map((name) => `${name} takes Healing potion.`)).toContain(line);
+      await expect(giveButtons(pad)).toHaveCount(0);
+      await expect(giveButtons(pad2)).toHaveCount(0);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-02: a solo hero's card is theirs: no Give to, and the Reveal moves on by itself", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed(
+        "reward-solo",
+        "~test-hp:hero-a=9/9~test-gold:hero-a=0~test-battle:level=2+wounds=1+rolls=w",
+      ),
+      heroes: 1,
+    });
+    const { board, pad } = game;
+    try {
+      await winToReveal(game);
+      await expect(rewardLines(board).first()).toHaveText(
+        /^Victory\. You found \d+ gold and a card\.$/,
+      );
+      await expect(rewardLines(board).last()).toHaveText(/ takes Healing potion\.$/);
+      await expect(giveButtons(pad)).toHaveCount(0);
+      await expect(pad.locator("main.bt-device [data-see-board]")).toBeVisible();
+      // With no pick to wait for, the Reveal ends on its 4 s.
+      await expect(board.locator("[data-battle-reward] [data-battle-tick]")).toBeVisible();
+      tick(game, 4_100);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-10, EV-11: Card taken moves on when its narration ends, never on the 4 s", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const line = "battle.end.02";
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed(
+        "taken-narration",
+        `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w~test-battle-line:${line}`,
+      ),
+    });
+    const { board, pad } = game;
+    try {
+      // Every beat carries the line: each one waits for its narration to end, not for the 4 s.
+      await fightAndAttack(game);
+      await expect(beat(board, "round-won")).toBeVisible({ timeout: WAIT_MS });
+      await reportNarrationEnded(board, line);
+      await expect(beat(board, "victory")).toBeVisible({ timeout: WAIT_MS });
+      await reportNarrationEnded(board, line);
+      await expect(beat(board, "reward")).toBeVisible({ timeout: WAIT_MS });
+      await actOn(pad, giveButtons(pad).first());
+      await expect(beat(board, "taken")).toBeVisible({ timeout: WAIT_MS });
+      tick(game, 4_500);
+      await holdsFor(HOLD_MS, () => expect(beat(board, "taken")).toHaveCount(1));
+      await reportNarrationEnded(board, line);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
   test("EV-01: a level-3 win shows the gold and no card, and moves on by itself", async ({
     browser,
   }, testInfo) => {
@@ -160,6 +293,73 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
       await holdsFor(HOLD_MS, () => expect(beat(board, "retreat")).toHaveCount(1));
       await reportNarrationEnded(board, line);
       await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-10, EV-11: a retreat with no narration moves on after 4 s", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("retreat-silent", "~test-battle:level=2+step=up"),
+    });
+    const { board, pad } = game;
+    try {
+      await actOn(pad, chooseButton(pad, "retreat"));
+      await expect(beat(board, "retreat")).toBeVisible({ timeout: WAIT_MS });
+      tick(game, 3_800);
+      await holdsFor(HOLD_MS, () => expect(beat(board, "retreat")).toHaveCount(1));
+      tick(game, 300);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-10, EV-11: the fall moves on when its narration ends, never on the 4 s", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const line = "battle.end.03";
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed(
+        "fall-narration",
+        `~test-hp:hero-a=3/9,hero-b=3/9,hero-c=3/9,hero-d=3/9~test-gold:hero-a=25,hero-b=2,hero-c=0,hero-d=0~test-battle:level=3+rolls=llll+step=no~test-battle-line:${line}`,
+      ),
+    });
+    const { board } = game;
+    try {
+      await loseToFall(game, 4, () => reportNarrationEnded(board, line));
+      tick(game, 4_500);
+      await holdsFor(HOLD_MS, () => expect(beat(board, "fall")).toHaveCount(1));
+      await reportNarrationEnded(board, line);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-05: two heroes holding 25 and 2 gold fall: 6 owed, 1 short, the cost line says 5", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(480_000);
+    // Two heroes at 3 hit points fall in two lost rounds against a level-3 foe. The loss is 6: shares
+    // of 3, hero A gives 3, hero B holds 2 and gives 2, and the 1 short is never passed on (DEC-177).
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed(
+        "fall-two",
+        "~test-hp:hero-a=3/9,hero-b=3/9~test-gold:hero-a=25,hero-b=2~test-battle:level=3+rolls=ll+step=no",
+      ),
+      heroes: 2,
+    });
+    const { board } = game;
+    try {
+      await loseToFall(game, 2, async () => tick(game, 4_100));
+      await expect(board.locator("[data-result-line]")).toHaveText(/ fell\. It cost 5 gold\.$/);
+      await expect(board.locator('[data-hero-gold="hero-a"]')).toHaveAttribute("data-gold", "22");
+      await expect(board.locator('[data-hero-gold="hero-b"]')).toHaveAttribute("data-gold", "0");
     } finally {
       await closeAll(game);
     }
@@ -264,6 +464,44 @@ test.describe("C4/11 survival: Continue after a restart", { tag: "@ipad-only" },
           await run.context.close();
           await run.session.host.close();
         }
+      }
+    }
+  });
+
+  test("EV-15: a Volume panel left open before a restart comes back closed on the same Reveal", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const seed = battleSeed("survive-volume", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w`);
+    const game = await playToBattle(browser, testInfo, { seed });
+    const databasePath = game.session.databasePath;
+    let resumed: Awaited<ReturnType<typeof resumeGame>> | null = null;
+    try {
+      await winToReveal(game);
+      await expect(giveButtons(game.pad)).toHaveCount(4, { timeout: WAIT_MS });
+      await game.pad.locator('[data-action="menu"]').click();
+      const volume = game.pad.locator('[data-menu] button[data-gear-item="volume"]');
+      await expect(volume).toBeVisible();
+      // Volume when this screen allows it; the party panel stands in when the Menu greys it out.
+      if (await volume.isEnabled()) await volume.click();
+      else await game.pad.locator('[data-menu] button[data-gear-item="current-party"]').click();
+      await expect(game.board.locator("[data-panel]")).toBeVisible({ timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+    try {
+      resumed = await resumeGame(browser, testInfo, { databasePath, seed });
+      await expect(beat(resumed.board, "reward")).toBeVisible({ timeout: WAIT_MS });
+      await expect(giveButtons(resumed.pad)).toHaveCount(4, { timeout: WAIT_MS });
+      await expect(resumed.pad.locator("[data-menu]")).toHaveCount(0);
+      await expect(resumed.pad.locator("[data-panel]")).toHaveCount(0);
+      await expect(resumed.board.locator("[data-panel]")).toHaveCount(0);
+      await expect(deviceMain(resumed.pad)).toHaveAttribute("data-paused", "false");
+      await expectToolbar(resumed.pad);
+    } finally {
+      if (resumed) {
+        await resumed.context.close();
+        await resumed.session.host.close();
       }
     }
   });
