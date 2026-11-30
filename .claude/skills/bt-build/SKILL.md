@@ -6,7 +6,7 @@ argument-hint: "[#n #n … | N] [--both] [--max N] [--until-done]"
 
 # bt-build
 
-A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and two overrides, [Reviewers](#reviewers) and [Closeout at `plan:ready`](#closeout-at-planready); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
+A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [The after-merge task](#the-after-merge-task), [Reviewers](#reviewers) and [Closeout at `plan:ready`](#closeout-at-planready); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
 
 ## Arguments
 
@@ -33,6 +33,96 @@ Then do plan-run's step 0 with these answers already given, and tell Bob them in
 4. Blockers: name any `plan:hitl` issue, sign-in or missing tool in the batch, skip those issues, and start the rest without asking.
 
 So `bt-build` with nothing open to decide asks no questions at all.
+
+## One coordinator per plan
+
+One coordinator thread owns a plan from claim to merge. Two coordinators each running "After a merge" for the same PR posted it twice (#656 got two `plan-run: after merge` comments). This tightens plan-run's "One coordinator per plan" check (step 1) and its claim (step 3, item 1):
+
+- **The claim names the coordinator thread.** Use plan-run's claim comment as written, `plan-run: claimed by <coordinator id> for <machine>`, with this thread's id as `<coordinator id>`, the same in every claim this session. A coordinator launched through a linked environment uses its launch id, as plan-run says.
+- **The owner of an issue** is the coordinator named in its newest `plan-run: claimed by` comment (`gh issue view <n> --json comments`). Only the owner dispatches fix rounds, update rounds and reviewers for its PR, runs its closeout and its after-merge task, and posts `plan-run: after merge` on it.
+- **A claim you don't own.** If you find one, on a running issue (plan-run step 1) or on a merged PR's issue (a wake-up, or "Reconcile first"), tell Bob: "Issue #<n> (PR #<pr>) is claimed by coordinator <id>, not this one (<my id>)." Then, as plan-run step 1 says, **dispatch nothing** in this plan (no new issues, rounds, reviewers or after-merge tasks) until Bob says which coordinator owns it. Meanwhile leave that issue and its PR alone: post nothing on either and settle none of its threads. If Bob says this one owns it, comment a fresh claim on each such issue (`plan-run: claimed by <my id> for <machine>, taking over from <id>`) and go on.
+- **The duplicate-comment guard.** Before changing anything for a merged PR (the issue's labels and comments, the cleanup, the `plan-run: after merge` comment, settling), whoever does it (you, or the after-merge task below) reads the PR's comments and the issue's comments again. Change nothing and post nothing if the PR already has a comment starting `plan-run: after merge` (report "already handled"), or if the issue's newest claim names another coordinator (report it as above).
+
+## Link every PR to its thread
+
+No plan thread had a linked PR (`pullRequests: []` on all 60 recent threads, 2026-11-30), so T3 can't tie a merge to the threads that made it. This overrides one sentence of plan-run's child brief, "Use T3's pull_request_create; if it's missing or refused, use `gh pr create` and then link_pull_request with the PR's URL." Send this in its place:
+
+```text
+Open the PR with T3's pull_request_create; if it's missing or refused, use
+`gh pr create`. Either way, your very next call is link_pull_request with the
+PR's full URL (https://github.com/<owner>/<repo>/pull/<pr>), so T3 ties the PR
+to this thread. If link_pull_request is missing or fails, say so in your last
+line.
+```
+
+Fix rounds and update rounds started as a new `delegate_task` get the same paragraph, worded for a PR that already exists: "Before you push, call link_pull_request with the PR's full URL." A round continued with `t3_thread_send` in the author's thread needs nothing: the link stays. If a child's last line says linking failed, say so in your report; the after-merge task still finds its threads from your record (below).
+
+## The after-merge task
+
+With the closeout done at `plan:ready`, almost nothing is left at the merge, so a short Haiku task does it and settles the PR's threads, and the coordinator's own context stays free for the next dispatch. This overrides who runs [At the merge](#at-the-merge) for the common case.
+
+### Record the threads as you dispatch
+
+Each `delegate_task` result gives the child's thread id (`childThreadId`). For each PR keep a list of every thread that worked on it, with the machine's `environmentId` for a linked machine:
+- the implementation child;
+- every fix-round and update-round thread (a new `delegate_task`'s thread; a round sent with `t3_thread_send` reuses a thread already on the list);
+- every reviewer thread: each Review A task and each Review B or Low reviewer, including a retry and a reviewer cancelled for an out-of-date head;
+- the preflight and cleanup tasks for that PR's machine aren't on it.
+
+**If you lost the list** (a new coordinator session, or reconcile finds a merge), rebuild it with `t3_thread_list` on this machine and on each linked machine (with its `environmentId`), passing `settled: false` and following `cursor` until the last page. Keep only subagent threads (`relationshipToParent: "subagent"`) that either have this PR linked or are titled `#<n> …`, `Review A (Grok Bot) PR #<pr>`, `Review B PR #<pr>` or `Review Low PR #<pr>` (each with or without a ` (round N)` suffix), or are a fix or update round naming the PR. Never keep a coordinator or other top-level thread, this one or an earlier one: a coordinator that watched the PR has it linked too. Leave out any thread you can't tie to this PR.
+
+### When a PR merges
+
+1. **The coordinator, first:** `unwatch_pull_request` (the watch is this thread's), then the [owner check and the duplicate-comment guard](#one-coordinator-per-plan). If either stops you, do nothing more for this PR. Then the follow-ups, as [At the merge](#at-the-merge) says:
+   - **Same head** as the last `bt-build: closeout ready` comment: file the follow-ups posted since that comment (a late review), as plan-run's "After a merge" item 2 does.
+   - **Different head, or no closeout comment:** run plan-run's "After a merge" items 1 and 2 in full yourself, and leave the task's step 3 out of the brief.
+2. **Cleanup on a linked build machine.** If the PR was built on a linked machine, run "After a merge" item 3 there yourself first, with a short `delegate_task` (no isolation, the repo's project), as the closeout's step 3 does, and wait for its result; settle that cleanup task's thread when it's done. Then leave the task's step 4 out of the brief and put what it removed in step 5's `cleaned`.
+3. **Dispatch** the task on **this machine** (the coordinator's), so the thread ids and `environmentId`s you recorded are valid for its settling: `delegate_task` with `role: "implementation"`, `mode: "async"`, no isolation, the repo's project, `title: "After merge PR #<pr>"`, `target.driverKind: "claudeAgent"` and `target.model: "claude-haiku-5-5"` (Claude, never Neon). It doesn't take a label or count toward the cap.
+4. **When it finishes**, read its result with `task_status`. Report its last line, any thread it couldn't settle, and anything it left for Bob. If it posted nothing and didn't report another coordinator's claim or an existing comment, run its steps yourself. Settle the task's own thread (`t3_thread_organize`, action `settle`). Then go on with plan-run's "Merged" bullet: the update-round check and step 1.
+
+After-merge brief:
+
+```text
+PR #<pr> in <owner/repo> closes plan issue #<n>. The coordinator (<coordinator
+id>) expects it merged at head <final headRefOid>. Pass `--repo <owner/repo>`
+to every gh command. Run one command per tool call: no `&&`, `;`, pipes, `cat`
+or heredocs. Write files with the Write tool, outside the checkout. Don't edit
+the checkout, switch branches, commit, push, merge or watch anything.
+
+1. Read, changing nothing yet:
+   `gh pr view <pr> --json state,mergedAt,headRefOid,comments`, then
+   `gh issue view <n> --json state,labels,comments`.
+   If state isn't MERGED, or headRefOid isn't the head above, stop and report it.
+2. The guard: if the PR already has a comment starting `plan-run: after merge`,
+   or the issue's newest comment starting `plan-run: claimed by` names a
+   coordinator other than <coordinator id>, stop here: change nothing, post
+   nothing, settle nothing, and report which.
+3. The issue: if it's still open, comment "PR #<pr> merged." on it and report
+   that it needs closing. Remove every plan:* label it still has
+   (`gh issue edit <n> --remove-label <label>`, one per call). Comment on it:
+   `plan-run: done in PR #<pr>, merged head <sha>`.
+4. Re-check cleanup on this machine. Worktree <W>: if it exists, and
+   `git -C <W> status --porcelain` prints nothing, and `git -C <W> log @{u}..`
+   prints nothing, run `git worktree remove <W>`. Branches <plan/… and t3/…>: for
+   each that `git worktree list` doesn't show checked out and whose
+   `git rev-parse <branch>` equals the head above, run `git branch -D <branch>`.
+   Leave anything else and name it.
+5. Comment on the PR: `plan-run: after merge: follow-ups <follow-ups list>,
+   cleaned <what step 4 removed, or: <given> | nothing>`, plus <anything for
+   Bob, such as the remote branch>.
+6. Settle each of these threads with t3_thread_organize, action "settle":
+   <threadId [environmentId], one per line: the implementation child, each fix
+   and update round, each reviewer>. Don't settle any other thread, and never
+   the coordinator's. If one fails, go on and name it.
+End with: after merge PR #<pr>: <posted | already handled | claimed by <id>>,
+settled <n> of <m> threads<, failed: ids>.
+```
+
+Fill in `<W>` and the branches as the closeout's step 3 names them, and the follow-ups list from the closeout comment plus any you filed since (item 1). Leave out step 3 when you ran items 1 and 2 yourself, and step 4 when the cleanup ran on a linked machine (item 2). Steps 1 and 2 always stay: the guard needs both reads.
+
+**Reconcile first.** plan-run reconciles before it reads the plan, so labels and follow-ups are in place before plan.py decides what to dispatch. So in reconcile, don't dispatch this task: for each merged PR with no `plan-run: after merge` comment, do item 1 and item 2 above, then run the brief's steps yourself, with the thread list rebuilt from `t3_thread_list`. Only then go on to "Read the plan".
+
+**Closed without merging.** Do the owner check before the steps in [Closed without merging](#closed-without-merging), and settle the PR's threads afterwards as the brief's step 6 does: T3 settles a linked thread only on a merge.
 
 ## Reviewers
 
@@ -110,7 +200,7 @@ Run plan-run's "After a merge" with the parts above already done. Before item 2,
 - **Same head:** items 1 and 2 are done. File only follow-ups posted since the comment (a late review comment).
 - **Different head** (a later head was pushed and merged without a new closeout), **or no closeout comment** (it was ready before this override, or the coordinator lost track): run items 1 and 2 in full as plan-run says, on the final head. Drop what the earlier closeout already filed, and close any of its `pending merge` issues the final head no longer needs, as in "A new head after `plan:ready`".
 
-Item 3 always runs, since a later round may have recreated the worktree. Then post the `plan-run: after merge` comment, which "Reconcile first" needs either way. Its follow-ups list names the issues filed at `plan:ready` and any added since.
+Item 3 always runs, since a later round may have recreated the worktree. Then post the `plan-run: after merge` comment, which "Reconcile first" needs either way. Its follow-ups list names the issues filed at `plan:ready` and any added since. [The after-merge task](#the-after-merge-task) does the issue close-out, item 3 (unless the PR was built on a linked machine) and this comment, behind the [duplicate-comment guard](#one-coordinator-per-plan), and settles the PR's threads.
 
 ### Closed without merging
 
