@@ -16,6 +16,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - How: win vs level 3.
 - Pass evidence: gold = 2 × 3 = 6 (`battle.reward_gold_per_level` = 2, DEC-547, DEC-703); no card is drawn. The 1.0 level-3 reward deck is gold only (Bob, 2026-11-27, via Warden). With two present heroes the 6 is split 3 and 3 (DEC-178).
 - Fails if: any other gold, or a card is given.
+- Note 2026-11-30 (Bob, via Gamewright; DEC-120): every 1.0 foe level, 1 to 4, is gold only, so a win at any level draws no card. The unit tests check all four levels.
 
 ### EV-02 — A foe steps up 1 in 3, +1 level, stopping at lethal
 - Requirement: DEC-555, DEC-703.
