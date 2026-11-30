@@ -74,11 +74,13 @@ const alwaysBob = (path) => {
 
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
+/** Tests live in the apps and packages; a `*.test.*` anywhere else is not a test. */
 const isTest = (path) =>
-  TEST_FILE.test(path) ||
-  /(^|\/)e2e\/tests\//.test(path) ||
-  segments(path).includes("fixtures") ||
-  segments(path).includes("__fixtures__");
+  /^(apps|packages)\//.test(path) &&
+  (TEST_FILE.test(path) ||
+    /(^|\/)e2e\/tests\//.test(path) ||
+    segments(path).includes("fixtures") ||
+    segments(path).includes("__fixtures__"));
 
 /** Design and story records of Bob's rulings, and the pack text he accepted. */
 const isDesign = (path) => under(path, "research/game-design");
@@ -94,11 +96,11 @@ const isDoc = (path) =>
 
 const isCode = (path) => /^(apps|packages)\/[^/]+\/src\//.test(path);
 
-/** What a path is. Order matters: tests under src are tests, not code. */
+/** What a path is. Order matters: tests under src are tests, not code; art is never a test. */
 const pathKind = (path) => {
   if (isDesign(path)) return "design";
-  if (isTest(path)) return "test";
   if (isArt(path)) return "art";
+  if (isTest(path)) return "test";
   if (isPackText(path)) return "pack text";
   if (isDoc(path)) return "docs";
   if (isCode(path)) return "code";
@@ -119,37 +121,74 @@ const sensitive = (path) => {
   return null;
 };
 
-/** Lines each file adds, from a unified diff. `null` in, `null` out. */
-const addedLines = (diff) => {
+const push = (map, key, value) => {
+  if (!map.has(key)) map.set(key, []);
+  map.get(key).push(value);
+};
+
+/**
+ * What a unified diff says per file: the lines it adds and removes, and the source path of each
+ * rename (`rename from`). `null` in, `null` out.
+ */
+const parseDiff = (diff) => {
   if (diff == null) return null;
   const added = new Map();
+  const removed = new Map();
+  const renamedFrom = new Map();
   let path = null;
+  let from = null;
   let header = false;
   for (const line of diff.split("\n")) {
     if (line.startsWith("diff --git ")) {
       header = true;
-      path = line.replace(/^diff --git a\/.* b\//, "");
+      const match = /^diff --git a\/(.*) b\/(.*)$/.exec(line);
+      path = match?.[2] ?? null;
+      from = null;
+      if (match && match[1] !== match[2]) renamedFrom.set(match[2], match[1]);
       continue;
     }
     if (header) {
+      if (line.startsWith("rename from ")) from = line.slice(12);
+      if (line.startsWith("rename to ")) {
+        path = line.slice(10);
+        if (from) renamedFrom.set(path, from);
+      }
       if (line.startsWith("+++ b/")) path = line.slice(6);
       if (line.startsWith("@@")) header = false;
       continue;
     }
-    if (path && line.startsWith("+")) {
-      if (!added.has(path)) added.set(path, []);
-      added.get(path).push(line.slice(1));
-    }
+    if (!path) continue;
+    if (line.startsWith("+")) push(added, path, line.slice(1));
+    else if (line.startsWith("-")) push(removed, path, line.slice(1));
   }
-  return added;
+  return { added, removed, renamedFrom };
 };
 
 const SKIP_MARKER =
   /\b(?:it|test|describe|suite)\.(?:skip|only|todo|fails|fixme)\b|\btest\.fail\b|\bx(?:it|test|describe)\s*\(/;
 
+/**
+ * A line that declares a running test or group (`it(`, `test.describe.serial(`, …). A removed
+ * `.skip`, `.only`, `.todo`, `.fails` or `.fixme` line is not one: removing it runs more tests.
+ */
+const TEST_DECL =
+  /^\s*(?:it|test|describe|suite)(?:\.(?:describe|serial|parallel|concurrent|each))*\s*\(/;
+
+/**
+ * A line that marks an asset final, in each shape the repo writes: block YAML (`status: final`),
+ * a flow mapping (`{ id: x, status: final }`), JSON (`"status": "final"`), and an inventory state
+ * cell, bare or annotated (`| final |`, `| final (Bob 2026-11-27) |`). `final text` is the
+ * inventory's name for a blocker (the words aren't final yet), not a state.
+ */
+const FINAL_STATUS = /(?:^|[\s{,])["']?status["']?\s*:\s*["']?final\b/;
+const FINAL_CELL = /\|\s*final\b(?!\s+text)[^|]*\|/;
+
+/** Files whose added lines must be read to rule out final art. */
+const mayMarkFinal = (path) => under(path, "packs") || path === "docs/assets/inventory.md";
+
 const marksFinal = (path, line) =>
-  (under(path, "packs") && /^\s*status:\s*final\b/.test(line)) ||
-  (path === "docs/assets/inventory.md" && /\|\s*final\s*\|/.test(line));
+  (under(path, "packs") && FINAL_STATUS.test(line)) ||
+  (path === "docs/assets/inventory.md" && FINAL_CELL.test(line));
 
 const REVIEW_LINE =
   /^(Review A|Review B|Low review) \([^)]*\), head ([0-9a-f]{40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
@@ -208,7 +247,11 @@ export const parseTouches = (body) => {
 /**
  * Tier for one PR. `pr` is { headSha, labels, files: [{path, additions, deletions, changeType}],
  * changedFiles?, diff (unified diff text, or null when it could not be read), comments: [{body,
- * authorAssociation}] in posting order, issue: {number, title, labels, touches} | null }.
+ * authorAssociation}] in posting order, issue: {number, title, labels, touches} | null,
+ * issues?: every linked issue (defaults to [issue]), unreadIssues?: linked issue numbers that
+ * could not be read }.
+ *
+ * Every check fails toward bob: a diff, rename source or issue that can't be read is bob.
  */
 export const classify = (pr) => {
   const files = pr.files ?? [];
@@ -218,37 +261,68 @@ export const classify = (pr) => {
   }
 
   const reasons = [];
-  const labels = new Set([...(pr.labels ?? []), ...(pr.issue?.labels ?? [])]);
+  const issues = pr.issues ?? (pr.issue ? [pr.issue] : []);
+  for (const number of pr.unreadIssues ?? [])
+    reasons.push(`linked issue #${number} could not be read`);
+  const labels = new Set([...(pr.labels ?? []), ...issues.flatMap((issue) => issue.labels ?? [])]);
   for (const label of BOB_LABELS) if (labels.has(label)) reasons.push(`labelled ${label}`);
 
-  for (const { path } of files) {
+  const diff = parseDiff(pr.diff);
+
+  // A rename touches two paths. GitHub's file list names only the new one; the diff names the old.
+  const sources = new Map();
+  for (const { path, changeType } of files) {
+    if (changeType !== "RENAMED") continue;
+    const from = diff?.renamedFrom.get(path);
+    if (from) sources.set(path, from);
+    else reasons.push(`renamed from an unknown path (${path})`);
+  }
+  const paths = [...new Set([...files.map(({ path }) => path), ...sources.values()])];
+
+  for (const path of paths) {
     const why = alwaysBob(path);
     if (why) reasons.push(why);
   }
-  const unknown = files
-    .map(({ path }) => path)
-    .filter((path) => !alwaysBob(path) && !pathKind(path));
+  const unknown = paths.filter((path) => !alwaysBob(path) && !pathKind(path));
   if (unknown.length > 0) reasons.push(`not on the allowlist: ${short(unknown)}`);
 
-  const added = addedLines(pr.diff);
-  for (const [path, lines] of added ?? []) {
+  if (diff == null) {
+    const unchecked = files.map(({ path }) => path).filter(mayMarkFinal);
+    if (unchecked.length > 0) {
+      reasons.push(
+        `the diff could not be read, so final art can't be ruled out (${short(unchecked)})`,
+      );
+    }
+  }
+  for (const [path, lines] of diff?.added ?? []) {
     if (lines.some((line) => marksFinal(path, line))) reasons.push(`marks final art (${path})`);
   }
 
-  const tests = files.filter(({ path }) => pathKind(path) === "test");
-  if (tests.length > 0) {
-    if (added == null)
-      reasons.push("the diff could not be read, so skipped tests can't be ruled out");
-    for (const { path, changeType } of tests) {
-      if (changeType === "DELETED") reasons.push(`deletes a test (${path})`);
-      if ((added?.get(path) ?? []).some((line) => SKIP_MARKER.test(line))) {
-        reasons.push(`adds a skipped, only or .fails test (${path})`);
-      }
+  const tests = files.filter(
+    ({ path }) => pathKind(path) === "test" || pathKind(sources.get(path) ?? "") === "test",
+  );
+  if (tests.length > 0 && diff == null) {
+    reasons.push("the diff could not be read, so skipped or removed tests can't be ruled out");
+  }
+  for (const { path, changeType } of tests) {
+    const from = sources.get(path);
+    if (changeType === "DELETED") reasons.push(`deletes a test (${path})`);
+    else if (from && pathKind(path) !== "test") reasons.push(`deletes a test (${from} → ${path})`);
+    const added = diff?.added.get(path) ?? [];
+    if (added.some((line) => SKIP_MARKER.test(line))) {
+      reasons.push(`adds a skipped, only or .fails test (${path})`);
+    }
+    const kept = new Set(added.map((line) => line.trim()));
+    const lost = (diff?.removed.get(path) ?? []).filter(
+      (line) => TEST_DECL.test(line) && !kept.has(line.trim()),
+    );
+    if (changeType !== "DELETED" && lost.length > 0) {
+      reasons.push(`removes a test case (${path}: ${lost[0].trim()})`);
     }
   }
   if (reasons.length > 0) return result("bob", reasons);
 
-  const kinds = new Set(files.map(({ path }) => pathKind(path)));
+  const kinds = new Set(paths.map((path) => pathKind(path)));
   const verdicts = verdictsOn(pr.comments, pr.headSha);
 
   if ([...kinds].every((kind) => AUTO_KINDS.has(kind))) {
@@ -259,23 +333,22 @@ export const classify = (pr) => {
   }
 
   const lines = files.reduce((sum, { additions, deletions }) => sum + additions + deletions, 0);
-  const issue = pr.issue;
+  const [issue] = issues;
   const trial = [];
   if (!issue) trial.push("code with no linked issue");
+  else if (issues.length > 1) trial.push(`code that closes ${issues.length} issues`);
   else {
     if (!labels.has("kind:code")) trial.push("code, but the issue is not kind:code");
     if (/\bgate\b/i.test(issue.title ?? "")) trial.push(`issue #${issue.number} is a gate step`);
     if (issue.touches == null) trial.push(`issue #${issue.number} has no Touches line`);
     else {
-      const outside = files
-        .map(({ path }) => path)
-        .filter((path) => !issue.touches.some((glob) => inGlob(path, glob)));
+      const outside = paths.filter((path) => !issue.touches.some((glob) => inGlob(path, glob)));
       if (outside.length > 0) trial.push(`outside Touches: ${short(outside)}`);
     }
   }
   if (lines > TRIAL_MAX_LINES) trial.push(`${lines} changed lines (trial cap ${TRIAL_MAX_LINES})`);
   if (kinds.has("art")) trial.push("code mixed with art");
-  for (const { path } of files) {
+  for (const path of paths) {
     const why = sensitive(path);
     if (why) trial.push(`${why} file (${path})`);
   }
@@ -291,30 +364,41 @@ export const classify = (pr) => {
 const PR_FIELDS =
   "number,headRefOid,body,labels,files,changedFiles,comments,reviews,closingIssuesReferences";
 
-const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/i;
+const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
+
+/** Every issue the PR closes: GitHub's closing references, else each `Closes #n` in the body. */
+const linkedIssueNumbers = (view) => {
+  const listed = (view.closingIssuesReferences ?? []).map(({ number }) => number);
+  const numbers =
+    listed.length > 0
+      ? listed
+      : [...(view.body ?? "").matchAll(CLOSES)].map((match) => Number(match[1]));
+  return [...new Set(numbers)];
+};
 
 /** Reads one PR through `gh` (a function taking argv and returning stdout). */
 export const loadPr = (number, gh) => {
   const view = JSON.parse(gh(["pr", "view", String(number), "--json", PR_FIELDS]));
-  const issueNumber =
-    view.closingIssuesReferences?.[0]?.number ?? Number(CLOSES.exec(view.body ?? "")?.[1] ?? 0);
 
-  let issue = null;
-  if (issueNumber) {
+  const issues = [];
+  const unreadIssues = [];
+  for (const issueNumber of linkedIssueNumbers(view)) {
     try {
       const raw = JSON.parse(
         gh(["issue", "view", String(issueNumber), "--json", "number,title,body,labels"]),
       );
-      issue = {
+      issues.push({
         number: raw.number,
         title: raw.title,
         labels: (raw.labels ?? []).map(({ name }) => name),
         touches: parseTouches(raw.body),
-      };
+      });
     } catch (error) {
+      // Not recovered: classify() sends the PR to bob for it.
       console.error(
         `merge-policy: #${number}: could not read issue #${issueNumber}: ${error.message}`,
       );
+      unreadIssues.push(issueNumber);
     }
   }
 
@@ -341,7 +425,9 @@ export const loadPr = (number, gh) => {
     changedFiles: view.changedFiles,
     diff,
     comments,
-    issue,
+    issue: issues[0] ?? null,
+    issues,
+    unreadIssues,
   };
 };
 
