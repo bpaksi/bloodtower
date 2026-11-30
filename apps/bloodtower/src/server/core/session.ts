@@ -292,8 +292,15 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     savedMarker = marker;
   };
 
-  /** Games whose stats read already failed and was logged. */
+  /** Stats reads that already failed and were logged, keyed by game id and message (#637). */
   const statsReadFailed = new Set<string>();
+
+  /**
+   * Finished games' stats by game id. A finished game's log does not change, but its best and
+   * average do when another game under its key ends, so any game record clears the whole cache.
+   * A failed or empty read is never kept.
+   */
+  const statsCache = new Map<string, GameStatsInput>();
 
   /**
    * The stored stats of the finished game open on the stats screen (C3/17, DEC-627), read from the
@@ -305,19 +312,22 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     if (state.screen !== "session" || state.confirm || state.statsGame === null) return null;
     const game = state.games[state.statsGame - 1];
     if (!game || game.outcome === "quit") return null;
+    const cached = statsCache.get(game.gameId);
+    if (cached) return cached;
     try {
       const stats = projectGameStats(options.store, game.gameId);
       if (!stats || stats.outcome === "quit") return null;
-      return { ...stats, outcome: stats.outcome };
+      const read: GameStatsInput = { ...stats, outcome: stats.outcome };
+      statsCache.set(game.gameId, read);
+      return read;
     } catch (error: unknown) {
-      // The board is projected on every change: say it once per game, not once per frame.
-      if (!statsReadFailed.has(game.gameId)) {
-        statsReadFailed.add(game.gameId);
-        const detail = error instanceof Error ? error.message : String(error);
-        options.log.error(
-          "game-stats",
-          detail.trim() === "" ? "The game's stats could not be read." : detail,
-        );
+      const detail = error instanceof Error ? error.message : String(error);
+      const message = detail.trim() === "" ? "The game's stats could not be read." : detail;
+      // The board is projected on every change: say each failure once, not once per frame.
+      const key = `${game.gameId}\n${message}`;
+      if (!statsReadFailed.has(key)) {
+        statsReadFailed.add(key);
+        options.log.error("game-stats", message);
       }
       return null;
     }
@@ -605,6 +615,11 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       shellEffects.filter((effect) => effect.kind !== "view-refresh"),
       effectsCtx(),
     );
+    // A game finished, was quit or was continued: every cached best and average may be out of date
+    // (#637, PT-03). Cleared after the effects, so a read made while they ran is not kept.
+    if (continued || shellEffects.some((effect) => effect.kind === "game-record")) {
+      statsCache.clear();
+    }
     const tellDevice = (
       message: string,
       code: ErrorCode = "tower-command-failed",

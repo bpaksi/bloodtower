@@ -7,6 +7,7 @@ import { createEventStore } from "../../server/events/store.ts";
 import {
   enterWithoutTower,
   enterWithTower,
+  finishPieceCheck,
   holdHeroesFromTest,
   installSessionSocketHook,
   passChapterCard,
@@ -427,6 +428,56 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes", {
         timeout: 20_000,
       });
+    } finally {
+      await table.close();
+    }
+  });
+
+  test("EV-17: a game quit, continued and won shows once, as Won, on the stats screen and in its drill-in", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const table = await openTable(browser, testInfo, { c3: true });
+    try {
+      const { pad, board } = table;
+      // Quit mid-game: tonight's games list it as quit.
+      await pad.locator('[data-action="menu"]').click();
+      await act(pad, "menu-quit", "quit-story");
+      await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
+      await expect(pad.locator("[data-game-row]")).toHaveCount(1);
+      await expect(pad.locator("[data-game-row]").first()).toContainText(/quit/i);
+
+      // Continue it and win it.
+      await act(pad, "continue-saved-game", "continue");
+      await holdHeroesFromTest(pad, ["hero-a"]);
+      await finishPieceCheck(pad);
+      await table.host.host.applyTestSeed("~test-quests-done:herald+ambush");
+      await reachStats(table);
+
+      // Straight after the win.
+      const after = await boardRows(board);
+      expect(after.labels).toEqual(ROWS);
+      expect(after.value("Outcome")).toBe("Won");
+      const numbers = ROWS.map((label) => after.value(label));
+
+      // One row for the game, marked won; no row reads quit.
+      await act(pad, "stats-back", "back");
+      await expect(pad.locator("[data-session-buttons]")).toBeVisible({ timeout: 20_000 });
+      const rowTexts = (await pad.locator("[data-game-row]").allInnerTexts()).map((text) =>
+        text.trim().replace(/\s+/g, " "),
+      );
+      expect(rowTexts).toEqual(["Game 1 won"]);
+      await expect(board.locator("[data-session-row='game']")).toHaveCount(1);
+      await expect(board.locator("[data-session-row='game']").first()).toContainText(/won/i);
+      await expect(board.locator("[data-session-row='game']").first()).not.toContainText(/quit/i);
+
+      // The drill-in: "Outcome: Won" (stats.outcome.won) and the same numbers, no quit data.
+      await pad.locator("[data-game-row]").first().click();
+      await expect(pad.locator("[data-game-stats]")).toBeVisible({ timeout: 20_000 });
+      const drill = await boardRows(board);
+      expect(drill.labels).toEqual(ROWS);
+      expect(ROWS.map((label) => drill.value(label))).toEqual(numbers);
+      await expect(statsPanel(board)).not.toContainText(/quit/i);
     } finally {
       await table.close();
     }
