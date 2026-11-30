@@ -36,6 +36,23 @@ export const shellState = (): ShellState => {
   return active;
 };
 
+/** The bound shell state, or null outside a shell step (unit tests, view projection). */
+export const tryShellState = (): ShellState | null => active;
+
+/**
+ * The role a story gives a hero, searching the bound story first, then the others. Undefined when no
+ * story lists the hero or its card names no role. The one lookup the picks and the day loop share.
+ */
+export const storyHeroRole = (shell: ShellState, heroId: string): string | undefined => {
+  const bound = shell.stories.find((story) => story.card.id === shell.boundStoryId);
+  const ordered = bound ? [bound, ...shell.stories.filter((s) => s !== bound)] : shell.stories;
+  for (const story of ordered) {
+    const role = story.heroes.find((hero) => hero.id === heroId)?.card?.role;
+    if (role) return role;
+  }
+  return undefined;
+};
+
 let pendingCheckpoint: { gameId: string; day: number } | null = null;
 
 export const requestCheckpoint = (gameId: string, day: number): void => {
