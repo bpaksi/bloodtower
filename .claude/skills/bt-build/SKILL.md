@@ -1,12 +1,12 @@
 ---
 name: bt-build
 description: Start a batch of Bloodtower plan issues building, unattended, with Bloodtower's defaults. A short front door to plan-run. Use when Bob says "bt-build", "build the next batch", "build #445 #446", "start building", or "build N issues".
-argument-hint: "[#n #n … | N] [--both] [--max N] [--until-done]"
+argument-hint: "[#n #n … | N] [--both] [--max N] [--until-done] | --reconcile-only"
 ---
 
 # bt-build
 
-A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [The after-merge task](#the-after-merge-task), [Reviewers](#reviewers) and [Closeout at `plan:ready`](#closeout-at-planready); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
+A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [The after-merge task](#the-after-merge-task), [Reviewers](#reviewers), [Closeout at `plan:ready`](#closeout-at-planready) and [Reconcile only](#reconcile-only); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
 
 ## Arguments
 
@@ -18,6 +18,7 @@ A front door to the `plan-run` skill with Bloodtower's answers filled in, so sta
 | `--both` | Balance across Hammer and Anvil. Default: Hammer only. |
 | `--max N` | Concurrency cap passed to plan.py as `--max-running N`. Default: 2. |
 | `--until-done` | Keep starting newly ready issues until the plan is done. Default: stop after this batch merges or escalates. |
+| `bt-build --reconcile-only` | No batch. Reconcile merges and closes no coordinator handled, leave a one-line report, and stop. Dispatches, claims and watches nothing. Takes no other argument. See [Reconcile only](#reconcile-only); the daily Haiku task on Hammer runs it. |
 
 The milestone is the newest open `Plan:` milestone; plan.py picks it.
 
@@ -40,7 +41,7 @@ One coordinator thread owns a plan from claim to merge. Two coordinators each ru
 
 - **The claim names the coordinator thread.** Use plan-run's claim comment as written, `plan-run: claimed by <coordinator id> for <machine>`, with this thread's id as `<coordinator id>`, the same in every claim this session. A coordinator launched through a linked environment uses its launch id, as plan-run says.
 - **The owner of an issue** is the coordinator named in its newest `plan-run: claimed by` comment (`gh issue view <n> --json comments`). Only the owner dispatches fix rounds, update rounds and reviewers for its PR, runs its closeout and its after-merge task, and posts `plan-run: after merge` on it.
-- **A claim you don't own.** If you find one, on a running issue (plan-run step 1) or on a merged PR's issue (a wake-up, or "Reconcile first"), tell Bob: "Issue #<n> (PR #<pr>) is claimed by coordinator <id>, not this one (<my id>)." Then, as plan-run step 1 says, **dispatch nothing** in this plan (no new issues, rounds, reviewers or after-merge tasks) until Bob says which coordinator owns it. Meanwhile leave that issue and its PR alone: post nothing on either and settle none of its threads. If Bob says this one owns it, comment a fresh claim on each such issue (`plan-run: claimed by <my id> for <machine>, taking over from <id>`) and go on.
+- **A claim you don't own.** If you find one, on a running issue (plan-run step 1) or on a merged PR's issue (a wake-up, or "Reconcile first"), tell Bob: "Issue #<n> (PR #<pr>) is claimed by coordinator <id>, not this one (<my id>)." Then, as plan-run step 1 says, **dispatch nothing** in this plan (no new issues, rounds, reviewers or after-merge tasks) until Bob says which coordinator owns it. Meanwhile leave that issue and its PR alone: post nothing on either and settle none of its threads. If Bob says this one owns it, comment a fresh claim on each such issue (`plan-run: claimed by <my id> for <machine>, taking over from <id>`) and go on. A `--reconcile-only` run follows [its own ownership rules](#ownership) instead.
 - **The duplicate-comment guard.** Before changing anything for a merged PR (the issue's labels and comments, the cleanup, the `plan-run: after merge` comment, settling), whoever does it (you, or the after-merge task below) reads the PR's comments and the issue's comments again. Change nothing and post nothing if the PR already has a comment starting `plan-run: after merge` (report "already handled"), or if the issue's newest claim names another coordinator (report it as above).
 
 ## Link every PR to its thread
@@ -211,6 +212,69 @@ As well as plan-run's "Closed without merging" bullet:
 - Name the closed issues in your report.
 
 **Between sessions.** In plan-run's "Reconcile first", after its step 4, also check every open plan issue that still has `plan:ready`: run `gh pr list --state closed --limit 50 --json number,state,closingIssuesReferences` once, and for a PR with `state` `CLOSED` (not `MERGED`) that closes one of those issues, run the steps above for it. Report it in reconcile's list.
+
+## Reconcile only
+
+`bt-build --reconcile-only` is a safety net for merges and closes that no coordinator saw: a PR Bob merged while no session was watching it, or a coordinator that stopped before its after-merge task posted. A daily Haiku task on Hammer runs it ([below](#the-daily-task)). Bob or a coordinator can also run it by hand.
+
+It runs plan-run's "Reconcile first" with this file's reconcile additions, then stops. It skips [Intake](#intake) (nothing to ask), "Read the plan" beyond reconcile's own `plan.py --full`, and everything after: **no dispatch** (no issues, fix or update rounds, reviewers, after-merge tasks or cleanup tasks), **no claim comments**, no `watch_pull_request` or `unwatch_pull_request`, and no questions to Bob. Everything it changes, it changes itself, in this thread.
+
+### Ownership
+
+A reconcile-only run has its own thread id and never owns an issue: it doesn't claim one, and it never posts a `plan-run: claimed by` comment. It acts for the issue's owner (the coordinator named in the newest claim), only where that owner has visibly left the PR alone:
+
+- **Leave a fresh one to its owner.** Skip a PR that merged or closed less than 6 hours before this run (`mergedAt`, or `closedAt` for a closed one). Its owner's wake-up and after-merge task normally finish within minutes. Report it as `left for <owner id>`.
+- **Leave one its owner is working on.** If the newest claim names a coordinator, read that thread (`t3_thread_read`, with its `environmentId` if the claim names a linked machine). If it's running right now, skip the PR and report it the same way. If the read fails, go on: a claim from a thread that's gone is the case this run exists for.
+- **The duplicate-comment guard still applies**, and the run reads the PR's and the issue's comments again right before its first change for that PR: if a comment starting `plan-run: after merge` is there by then, change nothing for it and report `already handled`.
+- There is no "claimed by another coordinator" stop here, since every claim is another coordinator's. That stop is for a live coordinator meeting a rival one; this run has already checked that the owner isn't working the PR.
+
+Its comments name it, so the owner can tell: the after-merge comment is `plan-run: after merge (reconcile-only <this thread id>, for <owner id | no claim>): follow-ups …, cleaned …`. It still starts with `plan-run: after merge`, so the guard and "Reconcile first" see it as handled.
+
+### What it does
+
+For each merged PR in the plan that has no `plan-run: after merge` comment and passes the ownership checks, do the after-merge work in-line, as [Reconcile first](#the-after-merge-task) above says, never as an async task:
+
+1. **Follow-ups.** Compare the last `bt-build: closeout ready` comment's head with the PR's `headRefOid`, as [At the merge](#at-the-merge) says. Same head: file only follow-ups posted since that comment. Different head or no closeout comment: run plan-run's "After a merge" items 1 and 2 in full (tick the "Done when" boxes, file the follow-ups), and close any `pending merge` follow-up the final head no longer needs.
+2. **The issue**, as the after-merge brief's step 3: if it's still open, comment "PR #<pr> merged." and report that it needs closing; remove each `plan:*` label it still has; comment `plan-run: done in PR #<pr>, merged head <sha>`.
+3. **Cleanup on this machine**, as the brief's step 4, with its tests unchanged. Worktrees and branches on another machine are left alone: this run starts no task there. Name them in the after-merge comment for Bob or the next coordinator.
+4. **The after-merge comment** on the PR, in the form above.
+5. **Settle the PR's threads**: rebuild the list with `t3_thread_list` as [If you lost the list](#record-the-threads-as-you-dispatch) says (on this machine and each linked one), and settle each with `t3_thread_organize`, action `settle`. Never settle a coordinator or other top-level thread, or this run's own thread.
+
+Then the rest of reconcile: plan-run's step 4 (stray `plan:*` labels on closed issues), the [between-sessions](#closed-without-merging) check for `plan:ready` PRs closed without merging (with the same ownership checks, and settling the PR's threads afterwards), and plan-run's step 5, the asset check, filing any uncovered groups.
+
+**Commands.** A scheduled run has no one to approve a command, so use only these, one per call, with `--repo <owner/repo>` on every `gh` command: `python3 .claude/skills/plan-run/plan.py --full`, `gh pr list`, `gh pr view`, `gh issue view`, `gh issue list`, `gh issue edit`, `gh issue comment`, `gh issue close`, `gh issue create`, `gh pr comment`, `git worktree list`, `git -C <W> status --porcelain`, `git -C <W> log @{u}..`, `git rev-parse <branch>`, `git worktree remove <W>`, `git branch -D <branch>`. No `gh api`, no pipes, `&&`, `;`, `cat` or heredocs. Write comment and issue bodies with the Write tool to files outside the checkout and pass them with `--body-file`. If a command is refused or stops for approval, don't work around it: skip that PR's remaining steps and name the command in the report.
+
+**When it stops.** If anything would need a decision (a `needs-owner` PR, an issue that contradicts itself, a claim it can't read), change nothing for that PR and put it in the report under `for Bob`. Never dispatch to get past it.
+
+### The report
+
+End with exactly one line:
+
+```text
+bt-build reconcile-only <YYYY-MM-DD>: reconciled <PR #a, #b | none>; issues filed <#c, #d | none>; threads settled <n>; closed unmerged <PR #e | none>; left for owner <PR #f (<owner id>) | none>; for Bob <short note | none>
+```
+
+When every list is empty and nothing was settled, end with `bt-build reconcile-only <YYYY-MM-DD>: nothing to do` instead.
+
+### The daily task
+
+Bob or a coordinator creates it once, from a new top-level thread on **Hammer** in the bloodtower project (this file doesn't create it). `schedule_task` has no model field, so the model comes from the thread the task is bound to:
+
+1. In that thread, set Haiku: `t3_thread_configure` with `modelSelection: {"model": "claude-haiku-5-5"}` (the Claude provider; take the exact `instanceId` from `orchestrator_capabilities`).
+2. From the same thread, call:
+
+```json
+schedule_task({
+  "title": "Daily reconcile (bt-build --reconcile-only)",
+  "prompt": "/bt-build --reconcile-only",
+  "schedule": { "type": "fixed_time", "timeOfDay": "06:00" },
+  "bindToCurrentThread": true,
+  "freshSession": true,
+  "enabled": true
+})
+```
+
+`fixed_time` with no `weekdays` runs every day; 06:00 is Hammer's local time, before Bob's day starts. `bindToCurrentThread` keeps every run in that Haiku thread, so the reports collect in one place, and `freshSession` starts each run with an empty context. Add `projectId` (and `environmentId`, if it's created from Anvil for Hammer) only when the call isn't made from a Hammer thread in the bloodtower project. Report the next run time the tool returns.
 
 ## Report
 
