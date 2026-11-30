@@ -52,6 +52,8 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 <!-- forgekit:local:start -->
 Bloodtower detail (lite CI allowlist, verifier/adversary, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md).
 
+**Closeout at `plan:ready`** (overrides the "After each merge" timing in Plans above): when the coordinator marks a plan PR `plan:ready`, it files the PR's follow-ups, ticks the issue's "Done when" boxes, and removes the child's worktree and local branch then, before Bob merges, and posts `bt-build: closeout ready: …` on the PR. The merge only closes the issue and re-checks. Details: [bt-build](.claude/skills/bt-build/SKILL.md#closeout-at-planready).
+
 **Asset check** (plan-run runs it when it reconciles; read-only, no commands):
 - Read `docs/assets/inventory.md`, the asset inventory. Every row whose state isn't `final` is an asset still to make or to declare. Its section 3 suggests how to group them into issues.
 - Also search `packs/*/pack.yaml` with the Grep tool for `status: placeholder`, which catches any placeholder added since the inventory was written.
