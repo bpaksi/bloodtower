@@ -224,6 +224,11 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+      # The container runs as root and the workspace belongs to the runner's user. checkout's
+      # safe.directory lasts only for its own step, so without this git calls the folder not a
+      # repo and `pnpm install`'s prepare (scripts/install-git-hooks.mjs) fails.
+      - name: git safe directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: pnpm setup
         uses: pnpm/action-setup@v4
       - name: node setup
