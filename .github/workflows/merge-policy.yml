@@ -61,8 +61,14 @@ jobs:
   # classifier itself, so it judges the same tier `label` writes without waiting on that job.
   # Same safety as `label`: main's checkout, main's scripts and template, the PR read through
   # `gh` and never put in a shell line. A failure or an error fails this job.
+  # Proven on GitHub in PR #752 (issue #747): red without the section, green once it's filled,
+  # and not cancelled by a comment posted right after a push.
   # PR events only: a comment's run doesn't show in the PR's checks. Editing the PR body re-runs
   # it (the `edited` event); a newer PR event replaces an older run, which is the one to report.
+  # A tier change caused only by a comment (a review moving the PR to trial) doesn't re-run it
+  # (issue #747): `label`'s GITHUB_TOKEN label write starts no workflow, and re-running from
+  # the comment would need `actions: write`. The result follows the next push or body edit,
+  # and the job's log says so.
   for-bob:
     if: github.event_name == 'pull_request_target'
     concurrency:
