@@ -100,7 +100,7 @@ Steps in the same lane run **in order**. Lanes with **no shared paths** may run 
 - [ ] **Now:** **Step 11**, and **Step 3** (creates `DialogFrame.tsx`).
 - [ ] **After #106 (steps 3–5) merges:** **1**.
 - [ ] **After #106 merges (8 and 10 already merged):** **Step 9** (waiting dialog).
-- [ ] **Step 2** (backdrop flicker): PR open (#108). Bob moved it out of the backlog on 2026-10-20.
+- [x] **Step 2** (backdrop flicker): merged (#108). Bob moved it out of the backlog on 2026-10-20.
 
 ---
 
@@ -135,7 +135,7 @@ Open a PR titled "feat(bloodtower): Sound dialog visuals (visuals step 1)".
 
 ## 2. Landing backdrop flicker
 
-**Status: PR open (#108).**
+**Status: merged (#108).**
 
 **Review focus:** Per-group flicker (four glow layers) unless PR documents Option A conflict; `steps(1,end)` not sine; reduced motion steady glow; flash safety ≤3 brightness jumps/s; mask/glow URLs under `/landing/window-mask/` aligned with `cover` / `left top`.
 
