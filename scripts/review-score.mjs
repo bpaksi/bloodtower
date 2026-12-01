@@ -3,6 +3,7 @@
 //
 // Usage:
 //   pnpm review:score [--since <YYYY-MM-DD>] [--limit N]    default: the last 20 merged PRs
+//   With --since, --limit still caps the read; the report warns when the cap was hit.
 //
 // Sources:
 //   - The PR body's `## Round log`, one row per finding (.github/pull_request_template.md):
@@ -51,13 +52,16 @@ export const parseFoundBy = (cell) => {
   const text = String(cell ?? "")
     .replace(/\([^)]*\)/g, "")
     .replace(/[`[\]]/g, "");
-  // Check the whole cell first: `N/A` would otherwise split on `/` into N and A.
-  if (EMPTY.has(text.replace(/\s+/g, "").toLowerCase())) return names;
-  for (const part of text.split(/,|\+|\/|&|\band\b/i)) {
-    const token = part.trim().replace(/\s+/g, " ");
-    if (EMPTY.has(token.toLowerCase())) continue;
-    const name = ALIASES.get(token.toLowerCase()) ?? token;
-    if (!names.includes(name)) names.push(name);
+  // Split on the other separators first and drop empty parts before splitting on `/`, so an
+  // `N/A` part (whole cell or `A, N/A`) never becomes the names N and A.
+  for (const part of text.split(/,|\+|&|\band\b/i)) {
+    if (EMPTY.has(part.replace(/\s+/g, "").toLowerCase())) continue;
+    for (const piece of part.split("/")) {
+      const token = piece.trim().replace(/\s+/g, " ");
+      if (EMPTY.has(token.toLowerCase())) continue;
+      const name = ALIASES.get(token.toLowerCase()) ?? token;
+      if (!names.includes(name)) names.push(name);
+    }
   }
   return names;
 };
@@ -82,6 +86,32 @@ const cells = (line) => {
   return inner.split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim());
 };
 
+/**
+ * The lines with every fenced code block (``` or ~~~) blanked out, so a `## Round log` or a
+ * table quoted inside a fence is never read. A fence closes on a line of the same character
+ * at least as long as the opener; an unclosed fence runs to the end of the body.
+ */
+const withoutFences = (lines) => {
+  let fence = null;
+  return lines.map((line) => {
+    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence === null) {
+      if (!marker) return line;
+      fence = marker;
+      return "";
+    }
+    if (
+      marker &&
+      marker[0] === fence[0] &&
+      marker.length >= fence.length &&
+      line.trim() === marker
+    ) {
+      fence = null;
+    }
+    return "";
+  });
+};
+
 const isSeparator = (line) => /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line.trim());
 
 /**
@@ -89,7 +119,7 @@ const isSeparator = (line) => /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.t
  * table without `Found by` and `Outcome`) or `none`, and `findings` lists each finding row.
  */
 export const parseRoundLog = (body) => {
-  const lines = String(body ?? "").split(/\r?\n/);
+  const lines = withoutFences(String(body ?? "").split(/\r?\n/));
   const start = lines.findIndex((line) => /^##\s+Round log\s*$/i.test(line.trim()));
   if (start === -1) return { format: "none", findings: [] };
   const section = [];
@@ -168,6 +198,8 @@ export const score = (prs) => {
     // The latest verdict per reviewer and head, so a repeated review of one head counts once.
     // Comments and reviews are merged oldest first by time (as merge-policy does), so a newer
     // verdict wins wherever it was posted; entries with no time keep their list order.
+    // An entry with no time sorts as "" and so comes before every timed entry: a timeless
+    // verdict loses to any timed one. That's intended; `gh pr list` always gives the times.
     const verdicts = new Map();
     const timeline = [
       ...(pr.comments ?? []).map((entry) => ({ entry, at: entry.createdAt })),
@@ -193,7 +225,11 @@ export const score = (prs) => {
         if (outcome === "fixed") target.fixed += 1;
         if (outcome === "dismissed") target.dismissed += 1;
         if (outcome === "follow-up") target.followUp += 1;
-        if (foundBy.length === 1) target.only += 1;
+        // Bob (#751): only a fixed or follow-up finding is a unique find. A dismissed one
+        // shows in the Dismissed column only.
+        if (foundBy.length === 1 && (outcome === "fixed" || outcome === "follow-up")) {
+          target.only += 1;
+        }
       }
     }
   }
@@ -232,7 +268,7 @@ export const report = ({ rows, withLog, old, none, total }) => {
   }
   lines.push(
     "",
-    "Reviews and Request changes come from review comments (one per reviewer and head). The other columns come from provenance Round logs only.",
+    "Reviews and Request changes come from review comments (one per reviewer and head). The other columns come from provenance Round logs only. Found by nobody else counts fixed and follow-up findings only; a dismissed one counts under Dismissed.",
   );
   return lines;
 };
@@ -265,7 +301,10 @@ export const parseArgs = (args) => {
   return options;
 };
 
-/** Merged PRs, newest first, from one `gh pr list` call. */
+/**
+ * Merged PRs, newest merge first, from one `gh pr list` call. gh picks and orders them by
+ * creation date, so they're re-sorted here by `mergedAt`.
+ */
 export const listMerged = ({ limit, since }, gh) => {
   const args = [
     "pr",
@@ -278,8 +317,19 @@ export const listMerged = ({ limit, since }, gh) => {
     "number,mergedAt,body,comments,reviews",
   ];
   if (since) args.push("--search", `merged:>=${since}`);
-  return JSON.parse(gh(args));
+  return JSON.parse(gh(args)).sort((a, b) =>
+    String(b.mergedAt ?? "").localeCompare(String(a.mergedAt ?? "")),
+  );
 };
+
+/**
+ * A warning line when `--since` read as many PRs as `--limit`, so PRs merged in the window
+ * may be missing; null otherwise. Without `--since` the limit is the window.
+ */
+export const windowWarning = ({ limit, since }, prs) =>
+  since && prs.length >= limit
+    ? `Warning: --since ${since} read ${prs.length} PRs, the --limit ${limit} cap, so the window may be cut short; raise --limit to read it all.`
+    : null;
 
 const realGh = (args) =>
   execFileSync("gh", args, {
@@ -291,7 +341,10 @@ const realGh = (args) =>
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
-    for (const line of report(score(listMerged(options, realGh)))) console.log(line);
+    const prs = listMerged(options, realGh);
+    const warning = windowWarning(options, prs);
+    if (warning) console.log(warning);
+    for (const line of report(score(prs))) console.log(line);
   } catch (error) {
     console.error(`review-score: ${error.message}`);
     process.exit(1);
