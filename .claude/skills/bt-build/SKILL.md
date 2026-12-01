@@ -296,7 +296,7 @@ The two-week reviewer verdict (#706) needs to know what each reviewer adds, so e
 | Round | Head | Finding | Found by | Outcome | Tests added |
 ```
 
-One row per finding. `Found by` names every source that raised it: `A`, `B`, `Low`, `CI`, `verifier` or `Bob`, comma-separated (`A, B` when both reviews raised it). `Outcome` is `fixed`, `dismissed: not a bug` or `follow-up` (`follow-up #<issue>` once filed). A round with no findings has one row with `—` in Finding, Found by and Outcome.
+One row per finding. `Found by` names every source that raised it: `A`, `B`, `Low`, `CI`, `verifier` or `Bob`, comma-separated (`A, B` when both reviews raised it). `Outcome` is `fixed`, `dismissed: not a bug` or `follow-up` (`follow-up #<issue>` once filed). A round with no findings has one row with `—` in Finding, Found by and Outcome. In `pnpm review:score`, a finding counts toward its reviewer's "Found by nobody else" only when it is `fixed` or `follow-up`; a `dismissed: not a bug` finding shows in the Dismissed column instead (Bob, #751).
 
 This adds to plan-run step 5's fix-round message ("to update the PR body's Test evidence and Round log").
 
@@ -316,7 +316,7 @@ rows across.
 
 Tag each finding you paste with its source (`[A]`, `[B]`, `[Low]`, `[CI]`, `[verifier]`, `[Bob]`), and a finding both reviews raised once, with both tags, so the author can fill `Found by` without guessing. A weak blocker ([the blocker bar](#the-blocker-bar)) isn't sent to the fix round; it goes back to its reviewer, and if the reviewer drops it, the closeout files it as a follow-up. Don't add a row for it.
 
-**Before the next review.** When a fix round finishes with a new head, read the PR body (`gh pr view <pr> --json body`) before you dispatch any reviewer for that head. Check that the Round log has a row for every finding you sent that round, each with `Found by` and `Outcome` filled. If any is missing, send the author one short message naming the missing findings and dispatch the reviewers once the body is filled; a body edit makes no new head and no new round. If it's still missing after that message, dispatch anyway and say so in your report.
+**Before the next review.** When a fix round finishes with a new head, read the PR body (`gh pr view <pr> --json body`) before you dispatch any reviewer for that head. Check that the Round log has a row for every finding you sent that round, each with `Found by` and `Outcome` filled (`dismissed: not a bug` counts as filled). If any is missing, send the author one short message naming the missing findings and dispatch the reviewers once the body is filled; a body edit makes no new head and no new round. If it's still missing after that message, dispatch anyway and say so in your report.
 
 ## Closeout at `plan:ready`
 
@@ -336,7 +336,7 @@ Everything else in "After a merge" stays at the merge: closing the issue, removi
 
 Swap only once every required review has approved the current head ([Never ready before its review](#reviewers)). Do this without asking, right after the swap and before you tell Bob the PR is ready:
 
-1. **File the follow-ups.** Collect them from the four sources "After a merge" item 2 names: the PR body's `## Follow-ups`; each review's `Follow-ups:` list and any finding the Round log doesn't show as fixed; the `## Not verified` items someone can actually do; and the "Done when" boxes step 2 leaves unticked. Drop what an open plan issue already covers, and file the rest the same way: PLAN-FORMAT.md format, grouped by kind and area, labelled, in this plan's milestone. Two additions for a follow-up filed before the merge:
+1. **File the follow-ups.** Collect them from the four sources "After a merge" item 2 names: the PR body's `## Follow-ups`; each review's `Follow-ups:` list and any finding the Round log shows as neither fixed nor `dismissed: not a bug` (a dismissed finding is settled, not a follow-up); the `## Not verified` items someone can actually do; and the "Done when" boxes step 2 leaves unticked. Drop what an open plan issue already covers, and file the rest the same way: PLAN-FORMAT.md format, grouped by kind and area, labelled, in this plan's milestone. Two additions for a follow-up filed before the merge:
    - Its What to build starts with the line `From PR #<pr>, pending merge.` That line is how the later steps find the issues filed from a PR.
    - Its `Depends on:` line includes the plan issue (`#<n>`, the one the PR closes), so plan.py holds it as waiting until the PR merges and closes `#<n>`. Otherwise a follow-up whose `Touches` doesn't overlap the PR is dispatchable at once and would build on `origin/main` without the PR's code.
 2. **Tick the "Done when" boxes** the PR meets on this head (its Test evidence, the approved reviews), as "After a merge" item 1 says. Leave a box unticked if the PR doesn't show it, or if only the merge can show it, and file it as a follow-up in step 1.
