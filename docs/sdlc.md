@@ -14,7 +14,7 @@ apps/<app>/intent/NNNN-*.md ──accept──► apps/<app>/spec.md ──appro
      │                                                                   worktree + branch + PR per step
      │                                                                   CI + the reviews AGENTS.md's matrix requires (≤3 rounds)
      │                                                                                                    ▼
- new gap / finding ◄──── Bob gates (playtest, judgement, sign-off) ◄──── squash merge, one PR at a time (Bob)
+ new gap / finding ◄──── Bob gates (playtest, judgement, sign-off) ◄──── squash merge (Bob, or auto-merge for `merge:auto`)
 ```
 
 | Playbook stage | What we do here | Artifact | Gate (Bob) |
@@ -81,7 +81,7 @@ Reading a shell command is a guess about where it runs. When a `cd` or `git -C` 
 | No edits to `apps/*/intent/**` by Claude (Bob's words) | PreToolUse hook on edits and shell commands → exit 2. Backstop: the PR's reviewers check the diff. |
 | No direct commits on `main` | PreToolUse hook on git commands that commit on `main` or move it → exit 2. `main` changes only by a squash-merged PR. |
 | A developer agent writes only inside its own worktree | `worktree-guard` PreToolUse hook on edits and shell writes, active in any checkout with a `.wt.json` → exit 2. Temp folders stay writable; the main checkout and other worktrees do not, even when they sit in a temp folder. |
-| A PR merges only on green CI | `check` workflow on every PR. Branch protection on `main` requires the `check` status and the branch to be up to date with `main` (Bob, 2026-12-01, #704); `e2e-main.yml` still runs on the merge commit. `check` is the workflow's last job: it passes only when the Gitleaks scan, the suite the diff needs and, where it ran, the e2e suite all passed. Bob also merges only when every review AGENTS.md's matrix requires is APPROVE on the same head, and, for a feature PR, when the eval table is all-pass on that head; the coordinator reports a PR ready only then. |
+| A PR merges only on green CI | `check` workflow on every PR. Branch protection on `main` requires the `check` status and the branch to be up to date with `main` (issue #704); `e2e-main.yml` still runs on the merge commit. `check` is the workflow's last job: it passes only when the Gitleaks scan, the suite the diff needs and, where it ran, the e2e suite all passed. A PR also merges only when every review AGENTS.md's matrix requires is APPROVE on the same head, and, for a feature PR, when the eval table is all-pass on that head; the coordinator reports a PR ready only then. |
 | The ordinary ways to skip the pre-commit check are blocked | The same hook blocks `--no-verify`, `-n`, `LEFTHOOK=0` and `core.hooksPath` on committing git commands, on every branch → exit 2. A code commit runs `scripts/pre-commit-check.mjs` (2026-11-11): Biome and the static repo checks always, then typecheck and tests for the app or shared package the staged files are in, plus the packages that depend on it. A root config file runs the full `pnpm check`. One slow suite, `bloodtower-assets` (about 20 s; 88 s before its render fixture was changed on 2026-11-12), runs only when a staged file is inside it or under `packs/`. The full `pnpm check` is the developer's before the PR and CI's on it. Docs-only commits skip the check by design (`lefthook.yml`). Gitleaks still scans the staged changes, and a commit that stages a file under `research/game-design/` runs the card lint (`pnpm check:cards`). CI skips the app suite the same way when a PR or a push to main stays inside the lite allowlist in `scripts/ci-scope.mjs` (Bob / Warden, 2026-10-25/26). It still runs Gitleaks, the card lint for a `research/game-design/` change and the pack checks (`pnpm check:packs`) for a `packs/` change. Those two were added on 2026-11-11, after lite PR #420 merged with a broken card link and a stale pack count and turned `main` red. |
 | Pinned `ultimatedarktower` cannot be bumped silently | Pins live in `scripts/pinned-versions.json`. `scripts/check-pins.mjs` in `pnpm check` fails on any other version in a `package.json` or the lockfile. A PreToolUse hook warns earlier, on the edit or install command. |
 | No raw-bytes message type in a tower protocol | Protocol unit test plus a reviewer check |
@@ -108,7 +108,7 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .claude/agents/adversary-bugs.md  # optional instructions a Review B reviewer may follow: adversarial PR review, all REVIEW.md passes; fix-check in rounds 2-3 (model: opus)
 .claude/agents/adversary-prd.md   # optional extra check when a step claims PRD/AT/SC ids: checks them against the diff (model: haiku)
 .claude/agents/developer.md     # builds one plan step in its own worktree with tests, pushes, opens the PR (model: sonnet; Opus only when the step says `Model: opus`)
-.claude/agents/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready for Bob's serial merges; stops at Bob's gates (model: sonnet)
+.claude/agents/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready to merge, in order; stops at Bob's gates (model: sonnet)
 .claude/agents/requirement-review.md  # reviews one step's requirements before build: conflicts, gaps, untestable criteria, open rulings, out-of-scope Touches (model: sonnet)
 .claude/skills/new-app/SKILL.md            # scaffold apps/<name>/ with README, intent, tier
 .claude/skills/tower-capability/SKILL.md   # tower apps: inventory → protocol → executor → UI → test → gap
@@ -178,7 +178,7 @@ The plans, briefs and cards name these roles. This table records how the documen
 |---|---|---|
 | Bob | Owns intent and the design rulings, approves plans, evals and mockups, signs the gates, and runs anything on the real tower | "Human gates" above; `CLAUDE.md` |
 | Wright | Grok Bot. Writes Review A on product-behavior PRs (`ask-grok review`); not the coordinator | `AGENTS.md` "Who does what" |
-| Gamewright | Game design and planning. Writes each feature's `plan.md` and `eval.md`, makes design proposals for Bob to accept, checks requirements before build, and reviews design-session PRs for Bob to merge | `apps/bloodtower/plans/briefs/README.md`; "Requirement review before build" below; the `bt-design-session` skill |
+| Gamewright | Game design and planning. Writes each feature's `plan.md` and `eval.md`, makes design proposals for Bob to accept, checks requirements before build, and reviews design-session PRs | `apps/bloodtower/plans/briefs/README.md`; "Requirement review before build" below; the `bt-design-session` skill |
 | Warden | Review and the rules of the process. Reviews briefs for completeness, may record Bob's approval in `approval.md`, and set the lite CI rule with Bob | `apps/bloodtower/plans/briefs/README.md`; the lite CI rows in this file |
 | Illusionist | The look, art, voices and sound. Draws each screen feature's `mockup.html` and owns the render pipeline | `apps/bloodtower/plans/briefs/README.md`; `research/game-design/asset-organization.md` |
 | Loremaster | Story scripts and lines. Also the name of the in-game narrator in the packs, so read it in context | `research/stories/dracula/dracula-asset-map.md`; `apps/bloodtower/plans/A1-asset-adapter.md` |
@@ -290,10 +290,10 @@ For a `Plan:` milestone the coordinator is the `plan-run` session (`bt-build` fo
 
 - reads the approved plan and the next batch whose dependencies are met,
 - runs `pnpm wt` for each step and starts one developer agent per worktree,
-- runs the verifier in a fresh context on feature PRs, gets each PR the reviews AGENTS.md's matrix requires for up to 3 rounds, reports PRs ready for Bob to merge serially as in §4, and escalates with `needs-bob`,
+- runs the verifier in a fresh context on feature PRs, gets each PR the reviews AGENTS.md's matrix requires for up to 3 rounds, reports PRs ready to merge, in order, as in §4, and escalates with `needs-bob`,
 - writes the batch summary,
 - stops at a gate step and asks for Bob's sign-off,
-- never commits to `main`, never edits intent, never merges a PR (Bob merges), never reports a PR ready without green CI and every required review APPROVE on the current head, or a feature PR whose eval table is not all-pass on that head, and never starts a step outside the approved plan.
+- never commits to `main`, never edits intent, never merges a PR (Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs), never reports a PR ready without green CI and every required review APPROVE on the current head, or a feature PR whose eval table is not all-pass on that head, and never starts a step outside the approved plan.
 
 Start with two or three agents per batch. Raise the cap once first-pass CI success stays high.
 
