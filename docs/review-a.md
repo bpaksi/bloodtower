@@ -39,7 +39,9 @@ A finding blocks the merge (`REQUEST_CHANGES`) only if it gives all three:
 2. **A file and line** at the PR head.
 3. **A concrete failure case**: the input, state or step, and what goes wrong.
 
-A design id the diff misses is a blocker when the issue's "Done when" (or the eval row it claims) depends on it. Otherwise it's a spec hole for Bob, or a follow-up. The coordinator treats a blocker missing any of the three as non-blocking and says so on the PR.
+A design id the diff misses is a blocker when the issue's "Done when" (or the eval row it claims) depends on it. Otherwise it's a spec hole for Bob, or a follow-up.
+
+The verdict line is Review A's own: the coordinator never counts a `REQUEST_CHANGES` review as APPROVE. If none of its blockers gives all three, the coordinator sends Review A back once for the same head, pasting those blockers, and asks it to restate each with a §4 reason, a file and line, and a failure case, or drop it. If the new review still says `REQUEST_CHANGES` with no blocker that meets the bar, the PR goes to Bob (`needs-owner`). See bt-build, [The blocker bar](../.claude/skills/bt-build/SKILL.md#the-blocker-bar).
 
 ## How Review A reports
 
