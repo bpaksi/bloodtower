@@ -63,17 +63,43 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      # The tier this run wrote (issue #762). The script prints only fixed `debug` lines and then
+      # one result line, `#<n>: <tier>: <reasons>`, from a single console.log. The reasons hold
+      # PR file paths, and a path can contain a newline, but such a line can only come after
+      # the tier on the result line, never before it. So only the first line that starts with
+      # `#<n>: ` counts, and only its fixed tier prefix is read; the rest of the output is
+      # ignored. The read-back below must agree with it, so neither source alone decides.
       - name: classify and label
+        id: label
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        shell: bash
         # The runner image ships Node and gh; the script has no dependencies.
-        run: node scripts/merge-policy.mjs --apply "$PR_NUMBER"
-      # The tier is read back from the PR's labels, never from the script's output: that output
-      # holds PR file paths, and a path can contain a newline, so it could fake a tier line.
-      # Label names are set by this job and by people with write access. Exactly one merge:*
-      # label, equal to one of the three fixed names, or the job fails (and auto-merge goes off).
+        run: |
+          out="$(node scripts/merge-policy.mjs --apply "$PR_NUMBER")"
+          printf '%s\n' "$out"
+          written=""
+          while IFS= read -r line; do
+            case "$line" in "#$PR_NUMBER: "*) ;; *) continue ;; esac
+            for tier in merge:auto merge:trial merge:bob; do
+              case "$line" in "#$PR_NUMBER: $tier: "*) written="$tier" ;; esac
+            done
+            break
+          done <<< "$out"
+          if [ -z "$written" ]; then
+            echo "::error::merge-policy: #$PR_NUMBER: the classifier printed no tier line"
+            exit 1
+          fi
+          echo "written=$written" >> "$GITHUB_OUTPUT"
+      # The tier is then read back from the PR's labels and must equal the tier the step above
+      # wrote. A read just after a tier change can be stale (it can still show the old label), so
+      # a mismatch is read again, up to 5 times 3 s apart, and then fails the job (and auto-merge
+      # goes off). Label names are set by this job and by people with write access. Exactly one
+      # merge:* label, equal to one of the three fixed names, or the job fails. The script only
+      # removes the three tier names, so an unknown merge:* label (a typo such as merge:foo)
+      # stays until a person removes it; the error says how, and the removal re-runs this job.
       # Then main's script decides from the tier and MERGE_TRIAL_END whether it auto-merges
       # today (`yes` or `no`, nothing else). This step holds GITHUB_TOKEN, not MERGE_TOKEN.
       - name: read the tier back
@@ -82,17 +108,44 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          WRITTEN: ${{ steps.label.outputs.written }}
         shell: bash
         run: |
-          tiers="$(gh pr view "$PR_NUMBER" --json labels \
-            --jq '[.labels[].name | select(startswith("merge:"))] | join(",")')"
-          case "$tiers" in
+          case "$WRITTEN" in
             merge:auto|merge:trial|merge:bob) ;;
             *)
-              echo "::error::merge-policy: #$PR_NUMBER needs exactly one merge:* label, has: [$tiers]"
+              echo "::error::merge-policy: #$PR_NUMBER: unexpected written tier: [$WRITTEN]"
               exit 1
               ;;
           esac
+          tiers=""
+          for attempt in 1 2 3 4 5; do
+            tiers="$(gh pr view "$PR_NUMBER" --json labels \
+              --jq '[.labels[].name | select(startswith("merge:"))] | join(",")')"
+            if [ "$tiers" = "$WRITTEN" ]; then
+              break
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              echo "merge-policy: debug: #$PR_NUMBER: read [$tiers], wrote $WRITTEN; reading again in 3 s"
+              sleep 3
+            fi
+          done
+          if [ "$tiers" != "$WRITTEN" ]; then
+            unknown=""
+            IFS=',' read -r -a names <<< "$tiers"
+            for name in "${names[@]}"; do
+              case "$name" in
+                merge:auto|merge:trial|merge:bob) ;;
+                *) unknown="${unknown:+$unknown,}$name" ;;
+              esac
+            done
+            if [ -n "$unknown" ]; then
+              echo "::error::merge-policy: #$PR_NUMBER has merge:* labels that aren't tiers: [$unknown]. Remove them from the PR (gh pr edit $PR_NUMBER --remove-label <name>); the removal re-runs this job."
+            else
+              echo "::error::merge-policy: #$PR_NUMBER: this run wrote $WRITTEN but the labels read back as [$tiers]"
+            fi
+            exit 1
+          fi
           auto="$(node scripts/merge-policy.mjs --auto-merges "$tiers")"
           case "$auto" in
             yes|no) ;;
@@ -112,6 +165,14 @@ jobs:
       # `check` is green and the branch is up to date. A trial PR's `check` includes the full
       # e2e suite: the classifier makes trial only code the e2e suite runs for.
       # Every other run turns it off, so a PR that leaves those tiers stops merging by itself.
+      # Behind main (issue #762): `main` requires an up-to-date branch, and auto-merge never
+      # updates one, so an armed PR that falls behind waits. Nothing here updates it: a merge
+      # to main starts no event on the open PRs, and an update from this job would need a new
+      # MERGE_TOKEN step. The coordinator's update round does it instead: after each merge it
+      # runs `gh pr update-branch <n>` (a merge commit, never a rebase or force-push) on each open
+      # merge:auto PR that is behind, and on merge:trial PRs while the trial is on. That push is
+      # a `synchronize` event: this job re-classifies the new head, auto-merge stays on only if
+      # the tier still says so, and GitHub merges once `check` is green on the updated head.
       # Safety: MERGE_TOKEN is in this step's env and the failure step's only. Nothing from the
       # PR runs here: this is main's checkout, the PR number comes from the event, and the
       # values read back from `gh` are enums and booleans, checked before use.
@@ -167,6 +228,9 @@ jobs:
           fi
       # Fail safe: if labelling or the step above failed, the PR's tier is unknown, so it must
       # not merge by itself. Turn auto-merge off and keep the job red (decision 0003).
+      # It fails closed (issue #762): only a clean `false` from gh skips the disable. If gh
+      # can't read the PR, or prints anything but `true` or `false`, it still tries
+      # `--disable-auto`, and a failed disable is its own error.
       - name: turn auto-merge off after a failure
         if: failure()
         env:
@@ -175,13 +239,17 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         shell: bash
         run: |
-          enabled="$(gh pr view "$PR_NUMBER" --json state,autoMergeRequest \
-            --jq '(.state == "OPEN") and (.autoMergeRequest != null)')"
-          if [ "$enabled" = "true" ]; then
-            gh pr merge "$PR_NUMBER" --disable-auto
+          if ! enabled="$(gh pr view "$PR_NUMBER" --json state,autoMergeRequest \
+            --jq '(.state == "OPEN") and (.autoMergeRequest != null)')"; then
+            echo "::error::merge-policy: #$PR_NUMBER: could not read the PR; turning auto-merge off anyway"
+            enabled="unknown"
+          fi
+          if [ "$enabled" = "false" ]; then
+            echo "::error::merge-policy: #$PR_NUMBER: the job failed, auto-merge was not on"
+          elif gh pr merge "$PR_NUMBER" --disable-auto; then
             echo "::error::merge-policy: #$PR_NUMBER: the job failed, auto-merge turned off"
           else
-            echo "::error::merge-policy: #$PR_NUMBER: the job failed, auto-merge was not on"
+            echo "::error::merge-policy: #$PR_NUMBER: the job failed and turning auto-merge off failed too (gh said [$enabled]); turn it off by hand: gh pr merge $PR_NUMBER --disable-auto"
           fi
           exit 1
 
