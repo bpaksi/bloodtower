@@ -28,6 +28,10 @@
 //                                                             merges on the Auto-merge log issue
 //   node scripts/merge-policy.mjs --disarm-list               after the trial: prints the armed
 //                                                             open PRs that aren't merge:auto
+//   node scripts/merge-policy.mjs --stray-hint <pr> <json>    prints the hint for merge:* labels
+//                                                             that aren't tiers, or nothing
+//
+// Anything printed from PR data goes through logSafe, so it can't write workflow commands.
 //
 // The trial state is read from the MERGE_TRIAL_END environment variable, so a local --dry-run
 // without it treats the trial as off.
@@ -495,7 +499,7 @@ export const loadPr = (number, gh) => {
     } catch (error) {
       // Not recovered: classify() sends the PR to bob for it.
       console.error(
-        `merge-policy: #${number}: could not read issue #${issueNumber}: ${error.message}`,
+        `merge-policy: #${number}: could not read issue #${issueNumber}: ${logSafe(error.message)}`,
       );
       unreadIssues.push(issueNumber);
     }
@@ -505,7 +509,7 @@ export const loadPr = (number, gh) => {
   try {
     diff = gh(["pr", "diff", String(number)]);
   } catch (error) {
-    console.error(`merge-policy: #${number}: could not read the diff: ${error.message}`);
+    console.error(`merge-policy: #${number}: could not read the diff: ${logSafe(error.message)}`);
   }
 
   return {
@@ -651,13 +655,59 @@ export const runDigest = (issue, gh, now = new Date()) => {
 const SHA = /^[0-9a-f]{40}$/;
 
 /**
+ * Makes PR text (file paths, label names, gh errors) safe to print in a workflow log (#779).
+ * The runner reads any log line that starts with `::` as a workflow command, so a path with a
+ * newline could write `::error::`, `::add-mask::` or `::stop-commands::` lines. Every control
+ * character (newlines and carriage returns among them) is written as a `\uXXXX` escape, a
+ * backslash as `\\` so the escapes stay unambiguous, and every `::` as `:\:`, so no printed
+ * text can start a line or hold a command marker.
+ */
+export const logSafe = (text) =>
+  String(text)
+    .replaceAll("\\", "\\\\")
+    .replace(
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point.
+      /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    )
+    .replaceAll("::", ":\\:");
+
+/**
  * The `--apply` result line the workflow reads: `#<n>: <tier>: head <sha>: <reasons>`. The tier
- * and the classified head come first, in a fixed shape; the reasons (which can hold PR file paths,
- * newlines and all) only after them. The workflow pins auto-merge to that head (#768).
+ * and the classified head come first, in a fixed shape; the reasons (which can hold PR file paths)
+ * only after them, through logSafe, so the line is one line and holds no `::`. The workflow pins
+ * auto-merge to that head (#768).
  */
 export const resultLine = (number, label, headSha, reasons) => {
-  if (!SHA.test(headSha ?? "")) throw new Error(`#${number}: unexpected head from gh: ${headSha}`);
-  return `#${number}: ${label}: head ${headSha}: ${reasons.join("; ")}`;
+  if (!SHA.test(headSha ?? "")) {
+    throw new Error(`#${number}: unexpected head from gh: ${logSafe(headSha)}`);
+  }
+  return `#${number}: ${label}: head ${headSha}: ${logSafe(reasons.join("; "))}`;
+};
+
+/** Quotes a label name for a bash command line, and for gh's comma-split label lists. */
+const shellLabel = (name) => {
+  const csv = /[,"]/.test(name) || name !== name.trim() ? `"${name.replaceAll('"', '""')}"` : name;
+  return `'${csv.replaceAll("'", `'"'"'`)}'`;
+};
+
+/**
+ * The read-back step's hint (#779) for merge:* labels that aren't one of the three tiers: each
+ * name quoted (a name can hold a comma, which the step's comma-joined read would split), with
+ * the command that removes it. `gh pr edit --remove-label` splits its value on commas unless the
+ * name is in double quotes, so the command quotes it that way too. Empty when every merge:* label
+ * is a tier. Log-safe.
+ */
+export const strayLabelHint = (number, names) => {
+  const stray = names.filter((name) => name.startsWith("merge:") && !TIER_LABELS.includes(name));
+  if (stray.length === 0) return "";
+  const list = stray.map((name) => JSON.stringify(name)).join(", ");
+  const commands = stray
+    .map((name) => `gh pr edit ${number} --remove-label ${shellLabel(name)}`)
+    .join("; ");
+  return logSafe(
+    `merge-policy: #${number} has merge:* labels that aren't tiers: ${list}. Remove them from the PR (${commands}); the removal re-runs this job.`,
+  );
 };
 
 const DISARM_LIMIT = 200;
@@ -741,13 +791,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // reads it.
       if (rest.length !== 0) throw new Error("usage: merge-policy.mjs --disarm-list");
       console.log(toDisarm(realGh, envTrialState()).join(" "));
+    } else if (mode === "--stray-hint") {
+      // stdout is one log-safe line, empty when every merge:* label is a tier: the workflow
+      // reads it. The names are the PR's merge:* labels as a JSON array of strings.
+      if (rest.length !== 2) throw new Error("usage: merge-policy.mjs --stray-hint <pr> <json>");
+      const [number] = prNumbers([rest[0]]);
+      const names = JSON.parse(rest[1]);
+      if (!Array.isArray(names) || names.some((name) => typeof name !== "string")) {
+        throw new Error("--stray-hint: expected a JSON array of label names");
+      }
+      console.log(strayLabelHint(number, names));
     } else {
       throw new Error(
-        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --auto-merges <label> | --digest <issue> | --disarm-list",
+        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --auto-merges <label> | --digest <issue> | --disarm-list | --stray-hint <pr> <json>",
       );
     }
   } catch (error) {
-    console.error(`merge-policy: ${error.message}`);
+    console.error(`merge-policy: ${logSafe(error.message)}`);
     process.exit(1);
   }
 }
