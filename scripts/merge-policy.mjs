@@ -3,7 +3,7 @@
 //
 // Tiers (Bob, 2026-11-30):
 //   auto   every path is game-design, a brief or plan, the asset inventory, accepted pack
-//          text, tests (no deleted or skipped test, no added `.fails`), or draft art with an
+//          text, a pack's top-level copy note or an app's top-level README (#721), tests (no deleted or skipped test, no added `.fails`), or draft art with an
 //          approving Low review on the head.
 //   trial  `kind:code`, at most 300 changed lines, every path inside the issue's Touches, no
 //          tower-safety, protocol, schema, migration or dependency file, not a gate step, and
@@ -87,10 +87,16 @@ const isDesign = (path) => under(path, "research/game-design");
 const isPackText = (path) => /^packs\/[^/]+\/(pack|script|cast)\.ya?ml$/.test(path);
 const isArt = (path) => /^packs\/[^/]+\/assets\//.test(path);
 
-/** Briefs, plans and the inventory. Process docs (docs/sdlc.md, AGENTS.md, …) are not here. */
+/**
+ * Briefs, plans, the inventory, and (Bob, issue #721) a pack's top-level copy notes and an
+ * app's top-level README. Top level only: `packs/<pack>/assets/**` stays art and a README under
+ * `apps/<app>/src/` stays code. Process docs (docs/sdlc.md, AGENTS.md, …) are not here.
+ */
 const DOC_TREES = ["docs/audits", "docs/deliveries", "docs/ui-mocks", "docs/research"];
 const isDoc = (path) =>
   /^apps\/[^/]+\/(plans|docs)\//.test(path) ||
+  /^apps\/[^/]+\/README\.md$/.test(path) ||
+  /^packs\/[^/]+\/[^/]+\.md$/.test(path) ||
   path === "docs/assets/inventory.md" ||
   DOC_TREES.some((tree) => under(path, tree));
 
