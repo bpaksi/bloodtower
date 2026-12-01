@@ -1,0 +1,46 @@
+# Daily digest of PRs merged without Bob (issue #705). Each morning it comments on the
+# "Auto-merge log" issue (#764) with every merge:auto and merge:trial PR merged on the previous
+# UTC day: tier, changed lines, the review lines on the merged head, and a link. A day with
+# none gets no comment. scripts/merge-policy.mjs --digest does the work.
+#
+# Safety: scheduled and manual runs only, from main's copy of this file. The job checks out
+# main and runs main's script, which reads PRs through `gh` and copies no PR title or body.
+# No PR text reaches a `run:` line. GITHUB_TOKEN only, with the least it needs.
+# Any error fails the job (decision 0003).
+name: merge-digest
+
+on:
+  schedule:
+    # 06:17 UTC daily, off the top of the hour. A late start still covers the previous day.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  # Checkout of main's scripts.
+  contents: read
+  # The merged PRs' labels, sizes and comments.
+  pull-requests: read
+  # The comment on the log issue.
+  issues: write
+
+concurrency:
+  group: merge-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: comment the digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          # The "Auto-merge log" issue.
+          DIGEST_ISSUE: "764"
+        # The runner image ships Node and gh; the script has no dependencies.
+        run: node scripts/merge-policy.mjs --digest "$DIGEST_ISSUE"
