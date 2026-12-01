@@ -142,22 +142,49 @@ This overrides when plan-run dispatches Review A: step 4 item 2 ("Send both at o
 
 **Rounds.** Every head a fix round pushes is a round, red or green, as plan-run's "Rounds" says. A red head counts whether or not its Review B posted, including one whose Review B was cancelled for an out-of-date head ([A missing review](#reviewers)); its failing jobs were its review. A `kind:code` head is never `plan:ready` without a Review A APPROVE on it, so only a green head can get there.
 
+**The attempt record lives on the PR.** A new coordinator session has none of the last one's memory, so every Review A attempt and every final outcome is a PR comment, and the record is rebuilt from those comments:
+- `bt-build: Review A attempt <1|2|bob> for head <full sha>, task <task id>`: posted right after each Review A `delegate_task` call returns, before you end your turn. `1` is the first dispatch for that head, `2` its one retry, `bob` a dispatch [Bob asked for](#bobs-retry).
+- `bt-build: Review A unavailable for head <full sha>: <error>`: posted once when that head's Review A becomes final without a Review A comment ([below](#when-review-a-cant-be-had)).
+- `bt-build: Review A retry by Bob for head <full sha>`: posted when Bob asks for a retry ([Bob's retry](#bobs-retry)).
+
+**Rebuild it** at the start of each session, before the first Review A dispatch for any open `kind:code` PR in the plan, and whenever you've lost track of one. Use only these reads, as [If you lost the list](#record-the-threads-as-you-dispatch) does: `gh pr view <pr> --repo <owner/repo> --json headRefOid,comments`, and `t3_thread_list` on Hammer (with its `environmentId` when Hammer is linked) and on this machine, passing `settled: false` and following `cursor` until the last page. For the PR's current head:
+- a comment whose first line starts with `Review A (Grok Bot), head <that sha>`: posted, done;
+- the newest `bt-build: Review A` line for that head is `unavailable`: final;
+- the newest is `retry by Bob`: one `bob` attempt is allowed;
+- otherwise count the `attempt` lines for that head: none means dispatch the first, `1` alone means one retry is still allowed, `2` or `bob` means final once that task has finished;
+- a subagent thread titled `Review A (Grok Bot) PR #<pr>` (with or without ` (round N)`) that isn't settled and is still running is an unfinished attempt: dispatch nothing for the PR while it runs. Its finish may not wake this session, so if nothing else will, tell Bob once per head, as for CI above.
+
+An attempt line with no posted Review A and no running thread is an attempt that finished without posting: carry on from it as [When a Review A task finishes](#when-a-review-a-task-finishes) says, with "no result" as the error.
+
 **No duplicate Review A.** Right before each Review A dispatch:
 1. Run `gh pr view <pr> --repo <owner/repo> --json headRefOid,comments`. If `headRefOid` isn't the head you're dispatching for, dispatch nothing: the newer head gets its own turn.
-2. Dispatch nothing if any comment's first line starts with `Review A (Grok Bot), head <that full sha>`, if your dispatch record already has a Review A task for that head that hasn't finished, or if the record already shows that head's Review A as final (below).
-3. Otherwise dispatch, and record the task id against the head before you end your turn, so the next wake-up sees it.
+2. Dispatch nothing if any comment's first line starts with `Review A (Grok Bot), head <that full sha>`, if a Review A task for that head hasn't finished (your dispatch record, or a running thread found by the rebuild), or if that head's Review A is final (the record or the PR's `bt-build: Review A` comments say so). [Bob's retry](#bobs-retry) is the one exception to "final".
+3. Otherwise dispatch, record the task id against the head, and post the `bt-build: Review A attempt` comment before you end your turn, so the next wake-up or session sees it.
 
-**When a Review A task finishes**, read its result with `task_status` and record the outcome against the head:
+**A dispatch that fails.** If the Review A `delegate_task` call itself fails (Hammer offline or unreachable, the call refused, no task id returned), no task will ever finish, so don't wait for one: treat it as a terminal error, post no attempt comment, and take [When Review A can't be had](#when-review-a-cant-be-had) with the `delegate_task` error. plan-run's "Dispatching Review A on Hammer" says to tell Bob; that message is the one below.
+
+### When a Review A task finishes
+
+Read its result with `task_status` and record the outcome against the head:
 - **Posted** (`posted` or `already_posted`, or a `Review A (Grok Bot), head <that sha>` comment is on the PR): done.
-- **A terminal error:** `round_cap`, `stale_head`, or Hammer offline or without `ask-grok`. That head's Review A is final: never dispatch another for it. For `stale_head`, the PR has a newer head, which gets its own turn; nothing else to do.
-- **Finished without posting for any other reason** (a second `timeout` inside the task, another error, no result): dispatch **one** retry for that head, through the duplicate check above. Never a second retry: if the retry also finishes without posting, that head's Review A is final.
+- **A terminal error:** `round_cap`, `stale_head`, or Hammer offline or without `ask-grok`. That head's Review A is final: dispatch no other for it, except [Bob's retry](#bobs-retry). For `stale_head`, the PR has a newer head, which gets its own turn; nothing else to do (no `unavailable` comment).
+- **Finished without posting for any other reason** (a second `timeout` inside the task, another error, no result): after attempt `1`, dispatch **one** retry (attempt `2`) for that head, through the duplicate check above. After attempt `2` or `bob`, that head's Review A is final.
 
-**When Review A can't be had** for the current head (a terminal error other than `stale_head`, or the retry also failed), tell Bob once per head: "Review A for PR #<pr>, head <sha>, can't be had: <error from the task result>." Then:
+### When Review A can't be had
+
+For the current head (a terminal error other than `stale_head`, a failed dispatch (above), or the retry also failed): post `bt-build: Review A unavailable for head <full sha>: <error>` and tell Bob once per head: "Review A for PR #<pr>, head <sha>, can't be had: <error from the task result or the delegate_task call>." Then **wait for that head's Review B** to post (or for its retry to finish, as plan-run says: every review posted or its retry finished) before choosing; if it's still running, its finish wakes you. Then:
 - If the head has other findings (Review B blockers or failing checks), start the fix round with them as usual; the new head gets its own Review A once its CI is green.
-- If it has none (CI green and Review B approved), don't mark it `plan:ready` and don't start a round: add `needs-owner` to the PR and the issue, remove `plan:in-progress`, comment `bt-build: Review A unavailable for head <full sha>: <error>. needs-owner: Bob decides whether to merge without it or retry later.`, and `unwatch_pull_request`. Bob removing `needs-owner` and asking for it is the only way a retry happens after that.
+- If it has none (CI green and Review B approved that head), don't mark it `plan:ready` and don't start a round: add `needs-owner` to the PR and the issue, remove `plan:in-progress`, comment `bt-build: Review A unavailable for head <full sha>: needs-owner: Bob decides whether to merge without it or ask for a retry.`, and `unwatch_pull_request`.
+- If Review B couldn't be had either ([A missing review](#reviewers)), take the `needs-owner` path and name both in the comment.
 
-**The Review A task brief** is plan-run's ("Dispatching Review A on Hammer"), with three additions:
-- In round 2 or 3, when no earlier head of this PR got a Review A (every earlier head was red): "No earlier head had a Review A, so review the whole PR, as in round 1 (docs/review-a.md, "Rounds 2 and 3")."
+### Bob's retry
+
+The one exception to "final": when Bob asks for a Review A retry for a head (in this thread or as a PR comment), post `bt-build: Review A retry by Bob for head <full sha>`, remove `needs-owner` if the PR has it (Bob may have already), put the issue back to `plan:in-progress`, `watch_pull_request`, and dispatch one `bob` attempt through the duplicate check. If it finishes without posting, the head is final again with no automatic retry; take the can't-be-had path once more. Nothing else clears a final head.
+
+### The Review A task brief
+
+plan-run's ("Dispatching Review A on Hammer"), with three additions:
+- In round 2 or 3, when no earlier head of this PR has a Review A (no `Review A (Grok Bot), head <sha>` comment for any earlier head, whether those heads were red or their Review A was unavailable): "No earlier head had a Review A, so review the whole PR, as in round 1 (docs/review-a.md, "Rounds 2 and 3")."
 - After the first paragraph: "Review A checks the change against the design, as docs/review-a.md in the repo says: the brief, the eval rows, and the DEC, card and PRD ids the issue cites. CI for this head is green."
 - In the older-foundry fallback, the request text also says: "Follow docs/review-a.md at the PR head. Earlier open findings from Review B, which you don't repeat: <paste them, or none>." `ask-grok review` sends docs/review-a.md and both reviews' earlier findings itself once bpaksi/foundry#71 lands.
 
