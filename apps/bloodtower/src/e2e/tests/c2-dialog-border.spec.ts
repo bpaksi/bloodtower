@@ -1,6 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
-  enterWithoutTower,
   holdHeroesFromTest,
   installSessionSocketHook,
   setSoundAndKeep,
