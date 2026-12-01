@@ -1,6 +1,7 @@
 # Labels each PR merge:auto, merge:trial or merge:bob (issue #702), and turns GitHub auto-merge
-# on for merge:auto PRs only (issue #704). Bob merges merge:bob and merge:trial PRs; this
-# workflow merges merge:auto PRs. Agents still never merge.
+# on for merge:auto PRs (issue #704) and, during the two-week trial only, merge:trial PRs
+# (issue #705). Bob merges merge:bob PRs, and merge:trial PRs outside the trial. Agents
+# still never merge.
 #
 # Safety: `pull_request_target` and `issue_comment` both run with main's copy of this file,
 # and the job checks out main (never the PR head) and runs main's scripts/merge-policy.mjs.
@@ -32,6 +33,17 @@ permissions:
   # Labels on the PR.
   pull-requests: write
 
+# The auto-merge trial (issue #705): the trial's last day, YYYY-MM-DD in UTC. Also in
+# AGENTS.md's local block; change both together.
+#   ""     the trial is off: merge:trial PRs are labelled, and Bob merges them.
+#   a date merge:trial PRs auto-merge through that day.
+#   past   scripts/merge-policy.mjs labels would-be trial PRs merge:bob, until #706 decides.
+# The end date is 14 days after the first trial merge. The coordinator sets it in a one-line
+# merge:bob PR once that merge happens. A malformed value fails both jobs.
+# At workflow level so both jobs' classifier runs (label and for-bob) see the same value.
+env:
+  MERGE_TRIAL_END: ""
+
 # Concurrency is per job, not per workflow: `label` keeps one group for both events (one label
 # writer per PR at a time), and `for-bob` has its own, so a comment's run can't cancel the
 # for-bob check a push started.
@@ -62,6 +74,8 @@ jobs:
       # holds PR file paths, and a path can contain a newline, so it could fake a tier line.
       # Label names are set by this job and by people with write access. Exactly one merge:*
       # label, equal to one of the three fixed names, or the job fails (and auto-merge goes off).
+      # Then main's script decides from the tier and MERGE_TRIAL_END whether it auto-merges
+      # today (`yes` or `no`, nothing else). This step holds GITHUB_TOKEN, not MERGE_TOKEN.
       - name: read the tier back
         id: classify
         env:
@@ -79,30 +93,50 @@ jobs:
               exit 1
               ;;
           esac
-          echo "#$PR_NUMBER: tier $tiers"
+          auto="$(node scripts/merge-policy.mjs --auto-merges "$tiers")"
+          case "$auto" in
+            yes|no) ;;
+            *)
+              echo "::error::merge-policy: #$PR_NUMBER: unexpected auto-merge answer: [$auto]"
+              exit 1
+              ;;
+          esac
+          echo "#$PR_NUMBER: tier $tiers, trial end [${MERGE_TRIAL_END}], auto-merges: $auto"
           echo "tier=$tiers" >> "$GITHUB_OUTPUT"
+          echo "auto=$auto" >> "$GITHUB_OUTPUT"
       # Issue #704 (Bob, 2026-12-01): "Bob merges merge:bob and merge:trial PRs; the
-      # merge-policy workflow merges merge:auto PRs. Agents still never merge."
-      # Auto-merge is on only while the tier is merge:auto and the PR is open, not a draft and
-      # not from a fork; GitHub then merges when `check` is green and the branch is up to date.
-      # Every other run turns it off, so a PR that leaves merge:auto stops merging by itself.
+      # merge-policy workflow merges merge:auto PRs. Agents still never merge." Issue #705 adds
+      # merge:trial PRs while the trial is on (MERGE_TRIAL_END above).
+      # Auto-merge is on only while the step above said `yes` (merge:auto, or merge:trial during
+      # the trial) and the PR is open, not a draft and not from a fork; GitHub then merges when
+      # `check` is green and the branch is up to date. A trial PR's `check` includes the full
+      # e2e suite: the classifier makes trial only code the e2e suite runs for.
+      # Every other run turns it off, so a PR that leaves those tiers stops merging by itself.
       # Safety: MERGE_TOKEN is in this step's env and the failure step's only. Nothing from the
       # PR runs here: this is main's checkout, the PR number comes from the event, and the
       # values read back from `gh` are enums and booleans, checked before use.
       # The token is a fine-grained one, not GITHUB_TOKEN, because a merge made with
       # GITHUB_TOKEN starts no workflow, and e2e-main.yml must run on the merge commit.
-      - name: auto-merge (merge:auto only)
+      - name: auto-merge (merge:auto, and merge:trial during the trial)
         env:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
           TIER: ${{ steps.classify.outputs.tier }}
+          AUTO: ${{ steps.classify.outputs.auto }}
         shell: bash
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::merge-policy: the MERGE_TOKEN secret is not set"
             exit 1
           fi
+          case "$AUTO" in
+            yes|no) ;;
+            *)
+              echo "::error::merge-policy: #$PR_NUMBER: unexpected auto-merge answer: [$AUTO]"
+              exit 1
+              ;;
+          esac
           info="$(gh pr view "$PR_NUMBER" --json state,isDraft,isCrossRepository,autoMergeRequest \
             --jq '"\(.state) \(.isDraft) \(.isCrossRepository) \(.autoMergeRequest != null)"')"
           read -r state draft cross enabled <<< "$info"
@@ -118,12 +152,12 @@ jobs:
             echo "#$PR_NUMBER is $state: auto-merge left alone"
             exit 0
           fi
-          if [ "$TIER" = "merge:auto" ] && [ "$draft" = "false" ] && [ "$cross" = "false" ]; then
+          if [ "$AUTO" = "yes" ] && [ "$draft" = "false" ] && [ "$cross" = "false" ]; then
             if [ "$enabled" = "true" ]; then
-              echo "#$PR_NUMBER: merge:auto, auto-merge already on"
+              echo "#$PR_NUMBER: $TIER, auto-merge already on"
             else
               gh pr merge "$PR_NUMBER" --auto --squash
-              echo "#$PR_NUMBER: merge:auto, auto-merge turned on (squash)"
+              echo "#$PR_NUMBER: $TIER, auto-merge turned on (squash)"
             fi
           elif [ "$enabled" = "true" ]; then
             gh pr merge "$PR_NUMBER" --disable-auto

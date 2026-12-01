@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyLabels, classify, dryRun, loadPr, parseTouches } from "./merge-policy.mjs";
+import {
+  applyLabels,
+  autoMerges,
+  BOB_AFTER_REVERT,
+  classify,
+  digestWindow,
+  dryRun,
+  loadPr,
+  parseTouches,
+  runDigest,
+  trialState,
+} from "./merge-policy.mjs";
 
 const HEAD = "a".repeat(40);
 const OLD = "b".repeat(40);
@@ -924,5 +935,246 @@ describe("applyLabels", () => {
     };
     assert.throws(() => applyLabels(7, "merge:bob", [], failing("label create")), /HTTP 403/);
     assert.throws(() => applyLabels(7, "merge:bob", [], failing("pr edit")), /HTTP 403/);
+  });
+});
+
+// Issue #705: the two-week trial of auto-merging merge:trial PRs.
+describe("trialState", () => {
+  const at = (iso) => new Date(iso);
+
+  it("is off while no end date is set", () => {
+    assert.equal(trialState("", at("2026-12-01T12:00:00Z")), "off");
+    assert.equal(trialState(undefined, at("2026-12-01T12:00:00Z")), "off");
+    assert.equal(trialState("  ", at("2026-12-01T12:00:00Z")), "off");
+  });
+
+  it("is on up to and including the end date (UTC)", () => {
+    assert.equal(trialState("2026-12-15", at("2026-12-01T00:00:00Z")), "on");
+    assert.equal(trialState("2026-12-15", at("2026-12-15T23:59:59Z")), "on");
+  });
+
+  it("is expired from the day after the end date (UTC)", () => {
+    assert.equal(trialState("2026-12-15", at("2026-12-16T00:00:00Z")), "expired");
+    assert.equal(trialState("2026-12-15", at("2027-03-01T08:00:00Z")), "expired");
+  });
+
+  it("throws on an end date that isn't YYYY-MM-DD, so the workflow fails safe", () => {
+    for (const bad of ["2026-12-1", "12/15/2026", "2026-13-01", "2026-02-30", "tomorrow"]) {
+      assert.throws(() => trialState(bad, at("2026-12-01T00:00:00Z")), /MERGE_TRIAL_END/, bad);
+    }
+  });
+});
+
+describe("autoMerges", () => {
+  it("auto-merges merge:auto whatever the trial state", () => {
+    for (const state of ["off", "on", "expired"])
+      assert.equal(autoMerges("merge:auto", state), true);
+  });
+
+  it("auto-merges merge:trial only while the trial is on", () => {
+    assert.equal(autoMerges("merge:trial", "on"), true);
+    assert.equal(autoMerges("merge:trial", "off"), false);
+    assert.equal(autoMerges("merge:trial", "expired"), false);
+  });
+
+  it("never auto-merges merge:bob or an unknown tier", () => {
+    for (const state of ["off", "on", "expired"]) {
+      assert.equal(autoMerges("merge:bob", state), false);
+      assert.equal(autoMerges("merge:other", state), false);
+      assert.equal(autoMerges("", state), false);
+    }
+  });
+
+  it("throws on an unknown trial state", () => {
+    assert.throws(() => autoMerges("merge:trial", "maybe"), /trial state/);
+  });
+});
+
+describe("merge-policy trial gate (issue #705)", () => {
+  const codePr = (over = {}) =>
+    pr({
+      files: [file("apps/bloodtower/src/web/app/battle.tsx", 120, 30)],
+      issue: CODE_ISSUE,
+      comments: BOTH_APPROVE,
+      ...over,
+    });
+
+  it("labels trial while the trial is off or on: only the merging differs", () => {
+    assert.equal(classify(codePr(), { trial: "off" }).tier, "trial");
+    assert.equal(classify(codePr(), { trial: "on" }).tier, "trial");
+  });
+
+  it("labels bob once the trial has ended", () => {
+    const result = classify(codePr(), { trial: "expired" });
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /trial has ended/);
+  });
+
+  it("still needs Review A and Review B both APPROVE on the same head while on", () => {
+    const one = classify(codePr({ comments: [BOTH_APPROVE[0]] }), { trial: "on" });
+    assert.equal(one.tier, "bob");
+    const stale = classify(
+      codePr({ comments: [BOTH_APPROVE[0], review("Review B", "APPROVE", OLD)] }),
+      { trial: "on" },
+    );
+    assert.equal(stale.tier, "bob");
+    const changed = classify(
+      codePr({ comments: [...BOTH_APPROVE, review("Review B", "REQUEST_CHANGES")] }),
+      { trial: "on" },
+    );
+    assert.equal(changed.tier, "bob");
+  });
+
+  it("still caps the size at 300 changed lines while on", () => {
+    const over = codePr({ files: [file("apps/bloodtower/src/web/app/battle.tsx", 300, 1)] });
+    assert.equal(classify(over, { trial: "on" }).tier, "bob");
+  });
+
+  // check.yml runs the e2e suite only for paths that can reach the Bloodtower build. A trial
+  // PR must be one it runs for, so `check` green means the full e2e suite passed on the head.
+  it("is bob for code the e2e suite doesn't run for", () => {
+    const issue = { ...CODE_ISSUE, touches: ["apps/other-app/src/**"] };
+    const result = classify(codePr({ issue, files: [file("apps/other-app/src/main.ts", 10)] }));
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /e2e suite/);
+  });
+
+  it("is trial for shared packages, which the e2e suite runs for", () => {
+    const issue = { ...CODE_ISSUE, touches: ["packages/dice/src/**"] };
+    const result = classify(codePr({ issue, files: [file("packages/dice/src/roll.ts", 10)] }));
+    assert.equal(result.tier, "trial");
+  });
+});
+
+describe("revert first: kinds of change moved to bob", () => {
+  it("ships with no kinds moved yet", () => {
+    assert.deepEqual(BOB_AFTER_REVERT, []);
+  });
+
+  it("sends a trial PR that touches a moved path to bob", () => {
+    const codePr = pr({
+      files: [file("apps/bloodtower/src/web/app/battle.tsx", 10)],
+      issue: CODE_ISSUE,
+      comments: BOTH_APPROVE,
+    });
+    const result = classify(codePr, {
+      trial: "on",
+      bobAfterRevert: ["apps/bloodtower/src/web/**"],
+    });
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /reverted before.*apps\/bloodtower\/src\/web\/\*\*/);
+  });
+
+  it("sends an auto PR that touches a moved path to bob", () => {
+    const docs = pr({ files: [file("docs/assets/inventory.md")] });
+    assert.equal(classify(docs).tier, "auto");
+    assert.equal(classify(docs, { bobAfterRevert: ["docs/assets/inventory.md"] }).tier, "bob");
+  });
+});
+
+describe("digestWindow", () => {
+  it("is the whole previous UTC day, however late the run starts", () => {
+    for (const now of ["2026-12-02T00:05:00Z", "2026-12-02T06:17:00Z", "2026-12-02T23:59:00Z"]) {
+      assert.deepEqual(digestWindow(new Date(now)), {
+        day: "2026-12-01",
+        start: "2026-12-01T00:00:00.000Z",
+        end: "2026-12-02T00:00:00.000Z",
+        search: "merged:>=2026-11-30",
+      });
+    }
+  });
+});
+
+describe("runDigest", () => {
+  const NOW = new Date("2026-12-02T06:17:00Z");
+  const merged = (number, over = {}) => ({
+    number,
+    url: `https://github.com/o/r/pull/${number}`,
+    mergedAt: "2026-12-01T10:00:00Z",
+    labels: [{ name: "merge:auto" }],
+    additions: 10,
+    deletions: 2,
+    headRefOid: HEAD,
+    comments: [],
+    reviews: [],
+    ...over,
+  });
+  const listGh = (prs) => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args);
+      if (args[0] === "pr" && args[1] === "list") return JSON.stringify(prs);
+      if (args[0] === "issue" && args[1] === "comment") return "";
+      throw new Error(`unexpected gh ${args.join(" ")}`);
+    };
+    return { gh, calls };
+  };
+
+  it("posts one row per auto and trial PR merged that day, with tier, size, reviews and link", () => {
+    const { gh, calls } = listGh([
+      merged(7, {
+        labels: [{ name: "merge:trial" }, { name: "kind:code" }],
+        additions: 120,
+        deletions: 30,
+        comments: [
+          ...BOTH_APPROVE,
+          review("Review B", "APPROVE", OLD),
+          { body: `Review A (Mallory), head ${HEAD}, verdict APPROVE`, authorAssociation: "NONE" },
+        ],
+      }),
+      merged(8),
+      merged(9, { labels: [{ name: "merge:bob" }] }),
+      merged(10, { mergedAt: "2026-11-30T23:59:59Z" }),
+      merged(11, { mergedAt: "2026-12-02T00:00:00Z" }),
+    ]);
+    const body = runDigest(77, gh, NOW);
+    const list = calls[0];
+    assert.deepEqual(list.slice(0, 2), ["pr", "list"]);
+    assert.ok(list.includes("merged:>=2026-11-30"));
+    assert.ok(calls.every((args) => args[0] !== "api"));
+    assert.deepEqual(calls[1].slice(0, 4), ["issue", "comment", "77", "--body"]);
+    assert.equal(calls[1][4], body);
+    assert.match(body, /2026-12-01/);
+    assert.match(
+      body,
+      /\| \[#7\]\(https:\/\/github\.com\/o\/r\/pull\/7\) \| merge:trial \| 150 \(\+120 −30\) \| Review A \(`Grok Bot`\) APPROVE; Review B \(`Claude on Hammer`\) APPROVE \|/,
+    );
+    assert.match(
+      body,
+      /\| \[#8\]\(https:\/\/github\.com\/o\/r\/pull\/8\) \| merge:auto \| 12 \(\+10 −2\) \| none \|/,
+    );
+    assert.doesNotMatch(body, /#9\b|#10\b|#11\b|Mallory/);
+  });
+
+  it("strips backticks, pipes and line breaks from a reviewer's name", () => {
+    const { gh } = listGh([
+      merged(7, {
+        comments: [
+          {
+            body: `Low review (a\`b|c), head ${HEAD}, verdict APPROVE`,
+            authorAssociation: "OWNER",
+          },
+        ],
+      }),
+    ]);
+    assert.match(runDigest(77, gh, NOW), /Low review \(`abc`\) APPROVE/);
+  });
+
+  it("posts nothing on a day with no auto or trial merges", () => {
+    const { gh, calls } = listGh([merged(9, { labels: [{ name: "merge:bob" }] })]);
+    assert.equal(runDigest(77, gh, NOW), null);
+    assert.equal(calls.length, 1);
+  });
+
+  it("throws when the list may be cut off, rather than post a short digest", () => {
+    const { gh } = listGh(Array.from({ length: 200 }, (_, i) => merged(i + 1)));
+    assert.throws(() => runDigest(77, gh, NOW), /cut off/);
+  });
+
+  it("throws when gh fails, so the job goes red", () => {
+    const gh = () => {
+      throw new Error("HTTP 502");
+    };
+    assert.throws(() => runDigest(77, gh, NOW), /HTTP 502/);
   });
 });

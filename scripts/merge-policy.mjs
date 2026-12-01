@@ -1,28 +1,77 @@
 // Merge-policy classifier (issue #702). Labels every PR `merge:auto`, `merge:trial` or
-// `merge:bob`. This slice only labels: nothing here merges, and Bob still merges every PR.
+// `merge:bob`. Nothing here merges: .github/workflows/merge-policy.yml turns GitHub auto-merge
+// on for merge:auto PRs (#704), and for merge:trial PRs while the trial is on (#705).
 //
 // Tiers (Bob, 2026-11-30):
 //   auto   every path is game-design, a brief or plan, the asset inventory, accepted pack
 //          text, a pack's top-level copy note or an app's top-level README (#721), tests (no deleted or skipped test, no added `.fails`), or draft art with an
 //          approving Low review on the head.
 //   trial  `kind:code`, at most 300 changed lines, every path inside the issue's Touches, no
-//          tower-safety, protocol, schema, migration or dependency file, not a gate step, and
-//          Review A and Review B both APPROVE on the head.
+//          tower-safety, protocol, schema, migration or dependency file, not a gate step,
+//          code the e2e suite runs for (#705), and Review A and Review B both APPROVE on the
+//          head. Once the trial has ended (MERGE_TRIAL_END, below) these are bob.
 //   bob    everything else. Always for agent and process files, `.github`, `scripts`, any
-//          package.json, lockfiles, pins, final art, `needs-owner`, `plan:hitl`, and any PR
-//          touching this policy. Paths are an allowlist: an unknown path is bob.
+//          package.json, lockfiles, pins, final art, `needs-owner`, `plan:hitl`, any PR
+//          touching this policy, and any path in BOB_AFTER_REVERT. Paths are an allowlist: an
+//          unknown path is bob.
+//
+// The trial (issue #705): MERGE_TRIAL_END, set in merge-policy.yml's top-level `env:`, is the
+// trial's last day (YYYY-MM-DD, UTC). Empty: the trial is off, merge:trial PRs are labelled but
+// Bob merges them. Set and not past: merge:trial PRs auto-merge. Past: they are labelled bob.
 //
 // Usage:
 //   node scripts/merge-policy.mjs --dry-run <pr> [<pr> ...]   prints a tier table, writes nothing
 //   node scripts/merge-policy.mjs --apply <pr>                sets the PR's merge:* label
+//   node scripts/merge-policy.mjs --auto-merges <label>       prints yes or no: does that tier
+//                                                             auto-merge today
+//   node scripts/merge-policy.mjs --digest <issue>            comments yesterday's auto and trial
+//                                                             merges on the Auto-merge log issue
+//
+// The trial state is read from the MERGE_TRIAL_END environment variable, so a local --dry-run
+// without it treats the trial as off.
 //
 // Both read PRs with `gh pr view`, `gh pr diff` and `gh issue view`, never `gh api` (Hammer's
 // allowlist denies it). `--apply` runs only in .github/workflows/merge-policy.yml, from main's
 // copy of this file, so a PR can't change how it is labelled.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { classify as ciScope } from "./ci-scope.mjs";
 
 export const TIER_LABELS = ["merge:auto", "merge:trial", "merge:bob"];
+
+/**
+ * Revert first (AGENTS.md, issue #705): a kind of change that needed a revert after merging
+ * without Bob moves to merge:bob. Each entry is a path glob in the Touches format; any PR that
+ * touches a matching path is bob, whatever its tier would have been. Adding one is a merge:bob
+ * PR, since it touches this file.
+ */
+export const BOB_AFTER_REVERT = [];
+
+const TRIAL_END_FORMAT = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * The trial's state on `now`: "off" with no end date, "on" through the end date (UTC),
+ * "expired" after it. Throws on a malformed date, so the workflow fails and auto-merge goes off.
+ */
+export const trialState = (end, now = new Date()) => {
+  const text = (end ?? "").trim();
+  if (text === "") return "off";
+  const match = TRIAL_END_FORMAT.exec(text);
+  const date = match ? new Date(`${text}T00:00:00Z`) : null;
+  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) {
+    throw new Error(`MERGE_TRIAL_END must be empty or a YYYY-MM-DD date, got: ${text}`);
+  }
+  return now.toISOString().slice(0, 10) <= text ? "on" : "expired";
+};
+
+/** Whether a PR with tier label `label` auto-merges in trial state `state`. */
+export const autoMerges = (label, state) => {
+  if (!["off", "on", "expired"].includes(state)) throw new Error(`unknown trial state: ${state}`);
+  if (label === "merge:auto") return true;
+  return label === "merge:trial" && state === "on";
+};
+
+const envTrialState = () => trialState(process.env.MERGE_TRIAL_END);
 
 const LABEL_STYLE = {
   "merge:auto": {
@@ -200,19 +249,25 @@ const marksFinal = (path, line) =>
   (path === "docs/assets/inventory.md" && FINAL_CELL.test(line));
 
 const REVIEW_LINE =
-  /^(Review A|Review B|Low review) \([^)]*\), head ([0-9a-f]{40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
+  /^(Review A|Review B|Low review) \(([^)]*)\), head ([0-9a-f]{40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
 
-/** The latest verdict of each review kind on `head`, from trusted comments in order. */
-const verdictsOn = (comments, head) => {
-  const verdicts = {};
+/** The latest review of each kind on `head`, from trusted comments in order: { kind: {who, verdict} }. */
+const reviewsOn = (comments, head) => {
+  const reviews = {};
   for (const comment of comments ?? []) {
     if (!TRUSTED.has(comment.authorAssociation)) continue;
     const first = (comment.body ?? "").trim().split("\n")[0].trim();
     const match = REVIEW_LINE.exec(first);
-    if (match && match[2] === head) verdicts[match[1]] = match[3];
+    if (match && match[3] === head) reviews[match[1]] = { who: match[2], verdict: match[4] };
   }
-  return verdicts;
+  return reviews;
 };
+
+/** The latest verdict of each review kind on `head`, from trusted comments in order. */
+const verdictsOn = (comments, head) =>
+  Object.fromEntries(
+    Object.entries(reviewsOn(comments, head)).map(([kind, { verdict }]) => [kind, verdict]),
+  );
 
 const result = (tier, reasons) => ({ tier, label: `merge:${tier}`, reasons });
 
@@ -261,8 +316,16 @@ export const parseTouches = (body) => {
  * could not be read }.
  *
  * Every check fails toward bob: a diff, rename source or issue that can't be read is bob.
+ *
+ * `options.trial` is the trial state ("off", "on" or "expired"; default from MERGE_TRIAL_END)
+ * and `options.bobAfterRevert` the reverted path globs (default BOB_AFTER_REVERT).
  */
-export const classify = (pr) => {
+export const classify = (pr, options = {}) => {
+  const trialNow = options.trial ?? envTrialState();
+  if (!["off", "on", "expired"].includes(trialNow)) {
+    throw new Error(`unknown trial state: ${trialNow}`);
+  }
+  const bobAfterRevert = options.bobAfterRevert ?? BOB_AFTER_REVERT;
   const files = pr.files ?? [];
   if (files.length === 0) return result("bob", ["no changed files listed"]);
   if (pr.changedFiles != null && pr.changedFiles > files.length) {
@@ -291,6 +354,14 @@ export const classify = (pr) => {
   for (const path of paths) {
     const why = alwaysBob(path);
     if (why) reasons.push(why);
+  }
+  for (const glob of bobAfterRevert) {
+    const hit = paths.filter((path) => inGlob(path, glob));
+    if (hit.length > 0) {
+      reasons.push(
+        `this kind of change was reverted before and is merge:bob now (${glob}: ${short(hit)})`,
+      );
+    }
   }
   const unknown = paths.filter((path) => !alwaysBob(path) && !pathKind(path));
   if (unknown.length > 0) reasons.push(`not on the allowlist: ${short(unknown)}`);
@@ -361,10 +432,14 @@ export const classify = (pr) => {
     const why = sensitive(path);
     if (why) trial.push(`${why} file (${path})`);
   }
+  // `check` (check.yml) runs the full e2e suite only for paths that can reach the Bloodtower
+  // build. A trial PR must be one of those, so a green `check` includes a green e2e suite.
+  if (!ciScope(paths).needs_e2e) trial.push("code the e2e suite doesn't run for");
   for (const kind of ["Review A", "Review B"]) {
     if (verdicts[kind] !== "APPROVE") trial.push(`no ${kind} APPROVE on the head`);
   }
   if (trial.length > 0) return result("bob", trial);
+  if (trialNow === "expired") return result("bob", ["the auto-merge trial has ended (#705)"]);
   return result("trial", [
     `kind:code, ${lines} changed lines, inside Touches, Review A and B approve the head`,
   ]);
@@ -384,6 +459,16 @@ const linkedIssueNumbers = (view) => {
       : [...(view.body ?? "").matchAll(CLOSES)].map((match) => Number(match[1]));
   return [...new Set(numbers)];
 };
+
+/** A PR's comments and reviews in posting order, as { body, authorAssociation }. */
+const timeline = (view) =>
+  [
+    ...(view.comments ?? []).map((c) => ({ ...c, at: c.createdAt })),
+    ...(view.reviews ?? []).map((r) => ({ ...r, at: r.submittedAt })),
+  ]
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => (a.entry.at ?? "").localeCompare(b.entry.at ?? "") || a.index - b.index)
+    .map(({ entry }) => ({ body: entry.body, authorAssociation: entry.authorAssociation }));
 
 /** Reads one PR through `gh` (a function taking argv and returning stdout). */
 export const loadPr = (number, gh) => {
@@ -418,14 +503,6 @@ export const loadPr = (number, gh) => {
     console.error(`merge-policy: #${number}: could not read the diff: ${error.message}`);
   }
 
-  const comments = [
-    ...(view.comments ?? []).map((c) => ({ ...c, at: c.createdAt })),
-    ...(view.reviews ?? []).map((r) => ({ ...r, at: r.submittedAt })),
-  ]
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => (a.entry.at ?? "").localeCompare(b.entry.at ?? "") || a.index - b.index)
-    .map(({ entry }) => ({ body: entry.body, authorAssociation: entry.authorAssociation }));
-
   return {
     number: view.number,
     headSha: view.headRefOid,
@@ -433,7 +510,7 @@ export const loadPr = (number, gh) => {
     files: view.files ?? [],
     changedFiles: view.changedFiles,
     diff,
-    comments,
+    comments: timeline(view),
     issue: issues[0] ?? null,
     issues,
     unreadIssues,
@@ -480,6 +557,92 @@ export const applyLabels = (number, label, current, gh) => {
   gh(args);
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The digest covers the whole previous UTC day, so a scheduled run that starts late still
+ * covers each day once. `search` is a GitHub search a day wider, so no timezone reading of
+ * the qualifier can drop a PR; the rows are then cut to [start, end) by `mergedAt`.
+ */
+export const digestWindow = (now) => {
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const start = new Date(end.getTime() - DAY_MS);
+  const before = new Date(start.getTime() - DAY_MS);
+  return {
+    day: start.toISOString().slice(0, 10),
+    start: start.toISOString(),
+    end: end.toISOString(),
+    search: `merged:>=${before.toISOString().slice(0, 10)}`,
+  };
+};
+
+const DIGEST_LIMIT = 200;
+const DIGEST_TIERS = ["merge:auto", "merge:trial"];
+const REVIEW_KINDS = ["Review A", "Review B", "Low review"];
+
+/** A reviewer's name from a review line, safe inside a code span in a table cell. */
+const plainName = (who) => who.replace(/[`|\r\n]/g, "");
+
+/**
+ * Comments, on issue `issue`, every merge:auto and merge:trial PR merged on the previous UTC
+ * day: tier, changed lines, the reviews on the merged head, and a link. No PR title or body is
+ * copied. Posts nothing on a day with none. Returns the comment body, or null. Any gh failure
+ * throws, so the job fails (decision 0003).
+ */
+export const runDigest = (issue, gh, now = new Date()) => {
+  const window = digestWindow(now);
+  const listed = JSON.parse(
+    gh([
+      "pr",
+      "list",
+      "--state",
+      "merged",
+      "--search",
+      window.search,
+      "--limit",
+      String(DIGEST_LIMIT),
+      "--json",
+      "number,url,mergedAt,labels,additions,deletions,headRefOid,comments,reviews",
+    ]),
+  );
+  if (listed.length >= DIGEST_LIMIT) {
+    throw new Error(`gh listed ${listed.length} merged PRs: the list may be cut off`);
+  }
+  const rows = listed
+    .filter(({ mergedAt }) => {
+      const at = Date.parse(mergedAt);
+      if (Number.isNaN(at)) throw new Error(`gh gave a merged PR with no merge time: ${mergedAt}`);
+      return at >= Date.parse(window.start) && at < Date.parse(window.end);
+    })
+    .map((view) => ({
+      view,
+      tier: (view.labels ?? []).map(({ name }) => name).find((name) => DIGEST_TIERS.includes(name)),
+    }))
+    .filter(({ tier }) => tier)
+    .sort((a, b) => a.view.number - b.view.number)
+    .map(({ view, tier }) => {
+      const reviews = reviewsOn(timeline(view), view.headRefOid);
+      const seen = REVIEW_KINDS.filter((kind) => reviews[kind]).map(
+        (kind) => `${kind} (\`${plainName(reviews[kind].who)}\`) ${reviews[kind].verdict}`,
+      );
+      const lines = view.additions + view.deletions;
+      return `| [#${view.number}](${view.url}) | ${tier} | ${lines} (+${view.additions} −${view.deletions}) | ${seen.join("; ") || "none"} |`;
+    });
+  if (rows.length === 0) {
+    console.log(`merge-policy: debug: no merge:auto or merge:trial PR merged on ${window.day}`);
+    return null;
+  }
+  const body = [
+    `**${window.day} (UTC)**: ${rows.length} PR${rows.length === 1 ? "" : "s"} merged in the merge:auto or merge:trial tier (issue #705).`,
+    "",
+    "| PR | Tier | Changed lines | Reviews on the merged head |",
+    "| --- | --- | --- | --- |",
+    ...rows,
+  ].join("\n");
+  gh(["issue", "comment", String(issue), "--body", body]);
+  return body;
+};
+
 const realGh = (args) =>
   execFileSync("gh", args, {
     encoding: "utf8",
@@ -506,8 +669,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const { label, reasons } = classify(pr);
       applyLabels(number, label, pr.labels, realGh);
       console.log(`#${number}: ${label}: ${reasons.join("; ")}`);
+    } else if (mode === "--auto-merges") {
+      // stdout is exactly `yes` or `no`: the workflow reads it.
+      if (rest.length !== 1) throw new Error("usage: merge-policy.mjs --auto-merges <label>");
+      console.log(autoMerges(rest[0], envTrialState()) ? "yes" : "no");
+    } else if (mode === "--digest") {
+      const [issue] = prNumbers(rest);
+      runDigest(issue, realGh);
     } else {
-      throw new Error("usage: merge-policy.mjs --dry-run <pr>... | --apply <pr>");
+      throw new Error(
+        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --auto-merges <label> | --digest <issue>",
+      );
     }
   } catch (error) {
     console.error(`merge-policy: ${error.message}`);
