@@ -1,5 +1,7 @@
 # Visuals runbook (Story board)
 
+> **History:** this track is finished, and its review prompts and merge rule (`Blocking: none`) describe the old review process. Today's review and merge rules are in [AGENTS.md](../../../AGENTS.md#agentic-sdlc).
+
 Bob runs one step per branch in Claude Code on the Mac. Wright tracks progress here: update **Status** and **PR #** when a step opens or merges.
 
 **Source plan (do not edit for day-to-day prompts):** `apps/bloodtower/plans/visuals-prompts.md` — this runbook is the paste-ready driver; keep prompts here complete even when they repeat the source.
