@@ -6,7 +6,7 @@ argument-hint: "[#n #n … | N] [--both] [--max N] [--until-done] | --reconcile-
 
 # bt-build
 
-A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [The after-merge task](#the-after-merge-task), [Review A after green CI](#review-a-after-green-ci), [Reviewers](#reviewers), [The blocker bar](#the-blocker-bar), [Closeout at `plan:ready`](#closeout-at-planready) and [Reconcile only](#reconcile-only); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
+A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [The after-merge task](#the-after-merge-task), [Review A after green CI](#review-a-after-green-ci), [Reviewers](#reviewers), [The blocker bar](#the-blocker-bar), [Finding provenance](#finding-provenance), [Closeout at `plan:ready`](#closeout-at-planready) and [Reconcile only](#reconcile-only); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
 
 ## Arguments
 
@@ -213,6 +213,36 @@ When a review on the current head says `REQUEST_CHANGES`, check each of its bloc
 - **None of its blockers meets the bar:** count that review as approved for this head, and say so in the same comment (`… counted as APPROVE for this head`). If some do, the review stays `REQUEST_CHANGES` and the fix round gets only those.
 
 In rounds 2 and 3, each reviewer's request carries the other reviewer's open findings on the last reviewed head, so neither repeats them: Review B's in the Review A task ([above](#review-a-after-green-ci)), Review A's in the Review B brief ([Reviewers](#reviewers)). A finding both reviews raise goes into the fix round once.
+
+## Finding provenance
+
+The two-week reviewer verdict (#706) needs to know what each reviewer adds, so every PR's Round log records each finding with who found it and what became of it, and `pnpm review:score` counts them over merged PRs. The table is the one in [.github/pull_request_template.md](../../../.github/pull_request_template.md):
+
+```text
+| Round | Head | Finding | Found by | Outcome | Tests added |
+```
+
+One row per finding. `Found by` names every source that raised it: `A`, `B`, `Low`, `CI`, `verifier` or `Bob`, comma-separated (`A, B` when both reviews raised it). `Outcome` is `fixed`, `dismissed: not a bug` or `follow-up` (`follow-up #<issue>` once filed). A round with no findings has one row with `—` in Finding, Found by and Outcome.
+
+This adds to plan-run step 5's fix-round message ("to update the PR body's Test evidence and Round log").
+
+**In every fix-round message**, send this with the findings:
+
+```text
+In the PR body's Round log, add one row per finding you were sent, in the
+template's table: | Round | Head | Finding | Found by | Outcome | Tests added |.
+Round and Head are the round and head the finding was raised on. Found by
+names every source that raised it: A, B, Low, CI, verifier or Bob,
+comma-separated ("A, B" when both reviews raised it). Outcome is fixed,
+dismissed: not a bug (say why in Finding), or follow-up. One row for each
+finding, even when one commit fixes several. If the PR body still has the old
+"Findings fixed (reviewer)" table, replace it with the new one and carry its
+rows across.
+```
+
+Tag each finding you paste with its source (`[A]`, `[B]`, `[Low]`, `[CI]`, `[verifier]`, `[Bob]`), and a finding both reviews raised once, with both tags, so the author can fill `Found by` without guessing. A finding [the blocker bar](#the-blocker-bar) made non-blocking isn't sent to the fix round; leave it to the closeout, which files it, and don't add a row for it.
+
+**Before the next review.** When a fix round finishes with a new head, read the PR body (`gh pr view <pr> --json body`) before you dispatch any reviewer for that head. Check that the Round log has a row for every finding you sent that round, each with `Found by` and `Outcome` filled. If any is missing, send the author one short message naming the missing findings and dispatch the reviewers once the body is filled; a body edit makes no new head and no new round. If it's still missing after that message, dispatch anyway and say so in your report.
 
 ## Closeout at `plan:ready`
 

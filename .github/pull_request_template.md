@@ -48,6 +48,9 @@ Done = every row pass on the current head. Any code change → verifier reruns.
 <!-- Include every placeholder the feature shows in place of real art, voice or dialogue, and the asset it needs. "None" only if true. -->
 
 ## Round log
-| Round | Head | Findings fixed (reviewer) | Tests added |
-| --- | --- | --- | --- |
-| 1 | `<sha>` | — | — |
+<!-- One row per finding, from any source: review blockers, failing CI jobs, failing eval rows, Bob's notes. A round with no findings gets one row with Finding "—". -->
+<!-- Head: the reviewed head the finding was raised on. Found by: every source that raised it, comma-separated: A, B, Low, CI, verifier, Bob ("A, B" when both reviews raised it). -->
+<!-- Outcome: fixed | dismissed: not a bug (say why in Finding) | follow-up (#<issue> once filed). Tests added: count or "—". `pnpm review:score` reads this table. -->
+| Round | Head | Finding | Found by | Outcome | Tests added |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `<sha>` | — | — | — | — |

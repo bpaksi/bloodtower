@@ -30,6 +30,7 @@
     "wt:rm": "node scripts/wt.mjs rm",
     "cleanup:worktrees": "node scripts/cleanup-worktrees.mjs",
     "merge-policy": "node scripts/merge-policy.mjs",
+    "review:score": "node scripts/review-score.mjs",
     "build": "pnpm pack:lint:all && pnpm --filter \"./apps/*\" --if-present build",
     "lint": "biome check .",
     "format": "biome check --write ."
