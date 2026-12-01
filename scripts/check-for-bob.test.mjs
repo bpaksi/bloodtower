@@ -241,6 +241,22 @@ describe("check-for-bob run", () => {
     assert.match(errors.join("\n"), /#7.*For Bob/);
   });
 
+  // Issue #747: a tier change caused only by a comment (a review moving the PR to trial)
+  // doesn't re-run this check, so its result says what does.
+  it("says the check follows the next push or body edit, not a comment", () => {
+    const cases = [
+      { body: body(FILLED), files: [SCRIPT] },
+      { body: body(), files: [SCRIPT] },
+    ];
+    for (const view of cases) {
+      const lines = [];
+      const keep = (line) => lines.push(line);
+      run(["7"], { gh: gh(view), template: TEMPLATE, log: keep, error: keep });
+      assert.match(lines.join("\n"), /next push or PR body edit/);
+      assert.match(lines.join("\n"), /comment/);
+    }
+  });
+
   it("returns 1 when gh fails", () => {
     const errors = [];
     const failing = () => {

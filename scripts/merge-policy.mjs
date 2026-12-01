@@ -45,6 +45,9 @@ const POLICY_FILES = [
   "scripts/merge-policy.mjs",
   "scripts/merge-policy.test.mjs",
   ".github/workflows/merge-policy.yml",
+  // The For Bob check (issue #703) runs this classifier and judges PRs by its tier.
+  "scripts/check-for-bob.mjs",
+  "scripts/check-for-bob.test.mjs",
 ];
 
 const BOB_LABELS = ["needs-owner", "plan:hitl", "needs-bob"];

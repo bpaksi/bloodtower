@@ -157,6 +157,14 @@ export const checkForBob = ({ body, labels, template }) => {
   return result([hint, ...reasons]);
 };
 
+// Issue #747: only PR events run this check. A comment that changes the tier (a review moving
+// the PR to trial) relabels the PR, but GITHUB_TOKEN's label write starts no workflow, so this
+// result stays until the next push or body edit. Re-running it from the comment would need
+// `actions: write`, so the check keeps its read-only token and says this instead.
+const RERUN_NOTE =
+  "This judges the tier at this run. A comment that changes the tier (a review moving the PR " +
+  "to trial) doesn't re-run it; the next push or PR body edit does.";
+
 const realGh = (args) =>
   execFileSync("gh", args, {
     encoding: "utf8",
@@ -188,10 +196,12 @@ export const run = (
     });
     if (ok) {
       log(`#${number}: ${tier}: For Bob check passes`);
+      log(RERUN_NOTE);
       return 0;
     }
     error(`#${number}: ${tier ?? "no tier"}: For Bob check fails`);
     for (const reason of reasons) error(`  - ${reason}`);
+    error(RERUN_NOTE);
     return 1;
   } catch (caught) {
     error(`check-for-bob: ${caught.message}`);

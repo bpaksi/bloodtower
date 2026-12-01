@@ -387,11 +387,16 @@ describe("merge-policy bob tier", () => {
     "scripts/merge-policy.mjs",
     "scripts/merge-policy.test.mjs",
     ".github/workflows/merge-policy.yml",
+    "scripts/check-for-bob.mjs",
+    "scripts/check-for-bob.test.mjs",
   ]) {
     it(`sends a PR touching the policy (${path}) to bob`, () => {
       const result = classify(pr({ files: [file(path)] }));
       assert.equal(result.tier, "bob");
-      assert.match(result.reasons.join("\n"), /merge policy/);
+      assert.ok(
+        result.reasons.includes(`touches the merge policy (${path})`),
+        `reasons: ${result.reasons.join("; ")}`,
+      );
     });
   }
 
