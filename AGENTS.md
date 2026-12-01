@@ -47,7 +47,7 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 - Plan issues list the files they may change (`Touches:`). Issues whose `Touches` overlap run one after the other, so plan PRs don't conflict.
 - No force-push, no `--no-verify`, no amending pushed commits, no deploy without explicit owner OK.
 - Secrets via env only, never committed, and never sent to Grok. CI runs gitleaks on every PR.
-- Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs. Agents still never merge. Every merge is a squash merge, made when CI is green and every review the matrix requires is APPROVE on the same head.
+- Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs. Agents still never merge. Agents don't enable auto-merge themselves either. Every merge is a squash merge, made when CI is green and every review the matrix requires is APPROVE on the same head.
 
 <!-- forgekit:local:start -->
 Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQUEST_CHANGES`, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md). Where it and the Agentic SDLC section above differ, the section above wins.
