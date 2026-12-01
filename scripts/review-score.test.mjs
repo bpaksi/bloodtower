@@ -86,6 +86,13 @@ describe("parseFoundBy", () => {
     assert.deepEqual(parseFoundBy("A/B, N/A"), ["A", "B"]);
   });
 
+  it("drops an N/A token joined to a name by a slash, with no phantom N reviewer", () => {
+    assert.deepEqual(parseFoundBy("A / N/A"), ["A"]);
+    assert.deepEqual(parseFoundBy("N/A / B"), ["B"]);
+    assert.deepEqual(parseFoundBy("a / n / a"), ["A"]);
+    assert.deepEqual(parseFoundBy("A/N/A/B"), ["A", "B"]);
+  });
+
   it("strips Markdown backticks and brackets around names", () => {
     assert.deepEqual(parseFoundBy("`A`, `B`"), ["A", "B"]);
     assert.deepEqual(parseFoundBy("[A], [B]"), ["A", "B"]);
@@ -201,6 +208,31 @@ describe("parseRoundLog", () => {
     assert.deepEqual(parseRoundLog(both).findings, [
       { round: "1", finding: "real", foundBy: ["B"], outcome: "fixed" },
     ]);
+  });
+
+  it("treats an unclosed code fence as running to the end of the body", () => {
+    // A Round log after an opener that never closes is quoted text, so it is not read.
+    const unclosed = [
+      "## Summary",
+      "```markdown",
+      bodyWith("| 1 | `a` | quoted | A | fixed | 1 |"),
+    ].join("\n");
+    assert.deepEqual(parseRoundLog(unclosed), { format: "none", findings: [] });
+    // A Round log before the unclosed fence is still read, and nothing after it is.
+    const before = [
+      bodyWith("| 1 | `a` | real | B | fixed | 1 |"),
+      "## Notes",
+      "~~~",
+      "| 2 | `b` | quoted | A | fixed | 1 |",
+    ].join("\n");
+    assert.deepEqual(parseRoundLog(before).findings, [
+      { round: "1", finding: "real", foundBy: ["B"], outcome: "fixed" },
+    ]);
+    // A shorter closing line doesn't close a longer opener, so the fence stays open.
+    const shortCloser = ["````", "```", bodyWith("| 1 | `a` | quoted | A | fixed | 1 |")].join(
+      "\n",
+    );
+    assert.deepEqual(parseRoundLog(shortCloser), { format: "none", findings: [] });
   });
 
   it("counts the old table as no provenance, not as an error", () => {
