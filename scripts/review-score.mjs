@@ -48,9 +48,12 @@ const EMPTY = new Set(["", "—", "–", "-", "none", "n/a"]);
 /** Every source in a `Found by` cell, normalized and without repeats. */
 export const parseFoundBy = (cell) => {
   const names = [];
-  for (const part of String(cell ?? "")
+  const text = String(cell ?? "")
     .replace(/\([^)]*\)/g, "")
-    .split(/,|\+|\/|&|\band\b/i)) {
+    .replace(/[`[\]]/g, "");
+  // Check the whole cell first: `N/A` would otherwise split on `/` into N and A.
+  if (EMPTY.has(text.replace(/\s+/g, "").toLowerCase())) return names;
+  for (const part of text.split(/,|\+|\/|&|\band\b/i)) {
     const token = part.trim().replace(/\s+/g, " ");
     if (EMPTY.has(token.toLowerCase())) continue;
     const name = ALIASES.get(token.toLowerCase()) ?? token;
@@ -62,7 +65,7 @@ export const parseFoundBy = (cell) => {
 /** `fixed`, `dismissed`, `follow-up`, or `open` for anything else. */
 export const parseOutcome = (cell) => {
   const text = String(cell ?? "")
-    .trim()
+    .replace(/^[\s`[]+/, "")
     .toLowerCase();
   if (text.startsWith("fixed")) return "fixed";
   if (text.startsWith("dismissed")) return "dismissed";
@@ -130,6 +133,7 @@ const KIND = { "Review A": "A", "Review B": "B", "Low review": "Low" };
 /** The review header on a comment's first line, or null. */
 export const parseReviewLine = (body) => {
   const first = String(body ?? "")
+    .trim()
     .split(/\r?\n/, 1)[0]
     .trim();
   const match = REVIEW_LINE.exec(first);
@@ -162,8 +166,16 @@ export const score = (prs) => {
   const none = [];
   for (const pr of prs) {
     // The latest verdict per reviewer and head, so a repeated review of one head counts once.
+    // Comments and reviews are merged oldest first by time (as merge-policy does), so a newer
+    // verdict wins wherever it was posted; entries with no time keep their list order.
     const verdicts = new Map();
-    for (const entry of [...(pr.comments ?? []), ...(pr.reviews ?? [])]) {
+    const timeline = [
+      ...(pr.comments ?? []).map((entry) => ({ entry, at: entry.createdAt })),
+      ...(pr.reviews ?? []).map((entry) => ({ entry, at: entry.submittedAt })),
+    ]
+      .map((item, index) => ({ ...item, index }))
+      .sort((a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.index - b.index);
+    for (const { entry } of timeline) {
       if (!TRUSTED.has(entry.authorAssociation)) continue;
       const review = parseReviewLine(entry.body);
       if (review) verdicts.set(`${review.reviewer} ${review.head}`, review);
