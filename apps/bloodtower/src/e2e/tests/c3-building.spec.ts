@@ -33,8 +33,6 @@ const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 
-type HookWindow = { __btSessionSocket?: WebSocket };
-
 /** Counts every frame the iPad sends, so help can be shown to send nothing (EV-14). */
 const installSendCounter = async (page: Page) => {
   await page.addInitScript(() => {
