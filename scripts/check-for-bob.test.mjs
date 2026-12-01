@@ -78,6 +78,46 @@ describe("check-for-bob on merge:bob PRs", () => {
     assert.equal(check(body(commented), ["merge:bob"]).ok, true);
   });
 
+  it("keeps going past a # line inside a fenced code block", () => {
+    for (const fence of ["```", "~~~"]) {
+      const fenced = FILLED.replace(
+        "  1. Open",
+        `${fence}sh\n# start the dev server\n## not a heading\npnpm dev\n${fence}\n  1. Open`,
+      );
+      assert.deepEqual(check(body(fenced), ["merge:bob"]).reasons, [], fence);
+    }
+  });
+
+  it("ignores a For Bob heading inside a fenced code block elsewhere", () => {
+    const fence = (text) => `\`\`\`md\n${text}\n\`\`\``;
+    assert.deepEqual(check(body(fence(UNFILLED), FILLED), ["merge:bob"]).reasons, []);
+    const result = check(body(fence(FILLED)), ["merge:bob"]);
+    assert.equal(result.ok, false);
+    assert.match(result.reasons.join("\n"), /no "## For Bob" section/);
+  });
+
+  it("ignores a For Bob heading inside an HTML comment", () => {
+    const commented = `<!--\n${UNFILLED}\n-->`;
+    assert.equal(check(body(commented), ["merge:trial"]).ok, true);
+    assert.equal(check(body(commented), ["merge:bob"]).ok, false);
+  });
+
+  it("reads a field filled on the lines after its label", () => {
+    const below = FILLED.replace(
+      "Look closely at: .github/workflows/merge-policy.yml, because it runs on pull_request_target",
+      "Look closely at:\n- `.github/workflows/merge-policy.yml`: runs on pull_request_target",
+    ).replace(
+      "Screenshots: none (no UI)",
+      "Screenshots:\n![actual](https://example.com/a.png) ![mockup](https://example.com/m.png)",
+    );
+    assert.deepEqual(check(body(below), ["merge:bob"]).reasons, []);
+  });
+
+  it("still fails a field whose following lines are blank", () => {
+    const blank = FILLED.replace("Screenshots: none (no UI)", "Screenshots:\n\n   \n");
+    assert.match(check(body(blank), ["merge:bob"]).reasons.join("\n"), /"Screenshots:" is empty/);
+  });
+
   it("uses the bob rule when merge:bob sits beside another merge:* label", () => {
     assert.equal(check(body(), ["merge:auto", "merge:bob"]).ok, false);
   });
@@ -117,6 +157,18 @@ describe("check-for-bob template", () => {
     assert.match(section, /merge:auto/);
   });
 
+  it("throws when the template's For Bob section has no fields", () => {
+    assert.throws(
+      () =>
+        checkForBob({
+          body: body(FILLED),
+          labels: ["merge:bob"],
+          template: "## For Bob\n<!-- emptied -->\n",
+        }),
+      /no fields/,
+    );
+  });
+
   it("throws when the template has no For Bob section", () => {
     assert.throws(
       () => checkForBob({ body: body(FILLED), labels: ["merge:bob"], template: "## Summary\n" }),
@@ -126,20 +178,59 @@ describe("check-for-bob template", () => {
 });
 
 describe("check-for-bob run", () => {
-  const gh = (view) => (args) => {
-    assert.deepEqual(args, ["pr", "view", "7", "--json", "body,labels"]);
-    return JSON.stringify(view);
+  const SCRIPT = { path: "scripts/tool.mjs", additions: 1, deletions: 0, changeType: "MODIFIED" };
+  const CARD = {
+    path: "research/game-design/cards/DEC-099.md",
+    additions: 1,
+    deletions: 0,
+    changeType: "MODIFIED",
   };
+  /** A `gh` that answers the calls the classifier and this check make, for one PR #7. */
+  const gh =
+    ({ body: prBody, files, labels = [] }) =>
+    (args) => {
+      const [noun, verb] = args;
+      if (noun === "pr" && verb === "view") {
+        return JSON.stringify({
+          number: 7,
+          headRefOid: "a".repeat(40),
+          body: prBody,
+          labels: labels.map((name) => ({ name })),
+          files,
+          changedFiles: files.length,
+          comments: [],
+          reviews: [],
+          closingIssuesReferences: [],
+        });
+      }
+      if (noun === "pr" && verb === "diff") return "";
+      if (noun === "issue" && verb === "view") {
+        return JSON.stringify({
+          number: 703,
+          title: "For Bob",
+          body: "Touches: scripts/**",
+          labels: [{ name: "kind:config" }],
+        });
+      }
+      throw new Error(`unexpected gh ${args.join(" ")}`);
+    };
   const quiet = () => {};
 
   it("returns 0 for a filled merge:bob PR", () => {
-    const view = { body: body(FILLED), labels: [{ name: "merge:bob" }] };
+    const view = { body: body(FILLED), files: [SCRIPT] };
     assert.equal(run(["7"], { gh: gh(view), template: TEMPLATE, log: quiet, error: quiet }), 0);
+  });
+
+  it("judges the tier the classifier computes, not a stale merge:* label", () => {
+    const stale = { body: body(), files: [SCRIPT], labels: ["merge:auto"] };
+    assert.equal(run(["7"], { gh: gh(stale), template: TEMPLATE, log: quiet, error: quiet }), 1);
+    const auto = { body: body(), files: [CARD], labels: ["merge:bob"] };
+    assert.equal(run(["7"], { gh: gh(auto), template: TEMPLATE, log: quiet, error: quiet }), 0);
   });
 
   it("returns 1 and says why for an unfilled merge:bob PR", () => {
     const errors = [];
-    const view = { body: body(), labels: [{ name: "merge:bob" }] };
+    const view = { body: body(), files: [SCRIPT] };
     const code = run(["7"], {
       gh: gh(view),
       template: TEMPLATE,
@@ -171,7 +262,7 @@ describe("check-for-bob run", () => {
   });
 
   it("treats a null PR body as empty", () => {
-    const view = { body: null, labels: [{ name: "merge:auto" }] };
+    const view = { body: null, files: [CARD] };
     assert.equal(run(["7"], { gh: gh(view), template: TEMPLATE, log: quiet, error: quiet }), 0);
   });
 });
