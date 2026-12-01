@@ -33,7 +33,9 @@ A finding blocks the merge (`REQUEST_CHANGES`) only if it gives all three:
 2. **A file and line** at the PR head.
 3. **A concrete failure case**: the input, state or step, and what goes wrong.
 
-A finding from the passes above that misses any of the three is non-blocking, and the coordinator treats it so ([bt-build, The blocker bar](.claude/skills/bt-build/SKILL.md#the-blocker-bar)). If something is only a suspicion, say so and label it a question, not a finding.
+A finding from the passes above that misses any of the three is not a blocker: write it under Non-blocking or Follow-ups. If something is only a suspicion, say so and label it a question, not a finding.
+
+**The send-back.** Your verdict line is final: the coordinator never reads `REQUEST_CHANGES` as `APPROVE`. A `REQUEST_CHANGES` review whose blockers all miss the bar, when the head has no other findings (no bar-meeting blocker from another review, no failing check), goes back **once**, to its own reviewer, for the same head. With other findings, the weak blockers go in the reviewer's next-head request instead. The reviewer restates each blocker with a reason, a file and line and a failure case, or drops it, and posts a new review whose verdict is its own. The newest review for the head replaces the older one. If that review still has no blocker that meets the bar, or no review posts, the PR goes to `needs-owner` for Bob. This applies to Review A, Review B and Low reviews alike; [bt-build, The send-back](.claude/skills/bt-build/SKILL.md#the-send-back) has the steps, including how a new session resumes one.
 
 ## The report
 
