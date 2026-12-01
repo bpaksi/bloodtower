@@ -12,7 +12,8 @@
 # `Review B (...), head <sha>, verdict APPROVE` can move a PR to trial). Label writes made
 # with GITHUB_TOKEN don't start new workflow runs, so this can't loop.
 #
-# The script creates any missing merge:* label before it labels.
+# The script creates any missing merge:* label before it labels. The for-bob job checks
+# the PR body's For Bob section against the PR's tier (scripts/check-for-bob.mjs, issue #703).
 name: merge-policy
 
 on:
@@ -29,16 +30,18 @@ permissions:
   # Labels on the PR.
   pull-requests: write
 
-concurrency:
-  group: merge-policy-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
+# Concurrency is per job, not per workflow: `label` keeps one group for both events (one label
+# writer per PR at a time), and `for-bob` has its own, so a comment's run can't cancel the
+# for-bob check a push started.
 jobs:
   label:
     # Comments re-run it only on open PRs; a comment on an issue or a closed PR does nothing.
     if: >-
       github.event_name == 'pull_request_target' ||
       (github.event.issue.pull_request && github.event.issue.state == 'open')
+    concurrency:
+      group: merge-policy-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -53,3 +56,35 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         # The runner image ships Node and gh; the script has no dependencies.
         run: node scripts/merge-policy.mjs --apply "$PR_NUMBER"
+
+  # Issue #703: a merge:bob PR must fill the template's For Bob section. The script runs main's
+  # classifier itself, so it judges the same tier `label` writes without waiting on that job.
+  # Same safety as `label`: main's checkout, main's scripts and template, the PR read through
+  # `gh` and never put in a shell line. A failure or an error fails this job.
+  # PR events only: a comment's run doesn't show in the PR's checks. Editing the PR body re-runs
+  # it (the `edited` event); a newer PR event replaces an older run, which is the one to report.
+  for-bob:
+    if: github.event_name == 'pull_request_target'
+    concurrency:
+      group: merge-policy-for-bob-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Checkout of main's scripts and template.
+      contents: read
+      # The linked issue's kind label and Touches line, for the classifier.
+      issues: read
+      # The PR's body, files, diff, labels and comments.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: check the For Bob section
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: node scripts/check-for-bob.mjs "$PR_NUMBER"
