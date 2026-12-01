@@ -9,6 +9,7 @@ import {
   parseRoundLog,
   report,
   score,
+  windowWarning,
 } from "./review-score.mjs";
 
 const HEAD = "a".repeat(40);
@@ -77,6 +78,12 @@ describe("parseFoundBy", () => {
     assert.deepEqual(parseFoundBy("N/A"), []);
     assert.deepEqual(parseFoundBy("n/a"), []);
     assert.deepEqual(parseFoundBy("N / A"), []);
+  });
+
+  it("drops an N/A part in a mixed cell, with no phantom N reviewer", () => {
+    assert.deepEqual(parseFoundBy("A, N/A"), ["A"]);
+    assert.deepEqual(parseFoundBy("n / a, B"), ["B"]);
+    assert.deepEqual(parseFoundBy("A/B, N/A"), ["A", "B"]);
   });
 
   it("strips Markdown backticks and brackets around names", () => {
@@ -175,6 +182,27 @@ describe("parseRoundLog", () => {
     assert.equal(parseRoundLog(body).findings.length, 1);
   });
 
+  it("ignores a Round log inside a fenced code block", () => {
+    const fenced = [
+      "## Summary",
+      "The template's table:",
+      "```markdown",
+      "## Round log",
+      "| Round | Head | Finding | Found by | Outcome | Tests added |",
+      "| --- | --- | --- | --- | --- | --- |",
+      "| 1 | `a` | example | A | fixed | 1 |",
+      "```",
+    ].join("\n");
+    assert.deepEqual(parseRoundLog(fenced), { format: "none", findings: [] });
+    const tilde = fenced.replace("```markdown", "~~~").replace(/```$/, "~~~");
+    assert.deepEqual(parseRoundLog(tilde), { format: "none", findings: [] });
+    // The real Round log after the fenced one is the one read.
+    const both = [fenced, "", bodyWith("| 1 | `a` | real | B | fixed | 1 |")].join("\n");
+    assert.deepEqual(parseRoundLog(both).findings, [
+      { round: "1", finding: "real", foundBy: ["B"], outcome: "fixed" },
+    ]);
+  });
+
   it("counts the old table as no provenance, not as an error", () => {
     assert.deepEqual(parseRoundLog(OLD_BODY), { format: "old", findings: [] });
   });
@@ -269,13 +297,32 @@ describe("score", () => {
       fixed: 2,
       dismissed: 1,
       followUp: 0,
-      only: 2,
+      // "Unhandled reject" only; the dismissed "Race on reconnect" isn't a unique find.
+      only: 1,
     });
     assert.equal(byName.Low.reviews, 1);
     assert.equal(byName.Low.raised, 0);
     assert.equal(byName.CI.only, 1);
     assert.equal(byName.Bob.followUp, 1);
     assert.equal(byName.verifier.raised, 0);
+  });
+
+  it("counts only fixed and follow-up findings as found by nobody else (Bob, #751)", () => {
+    const { rows } = score([
+      pr(
+        13,
+        bodyWith(
+          "| 1 | `a` | Real bug | Low | fixed | 1 |",
+          "| 1 | `a` | Later work | Low | follow-up #800 | — |",
+          "| 1 | `a` | Not a bug | Low | dismissed: not a bug | — |",
+          "| 1 | `a` | Still open | Low | pending | — |",
+        ),
+      ),
+    ]);
+    const low = rows.find((row) => row.reviewer === "Low");
+    assert.equal(low.raised, 4);
+    assert.equal(low.dismissed, 1);
+    assert.equal(low.only, 2);
   });
 
   it("sorts the PRs by provenance", () => {
@@ -299,10 +346,13 @@ describe("score", () => {
     assert.equal(byName.B.reviews, 0);
   });
 
-  it("takes the newest verdict by time across comments and reviews", () => {
-    const at = (entry, key, time) => ({ ...entry, [key]: time });
-    const changes = `Review B (Claude on Hammer), head ${HEAD}, verdict REQUEST_CHANGES`;
-    const approve = `Review B (Claude on Hammer), head ${HEAD}, verdict APPROVE`;
+  // Each case below fails if comments and reviews are walked in list order, comments first,
+  // as before #748.
+  const at = (entry, key, time) => ({ ...entry, [key]: time });
+  const changes = `Review B (Claude on Hammer), head ${HEAD}, verdict REQUEST_CHANGES`;
+  const approve = `Review B (Claude on Hammer), head ${HEAD}, verdict APPROVE`;
+
+  it("takes the newest verdict by time: a newer comment beats an older review", () => {
     // An older REQUEST_CHANGES review, then a newer APPROVE comment: APPROVE wins.
     const newerComment = score([
       pr(
@@ -314,17 +364,27 @@ describe("score", () => {
     ]).rows.find((row) => row.reviewer === "B");
     assert.equal(newerComment.reviews, 1);
     assert.equal(newerComment.requestChanges, 0);
-    // An older APPROVE comment, then a newer REQUEST_CHANGES review: REQUEST_CHANGES wins.
+  });
+
+  it("takes the newest verdict by time: reviews listed out of time order", () => {
+    // An older APPROVE comment, then two reviews listed out of time order: the newest
+    // (REQUEST_CHANGES, listed first) wins, not the older APPROVE review listed last.
     const newerReview = score([
       pr(
         22,
         "",
         [at(comment(approve), "createdAt", "2026-11-30T10:00:00Z")],
-        [at(comment(changes), "submittedAt", "2026-11-30T10:05:00Z")],
+        [
+          at(comment(changes), "submittedAt", "2026-11-30T10:10:00Z"),
+          at(comment(approve), "submittedAt", "2026-11-30T10:05:00Z"),
+        ],
       ),
     ]).rows.find((row) => row.reviewer === "B");
     assert.equal(newerReview.reviews, 1);
     assert.equal(newerReview.requestChanges, 1);
+  });
+
+  it("takes the newest verdict by time: comments listed out of time order", () => {
     // Two comments posted out of list order: the later time wins.
     const outOfOrder = score([
       pr(23, "", [
@@ -413,10 +473,42 @@ describe("listMerged", () => {
     assert.ok(calls.every((args) => args[0] !== "api"));
   });
 
+  it("returns the PRs newest merge first, whatever order gh lists them in", () => {
+    const merged = (number, mergedAt) => ({ ...pr(number, ""), mergedAt });
+    const gh = () =>
+      JSON.stringify([
+        merged(1, "2026-11-28T09:00:00Z"),
+        merged(2, "2026-11-30T09:00:00Z"),
+        merged(3, "2026-11-29T09:00:00Z"),
+      ]);
+    const prs = listMerged({ limit: 20, since: null }, gh);
+    assert.deepEqual(
+      prs.map((p) => p.number),
+      [2, 3, 1],
+    );
+  });
+
   it("lets a gh failure throw, so the command fails", () => {
     const gh = () => {
       throw new Error("HTTP 401");
     };
     assert.throws(() => listMerged({ limit: 20, since: null }, gh), /HTTP 401/);
+  });
+});
+
+describe("windowWarning", () => {
+  const many = (count) => Array.from({ length: count }, (_, i) => pr(i + 1, ""));
+
+  it("warns when --since hits the limit, so the window may be cut short", () => {
+    const warning = windowWarning({ limit: 20, since: "2026-11-01" }, many(20));
+    assert.match(warning, /^Warning: /);
+    assert.match(warning, /--since 2026-11-01/);
+    assert.match(warning, /--limit 20/);
+    assert.match(warning, /raise --limit/);
+  });
+
+  it("is null when --since reads fewer PRs than the limit, or with no --since", () => {
+    assert.equal(windowWarning({ limit: 20, since: "2026-11-01" }, many(19)), null);
+    assert.equal(windowWarning({ limit: 20, since: null }, many(20)), null);
   });
 });
