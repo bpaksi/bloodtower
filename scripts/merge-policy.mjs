@@ -26,6 +26,8 @@
 //                                                             auto-merge today
 //   node scripts/merge-policy.mjs --digest <issue>            comments yesterday's auto and trial
 //                                                             merges on the Auto-merge log issue
+//   node scripts/merge-policy.mjs --disarm-list               after the trial: prints the armed
+//                                                             open PRs that aren't merge:auto
 //
 // The trial state is read from the MERGE_TRIAL_END environment variable, so a local --dry-run
 // without it treats the trial as off.
@@ -338,6 +340,9 @@ export const classify = (pr, options = {}) => {
     reasons.push(`linked issue #${number} could not be read`);
   const labels = new Set([...(pr.labels ?? []), ...issues.flatMap((issue) => issue.labels ?? [])]);
   for (const label of BOB_LABELS) if (labels.has(label)) reasons.push(`labelled ${label}`);
+  // The kind comes from the linked issue only (#768): a kind:code label added on the PR by hand
+  // doesn't make it trial. Bob labels (needs-owner, …) still count from either.
+  const issueLabels = new Set(issues.flatMap((issue) => issue.labels ?? []));
 
   const diff = parseDiff(pr.diff);
 
@@ -418,7 +423,7 @@ export const classify = (pr, options = {}) => {
   if (!issue) trial.push("code with no linked issue");
   else if (issues.length > 1) trial.push(`code that closes ${issues.length} issues`);
   else {
-    if (!labels.has("kind:code")) trial.push("code, but the issue is not kind:code");
+    if (!issueLabels.has("kind:code")) trial.push("code, but the issue is not kind:code");
     if (/\bgate\b/i.test(issue.title ?? "")) trial.push(`issue #${issue.number} is a gate step`);
     if (issue.touches == null) trial.push(`issue #${issue.number} has no Touches line`);
     else {
@@ -633,7 +638,7 @@ export const runDigest = (issue, gh, now = new Date()) => {
     return null;
   }
   const body = [
-    `**${window.day} (UTC)**: ${rows.length} PR${rows.length === 1 ? "" : "s"} merged in the merge:auto or merge:trial tier (issue #705).`,
+    `**${window.day} (UTC)**: ${rows.length} merged PR${rows.length === 1 ? "" : "s"} labelled merge:auto or merge:trial (issue #705). Picked by tier label, not by who merged: while the trial is off, Bob merges merge:trial PRs by hand and they are listed too.`,
     "",
     "| PR | Tier | Changed lines | Reviews on the merged head |",
     "| --- | --- | --- | --- |",
@@ -641,6 +646,59 @@ export const runDigest = (issue, gh, now = new Date()) => {
   ].join("\n");
   gh(["issue", "comment", String(issue), "--body", body]);
   return body;
+};
+
+const SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * The `--apply` result line the workflow reads: `#<n>: <tier>: head <sha>: <reasons>`. The tier
+ * and the classified head come first, in a fixed shape; the reasons (which can hold PR file paths,
+ * newlines and all) only after them. The workflow pins auto-merge to that head (#768).
+ */
+export const resultLine = (number, label, headSha, reasons) => {
+  if (!SHA.test(headSha ?? "")) throw new Error(`#${number}: unexpected head from gh: ${headSha}`);
+  return `#${number}: ${label}: head ${headSha}: ${reasons.join("; ")}`;
+};
+
+const DISARM_LIMIT = 200;
+
+/**
+ * Once the trial has ended (#768), the open PRs whose auto-merge is still on but which aren't
+ * merge:auto: an armed trial PR would otherwise merge if a re-run made its `check` green, since
+ * that starts no merge-policy run. Reads nothing while the trial is off or on. Any gh failure,
+ * a list that may be cut off, or a number that isn't a positive integer throws (decision 0003).
+ */
+export const toDisarm = (gh, state) => {
+  if (!["off", "on", "expired"].includes(state)) throw new Error(`unknown trial state: ${state}`);
+  if (state !== "expired") return [];
+  const open = JSON.parse(
+    gh([
+      "pr",
+      "list",
+      "--state",
+      "open",
+      "--limit",
+      String(DISARM_LIMIT),
+      "--json",
+      "number,labels,autoMergeRequest",
+    ]),
+  );
+  if (open.length >= DISARM_LIMIT) {
+    throw new Error(`gh listed ${open.length} open PRs: the list may be cut off`);
+  }
+  const numbers = [];
+  for (const { number, labels, autoMergeRequest } of open) {
+    if (!Number.isInteger(number) || number <= 0) {
+      throw new Error(`gh gave an open PR with a bad number: ${number}`);
+    }
+    if (autoMergeRequest == null) continue;
+    const tiers = (labels ?? [])
+      .map(({ name }) => name)
+      .filter((name) => name.startsWith("merge:"));
+    if (tiers.length === 1 && tiers[0] === "merge:auto") continue;
+    numbers.push(number);
+  }
+  return numbers.sort((a, b) => a - b);
 };
 
 const realGh = (args) =>
@@ -667,8 +725,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const [number] = prNumbers(rest);
       const pr = loadPr(number, realGh);
       const { label, reasons } = classify(pr);
+      // Checked before labelling, so a bad head writes nothing and fails the job.
+      const line = resultLine(number, label, pr.headSha, reasons);
       applyLabels(number, label, pr.labels, realGh);
-      console.log(`#${number}: ${label}: ${reasons.join("; ")}`);
+      console.log(line);
     } else if (mode === "--auto-merges") {
       // stdout is exactly `yes` or `no`: the workflow reads it.
       if (rest.length !== 1) throw new Error("usage: merge-policy.mjs --auto-merges <label>");
@@ -676,9 +736,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (mode === "--digest") {
       const [issue] = prNumbers(rest);
       runDigest(issue, realGh);
+    } else if (mode === "--disarm-list") {
+      // stdout is exactly one line of space-separated PR numbers, empty for none: the workflow
+      // reads it.
+      if (rest.length !== 0) throw new Error("usage: merge-policy.mjs --disarm-list");
+      console.log(toDisarm(realGh, envTrialState()).join(" "));
     } else {
       throw new Error(
-        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --auto-merges <label> | --digest <issue>",
+        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --auto-merges <label> | --digest <issue> | --disarm-list",
       );
     }
   } catch (error) {
