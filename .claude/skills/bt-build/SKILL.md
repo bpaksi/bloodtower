@@ -131,19 +131,33 @@ Review A and Review B have different jobs. Review A (Grok) asks **does it match 
 
 This overrides when plan-run dispatches Review A: step 4 item 2 ("Send both at once; neither waits for CI"), and in step 5 the fix-round bullet ("When the fix round finishes with a new head, dispatch Review A …") and the update-round bullet ("Then dispatch Review A and the reviewer …"). Review B and Low reviews still go out at once for each new head, as plan-run says.
 
-**When a head's CI has finished** (read it as plan-run's "Reading CI" says, counting only runs whose `headSha` is that head):
-- **Green:** dispatch Review A for that head, after the duplicate check below.
-- **Red:** no Review A for that head. Its failing jobs are findings: plan-run's "Failing checks" bullet applies as written (including the one e2e re-run; if the re-run turns the head green, it's a green head). Start the fix round with the failing job names and any Review B findings already posted for that head; don't wait for a Review A that won't come. The fix round's new head gets Review A once its own CI is green.
-- **Still running:** dispatch nothing for Review A yet. You're woken again when it finishes.
+**Only `kind:code`.** Everything in this section applies only to `kind:code` PRs, the one kind AGENTS.md's review matrix gives Review A. Never dispatch a Review A task for any other kind: a `kind:config` or `kind:art` PR gets one Low review and no Grok, and test-only, docs-only, design and story PRs get no review. Such a PR reaches `plan:ready` with green CI and the reviews its kind needs (an approving Low review on its head, or none), with no Review A.
 
-A red head that Review B reviewed still counts as a round. A head is never `plan:ready` without a Review A APPROVE on it, so only a green head can get there.
+**Read CI yourself, on every wake.** Don't count on the PR watcher to wake you when CI finishes: on a machine whose token can't read check runs it never sees CI (plan-run step 5, "Reading CI"). So each time you're woken for a `kind:code` PR, whatever woke you (a comment, a review, a finished child task, a message), first read CI with `gh run list --branch <pr branch> --json name,status,conclusion,headSha`, counting only runs whose `headSha` is the PR's current head. Do the same when that head's Review B task finishes: read its result with `task_status`, then read CI, so a head whose CI went green while Review B ran gets its Review A then.
+
+**When a head's CI has finished:**
+- **Green:** dispatch Review A for that head, after the duplicate check below.
+- **Red:** no Review A for that head. Its failing jobs are findings: plan-run's "Failing checks" bullet applies as written. If the failure is one it re-runs (only e2e failed, in no spec the PR added or changed), re-run it once and treat the head as still running until the re-run finishes; don't start a fix round yet. If the re-run turns the head green, it's a green head: dispatch Review A and wait for it before any fix round, even if Review B already posted `REQUEST_CHANGES`, so the head's findings go into one round. Otherwise (no re-run allowed, or the re-run failed too), start the fix round with the failing job names and any Review B findings already posted for that head; don't wait for a Review A that won't come. The fix round's new head gets Review A once its own CI is green.
+- **Still running:** dispatch nothing for Review A yet. You read CI again on the next wake. If no child task for this PR is still running (its Review B has finished), nothing else may wake you, so tell Bob once per head: "CI for PR #<pr>, head <sha>, is still running and this machine's PR watcher may not see it finish. Review A goes out on the next wake-up; send this thread any message to wake it." Don't poll, sleep or loop to wait.
+
+**Rounds.** Every head a fix round pushes is a round, red or green, as plan-run's "Rounds" says. A red head counts whether or not its Review B posted, including one whose Review B was cancelled for an out-of-date head ([Approval stalls](#reviewers)); its failing jobs were its review. A `kind:code` head is never `plan:ready` without a Review A APPROVE on it, so only a green head can get there.
 
 **No duplicate Review A.** Right before each Review A dispatch:
 1. Run `gh pr view <pr> --repo <owner/repo> --json headRefOid,comments`. If `headRefOid` isn't the head you're dispatching for, dispatch nothing: the newer head gets its own turn.
-2. Dispatch nothing if any comment's first line starts with `Review A (Grok Bot), head <that full sha>`, or if your dispatch record already has a Review A task for that head that hasn't finished. A retry after a task finished without posting, as plan-run's Review A brief allows, is the one exception.
+2. Dispatch nothing if any comment's first line starts with `Review A (Grok Bot), head <that full sha>`, if your dispatch record already has a Review A task for that head that hasn't finished, or if the record already shows that head's Review A as final (below).
 3. Otherwise dispatch, and record the task id against the head before you end your turn, so the next wake-up sees it.
 
-**The Review A task brief** is plan-run's ("Dispatching Review A on Hammer"), with two additions:
+**When a Review A task finishes**, read its result with `task_status` and record the outcome against the head:
+- **Posted** (`posted` or `already_posted`, or a `Review A (Grok Bot), head <that sha>` comment is on the PR): done.
+- **A terminal error:** `round_cap`, `stale_head`, or Hammer offline or without `ask-grok`. That head's Review A is final: never dispatch another for it. For `stale_head`, the PR has a newer head, which gets its own turn; nothing else to do.
+- **Finished without posting for any other reason** (a second `timeout` inside the task, another error, no result): dispatch **one** retry for that head, through the duplicate check above. Never a second retry: if the retry also finishes without posting, that head's Review A is final.
+
+**When Review A can't be had** for the current head (a terminal error other than `stale_head`, or the retry also failed), tell Bob once per head: "Review A for PR #<pr>, head <sha>, can't be had: <error from the task result>." Then:
+- If the head has other findings (Review B blockers or failing checks), start the fix round with them as usual; the new head gets its own Review A once its CI is green.
+- If it has none (CI green and Review B approved), don't mark it `plan:ready` and don't start a round: add `needs-owner` to the PR and the issue, remove `plan:in-progress`, comment `bt-build: Review A unavailable for head <full sha>: <error>. needs-owner: Bob decides whether to merge without it or retry later.`, and `unwatch_pull_request`. Bob removing `needs-owner` and asking for it is the only way a retry happens after that.
+
+**The Review A task brief** is plan-run's ("Dispatching Review A on Hammer"), with three additions:
+- In round 2 or 3, when no earlier head of this PR got a Review A (every earlier head was red): "No earlier head had a Review A, so review the whole PR, as in round 1 (docs/review-a.md, "Rounds 2 and 3")."
 - After the first paragraph: "Review A checks the change against the design, as docs/review-a.md in the repo says: the brief, the eval rows, and the DEC, card and PRD ids the issue cites. CI for this head is green."
 - In the older-foundry fallback, the request text also says: "Follow docs/review-a.md at the PR head. Earlier open findings from Review B, which you don't repeat: <paste them, or none>." `ask-grok review` sends docs/review-a.md and both reviews' earlier findings itself once bpaksi/foundry#71 lands.
 
@@ -169,12 +183,12 @@ Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026
   hidden, or kept from the person whose action caused it); tower safety
   (AGENTS.md "Tower safety"); and tests that can't fail. Also flag placeholder
   art, voice or dialogue the PR doesn't list under Follow-ups.
-  Review A (Grok) checks the design match (the brief, eval rows and design
-  ids) and CI runs the build and tests, so don't spend this review on "Done
-  when" conformance or on re-running checks.
+  <SCOPE LINE>
   ```
 
-  For a Low review add: "No Review A runs on this kind, so also check the issue's "Done when" list."
+  `<SCOPE LINE>` is one of these, never both:
+  - **Review B** (`kind:code`): "Review A (Grok) checks the design match (the brief, eval rows and design ids) and CI runs the build and tests, so don't spend this review on "Done when" conformance or on re-running checks."
+  - **Low review** (`kind:config`, `kind:art`): "No Review A runs on this kind, so also check the issue's "Done when" list. CI runs the build and tests, so don't re-run checks."
 - **The blocker bar.** Replace "Use REQUEST_CHANGES only for problems that must be fixed before merge." with:
 
   ```text
@@ -194,7 +208,7 @@ Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026
   only when the Blockers list isn't empty. The coordinator treats a blocker
   missing any of the three as non-blocking.
   ```
-- **Rounds 2 and 3.** In the fix-check paragraph, after "Earlier findings: <paste them>.", add: "Review A's open findings on the last reviewed head, which Review A re-checks and you don't repeat: <paste them, or none>." Paste the reviewer's own earlier findings as before.
+- **Rounds 2 and 3.** For a Review B only (a Low review has no Review A), in the fix-check paragraph, after "Earlier findings: <paste them>.", add: "Review A's open findings on the last reviewed head, which Review A re-checks and you don't repeat: <paste them, or none>." Paste the reviewer's own earlier findings as before.
 
 **Approval stalls.** Foundry's Hammer allowlist covers Claude only, so a Neon reviewer there may stop for approval on its commands. A stalled child neither finishes nor wakes you, and you can't see the stall directly: `task_status` reports only `workState` and `summary`, and plan-run forbids calling it on a running child, so don't. Go by what's missing instead.
 - Say once in the start report that a Neon review may wait on Bob's approval in its own thread.

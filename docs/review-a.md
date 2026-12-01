@@ -16,7 +16,10 @@ CI covers the build, types, tests and e2e. Review A doesn't redo them. `ask-grok
 3. **The design ids** the issue, brief or eval cites:
    - DEC, MEC, UI, SCR and other card ids: `research/game-design/cards/<ID>.md`.
    - Rulings files the brief names (for example `research/game-design/gap-check-rulings-2026-11-27.md`).
-   - PRD, AT and SC ids: `research/game-design/requirements.md` and the app's `spec.md`.
+   - PRD, AT and SC ids (`PRD-12`, `AT-12b`, `SC-2`): `apps/burgomaster-funeral-poc/docs/PRD.md`.
+   - Early requirement ids (`R-ENG-7`, `R3-UI-22`): `research/game-design/requirements.md`; a card wins where they differ (DEC-610).
+   - Architecture decision rows (`D36`): the app's `spec.md`, §1.
+   - Eval checks (`EV-19`): the feature's `eval.md`. [docs/sdlc.md, "Where IDs live"](sdlc.md#where-ids-live) lists every kind.
 4. **The diff** at the PR head, and the code it changes.
 
 ## What Review A checks
@@ -63,4 +66,4 @@ Follow-ups:
 
 ## Rounds 2 and 3
 
-A fix-round review checks the change since the last reviewed head and the code it touches, not the whole PR (AGENTS.md, "Rules"). The request carries the earlier findings from both reviews. Review A confirms its own earlier blockers are fixed, and doesn't repeat Review B's open findings: those are Review B's to re-check.
+A fix-round review checks the change since the last reviewed head and the code it touches, not the whole PR (AGENTS.md, "Rules"). The exception is a first Review A in round 2 or 3: when every earlier head was red, bt-build sent no Review A for them, so there is no head Review A reviewed, and it reviews the whole PR as in round 1. The request carries the earlier findings from both reviews. Review A confirms its own earlier blockers are fixed, and doesn't repeat Review B's open findings: those are Review B's to re-check.
