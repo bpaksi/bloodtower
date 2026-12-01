@@ -71,7 +71,7 @@ Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQ
 
 ## Bloodtower
 
-Many small apps around the *Return to Dark Tower* tower. Bob owns intent and approvals; coding agents (Claude Code and Antigravity via T3 Code) plan, build and self-verify. Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs, and `merge:trial` PRs during the auto-merge trial (the note above). Agents still never merge. Each is a squash merge, once CI is green and the required reviews approve the same head; coding agents, the coordinator and Grok Bot never merge. The full process is in [docs/sdlc.md](docs/sdlc.md).
+Many small apps around the *Return to Dark Tower* tower. Bob owns intent and approvals; coding agents (Claude Code and Antigravity via T3 Code) plan, build and self-verify. Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs, and `merge:trial` PRs during the auto-merge trial (the note above). Agents still never merge. Each is a squash merge, once CI is green and the required reviews approve the same head. The full process is in [docs/sdlc.md](docs/sdlc.md).
 
 ### Repo map
 

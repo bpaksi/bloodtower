@@ -47,4 +47,4 @@ Write the report to a temp file outside the checkout and post it: `gh pr comment
 - No restated test counts or measurement tables unless they prove a finding.
 - `Follow-ups:` last, when there are any.
 
-Post a plain comment. Never use `gh pr review --approve` or `--request-changes`: every agent posts as Bob's account and GitHub does not let an account approve its own PR, so the header line is what counts. Bob merges when CI is green and every review the matrix requires is APPROVE on the same head.
+Post a plain comment. Never use `gh pr review --approve` or `--request-changes`: every agent posts as Bob's account and GitHub does not let an account approve its own PR, so the header line is what counts. The PR merges when CI is green and every review the matrix requires is APPROVE on the same head: Bob merges `merge:bob` and `merge:trial` PRs, and the merge-policy workflow merges `merge:auto` PRs.
