@@ -71,10 +71,12 @@ jobs:
           persist-credentials: false
       # The tier this run wrote (issue #762). The script prints only fixed `debug` lines and then
       # one result line, `#<n>: <tier>: head <sha>: <reasons>`, from a single console.log. The
-      # reasons hold PR file paths, and a path can contain a newline, but such a line can only
-      # come after the tier and head on the result line, never before them. So only the first
-      # line that starts with `#<n>: ` counts, and only its fixed tier and head prefix is read;
-      # the rest of the output is ignored. The read-back below must agree with the tier, so
+      # reasons hold PR file paths, and a path can contain a newline or `::`. The script escapes
+      # both (logSafe, issue #779) before printing, and its errors on stderr too, so PR data
+      # can't write a workflow command (`::error::`, `::add-mask::`, ...) into this log. Even
+      # unescaped, such text could only come after the tier and head on the result line, so only
+      # the first line that starts with `#<n>: ` counts, and only its fixed tier and head prefix
+      # is read; the rest of the output is ignored. The read-back below must agree with the tier, so
       # neither source alone decides. The head is the commit the classifier judged (its reviews
       # are on that head); the auto-merge step pins auto-merge to it (issue #768).
       - name: classify and label
@@ -152,16 +154,14 @@ jobs:
             fi
           done
           if [ "$tiers" != "$WRITTEN" ]; then
-            unknown=""
-            IFS=',' read -r -a names <<< "$tiers"
-            for name in "${names[@]}"; do
-              case "$name" in
-                merge:auto|merge:trial|merge:bob) ;;
-                *) unknown="${unknown:+$unknown,}$name" ;;
-              esac
-            done
-            if [ -n "$unknown" ]; then
-              echo "::error::merge-policy: #$PR_NUMBER has merge:* labels that aren't tiers: [$unknown]. Remove them from the PR (gh pr edit $PR_NUMBER --remove-label <name>); the removal re-runs this job."
+            # The names as JSON, not the comma-joined list above: a label name can hold a comma
+            # (issue #779). The script quotes each stray name, escapes it for the log, and prints
+            # nothing when every merge:* label is a tier.
+            names="$(gh pr view "$PR_NUMBER" --json labels \
+              --jq '[.labels[].name | select(startswith("merge:"))]')"
+            hint="$(node scripts/merge-policy.mjs --stray-hint "$PR_NUMBER" "$names")"
+            if [ -n "$hint" ]; then
+              echo "::error::$hint"
             else
               echo "::error::merge-policy: #$PR_NUMBER: this run wrote $WRITTEN but the labels read back as [$tiers]"
             fi
