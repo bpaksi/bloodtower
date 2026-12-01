@@ -144,11 +144,12 @@ This overrides when plan-run dispatches Review A: step 4 item 2 ("Send both at o
 
 **The attempt record lives on the PR.** A new coordinator session has none of the last one's memory, so every Review A attempt and every final outcome is a PR comment, and the record is rebuilt from those comments:
 - `bt-build: Review A attempt <1|2|bob> for head <full sha>, task <task id>`: posted right after each Review A `delegate_task` call returns, before you end your turn. `1` is the first dispatch for that head, `2` its one retry, `bob` a dispatch [Bob asked for](#bobs-retry).
+- `bt-build: blocker bar: Review A head <full sha>: sent back to restate or drop, task <task id>`: the head's one [send-back](#the-send-back) (the `restate` attempt), posted the same way.
 - `bt-build: Review A unavailable for head <full sha>: <error>`: posted once when that head's Review A becomes final without a Review A comment ([below](#when-review-a-cant-be-had)).
 - `bt-build: Review A retry by Bob for head <full sha>`: posted when Bob asks for a retry ([Bob's retry](#bobs-retry)).
 
 **Rebuild it** at the start of each session, before the first Review A dispatch for any open `kind:code` PR in the plan, and whenever you've lost track of one. Use only these reads, as [If you lost the list](#record-the-threads-as-you-dispatch) does: `gh pr view <pr> --repo <owner/repo> --json headRefOid,comments`, and `t3_thread_list` on Hammer (with its `environmentId` when Hammer is linked) and on this machine, passing `settled: false` and following `cursor` until the last page. For the PR's current head:
-- a comment whose first line starts with `Review A (Grok Bot), head <that sha>`: posted, done;
+- a comment whose first line starts with `Review A (Grok Bot), head <that sha>`: posted, done, except that [the blocker bar](#the-blocker-bar) may still send it back once: when there's no `sent back` line for Review A on that head yet, check the newest such review's blockers as that section says;
 - the newest `bt-build: Review A` line for that head is `unavailable`: final;
 - the newest is `retry by Bob`: one `bob` attempt is allowed;
 - otherwise count the `attempt` lines for that head: none means dispatch the first, `1` alone means one retry is still allowed, `2` or `bob` means final once that task has finished;
@@ -158,7 +159,7 @@ An attempt line with no posted Review A and no running thread is an attempt that
 
 **No duplicate Review A.** Right before each Review A dispatch:
 1. Run `gh pr view <pr> --repo <owner/repo> --json headRefOid,comments`. If `headRefOid` isn't the head you're dispatching for, dispatch nothing: the newer head gets its own turn.
-2. Dispatch nothing if any comment's first line starts with `Review A (Grok Bot), head <that full sha>`, if a Review A task for that head hasn't finished (your dispatch record, or a running thread found by the rebuild), or if that head's Review A is final (the record or the PR's `bt-build: Review A` comments say so). [Bob's retry](#bobs-retry) is the one exception to "final".
+2. Dispatch nothing if any comment's first line starts with `Review A (Grok Bot), head <that full sha>`, if a Review A task for that head hasn't finished (your dispatch record, or a running thread found by the rebuild), or if that head's Review A is final (the record or the PR's `bt-build: Review A` comments say so). [Bob's retry](#bobs-retry) is the one exception to "final". The [send-back](#the-send-back) is the one exception to "already posted": dispatch it even though a Review A comment for that head is there, but only if no `bt-build: blocker bar: Review A head <that sha>: sent back` comment is.
 3. Otherwise dispatch, record the task id against the head, and post the `bt-build: Review A attempt` comment before you end your turn, so the next wake-up or session sees it.
 
 **A dispatch that fails.** If the Review A `delegate_task` call itself fails (Hammer offline or unreachable, the call refused, no task id returned), no task will ever finish, so don't wait for one: treat it as a terminal error, post no attempt comment, and take [When Review A can't be had](#when-review-a-cant-be-had) with the `delegate_task` error. plan-run's "Dispatching Review A on Hammer" says to tell Bob; that message is the one below.
@@ -166,7 +167,8 @@ An attempt line with no posted Review A and no running thread is an attempt that
 ### When a Review A task finishes
 
 Read its result with `task_status` and record the outcome against the head:
-- **Posted** (`posted` or `already_posted`, or a `Review A (Grok Bot), head <that sha>` comment is on the PR): done.
+- **Posted** (`posted` or `already_posted`, or a `Review A (Grok Bot), head <that sha>` comment is on the PR): done; [the blocker bar](#the-blocker-bar) reads its blockers. For a send-back task, `already_posted` with no new Review A comment since the `sent back` line means it didn't post.
+- **A send-back task that didn't post** (any error, including `round_cap`): no retry; take the send-back's `needs-owner` path ([The send-back](#the-send-back), step 3).
 - **A terminal error:** `round_cap`, `stale_head`, or Hammer offline or without `ask-grok`. That head's Review A is final: dispatch no other for it, except [Bob's retry](#bobs-retry). For `stale_head`, the PR has a newer head, which gets its own turn; nothing else to do (no `unavailable` comment).
 - **Finished without posting for any other reason** (a second `timeout` inside the task, another error, no result): after attempt `1`, dispatch **one** retry (attempt `2`) for that head, through the duplicate check above. After attempt `2` or `bob`, that head's Review A is final.
 
@@ -233,8 +235,10 @@ Review B and Low reviews run on **Claude Sonnet 5.5** (Bob, 2026-12-01), in plac
   Write each blocker as `- [<reason>] <file>:<line>: <failure case>` under a
   `Blockers:` heading (`Blockers: none` if there are none). Anything else goes
   under `Non-blocking:` (nits at most 5) or `Follow-ups:`. Use REQUEST_CHANGES
-  only when the Blockers list isn't empty. The coordinator treats a blocker
-  missing any of the three as non-blocking.
+  only when the Blockers list isn't empty. Your verdict line is final: the
+  coordinator never reads REQUEST_CHANGES as APPROVE. If none of your blockers
+  gives all three, it sends the review back to you once to restate or drop
+  them, and then to Bob.
   ```
 - **Rounds 2 and 3.** For a Review B only (a Low review has no Review A), in the fix-check paragraph, after "Earlier findings: <paste them>.", add: "Review A's open findings on the last reviewed head, which Review A re-checks and you don't repeat: <paste them, or none>." Paste the reviewer's own earlier findings as before.
 
@@ -250,12 +254,39 @@ Review B and Low reviews run on **Claude Sonnet 5.5** (Bob, 2026-12-01), in plac
 
 Both reviews hold every blocker to the same bar ([docs/review-a.md](../../../docs/review-a.md#the-blocker-bar) for Review A, [the brief](#reviewers) for Review B and Low): one reason from [docs/sdlc.md](../../../docs/sdlc.md) §4, "What earns `REQUEST_CHANGES`", a file and line, and a concrete failure case. This adds to plan-run step 5's "Findings from Review A, Review B or a Low review" bullet and to its rule that a `REQUEST_CHANGES` verdict is findings.
 
+**The verdict line is the reviewer's** (Bob, 2026-12-01, #735). A review counts as approved only when its own first line says `verdict APPROVE` for the current head, as plan-run and AGENTS.md say and `scripts/merge-policy.mjs` reads. The coordinator never counts a `REQUEST_CHANGES` review as APPROVE, whatever its blockers look like. A weak blocker goes back to the reviewer who wrote it instead.
+
 When a review on the current head says `REQUEST_CHANGES`, check each of its blockers before you gather the head's findings:
 - **Meets the bar** (all three): a finding for the fix round, as plan-run says.
-- **Misses any of the three:** non-blocking. Don't send it to a fix round as a blocker; carry it as a follow-up (the closeout files it). Post one PR comment per review: `bt-build: blocker bar: <Review A | Review B | Low review> head <full sha>: treated as non-blocking: <short finding> (no <reason | file:line | failure case>)`, one line per finding.
-- **None of its blockers meets the bar:** count that review as approved for this head, and say so in the same comment (`… counted as APPROVE for this head`). If some do, the review stays `REQUEST_CHANGES` and the fix round gets only those.
+- **Misses any of the three** (a weak blocker): not a finding for the fix round. Post one PR comment per review listing them: `bt-build: blocker bar: <Review A | Review B | Low review> head <full sha>: weak blocker: <short finding> (no <reason | file:line | failure case>)`, one line per finding, and handle them by the case below.
 
-In rounds 2 and 3, each reviewer's request carries the other reviewer's open findings on the last reviewed head, so neither repeats them: Review B's in the Review A task ([above](#review-a-after-green-ci)), Review A's in the Review B brief ([Reviewers](#reviewers)). A finding both reviews raise goes into the fix round once.
+Then, once every review the head needs has posted (or its retry has finished, as plan-run says):
+- **Some blockers meet the bar, or the head has other findings** (another review's bar-meeting blockers, failing checks): start the fix round with the bar-meeting findings only. Send no send-back for this head, since a fix round replaces it anyway. In the next head's request to the same reviewer (its fix-check, or Review A's round 2 or 3 task), paste the weak blockers under "Earlier blockers that missed the bar: restate each with a docs/sdlc.md §4 reason, a file:line at this head and a failure case, or drop it." That is their one send-back. A weak blocker the reviewer drops or doesn't restate is a follow-up for the closeout. If this head is round 3, plan-run's `needs-owner` applies as usual; list the weak blockers in the comment for Bob.
+- **None of a review's blockers meets the bar, and the head has no other findings:** send that review back **once** to the same reviewer for the same head, as [The send-back](#the-send-back) says. Don't mark the PR `plan:ready` and don't start a fix round while it runs.
+
+In rounds 2 and 3, each reviewer's request carries the other reviewer's open findings on the last reviewed head, so neither repeats them: Review B's in the Review A task ([above](#review-a-after-green-ci)), Review A's in the Review B brief ([Reviewers](#reviewers)). A finding both reviews raise goes into the fix round once. A weak blocker isn't an open finding for this purpose; it goes only to the reviewer that wrote it.
+
+### The send-back
+
+A send-back is a new reviewer task for the **same head**, for the same reviewer: a new Review A task for Review A, or a new Review B or Low reviewer on Claude Sonnet ([Reviewers](#reviewers)) for those. It isn't a round (the head doesn't change), and it's separate from the head's reviewer retry: the retry is for a reviewer that finished **without** posting, the send-back for one that posted weak blockers. Each review gets at most one send-back per head. If the send-back's `delegate_task` call itself fails, try it once more (on this machine, for a linked one, as plan-run says); if that fails too, take the `needs-owner` path in step 3.
+
+1. Post `bt-build: blocker bar: <Review A | Review B | Low review> head <full sha>: sent back to restate or drop, task <task id>` right after the `delegate_task` call returns, before you end your turn. A new session reads this line to know the send-back was used (for Review A, it also counts as that head's `restate` attempt in [the attempt record](#review-a-after-green-ci)).
+2. The task is the reviewer's normal one (plan-run's reviewer brief with [Reviewers](#reviewers)' changes, or [the Review A task brief](#the-review-a-task-brief)) for the same head, with this paragraph added:
+
+   ```text
+   This is a send-back for head <full sha>. Your review of this head
+   (<comment URL>) said REQUEST_CHANGES, but none of its blockers gave all
+   three parts of the blocker bar. Its blockers were:
+   <paste each weak blocker, with what it lacked: reason, file:line or failure case>
+   Restate each one with a docs/sdlc.md §4 reason, a file and line at this head,
+   and a concrete failure case, or drop it (move it to Non-blocking or
+   Follow-ups). Then post a new review of this head with the usual header line.
+   Its verdict is yours: APPROVE if no blocker is left, REQUEST_CHANGES if one is.
+   ```
+3. When the new review posts, it replaces the earlier one for that head (the newest comment from a reviewer you dispatched for the head counts):
+   - **`APPROVE`:** that review is approved for this head. Carry the dropped blockers as follow-ups (the closeout files them).
+   - **`REQUEST_CHANGES` with at least one blocker that meets the bar:** start the fix round with the bar-meeting ones, as above.
+   - **`REQUEST_CHANGES` with still no blocker that meets the bar**, or the send-back task **finished without posting:** don't send it back again. Add `needs-owner` to the PR and the issue, remove `plan:in-progress`, comment `bt-build: blocker bar: <review> head <full sha>: needs-owner: REQUEST_CHANGES with no blocker that meets the bar after one send-back. Bob decides whether to merge over it, fix it, or ask for another review.`, `unwatch_pull_request`, and tell Bob with the review's link.
 
 ## Finding provenance
 
@@ -283,7 +314,7 @@ finding, even when one commit fixes several. If the PR body still has the old
 rows across.
 ```
 
-Tag each finding you paste with its source (`[A]`, `[B]`, `[Low]`, `[CI]`, `[verifier]`, `[Bob]`), and a finding both reviews raised once, with both tags, so the author can fill `Found by` without guessing. A finding [the blocker bar](#the-blocker-bar) made non-blocking isn't sent to the fix round; leave it to the closeout, which files it, and don't add a row for it.
+Tag each finding you paste with its source (`[A]`, `[B]`, `[Low]`, `[CI]`, `[verifier]`, `[Bob]`), and a finding both reviews raised once, with both tags, so the author can fill `Found by` without guessing. A weak blocker ([the blocker bar](#the-blocker-bar)) isn't sent to the fix round; it goes back to its reviewer, and if the reviewer drops it, the closeout files it as a follow-up. Don't add a row for it.
 
 **Before the next review.** When a fix round finishes with a new head, read the PR body (`gh pr view <pr> --json body`) before you dispatch any reviewer for that head. Check that the Round log has a row for every finding you sent that round, each with `Found by` and `Outcome` filled. If any is missing, send the author one short message naming the missing findings and dispatch the reviewers once the body is filled; a body edit makes no new head and no new round. If it's still missing after that message, dispatch anyway and say so in your report.
 
