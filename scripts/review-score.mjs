@@ -51,9 +51,11 @@ export const parseFoundBy = (cell) => {
   const names = [];
   const text = String(cell ?? "")
     .replace(/\([^)]*\)/g, "")
-    .replace(/[`[\]]/g, "");
-  // Split on the other separators first and drop empty parts before splitting on `/`, so an
-  // `N/A` part (whole cell or `A, N/A`) never becomes the names N and A.
+    .replace(/[`[\]]/g, "")
+    // `N/A` (any case or spacing) is one empty token. Turn it into a separator before the
+    // split on `/`, so `A / N/A` and `N/A / B` never produce the names N and A.
+    .replace(/\bn\s*\/\s*a\b/gi, ",");
+  // Split on the other separators first and drop empty parts before splitting on `/`.
   for (const part of text.split(/,|\+|&|\band\b/i)) {
     if (EMPTY.has(part.replace(/\s+/g, "").toLowerCase())) continue;
     for (const piece of part.split("/")) {
