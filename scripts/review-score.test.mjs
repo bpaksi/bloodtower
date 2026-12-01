@@ -93,6 +93,12 @@ describe("parseFoundBy", () => {
     assert.deepEqual(parseFoundBy("A/N/A/B"), ["A", "B"]);
   });
 
+  it("keeps both names when NA or N/A sits inside a longer word, so the N/A guard stays tight", () => {
+    assert.deepEqual(parseFoundBy("A / NA"), ["A", "NA"]);
+    assert.deepEqual(parseFoundBy("N/Alpha"), ["N", "Alpha"]);
+    assert.deepEqual(parseFoundBy("Ian/Alice"), ["Ian", "Alice"]);
+  });
+
   it("strips Markdown backticks and brackets around names", () => {
     assert.deepEqual(parseFoundBy("`A`, `B`"), ["A", "B"]);
     assert.deepEqual(parseFoundBy("[A], [B]"), ["A", "B"]);
@@ -218,12 +224,23 @@ describe("parseRoundLog", () => {
       bodyWith("| 1 | `a` | quoted | A | fixed | 1 |"),
     ].join("\n");
     assert.deepEqual(parseRoundLog(unclosed), { format: "none", findings: [] });
-    // A Round log before the unclosed fence is still read, and nothing after it is.
+    // An unclosed fence that opens inside the Round log section hides the table after it. This
+    // is the case that pins the fence: nothing else ends the section or the table early, so
+    // without fence handling the quoted table would be read as the Round log.
+    const inSection = [
+      "## Round log",
+      "~~~",
+      "| Round | Head | Finding | Found by | Outcome | Tests added |",
+      "| --- | --- | --- | --- | --- | --- |",
+      "| 1 | `a` | quoted | A | fixed | 1 |",
+    ].join("\n");
+    assert.deepEqual(parseRoundLog(inSection), { format: "none", findings: [] });
+    // A Round log before an unclosed fence is still read: the fence blanks only what follows
+    // it, never what came before.
     const before = [
       bodyWith("| 1 | `a` | real | B | fixed | 1 |"),
-      "## Notes",
       "~~~",
-      "| 2 | `b` | quoted | A | fixed | 1 |",
+      "text quoted after",
     ].join("\n");
     assert.deepEqual(parseRoundLog(before).findings, [
       { round: "1", finding: "real", foundBy: ["B"], outcome: "fixed" },
