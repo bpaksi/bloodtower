@@ -8,9 +8,11 @@ import {
   digestWindow,
   dryRun,
   loadPr,
+  logSafe,
   parseTouches,
   resultLine,
   runDigest,
+  strayLabelHint,
   toDisarm,
   trialState,
 } from "./merge-policy.mjs";
@@ -1228,6 +1230,65 @@ describe("resultLine", () => {
     for (const bad of ["", "abc", "A".repeat(40), `${HEAD}0`, undefined]) {
       assert.throws(() => resultLine(7, "merge:bob", bad, ["x"]), /head/, String(bad));
     }
+  });
+
+  // Issue #779: a path with a newline must not write a workflow command into the log.
+  it("prints a newline path as one line with no workflow command", () => {
+    const path = "zzz/a\n::error::pwned\r\n::add-mask::x\u2028::warning::y.md";
+    const { reasons } = classify(pr({ files: [file(path)] }));
+    const line = resultLine(7, "merge:bob", HEAD, reasons);
+    assert.equal(line.split(/[\n\r\u2028\u2029]/).length, 1, line);
+    assert.ok(!line.includes("::"), line);
+    assert.ok(line.includes("zzz/a\\u000a:\\:error:\\:pwned\\u000d\\u000a"), line);
+  });
+});
+
+describe("logSafe", () => {
+  it("leaves ordinary text alone", () => {
+    assert.equal(
+      logSafe("apps/bloodtower/src/web/a.ts: 3 lines"),
+      "apps/bloodtower/src/web/a.ts: 3 lines",
+    );
+  });
+
+  it("escapes control characters, backslashes and every ::", () => {
+    assert.equal(logSafe("a\nb"), "a\\u000ab");
+    assert.equal(logSafe("a\\u000ab"), "a\\\\u000ab");
+    assert.equal(logSafe(":::"), ":\\::");
+    assert.equal(logSafe("\t\u0000\u007f"), "\\u0009\\u0000\\u007f");
+    assert.ok(!logSafe("x\n::set-output name=a::b").includes("::"));
+  });
+});
+
+describe("strayLabelHint", () => {
+  it("is empty when every merge:* label is a tier", () => {
+    assert.equal(strayLabelHint(7, ["merge:bob"]), "");
+    assert.equal(strayLabelHint(7, ["merge:auto", "merge:bob", "kind:code"]), "");
+  });
+
+  it("names a plain stray label with its removal command", () => {
+    assert.equal(
+      strayLabelHint(7, ["merge:bob", "merge:foo"]),
+      `merge-policy: #7 has merge:* labels that aren't tiers: "merge:foo". Remove them from the PR (gh pr edit 7 --remove-label 'merge:foo'); the removal re-runs this job.`,
+    );
+  });
+
+  // Issue #779: the comma-joined read split `merge:auto,merge:bob` into two tier names.
+  it("quotes a label name that holds a comma, whole", () => {
+    const hint = strayLabelHint(7, ["merge:auto,merge:bob"]);
+    assert.ok(hint.includes(`labels that aren't tiers: "merge:auto,merge:bob".`), hint);
+    assert.ok(hint.includes(`gh pr edit 7 --remove-label '"merge:auto,merge:bob"'`), hint);
+  });
+
+  it("quotes single and double quotes for the shell and for gh", () => {
+    const hint = strayLabelHint(7, [`merge:it's "x"`]);
+    assert.ok(hint.includes(`--remove-label '"merge:it'"'"'s ""x"""'`), hint);
+  });
+
+  it("escapes a newline in a label name", () => {
+    const hint = strayLabelHint(7, ["merge:a\n::error::b"]);
+    assert.equal(hint.split("\n").length, 1);
+    assert.ok(!hint.includes("::"), hint);
   });
 });
 
