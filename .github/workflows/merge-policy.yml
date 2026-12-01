@@ -52,29 +52,35 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: classify and label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        # The runner image ships Node and gh; the script has no dependencies.
+        run: node scripts/merge-policy.mjs --apply "$PR_NUMBER"
+      # The tier is read back from the PR's labels, never from the script's output: that output
+      # holds PR file paths, and a path can contain a newline, so it could fake a tier line.
+      # Label names are set by this job and by people with write access. Exactly one merge:*
+      # label, equal to one of the three fixed names, or the job fails (and auto-merge goes off).
+      - name: read the tier back
         id: classify
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         shell: bash
-        # The runner image ships Node and gh; the script has no dependencies. Its last stdout
-        # line is `#<n>: <label>: <reasons>`; the label is one of three fixed strings, matched
-        # as a whole prefix so a path in the reasons can't pass for a tier.
         run: |
-          out="$(node scripts/merge-policy.mjs --apply "$PR_NUMBER")"
-          printf '%s\n' "$out"
-          last="${out##*$'\n'}"
-          case "$last" in
-            "#${PR_NUMBER}: merge:auto: "*) tier="merge:auto" ;;
-            "#${PR_NUMBER}: merge:trial: "*) tier="merge:trial" ;;
-            "#${PR_NUMBER}: merge:bob: "*) tier="merge:bob" ;;
+          tiers="$(gh pr view "$PR_NUMBER" --json labels \
+            --jq '[.labels[].name | select(startswith("merge:"))] | join(",")')"
+          case "$tiers" in
+            merge:auto|merge:trial|merge:bob) ;;
             *)
-              echo "::error::merge-policy: no tier in the classifier's output"
+              echo "::error::merge-policy: #$PR_NUMBER needs exactly one merge:* label, has: [$tiers]"
               exit 1
               ;;
           esac
-          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          echo "#$PR_NUMBER: tier $tiers"
+          echo "tier=$tiers" >> "$GITHUB_OUTPUT"
       # Issue #704 (Bob, 2026-12-01): "Bob merges merge:bob and merge:trial PRs; the
       # merge-policy workflow merges merge:auto PRs. Agents still never merge."
       # Auto-merge is on only while the tier is merge:auto and the PR is open, not a draft and
