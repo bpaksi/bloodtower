@@ -252,7 +252,7 @@ This overrides these parts of plan-run step 5 ("When a watched PR changes"):
 - **"After a merge" item 1, the "Done when" ticks**, and **item 2, "Filing follow-ups"**: done at `plan:ready`.
 - **"After a merge" item 3, "Clean up"**: done at `plan:ready`; at the merge it only re-checks.
 - **The "Green, mergeable … approved" bullet**: it gains the closeout below.
-- **The "Closed without merging" bullet**: it also removes `plan:ready` and closes the follow-ups filed from the PR.
+- **The "Closed without merging" bullet**: it also removes `plan:ready`, closes the follow-ups filed from the PR, and adds `plan:blocked` so the issue isn't dispatched again until Bob says so.
 - **The fix-round and update-round messages**: they also say the worktree may have been removed (step 3 below).
 - **"Reconcile first"**: it also catches a `plan:ready` PR that closed without merging between sessions ([below](#closed-without-merging)).
 
@@ -309,9 +309,13 @@ As well as plan-run's "Closed without merging" bullet:
 - Remove `plan:ready` from the plan issue too (plan-run only removes `plan:in-progress`). Otherwise plan.py keeps it as awaiting merge and holds every overlapping issue.
 - Close every open issue whose body says `From PR #<pr>, pending merge`, each with `gh issue close <n> --comment "PR #<pr> closed without merging, so this follow-up is dropped. Reopen it if the work comes back."`.
 - Untick the "Done when" boxes the closeout ticked on the plan issue, since nothing merged.
-- Name the closed issues in your report.
+- **Keep it out of dispatch until Bob says so.** plan-run's bullet says not to dispatch the issue again unless Bob says so. But once `plan:in-progress` and `plan:ready` are off, the issue is plain open with no `plan:*` label, and plan.py's `status_of` reports that as `ready`, so the next pass would put it in `dispatch`. A comment alone doesn't change that. So add `plan:blocked` to the plan issue (plan.py reports it as `blocked-on-owner` and never dispatches it) and comment: `PR #<pr> closed without merging. plan:blocked until Bob says whether to build this again: remove plan:blocked to let plan-run dispatch it, or close the issue to drop it.` Only Bob removes that label, as plan-run's "Only Bob … resolves `plan:blocked`" says.
+- Name the closed issues, and the plan issue now `plan:blocked`, in your report.
 
-**Between sessions.** In plan-run's "Reconcile first", after its step 4, also check every open plan issue that still has `plan:ready`: run `gh pr list --state closed --limit 50 --json number,state,closingIssuesReferences` once, and for a PR with `state` `CLOSED` (not `MERGED`) that closes one of those issues, run the steps above for it. Report it in reconcile's list.
+**Between sessions.** In plan-run's "Reconcile first", after its step 4, also check every open plan issue that still has `plan:ready`:
+1. Run `gh pr list --state closed --limit 50 --json number,state,closingIssuesReferences` once, and keep each PR with `state` `CLOSED` (not `MERGED`) that closes one of those issues.
+2. Run `gh pr list --state open --limit 100 --json number,closingIssuesReferences` once. An issue can have an earlier closed PR and a newer open one. **Skip any issue that an open PR still closes**: it's that open PR's issue now, and the closed one changes nothing (leave its labels, ticks and follow-ups as they are).
+3. For each issue left, run the steps above for its closed PR, including `plan:blocked` and its comment. Report it in reconcile's list.
 
 ## Reconcile only
 
@@ -345,7 +349,7 @@ For each merged PR in the plan that has no `plan-run: after merge` comment and p
 4. **The after-merge comment** on the PR, in the form above.
 5. **Settle the PR's threads**: rebuild the list with `t3_thread_list` as [If you lost the list](#record-the-threads-as-you-dispatch) says (on this machine and each linked one), and settle each with `t3_thread_organize`, action `settle`. Never settle a coordinator or other top-level thread, or this run's own thread.
 
-Then the rest of reconcile: plan-run's step 4 (stray `plan:*` labels on closed issues, except an issue whose PR this run left for its owner, skipped for a refused command or put under `for Bob`: leave its labels as they are), the [between-sessions](#closed-without-merging) check for `plan:ready` PRs closed without merging (with the same ownership checks, and settling the PR's threads afterwards), and plan-run's step 5, the asset check, filing any uncovered groups.
+Then the rest of reconcile: plan-run's step 4 (stray `plan:*` labels on closed issues, except an issue whose PR this run left for its owner, skipped for a refused command or put under `for Bob`: leave its labels as they are), the [between-sessions](#closed-without-merging) check for `plan:ready` PRs closed without merging (with the same ownership checks, skipping any issue an open PR still closes, adding `plan:blocked` and its comment so the issue waits for Bob, and settling the PR's threads afterwards), and plan-run's step 5, the asset check, filing any uncovered groups.
 
 **Commands.** A scheduled run has no one to approve a command, so use only these, one per call, with `--repo <owner/repo>` on every `gh` command: `date -u +%Y-%m-%dT%H:%M:%SZ`, `python3 .claude/skills/plan-run/plan.py --full`, `gh pr list`, `gh pr view`, `gh issue view`, `gh issue list`, `gh issue edit`, `gh issue comment`, `gh issue close`, `gh issue create`, `gh pr comment`, `git worktree list`, `git -C <W> status --porcelain`, `git -C <W> log @{u}..`, `git rev-parse <branch>`, `git worktree remove <W>`, `git branch -D <branch>`. No `gh api`, no pipes, `&&`, `;`, `cat` or heredocs. Write comment and issue bodies with the Write tool to files outside the checkout and pass them with `--body-file`. If a command is refused or stops for approval, don't work around it: skip that PR's remaining steps and name the command in the report.
 
