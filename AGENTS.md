@@ -47,7 +47,7 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 - Plan issues list the files they may change (`Touches:`). Issues whose `Touches` overlap run one after the other, so plan PRs don't conflict.
 - No force-push, no `--no-verify`, no amending pushed commits, no deploy without explicit owner OK.
 - Secrets via env only, never committed, and never sent to Grok. CI runs gitleaks on every PR.
-- Bob merges, with a squash merge, when CI is green and every review the matrix requires is APPROVE on the same head. Coding agents, the coordinator and Grok Bot never merge.
+- Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs. Agents still never merge (Bob, 2026-12-01, #704). Every merge is a squash merge, made when CI is green and every review the matrix requires is APPROVE on the same head. Coding agents, the coordinator and Grok Bot don't enable auto-merge themselves either.
 
 <!-- forgekit:local:start -->
 Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQUEST_CHANGES`, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md). Where it and the Agentic SDLC section above differ, the section above wins.
@@ -64,7 +64,7 @@ Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQ
 
 ## Bloodtower
 
-Many small apps around the *Return to Dark Tower* tower. Bob owns intent and approvals; coding agents (Claude Code and Antigravity via T3 Code) plan, build and self-verify. Bob merges a PR, with a squash merge, once CI is green and the required reviews approve the same head; coding agents, the coordinator and Grok Bot never merge. The full process is in [docs/sdlc.md](docs/sdlc.md).
+Many small apps around the *Return to Dark Tower* tower. Bob owns intent and approvals; coding agents (Claude Code and Antigravity via T3 Code) plan, build and self-verify. Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs. Agents still never merge. Each is a squash merge, once CI is green and the required reviews approve the same head; coding agents, the coordinator and Grok Bot never merge. The full process is in [docs/sdlc.md](docs/sdlc.md).
 
 ### Repo map
 
@@ -108,7 +108,7 @@ Active planning and parallel dispatch follow forgekit: plans live as GitHub issu
 2. One branch per plan step/issue: `plan/<issue>-<slug>` (or `<type>/<app>-<slug>` / `chore/<slug>` for non-plan work). Never commit on `main`.
 3. If the work deviates from the plan or spec, update that document in the same commit.
 4. Before handing over, run `pnpm check`, push the branch and open a PR with the evidence and the plan step id in the body.
-5. CI runs Gitleaks on the PR, and `pnpm check` unless the diff stays on the lite allowlist (game-design, docs, packs, story scripts, app icons). A lite diff runs the card lint when it touches cards and the pack checks when it touches packs. A PR that can reach the Bloodtower build also runs the e2e suite (four parallel shards), and a red e2e fails `check`. For a feature PR with an `eval.md`, the `verifier` posts the eval table on the PR head and again after each fix round that changes code. The PR gets the reviews the [review matrix](#rules) requires, each a comment headed with its [review line](#who-does-what); a Review B or Low reviewer may follow `adversary-bugs` (and `adversary-prd` when the step claims PRD ids). Reviewers trust CI and give `REQUEST_CHANGES` only for the list in [docs/sdlc.md](docs/sdlc.md) §4: a regression, an unmet `Done when`, a broken standing rule, or a change outside `Touches`. Bob squash-merges once CI is green, every required review is APPROVE on the same head and, for a feature PR, the eval table is all-pass on it; no agent merges. If round 3 still has findings, the coordinator labels the PR `needs-owner` (`needs-bob` for a PR outside a `Plan:` milestone) and stops that step. Bob signs off only at the plan's gate steps.
+5. CI runs Gitleaks on the PR, and `pnpm check` unless the diff stays on the lite allowlist (game-design, docs, packs, story scripts, app icons). A lite diff runs the card lint when it touches cards and the pack checks when it touches packs. A PR that can reach the Bloodtower build also runs the e2e suite (four parallel shards), and a red e2e fails `check`. For a feature PR with an `eval.md`, the `verifier` posts the eval table on the PR head and again after each fix round that changes code. The PR gets the reviews the [review matrix](#rules) requires, each a comment headed with its [review line](#who-does-what); a Review B or Low reviewer may follow `adversary-bugs` (and `adversary-prd` when the step claims PRD ids). Reviewers trust CI and give `REQUEST_CHANGES` only for the list in [docs/sdlc.md](docs/sdlc.md) §4: a regression, an unmet `Done when`, a broken standing rule, or a change outside `Touches`. Bob squash-merges `merge:bob` and `merge:trial` PRs, and the merge-policy workflow auto-merges `merge:auto` PRs, once CI is green, every required review is APPROVE on the same head and, for a feature PR, the eval table is all-pass on it; no agent merges. If round 3 still has findings, the coordinator labels the PR `needs-owner` (`needs-bob` for a PR outside a `Plan:` milestone) and stops that step. Bob signs off only at the plan's gate steps.
 
 ### Conventions
 
