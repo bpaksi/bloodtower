@@ -72,6 +72,17 @@ describe("parseFoundBy", () => {
     assert.deepEqual(parseFoundBy("—"), []);
     assert.deepEqual(parseFoundBy(""), []);
   });
+
+  it("is empty for N/A in any case or spacing, not a split into N and A", () => {
+    assert.deepEqual(parseFoundBy("N/A"), []);
+    assert.deepEqual(parseFoundBy("n/a"), []);
+    assert.deepEqual(parseFoundBy("N / A"), []);
+  });
+
+  it("strips Markdown backticks and brackets around names", () => {
+    assert.deepEqual(parseFoundBy("`A`, `B`"), ["A", "B"]);
+    assert.deepEqual(parseFoundBy("[A], [B]"), ["A", "B"]);
+  });
 });
 
 describe("parseOutcome", () => {
@@ -81,6 +92,7 @@ describe("parseOutcome", () => {
     assert.equal(parseOutcome("dismissed: not a bug"), "dismissed");
     assert.equal(parseOutcome("follow-up #740"), "follow-up");
     assert.equal(parseOutcome("Follow up"), "follow-up");
+    assert.equal(parseOutcome("`fixed`"), "fixed");
   });
 
   it("is open for anything else", () => {
@@ -109,6 +121,13 @@ describe("parseRoundLog", () => {
       },
       { round: "2", finding: "Haiku may miss step 4", foundBy: ["Low"], outcome: "follow-up" },
     ]);
+  });
+
+  it("skips a clean-round row whose Found by is N/A", () => {
+    const log = parseRoundLog(
+      bodyWith("| 1 | `aaaaaaa` | — | N/A | — | — |", "| 2 | `bbbbbbb` | — | n / a | — | — |"),
+    );
+    assert.deepEqual(log, { format: "provenance", findings: [] });
   });
 
   it("reads a dismissed finding", () => {
@@ -194,6 +213,14 @@ describe("parseReviewLine", () => {
     assert.equal(parseReviewLine(`Note\nReview A (Grok Bot), head ${HEAD}, verdict APPROVE`), null);
     assert.equal(parseReviewLine(""), null);
   });
+
+  it("reads a header after leading blank lines", () => {
+    assert.deepEqual(parseReviewLine(`\n\nReview A (Grok Bot), head ${HEAD}, verdict APPROVE`), {
+      reviewer: "A",
+      head: HEAD,
+      verdict: "APPROVE",
+    });
+  });
 });
 
 describe("score", () => {
@@ -270,6 +297,42 @@ describe("score", () => {
     assert.equal(byName.A.reviews, 1);
     assert.equal(byName.A.requestChanges, 1);
     assert.equal(byName.B.reviews, 0);
+  });
+
+  it("takes the newest verdict by time across comments and reviews", () => {
+    const at = (entry, key, time) => ({ ...entry, [key]: time });
+    const changes = `Review B (Claude on Hammer), head ${HEAD}, verdict REQUEST_CHANGES`;
+    const approve = `Review B (Claude on Hammer), head ${HEAD}, verdict APPROVE`;
+    // An older REQUEST_CHANGES review, then a newer APPROVE comment: APPROVE wins.
+    const newerComment = score([
+      pr(
+        21,
+        "",
+        [at(comment(approve), "createdAt", "2026-11-30T10:05:00Z")],
+        [at(comment(changes), "submittedAt", "2026-11-30T10:00:00Z")],
+      ),
+    ]).rows.find((row) => row.reviewer === "B");
+    assert.equal(newerComment.reviews, 1);
+    assert.equal(newerComment.requestChanges, 0);
+    // An older APPROVE comment, then a newer REQUEST_CHANGES review: REQUEST_CHANGES wins.
+    const newerReview = score([
+      pr(
+        22,
+        "",
+        [at(comment(approve), "createdAt", "2026-11-30T10:00:00Z")],
+        [at(comment(changes), "submittedAt", "2026-11-30T10:05:00Z")],
+      ),
+    ]).rows.find((row) => row.reviewer === "B");
+    assert.equal(newerReview.reviews, 1);
+    assert.equal(newerReview.requestChanges, 1);
+    // Two comments posted out of list order: the later time wins.
+    const outOfOrder = score([
+      pr(23, "", [
+        at(comment(approve), "createdAt", "2026-11-30T10:05:00Z"),
+        at(comment(changes), "createdAt", "2026-11-30T10:00:00Z"),
+      ]),
+    ]).rows.find((row) => row.reviewer === "B");
+    assert.equal(outOfOrder.requestChanges, 0);
   });
 
   it("adds a row for a source outside the known six", () => {
