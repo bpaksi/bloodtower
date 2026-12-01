@@ -6,7 +6,7 @@ argument-hint: "[#n #n … | N] [--both] [--max N] [--until-done] | --reconcile-
 
 # bt-build
 
-A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [The after-merge task](#the-after-merge-task), [Reviewers](#reviewers), [Closeout at `plan:ready`](#closeout-at-planready) and [Reconcile only](#reconcile-only); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
+A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [The after-merge task](#the-after-merge-task), [Review A after green CI](#review-a-after-green-ci), [Reviewers](#reviewers), [The blocker bar](#the-blocker-bar), [Closeout at `plan:ready`](#closeout-at-planready) and [Reconcile only](#reconcile-only); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
 
 ## Arguments
 
@@ -125,6 +125,28 @@ Fill in `<W>` and the branches as the closeout's step 3 names them, and the foll
 
 **Closed without merging.** Do the owner check before the steps in [Closed without merging](#closed-without-merging), and settle the PR's threads afterwards as the brief's step 6 does: T3 settles a linked thread only on a merge.
 
+## Review A after green CI
+
+Review A and Review B have different jobs. Review A (Grok) asks **does it match the design?**: the brief, the eval rows, and the DEC, card and PRD ids the issue cites, as [docs/review-a.md](../../../docs/review-a.md) says. Review B asks **can it break?** ([Reviewers](#reviewers)). CI covers the build and the tests, so Review A waits for it. Evidence: on #669 Grok approved while Review B found the DEC-928 solo pick missing and the verifier found 6 failing evals, and three Review A tasks ran for one head.
+
+This overrides when plan-run dispatches Review A: step 4 item 2 ("Send both at once; neither waits for CI"), and in step 5 the fix-round bullet ("When the fix round finishes with a new head, dispatch Review A …") and the update-round bullet ("Then dispatch Review A and the reviewer …"). Review B and Low reviews still go out at once for each new head, as plan-run says.
+
+**When a head's CI has finished** (read it as plan-run's "Reading CI" says, counting only runs whose `headSha` is that head):
+- **Green:** dispatch Review A for that head, after the duplicate check below.
+- **Red:** no Review A for that head. Its failing jobs are findings: plan-run's "Failing checks" bullet applies as written (including the one e2e re-run; if the re-run turns the head green, it's a green head). Start the fix round with the failing job names and any Review B findings already posted for that head; don't wait for a Review A that won't come. The fix round's new head gets Review A once its own CI is green.
+- **Still running:** dispatch nothing for Review A yet. You're woken again when it finishes.
+
+A red head that Review B reviewed still counts as a round. A head is never `plan:ready` without a Review A APPROVE on it, so only a green head can get there.
+
+**No duplicate Review A.** Right before each Review A dispatch:
+1. Run `gh pr view <pr> --repo <owner/repo> --json headRefOid,comments`. If `headRefOid` isn't the head you're dispatching for, dispatch nothing: the newer head gets its own turn.
+2. Dispatch nothing if any comment's first line starts with `Review A (Grok Bot), head <that full sha>`, or if your dispatch record already has a Review A task for that head that hasn't finished. A retry after a task finished without posting, as plan-run's Review A brief allows, is the one exception.
+3. Otherwise dispatch, and record the task id against the head before you end your turn, so the next wake-up sees it.
+
+**The Review A task brief** is plan-run's ("Dispatching Review A on Hammer"), with two additions:
+- After the first paragraph: "Review A checks the change against the design, as docs/review-a.md in the repo says: the brief, the eval rows, and the DEC, card and PRD ids the issue cites. CI for this head is green."
+- In the older-foundry fallback, the request text also says: "Follow docs/review-a.md at the PR head. Earlier open findings from Review B, which you don't repeat: <paste them, or none>." `ask-grok review` sends docs/review-a.md and both reviews' earlier findings itself once bpaksi/foundry#71 lands.
+
 ## Reviewers
 
 Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026-11-30), in place of plan-run's Claude reviewer. This overrides plan-run step 2 item 6 ("on Hammer, dispatch Claude Code tasks") for reviewers only. Everything else about them is plan-run's ("Dispatching a reviewer"): the brief, one reviewer per head, the retry, and the fix-check in rounds 2 and 3. Implementation children, fix rounds and the Review A task stay on Claude.
@@ -133,16 +155,64 @@ Review B and Low reviews run on **Gemini 4 Neon** through Antigravity (Bob, 2026
 
 **Dispatching.** Build the `delegate_task` call exactly as plan-run's "Dispatching a reviewer" does, then set `target.providerInstanceId` and `target.model` to the ids above. Keep every other field plan-run sets: `role`, `mode`, `isolation`, the title, and on a linked machine `target.environmentId` and `target.projectId`. If that call fails on a linked machine, try this machine once, as plan-run says, still on Neon.
 
-**The brief.** plan-run's reviewer brief as written, with two changes:
+**The brief.** plan-run's reviewer brief as written, with these changes:
 - Its header line is `Review B (Gemini Neon on <machine>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Low review (Gemini Neon on <machine>), …`) and its last line names Neon the same way.
 - Add: "You run in Antigravity. Where this brief names Claude Code tools, use the matching tools from GEMINI.md's tool mapping (Read → `read_file`, Write → `write_file`). For Grep, which the mapping doesn't list, use Antigravity's own file search."
+- **The "can it break" focus.** Replace "Check it against the issue's "Done when" list and AGENTS.md. Look for correctness bugs, missing tests for changed behavior, scope creep, and placeholder art, voice or dialogue the PR doesn't list under Follow-ups." with:
+
+  ```text
+  Your question is: can it break? Read REVIEW.md and attack the change:
+  bugs and wrong logic; races and ordering (two devices, a late or repeated
+  message, a reconnect); the restore and Continue paths (a saved session
+  reloaded mid-step, a page refresh, a server restart); error handling under
+  decision 0003 (research/decisions/0003-error-logging.md: no error eaten,
+  hidden, or kept from the person whose action caused it); tower safety
+  (AGENTS.md "Tower safety"); and tests that can't fail. Also flag placeholder
+  art, voice or dialogue the PR doesn't list under Follow-ups.
+  Review A (Grok) checks the design match (the brief, eval rows and design
+  ids) and CI runs the build and tests, so don't spend this review on "Done
+  when" conformance or on re-running checks.
+  ```
+
+  For a Low review add: "No Review A runs on this kind, so also check the issue's "Done when" list."
+- **The blocker bar.** Replace "Use REQUEST_CHANGES only for problems that must be fixed before merge." with:
+
+  ```text
+  A finding blocks (REQUEST_CHANGES) only if it gives all three:
+  1. one reason from docs/sdlc.md §4, "What earns REQUEST_CHANGES": a
+     regression against `main`; a `Done when` item that is not met, or not
+     proven by a test that can fail; a broken standing rule (tower safety,
+     privacy, D7-style message rules, unknown shown as zero, an error eaten,
+     hidden or not shown to the person whose action caused it, in code the PR
+     adds or changes); a change outside `Touches` or an unflagged dependency
+     change;
+  2. a file and line at the PR head;
+  3. a concrete failure case: the input, state or step, and what goes wrong.
+  Write each blocker as `- [<reason>] <file>:<line>: <failure case>` under a
+  `Blockers:` heading (`Blockers: none` if there are none). Anything else goes
+  under `Non-blocking:` (nits at most 5) or `Follow-ups:`. Use REQUEST_CHANGES
+  only when the Blockers list isn't empty. The coordinator treats a blocker
+  missing any of the three as non-blocking.
+  ```
+- **Rounds 2 and 3.** In the fix-check paragraph, after "Earlier findings: <paste them>.", add: "Review A's open findings on the last reviewed head, which Review A re-checks and you don't repeat: <paste them, or none>." Paste the reviewer's own earlier findings as before.
 
 **Approval stalls.** Foundry's Hammer allowlist covers Claude only, so a Neon reviewer there may stop for approval on its commands. A stalled child neither finishes nor wakes you, and you can't see the stall directly: `task_status` reports only `workState` and `summary`, and plan-run forbids calling it on a running child, so don't. Go by what's missing instead.
 - Say once in the start report that a Neon review may wait on Bob's approval in its own thread.
-- **A missing review.** When you're woken for a PR (a CI result, a comment, a review), and that head's CI has finished and every other review it needs has posted, but its Review B or Low review comment hasn't (read the PR's comments with `gh pr view <pr> --json comments`), tell Bob: "Review <B|Low> for PR #<pr>, head <sha>, hasn't posted. It may be waiting for your approval in <reviewer thread link>." Say it once per head. You can't tell a stalled reviewer from a slow one, so don't call it stalled, and don't cancel it or switch it to Claude.
+- **A missing review.** When you're woken for a PR (a CI result, a comment, a review), and that head's CI has finished and every other review it needs has posted (a red head gets no Review A), but its Review B or Low review comment hasn't (read the PR's comments with `gh pr view <pr> --json comments`), tell Bob: "Review <B|Low> for PR #<pr>, head <sha>, hasn't posted. It may be waiting for your approval in <reviewer thread link>." Say it once per head. You can't tell a stalled reviewer from a slow one, so don't call it stalled, and don't cancel it or switch it to Claude.
 - **Fix rounds don't wait for it.** If that head has findings (from Review A or a failing CI), start the fix round with them and say the Neon review hadn't posted. When the fix round pushes a new head, cancel the old head's reviewer with `task_cancel`, since its head is out of date, and dispatch a new one for the new head. If a review for the old head posts anyway, carry its findings that still apply to the new head into the next fix round, and count it toward nothing else.
 - **Nothing to fix.** For a `kind:config` or `kind:art` PR the Low review is the only review, so with green CI there is nothing to start: the PR waits on Bob's approval in the reviewer's thread. Say so in your report.
 - A head is never `plan:ready` without its Review B or Low review approving that head.
+
+## The blocker bar
+
+Both reviews hold every blocker to the same bar ([docs/review-a.md](../../../docs/review-a.md#the-blocker-bar) for Review A, [the brief](#reviewers) for Review B and Low): one reason from [docs/sdlc.md](../../../docs/sdlc.md) §4, "What earns `REQUEST_CHANGES`", a file and line, and a concrete failure case. This adds to plan-run step 5's "Findings from Review A, Review B or a Low review" bullet and to its rule that a `REQUEST_CHANGES` verdict is findings.
+
+When a review on the current head says `REQUEST_CHANGES`, check each of its blockers before you gather the head's findings:
+- **Meets the bar** (all three): a finding for the fix round, as plan-run says.
+- **Misses any of the three:** non-blocking. Don't send it to a fix round as a blocker; carry it as a follow-up (the closeout files it). Post one PR comment per review: `bt-build: blocker bar: <Review A | Review B | Low review> head <full sha>: treated as non-blocking: <short finding> (no <reason | file:line | failure case>)`, one line per finding.
+- **None of its blockers meets the bar:** count that review as approved for this head, and say so in the same comment (`… counted as APPROVE for this head`). If some do, the review stays `REQUEST_CHANGES` and the fix round gets only those.
+
+In rounds 2 and 3, each reviewer's request carries the other reviewer's open findings on the last reviewed head, so neither repeats them: Review B's in the Review A task ([above](#review-a-after-green-ci)), Review A's in the Review B brief ([Reviewers](#reviewers)). A finding both reviews raise goes into the fix round once.
 
 ## Closeout at `plan:ready`
 
