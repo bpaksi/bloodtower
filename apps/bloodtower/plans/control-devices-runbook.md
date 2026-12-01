@@ -41,7 +41,7 @@ The loop is `docs/sdlc.md` §4 "Review loop": one Opus attack in round 1, Sonnet
 
 **Standing checks for this track:** only whitelisted board actions are accepted and a device cannot spoof the `board` device id; the D7 text in `spec.md` and `messages.ts` stays accurate; camera tracks (#78), audio layers (#83) and the Visuals zoom and Keeper layers still work; the board button allowlist in the acceptance tests changes only on purpose.
 
-**Merge rule:** Bob authorized merging this track when the latest review ends `Blocking: none` on the PR's head sha and CI is green:
+**Merge rule:** Bob squash-merges once CI is green and every review the [review matrix](../../../AGENTS.md#rules) requires is APPROVE on the PR's head sha, each headed with its [review line](../../../AGENTS.md#who-does-what):
 
 ```bash
 gh pr merge <N> --squash --match-head-commit <sha>
@@ -50,7 +50,7 @@ gh pr merge <N> --squash --match-head-commit <sha>
 **Round 1, attack (paste into Claude Code):**
 
 ```text
-Run the adversary-bugs agent (Opus) on PR <N>, round 1. Step prompt: apps/bloodtower/plans/control-devices-runbook.md §<step>; use its "Review focus" line and the track's standing checks. Follow docs/sdlc.md §4: trust CI (no pnpm install, pnpm check or full e2e); prove suspicions with single spec files or a throwaway probe in a separate worktree, then remove it; block only on the §4 list; post under about 1,500 characters ending with "Blocking: none" or "Blocking: <n>".
+Run the adversary-bugs agent (Opus) on PR <N>, round 1. Step prompt: apps/bloodtower/plans/control-devices-runbook.md §<step>; use its "Review focus" line and the track's standing checks. Follow docs/sdlc.md §4: trust CI (no pnpm install, pnpm check or full e2e); prove suspicions with single spec files or a throwaway probe in a separate worktree, then remove it; give REQUEST_CHANGES only for the §4 list; post under about 1,500 characters headed with the Review B line from AGENTS.md: "Review B (<who>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>".
 ```
 
 **Fix (developer, Sonnet):**
@@ -62,7 +62,7 @@ Fix the blocking findings in PR <N> (head <sha>) and nothing else; rerun pnpm ch
 **Rounds 2 and 3, fix-check:**
 
 ```text
-Run the adversary-bugs agent with model sonnet on PR <N>, round <r>, last reviewed sha <sha>. Fix-check only (docs/sdlc.md §4): read the open blocking findings and git diff <sha>..HEAD; confirm each is fixed and nothing next to it broke; no new hunting. Post under about 1,500 characters ending with "Blocking: none" or "Blocking: <n>".
+Run the adversary-bugs agent with model sonnet on PR <N>, round <r>, last reviewed sha <sha>. Fix-check only (docs/sdlc.md §4): read the open blocking findings and git diff <sha>..HEAD; confirm each is fixed and nothing next to it broke; no new hunting. Post under about 1,500 characters headed with the Review B line from AGENTS.md: "Review B (<who>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>".
 ```
 
 ---
