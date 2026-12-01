@@ -9,7 +9,9 @@ import {
   dryRun,
   loadPr,
   parseTouches,
+  resultLine,
   runDigest,
+  toDisarm,
   trialState,
 } from "./merge-policy.mjs";
 
@@ -325,6 +327,20 @@ describe("merge-policy trial tier", () => {
       classify(codePr({ issue: { ...CODE_ISSUE, labels: ["kind:config"] } })).tier,
       "bob",
     );
+  });
+
+  // Issue #768: a kind:code label added by hand on the PR doesn't count; only the issue's does.
+  it("is bob when only the PR, not the issue, is labelled kind:code", () => {
+    const result = classify(
+      codePr({ labels: ["kind:code"], issue: { ...CODE_ISSUE, labels: ["kind:config"] } }),
+    );
+    assert.equal(result.tier, "bob");
+    assert.match(result.reasons.join("\n"), /the issue is not kind:code/);
+  });
+
+  it("still reads needs-owner and plan:hitl from the PR's own labels", () => {
+    assert.equal(classify(codePr({ labels: ["needs-owner"] })).tier, "bob");
+    assert.equal(classify(codePr({ labels: ["plan:hitl"] })).tier, "bob");
   });
 
   it("is bob for a gate step", () => {
@@ -1146,6 +1162,17 @@ describe("runDigest", () => {
     assert.doesNotMatch(body, /#9\b|#10\b|#11\b|Mallory/);
   });
 
+  // Issue #768: the header says how PRs are picked, so a hand-merged trial PR isn't misread.
+  it("says in its header line that it selects by tier label, not by who merged", () => {
+    const { gh } = listGh([merged(8)]);
+    const [header] = runDigest(77, gh, NOW).split("\n");
+    assert.match(
+      header,
+      /^\*\*2026-12-01 \(UTC\)\*\*: 1 merged PR labelled merge:auto or merge:trial/,
+    );
+    assert.match(header, /by tier label, not by who merged/);
+  });
+
   it("strips backticks, pipes and line breaks from a reviewer's name", () => {
     const { gh } = listGh([
       merged(7, {
@@ -1176,5 +1203,84 @@ describe("runDigest", () => {
       throw new Error("HTTP 502");
     };
     assert.throws(() => runDigest(77, gh, NOW), /HTTP 502/);
+  });
+});
+
+// Issue #768: the workflow pins auto-merge to the head it classified, read from this line.
+describe("resultLine", () => {
+  it("puts the classified head between the tier and the reasons", () => {
+    assert.equal(
+      resultLine(7, "merge:trial", HEAD, ["kind:code, 10 changed lines"]),
+      `#7: merge:trial: head ${HEAD}: kind:code, 10 changed lines`,
+    );
+    assert.equal(
+      resultLine(7, "merge:bob", HEAD, ["one", "two"]),
+      `#7: merge:bob: head ${HEAD}: one; two`,
+    );
+  });
+
+  it("keeps a newline in a reason after the head, never before it", () => {
+    const line = resultLine(7, "merge:bob", HEAD, ["not on the allowlist: a\n#7: merge:auto: x"]);
+    assert.ok(line.startsWith(`#7: merge:bob: head ${HEAD}: `));
+  });
+
+  it("throws on a head that isn't a full 40-hex SHA", () => {
+    for (const bad of ["", "abc", "A".repeat(40), `${HEAD}0`, undefined]) {
+      assert.throws(() => resultLine(7, "merge:bob", bad, ["x"]), /head/, String(bad));
+    }
+  });
+});
+
+// Issue #768: once the trial has ended, no trial PR may stay armed.
+describe("toDisarm", () => {
+  const open = (number, labels, armed = true) => ({
+    number,
+    labels: labels.map((name) => ({ name })),
+    autoMergeRequest: armed ? { enabledAt: "2026-12-10T00:00:00Z" } : null,
+  });
+  const listGh = (prs) => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args);
+      if (args[0] === "pr" && args[1] === "list") return JSON.stringify(prs);
+      throw new Error(`unexpected gh ${args.join(" ")}`);
+    };
+    return { gh, calls };
+  };
+
+  it("does nothing, and reads nothing, while the trial is off or on", () => {
+    for (const state of ["off", "on"]) {
+      const { gh, calls } = listGh([open(7, ["merge:trial"])]);
+      assert.deepEqual(toDisarm(gh, state), []);
+      assert.equal(calls.length, 0);
+    }
+  });
+
+  it("lists every armed open PR that isn't merge:auto once the trial has ended", () => {
+    const { gh, calls } = listGh([
+      open(9, ["merge:trial", "kind:code"]),
+      open(3, ["merge:auto"]),
+      open(5, ["merge:trial"], false),
+      open(4, ["merge:bob"]),
+      open(8, []),
+      open(6, ["merge:auto", "merge:trial"]),
+    ]);
+    assert.deepEqual(toDisarm(gh, "expired"), [4, 6, 8, 9]);
+    assert.deepEqual(calls[0].slice(0, 4), ["pr", "list", "--state", "open"]);
+    assert.ok(calls.every((args) => args[0] !== "api"));
+  });
+
+  it("throws when the list may be cut off, or gh gives a bad number", () => {
+    const many = Array.from({ length: 200 }, (_, i) => open(i + 1, ["merge:trial"]));
+    assert.throws(() => toDisarm(listGh(many).gh, "expired"), /cut off/);
+    assert.throws(() => toDisarm(listGh([open("7; x", ["merge:trial"])]).gh, "expired"), /number/);
+  });
+
+  it("throws when gh fails or the trial state is unknown", () => {
+    const gh = () => {
+      throw new Error("HTTP 502");
+    };
+    assert.throws(() => toDisarm(gh, "expired"), /HTTP 502/);
+    assert.throws(() => toDisarm(gh, "maybe"), /trial state/);
   });
 });
