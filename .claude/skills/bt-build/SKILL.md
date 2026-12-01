@@ -327,9 +327,9 @@ As well as plan-run's "Closed without merging" bullet:
 - Name the closed issues, and the plan issue now `plan:blocked`, in your report.
 
 **Between sessions.** In plan-run's "Reconcile first", after its step 4, also check every open plan issue that still has `plan:ready`:
-1. Run `gh pr list --state closed --limit 50 --json number,state,closingIssuesReferences` once, and keep each PR with `state` `CLOSED` (not `MERGED`) that closes one of those issues.
+1. Run `gh pr list --state closed --limit 50 --json number,state,closedAt,closingIssuesReferences` once, and keep each PR with `state` `CLOSED` (not `MERGED`) that closes one of those issues. `closedAt` is there for [reconcile-only](#ownership)'s 6-hour check, so it needs no `gh pr view` per PR.
 2. Run `gh pr list --state open --limit 100 --json number,closingIssuesReferences` once. An issue can have an earlier closed PR and a newer open one. **Skip any issue that an open PR still closes**: it's that open PR's issue now, and the closed one changes nothing (leave its labels, ticks and follow-ups as they are).
-3. For each issue left, run the steps above for its closed PR, including `plan:blocked` and its comment. Report it in reconcile's list.
+3. For each issue left, run the steps above, including `plan:blocked` and its comment. An issue can have more than one closed-unmerged PR in the list. Close the `From PR #<pr>, pending merge` follow-ups of **each** of them, using that PR's number in the close comment. Do the issue-level steps (remove `plan:ready`, untick the boxes, `plan:blocked`) once, and write the `plan:blocked` comment once naming every closed PR (`PR #<a> and #<b> closed without merging. …`). Report each PR and the issue in reconcile's list.
 
 ## Reconcile only
 
@@ -341,7 +341,7 @@ It runs plan-run's "Reconcile first" with this file's reconcile additions, then 
 
 A reconcile-only run has its own thread id and never owns an issue: it doesn't claim one, and it never posts a `plan-run: claimed by` comment. It acts for the issue's owner (the coordinator named in the newest claim), only where that owner has visibly left the PR alone:
 
-- **Leave a fresh one to its owner.** Read the current time once with `date -u +%Y-%m-%dT%H:%M:%SZ` and skip a PR that merged or closed less than 6 hours before it (`mergedAt`, or `closedAt` for a closed one). Its owner's wake-up and after-merge task normally finish within minutes. Report it as `left for <owner id>`.
+- **Leave a fresh one to its owner.** Read the current time once with `date -u +%Y-%m-%dT%H:%M:%SZ` and skip a PR that merged or closed less than 6 hours before it (`mergedAt`, or `closedAt` for a closed one, which the between-sessions list already has). If any of an issue's closed-unmerged PRs closed less than 6 hours ago, leave the whole issue for its owner. Its owner's wake-up and after-merge task normally finish within minutes. Report it as `left for <owner id>`.
 - **Leave one whose owner is still live.** If the newest claim names a coordinator, find its thread. The claim's `for <machine>` names the build machine, not the coordinator's, so look everywhere: `t3_thread_read` with that id on this machine, then, if it isn't found, `t3_environment_links` and `t3_thread_read` with each linked machine's `environmentId`. The owner is **live** if its thread exists on any machine and isn't settled or archived, whatever it's doing: running, idle, or waiting on a PR watch. Skip the PR and report it as `left for <owner id>`.
   - Go on only if the thread is settled or archived, or no machine has it.
   - A linked machine that's offline or refuses the read counts as not having it. Name that machine in the report's `for Bob`. If its coordinator comes back and runs its own after-merge, the duplicate-comment guard stops it, since this run's comment is already there.
