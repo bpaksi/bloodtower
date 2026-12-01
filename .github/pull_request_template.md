@@ -13,6 +13,17 @@ Closes #<n>
 ## Review level
 <!-- Pick one: product-behavior (Grok Bot + non-author agent) | test-only | docs-only | config (one Low review, non-author agent) | art (one Low review, not Grok) | design/story (none) -->
 
+## For Bob
+<!-- Required on merge:bob PRs: CI (merge-policy / for-bob) fails while this section is missing, a field is empty, or a template placeholder (<...>, "actual | mockup") is left in. -->
+<!-- merge:auto PRs may delete it. merge:trial PRs may delete it; if they keep it, it must be filled. Nothing to try or no UI: say so, e.g. "Try it: n/a (CI only)", "Screenshots: none (no UI)". -->
+Decision asked: merge | ruling on <x> | visual sign-off on <EV-xx>
+Time needed: ~<n> min
+Already proven by CI (skip these): <EVs and specs>
+Try it: `pnpm wt <branch>` → `pnpm dev` (port from .wt.json) → <URL>, <viewport/device>
+  1. <step> → expect <result>
+Look closely at: <risky file or behaviour, and why>
+Screenshots: actual | mockup
+
 ## Requirement review
 <findings / "none">
 
