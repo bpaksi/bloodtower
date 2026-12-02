@@ -414,8 +414,9 @@ export const battleLabel = (promptId: string, nameOf: (heroId: string) => string
   const last = parts.at(-1) ?? "";
   if (verb === "battle-choose") return last === "retreat" ? "Retreat" : "Fight";
   if (verb === "battle-change") return "Change pick";
-  // DEC-680: the guard's question before a retreat. No Copy row yet, so these stand in (C4/11).
-  if (verb === "battle-cover") return last === "yes" ? "Cover the last attack" : "Do not cover it";
+  // DEC-680: the guard's answers before a retreat, `button.cover.yes` and `button.cover.no`
+  // (packs/base/COPY-battle-and-quest.md).
+  if (verb === "battle-cover") return last === "yes" ? "Cover the retreat" : "No cover";
   if (verb === "battle-pickfor") return `Pick for ${nameOf(parts[1] ?? "")}`;
   // C4/11 Copy `button.give`.
   if (verb === "battle-give") return `Give to ${nameOf(parts[1] ?? "")}`;

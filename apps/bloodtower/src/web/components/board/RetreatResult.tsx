@@ -1,6 +1,5 @@
 import type { BattleScene } from "bloodtower-protocols";
 import { BATTLE_TICK_COPY } from "../../lib/battleEnd.ts";
-import { REWARD_COPY } from "./BattleReward";
 import { joinNames } from "./FoePanel";
 
 /** Copy table, C4/11 (Loremaster 2026-11-12). Words in braces are filled in by the app. */
@@ -9,14 +8,23 @@ export const RETREAT_COPY = {
   fall: (heroes: string, item: string) => `${heroes} fell. It cost ${item}.`,
   stepUp: "The foe grows stronger.",
   foeLevel: (from: number, to: number) => `Foe level ${from} → ${to}`,
+  /** `cost.gold` and `cost.nothing` (packs/base/COPY-battle-and-quest.md). */
+  costGold: (gold: number) => `${gold} gold`,
+  costNothing: "nothing",
+  /** `board.hero-gold`: the purse after the cost, beside the hero's name. */
+  heroGold: (gold: number) => `${gold} gold left`,
   tick: BATTLE_TICK_COPY,
 } as const;
+
+/** "{item}" for a fall: the gold it cost, or "nothing" so the line never reads "0 gold". */
+const fallCost = (gold: number): string =>
+  gold === 0 ? RETREAT_COPY.costNothing : RETREAT_COPY.costGold(gold);
 
 /** "{item}" for a retreat: the last attack's hit points, and the move when one was spent (DEC-313). */
 export const retreatCost = (lastHit: number | null, moveSpent: boolean): string => {
   const hit = lastHit === null ? null : `${lastHit} hit ${lastHit === 1 ? "point" : "points"}`;
   if (hit && moveSpent) return `${hit} and a move`;
-  return hit ?? (moveSpent ? "a move" : "nothing");
+  return hit ?? (moveSpent ? "a move" : RETREAT_COPY.costNothing);
 };
 
 const nameOf = (scene: BattleScene, heroId: string): string =>
@@ -31,7 +39,7 @@ export const retreatLines = (scene: BattleScene): string[] => {
       ? [
           RETREAT_COPY.fall(
             joinNames(end.fallen.map((id) => nameOf(scene, id))),
-            REWARD_COPY.gold(end.lost),
+            fallCost(end.lost),
           ),
         ]
       : [RETREAT_COPY.retreat(retreatCost(end.lastHit, end.moveSpent))];
@@ -70,7 +78,7 @@ export function RetreatResult({ scene }: { scene: BattleScene }) {
             <div className="bt-row__main">
               <div className="bt-row__title">{nameOf(scene, row.heroId)}</div>
             </div>
-            <span>{REWARD_COPY.gold(row.gold)}</span>
+            <span>{RETREAT_COPY.heroGold(row.gold)}</span>
           </li>
         ))}
       </ul>
