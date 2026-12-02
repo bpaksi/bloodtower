@@ -3,7 +3,6 @@ import { pathToFileURL } from "node:url";
 import {
   type Browser,
   type BrowserContext,
-  errors,
   expect,
   type Page,
   type TestInfo,
@@ -23,7 +22,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
-import { act, actByAction, deviceMain, holdsFor, pressOpen } from "./support/device.ts";
+import { act, actByAction, deviceMain, holdsFor, playUntil } from "./support/device.ts";
 
 /**
  * C3 feature 11, the day on the board. Every eval this spec can drive with the real host is
@@ -205,41 +204,9 @@ const checkHelp = async (pad: Page, board: Page, stateSelector: string) => {
   await expect(board.locator(stateSelector).first()).toBeVisible();
 };
 
-/**
- * Presses through the day until `reached` holds, checking before every press. Each press goes
- * through `pressOpen`, which waits for the host's ack; after it the loop waits for the board's
- * next view, so a step is never pressed past before the check sees it. There is no Regroup prompt
- * (CU/04), and the toolbar and gear are never used here, so a press never splits the party.
- */
-const playUntil = async (pad: Page, board: Page, reached: () => Promise<boolean>, what: string) => {
-  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    if (await reached()) return;
-    const before = JSON.stringify(await wireTable(board));
-    if (!(await pressOpen(pad))) {
-      // Nothing to press yet: wait for a button, or for the goal.
-      await expect
-        .poll(async () => (await reached()) || (await open.count()) > 0, { timeout: 30_000 })
-        .toBe(true);
-      continue;
-    }
-    try {
-      await board.waitForFunction(
-        (seen) =>
-          JSON.stringify((window as unknown as HookWindow).__btLastBoardView?.table ?? null) !==
-          seen,
-        before,
-        { timeout: 2_000 },
-      );
-    } catch (error) {
-      // A press that changes nothing on the board (a turn ending in place) is expected: go on.
-      // Anything but that timeout is a real failure.
-      if (!(error instanceof errors.TimeoutError)) throw error;
-    }
-  }
-  throw new Error(`Timed out before ${what}`);
-};
+// `playUntil` (support/device.ts) presses through the day until `reached` holds. There is no
+// Regroup prompt (CU/04), and the toolbar and gear are never used here, so a press never splits
+// the party.
 
 /** True once the board is on `phase` (of `day`). Passing that day fails the test at once. */
 const atPhase = (board: Page, phase: string, day?: number) => async () => {
