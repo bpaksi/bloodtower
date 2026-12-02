@@ -72,6 +72,73 @@ describe("checkPlaywrightImage", () => {
     assert.match(errors[0], /e2e-main\.yml: no mcr\.microsoft\.com\/playwright image/);
   });
 
+  it("ignores nested container and image keys inside the e2e job", () => {
+    fresh("nested-only");
+    write(".github/workflows/check.yml", workflow("mcr.microsoft.com/playwright:v1.64.0-noble"));
+    write(
+      ".github/workflows/e2e-main.yml",
+      [
+        "jobs:",
+        "  e2e:",
+        "    runs-on: ubuntu-latest",
+        "    services:",
+        "      container:",
+        "        image: mcr.microsoft.com/playwright:v1.64.0-noble",
+        "    env:",
+        "      container: mcr.microsoft.com/playwright:v1.64.0-noble",
+        "    steps:",
+        "      - run: |",
+        "          container: mcr.microsoft.com/playwright:v1.64.0-noble",
+        "",
+      ].join("\n"),
+    );
+    const errors = checkPlaywrightImage(root);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /e2e-main\.yml: no mcr\.microsoft\.com\/playwright image/);
+  });
+
+  it("does not let container.env.image mask a stale container.image", () => {
+    fresh("nested-container-env");
+    write(".github/workflows/check.yml", workflow("mcr.microsoft.com/playwright:v1.64.0-noble"));
+    write(
+      ".github/workflows/e2e-main.yml",
+      [
+        "jobs:",
+        "  e2e:",
+        "    runs-on: ubuntu-latest",
+        "    env:",
+        "      container: not-a-playwright-image",
+        "    container:",
+        "      image: mcr.microsoft.com/playwright:v1.63.0-noble",
+        "      env:",
+        "        image: mcr.microsoft.com/playwright:v1.64.0-noble",
+        "",
+      ].join("\n"),
+    );
+    const errors = checkPlaywrightImage(root);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /e2e-main\.yml:7: .*v1\.63\.0.*@playwright\/test is "1\.64\.0"/);
+  });
+
+  it("passes when env.container precedes a valid job container", () => {
+    fresh("env-before-container");
+    write(".github/workflows/check.yml", workflow("mcr.microsoft.com/playwright:v1.64.0-noble"));
+    write(
+      ".github/workflows/e2e-main.yml",
+      [
+        "jobs:",
+        "  e2e:",
+        "    runs-on: ubuntu-latest",
+        "    env:",
+        "      container: nope",
+        "    container:",
+        "      image: mcr.microsoft.com/playwright:v1.64.0-noble",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(checkPlaywrightImage(root), []);
+  });
+
   it("fails when @playwright/test is not an exact version", () => {
     fresh("range", "^1.64.0");
     write(".github/workflows/check.yml", workflow("mcr.microsoft.com/playwright:v1.64.0-noble"));

@@ -35,68 +35,101 @@ const unquote = (value) => {
   return value;
 };
 
+const BLOCK_SCALAR = /^[|>][+-]?\d*$|^[|>]\d+[+-]?$/;
+
 const keyValue = (content, key) => {
   const prefix = `${key}:`;
-  if (content === prefix) return { present: true, value: "" };
-  if (!content.startsWith(`${prefix} `) && content !== prefix) return null;
-  return { present: true, value: unquote(content.slice(prefix.length).trim()) };
+  if (content === prefix) return "";
+  if (!content.startsWith(`${prefix} `)) return null;
+  return unquote(content.slice(prefix.length).trim());
 };
 
 /**
  * The e2e job's `container:` image in a workflow, or `null` if that job has none.
- * Comments and other jobs are ignored.
+ * Comments, block scalars, other jobs, and nested keys are ignored.
  */
 export const e2eContainerImage = (text) => {
-  let jobsIndent;
+  let inJobs = false;
   let jobIndent;
   let e2eIndent;
+  let e2eChildIndent;
   let containerIndent;
+  let containerChildIndent;
+  let blockScalarIndent;
   let found = null;
 
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const body = withoutComment(lines[i]);
+    const raw = lines[i];
+    if (blockScalarIndent !== undefined) {
+      if (raw.trim() === "") continue;
+      const rawIndent = raw.match(/^ */)[0].length;
+      if (rawIndent > blockScalarIndent) continue;
+      blockScalarIndent = undefined;
+    }
+
+    const body = withoutComment(raw);
     if (body.trim() === "") continue;
     const indent = body.match(/^ */)[0].length;
     const content = body.trim();
 
-    if (containerIndent !== undefined && indent <= containerIndent) containerIndent = undefined;
+    if (containerIndent !== undefined && indent <= containerIndent) {
+      containerIndent = undefined;
+      containerChildIndent = undefined;
+    }
     if (e2eIndent !== undefined && indent <= e2eIndent) {
       e2eIndent = undefined;
+      e2eChildIndent = undefined;
       containerIndent = undefined;
+      containerChildIndent = undefined;
     }
-    if (jobsIndent !== undefined && indent <= jobsIndent) {
-      jobsIndent = undefined;
+    if (inJobs && indent === 0) {
+      inJobs = false;
       jobIndent = undefined;
       e2eIndent = undefined;
+      e2eChildIndent = undefined;
       containerIndent = undefined;
+      containerChildIndent = undefined;
     }
 
-    if (jobsIndent === undefined && keyValue(content, "jobs")) {
-      jobsIndent = indent;
+    const colon = content.indexOf(":");
+    if (colon !== -1 && BLOCK_SCALAR.test(content.slice(colon + 1).trim())) {
+      blockScalarIndent = indent;
+    }
+
+    if (!inJobs && indent === 0 && keyValue(content, "jobs") !== null) {
+      inJobs = true;
       continue;
     }
-    if (jobsIndent === undefined) continue;
+    if (!inJobs) continue;
 
-    if (jobIndent === undefined && indent > jobsIndent) jobIndent = indent;
-    if (jobIndent !== undefined && indent === jobIndent) {
-      e2eIndent = keyValue(content, "e2e") ? indent : undefined;
+    if (jobIndent === undefined) jobIndent = indent;
+    if (indent === jobIndent) {
+      e2eIndent = keyValue(content, "e2e") !== null ? indent : undefined;
+      e2eChildIndent = undefined;
       containerIndent = undefined;
+      containerChildIndent = undefined;
       continue;
     }
     if (e2eIndent === undefined) continue;
 
-    if (containerIndent === undefined && indent > e2eIndent) {
+    if (e2eChildIndent === undefined) e2eChildIndent = indent;
+    if (indent === e2eChildIndent) {
       const container = keyValue(content, "container");
-      if (container) {
-        if (container.value) return { value: container.value, line: i + 1 };
+      if (container !== null) {
+        if (container) return { value: container, line: i + 1 };
         containerIndent = indent;
+        containerChildIndent = undefined;
       }
       continue;
     }
+
     if (containerIndent !== undefined && indent > containerIndent) {
-      const image = keyValue(content, "image");
-      if (image?.value) found = { value: image.value, line: i + 1 };
+      if (containerChildIndent === undefined) containerChildIndent = indent;
+      if (indent === containerChildIndent) {
+        const image = keyValue(content, "image");
+        if (image) found = { value: image, line: i + 1 };
+      }
     }
   }
   return found;
