@@ -53,6 +53,13 @@ One line per asset id in `packs/test/assets/index.json`; EV-04 checks every id i
 - [ ] finale-loss.fallen-buildings~vo-01 — approved by Bob
 - [x] painting.cover — 16:9 Ruined Keep cover for 1.0 (Bob locked Nov 2 2026 via Warden) — approved by Bob 2026-11-27
 - [x] glow.cover — approved by Bob 2026-11-27
+- [x] painting.quest-herald — approved by Bob 2026-12-02
+- [x] painting.quest-ambush — approved by Bob 2026-12-02
+- [x] painting.quest-shrine — approved by Bob 2026-12-02
+- [x] painting.quest-last-stand — approved by Bob 2026-12-02
+- [x] item.tomas-map — approved by Bob 2026-12-02
+- [x] item.signet — approved by Bob 2026-12-02
+- [x] item.oath-blade — approved by Bob 2026-12-02
 
 Change note 2026-11-02: avatar.loremaster (portrait, anchor, mouth-A–H) removed — talking portrait deferred, not in 1.0 (Bob, Nov 1: Loremaster is audio + captions). Cover locked as painting.cover. Small tweak; no re-approval per Bob's Nov 1 rule.
 
@@ -80,6 +87,8 @@ Change note 2026-11-27 (unique foe figures, Bob's review): foe.level-1, foe.leve
 
 Change note 2026-11-27 (foe fixes, Bob): foe.keep-garrison is redone so the far corridor falls into darkness, with no warm light at the far end, and the three undead lit only from the viewer's side (the party's light); foe.level-1 is recomposed so all three archers and every bow tip sit inside the middle 960 px. Same unique figures, poses, composition and style otherwise. Ticks unchanged. `pack.yaml` statuses are not changed.
 
+Change note 2026-12-02 (Bob's ticks, #826, drafts from PR #711): Bob approved eight as final, after seeing all seven pictures and being given the horn to play, with no redo notes. Rows added, ticked: painting.quest-herald, painting.quest-ambush, painting.quest-shrine, painting.quest-last-stand, item.tomas-map, item.signet and item.oath-blade above, and snd.battle_start in its base pack list below. These eight are now declared `final` in `packs/test/pack.yaml` and `packs/base/pack.yaml`. No other tick or status changes; no file is redone.
+
 ## Base pack hero portraits (Bob)
 
 Not part of EV-04 (base pack, not `packs/test`). Nothing is final until Bob ticks it here.
@@ -90,6 +99,12 @@ Not part of EV-04 (base pack, not `packs/test`). Nothing is final until Bob tick
 - [x] portrait.hero-d — scout — approved by Bob 2026-11-27
 - [x] portrait.hero-e — ranger — approved by Bob 2026-11-27
 - [x] portrait.hero-f — bard — approved by Bob 2026-11-27
+
+## Base pack battle horn (Bob)
+
+Not part of EV-04 (base pack, SND-037). Nothing is final until Bob ticks it here. Source and licence are credited in `packs/base/pack.yaml` (adapted from Wikimedia Commons `File:Carnyx.ogg`, CC BY-SA 3.0).
+
+- [x] snd.battle_start — approved by Bob 2026-12-02
 
 ## Base pack listen sounds (Bob)
 
