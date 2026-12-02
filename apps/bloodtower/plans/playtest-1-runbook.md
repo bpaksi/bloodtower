@@ -4,7 +4,7 @@ Bob runs one step per branch in Claude Code on the Mac. Update **Status** and **
 
 **Source:** the first full playtest, 2026-10-20: [`docs/playtests/2026-10-20-1120.md`](../docs/playtests/2026-10-20-1120.md) (commit `bbcb292`, mock tower, Story board on an LG TV at 3840×2160, iPad and phone, `pnpm --dir apps/bloodtower playtest --check`). All 33 checks passed. A tower run followed the same day: [`docs/playtests/2026-10-20-1325-tower.md`](../docs/playtests/2026-10-20-1325-tower.md) (real tower through tower-poc, sections E and F; E2, E3 and F2 passed, F3 and F4 could not be done; the answer was "All three differ", firmware recorded). Bob's notes hold three bugs, polish, and new play features; this runbook turns each note into an item (`PT-nn`), a bug (`B1`–`B3`) or a plan step (`P1`–`P9`).
 
-**How a step runs:** the review loop in `docs/sdlc.md` §4 (one Opus attack, Sonnet fix-checks, trust CI, block only on the §4 list) and the merge rule in `CLAUDE.md` (squash-merge once CI is green and the latest review says `Blocking: none`). `Done when` for every step: its numbered items, its `Tests:` line and the hard constraints below.
+**How a step runs:** the review loop in `docs/sdlc.md` §4 (one Opus attack, Sonnet fix-checks, trust CI, block only on the §4 list) and the merge rule in `AGENTS.md` (Bob squash-merges once CI is green and every review the [review matrix](../../../AGENTS.md#rules) requires is APPROVE on the same head, each headed with its [review line](../../../AGENTS.md#who-does-what)). `Done when` for every step: its numbered items, its `Tests:` line and the hard constraints below.
 
 **Hard constraints (every step):**
 

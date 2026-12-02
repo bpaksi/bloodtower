@@ -1,0 +1,446 @@
+# Labels each PR merge:auto, merge:trial or merge:bob (issue #702), and turns GitHub auto-merge
+# on for merge:auto PRs (issue #704) and, during the two-week trial only, merge:trial PRs
+# (issue #705). Bob merges merge:bob PRs, and merge:trial PRs outside the trial. Agents
+# still never merge.
+#
+# Safety: `pull_request_target` and `issue_comment` both run with main's copy of this file,
+# and the job checks out main (never the PR head) and runs main's scripts/merge-policy.mjs.
+# The script reads the PR's file list, diff, labels and comments through `gh`; it never runs
+# or imports PR code. So a PR can't relabel itself by editing the policy, and a PR that edits
+# the policy is labelled merge:bob by main's copy. The auto-merge steps run gh only, with the
+# MERGE_TOKEN secret in their own env; no step that holds it runs or reads PR code.
+#
+# Triggers: a new or updated PR, a label change (needs-owner, plan:hitl, or someone setting a
+# merge:* label by hand, which this run puts back), and a PR comment (a review line such as
+# `Review B (...), head <sha>, verdict APPROVE` can move a PR to trial). Label writes made
+# with GITHUB_TOKEN don't start new workflow runs, so this can't loop. A schedule (and a manual
+# run) starts only the disarm job, which turns auto-merge off once the trial has ended. The
+# disarm job also runs on every PR event and PR comment (issues #786, #801), so the first such
+# event after the end date closes the gap before the hourly run.
+#
+# The script creates any missing merge:* label before it labels. The for-bob job checks
+# the PR body's For Bob section against the PR's tier (scripts/check-for-bob.mjs, issue #703).
+name: merge-policy
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+  # The disarm job only (issue #768): hourly, off the top of the hour, and by hand.
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  # Checkout of main's scripts.
+  contents: read
+  # The linked issue's kind label and Touches line.
+  issues: read
+  # Labels on the PR.
+  pull-requests: write
+
+# The auto-merge trial (issue #705): the trial's last day, YYYY-MM-DD in UTC. Also in
+# AGENTS.md's local block; change both together.
+#   ""     the trial is off: merge:trial PRs are labelled, and Bob merges them.
+#   a date merge:trial PRs auto-merge through that day.
+#   past   scripts/merge-policy.mjs labels would-be trial PRs merge:bob, until #706 decides,
+#          and the hourly disarm job turns auto-merge off on any still armed (#768).
+# At workflow level so all three jobs (label, for-bob and disarm) read the same value.
+# The end date is 14 days after the first trial merge. The coordinator sets it in a one-line
+# merge:bob PR once that merge happens. A malformed value fails every job that reads it.
+env:
+  MERGE_TRIAL_END: ""
+
+# Concurrency is per job, not per workflow: `label` keeps one group for both events (one label
+# writer per PR at a time), and `for-bob` has its own, so a comment's run can't cancel the
+# for-bob check a push started.
+jobs:
+  label:
+    # Comments re-run it only on open PRs; a comment on an issue or a closed PR does nothing.
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request && github.event.issue.state == 'open')
+    concurrency:
+      group: merge-policy-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      # The tier this run wrote (issue #762). The script prints only fixed `debug` lines and then
+      # one result line, `#<n>: <tier>: head <sha>: <reasons>`, from a single console.log. The
+      # reasons hold PR file paths, and a path can contain a newline or `::`. The script escapes
+      # both (logSafe, issue #779) before printing, and its errors on stderr too, so PR data
+      # can't write a workflow command (`::error::`, `::add-mask::`, ...) into this log. Even
+      # unescaped, such text could only come after the tier and head on the result line, so only
+      # the first line that starts with `#<n>: ` counts, and only its fixed tier and head prefix
+      # is read; the rest of the output is ignored. That read is main's script too
+      # (`--parse-result`, issue #786), so it has unit tests; it prints exactly `<tier> <head>`
+      # or fails, and the step checks both values against fixed patterns before using them. The
+      # read-back below must agree with the tier, so neither source alone decides. The head is
+      # the commit the classifier judged (its reviews are on that head); the auto-merge step pins
+      # auto-merge to it (issue #768).
+      - name: classify and label
+        id: label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        shell: bash
+        # The runner image ships Node and gh; the script has no dependencies. `shell: bash` runs
+        # with -e and pipefail, so a failed --apply or --parse-result fails the step.
+        run: |
+          out="$(node scripts/merge-policy.mjs --apply "$PR_NUMBER")"
+          printf '%s\n' "$out"
+          parsed="$(printf '%s\n' "$out" | node scripts/merge-policy.mjs --parse-result "$PR_NUMBER")"
+          written=""
+          head=""
+          extra=""
+          read -r written head extra <<< "$parsed"
+          case "$written" in
+            merge:auto|merge:trial|merge:bob) ;;
+            *)
+              echo "::error::merge-policy: #$PR_NUMBER: the classifier printed no tier line"
+              exit 1
+              ;;
+          esac
+          if [[ ! "$head" =~ ^[0-9a-f]{40}$ ]] || [ -n "$extra" ]; then
+            echo "::error::merge-policy: #$PR_NUMBER: the classifier printed no head SHA"
+            exit 1
+          fi
+          echo "written=$written" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+      # The tier is then read back from the PR's labels and must equal the tier the step above
+      # wrote. A read just after a tier change can be stale (it can still show the old label), so
+      # a mismatch is read again, up to 5 times 3 s apart, and then fails the job (and auto-merge
+      # goes off). Label names are set by this job and by people with write access. Exactly one
+      # merge:* label, equal to one of the three fixed names, or the job fails. The script only
+      # removes the three tier names, so an unknown merge:* label (a typo such as merge:foo)
+      # stays until a person removes it; the error says how, and the removal re-runs this job.
+      # Then main's script decides from the tier and MERGE_TRIAL_END whether it auto-merges
+      # today (`yes` or `no`, nothing else). This step holds GITHUB_TOKEN, not MERGE_TOKEN.
+      # It prints raw label names only through the script (`--log-safe`, `--stray-hint`, issue
+      # #794), so a label name can't write a workflow command; after the read-back matches,
+      # `$tiers` is one of the three fixed names.
+      - name: read the tier back
+        id: classify
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          WRITTEN: ${{ steps.label.outputs.written }}
+        shell: bash
+        run: |
+          case "$WRITTEN" in
+            merge:auto|merge:trial|merge:bob) ;;
+            *)
+              echo "::error::merge-policy: #$PR_NUMBER: unexpected written tier: [$WRITTEN]"
+              exit 1
+              ;;
+          esac
+          tiers=""
+          for attempt in 1 2 3 4 5; do
+            tiers="$(gh pr view "$PR_NUMBER" --json labels \
+              --jq '[.labels[].name | select(startswith("merge:"))] | join(",")')"
+            if [ "$tiers" = "$WRITTEN" ]; then
+              break
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              # Raw label names are printed only through main's logSafe (issue #794).
+              safe="$(node scripts/merge-policy.mjs --log-safe "$tiers")"
+              echo "merge-policy: debug: #$PR_NUMBER: read [$safe], wrote $WRITTEN; reading again in 3 s"
+              sleep 3
+            fi
+          done
+          if [ "$tiers" != "$WRITTEN" ]; then
+            # The names as JSON, not the comma-joined list above: a label name can hold a comma
+            # (issue #779). The script quotes each stray name, escapes it for the log, and prints
+            # nothing when every merge:* label is a tier.
+            names="$(gh pr view "$PR_NUMBER" --json labels \
+              --jq '[.labels[].name | select(startswith("merge:"))]')"
+            hint="$(node scripts/merge-policy.mjs --stray-hint "$PR_NUMBER" "$names")"
+            if [ -n "$hint" ]; then
+              echo "::error::$hint"
+            else
+              safe="$(node scripts/merge-policy.mjs --log-safe "$tiers")"
+              echo "::error::merge-policy: #$PR_NUMBER: this run wrote $WRITTEN but the labels read back as [$safe]"
+            fi
+            exit 1
+          fi
+          auto="$(node scripts/merge-policy.mjs --auto-merges "$tiers")"
+          case "$auto" in
+            yes|no) ;;
+            *)
+              echo "::error::merge-policy: #$PR_NUMBER: unexpected auto-merge answer: [$auto]"
+              exit 1
+              ;;
+          esac
+          echo "#$PR_NUMBER: tier $tiers, trial end [${MERGE_TRIAL_END}], auto-merges: $auto"
+          echo "tier=$tiers" >> "$GITHUB_OUTPUT"
+          echo "auto=$auto" >> "$GITHUB_OUTPUT"
+      # Issue #704 (Bob, 2026-12-01): "Bob merges merge:bob and merge:trial PRs; the
+      # merge-policy workflow merges merge:auto PRs. Agents still never merge." Issue #705 adds
+      # merge:trial PRs while the trial is on (MERGE_TRIAL_END above).
+      # Auto-merge is on only while the step above said `yes` (merge:auto, or merge:trial during
+      # the trial) and the PR is open, not a draft and not from a fork; GitHub then merges when
+      # `check` is green and the branch is up to date. A trial PR's `check` includes the full
+      # e2e suite: the classifier makes trial only code the e2e suite runs for.
+      # Every other run turns it off, so a PR that leaves those tiers stops merging by itself.
+      # Behind main (issue #762): `main` requires an up-to-date branch, and auto-merge never
+      # updates one, so an armed PR that falls behind waits. Nothing here updates it: a merge
+      # to main starts no event on the open PRs, and an update from this job would need a new
+      # MERGE_TOKEN step. The coordinator's update round does it instead: after each merge it
+      # runs `gh pr update-branch <n>` (a merge commit, never a rebase or force-push) on each open
+      # merge:auto PR that is behind, and on merge:trial PRs while the trial is on. That push is
+      # a `synchronize` event: this job re-classifies the new head, auto-merge stays on only if
+      # the tier still says so, and GitHub merges once `check` is green on the updated head.
+      # The head is pinned (issue #768): auto-merge goes on only while the PR's head is still the
+      # head the classifier judged, and `--match-head-commit` makes GitHub refuse the enable if a
+      # push lands in between. A head that moved since classifying turns auto-merge off here; the
+      # push's own run classifies the new head. A refused enable fails the job, and the failure
+      # step turns auto-merge off.
+      # Safety: MERGE_TOKEN is in this step's env, the failure step's and the disarm job's
+      # `gh pr merge --disable-auto` step only. Nothing from the PR runs here: this is main's
+      # checkout, the PR number comes from the event, and the values read back from `gh` are
+      # enums, booleans and a 40-hex SHA, checked before use.
+      # The token is a fine-grained one, not GITHUB_TOKEN, because a merge made with
+      # GITHUB_TOKEN starts no workflow, and e2e-main.yml must run on the merge commit.
+      - name: auto-merge (merge:auto, and merge:trial during the trial)
+        env:
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          TIER: ${{ steps.classify.outputs.tier }}
+          AUTO: ${{ steps.classify.outputs.auto }}
+          CLASSIFIED_HEAD: ${{ steps.label.outputs.head }}
+        shell: bash
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::merge-policy: the MERGE_TOKEN secret is not set"
+            exit 1
+          fi
+          case "$AUTO" in
+            yes|no) ;;
+            *)
+              echo "::error::merge-policy: #$PR_NUMBER: unexpected auto-merge answer: [$AUTO]"
+              exit 1
+              ;;
+          esac
+          if [[ ! "$CLASSIFIED_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::merge-policy: #$PR_NUMBER: unexpected classified head: [$CLASSIFIED_HEAD]"
+            exit 1
+          fi
+          info="$(gh pr view "$PR_NUMBER" --json state,isDraft,isCrossRepository,autoMergeRequest,headRefOid \
+            --jq '"\(.state) \(.isDraft) \(.isCrossRepository) \(.autoMergeRequest != null) \(.headRefOid)"')"
+          read -r state draft cross enabled head <<< "$info"
+          case "$state" in OPEN|CLOSED|MERGED) ;; *) bad=1 ;; esac
+          for flag in "$draft" "$cross" "$enabled"; do
+            case "$flag" in true|false) ;; *) bad=1 ;; esac
+          done
+          if [[ ! "$head" =~ ^[0-9a-f]{40}$ ]]; then bad=1; fi
+          if [ -n "${bad:-}" ]; then
+            echo "::error::merge-policy: unexpected PR state from gh: $info"
+            exit 1
+          fi
+          if [ "$state" != "OPEN" ]; then
+            echo "#$PR_NUMBER is $state: auto-merge left alone"
+            exit 0
+          fi
+          if [ "$head" != "$CLASSIFIED_HEAD" ]; then
+            # A push landed after classifying: an expected race, fully recovered by turning
+            # auto-merge off here and letting the push's own run judge the new head.
+            moved="head moved from $CLASSIFIED_HEAD to $head since classifying"
+            if [ "$enabled" = "true" ]; then
+              gh pr merge "$PR_NUMBER" --disable-auto
+              echo "#$PR_NUMBER: $TIER, $moved: auto-merge turned off"
+            else
+              echo "#$PR_NUMBER: $TIER, $moved: auto-merge stays off"
+            fi
+          elif [ "$AUTO" = "yes" ] && [ "$draft" = "false" ] && [ "$cross" = "false" ]; then
+            if [ "$enabled" = "true" ]; then
+              echo "#$PR_NUMBER: $TIER, head $head, auto-merge already on"
+            else
+              gh pr merge "$PR_NUMBER" --auto --squash --match-head-commit "$CLASSIFIED_HEAD"
+              echo "#$PR_NUMBER: $TIER, auto-merge turned on (squash, head $CLASSIFIED_HEAD)"
+            fi
+          elif [ "$enabled" = "true" ]; then
+            gh pr merge "$PR_NUMBER" --disable-auto
+            echo "#$PR_NUMBER: $TIER (draft $draft, fork $cross), auto-merge turned off"
+          else
+            echo "#$PR_NUMBER: $TIER (draft $draft, fork $cross), auto-merge stays off"
+          fi
+      # Fail safe: if labelling or the step above failed, the PR's tier is unknown, so it must
+      # not merge by itself. Turn auto-merge off and keep the job red (decision 0003).
+      # It fails closed (issue #762): only a clean `false` from gh skips the disable. If gh
+      # can't read the PR, or prints anything but `true` or `false`, it still tries
+      # `--disable-auto`, and a failed disable is its own error.
+      - name: turn auto-merge off after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        shell: bash
+        run: |
+          if ! enabled="$(gh pr view "$PR_NUMBER" --json state,autoMergeRequest \
+            --jq '(.state == "OPEN") and (.autoMergeRequest != null)')"; then
+            echo "::error::merge-policy: #$PR_NUMBER: could not read the PR; turning auto-merge off anyway"
+            enabled="unknown"
+          fi
+          if [ "$enabled" = "false" ]; then
+            echo "::error::merge-policy: #$PR_NUMBER: the job failed, auto-merge was not on"
+          elif gh pr merge "$PR_NUMBER" --disable-auto; then
+            echo "::error::merge-policy: #$PR_NUMBER: the job failed, auto-merge turned off"
+          else
+            echo "::error::merge-policy: #$PR_NUMBER: the job failed and turning auto-merge off failed too (gh said [$enabled]); turn it off by hand: gh pr merge $PR_NUMBER --disable-auto"
+          fi
+          exit 1
+
+  # Issue #703: a merge:bob PR must fill the template's For Bob section. The script runs main's
+  # classifier itself, so it judges the same tier `label` writes without waiting on that job.
+  # Same safety as `label`: main's checkout, main's scripts and template, the PR read through
+  # `gh` and never put in a shell line. A failure or an error fails this job.
+  # Proven on GitHub in PR #752 (issue #747): red without the section, green once it's filled,
+  # and not cancelled by a comment posted right after a push.
+  # PR events only: a comment's run doesn't show in the PR's checks. Editing the PR body re-runs
+  # it (the `edited` event); a newer PR event replaces an older run, which is the one to report.
+  # A tier change caused only by a comment (a review moving the PR to trial) doesn't re-run it
+  # (issue #747): `label`'s GITHUB_TOKEN label write starts no workflow, and re-running from
+  # the comment would need `actions: write`. The result follows the next push or body edit,
+  # and the job's log says so.
+  for-bob:
+    if: github.event_name == 'pull_request_target'
+    concurrency:
+      group: merge-policy-for-bob-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Checkout of main's scripts and template.
+      contents: read
+      # The linked issue's kind label and Touches line, for the classifier.
+      issues: read
+      # The PR's body, files, diff, labels and comments.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: check the For Bob section
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: node scripts/check-for-bob.mjs "$PR_NUMBER"
+
+  # Issue #768: after the trial's end date, no PR but a merge:auto one may stay armed. A trial
+  # PR armed before the end date would otherwise still merge if a failed `check` were re-run
+  # and went green, since a re-run starts no `label` run. Once MERGE_TRIAL_END has passed, this
+  # turns auto-merge off on every open PR whose auto-merge is on and whose only merge:* label
+  # isn't merge:auto. With the trial off or on, the script reads nothing and prints an empty
+  # line, and the MERGE_TOKEN step is skipped.
+  # When it runs (issue #786): hourly at :41, by hand, on every PR event, and on every comment
+  # on a PR, open or closed (issue #801). Scheduled runs can start late, so the hourly run alone
+  # left an armed trial PR armed for 41 minutes or more after the end date; the first PR event
+  # or PR comment after the date now disarms every such PR, not just its own. With no event in
+  # that window the gap stays until the hourly run. A comment on a plain issue doesn't run it:
+  # a plain issue can't be armed or merge, so those runs only re-listed every open PR. Every
+  # event on a PR, armed or not, is still a PR event or PR comment, so the `if` below leaves no
+  # new gap. The `if` only picks which events run the job; once it runs, any error still fails
+  # it (fails closed). Runs for one PR share a group, and a newer event replaces an older one;
+  # the hourly and manual runs share another and never cancel.
+  # The check (issue #801): `merge-policy / disarm` shows on every PR. Before the end date it
+  # passes with an empty list and its MERGE_TOKEN step shows as skipped; a run replaced by a
+  # newer event on the same PR shows as cancelled. Both are normal, not a problem. Don't make
+  # it a required check in branch protection: a cancelled run would then block the merge. (A
+  # job skipped by a job-level `if` counts as a success there, so only cancelled runs block.)
+  # A narrow race, which fails safe (issue #801): if this lists a PR while it is armed under a
+  # non-auto tier, and the label job re-labels it merge:auto and keeps it armed before this
+  # disarms it, the PR ends up merge:auto with auto-merge off. It can't merge by itself then,
+  # so nothing merges early; the next event on that PR re-arms it through the label job. The
+  # hourly run doesn't re-arm (it holds no classifier), so a PR with no further event waits.
+  # Bob's own auto-merge (issue #786): after the end date, this also turns off auto-merge Bob
+  # set by hand on a merge:bob PR, within the hour or at the next event, for as long as
+  # MERGE_TRIAL_END holds a past date. That is on purpose: a trial PR the classifier moved to
+  # merge:bob whose disarm failed looks the same, and leaving it armed would not fail closed.
+  # (The label job already turns it off at any event on that PR.) Clear MERGE_TRIAL_END to
+  # stop this once #706 decides.
+  # Safety: main's checkout and script; no PR code runs and no PR text reaches a `run:` line
+  # (the list is PR numbers, checked against a digits-only pattern twice). The listing step
+  # holds GITHUB_TOKEN with read access only. MERGE_TOKEN is in the second step's env, which runs
+  # `gh pr merge <n> --disable-auto` and, when that fails, reads back one boolean (is the PR
+  # open with auto-merge on) and nothing else. Any error fails the job (decision 0003).
+  disarm:
+    # PR comments only (issue #801); every other event (PR events, schedule, manual) runs it.
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    concurrency:
+      group: merge-policy-disarm-${{ github.event.pull_request.number || github.event.issue.number || 'hourly' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request_target' || github.event_name == 'issue_comment' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Checkout of main's scripts.
+      contents: read
+      # The open PRs' labels and auto-merge state.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: list armed PRs after the trial
+        id: list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          out="$(node scripts/merge-policy.mjs --disarm-list)"
+          if [[ ! "$out" =~ ^([0-9]+( [0-9]+)*)?$ ]]; then
+            echo "::error::merge-policy: unexpected disarm list: [$out]"
+            exit 1
+          fi
+          echo "trial end [${MERGE_TRIAL_END}], PRs to disarm: [${out}]"
+          echo "numbers=$out" >> "$GITHUB_OUTPUT"
+      - name: turn auto-merge off after the trial
+        if: steps.list.outputs.numbers != ''
+        env:
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBERS: ${{ steps.list.outputs.numbers }}
+        shell: bash
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::merge-policy: the MERGE_TOKEN secret is not set"
+            exit 1
+          fi
+          if [[ ! "$NUMBERS" =~ ^[0-9]+( [0-9]+)*$ ]]; then
+            echo "::error::merge-policy: unexpected disarm list: [$NUMBERS]"
+            exit 1
+          fi
+          failed=""
+          read -r -a list <<< "$NUMBERS"
+          for n in "${list[@]}"; do
+            if gh pr merge "$n" --disable-auto; then
+              echo "#$n: the trial has ended, auto-merge turned off"
+              continue
+            fi
+            # Another run (the label job, or a disarm run for another event) can turn it off
+            # between the listing and here, or the PR can close: an expected race, fully
+            # recovered when a clean `false` says it is no longer armed. Anything else is an error.
+            if armed="$(gh pr view "$n" --json state,autoMergeRequest \
+              --jq '(.state == "OPEN") and (.autoMergeRequest != null)')" && [ "$armed" = "false" ]; then
+              echo "merge-policy: debug: #$n: auto-merge was already off, or the PR closed"
+            else
+              echo "::error::merge-policy: #$n: turning auto-merge off failed; turn it off by hand: gh pr merge $n --disable-auto"
+              failed="${failed:+$failed }$n"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            exit 1
+          fi
