@@ -208,7 +208,14 @@ describe("A1-02a: pack to job, work folder, needs list", () => {
     const job = JSON.parse(readFileSync(join(wf, "test", "asset-job.json"), "utf8")) as Job;
     expect(job.story).toBe("test");
     const json = run(["test", "--json", "--work-folder", wf]);
-    expect(JSON.parse(json.out)[0]).toEqual({
+    const rows = JSON.parse(json.out) as { id: string }[];
+    expect(rows.find((row) => row.id === "glow.cover")).toEqual({
+      id: "glow.cover",
+      kind: "glow",
+      origin: "built",
+      status: "missing",
+    });
+    expect(rows[0]).toEqual({
       id: "chapter-card.01~vo-01",
       kind: "line",
       origin: "job",
