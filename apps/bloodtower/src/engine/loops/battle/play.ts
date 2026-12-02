@@ -4,6 +4,7 @@ import type { LoopDefinition, LoopFrame } from "../../loop/types.ts";
 import { battleTuningFrom, foeWounds } from "../../rules/battle/index.ts";
 import type { GoldMap, RewardCard } from "../../rules/battle/reward.ts";
 import { CURSED_ADVANTAGE_LIMIT, countedAdvantages } from "../../rules/corruption/cursed.ts";
+import { itemName } from "../../rules/items/index.ts";
 import { poolSides } from "../../rules/purse/index.ts";
 import { GUARD_VIRTUE } from "../../rules/virtues/index.ts";
 import { tryChapters } from "../chapter/chapters.ts";
@@ -100,6 +101,8 @@ export type BattleLocal = {
   /** The round whose picks the board last showed counted, for Cursed's dimmed row (Q-C4-05). */
   last: { round: number; heroes: { heroId: string; counted: string[]; dimmed: string[] }[] } | null;
   refusal?: string | null;
+  /** TEST ONLY: the item id a win draws as its card (`~test-battle:` `card=`); 1.0 draws none. */
+  testCard?: string | null;
 };
 
 export type BattleDone = {
@@ -249,6 +252,9 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
     atBuilding: Boolean(play.content.board.spaceById.get(spaceId)?.building),
     heroes,
     gold,
+    testCard: local.testCard
+      ? { id: local.testCard, name: itemName(local.testCard) ?? local.testCard, placeholder: true }
+      : null,
   });
   for (const id of heroes) {
     const sheet = heroSheet(clock, id);
@@ -481,7 +487,13 @@ const offerBattle = (
 const takeFoe = (
   play: PlayState,
   spaceId: string,
-): { level: number; wounds: number | undefined; rolls: boolean[]; stepUp: boolean | undefined } => {
+): {
+  level: number;
+  wounds: number | undefined;
+  rolls: boolean[];
+  stepUp: boolean | undefined;
+  card: string | null;
+} => {
   const test = play.testBattle ?? null;
   play.testBattle = null;
   const left = (play.standingFoes ?? []).find((foe) => foe.spaceId === spaceId);
@@ -491,6 +503,7 @@ const takeFoe = (
     wounds: test?.wounds ?? left?.wounds,
     rolls: test?.rolls ?? [],
     stepUp: test?.stepUp,
+    card: test?.card ?? null,
   };
 };
 
@@ -541,6 +554,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       applied: false,
       done: false,
       last: null,
+      ...(foe.card ? { testCard: foe.card } : {}),
     });
   },
   body: (local, ctx) => {

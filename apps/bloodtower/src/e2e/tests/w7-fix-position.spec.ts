@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   type AcceptanceHost,
-  captureFrames,
   enterWithoutTower,
   finishPieceCheck,
   holdHeroesFromTest,
@@ -15,12 +14,6 @@ import { act, actByAction, actOn, deviceMain, readStatus } from "./support/devic
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
-const HERO_NAME: Record<(typeof HERO_IDS)[number], string> = {
-  "hero-a": "Hero A",
-  "hero-b": "Hero B",
-  "hero-c": "Hero C",
-  "hero-d": "Hero D",
-};
 const REACHABLE_JOIN = () => "192.0.2.10";
 
 type Space = { id: string; name: string; building?: string; adjacent: string[] };
@@ -49,15 +42,8 @@ const settle = async (page: Page, before: string) => {
   await expect.poll(async () => marker(page), { timeout: 15_000 }).not.toBe(before);
 };
 
-const buildingTitle = (building: string) => building.charAt(0).toUpperCase() + building.slice(1);
-
-const heroName = (heroId: string | null) =>
-  heroId && heroId in HERO_NAME ? HERO_NAME[heroId as (typeof HERO_IDS)[number]] : "";
-
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 
-/** The day-end skull step: the tower drop prompt, or the drawn drop without the tower (DEC-305). */
-const SKULL_STEP = 'button[data-prompt-id*="skull-drop"], button[data-prompt-id^="skull-sim-day-"]';
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 
 /** Done on the three setup steps, Begin, then Continue through the four opening moments. No walk. */
@@ -170,7 +156,7 @@ test("CU/05 Fix my position lives in Game board setup and moves the group for fr
 }, testInfo) => {
   test.setTimeout(180_000);
   const session = await hostFor(testInfo, "cu05-fix");
-  const { context, board, device } = await openTable(browser, testInfo, session);
+  const { context, device } = await openTable(browser, testInfo, session);
   try {
     await device.setViewportSize({ width: 768, height: 1024 });
     const start = await readStatus(device);

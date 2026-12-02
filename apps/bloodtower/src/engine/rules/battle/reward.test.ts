@@ -55,13 +55,8 @@ describe("DEC-177, DEC-646 a fall's loss is split evenly and capped; the remaind
 });
 
 describe("DEC-120 the reward card by foe level", () => {
-  it("the 1.0 level-3 deck is gold only: no card (C4/03 EV-01)", () => {
-    expect(rewardCardFor(3)).toBeNull();
-  });
-
-  it("another level draws the 1.0 placeholder card, a healing potion", () => {
-    expect(rewardCardFor(1)).toEqual({ id: "potion", name: "Healing potion", placeholder: true });
-    expect(rewardCardFor(2)?.id).toBe("potion");
+  it("every 1.0 level, 1 to 4, is gold only: no card (C4/03 EV-01, Bob 2026-11-30)", () => {
+    for (const level of [1, 2, 3, LETHAL_FOE_LEVEL]) expect(rewardCardFor(level)).toBeNull();
   });
 });
 
