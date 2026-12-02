@@ -48,6 +48,30 @@ describe("checkPlaywrightImage", () => {
     assert.match(errors[0], /e2e-main\.yml: no mcr\.microsoft\.com\/playwright image/);
   });
 
+  it("fails when a matching image is only in a comment", () => {
+    fresh("comment");
+    write(".github/workflows/check.yml", workflow("mcr.microsoft.com/playwright:v1.64.0-noble"));
+    write(
+      ".github/workflows/e2e-main.yml",
+      "jobs:\n  e2e:\n    runs-on: ubuntu-latest\n    # container:\n    #   image: mcr.microsoft.com/playwright:v1.64.0-noble\n",
+    );
+    const errors = checkPlaywrightImage(root);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /e2e-main\.yml: no mcr\.microsoft\.com\/playwright image/);
+  });
+
+  it("fails when a matching image is only on another job", () => {
+    fresh("other-job");
+    write(".github/workflows/check.yml", workflow("mcr.microsoft.com/playwright:v1.64.0-noble"));
+    write(
+      ".github/workflows/e2e-main.yml",
+      "jobs:\n  suite:\n    container:\n      image: mcr.microsoft.com/playwright:v1.64.0-noble\n  e2e:\n    runs-on: ubuntu-latest\n",
+    );
+    const errors = checkPlaywrightImage(root);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /e2e-main\.yml: no mcr\.microsoft\.com\/playwright image/);
+  });
+
   it("fails when @playwright/test is not an exact version", () => {
     fresh("range", "^1.64.0");
     write(".github/workflows/check.yml", workflow("mcr.microsoft.com/playwright:v1.64.0-noble"));
