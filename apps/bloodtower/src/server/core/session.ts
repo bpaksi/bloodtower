@@ -656,10 +656,13 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       if (effect.code === "invalid-state") tellDevice(effect.message, effect.code, target);
       else tellDevice(`${effect.message} (${effect.code})`, "invalid-state", target);
     }
-    // Contract (#664): a press owns one ack. The first forwarding outcome (volume-result,
+    // Contract (#664, #828): a press owns one ack. The first forwarding outcome (volume-result,
     // piece-check-drum-result or tower-result) takes it and `forward()` marks it settled, so any
-    // later follow-up in the same apply carries none. No flow yields two such outcomes today;
-    // acked.test.ts pins that the ack rises exactly once when a follow-up is forwarded.
+    // later follow-up in the same apply carries none.
+    // Tested in `acked.test.ts`: a single forwarded follow-up (`tower-result`) bumps `acked`
+    // exactly once, even when that follow-up throws.
+    // Not tested: two forwarding outcomes in one `apply()` — no public `CoreSession` flow emits
+    // more than one today.
     let forwardedAck = false;
     const forwardAck = (): string | undefined => {
       const next = ack?.forward();
