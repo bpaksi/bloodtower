@@ -1,8 +1,8 @@
 # A1 + P2 build runbook
 
-Builds asset-studio P2 S3-fix to S9 (release 0.2), then Bloodtower A1 steps 2 to 8 and 8b, up to Bob's G-A1. Claude is the manager only: it makes worktrees, briefs and launches subagents, runs the review loop, merges, and keeps this file current. It writes no product code itself.
+Builds asset-studio P2 S3-fix to S9 (release 0.2), then Bloodtower A1 steps 2 to 8 and 8b, up to Bob's G-A1. Claude is the manager only: it makes worktrees, briefs and launches subagents, runs the review loop and keeps this file current. It writes no product code itself.
 
-**Bob's rulings, 2026-11-08:** every code-writing subagent runs on Sonnet ("use Sennett for the code writing sub agents"). No art generation today: no real image-provider call, no A1-4 render and no G-A1 art run until Bob lifts the hold; code and tests with fake providers go on. Claude handles S9, the 0.2 release, on Bob's npm login ("Can you handle S9"). "Yes, merge on green": Claude squash-merges once CI is green and the latest review says `Blocking: none`. S7 Touches widened ("Grant all four"). "Let's go with your recommendations, can review after build": multi-profile keys `<id>~<profile>`, job sounds stored as drafts, and the manager's later defaults.
+**Bob's rulings, 2026-11-08:** every code-writing subagent runs on Sonnet ("use Sennett for the code writing sub agents"). No art generation today: no real image-provider call, no A1-4 render and no G-A1 art run until Bob lifts the hold; code and tests with fake providers go on. Claude handles S9, the 0.2 release, on Bob's npm login ("Can you handle S9"). "Yes, merge on green" (since replaced: Bob merges, per AGENTS.md's [Rules](../../../AGENTS.md#rules)). S7 Touches widened ("Grant all four"). "Let's go with your recommendations, can review after build": multi-profile keys `<id>~<profile>`, job sounds stored as drafts, and the manager's later defaults.
 
 **Assumption, not a ruling:** Claude runs asset-studio's remaining P2 steps, since Bob asked for this plan to build them. Before each step starts, Claude checks for an open PR or `agent/*` branch on that step and stops it if one exists.
 
@@ -35,7 +35,7 @@ At most four developers run at once.
    - asset-studio (its AGENTS.md: two reviews on different models): round 1 is Review A, an Opus adversarial attack (bugs, races, store integrity, the brief's survival invariants), and Review B, a Sonnet review against the brief's ACs and requirement ids. Rounds 2 and 3 are Sonnet fix-checks of earlier findings only.
    - bloodtower (`docs/sdlc.md` §4): `verifier` once, then `adversary-bugs` (Opus) in round 1, plus `adversary-prd` when the step claims PRD ids; Sonnet fix-checks in rounds 2 and 3.
    - Findings go back to the same developer (SendMessage), never to a new one.
-4. **Merge.** One PR at a time, squash, `--match-head-commit`, once CI is green and the latest review says `Blocking: none`. After round 3 with blockers left: label `needs-bob` and stop that step; the rest of the wave goes on. Docs-only PRs merge on green.
+4. **Merge.** Bob squash-merges one PR at a time once CI is green and every review the [review matrix](../../../AGENTS.md#rules) requires is APPROVE on the same head, each headed with its [review line](../../../AGENTS.md#who-does-what). After round 3 with findings left: label `needs-owner` (`needs-bob` outside a `Plan:` milestone) and stop that step; the rest of the wave goes on. Docs-only PRs merge on green.
 5. **Record.** The step's Result line in P2 or A1 and the Status table below, in the step's own PR where it can be, otherwise a docs PR at the end of the wave.
 
 ## Bob's touchpoints

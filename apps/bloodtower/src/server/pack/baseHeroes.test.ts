@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { BASE_HERO_ROLES } from "../../engine/loops/encounter/picks.ts";
 import { heroRoleSchema } from "../../protocols/pack-v2/ids.ts";
 import { loadPackV2Dir } from "./v2/load.ts";
 
@@ -32,6 +33,10 @@ describe("base pack heroes (#609, DEC-936, DEC-378)", () => {
     expect(raw.heroes.map((h) => h.role)).toContain("bard");
     expect(heroRoleSchema.safeParse("bard").success).toBe(true);
     expect(heroRoleSchema.safeParse("scholar").success).toBe(false);
+  });
+
+  it("the engine's BASE_HERO_ROLES is the base pack's hero id to role map, so it cannot drift", () => {
+    expect(BASE_HERO_ROLES).toEqual(Object.fromEntries(raw.heroes.map((h) => [h.id, h.role])));
   });
 
   it("EV-03: the pack still loads with the new values", () => {
