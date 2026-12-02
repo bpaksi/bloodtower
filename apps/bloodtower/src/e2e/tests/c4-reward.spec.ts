@@ -77,19 +77,17 @@ test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-on
       // EV-06: two iPads press 100 ms apart; the first press's hero takes the card.
       const first = giveButtons(pad2).filter({ hasText: /./ }).nth(2);
       const firstName = ((await first.textContent()) ?? "").replace("Give to ", "");
-      await Promise.all([
-        actOn(pad2, first),
-        (async () => {
-          await pad.waitForTimeout(100);
-          // The second iPad's press, if its button is still on the page (the first may have closed it).
-          await pad.evaluate(() => {
-            const late = document.querySelector<HTMLButtonElement>(
-              "main.bt-device button[data-give]",
-            );
-            late?.click();
-          });
-        })(),
-      ]);
+      await expect(first).toBeEnabled({ timeout: WAIT_MS });
+      // The 100 ms gap starts only once the first press has been clicked (its act is on the
+      // socket). Starting it beside `actOn`, whose own checks before the click can take longer
+      // than 100 ms on a loaded runner, let the "second" press reach the host first (#778).
+      await first.click();
+      await pad.waitForTimeout(100);
+      // The second iPad's press, if its button is still on the page (the first may have closed it).
+      await pad.evaluate(() => {
+        const late = document.querySelector<HTMLButtonElement>("main.bt-device button[data-give]");
+        late?.click();
+      });
       await expect(beat(board, "taken")).toBeVisible({ timeout: WAIT_MS });
       await expect(rewardLines(board)).toHaveText(`${firstName} takes Healing potion.`);
       await expect(giveButtons(pad)).toHaveCount(0);

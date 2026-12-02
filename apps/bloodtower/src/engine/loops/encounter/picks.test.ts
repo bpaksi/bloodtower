@@ -6,6 +6,7 @@ import { setHeroLedger } from "../event/state.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { type ShellStory, TEST_STORY } from "../session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
+import { bindShellState, clearShellState, tryShellState } from "../session/shellRef.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
 import { projectShellView } from "../session/view.ts";
@@ -255,5 +256,39 @@ describe("Silver Tongue role matching (#626, DEC-681, DEC-936)", () => {
     restorePicksFromLog(play, [], { chapter: 1, heroRoles: { "hero-a": "bard" } });
     group.heroIds = ["hero-a"];
     expect(pickPrice(play, group.id, "rally")).toBe(4);
+  });
+
+  it("a host restart in a custom pack that reuses base hero ids keeps the story's roles", () => {
+    const { play, group } = setupGroup(["hero-f"]);
+    const customStory: ShellStory = {
+      ...basePackStory,
+      heroes: [{ id: "hero-f", name: "Hero F", card: { role: "fighter" } }],
+    };
+    const shell: ShellState = {
+      ...initialShellState({ sessionId: "s", seed: SEED, stories: [customStory] }),
+      play,
+    };
+    bindShellState(shell);
+    try {
+      restorePicksFromLog(play, [], { chapter: 1 });
+    } finally {
+      clearShellState();
+    }
+    // No shell is bound now (view projection): the story's fighter must not fall back to the base Bard.
+    expect(pickPrice(play, group.id, "rally")).toBe(5);
+  });
+});
+
+describe("tryShellState", () => {
+  it("is null with no shell bound and the bound shell otherwise", () => {
+    expect(tryShellState()).toBeNull();
+    const shell = initialShellState({ sessionId: "s", seed: SEED, stories: [basePackStory] });
+    bindShellState(shell);
+    try {
+      expect(tryShellState()).toBe(shell);
+    } finally {
+      clearShellState();
+    }
+    expect(tryShellState()).toBeNull();
   });
 });
