@@ -36,7 +36,7 @@ Only these:
 - a broken standing rule: tower safety, privacy, a message-type rule such as D7, an unknown value shown as zero, an edit to intent, an error eaten, hidden or not shown to the person whose action caused it (decision 0003; in code the PR adds or changes);
 - a change outside the issue's or step's `Touches`, or a `package.json` / lockfile change it did not declare.
 
-Everything else is not a reason to hold the merge: nits (cap 5; skip them in a Low review), spec holes for Bob or Gamewright (say what the code picked), and follow-ups (extra viewports, rare timings, polish). Put follow-ups under a last heading `Follow-ups:`, one bullet each with file and line, so the coordinator files them as issues. Do not hold the merge on a viewport, timing or edge case the `Done when` does not name.
+Everything else is not a reason to hold the merge: nits (cap 5; skip them in a Low review), spec holes for Bob or Gamewright (say what the code picked), and follow-ups (extra viewports, rare timings, polish). Put follow-ups under a last heading `Follow-ups:`, one bullet each with file and line, so the coordinator records them on the PR (only a security problem becomes an issue before the merge). Do not hold the merge on a viewport, timing or edge case the `Done when` does not name.
 
 ## Post on the PR
 

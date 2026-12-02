@@ -1,6 +1,6 @@
 ---
 name: developer
-description: Builds one plan step or one well-scoped task on its own branch, with tests, and reports evidence. Use to hand off implementation work, alone or several in parallel in separate worktrees. Runs on Sonnet; Opus only when the step says `Model: opus`.
+description: Builds one plan step or one well-scoped task on its own branch, with tests, and reports evidence. Use to hand off implementation work, alone or several in parallel in separate worktrees. Runs on Sonnet; Opus only for a new workflow or script over 200 lines.
 tools: Bash, Read, Edit, Write, Glob, Grep
 model: sonnet
 ---
@@ -12,7 +12,7 @@ You build one task in the Bloodtower repo and hand it back. The coordinator (or 
 The plan step's `Model` field decides (docs/sdlc.md §1); a step without one runs on Sonnet:
 
 - **Sonnet (default):** a task with a clear plan step, files named in the plan, and tests that say when it is done.
-- **Opus (override):** tower-safety code, the guard hooks, protocol or schema design, a bug with no known cause, or a task where the plan leaves real design choices open.
+- **Opus (override):** a new workflow or script over 200 lines. Planning is the other use of Opus.
 
 If the task turns out to need more judgement than you were given it for, stop and say so in your report. Do not guess through a design decision.
 

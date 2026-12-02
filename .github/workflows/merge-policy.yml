@@ -1,7 +1,7 @@
 # Labels each PR merge:auto, merge:trial or merge:bob (issue #702), and turns GitHub auto-merge
 # on for merge:auto PRs (issue #704) and, during the two-week trial only, merge:trial PRs
 # (issue #705). Bob merges merge:bob PRs, and merge:trial PRs outside the trial. Agents
-# still never merge.
+# still never merge. When a PR merges, the after-merge job writes its plan records.
 #
 # Safety: `pull_request_target` and `issue_comment` both run with main's copy of this file,
 # and the job checks out main (never the PR head) and runs main's scripts/merge-policy.mjs.
@@ -24,7 +24,7 @@ name: merge-policy
 
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
+    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled, closed]
   issue_comment:
     types: [created, edited, deleted]
   # The disarm job only (issue #768): hourly, off the top of the hour, and by hand.
@@ -59,7 +59,7 @@ jobs:
   label:
     # Comments re-run it only on open PRs; a comment on an issue or a closed PR does nothing.
     if: >-
-      github.event_name == 'pull_request_target' ||
+      (github.event_name == 'pull_request_target' && github.event.action != 'closed') ||
       (github.event.issue.pull_request && github.event.issue.state == 'open')
     concurrency:
       group: merge-policy-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -313,7 +313,7 @@ jobs:
   # the comment would need `actions: write`. The result follows the next push or body edit,
   # and the job's log says so.
   for-bob:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request_target' && github.event.action != 'closed'
     concurrency:
       group: merge-policy-for-bob-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -444,3 +444,36 @@ jobs:
           if [ -n "$failed" ]; then
             exit 1
           fi
+
+  # Milestone 2 retrospective: the merge writes the plan's after-merge records itself, so no
+  # coordinator task does. scripts/after-merge.mjs says what it posts. Same safety as `label`:
+  # main's checkout and script, the PR read through `gh`, and only its number in the shell line.
+  # GITHUB_TOKEN's comments and label writes start no workflow run. A failure fails the job; the
+  # coordinator's "Reconcile first" then finds the PR unhandled.
+  after-merge:
+    if: >-
+      github.event_name == 'pull_request_target' && github.event.action == 'closed' &&
+      github.event.pull_request.merged == true
+    concurrency:
+      group: merge-policy-after-merge-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Checkout of main's scripts.
+      contents: read
+      # The plan issue's labels and comment.
+      issues: write
+      # The record on the PR.
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: write the after-merge records
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/after-merge.mjs "$PR_NUMBER"

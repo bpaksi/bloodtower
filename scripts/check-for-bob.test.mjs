@@ -236,7 +236,7 @@ describe("check-for-bob run", () => {
   };
   /** A `gh` that answers the calls the classifier and this check make, for one PR #7. */
   const gh =
-    ({ body: prBody, files, labels = [] }) =>
+    ({ body: prBody, files, labels = [], kind = "kind:config" }) =>
     (args) => {
       const [noun, verb] = args;
       if (noun === "pr" && verb === "view") {
@@ -258,7 +258,7 @@ describe("check-for-bob run", () => {
           number: 703,
           title: "For Bob",
           body: "Touches: scripts/**",
-          labels: [{ name: "kind:config" }],
+          labels: [{ name: kind }],
         });
       }
       throw new Error(`unexpected gh ${args.join(" ")}`);
@@ -273,7 +273,7 @@ describe("check-for-bob run", () => {
   it("judges the tier the classifier computes, not a stale merge:* label", () => {
     const stale = { body: body(), files: [SCRIPT], labels: ["merge:auto"] };
     assert.equal(run(["7"], { gh: gh(stale), template: TEMPLATE, log: quiet, error: quiet }), 1);
-    const auto = { body: body(), files: [CARD], labels: ["merge:bob"] };
+    const auto = { body: body(), files: [CARD], labels: ["merge:bob"], kind: "kind:design" };
     assert.equal(run(["7"], { gh: gh(auto), template: TEMPLATE, log: quiet, error: quiet }), 0);
   });
 
