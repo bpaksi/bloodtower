@@ -22,6 +22,8 @@
 // Usage:
 //   node scripts/merge-policy.mjs --dry-run <pr> [<pr> ...]   prints a tier table, writes nothing
 //   node scripts/merge-policy.mjs --apply <pr>                sets the PR's merge:* label
+//   node scripts/merge-policy.mjs --parse-result <pr>         reads the --apply output on stdin,
+//                                                             prints `<tier> <head>`
 //   node scripts/merge-policy.mjs --auto-merges <label>       prints yes or no: does that tier
 //                                                             auto-merge today
 //   node scripts/merge-policy.mjs --digest <issue>            comments yesterday's auto and trial
@@ -40,6 +42,7 @@
 // allowlist denies it). `--apply` runs only in .github/workflows/merge-policy.yml, from main's
 // copy of this file, so a PR can't change how it is labelled.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { classify as ciScope } from "./ci-scope.mjs";
 
@@ -685,6 +688,26 @@ export const resultLine = (number, label, headSha, reasons) => {
   return `#${number}: ${label}: head ${headSha}: ${logSafe(reasons.join("; "))}`;
 };
 
+const RESULT_PREFIX = /^(merge:auto|merge:trial|merge:bob): head ([0-9a-f]{40}): /;
+
+/**
+ * The workflow's read of the `--apply` output (#786, moved here from bash so it is tested): the
+ * tier and head from the first line that starts with `#<n>: `, and only from its fixed prefix
+ * (`<tier>: head <40-hex sha>: `). Every other line, and the reasons after the prefix, are
+ * ignored, so PR text can't change either value. Throws when that line is missing or its prefix
+ * doesn't match.
+ */
+export const parseResultLine = (number, output) => {
+  const start = `#${number}: `;
+  const line = String(output)
+    .split("\n")
+    .find((text) => text.startsWith(start));
+  if (line == null) throw new Error(`#${number}: the classifier printed no tier line`);
+  const match = RESULT_PREFIX.exec(line.slice(start.length));
+  if (!match) throw new Error(`#${number}: the classifier's tier line has no tier and head SHA`);
+  return { tier: match[1], head: match[2] };
+};
+
 /** Quotes a label name for a bash command line, and for gh's comma-split label lists. */
 const shellLabel = (name) => {
   const csv = /[,"]/.test(name) || name !== name.trim() ? `"${name.replaceAll('"', '""')}"` : name;
@@ -710,13 +733,20 @@ export const strayLabelHint = (number, names) => {
   );
 };
 
-const DISARM_LIMIT = 200;
+/**
+ * The most open PRs `toDisarm` reads (#786). `gh pr list` pages through them 100 at a time up
+ * to this cap, so it reads every open PR the repo is likely to have; the old cap of 200 would
+ * have failed the job on every run once the repo reached it.
+ */
+export const DISARM_LIMIT = 5000;
 
 /**
  * Once the trial has ended (#768), the open PRs whose auto-merge is still on but which aren't
  * merge:auto: an armed trial PR would otherwise merge if a re-run made its `check` green, since
- * that starts no merge-policy run. Reads nothing while the trial is off or on. Any gh failure,
- * a list that may be cut off, or a number that isn't a positive integer throws (decision 0003).
+ * that starts no merge-policy run. This includes a merge:bob PR Bob armed by hand (#786): while
+ * MERGE_TRIAL_END holds a past date, his auto-merge stays on only until the next disarm run.
+ * Reads nothing while the trial is off or on. Any gh failure, a list that may be cut off, or a
+ * number that isn't a positive integer throws (decision 0003).
  */
 export const toDisarm = (gh, state) => {
   if (!["off", "on", "expired"].includes(state)) throw new Error(`unknown trial state: ${state}`);
@@ -734,7 +764,9 @@ export const toDisarm = (gh, state) => {
     ]),
   );
   if (open.length >= DISARM_LIMIT) {
-    throw new Error(`gh listed ${open.length} open PRs: the list may be cut off`);
+    throw new Error(
+      `gh listed ${open.length} open PRs, the most this job reads (DISARM_LIMIT in scripts/merge-policy.mjs): the list may be cut off, so no PR was disarmed. Close stale PRs or raise DISARM_LIMIT`,
+    );
   }
   const numbers = [];
   for (const { number, labels, autoMergeRequest } of open) {
@@ -779,6 +811,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const line = resultLine(number, label, pr.headSha, reasons);
       applyLabels(number, label, pr.labels, realGh);
       console.log(line);
+    } else if (mode === "--parse-result") {
+      // stdin is the `--apply` output; stdout is exactly `<tier> <head>`: the workflow reads it.
+      if (rest.length !== 1) throw new Error("usage: merge-policy.mjs --parse-result <pr>");
+      const [number] = prNumbers(rest);
+      const { tier, head } = parseResultLine(number, readFileSync(0, "utf8"));
+      console.log(`${tier} ${head}`);
     } else if (mode === "--auto-merges") {
       // stdout is exactly `yes` or `no`: the workflow reads it.
       if (rest.length !== 1) throw new Error("usage: merge-policy.mjs --auto-merges <label>");
@@ -803,7 +841,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(strayLabelHint(number, names));
     } else {
       throw new Error(
-        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --auto-merges <label> | --digest <issue> | --disarm-list | --stray-hint <pr> <json>",
+        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --parse-result <pr> | --auto-merges <label> | --digest <issue> | --disarm-list | --stray-hint <pr> <json>",
       );
     }
   } catch (error) {
