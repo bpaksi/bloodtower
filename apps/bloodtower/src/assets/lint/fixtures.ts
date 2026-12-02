@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import sharp from "sharp";
+import { trackedTempDir } from "../needs/fixtures.ts";
 import type { PackIndex, PackIndexEntry } from "./indexSchema.ts";
 
 export type Pixel = [number, number, number, number?];
@@ -45,7 +45,8 @@ export const unvignetted =
     ) as Pixel;
   };
 
-export const tempRoot = (label: string): string => mkdtempSync(join(tmpdir(), `bt-lint-${label}-`));
+/** A fresh temp folder, removed when the test file that made it ends. */
+export const tempRoot = (label: string): string => trackedTempDir(`bt-lint-${label}-`);
 
 export const entry = (kind: string, over: Partial<PackIndexEntry> = {}): PackIndexEntry => ({
   kind,

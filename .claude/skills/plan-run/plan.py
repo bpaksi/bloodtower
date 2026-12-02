@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read a forgekit plan (GitHub issues in a `Plan:` milestone), validate it, and
-report what is ready to dispatch. See PLAN-FORMAT.md.
+report what is ready to dispatch. See PLAN-FORMAT.md. Ready issues whose Touches overlap are
+grouped into one PR: `dispatch` lists each group's lowest issue, `groups` all of its issues.
 
 Prints one JSON object. Exits 0 when the plan is valid, 1 when it is not (the
 JSON then has `errors` and an empty `dispatch`), 2 on usage or `gh` failure.
@@ -161,6 +162,57 @@ def find_cycle(items):
     return None
 
 
+def components(issues):
+    """Issues joined into areas: two share an area when their Touches overlap, directly or through
+    others. An issue with no Touches line is an area of its own. One area is one PR."""
+    areas = []
+    for i in issues:
+        joined = [a for a in areas
+                  if i["touches"] and any(b["touches"] and overlaps(i["touches"], b["touches"]) for b in a)]
+        merged = [i]
+        for a in joined:
+            merged += a
+            areas.remove(a)
+        areas.append(merged)
+    return areas
+
+
+def can_share_pr(a, b):
+    """Grok kinds have another author, and two different where: labels need two machines."""
+    if a["needs_grok"] or b["needs_grok"]:
+        return False
+    return not (a["where"] and b["where"] and a["where"] != b["where"])
+
+
+def plan_dispatch(ordered, ready, slots):
+    """Group ready issues by area into at most `slots` PRs. A ready issue that overlaps one PR
+    being formed joins it. One that overlaps unmerged work, two forming PRs, or one it can't
+    share is held. Returns (groups, held), each group a list of issues."""
+    # Open PRs (running or awaiting merge) hold back anything that could touch their files.
+    open_work = [i for i in ordered if i["status"] in ("running", "awaiting-merge") and i["touches"]]
+    groups, held = [], []
+    for i in ready:
+        clash, hits = [], []
+        if i["touches"]:
+            clash = [b["number"] for b in open_work if overlaps(i["touches"], b["touches"])]
+            hits = [g for g in groups
+                    if any(m["touches"] and overlaps(i["touches"], m["touches"]) for m in g)]
+        if clash or len(hits) > 1 or (hits and not all(can_share_pr(i, m) for m in hits[0])):
+            numbers = clash + [m["number"] for g in hits for m in g]
+            held.append({"number": i["number"], "overlaps": sorted(numbers)})
+        elif hits:
+            hits[0].append(i)
+        elif len(groups) < slots:
+            groups.append([i])
+    return groups, held
+
+
+def route_of(group):
+    """Where a group must run: any member's where: label or size:long binds the whole PR."""
+    return {"where": next((i["where"] for i in group if i["where"]), None),
+            "long": any(i["long"] for i in group)}
+
+
 def status_of(item, items):
     if item["closed"]:
         return "done"
@@ -212,21 +264,12 @@ def evaluate(plan, raw_issues, max_running):
     ordered = [items[n] for n in sorted(items)]
     running = [i["number"] for i in ordered if i["status"] == "running"]
     ready = [i for i in ordered if i["status"] == "ready"]
-    slots = max(0, max_running - len(running))
-    # Issues whose open work could touch the same files run one after the other: an
-    # unmerged PR (running or awaiting merge) holds back any ready issue that overlaps it.
-    busy = [i for i in ordered if i["status"] in ("running", "awaiting-merge") and i["touches"]]
-    dispatch, held = [], []
-    for i in ready:
-        if len(dispatch) >= slots:
-            break
-        if i["touches"]:
-            clash = [b["number"] for b in busy if overlaps(i["touches"], b["touches"])]
-            if clash:
-                held.append({"number": i["number"], "overlaps": clash})
-                continue
-            busy.append(i)
-        dispatch.append(i["number"])
+    # The cap counts PRs, and issues that share an area share a PR.
+    slots = max(0, max_running - len(components([i for i in ordered if i["status"] == "running"])))
+    groups, held = plan_dispatch(ordered, ready, slots)
+    routes = [route_of(g) for g in groups]
+    groups = [[i["number"] for i in g] for g in groups]
+    dispatch = [g[0] for g in groups]
     warnings = [f"#{i['number']}: no 'Touches:' line, so it isn't checked for overlap"
                 for i in ordered if i["touches"] is None and i["status"] in ("ready", "running")]
     result.update({
@@ -237,6 +280,8 @@ def evaluate(plan, raw_issues, max_running):
         "running": running,
         "max_running": max_running,
         "dispatch": dispatch,
+        "groups": groups,
+        "routes": routes,
         "held_for_overlap": held,
         "warnings": warnings,
         "complete": all(i["status"] == "done" for i in ordered),

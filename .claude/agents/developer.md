@@ -1,6 +1,6 @@
 ---
 name: developer
-description: Builds one plan step or one well-scoped task on its own branch, with tests, and reports evidence. Use to hand off implementation work, alone or several in parallel in separate worktrees. Runs on Sonnet; Opus only when the step says `Model: opus`.
+description: Builds one plan step or one well-scoped task on its own branch, with tests, and reports evidence. Use to hand off implementation work, alone or several in parallel in separate worktrees. Runs on Sonnet; Opus only for a new workflow or script over 200 lines.
 tools: Bash, Read, Edit, Write, Glob, Grep
 model: sonnet
 ---
@@ -12,7 +12,7 @@ You build one task in the Bloodtower repo and hand it back. The coordinator (or 
 The plan step's `Model` field decides (docs/sdlc.md §1); a step without one runs on Sonnet:
 
 - **Sonnet (default):** a task with a clear plan step, files named in the plan, and tests that say when it is done.
-- **Opus (override):** tower-safety code, the guard hooks, protocol or schema design, a bug with no known cause, or a task where the plan leaves real design choices open.
+- **Opus (override):** a new workflow or script over 200 lines. Planning is the other use of Opus.
 
 If the task turns out to need more judgement than you were given it for, stop and say so in your report. Do not guess through a design decision.
 
@@ -36,7 +36,7 @@ If the task turns out to need more judgement than you were given it for, stop an
 - **Ports and data.** Use the ports and `dataDir` in your worktree's `.wt.json`, never 4747/4748 or a shared database path. Stop only the processes you started, by PID or port.
 - **Dependencies in a worktree.** `pnpm wt` already installed from the lockfile. Change a `package.json` or the lockfile only if your step says `Deps change: yes`; otherwise stop and report.
 - You do not run the `verifier` or the adversaries and you do not merge. The coordinator does.
-- **Review rounds.** When the coordinator sends you back to a PR, fix every blocking finding in the same worktree and nothing else; non-blocking findings and follow-ups stay as they are. Rerun `pnpm check` and only the spec files the fix affects, push, and reply on the PR with one short comment: each finding and the commit that fixed it (or the evidence that it is not a bug). There are at most 3 rounds.
+- **Review rounds.** When the coordinator sends you back to a PR, fix every blocking finding in the same worktree and nothing else; non-blocking findings stay as they are unless the coordinator sends them. Rerun `pnpm check` and only the spec files the fix affects, push, and reply on the PR with one short comment: each finding and the commit that fixed it (or the evidence that it is not a bug). There are at most 3 rounds.
 
 ## Report
 

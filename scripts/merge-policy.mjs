@@ -10,6 +10,10 @@
 //          tower-safety, protocol, schema, migration or dependency file, not a gate step,
 //          code the e2e suite runs for (#705), and Review A and Review B both APPROVE on the
 //          head. Once the trial has ended (MERGE_TRIAL_END, below) these are bob.
+//   Required reviews (AGENTS.md's matrix, highest gate wins across every linked issue's and the
+//   PR's kind labels): kind:code needs Review A and Review B, else kind:config or kind:art needs a
+//   Low review. auto and trial wait (bob) until each has posted APPROVE on the head, and any
+//   REQUEST_CHANGES on the head blocks them.
 //   bob    everything else. Always for agent and process files, `.github`, `scripts`, any
 //          package.json, lockfiles, pins, final art, `needs-owner`, `plan:hitl`, any PR
 //          touching this policy, and any path in BOB_AFTER_REVERT. Paths are an allowlist: an
@@ -111,8 +115,29 @@ const POLICY_FILES = [
 
 const BOB_LABELS = ["needs-owner", "plan:hitl", "needs-bob"];
 
+/**
+ * The reviews a PR needs from its kind labels, the highest gate winning (AGENTS.md's matrix):
+ * kind:code, else kind:config or kind:art, else none.
+ */
+export const requiredReviews = (labels) => {
+  const kinds = new Set(labels);
+  if (kinds.has("kind:code")) return ["Review A", "Review B"];
+  if (kinds.has("kind:config") || kinds.has("kind:art")) return ["Low review"];
+  return [];
+};
+
+/** Why `verdicts` on the head keep a PR from merging without Bob. */
+const reviewBlocks = (required, verdicts) => [
+  ...required
+    .filter((kind) => verdicts[kind] !== "APPROVE")
+    .map((kind) => `no ${kind} APPROVE on the head`),
+  ...Object.entries(verdicts)
+    .filter(([kind, verdict]) => verdict === "REQUEST_CHANGES" && !required.includes(kind))
+    .map(([kind]) => `${kind} requests changes on the head`),
+];
+
 /** Only these associations count as a reviewer's line (anyone can comment on a public PR). */
-const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+export const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
 const under = (path, tree) => path === tree || path.startsWith(`${tree}/`);
 const basename = (path) => path.slice(path.lastIndexOf("/") + 1);
@@ -258,7 +283,7 @@ const marksFinal = (path, line) =>
   (under(path, "packs") && FINAL_STATUS.test(line)) ||
   (path === "docs/assets/inventory.md" && FINAL_CELL.test(line));
 
-const REVIEW_LINE =
+export const REVIEW_LINE =
   /^(Review A|Review B|Low review) \(([^)]*)\), head ([0-9a-f]{40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
 
 /** The latest review of each kind on `head`, from trusted comments in order: { kind: {who, verdict} }. */
@@ -418,10 +443,19 @@ export const classify = (pr, options = {}) => {
   const kinds = new Set(paths.map((path) => pathKind(path)));
   const verdicts = verdictsOn(pr.comments, pr.headSha);
 
+  const required = requiredReviews(labels);
+
   if ([...kinds].every((kind) => AUTO_KINDS.has(kind))) {
-    if (kinds.has("art") && verdicts["Low review"] !== "APPROVE") {
+    // Under the code gate, Review B is the coding agent's look at any art too.
+    if (
+      kinds.has("art") &&
+      !required.includes("Review A") &&
+      verdicts["Low review"] !== "APPROVE"
+    ) {
       return result("bob", ["art without an approving Low review on the head"]);
     }
+    const blocks = reviewBlocks(required, verdicts);
+    if (blocks.length > 0) return result("bob", blocks);
     return result("auto", [`only ${[...kinds].sort().join(", ")}`]);
   }
 
@@ -448,9 +482,7 @@ export const classify = (pr, options = {}) => {
   // `check` (check.yml) runs the full e2e suite only for paths that can reach the Bloodtower
   // build. A trial PR must be one of those, so a green `check` includes a green e2e suite.
   if (!ciScope(paths).needs_e2e) trial.push("code the e2e suite doesn't run for");
-  for (const kind of ["Review A", "Review B"]) {
-    if (verdicts[kind] !== "APPROVE") trial.push(`no ${kind} APPROVE on the head`);
-  }
+  trial.push(...reviewBlocks([...new Set(["Review A", "Review B", ...required])], verdicts));
   if (trial.length > 0) return result("bob", trial);
   if (trialNow === "expired") return result("bob", ["the auto-merge trial has ended (#705)"]);
   return result("trial", [
@@ -474,7 +506,7 @@ const linkedIssueNumbers = (view) => {
 };
 
 /** A PR's comments and reviews in posting order, as { body, authorAssociation }. */
-const timeline = (view) =>
+export const timeline = (view) =>
   [
     ...(view.comments ?? []).map((c) => ({ ...c, at: c.createdAt })),
     ...(view.reviews ?? []).map((r) => ({ ...r, at: r.submittedAt })),
