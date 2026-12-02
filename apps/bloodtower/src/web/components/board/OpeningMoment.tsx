@@ -12,8 +12,9 @@ import { KeeperScene } from "./KeeperScene.tsx";
 const PACK_ID = "test";
 
 /**
- * grey-stair.04 painting and glow. Served only once those pack files are declared.
- * Not the landing window mask.
+ * grey-stair.04 painting and glow for the engine opening (OPENING_MOMENTS).
+ * These pack files are not in the repo; MotionStill shows unavailable until
+ * they land. Do not point this moment at the landing window mask.
  */
 const MOTION_PAINTING = "/packs/test/assets/grey-stair-04.png";
 const MOTION_MASK = "/packs/test/assets/grey-stair-04-glow.png";
@@ -172,7 +173,12 @@ function MotionStill() {
   );
 }
 
-/** Story-board opening moment. Missing stills stay unavailable. No stand-in art. */
+/**
+ * Story-board opening moment. Missing stills stay unavailable. No stand-in art.
+ * The engine still plays grey-stair.01–.04 after Begin (protocols/opening.ts),
+ * even though packs/test has no grey-stair moment entries. grey-stair.03 is the
+ * live Keeper hook (KEEPER_MOMENT_ID); grey-stair.04 is the motion still.
+ */
 export function OpeningMoment({ momentId }: { momentId: string }) {
   if (momentId === "grey-stair.03") return <KeeperScene keeperLine={0} />;
   if (momentId === "grey-stair.04") return <MotionStill />;
