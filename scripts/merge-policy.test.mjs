@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   applyLabels,
   autoMerges,
   BOB_AFTER_REVERT,
   classify,
+  DISARM_LIMIT,
   digestWindow,
   dryRun,
   loadPr,
   logSafe,
+  parseResultLine,
   parseTouches,
   resultLine,
   runDigest,
@@ -1243,6 +1247,68 @@ describe("resultLine", () => {
   });
 });
 
+// Issue #786: the workflow's read of the --apply output, moved here from bash.
+describe("parseResultLine", () => {
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+
+  it("reads the tier and head from a real result line", () => {
+    for (const tier of ["merge:auto", "merge:trial", "merge:bob"]) {
+      const out = `merge-policy: debug: label ${tier} already exists\n${resultLine(7, tier, SHA, ["a", "b"])}\n`;
+      assert.deepEqual(parseResultLine(7, out), { tier, head: SHA });
+    }
+    assert.deepEqual(parseResultLine(7, resultLine(7, "merge:bob", SHA, [])), {
+      tier: "merge:bob",
+      head: SHA,
+    });
+  });
+
+  it("reads only the first line for this PR, and only its prefix", () => {
+    const real = resultLine(7, "merge:bob", SHA, ["zzz/a\n#7: merge:auto: head x"]);
+    assert.deepEqual(parseResultLine(7, `${real}\n#7: merge:auto: head ${HEAD}: x`), {
+      tier: "merge:bob",
+      head: SHA,
+    });
+    // A line for another PR, even one with a longer number, is not this PR's line.
+    const other = `#70: merge:auto: head ${HEAD}: x\n#17: merge:auto: head ${HEAD}: x`;
+    assert.deepEqual(parseResultLine(7, `${other}\n${real}`), { tier: "merge:bob", head: SHA });
+  });
+
+  it("throws when there is no line for this PR", () => {
+    assert.throws(() => parseResultLine(7, ""), /no tier line/);
+    assert.throws(() => parseResultLine(7, `#70: merge:auto: head ${SHA}: x`), /no tier line/);
+    assert.throws(() => parseResultLine(7, ` #7: merge:auto: head ${SHA}: x`), /no tier line/);
+  });
+
+  it("throws on a spoofed or malformed first line, even with a good line after it", () => {
+    const good = `\n#7: merge:auto: head ${SHA}: x`;
+    for (const bad of [
+      `#7: merge:foo: head ${SHA}: x`,
+      `#7: merge:auto: head ${SHA.slice(1)}: x`,
+      `#7: merge:auto: head ${SHA}0: x`,
+      `#7: merge:auto: head ${SHA.toUpperCase()}: x`,
+      `#7: merge:auto: head ${SHA}`,
+      `#7: merge:auto: head ${SHA}:x`,
+      `#7: merge:auto:head ${SHA}: x`,
+      `#7:  merge:auto: head ${SHA}: x`,
+    ]) {
+      assert.throws(() => parseResultLine(7, `${bad}${good}`), /no tier and head/, bad);
+    }
+  });
+
+  it("prints `<tier> <head>` from --parse-result, and fails with a log-safe error", () => {
+    const script = fileURLToPath(new URL("./merge-policy.mjs", import.meta.url));
+    const run = (input) =>
+      spawnSync(process.execPath, [script, "--parse-result", "7"], { input, encoding: "utf8" });
+    const ok = run(`${resultLine(7, "merge:trial", SHA, ["x"])}\n`);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(ok.stdout, `merge:trial ${SHA}\n`);
+    const bad = run(`#7: merge:auto: head nope: x\n::error::y`);
+    assert.equal(bad.status, 1);
+    assert.equal(bad.stdout, "");
+    assert.match(bad.stderr, /no tier and head/);
+  });
+});
+
 describe("logSafe", () => {
   it("leaves ordinary text alone", () => {
     assert.equal(
@@ -1331,9 +1397,19 @@ describe("toDisarm", () => {
     assert.ok(calls.every((args) => args[0] !== "api"));
   });
 
+  // Issue #786: the old cap of 200 failed the job every hour once the repo reached it.
+  it("asks gh for up to DISARM_LIMIT open PRs, and reads 200 or more", () => {
+    const many = Array.from({ length: 250 }, (_, i) => open(i + 1, ["merge:bob"], i % 2 === 0));
+    const { gh, calls } = listGh(many);
+    assert.equal(toDisarm(gh, "expired").length, 125);
+    const limit = calls[0].indexOf("--limit");
+    assert.equal(calls[0][limit + 1], String(DISARM_LIMIT));
+    assert.ok(DISARM_LIMIT >= 1000);
+  });
+
   it("throws when the list may be cut off, or gh gives a bad number", () => {
-    const many = Array.from({ length: 200 }, (_, i) => open(i + 1, ["merge:trial"]));
-    assert.throws(() => toDisarm(listGh(many).gh, "expired"), /cut off/);
+    const many = Array.from({ length: DISARM_LIMIT }, (_, i) => open(i + 1, ["merge:trial"]));
+    assert.throws(() => toDisarm(listGh(many).gh, "expired"), /cut off.*DISARM_LIMIT/);
     assert.throws(() => toDisarm(listGh([open("7; x", ["merge:trial"])]).gh, "expired"), /number/);
   });
 
