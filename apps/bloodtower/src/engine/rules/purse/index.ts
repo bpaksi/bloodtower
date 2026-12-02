@@ -48,9 +48,9 @@ export const isPurseAmount = (value: unknown): value is number =>
 
 /*
  * The party's pool (D5, DEC-911, DEC-944). Every seated hero carries gold on their sheet; any of it
- * pays a priced choice. The heroes present pay first, in equal shares, each leftover coin from a hero
- * holding the most (DEC-646, ties by seat); a short present hero is covered by the other present
- * heroes the same way; only when the present heroes together are short do the heroes elsewhere pay the
+ * pays a priced choice. The heroes present pay first, in equal shares, the whole remainder from the
+ * hero holding the most (DEC-646, ties by seat); a short present hero is covered by the other present
+ * heroes a coin at a time; only when the present heroes together are short do the heroes elsewhere pay the
  * rest. A hero with no gold figure adds 0 and pays 0 (C3/13). Nothing below changes its input.
  */
 
@@ -72,7 +72,15 @@ const payAmong = (gold: GoldMap, heroes: readonly string[], amount: number): num
     gold[id] = held(gold, id) - paid;
     left -= paid;
   }
-  // Each leftover coin, and each coin a short hero could not give, from a hero holding the most.
+  // DEC-646: the whole remainder from the richest hero after the shares, a tie to the first seat.
+  const remainder = amount - share * heroes.length;
+  if (remainder > 0) {
+    const richest = heroes.reduce((top, id) => (held(gold, id) > held(gold, top) ? id : top));
+    const take = Math.min(remainder, held(gold, richest));
+    gold[richest] = held(gold, richest) - take;
+    left -= take;
+  }
+  // DEC-911: each coin a short hero could not give, from a hero holding the most.
   while (left > 0) {
     const richest = heroes.reduce((top, id) => (held(gold, id) > held(gold, top) ? id : top));
     if (held(gold, richest) <= 0) break;
@@ -94,15 +102,16 @@ export const payPool = (
   return { gold: next, unpaid: payAmong(next, absent, lacking) };
 };
 
-/** DEC-178, DEC-646: `amount` to the present heroes, equal shares, each odd coin to a hero holding least. */
+/** DEC-178, DEC-646: `amount` to the present heroes, equal shares, the whole remainder to a hero holding least. */
 export const gainPresent = (gold: GoldMap, present: readonly string[], amount: number): GoldMap => {
   const next: GoldMap = { ...gold };
   if (present.length === 0 || amount <= 0) return next;
   const share = Math.floor(amount / present.length);
   for (const id of present) next[id] = held(next, id) + share;
-  for (let coin = amount - share * present.length; coin > 0; coin--) {
+  const remainder = amount - share * present.length;
+  if (remainder > 0) {
     const least = present.reduce((low, id) => (held(next, id) < held(next, low) ? id : low));
-    next[least] = held(next, least) + 1;
+    next[least] = held(next, least) + remainder;
   }
   return next;
 };

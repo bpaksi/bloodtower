@@ -13,7 +13,7 @@ import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.t
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
-import { type BattleClose, closeBattle } from "./close.ts";
+import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
 import { foeEntry, foeInput } from "./foes.ts";
 import {
   type Action,
@@ -44,6 +44,8 @@ import { playPorts } from "./ports.ts";
  */
 
 export const BATTLE_ACTION = "battle";
+
+export type { BattleContext };
 
 /** SND-037 Battle Start, the horn; SND-038 Battle Victory (CUE-010). The hit is a light sequence. */
 export const BATTLE_HORN_SOUND_INDEX = 37;
@@ -88,6 +90,8 @@ export type BattleLocal = {
   /** The foe's wounds at the start, for the strength bar (DEC-563). */
   foeStart: number;
   traits: string[];
+  /** Where the battle was entered. Absent (an event, or an older save): the free day-close retreat. */
+  context?: BattleContext;
   /** Log rows already turned into beats. */
   seen: number;
   /** The result beats still to show, the first one now. No press moves one on. */
@@ -234,21 +238,18 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   if (!result || result.kind === "game-lost") return { ...local, applied: true, end: null };
   const clock = ensureClock(play);
   const group = groupById(play, local.groupId);
-  const heroes = poolSides(play, local.groupId).present.filter(
-    (id) => heroSheet(clock, id).gold !== undefined,
-  );
+  // A hero with no gold figure shares from 0, never left out of the split (#675).
+  const heroes = poolSides(play, local.groupId).present;
   const gold: GoldMap = Object.fromEntries(
     heroes.map((id) => [id, heroSheet(clock, id).gold ?? 0]),
   );
   const spaceId = group?.spaceId ?? "";
   const close: BattleClose = closeBattle(s, {
-    // In 1.0 a battle comes only from the event after a group's turn: the turn's moves are spent,
-    // and the game keeps no space the group came from. So the retreat is the free kind, as at the
-    // day's close (DEC-670), and the group stays where it is (assumption, PR for #446).
-    when: "day-close",
-    movesLeft: 0,
+    // A battle from the event after a group's turn has no context: its moves are spent and the game
+    // keeps no space the group came from, so the retreat is the free kind (DEC-670). A battle in a
+    // group's turn or a Tomb room carries its real one (#675).
+    ...(local.context ?? DAY_CLOSE_CONTEXT),
     spaceId,
-    cameFrom: null,
     atBuilding: Boolean(play.content.board.spaceById.get(spaceId)?.building),
     heroes,
     gold,
@@ -262,6 +263,8 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
     if (after !== undefined && after !== sheet.gold)
       setHeroSheet(play, id, { ...sheet, gold: after });
   }
+  // DEC-313: a retreat falls back to the space the group came from.
+  if (group && close.spaceId !== group.spaceId) group.spaceId = close.spaceId;
   for (const row of close.log) clock.events.push({ kind: row.kind });
   // UI-040 (Bob, 2026-11-27): with one hero present the card is that hero's, and no one picks.
   const solo = s.heroes.length === 1 ? (s.heroes[0]?.id ?? null) : null;
@@ -548,6 +551,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       foeName: entry.name,
       foeStart: foeWounds(battleTuning(play), level, group.heroIds.length),
       traits: [...entry.traits],
+      ...(input.context ? { context: input.context } : {}),
       seen: 0,
       beats: [],
       serial: 0,

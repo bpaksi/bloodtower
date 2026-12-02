@@ -1,4 +1,5 @@
 import type { BattleScene } from "bloodtower-protocols";
+import { BATTLE_TICK_COPY } from "../../lib/battleEnd.ts";
 import { REWARD_COPY } from "./BattleReward";
 import { joinNames } from "./FoePanel";
 
@@ -8,7 +9,7 @@ export const RETREAT_COPY = {
   fall: (heroes: string, item: string) => `${heroes} fell. It cost ${item}.`,
   stepUp: "The foe grows stronger.",
   foeLevel: (from: number, to: number) => `Foe level ${from} → ${to}`,
-  tick: "Moves on by itself.",
+  tick: BATTLE_TICK_COPY,
 } as const;
 
 /** "{item}" for a retreat: the last attack's hit points, and the move when one was spent (DEC-313). */

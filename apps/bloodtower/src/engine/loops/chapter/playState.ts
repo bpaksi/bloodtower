@@ -1,4 +1,5 @@
 import { eventRng } from "@dark-tower/rng";
+import type { BattleContext } from "../battle/close.ts";
 import {
   ensureClock,
   heroSheet,
@@ -91,7 +92,14 @@ export type PlayState = {
   childInput:
     | { kind: "group-turn"; groupId: string; moves: number }
     | { kind: "encounter"; groupId: string; movesLeft?: number }
-    | { kind: "battle"; groupId: string; canRetreat: boolean; disaster: boolean }
+    | {
+        kind: "battle";
+        groupId: string;
+        canRetreat: boolean;
+        disaster: boolean;
+        /** Where the battle was entered; absent means the event after a group's turn (#675). */
+        context?: BattleContext;
+      }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
   testNoRetreat?: boolean;
