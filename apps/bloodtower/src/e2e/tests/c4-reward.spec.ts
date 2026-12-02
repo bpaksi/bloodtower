@@ -143,7 +143,10 @@ test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-on
   }, testInfo) => {
     test.setTimeout(600_000);
     const game = await playToBattle(browser, testInfo, {
-      seed: battleSeed("reward-race", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w`),
+      seed: battleSeed(
+        "reward-race",
+        `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w+card=potion`,
+      ),
       layout: "two-pads",
     });
     const { board, pad } = game;
@@ -187,7 +190,7 @@ test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-on
     const game = await playToBattle(browser, testInfo, {
       seed: battleSeed(
         "reward-solo",
-        "~test-hp:hero-a=9/9~test-gold:hero-a=0~test-battle:level=2+wounds=1+rolls=w",
+        "~test-hp:hero-a=9/9~test-gold:hero-a=0~test-battle:level=2+wounds=1+rolls=w+card=potion",
       ),
       heroes: 1,
     });
@@ -217,7 +220,7 @@ test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-on
     const game = await playToBattle(browser, testInfo, {
       seed: battleSeed(
         "taken-narration",
-        `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w~test-battle-line:${line}`,
+        `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w+card=potion~test-battle-line:${line}`,
       ),
     });
     const { board, pad } = game;
@@ -474,7 +477,10 @@ test.describe("C4/11 survival: Continue after a restart", { tag: "@ipad-only" },
     browser,
   }, testInfo) => {
     test.setTimeout(600_000);
-    const seed = battleSeed("survive-volume", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w`);
+    const seed = battleSeed(
+      "survive-volume",
+      `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w+card=potion`,
+    );
     const game = await playToBattle(browser, testInfo, { seed });
     const databasePath = game.session.databasePath;
     let resumed: Awaited<ReturnType<typeof resumeGame>> | null = null;
