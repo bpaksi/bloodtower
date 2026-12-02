@@ -47,10 +47,10 @@ permissions:
 #   past   scripts/merge-policy.mjs labels would-be trial PRs merge:bob, until #706 decides,
 #          and the hourly disarm job turns auto-merge off on any still armed (#768).
 # At workflow level so all three jobs (label, for-bob and disarm) read the same value.
-# The end date is 14 days after the first trial merge. The coordinator sets it in a one-line
-# merge:bob PR once that merge happens. A malformed value fails every job that reads it.
+# The end date is 14 days after the first trial merge (#715, 2026-12-02). Change it only in a
+# merge:bob PR. A malformed value fails every job that reads it.
 env:
-  MERGE_TRIAL_END: ""
+  MERGE_TRIAL_END: "2026-12-16"
 
 # Concurrency is per job, not per workflow: `label` keeps one group for both events (one label
 # writer per PR at a time), and `for-bob` has its own, so a comment's run can't cancel the
