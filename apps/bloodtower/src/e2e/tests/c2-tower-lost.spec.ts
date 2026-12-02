@@ -25,8 +25,8 @@ import {
   actOn,
   deviceMain,
   holdsFor,
-  pressOpen,
   readStatus,
+  pressUntil as sharedPressUntil,
 } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
@@ -162,27 +162,9 @@ const playStatus = async (pad: Page) => {
 /** What play presses on with: the first sensible press, never a walk by choice. */
 const PLAY_PREFER = ["continue", "record", "end-turn", "leave", "enter"] as const;
 
-/**
- * Presses on, one press at a time (each waits for the host's ack), until `done` holds. With
- * nothing open to press, it waits for the next view that offers a press or finishes `done`.
- */
-const pressUntil = async (pad: Page, done: () => Promise<boolean>, maxPresses: number) => {
-  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
-  for (let guard = 0; guard < maxPresses; guard += 1) {
-    if (await done()) return;
-    const pressed = await pressOpen(pad, { prefer: PLAY_PREFER });
-    if (!pressed) {
-      // The host holds some screens with no button for about 4 s of real time (measured: 3.98 s
-      // at the first play screen after Go on without and again further on). Playwright's 5 s
-      // default left 1 s of margin and failed on a loaded CI runner (#667). The old loop waited
-      // up to 200 x 50 ms per call and more; 30 s is the budget the other play loops use.
-      await expect
-        .poll(async () => (await done()) || (await open.count()) > 0, { timeout: 30_000 })
-        .toBe(true);
-    }
-  }
-  throw new Error(`Still not there after ${maxPresses} presses.`);
-};
+/** `pressUntil` with play's own preferred presses. */
+const pressUntil = (pad: Page, done: () => Promise<boolean>, maxPresses: number) =>
+  sharedPressUntil(pad, done, maxPresses, { prefer: PLAY_PREFER });
 
 /** Presses on until a walk button shows, takes one walk, and returns the status after it. */
 const walkOnce = async (pad: Page) => {

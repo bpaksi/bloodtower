@@ -43,6 +43,13 @@ export const settlePageAnimations = async (page: Page) => {
         animation.cancel();
       }
     }
+    // Fonts loaded and two painted frames after `finish()`, so layout checks and screenshots see
+    // the settled page. This replaces a fixed 1.5 s sleep.
+    await document.fonts.ready;
+    for (let frame = 0; frame < 2; frame += 1) {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+    }
   });
-  await page.waitForTimeout(1500);
 };
