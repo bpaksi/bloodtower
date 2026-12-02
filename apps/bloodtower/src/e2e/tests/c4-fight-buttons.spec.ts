@@ -80,6 +80,27 @@ const battleUp = async (game: Game) => {
   await expect(picker(game.pad)).toBeVisible({ timeout: WAIT_MS });
 };
 
+/**
+ * EV-04: the head sits where the approved mockup draws it at 768×1024 (label, tower, 39 px title,
+ * first button). Buttons keep the iPad's 64 pt primary height (R2-111), so they stay taller.
+ */
+const expectFightHead = async (pad: Page) => {
+  const main = deviceMain(pad);
+  const box = async (selector: string) => {
+    const found = await main.locator(selector).first().boundingBox();
+    if (!found) throw new Error(`No box for ${selector}`);
+    return found;
+  };
+  const name = await box("[data-fight-label]");
+  expect(Math.abs(name.y + name.height / 2 - 37)).toBeLessThanOrEqual(3);
+  expect(Math.abs((await box("[data-fight-heading] svg")).y - 72.5)).toBeLessThanOrEqual(3);
+  await expect(title(pad)).toHaveCSS("font-size", "39px");
+  const fight = await box("[data-fight-heading] ~ div .bt-primary");
+  expect(Math.abs(fight.y - 203.5)).toBeLessThanOrEqual(3);
+  expect(Math.abs(fight.x - 93)).toBeLessThanOrEqual(3);
+  expect(fight.height).toBeGreaterThanOrEqual(85);
+};
+
 /** EV-06, EV-08: the toolbar, then this screen's help, nothing sent and nothing on the board. */
 const toolbarAndHelp = async (game: Game) => {
   await expectToolbar(game.pad);
@@ -111,6 +132,7 @@ test.describe("C4/14 Fight on events and scenes", { tag: "@ipad-only" }, () => {
         await expect(eventButtons(pad).first()).toHaveClass(/bt-primary/);
         await expect(deviceMain(pad).locator(".bt-primary")).toHaveCount(1);
         await shoot(testInfo, `c4-14-ev04-${type}`, pad, board);
+        await expectFightHead(pad);
         await toolbarAndHelp(game);
         await expect(eventButtons(pad)).toHaveCount(3);
       } finally {
@@ -150,6 +172,7 @@ test.describe("C4/14 Fight on events and scenes", { tag: "@ipad-only" }, () => {
       await expect(questButton(pad, "fight")).toHaveClass(/bt-primary/);
       await expect(deviceMain(pad).locator(".bt-primary")).toHaveCount(1);
       await shoot(testInfo, "c4-14-ev04-ambush", pad, board);
+      await expectFightHead(pad);
       await toolbarAndHelp(game);
       await neverOpened(pad);
       await questButton(pad, "pay-the-toll").click();
