@@ -1,5 +1,10 @@
+"use client";
+
 import type { BoardView } from "bloodtower-protocols";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { questItemName } from "../../../engine/views/questItems.ts";
+import { packStillImageUrl } from "../../lib/packAsset.ts";
+import { reportPageLog } from "../../lib/pageLog.ts";
 import { DialogFrame } from "./DialogFrame";
 
 type Table = NonNullable<BoardView["table"]>;
@@ -79,6 +84,101 @@ export function questWords(quest: Quest): string[] {
   }
 }
 
+/** A quest painting or item picture could not be loaded. The placeholder stands; logged and toasted. */
+export const QUEST_PICTURE = "quest-picture";
+
+/**
+ * The story pack's painting for each quest, by quest id. The Lock shows the sealed door (DEC-662,
+ * DEC-674). The Barrow has none: it is a Tomb, which never reaches this scene.
+ */
+const QUEST_PAINTINGS: Record<string, string> = {
+  herald: "painting.quest-herald",
+  ambush: "painting.quest-ambush",
+  shrine: "painting.quest-shrine",
+  "last-stand": "painting.quest-last-stand",
+  lock: "painting.keep-sealed-door",
+};
+
+/** The story pack's art for each quest item, by item id (UI-036). */
+const ITEM_ART: Record<string, string> = {
+  "tomas-map": "item.tomas-map",
+  signet: "item.signet",
+  "oath-blade": "item.oath-blade",
+};
+
+/** The painting's well keeps the art's 16:9 and leaves the Scroll under it on the board. */
+const PAINTING_WELL: CSSProperties = {
+  position: "relative",
+  width: "min(100%, 80vh)",
+  height: "auto",
+  aspectRatio: "16 / 9",
+  overflow: "hidden",
+};
+
+const PAINTING_IMAGE: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+};
+
+/** The prompt sits at the foot of the painting, on a dark band so it reads over the art. */
+const PROMPT_ON_ART: CSSProperties = {
+  position: "absolute",
+  right: 0,
+  bottom: 0,
+  left: 0,
+  padding: "0.4rem 1rem",
+  background: "rgb(20 16 13 / 78%)",
+  textAlign: "center",
+};
+
+const ITEM_IMAGE: CSSProperties = {
+  width: "min(100%, 36vh)",
+  aspectRatio: "1 / 1",
+  objectFit: "cover",
+};
+
+/**
+ * A story pack picture by asset id (its file is `assets/<id>.webp`). With no art, or when the file
+ * does not load, the placeholder stands in its place; a failed load is logged (decision 0003).
+ */
+function QuestPicture({
+  assetId,
+  style,
+  placeholder,
+}: {
+  assetId: string | undefined;
+  style: CSSProperties;
+  /** `failed` is true when there is art and it did not load. */
+  placeholder: (failed: boolean) => ReactNode;
+}) {
+  // The failure belongs to the picture that failed, so another picture gets its own try.
+  const [failed, setFailed] = useState<string | undefined>();
+  if (!assetId) return placeholder(false);
+  if (failed === assetId) return placeholder(true);
+  const src = packStillImageUrl(`${assetId}.webp`);
+  return (
+    // biome-ignore lint/performance/noImgElement: pack art is a static file on the session host
+    <img
+      data-quest-art={assetId}
+      src={src}
+      alt=""
+      style={style}
+      onError={() => {
+        setFailed(assetId);
+        void reportPageLog({
+          level: "error",
+          code: QUEST_PICTURE,
+          message: `The picture ${assetId} could not be loaded from ${src}. The placeholder shows.`,
+          source: "board",
+        });
+      }}
+    />
+  );
+}
+
 /** The quest track (UI-025): one dot per step, filled when done. */
 function Track({ done, total }: { done: number; total: number }) {
   return (
@@ -106,10 +206,10 @@ function Track({ done, total }: { done: number; total: number }) {
 /**
  * UI-042 on the Story board: the quest's painting, its narration on a Scroll, the track (UI-025),
  * the item Reveal (UI-036) and the rewards (MEC-037 .9). Display only; the options are on the iPad.
- * No quest art exists yet, so the painting is a framed placeholder.
  */
 export function QuestScene({ quest }: { quest: Quest }) {
   const copy = QUEST_COPY[quest.questId];
+  const painting = QUEST_PAINTINGS[quest.questId];
   const rewards = quest.rewards;
   const gains = rewards
     ? [
@@ -125,22 +225,42 @@ export function QuestScene({ quest }: { quest: Quest }) {
       data-quest-phase={quest.phase}
       data-quest-option={quest.optionId ?? undefined}
     >
-      {/* The item Reveal (UI-036): the mockup's card, the item's name over its art placeholder. */}
+      {/* The item Reveal (UI-036): the mockup's card, the item's name over its art. */}
       {quest.reveal ? (
         <figure className="bt-quest-card" data-reveal-card="">
           <p className="bt-quest-reveal" data-reveal="" data-reveal-item={quest.reveal}>
             {questItemName(quest.reveal)}
           </p>
-          <div data-item-placeholder="">PLACEHOLDER: item art: none</div>
+          <QuestPicture
+            assetId={ITEM_ART[quest.reveal]}
+            style={ITEM_IMAGE}
+            placeholder={(failed) => (
+              <div data-item-placeholder="">
+                PLACEHOLDER: item art: {failed ? "did not load" : "none"}
+              </div>
+            )}
+          />
         </figure>
       ) : (
-        /* No quest art exists yet: the mockup's dashed placeholder stands in the frame. */
-        <figure className="bt-quest-painting" data-quest-painting="">
-          <figcaption data-quest-placeholder="">
-            PLACEHOLDER: quest painting: {copy?.title ?? quest.questId} (no art)
-          </figcaption>
+        <figure
+          className="bt-quest-painting"
+          data-quest-painting=""
+          style={painting ? PAINTING_WELL : undefined}
+        >
+          <QuestPicture
+            assetId={painting}
+            style={PAINTING_IMAGE}
+            placeholder={(failed) => (
+              <figcaption data-quest-placeholder="">
+                PLACEHOLDER: quest painting: {copy?.title ?? quest.questId} (
+                {failed ? "did not load" : "no art"})
+              </figcaption>
+            )}
+          />
           {quest.phase === "choose" ? (
-            <p data-quest-prompt="">{QUEST_SCENE_COPY.choicePrompt}</p>
+            <p data-quest-prompt="" style={painting ? PROMPT_ON_ART : undefined}>
+              {QUEST_SCENE_COPY.choicePrompt}
+            </p>
           ) : null}
         </figure>
       )}

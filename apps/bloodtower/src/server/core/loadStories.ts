@@ -184,7 +184,11 @@ export const loadStoryCatalog = (packsDir: string): StoryCatalog => {
       if (notReady) stories.push(notReady);
       continue;
     }
-    if (loaded.kind === "base-content") continue;
+    if (loaded.kind === "base-content") {
+      // No door, but its files are served: the board plays the base pack's horn (#825).
+      assetIndexes.push(indexAssets(dir, loaded.pack.pack_id, loaded.pack.assets));
+      continue;
+    }
     if (loaded.kind === "metadata") {
       // Dracula (DEC-691): listed with its title and settings, never bound as a story.
       const pack = loaded.pack;
