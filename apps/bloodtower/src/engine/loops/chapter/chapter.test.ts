@@ -230,6 +230,13 @@ describe("chapter loop (MEC-033)", () => {
     expect(seen[3]?.foe).toBe(3);
   });
 
+  it("#675: a foe a retreat left standing does not outlive its chapter (DEC-185 steps the level up)", () => {
+    const run = setup({ c3End: false, tower: false, startChapter: 2 });
+    run.play.standingFoes = [{ id: "foe-1", level: 2, wounds: 1, spaceId: "somewhere" }];
+    start(run);
+    expect(run.play.standingFoes).toEqual([]);
+  });
+
   it("EV-04: with the tower a won chapter breaks a seal; its skulls go back after Set the table", () => {
     const run = setup({ c3End: false, tower: true });
     ensureClock(run.play).held = 2;

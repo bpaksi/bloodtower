@@ -41,22 +41,33 @@ describe("D5 EV-03: the absent heroes pay only what the present heroes lack", ()
   });
 });
 
-describe("D5 EV-05: the odd coins come from the heroes holding the most", () => {
-  it("7, 7, 4 pay 5 -> 5, 5, 3", () => {
+describe("D5 EV-05: the whole remainder comes from the hero holding the most (DEC-646)", () => {
+  it("7, 7, 4 pay 5 -> 4, 6, 3: shares of 1, then the remaining 2 all from the first richest", () => {
     const paid = payPool(
       { "hero-a": 7, "hero-b": 7, "hero-c": 4 },
       ["hero-a", "hero-b", "hero-c"],
       [],
       5,
     );
-    expect(paid.gold).toEqual({ "hero-a": 5, "hero-b": 5, "hero-c": 3 });
+    expect(paid.gold).toEqual({ "hero-a": 4, "hero-b": 6, "hero-c": 3 });
+  });
+
+  it("a richest hero who cannot give the whole remainder is covered a coin at a time (DEC-911)", () => {
+    const paid = payPool({ "hero-a": 2, "hero-b": 1 }, ["hero-a", "hero-b"], [], 3);
+    expect(paid.gold).toEqual({ "hero-a": 0, "hero-b": 0 });
+    expect(paid.unpaid).toBe(0);
   });
 });
 
-describe("D5 gains (DEC-178, DEC-646): the leftover coin goes to the hero holding least", () => {
+describe("D5 gains (DEC-178, DEC-646): the whole remainder goes to the hero holding least", () => {
   it("hero-a 3, hero-b 0 gain 5 -> 5, 3; the absent hero gains nothing", () => {
     const next = gainPresent({ "hero-a": 3, "hero-b": 0, "hero-c": 0 }, ["hero-a", "hero-b"], 5);
     expect(next).toEqual({ "hero-a": 5, "hero-b": 3, "hero-c": 0 });
+  });
+
+  it("5 to three heroes holding 4, 1, 1: shares of 1, then both left-over coins to the first poorest", () => {
+    const next = gainPresent({ a: 4, b: 1, c: 1 }, ["a", "b", "c"], 5);
+    expect(next).toEqual({ a: 5, b: 4, c: 2 });
   });
 });
 

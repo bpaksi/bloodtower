@@ -39,6 +39,18 @@ export const WAIT_MS = 30_000;
 
 export type Layout = "together" | "two-pads";
 
+/**
+ * `heroes` is the party size, 1 to 4 (default 4). A smaller party sits on one iPad ("together"):
+ * the first `heroes` of `FOUR` are held, so a solo game holds hero-a only (C4/11 EV-02).
+ */
+export type GameOptions = {
+  seed: string;
+  layout?: Layout;
+  databasePath?: string;
+  tower?: boolean;
+  heroes?: 1 | 2 | 3 | 4;
+};
+
 const each = (marker: string, value: (id: string) => string) =>
   `${marker}${FOUR.map((id) => `${id}=${value(id)}`).join(",")}`;
 const SKULLS = `~test-skulls:${BUILDINGS.map((id) => `${id}=1`).join(",")}`;
@@ -116,12 +128,12 @@ export const grantWakeLock = async (page: Page) => {
   });
 };
 
-export const startGame = async (
-  browser: Browser,
-  testInfo: TestInfo,
-  options: { seed: string; layout?: Layout; databasePath?: string; tower?: boolean },
-) => {
+export const startGame = async (browser: Browser, testInfo: TestInfo, options: GameOptions) => {
   const layout = options.layout ?? "together";
+  const partySize = options.heroes ?? 4;
+  if (partySize < 4 && layout !== "together") {
+    throw new Error("A party smaller than four sits on one iPad: use the together layout.");
+  }
   const session = await startAcceptanceHost(testInfo, {
     seed: options.seed,
     databasePath: options.databasePath,
@@ -158,7 +170,7 @@ export const startGame = async (
   }
   await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
-    `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
+    `button[data-setting="party-size"][data-option="n-${partySize}"][data-action="set"]`,
   );
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
@@ -167,7 +179,7 @@ export const startGame = async (
     await holdHeroesFromTest(pad, FOUR.slice(0, -1));
     await holdHeroesFromTest(pad2, FOUR.slice(-1));
   } else {
-    await holdHeroesFromTest(pad, [...FOUR]);
+    await holdHeroesFromTest(pad, FOUR.slice(0, partySize));
   }
   await act(pad, "continue-claim-heroes", "continue");
   for (const id of SETUP_IDS) {
@@ -228,7 +240,7 @@ const pressEventFight = async (game: Game) => {
 export const playToBattle = async (
   browser: Browser,
   testInfo: TestInfo,
-  options: { seed: string; layout?: Layout; databasePath?: string; tower?: boolean },
+  options: GameOptions,
 ): Promise<Game> => {
   const game = await startGame(browser, testInfo, options);
   await reachEvent(game);
