@@ -4,7 +4,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 
 - Brief: ./plan.md
 - Mockup: none
-- Done-when: EV-01 … EV-06; survival evals last (EV-05).
+- Done-when: EV-01 … EV-07; survival evals last (EV-05).
+- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-01 uses the current win line; EV-07 added (straight from the last seal break to the win scene, no glyph or freed-skull picks). Needs Bob's approval row.
 - Amended 2026-11-27 (Bob, via Warden): EV-02 adds chapter 1 and chapter 3 losses; EV-04's two kinds are approved; EV-06 adds the end rule to Best time.
 
 ## Checks
@@ -13,7 +14,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: Q-C4-01.
 - Method: unit
 - How: (sim) win chapter 3.
-- Pass evidence: won; `[COPY: chapter 3 win, Loremaster = "The Lock is turned and the last stand held. The Warden's door is open, for now."]` key.
+- Pass evidence: won; `[COPY: chapter 3 win, Loremaster = "The gate is open and the last stand held. The Warden's door is open, for now."]` key (the script's line; the old "The Lock is turned…" is retired).
 - Fails if: no end.
 
 ### EV-02 — A loss in chapter 1, 2 or 3 ends it (Amended 2026-11-27, Bob via Warden)
@@ -43,6 +44,13 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - How: two won games of the same story, length, difficulty and party size. One ends under `c4_end_after_chapter_3` at 40 min. The other plays on to the Tower and wins at 90 min. Read each game's best.
 - Pass evidence: the chapter-3 win's best is 40 min, not 90; the Tower win's best is 90 min, not 40.
 - Fails if: either game uses the other's time as its best.
+
+### EV-07 — Chapter 3's close-out order (Bob, 2026-12-02, via Warden)
+- Requirement: DEC-303, DEC-144, Q-C4-01.
+- Method: unit
+- How: (sim) tower on, `c4_end_after_chapter_3: true`, win chapter 3; read the event log.
+- Pass evidence: in order, `seal.broken` for The Warden's Seal (live), then the win scene with the chapter 3 win key, then the game end, each once; no `glyph.revealed`, no `table.shown` or `table.done` (Set the table), no `skulls.placed`, no `chapter.card`, no Enter the Tower offer; the `the-tower` `end` narration and the `tower-end` scene (the C5 finale lines) never play.
+- Fails if: the win scene comes before the seal break, a glyph or boon Reveal or a freed-skull pick shows, a finale line plays, a next chapter card or Set the table shows, or the game does not end.
 
 ## Survival evals (one per survival invariant in plan.md)
 
