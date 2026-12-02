@@ -282,7 +282,38 @@ const gearGold = async (pad: Page, board: Page) => {
   return total;
 };
 
+/** The picture is on the board and its file decoded: a broken image has no natural width. */
+const expectPicture = async (board: Page, assetId: string) => {
+  const picture = board.locator(`[data-quest-scene] img[data-quest-art="${assetId}"]`);
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+};
+
 test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
+  test("#825: a painting that fails to load leaves the placeholder, logged and toasted", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const game = await startGame(browser, testInfo, { seed: seedFor() });
+    const { board } = game;
+    try {
+      await board.route("**/packs/test/assets/painting.quest-herald.webp", (route) =>
+        route.fulfill({ status: 404, body: "Not found." }),
+      );
+      await openQuest(game);
+      await expect(board.locator("[data-quest-placeholder]")).toHaveText(
+        "PLACEHOLDER: quest painting: The Herald (did not load)",
+      );
+      await expect(board.locator("[data-quest-painting] img")).toHaveCount(0);
+      // The toast comes from the host's log: it is on the board because the error was logged.
+      await expect(board.locator('[data-error-code="quest-picture"]')).toBeVisible();
+    } finally {
+      await closeAll(game);
+    }
+  });
+
   test("EV-01, 03, 04, 05, 08, 09, 10, 11, 13: the Herald, the item hand-off, rewards, end hook", async ({
     browser,
   }, testInfo) => {
@@ -294,6 +325,8 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
 
       // EV-01, EV-08: painting and narration on the board, two options on the iPad, one step to come.
       await expect(board.locator("[data-quest-painting]")).toBeVisible();
+      // #825: the host serves the painting and the board draws it.
+      await expectPicture(board, "painting.quest-herald");
       await expect(board.locator("[data-quest-title]")).toHaveText("The Herald");
       await expect(lines(board)).toHaveText([OPENING]);
       await expect(board.locator("[data-quest-track]")).toHaveAttribute("data-track-done", "0");
@@ -326,7 +359,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
       await expect(board.locator("[data-reveal]")).toHaveText("Tomas's Map");
       await expect(lines(board)).toHaveText(["Who takes the reward?"]);
       await expect(heroButtons(pad)).toHaveText(["Hero A", "Hero B", "Hero C", "Hero D"]);
-      await expect(board.locator("[data-reveal-card] [data-item-placeholder]")).toBeVisible();
+      await expectPicture(board, "item.tomas-map");
       await expectToolbar(pad);
       // EV-05: the iPad header shows the step label, as the mockup draws it.
       await expect(deviceMain(pad).locator("[data-quest-step-label]")).toHaveText("Item");
