@@ -90,7 +90,7 @@ The seat-order tie-break under batch 1 B2 is the default from DEC-556. Bob did n
 
 ## Left open
 
-- #446: what a reward deck holds at levels other than 3.
+- ~~#446: what a reward deck holds at levels other than 3.~~ Closed by Bob, 2026-11-30: gold only at every 1.0 level, no reward cards until 1.1 (DEC-120).
 - Which of the two finale options Vote for selects (DEC-954). The second-tie line is Loremaster's "Tied again. The draw decides." It does not name the result.
 - Whether a real game can reach a group with 0 heroes (DEC-957 guards it either way).
 - Any gap these batches do not name.

@@ -1,5 +1,3 @@
-import { ITEM_NAMES, POTION } from "../items/index.ts";
-
 /*
  * What a battle's end gives or takes (C4 / 03-retreat-fall-reward). Plain numbers in, plain numbers
  * out: nothing here reads the sheets, the table or the tower. The heroes are always listed in seat
@@ -87,18 +85,13 @@ export const stepFoe = (level: number, rolled: boolean): FoeStep => {
 export type RewardCard = {
   id: string;
   name: string;
-  /** The 1.0 deck is a stand-in until the reward decks are ruled (DEC-120): always true for now. */
+  /** A stand-in card, not a ruled deck's (DEC-120). 1.0 draws none; only a test seed sets one. */
   placeholder: boolean;
 };
 
-/** DEC-120 (Bob, 2026-11-27): the 1.0 level-3 reward deck is gold only. */
-const GOLD_ONLY_LEVELS: readonly number[] = [3];
-
 /**
- * The card a won battle draws, or null. Level 3 is gold only (ruled). The other levels' decks are
- * not ruled yet, so each draws the one card 1.0 has, the healing potion, as a placeholder.
+ * The card a won battle draws, or null. DEC-120 (Bob, 2026-11-30): every 1.0 foe level, 1 to 4,
+ * is gold only, so no level draws a card. Reward cards come in 1.1; the pick that hands one out
+ * stays, reached in tests through the `~test-battle:` seed's `card=`.
  */
-export const rewardCardFor = (level: number): RewardCard | null =>
-  GOLD_ONLY_LEVELS.includes(level)
-    ? null
-    : { id: POTION, name: ITEM_NAMES[POTION] ?? POTION, placeholder: true };
+export const rewardCardFor = (_level: number): RewardCard | null => null;

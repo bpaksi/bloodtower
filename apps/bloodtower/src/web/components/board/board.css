@@ -3324,6 +3324,13 @@
   background: repeating-linear-gradient(135deg, #3c3c4a 0 8px, #2e2e3c 8px 16px);
 }
 
+.bt-foe-painting img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .bt-foe-facts {
   flex: 1;
 }

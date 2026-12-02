@@ -51,6 +51,14 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
     const { board, pad } = game;
     try {
       await expect(board.locator("[data-foe-painting]")).toBeVisible();
+      // Q-C4-15: the level-1 foe shows the pack's painting, served and decoded.
+      const painting = board.locator('[data-foe-painting="level-1"] img');
+      await expect(painting).toHaveAttribute("src", /\/packs\/test\/assets\/foe\.level-1\.webp$/);
+      await expect
+        .poll(() => painting.evaluate((img: HTMLImageElement) => img.naturalWidth), {
+          timeout: WAIT_MS,
+        })
+        .toBeGreaterThan(0);
       await expect(board.locator("[data-foe-name]")).toHaveText(/\S/);
       await expect(board.locator("[data-foe-trait]")).toHaveCount(2);
       await expect(board.locator("[data-foe-trait]").first()).toHaveText("Beast");

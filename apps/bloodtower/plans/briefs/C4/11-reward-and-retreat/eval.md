@@ -14,6 +14,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - How: win a battle.
 - Pass evidence: gold and card on a Reveal. A level-3 win shows the gold and no card (Bob, 2026-11-27, via Warden; DEC-120).
 - Fails if: no Reveal, or a level-3 win draws a card.
+- Note 2026-11-30 (Bob, via Gamewright; DEC-120): every 1.0 foe level is gold only, so a real win never shows a card. The card Reveal and the pick (EV-02, EV-06, EV-13, EV-16) stay for 1.1 and are tested with a test-only card (`~test-battle:` `card=potion`).
 
 ### EV-02 — Who takes it is picked on the iPad
 - Requirement: UI-040. With one hero present, the card goes to that hero and no pick is shown (Bob, 2026-11-27, via Warden).

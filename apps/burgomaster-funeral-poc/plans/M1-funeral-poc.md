@@ -1,5 +1,7 @@
 # M1 — Burgomaster's Funeral POC (build plan)
 
+> **History:** the review and merge process below (adversaries, Wright merging on `Blocking: none`) is the old one. Today's review and merge rules are in [AGENTS.md](../../../AGENTS.md#agentic-sdlc).
+
 **Status:** G0 approved by Bob, 2026-10-14 3:54 PM ET, with one condition (app layout, below). Nothing is built yet. Batch B1 may start.
 **Source:** `docs/PRD.md` rev 5 (R5-1 timing, PRD-41..43, AT-31..32, 2026-10-14 16:15 ET), with rev 4 (R4-1..R4-3), which keeps the rev 3 rulings R3-1..R3-12. The PRD is this app's intent (G0). Where this plan and the PRD differ, the PRD wins until the spec (step 2) is approved.
 **Goal:** the scene `n2-burgomasters-funeral` plays end to end on the Mac host, the Dashboard and 1+ devices holding all 4 hunters, **with no tower**: every cue plays its screen half plus its fallback audio, and the Dashboard runs the E16 ambient bed. SC-1..SC-5 are met in that form.
