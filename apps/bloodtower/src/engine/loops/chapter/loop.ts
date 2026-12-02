@@ -118,6 +118,9 @@ const enterChapter = (play: PlayState, store: ChapterStore, chapter: number): vo
   store.bounds = [...bounds] as ChapterStore["bounds"];
   // DEC-185: the foe level steps up each chapter.
   store.foeLevel = store.plan.foeLevel.chapter1 + (chapter - 1) * store.plan.foeLevel.perChapter;
+  // #675: a foe a retreat or fall left standing belongs to the chapter it was fought in; the board
+  // is set again for the next one (Set the table) and its foes start at the new level.
+  if (play.standingFoes?.length) play.standingFoes = [];
   const quests = ensureQuests(play);
   for (const quest of def.quests) {
     store.tokens[quest.spaceId] = quest.id;

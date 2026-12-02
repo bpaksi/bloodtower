@@ -4,7 +4,7 @@ import { deserializeShellState, serializeShellState } from "../../../server/core
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
-import { ensureClock, heroSheet } from "../day/clock.ts";
+import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
 import { enterWithoutEvents } from "../session/enterKit.ts";
 import type { ShellEvent } from "../session/events.ts";
@@ -14,7 +14,7 @@ import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
 import { projectShellView } from "../session/view.ts";
 import { tuningRoot } from "./fixtures.ts";
-import { openBattleSilence, towerCueParams } from "./play.ts";
+import { type BattleContext, type BattleLocal, openBattleSilence, towerCueParams } from "./play.ts";
 
 /**
  * C4/02, C4/09, C4/10 through the shell, as the host drives it: a foes event, Fight, the battle
@@ -712,9 +712,24 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     expect(ALL.some((id) => (sheetOf(state, id).items ?? []).length > 0)).toBe(false);
   });
 
-  /** A level-2 win with the four heroes together: the reward Reveal waits for Give to. */
+  it("a level-1, 2 or 4 win draws no card either: gold only at every 1.0 level (DEC-120)", () => {
+    for (const level of [1, 2, 4]) {
+      let state = toBattle(`${gold0}~test-battle:level=${level}+wounds=1+rolls=w`);
+      // The round's beat, then the victory: the reward Reveal is next.
+      state = endWait(endWait(fightRound(state)));
+      const scene = battleOf(state);
+      expect(scene?.beat).toMatchObject({ kind: "reward", waitsForPick: false });
+      expect(scene?.end).toMatchObject({ kind: "won", card: null, give: [] });
+      expect(open(state).some((o) => o.promptId.startsWith("battle-give--"))).toBe(false);
+    }
+  });
+
+  /**
+   * A level-2 win with the four heroes together and a test card (1.0 draws none, DEC-120): the
+   * reward Reveal waits for Give to. The pick stays for 1.1's reward decks.
+   */
   const atPick = () => {
-    let state = toBattle(`${gold0}~test-battle:level=2+wounds=1+rolls=w`);
+    let state = toBattle(`${gold0}~test-battle:level=2+wounds=1+rolls=w+card=potion`);
     state = endBeats(fightRound(state));
     return state;
   };
@@ -764,7 +779,7 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
 
   it("a lone hero's card is theirs, with no pick (UI-040)", () => {
     let state = fightAtEvent(
-      atEvent(`${gold0}~test-battle:level=2+wounds=1+rolls=w`, packTuning(), false),
+      atEvent(`${gold0}~test-battle:level=2+wounds=1+rolls=w+card=potion`, packTuning(), false),
     ).state;
     // The round's beat, then the victory: the reward Reveal is next.
     state = endWait(endWait(fightRound(state)));
@@ -824,6 +839,87 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
       expect.objectContaining({ level: 3, spaceId: back.play?.groups[0]?.spaceId }),
     ]);
     expect(events(back, "foe.step-up")).toBe(1);
+    // C4/03 EV-11: the board still shows the foe, at its new level, once the retreat beat is over.
+    expect(projectShellView(back).table?.standingFoes).toEqual([
+      expect.objectContaining({ level: 3, name: "Hex Witches" }),
+    ]);
+  });
+
+  it("a hero with no gold figure still shares the reward, starting from 0 (#675)", () => {
+    const base = toBattle(`${gold0}~test-battle:level=3+wounds=1+rolls=w`);
+    if (!base.play) throw new Error("No play state.");
+    const sheet = sheetOf(base, "hero-a");
+    setHeroSheet(base.play, "hero-a", { ...sheet, gold: undefined });
+    let state = endWait(endWait(fightRound(base)));
+    expect(
+      battleOf(state)
+        ?.end?.purse.map((row) => row.heroId)
+        .sort(),
+    ).toEqual(ALL);
+    expect(sheetOf(state, "hero-a").gold).toBeGreaterThan(0);
+    expect(ALL.reduce((sum, id) => sum + (sheetOf(state, id).gold ?? 0), 0)).toBe(6);
+    state = endWait(state);
+    expect(inBattle(state)).toBe(false);
+  });
+
+  /** The battle frame's context, as a battle in a group's turn or a Tomb would have set it on entry. */
+  const withContext = (state: ShellState, context: BattleContext): ShellState => {
+    const frame = state.loops.stack.find((row) => row.loopId === "battle");
+    if (!frame) throw new Error("No battle on the stack.");
+    frame.local = { ...(frame.local as BattleLocal), context };
+    return state;
+  };
+  const anotherSpace = (state: ShellState): string => {
+    const here = state.play?.groups[0]?.spaceId;
+    const other = state.play?.content.board.spaces.find(
+      (space) => space.id !== here && !space.building,
+    );
+    if (!other) throw new Error("No other space on the board.");
+    return other.id;
+  };
+
+  it("a retreat in a group's turn spends a move and falls back to where the group came from (DEC-313)", () => {
+    const base = toBattle("~test-battle:level=2+step=no");
+    // A retreat from a building stays there (DEC-313), so the group stands on an open space.
+    const from = base.play?.groups[0]?.spaceId ?? "";
+    const stood = anotherSpace(base);
+    const group = base.play?.groups[0];
+    if (!group) throw new Error("No group.");
+    group.spaceId = stood;
+    const state = step(
+      withContext(base, { when: "group-turn", movesLeft: 2, cameFrom: from }),
+      press(offer(base, "--retreat").promptId, "battle", holderOf(base)),
+    );
+    expect(battleOf(state)?.end).toMatchObject({ kind: "retreated", moveSpent: true });
+    expect(state.play?.groups[0]?.spaceId).toBe(from);
+    // The foe stays on the space the group left (DEC-016).
+    expect(state.play?.standingFoes).toEqual([expect.objectContaining({ spaceId: stood })]);
+  });
+
+  it("a retreat in a Tomb is free and the group stays put (DEC-497)", () => {
+    const base = toBattle("~test-battle:level=2+step=no");
+    const stood = base.play?.groups[0]?.spaceId;
+    const state = step(
+      withContext(base, { when: "tomb", movesLeft: 0, cameFrom: anotherSpace(base) }),
+      press(offer(base, "--retreat").promptId, "battle", holderOf(base)),
+    );
+    expect(battleOf(state)?.end).toMatchObject({ kind: "retreated", moveSpent: false });
+    expect(state.play?.groups[0]?.spaceId).toBe(stood);
+  });
+
+  it("the battle's context and its test card both survive a restart, and the card is still drawn", () => {
+    const context: BattleContext = { when: "group-turn", movesLeft: 2, cameFrom: "somewhere" };
+    const base = withContext(
+      toBattle(`${gold0}~test-battle:level=2+wounds=1+rolls=w+card=potion`),
+      context,
+    );
+    const back = restore(base);
+    const local = back.loops.stack.find((row) => row.loopId === "battle")?.local as BattleLocal;
+    expect(local.context).toEqual(context);
+    expect(local.testCard).toBe("potion");
+    const state = endBeats(fightRound(back));
+    expect(battleOf(state)?.beat).toMatchObject({ kind: "reward", waitsForPick: true });
+    expect(battleOf(state)?.end?.card).toMatchObject({ id: "potion" });
   });
 
   it("a game lost in the battle writes no reward and no penalty (EV-14)", () => {

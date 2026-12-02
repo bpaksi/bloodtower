@@ -99,6 +99,55 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
         path: "assets/painting.finale-loss.webp",
       },
       {
+        id: "painting.quest-herald",
+        type: "still",
+        target: "storyboard",
+        status: "draft",
+        path: "assets/painting.quest-herald.webp",
+      },
+      {
+        id: "painting.quest-ambush",
+        type: "still",
+        target: "storyboard",
+        status: "draft",
+        path: "assets/painting.quest-ambush.webp",
+      },
+      {
+        id: "painting.quest-shrine",
+        type: "still",
+        target: "storyboard",
+        status: "draft",
+        path: "assets/painting.quest-shrine.webp",
+      },
+      {
+        id: "painting.quest-last-stand",
+        type: "still",
+        target: "storyboard",
+        status: "draft",
+        path: "assets/painting.quest-last-stand.webp",
+      },
+      {
+        id: "item.tomas-map",
+        type: "still",
+        target: "storyboard",
+        status: "draft",
+        path: "assets/item.tomas-map.webp",
+      },
+      {
+        id: "item.signet",
+        type: "still",
+        target: "storyboard",
+        status: "draft",
+        path: "assets/item.signet.webp",
+      },
+      {
+        id: "item.oath-blade",
+        type: "still",
+        target: "storyboard",
+        status: "draft",
+        path: "assets/item.oath-blade.webp",
+      },
+      {
         id: "foe.level-1",
         type: "still",
         target: "storyboard",
@@ -375,6 +424,9 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       "foe.warden~phase-2",
       "foe.warden~phase-3",
       "glow.cover",
+      "item.oath-blade",
+      "item.signet",
+      "item.tomas-map",
       "painting.ch1-the-roads",
       "painting.ch2-the-keep",
       "painting.ch3-the-tower",
@@ -388,6 +440,10 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       "painting.keep-crypt~right-corridor",
       "painting.keep-crypt~right-wall",
       "painting.keep-sealed-door",
+      "painting.quest-ambush",
+      "painting.quest-herald",
+      "painting.quest-last-stand",
+      "painting.quest-shrine",
       "painting.tower-basement-map",
       "painting.tower-main-map",
       "painting.tower-top-map",
@@ -494,14 +550,19 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
 });
 
 describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", () => {
-  // Renders every declared picture of packs/test at 3840x2160 with fake providers. With the
-  // 31 draft pictures (2026-11-26) it took 157 s alone on the box (181 s on 2026-11-28). It hit its
-  // limit while `pnpm check` ran beside e2e runs (#590), where it can take several times as long.
-  // The limit is 900 s: about five times the time alone. The work is unchanged.
+  // Renders the cover (painting.cover and glow.cover) and the line of packs/test at 3840x2160 with
+  // fake providers. The temp copy drops the 31 draft `still` rows first: rendering them took 157 s
+  // alone on the box (181 s on 2026-11-28) and hit the old 900 s limit while `pnpm check` ran beside
+  // e2e runs (#590), and this test reads none of them. The repo's pack is not changed.
   it("exposes the line and the mask entries on a temp copy of packs/test", async () => {
     const packs = tempDir("packs");
     cpSync(join(REPO_PACKS, "test"), join(packs, "test"), { recursive: true });
     cpSync(join(REPO_PACKS, "base"), join(packs, "base"), { recursive: true });
+    const manifestFile = join(packs, "test/pack.yaml");
+    const rows = readFileSync(manifestFile, "utf8").split("\n");
+    const withoutPictures = rows.filter((row) => !/^ {2}- \{id: .*type: still,/u.test(row));
+    expect(withoutPictures.length).toBeLessThan(rows.length);
+    writeFileSync(manifestFile, withoutPictures.join("\n"));
     const workFolder = tempDir("work");
     const env = {
       PATH: process.env.PATH,
@@ -541,7 +602,7 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
     };
     expect(index.assets[LINE_ID]?.captions).toEqual([LINE_TEXT]);
     writeFileSync(join(workFolder, ".keep"), "");
-  }, 900_000);
+  }, 120_000);
 });
 
 describe("A1-8b-1 Done when 7: no packed files are committed under packs/test/assets", () => {

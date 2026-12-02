@@ -53,8 +53,13 @@ describe("EV-01 a level-3 win pays 6 gold, split 3 and 3, and draws no card", ()
     expect(end.card).toBeNull();
   });
 
-  it("a win at another level draws its card (the 1.0 placeholder)", () => {
-    expect(closeBattle(won(2), ctx()).card?.id).toBe("potion");
+  it("a win at every other 1.0 level is gold only too (DEC-120, Bob 2026-11-30)", () => {
+    for (const level of [1, 2, 4]) expect(closeBattle(won(level), ctx()).card).toBeNull();
+  });
+
+  it("a test card is drawn in place of the level's none", () => {
+    const testCard = { id: "potion", name: "Healing potion", placeholder: true };
+    expect(closeBattle(won(2), ctx({ testCard })).card).toEqual(testCard);
   });
 
   it("the uneven remainder goes to the poorest; a tie to the first in seat order (DEC-646)", () => {

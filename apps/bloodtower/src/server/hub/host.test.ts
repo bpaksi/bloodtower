@@ -17,6 +17,27 @@ import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { type SessionHost, startSessionHost } from "./host.ts";
 
 const dirs: string[] = [];
+const projection = vi.hoisted(() => ({ refuse: false }));
+
+// Wraps the real core session; `projection.refuse` makes projectDevice throw so the hub's
+// refused-device-view path can be driven through the public socket interface.
+vi.mock("../core/session.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../core/session.ts")>();
+  return {
+    ...actual,
+    createCoreSession: (...args: Parameters<typeof actual.createCoreSession>) => {
+      const session = actual.createCoreSession(...args);
+      return {
+        ...session,
+        projectDevice: (deviceId: string) => {
+          if (projection.refuse) throw new Error("simulated projection failure");
+          return session.projectDevice(deviceId);
+        },
+      };
+    },
+  };
+});
+
 const hosts: SessionHost[] = [];
 const sockets: WebSocket[] = [];
 
@@ -340,6 +361,28 @@ const whenOffered = async (device: Device, promptId: string) => {
   }
 };
 
+const latestAcked = (device: Device) => {
+  const view = [...device.log].reverse().find((m) => m.type === "deviceView");
+  return view?.type === "deviceView" ? (view.payload.acked ?? 0) : 0;
+};
+
+/**
+ * Sends a press and waits for the device view that acks it (CU17: acked rises only once the
+ * press is applied, and that frame shows its result), so the next `offered` read is never the
+ * view from before the press. A fixed sleep here let a slow runner re-press a stale setup
+ * prompt and miss `continue-begin` (#778).
+ */
+const actAcked = async (
+  device: Device,
+  promptId: string,
+  actionId: string,
+  args: Record<string, unknown> = {},
+) => {
+  const before = latestAcked(device);
+  await act(device, promptId, actionId, args);
+  await until(device.inbox, device.log, () => latestAcked(device) > before);
+};
+
 const press = async (
   device: Device,
   promptId: string,
@@ -347,8 +390,7 @@ const press = async (
   args: Record<string, unknown> = {},
 ) => {
   await whenOffered(device, promptId);
-  await act(device, promptId, actionId, args);
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await actAcked(device, promptId, actionId, args);
 };
 
 /** Enter, Pick story, settings, heroes, setup and Begin: the first autosave is written there. */
@@ -358,9 +400,8 @@ const playToBegin = async (device: Device) => {
   await press(device, "continue-pick-story-test", "continue");
   await press(device, "continue-game-settings", "continue");
   for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {
-    // Hero holds are not listed as offered actions, so they are sent without waiting.
-    await act(device, "hero-hold", "take", { heroId });
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    // Hero holds are not listed as offered actions, so they are sent without waiting for an offer.
+    await actAcked(device, "hero-hold", "take", { heroId });
   }
   await press(device, "continue-claim-heroes", "continue");
   for (let step = 0; step < 12; step += 1) {
@@ -899,6 +940,55 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     expect(
       pad2.log.some((frame) => frame.type === "error" && frame.payload.code === "invalid-state"),
     ).toBe(true);
+  });
+
+  it("logs a refused device view once per device while every open socket gets its error frame (#664)", async () => {
+    const errors: Array<{ code: string; message: string }> = [];
+    const real = createHostLogger({ dataDir: tempDir(), mirror: false });
+    const log: HostLogger = {
+      ...real,
+      error: (code, message, fields) => {
+        errors.push({ code, message });
+        real.error(code, message, fields);
+      },
+    };
+    const host = await start({ log });
+    const first = await helloDevice(host.port, { formFactor: "ipad", joinCode: host.joinCode });
+    await whenOffered(first, "base-board-done");
+    const welcome = first.log.find(
+      (frame): frame is Extract<ServerMessage, { type: "welcome" }> => frame.type === "welcome",
+    );
+    if (!welcome) throw new Error("No welcome frame on first socket.");
+    const second = await helloDevice(host.port, {
+      formFactor: "ipad",
+      token: welcome.payload.token,
+    });
+    await until(second.inbox, second.log, () => deviceViews(second).length > 0);
+
+    const refusedFrames = (client: Device) =>
+      client.log.filter(
+        (frame) =>
+          frame.type === "error" &&
+          frame.payload.code === "invalid-state" &&
+          frame.payload.message === "That device state was refused.",
+      ).length;
+    const refusedLogs = () =>
+      errors.filter((entry) => entry.message === "That device state was refused.").length;
+
+    projection.refuse = true;
+    try {
+      await act(first, "base-board-done", "board-set-up");
+      await until(first.inbox, first.log, () => refusedFrames(first) > 0);
+      await until(second.inbox, second.log, () => refusedFrames(second) > 0);
+    } finally {
+      projection.refuse = false;
+    }
+
+    expect(refusedFrames(first)).toBeGreaterThanOrEqual(1);
+    expect(refusedFrames(second)).toBeGreaterThanOrEqual(1);
+    // Both sockets got a frame for each refused send, but the device logged once per send.
+    expect(refusedFrames(first)).toBe(refusedFrames(second));
+    expect(refusedLogs()).toBe(refusedFrames(first));
   });
 
   it("CU17 EV-04: acked and seq are per device", async () => {

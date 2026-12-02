@@ -1,4 +1,5 @@
 import type { BattleScene } from "bloodtower-protocols";
+import { BATTLE_TICK_COPY } from "../../lib/battleEnd.ts";
 
 /** Copy table, C4/11 (Loremaster 2026-11-12). Words in braces are filled in by the app. */
 export const REWARD_COPY = {
@@ -8,7 +9,7 @@ export const REWARD_COPY = {
   whoTakes: (item: string) => `Who takes ${item}?`,
   taken: (hero: string, item: string) => `${hero} takes ${item}.`,
   gold: (gold: number) => `${gold} gold`,
-  tick: "Moves on by itself.",
+  tick: BATTLE_TICK_COPY,
 } as const;
 
 const nameOf = (scene: BattleScene, heroId: string | null): string =>

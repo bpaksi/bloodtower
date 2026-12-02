@@ -1,4 +1,5 @@
 import { eventRng } from "@dark-tower/rng";
+import type { BattleContext } from "../battle/close.ts";
 import {
   ensureClock,
   heroSheet,
@@ -91,7 +92,14 @@ export type PlayState = {
   childInput:
     | { kind: "group-turn"; groupId: string; moves: number }
     | { kind: "encounter"; groupId: string; movesLeft?: number }
-    | { kind: "battle"; groupId: string; canRetreat: boolean; disaster: boolean }
+    | {
+        kind: "battle";
+        groupId: string;
+        canRetreat: boolean;
+        disaster: boolean;
+        /** Where the battle was entered; absent means the event after a group's turn (#675). */
+        context?: BattleContext;
+      }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
   testNoRetreat?: boolean;
@@ -108,7 +116,14 @@ export type PlayState = {
 /** A foe left standing by a retreat or a fall (C4 / 03). */
 export type StandingFoe = { id: string; level: number; wounds: number; spaceId: string };
 
-export type TestBattle = { level?: number; wounds?: number; rolls?: boolean[]; stepUp?: boolean };
+export type TestBattle = {
+  level?: number;
+  wounds?: number;
+  rolls?: boolean[];
+  stepUp?: boolean;
+  /** An item id a win draws as its card, though 1.0 draws none (DEC-120). */
+  card?: string;
+};
 
 let activePlay: PlayState | null = null;
 
@@ -321,9 +336,10 @@ export const TEST_ADVANTAGES = "~test-advantages:";
 export const TEST_BATTLE_LINE = "~test-battle-line:";
 export const TEST_NO_RETREAT = "~test-no-retreat";
 /**
- * TEST ONLY (C4/03, C4/11): `~test-battle:level=3+wounds=1+rolls=wl+step=up` sets the next battle's
- * foe level and count, its round rolls in order (`w` won, `l` lost) and the step-up roll (`up` or
- * `no`). Each part is optional. Real seeds never carry it.
+ * TEST ONLY (C4/03, C4/11): `~test-battle:level=3+wounds=1+rolls=wl+step=up+card=potion` sets the
+ * next battle's foe level and count, its round rolls in order (`w` won, `l` lost), the step-up roll
+ * (`up` or `no`) and the card a win draws (an item id; 1.0 draws none, DEC-120). Each part is
+ * optional. Real seeds never carry it.
  */
 export const TEST_BATTLE = "~test-battle:";
 
@@ -337,6 +353,8 @@ const testBattleFrom = (body: string): TestBattle => {
       out.rolls = [...value].map((c) => c === "w");
     } else if (key === "step" && (value === "up" || value === "no")) {
       out.stepUp = value === "up";
+    } else if (key === "card" && /^[a-z0-9-]+$/.test(value)) {
+      out.card = value;
     } else {
       throw new Error(`The test battle seed cannot read "${part}".`);
     }

@@ -1,4 +1,12 @@
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -64,16 +72,21 @@ const variant = (label: string, drop: string[]) => {
 };
 
 test.beforeAll(async ({ browser: _browser }) => {
-  // The render draws every picture of packs/test at 3840x2160 (about 180 s alone, as in demoPack.test.ts).
-  // On main's CI shard 4 (2 workers) this hook ended inside the old 240 s with little to spare (the
-  // spec's first test finished 196 s after the shard started); a slower run of the same code timed
-  // out on PR #667 (#590). 600 s is about three times the time on main. The work is unchanged.
-  test.setTimeout(600_000);
+  // The render draws the cover (painting.cover, glow.cover) and the line at 3840x2160. The temp copy
+  // drops the 31 draft `still` rows first: rendering them took about 180 s (as in demoPack.test.ts),
+  // ended this hook inside the old 240 s with little to spare on main's CI shard 4, and timed out on
+  // PR #667 (#590). No test here reads one. The repo's pack is not changed.
+  test.setTimeout(120_000);
   work = tempDir("work");
   packed = tempDir("packs");
   const repoPacks = loadConfig({ env: {} }).packsDir;
   cpSync(join(repoPacks, "test"), join(packed, "test"), { recursive: true });
   cpSync(join(repoPacks, "base"), join(packed, "base"), { recursive: true });
+  const manifestFile = join(packed, "test/pack.yaml");
+  const rows = readFileSync(manifestFile, "utf8").split("\n");
+  const withoutPictures = rows.filter((row) => !/^ {2}- \{id: .*type: still,/u.test(row));
+  expect(withoutPictures.length).toBeLessThan(rows.length);
+  writeFileSync(manifestFile, withoutPictures.join("\n"));
   let err = "";
   const io = () => ({
     env: {

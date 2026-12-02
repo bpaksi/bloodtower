@@ -78,6 +78,16 @@ export function DayBandExtras({ table }: { table: Table }) {
       <span data-days-left={left ?? "unavailable"}>
         {left == null ? "days left unavailable" : `${left} days left`}
       </span>
+      {(table.standingFoes ?? []).map((foe) => (
+        <span
+          key={foe.spaceId}
+          data-standing-foe={foe.foeId}
+          data-level={foe.level}
+          data-space={foe.spaceId}
+        >
+          {`${foe.name} · level ${foe.level} · ${foe.spaceName}`}
+        </span>
+      ))}
     </>
   );
 }

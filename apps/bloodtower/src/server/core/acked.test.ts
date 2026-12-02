@@ -190,17 +190,12 @@ describe("CU17 CoreSession acked tracking", () => {
 
   it("when a forwarded tower-result follow-up throws, outer tail still runs, core-apply is logged, and acked rises exactly once", async () => {
     let onChangeCount = 0;
-    let checkpointsWritten = 0;
     const { session, errors, ackedCallbacks } = await bootSession({
       onChange: () => {
         onChangeCount += 1;
       },
       wrapStore: (raw) => ({
         ...raw,
-        writeCheckpoint: (input) => {
-          checkpointsWritten += 1;
-          return raw.writeCheckpoint(input);
-        },
         append: (input) => {
           const payload = input.payload as { event?: { kind?: string } };
           if (input.kind === "shell" && payload.event?.kind === "tower-result") {
@@ -220,13 +215,11 @@ describe("CU17 CoreSession acked tracking", () => {
     expect(session.ackedFor(pad.deviceId)).toBe(1);
 
     const onChangeBefore = onChangeCount;
-    const checkpointsBefore = checkpointsWritten;
     session.act(pad.deviceId, "tower-connect", "tower-connect", {});
     await session.whenIdle();
 
     // Outer press ran both its pre-tower onViewRefresh and its tail onChange before the enqueued follow-up threw.
     expect(onChangeCount).toBe(onChangeBefore + 2);
-    expect(checkpointsWritten).toBeGreaterThanOrEqual(checkpointsBefore);
     // The follow-up failure was logged under core-apply.
     expect(
       errors.some(
