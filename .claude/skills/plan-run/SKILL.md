@@ -47,7 +47,7 @@ On the first pass of every session, before you read the plan below, bring GitHub
 2. Run `gh pr list --state merged --limit 50 --json number,mergedAt,closingIssuesReferences`. Keep the PRs that close an issue in this plan.
 3. For each one, `gh pr view <pr> --json body,comments,headRefOid,headRefName`. If no comment starts with `plan-run: after merge`, run "After a merge" (step 5) for it now.
 4. Any closed issue in the plan that still has a `plan:*` label: remove the label.
-5. **Assets.** If the repo's AGENTS.md (its local block) names an asset check, run it as written. For each missing or draft asset that no open `kind:art` or `kind:story` issue covers, file one (see "Filing follow-ups" in step 5), grouped by story or screen, not one issue per file. If AGENTS.md names no check, skip this.
+5. **Assets.** If the repo's AGENTS.md (its local block) names an asset check, run it as written. For each missing or draft asset that no open `kind:art` or `kind:story` issue covers, file one (as [Follow-ups](#follow-ups) says for filing), grouped by story or screen, not one issue per file. If AGENTS.md names no check, skip this.
 
 Report what reconcile changed in one short list, then go on.
 
@@ -71,7 +71,7 @@ Run it again at the start of every pass. Never work from a remembered status.
 
 1. Call `orchestrator_capabilities` once per thread.
 2. List linked environments with `t3_environment_links`. If that tool doesn't exist, is refused (as it is when this coordinator was itself launched through a linked environment), or a machine is offline, only this machine is available. Say so once, and don't retry the call this session. Issues marked `where:` for a machine you can't see are skipped and reported.
-3. Route each issue in `dispatch`:
+3. Route each group in `dispatch`. Its entry in `routes` carries the `where:` and `size:long` of any of its issues, and the rules below apply to the whole group:
    - `where:hammer` / `where:anvil`: that machine only. If it's offline, skip the issue this pass and report it.
    - `size:long`: Hammer if it's online, since it's always on.
    - If the intake said **Hammer only**: Hammer, for every issue without `where:anvil`.

@@ -187,7 +187,7 @@ def can_share_pr(a, b):
 def plan_dispatch(ordered, ready, slots):
     """Group ready issues by area into at most `slots` PRs. A ready issue that overlaps one PR
     being formed joins it. One that overlaps unmerged work, two forming PRs, or one it can't
-    share is held. Returns (groups, held)."""
+    share is held. Returns (groups, held), each group a list of issues."""
     # Open PRs (running or awaiting merge) hold back anything that could touch their files.
     open_work = [i for i in ordered if i["status"] in ("running", "awaiting-merge") and i["touches"]]
     groups, held = [], []
@@ -204,7 +204,13 @@ def plan_dispatch(ordered, ready, slots):
             hits[0].append(i)
         elif len(groups) < slots:
             groups.append([i])
-    return [[m["number"] for m in g] for g in groups], held
+    return groups, held
+
+
+def route_of(group):
+    """Where a group must run: any member's where: label or size:long binds the whole PR."""
+    return {"where": next((i["where"] for i in group if i["where"]), None),
+            "long": any(i["long"] for i in group)}
 
 
 def status_of(item, items):
@@ -261,6 +267,8 @@ def evaluate(plan, raw_issues, max_running):
     # The cap counts PRs, and issues that share an area share a PR.
     slots = max(0, max_running - len(components([i for i in ordered if i["status"] == "running"])))
     groups, held = plan_dispatch(ordered, ready, slots)
+    routes = [route_of(g) for g in groups]
+    groups = [[i["number"] for i in g] for g in groups]
     dispatch = [g[0] for g in groups]
     warnings = [f"#{i['number']}: no 'Touches:' line, so it isn't checked for overlap"
                 for i in ordered if i["touches"] is None and i["status"] in ("ready", "running")]
@@ -273,6 +281,7 @@ def evaluate(plan, raw_issues, max_running):
         "max_running": max_running,
         "dispatch": dispatch,
         "groups": groups,
+        "routes": routes,
         "held_for_overlap": held,
         "warnings": warnings,
         "complete": all(i["status"] == "done" for i in ordered),

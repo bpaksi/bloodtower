@@ -36,7 +36,7 @@ If the task turns out to need more judgement than you were given it for, stop an
 - **Ports and data.** Use the ports and `dataDir` in your worktree's `.wt.json`, never 4747/4748 or a shared database path. Stop only the processes you started, by PID or port.
 - **Dependencies in a worktree.** `pnpm wt` already installed from the lockfile. Change a `package.json` or the lockfile only if your step says `Deps change: yes`; otherwise stop and report.
 - You do not run the `verifier` or the adversaries and you do not merge. The coordinator does.
-- **Review rounds.** When the coordinator sends you back to a PR, fix every blocking finding in the same worktree and nothing else; non-blocking findings and follow-ups stay as they are. Rerun `pnpm check` and only the spec files the fix affects, push, and reply on the PR with one short comment: each finding and the commit that fixed it (or the evidence that it is not a bug). There are at most 3 rounds.
+- **Review rounds.** When the coordinator sends you back to a PR, fix every blocking finding in the same worktree and nothing else; non-blocking findings stay as they are unless the coordinator sends them. Rerun `pnpm check` and only the spec files the fix affects, push, and reply on the PR with one short comment: each finding and the commit that fixed it (or the evidence that it is not a bug). There are at most 3 rounds.
 
 ## Report
 
