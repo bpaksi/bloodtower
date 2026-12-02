@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { type Browser, errors, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   enterWithoutTower,
   enterWithTower,
@@ -9,7 +9,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
-import { act, actByAction, deviceMain, pressOpen } from "./support/device.ts";
+import { act, actByAction, playUntil as sharedPlayUntil } from "./support/device.ts";
 
 /**
  * CU/03 (PT-07): the no-tower skull lines stack on the Story board, and with the tower the
@@ -72,38 +72,11 @@ const wireTable = (page: Page) =>
   page.evaluate(() => (window as unknown as HookWindow).__btLastBoardView?.table ?? null);
 
 /** Presses open body buttons on the iPad (each waits for the host's ack) until the board is on `phase`. */
-const playUntil = async (pad: Page, board: Page, phase: string, what: string) => {
-  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
-  const deadline = Date.now() + 150_000;
-  while (Date.now() < deadline) {
-    if ((await wireTable(board))?.phase === phase) return;
-    const before = JSON.stringify(await wireTable(board));
-    const pressed = await pressOpen(pad, { preferPrompts: ["regroup-done"] });
-    if (!pressed) {
-      // Nothing to press yet: wait for a button, or for the phase.
-      await expect
-        .poll(async () => (await wireTable(board))?.phase === phase || (await open.count()) > 0, {
-          timeout: 30_000,
-        })
-        .toBe(true);
-      continue;
-    }
-    try {
-      await board.waitForFunction(
-        (seen) =>
-          JSON.stringify((window as unknown as HookWindow).__btLastBoardView?.table ?? null) !==
-          seen,
-        before,
-        { timeout: 2_000 },
-      );
-    } catch (error) {
-      // A press that changes nothing on the board is expected: go on. Anything but that
-      // timeout is a real failure.
-      if (!(error instanceof errors.TimeoutError)) throw error;
-    }
-  }
-  throw new Error(`Timed out before ${what}`);
-};
+const playUntil = (pad: Page, board: Page, phase: string, what: string) =>
+  sharedPlayUntil(pad, board, async () => (await wireTable(board))?.phase === phase, what, {
+    press: { preferPrompts: ["regroup-done"] },
+    budgetMs: 150_000,
+  });
 
 const startGame = async (
   browser: Browser,

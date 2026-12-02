@@ -82,6 +82,15 @@ test.describe("D6 Fortunate's free pick", { tag: "@ipad-only" }, () => {
       };
 
       const waitMenu = async () => {
+        // Move the fake clock only once the pick's result shows and its 4 s wait is armed. Moving
+        // it straight after the click could land before the host applied the pick; the wait then
+        // started after the advance and never ended, so the menu never came back (#778).
+        await expect(deviceMain(pad).locator('section[data-building="result"]')).toBeVisible({
+          timeout: 20_000,
+        });
+        await expect
+          .poll(() => session.waitClock?.pending() ?? 0, { timeout: 20_000 })
+          .toBeGreaterThan(0);
         session.waitClock?.advance(4_100);
         await expect(deviceMain(pad).locator('section[data-building="menu"]')).toBeVisible({
           timeout: 20_000,

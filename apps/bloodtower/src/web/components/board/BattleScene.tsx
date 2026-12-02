@@ -3,6 +3,7 @@
 import type { BattleScene as Scene } from "bloodtower-protocols";
 import { useEffect, useRef } from "react";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
+import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { BattleReward } from "./BattleReward";
 import { DialogFrame } from "./DialogFrame";
@@ -17,15 +18,12 @@ export const BATTLE_COPY = {
   won: (round: number, hero: string, cut: number) => `Round ${round}: ${hero} struck for ${cut}.`,
   lost: (round: number, hero: string) => `Round ${round}: the foe hit ${hero}.`,
   victory: "The foe falls. Victory.",
-  tick: "Moves on by itself.",
+  tick: BATTLE_TICK_COPY,
   // C4/10 Copy `button.pick-for` and `ipad.pick-for.note`, drawn on the board for a solo hero (DEC-928).
   pickFor: (hero: string) => `Pick for ${hero}`,
   pickForNote: "Sets Guard, or a normal attack if they cannot Guard.",
   warning: (names: string) => `${names}: two corruptions. A third ends the game.`,
 } as const;
-
-/** The close's beats, drawn by C4/11's BattleReward and RetreatResult, not by a line here. */
-const END_BEATS: readonly string[] = ["reward", "taken", "retreat", "fall"];
 
 /** SND-037, the horn (CUE-010). The board plays it when no tower is linked (Q-C4-14). */
 export const HORN_ASSET_ID = "snd.battle_start";
@@ -166,7 +164,7 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
 export function BattleScene({ scene }: { scene: Scene }) {
   const lines = stepLines(scene);
   const cursed = scene.heroes.filter((hero) => hero.cursed && !hero.out);
-  const endBeat = scene.beat !== null && END_BEATS.includes(scene.beat.kind);
+  const endBeat = scene.beat !== null && isEndBeat(scene.beat.kind);
   const won = scene.beat?.kind === "reward" || scene.beat?.kind === "taken";
   return (
     <section

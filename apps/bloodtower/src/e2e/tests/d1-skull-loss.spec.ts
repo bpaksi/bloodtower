@@ -1,4 +1,4 @@
-import { type Browser, errors, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import {
   enterWithoutTower,
@@ -6,7 +6,7 @@ import {
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, deviceMain, holdsFor, pressOpen } from "./support/device.ts";
+import { act, holdsFor, playUntil as sharedPlayUntil } from "./support/device.ts";
 
 /**
  * D1 / 01-skull-loss-dispatch EV-09 (DEC-905, DEC-931, DEC-915; C3/10 EV-08). The fatal skull of a
@@ -61,35 +61,11 @@ const wireTable = (page: Page) =>
   page.evaluate(() => (window as unknown as HookWindow).__btLastBoardView?.table ?? null);
 
 /** Presses open body buttons on the iPad (each waits for the host's ack) until the board is on `phase`. */
-const playUntil = async (pad: Page, board: Page, phase: string, what: string) => {
-  const open = deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
-  const deadline = Date.now() + 150_000;
-  while (Date.now() < deadline) {
-    if ((await wireTable(board))?.phase === phase) return;
-    const before = JSON.stringify(await wireTable(board));
-    if (!(await pressOpen(pad, { preferPrompts: ["regroup-done"] }))) {
-      // Nothing to press yet: wait for a button, or for the phase.
-      await expect
-        .poll(async () => (await wireTable(board))?.phase === phase || (await open.count()) > 0, {
-          timeout: 30_000,
-        })
-        .toBe(true);
-      continue;
-    }
-    try {
-      await board.waitForFunction(
-        (seen) =>
-          JSON.stringify((window as unknown as HookWindow).__btLastBoardView?.table ?? null) !==
-          seen,
-        before,
-        { timeout: 2_000 },
-      );
-    } catch (error) {
-      if (!(error instanceof errors.TimeoutError)) throw error;
-    }
-  }
-  throw new Error(`Timed out before ${what}`);
-};
+const playUntil = (pad: Page, board: Page, phase: string, what: string) =>
+  sharedPlayUntil(pad, board, async () => (await wireTable(board))?.phase === phase, what, {
+    press: { preferPrompts: ["regroup-done"] },
+    budgetMs: 150_000,
+  });
 
 const startGame = async (browser: Browser, testInfo: TestInfo, markers: string) => {
   const session = await startAcceptanceHost(testInfo, {
