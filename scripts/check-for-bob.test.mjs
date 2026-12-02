@@ -74,6 +74,29 @@ describe("check-for-bob on merge:bob PRs", () => {
     }
   });
 
+  it("fails the template's code span however it is quoted (#807)", () => {
+    const spans = [
+      "``pnpm wt <branch>``",
+      "`pnpm wt <branch> `",
+      "`` `pnpm wt <branch>` ``",
+      "```pnpm  wt <branch>```",
+    ];
+    for (const span of spans) {
+      const quoted = FILLED.replace("`pnpm wt plan/703-for-bob-section`", span);
+      const reasons = check(body(quoted), ["merge:bob"]).reasons;
+      assert.deepEqual(reasons.slice(1), ['"Try it" still holds placeholder <branch>'], span);
+    }
+  });
+
+  it("reads a line starting with a three-backtick code span as a span, not a fence (#807)", () => {
+    const withLine = (line) =>
+      check(body(FILLED.replace("  1. Open", `${line}\n  1. Open`)), ["merge:bob"]);
+    assert.deepEqual(withLine("``` `<n>` ``` is the PR number").reasons, []);
+    assert.match(withLine("``` `<n>` ``` then <x>").reasons.join("\n"), /placeholder <x>/);
+    // Inside a fence, such a line doesn't close it.
+    assert.deepEqual(withLine("```sh\n``` `a` ```\necho <n>\n```").reasons, []);
+  });
+
   it("fails when a field is deleted or left empty", () => {
     const noLook = FILLED.split("\n")
       .filter((line) => !line.startsWith("Look closely at:"))
