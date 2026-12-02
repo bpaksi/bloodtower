@@ -262,8 +262,10 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 | asset id (path) | type | used by | state | blocked on |
 |---|---|---|---|---|
 | `landing/hero.webp` | picture | Title and landing, board backdrop, Tower Connect still (`title-screen.css:24`, `board.css:1068,2722`, `StartupBoard.tsx:191`) | not declared | nothing |
+| `landing/intro.mp4`, `landing/intro.vtt` | video + captions | Landing page intro movie popover (`introMovie.ts:5-6`, `TitleScreen.tsx`) | not declared | nothing |
 | `landing/window-mask/window-mask.png` | UI | Landing window glow mask (`boardWindowMask.ts:6`) | not declared | nothing |
-| `landing/window-mask/window-glow-{a,b,c,d}.png` (4) | effect | Landing window flicker (`boardWindowMask.ts:21-24`) | not declared | nothing |
+| `landing/window-mask/window-glow-{a,b,c,d}.png` (4) | effect | Landing window flicker (`boardWindowMask.ts:21-24`, `TitleScreen.tsx`) | not declared | nothing |
+| `landing/window-mask/window-silhouette.svg` | effect | Landing tower window cloaked silhouette (`introMovie.ts:6`, `TitleScreen.tsx`) | not declared | nothing |
 | `landing/window-mask/window-mask.svg`, `window-mask-{a,b,c,d}.png`, `window-mask-sections.png`, `window-glow.png` (7) | UI | nothing in code (README only) | not declared | nothing |
 | `board/dialog-frame/dialog-frame.svg` | UI | Every centred board dialog (`board.css:1910`; `DialogFrame.tsx:232`) | not declared | nothing |
 | `board/dialog-frame/dialog-parchment.webp` | UI | Dialog parchment tile (`board.css:1918`) | not declared | nothing |
