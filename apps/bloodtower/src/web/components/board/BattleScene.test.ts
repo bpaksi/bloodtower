@@ -254,6 +254,49 @@ describe("C4/10 the board ticks each hero who has picked (Q-C4-16)", () => {
   });
 });
 
+describe("C4/11 the fall result's cost and the heroes' gold (DEC-177)", () => {
+  const fall = (lost: number, gold: number) =>
+    scene({
+      stage: "beat",
+      round: 1,
+      heroes: [hero("hero-a", "Hero A")],
+      beat: {
+        kind: "fall",
+        round: 1,
+        heroId: null,
+        cut: null,
+        hit: null,
+        holdMs: 4000,
+        lineId: null,
+        waitsForPick: false,
+      },
+      end: {
+        kind: "fallen",
+        gold: 0,
+        card: null,
+        takenBy: null,
+        give: [],
+        lost,
+        lastHit: null,
+        moveSpent: false,
+        fallen: ["hero-a"],
+        foeLevel: null,
+        purse: [{ heroId: "hero-a", gold }],
+      },
+    });
+  it("a fall that costs 0 gold reads `nothing`, never `0 gold`", () => {
+    const words = text(html(fall(0, 3)));
+    expect(words).toContain("Hero A fell. It cost nothing.");
+    expect(words).not.toContain("It cost 0 gold");
+  });
+  it("a fall that costs gold names the amount", () => {
+    expect(text(html(fall(5, 3)))).toContain("Hero A fell. It cost 5 gold.");
+  });
+  it("a hero's row reads the gold they have left", () => {
+    expect(html(fall(5, 22))).toMatch(/data-hero-gold="hero-a"[\s\S]*<span>22 gold left<\/span>/);
+  });
+});
+
 describe("Q-C4-15 the foe painting is the pack's still for the foe's level", () => {
   it("levels 1 to 4 name a file the test pack holds; another level has none", () => {
     const assets = join(import.meta.dirname, "../../../../../../packs/test/assets");

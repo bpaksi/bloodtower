@@ -4,7 +4,7 @@ import { BATTLE_TICK_COPY } from "../../lib/battleEnd.ts";
 /** Copy table, C4/11 (Loremaster 2026-11-12). Words in braces are filled in by the app. */
 export const REWARD_COPY = {
   victory: (gold: number) => `Victory. You found ${gold} gold and a card.`,
-  /** A gold-only win (a level-3 foe in 1.0, DEC-120). No Copy row yet; this drops the card words. */
+  /** `board.victory` (packs/base/COPY-battle-and-quest.md): in 1.0 every win is gold only. */
   victoryGoldOnly: (gold: number) => `Victory. You found ${gold} gold.`,
   whoTakes: (item: string) => `Who takes ${item}?`,
   taken: (hero: string, item: string) => `${hero} takes ${item}.`,
