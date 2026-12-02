@@ -362,6 +362,7 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
       await expect(board.locator("[data-result-line]")).toHaveText(/ fell\. It cost 5 gold\.$/);
       await expect(board.locator('[data-hero-gold="hero-a"]')).toHaveAttribute("data-gold", "22");
       await expect(board.locator('[data-hero-gold="hero-b"]')).toHaveAttribute("data-gold", "0");
+      await expect(board.locator('[data-hero-gold="hero-a"]')).toContainText("22 gold left");
     } finally {
       await closeAll(game);
     }
@@ -396,6 +397,7 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
       await expect(board.locator("[data-result-line]")).toHaveText(/ fell\. It cost 4 gold\.$/);
       await expect(board.locator('[data-hero-gold="hero-a"]')).toHaveAttribute("data-gold", "22");
       await expect(board.locator('[data-hero-gold="hero-b"]')).toHaveAttribute("data-gold", "1");
+      await expect(board.locator('[data-hero-gold="hero-b"]')).toContainText("1 gold left");
       await expect(board.locator("[data-step-up]")).toHaveCount(0);
       await expectToolbar(pad);
       await checkHelp(pad, "reward-and-retreat", HELP);
