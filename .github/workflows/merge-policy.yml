@@ -15,8 +15,8 @@
 # `Review B (...), head <sha>, verdict APPROVE` can move a PR to trial). Label writes made
 # with GITHUB_TOKEN don't start new workflow runs, so this can't loop. A schedule (and a manual
 # run) starts only the disarm job, which turns auto-merge off once the trial has ended. The
-# disarm job also runs on every PR and comment event (issue #786), so the first event after the
-# end date closes the gap before the hourly run.
+# disarm job also runs on every PR event and PR comment (issues #786, #801), so the first such
+# event after the end date closes the gap before the hourly run.
 #
 # The script creates any missing merge:* label before it labels. The for-bob job checks
 # the PR body's For Bob section against the PR's tier (scripts/check-for-bob.mjs, issue #703).
@@ -338,12 +338,26 @@ jobs:
   # turns auto-merge off on every open PR whose auto-merge is on and whose only merge:* label
   # isn't merge:auto. With the trial off or on, the script reads nothing and prints an empty
   # line, and the MERGE_TOKEN step is skipped.
-  # When it runs (issue #786): hourly at :41, by hand, and on every event this workflow gets (a
-  # PR event or a comment, on any PR). Scheduled runs can start late, so the hourly run alone
+  # When it runs (issue #786): hourly at :41, by hand, on every PR event, and on every comment
+  # on a PR, open or closed (issue #801). Scheduled runs can start late, so the hourly run alone
   # left an armed trial PR armed for 41 minutes or more after the end date; the first PR event
-  # or comment after the date now disarms every such PR, not just its own. With no event in
-  # that window the gap stays until the hourly run. Runs for one PR share a group, and a newer
-  # event replaces an older one; the hourly and manual runs share another and never cancel.
+  # or PR comment after the date now disarms every such PR, not just its own. With no event in
+  # that window the gap stays until the hourly run. A comment on a plain issue doesn't run it:
+  # a plain issue can't be armed or merge, so those runs only re-listed every open PR. Every
+  # event on a PR, armed or not, is still a PR event or PR comment, so the `if` below leaves no
+  # new gap. The `if` only picks which events run
+  # the job; once it runs, any error still fails it (fails closed). Runs for one PR share a
+  # group, and a newer event replaces an older one; the hourly and manual runs share another
+  # and never cancel.
+  # The check (issue #801): `merge-policy / disarm` shows on every PR. Before the end date it
+  # passes with an empty list and its MERGE_TOKEN step shows as skipped; a run replaced by a
+  # newer event on the same PR shows as cancelled. Both are normal, not a problem. Don't make
+  # it a required check in branch protection: a cancelled or skipped run would then block.
+  # A narrow race, which fails safe (issue #801): if this lists a PR while it is armed under a
+  # non-auto tier, and the label job re-labels it merge:auto and keeps it armed before this
+  # disarms it, the PR ends up merge:auto with auto-merge off. It can't merge by itself then,
+  # so nothing merges early; the next event on that PR re-arms it through the label job. The
+  # hourly run doesn't re-arm (it holds no classifier), so a PR with no further event waits.
   # Bob's own auto-merge (issue #786): after the end date, this also turns off auto-merge Bob
   # set by hand on a merge:bob PR, within the hour or at the next event, for as long as
   # MERGE_TRIAL_END holds a past date. That is on purpose: a trial PR the classifier moved to
@@ -356,6 +370,8 @@ jobs:
   # `gh pr merge <n> --disable-auto` and, when that fails, reads back one boolean (is the PR
   # open with auto-merge on) and nothing else. Any error fails the job (decision 0003).
   disarm:
+    # PR comments only (issue #801); every other event (PR events, schedule, manual) runs it.
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
     concurrency:
       group: merge-policy-disarm-${{ github.event.pull_request.number || github.event.issue.number || 'hourly' }}
       cancel-in-progress: ${{ github.event_name == 'pull_request_target' || github.event_name == 'issue_comment' }}
