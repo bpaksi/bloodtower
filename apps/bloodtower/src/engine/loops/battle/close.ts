@@ -46,6 +46,8 @@ export type CloseContext = {
   heroes: string[];
   /** Their gold before the close. A hero missing from it holds 0. */
   gold: GoldMap;
+  /** TEST ONLY: a win draws this card instead of its level's (none in 1.0, DEC-120). */
+  testCard?: RewardCard | null;
 };
 
 /**
@@ -95,7 +97,7 @@ export const closeBattle = (state: BattleState, ctx: CloseContext): BattleClose 
   if (kind === "won" && result.reward) {
     gained = result.reward.gold;
     gold = splitGain(gold, ctx.heroes, gained);
-    card = rewardCardFor(result.reward.cardLevel);
+    card = ctx.testCard ?? rewardCardFor(result.reward.cardLevel);
     log.push({ kind: "battle.reward", data: { gold: gained, card: card?.id ?? null } });
   }
   const owed = kind === "fallen" ? result.goldLoss : 0;

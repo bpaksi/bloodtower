@@ -1,8 +1,11 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { battleSceneSchema, type BattleScene as Scene } from "bloodtower-protocols";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BattleScene } from "./BattleScene.tsx";
+import { foePaintingFile } from "./FoePanel.tsx";
 
 /** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
 
@@ -61,6 +64,8 @@ describe("C4/09 EV-01, EV-12 the foe panel", () => {
   it("shows the painting, name, two trait chips, the strength bar and every present hero", () => {
     const markup = html(scene());
     expect(markup).toContain('data-foe-painting="level-2"');
+    expect(markup).toMatch(/<img src="[^"]*\/packs\/test\/assets\/foe\.level-2\.webp" alt=""/);
+    expect(markup).not.toContain("data-placeholder");
     expect(markup).toContain('data-foe-name=""');
     expect(markup.match(/data-foe-trait=/g)).toHaveLength(2);
     expect(markup).toMatch(/data-foe-trait="undead"[^>]*>Undead</);
@@ -246,5 +251,17 @@ describe("C4/10 the board ticks each hero who has picked (Q-C4-16)", () => {
     expect(text(markup)).toContain("Waiting on: Hero B.");
     expect(text(markup)).toContain("Hero A has picked.");
     expect(markup).toMatch(/data-battle-hero="hero-a"[^>]*data-picked="true"/);
+  });
+});
+
+describe("Q-C4-15 the foe painting is the pack's still for the foe's level", () => {
+  it("levels 1 to 4 name a file the test pack holds; another level has none", () => {
+    const assets = join(import.meta.dirname, "../../../../../../packs/test/assets");
+    for (const level of [1, 2, 3, 4]) {
+      const file = foePaintingFile(level);
+      expect(file).toBe(`foe.level-${level}.webp`);
+      expect(existsSync(join(assets, file ?? "")), file ?? "").toBe(true);
+    }
+    expect(foePaintingFile(5)).toBeNull();
   });
 });

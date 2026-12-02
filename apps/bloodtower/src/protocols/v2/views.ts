@@ -500,7 +500,7 @@ const battleEndSchema = z.strictObject({
   kind: z.enum(["won", "retreated", "fallen"]),
   /** Reward gold (DEC-547). */
   gold: z.number().int().min(0).max(9999),
-  /** The drawn card, or null (a level-3 win is gold only, DEC-120). `placeholder` until the decks land. */
+  /** The drawn card, or null: every 1.0 win is gold only (DEC-120); cards come in 1.1. */
   card: z
     .strictObject({
       id: z.string().min(1).max(80),
