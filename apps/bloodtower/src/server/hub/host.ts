@@ -268,10 +268,11 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     code: ErrorCode,
     message: string,
     correlationId?: string,
+    logIt = true,
   ) => {
     const payload = errorPayloadSchema.parse({ code, message });
     const client = clients.get(socket);
-    log.error(code, message, { device: client?.deviceId ?? null });
+    if (logIt) log.error(code, message, { device: client?.deviceId ?? null });
     send(socket, {
       v: PROTOCOL_VERSION,
       type: "error",
@@ -365,9 +366,13 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       );
       if (openSockets.length === 0) return;
       const message = deviceMessage(deviceId);
+      if (!message) {
+        // One log line per device, not one per open socket; each socket still gets its frame.
+        log.error("invalid-state", "That device state was refused.", { device: deviceId });
+      }
       for (const socket of openSockets) {
         if (message) send(socket, message);
-        else sendError(socket, "invalid-state", "That device state was refused.");
+        else sendError(socket, "invalid-state", "That device state was refused.", undefined, false);
       }
     } catch (error: unknown) {
       const detail = error instanceof Error ? error.message : String(error);
@@ -380,6 +385,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       lastSnapshot = JSON.stringify(tower.snapshot());
       const board = storyboardMessage();
       const deviceMessages = new Map<string, ServerMessage | undefined>();
+      const refusedDevices = new Set<string>();
       for (const [socket, client] of clients) {
         if (client.role === "storyboard") {
           if (board) send(socket, board);
@@ -397,7 +403,12 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
             deviceMessages.set(client.deviceId, message);
           }
           if (message) send(socket, message);
-          else sendError(socket, "invalid-state", "That device state was refused.");
+          else {
+            // Logged once per device per broadcast, not once per open socket.
+            const first = !refusedDevices.has(client.deviceId);
+            refusedDevices.add(client.deviceId);
+            sendError(socket, "invalid-state", "That device state was refused.", undefined, first);
+          }
         }
       }
     } catch (error: unknown) {

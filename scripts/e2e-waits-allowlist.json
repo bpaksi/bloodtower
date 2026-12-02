@@ -11,9 +11,6 @@
   "hunter-portraits.spec.ts": {
     "wait": 2
   },
-  "support/animations.ts": {
-    "wait": 1
-  },
   "visual-layer.spec.ts": {
     "wait": 8
   }
