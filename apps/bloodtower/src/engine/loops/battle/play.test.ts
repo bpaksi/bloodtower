@@ -481,10 +481,7 @@ describe("C4/10 Retreat, the guard's question and the way back to the day", () =
     expect(scene?.stage).toBe("retreat-guard");
     const guard = scene?.guard ?? "";
     expect(guard).not.toBe("");
-    expect(bodyActions(state).map((a) => a.label)).toEqual([
-      "Cover the last attack",
-      "Do not cover it",
-    ]);
+    expect(bodyActions(state).map((a) => a.label)).toEqual(["Cover the retreat", "No cover"]);
     // Only the asked hero's iPad may answer.
     const stranger = scene?.heroes.find((h) => h.heroId !== guard)?.heroId ?? "";
     const refused = stepShell(

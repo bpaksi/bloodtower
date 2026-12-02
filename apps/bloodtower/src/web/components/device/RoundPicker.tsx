@@ -24,8 +24,8 @@ export const ROUND_COPY = {
   seeBoard: "See the Story board.",
   pickFor: (hero: string) => `Pick for ${hero}`,
   pickForNote: "Sets Guard, or a normal attack if they cannot Guard.",
-  // DEC-680: no Copy row yet (C4/11 owns the retreat words), so this stands in.
-  coverPrompt: (hero: string) => `${hero}: cover the last attack?`,
+  // DEC-680: `ipad.cover.prompt` (packs/base/COPY-battle-and-quest.md).
+  coverPrompt: (hero: string) => `Does ${hero} cover the retreat?`,
 } as const;
 
 /** Every battle button rides the one action id (C4/10): the prompt id says which. */
