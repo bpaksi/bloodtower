@@ -23,7 +23,7 @@ import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
  * C3/14 (UI-042, UI-025, UI-036, MEC-037): the quest scene on the board and the iPad, through the
  * real host. The group stands in Egan's End (`~test-at:`), where the pack's Herald is open. Time
  * runs on the host's fake wait clock (`fakeWait`). The Ambush (EV-06) and the Lock (EV-02) are wild
- * quests with no Enter until F1/04; their screens are covered by render and engine tests.
+ * quests; here a test seed opens them at the village.
  */
 
 const STORY_ID = "test";
@@ -421,7 +421,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
     }
   });
 
-  test("EV-06: The Ambush shows no Fight; a short purse reads its price and stays enabled", async ({
+  test("EV-06: The Ambush's toll, beside Fight (C4/14); a short purse reads its price", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
@@ -439,12 +439,11 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
         "Felled trees block the forest road. Men step out from behind them, bows drawn.",
         "Their shields have had a crest scratched off.",
       ]);
-      await expect(questOptions(pad)).toHaveCount(1);
-      await expect(deviceMain(pad)).not.toContainText("Fight");
-      await expect(scene(board)).not.toContainText("Fight");
+      await expect(questOptions(pad)).toHaveCount(2);
+      // Fight is on from C4/04: it is the primary button, and the toll stands beside it.
+      await expect(optionById(pad, "fight")).toHaveClass(/bt-primary/);
       const toll = optionById(pad, "pay-the-toll");
       await expect(toll).toContainText("Pay the toll (10 gold)");
-      await expect(toll).toHaveClass(/bt-primary/);
       await expect(deviceMain(pad).locator(".bt-primary")).toHaveCount(1);
       await expect(toll.locator("[data-quest-cost]")).toHaveText("6 gold · 2 hit points each");
       await expect(toll).toBeEnabled();

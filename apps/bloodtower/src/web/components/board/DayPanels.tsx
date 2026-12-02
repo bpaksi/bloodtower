@@ -80,7 +80,8 @@ export function DayBandExtras({ table }: { table: Table }) {
       </span>
       {(table.standingFoes ?? []).map((foe) => (
         <span
-          key={foe.spaceId}
+          // Two foes may stand on one space, one per level (a disaster's beside an earlier one).
+          key={`${foe.spaceId}-${foe.level}`}
           data-standing-foe={foe.foeId}
           data-level={foe.level}
           data-space={foe.spaceId}

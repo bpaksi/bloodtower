@@ -17,6 +17,8 @@ export type EventTuning = {
   goAroundMinimum: number;
   payOff: number;
   fightEnabled: boolean;
+  /** Q-C4-03: a disaster's foe is this level whatever the chapter. */
+  disasterFoeLevel: number;
 };
 
 const BASE: EventTuning = {
@@ -28,6 +30,7 @@ const BASE: EventTuning = {
   goAroundMinimum: 1,
   payOff: 5,
   fightEnabled: false,
+  disasterFoeLevel: 4,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -65,6 +68,7 @@ export const eventTuningFrom = (source?: unknown): EventTuning => {
     goAroundMinimum: whole(goAround.minimum, BASE.goAroundMinimum),
     payOff: whole(events.pay_off, BASE.payOff),
     fightEnabled: typeof root.fight_enabled === "boolean" ? root.fight_enabled : BASE.fightEnabled,
+    disasterFoeLevel: whole(events.disaster_foe_level, BASE.disasterFoeLevel),
   };
 };
 

@@ -92,6 +92,8 @@ export type BattleLocal = {
   traits: string[];
   /** Where the battle was entered. Absent (an event, or an older save): the free day-close retreat. */
   context?: BattleContext;
+  /** A plain scene's battle: its standing foe stays with the quest (DEC-685). */
+  quest?: boolean;
   /** Log rows already turned into beats. */
   seen: number;
   /** The result beats still to show, the first one now. No press moves one on. */
@@ -112,6 +114,8 @@ export type BattleLocal = {
 export type BattleDone = {
   groupId: string;
   kind: "won" | "retreated" | "fallen" | "game-lost";
+  /** The foe a retreat or a fall left, step-up included, with its count; for a quest to keep. */
+  foe?: { level: number; wounds: number };
 };
 
 /** Words for a press the battle could not take; the shell logs them and tells the iPad. */
@@ -269,9 +273,13 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   // UI-040 (Bob, 2026-11-27): with one hero present the card is that hero's, and no one picks.
   const solo = s.heroes.length === 1 ? (s.heroes[0]?.id ?? null) : null;
   if (close.card && solo) giveCard(play, solo, close.card);
-  if (close.foe && close.boardFoe && group) {
+  if (close.foe && close.boardFoe && !local.quest && group) {
     const left = { id: close.foe.id, level: close.foe.to, wounds: close.foe.wounds, spaceId };
-    play.standingFoes = [...(play.standingFoes ?? []).filter((f) => f.spaceId !== spaceId), left];
+    // A disaster's foe may be left beside one already standing there; only its own level is replaced.
+    play.standingFoes = [
+      ...(play.standingFoes ?? []).filter((f) => f.spaceId !== spaceId || f.level !== left.level),
+      left,
+    ];
   }
   return {
     ...local,
@@ -484,12 +492,14 @@ const offerBattle = (
 };
 
 /**
- * The foe a battle on the group's space fights: one a retreat or fall left there (its level and
- * count kept, DEC-314, DEC-555), else the chapter's level. A test seed may set the next one.
+ * The foe a battle on the group's space fights: the caller's own (a disaster, a quest), else one a
+ * retreat or fall left there (its level and count kept, DEC-314, DEC-555), else the chapter's level.
+ * A test seed may set the next one.
  */
 const takeFoe = (
   play: PlayState,
   spaceId: string,
+  own: { level?: number; wounds?: number } | null,
 ): {
   level: number;
   wounds: number | undefined;
@@ -499,11 +509,12 @@ const takeFoe = (
 } => {
   const test = play.testBattle ?? null;
   play.testBattle = null;
-  const left = (play.standingFoes ?? []).find((foe) => foe.spaceId === spaceId);
+  const left = own ? undefined : (play.standingFoes ?? []).find((foe) => foe.spaceId === spaceId);
   if (left) play.standingFoes = (play.standingFoes ?? []).filter((foe) => foe !== left);
+  const kept = own ?? left;
   return {
-    level: test?.level ?? left?.level ?? foeLevelOf(play),
-    wounds: test?.wounds ?? left?.wounds,
+    level: test?.level ?? kept?.level ?? foeLevelOf(play),
+    wounds: test?.wounds ?? kept?.wounds,
     rolls: test?.rolls ?? [],
     stepUp: test?.stepUp,
     card: test?.card ?? null,
@@ -521,7 +532,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     play.childInput = null;
     const group = groupById(play, input.groupId);
     if (!group) throw new Error(`Unknown group ${input.groupId}.`);
-    const foe = takeFoe(play, group.spaceId);
+    const foe = takeFoe(play, group.spaceId, input.foe ?? (input.quest ? {} : null));
     const level = foe.level;
     const entry = foeEntry(level);
     const seed = battleSeed(play, input.groupId);
@@ -552,6 +563,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       foeStart: foeWounds(battleTuning(play), level, group.heroIds.length),
       traits: [...entry.traits],
       ...(input.context ? { context: input.context } : {}),
+      ...(input.quest ? { quest: true } : {}),
       seen: 0,
       beats: [],
       serial: 0,
@@ -594,10 +606,15 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     return { local, passComplete: false };
   },
   exit: (local) => local.done || isGameLost(playState()),
-  resultUp: (local) => ({
-    groupId: local.groupId,
-    kind: local.battle.result?.kind ?? "game-lost",
-  }),
+  resultUp: (local) => {
+    const kind = local.battle.result?.kind ?? "game-lost";
+    const level = local.end?.foeLevel?.to;
+    return {
+      groupId: local.groupId,
+      kind,
+      ...(level === undefined ? {} : { foe: { level, wounds: local.battle.foe.wounds } }),
+    };
+  },
 };
 
 type Parsed = { verb: string; parts: string[]; round: number };

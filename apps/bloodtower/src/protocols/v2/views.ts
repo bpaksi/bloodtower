@@ -206,6 +206,8 @@ const questSceneSchema = z.strictObject({
       z.strictObject({
         promptId: z.string().min(1).max(200),
         optionId: z.string().min(1).max(80),
+        /** The option starts a battle; its label is Fight (C4/14). */
+        fight: z.boolean().optional(),
         needsItem: z.string().min(1).max(80).nullable(),
         held: z.boolean(),
         cost: z
@@ -259,6 +261,8 @@ const buildingPanelSchema = z.strictObject({
     "result",
     "quest",
     "quest-hero",
+    // C4/04: the quest's battle has the screen; the panel holds no buttons.
+    "quest-battle",
   ]),
   heroIds: z.array(heroIdSchema).max(16),
   prompt: z.string().min(1).max(160).nullable(),
