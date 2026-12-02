@@ -14,7 +14,7 @@ import {
   settleEvent,
 } from "../event/index.ts";
 import { skullNoBuildingEffect } from "../session/effects.ts";
-import { recordOffer, requestCheckpoint, shellState } from "../session/shellRef.ts";
+import { recordOffer, requestCheckpoint, shellState, storyHeroRole } from "../session/shellRef.ts";
 import {
   checkChapter,
   type DayLoss,
@@ -108,13 +108,7 @@ const heroNameOf = (heroId: string): string => {
   return heroId;
 };
 
-const heroRoleOf = (heroId: string): string => {
-  for (const story of shellState().stories) {
-    const hero = story.heroes.find((row) => row.id === heroId);
-    if (hero) return hero.card?.role ?? "";
-  }
-  return "";
-};
+const heroRoleOf = (heroId: string): string => storyHeroRole(shellState(), heroId) ?? "";
 
 /** The event scene opens for a group that just finished its turn (C3/12). */
 const enterEvent = (local: DayLocal, groupId: string): DayLocal => {

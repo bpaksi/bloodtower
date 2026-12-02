@@ -23,7 +23,7 @@ import { buildingMenu } from "../day/rules.ts";
 import { eventState } from "../event/state.ts";
 import { openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
-import { shellState } from "../session/shellRef.ts";
+import { storyHeroRole, tryShellState } from "../session/shellRef.ts";
 
 /** Prices and amounts for the 1.0 picks. Defaults match packs/base/tuning.yaml (DEC-703). */
 export type PickTuning = {
@@ -214,32 +214,19 @@ const LABEL_TO_KIND: Record<string, PickKind> = {
 /** A quarter off, rounded up so 5 becomes 4 (DEC-681, P-003). */
 export const silverTonguePrice = (price: number): number => Math.ceil((price * 3) / 4);
 
-const UNBOUND_SHELL_MESSAGE = "Shell state is not bound for loop execution.";
-
-const readBoundShell = () => {
-  try {
-    return shellState();
-  } catch (error) {
-    // Outside a shell step (unit tests, view projection), no shell is bound — expected, not an error.
-    if (error instanceof Error && error.message === UNBOUND_SHELL_MESSAGE) return null;
-    throw error;
-  }
-};
-
-/** Captures hero roles from the active story while a shell step is bound, without overwriting explicit roles. */
+/**
+ * Captures hero roles from the stories while a shell step is bound, without overwriting explicit
+ * roles. Outside a shell step (unit tests, view projection) nothing is bound and nothing changes.
+ */
 const syncShellHeroRoles = (play: PlayState, store: PicksStore): void => {
-  const shell = readBoundShell();
+  const shell = tryShellState();
   if (!shell || shell.play !== play) return;
-  const bound = shell.stories.find((story) => story.card.id === shell.boundStoryId);
-  const ordered = bound
-    ? [bound, ...shell.stories.filter((story) => story !== bound)]
-    : shell.stories;
   let updated: Record<string, string> | null = null;
-  for (const story of ordered) {
+  for (const story of shell.stories) {
     for (const hero of story.heroes) {
-      const role = hero.card?.role;
-      if (!role) continue;
       if (store.heroRoles?.[hero.id] !== undefined || updated?.[hero.id] !== undefined) continue;
+      const role = storyHeroRole(shell, hero.id);
+      if (!role) continue;
       updated ??= { ...store.heroRoles };
       updated[hero.id] = role;
     }
@@ -678,6 +665,9 @@ export const restorePicksFromLog = (
   if (base.tuning) store.tuning = base.tuning;
   if (base.heroRoles) store.heroRoles = { ...base.heroRoles };
   store.chapter = base.chapter;
+  // A restart under a bound shell takes the story's roles now, so a custom pack that reuses base
+  // hero ids never reads BASE_HERO_ROLES before the next bound step syncs them.
+  syncShellHeroRoles(play, store);
   store.log = [...log];
   store.freeCures = rebuildFreeCures(log);
   return store;
