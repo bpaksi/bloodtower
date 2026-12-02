@@ -907,6 +907,21 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     expect(state.play?.groups[0]?.spaceId).toBe(stood);
   });
 
+  it("the battle's context and its test card both survive a restart, and the card is still drawn", () => {
+    const context: BattleContext = { when: "group-turn", movesLeft: 2, cameFrom: "somewhere" };
+    const base = withContext(
+      toBattle(`${gold0}~test-battle:level=2+wounds=1+rolls=w+card=potion`),
+      context,
+    );
+    const back = restore(base);
+    const local = back.loops.stack.find((row) => row.loopId === "battle")?.local as BattleLocal;
+    expect(local.context).toEqual(context);
+    expect(local.testCard).toBe("potion");
+    const state = endBeats(fightRound(back));
+    expect(battleOf(state)?.beat).toMatchObject({ kind: "reward", waitsForPick: true });
+    expect(battleOf(state)?.end?.card).toMatchObject({ id: "potion" });
+  });
+
   it("a game lost in the battle writes no reward and no penalty (EV-14)", () => {
     const state = toBattle(`${all("~test-corruption:", "2")}${all("~test-hp:", "1/9")}`);
     const after = step(state, press(offer(state, "--retreat").promptId, "battle", holderOf(state)));
