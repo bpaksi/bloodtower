@@ -298,6 +298,50 @@ describe("check-for-bob run", () => {
     assert.match(errors.join("\n"), /HTTP 502/);
   });
 
+  // Issue #794: reasons quote body lines, so a lone `\r`, a newline or `::` in the body must not
+  // reach the log as a workflow command.
+  it("prints body text from reasons and errors log-safe", () => {
+    const hostile = [
+      "## For Bob",
+      "Decision asked: merge",
+      "Time needed: ~5 min",
+      "Already proven by CI (skip these): unit tests",
+      "Try it: run it",
+      "  1. step\r::add-mask::secret <n>",
+      "  2. step\n::error::b <n>",
+      "Look closely at: the script",
+      "  a\u2028::error::b <n>",
+      "Screenshots: none",
+      "x:::warning:: <n>",
+    ].join("\n");
+    const errors = [];
+    const code = run(["7"], {
+      gh: gh({ body: body(hostile), files: [SCRIPT] }),
+      template: TEMPLATE,
+      log: quiet,
+      error: (line) => errors.push(line),
+    });
+    assert.equal(code, 1);
+    assert.ok(errors.length > 2, errors.join("\n"));
+    for (const line of errors) {
+      assert.equal(line.split(/[\r\n\u0085\u2028\u2029]/).length, 1, JSON.stringify(line));
+      assert.ok(!line.includes("::"), line);
+    }
+    assert.match(errors.join("\n"), /\\u000d:\\:add-mask/);
+
+    const thrown = [];
+    const failing = () => {
+      throw new Error("HTTP 502\r::error::x\n::add-mask::y");
+    };
+    assert.equal(
+      run(["7"], { gh: failing, template: TEMPLATE, log: quiet, error: (l) => thrown.push(l) }),
+      1,
+    );
+    assert.equal(thrown.length, 1);
+    assert.equal(thrown[0].split(/[\r\n]/).length, 1, thrown[0]);
+    assert.ok(!thrown[0].includes("::"), thrown[0]);
+  });
+
   it("returns 1 for a bad PR number", () => {
     const code = run(["abc"], { gh: quiet, template: TEMPLATE, log: quiet, error: quiet });
     assert.equal(code, 1);
