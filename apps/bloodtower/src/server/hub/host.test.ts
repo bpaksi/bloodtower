@@ -361,6 +361,28 @@ const whenOffered = async (device: Device, promptId: string) => {
   }
 };
 
+const latestAcked = (device: Device) => {
+  const view = [...device.log].reverse().find((m) => m.type === "deviceView");
+  return view?.type === "deviceView" ? (view.payload.acked ?? 0) : 0;
+};
+
+/**
+ * Sends a press and waits for the device view that acks it (CU17: acked rises only once the
+ * press is applied, and that frame shows its result), so the next `offered` read is never the
+ * view from before the press. A fixed sleep here let a slow runner re-press a stale setup
+ * prompt and miss `continue-begin` (#778).
+ */
+const actAcked = async (
+  device: Device,
+  promptId: string,
+  actionId: string,
+  args: Record<string, unknown> = {},
+) => {
+  const before = latestAcked(device);
+  await act(device, promptId, actionId, args);
+  await until(device.inbox, device.log, () => latestAcked(device) > before);
+};
+
 const press = async (
   device: Device,
   promptId: string,
@@ -368,8 +390,7 @@ const press = async (
   args: Record<string, unknown> = {},
 ) => {
   await whenOffered(device, promptId);
-  await act(device, promptId, actionId, args);
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await actAcked(device, promptId, actionId, args);
 };
 
 /** Enter, Pick story, settings, heroes, setup and Begin: the first autosave is written there. */
@@ -379,9 +400,8 @@ const playToBegin = async (device: Device) => {
   await press(device, "continue-pick-story-test", "continue");
   await press(device, "continue-game-settings", "continue");
   for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {
-    // Hero holds are not listed as offered actions, so they are sent without waiting.
-    await act(device, "hero-hold", "take", { heroId });
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    // Hero holds are not listed as offered actions, so they are sent without waiting for an offer.
+    await actAcked(device, "hero-hold", "take", { heroId });
   }
   await press(device, "continue-claim-heroes", "continue");
   for (let step = 0; step < 12; step += 1) {

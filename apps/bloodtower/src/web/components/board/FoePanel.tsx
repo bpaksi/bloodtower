@@ -1,4 +1,5 @@
 import type { BattleScene } from "bloodtower-protocols";
+import { packStillImageUrl } from "../../lib/packAsset";
 
 /** Copy table, C4/09 (Loremaster 2026-11-12; rows 23 and 24 filled 2026-11-16). Braces are filled in. */
 export const FOE_COPY = {
@@ -14,15 +15,22 @@ export const joinNames = (names: readonly string[]): string =>
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
+/** The foe levels with a packed painting, `foe.level-1` to `foe.level-4` (Q-C4-15, PR #653). */
+const PAINTED_LEVELS: readonly number[] = [1, 2, 3, 4];
+
+/** The packed painting file for a foe level, or null for a level with none. */
+export const foePaintingFile = (level: number): string | null =>
+  PAINTED_LEVELS.includes(level) ? `foe.level-${level}.webp` : null;
+
 /**
- * UI-026 on the Story board: the foe's painting (one placeholder per level until the A1 art run,
- * Q-C4-15), its name and two trait chips (DEC-068, DEC-579), the strength bar (DEC-563) and the
+ * UI-026 on the Story board: the foe's painting (the pack's still for its level, Q-C4-15), its name and two trait chips (DEC-068, DEC-579), the strength bar (DEC-563) and the
  * present heroes, each with the hit points the game knows (a hero sat out at 0 is dimmed).
  * PT-17: a standing hero one corruption from the loss carries a mark with a text alternative.
  * Q-C4-05: a Cursed hero's row says "4 of N count".
  */
 export function FoePanel({ scene }: { scene: BattleScene }) {
   const { foe } = scene;
+  const painting = foePaintingFile(foe.level);
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
   return (
     <div className="bt-foe-panel" data-foe-panel="">
@@ -33,9 +41,13 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
         <figure
           className="bt-foe-painting"
           data-foe-painting={`level-${foe.level}`}
-          data-placeholder="foe painting: one placeholder per level"
           aria-hidden="true"
-        />
+        >
+          {painting ? (
+            // biome-ignore lint/performance/noImgElement: pack stills are static files on the session host
+            <img src={packStillImageUrl(painting)} alt="" />
+          ) : null}
+        </figure>
         <div className="bt-foe-facts">
           <p className="bt-label" data-foe-name="">
             {foe.name}
