@@ -22,7 +22,8 @@ import { actOn, deviceMain, holdsFor } from "./support/device.ts";
  * C4/11 (UI-039, UI-040) with C4/03's close underneath: the reward Reveal and who takes the card,
  * the retreat and fall results, their auto-advance, the toolbar and help, and restart survival.
  * `~test-battle:` fixes the foe level, its count, the round rolls and the step-up roll; time is the
- * host's fake wait clock, moved with `tick`.
+ * host's fake wait clock, moved with `tick`. Every 1.0 level is gold only (DEC-120, Bob 2026-11-30),
+ * so the pick's tests draw a test card with `card=potion`; the pick stays for 1.1's reward decks.
  */
 
 const HOLD_MS = 400;
@@ -51,7 +52,7 @@ test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-on
   }, testInfo) => {
     test.setTimeout(600_000);
     const game = await playToBattle(browser, testInfo, {
-      seed: battleSeed("reward", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w`),
+      seed: battleSeed("reward", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w+card=potion`),
       layout: "two-pads",
     });
     const { board, pad } = game;
@@ -211,7 +212,10 @@ test.describe("C4/11 survival: Continue after a restart", { tag: "@ipad-only" },
     browser,
   }, testInfo) => {
     test.setTimeout(900_000);
-    const seed = battleSeed("survive-reward", `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w`);
+    const seed = battleSeed(
+      "survive-reward",
+      `${FOUR_GOLD}~test-battle:level=2+wounds=1+rolls=w+card=potion`,
+    );
     const game = await playToBattle(browser, testInfo, { seed });
     let resumed: Awaited<ReturnType<typeof resumeGame>> | null = null;
     let again: Awaited<ReturnType<typeof resumeGame>> | null = null;
