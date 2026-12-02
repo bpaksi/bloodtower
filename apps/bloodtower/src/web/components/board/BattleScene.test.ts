@@ -1,11 +1,21 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { battleSceneSchema, type BattleScene as Scene } from "bloodtower-protocols";
-import { createElement } from "react";
+import {
+  type BoardView,
+  battleSceneSchema,
+  type LogPayload,
+  PAGE_LOG_CODE,
+  type BattleScene as Scene,
+} from "bloodtower-protocols";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { pushErrorToast } from "../../lib/errorToasts.ts";
+import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { BattleScene } from "./BattleScene.tsx";
-import { foePaintingFile } from "./FoePanel.tsx";
+import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
+import { FoePanel, foePaintingFile } from "./FoePanel.tsx";
+import { StoryToasts } from "./StoryToasts.tsx";
 
 /** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
 
@@ -306,5 +316,98 @@ describe("Q-C4-15 the foe painting is the pack's still for the foe's level", () 
       expect(existsSync(join(assets, file ?? "")), file ?? "").toBe(true);
     }
     expect(foePaintingFile(5)).toBeNull();
+  });
+});
+
+const findImages = (
+  node: ReactNode,
+  out: ReactElement<Record<string, unknown>>[] = [],
+): ReactElement<Record<string, unknown>>[] => {
+  if (Array.isArray(node)) {
+    for (const child of node) findImages(child, out);
+  } else if (node && typeof node === "object" && "props" in node) {
+    const element = node as ReactElement<Record<string, unknown>>;
+    if (element.type === "img") out.push(element);
+    findImages(element.props.children as ReactNode, out);
+  }
+  return out;
+};
+
+describe("#827 decision 0003: failed board images log an error and toast with their code", () => {
+  let clearSocket: (() => void) | null = null;
+
+  afterEach(() => {
+    clearSocket?.();
+    clearSocket = null;
+  });
+
+  it("logs an error and shows a toast when a foe painting fails to load", () => {
+    const logged: LogPayload[] = [];
+    clearSocket = setPageLogSocket((entry) => {
+      logged.push(entry);
+      return true;
+    });
+
+    const images = findImages(FoePanel({ scene: scene() }));
+    expect(images).toHaveLength(1);
+    const onError = images[0]?.props.onError;
+    expect(typeof onError).toBe("function");
+    (onError as () => void)();
+
+    expect(logged).toHaveLength(1);
+    const entry = logged[0];
+    if (!entry) throw new Error("Expected a logged error entry.");
+    expect(entry.level).toBe("error");
+    expect(entry.source).toBe("board");
+    expect(entry.code).toBe("foe-painting");
+    expect(PAGE_LOG_CODE.test(entry.code)).toBe(true);
+    expect(entry.message).toContain("foe.level-2.webp");
+
+    const toasts = pushErrorToast([], { code: entry.code, message: entry.message }, 1_000);
+    const toastHtml = renderToStaticMarkup(createElement(StoryToasts, { toasts }));
+    expect(toastHtml).toContain('data-error-code="foe-painting"');
+    expect(toastHtml).toContain("foe-painting");
+  });
+
+  it("logs an error and shows a toast when a place still fails to load", () => {
+    const logged: LogPayload[] = [];
+    clearSocket = setPageLogSocket((entry) => {
+      logged.push(entry);
+      return true;
+    });
+
+    const placeView = {
+      screen: "play",
+      levels: [],
+      heroes: [],
+      narration: null,
+      actions: [],
+      place: {
+        building: "village",
+        stillId: "place.village",
+        caption: "Quiet roofs. A well, a few doors. Nothing stirs.",
+      },
+    } as BoardView;
+
+    const images = findImages(CoreStoryBoard({ view: placeView }));
+    expect(images).toHaveLength(1);
+    const onError = images[0]?.props.onError;
+    expect(typeof onError).toBe("function");
+    (onError as () => void)();
+
+    expect(logged).toHaveLength(1);
+    const entry = logged[0];
+    if (!entry) throw new Error("Expected a logged error entry.");
+    expect(entry.level).toBe("error");
+    expect(entry.source).toBe("board");
+    expect(entry.code).toBe("place-still");
+    expect(PAGE_LOG_CODE.test(entry.code)).toBe(true);
+    expect(entry.message).toContain("place.village");
+    expect(entry.message).toContain("place-village.jpg");
+
+    const toasts = pushErrorToast([], { code: entry.code, message: entry.message }, 1_000);
+    const toastHtml = renderToStaticMarkup(createElement(StoryToasts, { toasts }));
+    expect(toastHtml).toContain('data-error-code="place-still"');
+    expect(toastHtml).toContain("place-still");
   });
 });
