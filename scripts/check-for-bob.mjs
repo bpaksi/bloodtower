@@ -23,9 +23,12 @@ const NEXT_HEADING = /^#{1,2}\s/;
 const FIELD = /^([A-Z][^:]*):[ \t]*(.*)$/;
 const PLACEHOLDER = /<[^<>\n]+>/g;
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// As in CommonMark, a backtick fence has no more backticks on its line; otherwise it's a code span.
+const FENCE = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;
 // An inline code span on one line: a run of backticks, then text, then a run of the same length.
 const CODE_SPAN = /(?<!`)(`+)(?!`)(.*?[^`])\1(?!`)/g;
+/** A code span's text without its quoting: outer backticks and spaces off, inner spaces single. */
+const spanText = (span) => span.replace(/^[`\s]+|[`\s]+$/g, "").replace(/\s+/g, " ");
 
 const lines = (text) => (text ?? "").replaceAll("\r\n", "\n").split("\n");
 const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, "");
@@ -103,21 +106,21 @@ const rulesFrom = (template) => {
   if (labels.length === 0) throw new Error('the PR template\'s "## For Bob" section has no fields');
   const fields = fieldValues(text, labels);
   const placeholders = new Set(text.match(PLACEHOLDER) ?? []);
-  const codeSpans = new Set(text.match(CODE_SPAN) ?? []);
+  const codeSpans = new Set((text.match(CODE_SPAN) ?? []).map(spanText));
   return { fields, placeholders, codeSpans };
 };
 
 /**
  * The text of each body line the placeholder scan reads (issue #780). Angle brackets in code are
  * the PR's own (`gh pr merge <n>`), not the template's, so lines in a fenced block are dropped and
- * inline code spans are cut out, except a code span copied unchanged from the template
- * (`pnpm wt <branch>`), which still holds the template's placeholder.
+ * inline code spans are cut out, except a code span with the template's own text
+ * (`pnpm wt <branch>`, however it's quoted), which still holds the template's placeholder.
  */
 const proseLines = (all, codeSpans) => {
   const outside = outsideFences(all);
   return all
     .filter((_, i) => outside[i])
-    .map((line) => line.replace(CODE_SPAN, (span) => (codeSpans.has(span) ? span : " ")));
+    .map((line) => line.replace(CODE_SPAN, (span) => (codeSpans.has(spanText(span)) ? span : " ")));
 };
 
 /** Why a body's For Bob section is not filled in; empty when it is. */
