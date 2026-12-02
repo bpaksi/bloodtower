@@ -14,7 +14,7 @@ A front door to the `plan-run` skill with Bloodtower's answers filled in, so sta
 | --- | --- |
 | `bt-build` | Every issue in plan.py's `dispatch` list right now. |
 | `bt-build 3` | A batch of 3. Start issues only from plan.py's `dispatch` list, on each pass, until 3 have started. `dispatch` is already cut to the cap and has overlapping issues held out, so never start a ready issue that isn't in it. |
-| `bt-build #445 #446` | Those issues only. plan.py has no issue filter: on each pass, start the ones that are in `dispatch` or its `groups` and report the rest with their status (`held_for_overlap`, blocked, hitl, running). A held issue starts on a later pass once it shows up in `dispatch`. |
+| `bt-build #445 #446` | Those issues only: from a group, claim and build only the requested ones. plan.py has no issue filter: on each pass, start the ones that are in `dispatch` or its `groups` and report the rest with their status (`held_for_overlap`, blocked, hitl, running). A held issue starts on a later pass once it shows up in `dispatch`. |
 | `--both` | Balance across Hammer and Anvil. Default: Hammer only. |
 | `--max N` | Cap on running PRs, passed to plan.py as `--max-running N`. Default: 2. |
 | `--until-done` | Keep starting newly ready issues until the plan is done. Default: stop after this batch merges or escalates. |
@@ -102,11 +102,11 @@ Each `delegate_task` result gives the child's thread id (`childThreadId`). For e
 2. Read the PR's comments and take the first that holds:
    - **`plan-run: after merge`**: the records are written. Only step 5 is left.
    - **`merge-record:`**: the workflow closed out the issues but left the rest to you, and says why. Do steps 3 and 4.
-   - **Neither, merged under 10 minutes ago:** the job may still be running. Leave the records to it and look again on a later wake.
+   - **Neither, merged under 10 minutes ago:** the job may still be running. Skip steps 3 and 4 and do step 5 now: nothing may wake you again, so never wait for the job. Look for its record on any later wake; Reconcile first catches a PR it never handled.
    - **Neither, older:** the job failed or never ran. Say so in your report, and do steps 3 and 4.
 3. [At the merge](#at-the-merge): follow-ups, then **the issue** (each one the PR closes): if it's still open, comment "PR #<pr> merged." and report that it needs closing; remove each `plan:*` label it still has; comment `plan-run: done in PR #<pr>, merged head <sha>` unless that comment is there. Then **cleanup** on the build machine: remove worktree `<W>` only if `git -C <W> status --porcelain` and `git -C <W> log @{u}..` both print nothing; `git branch -D <branch>` only for a branch no worktree has checked out whose `git rev-parse` equals the PR's final head. On a linked machine use a short Sonnet `delegate_task`, only if there is something to remove.
 4. Comment on the PR: `plan-run: after merge: follow-ups <issues filed | none>, cleaned <what was removed | nothing>`, with `Not filed:` and anything for Bob below it.
-5. Settle each recorded thread yourself with `t3_thread_organize`, action `settle`. Then plan-run's "Merged" bullet: the update-round check and step 1.
+5. Whatever step 2 found, settle each recorded thread yourself with `t3_thread_organize`, action `settle`. Then plan-run's "Merged" bullet: the update-round check and step 1.
 
 **Reconcile first** does the same for each merged PR with no `plan-run: after merge` comment, with the thread list rebuilt from `t3_thread_list`, before "Read the plan".
 
@@ -160,6 +160,8 @@ Call `ask-grok` yourself; there is no courier thread. Wherever this section says
 ```bash
 ask-grok review --repo bpaksi/bloodtower --pr <n> --post --timeout 45
 ```
+
+Run it with `run_in_background: true` and `timeout: 3600000`, since a background command's default limit is shorter than the wait.
 
 - In the records, `task <task id>` reads `task command`, and the command's JSON takes the place of `task_status`. On `"error": "timeout"`, run it once more within the same attempt.
 - A new session can't see another session's command. `ask-grok review` keeps one request per (repo, PR, head), so for a `task command` attempt with no posted review, run the same command again as that same attempt: no new attempt line, no second request.
@@ -316,7 +318,7 @@ When a review on the current head says `REQUEST_CHANGES`, check each of its bloc
 - **Misses any of the three** (a weak blocker): not a finding for the fix round. Post one PR comment per review listing them: `bt-build: blocker bar: <Review A | Review B | Low review> head <full sha>: weak blocker: <short finding> (no <reason | file:line | failure case>)`, one line per finding, and handle them by the case below. The comment's first line is a record like the others: if one for that review and head is already on the PR, post none (a new session re-checks a review it already checked).
 
 Then, once every review the head needs has posted (or its retry has finished, as plan-run says), take the first case that holds:
-- **Some blockers meet the bar, or the head has other findings** (another review's bar-meeting blockers, failing checks): start the fix round with the bar-meeting findings only. Send no send-back for this head, since a fix round replaces it anyway. In the next head's request to the same reviewer (its fix-check, or Review A's round 2 or 3 task), paste the weak blockers under "Earlier blockers that missed the bar: restate each with a docs/sdlc.md §4 reason, a file:line at this head and a failure case, or drop it." For a Review B or Low review that is its one send-back **for the old head**, and the request is where it is made: the coordinator posts no `sent back` line for it, since the old head is gone. A new session finds the weak blockers in the previous head's `bt-build: blocker bar: <review> head <old sha>: weak blocker:` comments, so paste them from there. A weak blocker the reviewer drops or doesn't restate is a follow-up for the closeout. The new head's own review is held to the bar fresh, see [A next head's send-back](#a-next-heads-send-back). If this head is round 3, plan-run's `needs-owner` applies as usual; list the weak blockers in the comment for Bob.
+- **Some blockers meet the bar, or the head has other findings** (another review's bar-meeting blockers, failing checks): start the fix round with the bar-meeting findings only. Send no send-back for this head, since a fix round replaces it anyway. In the next head's request to the same reviewer (its fix-check, or Review A's round 2 or 3 task), paste the weak blockers under "Earlier blockers that missed the bar: restate each with a docs/sdlc.md §4 reason, a file:line at this head and a failure case, or drop it." For a Review B or Low review that is its one send-back **for the old head**, and the request is where it is made: the coordinator posts no `sent back` line for it, since the old head is gone. A new session finds the weak blockers in the previous head's `bt-build: blocker bar: <review> head <old sha>: weak blocker:` comments, so paste them from there. A weak blocker the reviewer drops or doesn't restate goes in the closeout's `Not filed:` list. The new head's own review is held to the bar fresh, see [A next head's send-back](#a-next-heads-send-back). If this head is round 3, plan-run's `needs-owner` applies as usual; list the weak blockers in the comment for Bob.
 - **Review A (or a Grok Low review, named in its place below) says `REQUEST_CHANGES`, and no finding on the head meets the bar:** no second Grok request for this head, no fix round, no `plan:ready`, and no send-back for another review on it. Add `needs-owner` to the PR and the issue, remove `plan:in-progress`, comment `bt-build: blocker bar: Review A head <full sha>: needs-owner: REQUEST_CHANGES with no blocker that meets the bar. Bob decides whether to merge over it or fix it.`, with every weak blocker on the head listed below that first line, `unwatch_pull_request`, and tell Bob with the review's link. That first line is the record that the choice was made: a later wake or session does none of this again if the PR or the issue has `needs-owner`, such a comment is newer than the head's newest Review A, or a fix round for the PR is running ([the fix-round test](#the-fix-round-test)). If Review B is unavailable for the head too, post its `needs-owner` comment as well ([Reviewers](#reviewers), "A missing review"); each is the record for its own review.
 - **None of a Review B or Low review's blockers meets the bar, and the head has no other findings:** send that review back **once** to the same reviewer for the same head, as [The send-back](#the-send-back) says. Don't mark the PR `plan:ready` and don't start a fix round while it runs.
 
@@ -343,7 +345,7 @@ A send-back is a new reviewer task for the **same head**, for the same reviewer:
 
    `<the who of that review>` is the `<who>` from the header of the review being sent back, R1 in [Resuming a send-back](#resuming-a-send-back) (for example `Claude on Hammer`), copied as it is, even when the send-back runs on another machine. [Resuming a send-back](#resuming-a-send-back) finds the send-back's review by that name.
 3. When the new review posts, it replaces the earlier one for that head (the newest review of that kind under R1's `<who>` for the head counts, as in [Resuming a send-back](#resuming-a-send-back)):
-   - **`APPROVE`:** that review is approved for this head. Carry the dropped blockers as follow-ups (the closeout files them).
+   - **`APPROVE`:** that review is approved for this head. List the dropped blockers in the closeout's `Not filed:` list ([Follow-ups](../plan-run/SKILL.md#follow-ups)).
    - **`REQUEST_CHANGES` with at least one blocker that meets the bar:** start the fix round with the bar-meeting ones, as above.
    - **`REQUEST_CHANGES` with still no blocker that meets the bar**, or the send-back task **finished without posting:** don't send it back again. Add `needs-owner` to the PR and the issue, remove `plan:in-progress`, comment `bt-build: blocker bar: <review> head <full sha>: needs-owner: REQUEST_CHANGES with no blocker that meets the bar after one send-back. Bob decides whether to merge over it, fix it, or ask for another review.`, `unwatch_pull_request`, and tell Bob with the review's link.
 
@@ -400,7 +402,7 @@ finding, even when one commit fixes several. If the PR body still has the old
 rows across.
 ```
 
-Tag each finding you paste with its source (`[A]`, `[B]`, `[Low]`, `[CI]`, `[verifier]`, `[Bob]`), and a finding both reviews raised once, with both tags, so the author can fill `Found by` without guessing. A weak blocker ([the blocker bar](#the-blocker-bar)) isn't sent to the fix round; it goes back to its reviewer or to Bob, and if the reviewer drops it, the closeout files it as a follow-up. Don't add a row for it.
+Tag each finding you paste with its source (`[A]`, `[B]`, `[Low]`, `[CI]`, `[verifier]`, `[Bob]`), and a finding both reviews raised once, with both tags, so the author can fill `Found by` without guessing. A weak blocker ([the blocker bar](#the-blocker-bar)) isn't sent to the fix round; it goes back to its reviewer or to Bob, and if the reviewer drops it, the closeout lists it under `Not filed:`. Don't add a row for it.
 
 **Before the next review.** When a fix round finishes with a new head, read the PR body (`gh pr view <pr> --json body`) before you dispatch any reviewer for that head. Check that the Round log has a row for every finding you sent that round, each with `Found by` and `Outcome` filled (`dismissed: not a bug` counts as filled). If any is missing, send the author one short message naming the missing findings and dispatch the reviewers once the body is filled; a body edit makes no new head and no new round. If it's still missing after that message, dispatch anyway and say so in your report.
 
@@ -409,7 +411,7 @@ Tag each finding you paste with its source (`[A]`, `[B]`, `[Low]`, `[CI]`, `[ver
 Bob can merge days after a PR is ready, and plan-run does its closeout only after the merge, so follow-ups and stale worktrees waited on the next coordinator session (8 PRs merged 2026-11-24/25, #621–#636, were only reconciled on 2026-11-30). In Bloodtower the closeout runs when the PR becomes ready instead.
 
 This overrides these parts of plan-run step 5 ("When a watched PR changes"):
-- **"After a merge" item 1, the "Done when" ticks**, and **item 2, "Filing follow-ups"**: done at `plan:ready`.
+- **"After a merge" item 1, the "Done when" ticks**, and **item 2, "Follow-ups"**: done at `plan:ready`.
 - **"After a merge" item 3, "Clean up"**: done at `plan:ready`; at the merge it only re-checks.
 - **The "Green, mergeable … approved" bullet**: it gains the closeout below.
 - **The "Closed without merging" bullet**: it also removes `plan:ready`, closes the follow-ups filed from the PR, and adds `plan:blocked` so the issue isn't dispatched again until Bob says so.

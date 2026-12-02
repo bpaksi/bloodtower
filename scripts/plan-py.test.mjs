@@ -40,6 +40,28 @@ describe("plan.py: one PR per area", () => {
     assert.deepEqual(result.held_for_overlap, []);
   });
 
+  it("routes a group by any member's where: and size:long", () => {
+    const result = plan([
+      issue(1, "src/a/**"),
+      issue(2, "src/a/x.ts", { labels: ["where:anvil", "size:long"] }),
+      issue(3, "src/b/**"),
+    ]);
+    assert.deepEqual(result.routes, [
+      { where: "where:anvil", long: true },
+      { where: null, long: false },
+    ]);
+  });
+
+  it("holds an issue pinned to another machine than its area's", () => {
+    const result = plan([
+      issue(1, "src/a/**"),
+      issue(2, "src/a/x.ts", { labels: ["where:anvil"] }),
+      issue(3, "src/a/y.ts", { labels: ["where:hammer"] }),
+    ]);
+    assert.deepEqual(result.groups, [[1, 2]]);
+    assert.deepEqual(result.held_for_overlap, [{ number: 3, overlaps: [1, 2] }]);
+  });
+
   it("lets a later issue join a group once the cap is full", () => {
     const result = plan([issue(1, "src/a/**"), issue(2, "src/b/**"), issue(3, "src/a/x.ts")], 1);
     assert.deepEqual(result.groups, [[1, 3]]);

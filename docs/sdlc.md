@@ -105,7 +105,7 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .claude/settings.json           # Claude Code hooks + permissions
 .claude/hooks/*.mjs, format.sh    # shared guards, with hooks.test.mjs run by pnpm check
 .claude/agents/verifier.md      # fresh context: runs the feature's eval.md and posts the eval table (screenshot EVs side by side, no pixel threshold); no eval.md: checks + Playwright + screenshots; reports, never fixes code or evals (model: haiku)
-.claude/agents/adversary-bugs.md  # optional instructions a Review B reviewer may follow: adversarial PR review, all REVIEW.md passes; fix-check in rounds 2-3 (model: opus)
+.claude/agents/adversary-bugs.md  # optional instructions a Review B reviewer may follow: adversarial PR review, all REVIEW.md passes; fix-check in rounds 2-3 (model: sonnet)
 .claude/agents/adversary-prd.md   # optional extra check when a step claims PRD/AT/SC ids: checks them against the diff (model: haiku)
 .claude/agents/developer.md     # builds one plan step in its own worktree with tests, pushes, opens the PR (model: sonnet; Opus only when the step says `Model: opus`)
 .claude/agents/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready to merge, in order; stops at Bob's gates (model: sonnet)
@@ -209,7 +209,7 @@ Every step in `apps/<app>/plans/Mx-*.md` carries four fields:
   - Not required: <edge cases and polish deliberately left out>
 ```
 
-**`Done when` is the contract.** It names what the step must do and how a test proves it. A reviewer may not add viewports, timings or edge cases to it; those become follow-up issues. If a step has no eval.md: Gamewright writes one, Bob approves in chat.
+**`Done when` is the contract.** It names what the step must do and how a test proves it. A reviewer may not add viewports, timings or edge cases to it; those are listed as follow-ups on the PR, not filed (AGENTS.md "Plans"). If a step has no eval.md: Gamewright writes one, Bob approves in chat.
 
 **One PR per area.** `Plan:` milestone issues with overlapping `Touches` ship in one PR (plan-run, "One PR per area"); the step sizes below are for older app plans.
 
