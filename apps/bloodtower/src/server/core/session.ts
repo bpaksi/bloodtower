@@ -610,15 +610,22 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     } else if (continued && state.screen === "piece-check") {
       ensurePieceCheckOffers(state);
     }
-    const outcomes = await runShellEffects(
-      state,
-      shellEffects.filter((effect) => effect.kind !== "view-refresh"),
-      effectsCtx(),
-    );
-    // A game finished, was quit or was continued: every cached best and average may be out of date
-    // (#637, PT-03). Cleared after the effects, so a read made while they ran is not kept.
-    if (continued || shellEffects.some((effect) => effect.kind === "game-record")) {
-      statsCache.clear();
+    let outcomes: Awaited<ReturnType<typeof runShellEffects>>;
+    try {
+      outcomes = await runShellEffects(
+        state,
+        shellEffects.filter((effect) => effect.kind !== "view-refresh"),
+        effectsCtx(),
+      );
+    } finally {
+      // A game finished, was quit or was continued: every cached best and average may be out of
+      // date (#637, PT-03). Cleared after the effects, so a read made while they ran is not kept,
+      // and also when an effect after the record write throws: the record is saved then, so the
+      // cache must not keep the old best and average (#689). The error still reaches the caller,
+      // which logs it.
+      if (continued || shellEffects.some((effect) => effect.kind === "game-record")) {
+        statsCache.clear();
+      }
     }
     const tellDevice = (
       message: string,
