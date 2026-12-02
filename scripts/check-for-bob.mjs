@@ -16,7 +16,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { classify, loadPr } from "./merge-policy.mjs";
+import { classify, loadPr, logSafe } from "./merge-policy.mjs";
 
 const HEADING = /^##\s+For Bob\s*$/i;
 const NEXT_HEADING = /^#{1,2}\s/;
@@ -192,7 +192,12 @@ const realGh = (args) =>
 const readTemplate = () =>
   readFileSync(new URL("../.github/pull_request_template.md", import.meta.url), "utf8");
 
-/** CLI body. Returns the exit code: 0 when the PR passes, 1 when it fails or anything errors. */
+/**
+ * CLI body. Returns the exit code: 0 when the PR passes, 1 when it fails or anything errors.
+ * The reasons and errors can hold PR body text (a field label, a placeholder, a line with a lone
+ * `\r`), so they are printed through logSafe (#794) and can't write a workflow command into the
+ * job's log. The other lines are fixed text, the PR number and the tier.
+ */
 export const run = (
   args,
   { gh = realGh, template, log = console.log, error = console.error } = {},
@@ -217,11 +222,11 @@ export const run = (
       return 0;
     }
     error(`#${number}: ${tier ?? "no tier"}: For Bob check fails`);
-    for (const reason of reasons) error(`  - ${reason}`);
+    for (const reason of reasons) error(`  - ${logSafe(reason)}`);
     error(RERUN_NOTE);
     return 1;
   } catch (caught) {
-    error(`check-for-bob: ${caught.message}`);
+    error(`check-for-bob: ${logSafe(caught.message)}`);
     return 1;
   }
 };

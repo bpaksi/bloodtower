@@ -32,6 +32,7 @@
 //                                                             open PRs that aren't merge:auto
 //   node scripts/merge-policy.mjs --stray-hint <pr> <json>    prints the hint for merge:* labels
 //                                                             that aren't tiers, or nothing
+//   node scripts/merge-policy.mjs --log-safe <text>           prints the text through logSafe
 //
 // Anything printed from PR data goes through logSafe, so it can't write workflow commands.
 //
@@ -662,8 +663,9 @@ const SHA = /^[0-9a-f]{40}$/;
  * The runner reads any log line that starts with `::` as a workflow command, so a path with a
  * newline could write `::error::`, `::add-mask::` or `::stop-commands::` lines. Every control
  * character (newlines and carriage returns among them) is written as a `\uXXXX` escape, a
- * backslash as `\\` so the escapes stay unambiguous, and every `::` as `:\:`, so no printed
- * text can start a line or hold a command marker.
+ * backslash as `\\` so the escapes stay unambiguous, and every `:` followed by another `:` as
+ * `:\` (`::` → `:\:`, `:::` → `:\:\:`, #794), so the output holds no line break and no `::`
+ * anywhere: no printed text can start a line or hold a command marker.
  */
 export const logSafe = (text) =>
   String(text)
@@ -673,7 +675,7 @@ export const logSafe = (text) =>
       /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
       (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
     )
-    .replaceAll("::", ":\\:");
+    .replace(/:(?=:)/g, ":\\");
 
 /**
  * The `--apply` result line the workflow reads: `#<n>: <tier>: head <sha>: <reasons>`. The tier
@@ -839,9 +841,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         throw new Error("--stray-hint: expected a JSON array of label names");
       }
       console.log(strayLabelHint(number, names));
+    } else if (mode === "--log-safe") {
+      // stdout is the one argument through logSafe, one line: the read-back step prints raw
+      // label names only this way (#794).
+      if (rest.length !== 1) throw new Error("usage: merge-policy.mjs --log-safe <text>");
+      console.log(logSafe(rest[0]));
     } else {
       throw new Error(
-        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --parse-result <pr> | --auto-merges <label> | --digest <issue> | --disarm-list | --stray-hint <pr> <json>",
+        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --parse-result <pr> | --auto-merges <label> | --digest <issue> | --disarm-list | --stray-hint <pr> <json> | --log-safe <text>",
       );
     }
   } catch (error) {

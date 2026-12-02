@@ -1320,9 +1320,80 @@ describe("logSafe", () => {
   it("escapes control characters, backslashes and every ::", () => {
     assert.equal(logSafe("a\nb"), "a\\u000ab");
     assert.equal(logSafe("a\\u000ab"), "a\\\\u000ab");
-    assert.equal(logSafe(":::"), ":\\::");
     assert.equal(logSafe("\t\u0000\u007f"), "\\u0009\\u0000\\u007f");
     assert.ok(!logSafe("x\n::set-output name=a::b").includes("::"));
+  });
+
+  // Issue #794: `:::` used to give `:\::`, which still held `::`.
+  it("leaves no :: in any run of colons", () => {
+    assert.equal(logSafe("::"), ":\\:");
+    assert.equal(logSafe(":::"), ":\\:\\:");
+    assert.equal(logSafe("a::::b"), "a:\\:\\:\\:b");
+    for (let n = 2; n <= 8; n += 1) {
+      const out = logSafe(`x${":".repeat(n)}y\r::error::z`);
+      assert.ok(!out.includes("::"), out);
+      assert.equal(out.split(/[\r\n\u2028\u2029]/).length, 1, out);
+    }
+    assert.ok(!strayLabelHint(7, ["merge:a:::b"]).includes("::"));
+  });
+});
+
+// The --log-safe and --stray-hint CLI modes the read-back step runs (#794).
+describe("merge-policy CLI print modes", () => {
+  const script = fileURLToPath(new URL("./merge-policy.mjs", import.meta.url));
+  const cli = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+
+  it("--log-safe prints its argument through logSafe on one line", () => {
+    const raw = "merge:a\r::error::b,merge:c:::d\n::add-mask::e";
+    const out = cli("--log-safe", raw);
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, `${logSafe(raw)}\n`);
+    assert.ok(!out.stdout.includes("::"), out.stdout);
+    assert.equal(out.stdout.split(/[\r\n]/).length, 2, out.stdout);
+    // No merge:* label at all reads back as an empty list.
+    const empty = cli("--log-safe", "");
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.equal(empty.stdout, "\n");
+  });
+
+  it("--log-safe fails without exactly one argument", () => {
+    for (const args of [[], ["a", "b"]]) {
+      const out = cli("--log-safe", ...args);
+      assert.equal(out.status, 1);
+      assert.equal(out.stdout, "");
+      assert.match(out.stderr, /usage: merge-policy\.mjs --log-safe/);
+    }
+  });
+
+  it("--stray-hint prints the hint, or an empty line when every merge:* label is a tier", () => {
+    const names = ["merge:bob", "merge:a\r::error::b"];
+    const out = cli("--stray-hint", "7", JSON.stringify(names));
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, `${strayLabelHint(7, names)}\n`);
+    assert.ok(!out.stdout.includes("::"), out.stdout);
+    assert.equal(out.stdout.split(/[\r\n]/).length, 2, out.stdout);
+    const none = cli("--stray-hint", "7", JSON.stringify(["merge:bob"]));
+    assert.equal(none.status, 0, none.stderr);
+    assert.equal(none.stdout, "\n");
+  });
+
+  it("--stray-hint fails on a bad argument count, PR number or JSON", () => {
+    const bad = [
+      [[], /usage: merge-policy\.mjs --stray-hint/],
+      [["7"], /usage: merge-policy\.mjs --stray-hint/],
+      [["7", "[]", "x"], /usage: merge-policy\.mjs --stray-hint/],
+      [["abc", "[]"], /expected PR numbers/],
+      [["7", "not json"], /JSON/],
+      [["7", '{"a":"merge:x"}'], /expected a JSON array of label names/],
+      [["7", '["merge:x", 3]'], /expected a JSON array of label names/],
+    ];
+    for (const [args, message] of bad) {
+      const out = cli("--stray-hint", ...args);
+      assert.equal(out.status, 1, args.join(" "));
+      assert.equal(out.stdout, "", args.join(" "));
+      assert.match(out.stderr, message, args.join(" "));
+      assert.ok(!out.stderr.includes("::"), out.stderr);
+    }
   });
 });
 

@@ -123,6 +123,9 @@ jobs:
       # stays until a person removes it; the error says how, and the removal re-runs this job.
       # Then main's script decides from the tier and MERGE_TRIAL_END whether it auto-merges
       # today (`yes` or `no`, nothing else). This step holds GITHUB_TOKEN, not MERGE_TOKEN.
+      # It prints raw label names only through the script (`--log-safe`, `--stray-hint`, issue
+      # #794), so a label name can't write a workflow command; after the read-back matches,
+      # `$tiers` is one of the three fixed names.
       - name: read the tier back
         id: classify
         env:
@@ -147,7 +150,9 @@ jobs:
               break
             fi
             if [ "$attempt" -lt 5 ]; then
-              echo "merge-policy: debug: #$PR_NUMBER: read [$tiers], wrote $WRITTEN; reading again in 3 s"
+              # Raw label names are printed only through main's logSafe (issue #794).
+              safe="$(node scripts/merge-policy.mjs --log-safe "$tiers")"
+              echo "merge-policy: debug: #$PR_NUMBER: read [$safe], wrote $WRITTEN; reading again in 3 s"
               sleep 3
             fi
           done
@@ -161,7 +166,8 @@ jobs:
             if [ -n "$hint" ]; then
               echo "::error::$hint"
             else
-              echo "::error::merge-policy: #$PR_NUMBER: this run wrote $WRITTEN but the labels read back as [$tiers]"
+              safe="$(node scripts/merge-policy.mjs --log-safe "$tiers")"
+              echo "::error::merge-policy: #$PR_NUMBER: this run wrote $WRITTEN but the labels read back as [$safe]"
             fi
             exit 1
           fi
