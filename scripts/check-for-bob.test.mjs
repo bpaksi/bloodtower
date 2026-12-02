@@ -48,6 +48,32 @@ describe("check-for-bob on merge:bob PRs", () => {
     assert.match(result.reasons.join("\n"), /Time needed.*<n>/);
   });
 
+  it("ignores angle brackets inside inline code and fenced blocks (#780)", () => {
+    const coded = FILLED.replace(
+      "Look closely at: .github/workflows/merge-policy.yml,",
+      "Look closely at: `gh pr merge <n> --disable-auto` and ``a <x> b``, then <x> in ``` `<branch>` ```,",
+    )
+      .replace("Time needed: ~5 min", "Time needed: ~5 min, see `~<n> min`")
+      .replace("  1. Open", "```sh\ngh pr merge <n> --squash\npnpm wt <branch>\n```\n  1. Open");
+    const result = check(body(coded), ["merge:bob"]);
+    assert.equal(result.ok, false);
+    // Only the bare <x> outside code is left; every placeholder in code is ignored.
+    assert.deepEqual(result.reasons.slice(1), ['"Look closely at" still holds placeholder <x>']);
+    const clean = coded.replace("then <x> in", "then in");
+    assert.deepEqual(check(body(clean), ["merge:bob"]).reasons, []);
+  });
+
+  it("still fails the template's placeholders outside code and its own code span left unchanged", () => {
+    const bare = FILLED.replace("~5 min", "~<n> min");
+    assert.match(check(body(bare), ["merge:bob"]).reasons.join("\n"), /Time needed.*<n>/);
+    const templateSpan = FILLED.replace("`pnpm wt plan/703-for-bob-section`", "`pnpm wt <branch>`");
+    assert.match(check(body(templateSpan), ["merge:bob"]).reasons.join("\n"), /Try it.*<branch>/);
+    const unfilled = check(body(UNFILLED), ["merge:bob"]).reasons.join("\n");
+    for (const token of ["<x>", "<n>", "<branch>", "<URL>", "<step>"]) {
+      assert.ok(unfilled.includes(token), token);
+    }
+  });
+
   it("fails when a field is deleted or left empty", () => {
     const noLook = FILLED.split("\n")
       .filter((line) => !line.startsWith("Look closely at:"))
