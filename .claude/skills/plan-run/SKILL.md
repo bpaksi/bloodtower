@@ -35,6 +35,8 @@ Bob merges; plan-run never does, so don't ask about merging. Keep the answers fo
 
 Escalate to the user only for: a `needs-owner` PR, a `plan:blocked` issue, a machine, token or quota failure with no fallback, or an issue that contradicts itself or another in a way the answers don't settle. Everything else has a default in this skill.
 
+**Coordinator model and context.** The coordinator runs on Sonnet, and so do builds, fix rounds, tests and docs; Opus is for planning and for new workflows or scripts over 200 lines. Start each plan phase in a fresh or compacted context. Read the milestone description's **Open owner rulings**: an unruled row is a question for this intake.
+
 ## 1. Reconcile, then read and validate the plan
 
 ### Reconcile first
@@ -57,8 +59,8 @@ python3 .claude/skills/plan-run/plan.py [--milestone "Plan: …"] [--max-running
 
 - **Exit 1 or 2 (`ok: false`): stop.** Show the user the `errors` list verbatim, say the plan must be fixed to match PLAN-FORMAT.md, and dispatch nothing. Don't fix the issues yourself unless the user asks.
 - The output is compact: one line per issue that isn't done (done issues are only counted in `counts`), without URLs. Add `--full` only when you need a closed issue's details.
-- Otherwise the JSON gives each open issue's `status`, the `running` list and `dispatch`: the ready issues that fit under the cap, lowest number first, minus any whose `Touches` overlaps work still running or awaiting merge. Those are in `held_for_overlap` with the issues they wait on; they start once those PRs merge. Report `warnings` (issues with no `Touches` line) once.
-- `--max-running` defaults to 2 and counts `plan:in-progress` issues across **all** machines, because GitHub is the shared state. Use a higher cap only if the user gives one.
+- Otherwise the JSON gives each open issue's `status`, the `running` list, `groups` and `dispatch`. Each entry of `groups` is one PR: the ready issues whose `Touches` overlap, to be built together ([One PR per area](#one-pr-per-area)). `dispatch` is each group's lowest issue. An issue that overlaps work still running or awaiting merge is in `held_for_overlap` with the issues it waits on; it starts once those PRs merge. Report `warnings` (issues with no `Touches` line) once.
+- `--max-running` defaults to 2 and counts running PRs (`plan:in-progress` issues, those with overlapping `Touches` counted once) across **all** machines, because GitHub is the shared state. Use a higher cap only if the user gives one.
 - `complete: true`: report that the plan is done and suggest closing the milestone.
 
 Run it again at the start of every pass. Never work from a remembered status.
@@ -96,7 +98,16 @@ Before the **first** dispatch to a machine in this session, check that it can do
 
 ## 3. Claim, then dispatch
 
-For each issue you'll dispatch, in this order:
+### One PR per area
+
+Each entry of `groups` is one child, one branch (`plan/<lowest n>-<short-slug>`) and one PR.
+
+- **Claim every issue** in the group, then dispatch once. Everything this skill does to "the issue" (labels, ticks, the done comment, `needs-owner`) it does to each of them.
+- **The brief** names every issue and says: "Build them in one PR. Its body has a `## Issues` section with one checklist item per issue (`- [ ] #<n> <title>`, ticked when built) and a `Closes #<n>` line for each. Stay inside the union of their `Touches`."
+- **Mixed kinds are fine; the highest review gate wins.** Any `kind:code` issue: Review A and Review B. Else any `kind:config` or `kind:art`: one Low review (never Grok when the PR holds art). Else none. Docs and tests ride in the PR that needs them; don't open a separate docs-only PR.
+- Work found while a PR is open goes on its branch, not into a second PR.
+
+For each group you'll dispatch, in this order:
 
 1. **Claim it:** `gh issue edit <n> --add-label plan:in-progress`, then comment `plan-run: claimed by <coordinator id> for <machine>`. The coordinator id is this thread's link. If you have no ordinary thread link (a coordinator launched through a linked environment has a parent id like `mcp:launch:…`), use that launch id or the session name instead. Use the same id in every claim this session; step 1's "one coordinator" check compares it.
 2. **Dispatch it:** `delegate_task` with:
@@ -185,8 +196,8 @@ Open one PR with "Closes #<n>" in the body, filling every section of the PR
 template (Touches, Review level, Test evidence for the head you push, Risks,
 Assumptions, Not verified, Follow-ups, Round log). Under Follow-ups, list work
 you left for later, and every placeholder the feature shows in place of real art,
-voice or dialogue, with the asset it needs; the coordinator files them as issues
-after the merge. If a decision wasn't in the issue or its
+voice or dialogue, with the asset it needs; the coordinator files only the
+placeholder, post-merge bug and security ones as issues. If a decision wasn't in the issue or its
 comments, make the smallest reasonable choice and list it under Assumptions
 rather than stopping to ask. Use T3's pull_request_create; if it's missing or
 refused, use `gh pr create` and then link_pull_request with the PR's URL. Don't
@@ -229,7 +240,7 @@ This step is for implementation children. A finished reviewer is handled under "
 
 ### Dispatching Review A on Hammer
 
-For every new head of a `kind:code` PR, whoever wrote it, dispatch a short `delegate_task` on **Hammer** (no `isolation`, no worktree step, `role: "review"`, `mode: "async"`, `title: "Review A (Grok Bot) PR #<pr>"`). It runs one command, so give it the smallest model T3 offers if `delegate_task` takes one. Like Review B, it doesn't take `plan:in-progress` and doesn't count toward the cap. If Hammer is offline or doesn't have `ask-grok`, tell the user that Review A couldn't run.
+For every new head of a `kind:code` PR, whoever wrote it: if `ask-grok` is on this machine, run the command below yourself as a background command, with no courier task. Otherwise dispatch a short `delegate_task` on **Hammer** (no `isolation`, no worktree step, `role: "review"`, `mode: "async"`, `title: "Review A (Grok Bot) PR #<pr>"`). It runs one command, on Sonnet. Like Review B, it doesn't take `plan:in-progress` and doesn't count toward the cap. If Hammer is offline or doesn't have `ask-grok`, tell the user that Review A couldn't run.
 
 ```text
 You are requesting Review A from Grok Bot for PR #<pr> in <owner/repo>.
@@ -303,8 +314,8 @@ with the file outside the checkout) whose first line is exactly:
 then your findings, each with the file and line and what's wrong. Use
 REQUEST_CHANGES only for problems that must be fixed before merge. Put anything
 worth doing that needn't block the merge under a last heading `Follow-ups:`, one
-bullet each with the file and line; the coordinator files them as issues after the
-merge. Never send secrets anywhere. Don't merge, approve on GitHub or watch the PR.
+bullet each with the file and line; the coordinator records them on the PR (only a
+security problem becomes an issue). Never send secrets anywhere. Don't merge, approve on GitHub or watch the PR.
 End with: Review <B|Low> on PR <url>, head <sha>, verdict <verdict>.
 ```
 
@@ -317,6 +328,7 @@ T3 wakes you on CI results, reviews and merges.
 - **Rounds.** A round is one reviewed head: the PR's first head is round 1, and each fix round's new head is the next. At most **3 rounds** per PR (AGENTS.md). An update round (below) that only merges the default branch doesn't count.
 - **Failing checks.** If only e2e failed and no failing spec is one the PR added or changed, re-run the failed jobs once (`gh run rerun <run id> --failed`) and wait for that. A second failure, or a failure in a spec the PR changed, is a finding like any other.
 - **Findings from Review A, Review B or a Low review, or failing checks:** gather everything for the current head first. Wait until every review this kind needs has posted for this head, or its reviewer and the one retry have both finished without posting, so that one head's findings go into one fix round. Failing checks alone needn't wait.
+  - **Findings are fixed on the open branch.** Never open a new issue or PR for a nit or a review follow-up ([Follow-ups](#follow-ups)). Non-blocking findings ride in a fix round the head already needs.
   - If this head is round 3, don't start another round: add `needs-owner` to the PR and the issue, remove `plan:in-progress`, `unwatch_pull_request`, and tell the user.
   - Otherwise start a fix round. **Continue the author's own thread** if T3 lets you (`t3_thread_send` to the implementation child's thread, or the last fix round's), so it keeps what it learned about the code; a fresh thread re-reads everything and is more likely to fix one finding and break the code next to it. If you can't continue it, start a new `delegate_task` on the author's machine (worktree isolation here; on a linked machine, see "Work on a linked machine", which reuses the same worktree). Either way, tell it: the PR and branch, the findings to fix (paste them), to check the code paths around each fix, the child brief's rules on one command per call, local checks and `plan-push`, to update the PR body's Test evidence and Round log, and the child brief's line on reading CI with `gh run list` if `gh pr checks` is refused. It doesn't request reviews.
   - When the fix round finishes with a new head, dispatch Review A on Hammer (kind:code) and a reviewer again if the kind needs one, telling the reviewer the last reviewed head and pasting the earlier findings. If it finishes **without** a new head, it still counts as a round. If it hit the usage limit, T3 resumes it; dispatch nothing new for this PR until then. Otherwise read why it stopped. A worktree with uncommitted changes on a linked machine is one only Bob can unblock, since every later round would stop on it too. If only Bob can unblock it, swap `plan:in-progress` for `plan:blocked` on the issue, comment exactly what he needs to do, and keep watching the PR; if not, start the next round with what it reported.
@@ -328,28 +340,34 @@ T3 wakes you on CI results, reviews and merges.
 
 ### After a merge
 
-Do all of this without asking; it's part of finishing the issue. Last, comment on the merged PR. That comment is how "Reconcile first" knows a merge is handled, so write it even when nothing else changed.
+Do all of this without asking; it's part of finishing the issue. Where the repo's merge workflow writes these records (bt-build, "After the merge"), follow that instead. Last, comment on the merged PR. That comment is how "Reconcile first" knows a merge is handled, so write it even when nothing else changed.
 
 1. **Close out the issue.**
    - The issue closes through `Closes #n`. If it's still open, comment that PR #<pr> merged and tell the user it needs closing.
    - Remove its `plan:*` labels and `unwatch_pull_request`.
    - Tick the "Done when" boxes that the PR shows are done (its Test evidence, the approved reviews). Read the issue body with `gh issue view <n> --json body`, write the new body with the Write tool to a file outside the checkout, then `gh issue edit <n> --body-file <file>`. Leave unticked any box the PR doesn't show, and make it a follow-up.
    - Comment on the issue: `plan-run: done in PR #<pr>, merged head <sha>`.
-2. **Filing follow-ups.** Collect, for this PR:
-   - its body's `## Follow-ups` section, including assets it still needs
-   - each review comment's `Follow-ups:` list, and any finding a reviewer raised that the Round log doesn't show as fixed
-   - its `## Not verified` items that someone can actually do
-   - the "Done when" boxes left unticked above
-
-   Drop anything an open issue in the plan already covers (`gh issue list --milestone "<plan>" --state open --json number,title,body`). File the rest as issues in this plan's milestone, in PLAN-FORMAT.md's format: `Depends on:`, `Touches:` with the paths named, What to build (with file and line), Done when. Group by kind and area, so one PR usually gives one or two issues, not one per bullet. Label each with its `kind:*`. An item only Bob can do (hardware, a sign-in) also gets `plan:hitl`.
-
-   Use `gh issue create --repo <owner/repo> --title <title> --body-file <file> --label <kind> --milestone "<plan>"`, with the body written by the Write tool. If `gh issue create` is refused, list the drafted issues in your report for Bob instead.
+2. **Follow-ups.** Apply [Follow-ups](#follow-ups) to this PR.
 3. **Clean up.** On the machine that built the PR:
    - Remove the worktree in `<home>/.plan-worktrees/<repo>/<name>` if it passes the test in step 4 (no uncommitted changes, nothing unpushed): `git worktree remove <path>`. Leave T3's own worktrees (under `.t3/worktrees`) to T3.
    - Delete the local branch (`plan/<n>-…`, and the `t3/*` branch the child started on) if no worktree has it checked out and its tip is the PR's final head (`git rev-parse <branch>` equals `headRefOid`): `git branch -D <branch>`. A squash merge leaves the branch looking unmerged, so `-d` refuses it; the head check is what makes `-D` safe. Leave any branch whose tip differs, and name it in your report.
    - On a linked machine, do this with a short `delegate_task` there (no isolation, the repo's project).
    - Remote branch: if the repo doesn't delete branches on merge (`gh repo view --json deleteBranchOnMerge`), list it in your report for Bob.
 4. **Comment on the merged PR:** `plan-run: after merge: follow-ups <#a, #b | none>, cleaned <what was removed | nothing>`, plus anything left for Bob.
+
+## Follow-ups
+
+Work is finished on the open PR. After it, an issue is filed only for:
+
+- a **bug found after the merge**;
+- a **security problem** the PR doesn't fix, whenever it's found;
+- a **placeholder** shown in place of real art, voice or dialogue (AGENTS.md "Plans"), as a `kind:art` or `kind:story` issue.
+
+Nothing else becomes an issue or a PR: not a nit, a review's non-blocking finding or `Follow-ups:` bullet, a `## Not verified` item or polish. Collect those from the PR body's `## Follow-ups` and `## Not verified` sections, each review's `Follow-ups:` list and any finding the Round log doesn't show as fixed or dismissed, and any unticked "Done when" box, and list them under `Not filed:` in the PR comment that closes the PR out, where Bob can read them. A "Done when" item the PR could meet and doesn't is not a follow-up: the PR isn't ready.
+
+**Depth is capped at 1.** Every filed issue's body has the line `Follow-up depth: 1`. A PR that closes such an issue files no further bug or security issue: report it to Bob instead.
+
+Before filing, drop what an open issue in the plan already covers (`gh issue list --milestone "<plan>" --state open --json number,title,body`). File in this plan's milestone, in PLAN-FORMAT.md's format (`Depends on:`, `Touches:`, What to build with file and line, Done when), labelled with its `kind:*`, one issue per area. An item only Bob can do also gets `plan:hitl`. Use `gh issue create --repo <owner/repo> --title <title> --body-file <file> --label <kind> --milestone "<plan>"`, with the body written by the Write tool. If it's refused, list the drafts in your report.
 
 ## Limits you honor
 
@@ -371,7 +389,7 @@ Never delete a branch with unpushed commits or an open PR. List what you removed
 
 Report:
 
-- issues done this session, and the follow-up issues filed for them
+- issues done this session, the issues filed for them, and anything listed as `Not filed`
 - PRs ready to merge
 - issues that are `plan:blocked`, `plan:hitl` or `needs-owner`, with what Bob needs to do
 - issues still waiting, with what they wait on (including `held_for_overlap`)

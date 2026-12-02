@@ -1,10 +1,36 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { afterAll } from "vitest";
+
+const made: string[] = [];
+
+// Registered when a test file imports this module (vitest evaluates it once per file), so every
+// folder is removed when that file ends, passed or failed. Every folder is tried; any that can't
+// be removed fails the file (decision 0003).
+afterAll(() => {
+  const failures: unknown[] = [];
+  for (const dir of made.splice(0)) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, `could not remove temp folders: ${failures.join("; ")}`);
+  }
+});
+
+/** A fresh folder under the temp folder, removed when the test file that made it ends. */
+export const trackedTempDir = (prefix: string): string => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+};
 
 /** A fresh temp folder. Tests build packs and work folders here, never in the repo. */
-export const tempDir = (label: string): string =>
-  mkdtempSync(join(tmpdir(), `bt-assets-${label}-`));
+export const tempDir = (label: string): string => trackedTempDir(`bt-assets-${label}-`);
 
 export interface FixtureOptions {
   /** Extra `assets:` rows, YAML flow maps, one per entry. */

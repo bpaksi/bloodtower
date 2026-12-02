@@ -164,7 +164,7 @@ An app plan names which of these it uses. Batch evidence (below) is posted for B
 
 ## Who runs the agents
 
-AGENTS.md's "Who does what" is the source: coding agents are Claude Code in T3 threads on Anvil and Hammer, Wright (Grok Bot) writes Review A, a non-author coding agent writes Review B and Low reviews (Claude Sonnet 5.5 in Bloodtower; see the Reviewers section of `.claude/skills/bt-build/SKILL.md`), and Gamewright, Loremaster and Illusionist return design, story and art as git bundles. Bloodtower adds:
+AGENTS.md's "Who does what" is the source: coding agents are Claude Code in T3 threads on Anvil and Hammer, Wright (Grok Bot) writes Review A, a non-author coding agent writes Review B and Low reviews (Claude Sonnet 5.5 in Bloodtower; Grok Bot may write config and skill-text Low reviews; see the Reviewers section of `.claude/skills/bt-build/SKILL.md`), and Gamewright, Loremaster and Illusionist return design, story and art as git bundles. Bloodtower adds:
 
 - **The coordinator** for a `Plan:` milestone is the `plan-run` session (`bt-build` sets Bloodtower's defaults). It dispatches children, sends the reviews, and reports a PR ready to Bob. `.claude/agents/coordinator.md` is only for a batch of an older app plan in `apps/<app>/plans/`.
 - **Tower and hardware work** needs the Bluetooth link, so it runs with Bob present on the machine the tower is paired with. Local step agents there use the `pnpm wt` worktree flow below; plan-run children use their own worktrees.
@@ -202,7 +202,7 @@ Every step in `apps/<app>/plans/Mx-*.md` carries four fields:
 - Touches: apps/game/src/combat/**, packages/dice/**
 - Deps change: no          # yes if it edits any package.json or pnpm-lock.yaml
 - Runs: cloud              # local or cloud, set by the plan author (see Step placement)
-- Model: sonnet            # optional; "opus" only for tower safety, hooks, protocol or schema design, an unexplained bug, or open design choices
+- Model: sonnet            # optional; "opus" only for a new workflow or script over 200 lines
 - Done when:               # measurable, and the only things a reviewer may block on besides the standing rules (§4)
   - <observable result, with numbers where it has any>
   - Viewports: <at most 3, named>   # UI steps
@@ -210,6 +210,8 @@ Every step in `apps/<app>/plans/Mx-*.md` carries four fields:
 ```
 
 **`Done when` is the contract.** It names what the step must do and how a test proves it. A reviewer may not add viewports, timings or edge cases to it; those become follow-up issues. If a step has no eval.md: Gamewright writes one, Bob approves in chat.
+
+**One PR per area.** `Plan:` milestone issues with overlapping `Touches` ship in one PR (plan-run, "One PR per area"); the step sizes below are for older app plans.
 
 **Step size.** A step expected to exceed about 400 changed lines, or that mixes a visual change with new timing or interaction behaviour, is split into two steps (for example "layer and plain zoom", then "interruptible zoom").
 
@@ -264,12 +266,12 @@ Approving the plan (G-plan) approves its batches. A step may not start before it
    The required status is still the job named `check`. It is now the last job and fails if any job before it failed or was cancelled.
 3. The verifier (`.claude/agents/verifier.md`) is launched in a fresh context, never in the implementer's session. For a feature PR with an `eval.md`, it posts the eval table on each head the reviews read, and after each code-changing fix round.
 4. **Reviews, at most 3 rounds.** Which reviews a PR gets, who writes them, what a round is, and the comment header each review starts with are AGENTS.md's (Agentic SDLC, "Who does what" and "Rules"); `plan-run` runs them for `Plan:` milestone PRs, and `bt-build` puts Review B and Low reviews on Claude Sonnet 5.5 (see the Reviewers section of `.claude/skills/bt-build/SKILL.md`). In short:
-   - **Review matrix.** Product-behavior code gets Review A (Wright, Grok Bot) and Review B (a non-author coding agent). Build, CI and tooling config (`kind:config`) and art get one Low review by a non-author coding agent. Test-only, docs-only, design and story PRs get no review and merge on green.
+   - **Review matrix.** Product-behavior code gets Review A (Wright, Grok Bot) and Review B (a non-author coding agent). Build, CI and tooling config (`kind:config`) gets one Low review, by Grok Bot (bt-build) or a non-author coding agent; art gets one by a coding agent. A mixed PR takes the highest gate. Test-only, docs-only, design and story PRs get no review and merge on green.
    - **Verdicts.** Each review is a PR comment whose first line is `Review A (Grok Bot), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Review B (<who>)`, `Low review (<who>)`). GitHub does not let an account approve its own PR and every agent posts as Bob, so these lines, for the PR's current head, are what count.
    - **Round 1** reviews the whole PR. A reviewer may follow `adversary-bugs` (bugs, edge cases, races, security and privacy, tower safety, weak tests, every `REVIEW.md` pass) and, when the step claims PRD, AT or SC ids, `adversary-prd`.
    - **Rounds 2 and 3, fix-check.** The reviewer reads the earlier findings and `git diff <last reviewed sha>..HEAD`, and checks the change and the code it touches. It does not re-review the whole PR; a new finding is allowed only when the fix itself caused it.
    - **Trust CI.** Reviewers do not run `pnpm install`, `pnpm check` or the full e2e suite: on a change outside the lite allowlist, CI and the developer did, on the same head, and CI ran the e2e suite when the diff could reach the Bloodtower build. A lite docs/design/packs PR ran only the card lint and the pack checks. A reviewer may run single spec files or a throwaway probe to prove a suspicion.
-   - **What earns `REQUEST_CHANGES`** (nothing else does): a regression against `main`; a `Done when` item that is not met, or not proven by a test that can fail; a broken standing rule (tower safety, privacy, D7-style message rules, unknown shown as zero, an error eaten, hidden or not shown to the person whose action caused it, in code the PR adds or changes); a change outside `Touches` or an unflagged dependency change. Everything else is non-blocking: a nit (cap 5), a spec hole for Bob, or a follow-up in the review's `Follow-ups:` list, which the coordinator files as an issue.
+   - **What earns `REQUEST_CHANGES`** (nothing else does): a regression against `main`; a `Done when` item that is not met, or not proven by a test that can fail; a broken standing rule (tower safety, privacy, D7-style message rules, unknown shown as zero, an error eaten, hidden or not shown to the person whose action caused it, in code the PR adds or changes); a change outside `Touches` or an unflagged dependency change. Everything else is non-blocking: a nit (cap 5), a spec hole for Bob, or a follow-up in the review's `Follow-ups:` list. Findings are fixed on the open branch; only post-merge bugs, security problems and placeholders become issues (AGENTS.md "Plans").
    - **Short reports.** At most about 1,500 characters: findings with file, line, what breaks and how to reproduce. No restated test counts or measurement tables unless they prove a finding. Later rounds and the developer read every report, so length costs every round after it.
    Reviewers never push fixes. The coding thread fixes the findings, pushes, and records them in the PR body's Round log (finding → commit).
 5. **Merge** when CI is green and every review the matrix requires is APPROVE on the same head (AGENTS.md). A feature PR also needs the eval table all-pass on that head. Docs-only, design, art, and pack PRs have no eval table. Bob merges `merge:bob` and `merge:trial` PRs, one at a time, with a squash merge; the merge-policy workflow merges `merge:auto` PRs (below). Agents still never merge. A head that only merges `main` to resolve conflicts isn't a review round, but it needs green CI and the reviews again (plan-run's update rounds).
@@ -278,7 +280,7 @@ Approving the plan (G-plan) approves its batches. A step may not start before it
 
 Branch protection on `main` requires the `check` status and an up-to-date branch, so a red PR, or one behind `main`, cannot merge. The coordinator reports a PR ready only when the review condition holds; Bob merges `merge:bob` and `merge:trial` PRs. `pnpm land` stays as an optional local recheck.
 
-**Auto-merge (`merge:auto`, issue #704).** The `label` job in `.github/workflows/merge-policy.yml` labels the PR, then, when the tier is `merge:auto`, the PR is open, not a draft and its branch is in this repo (not a fork), it turns on GitHub auto-merge with `gh pr merge <n> --auto --squash`. GitHub merges once `check` is green and the branch is up to date. For any other tier (and for a draft, a fork or a closed PR) the same step turns auto-merge off if it is on, so a PR that moves from auto to trial or bob (a new push, `needs-owner`, `plan:hitl`) stops merging by itself. If labelling fails, a last step turns auto-merge off and the job stays red. The merge uses the Actions secret `MERGE_TOKEN` (a fine-grained token), not `GITHUB_TOKEN`, because a merge made with `GITHUB_TOKEN` doesn't start `e2e-main.yml` on `main`. The workflow runs main's copy under `pull_request_target`, checks out main, and never checks out or runs PR code; the secret is only in the two auto-merge steps' environment. Auto-merge doesn't update a branch that is behind `main`: the coordinator updates it (or Bob does), and GitHub then merges it on green.
+**Auto-merge (`merge:auto`, issue #704).** The `label` job in `.github/workflows/merge-policy.yml` labels the PR, then, when the tier is `merge:auto`, the PR is open, not a draft and its branch is in this repo (not a fork), it turns on GitHub auto-merge with `gh pr merge <n> --auto --squash`. GitHub merges once `check` is green and the branch is up to date. For any other tier (and for a draft, a fork or a closed PR) the same step turns auto-merge off if it is on, so a PR that moves from auto to trial or bob (a new push, `needs-owner`, `plan:hitl`) stops merging by itself. If labelling fails, a last step turns auto-merge off and the job stays red. The merge uses the Actions secret `MERGE_TOKEN` (a fine-grained token), not `GITHUB_TOKEN`, because a merge made with `GITHUB_TOKEN` doesn't start `e2e-main.yml` on `main`. The workflow runs main's copy under `pull_request_target`, checks out main, and never checks out or runs PR code; the secret is only in the two auto-merge steps' environment. Auto-merge doesn't update a branch that is behind `main`: the coordinator updates it (or Bob does), and GitHub then merges it on green. The classifier keeps a PR off `merge:auto` and `merge:trial` until every review its kind labels require has posted APPROVE on the head, and while any review on the head says `REQUEST_CHANGES`. When a PR merges, the `after-merge` job writes the plan records on the PR and its issues (`scripts/after-merge.mjs`).
 
 ### 5. Evidence per batch
 
@@ -302,9 +304,9 @@ Start with two or three agents per batch. Raise the cap once first-pass CI succe
 Token use and wall-clock time are the same problem here: on 2026-10-19 the visuals track hit the plan's session limit twice and sat idle for about 4 h 50 m (PRs #94 and #99).
 
 - **One heavy track at a time.** Do not run two Opus-heavy tracks (a coordinator batch and a separate Opus build session) on the same plan limit at once.
-- **Fresh coordinator per batch.** Start a new coordinator session for each batch; do not keep one session running all day.
+- **Fresh coordinator per batch.** Start a new coordinator session (or `/compact`) for each batch or plan phase; do not keep one session running all day. The coordinator runs on Sonnet.
 - **Link, do not paste.** Brief a developer with the PR number and the finding ids, not the text of every report.
-- **Opus where it pays.** Steps marked `Model: opus`. Everything else runs on Sonnet or Haiku, and Review B and Low reviews on the model `bt-build` names.
+- **Opus where it pays.** Planning, and new workflows or scripts over 200 lines. Builds, fix rounds, tests, docs and reviews run on Sonnet.
 
 ### 8. Cleaning up
 

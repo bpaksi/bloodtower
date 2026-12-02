@@ -202,6 +202,69 @@ describe("merge-policy auto tier", () => {
 });
 
 // Bob's ruling on issue #721 (2026-11-30): pack copy notes and app READMEs are auto, top level only.
+describe("merge-policy waits for required reviews", () => {
+  const TEST_PATH = "apps/bloodtower/src/engine/battle.test.ts";
+  const testsPr = (labels, comments = [], over = {}) =>
+    classify(
+      pr({
+        files: [file(TEST_PATH)],
+        issue: { ...CODE_ISSUE, labels },
+        comments,
+        ...over,
+      }),
+    );
+
+  it("holds an auto-path PR of a kind:code issue until Review A and Review B post", () => {
+    const none = testsPr(["kind:code"]);
+    assert.equal(none.tier, "bob");
+    assert.deepEqual(none.reasons, [
+      "no Review A APPROVE on the head",
+      "no Review B APPROVE on the head",
+    ]);
+    assert.equal(testsPr(["kind:code"], [BOTH_APPROVE[0]]).tier, "bob");
+    assert.equal(testsPr(["kind:code"], BOTH_APPROVE).tier, "auto");
+  });
+
+  for (const kind of ["kind:config", "kind:art"]) {
+    it(`holds an auto-path PR of a ${kind} issue until a Low review posts`, () => {
+      assert.equal(testsPr([kind]).tier, "bob");
+      assert.equal(testsPr([kind], [review("Low review", "APPROVE", OLD)]).tier, "bob");
+      assert.equal(testsPr([kind], [review("Low review", "APPROVE")]).tier, "auto");
+    });
+  }
+
+  it("takes the highest gate across every linked issue", () => {
+    const issues = [
+      { ...CODE_ISSUE, labels: ["kind:test"] },
+      { ...CODE_ISSUE, number: 43, labels: ["kind:config"] },
+    ];
+    assert.equal(testsPr(["kind:test"], [], { issues }).tier, "bob");
+    assert.equal(
+      testsPr(["kind:test"], [review("Low review", "APPROVE")], { issues }).tier,
+      "auto",
+    );
+  });
+
+  it("counts a kind label on the PR itself", () => {
+    assert.equal(testsPr(["kind:test"], [], { labels: ["kind:config"] }).tier, "bob");
+  });
+
+  it("needs no review for a kind:test issue", () => {
+    assert.equal(testsPr(["kind:test"]).tier, "auto");
+  });
+
+  it("is blocked by a REQUEST_CHANGES on the head even when no review is required", () => {
+    const result = testsPr(["kind:test"], [review("Low review", "REQUEST_CHANGES")]);
+    assert.equal(result.tier, "bob");
+    assert.deepEqual(result.reasons, ["Low review requests changes on the head"]);
+  });
+
+  it("lets Review A and B cover draft art under the code gate", () => {
+    const art = { files: [file("packs/test/assets/a.webp")] };
+    assert.equal(testsPr(["kind:code"], BOTH_APPROVE, art).tier, "auto");
+  });
+});
+
 describe("merge-policy copy notes and app READMEs", () => {
   it("is auto for a copy note directly in a pack folder", () => {
     const result = classify(pr({ files: [file("packs/base/COPY-battle-and-quest.md")] }));

@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { dayTuningFrom } from "../../engine/loops/day/rules.ts";
 import { eventTuningFrom } from "../../engine/loops/event/rules.ts";
@@ -138,8 +138,11 @@ const tuningOf = (dir: string): Tuning => {
   return result.pack.tuning;
 };
 
+/** A copy of the base pack, removed when the current test ends, passed or failed. A removal that
+ *  throws fails that test (decision 0003). */
 const copyBase = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "bt-tuning-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(basePack, dir, { recursive: true });
   return dir;
 };
@@ -173,53 +176,49 @@ describe("tuning.yaml", () => {
   });
 
   it("reads changed skull supply, move floor, event chance and quest gold", () => {
-    const { dir, result } = withTuning((text) =>
+    const { result } = withTuning((text) =>
       text
         .replace("\n  supply: 24\n", "\n  supply: 30\n")
         .replace("dice: 2d3\n    floor: 2", "dice: 2d3\n    floor: 3")
         .replace("standard: 40", "standard: 50")
         .replace("won_quest: 10", "won_quest: 7"),
     );
-    try {
-      expect(result.ok).toBe(true);
-      if (!result.ok || result.kind !== "base-content" || !result.pack.tuning) {
-        throw new Error("The edited base pack did not load tuning.");
-      }
-      const tuning = result.pack.tuning;
-      expect(tuning.skulls.supply).toBe(30);
-      expect(tuning.day.move_roll.floor).toBe(3);
-      expect(tuning.day.event_chance.standard).toBe(50);
-      expect(tuning.gold.won_quest).toBe(7);
-
-      const seed = "c3-02";
-      const started = beginGame(seed, tuning);
-      const day = runDay(started);
-      expect(supplyTotal(day.state)).toBe(30);
-      expect(day.move).toBeGreaterThanOrEqual(3);
-      const won = winQuest(day.state, 1);
-      if (!day.state.play || !won.play) throw new Error("The game has no tuning.");
-      expect(won.play.gold - day.state.play.gold).toBe(7);
-
-      let rolling = beginGame(seed, tuning);
-      for (let i = 0; i < 1000; i++) {
-        const rolled = rollMove(rolling);
-        expect(rolled.total).toBeGreaterThanOrEqual(3);
-        rolling = rolled.state;
-      }
-
-      let drawing = beginGame(seed, tuning);
-      let hits = 0;
-      const draws = 10_000;
-      for (let i = 0; i < draws; i++) {
-        const drawn = drawStandardEvent(drawing);
-        if (drawn.hit) hits += 1;
-        drawing = drawn.state;
-      }
-      const percent = (hits / draws) * 100;
-      expect(Math.abs(percent - tuning.day.event_chance.standard)).toBeLessThanOrEqual(2);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.kind !== "base-content" || !result.pack.tuning) {
+      throw new Error("The edited base pack did not load tuning.");
     }
+    const tuning = result.pack.tuning;
+    expect(tuning.skulls.supply).toBe(30);
+    expect(tuning.day.move_roll.floor).toBe(3);
+    expect(tuning.day.event_chance.standard).toBe(50);
+    expect(tuning.gold.won_quest).toBe(7);
+
+    const seed = "c3-02";
+    const started = beginGame(seed, tuning);
+    const day = runDay(started);
+    expect(supplyTotal(day.state)).toBe(30);
+    expect(day.move).toBeGreaterThanOrEqual(3);
+    const won = winQuest(day.state, 1);
+    if (!day.state.play || !won.play) throw new Error("The game has no tuning.");
+    expect(won.play.gold - day.state.play.gold).toBe(7);
+
+    let rolling = beginGame(seed, tuning);
+    for (let i = 0; i < 1000; i++) {
+      const rolled = rollMove(rolling);
+      expect(rolled.total).toBeGreaterThanOrEqual(3);
+      rolling = rolled.state;
+    }
+
+    let drawing = beginGame(seed, tuning);
+    let hits = 0;
+    const draws = 10_000;
+    for (let i = 0; i < draws; i++) {
+      const drawn = drawStandardEvent(drawing);
+      if (drawn.hit) hits += 1;
+      drawing = drawn.state;
+    }
+    const percent = (hits / draws) * 100;
+    expect(Math.abs(percent - tuning.day.event_chance.standard)).toBeLessThanOrEqual(2);
   });
 
   it("a won quest pays won_quest once to the group, whatever its size (DEC-827, BE-03)", () => {
@@ -246,25 +245,15 @@ describe("tuning.yaml", () => {
       text.replace("fireball: -4", "fireball: {fraction: half, round: down}"),
     );
     const notANumber = withTuning((text) => text.replace("lightning: -4", "lightning: 'big'"));
-    try {
-      expectLint(halving.result, "spells.fireball");
-      expectLint(notANumber.result, "spells.lightning");
-    } finally {
-      rmSync(halving.dir, { recursive: true, force: true });
-      rmSync(notANumber.dir, { recursive: true, force: true });
-    }
+    expectLint(halving.result, "spells.fireball");
+    expectLint(notANumber.result, "spells.lightning");
   });
 
   it("names tuning.yaml and skulls.supply when supply is missing or not a number", () => {
     const missing = withTuning((text) => text.replace("\n  supply: 24\n", "\n"));
     const lots = withTuning((text) => text.replace("\n  supply: 24\n", "\n  supply: 'lots'\n"));
-    try {
-      expectLint(missing.result, "skulls.supply");
-      expectLint(lots.result, "skulls.supply");
-    } finally {
-      rmSync(missing.dir, { recursive: true, force: true });
-      rmSync(lots.dir, { recursive: true, force: true });
-    }
+    expectLint(missing.result, "skulls.supply");
+    expectLint(lots.result, "skulls.supply");
   });
 
   it("C3/10 EV-20 holds Short and Standard targets only (PT-10)", () => {
@@ -303,19 +292,13 @@ describe("tuning.yaml", () => {
   });
 
   it("C4/02 EV-15 a missing or misspelled silent_seat_seconds is rejected and named", () => {
-    const dirs: string[] = [];
-    try {
-      for (const edit of [
-        (text: string) => text.replace(/\n {2}silent_seat_seconds: 30[^\n]*\n/, "\n"),
-        (text: string) => text.replace("silent_seat_seconds: 30", "silent_seat_second: 30"),
-        (text: string) => text.replace("silent_seat_seconds: 30", "silent_seat_seconds: 0"),
-      ]) {
-        const run = withTuning(edit);
-        dirs.push(run.dir);
-        expectLint(run.result, "silent_seat_second");
-      }
-    } finally {
-      for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    for (const edit of [
+      (text: string) => text.replace(/\n {2}silent_seat_seconds: 30[^\n]*\n/, "\n"),
+      (text: string) => text.replace("silent_seat_seconds: 30", "silent_seat_second: 30"),
+      (text: string) => text.replace("silent_seat_seconds: 30", "silent_seat_seconds: 0"),
+    ]) {
+      const run = withTuning(edit);
+      expectLint(run.result, "silent_seat_second");
     }
   });
 
@@ -323,17 +306,13 @@ describe("tuning.yaml", () => {
     const run = withTuning((text) =>
       text.replace("\nfight_enabled: true\n", "\nfight_enabled: true\nfight_enable: true\n"),
     );
-    try {
-      expect(run.result.ok).toBe(false);
-      if (run.result.ok) return;
-      expect(
-        run.result.issues.some(
-          (item) => item.file.includes("tuning.yaml") && item.message.includes('"fight_enable"'),
-        ),
-      ).toBe(true);
-    } finally {
-      rmSync(run.dir, { recursive: true, force: true });
-    }
+    expect(run.result.ok).toBe(false);
+    if (run.result.ok) return;
+    expect(
+      run.result.issues.some(
+        (item) => item.file.includes("tuning.yaml") && item.message.includes('"fight_enable"'),
+      ),
+    ).toBe(true);
   });
 
   it("requires the three switches to be booleans", () => {
@@ -355,17 +334,11 @@ describe("tuning.yaml", () => {
       "c4_end_after_chapter_3",
       "fight_enabled",
     ];
-    const dirs: string[] = [];
-    try {
-      for (const [index, edit] of cases.entries()) {
-        const run = withTuning(edit);
-        dirs.push(run.dir);
-        const key = keys[index];
-        if (!key) throw new Error("Missing switch key.");
-        expectLint(run.result, key);
-      }
-    } finally {
-      for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    for (const [index, edit] of cases.entries()) {
+      const run = withTuning(edit);
+      const key = keys[index];
+      if (!key) throw new Error("Missing switch key.");
+      expectLint(run.result, key);
     }
   });
 
@@ -373,18 +346,12 @@ describe("tuning.yaml", () => {
     const tuning = tuningOf(basePack);
     expect(tuning.day.shifts.per_split_group).toBe(-1);
     expect(dayTuningFrom(tuning).perSplitGroup).toBe(-1);
-    const dirs: string[] = [];
-    try {
-      for (const edit of [
-        (text: string) => text.replace(/\n {4}per_split_group: -1\n/, "\n"),
-        (text: string) => text.replace("per_split_group: -1", "per_split_groups: -1"),
-      ]) {
-        const run = withTuning(edit);
-        dirs.push(run.dir);
-        expectLint(run.result, "shifts");
-      }
-    } finally {
-      for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    for (const edit of [
+      (text: string) => text.replace(/\n {4}per_split_group: -1\n/, "\n"),
+      (text: string) => text.replace("per_split_group: -1", "per_split_groups: -1"),
+    ]) {
+      const run = withTuning(edit);
+      expectLint(run.result, "shifts");
     }
   });
 
@@ -403,43 +370,35 @@ describe("tuning.yaml", () => {
 
   it("Continue keeps the tuning fixed at Begin", () => {
     const dir = copyBase();
-    try {
-      const startedTuning = tuningOf(dir);
-      const started = beginGame("c3-02-continue", startedTuning);
-      const saved = autosaveGame(started);
-      const file = join(dir, "tuning.yaml");
-      const edited = readFileSync(file, "utf8").replace("\n  supply: 24\n", "\n  supply: 30\n");
-      writeFileSync(file, edited);
-      const changed = tuningOf(dir);
-      expect(changed.skulls.supply).toBe(30);
-      const resumed = continueGame(saved);
-      expect(supplyTotal(resumed)).toBe(24);
-      expect(resumed.play?.tuning).toEqual(started.play?.tuning);
-      expect(resumed.play?.tuning).not.toEqual(changed);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const startedTuning = tuningOf(dir);
+    const started = beginGame("c3-02-continue", startedTuning);
+    const saved = autosaveGame(started);
+    const file = join(dir, "tuning.yaml");
+    const edited = readFileSync(file, "utf8").replace("\n  supply: 24\n", "\n  supply: 30\n");
+    writeFileSync(file, edited);
+    const changed = tuningOf(dir);
+    expect(changed.skulls.supply).toBe(30);
+    const resumed = continueGame(saved);
+    expect(supplyTotal(resumed)).toBe(24);
+    expect(resumed.play?.tuning).toEqual(started.play?.tuning);
+    expect(resumed.play?.tuning).not.toEqual(changed);
   });
 
   it("C3-08 EV-05: Cruel's key is read from the file, so 3 in a copy gives a loss of 3", () => {
-    const { dir, result } = withTuning((text) => text.replace("cruel_loss: 2", "cruel_loss: 3"));
-    try {
-      expect(result.ok).toBe(true);
-      if (!result.ok || result.kind !== "base-content" || !result.pack.tuning) {
-        throw new Error("The edited base pack did not load tuning.");
-      }
-      expect(result.pack.tuning.gold.corruption.cruel_loss).toBe(3);
-      expect(dayTuningFrom(result.pack.tuning).corruption.cruelLoss).toBe(3);
-      expect(dayTuningFrom(tuningOf(basePack)).corruption).toEqual({
-        cruelLoss: 2,
-        greedyLoss: 2,
-        feralLoss: 2,
-        lostLoss: 1,
-        temptedBuyExtra: 2,
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+    const { result } = withTuning((text) => text.replace("cruel_loss: 2", "cruel_loss: 3"));
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.kind !== "base-content" || !result.pack.tuning) {
+      throw new Error("The edited base pack did not load tuning.");
     }
+    expect(result.pack.tuning.gold.corruption.cruel_loss).toBe(3);
+    expect(dayTuningFrom(result.pack.tuning).corruption.cruelLoss).toBe(3);
+    expect(dayTuningFrom(tuningOf(basePack)).corruption).toEqual({
+      cruelLoss: 2,
+      greedyLoss: 2,
+      feralLoss: 2,
+      lostLoss: 1,
+      temptedBuyExtra: 2,
+    });
   });
 
   it("C3-08 EV-13: each of the five corruption keys is required, with no default", () => {
@@ -450,17 +409,13 @@ describe("tuning.yaml", () => {
       "lost_loss",
       "tempted_buy_extra",
     ]) {
-      const { dir, result } = withTuning((text) =>
+      const { result } = withTuning((text) =>
         text
           .split("\n")
           .filter((line) => !line.trim().startsWith(`${key}:`))
           .join("\n"),
       );
-      try {
-        expectLint(result, key);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
+      expectLint(result, key);
     }
   });
 });
