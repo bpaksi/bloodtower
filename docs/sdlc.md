@@ -1,8 +1,8 @@
 # How Bloodtower applies the AI-Native SDLC Playbook
 
-> **Note:** Active planning and parallel dispatch now follow forgekit — see [AGENTS.md](../AGENTS.md) and [`.claude/skills/plan-run/PLAN-FORMAT.md`](../.claude/skills/plan-run/PLAN-FORMAT.md). This document remains the reference for Bloodtower-specific guardrails, lite CI allowlist, verifier/adversary review, plan gates, and brief/eval conventions.
+> **Note:** Active planning and parallel dispatch now follow forgekit — see [AGENTS.md](../AGENTS.md) and [`.claude/skills/plan-run/PLAN-FORMAT.md`](../.claude/skills/plan-run/PLAN-FORMAT.md). Who does what, the review matrix, review rounds and the merge rule are AGENTS.md's Agentic SDLC section; `plan-run` (or `bt-build`, for Bloodtower's defaults) runs them for `Plan:` milestones. Where this document and AGENTS.md differ, AGENTS.md wins. This document remains the reference for Bloodtower-specific guardrails, the lite CI allowlist, the verifier's eval table, plan gates, and brief/eval conventions.
 
-Source: [The AI-Native SDLC Playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook). This repo uses a **lean solo loop**: Bob is originator, product owner and tech lead. Agents plan, build and self-verify, and every change reaches `main` through a pull request on `bpaksi/bloodtower` that Bob squash-merges ("Who runs the agents" and "Named roles" say which agent does what; no agent merges, per [AGENTS.md](../AGENTS.md)). Bob's sign-off is also required at the named gates (below).
+Source: [The AI-Native SDLC Playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook). This repo uses a **lean solo loop**: Bob is originator, product owner and tech lead. Agents plan, build and self-verify, and every change reaches `main` through a squash-merged pull request on `bpaksi/bloodtower`. Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs. Agents still never merge (AGENTS.md's "Who does what" says which agent does what). Bob's sign-off is also required at the named gates (below).
 
 The repo holds many apps. **Process, guardrails and Claude config are shared at the root; intent, spec and plans belong to each app.**
 
@@ -12,9 +12,9 @@ The repo holds many apps. **Process, guardrails and Claude config are shared at 
 apps/<app>/intent/NNNN-*.md ──accept──► apps/<app>/spec.md ──approve──► apps/<app>/plans/Mx-*.md ──approve──► batches of steps
      ▲                                                                                                    │
      │                                                                   worktree + branch + PR per step
-     │                                                                   CI + verifier + adversaries on the PR (≤3 rounds)
+     │                                                                   CI + the reviews AGENTS.md's matrix requires (≤3 rounds)
      │                                                                                                    ▼
- new gap / finding ◄──── Bob gates (playtest, judgement, sign-off) ◄──── squash merge, one PR at a time (Bob)
+ new gap / finding ◄──── Bob gates (playtest, judgement, sign-off) ◄──── squash merge (Bob, or auto-merge for `merge:auto`)
 ```
 
 | Playbook stage | What we do here | Artifact | Gate (Bob) |
@@ -23,7 +23,7 @@ apps/<app>/intent/NNNN-*.md ──accept──► apps/<app>/spec.md ──appro
 | 2. Design | Claude drafts or updates the app's spec and flags conflicts. Cross-app decisions also get a record in `research/decisions/`. | `apps/<app>/spec.md` (with decision log) | Approve spec |
 | 3. Build | Plan mode first. One plan per milestone; each step is one branch in its own worktree and one PR. Steps carry `Depends on`, `Touches`, `Deps change` and `Runs`, and the plan groups them into batches (see Parallel work). Deviations update the plan **in the same commit**. | `apps/<app>/plans/Mx-*.md`, root `CLAUDE.md`, `.claude/` | Approve plan (gate G-plan) |
 | 4. Test | The developer runs `pnpm check` in its worktree and puts the output in the PR body. GitHub Actions runs the `check` workflow on every PR. It reruns `pnpm check` unless every changed path is on the lite allowlist (game-design, docs, packs, story scripts, app icons; Bob / Warden, 2026-10-25/26). A lite change still runs Gitleaks, the card lint when it touches `research/game-design/` and the pack checks when it touches `packs/`. A PR that can reach the Bloodtower build also runs the Playwright suite (see Merging). The verifier, launched in a fresh context, posts the eval table on the PR. | Vitest, Playwright, screenshots, `.github/workflows/check.yml` | Only at a named gate (playtest, judgement) |
-| 5. Deploy → **Merge** | Every change reaches `main` through a PR on `bpaksi/bloodtower`. Lefthook runs Gitleaks on every commit, and on a code commit the part of `pnpm check` the staged files can break (`scripts/pre-commit-check.mjs`); CI runs Gitleaks on every PR, `pnpm check` except on a lite docs/design/packs diff (which runs the card lint and the pack checks instead), and the e2e suite when the diff can reach the Bloodtower build; one adversarial review (round 1) posts findings, the developer fixes the blockers, and fix-check rounds confirm the fixes, for up to 3 rounds in all. Bob squash-merges, one PR at a time, once CI is green and the latest review says `Blocking: none`, and, for a feature PR, the eval table is all-pass on the head (see Merging). | `REVIEW.md`, `.claude/settings.json` hooks, PRs | The merge. Nobody commits to `main` directly. |
+| 5. Deploy → **Merge** | Every change reaches `main` through a PR on `bpaksi/bloodtower`. Lefthook runs Gitleaks on every commit, and on a code commit the part of `pnpm check` the staged files can break (`scripts/pre-commit-check.mjs`); CI runs Gitleaks on every PR, `pnpm check` except on a lite docs/design/packs diff (which runs the card lint and the pack checks instead), and the e2e suite when the diff can reach the Bloodtower build; the reviews AGENTS.md's review matrix requires post their verdicts, the developer fixes the findings, and fix-check rounds confirm the fixes, for up to 3 rounds in all. Bob squash-merges `merge:bob` and `merge:trial` PRs, one at a time, and the merge-policy workflow auto-merges `merge:auto` PRs, once CI is green and every required review is APPROVE on the same head, and, for a feature PR, the eval table is all-pass on that head (see Merging). | `REVIEW.md`, `.claude/settings.json` hooks, PRs | The merge. Nobody commits to `main` directly. |
 | 6. Maintain | Skipped during Explore. Findings become gap entries, research notes, or a new intent. | Gap register, `research/` | — |
 
 ## Tiers
@@ -37,7 +37,7 @@ Every app README states its tier. Explore-phase experiments shouldn't carry the 
 | Spec | Optional; README is enough | Required, with decision log |
 | Plans | Optional single `plans/plan.md` | One per milestone |
 | Shared hooks + `pnpm check` | Yes | Yes |
-| Adversary agents | Optional (`adversary-bugs` only) | Review loop (§4) on every PR; `adversary-prd` when the step claims PRD ids |
+| Reviews | AGENTS.md's review matrix (§4) | AGENTS.md's review matrix (§4) |
 | Branch per step | Yes | Yes |
 
 Promoting an Experiment to Full: write a spec from what was learned, then continue with milestone plans.
@@ -78,15 +78,15 @@ Reading a shell command is a guess about where it runs. When a `cd` or `git -C` 
 
 | Guardrail | Mechanism |
 |---|---|
-| No edits to `apps/*/intent/**` by Claude (Bob's words) | PreToolUse hook on edits and shell commands → exit 2. Backstop: `adversary-bugs` checks the diff. |
+| No edits to `apps/*/intent/**` by Claude (Bob's words) | PreToolUse hook on edits and shell commands → exit 2. Backstop: the PR's reviewers check the diff. |
 | No direct commits on `main` | PreToolUse hook on git commands that commit on `main` or move it → exit 2. `main` changes only by a squash-merged PR. |
 | A developer agent writes only inside its own worktree | `worktree-guard` PreToolUse hook on edits and shell writes, active in any checkout with a `.wt.json` → exit 2. Temp folders stay writable; the main checkout and other worktrees do not, even when they sit in a temp folder. |
-| A PR merges only on green CI | `check` workflow on every PR. Branch protection on `main` requires the `check` status; the branch need not be up to date, and `e2e-main.yml` catches clashes after the merge. `check` is the workflow's last job: it passes only when the Gitleaks scan, the suite the diff needs and, where it ran, the e2e suite all passed. Bob also merges only when the latest review ends in `Blocking: none`, and, for a feature PR, when the eval table is all-pass on the head; the coordinator reports a PR ready only then. |
+| A PR merges only on green CI | `check` workflow on every PR. Branch protection on `main` requires the `check` status and the branch to be up to date with `main` (issue #704); `e2e-main.yml` still runs on the merge commit. `check` is the workflow's last job: it passes only when the Gitleaks scan, the suite the diff needs and, where it ran, the e2e suite all passed. A PR also merges only when every review AGENTS.md's matrix requires is APPROVE on the same head, and, for a feature PR, when the eval table is all-pass on that head; the coordinator reports a PR ready only then. |
 | The ordinary ways to skip the pre-commit check are blocked | The same hook blocks `--no-verify`, `-n`, `LEFTHOOK=0` and `core.hooksPath` on committing git commands, on every branch → exit 2. A code commit runs `scripts/pre-commit-check.mjs` (2026-11-11): Biome and the static repo checks always, then typecheck and tests for the app or shared package the staged files are in, plus the packages that depend on it. A root config file runs the full `pnpm check`. One slow suite, `bloodtower-assets` (about 20 s; 88 s before its render fixture was changed on 2026-11-12), runs only when a staged file is inside it or under `packs/`. The full `pnpm check` is the developer's before the PR and CI's on it. Docs-only commits skip the check by design (`lefthook.yml`). Gitleaks still scans the staged changes, and a commit that stages a file under `research/game-design/` runs the card lint (`pnpm check:cards`). CI skips the app suite the same way when a PR or a push to main stays inside the lite allowlist in `scripts/ci-scope.mjs` (Bob / Warden, 2026-10-25/26). It still runs Gitleaks, the card lint for a `research/game-design/` change and the pack checks (`pnpm check:packs`) for a `packs/` change. Those two were added on 2026-11-11, after lite PR #420 merged with a broken card link and a stale pack count and turned `main` red. |
 | Pinned `ultimatedarktower` cannot be bumped silently | Pins live in `scripts/pinned-versions.json`. `scripts/check-pins.mjs` in `pnpm check` fails on any other version in a `package.json` or the lockfile. A PreToolUse hook warns earlier, on the edit or install command. |
-| No raw-bytes message type in a tower protocol | Protocol unit test plus an `adversary-bugs` check |
+| No raw-bytes message type in a tower protocol | Protocol unit test plus a reviewer check |
 | Test-first bug fixes | `/bugfix` skill: commit the failing test first. A hook blocks edits and shell changes to test files on `fix/*` branches after the first commit. Removing a `.fails` marker, and nothing else, stays allowed so the fix can be proven. |
-| Cross-app imports | Apps never import from another app's folder; shared code goes through `packages/`. `scripts/check-imports.mjs` in `pnpm check` fails on a cross-app import; `adversary-bugs` checks too. |
+| Cross-app imports | Apps never import from another app's folder; shared code goes through `packages/`. `scripts/check-imports.mjs` in `pnpm check` fails on a cross-app import; reviewers check too. |
 | Format/lint | PostToolUse hook runs `biome check --write` on edited files (`.claude/hooks/format.sh` and `.agents/hooks/format.mjs`) |
 | Secrets | `.env*` denied in `.claude/settings.json` permissions and `.agents/hooks/protect-env.mjs` |
 
@@ -105,10 +105,10 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .claude/settings.json           # Claude Code hooks + permissions
 .claude/hooks/*.mjs, format.sh    # shared guards, with hooks.test.mjs run by pnpm check
 .claude/agents/verifier.md      # fresh context: runs the feature's eval.md and posts the eval table (screenshot EVs side by side, no pixel threshold); no eval.md: checks + Playwright + screenshots; reports, never fixes code or evals (model: haiku)
-.claude/agents/adversary-bugs.md  # round 1: adversarial PR review, all REVIEW.md passes (model: opus). Rounds 2-3: fix-check only (Sonnet override). Replaced reviewer.md
-.claude/agents/adversary-prd.md   # round 1 only, and only when the step claims PRD/AT/SC ids: checks them against the diff (model: haiku)
+.claude/agents/adversary-bugs.md  # optional instructions a Review B reviewer may follow: adversarial PR review, all REVIEW.md passes; fix-check in rounds 2-3 (model: opus)
+.claude/agents/adversary-prd.md   # optional extra check when a step claims PRD/AT/SC ids: checks them against the diff (model: haiku)
 .claude/agents/developer.md     # builds one plan step in its own worktree with tests, pushes, opens the PR (model: sonnet; Opus only when the step says `Model: opus`)
-.claude/agents/coordinator.md   # runs one approved batch: worktrees, developers, PR review, PRs reported ready for Bob's serial merges; stops at Bob's gates (model: sonnet)
+.claude/agents/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready to merge, in order; stops at Bob's gates (model: sonnet)
 .claude/agents/requirement-review.md  # reviews one step's requirements before build: conflicts, gaps, untestable criteria, open rulings, out-of-scope Touches (model: sonnet)
 .claude/skills/new-app/SKILL.md            # scaffold apps/<name>/ with README, intent, tier
 .claude/skills/tower-capability/SKILL.md   # tower apps: inventory → protocol → executor → UI → test → gap
@@ -164,35 +164,29 @@ An app plan names which of these it uses. Batch evidence (below) is posted for B
 
 ## Who runs the agents
 
-- **Coding agents are Cursor cloud agents.** Wright (Bob's Grok Bot build partner) launches one per plan step, each on its own branch. Each cloud agent follows `.claude/agents/developer.md`, runs `pnpm check`, and opens a PR on `bpaksi/bloodtower` with the plan step id and evidence.
-- **Wright (Bob's Grok Bot build partner) is the coordinator** (`.claude/agents/coordinator.md`). He runs the adversary loop (§4), either by asking the step's cloud agent to run the `adversary-*` instructions or by launching separate reviewer cloud agents with them, and reports a PR ready to Bob when CI is green and nothing is blocking. For `Plan:` milestones, plan-run is the coordinator (AGENTS.md).
-- **Claude Code on the Mac** stays valid for tower and hardware work, which needs the Bluetooth link. Local agents use the `pnpm wt` worktree flow below; cloud agents already run in their own clones, so they skip it.
+AGENTS.md's "Who does what" is the source: coding agents are Claude Code in T3 threads on Anvil and Hammer, Wright (Grok Bot) writes Review A, a non-author coding agent writes Review B and Low reviews (Claude Sonnet 5.5 in Bloodtower; see the Reviewers section of `.claude/skills/bt-build/SKILL.md`), and Gamewright, Loremaster and Illusionist return design, story and art as git bundles. Bloodtower adds:
+
+- **The coordinator** for a `Plan:` milestone is the `plan-run` session (`bt-build` sets Bloodtower's defaults). It dispatches children, sends the reviews, and reports a PR ready to Bob. `.claude/agents/coordinator.md` is only for a batch of an older app plan in `apps/<app>/plans/`.
+- **Tower and hardware work** needs the Bluetooth link, so it runs with Bob present on the machine the tower is paired with. Local step agents there use the `pnpm wt` worktree flow below; plan-run children use their own worktrees.
 - **Claude Desktop sessions** each make their own worktree under `.claude/worktrees/` on a `claude/<name>` branch. They do not use `pnpm wt`, so they have no `.wt.json` and no `worktree-guard`. A session that ends without a PR, or whose PR has merged, removes that worktree and branch (§8).
 
 ## Named roles
 
-The plans, briefs and cards name these roles. This table records how the documents use each name (collected 2026-11-11); it sets no new rule.
+The plans, briefs and cards name these roles. This table records how the documents use each name (collected 2026-11-11, Wright and the developer rows updated 2026-11-30 to AGENTS.md); it sets no new rule. Older plans and briefs that call Wright the coordinator or name Cursor cloud developers describe the process before AGENTS.md's "Who does what".
 
 | Name | What the documents have it do | Where that is said |
 |---|---|---|
 | Bob | Owns intent and the design rulings, approves plans, evals and mockups, signs the gates, and runs anything on the real tower | "Human gates" above; `CLAUDE.md` |
-| Wright | Bob's Grok Bot build partner. The coordinator: launches the developers, runs the review loop, reports PRs ready for Bob to merge | "Who runs the agents" above; `AGENTS.md`; `.claude/agents/coordinator.md` |
-| Gamewright | Game design and planning. Writes each feature's `plan.md` and `eval.md`, makes design proposals for Bob to accept, reviews requirements with Wright, and reviews design-session PRs for Bob to merge | `apps/bloodtower/plans/briefs/README.md`; "Requirement review before build" below; the `bt-design-session` skill |
+| Wright | Grok Bot. Writes Review A on product-behavior PRs (`ask-grok review`); not the coordinator | `AGENTS.md` "Who does what" |
+| Gamewright | Game design and planning. Writes each feature's `plan.md` and `eval.md`, makes design proposals for Bob to accept, checks requirements before build, and reviews design-session PRs | `apps/bloodtower/plans/briefs/README.md`; "Requirement review before build" below; the `bt-design-session` skill |
 | Warden | Review and the rules of the process. Reviews briefs for completeness, may record Bob's approval in `approval.md`, and set the lite CI rule with Bob | `apps/bloodtower/plans/briefs/README.md`; the lite CI rows in this file |
 | Illusionist | The look, art, voices and sound. Draws each screen feature's `mockup.html` and owns the render pipeline | `apps/bloodtower/plans/briefs/README.md`; `research/game-design/asset-organization.md` |
 | Loremaster | Story scripts and lines. Also the name of the in-game narrator in the packs, so read it in context | `research/stories/dracula/dracula-asset-map.md`; `apps/bloodtower/plans/A1-asset-adapter.md` |
-| Claude Code | Runs on Bob's Mac. Writes plans and feature folders, runs design sessions, and does tower and hardware work with Bob. Opens PRs and never merges them | "Who runs the agents" and "Local mode" in this file |
-| Cursor cloud agents | The developers: one per plan step, each on its own branch, following `.claude/agents/developer.md` | "Who runs the agents" above |
+| Claude Code | The coding agents, in T3 threads on Anvil and Hammer: build plan issues, write plans and feature folders, run design sessions, fix review findings, write Review B or Low reviews when it didn't write the PR, and do tower and hardware work with Bob. Opens PRs and never merges them | `AGENTS.md` "Who does what"; "Who runs the agents" above |
 
-## Local mode (cloud agents unavailable)
+## Local mode (retired)
 
-When Cursor cloud agents cannot run, a batch is built in Claude Code on Bob's Mac from a hand-off prompt in the app's `plans/` folder (for example `apps/bloodtower/plans/archive/B4-handoff.md`).
-
-- Work only in a worktree on a new branch off `origin/main` (`pnpm wt <branch>`). Never edit, stash, or switch branches in Bob's main checkout.
-- Deliver as a PR to `main`. The required `check` still gates it.
-- The review loop is the one in §4 "Review loop": one Opus adversarial pass in round 1, Sonnet fix-checks after it. The developer and its fixes run on Sonnet unless the step says `Model: opus`. The developer's PR body carries the `Done when` checklist with evidence, so there is no separate spec-conformance reviewer.
-- Blockers still open after round 3 get the `needs-bob` label, and the step stops.
-- No agent merges. Wright reviews as in §4, and Bob merges.
+Archived hand-off prompts (for example `apps/bloodtower/plans/archive/B4-handoff.md`) name a "Local mode" for when Cursor cloud developers could not run. Coding agents are now Claude Code in T3 threads (AGENTS.md), so there is no separate mode: every change is a PR from a worktree on a branch off `origin/main`, reviewed as in §4. Never edit, stash, or switch branches in Bob's main checkout.
 
 ## Parallel work (several developer agents at once)
 
@@ -229,17 +223,17 @@ A **batch** is a set of steps whose dependencies are already merged (or signed o
 - B3: 5         (depends on G1)
 ```
 
-Approving the plan (G-plan) approves its batches. A step may not start before its batch's dependencies are met. Deviations that change `Touches` or dependencies update the plan in the same commit, as now. The coordinator and `adversary-bugs` check that a PR changes only files inside its step's `Touches`, and that only the step marked `Deps change: yes` changes a `package.json` or `pnpm-lock.yaml`.
+Approving the plan (G-plan) approves its batches. A step may not start before its batch's dependencies are met. Deviations that change `Touches` or dependencies update the plan in the same commit, as now. The coordinator and the PR's reviewers check that a PR changes only files inside its step's `Touches`, and that only the step marked `Deps change: yes` changes a `package.json` or `pnpm-lock.yaml`.
 
-**Step placement (`Runs`).** The plan author sets `Runs: local` (Bob and Claude Code on the Mac) when the step touches the core engine or session state, protocol contracts, security or tokens, the tower or other hardware, is a Bob gate, or a cloud attempt at it already ended in `needs-bob`. Everything else (UI, docs, tests, asset wiring) is `Runs: cloud` and runs on cloud agents when they are available. Before a batch starts, Wright lists each step's `Runs` value for Bob, who can flip any of them. The coordinator launches no cloud agent for a `Runs: local` step; it hands that step to Bob. Plans written before this rule are not retrofitted.
+**Step placement (`Runs`).** The plan author sets `Runs: local` (Claude Code with Bob present) when the step touches the core engine or session state, protocol contracts, security or tokens, the tower or other hardware, is a Bob gate, or an unattended attempt at it already ended in `needs-bob` or `needs-owner`. Everything else (UI, docs, tests, asset wiring) is `Runs: cloud` and runs unattended as a delegated step. The coordinator hands a `Runs: local` step to Bob instead of starting it unattended. `Plan:` milestone issues mark Bob-only work with `plan:hitl` instead (PLAN-FORMAT.md). Plans written before this rule are not retrofitted.
 
 **Requirement review before build.** Requirements are checked before code, so building does not stall on a question that was answerable earlier.
 
-- **Planning.** Before a step is scheduled, Wright and Gamewright review its requirements (PRD refs, acceptance criteria, rulings) and resolve conflicts or gaps between them. Only open items that need Bob's ruling go to Bob, as one multiple-choice question at a time.
+- **Planning.** Before a step is scheduled, Gamewright reviews its requirements (for `Plan:` milestones, plan-run's Gamewright brief check) (PRD refs, acceptance criteria, rulings) and resolve conflicts or gaps between them. Only open items that need Bob's ruling go to Bob, as one multiple-choice question at a time.
 - **Whole track, once.** Before the first batch of a plan or runbook, `requirement-review` reads every remaining step together and reports any later step that changes, hides or removes what an earlier step builds (visuals step 10 made step 8's still plate unreachable, after step 8 had spent its rounds tuning it). Fix the order or the scope before building; do not find it in review.
 - **UI rulings up front.** Questions a UI step is bound to raise (what shows at small heights, what text gets cut, what is on top of what) are asked before code, not listed as "spec holes" in the PR.
 - **`Runs: local` steps.** The session opens with a requirement review by Claude Code (the `requirement-review` agent) with Bob present: conflicts, missing or untestable acceptance criteria, open rulings, and `Touches` outside the step's scope. Bob's answers are recorded before building starts.
-- **`Runs: cloud` steps.** The cloud agent's first action is a short requirement check against the PRD and the step. If it finds a genuine blocking question, it stops before writing code and reports the question; the coordinator relays it to Bob. Otherwise it proceeds without stopping. Escalation to Bob should be rare.
+- **`Runs: cloud` steps.** The delegated agent's first action is a short requirement check against the PRD and the step. If it finds a genuine blocking question, it stops before writing code and reports the question; the coordinator relays it to Bob. Otherwise it proceeds without stopping. Escalation to Bob should be rare.
 - **Record.** The findings and answers go in the PR body under `Requirement review`.
 
 ### 2. One worktree per step
@@ -268,34 +262,38 @@ Approving the plan (G-plan) approves its batches. A step may not start before it
    - **e2e.** A pull request that touches `apps/bloodtower/`, `packages/`, `packs/`, a root config file, `scripts/` or a workflow also runs the Playwright suite. Other apps, `research/`, `docs/`, `.claude/`, `.agents/`, root documents, and Bloodtower's own `plans/`, `docs/` and markdown files do not: nothing the build, the host or the e2e tests read is in them. Pushes to main run it from `e2e-main.yml`, which is not required.
 
    The required status is still the job named `check`. It is now the last job and fails if any job before it failed or was cancelled.
-3. The verifier (`.claude/agents/verifier.md`) is launched in a fresh context, never in the implementer's session. It posts the eval table on each head that A/B review reads, and after each code-changing fix round.
-4. **Review loop, at most 3 rounds.** Each report ends in `Blocking: none` or `Blocking: <count>`. GitHub does not let an account approve its own PR and every agent posts as Bob, so the `Blocking:` lines are what count.
-   - **Round 1, adversarial (Opus).** `adversary-bugs` attacks the diff: bugs, edge cases, races, security and privacy, tower safety, weak tests, plus every `REVIEW.md` pass. If the step claims PRD, AT or SC ids, `adversary-prd` (Haiku) checks those in parallel by reading; otherwise it does not run. Docs-only PRs get one Sonnet `adversary-bugs` pass for consistency and nothing else.
-   - **Rounds 2 and 3, fix-check (Sonnet).** `adversary-bugs` with a Sonnet override reads only the open findings and `git diff <last reviewed sha>..HEAD`. It confirms each finding is fixed and that the fix broke nothing next to it. It does not hunt for new problems; a new blocker is allowed only when the fix itself caused it.
+3. The verifier (`.claude/agents/verifier.md`) is launched in a fresh context, never in the implementer's session. For a feature PR with an `eval.md`, it posts the eval table on each head the reviews read, and after each code-changing fix round.
+4. **Reviews, at most 3 rounds.** Which reviews a PR gets, who writes them, what a round is, and the comment header each review starts with are AGENTS.md's (Agentic SDLC, "Who does what" and "Rules"); `plan-run` runs them for `Plan:` milestone PRs, and `bt-build` puts Review B and Low reviews on Claude Sonnet 5.5 (see the Reviewers section of `.claude/skills/bt-build/SKILL.md`). In short:
+   - **Review matrix.** Product-behavior code gets Review A (Wright, Grok Bot) and Review B (a non-author coding agent). Build, CI and tooling config (`kind:config`) and art get one Low review by a non-author coding agent. Test-only, docs-only, design and story PRs get no review and merge on green.
+   - **Verdicts.** Each review is a PR comment whose first line is `Review A (Grok Bot), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Review B (<who>)`, `Low review (<who>)`). GitHub does not let an account approve its own PR and every agent posts as Bob, so these lines, for the PR's current head, are what count.
+   - **Round 1** reviews the whole PR. A reviewer may follow `adversary-bugs` (bugs, edge cases, races, security and privacy, tower safety, weak tests, every `REVIEW.md` pass) and, when the step claims PRD, AT or SC ids, `adversary-prd`.
+   - **Rounds 2 and 3, fix-check.** The reviewer reads the earlier findings and `git diff <last reviewed sha>..HEAD`, and checks the change and the code it touches. It does not re-review the whole PR; a new finding is allowed only when the fix itself caused it.
    - **Trust CI.** Reviewers do not run `pnpm install`, `pnpm check` or the full e2e suite: on a change outside the lite allowlist, CI and the developer did, on the same head, and CI ran the e2e suite when the diff could reach the Bloodtower build. A lite docs/design/packs PR ran only the card lint and the pack checks. A reviewer may run single spec files or a throwaway probe to prove a suspicion.
-   - **What blocks** (nothing else does): a regression against `main`; a `Done when` item that is not met, or not proven by a test that can fail; a broken standing rule (tower safety, privacy, D7-style message rules, unknown shown as zero, an error eaten, hidden or not shown to the person whose action caused it, in code the PR adds or changes); a change outside `Touches` or an unflagged dependency change. Everything else is non-blocking: a nit (cap 5), a spec hole for Bob, or a follow-up the coordinator files as an issue.
-   - **Short reports.** At most about 1,500 characters: findings with file, line, what breaks and how to reproduce. No restated test counts or measurement tables unless they prove a blocker. Later rounds and the developer read every report, so length costs every round after it.
-   The developer fixes the blocking findings, pushes, and answers on the PR in one short comment (finding → commit). Claude Code's agent `model:` field takes an alias (`opus`, `sonnet`, `haiku`) or a full Claude model id, and the Agent tool can override it per call; that is how rounds 2 and 3 run `adversary-bugs` on Sonnet.
-5. **Merge** when CI is green and the latest review says `Blocking: none` (and `adversary-prd`'s round 1 report, when it ran). A feature PR also needs the eval table all-pass on the head. Docs-only, design, art, and pack PRs have no eval table. Bob merges one PR at a time, in the batch's merge order, with a squash merge. Before reporting a PR ready, the coordinator optionally runs `gh pr update-branch`, only when the PR has a merge conflict or the change is risky against what just landed, then waits for CI again. A conflict or a red check after an update goes back to the developer and counts as a new round.
-6. **Escalation.** If the same EV fails in 2 rounds in a row, or if round 3 ends with blocking findings still open, the coordinator labels the PR `needs-bob`, disables auto-merge on it (`gh pr merge --disable-auto`, a no-op while auto-merge is unavailable), stops that step, and reports it to Bob with the open findings. Steps that depend on it wait; the rest of the batch continues. Bob decides: fix himself, re-scope the step, override a finding, or drop it.
-7. `pnpm wt:rm <branch>` after the merge.
+   - **What earns `REQUEST_CHANGES`** (nothing else does): a regression against `main`; a `Done when` item that is not met, or not proven by a test that can fail; a broken standing rule (tower safety, privacy, D7-style message rules, unknown shown as zero, an error eaten, hidden or not shown to the person whose action caused it, in code the PR adds or changes); a change outside `Touches` or an unflagged dependency change. Everything else is non-blocking: a nit (cap 5), a spec hole for Bob, or a follow-up in the review's `Follow-ups:` list, which the coordinator files as an issue.
+   - **Short reports.** At most about 1,500 characters: findings with file, line, what breaks and how to reproduce. No restated test counts or measurement tables unless they prove a finding. Later rounds and the developer read every report, so length costs every round after it.
+   Reviewers never push fixes. The coding thread fixes the findings, pushes, and records them in the PR body's Round log (finding → commit).
+5. **Merge** when CI is green and every review the matrix requires is APPROVE on the same head (AGENTS.md). A feature PR also needs the eval table all-pass on that head. Docs-only, design, art, and pack PRs have no eval table. Bob merges `merge:bob` and `merge:trial` PRs, one at a time, with a squash merge; the merge-policy workflow merges `merge:auto` PRs (below). Agents still never merge. A head that only merges `main` to resolve conflicts isn't a review round, but it needs green CI and the reviews again (plan-run's update rounds).
+6. **Escalation.** If round 3 still has findings (or the same EV fails in 2 rounds in a row), the coordinator labels the PR: `needs-owner` for a `Plan:` milestone PR (AGENTS.md, plan-run), `needs-bob` for any other PR. It stops that step and reports it to Bob with the open findings. Steps that depend on it wait; the rest of the batch continues. Bob decides: fix himself, re-scope the step, override a finding, or drop it.
+7. `pnpm wt:rm <branch>` after the merge of a coordinator batch PR. A `Plan:` milestone PR is cleaned up at `plan:ready` instead (§8).
 
-Branch protection on `main` requires the `check` status, so a red PR cannot merge. The branch need not be up to date; `e2e-main.yml` catches clashes after the merge. The coordinator reports a PR ready only when the adversary condition holds; Bob merges. `pnpm land` stays as an optional local recheck.
+Branch protection on `main` requires the `check` status and an up-to-date branch, so a red PR, or one behind `main`, cannot merge. The coordinator reports a PR ready only when the review condition holds; Bob merges `merge:bob` and `merge:trial` PRs. `pnpm land` stays as an optional local recheck.
+
+**Auto-merge (`merge:auto`, issue #704).** The `label` job in `.github/workflows/merge-policy.yml` labels the PR, then, when the tier is `merge:auto`, the PR is open, not a draft and its branch is in this repo (not a fork), it turns on GitHub auto-merge with `gh pr merge <n> --auto --squash`. GitHub merges once `check` is green and the branch is up to date. For any other tier (and for a draft, a fork or a closed PR) the same step turns auto-merge off if it is on, so a PR that moves from auto to trial or bob (a new push, `needs-owner`, `plan:hitl`) stops merging by itself. If labelling fails, a last step turns auto-merge off and the job stays red. The merge uses the Actions secret `MERGE_TOKEN` (a fine-grained token), not `GITHUB_TOKEN`, because a merge made with `GITHUB_TOKEN` doesn't start `e2e-main.yml` on `main`. The workflow runs main's copy under `pull_request_target`, checks out main, and never checks out or runs PR code; the secret is only in the two auto-merge steps' environment. Auto-merge doesn't update a branch that is behind `main`: the coordinator updates it (or Bob does), and GitHub then merges it on green.
 
 ### 5. Evidence per batch
 
-When a batch has merged, the coordinator posts one summary (as a comment on the last PR of the batch, and in its report): per PR the link, CI result, verifier result, adversary rounds used and findings fixed, any `needs-bob` escalation, and the merge order used. Bob may read it; nothing waits for him unless the next step is a gate.
+When a batch has merged, the coordinator posts one summary (as a comment on the last PR of the batch, and in its report): per PR the link, CI result, verifier result, review rounds used and findings fixed, any `needs-bob` or `needs-owner` escalation, and the merge order used. For a `Plan:` milestone this is plan-run's final report. Bob may read it; nothing waits for him unless the next step is a gate.
 
 ### 6. Coordinator
 
-`.claude/agents/coordinator.md`:
+For a `Plan:` milestone the coordinator is the `plan-run` session (`bt-build` for Bloodtower's defaults); this section describes `.claude/agents/coordinator.md`, which runs a batch of an older app plan in `apps/<app>/plans/`. It:
 
 - reads the approved plan and the next batch whose dependencies are met,
 - runs `pnpm wt` for each step and starts one developer agent per worktree,
-- runs the verifier in a fresh context (the eval table on each head that A/B review reads, and after each code-changing fix round) and the review loop on each PR for up to 3 rounds, reports PRs ready for Bob to merge serially as in §4, and escalates with `needs-bob`,
+- runs the verifier in a fresh context on feature PRs, gets each PR the reviews AGENTS.md's matrix requires for up to 3 rounds, reports PRs ready to merge, in order, as in §4, and escalates with `needs-bob`,
 - writes the batch summary,
 - stops at a gate step and asks for Bob's sign-off,
-- never commits to `main`, never edits intent, never merges a PR (Bob merges), never reports a PR ready without green CI and `Blocking: none` from the latest review or a feature PR whose eval table is not all-pass on the head, and never starts a step outside the approved plan.
+- never commits to `main`, never edits intent, never merges a PR (Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs), never reports a PR ready without green CI and every required review APPROVE on the current head, or a feature PR whose eval table is not all-pass on that head, and never starts a step outside the approved plan.
 
 Start with two or three agents per batch. Raise the cap once first-pass CI success stays high.
 
@@ -306,12 +304,13 @@ Token use and wall-clock time are the same problem here: on 2026-10-19 the visua
 - **One heavy track at a time.** Do not run two Opus-heavy tracks (a coordinator batch and a separate Opus build session) on the same plan limit at once.
 - **Fresh coordinator per batch.** Start a new coordinator session for each batch; do not keep one session running all day.
 - **Link, do not paste.** Brief a developer with the PR number and the finding ids, not the text of every report.
-- **Opus where it pays.** Round 1 review, and steps marked `Model: opus`. Everything else runs on Sonnet or Haiku.
+- **Opus where it pays.** Steps marked `Model: opus`. Everything else runs on Sonnet or Haiku, and Review B and Low reviews on the model `bt-build` names.
 
 ### 8. Cleaning up
 
 Local worktrees and branches should mirror open work: one branch per open PR, plus anything still being built. Squash merges and `gh pr merge --delete-branch` remove only the remote branch, so the local side drifts unless something removes it.
 
+- **A `Plan:` milestone PR, at `plan:ready`:** the coordinator removes the child's worktree under `.plan-worktrees` and its local branch when it marks the PR ready, before Bob merges, if the worktree is clean and fully pushed and the branch tip is the PR head ([bt-build, Closeout at `plan:ready`](../.claude/skills/bt-build/SKILL.md#closeout-at-planready)). A later fix round recreates the worktree from the remote branch. The merge only re-checks.
 - **After Bob merges a coordinator batch PR:** `pnpm wt:rm <branch>` (§4, step 7).
 - **Everything else** (Desktop session worktrees, branches with no worktree, detached review worktrees, a PR merged by hand or by a cloud agent): `pnpm cleanup:worktrees`. It prints SAFE and KEEP rows and changes nothing; `--apply` removes the SAFE rows (`git worktree remove` without `--force`, then `git branch -D`, then `git worktree prune`). A row is SAFE only when it is clean, has no open PR, and its tip is a merged PR's head or inside it, or it holds no commit beyond `origin/main`. It never touches `main`, the main checkout, the worktree it runs in, or the remote.
 - **When:** after each batch (the coordinator includes the report in its summary and does not apply it), and when Bob runs `/cleanup-worktrees`. Bob says OK before anything is removed. A KEEP row with unmerged commits or uncommitted files is Bob's to push, finish or drop.
@@ -322,8 +321,8 @@ Local worktrees and branches should mirror open work: one branch per open PR, pl
 - First-pass `pnpm check` success per step (leading)
 - Steps whose plan had to be rewritten mid-way (leading)
 - Hardware verification pass rate per capability (lagging, tower apps)
-- Adversary blocking findings per merged PR, and rounds used (lagging). Recurring ones go into `CLAUDE.md` as known mistakes.
-- PRs escalated with `needs-bob` per batch (lagging). More than one per batch means steps are too big or the plan is unclear.
+- Review findings (`REQUEST_CHANGES`) per merged PR, and rounds used (lagging). Recurring ones go into `AGENTS.md` as known mistakes.
+- PRs escalated with `needs-bob` or `needs-owner` per batch (lagging). More than one per batch means steps are too big or the plan is unclear.
 - Rebase or update-branch conflicts per merged PR (leading). Recurring ones mean the `Touches` sets are too coarse.
 - First-pass CI success per PR (leading).
 - Batch wall-clock time vs. the same steps run serially (lagging).
