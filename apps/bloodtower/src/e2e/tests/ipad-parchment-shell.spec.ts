@@ -10,7 +10,7 @@ import { act, actByAction, deviceMain } from "./support/device.ts";
 /**
  * #592 / #594: every iPad screen sits on one full Theme B parchment page with dark ink,
  * local Cormorant/IM Fell fonts, chamfered double-rule buttons, bordered join inputs,
- * corner-clear toolbar rule, clear disabled states, unclipped move-map nodes, and
+ * a toolbar rule that runs into the lower corner flourishes (CU/18), clear disabled states, unclipped move-map nodes, and
  * opacity-aware contrast verification at 768x1024 (phone out of 1.0 per DEC-958).
  */
 
@@ -46,8 +46,10 @@ type PaintBar = {
   borderTopWidth: string;
   ruleLeft: number;
   ruleRight: number;
-  blRight: number;
-  brLeft: number;
+  ruleY: number;
+  viewWidth: number;
+  viewHeight: number;
+  medallions: { action: string; chamfered: boolean; ghost: boolean }[];
   helpFontSize: number;
   back: {
     disabled: boolean;
@@ -238,8 +240,6 @@ const readPaint = (page: Page): Promise<Paint> =>
       const barRect = barEl.getBoundingClientRect();
       const barStyle = getComputedStyle(barEl);
       const beforeStyle = getComputedStyle(barEl, "::before");
-      const bl = document.querySelector('[data-ipad-corner="bl"]')?.getBoundingClientRect();
-      const br = document.querySelector('[data-ipad-corner="br"]')?.getBoundingClientRect();
       const helpEl = barEl.querySelector('[data-action="help"]');
       const readBarBtn = (selector: string) => {
         const btn = barEl.querySelector(selector);
@@ -256,8 +256,17 @@ const readPaint = (page: Page): Promise<Paint> =>
         borderTopWidth: barStyle.borderTopWidth,
         ruleLeft: barRect.left + Number.parseFloat(beforeStyle.left || "0"),
         ruleRight: barRect.right - Number.parseFloat(beforeStyle.right || "0"),
-        blRight: bl?.right ?? 0,
-        brLeft: br?.left ?? window.innerWidth,
+        ruleY: barRect.top + Number.parseFloat(beforeStyle.top || "0"),
+        viewWidth: window.innerWidth,
+        viewHeight: window.innerHeight,
+        medallions: ["help", "menu"].map((action) => {
+          const btn = barEl.querySelector(`[data-action="${action}"]`);
+          return {
+            action,
+            chamfered: btn ? getComputedStyle(btn).clipPath.startsWith("polygon(") : false,
+            ghost: btn ? btn.classList.contains("bt-ghost") : false,
+          };
+        }),
         helpFontSize: helpEl ? Number.parseFloat(getComputedStyle(helpEl).fontSize) : 0,
         back: readBarBtn('[data-action="back"]'),
         replay: readBarBtn('[data-action="replay"]'),
@@ -303,7 +312,8 @@ const expectParchmentShell = async (page: Page, shot: string) => {
     expect(corner.image).not.toMatch(/move-map|\.jpg/);
     expect(corner.text).toBe("");
   }
-  // Chamfered double-rule buttons with square corners (border-radius: 0).
+  // Chamfered double-rule buttons with square corners (border-radius: 0). The ? and gear are
+  // round medallions (CU/18), not `bt-ghost`, so this list skips them.
   expect(paint.buttons.length).toBeGreaterThan(0);
   for (const button of paint.buttons) {
     expect(button.borderRadius, `${button.label} border-radius`).toBe("0px");
@@ -312,13 +322,21 @@ const expectParchmentShell = async (page: Page, shot: string) => {
       expect(button.borderTopStyle, `${button.label} double rule`).toBe("double");
     }
   }
-  // Bottom bar: larger ? glyph, top rule clears both bottom corners, Replay disabled state clear.
+  // Bottom bar: larger ? glyph; CU/18: the top rule sits on the medallion line (44 px up) and
+  // runs into each lower flourish (ends 74 to 146 px in), and ? and gear are round, not chamfered.
   expect(paint.bar).not.toBeNull();
   if (paint.bar) {
     expect(paint.bar.helpFontSize).toBeGreaterThanOrEqual(28);
     expect(paint.bar.borderTopWidth).toBe("0px");
-    expect(paint.bar.ruleLeft).toBeGreaterThanOrEqual(paint.bar.blRight - 1);
-    expect(paint.bar.ruleRight).toBeLessThanOrEqual(paint.bar.brLeft + 1);
+    expect(Math.abs(paint.bar.ruleY - (paint.bar.viewHeight - 44))).toBeLessThanOrEqual(2);
+    expect(paint.bar.ruleLeft).toBeGreaterThanOrEqual(74);
+    expect(paint.bar.ruleLeft).toBeLessThanOrEqual(146);
+    expect(paint.bar.ruleRight).toBeGreaterThanOrEqual(paint.bar.viewWidth - 146);
+    expect(paint.bar.ruleRight).toBeLessThanOrEqual(paint.bar.viewWidth - 74);
+    for (const medallion of paint.bar.medallions) {
+      expect(medallion.chamfered, `${medallion.action} chamfer`).toBe(false);
+      expect(medallion.ghost, `${medallion.action} bt-ghost`).toBe(false);
+    }
     expect(paint.bar.replay?.disabled).toBe(true);
     expect(paint.bar.replay?.borderTopStyle).toBe("dashed");
     expect(paint.bar.replay?.backgroundColor).toBe("rgba(0, 0, 0, 0)");
