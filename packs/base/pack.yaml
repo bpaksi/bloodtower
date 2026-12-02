@@ -101,3 +101,7 @@ assets:
   - {id: snd.listen-nothing, type: sfx, target: storyboard, status: draft, path: assets/snd.listen-nothing.m4a}
   - {id: snd.listen-trap, type: sfx, target: storyboard, status: draft, path: assets/snd.listen-trap.m4a}
   - {id: snd.listen-battle, type: sfx, target: storyboard, status: draft, path: assets/snd.listen-battle.m4a}
+  # Battle start horn (SND-037, #671): 2026-11-30 draft, redone the same day (Bob, 12:48 PM ET).
+  # Source: Wikimedia Commons File:Carnyx.ogg (Kabuto 7, 2012), CC BY-SA 3.0 Unported.
+  # Packed file is a CC BY-SA 3.0 adaptation: one blast trimmed, light outdoor reverb, AAC-LC mono 48 kHz, ≈ −20 LUFS.
+  - {id: snd.battle_start, type: sfx, target: storyboard, status: draft, path: assets/snd.battle_start.m4a}
