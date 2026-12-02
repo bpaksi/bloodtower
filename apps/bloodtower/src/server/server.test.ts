@@ -60,6 +60,28 @@ describe("m4a and Range", () => {
       await host.close();
     }
   });
+
+  it("sends video/mp4 for .mp4 and 206 for a byte range", async () => {
+    const root = makeRoot();
+    writeFileSync(join(root, "intro.mp4"), "0123456789");
+    const host = await startHost({ port: 0, host: "127.0.0.1", webRoot: root });
+    try {
+      const full = await fetch(`http://127.0.0.1:${host.port}/intro.mp4`);
+      expect(full.status).toBe(200);
+      expect(full.headers.get("content-type")).toBe("video/mp4");
+      expect(full.headers.get("accept-ranges")).toBe("bytes");
+
+      const ranged = await fetch(`http://127.0.0.1:${host.port}/intro.mp4`, {
+        headers: { Range: "bytes=2-5" },
+      });
+      expect(ranged.status).toBe(206);
+      expect(ranged.headers.get("content-type")).toBe("video/mp4");
+      expect(ranged.headers.get("content-range")).toBe("bytes 2-5/10");
+      expect(await ranged.text()).toBe("2345");
+    } finally {
+      await host.close();
+    }
+  });
 });
 
 describe("startHost", () => {
