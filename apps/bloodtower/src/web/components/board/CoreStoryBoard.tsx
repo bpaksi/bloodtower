@@ -4,6 +4,7 @@ import { type BoardView, isOpeningMomentId } from "bloodtower-protocols";
 import { Fragment } from "react";
 import { joinWarning, pauseText } from "../../lib/boardView";
 import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
+import { reportPageLog } from "../../lib/pageLog.ts";
 import { claimCount, isStartupScreen } from "../../lib/startupBoard";
 import { AssetIdLabel } from "./AssetIdLabel";
 import { BattleHorn, BattleScene } from "./BattleScene";
@@ -64,6 +65,9 @@ function TowerMark() {
     </div>
   );
 }
+
+/** A place still could not be loaded. Logged and toasted on the Story board (decision 0003). */
+export const PLACE_STILL = "place-still";
 
 /** v2 story board. Startup is a centred dialog. Play is the move band or the place still. Display only. */
 export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boolean }) {
@@ -250,7 +254,19 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
       {layer === "place" && place && !quest ? (
         <figure className="bt-place-still" data-place={place.building} data-still={place.stillId}>
           {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
-          <img src={packStillImageUrl(placeStillFile(place.stillId))} alt="" />
+          <img
+            src={packStillImageUrl(placeStillFile(place.stillId))}
+            alt=""
+            onError={() => {
+              const src = packStillImageUrl(placeStillFile(place.stillId));
+              void reportPageLog({
+                level: "error",
+                code: PLACE_STILL,
+                message: `The place still ${place.stillId} could not be loaded from ${src}.`,
+                source: "board",
+              });
+            }}
+          />
           <figcaption>{place.caption}</figcaption>
         </figure>
       ) : null}
