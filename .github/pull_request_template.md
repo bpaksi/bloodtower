@@ -6,12 +6,16 @@ Closes #<n>
 ## Summary
 <!-- What changed and why, in 3–6 bullets. Spec or DEC ids where they exist. -->
 
+## Issues
+<!-- One checklist item per issue this PR closes, ticked when built, plus a "Closes #<n>" line for each. -->
+- [ ] #<n> <title>
+
 ## Touches
 <!-- Paths this PR changes, from the issue's Touches line. Name any file outside it and why. -->
 <!-- Overlap with other open plan PRs: none | #<pr> (<files>) -->
 
 ## Review level
-<!-- Pick one: product-behavior (Grok Bot + non-author agent) | test-only | docs-only | config (one Low review, non-author agent) | art (one Low review, not Grok) | design/story (none) -->
+<!-- Pick one: product-behavior (Grok Bot + non-author agent) | test-only | docs-only | config (one Low review: Grok Bot or non-author agent) | art (one Low review, not Grok) | design/story (none) -->
 
 ## For Bob
 <!-- Required on merge:bob PRs: CI (merge-policy / for-bob) fails while this section is missing, a field is empty, or a template placeholder (<...>, "actual | mockup") is left in. -->
@@ -55,7 +59,7 @@ Done = every row pass on the current head. Any code change → verifier reruns.
 
 ## Follow-ups
 
-<!-- Work this PR leaves for later, one bullet each with the files, so the coordinator files it as an issue after the merge. -->
+<!-- Work this PR leaves for later, one bullet each with the files. Only placeholders, security problems and post-merge bugs become issues. -->
 <!-- Include every placeholder the feature shows in place of real art, voice or dialogue, and the asset it needs. "None" only if true. -->
 
 ## Round log

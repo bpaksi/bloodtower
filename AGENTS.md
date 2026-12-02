@@ -9,8 +9,8 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 | Work | Who | How |
 | --- | --- | --- |
 | Code (product, tests, CI, docs) | **Anvil** and **Hammer** | Claude Code in T3 threads. Anvil is Bob's interactive machine; Hammer is always on and takes delegated and long-running work (`delegate_task` over the linked environment). |
-| Review A | **Wright (Grok Bot)** | For every new head, the coordinator sends a short task on Hammer that runs `ask-grok review --repo <owner/repo> --pr <n> --post`: one request per head, carrying the round, the last reviewed head, earlier findings and CI state, and it posts Wright's answer on the PR headed with the reviewer and the head SHA reviewed. |
-| Review B and Low reviews | **A non-author coding agent** | A thread that didn't write or fix the PR (Anvil or Hammer). In Bloodtower it runs on Claude Sonnet 5.5 (`bt-build`, Bob 2026-12-01) until Hammer has an Antigravity allowlist. The coordinator dispatches it; it posts its review as a PR comment headed like Review A. |
+| Review A | **Wright (Grok Bot)** | For every new head, the coordinator runs `ask-grok review --repo <owner/repo> --pr <n> --post` itself (a short Sonnet task on Hammer only when it isn't on its machine): one request per head, carrying the round, the last reviewed head, earlier findings and CI state, and it posts Wright's answer on the PR headed with the reviewer and the head SHA reviewed. |
+| Review B and Low reviews | **A non-author coding agent**; Grok Bot may write a config or skill-text Low review | A thread that didn't write or fix the PR (Anvil or Hammer). In Bloodtower it runs on Claude Sonnet 5.5 (`bt-build`, Bob 2026-12-01) until Hammer has an Antigravity allowlist. The coordinator dispatches it; it posts its review as a PR comment headed like Review A. For a config or skill-text Low review, `bt-build` may ask Grok Bot with `ask-grok` and post its answer, with Claude Sonnet as fallback. |
 | Game design and planning | **Gamewright (Grok Bot)** | Requested with `ask-grok --to gamewright`. Returns files as a git bundle (20 MB max). `ask-grok apply <id>` puts them on a `grok/<id>` branch, and a coding thread opens the PR. |
 | Story, lore, and dialogue | **Loremaster (Grok Bot)** | Requested with `ask-grok --to loremaster`. Returns files as a git bundle (20 MB max). `ask-grok apply <id>` puts them on a `grok/<id>` branch, and a coding thread opens the PR. |
 | Art, voices, and sound | **Illusionist (Grok Bot)** | Requested with `ask-grok --to illusionist`. Returns files as a git bundle (20 MB max). `ask-grok apply <id>` puts them on a `grok/<id>` branch, and a coding thread opens the PR. |
@@ -30,8 +30,13 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 
 - A plan is GitHub issues in an open `Plan: …` milestone, in the format in `.claude/skills/plan-run/PLAN-FORMAT.md`. There is no other plan format.
 - `plan-write` turns an idea or spec into a plan. `plan-run` works the latest plan in parallel through T3: it validates the plan, dispatches ready issues as child tasks under a concurrency cap, and watches their PRs. It refuses a plan that doesn't conform.
-- After each merge, the coordinator closes out the issue (labels, its "Done when" boxes), files the PR's follow-ups as new issues in the plan, and removes the merged branch and worktree. Each session starts by reconciling merges it didn't see, so follow-ups are planned before anything new is dispatched.
-- Follow-ups come from the PR's `## Follow-ups` section, the `Follow-ups:` list at the end of a review, and its unfinished "Done when" boxes. Placeholder art, voice or dialogue is always a follow-up, so missing assets become `kind:art` or `kind:story` issues instead of being forgotten. A repo with an asset check names it in its local block below, and the coordinator runs it when it reconciles.
+- Ready issues whose `Touches` overlap are built as one PR per area, with the issues as checklist items in the PR body. A PR may mix kinds; its highest review gate applies, and docs don't get a PR of their own.
+- Review findings are fixed on the open branch. A new issue is filed only for a bug found after the merge, a security problem, or a placeholder; nits and other review follow-ups are listed on the PR. Follow-up depth is capped at 1 ([plan-run, Follow-ups](.claude/skills/plan-run/SKILL.md#follow-ups)).
+- When a PR merges, the merge-policy workflow writes the records on the PR and its issues. The coordinator closed out at `plan:ready`, and each session starts by reconciling anything left.
+- Placeholder art, voice or dialogue is always a follow-up, so missing assets become `kind:art` or `kind:story` issues instead of being forgotten. A repo with an asset check names it in its local block below, and the coordinator runs it when it reconciles.
+- A plan that changes the process doesn't activate its new rules until its closing PR merges.
+- Planning collects the open owner rulings before any issue is created.
+- Models: the coordinator, builds, fix rounds, tests and docs run on Claude Sonnet. Opus is for planning and for new workflows or scripts over 200 lines. Each plan phase gets a fresh or compacted coordinator context.
 
 ### Rules
 
@@ -39,7 +44,8 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 - Review matrix:
   - Product-behavior code → Review A (Grok Bot) and Review B (non-author coding agent).
   - Test-only and docs-only PRs → merge on green, no review.
-  - Build, CI and tooling config only (`kind:config`) → one Low review by a non-author coding agent. No Grok.
+  - Build, CI and tooling config only (`kind:config`) → one Low review: Grok Bot (config and skill text, through `bt-build`) or a non-author coding agent.
+  - A mixed PR takes the highest gate above. The merge-policy workflow keeps a PR from auto-merging until every required review has posted APPROVE on its head.
   - Art → one Low review by a coding agent, never by Grok (its author).
   - Design and story PRs → no review.
 - At most 3 review rounds per PR, where a round is one reviewed head (the first review plus at most two fix rounds). A head that only merges the default branch to resolve conflicts doesn't count. If round 3 still has findings, apply the `needs-owner` label.
@@ -52,7 +58,7 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 <!-- forgekit:local:start -->
 Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQUEST_CHANGES`, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md). Where it and the Agentic SDLC section above differ, the section above wins.
 
-**Closeout at `plan:ready`** (overrides the "After each merge" timing in Plans above): when the coordinator marks a plan PR `plan:ready`, it files the PR's follow-ups, ticks the issue's "Done when" boxes, and removes the child's worktree and local branch then, before Bob merges, and posts `bt-build: closeout ready: …` on the PR. The merge only closes the issue and re-checks. Details: [bt-build](.claude/skills/bt-build/SKILL.md#closeout-at-planready).
+**Closeout at `plan:ready`**: when the coordinator marks a plan PR `plan:ready`, it files what the follow-up rule allows, ticks the issue's "Done when" boxes, and removes the child's worktree and local branch then, before Bob merges, and posts `bt-build: closeout ready: …` on the PR. At the merge the workflow writes the records. Details: [bt-build](.claude/skills/bt-build/SKILL.md#closeout-at-planready).
 
 **Auto-merge trial** (issue #705; overrides the Rules bullet above on who merges `merge:trial` PRs, for the trial's dates only):
 - The trial runs through the date in `MERGE_TRIAL_END` in `.github/workflows/merge-policy.yml` (YYYY-MM-DD, UTC). **End date: 2026-12-16**, 14 days after the first trial merge (#715, 2026-12-02). Change it there and here together, in one `merge:bob` PR.

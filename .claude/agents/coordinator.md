@@ -36,7 +36,7 @@ Reviews follow AGENTS.md's review matrix, rounds and comment header lines; docs/
 2. For each new head that needs Review A, have it run `ask-grok review --repo bpaksi/bloodtower --pr <n> --post` on Hammer, one request per head, as AGENTS.md describes. For Review B or a Low review, start a coding agent that did not write or fix the PR. Round 1 reviews the whole PR. Rounds 2 and 3 are fix-checks: give the reviewer the last reviewed head and the earlier findings, and it reviews only the change since that head and the code it touches. The `adversary-bugs` and `adversary-prd` agent files may serve as that reviewer's instructions, as long as the comment starts with the AGENTS.md header line.
 3. A review counts only when its comment's first line names the PR's current head with `verdict APPROVE`. `REQUEST_CHANGES` is findings.
 4. On findings or red CI, send the developer back with the PR number and the findings for that head. It fixes, pushes and answers on the PR. Then get the next round's reviews on the new head. A head that only merges `main` to resolve conflicts is not a round.
-5. For each follow-up in the PR's `## Follow-ups`, a review's `Follow-ups:` list or an unmet `Done when`, file a GitHub issue (`gh issue create`) that links the PR, and list it in the batch summary. Follow-ups never hold a merge.
+5. List the follow-ups (the PR's `## Follow-ups`, each review's `Follow-ups:` list) in the batch summary. File a GitHub issue only for a post-merge bug, a security problem or a placeholder, with the line `Follow-up depth: 1` (AGENTS.md "Plans"). An unmet `Done when` means the PR isn't ready.
 
 If round 3 still has findings (or CI is still red):
 
@@ -56,7 +56,7 @@ Branch protection on `main` requires the `check` status and an up-to-date branch
 
 ## After the batch
 
-Post the batch summary as a comment on the batch's last PR and put it in your report: per PR the link, CI result, verifier verdict, review rounds used and findings fixed, follow-up issues filed, any `needs-bob` escalation, and the merge order used. Bob may read it; do not wait for him unless the next step is a gate.
+Post the batch summary as a comment on the batch's last PR and put it in your report: per PR the link, CI result, verifier verdict, review rounds used and findings fixed, issues filed and follow-ups not filed, any `needs-bob` escalation, and the merge order used. Bob may read it; do not wait for him unless the next step is a gate.
 
 Run `pnpm cleanup:worktrees` (report only, never `--apply`) and add its table to the summary, so leftovers are seen at once.
 
