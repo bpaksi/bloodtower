@@ -11,8 +11,12 @@
   --bt-danger: #c45c4a;
   --bt-touch: 64pt;
   --bt-radius: 0.75rem;
-  /* DEC-233. A window on each corner of the theme B mock, scaled to the viewport. */
-  --bt-ipad-corner: clamp(4.75rem, 22vw, 12.5rem);
+  /* DEC-233, ART-080 (CU/18): the engraved corners are a fixed 160 pt in both orientations. */
+  --bt-ipad-corner: 160px;
+  /* UI-032 (CU/18): the one place that reads the bottom safe-area inset. Tests set this var. */
+  --bt-safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Face ID lift: the lower corners, medallions and bar rule rise by max(0, inset - 14 pt). */
+  --bt-lift: max(0px, calc(var(--bt-safe-bottom) - 14px));
 }
 
 body {
@@ -342,8 +346,10 @@ body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* CU/18: the bar below is 88 pt, so the scroll area ends 88 pt up; the bottom padding lets the
+   * last control scroll clear of the 160 pt lower corners too. */
   padding: max(2rem, calc(var(--bt-ipad-corner) * 0.48))
-    max(1.5rem, calc(var(--bt-ipad-corner) * 0.56)) 1.5rem;
+    max(1.5rem, calc(var(--bt-ipad-corner) * 0.56)) calc(var(--bt-ipad-corner) - 88px);
 }
 
 /* Keep the move-map header compact so every compass node clears the bottom bar at 768x1024. */
@@ -463,7 +469,11 @@ body {
   display: flex;
   justify-content: center;
   gap: 0.75rem;
-  padding: 0.5rem 1.5rem calc(0.5rem + env(safe-area-inset-bottom));
+  /* CU/18: 88 pt tall (medallion centre line 44 pt up), plus the Face ID lift. The body above
+   * it therefore ends at least 72 pt above the screen bottom. */
+  box-sizing: border-box;
+  height: calc(88px + var(--bt-lift));
+  padding: 0 1.5rem var(--bt-lift);
   border-top: 0;
   /* Transparent: the parchment page and the bottom corners show through. */
   background: transparent;
@@ -471,20 +481,31 @@ body {
   z-index: 21;
 }
 
-/* Top rule sits strictly between the two bottom engraved corners so it never crosses corner art. */
+/* CU/18 (DEC-706): the top rule sits on the medallion centre line and runs into each lower
+ * flourish (ends 120 pt in from each side), clear of both discs (74 pt). Under Back and Replay. */
 .bt-bottom-bar::before {
   content: "";
   position: absolute;
-  top: 0;
-  left: var(--bt-ipad-corner);
-  right: var(--bt-ipad-corner);
+  top: 44px;
+  left: 120px;
+  right: 120px;
+  z-index: -1;
   height: 1px;
   background: var(--bt-line);
+  /* A gap behind Back and Replay (two 6.5rem buttons and a 0.75rem gap), as in the mockup. */
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(50% - 7.5rem),
+    transparent calc(50% - 7.5rem),
+    transparent calc(50% + 7.5rem),
+    #000 calc(50% + 7.5rem)
+  );
   pointer-events: none;
 }
 
+/* CU/18: ? and gear sit fixed in the lower corner medallions, so Back and Replay centre alone. */
 .bt-bar--bottom {
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
 }
 
@@ -494,9 +515,87 @@ body {
   justify-content: center;
 }
 
-.bt-help {
-  width: 2.75rem;
-  font-size: 1.35rem;
+/* CU/18 (UI-032, ART-080): ? and gear in the lower corner medallions. A 64 pt hit box centred
+ * 44 pt from its side and from the bottom (plus the lift), holding a 60 pt round disc that fills
+ * the art's 52 pt hole; the corner layer above draws the 4 pt ring over the disc's edge. */
+.bt-bottom-bar .bt-medallion {
+  position: fixed;
+  bottom: calc(12px + var(--bt-lift));
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--bt-iron-gall);
+  clip-path: none;
+  /* The focus ring is drawn on the disc (below), not on the square hit box. */
+  outline: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bt-bottom-bar .bt-medallion--help {
+  left: 12px;
+  font-family: var(--bt-font-title);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bt-bottom-bar .bt-medallion--menu {
+  right: 12px;
+}
+
+.bt-medallion [data-medallion] {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background-color: var(--bt-bone);
+  box-shadow: none;
+  color: inherit;
+  clip-path: none;
+  transition:
+    background-color 100ms ease-out,
+    box-shadow 100ms ease-out;
+}
+
+/* Disabled (DEC-227): greyed at about 40% ink, never hidden, box unchanged. */
+.bt-medallion:disabled [data-medallion] {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+/* Open (help sheet or Menu up): stays at the pressed tone. */
+.bt-medallion[aria-expanded="true"] [data-medallion] {
+  background-color: var(--bt-parchment-dark);
+  box-shadow: inset 0 2px 6px rgb(42 29 20 / 45%);
+}
+
+/* Keyboard focus: a thin ink ring just outside the disc. */
+.bt-medallion:focus-visible [data-medallion] {
+  outline: 2px solid var(--bt-iron-gall);
+  outline-offset: 2px;
+}
+
+/* Pressed (about 100 ms): one tone darker, soft inner shadow. */
+.bt-medallion:active:not(:disabled) [data-medallion] {
+  background-color: var(--bt-parchment-dark);
+  box-shadow: inset 0 2px 6px rgb(42 29 20 / 45%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-medallion [data-medallion] {
+    transition: none;
+  }
 }
 
 .bt-menu-scrim {
@@ -552,12 +651,13 @@ body {
   opacity: 0;
 }
 
-/* Theme B corners (DEC-233). Four drawn corners (ART-080) on the parchment page.
- * Sits under the bar and the Menu dialog. */
+/* Theme B corners (DEC-233). Four drawn corners (ART-080) on the parchment page. CU/18: the
+ * layer sits over the bar so the lower corners' 4 pt ring frames each medallion disc. It never
+ * takes a tap (pointer-events: none). */
 .bt-ipad-corners {
   position: fixed;
   inset: 0;
-  z-index: 15;
+  z-index: 22;
   pointer-events: none;
 }
 
@@ -583,13 +683,13 @@ body {
 }
 
 .bt-ipad-corner-bl {
-  bottom: 0;
+  bottom: var(--bt-lift);
   left: 0;
   background-position: left bottom;
 }
 
 .bt-ipad-corner-br {
-  bottom: 0;
+  bottom: var(--bt-lift);
   right: 0;
   background-position: right bottom;
 }
@@ -598,13 +698,6 @@ body {
   width: 6.5rem;
   padding-inline: 0.5rem;
   font-size: 1.05rem;
-}
-
-.bt-bottom-bar .bt-ghost.bt-help {
-  font-family: var(--bt-font-title);
-  font-size: 2rem;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .bt-menu-dialog {
