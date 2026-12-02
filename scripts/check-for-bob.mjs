@@ -7,6 +7,7 @@
 // The tier comes from running the merge-policy classifier (scripts/merge-policy.mjs) on the PR,
 // the same answer the label job writes, so this check doesn't wait on or race that job.
 // The fields and placeholders come from the template itself, so the check follows the template.
+// Angle brackets inside a PR's own code (inline spans, fenced blocks) aren't placeholders (#780).
 //
 // Usage: node scripts/check-for-bob.mjs <pr>
 // Reads the PR with `gh pr view`, `gh pr diff` and `gh issue view`, never `gh api`, and writes
@@ -23,6 +24,8 @@ const FIELD = /^([A-Z][^:]*):[ \t]*(.*)$/;
 const PLACEHOLDER = /<[^<>\n]+>/g;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// An inline code span on one line: a run of backticks, then text, then a run of the same length.
+const CODE_SPAN = /(?<!`)(`+)(?!`)(.*?[^`])\1(?!`)/g;
 
 const lines = (text) => (text ?? "").replaceAll("\r\n", "\n").split("\n");
 const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, "");
@@ -100,11 +103,25 @@ const rulesFrom = (template) => {
   if (labels.length === 0) throw new Error('the PR template\'s "## For Bob" section has no fields');
   const fields = fieldValues(text, labels);
   const placeholders = new Set(text.match(PLACEHOLDER) ?? []);
-  return { fields, placeholders };
+  const codeSpans = new Set(text.match(CODE_SPAN) ?? []);
+  return { fields, placeholders, codeSpans };
+};
+
+/**
+ * The text of each body line the placeholder scan reads (issue #780). Angle brackets in code are
+ * the PR's own (`gh pr merge <n>`), not the template's, so lines in a fenced block are dropped and
+ * inline code spans are cut out, except a code span copied unchanged from the template
+ * (`pnpm wt <branch>`), which still holds the template's placeholder.
+ */
+const proseLines = (all, codeSpans) => {
+  const outside = outsideFences(all);
+  return all
+    .filter((_, i) => outside[i])
+    .map((line) => line.replace(CODE_SPAN, (span) => (codeSpans.has(span) ? span : " ")));
 };
 
 /** Why a body's For Bob section is not filled in; empty when it is. */
-const unfilled = (section, { fields, placeholders }) => {
+const unfilled = (section, { fields, placeholders, codeSpans }) => {
   const reasons = [];
   const text = lines(stripComments(section));
   const values = fieldValues(text.join("\n"), [...fields.keys()]);
@@ -117,7 +134,7 @@ const unfilled = (section, { fields, placeholders }) => {
     if (value === "") reasons.push(`"${label}:" is empty`);
     else if (value === templateValue) reasons.push(`"${label}:" still holds the template text`);
   }
-  for (const line of text) {
+  for (const line of proseLines(text, codeSpans)) {
     const left = (line.match(PLACEHOLDER) ?? []).filter((token) => placeholders.has(token));
     if (left.length === 0) continue;
     const label = FIELD.exec(line)?.[1]?.trim() ?? line.trim();
