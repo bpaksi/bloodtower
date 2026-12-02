@@ -4,7 +4,7 @@ Identification only. Nothing here makes, approves or changes any art, voice or t
 
 ## How to read this
 
-**Needs** come from `apps/bloodtower/spec.md` (screens, D20), each pack's `pack.yaml` and script files, `apps/bloodtower/plans/briefs/C5/05-art-through-a1/approval.md` (the 43 Ruined Keep ids), `apps/bloodtower/plans/visuals-prompts.md` ("Missing Illusionist assets", lines 13–20), and asset ids or asset paths named in code (`apps/bloodtower/src`, tests excluded). For Dracula, `packs/dracula/pack.yaml` has no `assets:` list, so the picture needs come from `research/game-design/specs/dracula/D-06-art-and-vo.md` (111 ids) and the lines from `research/game-design/specs/dracula/D-06-vo-manifest.md` (255 lines). For the Ruined Keep, the `used by` column and the line text come from `research/game-design/specs/C5-05-ruined-keep-art.md` and `research/stories/ruined-keep/script.md`.
+**Needs** come from `apps/bloodtower/spec.md` (screens, D20), each pack's `pack.yaml` and script files, `apps/bloodtower/plans/briefs/C5/05-art-through-a1/approval.md` (the 43 Ruined Keep ids), `apps/bloodtower/plans/visuals-prompts.md` (delivered dialog frame and window mask), and asset ids or asset paths named in code (`apps/bloodtower/src`, tests excluded). For Dracula, `packs/dracula/pack.yaml` has no `assets:` list, so the picture needs come from `research/game-design/specs/dracula/D-06-art-and-vo.md` (111 ids) and the lines from `research/game-design/specs/dracula/D-06-vo-manifest.md` (255 lines). For the Ruined Keep, the `used by` column and the line text come from `research/game-design/specs/C5-05-ruined-keep-art.md` and `research/stories/ruined-keep/script.md`.
 
 **Exists** is the files in `packs/*/assets/`, `apps/bloodtower/public/`, `apps/bloodtower/src/web/public/` and `assets/app-icon/`, plus the `status` on each `assets:` entry in `pack.yaml`.
 
@@ -17,14 +17,14 @@ A placeholder that has no file is marked "(no file)".
 
 **Blocked on** is one of these:
 - **final text**: the words aren't final yet.
-- **Bob's art hold**: no paid image or voice run, and no final, until Bob lifts the Nov 8 hold and ticks each final (see `apps/bloodtower/plans/catchup/design-freeze.md:23`, and C5-05 line 3).
+- **Bob's art hold**: drafts allowed for 1.0 — AI may make and render 1.0 art, voice and sound as drafts (status `draft`). Nothing becomes final until Bob ticks it in approval.md (C5-05, DEC-384). Dracula (1.2) stays on hold (see `apps/bloodtower/plans/catchup/design-freeze.md:23`).
 - **nothing**.
 
 **Paths that don't exist** (checked, not guessed):
 - `packs/test/assets/index.json`. `approval.md:10` says its checklist has "one line per asset id in `packs/test/assets/index.json`", and `eval.md:36` and `:45` check against it.
 - `packs/dracula/assets/index.json`.
 - `packs/*/audio/`. `apps/bloodtower/src/web/lib/audio/tracks.ts:36-39` names four `packs/test/audio/*.m4a` files.
-- `packs/test/assets/grey-stair-04.png` and `packs/test/assets/grey-stair-04-glow.png`, named in `apps/bloodtower/src/web/components/board/OpeningMoment.tsx:18-19`.
+- `packs/test/assets/grey-stair-04.png` and `packs/test/assets/grey-stair-04-glow.png`, still named in `apps/bloodtower/src/web/components/board/OpeningMoment.tsx` as the engine opening's motion still. The files are missing, so that moment shows unavailable. Declared, not removed: the engine still plays `OPENING_MOMENTS` (`grey-stair.01`–`.04`) after Begin.
 - `packs/dracula` has no `assets:` block, and `packs/test` has no `quests.yaml`.
 
 ## Totals
@@ -35,7 +35,7 @@ A placeholder that has no file is marked "(no file)".
 | packs/test (The Ruined Keep) | 57 | 7 | 29 | 13 (no file) | 6 | 2 |
 | packs/dracula: pictures | 112 | 0 | 0 | 0 | 5 | 107 |
 | packs/dracula: voice lines (D-06 manifest) | 255 | 0 | 0 | 0 | 255 | 0 |
-| UI (app-level) | 15 file rows (64 files) + 2 code-only rows | 1 row (Keeper avatar, 14 files) | 0 | 0 | 0 | 14 rows |
+| UI (app-level) | 13 file rows (55 files) + 2 code-only rows | 1 row (Keeper avatar, 14 files) | 0 | 0 | 0 | 12 rows |
 
 Not counted above:
 - the 152 Dracula mouth ids in `cast.yaml` (they wait for asset-studio 0.3, DEC-843; D-06:181)
@@ -63,10 +63,10 @@ The 43 ids from `approval.md:12-54`, then the assets that code needs.
 
 | asset id | type | used by | state | blocked on |
 |---|---|---|---|---|
-| `place.village` | place | Building menu and place caption (`placeCaption.ts:7`) | draft (`pack.yaml:208`, `assets/place-village.jpg`). Repainted in oil at 1920×1080 on 2026-11-26 (Gamewright ruling 3; Bob lifted the C5-05 §7 no-repaint hold), still draft. | Bob's art hold (approval line 12 not ticked; A1 step 6 import, DEC-388) |
+| `place.village` | place | Building menu and place caption (`placeCaption.ts:7`) | draft (`pack.yaml:208`, `assets/place-village.jpg`). Repainted in oil at 1920×1080 on 2026-11-26 (Gamewright ruling 3; Bob lifted the C5-05 §7 no-repaint hold), still draft. | Bob's tick (approval line 12); A1 step 6 import (DEC-388) |
 | `place.bazaar` | place | Building menu and place caption (`placeCaption.ts:8`) | draft (`pack.yaml:209`, `assets/place-bazaar.jpg`; recropped 2026-11-26 from 864×1152 to 16:9, DEC-347, then repainted in oil at 1920×1080 the same day with both lantern tops whole, Gamewright rulings 3 and 24; Bob lifted the no-repaint hold) | Bob's tick (approval line 13); A1 step 6 import (DEC-388) |
-| `place.citadel` | place | Building menu and place caption (`placeCaption.ts:9`) | draft (`pack.yaml:210`, `assets/place-citadel.jpg`). Repainted in oil at 1920×1080 on 2026-11-26 (Gamewright ruling 3; Bob lifted the C5-05 §7 no-repaint hold), still draft. | Bob's art hold (approval line 14 not ticked; A1 step 6 import, DEC-388) |
-| `place.sanctuary` | place | Building menu and place caption (`placeCaption.ts:10`) | draft (`pack.yaml:211`, `assets/place-sanctuary.jpg`). Repainted in oil at 1920×1080 on 2026-11-26 (Gamewright ruling 3; Bob lifted the C5-05 §7 no-repaint hold), still draft. | Bob's art hold (approval line 15 not ticked; A1 step 6 import, DEC-388) |
+| `place.citadel` | place | Building menu and place caption (`placeCaption.ts:9`) | draft (`pack.yaml:210`, `assets/place-citadel.jpg`). Repainted in oil at 1920×1080 on 2026-11-26 (Gamewright ruling 3; Bob lifted the C5-05 §7 no-repaint hold), still draft. | Bob's tick (approval line 14); A1 step 6 import (DEC-388) |
+| `place.sanctuary` | place | Building menu and place caption (`placeCaption.ts:10`) | draft (`pack.yaml:211`, `assets/place-sanctuary.jpg`). Repainted in oil at 1920×1080 on 2026-11-26 (Gamewright ruling 3; Bob lifted the C5-05 §7 no-repaint hold), still draft. | Bob's tick (approval line 15); A1 step 6 import (DEC-388) |
 | `painting.ch1-the-roads` | painting | Chapter 1 card (C5-05:23) | draft (`pack.yaml:213`, `assets/painting.ch1-the-roads.webp`, AI draft 1920×1080, 2026-11-26; redone the same day per Gamewright ruling 12: keep small on the far hill in the upper third, felled trees, no cottages) | Bob's tick in approval.md |
 | `painting.ch2-the-keep` | painting | Chapter 2 card (C5-05:24) | draft (`pack.yaml:214`, `assets/painting.ch2-the-keep.webp`, AI draft 1920×1080, 2026-11-26) | Bob's tick in approval.md |
 | `painting.ch3-the-tower` | painting | Chapter 3 card (C5-05:25) | draft (`pack.yaml:215`, `assets/painting.ch3-the-tower.webp`, AI draft 1920×1080, 2026-11-26; redone the same day per ruling 13: iron-bound gate with the crest small in the middle distance, Tower in the 1981 silhouette) | Bob's tick in approval.md |
@@ -92,27 +92,27 @@ The 43 ids from `approval.md:12-54`, then the assets that code needs.
 | `painting.tower-top-map` | painting | Tower level map half (C5-05:93) | draft (`pack.yaml:239`, `assets/painting.tower-top-map.webp`, AI draft 1920×2160 (8:9), 2026-11-26, redo group 3) | Bob's tick in approval.md |
 | `painting.finale-win` | painting | Win scene, both endings (C5-05:27) | draft (`pack.yaml:217`, `assets/painting.finale-win.webp`, AI draft 1920×1080, 2026-11-26; redone the same day per ruling 14: whole shard, its light gone dim, neither ending shown) | Bob's tick in approval.md |
 | `painting.finale-loss` | painting | Loss scene, all three causes (C5-05:28) | draft (`pack.yaml:218`, `assets/painting.finale-loss.webp`, AI draft 1920×1080, 2026-11-26) | Bob's tick in approval.md |
-| `chapter-card.01~vo-01` | voice line | Chapter 1 card (C5-05:156; script.md:37) | placeholder (no file) (`pack.yaml:245`) | Bob's art hold |
-| `chapter-card.02~vo-01` | voice line | Chapter 2 card (C5-05:157; script.md:83) | placeholder (no file) (`pack.yaml:246`) | Bob's art hold |
-| `chapter-card.03~vo-01` | voice line | Chapter 3 card (C5-05:158; script.md:129) | placeholder (no file) (`pack.yaml:247`) | Bob's art hold |
-| `chapter-win.01~vo-01` | voice line | Chapter 1 win (C5-05:159; script.md:70) | placeholder (no file) (`pack.yaml:248`) | Bob's art hold |
-| `chapter-win.03~vo-01` | voice line | Chapter 3 win (C5-05:162; script.md:160) | placeholder (no file) (`pack.yaml:249`) | Bob's art hold |
-| `seal-break.01~vo-01` | voice line | Seal break, ch 1; demo line (`demoLine.ts`) (C5-05:160) | placeholder (no file) (`pack.yaml:242`) | Bob's art hold |
-| `seal-break.02~vo-01` | voice line | Seal break, ch 2 (C5-05:161; script.md:117) | placeholder (no file) (`pack.yaml:250`) | Bob's art hold |
-| `seal-break.03~vo-01` | voice line | Seal break, ch 3 (C5-05:163; script.md:161) | placeholder (no file) (`pack.yaml:251`) | Bob's art hold |
-| `finale-win.shattered~vo-01` | voice line | Win, the seal shattered (C5-05:164; script.md:183) | placeholder (no file) (`pack.yaml:252`) | Bob's art hold |
-| `finale-win.oath~vo-01` | voice line | Win, the oath (C5-05:165; script.md:184) | placeholder (no file) (`pack.yaml:253`) | Bob's art hold |
-| `finale-loss.skulls~vo-01` | voice line | Loss, skulls (C5-05:174; script.md:186) | placeholder (no file) (`pack.yaml:254`) | Bob's art hold |
-| `finale-loss.corruption~vo-01` | voice line | Loss, corruption (C5-05:175; script.md:187) | placeholder (no file) (`pack.yaml:255`) | Bob's art hold |
-| `finale-loss.fallen-buildings~vo-01` | voice line | Loss, fallen buildings (C5-05:176; script.md:188) | placeholder (no file) (`pack.yaml:256`) | Bob's art hold |
+| `chapter-card.01~vo-01` | voice line | Chapter 1 card (C5-05:156; script.md:37) | placeholder (no file) (`pack.yaml:245`) | Bob's tick in approval.md |
+| `chapter-card.02~vo-01` | voice line | Chapter 2 card (C5-05:157; script.md:83) | placeholder (no file) (`pack.yaml:246`) | Bob's tick in approval.md |
+| `chapter-card.03~vo-01` | voice line | Chapter 3 card (C5-05:158; script.md:129) | placeholder (no file) (`pack.yaml:247`) | Bob's tick in approval.md |
+| `chapter-win.01~vo-01` | voice line | Chapter 1 win (C5-05:159; script.md:70) | placeholder (no file) (`pack.yaml:248`) | Bob's tick in approval.md |
+| `chapter-win.03~vo-01` | voice line | Chapter 3 win (C5-05:162; script.md:160) | placeholder (no file) (`pack.yaml:249`) | Bob's tick in approval.md |
+| `seal-break.01~vo-01` | voice line | Seal break, ch 1; demo line (`demoLine.ts`) (C5-05:160) | placeholder (no file) (`pack.yaml:242`) | Bob's tick in approval.md |
+| `seal-break.02~vo-01` | voice line | Seal break, ch 2 (C5-05:161; script.md:117) | placeholder (no file) (`pack.yaml:250`) | Bob's tick in approval.md |
+| `seal-break.03~vo-01` | voice line | Seal break, ch 3 (C5-05:163; script.md:161) | placeholder (no file) (`pack.yaml:251`) | Bob's tick in approval.md |
+| `finale-win.shattered~vo-01` | voice line | Win, the seal shattered (C5-05:164; script.md:183) | placeholder (no file) (`pack.yaml:252`) | Bob's tick in approval.md |
+| `finale-win.oath~vo-01` | voice line | Win, the oath (C5-05:165; script.md:184) | placeholder (no file) (`pack.yaml:253`) | Bob's tick in approval.md |
+| `finale-loss.skulls~vo-01` | voice line | Loss, skulls (C5-05:174; script.md:186) | placeholder (no file) (`pack.yaml:254`) | Bob's tick in approval.md |
+| `finale-loss.corruption~vo-01` | voice line | Loss, corruption (C5-05:175; script.md:187) | placeholder (no file) (`pack.yaml:255`) | Bob's tick in approval.md |
+| `finale-loss.fallen-buildings~vo-01` | voice line | Loss, fallen buildings (C5-05:176; script.md:188) | placeholder (no file) (`pack.yaml:256`) | Bob's tick in approval.md |
 | `painting.cover` | painting | Pick Story card and the demo line backdrop (`demoLine.ts:17`; `needs/build.ts:191-195`) | built from `pack.yaml:5` `cover: assets/painting.cover.webp` (Gamewright ruling 9, 2026-11-26; was `assets/cover.png`), not an `assets[]` row: declaring it there as well duplicates the `cover:` picture (A1-8), and avoiding that needs a `needs/build.ts` change (not made). Draft redone 2026-11-26 per ruling 10 by the CV-02 fallback: `cover.png` upscaled 3× (Lanczos) to 3840×2160, so it lines up exactly but fails CV-03 (not an upscale) | Bob's tick (approval line 54); the `build.ts` change to declare it; a painted 4K master for the final |
 | `glow.cover` | effect | Cover glow mask on Pick Story and the demo line (`demoLine.ts:18`; `needs/build.ts:191`) | derived by `needs/build.ts:191-195` from the `cover:` picture, now `painting.cover` (ruling 9), not an `assets[]` row (declaring it duplicates the cover's glow, A1-8). Draft mask `assets/glow.cover.webp` (3840×2160, R=G=B lossless WebP) redone 2026-11-26 per ruling 11: the six window panes P1–P6 only (A1-art-specs §2), lanterns, doorway and keep at 0 | Bob's tick (approval line 55); the same `build.ts` change |
-| `grey-stair-04.png` (no id) | painting | `OpeningMoment.tsx:18`, the `grey-stair.04` motion still | missing file | nothing: stale, since no pack has a `grey-stair` moment |
-| `grey-stair-04-glow.png` (no id) | effect | `OpeningMoment.tsx:19` | missing file | nothing: stale, as above |
-| `startup-ambient.m4a` | ambience | Startup mood (`tracks.ts:36`) | missing file | Bob's art hold |
-| `night1-ambient.m4a` | ambience | Night 1 mood (`tracks.ts:37`) | missing file | Bob's art hold |
-| `night2-ambient.m4a` | ambience | Night 2 mood (`tracks.ts:38`) | missing file | Bob's art hold |
-| `pg-music.m4a` | ambience | Waiting music (`tracks.ts:39`) | missing file | Bob's art hold |
+| `grey-stair-04.png` (no id) | painting | `OpeningMoment.tsx` motion still for the engine opening moment `grey-stair.04` | missing file (declared: MotionStill shows unavailable until the files land; not removed, because `OPENING_MOMENTS` still plays after Begin) | nothing |
+| `grey-stair-04-glow.png` (no id) | effect | `OpeningMoment.tsx` glow mask for `grey-stair.04` | missing file (declared, as above) | nothing |
+| `startup-ambient.m4a` | ambience | Startup mood (`tracks.ts:36`) | missing file | Bob's tick in approval.md |
+| `night1-ambient.m4a` | ambience | Night 1 mood (`tracks.ts:37`) | missing file | Bob's tick in approval.md |
+| `night2-ambient.m4a` | ambience | Night 2 mood (`tracks.ts:38`) | missing file | Bob's tick in approval.md |
+| `pg-music.m4a` | ambience | Waiting music (`tracks.ts:39`) | missing file | Bob's tick in approval.md |
 | `painting.quest-herald` | painting | Quest scene, The Herald (ch 1, `pack.yaml:67`; `QuestScene.tsx`, UI-042). Script: Tomas the herald meets you at the well | final (`pack.yaml:221`, `assets/painting.quest-herald.webp`, AI art 1920×1080, 2026-11-30; reframed later the same day after Bob's further verdict: a closer shot centered on the well, Tomas large enough for face and clothing detail, the village cottages small and distant so their doors read through perspective) | nothing for the asset: Bob ticked it in approval.md on 2026-12-02 (#826). A kind:code follow-up (#825) so `QuestScene.tsx` shows the painting |
 | `painting.quest-ambush` | painting | Quest scene, The Ambush (ch 1, `pack.yaml:68`; `QuestScene.tsx`). Script: felled trees block the forest road; men with bows; shields with the crest scratched off | final (`pack.yaml:222`, `assets/painting.quest-ambush.webp`, AI art 1920×1080, 2026-11-30) | nothing for the asset: Bob ticked it in approval.md on 2026-12-02 (#826). The `QuestScene.tsx` code change (#825) |
 | `painting.quest-shrine` | painting | Quest scene, The Shrine (ch 2, `pack.yaml:82`; `QuestScene.tsx`). Script: a cracked roadside altar; the oath is suggested as worn grooves only (no readable text; shrine can be done before The Barrow, so no whole Warden crest) | final (`pack.yaml:223`, `assets/painting.quest-shrine.webp`, AI art 1920×1080, 2026-11-30; first generation had baked letters and was discarded) | nothing for the asset: Bob ticked it in approval.md on 2026-12-02 (#826). The `QuestScene.tsx` code change (#825) |
@@ -264,18 +264,16 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 | `landing/hero.webp` | picture | Title and landing, board backdrop, Tower Connect still (`title-screen.css:24`, `board.css:1068,2722`, `StartupBoard.tsx:191`) | not declared | nothing |
 | `landing/window-mask/window-mask.png` | UI | Landing window glow mask (`boardWindowMask.ts:6`) | not declared | nothing |
 | `landing/window-mask/window-glow-{a,b,c,d}.png` (4) | effect | Landing window flicker (`boardWindowMask.ts:21-24`) | not declared | nothing |
-| `landing/window-mask/window-mask.svg`, `window-mask-{a,b,c,d}.png`, `window-mask-sections.png`, `window-glow.png` (7) | UI | nothing in code (README only) | not declared | nothing |
 | `board/dialog-frame/dialog-frame.svg` | UI | Every centred board dialog (`board.css:1910`; `DialogFrame.tsx:232`) | not declared | nothing |
 | `board/dialog-frame/dialog-parchment.webp` | UI | Dialog parchment tile (`board.css:1918`) | not declared | nothing |
-| `board/dialog-frame/dialog-frame.png`, `dialog-frame@2x.png` (2) | UI | nothing in code (README only) | not declared | nothing |
 | `ipad/corners/corner-{tl,tr,bl,br}.png` (4) | UI | iPad screen corners (`IpadCorners.tsx:16`) | not declared | nothing |
 | `ipad/b-engraved-ipad-move-map.jpg` | UI | Tests only (a mock reference, `ipadCorners.test.ts:11`) | not declared | nothing |
 | `audio/signature/signature-bed.m4a` | ambience | From landing through Sound and Pick Game (`tracks.ts:21`) | not declared | nothing |
 | `audio/signature/motif-sting.m4a` | effect | First board click, and the voice test clip (`tracks.ts:23`) | not declared | nothing |
 | `audio/signature/motif-soft.m4a` | effect | A game is chosen (`tracks.ts:25`) | not declared | nothing |
-| `avatars/keeper/` (portrait, anchor, 8 mouths, 3 lines `ts-keeper-001..003`) (13 + manifest) | portrait and voice line | Keeper scene at `grey-stair.03` (`keeperLines.ts:4`, `OpeningMoment.tsx:177`); `portrait.png` also on the title screen (`TitleScreen.tsx:101`) | final (`manifest.json` `"status": "approved"`) | nothing (but no pack plays `grey-stair.03` now) |
+| `avatars/keeper/` (portrait, anchor, 8 mouths, 3 lines `ts-keeper-001..003`) (13 + manifest) | portrait and voice line | Keeper scene at `grey-stair.03` (`keeperLines.ts`, `OpeningMoment.tsx`); `portrait.png` also on the title screen (`TitleScreen.tsx:101`). Declared: `packs/test` has no grey-stair moment entry, but the engine still plays `grey-stair.03` as opening moment 3 after Begin (`OPENING_MOMENTS`, `KEEPER_MOMENT_ID`), so the hook stays. | final (`manifest.json` `"status": "approved"`) | nothing |
 | `src/web/public/fonts/*.ttf` (6), plus the same 6 in `src/web/app/fonts/` | UI | Board and iPad type (`styles/game-tokens.css:4-24`; `app/fonts.ts:10-11`) | not declared | nothing |
-| `assets/app-icon/*` (13, repo root) | UI | nothing in the web app (only `scripts/ci-scope.mjs`) | not declared | nothing |
+| `assets/app-icon/*` (13, repo root) | UI | not wired into the web app; retained as the install/app-icon set (Lite CI-scope path in `scripts/ci-scope.mjs`; `docs/sdlc.md` Lite). Declared: keep the files; do not invent web wiring. | not declared (explicitly retained) | nothing |
 | Hunter portrait frame fallback | UI | `PortraitCard.tsx` draws an initial when there's no file (none of the base heroes since the 2026-11-26 drafts) | n/a (code) | nothing |
 | "Visual unavailable." plate | UI | `VisualLayer.tsx`, for any still or clip the board can't draw | n/a (code) | every missing painting above |
 
@@ -307,7 +305,7 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 2. **Ruined Keep story paintings.** Ids: `painting.ch1-the-roads`, `painting.ch2-the-keep`, `painting.ch3-the-tower`, `painting.keep-sealed-door`, `painting.finale-win`, `painting.finale-loss`, `painting.cover` and `glow.cover`. kind:art. Touches: `packs/test/assets/`, `packs/test/assets/index.json` (new), `packs/test/pack.yaml`, `approval.md`. **Drafts made 2026-11-26** (art hold lifted for drafts, Bob, PR #643): the six scene paintings are declared `draft` (`pack.yaml:223-218`); `painting.cover` and `glow.cover` are files only (see their rows). Redo group 1 (2026-11-26, Gamewright rulings 9–14): `cover:` now points at `painting.cover.webp`, the cover is the `cover.png` upscale (CV-02 fallback), the glow mask is panes only, and ch1, ch3 and finale-win are redone. Left: Bob's ticks, `index.json` (made by `assets:pack`, not run), and the 4K drift size if these slots drift.
 3. **Ruined Keep foes.** Ids: `foe.level-1`…`4`, `foe.warden~phase-1`…`3`, `foe.keep-garrison`. kind:art. Touches: `packs/test/assets/`, `index.json`, `pack.yaml`. **Drafts made 2026-11-26:** all eight declared `draft` (`pack.yaml:220-227`); all eight redone the same day for Gamewright rulings 5 and 15–19 (redo group 2), and the five group foes again on 2026-11-27 with unique figures. **Ticked:** Bob approved all eight in `approval.md` on 2026-11-27 (PR #653); `pack.yaml` keeps them `draft`. The battle's foe panel shows `foe.level-1`…`4` by the foe's level (2026-11-30). Left: `index.json` (made by `assets:pack`, not run).
 4. **Ruined Keep Tomb, traps and Tower maps.** Ids: `painting.keep-crypt~{left,ahead,right}-{corridor,wall}` (6), `painting.trap-pit`, `painting.trap-falling-rocks`, `painting.tower-{basement,main,top}-map`. kind:art. Touches: `packs/test/assets/`, `index.json`, `pack.yaml`, and `apps/bloodtower/src/assets/needs/build.ts`, which needs an 8:9 profile (C5-05:196). **Drafts made 2026-11-26:** all eleven declared `draft` at 1920×2160 (`pack.yaml:239-239`); the six crypt sections share one painted edge strip so any mix joins. Redo group 3 (same day, Gamewright rulings 20–23): the six crypt sections, `painting.trap-falling-rocks`, `painting.tower-top-map` and `painting.tower-main-map` redone; the joint is one shared stone pier, the three views differ, there are no wall torches, the top map is a top-down plan with no trapdoor, the main map has no floor grid, and the rockfall shows no people. `painting.trap-pit` and `painting.tower-basement-map` are unchanged. Left: Bob's ticks, `index.json`, and an 8:9 profile in `needs/build.ts` (it has only the 3840×2160 dashboard profile, C5-05:196; not added here).
-5. **Ruined Keep Loremaster voice (13 lines).** Ids: the 13 `line` placeholders at `packs/test/pack.yaml:252-256`. They wait for Bob to lift the art hold. kind:art. Touches: `packs/test/assets/`, `index.json`, `pack.yaml`.
+5. **Ruined Keep Loremaster voice (13 lines).** Ids: the 13 `line` placeholders at `packs/test/pack.yaml:252-256`. Drafts are allowed; they wait for files and Bob's ticks in approval.md. kind:art. Touches: `packs/test/assets/`, `index.json`, `pack.yaml`.
 6. **Ruined Keep place stills: import through A1 step 6 and Bob's ticks.** Ids: `place.{village,bazaar,citadel,sanctuary}`. Now declared `draft` (ruled 2026-11-26, Bob, DEC-388). `place-bazaar.jpg` was recropped to 16:9 at 1920×1080 on 2026-11-26 (DEC-347; crop of the original's rows 370–856, upscaled 2.22×). All four were then repainted in oil at 1920×1080 on 2026-11-26 (Gamewright ruling 3; Bob lifted the C5-05 §7 no-repaint hold), still drafts. kind:art. Touches: `packs/test/pack.yaml:218-211`, `approval.md:12-15`.
 7. **Ruined Keep ambience.** Ids: `startup-ambient.m4a`, `night1-ambient.m4a`, `night2-ambient.m4a`, `pg-music.m4a`, or else drop them from `tracks.ts`. kind:art. Touches: `packs/test/audio/` (new), `apps/bloodtower/src/web/lib/audio/tracks.ts:33-40`.
 8. **Base pack hero portraits.** Ids: `portrait.hero-a`…`f`. kind:art. Touches: `packs/base/assets/` (new), `packs/base/pack.yaml:95-100`. **Drafts made 2026-11-26:** all six declared `draft` at 2048×2048 (`pack.yaml:95-100`), head and shoulders facing the viewer. Left: Bob's ticks, and the final hero names.
@@ -318,11 +316,11 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 13. **Dracula missing pictures.** Ids: `item.ludmila-tome`, `painting.lair~ludmilas-chapel`, `portrait.marta`. The ones on hold are `portrait.ludmila` and `painting.n5-lift`. kind:art. Touches: `packs/dracula/assets/`.
 14. **Dracula cover swap.** Ids: `painting.cover`, `glow.cover`, and the old `cover.png`. kind:art. Touches: `packs/dracula/pack.yaml:6`, `packs/dracula/assets/cover.png`.
 15. **Dracula cast portrait ids and mouths.** Ids: the 19 `por.*` and 152 `m.*` in `cast.yaml`, to rename to `portrait.*` and to drop `por.count` and `por.narrator`. kind:story (cast), with the mouths later as kind:art. Touches: `packs/dracula/cast.yaml`.
-16. **UI leftovers: clean-up and status.** Ids:
-    - `OpeningMoment.tsx` `grey-stair-04*` and the Keeper hook
-    - unused files: `dialog-frame.png` and `@2x`, `window-mask.svg`, `window-mask-{a..d}`, `-sections`, `window-glow.png`
-    - `assets/app-icon/`, which isn't wired in
-    - `visuals-prompts.md` lines 13–38, which are stale
+16. ~~**UI leftovers: clean-up and status.**~~ Done 2026-12-02 (#646, #661):
+    - `OpeningMoment.tsx` still names `grey-stair-04*` and keeps the Keeper hook; both are declared. The engine still plays `OPENING_MOMENTS` after Begin, so the wiring was not removed. The `.04` files are missing and MotionStill shows unavailable.
+    - unused files removed: `dialog-frame.png` and `@2x`, `window-mask.svg`, `window-mask-{a..d}`, `-sections`, `window-glow.png` (READMEs updated)
+    - `assets/app-icon/` declared retained (not wired into the web app; no new wiring)
+    - `visuals-prompts.md` lines 13–38 now record the delivered dialog frame and window mask, and mark steps 1–11 merged
 
     kind:art. Touches: `apps/bloodtower/public/`, `apps/bloodtower/src/web/components/board/OpeningMoment.tsx`, `apps/bloodtower/plans/visuals-prompts.md`.
 
@@ -344,13 +342,10 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 3. **Approval names 1 id that pack.yaml doesn't declare** (26 before the 2026-11-26 drafts): `painting.cover`, set only by `cover:`. `approval.md:16-40` lists 25 paintings and foes; `packs/test/pack.yaml` now declares all 25 (paintings `:213-218`, foes `:220-227`, Tomb, traps and maps `:229-239`, drafts). It also declares the 4 places and all 13 Loremaster lines (`:208-256`). The cover is set only by `cover:` (`:5`), which now points at `assets/painting.cover.webp` (ruling 9, 2026-11-26), not as an `assets[]` row: a row would duplicate it (A1-8) until `needs/build.ts` skips it.
 4. **Pack placeholders and unmatched effects.** All eight `[COPY: …]` strings in `packs/test/pack.yaml` are filled. The tagline and the chapter 2 and 3 start narration (lines 8, 79 and 93) were filled on 2026-11-27 from Loremaster drafts Bob accepted. The other five were filled from script.md on 2026-11-26: `leave-the-shrine` is "Rest at the altar" (`:139`, DEC-837), `rally-the-guard` is "Fall back" (`:164`, DEC-838), and the item labels are Tomas's Map (`:182`, DEC-461/672), The Warden's Signet (`:186`, DEC-674) and The oath-blade (`:191`, DEC-673). Effects the pack schema cannot express stay unmatched: heal-every-present-hero-to-full (DEC-837; scene effects are only gold, item, flag or battle); leave-at-no-cost with the quest still open (DEC-838; the engine finishes the quest after any option's effects, so the `last-stand-rallied` flag still completes it); and the Map and oath-blade combat bonuses (DEC-461, DEC-673; the item schema has no effect field). The Signet is already a story item with no engine effect (DEC-674).
 5. **Code names files that no pack has.**
-   - `apps/bloodtower/src/web/components/board/OpeningMoment.tsx:18-19` loads `/packs/test/assets/grey-stair-04.png` and `-glow.png`. Lines 177–178 key the Keeper and motion still on `grey-stair.03` and `.04`.
-   - No pack has a `grey-stair` moment, though `spec.md:19` (D4) and `:36` (D21) still describe one.
+   - `OpeningMoment.tsx` still names `/packs/test/assets/grey-stair-04.png` and `-glow.png` for the engine opening's motion still (declared 2026-12-02, #661). The files are missing, so that moment shows unavailable. The Keeper hook on `grey-stair.03` stays, because the engine still plays `OPENING_MOMENTS` after Begin.
+   - `packs/test` has no `grey-stair` moment entry, though `spec.md:19` (D4) and `:36` (D21) still describe one, and `protocols/opening.ts` still sequences `grey-stair.01`–`.04` after Begin.
    - `apps/bloodtower/src/web/lib/audio/tracks.ts:36-39` names four `packs/test/audio/*.m4a` files, and there's no `packs/test/audio/`.
-6. **visuals-prompts.md says "missing"; the files exist.**
-   - `visuals-prompts.md:13-18` lists the dialog frame and window mask as "in progress, not delivered", and its status table (lines 28–31, 36) still marks steps 1–4 and 9 "blocked on asset".
-   - Both are in `apps/bloodtower/public/board/dialog-frame/` and `public/landing/window-mask/`.
-   - The code uses them: `DialogFrame.tsx:232` and `boardWindowMask.ts:6`, with no `ILLUSIONIST_PLACEHOLDER_*` comments left.
+6. ~~**visuals-prompts.md says "missing"; the files exist.**~~ Done 2026-12-02 (#661): `visuals-prompts.md` records the dialog frame and window mask as delivered (#90) and marks steps 1–11 merged. The code still uses `DialogFrame.tsx` and `boardWindowMask.ts`, with no `ILLUSIONIST_PLACEHOLDER_*` comments.
 7. **Dracula cast ids vs file ids.**
    - `packs/dracula/cast.yaml` uses `por.<cast>` (19 ids, e.g. line 30), but the files and D-06 use `portrait.<cast>`.
    - `cast.yaml:30,37` gives the Count `por.count`, but D-06:36 says "There is no `portrait.count`".
@@ -367,9 +362,8 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
     - `research/game-design/specs/dracula/inventory.md` says script.yaml has "710 lines" and cast.yaml "27 ids". Today script.yaml has 346 voice lines over 1076 file lines, and cast.yaml has 25 ids.
 11. **Base listen sounds.** C5-05:104-118 (SD-01) puts `snd.listen-*` in `packs/base/assets/`. **Fixed 2026-11-27:** `packs/base/pack.yaml` declares them as `draft` and `packs/base/assets/` has the three ffmpeg placeholder m4a files (ruling 30).
 12. **Files that nothing references:**
-    - `public/board/dialog-frame/dialog-frame.png` and `@2x.png`
-    - `public/landing/window-mask/window-mask.svg`, `window-mask-{a,b,c,d}.png`, `window-mask-sections.png` and `window-glow.png` (READMEs only)
     - `public/ipad/b-engraved-ipad-move-map.jpg` (tests only)
-    - the root `assets/app-icon/*`, which the web app never links
+    - the root `assets/app-icon/*`, declared retained (not wired into the web app; Lite CI-scope only)
     - `packs/dracula/assets/cover.png`, once the cover swap in item 8 lands
+    - Removed 2026-12-02 (#661): unused `dialog-frame.png` and `@2x.png`, `window-mask.svg`, `window-mask-{a,b,c,d}.png`, `window-mask-sections.png` and `window-glow.png`
 13. **Ruined Keep place sizes.** C5-05:204 notes that `place-bazaar.jpg` is portrait 864×1152 while the other three are 1280×720. D-06:26 proposes 1920×1080 for places. **Ruled 2026-11-26 (Bob):** the Bazaar is recropped to 16:9 at 1920×1080 on import, A1 step 6 (DEC-347). **Done 2026-11-26:** `place-bazaar.jpg` is now 1920×1080, the same 16:9 as the other three (which stay 1280×720).
