@@ -712,9 +712,24 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     expect(ALL.some((id) => (sheetOf(state, id).items ?? []).length > 0)).toBe(false);
   });
 
-  /** A level-2 win with the four heroes together: the reward Reveal waits for Give to. */
+  it("a level-1, 2 or 4 win draws no card either: gold only at every 1.0 level (DEC-120)", () => {
+    for (const level of [1, 2, 4]) {
+      let state = toBattle(`${gold0}~test-battle:level=${level}+wounds=1+rolls=w`);
+      // The round's beat, then the victory: the reward Reveal is next.
+      state = endWait(endWait(fightRound(state)));
+      const scene = battleOf(state);
+      expect(scene?.beat).toMatchObject({ kind: "reward", waitsForPick: false });
+      expect(scene?.end).toMatchObject({ kind: "won", card: null, give: [] });
+      expect(open(state).some((o) => o.promptId.startsWith("battle-give--"))).toBe(false);
+    }
+  });
+
+  /**
+   * A level-2 win with the four heroes together and a test card (1.0 draws none, DEC-120): the
+   * reward Reveal waits for Give to. The pick stays for 1.1's reward decks.
+   */
   const atPick = () => {
-    let state = toBattle(`${gold0}~test-battle:level=2+wounds=1+rolls=w`);
+    let state = toBattle(`${gold0}~test-battle:level=2+wounds=1+rolls=w+card=potion`);
     state = endBeats(fightRound(state));
     return state;
   };
@@ -764,7 +779,7 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
 
   it("a lone hero's card is theirs, with no pick (UI-040)", () => {
     let state = fightAtEvent(
-      atEvent(`${gold0}~test-battle:level=2+wounds=1+rolls=w`, packTuning(), false),
+      atEvent(`${gold0}~test-battle:level=2+wounds=1+rolls=w+card=potion`, packTuning(), false),
     ).state;
     // The round's beat, then the victory: the reward Reveal is next.
     state = endWait(endWait(fightRound(state)));
