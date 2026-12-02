@@ -5,61 +5,63 @@
     <clipPath id="bt-tower-window-clip">
       <path d="M1328 359 V306 Q1328 288 1341.0 280 Q1355 288 1355 306 V359 Z" />
     </clipPath>
-    <filter id="bt-silhouette-blur" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="0.6" />
+    <filter id="bt-silhouette-blur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.6" />
     </filter>
+    <radialGradient id="bt-room-shadow" cx="50%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#2a1608" stop-opacity="0.92" />
+      <stop offset="65%" stop-color="#3a200c" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#4d2c12" stop-opacity="0.25" />
+    </radialGradient>
     <style>
       .figure {
         transform-box: fill-box;
         transform-origin: center bottom;
-        animation: bt-window-prowl 18s ease-in-out infinite;
+        animation: bt-window-prowl 20s ease-in-out infinite;
       }
       @keyframes bt-window-prowl {
         0% {
-          transform: translate(-1px, 0px) scale(1);
-          opacity: 0.92;
+          transform: translate(-1.5px, 1px) scale(0.98);
+          opacity: 0.78;
         }
-        28% {
+        26% {
           transform: translate(1px, 0px) scale(1.02);
-          opacity: 0.95;
+          opacity: 0.84;
         }
         46% {
-          transform: translate(10px, 1.5px) scale(0.96);
-          opacity: 0.45;
+          transform: translate(9px, 2px) scale(0.95);
+          opacity: 0.4;
         }
         58% {
-          transform: translate(14px, 2.5px) scale(0.94);
-          opacity: 0.12;
+          transform: translate(13px, 3px) scale(0.92);
+          opacity: 0.08;
         }
-        68% {
-          transform: translate(-13px, 2px) scale(0.95);
-          opacity: 0.18;
+        70% {
+          transform: translate(-12px, 2.5px) scale(0.94);
+          opacity: 0.14;
         }
-        84% {
-          transform: translate(-3px, 0.5px) scale(1);
-          opacity: 0.88;
+        86% {
+          transform: translate(-3.5px, 1px) scale(0.99);
+          opacity: 0.74;
         }
         100% {
-          transform: translate(-1px, 0px) scale(1);
-          opacity: 0.92;
+          transform: translate(-1.5px, 1px) scale(0.98);
+          opacity: 0.78;
         }
       }
       @media (prefers-reduced-motion: reduce) {
         .figure {
           animation: none;
-          transform: translate(-1px, 0px) scale(1);
-          opacity: 0.9;
+          transform: translate(-1px, 1px) scale(0.98);
+          opacity: 0.74;
         }
       }
     </style>
   </defs>
   <g clip-path="url(#bt-tower-window-clip)" filter="url(#bt-silhouette-blur)">
-    <!-- Cloaked, hooded watcher framed behind the glowing arched glass -->
-    <g class="figure" fill="#0d0704">
-      <!-- Pointed hood & bowed head -->
-      <path d="M1341.2 308 C1337.8 311 1335.8 315.2 1336.2 319.8 C1336.6 322.4 1338.0 324.2 1338.9 325.4 L1343.5 325.4 C1344.5 324.1 1345.8 322.2 1346.2 319.5 C1346.6 315.0 1344.6 310.8 1341.2 308 Z" />
-      <!-- Draped shoulders and heavy cloak falling to the sill -->
-      <path d="M1338.2 324.4 C1334.4 326.0 1331.8 329.8 1330.9 335.5 L1328.8 360 L1353.6 360 L1351.5 335.5 C1350.6 329.8 1348.0 326.0 1344.2 324.4 Z" />
+    <!-- Soft, unfocused shadow of a cloaked presence deeper inside the firelit room -->
+    <g class="figure" fill="url(#bt-room-shadow)">
+      <path d="M1341.0 315 C1337.6 315.4 1335.8 318.8 1336.4 323.0 C1336.8 325.4 1337.8 327.0 1338.2 328.2 C1334.4 329.8 1331.4 334.2 1330.2 341.5 L1328.5 360 L1353.5 360 L1351.8 341.5 C1350.6 334.2 1347.6 329.8 1343.8 328.2 C1344.2 327.0 1345.2 325.4 1345.6 323.0 C1346.2 318.8 1344.4 315.4 1341.0 315 Z" />
     </g>
   </g>
 </svg>
