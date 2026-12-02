@@ -45,12 +45,41 @@ const harness = () => {
   const real = createEventStore(opened.db);
   // The stats read starts from the list of games: count it, and make it fail on demand.
   const reads = { count: 0, fail: null as string | null };
+  // Fault injection (#689): with `message` set, a game-record write is followed by a failing
+  // step of its effect (the autosave clear), so the record is saved but the effects do not finish.
+  const faults = {
+    message: null as string | null,
+    tripped: false,
+    thrown: 0,
+    // A save Continue cannot read: Continue is refused, no record is written (DEC-895).
+    unreadableSave: false,
+  };
+  const afterRecord = () => {
+    if (faults.message === null || !faults.tripped) return;
+    faults.thrown += 1;
+    throw new Error(faults.message);
+  };
   const store: EventStore = {
     ...real,
     listGameIds: () => {
       reads.count += 1;
       if (reads.fail !== null) throw new Error(reads.fail);
       return real.listGameIds();
+    },
+    append: (row) => {
+      if (row.kind !== "game-record") afterRecord();
+      const written = real.append(row);
+      if (row.kind === "game-record" && faults.message !== null) faults.tripped = true;
+      return written;
+    },
+    // The game-record effect clears the autosave of a finished game right after its record row.
+    clearAutosave: () => {
+      afterRecord();
+      return real.clearAutosave();
+    },
+    lastCheckpoint: (gameId) => {
+      const found = real.lastCheckpoint(gameId);
+      return found && faults.unreadableSave ? { ...found, stateJson: "not json" } : found;
     },
   };
   const log = createHostLogger({ dataDir: dir, mirror: false });
@@ -87,7 +116,7 @@ const harness = () => {
     devices: [],
     holdings: [],
   });
-  return { boot, store, clock, log, reads };
+  return { boot, store, clock, log, reads, faults };
 };
 
 type Seed = {
@@ -473,5 +502,113 @@ describe("the stats read is cached and its failures are logged once each (#637)"
     reads.fail = null;
     expect(boardStats(session)?.[0]).toBe("Outcome: Won");
     expect(statsErrors()).toHaveLength(2);
+  });
+
+  /** From the open stats screen: Play again, then play the new game to its end (no fault yet). */
+  const playAgainToEnd = async (
+    session: CoreSession,
+    pad: Pad,
+    clock: { advance: (ms: number) => void },
+    ending: "win" | "loss",
+    minutes: number,
+  ) => {
+    await pad.act("stats-play-again", "play-again");
+    for (const heroId of ["hero-a", "hero-b"]) {
+      if (session.state().holdings[heroId] == null) await pad.act("hero-hold", "take", { heroId });
+    }
+    await pad.act("continue-claim-heroes", "continue");
+    for (const step of session.state().setupSteps) {
+      if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
+      await pad.act(`continue-setup-${step.id}`, "continue");
+    }
+    await pad.act("continue-begin", "continue");
+    clock.advance(minutes * MIN);
+    for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+    armChapters(session, ending);
+    let idle = 0;
+    for (let guard = 0; guard < 600 && session.state().screen !== "session"; guard += 1) {
+      const pick = ["continue", "record", "done", "leave", "end-turn", "walk"]
+        .map((id) => session.state().offered.find((offer) => offer.open && offer.actionId === id))
+        .find((offer) => offer !== undefined);
+      if (!pick) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await session.whenIdle();
+        idle += 1;
+        if (idle > 20) break;
+        continue;
+      }
+      idle = 0;
+      await pad.act(pick.promptId, pick.actionId);
+    }
+  };
+
+  it("#689: a record that is saved but followed by a failing effect still clears the cache, and the error is logged", async () => {
+    const { boot, clock, log, reads, faults } = harness();
+    const session = await boot();
+    const pad = await playGame(session, clock, "win", 50);
+    // Game 1's stats are read and cached: it is the first win under its key.
+    expect(lengthLine(boardStats(session))).toBe(
+      "Length: 50 min (Best: this game · average 50 min)",
+    );
+    reads.count = 0;
+    boardStats(session);
+    expect(reads.count).toBe(0);
+
+    const errors = vi.spyOn(log, "error");
+    faults.message = "disk full after the record";
+    await playAgainToEnd(session, pad, clock, "win", 30);
+    // The fault fired after the second game's record was written.
+    expect(faults.tripped).toBe(true);
+    expect(faults.thrown).toBeGreaterThan(0);
+    expect(
+      errors.mock.calls.some(
+        ([code, message]) => code === "core-apply" && message === "disk full after the record",
+      ),
+    ).toBe(true);
+
+    // The next projection of game 1 reads the new best and average, not the cached 50 min.
+    faults.message = null;
+    await pad.act("stats-back", "back");
+    await pad.act("session-game-1", "open-game");
+    expect(lengthLine(boardStats(session))).toBe(
+      "Length: 50 min (Best: this game · average 40 min)",
+    );
+  });
+
+  it("#689: a Continue that writes no record clears the stats cache", async () => {
+    const { boot, store, clock, reads, faults } = harness();
+    const session = await boot();
+    const pad = await playGame(session, clock, "win", 50);
+    await playAgainAndQuit(session, pad);
+    // Game 1's stats are read and cached.
+    await pad.act("session-game-1", "open-game");
+    expect(lengthLine(boardStats(session))).toBe(
+      "Length: 50 min (Best: this game · average 50 min)",
+    );
+    reads.count = 0;
+    boardStats(session);
+    expect(reads.count).toBe(0);
+    await pad.act("stats-back", "back");
+
+    // A win under the same key reaches the log with no game-record effect in this session.
+    // Nothing clears the cache now but a Continue.
+    seedRecord(store, "old-1", { outcome: "won", activeMs: 20 * MIN });
+    await pad.act("session-game-1", "open-game");
+    expect(lengthLine(boardStats(session))).toBe(
+      "Length: 50 min (Best: this game · average 50 min)",
+    );
+    await pad.act("stats-back", "back");
+
+    // The saved game cannot be read, so Continue is refused: no record is written and the table
+    // stays on the session screen. It still clears the cache.
+    faults.unreadableSave = true;
+    const records = projectGameRecords(store).length;
+    await pad.act("continue-saved-game", "continue");
+    expect(session.state().screen).toBe("session");
+    expect(projectGameRecords(store)).toHaveLength(records);
+    await pad.act("session-game-1", "open-game");
+    expect(lengthLine(boardStats(session))).toBe(
+      "Length: 50 min (Best: this game · average 35 min)",
+    );
   });
 });
