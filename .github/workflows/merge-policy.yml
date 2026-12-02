@@ -351,14 +351,14 @@ jobs:
   # that window the gap stays until the hourly run. A comment on a plain issue doesn't run it:
   # a plain issue can't be armed or merge, so those runs only re-listed every open PR. Every
   # event on a PR, armed or not, is still a PR event or PR comment, so the `if` below leaves no
-  # new gap. The `if` only picks which events run
-  # the job; once it runs, any error still fails it (fails closed). Runs for one PR share a
-  # group, and a newer event replaces an older one; the hourly and manual runs share another
-  # and never cancel.
+  # new gap. The `if` only picks which events run the job; once it runs, any error still fails
+  # it (fails closed). Runs for one PR share a group, and a newer event replaces an older one;
+  # the hourly and manual runs share another and never cancel.
   # The check (issue #801): `merge-policy / disarm` shows on every PR. Before the end date it
   # passes with an empty list and its MERGE_TOKEN step shows as skipped; a run replaced by a
   # newer event on the same PR shows as cancelled. Both are normal, not a problem. Don't make
-  # it a required check in branch protection: a cancelled or skipped run would then block.
+  # it a required check in branch protection: a cancelled run would then block the merge. (A
+  # job skipped by a job-level `if` counts as a success there, so only cancelled runs block.)
   # A narrow race, which fails safe (issue #801): if this lists a PR while it is armed under a
   # non-auto tier, and the label job re-labels it merge:auto and keeps it armed before this
   # disarms it, the PR ends up merge:auto with auto-merge off. It can't merge by itself then,
