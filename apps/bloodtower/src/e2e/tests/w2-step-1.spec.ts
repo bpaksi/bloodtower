@@ -176,7 +176,7 @@ test(
       await untilScreen(page, "pick-story");
       await setSoundAndKeep(page);
       await expectStep(page, "Pick Story", "The Ruined Keep");
-      await expect(page.getByRole("button", { name: "Pick Hero A" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Pick Halden" })).toHaveCount(0);
       await act(page, `continue-pick-story-${STORY_ID}`, "continue");
 
       await expect(mainOf(page)).toHaveAttribute("data-screen", "game-settings");
@@ -187,7 +187,7 @@ test(
       expect(session.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
       await expectStep(page, "Party Join", /^\d+ of \d+ picked$/);
       await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAccessibleName(
-        "Pick Hero A",
+        "Pick Halden",
       );
       await expect(page.getByRole("button", { name: /^(Take|Claim|Hold)\b/ })).toHaveCount(0);
 

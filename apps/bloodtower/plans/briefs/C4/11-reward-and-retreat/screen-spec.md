@@ -15,13 +15,13 @@ Auto-advance: "Card taken" (after a Give to {hero} press), the retreat result an
 
 ## Purpose
 
-UI-040: the gold and drawn card on a Reveal; the iPads pick who takes the card. UI-039: what a retreat or fall cost, the foe painting and its step-up.
+UI-040: the gold and drawn card on a Reveal; the iPads pick who takes the card. In 1.0 every win shows the gold and no card (Bob, 2026-11-30; DEC-120); the card and its pick come in 1.1. UI-039: what a retreat or fall cost, the foe painting and its step-up.
 
 ## States and player actions
 
-- Board: shows the state and every line "Victory. You found {N} gold and a card. / Who takes {item}? / {hero} takes {item}. / You fell back. It cost {item}. / {hero} fell. It cost {item}. / The foe grows stronger." (Copy table: board.* rows); never scrolls.
+- Board: shows the state and every line "Victory. You found {N} gold. / Who takes {item}? / {hero} takes {item}. / You fell back. It cost {item}. / {hero} fell. It cost {item}. / The foe grows stronger." (Copy table: board.* rows); never scrolls. In 1.0 the victory line is gold only (Bob, 2026-11-30; DEC-120); "Who takes {item}?" and "{hero} takes {item}." wait for 1.1.
 - Gear: opens its panel on the Story board; picks on the iPad. Toolbar: **?** left, gear right.
-- Help (?): a help sheet on the iPad, "Tap Give to {hero} on an iPad to choose who takes the card." (Copy table: help.reward-and-retreat), `data-help-screen` = `reward-and-retreat`; it sends nothing to the host and does not pause.
+- Help (?): a help sheet on the iPad, "Tap Give to {hero} on an iPad to choose who takes the card." (Copy table: help.reward-and-retreat; stays locked for 1.1, Bob 2026-11-30; DEC-120). `data-help-screen` = `reward-and-retreat`; it sends nothing to the host and does not pause.
 
 ## Buttons (exact labels)
 
