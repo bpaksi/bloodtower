@@ -19,10 +19,10 @@ import { act, actByAction, actOn, deviceMain, readStatus } from "./support/devic
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const HERO_NAME: Record<(typeof HERO_IDS)[number], string> = {
-  "hero-a": "Hero A",
-  "hero-b": "Hero B",
-  "hero-c": "Hero C",
-  "hero-d": "Hero D",
+  "hero-a": "Halden",
+  "hero-b": "Tilda",
+  "hero-c": "Silas",
+  "hero-d": "Fenn",
 };
 const PLACE_TYPES = ["village", "bazaar", "citadel", "sanctuary"] as const;
 const REACHABLE_JOIN = () => "192.0.2.10";
@@ -651,10 +651,10 @@ test("W7 continue keeps an entered place and Leave returns to the move map", asy
         .sort(),
     ).toEqual([...HERO_IDS].sort());
     await expect(board.locator("[data-still]")).toHaveAttribute("data-still", `place.${building}`);
-    await expect(page.locator("[data-roster]")).toContainText("Hero A");
-    await expect(page.locator("[data-roster]")).toContainText("Hero B");
-    await expect(page.locator("[data-roster]")).toContainText("Hero C");
-    await expect(page.locator("[data-roster]")).toContainText("Hero D");
+    await expect(page.locator("[data-roster]")).toContainText("Halden");
+    await expect(page.locator("[data-roster]")).toContainText("Tilda");
+    await expect(page.locator("[data-roster]")).toContainText("Silas");
+    await expect(page.locator("[data-roster]")).toContainText("Fenn");
     await expect(page.locator('button[data-action-id="reconnect"]')).toHaveCount(0);
     expect(restarted.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
     expect(checkpointSeed(databasePath)).toBe("w7-continue");

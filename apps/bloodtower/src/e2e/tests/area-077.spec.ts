@@ -499,8 +499,8 @@ test("AREA-077 one shared press wins and a private line stays on its iPad", asyn
     await expect(deviceMain(pageB)).toHaveAttribute("data-screen", "claim-heroes");
     await holdHeroesFromTest(pageA, ["hero-a", "hero-b"]);
     await holdHeroesFromTest(pageB, ["hero-c", "hero-d"]);
-    await expect(pageA.getByText("Only Hero A hears this.")).toHaveCount(0);
-    await expect(pageB.getByText("Only Hero D hears this.")).toHaveCount(0);
+    await expect(pageA.getByText("Only Halden hears this.")).toHaveCount(0);
+    await expect(pageB.getByText("Only Fenn hears this.")).toHaveCount(0);
     await expect(pageA.locator("[data-private-line]")).toHaveCount(0);
     await expect(pageB.locator("[data-private-line]")).toHaveCount(0);
 
