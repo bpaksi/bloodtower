@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { tombSceneSchema } from "../../../protocols/v2/views.ts";
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import { tuningRoot } from "../battle/fixtures.ts";
+import { foeEntry } from "../battle/foes.ts";
 import type { BattleLocal } from "../battle/play.ts";
 import { initPlayState, type PlayState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
@@ -20,7 +21,7 @@ import { TOWER_DISCONNECTED, TOWER_READY } from "../session/tower.ts";
 import { projectShellView } from "../session/view.ts";
 import { TOMB_TUNING } from "./fixtures.ts";
 import { buildTomb, type TombRoom } from "./layout.ts";
-import type { TombLocal } from "./loop.ts";
+import { type TombLocal, tombLoop } from "./loop.ts";
 import { type TombRecord, tombRecordOf } from "./record.ts";
 
 /** C4 / 06: The Barrow played through the shell, from the Quest pick, by presses and waits. */
@@ -285,20 +286,27 @@ describe("C4/06 EV-04 and EV-23 listening, and the guardian's threshold", () => 
 });
 
 describe("C4/06 EV-13 listening is free and unlimited", () => {
-  it("costs no move and no gold, five times over, and says the room's kind", () => {
-    let state = visit();
-    const moves = ensurePicks(playOf(state)).moves[groupOf(state).id];
-    for (const [direction, kind] of [
-      ["left", "trap"],
-      ["right", "nothing"],
-    ] as const) {
+  it("costs nothing, five times down each kind of corridor, and sends the kind's sound", () => {
+    // From the entrance a trap and an empty room; from the empty room, a battle.
+    const listenFive = (start: ShellState, direction: string, kind: string) => {
+      let state = start;
+      const moves = ensurePicks(playOf(state)).moves[groupOf(state).id];
+      const gold = sheet(state, "hero-a").gold;
+      const serials: number[] = [];
       for (let i = 0; i < 5; i += 1) {
         state = press(state, `--listen--${direction}`);
-        expect(tomb(state)?.heard).toMatchObject({ direction, hint: kind });
+        expect(parses(state).heard).toMatchObject({ direction, sound: `snd.listen-${kind}` });
+        serials.push(parses(state).heard?.serial as number);
       }
-    }
-    expect(ensurePicks(playOf(state)).moves[groupOf(state).id]).toBe(moves);
-    expect(sheet(state, "hero-a").gold).toBe(15);
+      // A new serial each time, so the board plays it each time.
+      expect(new Set(serials).size).toBe(5);
+      expect(ensurePicks(playOf(state)).moves[groupOf(state).id]).toBe(moves);
+      expect(sheet(state, "hero-a").gold).toBe(gold);
+      return state;
+    };
+    listenFive(visit(), "left", "trap");
+    const right = listenFive(visit(), "right", "nothing");
+    listenFive(press(right, "--guard--right"), "ahead", "battle");
   });
 });
 
@@ -532,10 +540,18 @@ describe("C4/12 the Tomb's view", () => {
 });
 
 describe("C4/06 EV-12 battle rooms hold the quest's foe at the quest's level", () => {
-  it("is level 2 in a level-2 quest's tomb", () => {
+  it("is the level-2 quest's foe at level 2 in every battle room of its tomb", () => {
+    const seen: number[] = [];
     let state = press(visit(build({ tomb: handTomb(2) })), "--bold--right");
-    state = press(state, "--bold--ahead");
-    expect(battle(state)?.battle.foe.level).toBe(2);
+    for (const onward of ["--bold--ahead", "--bold--ahead"]) {
+      state = press(nextBattle(state, 1, [true]), onward);
+      expect(battle(state)?.battle.foe).toMatchObject({ id: foeEntry(2).id, level: 2 });
+      expect(battle(state)?.foeName).toBe(foeEntry(2).name);
+      seen.push(tomb(state)?.at as number);
+      state = fight(state);
+    }
+    const rooms = handTomb().layout.rooms.filter((r) => r.kind === "battle");
+    expect(seen).toEqual(rooms.map((r) => r.id));
   });
 });
 
@@ -597,13 +613,36 @@ describe("C4/06 EV-19 a trap fall in the Tomb", () => {
   });
 
   it.each([
+    ["the Pit", "left", 1, { hp: { "hero-a": 4 } }],
+    ["Falling Rocks", "ahead", 2, { hp: { "hero-a": 2 } }],
+  ] as const)("(a) and (e) %s fell one of two: the spent room asks nothing again", (...args) => {
+    const [, door, roomId, setup] = args;
+    let state = press(visit(build(setup)), `--bold--${door}`);
+    if (door === "left") state = press(state, "--victim--hero-a");
+    expect(sheet(state, "hero-a")).toMatchObject({ corruptions: 1, hp: { hp: 1 } });
+    state = endWait(state);
+    expect(tomb(state)?.outcome).toBeNull();
+    expect(record(state).cleared).toContain(roomId);
+    const later = press(
+      visit(build({ ...setup, tomb: structuredClone(record(press(state, "--leave"))) })),
+      `--bold--${door}`,
+    );
+    expect(tomb(later)?.step.kind).toBe("room");
+    expect(hp(later, "hero-a")).toBe(setup.hp["hero-a"]);
+  });
+
+  it.each([
     ["Falling Rocks fells both", { hp: { "hero-a": 2, "hero-b": 1 }, gold: 30 }, "ahead", 2],
     ["the Pit fells a solo hero", { heroes: ["hero-a"], hp: { "hero-a": 4 }, gold: 30 }, "left", 1],
   ] as const)("(b) and (e) %s: the quest fails, no gold goes, the trap is spent", (...args) => {
     const [, setup, door, roomId] = args;
+    const results = vi.spyOn(tombLoop, "resultUp");
     let state = press(visit(build(setup as Setup)), `--bold--${door}`);
     if (door === "left") state = press(state, "--victim--hero-a");
     state = endWait(state);
+    // The Tomb hands up `failed`, not the `left` of a group that walked out.
+    expect(results.mock.results.map((r) => r.value?.outcome)).toEqual(["failed"]);
+    results.mockRestore();
     for (const id of groupOf(state).heroIds) {
       expect(hp(state, id)).toBe(1);
       expect(sheet(state, id).corruptions).toBe(1);
@@ -650,25 +689,98 @@ describe("C4/06 EV-19 a trap fall in the Tomb", () => {
 });
 
 describe("C4/06 EV-22 a trap is the one dealt at the build", () => {
-  it("holds the same trap whichever room is entered first", () => {
-    // A seed whose built tomb has two trap rooms off the entrance.
-    const seed = Array.from({ length: 2_000 }, (_, i) => `ev22-${i}~test-event:none`).find((s) => {
-      const layout = buildTomb({ seed: `${s}:tomb:barrow`, tuning: TOMB_TUNING });
-      const near = Object.values(layout.rooms[0]?.doors ?? {});
-      return near.filter((d) => d !== "exit" && layout.rooms[d]?.kind === "trap").length >= 2;
+  /** The two trap rooms off the entrance, where the built Tomb holds two different traps. */
+  const twoTraps = (seed: string) => {
+    const layout = buildTomb({ seed: `${seed}:tomb:barrow`, tuning: TOMB_TUNING });
+    const near = Object.entries(layout.rooms[0]?.doors ?? {}).flatMap(([direction, door]) => {
+      const trap = door === "exit" ? null : layout.rooms[door]?.trap;
+      return trap ? [{ direction, door: door as number, trap }] : [];
     });
-    if (!seed) throw new Error("No seed has two traps off the entrance.");
-    const fresh = visit(build({ seed, tomb: null }));
-    const layout = record(fresh).layout;
-    const doors = Object.entries(layout.rooms[0]?.doors ?? {}).filter(
-      ([, d]) => d !== "exit" && layout.rooms[d]?.kind === "trap",
+    const first = near[0];
+    const other = near.find((row) => row.trap !== first?.trap);
+    return first && other ? { layout, rooms: [first, other] } : null;
+  };
+
+  it("holds the same trap in both orders of entry, on two runs of one seed", () => {
+    const seed = Array.from({ length: 5_000 }, (_, i) => `ev22-${i}~test-event:none`).find(
+      twoTraps,
     );
-    const sprung = (direction: string) => {
-      const step = tomb(press(visit(build({ seed, tomb: null })), `--bold--${direction}`))?.step;
-      return step?.kind === "trap" ? step.trap : null;
+    const found = seed ? twoTraps(seed) : null;
+    if (!seed || !found) throw new Error("No seed has two different traps off the entrance.");
+
+    /** One run: enters both rooms in this order, keeping the Tomb between the visits. */
+    const run = (rooms: typeof found.rooms) => {
+      let kept: TombRecord | null = null;
+      return rooms.map(({ direction, door }) => {
+        let state = visit(build({ seed, tomb: kept }));
+        expect(record(state).layout).toEqual(found.layout);
+        state = press(state, `--bold--${direction}`);
+        const step = tomb(state)?.step;
+        const trap = step?.kind === "trap" ? step.trap : null;
+        if (trap === "pit") state = press(state, "--victim--hero-a");
+        state = endWait(state);
+        // Entering drew nothing new: the room's dealt trap is as built.
+        expect(record(state).layout).toEqual(found.layout);
+        kept = structuredClone(record(press(state, "--leave")));
+        return [door, trap] as const;
+      });
     };
-    for (const [direction, door] of [...doors, ...[...doors].reverse()]) {
-      expect(sprung(direction)).toBe(layout.rooms[door as number]?.trap);
+
+    const forward = run(found.rooms);
+    const backward = run([...found.rooms].reverse());
+    const dealt = found.rooms.map(({ door, trap }) => [door, trap] as const);
+    expect(forward).toEqual(dealt);
+    expect(backward).toEqual([...dealt].reverse());
+  });
+});
+
+describe("C4/06 EV-02 every room is nothing, battle or trap", () => {
+  /** The doors from the entrance to each room, never through the guardian's. */
+  const ways = (layout: TombRecord["layout"]) => {
+    const found = new Map<number, { directions: string[]; passed: number[] }>([
+      [0, { directions: [], passed: [] }],
+    ]);
+    const queue = [0];
+    for (const at of queue) {
+      const here = found.get(at);
+      if (!here || layout.rooms[at]?.kind === "guardian") continue;
+      for (const [direction, door] of Object.entries(layout.rooms[at]?.doors ?? {})) {
+        if (door === "exit" || found.has(door)) continue;
+        found.set(door, {
+          directions: [...here.directions, direction],
+          passed: at === 0 ? [] : [...here.passed, at],
+        });
+        queue.push(door);
+      }
+    }
+    found.delete(0);
+    return found;
+  };
+
+  /** What the table is shown on entering the room the last press opened. */
+  const shownKind = (start: ShellState): "nothing" | "battle" | "trap" => {
+    let state = start;
+    const step = tomb(state)?.step;
+    if (step?.kind === "threshold") state = press(state, `--guard--${step.direction}`);
+    if (battle(state)) return "battle";
+    const entered = tomb(state)?.step.kind;
+    if (entered === "trap") return "trap";
+    if (entered === "room") return "nothing";
+    throw new Error(`Entering showed ${String(entered)}.`);
+  };
+
+  it.each([0, 1, 2, 3, 4, 5])("enters every room of built Tomb %i", (n) => {
+    const seed = `ev02-${n}~test-event:none`;
+    const built = structuredClone(record(visit(build({ seed, tomb: null }))));
+    const paths = ways(built.layout);
+    expect(paths.size).toBe(built.layout.rooms.length - 1);
+    for (const [id, { directions, passed }] of paths) {
+      // The rooms on the way are spent, so only the room under test answers.
+      const kept = { ...structuredClone(built), cleared: [0, ...passed] };
+      let state = visit(build({ seed, tomb: kept }));
+      for (const direction of directions) state = press(state, `--bold--${direction}`);
+      const kind = built.layout.rooms[id]?.kind;
+      expect([id, shownKind(state)]).toEqual([id, kind === "guardian" ? "battle" : kind]);
     }
   });
 });
@@ -704,6 +816,42 @@ describe("C4/06 EV-20 a trap fall through the session", () => {
     state = fight(state);
     expect(tomb(state)?.step.kind).toBe("room");
     expect(sheet(state, "hero-a").gold).toBeGreaterThanOrEqual(15);
+  });
+
+  /** The same road into a Spine Fiends room, played one round on a forced win. */
+  const spineRound = (wounds: number) => {
+    const { seed, direction, onward } = seedWith("falling-rocks");
+    let state = endWait(
+      press(visit(build({ seed, tomb: null, hp: { "hero-a": 2 } })), `--bold--${direction}`),
+    );
+    state = press(nextBattle(state, wounds + 1, [true]), `--bold--${onward}`);
+    const fiends = battle(state)?.battle;
+    if (!fiends) throw new Error("No battle is on.");
+    // No pack of 1.0 names Spine Fiends, so the fixture gives this foe their Spines.
+    fiends.foe.wonRoundAbility = "spines";
+    state = press(state, "--fight");
+    for (const id of ["hero-a", "hero-b"]) {
+      state = press(state, `--${id}--r1--attack`, state.holdings[id] ?? "");
+    }
+    const after = battle(state);
+    if (!after) throw new Error("The battle ended before it could be read.");
+    return { state, after };
+  };
+
+  it("a Spine Fiends room of count 1 is won on the round with no Spines line", () => {
+    // The Bold entry cuts 1, so a fixture count of 2 meets the round at 1.
+    const { state, after } = spineRound(1);
+    expect(after.battle.foe.wonRoundAbility).toBe("spines");
+    expect(after.battle.result?.kind).toBe("won");
+    expect(after.battle.log.map((e) => e.kind)).not.toContain("round.spines");
+    expect(JSON.stringify(projectShellView(state))).not.toMatch(/spine/i);
+    expect(tomb(fight(state))?.step.kind).toBe("room");
+  });
+
+  it("the same room with a count to spare does show the Spines", () => {
+    const { after } = spineRound(12);
+    expect(after.battle.result).toBeNull();
+    expect(after.battle.log.map((e) => e.kind)).toContain("round.spines");
   });
 
   it("a Pit fells a solo hero: back on the board, the quest failed, the purse unchanged", () => {
@@ -838,7 +986,8 @@ describe("C4/06 EV-18 and EV-21 Continue", () => {
     ["a retreat", false],
     ["a fall", true],
   ])("keeps an uncleared room and its foe's count after %s", (_, fall) => {
-    const run = (save: boolean): ShellState => {
+    const run = (save: boolean) => {
+      const results = vi.spyOn(tombLoop, "resultUp");
       let state = press(
         visit(build(fall ? { hp: { "hero-a": 1, "hero-b": 1 } } : {})),
         "--bold--right",
@@ -846,13 +995,25 @@ describe("C4/06 EV-18 and EV-21 Continue", () => {
       state = nextBattle(state, 7, [false, false, false, false]);
       state = press(state, "--guard--ahead");
       if (save) state = saveAndRestore(state);
-      return fall ? fight(state) : retreat(state);
+      state = fall ? fight(state) : retreat(state);
+      if (save) state = saveAndRestore(state);
+      const result = results.mock.results.map((r) => r.value);
+      results.mockRestore();
+      return { state, result };
     };
-    const straight = record(run(false));
-    const restored = record(saveAndRestore(run(true)));
-    expect(restored).toEqual(straight);
-    expect(restored.cleared).not.toContain(4);
-    expect(restored.standing[4]?.wounds).toBeGreaterThan(0);
+    const straight = run(false);
+    const restored = run(true);
+    expect(record(restored.state)).toEqual(record(straight.state));
+    expect(record(restored.state).cleared).not.toContain(4);
+    expect(record(restored.state).standing[4]?.wounds).toBeGreaterThan(0);
+    // The Tomb's result, and what it left behind, are the uninterrupted run's.
+    expect(straight.result.map((r) => r?.outcome)).toEqual([fall ? "failed" : "left"]);
+    expect(restored.result).toEqual(straight.result);
+    expect(quests(restored.state)).toEqual(quests(straight.state));
+    expect(groupOf(restored.state)).toEqual(groupOf(straight.state));
+    for (const id of ["hero-a", "hero-b"]) {
+      expect(sheet(restored.state, id)).toEqual(sheet(straight.state, id));
+    }
   });
 
   it("a trap paid before the save is not paid again", () => {
