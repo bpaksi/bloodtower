@@ -707,7 +707,7 @@ describe("corruption mark on the band", () => {
           guard: null,
           foe: {
             id: "f",
-            name: "Cave Wolves",
+            name: "Road Raiders",
             level: 1,
             wounds: 7,
             start: 7,

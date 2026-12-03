@@ -4,7 +4,8 @@ import type { FoeInput, RoundCard } from "./loop.ts";
  * The foes of 1.0 until the A1 art run and the pack's foe entries land (Q-C4-15, C5). A pack has no
  * foe entries yet, so one placeholder foe stands for each level: a name, two traits from DEC-068's
  * set (DEC-579) and the eight round cards (DEC-649). Every card hits the foe's level (DEC-703).
- * The painting is one placeholder per level, drawn by the board from `level`.
+ * The painting is the pack's `foe.level-N` still, drawn by the board from `level`; the names and traits follow what
+ * those four paintings show (Bob, 2026-12-03, #671).
  */
 
 export const FOE_TRAITS = ["Beast", "Magic", "Humanoid", "Melee", "Undead", "Stealth"] as const;
@@ -17,10 +18,10 @@ export type FoeEntry = {
 };
 
 const ENTRIES: Record<number, FoeEntry> = {
-  1: { id: "foe-level-1", name: "Cave Wolves", traits: ["Beast", "Melee"] },
-  2: { id: "foe-level-2", name: "Barrow Wights", traits: ["Undead", "Melee"] },
-  3: { id: "foe-level-3", name: "Hex Witches", traits: ["Humanoid", "Magic"] },
-  4: { id: "foe-level-4", name: "Night Stalkers", traits: ["Humanoid", "Stealth"] },
+  1: { id: "foe-level-1", name: "Road Raiders", traits: ["Humanoid", "Melee"] },
+  2: { id: "foe-level-2", name: "Moor Raiders", traits: ["Humanoid", "Stealth"] },
+  3: { id: "foe-level-3", name: "Sworn Guard", traits: ["Humanoid", "Melee"] },
+  4: { id: "foe-level-4", name: "Tower Oathsworn", traits: ["Humanoid", "Magic"] },
 };
 
 /** A level past the table reuses the last entry's traits and takes the level in its name. */
