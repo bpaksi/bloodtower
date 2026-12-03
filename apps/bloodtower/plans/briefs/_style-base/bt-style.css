@@ -177,7 +177,7 @@ body.bt { margin: 0; background: var(--bt-grain), var(--bt-void); color: var(--b
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 15;
+  z-index: 22; /* CU/18: over the bar, so the lower rings frame the medallion discs */
   pointer-events: none;
   background-image:
     url("../../../public/ipad/corners/corner-tl.png"),
@@ -185,21 +185,20 @@ body.bt { margin: 0; background: var(--bt-grain), var(--bt-void); color: var(--b
     url("../../../public/ipad/corners/corner-bl.png"),
     url("../../../public/ipad/corners/corner-br.png");
   background-position: left top, right top, left bottom, right bottom;
-  background-size: min(22%, 168px) auto;
+  background-size: 160px 160px; /* CU/18 (ART-080): a fixed 160 px, never scaled */
   background-repeat: no-repeat;
 }
 .bt-ipad-corners {
   position: absolute;
   inset: 0;
-  z-index: 15;
+  z-index: 22; /* CU/18: over the bar, so the lower rings frame the medallion discs */
   pointer-events: none;
 }
 .bt-ipad-corner {
   position: absolute;
   display: block;
-  width: 22%;
-  max-width: 168px;
-  aspect-ratio: 1;
+  width: 160px; /* CU/18 (ART-080): a fixed 160 px in both orientations */
+  height: 160px;
   background-repeat: no-repeat;
   background-size: contain;
 }
@@ -213,16 +212,44 @@ body.bt { margin: 0; background: var(--bt-grain), var(--bt-void); color: var(--b
   padding: clamp(18px, 3.5%, 28px) clamp(56px, 14%, 112px) var(--bt-sp-2);
   background: transparent; color: var(--bt-iron-gall); border-bottom: 0;
 }
-.bt-bar--bottom {
-  border-bottom: 0; border-top: 1px solid var(--bt-vellum-shadow);
-  justify-content: center; padding: var(--bt-sp-3) var(--bt-sp-5);
+/* CU/18 (DEC-706, ART-080, UI-032): an 88 px bar whose rule sits on the medallion centre line
+   (44 px up) and runs into each lower flourish. ? and gear are the bar's first and last buttons,
+   drawn as 60 px round discs centred 44 px from the side and bottom, inside the corner rings. */
+.bt-bar--bottom,
+.bt-device footer.bt-bar--bottom {
+  border-bottom: 0; border-top: 0;
+  box-sizing: border-box; min-height: 88px;
+  justify-content: center; align-items: center; padding: 0 var(--bt-sp-5);
   background: transparent; color: var(--bt-iron-gall);
 }
-.bt-bar--bottom .bt-iconbtn {
-  background: var(--bt-bone); color: var(--bt-iron-gall);
-  border: 2px solid var(--bt-vellum-shadow);
-  min-width: var(--bt-tap); justify-content: center;
+.bt-bar--bottom::before {
+  content: ""; position: absolute; z-index: -1;
+  top: 44px; left: 120px; right: 120px; height: 1px;
+  background: var(--bt-vellum-shadow); pointer-events: none;
 }
+.bt-bar--bottom > span:not(:empty) { position: relative; padding: 0 var(--bt-sp-3); background: var(--bt-parchment); }
+.bt-bar--bottom .bt-iconbtn {
+  background: none; color: var(--bt-iron-gall); border: 0;
+  font-family: var(--bt-font-label); letter-spacing: .06em; justify-content: center;
+}
+.bt-bar--bottom > .bt-iconbtn:first-child,
+.bt-bar--bottom > .bt-iconbtn:last-child {
+  position: absolute; bottom: 14px; z-index: 1;
+  box-sizing: border-box; width: 60px; height: 60px; min-width: 60px; min-height: 60px;
+  padding: 0; border: 0; border-radius: 50%;
+  background: var(--bt-bone); color: var(--bt-iron-gall);
+  font-family: var(--bt-font-title); font-size: 26px; font-weight: 700; line-height: 1; letter-spacing: 0;
+}
+.bt-bar--bottom > .bt-iconbtn:first-child { left: 14px; }
+.bt-bar--bottom > .bt-iconbtn:last-child { right: 14px; }
+.bt-bar--bottom > .bt-iconbtn:first-child:active,
+.bt-bar--bottom > .bt-iconbtn:last-child:active,
+.bt-bar--bottom > .bt-iconbtn[aria-expanded="true"] {
+  background: var(--bt-parchment-dark); box-shadow: inset 0 2px 6px rgb(42 29 20 / .45);
+}
+.bt-bar--bottom > .bt-iconbtn:first-child:focus-visible,
+.bt-bar--bottom > .bt-iconbtn:last-child:focus-visible { outline: 2px solid var(--bt-iron-gall); outline-offset: 2px; }
+.bt-bar--bottom > .bt-iconbtn:last-child .bt-icon { width: 28px; height: 28px; }
 .bt-stage { position: relative; z-index: 10; overflow: auto; padding: var(--bt-sp-2) clamp(24px, 10%, 84px) var(--bt-sp-4); }
 .bt-page { min-height: 100%; padding: var(--bt-sp-2) var(--bt-sp-4); }
 .bt-stage > .bt-frame { min-height: 100%; }

@@ -274,7 +274,7 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 | `landing/window-mask/window-silhouette.svg` | effect | Landing tower window cloaked silhouette (`introMovie.ts:7`, `TitleScreen.tsx`) | not declared | nothing |
 | `board/dialog-frame/dialog-frame.svg` | UI | Every centred board dialog (`board.css:1910`; `DialogFrame.tsx:232`) | not declared | nothing |
 | `board/dialog-frame/dialog-parchment.webp` | UI | Dialog parchment tile (`board.css:1918`) | not declared | nothing |
-| `ipad/corners/corner-{tl,tr,bl,br}.png` (4) | UI | iPad screen corners (`IpadCorners.tsx:16`) | not declared | nothing |
+| `ipad/corners/corner-{tl,tr,bl,br}.png` (4) | UI | iPad screen corners, 480×480 @3x drawn at a fixed 160 pt; the lower two hold the ? and gear medallion rings (CU/18, ART-080 rev 2026-11-29; `IpadCorners.tsx:19`) | not declared (art approved by Bob, via Warden, 2026-11-29 9:40 AM ET) | nothing |
 | `ipad/b-engraved-ipad-move-map.jpg` | UI | Tests only (a mock reference, `ipadCorners.test.ts:11`) | not declared | nothing |
 | `audio/signature/signature-bed.m4a` | ambience | From landing through Sound and Pick Game (`tracks.ts:21`) | not declared | nothing |
 | `audio/signature/motif-sting.m4a` | effect | First board click, and the voice test clip (`tracks.ts:23`) | not declared | nothing |
