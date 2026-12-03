@@ -205,17 +205,17 @@ endings:
     - {way: buildings, text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land."}
 
 assets:
-  - {id: place.village, type: still, target: storyboard, status: draft, path: assets/place-village.jpg}
-  - {id: place.bazaar, type: still, target: storyboard, status: draft, path: assets/place-bazaar.jpg}
-  - {id: place.citadel, type: still, target: storyboard, status: draft, path: assets/place-citadel.jpg}
-  - {id: place.sanctuary, type: still, target: storyboard, status: draft, path: assets/place-sanctuary.jpg}
-  # Story paintings, group 1 (inventory §3 issue 2): AI drafts, 2026-11-26, 1920x1080; Bob ticks finals in approval.md.
-  - {id: painting.ch1-the-roads, type: still, target: storyboard, status: draft, path: assets/painting.ch1-the-roads.webp}
-  - {id: painting.ch2-the-keep, type: still, target: storyboard, status: draft, path: assets/painting.ch2-the-keep.webp}
-  - {id: painting.ch3-the-tower, type: still, target: storyboard, status: draft, path: assets/painting.ch3-the-tower.webp}
-  - {id: painting.keep-sealed-door, type: still, target: storyboard, status: draft, path: assets/painting.keep-sealed-door.webp}
-  - {id: painting.finale-win, type: still, target: storyboard, status: draft, path: assets/painting.finale-win.webp}
-  - {id: painting.finale-loss, type: still, target: storyboard, status: draft, path: assets/painting.finale-loss.webp}
+  - {id: place.village, type: still, target: storyboard, status: final, path: assets/place-village.jpg}
+  - {id: place.bazaar, type: still, target: storyboard, status: final, path: assets/place-bazaar.jpg}
+  - {id: place.citadel, type: still, target: storyboard, status: final, path: assets/place-citadel.jpg}
+  - {id: place.sanctuary, type: still, target: storyboard, status: final, path: assets/place-sanctuary.jpg}
+  # Story paintings, group 1 (inventory §3 issue 2): AI art, 2026-11-26, 1920x1080, final by Bob's ticks of 2026-11-27 (#654).
+  - {id: painting.ch1-the-roads, type: still, target: storyboard, status: final, path: assets/painting.ch1-the-roads.webp}
+  - {id: painting.ch2-the-keep, type: still, target: storyboard, status: final, path: assets/painting.ch2-the-keep.webp}
+  - {id: painting.ch3-the-tower, type: still, target: storyboard, status: final, path: assets/painting.ch3-the-tower.webp}
+  - {id: painting.keep-sealed-door, type: still, target: storyboard, status: final, path: assets/painting.keep-sealed-door.webp}
+  - {id: painting.finale-win, type: still, target: storyboard, status: final, path: assets/painting.finale-win.webp}
+  - {id: painting.finale-loss, type: still, target: storyboard, status: final, path: assets/painting.finale-loss.webp}
   # Quest scene paintings and item art (inventory §3 issue 17, #694): AI art, 2026-11-30, final by Bob's ticks of 2026-12-02;
   # paintings 1920x1080, item cards 1024x1024 (UI-036 names no pixel size). Bob ticks finals in approval.md.
   - {id: painting.quest-herald, type: still, target: storyboard, status: final, path: assets/painting.quest-herald.webp}
@@ -225,27 +225,27 @@ assets:
   - {id: item.tomas-map, type: still, target: storyboard, status: final, path: assets/item.tomas-map.webp}
   - {id: item.signet, type: still, target: storyboard, status: final, path: assets/item.signet.webp}
   - {id: item.oath-blade, type: still, target: storyboard, status: final, path: assets/item.oath-blade.webp}
-  # Foes, group 2 (inventory §3 issue 3): AI drafts, 2026-11-26, 1920x1080; Bob ticks finals in approval.md.
-  - {id: foe.level-1, type: still, target: storyboard, status: draft, path: assets/foe.level-1.webp}
-  - {id: foe.level-2, type: still, target: storyboard, status: draft, path: assets/foe.level-2.webp}
-  - {id: foe.level-3, type: still, target: storyboard, status: draft, path: assets/foe.level-3.webp}
-  - {id: foe.level-4, type: still, target: storyboard, status: draft, path: assets/foe.level-4.webp}
-  - {id: "foe.warden~phase-1", type: still, target: storyboard, status: draft, path: "assets/foe.warden~phase-1.webp"}
-  - {id: "foe.warden~phase-2", type: still, target: storyboard, status: draft, path: "assets/foe.warden~phase-2.webp"}
-  - {id: "foe.warden~phase-3", type: still, target: storyboard, status: draft, path: "assets/foe.warden~phase-3.webp"}
-  - {id: foe.keep-garrison, type: still, target: storyboard, status: draft, path: assets/foe.keep-garrison.webp}
-  # Tomb sections, traps and Tower maps, group 3 (inventory §3 issue 4): AI drafts, 2026-11-26, 1920x2160 (8:9); Bob ticks finals in approval.md.
-  - {id: "painting.keep-crypt~left-corridor", type: still, target: storyboard, status: draft, path: "assets/painting.keep-crypt~left-corridor.webp"}
-  - {id: "painting.keep-crypt~left-wall", type: still, target: storyboard, status: draft, path: "assets/painting.keep-crypt~left-wall.webp"}
-  - {id: "painting.keep-crypt~ahead-corridor", type: still, target: storyboard, status: draft, path: "assets/painting.keep-crypt~ahead-corridor.webp"}
-  - {id: "painting.keep-crypt~ahead-wall", type: still, target: storyboard, status: draft, path: "assets/painting.keep-crypt~ahead-wall.webp"}
-  - {id: "painting.keep-crypt~right-corridor", type: still, target: storyboard, status: draft, path: "assets/painting.keep-crypt~right-corridor.webp"}
-  - {id: "painting.keep-crypt~right-wall", type: still, target: storyboard, status: draft, path: "assets/painting.keep-crypt~right-wall.webp"}
-  - {id: painting.trap-pit, type: still, target: storyboard, status: draft, path: assets/painting.trap-pit.webp}
-  - {id: painting.trap-falling-rocks, type: still, target: storyboard, status: draft, path: assets/painting.trap-falling-rocks.webp}
-  - {id: painting.tower-basement-map, type: still, target: storyboard, status: draft, path: assets/painting.tower-basement-map.webp}
-  - {id: painting.tower-main-map, type: still, target: storyboard, status: draft, path: assets/painting.tower-main-map.webp}
-  - {id: painting.tower-top-map, type: still, target: storyboard, status: draft, path: assets/painting.tower-top-map.webp}
+  # Foes, group 2 (inventory §3 issue 3): AI art, 2026-11-26, 1920x1080, final by Bob's ticks of 2026-11-27 (#654).
+  - {id: foe.level-1, type: still, target: storyboard, status: final, path: assets/foe.level-1.webp}
+  - {id: foe.level-2, type: still, target: storyboard, status: final, path: assets/foe.level-2.webp}
+  - {id: foe.level-3, type: still, target: storyboard, status: final, path: assets/foe.level-3.webp}
+  - {id: foe.level-4, type: still, target: storyboard, status: final, path: assets/foe.level-4.webp}
+  - {id: "foe.warden~phase-1", type: still, target: storyboard, status: final, path: "assets/foe.warden~phase-1.webp"}
+  - {id: "foe.warden~phase-2", type: still, target: storyboard, status: final, path: "assets/foe.warden~phase-2.webp"}
+  - {id: "foe.warden~phase-3", type: still, target: storyboard, status: final, path: "assets/foe.warden~phase-3.webp"}
+  - {id: foe.keep-garrison, type: still, target: storyboard, status: final, path: assets/foe.keep-garrison.webp}
+  # Tomb sections, traps and Tower maps, group 3 (inventory §3 issue 4): AI art, 2026-11-26, 1920x2160 (8:9), final by Bob's ticks of 2026-11-27 (#654).
+  - {id: "painting.keep-crypt~left-corridor", type: still, target: storyboard, status: final, path: "assets/painting.keep-crypt~left-corridor.webp"}
+  - {id: "painting.keep-crypt~left-wall", type: still, target: storyboard, status: final, path: "assets/painting.keep-crypt~left-wall.webp"}
+  - {id: "painting.keep-crypt~ahead-corridor", type: still, target: storyboard, status: final, path: "assets/painting.keep-crypt~ahead-corridor.webp"}
+  - {id: "painting.keep-crypt~ahead-wall", type: still, target: storyboard, status: final, path: "assets/painting.keep-crypt~ahead-wall.webp"}
+  - {id: "painting.keep-crypt~right-corridor", type: still, target: storyboard, status: final, path: "assets/painting.keep-crypt~right-corridor.webp"}
+  - {id: "painting.keep-crypt~right-wall", type: still, target: storyboard, status: final, path: "assets/painting.keep-crypt~right-wall.webp"}
+  - {id: painting.trap-pit, type: still, target: storyboard, status: final, path: assets/painting.trap-pit.webp}
+  - {id: painting.trap-falling-rocks, type: still, target: storyboard, status: final, path: assets/painting.trap-falling-rocks.webp}
+  - {id: painting.tower-basement-map, type: still, target: storyboard, status: final, path: assets/painting.tower-basement-map.webp}
+  - {id: painting.tower-main-map, type: still, target: storyboard, status: final, path: assets/painting.tower-main-map.webp}
+  - {id: painting.tower-top-map, type: still, target: storyboard, status: final, path: assets/painting.tower-top-map.webp}
   # Demo line (A1 step 8b-1, D48). Provenance: checklist id vo.loremaster.seal-break-1 -> this id.
   # Voice is provisional (Charon). No file yet: it stays unavailable (caption only) until packed.
   - {id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The roads are clear, and a seal breaks like an old oath giving way. Ahead stands the Ruined Keep."}
