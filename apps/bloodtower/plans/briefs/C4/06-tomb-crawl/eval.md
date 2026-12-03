@@ -5,6 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: none
 - Done-when: EV-01 … EV-21; survival evals last (EV-14, EV-18, EV-21).
+- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-05 adds the Signet holder pick (DEC-653, DEC-674); EV-13 uses the pack's hyphenated listen ids; the QD-02/QD-04 section names its owner gap. Needs Bob's approval row.
 - Amended 2026-11-28 (#591): EV-19 adds the Pit above the loss to (a), each hero's HP and corruption to (b), and points to EV-17(c) and EV-18 for the battle-room retreat (Bob, 2026-11-28, rulings file for #591 (reviewed by Warden and Gamewright)).
 - Amended 2026-11-22: EV-19 to EV-21 moved from D2 / 01 (#585; DEC-906, DEC-907, DEC-939 to DEC-941), Bob "Yes, option (a)". Needs Bob's approval row.
 - Amended 2026-11-18: EV-15 to EV-18 moved from F1 / 01-tomb-to-battle (#505), Bob 2026-11-18 7:12 AM ET (F1 became cards-only). Needs Bob's new approval row.
@@ -43,8 +44,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-662, DEC-608.
 - Method: unit
 - How: (sim) beat the guardian.
-- Pass evidence: a battle against the quest's foe at the quest's level + 1; Signet to the group; quest done.
-- Fails if: no Signet.
+- Pass evidence: a battle against the quest's foe at the quest's level + 1; the group is asked which present hero takes the Signet and exactly that hero holds it (DEC-653, DEC-674); quest done.
+- Fails if: no Signet, it goes to a hero who is not present, it is given with no pick, or more than one hero holds it.
 
 ### EV-06 — A trap costs its flat loss
 - Requirement: DEC-489, DEC-606.
@@ -99,8 +100,9 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-587, DEC-618.
 - Method: unit
 - How: listen 5 times down one corridor of each kind, with a seed giving true hints.
-- Pass evidence: no move or gold spent; board sound `snd.listen_nothing` / `snd.listen_trap` / `snd.listen_battle` by kind, each time.
+- Pass evidence: no move or gold spent; board sound `snd.listen-nothing` / `snd.listen-trap` / `snd.listen-battle` by kind (the ids declared in `packs/base/pack.yaml`; hyphens, not underscores), each time.
 - Fails if: a cost, a refusal, or a wrong sound id.
+- Note: those entries use `path:`, and `/packs/<id>/by-id/` reads `assets/index.json`, which is not in the repo. The by-id route is #825's second item; the unit test here checks the id sent to the board, not the file served.
 
 ### Moved from F1 (#505), Bob 2026-11-18 7:12 AM ET: the Tomb room and its foe across visits (EV-15 to EV-17)
 
@@ -167,7 +169,7 @@ Source: F1 / 01-tomb-to-battle eval.md and docs/audits/2026-11-12-f1-tomb-to-bat
 
 ## Checks owned by #591, not by #449 (Bob, 2026-11-27, via Warden)
 
-#449 does not add these. They are the #591 follow-up for QD-02 and QD-04.
+#449 does not add these. They were meant for the #591 follow-up for QD-02 and QD-04. **Status 2026-12-02:** #591 closed on 2026-11-28 as the D2 brief edit only and did not take these two checks; no open issue owns them yet. Warden to name an owner (or move them back into #449) before the Tomb is built.
 
 ### EV-22 — A trap is the one dealt at the build (QD-02)
 - Requirement: DEC-602, DEC-606.

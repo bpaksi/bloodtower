@@ -5,6 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: none
 - Done-when: EV-01 … EV-08; survival evals last (EV-08).
+- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-03 adds the chapter-3 order (no glyph or freed-skull picks on the last seal); EV-05 drops *Force it* and records The Lock's DEC-654 exemption. Needs Bob's approval row.
 
 ## Checks
 
@@ -26,8 +27,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: Q-C4-10. Chapter 3 is The Warden's Seal and plays live before the Tower (Bob, 2026-11-27, via Warden; DEC-303).
 - Method: unit
 - How: break the seal after chapters 1, 2 and 3, with the tower.
-- Pass evidence: each plays its own key: `seal break ch1, Loremaster`, `seal break ch2, Loremaster`, `seal break ch3, Loremaster`. Chapter 3's break is the live seal break, and Enter the Tower is not offered until that break has played.
-- Fails if: shared or missing key, chapter 3 is not live, or the Tower is offered first.
+- Pass evidence: each plays its own key: `seal break ch1, Loremaster`, `seal break ch2, Loremaster`, `seal break ch3, Loremaster`. Chapter 3's break is the live seal break of The Warden's Seal, and Enter the Tower is not offered until that break has played. With `c4_end_after_chapter_3` on, the same break is followed straight by the C4 win scene and the end (C4/08 EV-07); the glyph and boon Reveal and the freed-skull picks do not play, and the Tower is not offered at all.
+- Fails if: shared or missing key, chapter 3 is not live, the Tower is offered first, or a glyph Reveal or freed-skull pick shows after the chapter 3 seal.
 
 ### EV-04 — No seal without the tower
 - Requirement: DEC-306.
@@ -40,8 +41,9 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-662, DEC-674. In a split party, only the group holding the Signet can open it.
 - Method: unit
 - How: (sim) reach The Lock without, then with, the Signet. Then two groups on the space: group A holds the Signet, group B does not.
-- Pass evidence: without the Signet The Lock's option is `enabled: false` with the reason `[COPY: needs the Warden's Signet]`; with it, The Lock is done. Group B's option stays disabled with that reason; group A's option is enabled.
-- Fails if: The Lock opens without the Signet, group B can open it, or no reason is given.
+- Pass evidence: without the Signet The Lock's option is `enabled: false` with the reason `[COPY: needs the Warden's Signet]`; with it, The Lock is done. Group B's option stays disabled with that reason; group A's option is enabled. The Lock offers no other option: *Force it* is dropped (Bob, 2026-12-02, via Warden; DEC-674), and `packs/test/pack.yaml` loses its `force-it` option in the same build PR.
+- Fails if: The Lock opens without the Signet, group B can open it, no reason is given, or a *Force it* option is offered.
+- Note: the reason text `[COPY: needs the Warden's Signet]` is the script's `needs the Warden's Signet` line. The Lock is exempt from DEC-654's "at least one option with no need" line (Bob, 2026-12-02, via Warden; DEC-654, DEC-674).
 
 ### EV-06 — Chapter 3 plays
 - Requirement: DEC-662.
