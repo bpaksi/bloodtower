@@ -209,13 +209,13 @@ test.describe("CU/13 the party items panel and the use-item flow", { tag: "@ipad
       await expect(items).toContainText("Game paused.");
       await expect(items.locator("h2")).toHaveText("What the party carries");
       await expect(items.locator("li")).toHaveText([
-        "Hero A: Healing potion",
-        "Hero B: Healing potion",
-        "Hero B: Healing potion",
-        `Hero C: ${NO_ITEMS}`,
-        `Hero D: ${NO_ITEMS}`,
-        `Hero E: ${NO_ITEMS}`,
-        `Hero F: ${NO_ITEMS}`,
+        "Halden: Healing potion",
+        "Tilda: Healing potion",
+        "Tilda: Healing potion",
+        `Silas: ${NO_ITEMS}`,
+        `Fenn: ${NO_ITEMS}`,
+        `Calder: ${NO_ITEMS}`,
+        `Rhian: ${NO_ITEMS}`,
       ]);
       await expect(items.locator("button")).toHaveCount(0);
       await expect(board.locator("main.bt-board")).toHaveAttribute("data-paused", "true");
@@ -223,19 +223,19 @@ test.describe("CU/13 the party items panel and the use-item flow", { tag: "@ipad
 
       // The iPad route (Q7.2): pick the hero, then the item. Heroes with nothing are not offered.
       const flow = deviceMain(pad).locator("[data-items-flow]");
-      await expect(flow.locator("[data-items-hero]")).toHaveText(["Hero A", "Hero B"]);
+      await expect(flow.locator("[data-items-hero]")).toHaveText(["Halden", "Tilda"]);
       await shot(pad, testInfo, "cu13-ev12-ipad-hero-pick");
       await flow.locator('[data-items-hero="hero-b"]').click();
       await expect(flow.locator("[data-use-item]")).toHaveCount(2);
       await shot(pad, testInfo, "cu13-ev12-ipad-item-pick");
       await flow.locator('[data-use-item="potion"]').first().click();
       await expect(items.locator("li")).toHaveText([
-        "Hero A: Healing potion",
-        "Hero B: Healing potion",
-        `Hero C: ${NO_ITEMS}`,
-        `Hero D: ${NO_ITEMS}`,
-        `Hero E: ${NO_ITEMS}`,
-        `Hero F: ${NO_ITEMS}`,
+        "Halden: Healing potion",
+        "Tilda: Healing potion",
+        `Silas: ${NO_ITEMS}`,
+        `Fenn: ${NO_ITEMS}`,
+        `Calder: ${NO_ITEMS}`,
+        `Rhian: ${NO_ITEMS}`,
       ]);
       await shot(board, testInfo, "cu13-ev12-board-items-panel");
       const mock = await browser.newContext({ viewport: { width: 1000, height: 1100 } });

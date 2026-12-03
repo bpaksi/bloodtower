@@ -74,9 +74,15 @@ test.describe("D5 the pool pays", { tag: "@ipad-only" }, () => {
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 
       // The acting group is one hero (the heroes sit apart). Read who it is from the board.
+      const heroIdByName: Record<string, (typeof FOUR)[number]> = {
+        Halden: "hero-a",
+        Tilda: "hero-b",
+        Silas: "hero-c",
+        Fenn: "hero-d",
+      };
       const acting = board.locator("#band [data-acting]");
-      await expect(acting).toHaveText(/^Hero [A-D]$/, { timeout: 20_000 });
-      const actingId = `hero-${((await acting.innerText()).trim().slice(-1) || "").toLowerCase()}`;
+      await expect(acting).toHaveText(/^(Halden|Tilda|Silas|Fenn)$/, { timeout: 20_000 });
+      const actingId = heroIdByName[(await acting.innerText()).trim()] ?? "";
       expect(FOUR).toContain(actingId);
       const rich = FOUR.find((id) => id !== actingId) as string;
       const gold = FOUR.map((id) => `${id}=${id === rich ? 10 : 0}`).join(",");

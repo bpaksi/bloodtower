@@ -11,7 +11,7 @@ import {
 import { act, deviceMain, readStatus, untilScreen } from "./support/device.ts";
 
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d", "hero-e", "hero-f"] as const;
-const NAMES = ["Hero A", "Hero B", "Hero C", "Hero D", "Hero E", "Hero F"] as const;
+const NAMES = ["Halden", "Tilda", "Silas", "Fenn", "Calder", "Rhian"] as const;
 
 const sendTake = async (page: Page, heroId: string) => {
   await page.evaluate((id) => {
@@ -194,7 +194,7 @@ test(
         "yours",
       );
       await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAccessibleName(
-        "Pick Hero A",
+        "Pick Halden",
       );
       for (const heroId of ["hero-c", "hero-d", "hero-e", "hero-f"]) {
         const button = page.locator(`button[data-hunter="${heroId}"]`);
@@ -217,7 +217,7 @@ test(
       await expect(page.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeDisabled();
       await expect(page.locator('button[data-hunter="hero-c"]')).toBeEnabled();
       await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAccessibleName(
-        "Pick Hero A",
+        "Pick Halden",
       );
       await expect(page.locator("[data-presentation='banner']")).toHaveCount(0);
     } finally {
@@ -253,7 +253,7 @@ test(
       await expect(taken).toBeDisabled();
       await expect(taken).toHaveAttribute("data-claim", "taken");
       await expect(taken).toHaveClass(/bt-claim-taken/);
-      await expect(taken).toHaveAccessibleName("Pick Hero A");
+      await expect(taken).toHaveAccessibleName("Pick Halden");
       await expect(taken).not.toContainText("claimed");
       await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
         "data-claim",
@@ -541,7 +541,7 @@ test(
       await holdHeroesFromTest(pageA, ["hero-b", "hero-c", "hero-d"]);
       await act(pageA, "continue-claim-heroes", "continue");
       await expect(deviceMain(pageA)).toHaveAttribute("data-screen", /^(setup|begin)$/);
-      await expect(pageA.getByText("Only Hero A hears this.")).toBeVisible();
+      await expect(pageA.getByText("Only Halden hears this.")).toBeVisible();
     } finally {
       await contextA.close();
       await contextB.close();
