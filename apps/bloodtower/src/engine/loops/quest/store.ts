@@ -9,6 +9,10 @@ export type QuestProgress = {
   costPaid: boolean;
   /** Index of the next effect to apply. */
   next: number;
+  /** The taken option's battle was won, so its effects may apply (MEC-077 .6). */
+  won?: boolean;
+  /** The foe a retreat or a fall left with the quest: no board token (DEC-685). */
+  foe?: { level: number; wounds: number };
 };
 
 export type QuestDef = {

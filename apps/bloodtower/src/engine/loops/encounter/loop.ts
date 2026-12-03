@@ -1,9 +1,11 @@
 import type { LoopDefinition } from "../../loop/types.ts";
+import type { BattleDone } from "../battle/play.ts";
 import { groupById, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost } from "../day/clock.ts";
 import {
   beginQuest,
   chooseOption,
+  endQuestBattle,
   leaveQuest,
   openQuestAt,
   pickHero,
@@ -90,7 +92,17 @@ export const encounterLoop: LoopDefinition<EncounterLocal, EncounterResult> = {
 
     let current = local;
     const step = stepOf(current);
-    if (step.kind === "result" && step.result.auto) {
+    if (step.kind === "quest-battle") {
+      if (!step.started) {
+        startQuestBattle(current.groupId, step.questId);
+        ctx.startChild("battle");
+        return { local: { ...current, step: { ...step, started: true } }, passComplete: false };
+      }
+      const finished = ctx.getParentResult() as BattleDone | undefined;
+      if (!finished?.kind) return { local: current, passComplete: false };
+      current = afterQuestBattle(current, step.questId, finished);
+      if (isGameLost(playState())) return { local: current, passComplete: true };
+    } else if (step.kind === "result" && step.result.auto) {
       // A result with no Next waits for the host's `wait-end`, then moves on (EV-15, EV-16).
       if (!step.result.waitDone) return { local: current, passComplete: false };
       current = afterResult(current);
@@ -304,11 +316,58 @@ const QUEST_REFUSALS: Record<QuestRefusal, string> = {
   "not-pickable": REFUSALS["no-target"],
 };
 
-/** The step a quest view asks for: a hero pick, or its options. */
-const questStep = (view: QuestView): BuildingStep =>
-  view.pending
+/** The step a quest view asks for: its battle, a hero pick, or its options. */
+const questStep = (view: QuestView): BuildingStep => {
+  if (view.battle) return { kind: "quest-battle", questId: view.questId, started: false };
+  return view.pending
     ? { kind: "quest-hero", questId: view.questId, pending: view.pending.kind }
     : { kind: "quest", questId: view.questId };
+};
+
+/**
+ * Names the quest's battle for the battle loop (MEC-077): its foe is the option's level, or the one
+ * a retreat left with the quest, which skips the choice (DEC-685). The retreat context is the free
+ * day-close kind until #830 gives a turn's battle its own.
+ */
+const startQuestBattle = (groupId: string, questId: string): void => {
+  const play = playState();
+  const opened = beginQuest(play, groupId, questId);
+  const battle = opened.ok ? opened.view.battle : undefined;
+  if (!battle) throw new Error(`Quest ${questId} asks for no battle, but one was to start.`);
+  play.childInput = {
+    kind: "battle",
+    groupId,
+    canRetreat: play.testNoRetreat !== true,
+    disaster: false,
+    foe: {
+      ...(battle.foeLevel === undefined ? {} : { level: battle.foeLevel }),
+      ...(battle.wounds === undefined ? {} : { wounds: battle.wounds }),
+    },
+    quest: true,
+  };
+  play.testNoRetreat = false;
+};
+
+/** The battle is over: a win runs the option's effects; a retreat or a fall leaves the quest. */
+const afterQuestBattle = (
+  local: EncounterLocal,
+  questId: string,
+  finished: BattleDone,
+): EncounterLocal => {
+  const play = playState();
+  if (finished.kind === "won") {
+    return questPress(local, questId, null, (live) =>
+      endQuestBattle(live, local.groupId, questId, { won: true }),
+    );
+  }
+  if (!finished.foe)
+    throw new Error(`Quest ${questId}'s battle ended ${finished.kind} with no foe.`);
+  loadLive(play, local.groupId, movesOf(local));
+  const ended = endQuestBattle(play, local.groupId, questId, { won: false, foe: finished.foe });
+  if (!ended.ok) return refused(local, QUEST_REFUSALS[ended.reason]);
+  // MEC-077: the quest is left, its progress kept; leaving ends the turn (DEC-821, DEC-948).
+  return endQuestTurn(local);
+};
 
 /**
  * The quest is done or left: the turn ends at once (DEC-821, DEC-948). Moves go to 0, the turn-end
