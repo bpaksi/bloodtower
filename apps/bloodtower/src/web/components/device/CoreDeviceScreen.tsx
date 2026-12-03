@@ -8,7 +8,7 @@ import { ITEMS_EMPTY } from "../board/PartyItemsPanel.tsx";
 import { SetTheTableDevice } from "../board/SetTheTable.tsx";
 import { DeviceErrorBanner, type DeviceErrorBannerModel } from "../errors/DeviceErrorBanner.tsx";
 import { ChromeBar } from "./ChromeBar.tsx";
-import { EventChoices, eventSceneFor, isEventChoice } from "./EventChoices.tsx";
+import { EventChoices, eventSceneFor, isEventChoice, isFightEvent } from "./EventChoices.tsx";
 import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
 import {
@@ -19,6 +19,7 @@ import {
   showsRewardTaker,
 } from "./RewardTaker.tsx";
 import { battleSceneFor, isBattleButton, RoundPicker, showsRoundPicker } from "./RoundPicker.tsx";
+import { TowerMark } from "./TowerMark.tsx";
 
 const openActions = (actions: OfferedAction[]) => actions.filter((action) => action.open);
 
@@ -527,25 +528,6 @@ function GearDevicePanel({
 
 const TOWER_LOST_CAPTION = "The tower has gone quiet. The game waits.";
 const QUIT_CONFIRM_LINE = "Leave the game? It will be saved.";
-
-/** The mockup's tower mark, as the board draws it. */
-function TowerMark() {
-  return (
-    <div className="bt-tower-band" role="img" aria-label="The Tower">
-      <svg viewBox="0 0 30 40" width="45" height="60" aria-hidden="true">
-        <path d="M15 1 L18 10 L12 10 Z" fill="#2a2420" stroke="#c9a85a" strokeWidth="0.8" />
-        <circle cx="15" cy="6.5" r="1.3" fill="#d4543a" />
-        <path d="M10 13 L20 13 L22 37 L8 37 Z" fill="#1f1b18" stroke="#c9a85a" strokeWidth="0.9" />
-        <path
-          d="M13 37 v-4 a2 2 0 0 1 4 0 v4 Z"
-          fill="#0e0c0a"
-          stroke="#c9a85a"
-          strokeWidth="0.6"
-        />
-      </svg>
-    </div>
-  );
-}
 
 /**
  * Continue's piece check on the iPad (C2-11, SCR-011, mockup.html):
@@ -1132,6 +1114,8 @@ export function CoreDeviceScreen({
 
   // The building menu is the whole screen (UI-043): the move heading, roster and hero lines step aside.
   const inBuilding = view.screen === "play" && Boolean(view.table?.building);
+  // An event that offers Fight draws its own head, so the same lines step aside for it (C4/14).
+  const ownHead = inBuilding || isFightEvent(view);
   const panel = ownsPanel(view);
   const towerLostPause =
     view.screen === "pause" && actions.some((action) => action.actionId === "reconnect");
@@ -1154,12 +1138,12 @@ export function CoreDeviceScreen({
       data-volume={view.gear?.volume ?? undefined}
     >
       <div className="bt-scroll">
-        <div className="bt-kicker" data-step-context hidden={inBuilding || Boolean(outcome)}>
+        <div className="bt-kicker" data-step-context hidden={ownHead || Boolean(outcome)}>
           {STEP_CONTEXT[view.screen] ?? view.screen}
         </div>
         <h1
           className="text-2xl font-semibold text-[var(--bt-accent)]"
-          hidden={inBuilding || Boolean(outcome)}
+          hidden={ownHead || Boolean(outcome)}
         >
           {onStats ? view.shows : (SCREEN_TITLE[view.screen] ?? view.screen)}
         </h1>
@@ -1290,7 +1274,7 @@ export function CoreDeviceScreen({
         ) : (
           <>
             <p
-              className={stepsOnBoard || inBuilding ? "sr-only" : "mt-2 text-lg"}
+              className={stepsOnBoard || ownHead ? "sr-only" : "mt-2 text-lg"}
               data-step-instruction=""
               data-day={view.table?.day}
               data-moves={view.table?.movesLeft ?? undefined}
@@ -1356,7 +1340,7 @@ export function CoreDeviceScreen({
             ))}
             {acting?.fallen && showMoveMap ? <FallenNote building={acting.building} /> : null}
             {view.table ? (
-              <ul className="mt-4" data-roster hidden={inBuilding}>
+              <ul className="mt-4" data-roster hidden={ownHead}>
                 {view.table.groups.map((group) => (
                   <li
                     key={group.heroId}
@@ -1372,7 +1356,7 @@ export function CoreDeviceScreen({
               </ul>
             ) : null}
             {view.heroes.map((hero) => (
-              <section key={hero.id} className="mt-4" data-hero-panel={hero.id} hidden={inBuilding}>
+              <section key={hero.id} className="mt-4" data-hero-panel={hero.id} hidden={ownHead}>
                 <h2 className="text-lg font-medium">{hero.name}</h2>
                 {picking ? (
                   <p className="text-[var(--bt-muted)]" data-claim-state={hero.claim ?? "open"}>

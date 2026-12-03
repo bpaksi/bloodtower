@@ -296,6 +296,8 @@ const eventScene = (
         groupId,
         canRetreat: play.testNoRetreat !== true,
         disaster: open.type === "disaster",
+        // Q-C4-03: a disaster brings its own foe, flat; a foes event fights the chapter's.
+        ...(open.type === "disaster" ? { foe: { level: tuning.disasterFoeLevel } } : {}),
       };
       play.testNoRetreat = false;
       ctx.startChild("battle");

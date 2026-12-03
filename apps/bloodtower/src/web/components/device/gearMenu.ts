@@ -32,11 +32,17 @@ export const HELP_LINES: Record<string, string> = {
   // C4/11 (Loremaster 2026-10-31): the reward, retreat and fall states share one sheet.
   "reward-and-retreat": "Tap Give to {hero} on an iPad to choose who takes the card.",
   "quest-scene": "A quest is in front of you. Pick one of its options.",
+  // C4/14 Copy `help.fight-buttons` (Loremaster 2026-10-31): any choice that offers Fight.
+  "fight-buttons":
+    "Tap Fight to start a battle, or Go around or Pay them off to avoid it. At The Ambush, Pay the toll instead. In a scene, Fight sits beside the scene's other choice.",
   "chapter-card": "This is your chapter goal. Finish it before the days run out.",
   "set-the-table":
     "Tick the rows that show as an aid, then tap Done. You do not have to tick them all.",
   "outcome-scene": "The chapter is over. See how it ended; the game stats come next.",
 };
+
+type QuestChoice = { phase?: string; options?: readonly { fight?: boolean | undefined }[] };
+type EventChoice = { stage?: string; options?: readonly { optionId?: string }[] };
 
 /** The help sheet a play view shows: the outcome, event, quest, or the gear's own (C3/12, C3/14, C3/16). */
 export const helpScreenFor = (
@@ -45,7 +51,8 @@ export const helpScreenFor = (
     gear?: { helpScreen?: string | undefined } | undefined;
     table?:
       | {
-          building?: { quest?: unknown } | null | undefined;
+          building?: { quest?: QuestChoice | null | undefined } | null | undefined;
+          event?: EventChoice | null | undefined;
           outcome?: unknown;
         }
       | null
@@ -55,15 +62,26 @@ export const helpScreenFor = (
   battle: "round-picker" | "battle-board" | "reward-and-retreat" | null = null,
 ): string | undefined => {
   const onPlay = !view.screen || view.screen === "play";
+  const quest = view.table?.building?.quest;
+  const event = view.table?.event;
+  const fight =
+    onPlay &&
+    ((inEvent &&
+      event?.stage === "choose" &&
+      event.options?.some((option) => option.optionId === "fight") === true) ||
+      (quest?.phase === "choose" &&
+        quest.options?.some((option) => option.fight === true) === true));
   return onPlay && view.table?.outcome
     ? "outcome-scene"
     : battle
       ? battle
-      : inEvent
-        ? "event-scene"
-        : onPlay && view.table?.building?.quest
-          ? "quest-scene"
-          : view.gear?.helpScreen;
+      : fight
+        ? "fight-buttons"
+        : inEvent
+          ? "event-scene"
+          : onPlay && view.table?.building?.quest
+            ? "quest-scene"
+            : view.gear?.helpScreen;
 };
 
 export const MENU_VERSION = "v0.0.0";

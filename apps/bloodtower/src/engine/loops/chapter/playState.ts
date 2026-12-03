@@ -99,6 +99,13 @@ export type PlayState = {
         disaster: boolean;
         /** Where the battle was entered; absent means the event after a group's turn (#675). */
         context?: BattleContext;
+        /**
+         * The caller's own foe (a disaster, a quest's battle): a foe standing on the space is not
+         * the one fought. A level left out is the chapter's; a count left out is the level's full one.
+         */
+        foe?: { level?: number; wounds?: number };
+        /** A plain scene's battle: a foe left standing stays with the quest, not the board (DEC-685). */
+        quest?: boolean;
       }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
