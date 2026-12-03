@@ -182,7 +182,7 @@ const enterBuilding = async (pad: Page) => {
 /**
  * Press a pick that heals. Rally and Rest ask "who" first (every hero's hit points are known): choose Hero A.
  */
-const pickOffer = async (pad: Page, label: string, hero = "Hero A") => {
+const pickOffer = async (pad: Page, label: string, hero = "Halden") => {
   await optionByLabel(pad, label).click();
   await expect(deviceMain(pad).locator('[data-building="who"]')).toBeVisible();
   await optionByLabel(pad, hero).click();
@@ -347,8 +347,8 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
       await optionByLabel(pad, "Cure").click();
       // Hero A and Hero C hold corruptions; B and D hold none and are not offered.
       await expect(deviceMain(pad).locator('[data-building="who"]')).toBeVisible();
-      expect((await labelsOf(pad)).sort()).toEqual(["Hero A", "Hero C"]);
-      await optionByLabel(pad, "Hero A").click();
+      expect((await labelsOf(pad)).sort()).toEqual(["Halden", "Silas"]);
+      await optionByLabel(pad, "Halden").click();
       await expect(deviceMain(pad).locator('[data-building="corruption"]')).toBeVisible();
       expect(await labelsOf(pad)).toEqual(["Feral", "Lost"]);
       await optionByLabel(pad, "Lost").click();
@@ -356,13 +356,13 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
         "The corruption is lifted.",
       );
       // The board names the hero and the corruption that went.
-      await expect(board.locator("[data-building-board-detail]")).toHaveText("Hero A · Lost");
+      await expect(board.locator("[data-building-board-detail]")).toHaveText("Halden · Lost");
       await actByAction(pad, "build");
       // Hero A still holds Feral: the Cure's hero list still names Hero A.
       await expect(deviceMain(pad).locator('[data-building="menu"]')).toBeVisible();
       await optionByLabel(pad, "Cure").click();
       await expect(deviceMain(pad).locator('[data-building="who"]')).toBeVisible();
-      expect((await labelsOf(pad)).sort()).toEqual(["Hero A", "Hero C"]);
+      expect((await labelsOf(pad)).sort()).toEqual(["Halden", "Silas"]);
     } finally {
       await closeAll(context, session.host);
     }
@@ -387,8 +387,8 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
       await optionByLabel(pad, "Cure").click();
       // Only Hero A holds corruptions: the hero step lists just Hero A, then the corruptions.
       await expect(deviceMain(pad).locator('[data-building="who"]')).toBeVisible();
-      expect(await labelsOf(pad)).toEqual(["Hero A"]);
-      await optionByLabel(pad, "Hero A").click();
+      expect(await labelsOf(pad)).toEqual(["Halden"]);
+      await optionByLabel(pad, "Halden").click();
       await expect(deviceMain(pad).locator('[data-building="corruption"]')).toBeVisible();
       expect(await labelsOf(pad)).toEqual(["Feral", "Lost"]);
       await optionByLabel(pad, "Lost").click();
@@ -564,7 +564,7 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
       await expect(board.locator("[data-building-board-line]")).toHaveText(
         /^Warriors join your ranks: \+\d+\.$/,
       );
-      await expect(board.locator("[data-building-board-detail]")).toHaveText("Hero A 12/12");
+      await expect(board.locator("[data-building-board-detail]")).toHaveText("Halden 12/12");
       await expectToolbar(pad);
       await checkHelp(pad, "result");
       // 3.9 s: still here. 4.1 s: back on the menu (or the move map).
@@ -604,10 +604,10 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
         if (name === "sanctuary") {
           await optionByLabel(pad, "Cure").click();
           await expect(stepIs(pad, "who")).toBeVisible();
-          await expect(optionByLabel(pad, "Hero A")).toContainText("free");
+          await expect(optionByLabel(pad, "Halden")).toContainText("free");
           await expectToolbar(pad);
           await checkHelp(pad, "who");
-          await optionByLabel(pad, "Hero A").click();
+          await optionByLabel(pad, "Halden").click();
           await expect(stepIs(pad, "corruption")).toBeVisible();
           await expectToolbar(pad);
           await checkHelp(pad, "corruption");
@@ -824,7 +824,7 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
         await expect(stepIs(again.pad, "result")).toBeVisible({ timeout: 30_000 });
         if (pick === "Rally") {
           await expect(again.board.locator("[data-building-board-detail]")).toHaveText(
-            "Hero A 12/12",
+            "Halden 12/12",
           );
         }
         again.session.waitClock?.advance(4_100);
@@ -838,7 +838,7 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
         if (pick === "Rally") {
           // 10 gold, 5 spent once: one more Rally is affordable and then none (a double spend
           // would have closed it already, no spend would leave a third).
-          await pickOffer(again.pad, "Rally", "Hero B");
+          await pickOffer(again.pad, "Rally", "Tilda");
           await expect(stepIs(again.pad, "result")).toBeVisible();
           again.session.waitClock?.advance(4_100);
           await expect(stepIs(again.pad, "menu")).toBeVisible({ timeout: 20_000 });

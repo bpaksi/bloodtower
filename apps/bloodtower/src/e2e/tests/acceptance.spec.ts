@@ -66,10 +66,10 @@ const walkFullSetup = async (page: Page, joinCode: string, board?: Page) => {
     await expect(main.locator('[data-illusionist-asset="dialog-frame"]')).toHaveCount(1);
     await expect(main.locator("[data-claim-count]")).toHaveText("4 of 4 picked");
     for (const [id, label] of [
-      ["hero-a", "Hero A"],
-      ["hero-b", "Hero B"],
-      ["hero-c", "Hero C"],
-      ["hero-d", "Hero D"],
+      ["hero-a", "Halden"],
+      ["hero-b", "Tilda"],
+      ["hero-c", "Silas"],
+      ["hero-d", "Fenn"],
     ] as const) {
       const row = main.locator(`[data-hero="${id}"]`);
       await expect(row).toHaveAttribute("data-held", "true");
@@ -324,15 +324,15 @@ test("core: one winner per press, private wire, disconnect pause, run from event
     for (const id of setupIds) {
       await expect(deviceMain(pageA)).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
       await expect(deviceMain(pageA)).toHaveAttribute("data-setup-step", id);
-      await expect(pageA.getByText("Only Hero A hears this.")).toBeVisible();
-      await expect(pageA.getByText("Only Hero D hears this.")).toHaveCount(0);
+      await expect(pageA.getByText("Only Halden hears this.")).toBeVisible();
+      await expect(pageA.getByText("Only Fenn hears this.")).toHaveCount(0);
       sawPrivateLine = true;
       if (id === "starting-purse") await act(pageA, "spin-setup-starting-purse", "spin");
       await act(pageA, `continue-setup-${id}`, "continue");
     }
     await expect(deviceMain(pageA)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-    await expect(pageA.getByText("Only Hero A hears this.")).toBeVisible();
-    await expect(pageA.getByText("Only Hero D hears this.")).toHaveCount(0);
+    await expect(pageA.getByText("Only Halden hears this.")).toBeVisible();
+    await expect(pageA.getByText("Only Fenn hears this.")).toHaveCount(0);
     sawPrivateLine = true;
     await holdHeroesFromTest(pageA, [...HERO_IDS]);
     await act(pageA, "continue-begin", "continue");

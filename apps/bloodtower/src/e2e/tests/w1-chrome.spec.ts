@@ -1070,7 +1070,7 @@ test(
 
       const party = await openPanel("current-party");
       const heroA = party.locator('[data-hero="hero-a"]');
-      await expect(heroA.locator("[data-name]")).toHaveText("Hero A");
+      await expect(heroA.locator("[data-name]")).toHaveText("Halden");
       // A seated hero has the card's hit points and a share of the starting purse (C3/12).
       await expect(heroA.locator("[data-hp]")).toContainText(/HP \d+\/\d+/);
       await expect(heroA.locator("[data-gold]")).toContainText(/Gold \d+/);
@@ -1113,12 +1113,12 @@ test(
       await donePanel();
 
       await openPanel("change-who-holds-whom");
-      await device.getByRole("button", { name: "Hero A" }).click();
-      await expect(board.locator("[data-picked]")).toHaveAttribute("data-picked", "Hero A", {
+      await device.getByRole("button", { name: "Halden" }).click();
+      await expect(board.locator("[data-picked]")).toHaveAttribute("data-picked", "Halden", {
         timeout: 500,
       });
-      await device.getByRole("button", { name: "Hero B" }).click();
-      await expect(board.locator("[data-picked]")).toHaveAttribute("data-picked", "Hero B", {
+      await device.getByRole("button", { name: "Tilda" }).click();
+      await expect(board.locator("[data-picked]")).toHaveAttribute("data-picked", "Tilda", {
         timeout: 500,
       });
       await donePanel();

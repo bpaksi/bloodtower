@@ -7,7 +7,7 @@ engine_min: 0.1.0
 
 heroes:
   - id: hero-a
-    name: Hero A
+    name: Halden
     role: fighter
     might: 5
     stealth: 2
@@ -16,7 +16,7 @@ heroes:
     ability: Shield Wall, Weapon Master
     portrait: portrait.hero-a
   - id: hero-b
-    name: Hero B
+    name: Tilda
     role: healer
     might: 2
     stealth: 2
@@ -25,7 +25,7 @@ heroes:
     ability: Lightning, Mend
     portrait: portrait.hero-b
   - id: hero-c
-    name: Hero C
+    name: Silas
     role: magic-user
     might: 1
     stealth: 2
@@ -34,7 +34,7 @@ heroes:
     ability: Magic Missile, Fireball
     portrait: portrait.hero-c
   - id: hero-d
-    name: Hero D
+    name: Fenn
     role: scout
     might: 2
     stealth: 5
@@ -43,7 +43,7 @@ heroes:
     ability: Shadow, Slip Past
     portrait: portrait.hero-d
   - id: hero-e
-    name: Hero E
+    name: Calder
     role: ranger
     might: 3
     stealth: 3
@@ -52,7 +52,7 @@ heroes:
     ability: Beast Hunter, Pathfinder
     portrait: portrait.hero-e
   - id: hero-f
-    name: Hero F
+    name: Rhian
     role: bard
     might: 1
     stealth: 2

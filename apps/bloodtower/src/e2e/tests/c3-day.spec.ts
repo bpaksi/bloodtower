@@ -913,7 +913,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       // The queued split applied at day start and the card shows, with nothing pressable.
       const card = board.locator("[data-groups-card]");
       await expect(card).toBeVisible({ timeout: 5_000 });
-      await expect(card.locator("[data-group]")).toHaveText(["Group 1: Hero A", "Group 2: Hero B"]);
+      await expect(card.locator("[data-group]")).toHaveText(["Group 1: Halden", "Group 2: Tilda"]);
       await expect(card.locator("button, a, [role='button'], [tabindex]")).toHaveCount(0);
       await expect(boardMain(board).locator("button")).toHaveCount(0);
       await expectNoRegroupOnPad(pad, "the day-start stop");
@@ -1109,7 +1109,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       await expect(panel.locator("button")).toHaveCount(3);
       const labels = (await panel.locator("button").allTextContents()).map((text) => text.trim());
       expect(labels.at(-1)).toBe("Back");
-      expect(labels.slice(0, 2).sort()).toEqual(["Split Hero A off", "Split Hero B off"]);
+      expect(labels.slice(0, 2).sort()).toEqual(["Split Halden off", "Split Tilda off"]);
       await expect(panel.locator("[data-copy]")).toHaveText([
         "[COPY: split-party-help]",
         "[COPY: queued-confirm] Queued: takes effect at the next day.",
@@ -1130,7 +1130,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
 
       await panel.locator('button[data-regroup-pick="split"][data-hero="hero-b"]').click();
       await expect(panel.locator('[data-queued="split"][data-hero="hero-b"]')).toHaveText(
-        "Split Hero B off",
+        "Split Tilda off",
       );
       await expect(boardPanel.locator('[data-queued="split"][data-hero="hero-b"]')).toBeVisible();
       await closeSplitPanel(pad);
@@ -1155,7 +1155,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       const card = board.locator("[data-groups-card]");
       await expect(card).toBeVisible({ timeout: 5_000 });
       await expect(card.locator("[data-groups-day]")).toHaveText("Day 3");
-      await expect(card.locator("[data-group]")).toHaveText(["Group 1: Hero A", "Group 2: Hero B"]);
+      await expect(card.locator("[data-group]")).toHaveText(["Group 1: Halden", "Group 2: Tilda"]);
       await expect(card.locator("button, a, [role='button'], [tabindex]")).toHaveCount(0);
       await expect(board.locator("#roll")).toHaveCount(0);
       // Nothing else sits over the card (EV-10): no waiting box while it shows.
@@ -1296,7 +1296,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       const panel = deviceMain(pad).locator('[data-gear-panel="split"]');
       await expect(panel.locator("[data-queued]")).toHaveCount(1);
       await expect(panel.locator('[data-queued="split"][data-hero="hero-b"]')).toHaveText(
-        "Split Hero B off",
+        "Split Tilda off",
       );
       // EV-27: Rejoin for hero B cancels the queued split: no row left, not two.
       await panel.locator('button[data-regroup-pick="join"][data-hero="hero-b"]').click();

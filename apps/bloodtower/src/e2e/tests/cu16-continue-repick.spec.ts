@@ -212,8 +212,8 @@ const expectOpenPick = async (pad: Page, text: { a: string; b: string }, count: 
   await expect(deviceMain(pad).locator("[data-pick-status]")).toHaveText(count);
   // Only the seated heroes are listed: no hero C to F.
   await expect(deviceMain(pad).locator("section[data-hero-panel]")).toHaveCount(2);
-  await expect(hunter(pad, "hero-a")).toHaveText("Pick Hero A");
-  await expect(hunter(pad, "hero-b")).toHaveText("Pick Hero B");
+  await expect(hunter(pad, "hero-a")).toHaveText("Pick Halden");
+  await expect(hunter(pad, "hero-b")).toHaveText("Pick Tilda");
   await expect(panel(pad, "hero-a").locator("[data-claim-state]")).toHaveText(text.a);
   await expect(panel(pad, "hero-b").locator("[data-claim-state]")).toHaveText(text.b);
 };
