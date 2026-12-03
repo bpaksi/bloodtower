@@ -1,5 +1,6 @@
 import type { DeviceView } from "bloodtower-protocols";
 import { questItemName } from "../../../engine/views/questItems.ts";
+import { FightHeading } from "./TowerMark.tsx";
 
 type BuildingPanel = NonNullable<NonNullable<DeviceView["table"]>["building"]>;
 
@@ -57,6 +58,16 @@ export const questGainLine = (option: QuestOption): string | null => {
   return parts.length > 0 ? parts.join(", ") : null;
 };
 
+/** The mockup's header label and title for a quest choice that offers Fight (C4/14). */
+const fightHeadOf = (questId: string): { label: string; title: string } =>
+  questId === "ambush"
+    ? { label: "Ambush", title: "The Ambush" }
+    : { label: "Scene", title: "Scene" };
+
+/** True while a quest asks its choice and one of the answers is Fight. */
+const offersFight = (quest: BuildingPanel["quest"] | null): boolean =>
+  quest?.phase === "choose" && quest.options.some((option) => option.fight === true);
+
 type Props = {
   building: BuildingPanel;
   /** Hero ids this iPad holds. Only the acting group's iPads get the buttons (UI-043). */
@@ -81,10 +92,14 @@ export function PlaceMenu({ building, heldHeroIds, live, offered, onAct }: Props
   const quest = building.quest ?? null;
   // The words of a finished quest are on the Story board (SCR-014); the iPad keeps the tick only.
   const showResultLine = !quest;
-  // One step, one primary button (SCR-016): Next on a result; the only option of a quest's choice
-  // (The Ambush shows its toll alone in C3). Never decided by a button's label.
+  // One step, one primary button (SCR-016): Next on a result; a quest choice's Fight, else its only
+  // option (the toll alone, with Fight off). Never decided by a button's label.
+  const fighting = mine && offersFight(quest);
   const soleChoice =
-    quest?.phase === "choose" && quest.options.length === 1 ? quest.options[0]?.promptId : null;
+    quest?.phase !== "choose"
+      ? null
+      : (quest.options.find((option) => option.fight === true)?.promptId ??
+        (quest.options.length === 1 ? quest.options[0]?.promptId : null));
   const primary =
     building.step === "result" ? (building.options[0]?.promptId ?? null) : (soleChoice ?? null);
   // The hero pick lists the heroes in seat order, A then B (the mockup); other steps keep the engine's order.
@@ -106,15 +121,16 @@ export function PlaceMenu({ building, heldHeroIds, live, offered, onAct }: Props
       data-held-heroes={heldHeroIds.join(",")}
       aria-label={building.title}
     >
-      {stepLabel ? (
+      {fighting && quest ? <FightHeading {...fightHeadOf(quest.questId)} /> : null}
+      {!fighting && stepLabel ? (
         <p className="text-center text-lg font-medium" data-quest-step-label="">
           {stepLabel}
         </p>
       ) : null}
-      <h2 className="text-lg font-medium" data-building-title="">
+      <h2 className={fighting ? "sr-only" : "text-lg font-medium"} data-building-title="">
         {building.title}
       </h2>
-      {mine && prompt ? (
+      {mine && !fighting && prompt ? (
         <p className="mt-1 italic" data-building-prompt="">
           {prompt}
         </p>
@@ -149,8 +165,14 @@ export function PlaceMenu({ building, heldHeroIds, live, offered, onAct }: Props
         >
           {orderedOptions.map((option) => {
             const row = quest?.options.find((q) => q.promptId === option.promptId);
-            const cost = row ? questCostLine(row) : null;
-            const gain = row ? questGainLine(row) : null;
+            // Beside Fight the buttons read as the mockup's: the pack's toll label carries its
+            // price, so the line under it shows only when the purse is short. No gain line.
+            const paidToll =
+              fighting &&
+              row?.cost?.kind === "toll" &&
+              !(row.cost.purse !== null && row.cost.purse < row.cost.amount);
+            const cost = row && !paidToll ? questCostLine(row) : null;
+            const gain = row && !fighting ? questGainLine(row) : null;
             const itemLine = row?.needsItem
               ? row.held
                 ? QUEST_PAD_COPY.use(questItemName(row.needsItem))

@@ -192,6 +192,15 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
       const pad = guarded.pad;
       await actOn(pad, chooseButton(pad, "retreat"));
       await expect(pad.locator('[data-retreat-guard="hero-a"]')).toBeVisible({ timeout: WAIT_MS });
+      await expect(pad.locator('[data-retreat-guard="hero-a"]')).toHaveText(
+        /^Does .+ cover the retreat\?$/,
+      );
+      await expect(pad.locator('main.bt-device button[data-prompt-id$="--yes"]')).toHaveText(
+        "Cover the retreat",
+      );
+      await expect(pad.locator('main.bt-device button[data-prompt-id$="--no"]')).toHaveText(
+        "No cover",
+      );
       // The question is on the guard's iPad only; the board waits on them, with no retreat result yet.
       await expect(second(guarded).locator("[data-retreat-guard]")).toHaveCount(0);
       await expect(second(guarded).locator("[data-see-board]")).toBeVisible();

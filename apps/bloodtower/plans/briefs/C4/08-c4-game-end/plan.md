@@ -20,7 +20,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## What it does
 
-With `c4_end_after_chapter_3` on, chapter 3 won ends the game won: the DEC-144 win scene and `[COPY: chapter 3 win, Loremaster = "The Lock is turned and the last stand held. The Warden's door is open, for now."]` (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C4-01). Losses unchanged. Stats add battles won, retreats, falls and Tomb rooms; key moments add battle won and Tomb cleared.
+With `c4_end_after_chapter_3` on, chapter 3 won ends the game won: The Warden's Seal breaks live first (C4/07, DEC-303), with no glyph or boon Reveal and no freed-skull picks on that last break, then the DEC-144 win scene and `[COPY: chapter 3 win, Loremaster = "The gate is open and the last stand held. The Warden's door is open, for now."]` (Q-C4-01; the line was reworded by the script, "The Lock is turned…" misread a forced gate), then the game ends. The C5 finale lines on `the-tower` (its `end` narration and the `tower-end` scene) do not play (Bob, 2026-12-02, via Warden). Losses unchanged. Stats add battles won, retreats, falls and Tomb rooms; key moments add battle won and Tomb cleared.
 
 Key-moment ids (new in C4, added to Q-C3-18's list): `km.battle_won` (a battle won), `km.tomb_cleared` (the Tomb's guardian beaten).
 
@@ -39,7 +39,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-06 all pass (verifier table on PR). EV-06 adds the end rule to Best time (Bob, 2026-11-27, via Warden).
+- [ ] EV-01 … EV-07 all pass (verifier table on PR). EV-07 is the chapter 3 close-out order (Bob, 2026-12-02, via Warden). EV-06 adds the end rule to Best time (Bob, 2026-11-27, via Warden).
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; the Tower finale and A1 art (C5).
 
 ## AREA / DEC checklist

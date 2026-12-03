@@ -23,6 +23,8 @@ Keep this a checklist; do not write a second design doc.
 
 C3 built UI-044's seal step behind the switch; C4 turns it on. The close Scroll, the lit seal, the glyph and boon on a Reveal with the Loremaster's seal line (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C4-10), then the freed-skull prompts on the iPad (kingdom, then building). The C3 "Done" confirm becomes the real pick: the iPad confirms which seal broke on the tower. PT-21: that confirm is the seal row of "Set the table", which follows the next chapter's card (story first); the freed-skull picks stay separate choices and come after Set the table's Done (Bob, 2026-11-14, adopted; Gamewright to confirm); Done is not gated on the rows.
 
+Chapter 3 (Bob, 2026-12-02, via Warden): The Warden's Seal breaks live (DEC-303). With `c4_end_after_chapter_3` on there is no next chapter card, no Set the table, no glyph or boon Reveal and no freed-skull picks: the order is The Warden's Seal breaks live, the C4 win scene (C4/08), the end. This brief's evals cover chapters 1 and 2 (those still get the glyph Reveal, Set the table and the skull picks); C4/08 EV-07 covers chapter 3.
+
 ## Cutover
 
 Cutover: N
@@ -41,7 +43,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-24 all pass (verifier table on PR).
+- [ ] EV-01 … EV-25 all pass (verifier table on PR). EV-25 is the freed-skull loss stop (DEC-905, DEC-933; docs cleanup 2026-12-02).
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; the Tower finale and A1 art (C5).
 
 ## AREA / DEC checklist
@@ -66,10 +68,10 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12; rows 31–3
 | 9 | `board.gained` | {hero} gained {item}. | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 10 | `board.skulls` | Skulls are freed. Choose a kingdom. | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 11 | `ipad.skulls.title` | Skulls | mockup.html |
-| 12 | `kingdom.arisilon` | Arisilon | DEC-226, DEC-579 (kingdom names) |
-| 13 | `kingdom.brynthia` | Brynthia | DEC-226, DEC-579 |
-| 14 | `kingdom.durnin` | Durnin | DEC-226, DEC-579 |
-| 15 | `kingdom.zenon` | Zenon | DEC-226, DEC-579 |
+| 12 | `kingdom.arisilon` | Arisilon (N) | DEC-226 (both names, "Arisilon (N)"), DEC-579 (kingdom names) |
+| 13 | `kingdom.brynthia` | Brynthia (E) | DEC-226, DEC-579 |
+| 14 | `kingdom.durnin` | Durnin (S) | DEC-226, DEC-579 |
+| 15 | `kingdom.zenon` | Zenon (W) | DEC-226, DEC-579 |
 | 16 | `ipad.choose-kingdom` | Choose a kingdom | mockup.html |
 | 17 | `building.citadel` | Citadel | DEC-579 (building names) |
 | 18 | `building.sanctuary` | Sanctuary | DEC-579 |

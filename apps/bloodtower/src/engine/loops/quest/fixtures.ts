@@ -39,6 +39,22 @@ export const CURSE: PlainScene = {
   ],
 };
 
+/** TEST ONLY (C4/14 EV-09): the brief's test plain scene, a level-2 battle beside two ways out. */
+export const ROAD: PlainScene = {
+  id: "road",
+  options: [
+    {
+      id: "fight",
+      label: "Fight",
+      battle: true,
+      foeLevel: 2,
+      effects: [{ kind: "gold", amount: 5 }],
+    },
+    { id: "slip-past", label: "Slip past", effects: [{ kind: "flag", flag: "slipped" }] },
+    { id: "talk-them-down", label: "Talk them down", effects: [{ kind: "flag", flag: "talked" }] },
+  ],
+};
+
 export const LOCK: PlainScene = {
   id: "lock",
   options: [
