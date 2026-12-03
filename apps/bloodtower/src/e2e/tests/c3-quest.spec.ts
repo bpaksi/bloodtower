@@ -358,7 +358,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
       await expect(phase(board, "hero")).toBeVisible({ timeout: 20_000 });
       await expect(board.locator("[data-reveal]")).toHaveText("Tomas's Map");
       await expect(lines(board)).toHaveText(["Who takes the reward?"]);
-      await expect(heroButtons(pad)).toHaveText(["Hero A", "Hero B", "Hero C", "Hero D"]);
+      await expect(heroButtons(pad)).toHaveText(["Halden", "Tilda", "Silas", "Fenn"]);
       await expectPicture(board, "item.tomas-map");
       await expectToolbar(pad);
       // EV-05: the iPad header shows the step label, as the mockup draws it.
@@ -526,10 +526,10 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
       await optionById(pad, "take-the-curse").click();
       await expect(phase(board, "hero")).toBeVisible({ timeout: 20_000 });
       await expect(lines(board)).toHaveText(["Who takes the corruption?"]);
-      await expect(heroButtons(pad)).toHaveText(["Hero A", "Hero B"]);
+      await expect(heroButtons(pad)).toHaveText(["Halden", "Tilda"]);
       await expectToolbar(pad);
       await tick(game, 5_000);
-      await holdsFor(HOLD_MS, () => expect(heroButtons(pad)).toHaveText(["Hero A", "Hero B"]));
+      await holdsFor(HOLD_MS, () => expect(heroButtons(pad)).toHaveText(["Halden", "Tilda"]));
       await deviceMain(pad)
         .locator('[data-building-option][data-prompt-id$="--qhero--hero-b"]')
         .click();
@@ -544,7 +544,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
       await pad.locator('button[data-action-id="leave"]').click();
       const bandB = board.locator('#band [data-hero-corruptions="hero-b"]');
       await expect(bandB).toHaveAttribute("data-count", "1", { timeout: 20_000 });
-      await expect(bandB).toContainText("Hero B: 1 corruption");
+      await expect(bandB).toContainText("Tilda: 1 corruption");
       await expect(board.locator('#band [data-hero-corruptions="hero-a"]')).toHaveCount(0);
     } finally {
       await closeAll(game);
