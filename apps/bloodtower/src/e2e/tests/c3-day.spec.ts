@@ -22,7 +22,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
-import { act, actByAction, deviceMain, holdsFor, playUntil } from "./support/device.ts";
+import { act, actByAction, actOn, deviceMain, holdsFor, playUntil } from "./support/device.ts";
 
 /**
  * C3 feature 11, the day on the board. Every eval this spec can drive with the real host is
@@ -863,7 +863,10 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await actByAction(pad, "continue");
       await expect(record(1, other.id)).toBeVisible({ timeout: 20_000 });
       expect(await padBuildings()).toEqual(standingInE);
-      await act(pad, `skull-record--1--${other.id}`, "record");
+      // Through `actOn`, so the press waits for the host's ack and the new view. A bare click
+      // returns at once, and `playUntil` would then press a night-1 button the iPad is about to
+      // drop (#823).
+      await actOn(pad, record(1, other.id));
 
       // Night 2, first skull: E again, with the 3-skull building listed and not auto-advanced.
       await playUntil(pad, board, atPhase(board, "skull", 2), "day 2's skull placement");
@@ -878,7 +881,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       expect(seeded?.skulls).toBe(3);
 
       // The press makes it fall: the board names it, and it leaves the iPad's list.
-      await record(2, target.id).click();
+      await actOn(pad, record(2, target.id));
       await expect(board.locator("[data-fell]").first()).toBeVisible({ timeout: 20_000 });
       await expect(record(2, target.id)).toHaveCount(0);
       expect((await padBuildings()).includes(target.id)).toBe(false);
