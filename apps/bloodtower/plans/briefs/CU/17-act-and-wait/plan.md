@@ -110,7 +110,7 @@ Contract is ./eval.md. List EV IDs; do not restate them.
 - **Ruled by Bob, 2026-11-23:**
   1. **The press signal. RULED (Bob, 2026-11-23, chat): `seq` and `acked`**, as above. `act` waits for `acked`, so a broadcast from a timer or another iPad cannot pass for the press. (The other choice was `seq` only, which a hint timer, the tower watch or another iPad's press could satisfy before the press is handled.)
   2. **test-lock on the migration branches. RULED (Bob, 2026-11-23, chat): `chore/bloodtower-cu17-...`** for the spec-migration PRs (now PR A and PR B; plan-run names the branches `plan/<issue>-<slug>` and `chore/...`, and test-lock only restricts `fix/` branches). (The other choice was `fix/`, where test-lock allows spec changes only in the first commit.)
-- **Ruled by Bob, 2026-12-03 (#683, chat): the press list also counts keyboard `.press(`, `.dblclick(` and `dispatchEvent("click")`.** Design 5 above lists them. The allowlist gains `sound-dialog.spec.ts` `read-after-press` 1 for an `inputValue()` straight after `keyboard.press("Tab")` that the longer list finds.
+- **Ruled by Bob, 2026-12-03 (#683, chat): the press list also counts keyboard `.press(`, `.dblclick(` and `dispatchEvent("click")`.** Design 5 above lists them. Existing violations found in specs (`sound-dialog.spec.ts`, `cu18-corner-medallions.spec.ts`) are fixed in the specs rather than added to the allowlist, keeping the zero-allowlist rule for active specs.
 - **Left out. RULED (Bob, 2026-11-23):** the board side (`main.bt-board`) gets no `seq`.
 
 ## Eval approval

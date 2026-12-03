@@ -11,9 +11,6 @@
   "hunter-portraits.spec.ts": {
     "wait": 2
   },
-  "sound-dialog.spec.ts": {
-    "read-after-press": 1
-  },
   "visual-layer.spec.ts": {
     "wait": 8
   }
