@@ -171,12 +171,12 @@ describe("what counts as a press, a wait and a read", () => {
     assert.deepEqual(check(), []);
   });
 
-  it("a wait inside a block clears the press for the read after the block", () => {
+  it("a wait inside a plain block clears the press for the read after the block", () => {
     spec(
       "blockwait.spec.ts",
       inTest([
         "await btn.click();",
-        "if (x) {",
+        "{",
         '  await untilScreen(pad, "y");',
         "}",
         "const n = await rows.count();",
@@ -234,6 +234,308 @@ describe("what counts as a press, a wait and a read", () => {
     const errors = check();
     assert.equal(errors.length, 1);
     assert.match(errors[0], /tests\/support\/walk\.ts: wait 1 > 0 allowed/);
+  });
+});
+
+describe("#683 item 1: raw act sends count as presses in the calling function", () => {
+  it("sendAct and sendActFromTest followed by a plain read fail", () => {
+    spec(
+      "wrappers.spec.ts",
+      [
+        "const a = async () => { await sendAct(pad, 'gear', 'pick', {}); await rows.count(); };",
+        "const b = async () => { await sendActFromTest(pad, press); await el.textContent(); };",
+        "",
+      ].join("\n"),
+    );
+    const errors = check();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /read-after-press 2 > 0 allowed \(lines 1, 2\)/);
+  });
+
+  it("a wrapper whose raw send sits in a pad.evaluate callback counts in the caller only", () => {
+    spec(
+      "raw.spec.ts",
+      [
+        "const sendAct = (pad, promptId, actionId) =>",
+        "  pad.evaluate(({ promptId, actionId }) => {",
+        "    const socket = window.__btSessionSocket;",
+        '    socket.send(JSON.stringify({ v: 2, type: "act", payload: { promptId, actionId } }));',
+        "    return socket.bufferedAmount.toString().length;",
+        "  }, { promptId, actionId });",
+        "async function sendActFromTest(pad, press) {",
+        "  return rows.count();",
+        "}",
+        "test('x', async ({ pad }) => {",
+        '  await sendAct(pad, "p", "a");',
+        "  const n = await rows.count();",
+        "});",
+        "",
+      ].join("\n"),
+    );
+    const errors = check();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /read-after-press 1 > 0 allowed \(line 12\)/);
+  });
+
+  it("a wrapper press followed by act, untilScreen or an expect passes", () => {
+    spec(
+      "wrapped.spec.ts",
+      inTest([
+        'await sendAct(pad, "p", "a");',
+        'await untilScreen(pad, "x");',
+        "const n = await rows.count();",
+        'await sendActFromTest(pad, { promptId: "p", actionId: "a" });',
+        'await expect(main).toHaveAttribute("data-screen", "y");',
+        "const m = await rows.count();",
+      ]),
+    );
+    assert.deepEqual(check(), []);
+  });
+});
+
+describe("#683 item 2: only a wait every path passes through clears a press", () => {
+  const flagged = (name, lines, line) => {
+    // Each call checks one fixture alone.
+    rmSync(join(root, TESTS), { recursive: true, force: true });
+    mkdirSync(join(root, TESTS), { recursive: true });
+    spec(name, inTest(lines));
+    const errors = check();
+    assert.equal(errors.length, 1, errors.join("\n"));
+    assert.match(errors[0], new RegExp(`read-after-press 1 > 0 allowed \\(line ${line}\\)`));
+  };
+
+  it("a wait inside an if block does not clear the press after the block", () => {
+    flagged(
+      "if.spec.ts",
+      [
+        "await btn.click();",
+        "if (x) {",
+        '  await untilScreen(pad, "y");',
+        "}",
+        "await rows.count();",
+      ],
+      8,
+    );
+  });
+
+  it("a wait inside a loop, switch or catch block does not clear the press", () => {
+    flagged(
+      "loop.spec.ts",
+      [
+        "await btn.click();",
+        "for (const b of bs) {",
+        "  await untilScreen(pad, b);",
+        "}",
+        "await rows.count();",
+      ],
+      8,
+    );
+    flagged(
+      "while.spec.ts",
+      [
+        "await btn.click();",
+        "while (x()) {",
+        "  await untilScreen(pad, 'y');",
+        "}",
+        "await rows.count();",
+      ],
+      8,
+    );
+    flagged(
+      "catch.spec.ts",
+      [
+        "await btn.click();",
+        "try {",
+        "  await other();",
+        "} catch {",
+        "  await untilScreen(pad, 'y');",
+        "}",
+        "await rows.count();",
+      ],
+      10,
+    );
+  });
+
+  it("a wait in a braceless if does not clear the press", () => {
+    flagged(
+      "braceless-wait.spec.ts",
+      ["await btn.click();", "if (x) await untilScreen(pad, 'y');", "await rows.count();"],
+      6,
+    );
+    flagged(
+      "braceless-else.spec.ts",
+      [
+        "await btn.click();",
+        "if (x) other();",
+        "else await untilScreen(pad, 'y');",
+        "await rows.count();",
+      ],
+      7,
+    );
+  });
+
+  it("a wait in the condition of an if always runs and clears the press", () => {
+    spec(
+      "cond.spec.ts",
+      inTest([
+        "await btn.click();",
+        "if (await expect.poll(() => 1).toBe(1)) {",
+        "  other();",
+        "}",
+        "await rows.count();",
+      ]),
+    );
+    assert.deepEqual(check(), []);
+  });
+
+  it("a wait in every branch of an if / else if / else clears the press", () => {
+    spec(
+      "both.spec.ts",
+      inTest([
+        "await btn.click();",
+        "if (x) {",
+        "  await untilScreen(pad, 'a');",
+        "} else if (y) {",
+        "  await untilScreen(pad, 'b');",
+        "} else {",
+        "  await untilScreen(pad, 'c');",
+        "}",
+        "await rows.count();",
+      ]),
+    );
+    assert.deepEqual(check(), []);
+  });
+
+  it("a wait in all but one branch, or with no else, does not clear the press", () => {
+    flagged(
+      "missing-else.spec.ts",
+      [
+        "await btn.click();",
+        "if (x) {",
+        "  await untilScreen(pad, 'a');",
+        "} else if (y) {",
+        "  other();",
+        "} else {",
+        "  await untilScreen(pad, 'c');",
+        "}",
+        "await rows.count();",
+      ],
+      12,
+    );
+  });
+
+  it("a branch that returns or throws does not count against the others", () => {
+    spec(
+      "branch-exit.spec.ts",
+      inTest([
+        "await btn.click();",
+        "if (x) {",
+        "  return;",
+        "} else {",
+        "  await untilScreen(pad, 'c');",
+        "}",
+        "await rows.count();",
+      ]),
+    );
+    assert.deepEqual(check(), []);
+  });
+
+  it("a press in a branch taints the read after the branch even when the other branch waits", () => {
+    flagged(
+      "branch-press.spec.ts",
+      [
+        "if (x) {",
+        "  await btn.click();",
+        "} else {",
+        "  await untilScreen(pad, 'c');",
+        "}",
+        "await rows.count();",
+      ],
+      9,
+    );
+  });
+
+  it("a braceless if return does not drop a press made earlier in the block", () => {
+    flagged(
+      "braceless-return.spec.ts",
+      ["if (outer) {", "  await btn.click();", "  if (b) return;", "}", "await rows.count();"],
+      8,
+    );
+    flagged(
+      "braceless-throw.spec.ts",
+      [
+        "for (const b of bs) {",
+        "  await b.click();",
+        '  if (bad) throw new Error("x");',
+        "}",
+        "await rows.count();",
+      ],
+      8,
+    );
+  });
+
+  it("a plain return after the press still ends the block", () => {
+    spec(
+      "plain-return.spec.ts",
+      inTest([
+        "if (outer) {",
+        "  await btn.click();",
+        "  if (b) other();",
+        "  return;",
+        "}",
+        "await rows.count();",
+      ]),
+    );
+    assert.deepEqual(check(), []);
+  });
+});
+
+describe("#683 item 3: keyboard presses, double clicks and dispatched clicks", () => {
+  it("every extra press kind followed by a plain read fails", () => {
+    spec(
+      "more.spec.ts",
+      [
+        "const a = async () => { await page.keyboard.press('Enter'); await rows.count(); };",
+        "const b = async () => { await btn.press('Enter'); await el.getAttribute('x'); };",
+        "const c = async () => { await btn.dblclick(); await el.textContent(); };",
+        "const d = async () => { await btn.dispatchEvent('click'); await el.isVisible(); };",
+        'const e = async () => { await btn.dispatchEvent("click", { bubbles: true }); await el.count(); };',
+        "",
+      ].join("\n"),
+    );
+    const errors = check();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /read-after-press 5 > 0 allowed/);
+  });
+
+  it("a dispatchEvent of anything but a click is not a press", () => {
+    spec(
+      "dispatch.spec.ts",
+      inTest([
+        'window.dispatchEvent(new Event("resize"));',
+        "await btn.dispatchEvent('focus');",
+        "await rows.count();",
+      ]),
+    );
+    assert.deepEqual(check(), []);
+  });
+
+  it("each extra press followed by a wait then a read passes", () => {
+    spec(
+      "more-ok.spec.ts",
+      inTest([
+        "await page.keyboard.press('Enter');",
+        'await untilScreen(pad, "x");',
+        "await rows.count();",
+        "await btn.dblclick();",
+        'await expect(main).toHaveAttribute("data-screen", "y");',
+        "await rows.count();",
+        "await btn.dispatchEvent('click');",
+        'await act(pad, "p", "a");',
+        "await rows.count();",
+      ]),
+    );
+    assert.deepEqual(check(), []);
   });
 });
 
