@@ -37,7 +37,8 @@ const BUILDINGS = ["N-radiant-mountains", "N-upper-ice-fangs", VILLAGE, "N-daysi
 /** A wait for a button or a screen gets this long: some host holds last about 4 s. */
 export const WAIT_MS = 30_000;
 
-export type Layout = "together" | "two-pads";
+/** `four-pads` gives each of the four heroes an iPad of their own. */
+export type Layout = "together" | "two-pads" | "four-pads";
 
 /**
  * `heroes` is the party size, 1 to 4 (default 4). A smaller party sits on one iPad ("together"):
@@ -154,17 +155,26 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
   await installSendCounter(pad);
   await grantWakeLock(pad);
   await pad.goto(`/join?code=${session.host.joinCode}`);
+  const joinAnother = async () => {
+    const other = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
+    const page = await other.newPage();
+    await installSessionSocketHook(page);
+    await installSendCounter(page);
+    await grantWakeLock(page);
+    await page.goto(`/join?code=${session.host.joinCode}`);
+    await expect(page).toHaveURL(/\/device/);
+    return { context: other, page };
+  };
   let pad2: Page | null = null;
   let context2: BrowserContext | null = null;
-  if (layout === "two-pads") {
+  const more: Array<{ context: BrowserContext; page: Page }> = [];
+  if (layout !== "together") {
     await enterWithoutTowerKeepSound(pad);
-    context2 = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
-    pad2 = await context2.newPage();
-    await installSessionSocketHook(pad2);
-    await installSendCounter(pad2);
-    await grantWakeLock(pad2);
-    await pad2.goto(`/join?code=${session.host.joinCode}`);
-    await expect(pad2).toHaveURL(/\/device/);
+    ({ context: context2, page: pad2 } = await joinAnother());
+    if (layout === "four-pads") {
+      more.push(await joinAnother());
+      more.push(await joinAnother());
+    }
     await setSoundAndKeep(pad);
   } else if (options.tower) {
     await enterWithTower(pad);
@@ -178,7 +188,12 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
   await size.click();
   await expect(size).toHaveAttribute("aria-pressed", "true");
   await act(pad, "continue-game-settings", "continue");
-  if (pad2) {
+  if (pad2 && layout === "four-pads") {
+    // One hero each, in seat order: iPad A holds hero-a, B hero-b, C hero-c, D hero-d.
+    for (const [at, page] of [pad, pad2, ...more.map((row) => row.page)].entries()) {
+      await holdHeroesFromTest(page, FOUR.slice(at, at + 1));
+    }
+  } else if (pad2) {
     await holdHeroesFromTest(pad, FOUR.slice(0, -1));
     await holdHeroesFromTest(pad2, FOUR.slice(-1));
   } else {
@@ -197,7 +212,7 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
   await passChapterCard(pad, session.waitClock);
   await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: WAIT_MS });
-  return { session, context, pad, board, pad2, context2 };
+  return { session, context, pad, board, pad2, context2, more };
 };
 
 export type Game = Awaited<ReturnType<typeof startGame>>;
@@ -225,7 +240,9 @@ export const reachEvent = async (game: Game) => {
 
 /** The pads, in the order they were opened. */
 export const padsOf = (game: Game): Page[] =>
-  [game.pad, game.pad2].filter((page): page is Page => page !== null);
+  [game.pad, game.pad2, ...game.more.map((row) => row.page)].filter(
+    (page): page is Page => page !== null,
+  );
 
 /** Presses Fight at the event, on whichever iPad holds a hero of the group. */
 export const pressEventFight = async (game: Game) => {
@@ -252,9 +269,12 @@ export const playToBattle = async (
   return game;
 };
 
-export const closeAll = async (game: Pick<Game, "context" | "session" | "context2">) => {
+export const closeAll = async (
+  game: Pick<Game, "context" | "session" | "context2"> & Partial<Pick<Game, "more">>,
+) => {
   await game.context.close();
   await game.context2?.close();
+  for (const row of game.more ?? []) await row.context.close();
   await game.session.host.close();
 };
 
@@ -401,5 +421,6 @@ export const resumeGame = async (
   await holdHeroesFromTest(pad, [...FOUR]);
   await finishPieceCheck(pad);
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: WAIT_MS });
-  return { session, context, pad, board };
+  // One iPad takes every hero back: the shape of a `Game`, so the shared steps take it too.
+  return { session, context, pad, board, pad2: null, context2: null, more: [] };
 };

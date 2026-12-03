@@ -164,6 +164,200 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
     }
   });
 
+  /** C4/09 EV-05 and EV-13's fixture: one hero at 10 HP, a level-2 foe (8 wounds, DEC-563). */
+  const duel = (name: string) =>
+    battleSeed(name, "~test-hp:hero-a=10/10~test-battle:level=2+rolls=wlwww+step=no");
+
+  /** The duel from its first Fight to the victory beat; `atState` runs on each result state. */
+  const fightTheDuel = async (
+    game: Game,
+    atState: (state: "round-won" | "round-lost" | "victory") => Promise<void>,
+  ) => {
+    const { board } = game;
+    const beat = board.locator("[data-battle-scene][data-battle-beat]");
+    for (const round of [
+      "round-won",
+      "round-lost",
+      "round-won",
+      "round-won",
+      "round-won",
+    ] as const) {
+      await fightAndAttack(game);
+      await expect(beat).toHaveAttribute("data-battle-beat", round, { timeout: WAIT_MS });
+      await atState(round);
+      tick(game, 4_100);
+      await expect(board.locator(`[data-battle-scene][data-battle-beat="${round}"]`)).toHaveCount(
+        0,
+        { timeout: WAIT_MS },
+      );
+    }
+    await expect(beat).toHaveAttribute("data-battle-beat", "victory", { timeout: WAIT_MS });
+    await atState("victory");
+    await finishBattleEnd(game);
+    await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+  };
+
+  test("EV-05, EV-07, EV-08, EV-13 (#670): 8 to 6, the cut and the hit, the toolbar on every result, no gear", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(480_000);
+    const game = await playToBattle(browser, testInfo, { seed: duel("duel"), heroes: 1 });
+    const { board, pad } = game;
+    try {
+      await expect(strength(board)).toHaveAttribute("data-foe-strength", "8");
+      const name = (
+        await board.locator('[data-battle-hero="hero-a"] .bt-row__title').innerText()
+      ).trim();
+      let round = 0;
+      await fightTheDuel(game, async (state) => {
+        round += 1;
+        await expectToolbar(pad);
+        if (round === 1) {
+          await expect(result(board)).toHaveText(`Round 1: ${name} struck for 2.`);
+          await expect(strength(board)).toHaveAttribute("data-foe-strength", "6");
+        }
+        if (state === "round-lost") {
+          const row = board.locator('[data-battle-hero="hero-a"]');
+          await expect(row.locator("[data-hit-chip]")).toHaveText("−2 hit points");
+          await expect(row.locator('[data-hp="8/10"]')).toHaveCount(1);
+        }
+      });
+      // EV-08: the whole way to the day with no Menu opened and no help sheet.
+      await expect(board.locator("main.bt-board")).toHaveAttribute("data-gear-opens", "0");
+      await expect(pad.locator("[data-menu], [data-help]")).toHaveCount(0);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-09 (#670): help on the won, lost and victory states is the board's, and sends nothing", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(480_000);
+    const game = await playToBattle(browser, testInfo, { seed: duel("duel-help"), heroes: 1 });
+    try {
+      const seen = new Set<string>();
+      await fightTheDuel(game, async (state) => {
+        if (seen.has(state)) return;
+        seen.add(state);
+        await checkHelp(game.pad, "battle-board", BOARD_HELP);
+        await expect(game.board.locator("[data-help]")).toHaveCount(0);
+      });
+      expect([...seen]).toEqual(["round-won", "round-lost", "victory"]);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-15 (#670): a restart during a round result or the victory shows it or what follows, applied once", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(900_000);
+    const broke = "~test-gold:hero-a=0,hero-b=0,hero-c=0,hero-d=0";
+    const during = battleSeed("restart-round", "~test-battle:wounds=30+rolls=w+step=no");
+    const winning = battleSeed("restart-victory", `${broke}~test-battle:wounds=1+rolls=w+step=no`);
+    const round = await playToBattle(browser, testInfo, { seed: during });
+    let left: string | null = null;
+    const roundPath = round.session.databasePath;
+    try {
+      await fightAndAttack(round);
+      await expect(result(round.board)).toHaveText(ROUND_LINE, { timeout: WAIT_MS });
+      left = await strength(round.board).getAttribute("data-foe-strength");
+    } finally {
+      await closeAll(round);
+    }
+    const roundAgain = await resumeGame(browser, testInfo, {
+      databasePath: roundPath,
+      seed: during,
+    });
+    try {
+      // The same beat again, with the wounds cut once; then the next Fight on the same count.
+      await expect(result(roundAgain.board)).toHaveText(ROUND_LINE, { timeout: WAIT_MS });
+      await expect(strength(roundAgain.board)).toHaveAttribute("data-foe-strength", left ?? "");
+      tick(roundAgain, 4_100);
+      await expect(prompt(roundAgain.board)).toHaveText("Fight or Retreat?", { timeout: WAIT_MS });
+      await expect(strength(roundAgain.board)).toHaveAttribute("data-foe-strength", left ?? "");
+    } finally {
+      await closeAll(roundAgain);
+    }
+
+    const victory = await playToBattle(browser, testInfo, { seed: winning });
+    const winPath = victory.session.databasePath;
+    try {
+      await fightAndAttack(victory);
+      await expect(victory.board.locator("[data-battle-beat]")).toHaveAttribute(
+        "data-battle-beat",
+        "round-won",
+        { timeout: WAIT_MS },
+      );
+      tick(victory, 4_100);
+      await expect(victory.board.locator("[data-battle-beat]")).toHaveAttribute(
+        "data-battle-beat",
+        "victory",
+        { timeout: WAIT_MS },
+      );
+    } finally {
+      await closeAll(victory);
+    }
+    const victoryAgain = await resumeGame(browser, testInfo, {
+      databasePath: winPath,
+      seed: winning,
+    });
+    try {
+      const { board, pad } = victoryAgain;
+      await expect(board.locator("[data-battle-beat]")).toHaveAttribute(
+        "data-battle-beat",
+        /^(victory|reward)$/,
+        { timeout: WAIT_MS },
+      );
+      await finishBattleEnd(victoryAgain);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+      // A level-1 win pays 2 gold: paid twice, the party would hold 4.
+      await pad.locator('[data-action="menu"]').click();
+      await pad.locator('[data-menu] button[data-gear-item="current-party"]').click();
+      // The panel lists every hero of the pack; the four who play are the ones with a holder.
+      const gold = board.locator(
+        '[data-panel="current-party"] [data-hero]:not([data-holder=""]) [data-gold]',
+      );
+      await expect(gold).toHaveCount(4, { timeout: WAIT_MS });
+      const held = (await gold.allInnerTexts()).map((text) => Number(text.replace(/\D/g, "")));
+      expect(held.reduce((sum, one) => sum + one, 0)).toBe(2);
+    } finally {
+      await closeAll(victoryAgain);
+    }
+  });
+
+  test("EV-16 (#670) and C4/10 EV-12: a gear panel open when the host stops comes back closed", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const seed = battleSeed("restart-gear");
+    const game = await playToBattle(browser, testInfo, { seed });
+    const { databasePath } = game.session;
+    try {
+      await game.pad.locator('[data-action="menu"]').click();
+      // The Menu greys Volume out with no tower linked, so the party panel stands in.
+      await expect(game.pad.locator('[data-menu] button[data-gear-item="volume"]')).toBeDisabled();
+      await game.pad.locator('[data-menu] button[data-gear-item="current-party"]').click();
+      await expect(game.board.locator('[data-panel="current-party"]')).toBeVisible({
+        timeout: WAIT_MS,
+      });
+    } finally {
+      await closeAll(game);
+    }
+    const resumed = await resumeGame(browser, testInfo, { databasePath, seed });
+    try {
+      const { board, pad } = resumed;
+      await expect(scene(board)).toBeVisible({ timeout: WAIT_MS });
+      await expect(board.locator("[data-menu], [data-panel]")).toHaveCount(0);
+      await expect(pad.locator("[data-menu], [data-panel]")).toHaveCount(0);
+      await expect(deviceMain(pad)).toHaveAttribute("data-paused", "false");
+      await expectToolbar(pad);
+    } finally {
+      await closeAll(resumed);
+    }
+  });
+
   test("EV-03: a Cursed hero's panel reads `4 of 6 count`, and the round names the 4 that counted", async ({
     browser,
   }, testInfo) => {
