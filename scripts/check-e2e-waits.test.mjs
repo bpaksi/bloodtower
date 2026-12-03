@@ -342,6 +342,17 @@ describe("#683 item 2: only a wait every path passes through clears a press", ()
       8,
     );
     flagged(
+      "switch.spec.ts",
+      [
+        "await btn.click();",
+        "switch (x) {",
+        "  case 1: await untilScreen(pad, 'y'); break;",
+        "}",
+        "await rows.count();",
+      ],
+      8,
+    );
+    flagged(
       "catch.spec.ts",
       [
         "await btn.click();",
@@ -353,6 +364,24 @@ describe("#683 item 2: only a wait every path passes through clears a press", ()
         "await rows.count();",
       ],
       10,
+    );
+  });
+
+  it("a braced if followed by a braceless else still flushes its pending press", () => {
+    flagged(
+      "braceless-else-return.spec.ts",
+      ["if (x) { await btn.click(); } else return;", "await rows.count();"],
+      5,
+    );
+    flagged(
+      "braceless-else-stmt.spec.ts",
+      ["if (x) { await btn.click(); } else other();", "await rows.count();"],
+      5,
+    );
+    flagged(
+      "braceless-elseif-return.spec.ts",
+      ["if (x) { await btn.click(); } else if (y) return;", "await rows.count();"],
+      5,
     );
   });
 
