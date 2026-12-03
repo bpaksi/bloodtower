@@ -8,6 +8,7 @@ import {
   type BattleScene,
   type GearView,
   type HintView,
+  type TombScene,
 } from "../../../protocols/v2/views.ts";
 import {
   HINT_TEXT,
@@ -76,6 +77,8 @@ import {
 import { type GroupTurnLocal, virtuePanelOf, virtuePromptId } from "../group-turn/loop.ts";
 import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
+import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
+import { tombLabel, tombSceneOf } from "../tomb/view.ts";
 import { BOARD_SET_UP_PROMPT } from "./enter.ts";
 import { fixPositionRefusal } from "./gear.ts";
 import {
@@ -166,6 +169,7 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === "leave") return "Leave";
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);
   if (actionId === BATTLE_ACTION) return battleLabel(promptId, (id) => heroName(state, id));
+  if (actionId === TOMB_ACTION) return tombLabel(promptId, (id) => heroName(state, id));
   if (actionId === "build") return buildingLabel(state, promptId);
   if (actionId === "end-turn") return "End turn";
   // Set the table's one Done (C3/15 Copy `table.done`).
@@ -621,6 +625,12 @@ const buildBattle = (state: ShellState): BattleScene | null => {
   return battleSceneOf(state.play, state.loops.stack, (id) => heroName(state, id));
 };
 
+/** The Tomb (C4/12): only while its loop is on the stack. */
+const buildTomb = (state: ShellState): TombScene | null => {
+  if (!state.play) return null;
+  return tombSceneOf(state.play, state.loops.stack, (id) => heroName(state, id));
+};
+
 /** The event scene (C3/12): only while the day loop is at an event. Words come from the board. */
 const buildEvent = (state: ShellState): EventSceneView | null => {
   // A fight at the event hands the board to the battle (C4/09).
@@ -735,6 +745,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     virtue: outcome ? null : buildVirtue(state),
     event: outcome ? null : buildEvent(state),
     battle: outcome ? null : buildBattle(state),
+    tomb: outcome ? null : buildTomb(state),
     ...(!outcome && (play.standingFoes?.length ?? 0) > 0
       ? {
           standingFoes: (play.standingFoes ?? []).map((foe) => ({
@@ -794,6 +805,8 @@ const buildPlace = (state: ShellState): PlaceStill | null => {
   if (isOnOutcome(state.loops.stack)) return null;
   // A quest's battle hands the board from the building's picture to the battle (C4/14).
   if (state.loops.stack.some((frame) => frame.loopId === "battle")) return null;
+  // The Tomb's map and view take the whole board (C4/12).
+  if (state.loops.stack.some((frame) => frame.loopId === TOMB_LOOP_ID)) return null;
   const inside = play.groups.find((group) => group.insideBuilding);
   if (!inside) return null;
   const building = play.content.board.spaceById.get(inside.spaceId)?.building;

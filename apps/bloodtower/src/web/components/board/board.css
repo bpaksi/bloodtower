@@ -3088,8 +3088,8 @@
   font-style: italic;
 }
 
-/* C3/14 (UI-042): the quest scene is a painting over a Scroll, centred in the place layer. */
-.bt-board[data-board-layer="place"] > .bt-quest {
+/* C3/14 (UI-042): the quest scene is a painting over a Scroll, centred on the board. */
+.bt-board > .bt-quest {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -3137,7 +3137,7 @@
   font-style: italic;
 }
 
-.bt-board[data-board-layer="place"] > .bt-quest > [data-quest-words] {
+.bt-board > .bt-quest > [data-quest-words] {
   box-sizing: border-box;
   width: 100%;
   max-width: none;
@@ -3450,6 +3450,185 @@
   gap: 0.4rem;
   align-items: baseline;
   padding: 0;
+}
+
+/* C4/12 (DEC-583): the Tomb's map and view, side by side under the threat bar. */
+.bt-board > .bt-tomb {
+  position: absolute;
+  top: 17%;
+  right: 5%;
+  bottom: 5%;
+  left: 5%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--bt-parchment, #e8dcc0);
+  text-align: center;
+}
+
+.bt-tomb p {
+  margin: 0.3rem 0;
+}
+
+.bt-tomb-halves {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 2fr 3fr;
+  gap: 2%;
+  min-height: 0;
+}
+
+.bt-tomb-map,
+.bt-tomb-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bt-tomb-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 0.5rem;
+  width: min(100%, 60vh);
+  aspect-ratio: 1 / 1;
+}
+
+.bt-tomb-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid transparent;
+  font-size: 1.2rem;
+}
+
+.bt-tomb-room {
+  border-color: #6a5a40;
+  background: #2a2420;
+}
+
+.bt-tomb-room[data-current] {
+  background: var(--bt-candle, #c9a85a);
+  color: #1a1410;
+  box-shadow: 0 0 1.2rem var(--bt-candle, #c9a85a);
+}
+
+/* A doorway breaks the wall of the side it opens on. */
+.bt-tomb-room[data-doors~="north"] {
+  border-top: 2px dashed var(--bt-candle, #c9a85a);
+}
+
+.bt-tomb-room[data-doors~="east"] {
+  border-right: 2px dashed var(--bt-candle, #c9a85a);
+}
+
+.bt-tomb-room[data-doors~="south"] {
+  border-bottom: 2px dashed var(--bt-candle, #c9a85a);
+}
+
+.bt-tomb-room[data-doors~="west"] {
+  border-left: 2px dashed var(--bt-candle, #c9a85a);
+}
+
+/* DEC-585: one wide room that the view drifts across, left to right and back. */
+.bt-tomb-pan {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 55vh;
+  overflow: hidden;
+}
+
+.bt-tomb-pan__strip {
+  display: flex;
+  width: 180%;
+  height: 100%;
+  animation: bt-tomb-pan 24s ease-in-out infinite alternate;
+}
+
+.bt-tomb-pan__strip > * {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+}
+
+@keyframes bt-tomb-pan {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-44.4%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-tomb-pan__strip {
+    animation: none;
+  }
+}
+
+.bt-tomb-still {
+  width: min(100%, 70vh);
+  max-height: 40vh;
+  object-fit: cover;
+}
+
+.bt-tomb-item {
+  width: min(100%, 36vh);
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+
+.bt-tomb-view .bt-battle {
+  width: 100%;
+  min-height: 0;
+}
+
+/* C4/12 (DEC-591): the iPad's three corridor cards. */
+.bt-tomb-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin-top: 1rem;
+}
+
+.bt-tomb-picker h2 {
+  margin: 0;
+  text-align: center;
+}
+
+.bt-tomb-picker p {
+  margin: 0;
+}
+
+.bt-tomb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  border: 1px solid #8a6828;
+}
+
+.bt-tomb-card[data-open="false"] {
+  opacity: 0.45;
+}
+
+.bt-tomb-card__presses {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.bt-tomb-card__presses > button {
+  flex: 1;
+}
+
+.bt-tomb-picker button[disabled] {
+  opacity: 0.45;
 }
 
 /* C4/10 (UI-027): the round picker is the iPad body's own column of buttons. */

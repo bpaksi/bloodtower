@@ -88,7 +88,13 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 
 ### Signet Reveal and pick (Bob, 2026-12-02, via Warden)
 
-The Copy table has no rows for the Signet Reveal or the holder pick yet. Loremaster adds them (board line, iPad title, one button per present hero labelled with the hero's name, as the Pit pick) and Illusionist adds a `#signet` tab to mockup.html. EV-20 cannot pass until both land. The art is `item.signet` from the test pack.
+Bob approved this copy on 2026-12-03 (comment on issue #449). The art is `item.signet` from the test pack. Illusionist still adds a `#signet` tab to mockup.html; it is a follow-up art issue and does not block EV-20 (Bob, 2026-12-03).
+
+| # | Slot | Exact text | Source |
+|---|------|------------|--------|
+| 32 | `signet.board` | On one bony hand is a ring with the same crest: the Warden's Signet. | research/stories/ruined-keep/script.md; Bob, 2026-12-03 |
+| 33 | `signet.ipad.title` | Who takes the Signet? | Bob, 2026-12-03 |
+| 34 | `signet.ipad.button` | {hero} | Bob, 2026-12-03 (the hero's name, nothing else; one per present hero) |
 
 ## OPEN questions
 

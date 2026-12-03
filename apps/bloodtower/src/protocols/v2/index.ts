@@ -83,4 +83,10 @@ export {
   type PieceCheckView,
   packedLineSchema,
   pieceCheckViewSchema,
+  TOMB_DIRECTIONS,
+  TOMB_SIDES,
+  TOMB_VIEWS,
+  type TombScene,
+  type TombViewKind,
+  tombSceneSchema,
 } from "./views.ts";

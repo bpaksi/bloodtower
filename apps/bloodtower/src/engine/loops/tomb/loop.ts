@@ -105,15 +105,18 @@ export const doorsAt = (record: TombRecord, at: Door): Partial<Record<Direction,
 
 type Offer = { promptId: string };
 
-/** Every press the step takes. */
-export const tombOffers = (local: TombLocal): Offer[] => {
-  const play = playState();
+/** Every press the step takes, from the tomb as it stands and the heroes in it. */
+export const tombOffersOf = (
+  local: TombLocal,
+  record: TombRecord,
+  heroIds: readonly string[],
+): Offer[] => {
   const { groupId, serial, step } = local;
   const offer = (verb: Parameters<typeof tombPrompt>[2], arg?: string): Offer => ({
     promptId: tombPrompt(groupId, serial, verb, arg),
   });
   if (step.kind === "room" || step.kind === "threshold") {
-    const doors = doorsAt(recordOf(local), local.at);
+    const doors = doorsAt(record, local.at);
     const open = DIRECTIONS.filter(
       (d) => doors[d] !== undefined && (step.kind === "room" || step.direction === d),
     );
@@ -130,12 +133,13 @@ export const tombOffers = (local: TombLocal): Offer[] => {
       offer("leave"),
     ];
   }
-  if (step.kind === "trap" && !step.applied) {
-    return heroesOf(play, groupId).map((id) => offer("victim", id));
-  }
-  if (step.kind === "signet") return heroesOf(play, groupId).map((id) => offer("signet", id));
+  if (step.kind === "trap" && !step.applied) return heroIds.map((id) => offer("victim", id));
+  if (step.kind === "signet") return heroIds.map((id) => offer("signet", id));
   return [];
 };
+
+export const tombOffers = (local: TombLocal): Offer[] =>
+  tombOffersOf(local, recordOf(local), heroesOf(playState(), local.groupId));
 
 const toStep = (local: TombLocal, step: TombStep, change: Partial<TombLocal> = {}): TombLocal => ({
   ...local,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tombSceneSchema } from "../../../protocols/v2/views.ts";
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import { tuningRoot } from "../battle/fixtures.ts";
 import type { BattleLocal } from "../battle/play.ts";
@@ -13,6 +14,7 @@ import { TEST_STORY } from "../session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
+import { projectShellView } from "../session/view.ts";
 import { TOMB_TUNING } from "./fixtures.ts";
 import { buildTomb, type TombRoom } from "./layout.ts";
 import type { TombLocal } from "./loop.ts";
@@ -403,6 +405,126 @@ describe("C4/06 EV-05 and EV-16 B the guardian", () => {
     state = closeQuest(state);
     expect(gold(state)).toBe(afterBattle + quests(state).tuning.questGold);
     expect(offered(state, "--pick--quest")).toBe(false);
+  });
+});
+
+const table = (state: ShellState) => projectShellView(state).table;
+const scene = (state: ShellState) => table(state)?.tomb;
+const corridor = (state: ShellState, direction: string) =>
+  scene(state)?.corridors.find((row) => row.direction === direction);
+const labels = (state: ShellState) => projectShellView(state).actions.map((a) => a.label);
+const parses = (state: ShellState) => tombSceneSchema.parse(scene(state));
+
+describe("C4/12 the Tomb's view", () => {
+  it("EV-01 and EV-02 shows the map and three corridors, in place of the building menu", () => {
+    const state = visit();
+    expect(parses(state)).toMatchObject({
+      questId: "barrow",
+      view: "corridors",
+      roomsFound: 1,
+      advantage: 0,
+      rooms: [{ number: 1, x: 0, y: 0, current: true }],
+      exit: { x: 3, y: 3, current: false },
+      heard: null,
+      trap: null,
+      signet: null,
+    });
+    expect(scene(state)?.corridors.map((c) => [c.direction, c.open])).toEqual([
+      ["left", true],
+      ["ahead", true],
+      ["right", true],
+    ]);
+    expect(corridor(state, "left")?.bold).toBe(
+      offers(state).find((o) => o.promptId.endsWith("--bold--left"))?.promptId,
+    );
+    expect(table(state)?.building).toBeNull();
+    expect(projectShellView(state).place).toBeNull();
+    expect(labels(state)).toEqual(expect.arrayContaining(["Listen", "Bold", "On guard", "Leave"]));
+  });
+
+  it("EV-06 numbers rooms in the order found, glows the current one and counts Advantages", () => {
+    const start = build();
+    setHeroSheet(playOf(start), "hero-a", {
+      ...sheet(start, "hero-a"),
+      advantages: [
+        { id: "one", value: 1 },
+        { id: "two", value: 2 },
+      ],
+    });
+    const state = press(visit(start), "--bold--right");
+    expect(scene(state)?.advantage).toBe(3);
+    expect(scene(state)?.rooms.map((r) => [r.number, r.x, r.y, r.current])).toEqual([
+      [1, 0, 0, false],
+      [2, 3, 0, true],
+    ]);
+    expect(corridor(state, "right")?.open).toBe(true);
+  });
+
+  it("EV-08 a listen sends the pack's sound to the board and drops Listen and Bold there", () => {
+    const state = press(visit(), "--listen--ahead");
+    expect(parses(state).heard).toMatchObject({ direction: "ahead", sound: "snd.listen-trap" });
+    expect(corridor(state, "ahead")).toMatchObject({ listened: true, listen: null, bold: null });
+    expect(corridor(state, "ahead")?.guard).not.toBeNull();
+    expect(corridor(state, "left")?.listen).not.toBeNull();
+  });
+
+  it("EV-07 and EV-15 a Pit shows the trap with one pick per hero, then its beat", () => {
+    let state = press(visit(), "--bold--left");
+    expect(parses(state)).toMatchObject({ view: "trap", trap: { kind: "pit", wait: null } });
+    expect(scene(state)?.trap?.victims.map((v) => v.name)).toEqual(
+      scene(state)?.trap?.heroes.map((h) => h.name),
+    );
+    expect(scene(state)?.leave).toBeNull();
+    expect(labels(state)).toEqual(
+      expect.arrayContaining(scene(state)?.trap?.heroes.map((h) => h.name) ?? []),
+    );
+    state = press(state, "--victim--hero-b");
+    expect(parses(state).trap).toMatchObject({
+      victims: [],
+      heroes: [
+        { heroId: "hero-a", hp: { hp: 10, max: 10 } },
+        { heroId: "hero-b", hp: { hp: 6, max: 10 } },
+      ],
+      wait: { holdMs: 4000, lineId: null },
+    });
+  });
+
+  it("EV-03 a battle shows beside the map", () => {
+    let state = press(visit(), "--bold--right");
+    state = press(state, "--bold--ahead");
+    expect(parses(state)).toMatchObject({ view: "battle", leave: null });
+    expect(table(state)?.battle).not.toBeNull();
+  });
+
+  it("EV-19 a listened guardian door shows the sealed door, then On guard or Leave", () => {
+    let state = press(visit(), "--bold--right");
+    state = press(state, "--listen--left");
+    state = press(state, "--guard--left");
+    expect(parses(state).view).toBe("threshold");
+    expect(scene(state)?.corridors.filter((c) => c.open)).toMatchObject([
+      { direction: "left", listen: null, bold: null },
+    ]);
+    expect(corridor(state, "left")?.guard).not.toBeNull();
+    expect(scene(state)?.leave).not.toBeNull();
+    expect(parses(press(state, "--guard--left")).view).toBe("battle");
+  });
+
+  it("EV-20 the Signet is picked on the Tomb's own screen, one button per hero", () => {
+    let state = press(visit(), "--bold--right");
+    state = press(state, "--bold--left");
+    state = fight(press(nextBattle(state, 1), "--bold--left"));
+    expect(parses(state)).toMatchObject({ view: "signet", signet: { item: "signet" } });
+    expect(scene(state)?.signet?.picks.map((p) => p.heroId)).toEqual(["hero-a", "hero-b"]);
+    expect(table(state)?.building).toBeNull();
+    expect(table(press(state, "--signet--hero-b"))?.tomb).toBeNull();
+  });
+
+  it("EV-01 the Exit takes only Leave", () => {
+    let state = press(visit(), "--bold--right");
+    state = press(state, "--bold--right");
+    expect(parses(state)).toMatchObject({ view: "exit", exit: { current: true } });
+    expect(scene(state)?.corridors.some((c) => c.open)).toBe(false);
+    expect(scene(state)?.leave).not.toBeNull();
   });
 });
 

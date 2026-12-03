@@ -28,6 +28,7 @@ import { QuestScene } from "./QuestScene";
 import { SealBreak } from "./SealBreak";
 import { SetTheTableBoard } from "./SetTheTable";
 import { StartupBoard } from "./StartupBoard";
+import { TombBoard } from "./TombBoard";
 import { VirtuePanel } from "./VirtuePanel";
 
 /** A hero's hit points on the edge band; unknown ones read unavailable, never zero. */
@@ -95,8 +96,11 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
   const event = showMove ? (table?.event ?? null) : null;
   // A battle (C4/09) replaces the day panels and the event while it shows.
   const battle = showMove ? (table?.battle ?? null) : null;
-  // A quest in progress replaces the building's still and panel with its own scene (C3/14).
-  const quest = layer === "place" ? (table?.building?.quest ?? null) : null;
+  // The Tomb (C4/12): its map and view take the board; a battle plays in the view half.
+  const tomb = showMove ? (table?.tomb ?? null) : null;
+  // A quest in progress replaces the building's still and panel with its own scene (C3/14), and
+  // takes the board at a wild space too, which has no still.
+  const quest = table?.building?.quest ?? null;
   const eventHero = (heroId: string) => event?.heroes.find((hero) => hero.heroId === heroId);
   // The chapter's beats (C3/15) replace the day panels while one shows.
   const beat = showMove && !paused ? (table?.chapterBeat ?? null) : null;
@@ -221,7 +225,10 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
       {outcome && !holding ? <OutcomeScene outcome={outcome} /> : null}
       {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
       <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
-      {battle && !outcome && !paused && !holding ? <BattleScene scene={battle} /> : null}
+      {battle && !tomb && !outcome && !paused && !holding ? <BattleScene scene={battle} /> : null}
+      {tomb && !outcome && !paused && !holding ? (
+        <TombBoard tomb={tomb} battle={battle ? <BattleScene scene={battle} /> : null} />
+      ) : null}
       {beat && !outcome && !holding ? (
         beat.stage === "reveal" ? (
           <SealBreak beat={beat} />
@@ -230,10 +237,26 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
         )
       ) : null}
       {beat?.table && !outcome && !holding ? <SetTheTableBoard table={beat.table} /> : null}
-      {showMove && table && !outcome && !event && !battle && !beat && !paused && !holding ? (
+      {showMove &&
+      table &&
+      !outcome &&
+      !event &&
+      !battle &&
+      !tomb &&
+      !quest &&
+      !beat &&
+      !paused &&
+      !holding ? (
         <DayPanel table={table} />
       ) : null}
-      {showMove && table?.virtue && !outcome && !event && !battle && !paused && !holding ? (
+      {showMove &&
+      table?.virtue &&
+      !outcome &&
+      !event &&
+      !battle &&
+      !tomb &&
+      !paused &&
+      !holding ? (
         <VirtuePanel table={table} />
       ) : null}
       {momentId && layer !== "place" ? <OpeningMoment momentId={momentId} /> : null}
@@ -243,6 +266,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
       !table.virtue &&
       !event &&
       !battle &&
+      !tomb &&
+      !quest &&
       !paused &&
       !holding ? (
         <DialogFrame size="compact" className="bt-ink-in" data-play-waiting="" role="status">
@@ -271,7 +296,7 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
         </figure>
       ) : null}
       {layer === "place" && place && !quest ? <AssetIdLabel assetId={place.stillId} /> : null}
-      {layer === "place" && quest && !paused ? <QuestScene quest={quest} /> : null}
+      {quest && !battle && !outcome && !paused ? <QuestScene quest={quest} /> : null}
       {layer === "place" && table?.building && !quest && !paused ? (
         <BuildingBoardPanel table={table} />
       ) : null}

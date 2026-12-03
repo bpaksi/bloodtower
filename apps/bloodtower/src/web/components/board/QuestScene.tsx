@@ -47,6 +47,19 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     outcomeShort: "You don't have ten. They take what you have, and a beating for the rest.",
     endHook: "The road is clear. Past the trees, the old keep stands on its hill.",
   },
+  // The Barrow reaches this scene only when its Tomb is won: the rewards and the end hook
+  // (research/stories/ruined-keep/script.md).
+  barrow: {
+    title: "The Barrow",
+    opening: [
+      "The keep's gate hangs open. Steps go down under it, and the air that comes up is cold.",
+    ],
+    outcome: {
+      guardian:
+        "The last of the garrison falls. Its shield bears the crest the raiders scratched off: the Warden's.",
+    },
+    endHook: "You climb back into the daylight. The raiders were never only raiders.",
+  },
   // C4/14 Copy `plain.scene` (Loremaster): the test plain scene, which has no later lines.
   road: {
     title: "Scene",
@@ -96,7 +109,7 @@ export const QUEST_PICTURE = "quest-picture";
 
 /**
  * The story pack's painting for each quest, by quest id. The Lock shows the sealed door (DEC-662,
- * DEC-674). The Barrow has none: it is a Tomb, which never reaches this scene.
+ * DEC-674). The Barrow, a Tomb, reaches this scene only once won: it shows its chapter's keep.
  */
 const QUEST_PAINTINGS: Record<string, string> = {
   herald: "painting.quest-herald",
@@ -104,6 +117,7 @@ const QUEST_PAINTINGS: Record<string, string> = {
   shrine: "painting.quest-shrine",
   "last-stand": "painting.quest-last-stand",
   lock: "painting.keep-sealed-door",
+  barrow: "painting.ch2-the-keep",
 };
 
 /** The story pack's art for each quest item, by item id (UI-036). */

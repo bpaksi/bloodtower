@@ -609,6 +609,109 @@ export const battleSceneSchema = z.strictObject({
 });
 export type BattleScene = z.infer<typeof battleSceneSchema>;
 
+/** The three ways out of a Tomb room (DEC-584, DEC-591), in the view's order. */
+export const TOMB_DIRECTIONS = ["left", "ahead", "right"] as const;
+/** The sides of a map cell a doorway can open on. */
+export const TOMB_SIDES = ["north", "east", "south", "west"] as const;
+/** What the view half of the Tomb shows (DEC-583, DEC-592). */
+export const TOMB_VIEWS = ["corridors", "threshold", "trap", "battle", "signet", "exit"] as const;
+export type TombViewKind = (typeof TOMB_VIEWS)[number];
+
+const tombPromptSchema = z.string().min(1).max(200);
+const tombCell = {
+  x: z.number().int().min(0).max(3),
+  y: z.number().int().min(0).max(3),
+  current: z.boolean(),
+};
+const tombHeroPickSchema = z.strictObject({
+  heroId: heroIdSchema,
+  name: z.string().min(1).max(80),
+  promptId: tombPromptSchema,
+});
+
+/** The Tomb (C4/12): the map, what the view half shows and the presses each part takes. */
+export const tombSceneSchema = z.strictObject({
+  questId: z.string().min(1).max(80),
+  groupId: z.string().min(1).max(80),
+  heroIds: z.array(heroIdSchema).min(1).max(16),
+  view: z.enum(TOMB_VIEWS),
+  roomsFound: z.number().int().min(1).max(16),
+  /** The present heroes' Advantages against the Undead (DEC-487). */
+  advantage: z.number().int().min(0).max(999),
+  /** Found rooms only, numbered in the order found: the entrance is 1 (DEC-583). */
+  rooms: z
+    .array(
+      z.strictObject({
+        number: z.number().int().min(1).max(16),
+        ...tombCell,
+        doors: z.array(z.enum(TOMB_SIDES)).max(4),
+      }),
+    )
+    .min(1)
+    .max(16),
+  /** The Exit is always on the map (DEC-487). */
+  exit: z.strictObject(tombCell),
+  /** The three corridors out of the current room; a wall takes no press. */
+  corridors: z
+    .array(
+      z.strictObject({
+        direction: z.enum(TOMB_DIRECTIONS),
+        open: z.boolean(),
+        listened: z.boolean(),
+        listen: tombPromptSchema.nullable(),
+        bold: tombPromptSchema.nullable(),
+        guard: tombPromptSchema.nullable(),
+      }),
+    )
+    .length(3),
+  leave: tombPromptSchema.nullable(),
+  /** The last listen from here: the board says it and plays the sound once per `serial` (DEC-586). */
+  heard: z
+    .strictObject({
+      direction: z.enum(TOMB_DIRECTIONS),
+      sound: z.enum(["snd.listen-nothing", "snd.listen-trap", "snd.listen-battle"]),
+      serial: z.number().int().min(0),
+    })
+    .nullable(),
+  trap: z
+    .strictObject({
+      kind: z.enum(["pit", "falling-rocks"]),
+      heroes: z
+        .array(
+          z.strictObject({
+            heroId: heroIdSchema,
+            name: z.string().min(1).max(80),
+            /** Null when unknown: shown as unavailable, never zero. */
+            hp: z
+              .strictObject({
+                hp: z.number().int().min(0).max(999),
+                max: z.number().int().min(0).max(999),
+              })
+              .nullable(),
+          }),
+        )
+        .max(16),
+      /** The Pit's pick, one per present hero; empty once the trap has sprung. */
+      victims: z.array(tombHeroPickSchema).max(16),
+      /** The result beat on now: no Next (Q-C4-17). Null while the Pit waits. */
+      wait: z
+        .strictObject({
+          holdMs: z.number().int().min(1).max(60_000),
+          lineId: z.string().min(1).max(80).nullable(),
+        })
+        .nullable(),
+    })
+    .nullable(),
+  /** The guardian fell: who holds its item (DEC-653, DEC-674). */
+  signet: z
+    .strictObject({
+      item: z.string().min(1).max(80),
+      picks: z.array(tombHeroPickSchema).max(16),
+    })
+    .nullable(),
+});
+export type TombScene = z.infer<typeof tombSceneSchema>;
+
 const tableBandSchema = z.strictObject({
   chapter: z.string().min(1).max(120),
   day: z.number().int().min(0).max(99),
@@ -629,6 +732,8 @@ const tableBandSchema = z.strictObject({
   chapterBeat: chapterBeatSchema.nullable().optional(),
   /** The battle: foe panel, heroes, the round's picks and results, only while one runs (C4). */
   battle: battleSceneSchema.nullable().optional(),
+  /** The Tomb, only while a group is in one (C4/12). */
+  tomb: tombSceneSchema.nullable().optional(),
   /** Foes a retreat or fall left standing on the board, with their level (C4/03 EV-11, #675). */
   standingFoes: z.array(standingFoeSchema).max(8).optional(),
   /** The outcome scene and summary at the end of a game, only while it shows (C3/16). */

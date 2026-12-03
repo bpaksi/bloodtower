@@ -32,6 +32,9 @@ export const HELP_LINES: Record<string, string> = {
   // C4/11 (Loremaster 2026-10-31): the reward, retreat and fall states share one sheet.
   "reward-and-retreat": "Tap Give to {hero} on an iPad to choose who takes the card.",
   "quest-scene": "A quest is in front of you. Pick one of its options.",
+  // C4/12 Copy `help.tomb-screens` (Loremaster 2026-10-31): every state of the Tomb.
+  "tomb-screens":
+    "Pick Left, Ahead or Right on your iPad, then Listen, Bold or On guard on that card. Tap Leave to get out.",
   // C4/14 Copy `help.fight-buttons` (Loremaster 2026-10-31): any choice that offers Fight.
   "fight-buttons":
     "Tap Fight to start a battle, or Go around or Pay them off to avoid it. At The Ambush, Pay the toll instead. In a scene, Fight sits beside the scene's other choice.",
@@ -53,6 +56,7 @@ export const helpScreenFor = (
       | {
           building?: { quest?: QuestChoice | null | undefined } | null | undefined;
           event?: EventChoice | null | undefined;
+          tomb?: unknown;
           outcome?: unknown;
         }
       | null
@@ -73,15 +77,17 @@ export const helpScreenFor = (
         quest.options?.some((option) => option.fight === true) === true));
   return onPlay && view.table?.outcome
     ? "outcome-scene"
-    : battle
-      ? battle
-      : fight
-        ? "fight-buttons"
-        : inEvent
-          ? "event-scene"
-          : onPlay && view.table?.building?.quest
-            ? "quest-scene"
-            : view.gear?.helpScreen;
+    : onPlay && view.table?.tomb
+      ? "tomb-screens"
+      : battle
+        ? battle
+        : fight
+          ? "fight-buttons"
+          : inEvent
+            ? "event-scene"
+            : onPlay && view.table?.building?.quest
+              ? "quest-scene"
+              : view.gear?.helpScreen;
 };
 
 export const MENU_VERSION = "v0.0.0";
