@@ -5,11 +5,16 @@ import { describe, expect, it } from "vitest";
 import {
   buildJob,
   buildJobFromDir,
+  DASHBOARD,
+  DEFAULT_PROFILES,
   type Job,
   jobSchema,
   NeedsError,
+  PORTRAIT,
+  profileFor,
   runNeeds,
   serializeJob,
+  VIEW_HALF,
   workPathsFor,
   writeJob,
 } from "../index.ts";
@@ -718,5 +723,201 @@ describe("A1-02d: invalid input and optional split files", () => {
     const result = run(["--work-folder", wf]);
     expect(result.code).toBe(2);
     expect(readdirSync(wf)).toEqual([]);
+  });
+});
+
+describe("#650 item 1: render profiles by kind and size (ruling 7)", () => {
+  const sizeOf = (job: Job, id: string) => {
+    const [profile] = job.pictures.find((p) => p.id === id)?.profiles ?? [];
+    return profile === undefined ? undefined : job.profiles[profile];
+  };
+
+  it("adds the 8:9 view half and the 2048 square portrait beside the dashboard", () => {
+    expect(DEFAULT_PROFILES).toEqual({
+      [DASHBOARD]: { width: 3840, height: 2160 },
+      [VIEW_HALF]: { width: 1920, height: 2160 },
+      [PORTRAIT]: { width: 2048, height: 2048 },
+    });
+  });
+
+  it("picks one profile per picture: tomb sections, traps and maps 8:9, portraits square", () => {
+    expect(profileFor("painting.keep-crypt~left-corridor", "still")).toBe(VIEW_HALF);
+    expect(profileFor("painting.keep-crypt~ahead-wall", "still")).toBe(VIEW_HALF);
+    expect(profileFor("painting.trap-pit", "still")).toBe(VIEW_HALF);
+    expect(profileFor("painting.trap-falling-rocks", "still")).toBe(VIEW_HALF);
+    expect(profileFor("painting.tower-basement-map", "still")).toBe(VIEW_HALF);
+    expect(profileFor("portrait.hero-a", "portrait")).toBe(PORTRAIT);
+    for (const id of [
+      "painting.cover",
+      "painting.ch1-the-roads",
+      "painting.keep-sealed-door",
+      "place.village",
+      "foe.warden~phase-1",
+      "item.tomas-map",
+    ]) {
+      expect(profileFor(id, "still"), id).toBe(DASHBOARD);
+    }
+  });
+
+  it("lists the test pack's 8:9 art at 1920x2160 and its 16:9 paintings on the dashboard only", () => {
+    const { job } = buildJob("test", { packsDir: REPO_PACKS });
+    expect(job.profiles).toEqual({
+      [DASHBOARD]: DEFAULT_PROFILES[DASHBOARD],
+      [VIEW_HALF]: DEFAULT_PROFILES[VIEW_HALF],
+    });
+    const eightByNine = job.pictures.filter((p) => p.profiles.includes(VIEW_HALF)).map((p) => p.id);
+    expect(eightByNine.sort()).toEqual([
+      "painting.keep-crypt~ahead-corridor",
+      "painting.keep-crypt~ahead-wall",
+      "painting.keep-crypt~left-corridor",
+      "painting.keep-crypt~left-wall",
+      "painting.keep-crypt~right-corridor",
+      "painting.keep-crypt~right-wall",
+      "painting.tower-basement-map",
+      "painting.tower-main-map",
+      "painting.tower-top-map",
+      "painting.trap-falling-rocks",
+      "painting.trap-pit",
+    ]);
+    for (const picture of job.pictures) expect(picture.profiles, picture.id).toHaveLength(1);
+    expect(sizeOf(job, "painting.trap-pit")).toEqual({ width: 1920, height: 2160 });
+    expect(sizeOf(job, "painting.ch1-the-roads")).toEqual({ width: 3840, height: 2160 });
+    expect(sizeOf(job, "painting.cover")).toEqual({ width: 3840, height: 2160 });
+  });
+
+  it("lists the base pack's hero portraits at 2048x2048 and takes their ipad target", () => {
+    const { job, skipped } = buildJob("base", { packsDir: REPO_PACKS });
+    expect(jobSchema.safeParse(job).success).toBe(true);
+    expect(job.profiles).toEqual({ [PORTRAIT]: { width: 2048, height: 2048 } });
+    expect(job.pictures.map((p) => [p.id, p.kind, p.profiles])).toEqual(
+      ["a", "b", "c", "d", "e", "f"].map((h) => [`portrait.hero-${h}`, "portrait", [PORTRAIT]]),
+    );
+    // The hand-made horn keeps an id asset-studio cannot key (#671), and the base battle
+    // narration lines (#671/#677) have no text or speaker fields; the job leaves them out.
+    expect(skipped.map((s) => s.id)).toEqual([
+      "snd.battle_start",
+      "vo.narrator.battle-round-won",
+      "vo.narrator.battle-round-lost",
+      "vo.narrator.battle-victory",
+      "vo.narrator.battle-reward",
+      "vo.narrator.battle-retreat",
+      "vo.narrator.battle-fall",
+    ]);
+    expect(job.sounds.map((s) => s.id)).toEqual([
+      "snd.listen-nothing",
+      "snd.listen-trap",
+      "snd.listen-battle",
+    ]);
+  });
+
+  it("takes an ipad portrait row in a story pack but still rejects an ipad still (D1)", () => {
+    const root = tempDir("pack");
+    const dir = writeStoryPack(root, "fx", {
+      assets: [
+        "{id: portrait.guide, type: portrait, target: ipad, status: draft, path: assets/a.jpg}",
+      ],
+    });
+    const { job } = buildJobFromDir("fx", dir);
+    expect(job.pictures.find((p) => p.id === "portrait.guide")?.profiles).toEqual([PORTRAIT]);
+    expect(job.profiles).toEqual({
+      [DASHBOARD]: DEFAULT_PROFILES[DASHBOARD],
+      [PORTRAIT]: DEFAULT_PROFILES[PORTRAIT],
+    });
+  });
+
+  it("still stamps every picture with every profile when the caller names the profiles", () => {
+    const profiles = {
+      dashboard: { width: 3840, height: 2160 },
+      tv: { width: 1920, height: 1080 },
+    };
+    const { job } = buildJobFromDir("fx", fullPack(tempDir("pack")), { profiles });
+    expect(job.profiles).toEqual(profiles);
+    for (const picture of job.pictures) expect(picture.profiles).toEqual(["dashboard", "tv"]);
+  });
+});
+
+describe("#650 item 4: explicit painting.cover and glow.cover rows (ruling 9)", () => {
+  const COVER_ROWS = [
+    "{id: painting.cover, type: still, target: storyboard, status: final, path: assets/painting.cover.webp}",
+    "{id: glow.cover, type: still, target: storyboard, status: final, path: assets/glow.cover.webp}",
+  ];
+  const COVER_FILES = {
+    "assets/painting.cover.webp": "painting-bytes",
+    "assets/glow.cover.webp": "glow-bytes",
+  };
+  const coverIds = (job: Job) =>
+    computeRows(job, workPathsFor(tempDir("wf"), "fx"))
+      .map((r) => r.id)
+      .filter((id) => id.endsWith(".cover"));
+
+  it("uses the declared rows instead of deriving a second cover from cover:", () => {
+    const dir = writeStoryPack(tempDir("pack"), "fx", {
+      cover: "assets/painting.cover.webp",
+      assets: COVER_ROWS,
+      files: COVER_FILES,
+    });
+    const { job, skipped } = buildJobFromDir("fx", dir);
+    expect(coverIds(job)).toEqual(["glow.cover", "painting.cover"]);
+    const covers = job.pictures.filter((p) => p.id.endsWith(".cover"));
+    // One picture: painting.cover, with the glow mask built from its own source.
+    expect(covers.map((p) => [p.id, p.glow, p.source?.endsWith("painting.cover.webp")])).toEqual([
+      ["painting.cover", true, true],
+    ]);
+    expect(job.pictures.some((p) => p.source?.endsWith("cover.png"))).toBe(false);
+    expect(skipped.map((s) => [s.id, s.path])).toEqual([["glow.cover", "assets.1"]]);
+  });
+
+  it("takes a declared painting.cover with no cover: line", () => {
+    const dir = writeStoryPack(tempDir("pack"), "fx", {
+      cover: null,
+      assets: COVER_ROWS,
+      files: COVER_FILES,
+    });
+    expect(coverIds(buildJobFromDir("fx", dir).job)).toEqual(["glow.cover", "painting.cover"]);
+  });
+
+  it("still derives both from cover: when no row declares them", () => {
+    const dir = writeStoryPack(tempDir("pack"), "fx", {
+      cover: "assets/painting.cover.webp",
+      files: COVER_FILES,
+    });
+    const { job } = buildJobFromDir("fx", dir);
+    expect(coverIds(job)).toEqual(["glow.cover", "painting.cover"]);
+    const [cover] = job.pictures;
+    expect([cover?.id, cover?.glow, cover?.source?.endsWith("painting.cover.webp")]).toEqual([
+      "painting.cover",
+      true,
+      true,
+    ]);
+  });
+
+  it("has exactly one painting.cover and one glow.cover in the test pack, from painting.cover", () => {
+    const { job } = buildJob("test", { packsDir: REPO_PACKS });
+    const ids = computeRows(job, workPathsFor(tempDir("wf"), "test")).map((r) => r.id);
+    expect(ids.filter((id) => id === "painting.cover")).toHaveLength(1);
+    expect(ids.filter((id) => id === "glow.cover")).toHaveLength(1);
+    const glowing = job.pictures.filter((p) => p.glow === true);
+    expect(
+      glowing.map((p) => [p.id, p.source?.endsWith("/packs/test/assets/painting.cover.webp")]),
+    ).toEqual([["painting.cover", true]]);
+  });
+
+  it("refuses a glow.cover row with no painting.cover to build it from", () => {
+    const dir = writeStoryPack(tempDir("pack"), "fx", {
+      cover: null,
+      assets: [COVER_ROWS[1] as string],
+      files: COVER_FILES,
+    });
+    const [found] = issuesOf(() => buildJobFromDir("fx", dir));
+    expect(found).toMatchObject({ file: "pack.yaml", path: "assets.0.id", rule: "A1-7" });
+  });
+
+  it("refuses a cover: line that is not the painting.cover row's file", () => {
+    const dir = writeStoryPack(tempDir("pack"), "fx", {
+      assets: COVER_ROWS,
+      files: COVER_FILES,
+    });
+    const [found] = issuesOf(() => buildJobFromDir("fx", dir));
+    expect(found).toMatchObject({ file: "pack.yaml", path: "cover", rule: "A1-7" });
   });
 });

@@ -217,8 +217,8 @@ export const loadStoryCatalog = (packsDir: string): StoryCatalog => {
       continue;
     }
     const story = loaded.pack;
-    const coverFile = resolveCover(dir, "assets/cover.png");
-    const cover = coverFile ? "assets/cover.png" : undefined;
+    // The Pick Story cover is the pack's `cover:` file, as for a metadata pack (#650 item 5).
+    const cover = story.cover && resolveCover(dir, story.cover) ? story.cover : undefined;
     const assetIndex = indexAssets(dir, story.pack_id, story.assets, cover);
     assetIndexes.push(assetIndex);
     // The pick pool is every base hero. Party size decides how many sit; start assignments
@@ -246,7 +246,7 @@ export const loadStoryCatalog = (packsDir: string): StoryCatalog => {
         tagline: story.tagline ?? null,
         playable: story.playable ?? true,
         players: story.players,
-        cover: cover ? coverUrl(story.pack_id, "cover.png") : null,
+        cover: cover ? coverUrl(story.pack_id, basename(cover)) : null,
       },
       settings: (story.settings ?? []).map((setting) => ({
         id: setting.id,

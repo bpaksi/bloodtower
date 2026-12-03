@@ -1,5 +1,6 @@
 export {
   type BaseContentPack,
+  baseContentAssetsSchema,
   baseContentPackSchema,
 } from "./base.ts";
 export {

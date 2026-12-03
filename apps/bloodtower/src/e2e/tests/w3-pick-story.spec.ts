@@ -23,7 +23,11 @@ const BOARD_SIZES = [
   { width: 1920, height: 1080 },
 ] as const;
 
-const TEST_COVER = join(import.meta.dirname, "../../../../../packs/test/assets/cover.png");
+// The card shows the pack's `cover:` file (#650 item 5, Gamewright ruling 9).
+const TEST_COVER = join(
+  import.meta.dirname,
+  "../../../../../packs/test/assets/painting.cover.webp",
+);
 const DAY_SLICE = "Raiders have closed the roads around Greyford. The herald asks for help.";
 const COUNT_LINE = "The Count has taken Lenka. Bring her home before she's his.";
 const WAITING = "Waiting for an iPad to choose a story.";
@@ -218,7 +222,10 @@ test("focused The Ruined Keep fits, and only Dracula's cover is painted", async 
       }
       const focusCover = board.locator('[data-story-focus="test"] img.bt-carousel-cover');
       if (existsSync(TEST_COVER)) {
-        await expect(focusCover).toHaveAttribute("src", /\/packs\/test\/assets\/cover\.png$/);
+        await expect(focusCover).toHaveAttribute(
+          "src",
+          /\/packs\/test\/assets\/painting\.cover\.webp$/,
+        );
         await expectCover(focusCover, board.locator(".bt-carousel-focus .bt-carousel-plate"));
       } else {
         await expect(focusCover).toHaveCount(0);

@@ -29,6 +29,9 @@ describe("C3/16 OutcomeScene on the Story board (SCR-018)", () => {
     expect(html).toContain('data-outcome-stage="scene"');
     expect(html).toContain('data-outcome="won"');
     expect(html).toContain("data-painting");
+    // The pack cover stands in for the ending painting: painting.cover, not cover.png (#650 item 5).
+    expect(html).toContain("/packs/test/assets/painting.cover.webp");
+    expect(html).not.toContain("cover.png");
     expect(html).toContain("Chapter cleared.");
     expect(html).not.toContain("data-cue");
     expect(html).not.toContain("<button");

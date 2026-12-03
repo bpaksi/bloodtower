@@ -1,5 +1,6 @@
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -301,7 +302,8 @@ assets:
     const testStory = catalog.stories.find((story) => story.card.id === "test");
     const dracula = catalog.stories.find((story) => story.card.id === "dracula");
     expect(testStory?.card.playable).toBe(true);
-    expect(testStory?.card.cover).toBe("/packs/test/assets/cover.png");
+    // The card reads `cover:` (#650 item 5), not a hardcoded cover.png.
+    expect(testStory?.card.cover).toBe("/packs/test/assets/painting.cover.webp");
     expect(dracula?.card.playable).toBe(false);
     expect(dracula?.card.title).toBe("The Count of Vellmoor");
     expect(dracula?.card.players).toBeNull();
@@ -315,6 +317,28 @@ assets:
     expect(testStory?.card.tagline).toBe(
       "Raiders have closed the roads around Greyford. The herald asks for help.",
     );
+  });
+
+  it("shows a playable pack's cover: file on Pick Story, and no cover without one (#650 item 5)", () => {
+    const root = mkdtempSync(join(tmpdir(), "pack-story-cover-"));
+    try {
+      cpSync(join(packsV2, "base"), join(root, "base"), { recursive: true });
+      cpSync(join(packsV2, "test"), join(root, "test"), { recursive: true });
+      // #649: the old cover.png is gone; the card reads `cover:` only.
+      expect(existsSync(join(root, "test", "assets", "cover.png"))).toBe(false);
+      const card = () =>
+        loadStoryCatalog(root).stories.find((story) => story.card.id === "test")?.card;
+      expect(card()?.cover).toBe("/packs/test/assets/painting.cover.webp");
+      const manifest = join(root, "test", "pack.yaml");
+      writeFileSync(
+        manifest,
+        readFileSync(manifest, "utf8").replace("cover: assets/painting.cover.webp\n", ""),
+      );
+      expect(card()?.playable).toBe(true);
+      expect(card()?.cover).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("lints every door under the configured packs folder", () => {

@@ -6,7 +6,7 @@ import { indexPackAssets } from "../../server/pack/assets.ts";
 import { loadPackV2Dir } from "../../server/pack/v2/load.ts";
 import { runPack } from "../pack/index.ts";
 import { runRender } from "../render/cli.ts";
-import { buildJob, LOREMASTER_DEFAULT } from "./build.ts";
+import { buildJob, DASHBOARD, DEFAULT_PROFILES, LOREMASTER_DEFAULT, VIEW_HALF } from "./build.ts";
 import { tempDir, writeStoryPack } from "./fixtures.ts";
 import { computeRows, workPathsFor } from "./job.ts";
 
@@ -56,6 +56,21 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
     const rows = newAssets as unknown[];
     expect(rows.slice(0, (oldAssets as unknown[]).length)).toEqual(oldAssets);
     expect(rows.slice((oldAssets as unknown[]).length)).toEqual([
+      // Ruling 9 (#650 item 4): the cover and its glow mask are declared rows, `cover:` unchanged.
+      {
+        id: "painting.cover",
+        type: "still",
+        target: "storyboard",
+        status: "final",
+        path: "assets/painting.cover.webp",
+      },
+      {
+        id: "glow.cover",
+        type: "still",
+        target: "storyboard",
+        status: "final",
+        path: "assets/glow.cover.webp",
+      },
       {
         id: "painting.ch1-the-roads",
         type: "still",
@@ -550,19 +565,34 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
 });
 
 describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", () => {
-  // Renders the cover (painting.cover and glow.cover) and the line of packs/test at 3840x2160 with
-  // fake providers. The temp copy drops the 31 draft `still` rows first: rendering them took 157 s
-  // alone on the box (181 s on 2026-11-28) and hit the old 900 s limit while `pnpm check` ran beside
-  // e2e runs (#590), and this test reads none of them. The repo's pack is not changed.
+  // Ruling 8 (#650 item 2): one render per profile on a temp copy of packs/test, with fake
+  // providers: painting.cover on the dashboard (with its glow.cover) and one 8:9 trap on the view
+  // half, plus the line. Done when 2 pins the full id set. The repo's pack is not changed.
+  const ONE_PER_PROFILE: Readonly<Record<string, string>> = {
+    "painting.cover": DASHBOARD,
+    "painting.trap-pit": VIEW_HALF,
+  };
   it("exposes the line and the mask entries on a temp copy of packs/test", async () => {
     const packs = tempDir("packs");
     cpSync(join(REPO_PACKS, "test"), join(packs, "test"), { recursive: true });
     cpSync(join(REPO_PACKS, "base"), join(packs, "base"), { recursive: true });
     const manifestFile = join(packs, "test/pack.yaml");
     const rows = readFileSync(manifestFile, "utf8").split("\n");
-    const withoutPictures = rows.filter((row) => !/^ {2}- \{id: .*type: still,/u.test(row));
-    expect(withoutPictures.length).toBeLessThan(rows.length);
-    writeFileSync(manifestFile, withoutPictures.join("\n"));
+    const kept = rows.filter((row) => {
+      const still = /^ {2}- \{id: "?([^",]+)"?, type: still,/u.exec(row);
+      return (
+        still?.[1] === undefined ||
+        still[1] === "glow.cover" ||
+        Object.hasOwn(ONE_PER_PROFILE, still[1])
+      );
+    });
+    expect(kept.length).toBeLessThan(rows.length);
+    writeFileSync(manifestFile, kept.join("\n"));
+    const { job } = buildJob("test", { packsDir: packs });
+    expect(Object.fromEntries(job.pictures.map((p) => [p.id, p.profiles]))).toEqual(
+      Object.fromEntries(Object.entries(ONE_PER_PROFILE).map(([id, profile]) => [id, [profile]])),
+    );
+    expect(Object.keys(job.profiles).sort()).toEqual([DASHBOARD, VIEW_HALF]);
     const workFolder = tempDir("work");
     const env = {
       PATH: process.env.PATH,
@@ -598,11 +628,16 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
     expect(indexed.has("painting.cover")).toBe(true);
     // The index caption is the exact locked text.
     const index = JSON.parse(readFileSync(join(packs, "test/assets/index.json"), "utf8")) as {
-      assets: Record<string, { captions: string[] }>;
+      assets: Record<string, { captions: string[]; size?: { width: number; height: number } }>;
     };
     expect(index.assets[LINE_ID]?.captions).toEqual([LINE_TEXT]);
+    // Each picture is rendered at its own profile's size, the glow mask at the cover's.
+    for (const [id, profile] of [...Object.entries(ONE_PER_PROFILE), ["glow.cover", DASHBOARD]]) {
+      const size = DEFAULT_PROFILES[profile as string];
+      expect(index.assets[id as string]?.size, id).toEqual(size);
+    }
     writeFileSync(join(workFolder, ".keep"), "");
-  }, 120_000);
+  }, 60_000);
 });
 
 describe("A1-8b-1 Done when 7: no packed files are committed under packs/test/assets", () => {
