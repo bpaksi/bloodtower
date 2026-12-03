@@ -97,6 +97,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 
 ## Assumptions surfaced
 
+- Added 2026-12-02 (docs cleanup, Bob via Warden): a Tower trap is "a flat loss, as the Tomb's" (DEC-566, DEC-489), so it uses the same `rules/trap` code as the Tomb (C4/06 EV-06 and EV-19 hold the short-payer and fall cases). EV-09 only pins the 10 HP to 8 HP case. A Tower trap that fells every hero is not ruled: DEC-956 covers battles only, so EV-12 does not apply to it. Gamewright or Bob to rule before the Tower is built.
 - Picks marked "(Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET)" are drafts; an eval tied to one changes if Bob picks otherwise.
 
 ## OPEN questions

@@ -4,7 +4,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
-- Done-when: EV-01 … EV-24; survival evals last (EV-14 … EV-16, EV-23).
+- Done-when: EV-01 … EV-25; survival evals last (EV-14 … EV-16, EV-23).
+- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-25 added (DEC-905); EV-04 and EV-22 note #680. Needs Bob's approval row.
 
 ## Checks
 
@@ -35,6 +36,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - How: mockup `#set-table-seal`; skull picks `#s=3` (Freed skull: kingdom) and `#s=4` (Freed skull: building). Those skull tabs have no element id.
 - Pass evidence: pixel diff under 1% against `#set-table-seal`, `#s=3`, `#s=4`.
 - Fails if: any image over 1% diff.
+- Note (Bob, 2026-12-02, via Warden): #680 (CU/18) re-draws this brief's mockup.html with the corner medallions. Build after #680 is on main and diff against the re-drawn mockup, or re-take the iPad screenshots after #680 merges.
 
 ### EV-05 — Seal broken confirms the tower's seal (Amended 2026-11-14 (PT-21))
 - Requirement: plan: the iPad confirms which seal broke on the tower.
@@ -147,6 +149,13 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - How: (tower mock) win chapter 1 with 2 skulls freed; at Set the table tick no row and read Done; press it. Repeat ticking only the quest tokens row.
 - Pass evidence: Done is enabled from the start in both runs; one press ends the step (one `table.done`); no seal is recorded as broken from an unticked seal row (`seal_broken` absent in the first run); the skull picks still follow Done.
 - Fails if: Done is disabled until every row is ticked, a row blocks Done, or an unticked seal row is recorded as confirmed.
+
+### EV-25 — Freed-skull picks stop at a loss (DEC-905, DEC-933)
+- Requirement: DEC-905 as amended by DEC-933: the loss is checked after each freed skull lands. The engine side is D1 EV-05 (`chapter.test.ts`); this is the iPad half.
+- Method: playwright
+- How: (tower mock) win chapter 1 with 2 skulls freed; before the pick, three buildings fallen and one at 3 skulls; after Set the table's Done, place the first skull on the building at 3.
+- Pass evidence: the game is lost at that landing; the second freed-skull prompt is never shown; chapter 2 never starts.
+- Fails if: a second skull is offered, the game goes on, or the loss waits until after both picks.
 
 ## Survival evals (one per survival invariant in plan.md)
 
