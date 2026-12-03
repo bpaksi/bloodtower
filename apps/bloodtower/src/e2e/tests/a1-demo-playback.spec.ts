@@ -60,14 +60,42 @@ const tempDir = (label: string) =>
 const variant = (label: string, drop: string[]) => {
   const root = tempDir(label);
   cpSync(packed, root, { recursive: true });
-  const index = JSON.parse(readFileSync(join(root, "test/assets/index.json"), "utf8")) as {
+  const indexPath = join(root, "test/assets/index.json");
+  const index = JSON.parse(readFileSync(indexPath, "utf8")) as {
     assets: Record<string, { file: string }>;
   };
+  let indexChanged = false;
   for (const id of drop) {
-    const file = index.assets[id]?.file;
-    if (!file) throw new Error(`${id} is not packed`);
-    unlinkSync(join(root, "test/assets", file));
+    const entry = index.assets[id];
+    const file = entry?.file;
+    if (!entry || !file) throw new Error(`${id} is not packed`);
+    const shared = Object.entries(index.assets).some(
+      ([otherId, other]) => otherId !== id && other.file === file,
+    );
+    if (shared) {
+      // Fake providers deduplicate identical takes to one hash; point only this id at a missing file
+      // so other `status: draft` rows in pack.yaml keep their file on disk.
+      entry.file = `missing-${file}`;
+      indexChanged = true;
+    } else {
+      unlinkSync(join(root, "test/assets", file));
+    }
+    if (id === LINE_ID) {
+      // The repo pack declares this line as a draft with a file. Keep this missing-file fixture
+      // loadable by setting the temp pack.yaml row back to placeholder and dropping its m4a.
+      const packYaml = join(root, "test/pack.yaml");
+      const yaml = readFileSync(packYaml, "utf8");
+      const next = yaml.replace(
+        /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
+        '{id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "$1"}',
+      );
+      if (next === yaml)
+        throw new Error("failed to mark seal-break.01~vo-01 as a missing placeholder");
+      writeFileSync(packYaml, next);
+      rmSync(join(root, "test/assets", `${LINE_ID}.m4a`), { force: true });
+    }
   }
+  if (indexChanged) writeFileSync(indexPath, JSON.stringify(index, null, 2));
   return root;
 };
 
