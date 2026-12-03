@@ -60,6 +60,40 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     },
     endHook: "You climb back into the daylight. The raiders were never only raiders.",
   },
+  // The Shrine, The Lock and The Last Stand: research/stories/ruined-keep/script.md. The Lock's
+  // force option was dropped (Bob 2026-12-02), and The Last Stand has no end hook in the script.
+  shrine: {
+    title: "The Shrine",
+    opening: [
+      "The shrine stands by the road, its altar cracked. An oath is cut into the stone, with the Warden's name under it.",
+    ],
+    outcome: {
+      "pray-at-the-altar": "You pray. Under the altar stone lies a blade, the one he swore on.",
+      "leave-the-shrine":
+        "You sleep beside the altar. You wake with your wounds closed, and the stone gone cold.",
+    },
+    endHook: "Whatever he swore here, he didn't keep it.",
+  },
+  lock: {
+    title: "The Lock",
+    opening: [
+      "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
+    ],
+    outcome: { "turn-the-signet": "The ring turns in the lock. The gate opens without a sound." },
+    endHook: "The Tower road is open.",
+  },
+  "last-stand": {
+    title: "The Last Stand",
+    opening: [
+      "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now.",
+    ],
+    outcome: {
+      "hold-the-gate":
+        "The last of his guard goes down in the grass. Nothing stands between you and the Tower.",
+      "rally-the-guard": "You give ground. They don't follow. They don't need to.",
+    },
+    endHook: "",
+  },
   // C4/14 Copy `plain.scene` (Loremaster): the test plain scene, which has no later lines.
   road: {
     title: "Scene",
