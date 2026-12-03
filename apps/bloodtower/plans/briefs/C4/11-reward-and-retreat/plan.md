@@ -20,7 +20,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## What it does
 
-UI-040: the gold and drawn card on a Reveal; the iPads pick who takes the card. UI-039: what a retreat or fall cost, the foe painting and its step-up.
+UI-040: the gold and drawn card on a Reveal; the iPads pick who takes the card. In 1.0 every win shows the gold and no card (Bob, 2026-11-30; DEC-120); the card and its pick come in 1.1. UI-039: what a retreat or fall cost, the foe painting and its step-up.
 
 ## Cutover
 
@@ -57,7 +57,7 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 
 | # | Slot | Exact text | Source |
 |---|------|------------|--------|
-| 1 | `board.victory` | Victory. You found {N} gold and a card. | locked 2026-10-31 (Loremaster); same text in screen-spec |
+| 1 | `board.victory` | Victory. You found {N} gold. | New 1.0 row, Loremaster, by Bob's ruling of 2026-11-30 (DEC-120). Replaces the 2026-10-31 line "Victory. You found {N} gold and a card." for 1.0; that older line waits for 1.1. Same text in screen-spec |
 | 2 | `board.who-takes` | Who takes {item}? | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 3 | `button.give` | Give to {hero} | screen-spec (exact label; one per present hero) |
 | 4 | `board.taken` | {hero} takes {item}. | locked 2026-10-31 (Loremaster); same text in screen-spec |
@@ -73,6 +73,8 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 | 14 | `help.title` | Help | C2 feature 04 |
 | 15 | `help.reward-and-retreat` | Tap Give to {hero} on an iPad to choose who takes the card. | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 16 | `help.close` | Close | C2 feature 04 |
+
+In 1.0, only row 1's gold-only victory line is used. Rows 2, 3, 4 and 15 (`board.who-takes`, `button.give`, `board.taken`, `help.reward-and-retreat`) stay locked for 1.1 (Bob, 2026-11-30; DEC-120). No 1.0 screen shows them. Evals for the card pick use a test-only card (see ./eval.md).
 
 ## OPEN questions
 
