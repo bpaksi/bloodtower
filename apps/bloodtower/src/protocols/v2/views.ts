@@ -422,6 +422,8 @@ const outcomeViewSchema = z.strictObject({
   tick: z.string().min(1).max(80),
   holdMs: z.number().int().min(0).max(60_000),
   lineId: z.string().min(1).max(80).nullable(),
+  /** The line's clip is packed: the board plays it, and its end moves the scene on (#684). */
+  clip: z.boolean(),
 });
 export type OutcomeWire = z.infer<typeof outcomeViewSchema>;
 

@@ -31,6 +31,7 @@ import {
   shellState,
 } from "../session/shellRef.ts";
 import { type GameEnd, gameEndFrom } from "./end.ts";
+import { outcomeLineId } from "./outcomeLine.ts";
 import {
   allHeroesHeld,
   bindStoryChoice,
@@ -50,8 +51,17 @@ const PURSE_COIN_SOUND = 1;
 const DEFEAT_LIGHT_SEQUENCE = "defeat";
 const DEFEAT_SOUND_INDEX = 96;
 
-/** Auto-advance wait for one outcome beat, run by the host (EV-06, EV-11, EV-12). */
-export type OutcomeWait = { id: string; maxMs: number; lineId: string | null };
+/**
+ * Auto-advance wait for one outcome beat, run by the host (EV-06, EV-11, EV-12). With a `lineId`
+ * it ends on that line's audio end; with none, after `maxMs`. `packLine` is the pack's line for
+ * the beat (#684), with or without a clip; absent in a save from before it.
+ */
+export type OutcomeWait = {
+  id: string;
+  maxMs: number;
+  lineId: string | null;
+  packLine?: string | null;
+};
 
 export type OutcomeState = {
   stage: OutcomeStage;
@@ -98,9 +108,18 @@ const syncScreen = (local: GameLocal) => {
   else if (local.phase !== "done") shell.screen = local.phase;
 };
 
-const outcomeWaitFor = (stage: OutcomeStage, seed: string): OutcomeWait => {
-  const line = stage === "scene" ? markerBody(seed, TEST_OUTCOME_LINE, /^[\w.-]*/) : null;
-  return { id: `outcome-${stage}`, maxMs: AUTO_ADVANCE_MS, lineId: line || null };
+const outcomeWaitFor = (
+  stage: OutcomeStage,
+  end: GameEnd,
+  closing: OutcomeClosing | null,
+): OutcomeWait => {
+  const shell = shellState();
+  const narration = shell.play?.content.narration;
+  const seeded = stage === "scene" ? markerBody(shell.seed, TEST_OUTCOME_LINE, /^[\w.-]*/) : null;
+  const packLine = outcomeLineId(narration, end, closing, stage);
+  // Only a packed clip can end the wait: a line with none would never report its end.
+  const clip = packLine && narration?.clips.includes(packLine) ? packLine : null;
+  return { id: `outcome-${stage}`, maxMs: AUTO_ADVANCE_MS, lineId: seeded || clip, packLine };
 };
 
 const startOutcome = (end: GameEnd): OutcomeState => {
@@ -139,7 +158,7 @@ const startOutcome = (end: GameEnd): OutcomeState => {
     summary: { days, questsDone, skullsOnBoard },
     cueFired: lost,
     cues,
-    wait: outcomeWaitFor("scene", shell.seed),
+    wait: outcomeWaitFor("scene", end, closing),
     waitDone: false,
   };
 };
@@ -360,7 +379,7 @@ export const gameLoop: LoopDefinition<GameLocal, GameResult> = {
             ...local,
             outcome: {
               ...outcome,
-              wait: outcomeWaitFor(outcome.stage, shell.seed),
+              wait: outcomeWaitFor(outcome.stage, outcome.end, outcome.closing),
               waitDone: false,
             },
           },
@@ -383,7 +402,7 @@ export const gameLoop: LoopDefinition<GameLocal, GameResult> = {
             outcome: {
               ...outcome,
               stage: nextStage,
-              wait: outcomeWaitFor(nextStage, shell.seed),
+              wait: outcomeWaitFor(nextStage, outcome.end, outcome.closing),
               waitDone: false,
             },
           },
@@ -398,7 +417,7 @@ export const gameLoop: LoopDefinition<GameLocal, GameResult> = {
             outcome: {
               ...outcome,
               stage: "summary",
-              wait: outcomeWaitFor("summary", shell.seed),
+              wait: outcomeWaitFor("summary", outcome.end, outcome.closing),
               waitDone: false,
             },
           },

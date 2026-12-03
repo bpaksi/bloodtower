@@ -714,12 +714,15 @@ const buildOutcome = (state: ShellState): OutcomeView | null => {
   if (state.screen !== "play") return null;
   const outcome = activeOutcome(state.loops.stack);
   if (!outcome) return null;
+  const wait = outcome.wait;
+  const packLine = wait?.packLine ?? null;
   return buildOutcomeView({
     stage: outcome.stage,
     end: outcome.end,
     closing: outcome.closing,
     summary: outcome.summary,
-    lineId: outcome.wait?.lineId ?? null,
+    lineId: wait?.lineId ?? packLine,
+    clip: packLine !== null && wait?.lineId === packLine,
   });
 };
 

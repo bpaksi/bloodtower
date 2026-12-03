@@ -71,7 +71,19 @@ function TowerMark() {
 export const PLACE_STILL = "place-still";
 
 /** v2 story board. Startup is a centred dialog. Play is the move band or the place still. Display only. */
-export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boolean }) {
+export function CoreStoryBoard({
+  view,
+  debug,
+  voiceVolume,
+  onNarrationEnd,
+}: {
+  view: BoardView;
+  debug?: boolean;
+  /** The board's voice level, 0 to 1. */
+  voiceVolume?: number | undefined;
+  /** Sends a narration line's end to the host (#684). False means it did not go. */
+  onNarrationEnd?: ((lineId: string) => boolean) | undefined;
+}) {
   // The starting-purse step has its own panel (CU/15); every other startup screen is the dialog.
   if (view.screen === "setup" && view.chance)
     return <ChanceSpin view={view} chance={view.chance} />;
@@ -224,7 +236,9 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
         </header>
       ) : null}
       {showMove && table && !outcome ? <ThreatBar table={table} /> : null}
-      {outcome && !holding ? <OutcomeScene outcome={outcome} /> : null}
+      {outcome && !holding ? (
+        <OutcomeScene outcome={outcome} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+      ) : null}
       {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
       <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
       {battle && !tomb && !outcome && !paused && !holding ? <BattleScene scene={battle} /> : null}

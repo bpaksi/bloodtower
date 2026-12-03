@@ -73,6 +73,26 @@ const c3Packs = (): string => {
   return root;
 };
 
+/** The packs with a clip listed for the skulls loss line that no browser can play (#684). */
+const brokenClipPacks = (lineId: string): string => {
+  const root = mkdtempSync(join(tmpdir(), "c3-outcome-clip-"));
+  const source = join(import.meta.dirname, "../../../../../packs");
+  for (const id of ["base", "test", "dracula"]) {
+    cpSync(join(source, id), join(root, id), { recursive: true });
+  }
+  const assets = join(root, "test", "assets");
+  writeFileSync(join(assets, "broken-line.m4a"), "not audio");
+  const entry = {
+    kind: "line",
+    file: "broken-line.m4a",
+    size: { seconds: 6 },
+    captions: [COPY.lossSkulls],
+    status: "final",
+  };
+  writeFileSync(join(assets, "index.json"), JSON.stringify({ assets: { [lineId]: entry } }));
+  return root;
+};
+
 const installSendCounter = async (page: Page) => {
   await page.addInitScript(() => {
     const send = WebSocket.prototype.send;
@@ -119,9 +139,15 @@ type Table = {
 const openTable = async (
   browser: Browser,
   testInfo: TestInfo,
-  options: { c3?: boolean; tower?: boolean; seed?: string; hints?: "on" | "off" } = {},
+  options: {
+    c3?: boolean;
+    packsDir?: string;
+    tower?: boolean;
+    seed?: string;
+    hints?: "on" | "off";
+  } = {},
 ): Promise<Table> => {
-  const packsDir = options.c3 ? c3Packs() : undefined;
+  const packsDir = options.packsDir ?? (options.c3 ? c3Packs() : undefined);
   const host = await startAcceptanceHost(testInfo, {
     seed: options.seed ?? BASE_SEED,
     fakeWait: true,
@@ -570,6 +596,51 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(board.locator('[data-startup-panel="game-stats"]')).toBeVisible({
         timeout: 20_000,
       });
+    } finally {
+      await table.close();
+    }
+  });
+
+  test("#684: a real loss names the pack's narration line, and with no clip the 4 s hold runs", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const table = await openTable(browser, testInfo, {
+      seed: `${BASE_SEED}~test-supply:1~test-kingdom:E`,
+    });
+    try {
+      await playUntilOutcome(table);
+      await outcomeStageIs(table, "scene");
+      await expect(table.board.locator("[data-outcome-line]")).toHaveAttribute(
+        "data-outcome-line",
+        "finale-loss.skulls~vo-01",
+      );
+      await expect(table.board.locator("[data-outcome-audio]")).toHaveCount(0);
+      table.clock.advance(4_000);
+      await outcomeStageIs(table, "summary");
+    } finally {
+      await table.close();
+    }
+  });
+
+  test("#684: a packed clip that cannot play is asked for, and the scene still moves on", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const lineId = "finale-loss.skulls~vo-01";
+    const table = await openTable(browser, testInfo, {
+      seed: `${BASE_SEED}~test-supply:1~test-kingdom:E`,
+      packsDir: brokenClipPacks(lineId),
+    });
+    try {
+      await playUntilOutcome(table);
+      await expect(table.board.locator("[data-outcome-audio]")).toHaveAttribute(
+        "data-outcome-audio",
+        lineId,
+        { timeout: 20_000 },
+      );
+      // The host's clock never moves: only the board's report of the line's end can do this.
+      await outcomeStageIs(table, "summary");
     } finally {
       await table.close();
     }

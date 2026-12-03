@@ -26,7 +26,12 @@ export type StartAssignment = {
   kingdom: KingdomId;
 };
 
+/** The story pack's outcome lines (#684): the ids it declares, and those whose clip is packed. */
+export type PackNarration = { lines: readonly string[]; clips: readonly string[] };
+
 export type PlayContent = {
+  /** Absent in a save from before it and in a hand-made test content: no line is then named. */
+  narration?: PackNarration;
   board: BoardGraph;
   moveRoll: MoveRollConfig;
   /**

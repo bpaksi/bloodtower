@@ -1,5 +1,5 @@
 import { type ChapterPlan, configureChapters } from "../chapter/chapters.ts";
-import type { PlayState } from "../chapter/playState.ts";
+import type { PackNarration, PlayState } from "../chapter/playState.ts";
 import {
   configureQuests,
   configureQuestsFromPack,
@@ -16,11 +16,13 @@ export type StoryPlayData = {
   chapters: ChapterPlan | null;
   /** The base tuning, as the pack gave it: the battle's numbers and the event's Fight switch (C4/02). */
   tuning?: unknown;
+  narration?: PackNarration;
 };
 
 /** At the start of a new play: chapter 1's quests are open and the chapter loop has its plan. */
 export const configureStoryPlay = (play: PlayState, data: StoryPlayData | undefined): void => {
   if (!data) return;
+  if (data.narration) play.content = { ...play.content, narration: data.narration };
   if (data.tuning !== undefined) {
     play.content = { ...play.content, tuning: data.tuning };
     configureQuests(play, { tuning: { questGold: questGoldFromTuning(data.tuning) } });

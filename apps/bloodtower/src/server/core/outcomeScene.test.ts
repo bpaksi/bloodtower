@@ -39,10 +39,33 @@ const copyPacks = (c3End: boolean): string => {
 };
 const c3Dir = copyPacks(true);
 const c4Dir = copyPacks(false);
-const catalogs = { c3: loadStoryCatalog(c3Dir), next: loadStoryCatalog(c4Dir) };
+/** A pack whose skulls loss line has its clip packed, as `assets:pack` leaves it (#684). */
+const SKULLS_LINE = "finale-loss.skulls~vo-01";
+const clipDir = copyPacks(false);
+writeFileSync(join(clipDir, "test", "assets", "skulls-line.m4a"), "clip");
+writeFileSync(
+  join(clipDir, "test", "assets", "index.json"),
+  JSON.stringify({
+    assets: {
+      [SKULLS_LINE]: {
+        kind: "line",
+        file: "skulls-line.m4a",
+        size: { seconds: 6 },
+        captions: [OUTCOME_COPY.lossSkulls],
+        status: "final",
+      },
+    },
+  }),
+);
+const catalogs = {
+  c3: loadStoryCatalog(c3Dir),
+  next: loadStoryCatalog(c4Dir),
+  clip: loadStoryCatalog(clipDir),
+};
 afterAll(() => {
   rmSync(c3Dir, { recursive: true, force: true });
   rmSync(c4Dir, { recursive: true, force: true });
+  rmSync(clipDir, { recursive: true, force: true });
 });
 
 const dirs: string[] = [];
@@ -89,9 +112,9 @@ type Game = {
 
 const realGame = async (
   seed: string,
-  options: { c3?: boolean; tower?: boolean; hints?: "on" | "off" } = {},
+  options: { c3?: boolean; clip?: boolean; tower?: boolean; hints?: "on" | "off" } = {},
 ): Promise<Game> => {
-  const catalog = options.c3 ? catalogs.c3 : catalogs.next;
+  const catalog = options.c3 ? catalogs.c3 : options.clip ? catalogs.clip : catalogs.next;
   const dir = mkdtempSync(join(tmpdir(), "bloodtower-outcome-"));
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
@@ -414,6 +437,60 @@ describe("C3/16 outcome scene (win or loss)", () => {
     await game.tick(200);
     expect(game.session.state().screen).toBe("session");
     expect(game.session.state().statsGame).toBe(1);
+  });
+
+  it("#684: a real loss names the pack's line for its way, and with no clip the 4 s timer runs", async () => {
+    const game = await realGame(`${SEED}~test-supply:1~test-kingdom:E`);
+    await playUntilOutcome(game);
+    expect(outcomeOf(game)).toMatchObject({ stage: "scene", lineId: SKULLS_LINE, clip: false });
+    expect(openOutcomeWait(game.session.state().loops.stack)?.lineId).toBeNull();
+    await game.tick(3_800);
+    expect(outcomeOf(game)?.stage).toBe("scene");
+    await game.tick(200);
+    expect(outcomeOf(game)).toMatchObject({ stage: "summary", lineId: null, clip: false });
+  });
+
+  it("#684: with the line's clip packed, a real loss waits for its audio end", async () => {
+    const game = await realGame(`${SEED}~test-supply:1~test-kingdom:E`, { clip: true });
+    await playUntilOutcome(game);
+    expect(outcomeOf(game)).toMatchObject({ stage: "scene", lineId: SKULLS_LINE, clip: true });
+    expect(boardOutcomeOf(game)).toEqual(outcomeOf(game));
+    await game.tick(4_500);
+    expect(outcomeOf(game)?.stage).toBe("scene");
+    game.session.narrationEnded(SKULLS_LINE);
+    await game.session.whenIdle();
+    expect(outcomeOf(game)?.stage).toBe("summary");
+  });
+
+  it.each([
+    ["ending-break", "finale-win.shattered~vo-01"],
+    ["ending-oath", "finale-win.oath~vo-01"],
+  ])("#684: the %s finale win names its closing line from the pack", async (flag, lineId) => {
+    const game = await realGame(SEED);
+    await game.session.applyTestSeed(`~test-finale~test-flag:${flag}`);
+    await playUntilOutcome(game);
+    expect(outcomeOf(game)).toMatchObject({ stage: "scene", lineId: null });
+    await game.tick(4_000);
+    expect(outcomeOf(game)).toMatchObject({ stage: "closing", lineId, clip: false });
+  });
+
+  it("#684: the chapter 1 win names its closing line from the pack", async () => {
+    const game = await realGame(SEED, { c3: true });
+    await game.session.applyTestSeed("~test-quests-done:herald+ambush");
+    await playUntilOutcome(game);
+    await game.tick(4_000);
+    expect(outcomeOf(game)).toMatchObject({ stage: "closing", lineId: "chapter-win.01~vo-01" });
+  });
+
+  it("#684: a loss to fallen buildings names that line", async () => {
+    const east = PROVING_GROUNDS_PLAY.board.spaces.filter((s) => s.kingdom === "E" && s.building);
+    const skulls = east
+      .slice(0, 4)
+      .map((s, i) => `${s.id}=${i < 3 ? 4 : 3}`)
+      .join(",");
+    const game = await realGame(`${SEED}~test-skulls:${skulls}~test-kingdom:E`);
+    await playUntilOutcome(game);
+    expect(outcomeOf(game)?.lineId).toBe("finale-loss.fallen-buildings~vo-01");
   });
 
   it("EV-13 (1) & EV-14 & EV-15: restart on outcome lands on session with game listed lost; Continue resumes once with gear closed", async () => {
