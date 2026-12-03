@@ -95,6 +95,28 @@ const pathTo = (
   return null;
 };
 
+type Step = { direction: Direction; kind: TombRoom["kind"]; trap: TombRoom["trap"] };
+
+/**
+ * The way from the entrance through `count` rooms that would act again if they were not kept
+ * cleared: traps, and at most one battle (the one a test seed can make a one-cut win). Empty
+ * rooms may lie between them.
+ */
+const wayThrough = (tomb: TombLayout, count: number): Step[] | null => {
+  const queue: { at: number; way: Step[]; passed: number[] }[] = [{ at: 0, way: [], passed: [0] }];
+  for (const { at, way, passed } of queue) {
+    for (const direction of DIRECTIONS) {
+      const room = roomBehind(tomb, tomb.rooms[at]?.doors[direction]);
+      if (!room || passed.includes(room.id) || room.kind === "guardian") continue;
+      const next = [...way, { direction, kind: room.kind, trap: room.trap }];
+      if (next.filter((step) => step.kind === "battle").length > 1) continue;
+      if (next.filter((step) => step.kind !== "nothing").length === count) return next;
+      queue.push({ at: room.id, way: next, passed: [...passed, room.id] });
+    }
+  }
+  return null;
+};
+
 /** The entrance corridor whose room `wanted` accepts. */
 const entranceDoor = (tomb: TombLayout, wanted: (room: TombRoom) => boolean): Direction | null =>
   DIRECTIONS.find((direction) => {
@@ -755,27 +777,26 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    // An empty room, then Falling Rocks: three rooms (the entrance's too) are cleared, and the
-    // third would spring again if the clearing were lost.
-    const deeper = findSeed("keep", hpSeed(SOLO, 10), (tomb) => {
-      for (const first of DIRECTIONS) {
-        const one = roomBehind(tomb, tomb.rooms[0]?.doors[first]);
-        if (one?.kind !== "nothing") continue;
-        for (const second of DIRECTIONS) {
-          if (roomBehind(tomb, one.doors[second])?.trap === "falling-rocks") return [first, second];
-        }
-      }
-      return null;
-    });
+    // A way that clears three rooms that would act again (the entrance, dealt already cleared, is
+    // not one of them). A build that forgot any of them would spring or fight it on the way back.
+    const deeper = findSeed("keep", "~test-hp:hero-a=30/30~test-battle:wounds=1", (tomb) =>
+      wayThrough(tomb, 3),
+    );
     const first = await startGame(browser, testInfo, deeper.seed, SOLO);
     const { databasePath } = first.session;
     let before: string[] = [];
     try {
       await enterTomb(first);
-      await walk(first, deeper.found);
-      await tickUntil(first, () => shows(first.board, '[data-tomb-state="corridors"]'));
+      for (const [index, step] of deeper.found.entries()) {
+        await walk(first, [step.direction], index + 1);
+        if (step.kind === "nothing") continue;
+        const view = step.kind === "trap" ? "trap" : "battle";
+        await expect(first.board.locator(`[data-view="${view}"]`)).toBeVisible({ timeout: 20_000 });
+        if (step.trap === "pit") await tombPress(first.pad, '[data-tomb-press="victim-hero-a"]');
+        await tickUntil(first, () => shows(first.board, '[data-tomb-state="corridors"]'));
+      }
       before = await mapCells(first.board);
-      expect(before).toHaveLength(4);
+      expect(before).toHaveLength(deeper.found.length + 2);
       await quit(first);
     } finally {
       await closeAll(first);
@@ -812,10 +833,18 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await enterTomb(third);
       const spots = (cells: string[]) => cells.map((cell) => cell.replace(/:(true|false)$/, ""));
       expect(spots(await mapCells(third.board))).toEqual(spots(before));
-      for (const [index, direction] of deeper.found.entries()) {
-        await walk(third, [direction], index + 1);
-        // A cleared room asks nothing: no trap springs, the corridors are there at once.
+      for (const [index, step] of deeper.found.entries()) {
+        await walk(third, [step.direction], index + 1);
+        // A cleared room asks nothing: no trap springs and no foe waits, the corridors are there
+        // at once. The host's wait clock stands still here, so a trap that sprang would stay.
         await expect(tombState(third.board, "corridors")).toBeVisible({ timeout: 20_000 });
+        await expect(third.board.locator('[data-view="trap"], [data-view="battle"]')).toHaveCount(
+          0,
+        );
+        await expect(deviceMain(third.pad).locator('[data-tomb-picker="pit"]')).toHaveCount(0);
+        await expect(deviceMain(third.pad).locator('button[data-action-id="battle"]')).toHaveCount(
+          0,
+        );
       }
       expect(await mapCells(third.board)).toEqual(before);
     } finally {
