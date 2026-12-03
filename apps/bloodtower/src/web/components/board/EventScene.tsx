@@ -16,6 +16,9 @@ export const EVENT_COPY = {
   hitPointsLabel: (n: number) => `Lose ${n} hit points`,
   hitPointsEach: (n: number) => `−${n} hit points each`,
   foes: "Foes block the way. Stand fast or turn back.",
+  // C4/14 Copy `board.foes` and `board.choice` (Loremaster): the road with Fight on it.
+  road: "Foes block the road.",
+  roadChoice: "Foes block the road. Fight, or find another way.",
   rumour: "A stranger leans close.",
   trick: (effect: string) => `A stranger smiles too wide. You've been tricked: ${effect}.`,
   auto: "Moves on by itself.",
@@ -36,7 +39,8 @@ export function eventWords(scene: Scene): string | null {
         : EVENT_COPY.hazard(EVENT_COPY.hitPointsLabel(hit));
     case "foes":
     case "disaster":
-      return EVENT_COPY.foes;
+      if (scene.options.some((option) => option.optionId === "fight")) return EVENT_COPY.roadChoice;
+      return scene.stage === "result" ? EVENT_COPY.road : EVENT_COPY.foes;
     case "people":
       return scene.offer === "trick"
         ? EVENT_COPY.trick(EVENT_COPY.hitPointsLabel(hit))
