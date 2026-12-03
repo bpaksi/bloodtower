@@ -687,6 +687,42 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     }
   });
 
+  for (const [name, break_] of [
+    [
+      "stalls with no error",
+      // The request is never answered, so the clip neither plays nor fails.
+      (board: Page) => board.route(/finale-loss\.skulls/, () => undefined),
+    ],
+    [
+      "is aborted before it starts",
+      (board: Page) =>
+        board.evaluate(() => {
+          HTMLMediaElement.prototype.play = () =>
+            Promise.reject(new DOMException("aborted by the test", "AbortError"));
+        }),
+    ],
+  ] as const) {
+    test(`#684: a clip that ${name} does not hold the outcome scene for ever`, async ({
+      browser,
+    }, testInfo) => {
+      test.setTimeout(240_000);
+      const table = await openTable(browser, testInfo, {
+        seed: `${BASE_SEED}~test-supply:1~test-kingdom:E`,
+        voiced: true,
+      });
+      try {
+        await break_(table.board);
+        await playUntilOutcome(table);
+        // The host's clock never moves: only the board's report of the line's end can do this.
+        await outcomeStageIs(table, "summary");
+        // Never silently: the error toasts on the Story board.
+        await expect(table.board.locator('[data-error-code="outcome-line-audio"]')).toBeVisible();
+      } finally {
+        await table.close();
+      }
+    });
+  }
+
   test("EV-13 (run 1), EV-14, EV-15: restart on outcome lands on session screen (lost), Continue closes panels and applies outcome once", async ({
     browser,
   }, testInfo) => {

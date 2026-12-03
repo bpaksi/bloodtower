@@ -39,6 +39,9 @@ export function OutcomeVoice({
   };
 
   const report = () => {
+    // The line is over, one way or another: nothing watches it any more.
+    failed.current = true;
+    if (timer.current) clearTimeout(timer.current);
     if (!send.current || send.current(lineId)) return;
     void reportPageLog({
       level: "error",
@@ -56,12 +59,30 @@ export function OutcomeVoice({
     later(report);
   };
 
+  /**
+   * A clip can stall, or be aborted, without ever ending or erring. `holdMs` with no progress ends
+   * the wait: the error is logged and toasted and the line's end is sent.
+   */
+  const watch = () => {
+    if (failed.current) return;
+    later(() => {
+      void reportPageLog({
+        level: "error",
+        code: OUTCOME_LINE_AUDIO,
+        message: `The line ${lineId} made no progress for ${holdMs} ms, so the scene moves on.`,
+        source: "board",
+      });
+      report();
+    });
+  };
+
   // Runs once per mount; another line is another mount (keyed by the line id).
   // biome-ignore lint/correctness/useExhaustiveDependencies: one play per mount.
   useEffect(() => {
     const audio = audioRef.current;
     if (audio) {
       audio.volume = Math.min(1, Math.max(0, volume));
+      watch();
       audio.play().catch((error: unknown) => {
         const name = error instanceof Error ? error.name : "";
         if (name === "NotAllowedError") {
@@ -97,6 +118,7 @@ export function OutcomeVoice({
       preload="auto"
       src={packedFileUrl(DEFAULT_PACK_ID, lineId)}
       onEnded={report}
+      onTimeUpdate={watch}
       onError={(event) => {
         const code = event.currentTarget.error?.code;
         voiceFailed(
