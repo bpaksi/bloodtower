@@ -389,6 +389,23 @@ describe("C3-08 corruption", () => {
       expect(back?.named).toEqual(["cruel", "feral"]);
       expect(drawCorruption(eventRng("c4-05-save", 0), ["cruel", "feral"])).not.toBe("cruel");
     });
+
+    it("DEC-895: pre-Cursed named corruptions come back through the save and the restore (#670)", () => {
+      const { play } = setup();
+      hold(play, "hero-a", ["cruel", "feral"]);
+      const state = { ...initialShellState({ sessionId: "s", seed: SEED }), play };
+      const row = JSON.parse(JSON.stringify(serializeShellState(state)));
+      const restored = deserializeShellState(row).play;
+      if (!restored) throw new Error("The save lost the play state.");
+      const held = heroSheet(ensureClock(restored), "hero-a").named ?? [];
+      expect(held).toEqual(["cruel", "feral"]);
+      const drawn = new Set(
+        Array.from({ length: 200 }, (_, at) => drawCorruption(eventRng("dec-895", at), held)),
+      );
+      expect(drawn).toContain("cursed");
+      expect(drawn).not.toContain("cruel");
+      expect(drawn).not.toContain("feral");
+    });
   });
 
   describe("EV-11: price order", () => {

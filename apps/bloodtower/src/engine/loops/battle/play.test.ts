@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import type { PressEvent } from "../../events.ts";
+import { removeCorruption } from "../../rules/corruption/index.ts";
 import { project } from "../../views/project.ts";
 import { TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
@@ -277,6 +278,19 @@ describe("C4/09 EV-25 a sat-out hero at 0 HP is not named or marked (PT-17)", ()
     );
     expect(battleOf(state)?.warn).toEqual([]);
     expect(battleOf(state)?.heroes.some((h) => h.marked)).toBe(false);
+  });
+});
+
+describe("C4/09 EV-18 no warning once the marked hero is cleansed (PT-17)", () => {
+  it("the next battle after a cure from 2 corruptions to 1 warns of no one", () => {
+    const state = atEvent("~test-corruption:hero-a=2");
+    if (!state.play) throw new Error("No play state.");
+    // The rule a Cure pick runs.
+    removeCorruption(state.play, "hero-a", 1);
+    expect(sheetOf(state, "hero-a").corruptions).toBe(1);
+    const scene = battleOf(fightAtEvent(state).state);
+    expect(scene?.warn).toEqual([]);
+    expect(scene?.heroes.some((hero) => hero.marked)).toBe(false);
   });
 });
 
