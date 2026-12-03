@@ -224,7 +224,7 @@ assets:
   - {id: vo.narrator, type: line, target: storyboard, status: final, path: audio/narrator.m4a}
 `);
     try {
-      mkdirSync(join(storyDir, "audio"));
+      mkdirSync(join(storyDir, "audio"), { recursive: true });
       writeFileSync(join(storyDir, "audio", "narrator.m4a"), "x");
       const result = loadPackV2Dir(storyDir, root);
       expect(result.ok).toBe(true);
