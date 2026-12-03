@@ -65,7 +65,6 @@ export type QuestResultInfo = {
   gold: number;
   questGold: number;
   items: string[];
-  presentHeroes: number;
   /** The toll took all the group's gold and cost hit points (Q-C3-22). False for any other option. */
   tollShort: boolean;
 };

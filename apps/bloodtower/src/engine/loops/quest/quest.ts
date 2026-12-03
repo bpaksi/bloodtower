@@ -13,6 +13,7 @@ import { ensureQuests, type QuestDef, type QuestProgress, type QuestStore } from
 
 export type QuestRefusal =
   | "unknown-group"
+  | "no-heroes"
   | "unknown-quest"
   | "already-done"
   | "not-offered"
@@ -189,6 +190,8 @@ const payCost = (play: PlayState, groupId: string, option: SceneOption): boolean
 /** Enter the quest at the group's space or by id. Progress from an earlier visit resumes. */
 export const beginQuest = (play: PlayState, groupId: string, questId: string): QuestResult => {
   if (!groupById(play, groupId)) return { ok: false, reason: "unknown-group" };
+  // DEC-957: a group with no hero present takes no quest, whoever calls.
+  if (presentHeroes(play, groupId).length === 0) return { ok: false, reason: "no-heroes" };
   const store = ensureQuests(play);
   const def = defOf(store, questId);
   if (!def) return { ok: false, reason: "unknown-quest" };
@@ -205,6 +208,7 @@ export const chooseOption = (
   optionId: string,
 ): QuestResult => {
   if (!groupById(play, groupId)) return { ok: false, reason: "unknown-group" };
+  if (presentHeroes(play, groupId).length === 0) return { ok: false, reason: "no-heroes" };
   const store = ensureQuests(play);
   const def = defOf(store, questId);
   const progress = store.progress[questId];

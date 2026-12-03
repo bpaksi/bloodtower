@@ -204,7 +204,6 @@ export type QuestSceneView = {
     gold: number;
     questGold: number;
     items: string[];
-    presentHeroes: number;
     tollShort: boolean;
   } | null;
 };

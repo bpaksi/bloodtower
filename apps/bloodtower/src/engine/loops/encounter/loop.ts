@@ -325,6 +325,7 @@ const afterCureHero = (local: EncounterLocal, heroId: string): EncounterLocal =>
 
 const QUEST_REFUSALS: Record<QuestRefusal, string> = {
   "unknown-group": REFUSALS["unknown-group"],
+  "no-heroes": REFUSALS["no-target"],
   "unknown-quest": "There is no open quest here.",
   "already-done": "That quest is already done.",
   "not-offered": REFUSALS["not-offered"],
@@ -422,9 +423,6 @@ const questRewards = (
     gold: effects.reduce((sum, e) => (e.kind === "gold" && e.amount > 0 ? sum + e.amount : sum), 0),
     questGold: store.tuning.questGold,
     items: effects.flatMap((e) => (e.kind === "item" ? [e.item] : [])),
-    // DEC-827: the base pays the group once, so the board shows one payout badge, not one a hero.
-    // A group with no heroes present never gets here: questPickGate refuses its Quest pick (DEC-957).
-    presentHeroes: 1,
     tollShort,
   };
 };
@@ -454,7 +452,6 @@ const afterTomb = (local: EncounterLocal, finished: TombDone): EncounterLocal =>
       gold: 0,
       questGold: ensureQuests(play).tuning.questGold,
       items: finished.holder && item ? [item] : [],
-      presentHeroes: 1,
       tollShort: false,
     },
   });

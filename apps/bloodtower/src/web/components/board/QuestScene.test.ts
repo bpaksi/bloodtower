@@ -79,7 +79,7 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
       phase: "rewards",
       optionId: "ask-pay-first",
       track: { done: 1, total: 1 },
-      rewards: { gold: 10, questGold: 10, items: [], presentHeroes: 1, tollShort: false },
+      rewards: { gold: 10, questGold: 10, items: [], tollShort: false },
     });
     expect(html).toContain("Tomas counts ten gold out of the village box.");
     // DEC-827 (BE-03): the quest pays the group 10 gold, not an amount a hero.
@@ -94,7 +94,7 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
       ...base,
       phase: "rewards",
       optionId: "take-the-job",
-      rewards: { gold: 0, questGold: 5, items: ["tomas-map"], presentHeroes: 1, tollShort: false },
+      rewards: { gold: 0, questGold: 10, items: ["tomas-map"], tollShort: false },
     });
     expect(item).toMatch(/data-badge="item"[^>]*>Tomas&#x27;s Map</);
   });
@@ -105,7 +105,7 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
       questId: "ambush",
       phase: "rewards",
       optionId: "pay-the-toll",
-      rewards: { gold: 0, questGold: 5, items: [], presentHeroes: 1, tollShort: false },
+      rewards: { gold: 0, questGold: 10, items: [], tollShort: false },
     };
     expect(questWords(paid)[0]).toContain("Ten gold, and you walk.");
     const short = { ...paid, rewards: { ...(paid.rewards as object), tollShort: true } } as Quest;

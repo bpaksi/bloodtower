@@ -40,6 +40,8 @@ type Options = {
   gold?: number;
   /** The quest open at the village; none when `null`. */
   open?: string | null;
+  /** Where the group stands and the quest's marker lies; the village by default. */
+  space?: string;
 };
 
 const DEFS: QuestDef[] = [
@@ -55,11 +57,12 @@ const inVillage = (options: Options = {}): ShellState => {
   play.dayNumber = 1;
   const group = play.groups[0];
   if (!group) throw new Error("no group");
-  group.spaceId = VILLAGE;
+  const space = options.space ?? VILLAGE;
+  group.spaceId = space;
   group.heroIds = heroes;
   group.insideBuilding = true;
   const open = options.open === undefined ? "herald" : options.open;
-  configureQuests(play, { defs: DEFS, bySpace: open ? { [VILLAGE]: open } : {} });
+  configureQuests(play, { defs: DEFS, bySpace: open ? { [space]: open } : {} });
   const base = initialShellState({ sessionId: "s", seed, stories: [TEST_STORY] });
   const turn: GroupTurnLocal = {
     groupId: group.id,
@@ -174,6 +177,27 @@ describe("the Quest row and the quest pick (F1/02)", () => {
     expect(after.step?.kind ?? "menu").toBe("menu");
   });
 
+  it.each(["N-muted-forest", VILLAGE])(
+    "%s: the Quest pick of a group with no hero present is refused and changes nothing (DEC-957, #692)",
+    (space) => {
+      const state = inVillage({ heroes: [], moves: 2, space, gold: 7 });
+      const play = playOf(state);
+      const quest = option(state, "Quest");
+      expect(quest.enabled).toBe(false);
+      bindShellState(state);
+      // The greyed row's press all the same: the gate is behind the button too.
+      const after = handleBuildingPress(enc(state), quest.promptId);
+      expect(after.refusal).toBe("No hero can take that pick now.");
+      expect(after.step?.kind).toBe("menu");
+      // No hero is present, so the group's purse is empty, and the absent hero keeps their gold.
+      expect(ensurePicks(play).purse[groupId(state)] ?? 0).toBe(0);
+      expect(gold(state)).toBe(7);
+      expect(after.movesLeft).toBe(2);
+      expect(ensureQuests(play).progress.herald).toBeUndefined();
+      expect(ensureQuests(play).done).toEqual([]);
+    },
+  );
+
   it("EV-04: the pick takes 1 move and opens the quest", () => {
     let state = inVillage({ moves: 2 });
     const clock = ensureClock(playOf(state));
@@ -215,7 +239,6 @@ describe("the Quest row and the quest pick (F1/02)", () => {
       questId: "herald",
       gold: 10,
       questGold: 10,
-      presentHeroes: 1,
     });
     state = closeQuest(state);
     expect(gold(state)).toBe(18);

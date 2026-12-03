@@ -181,6 +181,18 @@ export const questsFromPack = (
   return { defs, tombDefs, bySpace: { ...(markersByChapter[first] ?? {}) }, markersByChapter };
 };
 
+/**
+ * The pack's `gold.won_quest` (DEC-827): what the game pays and the `winQuest` simulation reads. A
+ * tuning without the number is refused, never read as the built-in 10.
+ */
+export const questGoldFromTuning = (tuning: unknown): number => {
+  const gold = (tuning as { gold?: { won_quest?: unknown } } | null)?.gold?.won_quest;
+  if (typeof gold !== "number" || !Number.isInteger(gold) || gold < 0) {
+    throw new Error("The pack tuning has no gold.won_quest.");
+  }
+  return gold;
+};
+
 /** Loads the pack's quests into the store; tuning stays as configured. */
 export const configureQuestsFromPack = (
   play: PlayState,

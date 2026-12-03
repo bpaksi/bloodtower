@@ -316,17 +316,14 @@ export function QuestScene({ quest }: { quest: Quest }) {
                 {questItemName(item)}
               </span>
             ))}
-            {Array.from({ length: rewards.presentHeroes }, (_, index) => (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: positional badges; the engine sends 1 (DEC-827)
-                key={index}
-                className="bt-quest-badge"
-                data-badge="quest-gold"
-                data-quest-gold={rewards.questGold}
-              >
-                {QUEST_SCENE_COPY.badgeQuestGold(rewards.questGold)}
-              </span>
-            ))}
+            {/* DEC-827: the base pays the group once, so there is one payout badge. */}
+            <span
+              className="bt-quest-badge"
+              data-badge="quest-gold"
+              data-quest-gold={rewards.questGold}
+            >
+              {QUEST_SCENE_COPY.badgeQuestGold(rewards.questGold)}
+            </span>
           </div>
         ) : null}
         {quest.phase === "rewards" || quest.phase === "end" ? (
