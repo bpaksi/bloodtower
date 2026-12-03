@@ -48,7 +48,7 @@ const startPackServer = async () => {
   temps.push(root);
   cpSync(join(packs, "base"), join(root, "base"), { recursive: true });
   cpSync(join(packs, "test"), join(root, "test"), { recursive: true });
-  mkdirSync(join(root, "test", "audio"));
+  mkdirSync(join(root, "test", "audio"), { recursive: true });
   writeFileSync(join(root, "test", "audio", "loop.m4a"), "audio-bytes");
   // One declared audio asset beside the cover and the stills.
   writeFileSync(join(root, "test", "assets", "theme.m4a"), "theme-bytes");
