@@ -251,19 +251,19 @@ assets:
   - {id: painting.tower-main-map, type: still, target: storyboard, status: final, path: assets/painting.tower-main-map.webp}
   - {id: painting.tower-top-map, type: still, target: storyboard, status: final, path: assets/painting.tower-top-map.webp}
   # Demo line (A1 step 8b-1, D48). Provenance: checklist id vo.loremaster.seal-break-1 -> this id.
-  # Voice is provisional (Charon). No file yet: it stays unavailable (caption only) until packed.
-  - {id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The roads are clear, and a seal breaks like an old oath giving way. Ahead stands the Ruined Keep."}
+  # Voice is Charon (locked, DEC-902). Packed 2026-12-03 as draft from the 2026-11-10 take.
+  - {id: "seal-break.01~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The roads are clear, and a seal breaks like an old oath giving way. Ahead stands the Ruined Keep.", path: assets/seal-break.01~vo-01.m4a}
   # The other C5-05 Loremaster lines (C5-05-ruined-keep-art.md §6.3, §6.4), text from
-  # research/stories/ruined-keep/script.md (accepted 2026-11-06). No files yet: caption only until packed.
-  - {id: "chapter-card.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "Hear the herald in Greyford. Then open the forest road."}
-  - {id: "chapter-card.02~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "Go down into the barrow under the old keep. Find the shrine on the road beside it."}
-  - {id: "chapter-card.03~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "Open the sealed gate on the Tower road. Break his guard on the Grass Sea. Then climb."}
-  - {id: "chapter-win.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The roads are open. On the far hill, a fire burns in the old keep, where no one has lived for forty years."}
-  - {id: "chapter-win.03~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The gate is open and the last stand held. The Warden's door is open, for now."}
-  - {id: "seal-break.02~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The Keep gives up its dead, and a second seal cracks. The Tower waits."}
-  - {id: "seal-break.03~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last stand holds, and the third seal breaks. Only the Warden remains."}
-  - {id: "finale-win.shattered~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The shard shatters. The Tower's call goes quiet, and the roads are yours."}
-  - {id: "finale-win.oath~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "You swear his oath and take up his watch. The Tower called to him once. It will call to you."}
-  - {id: "finale-loss.skulls~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last skull falls. The Tower's shadow covers the land, and the roads are his for good."}
-  - {id: "finale-loss.corruption~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "One of you hears the Tower call, and goes to it. Without them, the hunt is over."}
-  - {id: "finale-loss.fallen-buildings~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land."}
+  # research/stories/ruined-keep/script.md (accepted 2026-11-06). Packed 2026-12-03 as Charon drafts.
+  - {id: "chapter-card.01~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "Hear the herald in Greyford. Then open the forest road.", path: assets/chapter-card.01~vo-01.m4a}
+  - {id: "chapter-card.02~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "Go down into the barrow under the old keep. Find the shrine on the road beside it.", path: assets/chapter-card.02~vo-01.m4a}
+  - {id: "chapter-card.03~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "Open the sealed gate on the Tower road. Break his guard on the Grass Sea. Then climb.", path: assets/chapter-card.03~vo-01.m4a}
+  - {id: "chapter-win.01~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The roads are open. On the far hill, a fire burns in the old keep, where no one has lived for forty years.", path: assets/chapter-win.01~vo-01.m4a}
+  - {id: "chapter-win.03~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The gate is open and the last stand held. The Warden's door is open, for now.", path: assets/chapter-win.03~vo-01.m4a}
+  - {id: "seal-break.02~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The Keep gives up its dead, and a second seal cracks. The Tower waits.", path: assets/seal-break.02~vo-01.m4a}
+  - {id: "seal-break.03~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The last stand holds, and the third seal breaks. Only the Warden remains.", path: assets/seal-break.03~vo-01.m4a}
+  - {id: "finale-win.shattered~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The shard shatters. The Tower's call goes quiet, and the roads are yours.", path: assets/finale-win.shattered~vo-01.m4a}
+  - {id: "finale-win.oath~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "You swear his oath and take up his watch. The Tower called to him once. It will call to you.", path: assets/finale-win.oath~vo-01.m4a}
+  - {id: "finale-loss.skulls~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The last skull falls. The Tower's shadow covers the land, and the roads are his for good.", path: assets/finale-loss.skulls~vo-01.m4a}
+  - {id: "finale-loss.corruption~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "One of you hears the Tower call, and goes to it. Without them, the hunt is over.", path: assets/finale-loss.corruption~vo-01.m4a}
+  - {id: "finale-loss.fallen-buildings~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.", path: assets/finale-loss.fallen-buildings~vo-01.m4a}

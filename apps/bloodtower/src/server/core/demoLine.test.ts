@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -35,6 +35,20 @@ const temp = (label: string) => {
 
 const hashName = (seed: string, ext: string) => `${seed.repeat(64).slice(0, 64)}.${ext}`;
 
+/** The repo pack now declares this line as a draft with a file. A missing-file fixture has to
+ *  drop that file and set the temp pack.yaml row back to placeholder, or the pack fails to load. */
+const markDemoLineMissing = (root: string) => {
+  const packYaml = join(root, "test", "pack.yaml");
+  const yaml = readFileSync(packYaml, "utf8");
+  const next = yaml.replace(
+    /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
+    '{id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "$1"}',
+  );
+  if (next === yaml) throw new Error("failed to mark seal-break.01~vo-01 as a missing placeholder");
+  writeFileSync(packYaml, next);
+  rmSync(join(root, "test", "assets", `${LINE_ID}.m4a`), { force: true });
+};
+
 type Packed = { line?: "on-disk" | "missing" | "absent"; painting?: boolean; glow?: boolean };
 
 /** A copy of `packs/test` with an `assets/index.json` as `assets:pack --drafts` writes it. */
@@ -53,6 +67,7 @@ const packsWith = (packed: Packed | null): string => {
   if (line !== "absent") {
     const file = hashName("a", "m4a");
     if (line === "on-disk") writeFileSync(join(assets, file), "line");
+    if (line === "missing") markDemoLineMissing(root);
     add(LINE_ID, "line", file, { seconds: 5 }, [CAPTION]);
   }
   if (packed.painting ?? true) {
