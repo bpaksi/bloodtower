@@ -10,10 +10,13 @@ import type { EncounterLocal } from "../encounter/loop.ts";
 import { configurePicks, ensurePicks, presentGold, setMoves } from "../encounter/picks.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { configureQuests, ensureQuests } from "../quest/store.ts";
+import type { ShellEvent } from "../session/events.ts";
 import { TEST_STORY } from "../session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
+import { pauseGoWithoutPrompt, pauseReconnectPrompt } from "../session/reconnect.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
+import { TOWER_DISCONNECTED, TOWER_READY } from "../session/tower.ts";
 import { projectShellView } from "../session/view.ts";
 import { TOMB_TUNING } from "./fixtures.ts";
 import { buildTomb, type TombRoom } from "./layout.ts";
@@ -676,6 +679,119 @@ describe("C4/06 EV-20 a trap fall through the session", () => {
     expect(groupOf(state)).toMatchObject({ spaceId: BARROW, insideBuilding: false });
     expect(quests(state).done).toEqual([]);
     expect(sheet(state, "hero-a").gold).toBe(15);
+  });
+});
+
+/** A table with a tower in play and both iPads joined, as a pause needs. */
+const live = (state: ShellState): ShellState => {
+  // A group with no iPad would hold the table at the disconnect pause.
+  playOf(state).groups = [groupOf(state)];
+  state.boundStoryId = STORY.card.id;
+  const party = STORY.settings.find((s) => s.id === "party-size");
+  const two = party?.options.find((o) => o.label === "2");
+  if (!two) throw new Error("The story offers no party of two.");
+  state.settingValues = { ...state.settingValues, "party-size": two.id };
+  state.towerLinked = true;
+  state.towerWithout = false;
+  state.tower = TOWER_READY;
+  state.devices = new Set(["pad-1", "pad-2"]);
+  return state;
+};
+
+const send = (state: ShellState, event: ShellEvent): ShellState => stepShell(state, event).state;
+
+const loseTower = (state: ShellState): ShellState => {
+  const paused = send(state, { kind: "tower-snapshot", v: 1, tower: TOWER_DISCONNECTED });
+  expect(paused.pause?.cause).toBe("tower-lost");
+  return paused;
+};
+
+/** Confirms or skips every piece-check step until play goes on. */
+const passPieceCheck = (start: ShellState): ShellState => {
+  let state = start;
+  for (let i = 0; i < 12 && state.screen === "piece-check"; i += 1) {
+    const next =
+      offers(state).find((o) => o.actionId === "skip") ??
+      offers(state).find((o) => o.actionId === "confirm");
+    if (!next) throw new Error("The piece check offers nothing.");
+    state = press(state, next.promptId);
+  }
+  return state;
+};
+
+const INTERRUPTIONS: [string, (state: ShellState) => ShellState][] = [
+  [
+    "a lost tower, then Go on without",
+    (state) => {
+      const paused = loseTower(state);
+      return passPieceCheck(press(paused, pauseGoWithoutPrompt(paused.pauseSerial)));
+    },
+  ],
+  [
+    "a lost tower, then Reconnect",
+    (state) => {
+      const paused = loseTower(state);
+      let next = press(paused, pauseReconnectPrompt(paused.pauseSerial));
+      next = send(next, { kind: "tower-result", v: 1, capabilityId: "tower.connect", ok: true });
+      next = send(next, { kind: "tower-snapshot", v: 1, tower: TOWER_READY });
+      next = press(next, "tower-calibrate");
+      next = send(next, { kind: "tower-result", v: 1, capabilityId: "tower.calibrate", ok: true });
+      return passPieceCheck(next);
+    },
+  ],
+  [
+    "a dropped iPad that takes its hero again",
+    (state) => {
+      let next = send(state, { kind: "device-drop", v: 1, deviceId: "pad-2" });
+      expect(next.pause?.cause).toBe("disconnect");
+      next = send(next, { kind: "device-join", v: 1, deviceId: "pad-2" });
+      return send(next, {
+        kind: "hero-hold",
+        v: 1,
+        deviceId: "pad-2",
+        heroId: "hero-b",
+        action: "take",
+      });
+    },
+  ],
+  [
+    "a piece check",
+    (state) => passPieceCheck(send(state, { kind: "piece-check-start", v: 1, towerInPlay: false })),
+  ],
+  [
+    "a volume pressed on an iPad",
+    (state) => send(state, { kind: "volume-play", v: 1, deviceId: "pad-1", level: 1 }),
+  ],
+];
+
+/** The presses a table has open, without the pause's, the check's or the toolbar's. */
+const openPresses = (state: ShellState) =>
+  offers(state)
+    .map((o) => o.promptId)
+    .filter((id) => !id.startsWith("menu-"))
+    .sort();
+
+describe.each(INTERRUPTIONS)("play resumes after %s", (_, interrupt) => {
+  it.each<[string, () => ShellState]>([
+    ["a Tomb room", () => visit(live(build()))],
+    ["the Pit's pick", () => press(visit(live(build())), "--bold--left")],
+    [
+      "the Signet pick",
+      () => {
+        let state = press(press(visit(live(build())), "--bold--right"), "--bold--left");
+        state = fight(press(nextBattle(state, 1), "--bold--left"));
+        return state;
+      },
+    ],
+    ["a building's menu", () => live(build())],
+    ["a group's turn", () => press(live(build()), "leave--hero-a")],
+  ])("with %s's presses offered again", (__, at) => {
+    const before = at();
+    const wanted = openPresses(before);
+    expect(wanted.length).toBeGreaterThan(0);
+    const after = interrupt(before);
+    expect(after.screen).toBe("play");
+    expect(openPresses(after)).toEqual(wanted);
   });
 });
 

@@ -92,6 +92,7 @@ import {
   startReconnect,
 } from "./reconnect.ts";
 import { SESSION_ROOT_LOOP_ID } from "./registry.ts";
+import { reofferLoopPrompts } from "./reoffer.ts";
 import {
   bindShellState,
   clearShellState,
@@ -138,6 +139,16 @@ const resetGameAwaitingPress = (state: ShellState): void => {
   if (!frame) return;
   const local = frame.local as GameLocal;
   frame.local = { ...local, awaitingPress: false };
+};
+
+/**
+ * Binds the shell for an event that is no press. Binding clears the offers, so every waiting loop
+ * is set to offer again: a setup screen's Continue and Choose, and the presses of play.
+ */
+const rebindShell = (state: ShellState): void => {
+  resetGameAwaitingPress(state);
+  reofferLoopPrompts(state);
+  bindShellState(state);
 };
 
 // The loop may not have run again after a press; the session screen must still offer its presses.
@@ -346,9 +357,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   if (e.kind === "tower-snapshot") {
     const next = { ...state, tower: e.tower, eventSeq: eventSeq + 1 };
     pauseIfNeeded(next);
-    // Binding clears the offers, so a setup screen must offer its presses again (Continue, Choose).
-    resetGameAwaitingPress(next);
-    bindShellState(next);
+    rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -370,7 +379,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
 
   if (e.kind === "tower-result") {
     const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
-    bindShellState(next);
+    rebindShell(next);
     applyTowerResult(next, e.capabilityId, e.ok, effects);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
@@ -392,8 +401,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       }
     }
     pauseIfNeeded(next);
-    resetGameAwaitingPress(next);
-    bindShellState(next);
+    rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -435,13 +443,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       next.stage = "playing";
       next.screen = next.pieceCheck ? "piece-check" : "play";
       pauseIfNeeded(next);
-      // The pause replaced the offers with Quit: Set the table's Done or a freed skull's
-      // prompt is offered again (C3/15, EV-23).
-      const chapter = next.loops.stack.find((frame) => frame.loopId === "chapter");
-      if (chapter) chapter.local = { ...(chapter.local as ChapterLocal), awaitingPress: false };
     }
-    resetGameAwaitingPress(next);
-    bindShellState(next);
+    rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -745,8 +748,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       });
     }
     // The story's Choose press must be offered again, as after a focus change.
-    resetGameAwaitingPress(next);
-    bindShellState(next);
+    rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
