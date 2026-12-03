@@ -187,3 +187,83 @@ describe("ChromeBar toolbar order (CU/06)", () => {
     expect(source).not.toMatch(/menu[^\n]*(centred|centered)/i);
   });
 });
+
+describe("ChromeBar corner medallions (CU/18)", () => {
+  const back = { promptId: "prompt-back", actionId: "back", label: "Back" };
+  const buttonOf = (html: string, action: string) => {
+    const at = html.indexOf(`data-action="${action}"`);
+    return html.slice(html.lastIndexOf("<button", at), html.indexOf("</button>", at) + 9);
+  };
+
+  it("EV-05: ? and gear are the first and last buttons of the bar, each holding a disc", () => {
+    const html = markup({ live: true, back });
+    const bar = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
+    const actions = [...bar.matchAll(/<button[^>]*data-action="([^"]+)"/g)].map((m) => m[1]);
+    expect(actions).toEqual(["help", "back", "replay", "menu"]);
+    const help = buttonOf(html, "help");
+    const menu = buttonOf(html, "menu");
+    expect(help).toContain('aria-label="Help"');
+    expect(menu).toContain('aria-label="Menu"');
+    expect(help).toMatch(/<span[^>]*data-medallion[^>]*>\?<\/span>/);
+    expect(menu).toMatch(/<span[^>]*data-medallion[^>]*><svg/);
+    expect(menu.replace(/<[^>]+>/g, "").trim()).toBe("");
+    for (const button of [help, menu]) {
+      expect(button).toContain("bt-medallion");
+      // Not the chamfered square bar button, and no glyph PNG.
+      expect(button).not.toContain("bt-ghost");
+      expect(button).not.toContain("<img");
+    }
+    const corners = html.slice(html.indexOf("data-ipad-corners"), html.indexOf("</div>"));
+    expect(corners).not.toContain("data-action");
+  });
+
+  it("EV-09: Help carries aria-expanded like Menu, false while closed", () => {
+    const html = markup({ live: true });
+    expect(buttonOf(html, "help")).toContain('aria-expanded="false"');
+    expect(buttonOf(html, "menu")).toContain('aria-expanded="false"');
+    const open = markup({ live: true, initialMenuOpen: true });
+    expect(buttonOf(open, "help")).toContain('aria-expanded="false"');
+    expect(buttonOf(open, "menu")).toContain('aria-expanded="true"');
+  });
+
+  it("EV-16: tapping the medallions opens help and the Menu and sends nothing", () => {
+    const onAct = vi.fn();
+    setters.length = 0;
+    click({ live: true, onAct }, (b) => b.props["data-action"] === "help");
+    // Hooks run in order: menuOpen, confirmQuit, helpOpen. Help sets helpOpen to true.
+    expect(setters[2]).toHaveBeenCalledWith(true);
+    setters.length = 0;
+    click({ live: true, onAct }, (b) => b.props["data-action"] === "menu");
+    expect(setters[0]).toHaveBeenCalledWith(true);
+    expect(onAct).not.toHaveBeenCalled();
+  });
+
+  it("EV-03, EV-04, EV-08 to EV-12: globals.css draws the medallion boxes, states and rule", () => {
+    const globals = readFileSync(join(import.meta.dirname, "../../app/globals.css"), "utf8");
+    const block = (selector: string) => {
+      const at = globals.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      return globals.slice(at, globals.indexOf("}", at));
+    };
+    const box = block(".bt-bottom-bar .bt-medallion");
+    expect(box).toContain("width: 64px;");
+    expect(box).toContain("height: 64px;");
+    expect(box).toContain("bottom: calc(12px + var(--bt-lift));");
+    expect(box).toContain("clip-path: none;");
+    expect(block(".bt-bottom-bar .bt-medallion--help")).toContain("left: 12px;");
+    expect(block(".bt-bottom-bar .bt-medallion--menu")).toContain("right: 12px;");
+    const disc = block(".bt-medallion [data-medallion]");
+    expect(disc).toContain("width: 60px;");
+    expect(disc).toContain("height: 60px;");
+    expect(disc).toContain("border-radius: 50%;");
+    expect(disc).toMatch(/background-color 100ms/);
+    expect(globals).toContain('.bt-medallion[aria-expanded="true"] [data-medallion]');
+    expect(globals).toContain(".bt-medallion:active:not(:disabled) [data-medallion]");
+    expect(block(".bt-medallion:focus-visible [data-medallion]")).toContain("outline-offset: 2px;");
+    expect(block(".bt-medallion:disabled [data-medallion]")).toContain("opacity: 0.4;");
+    const rule = block(".bt-bottom-bar::before");
+    expect(rule).toContain("top: 44px;");
+    expect(rule).toContain("left: 120px;");
+    expect(rule).toContain("right: 120px;");
+  });
+});

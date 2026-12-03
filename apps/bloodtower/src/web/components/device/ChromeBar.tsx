@@ -198,14 +198,19 @@ export function ChromeBar({
         </div>
       ) : null}
       <footer className="bt-bottom-bar bt-bar bt-bar--bottom" data-bottom-bar>
+        {/* CU/18 (UI-032): ? and gear stay the bar's first and last buttons, drawn as round
+            medallions in the lower corners. The 60 pt disc carries the state colours. */}
         <button
           type="button"
-          className="bt-ghost bt-help"
+          className="bt-medallion bt-medallion--help bt-help"
           data-action="help"
           aria-label="Help"
+          aria-expanded={helpOpen}
           onClick={() => setHelpOpen(true)}
         >
-          ?
+          <span className="bt-medallion-disc" data-medallion>
+            ?
+          </span>
         </button>
         <span className="bt-bar-mid">
           {back ? (
@@ -243,7 +248,7 @@ export function ChromeBar({
         </span>
         <button
           type="button"
-          className="bt-ghost"
+          className="bt-medallion bt-medallion--menu"
           data-action="menu"
           aria-label="Menu"
           aria-expanded={menuOpen}
@@ -252,21 +257,23 @@ export function ChromeBar({
             else setMenuOpen(true);
           }}
         >
-          <svg
-            aria-hidden="true"
-            width="28"
-            height="28"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="3.2" />
-            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
-            <circle cx="12" cy="12" r="6.8" />
-          </svg>
+          <span className="bt-medallion-disc" data-medallion>
+            <svg
+              aria-hidden="true"
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
+              <circle cx="12" cy="12" r="6.8" />
+            </svg>
+          </span>
         </button>
       </footer>
     </>

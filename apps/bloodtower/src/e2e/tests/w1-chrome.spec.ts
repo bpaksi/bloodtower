@@ -39,8 +39,9 @@ const expectBar = async (page: Page, ipad: boolean) => {
   const right = view.width - (menu.x + menu.width);
   expect(Math.abs(left - right)).toBeLessThanOrEqual(12);
   if (ipad) {
-    expect(left).toBeGreaterThanOrEqual(24);
-    expect(right).toBeGreaterThanOrEqual(24);
+    // CU/18: ? and gear sit in the lower corner medallions, 64 px boxes 12 px from each side.
+    expect(left).toBeGreaterThanOrEqual(12);
+    expect(right).toBeGreaterThanOrEqual(12);
   }
   await expect(bar.locator("button").first()).toHaveText("?");
   await expect(bar.locator("button").last()).toHaveAttribute("data-action", "menu");
