@@ -49,6 +49,8 @@ export type GameOptions = {
   databasePath?: string;
   tower?: boolean;
   heroes?: 1 | 2 | 3 | 4;
+  /** A copy of the packs, for a run under an edited tuning (C4/14). */
+  packsDir?: string;
 };
 
 const each = (marker: string, value: (id: string) => string) =>
@@ -137,6 +139,7 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
   const session = await startAcceptanceHost(testInfo, {
     seed: options.seed,
     databasePath: options.databasePath,
+    ...(options.packsDir ? { packsDir: options.packsDir } : {}),
     lanHost: () => "192.0.2.10",
     seatTogether: true,
     fakeWait: true,
@@ -199,8 +202,8 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
 
 export type Game = Awaited<ReturnType<typeof startGame>>;
 
-/** Ends the acting group's turn (on whichever iPad holds it): the foes event opens on the board. */
-const reachEvent = async (game: Game) => {
+/** Ends the acting group's turn (on whichever iPad holds it): the seeded event opens on the board. */
+export const reachEvent = async (game: Game) => {
   const pads = [game.pad, game.pad2].filter((page): page is Page => page !== null);
   const end = (page: Page) => page.locator('button[data-action-id="end-turn"]');
   await expect

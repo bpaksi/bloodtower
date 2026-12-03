@@ -397,7 +397,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
       );
       const { pad, board } = game;
       try {
-        await expect(words(board)).toHaveText("Foes block the way. Stand fast or turn back.");
+        await expect(words(board)).toHaveText("Foes block the road. Fight, or find another way.");
         await expect(options(pad)).toHaveCount(3);
         await expect(pad.locator('[data-event-option="go-around"]')).toHaveText("Go around");
         const pay = pad.locator('[data-event-option="pay-off"]');
@@ -574,7 +574,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     }
   });
 
-  test("EV-08: a disaster offers Go around and Pay them off only", async ({
+  test("EV-08: a disaster offers Fight (C4/04), Go around and Pay them off", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
@@ -588,7 +588,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     );
     const { pad, board } = game;
     try {
-      await expect(words(board)).toHaveText("Foes block the way. Stand fast or turn back.");
+      await expect(words(board)).toHaveText("Foes block the road. Fight, or find another way.");
       await expect(options(pad)).toHaveCount(3);
       expect(await options(pad).allInnerTexts()).toEqual([
         "Fight",

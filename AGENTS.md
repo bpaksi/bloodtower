@@ -58,6 +58,8 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 <!-- forgekit:local:start -->
 Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQUEST_CHANGES`, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md). Where it and the Agentic SDLC section above differ, the section above wins.
 
+**Review B and Low reviews** (issue #696; overrides the Who does what Review B row above if a forgekit sync reverts it): in Bloodtower, Review B and Low reviews are run by a non-author coding agent — currently Claude Sonnet 5.5 (`bt-build`, Bob 2026-12-01) until Hammer has an Antigravity allowlist — and `bt-build` may ask Grok Bot for a config or skill-text Low review (with Claude Sonnet as fallback). Preserve this override when syncing the Agentic SDLC block from `bpaksi/forgekit`; details in [bt-build](.claude/skills/bt-build/SKILL.md#reviewers).
+
 **Closeout at `plan:ready`**: when the coordinator marks a plan PR `plan:ready`, it files what the follow-up rule allows, ticks the issue's "Done when" boxes, and removes the child's worktree and local branch then, before Bob merges, and posts `bt-build: closeout ready: …` on the PR. At the merge the workflow writes the records. Details: [bt-build](.claude/skills/bt-build/SKILL.md#closeout-at-planready).
 
 **Auto-merge trial** (issue #705; overrides the Rules bullet above on who merges `merge:trial` PRs, for the trial's dates only):

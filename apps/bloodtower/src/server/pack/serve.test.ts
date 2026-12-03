@@ -284,6 +284,18 @@ describe("A1-8b-2 EV-03: the host serves a packed file by asset id", () => {
   });
 });
 
+describe("#825 the base pack's battle horn by asset id", () => {
+  it("serves the packed horn at /packs/base/by-id/snd.battle_start from its declared path", async () => {
+    const { port, root } = await startPackServer();
+    const res = await fetch(`http://127.0.0.1:${port}/packs/base/by-id/snd.battle_start`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("audio/mp4");
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const packed = readFileSync(join(root, "base", "assets", "snd.battle_start.m4a"));
+    expect(bytes.equals(packed)).toBe(true);
+  });
+});
+
 describe("resolveAssetImage", () => {
   it("resolves by manifest path stem in an isolated assets folder", () => {
     const dir = mkdtempSync(join(tmpdir(), "bloodtower-resolve-"));

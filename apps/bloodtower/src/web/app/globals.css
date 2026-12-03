@@ -352,6 +352,38 @@ body {
     max(1.5rem, calc(var(--bt-ipad-corner) * 0.56)) calc(var(--bt-ipad-corner) - 88px);
 }
 
+/* C4/14 fight screens only: the head as the approved mockup places it. Buttons keep the shared
+ * iPad size (R2-111). */
+.bt-device [data-fight-heading] [data-fight-label] {
+  font-size: 1rem;
+  line-height: 1.35;
+  margin-bottom: 1rem;
+}
+
+.bt-device [data-fight-heading] [data-fight-title] {
+  font-size: 2.4375rem;
+  line-height: 1.1;
+  letter-spacing: normal;
+}
+
+/* The buttons' stack. The quest screen keeps its screen-reader title between the two. */
+.bt-device [data-fight-heading] ~ div {
+  margin-top: 1.25rem;
+}
+
+.bt-device section:has(> [data-fight-heading]) {
+  margin-top: 0;
+}
+
+/* On an iPad the label sits between the top corners. An error banner keeps the usual padding, so
+ * the corner art never covers it. */
+@media (min-width: 700px) {
+  .bt-device:has([data-fight-heading]):not(:has(.bt-device-banner)) .bt-scroll {
+    padding-top: clamp(1.125rem, 3.5vw, 1.75rem);
+    padding-inline: calc(10vw + 1rem);
+  }
+}
+
 /* Keep the move-map header compact so every compass node clears the bottom bar at 768x1024. */
 .bt-device:has([data-move-map]) [data-roster] {
   margin-top: 0.35rem;

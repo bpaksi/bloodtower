@@ -20,7 +20,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## What it does
 
-DEC-583's two halves side by side: the map (found rooms, current glowing, doorways, Exit, Undead Advantage count) and the view (the panning room view). The iPad shows up to three corridor cards plus Listen and Leave (DEC-591). A trap or battle replaces the view (DEC-592). Room art is placeholder (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C4-15).
+DEC-583's two halves side by side: the map (found rooms, current glowing, doorways, Exit, Undead Advantage count) and the view (the panning room view). The iPad shows up to three corridor cards plus Listen and Leave (DEC-591). A trap or battle replaces the view (DEC-592). When the Barrow's guardian falls, the win shows the Signet Reveal on the board and the iPad asks which present hero holds it (DEC-653, DEC-674; Bob, 2026-12-02, via Warden); this is here, not in the quest scene (#825). Room art is placeholder (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C4-15).
 
 ## Cutover
 
@@ -39,7 +39,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-19 all pass (verifier table on PR). EV-19 is the threshold state (Bob, 2026-11-27, via Warden).
+- [ ] EV-01 … EV-20 all pass (verifier table on PR). EV-19 is the threshold state (Bob, 2026-11-27, via Warden). EV-20 is the Signet Reveal and holder pick on the Barrow's win (Bob, 2026-12-02, via Warden).
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; the Tower finale and A1 art (C5).
 
 ## AREA / DEC checklist
@@ -85,6 +85,10 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 | 29 | `help.title` | Help | C2 feature 04 |
 | 30 | `help.tomb-screens` | Pick Left, Ahead or Right on your iPad, then Listen, Bold or On guard on that card. Tap Leave to get out. | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 31 | `help.close` | Close | C2 feature 04 |
+
+### Signet Reveal and pick (Bob, 2026-12-02, via Warden)
+
+The Copy table has no rows for the Signet Reveal or the holder pick yet. Loremaster adds them (board line, iPad title, one button per present hero labelled with the hero's name, as the Pit pick) and Illusionist adds a `#signet` tab to mockup.html. EV-20 cannot pass until both land. The art is `item.signet` from the test pack.
 
 ## OPEN questions
 

@@ -20,7 +20,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## What it does
 
-MEC-026 for The Barrow: 6–7 rooms at Standard, 4–5 at Short, on a 4×4 grid (DEC-603), built on first entry and kept; each room nothing, a battle or a trap; up to 3 corridors; listening is free and unlimited, plays a room-kind sound on the board and is wrong 1 in 5 (DEC-587, DEC-618), and a listened corridor is entered on guard; battle rooms hold the quest's foe at the quest's level and the guardian is that foe one level up (DEC-608); its fall gives the Warden's Signet. Retreating leaves; spells come back on each visit.
+MEC-026 for The Barrow: 6–7 rooms at Standard, 4–5 at Short, on a 4×4 grid (DEC-603), built on first entry and kept; each room nothing, a battle or a trap; up to 3 corridors; listening is free and unlimited, plays a room-kind sound on the board and is wrong 1 in 5 (DEC-587, DEC-618), and a listened corridor is entered on guard; battle rooms hold the quest's foe at the quest's level and the guardian is that foe one level up (DEC-608); its fall shows the Signet Reveal and the group picks which present hero holds the Warden's Signet (DEC-653, DEC-674; Bob, 2026-12-02, via Warden). Retreating leaves; spells come back on each visit.
 
 ## Cutover
 

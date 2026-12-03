@@ -23,7 +23,7 @@ import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
  * C3/14 (UI-042, UI-025, UI-036, MEC-037): the quest scene on the board and the iPad, through the
  * real host. The group stands in Egan's End (`~test-at:`), where the pack's Herald is open. Time
  * runs on the host's fake wait clock (`fakeWait`). The Ambush (EV-06) and the Lock (EV-02) are wild
- * quests with no Enter until F1/04; their screens are covered by render and engine tests.
+ * quests; here a test seed opens them at the village.
  */
 
 const STORY_ID = "test";
@@ -282,7 +282,38 @@ const gearGold = async (pad: Page, board: Page) => {
   return total;
 };
 
+/** The picture is on the board and its file decoded: a broken image has no natural width. */
+const expectPicture = async (board: Page, assetId: string) => {
+  const picture = board.locator(`[data-quest-scene] img[data-quest-art="${assetId}"]`);
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+};
+
 test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
+  test("#825: a painting that fails to load leaves the placeholder, logged and toasted", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const game = await startGame(browser, testInfo, { seed: seedFor() });
+    const { board } = game;
+    try {
+      await board.route("**/packs/test/assets/painting.quest-herald.webp", (route) =>
+        route.fulfill({ status: 404, body: "Not found." }),
+      );
+      await openQuest(game);
+      await expect(board.locator("[data-quest-placeholder]")).toHaveText(
+        "PLACEHOLDER: quest painting: The Herald (did not load)",
+      );
+      await expect(board.locator("[data-quest-painting] img")).toHaveCount(0);
+      // The toast comes from the host's log: it is on the board because the error was logged.
+      await expect(board.locator('[data-error-code="quest-picture"]')).toBeVisible();
+    } finally {
+      await closeAll(game);
+    }
+  });
+
   test("EV-01, 03, 04, 05, 08, 09, 10, 11, 13: the Herald, the item hand-off, rewards, end hook", async ({
     browser,
   }, testInfo) => {
@@ -294,6 +325,8 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
 
       // EV-01, EV-08: painting and narration on the board, two options on the iPad, one step to come.
       await expect(board.locator("[data-quest-painting]")).toBeVisible();
+      // #825: the host serves the painting and the board draws it.
+      await expectPicture(board, "painting.quest-herald");
       await expect(board.locator("[data-quest-title]")).toHaveText("The Herald");
       await expect(lines(board)).toHaveText([OPENING]);
       await expect(board.locator("[data-quest-track]")).toHaveAttribute("data-track-done", "0");
@@ -326,7 +359,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
       await expect(board.locator("[data-reveal]")).toHaveText("Tomas's Map");
       await expect(lines(board)).toHaveText(["Who takes the reward?"]);
       await expect(heroButtons(pad)).toHaveText(["Hero A", "Hero B", "Hero C", "Hero D"]);
-      await expect(board.locator("[data-reveal-card] [data-item-placeholder]")).toBeVisible();
+      await expectPicture(board, "item.tomas-map");
       await expectToolbar(pad);
       // EV-05: the iPad header shows the step label, as the mockup draws it.
       await expect(deviceMain(pad).locator("[data-quest-step-label]")).toHaveText("Item");
@@ -421,7 +454,7 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
     }
   });
 
-  test("EV-06: The Ambush shows no Fight; a short purse reads its price and stays enabled", async ({
+  test("EV-06: The Ambush's toll, beside Fight (C4/14); a short purse reads its price", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
@@ -439,12 +472,11 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
         "Felled trees block the forest road. Men step out from behind them, bows drawn.",
         "Their shields have had a crest scratched off.",
       ]);
-      await expect(questOptions(pad)).toHaveCount(1);
-      await expect(deviceMain(pad)).not.toContainText("Fight");
-      await expect(scene(board)).not.toContainText("Fight");
+      await expect(questOptions(pad)).toHaveCount(2);
+      // Fight is on from C4/04: it is the primary button, and the toll stands beside it.
+      await expect(optionById(pad, "fight")).toHaveClass(/bt-primary/);
       const toll = optionById(pad, "pay-the-toll");
       await expect(toll).toContainText("Pay the toll (10 gold)");
-      await expect(toll).toHaveClass(/bt-primary/);
       await expect(deviceMain(pad).locator(".bt-primary")).toHaveCount(1);
       await expect(toll.locator("[data-quest-cost]")).toHaveText("6 gold · 2 hit points each");
       await expect(toll).toBeEnabled();

@@ -984,6 +984,15 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       projection.refuse = false;
     }
 
+    // Drain until both sockets have received equal refused-frame counts before comparing (#828).
+    while (refusedFrames(first) !== refusedFrames(second)) {
+      if (refusedFrames(first) < refusedFrames(second)) {
+        await until(first.inbox, first.log, () => refusedFrames(first) >= refusedFrames(second));
+      } else {
+        await until(second.inbox, second.log, () => refusedFrames(second) >= refusedFrames(first));
+      }
+    }
+
     expect(refusedFrames(first)).toBeGreaterThanOrEqual(1);
     expect(refusedFrames(second)).toBeGreaterThanOrEqual(1);
     // Both sockets got a frame for each refused send, but the device logged once per send.

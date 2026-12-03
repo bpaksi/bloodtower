@@ -180,6 +180,8 @@ export type QuestSceneView = {
   options: {
     promptId: string;
     optionId: string;
+    /** The option starts a battle; its label is Fight (C4/14). */
+    fight?: boolean;
     needsItem: string | null;
     held: boolean;
     cost: {
@@ -211,6 +213,7 @@ export type BuildingPanelView = {
     | "give-back"
     | "quest"
     | "quest-hero"
+    | "quest-battle"
     | "result";
   heroIds: string[];
   prompt: string | null;

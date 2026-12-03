@@ -253,12 +253,12 @@ describe("C4/10 EV-23 the guard's question before a retreat", () => {
     heroes: [hero("a", { canGuard: true }), hero("b")],
   });
   const cover = [
-    offer("battle-cover--a--r2--yes", "Cover the last attack"),
-    offer("battle-cover--a--r2--no", "Do not cover it"),
+    offer("battle-cover--a--r2--yes", "Cover the retreat"),
+    offer("battle-cover--a--r2--no", "No cover"),
   ];
   it("shows the guard's iPad one prompt with its two answers", () => {
     const markup = html(view(["a"], asking, cover));
-    expect(markup).toContain("A: cover the last attack?");
+    expect(markup).toContain("Does A cover the retreat?");
     expect(markup).toMatch(/data-prompt-id="battle-cover--a--r2--yes"/);
     expect(markup).toMatch(/data-prompt-id="battle-cover--a--r2--no"/);
   });

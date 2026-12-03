@@ -2,8 +2,9 @@ import { gainCorruption } from "../../rules/corruption/index.ts";
 import { groupById, type PlayState } from "../chapter/playState.ts";
 import { markQuestWon } from "../day/clock.ts";
 import { earnGold, ensurePicks, presentGold, spendGold } from "../encounter/picks.ts";
+import { eventTuningFrom } from "../event/rules.ts";
 import { type PlainScene, type SceneOption, visibleOptions } from "../scene/scene.ts";
-import { ensureQuests, type QuestDef, type QuestStore } from "./store.ts";
+import { ensureQuests, type QuestDef, type QuestProgress, type QuestStore } from "./store.ts";
 
 /*
  * The board waits during a quest (DEC-084): nothing here touches the day clock except the
@@ -20,15 +21,20 @@ export type QuestRefusal =
   | "nothing-to-pick"
   | "not-pickable";
 
-export type OptionView = { id: string; label: string; disabled: boolean };
+export type OptionView = { id: string; label: string; disabled: boolean; fight?: boolean };
 
 export type Pending = { kind: "corruption" | "item"; heroes: string[] };
+
+/** The battle the taken option waits on; each part absent means the chapter's own foe. */
+export type QuestBattle = { foeLevel?: number; wounds?: number };
 
 export type QuestView = {
   questId: string;
   options: OptionView[];
   /** A hero the group must pick before the quest goes on. */
   pending: Pending | null;
+  /** Set while the taken option's battle is not yet won (MEC-077 .3, .4). */
+  battle?: QuestBattle;
   done: boolean;
 };
 
@@ -78,16 +84,31 @@ const pendingOf = (store: QuestStore, def: QuestDef, heroes: string[]): Pending 
   return null;
 };
 
+/** The options the group sees now: `fight_enabled` decides whether a battle option shows. */
+export const offeredOptions = (play: PlayState, scene: PlainScene): SceneOption[] =>
+  visibleOptions(scene, eventTuningFrom(play.content.tuning).fightEnabled);
+
+const battleOf = (def: QuestDef, progress: QuestProgress | undefined): QuestBattle | null => {
+  const option = optionOf(def.scene, progress?.optionId ?? null);
+  if (!progress || !option?.battle || !progress.costPaid || progress.won) return null;
+  if (progress.foe) return { foeLevel: progress.foe.level, wounds: progress.foe.wounds };
+  return option.foeLevel === undefined ? {} : { foeLevel: option.foeLevel };
+};
+
 const viewOf = (play: PlayState, groupId: string, def: QuestDef): QuestView => {
   const store = ensureQuests(play);
+  const battle = battleOf(def, store.progress[def.id]);
   return {
     questId: def.id,
-    options: visibleOptions(def.scene).map((o) => ({
+    options: offeredOptions(play, def.scene).map((o) => ({
       id: o.id,
       label: o.label,
-      disabled: isDisabled(play, store, groupId, o),
+      // Fight is never disabled (Q-C4-02).
+      disabled: !o.battle && isDisabled(play, store, groupId, o),
+      ...(o.battle ? { fight: true } : {}),
     })),
     pending: pendingOf(store, def, presentHeroes(play, groupId)),
+    ...(battle ? { battle } : {}),
     done: store.done.includes(def.id),
   };
 };
@@ -107,6 +128,8 @@ const runEffects = (play: PlayState, groupId: string, def: QuestDef): void => {
   const progress = store.progress[def.id];
   const option = optionOf(def.scene, progress?.optionId ?? null);
   if (!progress || !option) return;
+  // An option with a battle must win it before its effects apply (MEC-077 .6).
+  if (option.battle && !progress.won) return;
   const picks = ensurePicks(play);
   while (progress.next < option.effects.length) {
     const effect = option.effects[progress.next];
@@ -185,10 +208,12 @@ export const chooseOption = (
   const def = defOf(store, questId);
   const progress = store.progress[questId];
   if (!def || !progress) return { ok: false, reason: "unknown-quest" };
-  const option = visibleOptions(def.scene).find((o) => o.id === optionId);
+  const option = offeredOptions(play, def.scene).find((o) => o.id === optionId);
   if (!option) return { ok: false, reason: "not-offered" };
   if (progress.optionId) return { ok: false, reason: "not-offered" };
-  if (isDisabled(play, store, groupId, option)) return { ok: false, reason: "disabled" };
+  if (!option.battle && isDisabled(play, store, groupId, option)) {
+    return { ok: false, reason: "disabled" };
+  }
   progress.optionId = option.id;
   progress.costPaid = payCost(play, groupId, option);
   if (progress.costPaid) runEffects(play, groupId, def);
@@ -227,6 +252,35 @@ export const pickHero = (
     progress.next += 1;
   }
   runEffects(play, groupId, def);
+  return { ok: true, view: viewOf(play, groupId, def) };
+};
+
+/**
+ * The taken option's battle ended (MEC-077 .5). Won: its effects apply, once. A retreat or a fall
+ * keeps the option and the standing foe with the quest, so the next pick resumes the battle
+ * (DEC-685, DEC-151).
+ */
+export const endQuestBattle = (
+  play: PlayState,
+  groupId: string,
+  questId: string,
+  end: { won: true } | { won: false; foe: { level: number; wounds: number } },
+): QuestResult => {
+  if (!groupById(play, groupId)) return { ok: false, reason: "unknown-group" };
+  const store = ensureQuests(play);
+  const def = defOf(store, questId);
+  const progress = store.progress[questId];
+  if (!def || !progress) return { ok: false, reason: "unknown-quest" };
+  if (!battleOf(def, progress)) return { ok: false, reason: "not-chosen" };
+  if (end.won) {
+    progress.won = true;
+    delete progress.foe;
+    store.log.push(`battle-won:${questId}`);
+    runEffects(play, groupId, def);
+  } else {
+    progress.foe = { ...end.foe };
+    store.log.push(`battle-left:${questId}`);
+  }
   return { ok: true, view: viewOf(play, groupId, def) };
 };
 

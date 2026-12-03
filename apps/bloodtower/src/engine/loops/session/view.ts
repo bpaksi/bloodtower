@@ -74,9 +74,8 @@ import {
   towerSpins,
 } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, virtuePanelOf, virtuePromptId } from "../group-turn/loop.ts";
-import { openQuestAt } from "../quest/quest.ts";
+import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
-import { visibleOptions } from "../scene/scene.ts";
 import { BOARD_SET_UP_PROMPT } from "./enter.ts";
 import { fixPositionRefusal } from "./gear.ts";
 import {
@@ -472,12 +471,13 @@ const buildQuestScene = (
   const heroes = group?.heroIds ?? [];
   const taken = store.progress[step.questId]?.optionId ?? null;
   const purse = purseKnown(play, local.groupId) ? presentGold(play, local.groupId) : null;
-  const options = visibleOptions(def.scene).map((option) => {
+  const options = offeredOptions(play, def.scene).map((option) => {
     const row = model.options.find((o) => o.promptId.endsWith(`--qopt--${option.id}`));
     const cost = option.cost;
     return {
       promptId: row?.promptId ?? "",
       optionId: option.id,
+      ...(option.battle ? { fight: true } : {}),
       needsItem: option.needsItem ?? null,
       held: option.needsItem
         ? heroes.some((hero) => store.items[hero]?.includes(option.needsItem as string))
@@ -792,6 +792,8 @@ const buildPlace = (state: ShellState): PlaceStill | null => {
   const play = state.play;
   if (!play || (state.screen !== "play" && state.screen !== "pause")) return null;
   if (isOnOutcome(state.loops.stack)) return null;
+  // A quest's battle hands the board from the building's picture to the battle (C4/14).
+  if (state.loops.stack.some((frame) => frame.loopId === "battle")) return null;
   const inside = play.groups.find((group) => group.insideBuilding);
   if (!inside) return null;
   const building = play.content.board.spaceById.get(inside.spaceId)?.building;

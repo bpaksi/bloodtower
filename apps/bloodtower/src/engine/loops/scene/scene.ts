@@ -26,8 +26,10 @@ export type SceneOption = {
   cost?: SceneCost;
   /** One to three, applied in order (DEC-692). */
   effects: SceneEffect[];
-  /** Holds a battle: hidden in C3 (Q-C3-02). */
+  /** Holds a battle: offered as Fight when `fight_enabled` is on, else hidden (Q-C3-02, Q-C4-02). */
   battle?: boolean;
+  /** The battle's foe level when the scene names one; absent, the chapter's level (DEC-647). */
+  foeLevel?: number;
 };
 
 export type PlainScene = {
@@ -39,9 +41,17 @@ export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 3;
 export const MAX_EFFECTS = 3;
 
-/** Options the group sees: a battle option is hidden, not disabled (Q-C3-02). */
-export const visibleOptions = (scene: PlainScene): SceneOption[] =>
-  scene.options.filter((option) => !option.battle);
+/** The button of a battle option (C4/14 Copy `button.fight`), whatever the story calls it. */
+export const FIGHT_LABEL = "Fight";
+
+/**
+ * Options the group sees. With Fight on, a battle option stands in its own place and reads Fight
+ * (Q-C4-02); off, it is hidden, not disabled (Q-C3-02).
+ */
+export const visibleOptions = (scene: PlainScene, fightEnabled = false): SceneOption[] =>
+  fightEnabled
+    ? scene.options.map((option) => (option.battle ? { ...option, label: FIGHT_LABEL } : option))
+    : scene.options.filter((option) => !option.battle);
 
 /**
  * A pack's plain scene in the engine's shape (C3-18). The pack lists a battle as an effect so
@@ -83,10 +93,10 @@ export const lintScene = (scene: PlainScene): string[] => {
   }
   if (visibleOptions(scene).length === 0) issues.push(`${scene.id}: no option can be shown.`);
   for (const option of scene.options) {
-    if (option.effects.length < 1 || option.effects.length > MAX_EFFECTS) {
-      issues.push(
-        `${scene.id}/${option.id}: 1 to ${MAX_EFFECTS} effects, found ${option.effects.length}.`,
-      );
+    // A battle is one of the option's effects (DEC-692), though it is held as a flag here.
+    const count = option.effects.length + (option.battle ? 1 : 0);
+    if (count < 1 || count > MAX_EFFECTS) {
+      issues.push(`${scene.id}/${option.id}: 1 to ${MAX_EFFECTS} effects, found ${count}.`);
     }
   }
   return issues;

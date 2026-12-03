@@ -32,6 +32,8 @@ DEC-583's two halves side by side: the map (found rooms, current glowing, doorwa
 - A trap or battle in the view hands to its own buttons (C4 10 for a battle; Falling Rocks advances on the board).
 - Pit: title "Who takes the fall?"; buttons labeled **{hero}** (the hero's name, nothing else), one per present hero (Gamewright pick); first press wins.
 
+- Signet Reveal and pick (Bob, 2026-12-02, via Warden): when the Barrow's guardian falls, the board shows the Signet Reveal and the iPad shows one button per present hero (the hero's name only); the group picks the holder (DEC-653, DEC-674). Copy and mockup `#signet` to come from Loremaster and Illusionist.
+
 ## Tokens
 
 - {N}
@@ -42,7 +44,7 @@ Back to the loop that called it (see ./plan.md).
 
 ## Values (filled from cards)
 
-- Listen sounds (placeholder ids until the asset list names them): `snd.listen_nothing` (still air), `snd.listen_trap` (click and drip), `snd.listen_battle` (shuffling and breathing), played on the board (DEC-618).
+- Listen sounds, the ids declared in `packs/base/pack.yaml`: `snd.listen-nothing` (still air), `snd.listen-trap` (click and drip), `snd.listen-battle` (shuffling and breathing), played on the board (DEC-618). The earlier underscore ids were placeholders; the mockup's `data-snd` text still shows them.
 - Map: a 4×4 grid, entrance on an edge cell, 6–7 rooms at Standard plus the Exit; unrevealed rooms hidden (DEC-603, DEC-583).
 - Listen: the room-kind sound plays on the board; the iPad shows no hint text beyond "You listen down the corridor." (Copy table: listen.line) (DEC-618).
 - Trap result: Pit (one hero of the group's pick, −4 HP) or Falling Rocks (each −2 HP) (DEC-606); "The floor gives way. Choose one hero to take the fall and lose 4 hit points." (Copy table: trap.pit) (locked by Loremaster, 2026-10-31), "Stones crash from the ceiling. Every hero loses 2 hit points." (Copy table: trap.rocks) (locked by Loremaster, 2026-10-31).
