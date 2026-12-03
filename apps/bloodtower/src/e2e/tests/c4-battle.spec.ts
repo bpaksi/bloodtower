@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   attackAll,
   attackButton,
+  battleBeat,
   battleSeed,
   checkHelp,
   closeAll,
@@ -368,10 +369,12 @@ test.describe("C4/09 the hit and victory cues (CUE-010) with the tower", {
       let won = false;
       let over = false;
       const beat = board.locator("[data-battle-scene][data-battle-beat]");
-      const beatKind = async () =>
-        (await beat.count()) === 0
-          ? "none"
-          : ((await beat.getAttribute("data-battle-beat")) ?? "none");
+      // One read: a beat that ends between a count and a getAttribute left the getAttribute waiting
+      // for a beat that did not come back (#849).
+      const beatKind = async () => {
+        const kind = await battleBeat(board);
+        return kind === "gone" ? "none" : kind;
+      };
       for (let round = 1; round <= 30 && !over; round += 1) {
         await fightAndAttack(game);
         // A round's result, then (when it ends the battle) the victory or the fall, then the next Fight.
