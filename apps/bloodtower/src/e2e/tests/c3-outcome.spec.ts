@@ -115,6 +115,18 @@ const installSendCounter = async (page: Page) => {
 const sentCount = (page: Page) =>
   page.evaluate(() => (window as unknown as { __btSent?: number }).__btSent ?? 0);
 
+/** A toast fades after a few seconds, so the page notes that it showed, however late we look. */
+const recordToast = (page: Page, code: string) =>
+  page.evaluate((wanted) => {
+    new MutationObserver(() => {
+      if (document.querySelector(`[data-error-code="${wanted}"]`)) {
+        (window as unknown as { __btToast?: boolean }).__btToast = true;
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }, code);
+const toastShowed = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __btToast?: boolean }).__btToast ?? false);
+
 const installBoardSocket = async (page: Page) => {
   await page.addInitScript(() => {
     const Native = window.WebSocket;
@@ -712,11 +724,12 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       });
       try {
         await break_(table.board);
+        await recordToast(table.board, "outcome-line-audio");
         await playUntilOutcome(table);
         // The host's clock never moves: only the board's report of the line's end can do this.
         await outcomeStageIs(table, "summary");
         // Never silently: the error toasts on the Story board.
-        await expect(table.board.locator('[data-error-code="outcome-line-audio"]')).toBeVisible();
+        await expect.poll(() => toastShowed(table.board)).toBe(true);
       } finally {
         await table.close();
       }
