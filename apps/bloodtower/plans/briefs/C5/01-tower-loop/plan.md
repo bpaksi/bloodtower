@@ -12,7 +12,7 @@ Keep this a checklist; do not write a second design doc.
 - Evals: ./eval.md
 - Screen spec: none (engine only; screens are in this cycle's screen features)
 - Mockup: none (no screen change)
-- Depends on: C4 02, C4 03, C4 06, and its `approval.md` on `main`
+- Depends on: C4 02, C4 03, C4 06, C4 07 (the Tower unlocks once The Last Stand is done, DEC-645), and its `approval.md` on `main`
 - Touches: `apps/bloodtower/src/engine/loops/tower/**` (new level), `packs/test/**` (the Tower unlock)
 - Builds: MEC-076, DEC-566, DEC-363, DEC-360, DEC-356, DEC-645, DEC-702
 - Deps change: no

@@ -4,7 +4,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
-- Done-when: EV-01 … EV-19; survival evals last (EV-16 … EV-18).
+- Done-when: EV-01 … EV-20; survival evals last (EV-16 … EV-18).
+- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-08 uses the pack's hyphenated listen id; EV-05 notes #680; EV-20 added. Needs Bob's approval row.
 - Amended 2026-11-27 (Bob, via Warden): EV-19 is the threshold state, On guard or Leave (QD-04).
 
 ## Checks
@@ -43,6 +44,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - How: board and iPad; mockup `#tomb`, `#listen`, `#trap`.
 - Pass evidence: pixel diff under 1% against `#tomb`, `#listen`, `#trap`.
 - Fails if: any image over 1% diff.
+- Note (Bob, 2026-12-02, via Warden): #680 (CU/18) re-draws this brief's mockup.html with the corner medallions. Build this screen after #680 is on main and diff against the re-drawn mockup, or re-take the iPad screenshots after #680 merges.
 
 ### EV-06 — The map shows count, Exit and the current room
 - Requirement: DEC-583, DEC-487.
@@ -62,7 +64,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-586.
 - Method: playwright
 - How: press Listen on Ahead toward a trap room, seed giving a true hint.
-- Pass evidence: the board shows `You hear something behind the door.` (it names no room kind, so the iPad-only no-hint-text rule holds) and plays `snd.listen_trap` on the board speakers; the iPad shows only "You listen down the corridor."; Bold is struck out on the Ahead card.
+- Pass evidence: the board shows `You hear something behind the door.` (it names no room kind, so the iPad-only no-hint-text rule holds) and plays `snd.listen-trap` on the board speakers (the id in `packs/base/pack.yaml`; its `path:` entry is served by the `by-id` route that #825 checks); the iPad shows only "You listen down the corridor."; Bold is struck out on the Ahead card.
 - Fails if: no hint, or Bold still live.
 
 ### EV-09 — The toolbar is on every state
@@ -143,6 +145,13 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - How: a listened guardian door.
 - Pass evidence: the view half shows the sealed door, then the iPad offers On guard and Leave, and not Bold.
 - Fails if: Bold is offered, or the stance is asked before the door is shown.
+
+### EV-20 — The Signet Reveal and holder pick on the Barrow's win (Bob, 2026-12-02, via Warden)
+- Requirement: DEC-653, DEC-674, DEC-662.
+- Method: playwright
+- How: (iPad portrait 768×1024) a Barrow fixture with 3 present heroes; the guardian falls.
+- Pass evidence: the board shows the Signet Reveal with `item.signet`; the iPad shows one button per present hero, each labelled with the hero's name only, and the toolbar; after one press that hero holds the Signet (state shows exactly one holder) and the Tomb result is won; the pick is not in the quest scene.
+- Fails if: the Signet is given with no pick, a button is missing or extra, an absent hero is offered, or the pick shows in the quest scene instead.
 
 ## Assumptions surfaced
 
