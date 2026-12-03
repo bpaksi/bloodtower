@@ -838,7 +838,7 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     expect(events(back, "foe.step-up")).toBe(1);
     // C4/03 EV-11: the board still shows the foe, at its new level, once the retreat beat is over.
     expect(projectShellView(back).table?.standingFoes).toEqual([
-      expect.objectContaining({ level: 3, name: "Hex Witches" }),
+      expect.objectContaining({ level: 3, name: "Sworn Guard" }),
     ]);
   });
 
