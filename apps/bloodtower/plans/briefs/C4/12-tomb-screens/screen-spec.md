@@ -32,7 +32,7 @@ DEC-583's two halves side by side: the map (found rooms, current glowing, doorwa
 - A trap or battle in the view hands to its own buttons (C4 10 for a battle; Falling Rocks advances on the board).
 - Pit: title "Who takes the fall?"; buttons labeled **{hero}** (the hero's name, nothing else), one per present hero (Gamewright pick); first press wins.
 
-- Signet Reveal and pick (Bob, 2026-12-02, via Warden): when the Barrow's guardian falls, the board shows the Signet Reveal and the iPad shows one button per present hero (the hero's name only); the group picks the holder (DEC-653, DEC-674). Copy and mockup `#signet` to come from Loremaster and Illusionist.
+- Signet Reveal and pick (Bob, 2026-12-02, via Warden): when the Barrow's guardian falls, the board shows the Signet Reveal (`item.signet`) with "On one bony hand is a ring with the same crest: the Warden's Signet." (Copy table: pack.board.signet) and the iPad title is "Who takes the Signet?" (Copy table: ipad.signet.title) over one button per present hero, labelled with the hero's name only (Copy table: ipad.signet.button); the group picks the holder (DEC-653, DEC-674). Copy ruled by Bob, 2026-12-03 (#449). The `#signet` mockup tab is a follow-up art issue and does not block EV-20.
 
 ## Tokens
 
