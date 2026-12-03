@@ -514,6 +514,7 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await expect(battleButton(pad, "--fight")).toHaveCount(0);
       await expect(battleButton(pad, "--retreat")).toHaveCount(0);
       await expectToolbar(pad);
+      await shoot(testInfo, "ev03-battle", game);
       await checkHelp(game, "battle");
       // The won battle gives way to the next screen by itself.
       await tickUntil(game, () => shows(board, '[data-tomb-state="corridors"]'));

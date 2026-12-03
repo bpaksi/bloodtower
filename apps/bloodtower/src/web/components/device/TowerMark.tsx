@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** The mockup's tower mark, as the board draws it. */
 export function TowerMark() {
   return (
@@ -17,8 +19,8 @@ export function TowerMark() {
   );
 }
 
-/** The tower as the C4/14 mockup draws it on a fight screen: crenels, windows and ground line. */
-function FightTowerMark() {
+/** The tower as the C4 mockups draw it on a fight screen and in the Tomb: crenels and windows. */
+export function FightTowerMark() {
   return (
     <div className="bt-tower-band" role="img" aria-label="The Tower">
       <svg viewBox="0 0 30 40" width="45" height="60" aria-hidden="true">
@@ -46,17 +48,30 @@ function FightTowerMark() {
   );
 }
 
-/** C4/14: the head of an iPad screen that offers Fight: the step's name, the tower, the title. */
-export function FightHeading({ label, title }: { label: string; title: string }) {
+/**
+ * C4/14, C4/12: the head of an iPad screen drawn as a page: the step's name, the tower, the title.
+ * `children` replaces the plain title where a screen needs its own heading element.
+ */
+export function FightHeading({
+  label,
+  title,
+  children,
+}: {
+  label: string;
+  title?: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex flex-col items-center gap-2 text-center" data-fight-heading="">
       <p className="bt-label" data-fight-label="">
         {label}
       </p>
       <FightTowerMark />
-      <p className="bt-title" data-fight-title="">
-        {title}
-      </p>
+      {children ?? (
+        <p className="bt-title" data-fight-title="">
+          {title}
+        </p>
+      )}
     </div>
   );
 }

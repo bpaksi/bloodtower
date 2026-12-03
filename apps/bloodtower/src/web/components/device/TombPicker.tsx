@@ -2,6 +2,7 @@
 
 import type { DeviceView, TombScene } from "bloodtower-protocols";
 import { TOMB_COPY } from "../board/TombBoard.tsx";
+import { FightHeading } from "./TowerMark.tsx";
 
 type Offered = DeviceView["actions"][number];
 
@@ -53,10 +54,26 @@ export function TombPicker({
       </button>
     );
   };
+  /** The head the fight screens share: the screen's name, the tower, the title (mockup, EV-05). */
+  const head = (title: string, label: string = TOMB_COPY.label) => (
+    <FightHeading label={label}>
+      <h2 className="bt-title" data-fight-title="" data-tomb-title="">
+        {title}
+      </h2>
+    </FightHeading>
+  );
   const seeBoard = (auto: boolean) => (
     <section className="bt-tomb-picker" data-tomb-picker="board">
-      <h2 data-see-board="">{TOMB_COPY.seeBoard}</h2>
-      {auto ? <p data-tick-auto="">{TOMB_COPY.auto}</p> : null}
+      <FightHeading label={auto ? "" : TOMB_COPY.label}>
+        <h2 className="bt-title" data-fight-title="" data-see-board="">
+          {TOMB_COPY.seeBoard}
+        </h2>
+      </FightHeading>
+      {auto ? (
+        <p className="text-center" data-tick-auto="">
+          {TOMB_COPY.auto}
+        </p>
+      ) : null}
     </section>
   );
 
@@ -69,8 +86,10 @@ export function TombPicker({
     if (victims.length === 0) return seeBoard(true);
     return (
       <section className="bt-tomb-picker" data-tomb-picker="pit">
-        <h2 data-tomb-title="">{TOMB_COPY.pitTitle}</h2>
-        <p data-tomb-pit-line="">{TOMB_COPY.trapLine.pit}</p>
+        {head(TOMB_COPY.pitTitle, TOMB_COPY.trapLabel)}
+        <p className="text-center" data-tomb-pit-line="">
+          {TOMB_COPY.trapLine.pit}
+        </p>
         {victims.map((pick) => press(pick.promptId, pick.name, `victim-${pick.heroId}`))}
       </section>
     );
@@ -78,7 +97,7 @@ export function TombPicker({
   if (tomb.view === "signet") {
     return (
       <section className="bt-tomb-picker" data-tomb-picker="signet">
-        <h2 data-tomb-title="">{TOMB_COPY.signetTitle}</h2>
+        {head(TOMB_COPY.signetTitle)}
         {tomb.signet?.picks.map((pick) => press(pick.promptId, pick.name, `signet-${pick.heroId}`))}
       </section>
     );
@@ -86,7 +105,7 @@ export function TombPicker({
   if (tomb.view === "exit") {
     return (
       <section className="bt-tomb-picker" data-tomb-picker="exit">
-        <h2 data-tomb-title="">{TOMB_COPY.exitTitle}</h2>
+        {head(TOMB_COPY.exitTitle)}
         {press(tomb.leave, TOMB_COPY.leave, "leave", true)}
       </section>
     );
@@ -96,37 +115,54 @@ export function TombPicker({
   const cards = threshold ? tomb.corridors.filter((corridor) => corridor.open) : tomb.corridors;
   return (
     <section className="bt-tomb-picker" data-tomb-picker={tomb.view}>
-      <h2 data-tomb-title="">{TOMB_COPY.chooseWay}</h2>
-      {tomb.heard ? <p data-tomb-listen-line="">{TOMB_COPY.listenLine}</p> : null}
+      {head(TOMB_COPY.chooseWay)}
+      {tomb.heard ? (
+        <p className="text-center" data-tomb-listen-line="">
+          {TOMB_COPY.listenLine}
+        </p>
+      ) : null}
       {cards.map((corridor) => {
         const name = TOMB_COPY.direction[corridor.direction];
+        if (!corridor.open) {
+          return (
+            <div
+              key={corridor.direction}
+              className="bt-tomb-wall"
+              data-corridor={corridor.direction}
+              data-open="false"
+            >
+              <p className="bt-tomb-wall__side">{name}</p>
+              <p className="bt-tomb-wall__word" data-tomb-wall="">
+                {TOMB_COPY.wall}
+              </p>
+            </div>
+          );
+        }
         return (
           <div
             key={corridor.direction}
             className="bt-tomb-card"
             data-corridor={corridor.direction}
-            data-open={corridor.open ? "true" : "false"}
+            data-open="true"
           >
             <p className="bt-label">{name}</p>
-            {corridor.open ? (
-              <div className="bt-tomb-card__presses">
-                {press(corridor.listen, TOMB_COPY.listen, "listen")}
-                {corridor.listened && !threshold ? (
-                  <button type="button" className="bt-secondary" disabled data-tomb-struck="">
-                    <s>{TOMB_COPY.bold}</s>
-                  </button>
-                ) : (
-                  press(corridor.bold, TOMB_COPY.bold, "bold")
-                )}
-                {press(corridor.guard, TOMB_COPY.guard, "guard")}
-              </div>
-            ) : (
-              <p data-tomb-wall="">{TOMB_COPY.wall}</p>
-            )}
+            <div className="bt-tomb-card__presses">
+              {press(corridor.listen, TOMB_COPY.listen, "listen")}
+              {corridor.listened && !threshold ? (
+                <button type="button" className="bt-secondary" disabled data-tomb-struck="">
+                  <s>{TOMB_COPY.bold}</s>
+                </button>
+              ) : (
+                press(corridor.bold, TOMB_COPY.bold, "bold")
+              )}
+              {press(corridor.guard, TOMB_COPY.guard, "guard")}
+            </div>
           </div>
         );
       })}
-      {press(tomb.leave, TOMB_COPY.leave, "leave")}
+      {tomb.leave ? (
+        <div className="bt-tomb-leave">{press(tomb.leave, TOMB_COPY.leave, "leave")}</div>
+      ) : null}
     </section>
   );
 }

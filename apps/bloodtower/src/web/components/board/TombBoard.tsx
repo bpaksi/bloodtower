@@ -6,6 +6,7 @@ import { questItemName } from "../../../engine/views/questItems.ts";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { FightTowerMark } from "../device/TowerMark.tsx";
 import { DialogFrame } from "./DialogFrame";
 
 /** Copy table, C4/12 (Loremaster 2026-11-12; the Signet rows Bob, 2026-12-03). Braces are filled in. */
@@ -35,6 +36,11 @@ export const TOMB_COPY = {
   seeBoard: "See the Story board.",
   signet: "On one bony hand is a ring with the same crest: the Warden's Signet.",
   signetTitle: "Who takes the Signet?",
+  /** The headings the approved mockup draws over the screens' parts (EV-05). */
+  label: "The Tomb",
+  trapLabel: "Trap",
+  mapLabel: "Map, 4×4",
+  viewLabel: "View",
   entrance: "Entrance",
   room: (number: number) => `Room ${number}`,
   exitCell: "Exit",
@@ -168,9 +174,6 @@ function TombMap({ tomb }: { tomb: TombScene }) {
           );
         })}
       </div>
-      <p className="bt-caption" data-undead-advantage={tomb.advantage}>
-        {TOMB_COPY.undead(tomb.advantage)}
-      </p>
     </div>
   );
 }
@@ -217,12 +220,87 @@ function Trap({ trap }: { trap: NonNullable<TombScene["trap"]> }) {
   );
 }
 
+/** The view half: what the room in front of the group shows (DEC-584, DEC-592). */
+function TombView({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
+  return (
+    <div className="bt-tomb-view" data-view={tomb.view}>
+      {tomb.view === "corridors" ? (
+        <>
+          <Corridors tomb={tomb} />
+          {tomb.heard ? (
+            <p className="bt-caption" data-tomb-line="listen-hint">
+              {TOMB_COPY.listenHint}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+      {tomb.view === "threshold" ? (
+        <TombPicture assetId="painting.keep-sealed-door" className="bt-tomb-still" />
+      ) : null}
+      {tomb.view === "trap" && tomb.trap ? <Trap trap={tomb.trap} /> : null}
+      {tomb.view === "battle" ? (
+        <>
+          <p className="bt-caption" data-tomb-line="battle">
+            {TOMB_COPY.battle}
+          </p>
+          {battle}
+        </>
+      ) : null}
+      {tomb.view === "signet" && tomb.signet ? (
+        <div data-signet-reveal="" role="status">
+          <p className="bt-label" data-reveal-item={tomb.signet.item}>
+            {questItemName(tomb.signet.item)}
+          </p>
+          <TombPicture assetId={`item.${tomb.signet.item}`} className="bt-tomb-item" />
+          <p className="bt-caption" data-tomb-line="signet">
+            {TOMB_COPY.signet}
+          </p>
+        </div>
+      ) : null}
+      {tomb.view === "exit" ? (
+        <p className="bt-caption" data-tomb-line="exit">
+          {tombWords(tomb.questId).exit}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The state lines under the halves: rooms found, the Advantage and, in a corridor, the room. */
+function TombState({ tomb }: { tomb: TombScene }) {
+  return (
+    <p className="bt-caption bt-tomb-state">
+      <span data-tomb-line="title">{tombWords(tomb.questId).title(tomb.roomsFound)}</span>{" "}
+      <span data-undead-advantage={tomb.advantage}>{TOMB_COPY.undead(tomb.advantage)}</span>
+      {tomb.view === "corridors" ? (
+        <>
+          {" "}
+          <span data-tomb-line="corridor">{TOMB_COPY.corridor}</span>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
 /**
- * The Tomb on the Story board (C4/12): the map and the view, always side by side (DEC-583). A battle
- * takes the view half (DEC-592). Display only: every choice is on the iPads.
+ * The Tomb on the Story board (C4/12): the map and the view, always side by side (DEC-583), on the
+ * board's framed page. A battle takes the view half (DEC-592) and keeps the dark board its panel is
+ * drawn for (C4/09). Display only: every choice is on the iPads.
  */
 export function TombBoard({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
-  const words = tombWords(tomb.questId);
+  const fighting = tomb.view === "battle";
+  const halves = (
+    <div className="bt-tomb-halves">
+      <div className="bt-tomb-half">
+        <p className="bt-label">{TOMB_COPY.mapLabel}</p>
+        <TombMap tomb={tomb} />
+      </div>
+      <div className="bt-tomb-half">
+        <p className="bt-label">{TOMB_COPY.viewLabel}</p>
+        <TombView tomb={tomb} battle={battle} />
+      </div>
+    </div>
+  );
   return (
     <section
       className="bt-tomb"
@@ -231,55 +309,18 @@ export function TombBoard({ tomb, battle }: { tomb: TombScene; battle: ReactNode
       data-trap-line={tomb.trap?.wait?.lineId ?? undefined}
     >
       <ListenSound heard={tomb.heard} />
-      <p className="bt-label bt-tomb-title" data-tomb-line="title">
-        {words.title(tomb.roomsFound)}
-      </p>
-      <div className="bt-tomb-halves">
-        <TombMap tomb={tomb} />
-        <div className="bt-tomb-view" data-view={tomb.view}>
-          {tomb.view === "corridors" ? (
-            <>
-              <Corridors tomb={tomb} />
-              <p className="bt-caption" data-tomb-line="corridor">
-                {TOMB_COPY.corridor}
-              </p>
-              {tomb.heard ? (
-                <p className="bt-caption" data-tomb-line="listen-hint">
-                  {TOMB_COPY.listenHint}
-                </p>
-              ) : null}
-            </>
-          ) : null}
-          {tomb.view === "threshold" ? (
-            <TombPicture assetId="painting.keep-sealed-door" className="bt-tomb-still" />
-          ) : null}
-          {tomb.view === "trap" && tomb.trap ? <Trap trap={tomb.trap} /> : null}
-          {tomb.view === "battle" ? (
-            <>
-              <p className="bt-caption" data-tomb-line="battle">
-                {TOMB_COPY.battle}
-              </p>
-              {battle}
-            </>
-          ) : null}
-          {tomb.view === "signet" && tomb.signet ? (
-            <DialogFrame size="compact" className="bt-ink-in" data-signet-reveal="" role="status">
-              <p className="bt-label" data-reveal-item={tomb.signet.item}>
-                {questItemName(tomb.signet.item)}
-              </p>
-              <TombPicture assetId={`item.${tomb.signet.item}`} className="bt-tomb-item" />
-              <p data-dialog-line="" data-tomb-line="signet">
-                {TOMB_COPY.signet}
-              </p>
-            </DialogFrame>
-          ) : null}
-          {tomb.view === "exit" ? (
-            <p className="bt-caption" data-tomb-line="exit">
-              {words.exit}
-            </p>
-          ) : null}
-        </div>
-      </div>
+      {fighting ? (
+        <>
+          {halves}
+          <TombState tomb={tomb} />
+        </>
+      ) : (
+        <DialogFrame className="bt-tomb-page">
+          <FightTowerMark />
+          {halves}
+          <TombState tomb={tomb} />
+        </DialogFrame>
+      )}
     </section>
   );
 }
