@@ -376,7 +376,13 @@ describe("IMP assets:import test", () => {
     expect(readdirSync(join(f.work, "test"))).toEqual(["asset-job.json"]);
     const jobFile = join(f.work, "test", "asset-job.json");
     const job = JSON.parse(readFileSync(jobFile, "utf8"));
-    job.profiles = { dashboard: { width: 32, height: 18 } };
+    // Every profile the job uses (#650 item 1: the dashboard and the 8:9 view half), shrunk.
+    job.profiles = Object.fromEntries(
+      Object.keys(job.profiles).map((name) => [
+        name,
+        name === "dashboard" ? { width: 32, height: 18 } : { width: 16, height: 18 },
+      ]),
+    );
     writeFileSync(jobFile, JSON.stringify(job, null, 2));
     // The cover has no hand-placed glow mask, so this render exits 1 on it, as the real pack does;
     // the places are what the test reads.

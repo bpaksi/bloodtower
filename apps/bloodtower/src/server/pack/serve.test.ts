@@ -77,11 +77,12 @@ describe("pack asset HTTP (v2 paths only, C3-01 EV-06)", () => {
   it("serves the cover and a still at /packs/<id>/assets/<file> with the file's bytes", async () => {
     const { port, root } = await startPackServer();
     const base = `http://127.0.0.1:${port}`;
-    for (const file of ["cover.png", "place-village.jpg"]) {
+    // The cover is the `cover:` file, painting.cover (ruling 9, #649).
+    for (const file of ["painting.cover.webp", "place-village.jpg"]) {
       const res = await fetch(`${base}/packs/test/assets/${file}`);
       expect(res.status, file).toBe(200);
       expect(res.headers.get("content-type"), file).toBe(
-        file.endsWith(".png") ? "image/png" : "image/jpeg",
+        file.endsWith(".webp") ? "image/webp" : "image/jpeg",
       );
       const bytes = Buffer.from(await res.arrayBuffer());
       expect(bytes.equals(readFileSync(join(root, "test", "assets", file))), file).toBe(true);

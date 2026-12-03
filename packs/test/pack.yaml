@@ -209,6 +209,10 @@ assets:
   - {id: place.bazaar, type: still, target: storyboard, status: final, path: assets/place-bazaar.jpg}
   - {id: place.citadel, type: still, target: storyboard, status: final, path: assets/place-citadel.jpg}
   - {id: place.sanctuary, type: still, target: storyboard, status: final, path: assets/place-sanctuary.jpg}
+  # The cover and its glow mask (Gamewright ruling 9, #650 item 4): `cover:` names painting.cover, and the A1 job
+  # builds glow.cover from painting.cover's source (the glow.cover file is the drawn mask). 3840x2160; approved by Bob 2026-11-27.
+  - {id: painting.cover, type: still, target: storyboard, status: final, path: assets/painting.cover.webp}
+  - {id: glow.cover, type: still, target: storyboard, status: final, path: assets/glow.cover.webp}
   # Story paintings, group 1 (inventory §3 issue 2): AI art, 2026-11-26, 1920x1080, final by Bob's ticks of 2026-11-27 (#654).
   - {id: painting.ch1-the-roads, type: still, target: storyboard, status: final, path: assets/painting.ch1-the-roads.webp}
   - {id: painting.ch2-the-keep, type: still, target: storyboard, status: final, path: assets/painting.ch2-the-keep.webp}

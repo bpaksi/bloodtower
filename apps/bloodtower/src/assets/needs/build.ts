@@ -21,6 +21,7 @@ import {
 } from "./deps.ts";
 import { type Issue, issue, NeedsError, RULE } from "./issues.ts";
 import {
+  baseContentAssetsSchema,
   type PackEffect,
   packMetadataSchema,
   packV2Issues,
@@ -29,10 +30,38 @@ import {
 } from "./protocols.ts";
 import { errorText, isRecord, PackFiles } from "./source.ts";
 
-/** The profile Story board art is rendered for (D1: it is the only target story art has). */
+/** The 16:9 Story board profile: drifting story paintings, the cover, places, foes (D1). */
 export const DASHBOARD = "dashboard";
+/** The 8:9 view half (and map half) at 4K: tomb sections, traps and Tower maps (ruling 7, DEC-583). */
+export const VIEW_HALF = "view-half";
+/** The 1:1 hero portrait (ruling 7, ruling 25, DEC-576). */
+export const PORTRAIT = "portrait";
 export const DEFAULT_PROFILES: Readonly<Record<string, { width: number; height: number }>> = {
   [DASHBOARD]: { width: 3840, height: 2160 },
+  [VIEW_HALF]: { width: 1920, height: 2160 },
+  [PORTRAIT]: { width: 2048, height: 2048 },
+};
+
+const kindOf = (id: string) => id.slice(0, id.indexOf("."));
+
+/** A tomb section variant: `<place>~<left|ahead|right>-<corridor|wall>` (C5-05 §3, DEC-585). */
+const TOMB_SECTION = /~(?:left|ahead|right)-(?:corridor|wall)$/;
+/** A trap (`painting.trap-<name>`, DEC-606) or a Tower level map (`painting.tower-<level>-map`). */
+const VIEW_HALF_ENTRY = /^(?:trap-[a-z0-9-]+|tower-[a-z0-9-]+-map)$/;
+
+/**
+ * The one default profile a picture is rendered for, by kind and size (ruling 7): hero
+ * portraits are 2048 square, tomb sections, traps and Tower maps are 8:9, and every other
+ * picture (16:9 story paintings, the cover, places, foes, items) stays on the dashboard.
+ */
+export const profileFor = (id: string, type: "still" | "portrait"): string => {
+  const kind = kindOf(id);
+  if (type === "portrait" || kind === "portrait") return PORTRAIT;
+  if (kind === "painting") {
+    const entry = id.slice(id.indexOf(".") + 1);
+    if (TOMB_SECTION.test(entry) || VIEW_HALF_ENTRY.test(entry)) return VIEW_HALF;
+  }
+  return DASHBOARD;
 };
 
 /** DEC-344: the five moods of a cast member's stills, neutral first. */
@@ -84,14 +113,16 @@ export interface BuildResult {
 }
 
 export interface BuildOptions {
-  /** Profiles every Story board picture is rendered for. Default: `dashboard`. */
+  /**
+   * Profiles every picture is rendered for. Default: `DEFAULT_PROFILES`, where each picture gets
+   * the one profile `profileFor` picks and the job lists only the profiles its pictures use.
+   */
   profiles?: Readonly<Record<string, { width: number; height: number }>>;
 }
 
 type Pos = { speaker: string; text: string; path: string };
 
 const FILL_IN = /[{}]/;
-const kindOf = (id: string) => id.slice(0, id.indexOf("."));
 
 /** Every `narrate` line in the manifest's chapters and game effects, with where it is. */
 const inlineLines = (pack: StoryPack): Pos[] => {
@@ -121,18 +152,30 @@ interface Manifest {
   cover?: string;
   assets: StoryPack["assets"];
   inline: Pos[];
+  /** The base pack: an id asset-studio cannot key is skipped, not an error (see `readArt`). */
+  base?: true;
 }
 
 const readManifest = (files: PackFiles): Manifest | undefined => {
   const raw = files.data("pack.yaml");
   if (raw === undefined) return undefined;
-  const story = isRecord(raw) && raw.format === 2;
-  const parsed = story ? storyPackSchema.safeParse(raw) : packMetadataSchema.safeParse(raw);
+  const base = isRecord(raw) && raw.format === 2 && raw.kind === "base-content";
+  const story = isRecord(raw) && raw.format === 2 && !base;
+  const parsed = base
+    ? baseContentAssetsSchema.safeParse(raw)
+    : story
+      ? storyPackSchema.safeParse(raw)
+      : packMetadataSchema.safeParse(raw);
   if (!parsed.success) {
     for (const found of packV2Issues(parsed.error)) {
       files.issues.push(issue("pack.yaml", found.path || "(file)", found.rule, found.message));
     }
     return undefined;
+  }
+  if (base) {
+    // The base pack's pictures are its hero portraits (ruling 7); it has no cover or lines.
+    const pack = parsed.data as { pack_id: string; assets: StoryPack["assets"] };
+    return { packId: pack.pack_id, assets: pack.assets, inline: [], base: true };
   }
   if (story) {
     const pack = parsed.data as StoryPack;
@@ -152,10 +195,17 @@ const readManifest = (files: PackFiles): Manifest | undefined => {
   };
 };
 
+/** The profiles a picture is rendered for, by its id and row type. */
+type ProfilesOf = (id: string, type: "still" | "portrait") => string[];
+
+/** The cover's picture and its glow mask (ruling 9): `cover:` or explicit `assets[]` rows. */
+const COVER_ID = "painting.cover";
+const COVER_GLOW_ID = "glow.cover";
+
 const readArt = (
   files: PackFiles,
   manifest: Manifest,
-  profiles: string[],
+  profilesOf: ProfilesOf,
   skipped: Skipped[],
 ): {
   pictures: JobPicture[];
@@ -177,6 +227,17 @@ const readArt = (
   };
   const validId = (id: string, at: string): boolean => {
     if (isAssetId(id)) return true;
+    // The base pack's hand-made files keep ids the pack schema allows but asset-studio does not
+    // (`snd.battle_start`, #671). They are already in the pack, so the job leaves them out.
+    if (manifest.base) {
+      skipped.push({
+        id,
+        file: "pack.yaml",
+        path: at,
+        reason: "not an asset-studio id (<kind>.<entry>, kebab-case): a hand-made base pack file",
+      });
+      return false;
+    }
     files.issues.push(
       issue(
         "pack.yaml",
@@ -188,18 +249,60 @@ const readArt = (
     return false;
   };
 
-  // The cover is the one painting with a glow mask: exactly one `glow.cover`.
-  if (manifest.cover !== undefined) {
-    const path = source(manifest.cover, "painting.cover", "cover");
+  // The cover is the one painting with a glow mask: exactly one `glow.cover`. Explicit
+  // `painting.cover` / `glow.cover` rows (ruling 9) replace the copy derived from `cover:`.
+  const coverRow = manifest.assets.findIndex((asset) => asset.id === COVER_ID);
+  const glowRow = manifest.assets.findIndex((asset) => asset.id === COVER_GLOW_ID);
+  if (coverRow === -1 && manifest.cover !== undefined) {
+    const path = source(manifest.cover, COVER_ID, "cover");
     if (path !== undefined) {
-      pictures.push({ id: "painting.cover", kind: "painting", profiles, source: path, glow: true });
-      byPath.set(manifest.cover, "painting.cover");
+      pictures.push({
+        id: COVER_ID,
+        kind: "painting",
+        profiles: profilesOf(COVER_ID, "still"),
+        source: path,
+        glow: true,
+      });
+      byPath.set(manifest.cover, COVER_ID);
     }
+  }
+  if (glowRow !== -1 && coverRow === -1 && manifest.cover === undefined) {
+    files.issues.push(
+      issue(
+        "pack.yaml",
+        `assets.${glowRow}.id`,
+        RULE.source,
+        `${COVER_GLOW_ID} is the glow mask of ${COVER_ID}: declare ${COVER_ID} or set cover:.`,
+      ),
+    );
+  }
+  const coverPath = coverRow === -1 ? undefined : manifest.assets[coverRow]?.path;
+  if (manifest.cover !== undefined && coverPath !== undefined && coverPath !== manifest.cover) {
+    files.issues.push(
+      issue(
+        "pack.yaml",
+        "cover",
+        RULE.source,
+        `cover: ${manifest.cover} is not the ${COVER_ID} row's file ${coverPath}; point cover: at it (ruling 9).`,
+      ),
+    );
   }
   manifest.assets.forEach((asset, a) => {
     const at = `assets.${a}`;
-    // Story art plays on the Story board only (C-03, D1): `ipad` and `phone` are rejected.
-    if (asset.target !== "storyboard") {
+    // The cover's glow mask is built from painting.cover's source, never rendered from its own row.
+    if (a === glowRow) {
+      skipped.push({
+        id: asset.id,
+        file: "pack.yaml",
+        path: at,
+        reason: `the glow mask of ${COVER_ID}: asset-studio builds it from ${COVER_ID}'s source`,
+      });
+      return;
+    }
+    // Story art plays on the Story board only (C-03, D1): `ipad` and `phone` are rejected. A hero
+    // portrait is the one exception: it is drawn for the iPad (ruling 7, ruling 25).
+    const portraitOnIpad = asset.type === "portrait" && asset.target === "ipad";
+    if (asset.target !== "storyboard" && !portraitOnIpad) {
       files.issues.push(
         issue(
           "pack.yaml",
@@ -216,7 +319,13 @@ const readArt = (
         if (!validId(asset.id, at)) return;
         const path = source(asset.path, asset.id, at);
         if (path !== undefined) {
-          pictures.push({ id: asset.id, kind: kindOf(asset.id), profiles, source: path });
+          pictures.push({
+            id: asset.id,
+            kind: kindOf(asset.id),
+            profiles: profilesOf(asset.id, asset.type),
+            source: path,
+            ...(a === coverRow ? { glow: true } : {}),
+          });
           if (asset.path !== undefined) byPath.set(asset.path, asset.id);
         }
         return;
@@ -440,20 +549,26 @@ export const buildJobFromDir = (
       ),
     );
   }
-  const art = readArt(files, manifest, Object.keys(profiles), skipped);
+  // Custom profiles stamp every picture with every profile; the defaults pick one each (ruling 7).
+  const names = Object.keys(profiles);
+  const profilesOf: ProfilesOf =
+    options.profiles === undefined ? (id, type) => [profileFor(id, type)] : () => names;
+  const art = readArt(files, manifest, profilesOf, skipped);
   const cast = buildCast(files, manifest, art.declared);
   const moments = readMoments(files, art.byPath);
   if (files.issues.length > 0) throw new NeedsError(files.issues);
+  // The job lists the profiles its pictures use (the dashboard when it has none).
+  const used = new Set(art.pictures.flatMap((picture) => picture.profiles));
+  if (used.size === 0) used.add(DASHBOARD);
 
   const job: Job = {
     schema: 1,
     story,
     source: files.sourceHash(),
     profiles: Object.fromEntries(
-      Object.entries(profiles).map(([name, size]) => [
-        name,
-        { width: size.width, height: size.height },
-      ]),
+      Object.entries(profiles)
+        .filter(([name]) => options.profiles !== undefined || used.has(name))
+        .map(([name, size]) => [name, { width: size.width, height: size.height }]),
     ),
     cast: cast.members,
     lines: cast.lines,
