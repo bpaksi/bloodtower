@@ -792,8 +792,17 @@ describe("#650 item 1: render profiles by kind and size (ruling 7)", () => {
     expect(job.pictures.map((p) => [p.id, p.kind, p.profiles])).toEqual(
       ["a", "b", "c", "d", "e", "f"].map((h) => [`portrait.hero-${h}`, "portrait", [PORTRAIT]]),
     );
-    // The hand-made horn keeps an id asset-studio cannot key (#671); the job leaves it out.
-    expect(skipped.map((s) => s.id)).toEqual(["snd.battle_start"]);
+    // The hand-made horn keeps an id asset-studio cannot key (#671), and the base battle
+    // narration lines (#671/#677) have no text or speaker fields; the job leaves them out.
+    expect(skipped.map((s) => s.id)).toEqual([
+      "snd.battle_start",
+      "vo.narrator.battle-round-won",
+      "vo.narrator.battle-round-lost",
+      "vo.narrator.battle-victory",
+      "vo.narrator.battle-reward",
+      "vo.narrator.battle-retreat",
+      "vo.narrator.battle-fall",
+    ]);
     expect(job.sounds.map((s) => s.id)).toEqual([
       "snd.listen-nothing",
       "snd.listen-trap",
