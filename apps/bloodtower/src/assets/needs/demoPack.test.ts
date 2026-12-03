@@ -299,119 +299,136 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
         id: LINE_ID,
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: LINE_TEXT,
+        path: "assets/seal-break.01~vo-01.m4a",
       },
       {
         id: "chapter-card.01~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "Hear the herald in Greyford. Then open the forest road.",
+        path: "assets/chapter-card.01~vo-01.m4a",
       },
       {
         id: "chapter-card.02~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "Go down into the barrow under the old keep. Find the shrine on the road beside it.",
+        path: "assets/chapter-card.02~vo-01.m4a",
       },
       {
         id: "chapter-card.03~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "Open the sealed gate on the Tower road. Break his guard on the Grass Sea. Then climb.",
+        path: "assets/chapter-card.03~vo-01.m4a",
       },
       {
         id: "chapter-win.01~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "The roads are open. On the far hill, a fire burns in the old keep, where no one has lived for forty years.",
+        path: "assets/chapter-win.01~vo-01.m4a",
       },
       {
         id: "chapter-win.03~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "The gate is open and the last stand held. The Warden's door is open, for now.",
+        path: "assets/chapter-win.03~vo-01.m4a",
       },
       {
         id: "seal-break.02~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "The Keep gives up its dead, and a second seal cracks. The Tower waits.",
+        path: "assets/seal-break.02~vo-01.m4a",
       },
       {
         id: "seal-break.03~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "The last stand holds, and the third seal breaks. Only the Warden remains.",
+        path: "assets/seal-break.03~vo-01.m4a",
       },
       {
         id: "finale-win.shattered~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "The shard shatters. The Tower's call goes quiet, and the roads are yours.",
+        path: "assets/finale-win.shattered~vo-01.m4a",
       },
       {
         id: "finale-win.oath~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "You swear his oath and take up his watch. The Tower called to him once. It will call to you.",
+        path: "assets/finale-win.oath~vo-01.m4a",
       },
       {
         id: "finale-loss.skulls~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "The last skull falls. The Tower's shadow covers the land, and the roads are his for good.",
+        path: "assets/finale-loss.skulls~vo-01.m4a",
       },
       {
         id: "finale-loss.corruption~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "One of you hears the Tower call, and goes to it. Without them, the hunt is over.",
+        path: "assets/finale-loss.corruption~vo-01.m4a",
       },
       {
         id: "finale-loss.fallen-buildings~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "draft",
         speaker: "narrator",
         text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.",
+        path: "assets/finale-loss.fallen-buildings~vo-01.m4a",
       },
     ]);
   });
 
-  it("loads with no assets/index.json and no line file: the line is unavailable, not a failure", () => {
+  it("loads with no assets/index.json: the packed draft line is available", () => {
     expect(existsSync(join(REPO_PACKS, "test/assets/index.json"))).toBe(false);
+    expect(existsSync(join(REPO_PACKS, "test/assets", `${LINE_ID}.m4a`))).toBe(true);
     const loaded = loadPackV2Dir(join(REPO_PACKS, "test"), REPO_PACKS);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok || loaded.kind !== "story") throw new Error("packs/test is a story pack");
     expect(loaded.pack.title).toBe("The Ruined Keep");
     const index = indexPackAssets(join(REPO_PACKS, "test"), loaded.pack);
+    // Audio without assets/index.json is served from pack.yaml path via declaredSounds, not indexed/byId.
     expect(index.indexed.has(LINE_ID)).toBe(false);
     expect(index.byId.has(LINE_ID)).toBe(false);
-    expect(loaded.warnings.some((w) => w.message.includes(LINE_ID))).toBe(true);
+    expect(index.declaredSounds.has(LINE_ID)).toBe(true);
+    expect(index.declaredSounds.get(LINE_ID)?.endsWith(`${LINE_ID}.m4a`)).toBe(true);
+    expect(loaded.warnings.some((w) => w.message.includes(LINE_ID))).toBe(false);
   });
 });
 
@@ -640,10 +657,26 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
   }, 60_000);
 });
 
-describe("A1-8b-1 Done when 7: no packed files are committed under packs/test/assets", () => {
-  it("has no index.json, m4a or hash-named file", async () => {
+describe("A1-8b-1 Done when 7: packs/test/assets has the 13 draft line files and no index", () => {
+  it("has the 13 packed draft m4a files and no index.json or hash-named file", async () => {
     const { readdirSync } = await import("node:fs");
     const names = readdirSync(join(REPO_PACKS, "test/assets"));
-    expect(names.filter((n) => n === "index.json" || /\.m4a$|^[0-9a-f]{64}\./.test(n))).toEqual([]);
+    const packed = [
+      "seal-break.01~vo-01.m4a",
+      "chapter-card.01~vo-01.m4a",
+      "chapter-card.02~vo-01.m4a",
+      "chapter-card.03~vo-01.m4a",
+      "chapter-win.01~vo-01.m4a",
+      "chapter-win.03~vo-01.m4a",
+      "seal-break.02~vo-01.m4a",
+      "seal-break.03~vo-01.m4a",
+      "finale-win.shattered~vo-01.m4a",
+      "finale-win.oath~vo-01.m4a",
+      "finale-loss.skulls~vo-01.m4a",
+      "finale-loss.corruption~vo-01.m4a",
+      "finale-loss.fallen-buildings~vo-01.m4a",
+    ];
+    expect(names.filter((n) => n === "index.json" || /^[0-9a-f]{64}\./.test(n))).toEqual([]);
+    expect(names.filter((n) => n.endsWith(".m4a")).sort()).toEqual([...packed].sort());
   });
 });
