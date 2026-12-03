@@ -146,13 +146,17 @@ test(
       await board.keyboard.press("ArrowLeft");
       await board.keyboard.press("ArrowLeft");
       await expect(music).toHaveValue(String(Math.max(0, before - 1)));
+      const ambientSlider = board.locator("#bt-sound-ambient");
+      const ambientBefore = Number(await ambientSlider.inputValue());
       await board.keyboard.press("Tab"); // music Test, then the ambient slider
       await board.keyboard.press("Tab");
+      await expect(ambientSlider).toBeFocused();
       await board.keyboard.press("ArrowLeft");
-      const ambient = Number(await board.locator("#bt-sound-ambient").inputValue());
+      const ambient = Math.max(0, ambientBefore - 1);
+      await expect(ambientSlider).toHaveValue(String(ambient));
       await board.reload({ waitUntil: "domcontentloaded" });
       await board.locator('[data-action="sound"]').click();
-      await expect(board.locator("#bt-sound-ambient")).toHaveValue(String(ambient));
+      await expect(ambientSlider).toHaveValue(String(ambient));
     } finally {
       await context.close().catch(() => undefined);
       await host.close();

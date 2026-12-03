@@ -6,6 +6,12 @@
 // Rules, per file:
 // - wait: any `waitForTimeout(`.
 // - read-after-press: a non-retrying read after a press in the same function, with no wait between.
+// A press is `.click(`, `.dblclick(`, `.tap(`, `.press(`, `.dispatchEvent("click")`, `clickAct(`,
+// `pressOnce(`, a raw `send(` of an `act`, or the spec wrappers `sendAct(` and `sendActFromTest(`
+// (a raw send sits inside a `pad.evaluate` callback, a separate function, so the wrapper call in
+// the calling function is what counts). Only a wait that every path passes through clears a
+// press: a wait inside an `if`, `else`, loop, `switch` or `catch` block, or in a braceless
+// `if (b) await ...;`, does not, and a braceless `if (b) return;` does not end its block.
 // Comments, strings and regex literals are ignored. "Same function" is found from braces: a `{`
 // after `=>`, after `function`, or after a method head opens a function; any other `{` is a
 // block of the function around it. Part of `pnpm check:repo`.
@@ -45,7 +51,7 @@ const WAIT_HELPERS = [
 
 const EVENT = new RegExp(
   [
-    String.raw`(?<press>\.(?:click|tap)\(|\b(?:clickAct|pressOnce)\(|\bsend\()`,
+    String.raw`(?<press>\.(?:click|dblclick|tap|press)\(|(?<!\bfunction\s+)\b(?:clickAct|pressOnce|sendAct|sendActFromTest)\(|\bsend\(|\.dispatchEvent\()`,
     String.raw`(?<wait>\b(?:${WAIT_HELPERS.join("|")})\(|\bawait\s+expect\s*\(|\bexpect\.poll\(|\.toPass\(|\bwaitFor\w*\()`,
     String.raw`(?<read>\.(?:${READS.join("|")})\()`,
     "(?<brace>[{};])",
@@ -179,6 +185,21 @@ const opensFunction = (head) => {
   return method !== null && !KEYWORDS.has(method[1]);
 };
 
+// A block opened by one of these may be skipped: its waits clear nothing after it.
+const CONDITIONAL_HEAD = /^\s*(?:else\b|catch\b|(?:if|while|switch|for(?:\s+await)?)\s*\()/;
+
+// True when `head` (the statement so far) is a braceless `if (...)`, loop or `else` that has
+// reached its body, so the event being read belongs to a body that may be skipped.
+const inBracelessBody = (head) => {
+  if (/^\s*else\b/.test(head) || /[\s)]else\b/.test(head)) return true;
+  const keyword = /(?:^|[^\w$.])(?:if|while|for(?:\s+await)?)\s*\(/g;
+  let last = null;
+  for (let m = keyword.exec(head); m !== null; m = keyword.exec(head)) last = m;
+  if (last === null) return false;
+  const open = last.index + last[0].length - 1;
+  return matchingParen(head, open) < head.length;
+};
+
 const matchingParen = (code, open) => {
   let depth = 0;
   for (let i = open; i < code.length; i++) {
@@ -189,6 +210,18 @@ const matchingParen = (code, open) => {
     }
   }
   return code.length;
+};
+
+// True when `rest` (the code straight after a closing `}`) begins a braced `else {` or `else if (...) {`.
+const elseOpensBlock = (rest) => {
+  const m = rest.match(/^\s*else\b/);
+  if (m === null) return false;
+  const afterElse = rest.slice(m[0].length);
+  if (/^\s*\{/.test(afterElse)) return true;
+  const elseIf = afterElse.match(/^\s*if\s*\(/);
+  if (elseIf === null) return false;
+  const close = matchingParen(afterElse, elseIf[0].length - 1);
+  return close < afterElse.length && /^\s*\{/.test(afterElse.slice(close + 1));
 };
 
 /** Per rule, the 1-based lines of each violation in one file's source. */
@@ -211,8 +244,11 @@ export const scanSource = (text) => {
   for (const match of code.matchAll(SLEEP)) found.wait.push(lineOf(match.index));
 
   // A function frame starts with no press pending and hands nothing back. A block frame starts
-  // with its parent's state and hands it back when it closes, unless it returned or threw.
-  const frames = [{ pending: false, fn: true, exits: false }];
+  // with its parent's state. A plain block hands its state back when it closes. A conditional
+  // block (`if`, `else`, a loop, `switch`, `catch`) may be skipped, so a chain of them hands back
+  // a press pending on any path through it, and a wait clears only if every path has one.
+  // A block that returned or threw hands nothing back.
+  const frames = [{ pending: false, fn: true, exits: false, cond: false, chain: null }];
   let lastBoundary = 0;
   for (const match of code.matchAll(EVENT)) {
     const state = frames.at(-1);
@@ -220,16 +256,36 @@ export const scanSource = (text) => {
     if (brace === "{") {
       const head = code.slice(lastBoundary, match.index);
       const fn = opensFunction(head);
-      frames.push({ pending: fn ? false : state.pending, fn, exits: false });
+      const cond = !fn && CONDITIONAL_HEAD.test(head);
+      if (cond) {
+        const isElse = /^\s*else\b/.test(head);
+        if (!isElse || state.chain === null) state.chain = { outs: [], hasElse: false };
+        if (isElse && /^\s*else\s*$/.test(head)) state.chain.hasElse = true;
+      }
+      frames.push({ pending: fn ? false : state.pending, fn, exits: false, cond, chain: null });
       lastBoundary = match.index + 1;
     } else if (brace === "}") {
       if (frames.length > 1) {
         const closed = frames.pop();
-        if (!closed.fn && !closed.exits) frames.at(-1).pending = closed.pending;
+        const parent = frames.at(-1);
+        if (!closed.fn && closed.cond && parent.chain !== null) {
+          if (!closed.exits) parent.chain.outs.push(closed.pending);
+          if (!elseOpensBlock(code.slice(match.index + 1))) {
+            const { outs, hasElse } = parent.chain;
+            const through = outs.some(Boolean);
+            // With a final `else` every path ran a branch; without one the skip path keeps the old state.
+            if (!hasElse) parent.pending = parent.pending || through;
+            else if (outs.length > 0) parent.pending = through;
+            parent.chain = null;
+          }
+        } else if (!closed.fn && !closed.exits) {
+          parent.pending = closed.pending;
+        }
       }
       lastBoundary = match.index + 1;
     } else if (exit) {
-      state.exits = true;
+      // A braceless `if (b) return;` ends only the path where b holds.
+      if (!inBracelessBody(code.slice(lastBoundary, match.index))) state.exits = true;
     } else if (brace === ";") {
       lastBoundary = match.index + 1;
     } else if (press) {
@@ -237,11 +293,15 @@ export const scanSource = (text) => {
         const open = match.index + press.length - 1;
         const args = text.slice(open, matchingParen(code, open) + 1);
         if (/["'`]act["'`]/.test(args)) state.pending = true;
+      } else if (press === ".dispatchEvent(") {
+        // `locator.dispatchEvent("click")` is a press; `window.dispatchEvent(new Event(...))` is not.
+        const open = match.index + press.length;
+        if (/^\s*["'`]click["'`]/.test(text.slice(open))) state.pending = true;
       } else {
         state.pending = true;
       }
     } else if (wait) {
-      state.pending = false;
+      if (!inBracelessBody(code.slice(lastBoundary, match.index))) state.pending = false;
     } else if (read && state.pending) {
       found["read-after-press"].push(lineOf(match.index));
     }

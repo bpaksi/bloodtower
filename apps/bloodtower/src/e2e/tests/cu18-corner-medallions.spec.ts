@@ -631,7 +631,9 @@ test.describe("CU/18 corner medallions", { tag: "@ipad-only" }, () => {
         .poll(
           async () => {
             await pad.keyboard.press("Tab");
-            return pad.evaluate(() => document.activeElement?.getAttribute("data-action"));
+            return pad.evaluate(() => {
+              return document.activeElement?.getAttribute("data-action");
+            });
           },
           { timeout: 20_000, intervals: [0] },
         )
