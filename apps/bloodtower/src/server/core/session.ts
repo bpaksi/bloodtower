@@ -610,15 +610,22 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     } else if (continued && state.screen === "piece-check") {
       ensurePieceCheckOffers(state);
     }
-    const outcomes = await runShellEffects(
-      state,
-      shellEffects.filter((effect) => effect.kind !== "view-refresh"),
-      effectsCtx(),
-    );
-    // A game finished, was quit or was continued: every cached best and average may be out of date
-    // (#637, PT-03). Cleared after the effects, so a read made while they ran is not kept.
-    if (continued || shellEffects.some((effect) => effect.kind === "game-record")) {
-      statsCache.clear();
+    let outcomes: Awaited<ReturnType<typeof runShellEffects>>;
+    try {
+      outcomes = await runShellEffects(
+        state,
+        shellEffects.filter((effect) => effect.kind !== "view-refresh"),
+        effectsCtx(),
+      );
+    } finally {
+      // A game finished, was quit or was continued: every cached best and average may be out of
+      // date (#637, PT-03). Cleared after the effects, so a read made while they ran is not kept,
+      // and also when an effect after the record write throws: the record is saved then, so the
+      // cache must not keep the old best and average (#689). The error still reaches the caller,
+      // which logs it.
+      if (continued || shellEffects.some((effect) => effect.kind === "game-record")) {
+        statsCache.clear();
+      }
     }
     const tellDevice = (
       message: string,
@@ -649,10 +656,13 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       if (effect.code === "invalid-state") tellDevice(effect.message, effect.code, target);
       else tellDevice(`${effect.message} (${effect.code})`, "invalid-state", target);
     }
-    // Contract (#664): a press owns one ack. The first forwarding outcome (volume-result,
+    // Contract (#664, #828): a press owns one ack. The first forwarding outcome (volume-result,
     // piece-check-drum-result or tower-result) takes it and `forward()` marks it settled, so any
-    // later follow-up in the same apply carries none. No flow yields two such outcomes today;
-    // acked.test.ts pins that the ack rises exactly once when a follow-up is forwarded.
+    // later follow-up in the same apply carries none.
+    // Tested in `acked.test.ts`: a single forwarded follow-up (`tower-result`) bumps `acked`
+    // exactly once, even when that follow-up throws.
+    // Not tested: two forwarding outcomes in one `apply()` — no public `CoreSession` flow emits
+    // more than one today.
     let forwardedAck = false;
     const forwardAck = (): string | undefined => {
       const next = ack?.forward();

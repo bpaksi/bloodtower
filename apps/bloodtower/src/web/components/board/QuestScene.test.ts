@@ -18,6 +18,40 @@ const base: Quest = {
 };
 const render = (quest: Quest) => renderToStaticMarkup(createElement(QuestScene, { quest }));
 
+describe("#825 the quest scene's pictures", () => {
+  it.each([
+    ["herald", "painting.quest-herald"],
+    ["ambush", "painting.quest-ambush"],
+    ["shrine", "painting.quest-shrine"],
+    ["last-stand", "painting.quest-last-stand"],
+    ["lock", "painting.keep-sealed-door"],
+  ])("shows the %s quest's painting in place of the placeholder", (questId, asset) => {
+    const html = render({ ...base, questId });
+    expect(html).toMatch(new RegExp(`<img[^>]* src="[^"]*/packs/test/assets/${asset}\\.webp"`));
+    expect(html).not.toContain("PLACEHOLDER");
+    expect(html).toContain("Will you help?");
+  });
+
+  it.each([
+    ["tomas-map", "item.tomas-map"],
+    ["signet", "item.signet"],
+    ["oath-blade", "item.oath-blade"],
+  ])("shows the %s art on the item Reveal in place of the placeholder", (item, asset) => {
+    const html = render({ ...base, phase: "hero", pending: "item", reveal: item });
+    expect(html).toMatch(new RegExp(`<img[^>]* src="[^"]*/packs/test/assets/${asset}\\.webp"`));
+    expect(html).not.toContain("PLACEHOLDER");
+  });
+
+  it("keeps the placeholder for a quest and an item with no art", () => {
+    const quest = render({ ...base, questId: "curse" });
+    expect(quest).toContain("PLACEHOLDER: quest painting: curse (no art)");
+    expect(quest).not.toContain("<img");
+    const item = render({ ...base, phase: "hero", pending: "item", reveal: "not-an-item" });
+    expect(item).toContain("PLACEHOLDER: item art: none");
+    expect(item).not.toContain("<img");
+  });
+});
+
 describe("C3/14 the quest scene's words (Copy table)", () => {
   it("EV-01: the Herald's opening, with one step to come (EV-08)", () => {
     const html = render(base);

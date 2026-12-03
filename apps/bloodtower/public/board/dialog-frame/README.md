@@ -9,9 +9,7 @@ Served at `/board/dialog-frame/…`. The files live in `apps/bloodtower/public/b
 
 | File | Size (px) | Use |
 |---|---|---|
-| `dialog-frame.svg` | 120×120 viewBox | **Master, preferred source.** Crisp at any border width and DPR. |
-| `dialog-frame.png` | 120×120 RGBA | 1x raster export |
-| `dialog-frame@2x.png` | 240×240 RGBA | 2x raster export |
+| `dialog-frame.svg` | 120×120 viewBox | **Master, used in code.** Crisp at any border width and DPR. |
 | `dialog-parchment.webp` | 512×512 RGB, seamless | Optional parchment fill tile (mean ≈ `#dfcda5`, between `--bt-parchment` and `--bt-parchment-dark`) |
 
 ## Slice insets
@@ -23,7 +21,7 @@ Served at `/board/dialog-frame/…`. The files live in `apps/bloodtower/public/b
 | `border-image-repeat` | `stretch`. The edges hold only straight rules, so stretching is lossless and there are no ornaments mid-edge. |
 | Layout inside the 40 px band (1x) | outer rule 0–4, hairline 7–8.5, blood rule 19–21, corner ornament reaches 37 at the diagonal. Content padding starts after the 40px border; add your own `padding` (the mock uses about 12px 28px 20px). |
 
-Chrome resolves `image-set()` 1x/2x with `border-image-slice: 40` correctly (checked at DPR 1 and 2). Other engines have historically differed on slice units with `image-set`, so ship the SVG.
+The 1x/2x PNG raster exports (`dialog-frame.png`, `dialog-frame@2x.png`) were removed: nothing in code used them. Chrome resolves `image-set()` 1x/2x with `border-image-slice: 40` correctly (checked at DPR 1 and 2), but other engines have historically differed on slice units with `image-set`, so the SVG is what ships.
 
 ## Fill
 
@@ -56,9 +54,7 @@ The element background paints under the border band (`background-origin: border-
   color: var(--bt-iron-gall);
   padding: 12px 28px 20px;
 }
-/* Raster fallback if the SVG is ever unwanted:
-   border-image-source: image-set(url("/board/dialog-frame/dialog-frame.png") 1x,
-                                  url("/board/dialog-frame/dialog-frame@2x.png") 2x); */
+/* Raster PNG 1x/2x exports were removed as unused; keep the SVG source. */
 ```
 
 ```tsx

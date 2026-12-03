@@ -46,6 +46,8 @@ export interface PackAssetIndex {
   indexed: ReadonlyMap<string, ResolvedIndexEntry>;
   /** Basename → absolute path. Only declared assets that resolved. */
   byBasename: ReadonlyMap<string, string>;
+  /** Declared sound id → its `path:` file under `assets/`, for ids `assets/index.json` does not name. */
+  declaredSounds: ReadonlyMap<string, string>;
   /** Optional camera-track sidecars under `<pack>/camera/`. */
   camera: PackCameraIndex;
   /** Mood and music files under `<pack>/audio/`. */
@@ -409,6 +411,7 @@ export const indexPackAssets = (
   const warnings: PackLoadIssue[] = [];
   const byId = new Map<string, ResolvedPackAsset>();
   const byBasename = new Map<string, string>();
+  const declaredSounds = new Map<string, string>();
   const indexed = new Map<string, ResolvedIndexEntry>();
   const index = readPackAssetIndex(packRoot).index;
   let realAssets: string | undefined;
@@ -470,7 +473,10 @@ export const indexPackAssets = (
       const file = asset.path?.startsWith("assets/")
         ? resolveInsidePack(packRoot, asset.path)
         : undefined;
-      if (file) byBasename.set(basename(file), file);
+      if (file) {
+        byBasename.set(basename(file), file);
+        declaredSounds.set(asset.id, file);
+      }
       continue;
     }
     if (!expectsImageFile(asset.type)) continue;
@@ -501,6 +507,7 @@ export const indexPackAssets = (
     byId,
     indexed,
     byBasename,
+    declaredSounds,
     camera,
     audio,
     warnings: [...warnings, ...camera.warnings],

@@ -24,7 +24,8 @@ export const BY_ID_SEGMENT = "by-id";
 
 /**
  * `/packs/<packId>/assets/<file>`, the asset route by file name, and
- * `/packs/<packId>/by-id/<assetId>` for a file `assets/index.json` names (A1-8b-2, D49), and
+ * `/packs/<packId>/by-id/<assetId>` for a file `assets/index.json` names (A1-8b-2, D49) or a sound
+ * the manifest declares with `path:`, and
  * `/packs/<packId>/camera/<momentId>.json` for optional camera-track sidecars, and
  * `/packs/<packId>/audio/<file>.m4a` for the pack's mood and music loops.
  * Only declared assets that resolved at load time are served. Traversal is refused.
@@ -71,9 +72,9 @@ export const tryServePackAssets = async (
   }
 
   if (parts[2] === BY_ID_SEGMENT) {
-    // One packed file per request, named by its asset id in `assets/index.json` (A1-8b-2, D49).
-    // The index itself is never a route: an id that is not an index entry with its file on disk
-    // is a 404, the same as an unknown id.
+    // One packed file per request, by asset id: the `assets/index.json` entry (A1-8b-2, D49), or
+    // a sound the manifest declares with `path:` (#825). The index itself is never a route: any
+    // other id, or an index entry with no file on disk, is a 404, the same as an unknown id.
     if (parts.length !== 4) {
       sendText(res, 404, "Not found.\n");
       return true;
@@ -85,12 +86,12 @@ export const tryServePackAssets = async (
       sendText(res, 400, "Bad request.\n");
       return true;
     }
-    const entry = catalog.indexed.get(assetId);
-    if (!entry) {
+    const absolute = catalog.indexed.get(assetId)?.absolute ?? catalog.declaredSounds.get(assetId);
+    if (!absolute) {
       sendText(res, 404, "Not found.\n");
       return true;
     }
-    return sendPackFile(entry.absolute, req, res);
+    return sendPackFile(absolute, req, res);
   }
 
   if (parts[2] === "audio" && parts.length === 4) {
