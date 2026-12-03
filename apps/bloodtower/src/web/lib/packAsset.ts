@@ -5,6 +5,12 @@ const DEFAULT_PACK_ID = "test";
 const assetPath = (packId: string, file: string) =>
   `/packs/${encodeURIComponent(packId)}/assets/${encodeURIComponent(file)}`;
 
+/**
+ * The story cover's file: `cover:` names the `painting.cover` picture (Gamewright ruling 9), served
+ * under its asset id like the quest art. It stands in for chapter and ending paintings (#650 item 5).
+ */
+export const PACK_COVER_FILE = "painting.cover.webp";
+
 /** A place still's asset id (`place.village`) names its file (`place-village.jpg`) under `assets/`. */
 export const placeStillFile = (stillId: string): string => `${stillId.replace(".", "-")}.jpg`;
 

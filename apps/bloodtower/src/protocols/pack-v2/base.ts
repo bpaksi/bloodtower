@@ -131,7 +131,8 @@ const heroSchema = z.strictObject({
   wits: z.number().int().min(1).max(5),
   ability: z.string().min(1).max(120),
   portrait: assetIdSchema,
-  voice: assetIdSchema,
+  /** Optional: only the Loremaster is voiced in 1.0 (ruling 28, Q-C5-07, DEC-099, DEC-349). */
+  voice: assetIdSchema.optional(),
 });
 
 const buildingTypeSchema = z.strictObject({
@@ -432,6 +433,26 @@ export const tuningSchema = z
 
 export type Tuning = z.infer<typeof tuningSchema>;
 
+const baseAssetSchema = z.strictObject({
+  id: assetIdSchema,
+  type: z.enum(["still", "portrait", "line", "music", "ambient", "sfx"]),
+  target: z.enum(["storyboard", "ipad", "phone"]),
+  status: z.enum(["placeholder", "draft", "final"]),
+  path: z.string().optional(),
+});
+
+/**
+ * The base pack's id and `assets[]` alone, for `assets:needs` (#650 item 1). The board's spaces
+ * and the tuning live in their own files, so the whole base schema only holds once the loader
+ * has assembled them; the rest of the manifest is left to `pack:lint`.
+ */
+export const baseContentAssetsSchema = z.looseObject({
+  format: z.literal(2),
+  kind: z.literal("base-content"),
+  pack_id: idSchema,
+  assets: z.array(baseAssetSchema).default([]),
+});
+
 export const baseContentPackSchema = z
   .strictObject({
     format: z.literal(2),
@@ -446,17 +467,7 @@ export const baseContentPackSchema = z
     board: boardSchema,
     /** DEC-703. The loader requires this file on a base pack; schema fixtures may omit it. */
     tuning: tuningSchema.optional(),
-    assets: z
-      .array(
-        z.strictObject({
-          id: assetIdSchema,
-          type: z.enum(["still", "portrait", "line", "music", "ambient", "sfx"]),
-          target: z.enum(["storyboard", "ipad", "phone"]),
-          status: z.enum(["placeholder", "draft", "final"]),
-          path: z.string().optional(),
-        }),
-      )
-      .default([]),
+    assets: z.array(baseAssetSchema).default([]),
   })
   .superRefine((pack, ctx) => {
     const heroIds = pack.heroes.map((h) => h.id);

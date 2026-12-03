@@ -1,13 +1,10 @@
 "use client";
 
 import type { BoardView } from "bloodtower-protocols";
-import { packStillImageUrl } from "../../lib/packAsset";
+import { PACK_COVER_FILE, packStillImageUrl } from "../../lib/packAsset";
 import { DialogFrame } from "./DialogFrame";
 
 export type ChapterBeat = NonNullable<NonNullable<BoardView["table"]>["chapterBeat"]>;
-
-/** The story pack's cover stands in for each chapter's painting until per-chapter art is packed. */
-const PAINTING_FILE = "cover.png";
 
 /**
  * UI-020 on the Story board (C3/15): the chapter card at the chapter's start (painting, name,
@@ -56,7 +53,7 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
         <img
           data-painting=""
           data-dialog-art=""
-          src={packStillImageUrl(PAINTING_FILE)}
+          src={packStillImageUrl(PACK_COVER_FILE)}
           alt=""
           style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }}
         />

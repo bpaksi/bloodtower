@@ -1,13 +1,10 @@
 "use client";
 
 import type { BoardView } from "bloodtower-protocols";
-import { packStillImageUrl } from "../../lib/packAsset";
+import { PACK_COVER_FILE, packStillImageUrl } from "../../lib/packAsset";
 import { DialogFrame } from "./DialogFrame";
 
 export type Outcome = NonNullable<NonNullable<BoardView["table"]>["outcome"]>;
-
-/** The story pack's cover stands in for the ending painting until per-outcome art is packed. */
-const PAINTING_FILE = "cover.png";
 
 /**
  * SCR-018 on the Story board (C3/16): the win or loss outcome scene (ending painting + Loremaster
@@ -57,7 +54,7 @@ export function OutcomeScene({ outcome }: { outcome: Outcome }) {
         <img
           data-painting=""
           data-dialog-art=""
-          src={packStillImageUrl(PAINTING_FILE)}
+          src={packStillImageUrl(PACK_COVER_FILE)}
           alt=""
           style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }}
         />
