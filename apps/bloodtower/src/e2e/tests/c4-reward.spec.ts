@@ -492,10 +492,14 @@ test.describe("C4/11 survival: Continue after a restart", { tag: "@ipad-only" },
       await game.pad.locator('[data-action="menu"]').click();
       const volume = game.pad.locator('[data-menu] button[data-gear-item="volume"]');
       await expect(volume).toBeVisible();
-      // Volume when this screen allows it; the party panel stands in when the Menu greys it out.
-      if (await volume.isEnabled()) await volume.click();
-      else await game.pad.locator('[data-menu] button[data-gear-item="current-party"]').click();
-      await expect(game.board.locator("[data-panel]")).toBeVisible({ timeout: WAIT_MS });
+      // With no tower linked the Menu greys Volume out, and the party panel stands in (#829).
+      await expect(volume).toBeDisabled();
+      await game.pad.locator('[data-menu] button[data-gear-item="current-party"]').click();
+      await expect(game.board.locator("[data-panel]")).toHaveAttribute(
+        "data-panel",
+        "current-party",
+        { timeout: WAIT_MS },
+      );
     } finally {
       await closeAll(game);
     }

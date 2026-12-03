@@ -272,7 +272,8 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   for (const id of heroes) {
     const sheet = heroSheet(clock, id);
     const after = close.gold[id];
-    if (after !== undefined && after !== sheet.gold)
+    // No figure is a 0 here, as it was in the split above: only a change writes one (#829).
+    if (after !== undefined && after !== (sheet.gold ?? 0))
       setHeroSheet(play, id, { ...sheet, gold: after });
   }
   // DEC-313: a retreat falls back to the space the group came from.

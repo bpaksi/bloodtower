@@ -735,7 +735,8 @@ const tableBandSchema = z.strictObject({
   /** The Tomb, only while a group is in one (C4/12). */
   tomb: tombSceneSchema.nullable().optional(),
   /** Foes a retreat or fall left standing on the board, with their level (C4/03 EV-11, #675). */
-  standingFoes: z.array(standingFoeSchema).max(8).optional(),
+  // No cap: a view that fails validation is dropped whole, and foes pile up over a game (#829).
+  standingFoes: z.array(standingFoeSchema).optional(),
   /** The outcome scene and summary at the end of a game, only while it shows (C3/16). */
   outcome: outcomeViewSchema.nullable().optional(),
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */

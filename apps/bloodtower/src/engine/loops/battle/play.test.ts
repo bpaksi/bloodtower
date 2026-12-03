@@ -415,6 +415,21 @@ describe("C4/02 the battle loop is reachable from an event's Fight", () => {
 });
 
 describe("C4 the wire: every battle step projects through the board and iPad schemas", () => {
+  it("nine foes left standing still validate: the view is never rejected for their number (#829)", () => {
+    const state = atEvent();
+    if (!state.play) throw new Error("No play state.");
+    state.play.standingFoes = state.play.content.board.spaces.slice(0, 9).map((space) => ({
+      id: "foe-level-1",
+      level: 1,
+      wounds: 7,
+      spaceId: space.id,
+    }));
+    const view = projectShellView(state);
+    expect(view.table?.standingFoes).toHaveLength(9);
+    expect(() => project(view, { kind: "board" })).not.toThrow();
+    expect(() => project(view, { kind: "device", deviceId: "ipad-0" })).not.toThrow();
+  });
+
   it("Fight or Retreat, the picks, a Pick for offer and a result beat all validate", () => {
     const projectAll = (state: ShellState) => {
       const view = projectShellView(state);
@@ -721,6 +736,21 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     expect(inBattle(state)).toBe(false);
     expect(events(state, "battle.reward")).toBe(1);
     expect(ALL.some((id) => (sheetOf(state, id).items ?? []).length > 0)).toBe(false);
+  });
+
+  it("a close that changes no gold writes no gold figure on a hero who had none (#829)", () => {
+    const start = atEvent("~test-hp:hero-a=9/9,hero-b=9/9,hero-c=9/9,hero-d=9/9");
+    if (!start.play) throw new Error("No play state.");
+    const clock = ensureClock(start.play);
+    for (const id of ALL) {
+      const { gold: _none, ...bare } = heroSheet(clock, id);
+      setHeroSheet(start.play, id, bare);
+    }
+    let state = fightAtEvent(start).state;
+    state = step(state, press(offer(state, "--retreat").promptId, "battle", holderOf(state)));
+    state = endBeats(state);
+    expect(inBattle(state)).toBe(false);
+    for (const id of ALL) expect(sheetOf(state, id)).not.toHaveProperty("gold");
   });
 
   it("a level-1, 2 or 4 win draws no card either: gold only at every 1.0 level (DEC-120)", () => {

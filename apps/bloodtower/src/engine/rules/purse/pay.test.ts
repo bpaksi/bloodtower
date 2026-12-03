@@ -52,6 +52,18 @@ describe("D5 EV-05: the whole remainder comes from the hero holding the most (DE
     expect(paid.gold).toEqual({ "hero-a": 4, "hero-b": 6, "hero-c": 3 });
   });
 
+  // Shares of 1 leave every hero 1 coin and a remainder of 3: more than the richest holds (#829).
+  it("a remainder above the richest hero's gold takes only what they hold, never below 0", () => {
+    const paid = payPool(
+      { "hero-a": 2, "hero-b": 2, "hero-c": 2, "hero-d": 2 },
+      ["hero-a", "hero-b", "hero-c", "hero-d"],
+      [],
+      7,
+    );
+    expect(paid.gold).toEqual({ "hero-a": 0, "hero-b": 0, "hero-c": 0, "hero-d": 1 });
+    expect(paid.unpaid).toBe(0);
+  });
+
   it("a richest hero who cannot give the whole remainder is covered a coin at a time (DEC-911)", () => {
     const paid = payPool({ "hero-a": 2, "hero-b": 1 }, ["hero-a", "hero-b"], [], 3);
     expect(paid.gold).toEqual({ "hero-a": 0, "hero-b": 0 });
