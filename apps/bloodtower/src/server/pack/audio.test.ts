@@ -60,7 +60,7 @@ describe("pack audio folder", () => {
 
   it("ignores the audio folder in a metadata-only pack (playable: false)", () => {
     const dir = copyPack("dracula");
-    mkdirSync(join(dir, "audio"));
+    mkdirSync(join(dir, "audio"), { recursive: true });
     writeFileSync(join(dir, "audio", "master.wav"), "x");
     const result = loadPackV2Dir(dir);
     expect(result.ok).toBe(true);
@@ -74,7 +74,7 @@ describe("pack audio folder", () => {
 
   it("serves a declared loop at /packs/<id>/audio/<file> and refuses everything else", async () => {
     const dir = copyPack("test");
-    mkdirSync(join(dir, "audio"));
+    mkdirSync(join(dir, "audio"), { recursive: true });
     writeFileSync(join(dir, "audio", "startup-ambient.m4a"), "x");
     writeFileSync(join(dir, "audio", "pg-music.m4a"), "x");
     const catalogs = [indexPackAssets(dir, { pack_id: "test", assets: [] })];
