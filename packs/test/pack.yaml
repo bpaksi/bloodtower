@@ -225,7 +225,7 @@ assets:
   - {id: item.tomas-map, type: still, target: storyboard, status: final, path: assets/item.tomas-map.webp}
   - {id: item.signet, type: still, target: storyboard, status: final, path: assets/item.signet.webp}
   - {id: item.oath-blade, type: still, target: storyboard, status: final, path: assets/item.oath-blade.webp}
-  # Foes, group 2 (inventory §3 issue 3): AI art, 2026-11-26, 1920x1080, final by Bob's ticks of 2026-11-27 (#654).
+  # Foes, group 2 (inventory §3 issue 3): AI art, 2026-11-26, 1920x1080, final by Bob's ticks of 2026-11-27 (#654). foe.level-1 and -4 repainted 2026-12-02 (#671; Bob asked for them to differ), keep status final per the stacking brief.
   - {id: foe.level-1, type: still, target: storyboard, status: final, path: assets/foe.level-1.webp}
   - {id: foe.level-2, type: still, target: storyboard, status: final, path: assets/foe.level-2.webp}
   - {id: foe.level-3, type: still, target: storyboard, status: final, path: assets/foe.level-3.webp}

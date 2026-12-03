@@ -44,7 +44,7 @@ const scene = (over: Partial<Scene> = {}): Scene =>
     guard: null,
     foe: {
       id: "foe-level-2",
-      name: "Barrow Wights",
+      name: "Moor Raiders",
       level: 2,
       wounds: 8,
       start: 8,
@@ -83,7 +83,7 @@ describe("C4/09 EV-01, EV-12 the foe panel", () => {
     expect(markup).toContain('data-foe-strength="8"');
     expect(markup).toContain('data-battle-hero="hero-a"');
     expect(markup).toContain('data-battle-hero="hero-b"');
-    expect(text(markup)).toContain("Foe: Barrow Wights. Strength left: 8.");
+    expect(text(markup)).toContain("Foe: Moor Raiders. Strength left: 8.");
   });
 });
 
