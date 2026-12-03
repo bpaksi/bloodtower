@@ -32,7 +32,7 @@ const scene = (over: Record<string, unknown> = {}) => ({
   guard: null,
   foe: {
     id: "foe-level-1",
-    name: "Cave Wolves",
+    name: "Road Raiders",
     level: 1,
     wounds: 7,
     start: 7,
