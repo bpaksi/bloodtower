@@ -101,7 +101,11 @@ const narrationFrom = (story: LoadedStory["pack"], assets: PackAssetIndex) => {
   const lines = story.assets.flatMap((row) =>
     row.type === "line" && OUTCOME_LINE_IDS.includes(row.id) ? [row.id] : [],
   );
-  return { lines, clips: lines.filter((id) => assets.indexed.get(id)?.kind === "line") };
+  // A clip is packed when the asset route can serve it by id: named by `assets/index.json`, or
+  // declared with its own file in pack.yaml.
+  const packed = (id: string) =>
+    assets.indexed.get(id)?.kind === "line" || assets.declaredSounds.has(id);
+  return { lines, clips: lines.filter(packed) };
 };
 
 const storyPlayData = (

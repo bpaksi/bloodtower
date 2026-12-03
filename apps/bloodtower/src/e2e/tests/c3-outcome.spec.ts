@@ -5,6 +5,7 @@ import { type Browser, expect, type Page, type TestInfo, test } from "@playwrigh
 import { openDatabase } from "../../server/db/client.ts";
 import { projectGameRecords } from "../../server/events/gameStats.ts";
 import { createEventStore } from "../../server/events/store.ts";
+import { unvoiceOutcomeLines } from "../../server/pack/unvoiceOutcome.ts";
 import {
   enterWithoutTower,
   enterWithTower,
@@ -59,12 +60,24 @@ if (EAST_BUILDINGS.length < 4) throw new Error("The base board needs four buildi
 
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
-const c3Packs = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "c3-outcome-packs-"));
+const copyPacks = (prefix: string): string => {
+  const root = mkdtempSync(join(tmpdir(), prefix));
   const source = join(import.meta.dirname, "../../../../../packs");
   for (const id of ["base", "test", "dracula"]) {
     cpSync(join(source, id), join(root, id), { recursive: true });
   }
+  return root;
+};
+
+/** The packs with no outcome narration clip, so each outcome beat runs on the host's 4 s timer. */
+const silentPacks = (): string => {
+  const root = copyPacks("c3-outcome-silent-");
+  unvoiceOutcomeLines(root);
+  return root;
+};
+
+const c3Packs = (): string => {
+  const root = silentPacks();
   const file = join(root, "base", "tuning.yaml");
   const text = readFileSync(file, "utf8");
   const edited = text.replace("c3_end_after_chapter_1: false", "c3_end_after_chapter_1: true");
@@ -75,11 +88,7 @@ const c3Packs = (): string => {
 
 /** The packs with a clip listed for the skulls loss line that no browser can play (#684). */
 const brokenClipPacks = (lineId: string): string => {
-  const root = mkdtempSync(join(tmpdir(), "c3-outcome-clip-"));
-  const source = join(import.meta.dirname, "../../../../../packs");
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(source, id), join(root, id), { recursive: true });
-  }
+  const root = copyPacks("c3-outcome-clip-");
   const assets = join(root, "test", "assets");
   writeFileSync(join(assets, "broken-line.m4a"), "not audio");
   const entry = {
@@ -142,12 +151,15 @@ const openTable = async (
   options: {
     c3?: boolean;
     packsDir?: string;
+    /** The repo's packs as they are, draft narrator clips and all. */
+    voiced?: boolean;
     tower?: boolean;
     seed?: string;
     hints?: "on" | "off";
   } = {},
 ): Promise<Table> => {
-  const packsDir = options.packsDir ?? (options.c3 ? c3Packs() : undefined);
+  const packsDir =
+    options.packsDir ?? (options.voiced ? undefined : options.c3 ? c3Packs() : silentPacks());
   const host = await startAcceptanceHost(testInfo, {
     seed: options.seed ?? BASE_SEED,
     fakeWait: true,
@@ -618,6 +630,35 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(table.board.locator("[data-outcome-audio]")).toHaveCount(0);
       table.clock.advance(4_000);
       await outcomeStageIs(table, "summary");
+    } finally {
+      await table.close();
+    }
+  });
+
+  test("#684: the test pack's narrator clip plays on the board, and its end moves the scene on", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const table = await openTable(browser, testInfo, {
+      seed: `${BASE_SEED}~test-supply:1~test-kingdom:E`,
+      voiced: true,
+    });
+    try {
+      const errors: string[] = [];
+      table.board.on("console", (message) => {
+        if (message.text().includes("outcome-line-audio")) errors.push(message.text());
+      });
+      // A real board has been pressed before play begins, which lets the browser start audio.
+      await table.board.locator("body").click({ position: { x: 5, y: 5 } });
+      await playUntilOutcome(table);
+      await expect(table.board.locator("[data-outcome-audio]")).toHaveAttribute(
+        "data-outcome-audio",
+        "finale-loss.skulls~vo-01",
+        { timeout: 20_000 },
+      );
+      // The host's clock never moves: only the end of the clip can do this.
+      await outcomeStageIs(table, "summary");
+      expect(errors).toEqual([]);
     } finally {
       await table.close();
     }

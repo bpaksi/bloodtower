@@ -259,6 +259,12 @@ const winChapterOne = async (game: Game) => {
   expect(beat(game)?.stage).toBe("stamp");
 };
 
+/** The chapter 1 win's closing line has a clip in the test pack: the board reports its end (#684). */
+const hearClosingLine = async (game: Game) => {
+  game.session.narrationEnded("chapter-win.01~vo-01");
+  await game.session.whenIdle();
+};
+
 const SEED = "c315~test-event:none";
 
 describe("C3/15 the chapter card at the start", () => {
@@ -353,7 +359,7 @@ describe("C3/15 the chapter end in C3 (Q-C3-01)", () => {
     expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("scene");
     await game.tick(4_000);
     expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("closing");
-    await game.tick(4_000);
+    await hearClosingLine(game);
     expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("summary");
     await game.tick(4_000);
     expect(game.session.state().screen).toBe("session");
@@ -380,7 +386,7 @@ describe("C3/15 the chapter end in C3 (Q-C3-01)", () => {
     await again.tick(4_000);
     expect(again.session.projectDevice(again.pad).table?.outcome?.stage).toBe("scene");
     await again.tick(4_000);
-    await again.tick(4_000);
+    await hearClosingLine(again);
     await again.tick(4_000);
     expect(again.session.state().screen).toBe("session");
     expect(chapters(again).nodes.filter((n) => n === "cue:CUE-005:1")).toHaveLength(1);

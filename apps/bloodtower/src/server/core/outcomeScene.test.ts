@@ -11,6 +11,7 @@ import { createSessionStore } from "../db/store.ts";
 import { projectGameRecords } from "../events/gameStats.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
+import { unvoiceOutcomeLines } from "../pack/unvoiceOutcome.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -23,11 +24,12 @@ import { type CoreSession, createCoreSession } from "./session.ts";
  */
 
 const repoPacksDir = join(import.meta.dirname, "../../../../../packs");
-const copyPacks = (c3End: boolean): string => {
+const copyPacks = (c3End: boolean, options: { voiced?: boolean } = {}): string => {
   const dir = mkdtempSync(join(tmpdir(), "outcome-scene-packs-"));
   for (const id of ["base", "test", "dracula"]) {
     cpSync(join(repoPacksDir, id), join(dir, id), { recursive: true });
   }
+  if (!options.voiced) unvoiceOutcomeLines(dir);
   if (c3End) {
     const file = join(dir, "base", "tuning.yaml");
     const text = readFileSync(file, "utf8");
@@ -57,15 +59,18 @@ writeFileSync(
     },
   }),
 );
+/** The test pack as it is in the repo: its draft narrator clips are declared in pack.yaml. */
+const draftDir = copyPacks(false, { voiced: true });
 const catalogs = {
   c3: loadStoryCatalog(c3Dir),
   next: loadStoryCatalog(c4Dir),
   clip: loadStoryCatalog(clipDir),
+  draft: loadStoryCatalog(draftDir),
 };
 afterAll(() => {
-  rmSync(c3Dir, { recursive: true, force: true });
-  rmSync(c4Dir, { recursive: true, force: true });
-  rmSync(clipDir, { recursive: true, force: true });
+  for (const dir of [c3Dir, c4Dir, clipDir, draftDir]) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 const dirs: string[] = [];
@@ -112,9 +117,21 @@ type Game = {
 
 const realGame = async (
   seed: string,
-  options: { c3?: boolean; clip?: boolean; tower?: boolean; hints?: "on" | "off" } = {},
+  options: {
+    c3?: boolean;
+    clip?: boolean;
+    draft?: boolean;
+    tower?: boolean;
+    hints?: "on" | "off";
+  } = {},
 ): Promise<Game> => {
-  const catalog = options.c3 ? catalogs.c3 : options.clip ? catalogs.clip : catalogs.next;
+  const catalog = options.c3
+    ? catalogs.c3
+    : options.clip
+      ? catalogs.clip
+      : options.draft
+        ? catalogs.draft
+        : catalogs.next;
   const dir = mkdtempSync(join(tmpdir(), "bloodtower-outcome-"));
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
@@ -455,6 +472,17 @@ describe("C3/16 outcome scene (win or loss)", () => {
     await playUntilOutcome(game);
     expect(outcomeOf(game)).toMatchObject({ stage: "scene", lineId: SKULLS_LINE, clip: true });
     expect(boardOutcomeOf(game)).toEqual(outcomeOf(game));
+    await game.tick(4_500);
+    expect(outcomeOf(game)?.stage).toBe("scene");
+    game.session.narrationEnded(SKULLS_LINE);
+    await game.session.whenIdle();
+    expect(outcomeOf(game)?.stage).toBe("summary");
+  });
+
+  it("#684: a draft clip declared in pack.yaml counts as packed", async () => {
+    const game = await realGame(`${SEED}~test-supply:1~test-kingdom:E`, { draft: true });
+    await playUntilOutcome(game);
+    expect(outcomeOf(game)).toMatchObject({ stage: "scene", lineId: SKULLS_LINE, clip: true });
     await game.tick(4_500);
     expect(outcomeOf(game)?.stage).toBe("scene");
     game.session.narrationEnded(SKULLS_LINE);
