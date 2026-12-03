@@ -83,7 +83,7 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
     });
     expect(html).toContain("Tomas counts ten gold out of the village box.");
     // DEC-827 (BE-03): the quest pays the group 10 gold, not an amount a hero.
-    expect(html).toContain("You gain: 10 gold, 10 gold to the group");
+    expect(html).toContain("You gain: 10 gold, 10 gold shared by the group");
     expect(html).not.toContain("gold each");
     expect(html.match(/data-badge="quest-gold"/g)).toHaveLength(1);
     expect(html).toContain("quest +10");
