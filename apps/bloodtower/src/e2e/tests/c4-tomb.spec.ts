@@ -644,11 +644,8 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    const { seed, found } = findSeed("keep", "", (tomb) =>
-      pathTo(tomb, (door, room) => room?.kind === "nothing" && door !== 0),
-    );
-    // A second empty room past the first, so three rooms (the entrance's too) are cleared.
-    const deeper = findSeed("keep3", "", (tomb) => {
+    // Two empty rooms in a row, so three rooms (the entrance's too) are cleared.
+    const deeper = findSeed("keep", "", (tomb) => {
       for (const first of DIRECTIONS) {
         const one = roomBehind(tomb, tomb.rooms[0]?.doors[first]);
         if (one?.kind !== "nothing") continue;
@@ -658,7 +655,6 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       }
       return null;
     });
-    expect(found.length).toBeGreaterThan(0);
     const first = await startGame(browser, testInfo, deeper.seed, SOLO);
     const { databasePath } = first.session;
     let before: string[] = [];
