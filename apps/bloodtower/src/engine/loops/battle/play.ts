@@ -190,9 +190,12 @@ const heroInput = (play: PlayState, heroId: string): BattleHeroInput => {
 
 const foeLevelOf = (play: PlayState): number => tryChapters(play)?.foeLevel ?? 1;
 
-/** The battle's seed is the game's, the day and the group, so a replay deals the same cards. */
-const battleSeed = (play: PlayState, groupId: string): string =>
-  `${shellState().seed}:battle:${play.dayNumber}:${groupId}`;
+/**
+ * The battle's seed is the game's, the day and the group, so a replay deals the same cards. A Tomb
+ * holds several battles in one day, so its seed also names the battle.
+ */
+const battleSeed = (play: PlayState, groupId: string, tombFight?: string): string =>
+  `${shellState().seed}:battle:${play.dayNumber}:${groupId}${tombFight ? `:tomb:${tombFight}` : ""}`;
 
 /**
  * A battle cue to the tower. A sound goes out at the volume the table kept on Pick story, like the
@@ -545,8 +548,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     const foe = takeFoe(play, group.spaceId, input.foe ?? (input.quest ? {} : null));
     const level = foe.level;
     const entry = foeEntry(input.foe?.as ?? level);
-    const seed = battleSeed(play, input.groupId);
     const tomb = input.tomb;
+    const seed = battleSeed(play, input.groupId, tomb?.fight);
     const battle = startBattle(
       {
         seed,

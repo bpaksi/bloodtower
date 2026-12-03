@@ -539,6 +539,43 @@ describe("C4/06 EV-12 battle rooms hold the quest's foe at the quest's level", (
   });
 });
 
+describe("each battle in a Tomb deals its own cards and rolls", () => {
+  const seedOf = (state: ShellState): string => {
+    const seed = battle(state)?.battle.seed;
+    if (!seed) throw new Error("No battle is on.");
+    return seed;
+  };
+  const toRoomFour = (state: ShellState) =>
+    press(press(visit(state), "--bold--right"), "--bold--ahead");
+
+  it("room after room and into the guardian, on one day", () => {
+    let state = toRoomFour(build());
+    const first = seedOf(state);
+    state = press(fight(nextBattle(state, 1)), "--bold--ahead");
+    const second = seedOf(state);
+    state = fight(nextBattle(state, 1));
+    const kept = structuredClone(record(state));
+    state = press(press(visit(build({ tomb: kept })), "--bold--right"), "--listen--left");
+    state = press(press(state, "--guard--left"), "--guard--left");
+    expect(new Set([first, second, seedOf(state)]).size).toBe(3);
+  });
+
+  it("a room fought again after a retreat", () => {
+    const state = toRoomFour(build());
+    const first = seedOf(state);
+    const out = retreat(state);
+    const again = toRoomFour(build({ tomb: structuredClone(record(out)) }));
+    expect(seedOf(again)).not.toBe(first);
+  });
+
+  it("the same one after a save and a Continue before it", () => {
+    const door = press(visit(build()), "--bold--right");
+    const restored = saveAndRestore(door);
+    const direct = seedOf(press(door, "--bold--ahead"));
+    expect(seedOf(press(restored, "--bold--ahead"))).toBe(direct);
+  });
+});
+
 describe("C4/06 EV-19 a trap fall in the Tomb", () => {
   it("(a) a fallen hero is at 1 hit point and goes on with the group", () => {
     let state = press(visit(build({ hp: { "hero-a": 4 } })), "--bold--left");
@@ -661,7 +698,8 @@ describe("C4/06 EV-20 a trap fall through the session", () => {
     expect(sheet(state, "hero-a")).toMatchObject({ corruptions: 1, hp: { hp: 1 } });
     state = endWait(state);
     expect(offers(state).some((o) => o.promptId.startsWith("tomb--"))).toBe(true);
-    state = press(nextBattle(state, 1, [true]), `--guard--${onward}`);
+    // Bold: an on-guard stance's seeded hit could take the hero the rocks left at 1.
+    state = press(nextBattle(state, 1, [true]), `--bold--${onward}`);
     expect(battle(state)?.battle.heroes.map((h) => h.out)).toEqual([false, false]);
     state = fight(state);
     expect(tomb(state)?.step.kind).toBe("room");

@@ -119,6 +119,8 @@ export type PlayState = {
           guardianOf?: string;
           /** Spells each hero has cast this visit (DEC-652). */
           usedSpells: Record<string, SpellId[]>;
+          /** Names this battle among all the Tomb's, so one day's battles do not repeat. */
+          fight: string;
         };
       }
     | { kind: "tomb"; groupId: string; questId: string; movesLeft: number }

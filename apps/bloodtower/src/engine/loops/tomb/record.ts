@@ -16,6 +16,8 @@ export type TombRecord = {
   /** A battle room's foe left standing by a retreat or a fall, by room id (DEC-651). */
   standing: Record<string, { level: number; wounds: number }>;
   exitFound: boolean;
+  /** Battles started in this Tomb, so each deals its own. Absent in a save from before them. */
+  battles?: number;
 };
 
 /** The base tuning's `tomb` block, or an error that names the missing piece. */

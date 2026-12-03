@@ -267,6 +267,7 @@ const startRoomBattle = (local: TombLocal, stance: TrapStance): void => {
   const guardian = room.kind === "guardian";
   const standing = record.standing[room.id];
   const up = guardian ? tombTuningFrom(play.content.tuning).guardian.level_up : 0;
+  record.battles = (record.battles ?? 0) + 1;
   play.childInput = {
     kind: "battle",
     groupId: local.groupId,
@@ -281,6 +282,7 @@ const startRoomBattle = (local: TombLocal, stance: TrapStance): void => {
     },
     tomb: {
       stance,
+      fight: `${local.questId}:${record.battles}`,
       ...(guardian ? { guardianOf: local.questId } : {}),
       usedSpells: local.usedSpells,
     },
