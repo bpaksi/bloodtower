@@ -429,8 +429,12 @@ describe("Enter on a wild quest marker in a real game (F1/04)", () => {
     await enterForestMenu(game);
     const before = goldOf(game);
     await pressLabel(game, "Quest");
-    // The pack's own words, exactly: the toll, then Leave. Fight is hidden (no battles yet).
-    expect(model(game).options.map((o) => o.label)).toEqual(["Pay the toll (10 gold)", "Leave"]);
+    // The pack's own words, exactly: Fight (on from C4/04), the toll, then Leave.
+    expect(model(game).options.map((o) => o.label)).toEqual([
+      "Fight",
+      "Pay the toll (10 gold)",
+      "Leave",
+    ]);
     await pressOption(game, TOLL);
     await pressOffer(game, "leave");
     const after = goldOf(game);

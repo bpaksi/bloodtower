@@ -239,7 +239,8 @@ test.describe("F1/04 chapter 1 won through Enter on the wild marker", { tag: "@i
       await expect(quest).toContainText("1 move");
       await actOn(pad, quest);
       await expect(deviceMain(pad).locator('[data-building="quest"]')).toBeVisible();
-      expect(await idsOf(pad)).toEqual([TOLL, LEAVE]);
+      // Fight is on from C4/04, first among the pack's options.
+      expect(await idsOf(pad)).toEqual(["--qopt--fight", TOLL, LEAVE]);
       await actOn(pad, optionById(pad, TOLL));
       await endQuestSteps(pad, waitClock);
       await expect(optionByLabel(pad, "Quest")).toHaveCount(0);

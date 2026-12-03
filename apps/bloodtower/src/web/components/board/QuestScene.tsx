@@ -47,6 +47,13 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     outcomeShort: "You don't have ten. They take what you have, and a beating for the rest.",
     endHook: "The road is clear. Past the trees, the old keep stands on its hill.",
   },
+  // C4/14 Copy `plain.scene` (Loremaster): the test plain scene, which has no later lines.
+  road: {
+    title: "Scene",
+    opening: ["Shapes move on the road ahead. They have seen you."],
+    outcome: {},
+    endHook: "",
+  },
 };
 
 export const QUEST_SCENE_COPY = {
@@ -80,7 +87,7 @@ export function questWords(quest: Quest): string[] {
       return line ? [line] : [];
     }
     case "end":
-      return copy ? [copy.endHook] : [];
+      return copy?.endHook ? [copy.endHook] : [];
   }
 }
 
@@ -257,7 +264,8 @@ export function QuestScene({ quest }: { quest: Quest }) {
               </figcaption>
             )}
           />
-          {quest.phase === "choose" ? (
+          {/* A choice that offers Fight is asked by its buttons (C4/14 mockup). */}
+          {quest.phase === "choose" && !quest.options.some((option) => option.fight) ? (
             <p data-quest-prompt="" style={painting ? PROMPT_ON_ART : undefined}>
               {QUEST_SCENE_COPY.choicePrompt}
             </p>

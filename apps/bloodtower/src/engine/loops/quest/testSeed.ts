@@ -1,6 +1,6 @@
 import type { PlayState } from "../chapter/playState.ts";
 import type { PlainScene } from "../scene/scene.ts";
-import { AMBUSH, CURSE, HERALD } from "./fixtures.ts";
+import { AMBUSH, CURSE, HERALD, ROAD } from "./fixtures.ts";
 import { ensureQuests } from "./store.ts";
 
 /**
@@ -17,6 +17,7 @@ const FIXTURE_SCENES: Record<string, PlainScene> = {
   herald: HERALD,
   ambush: AMBUSH,
   curse: CURSE,
+  road: ROAD,
 };
 
 const MARKER = /~test-quest:([\w-]*)=([\w-]*)/g;
