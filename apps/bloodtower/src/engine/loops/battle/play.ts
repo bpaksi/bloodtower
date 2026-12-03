@@ -25,8 +25,10 @@ import {
   choose,
   coverRetreat,
   offers,
+  pauseClock,
   pick,
   pickFor,
+  resumeClock,
   type SpellId,
   startBattle,
   tick,
@@ -780,8 +782,9 @@ export const takeBattleRefusal = (stack: { loopId: string; local: unknown }[]): 
 };
 
 /**
- * PT-20: the silence clock of the open action step, or null. The host times `silentSeconds`, from 0
- * at each action step and again at 0 after a Continue (Bob, 2026-11-14), and sends `battle-silent`.
+ * PT-20: the silence clock of the open action step, or null. The host times the `seconds` still to
+ * run, counted from 0 at each action step and again after a Continue (Bob, 2026-11-14), and sends
+ * `battle-silent`.
  */
 export const openBattleSilence = (
   stack: readonly { loopId: string; local: unknown }[],
@@ -791,7 +794,25 @@ export const openBattleSilence = (
   if (waitingFor(local.battle).length === 0) return null;
   return {
     key: `battle-${local.groupId}-r${local.battle.round}`,
-    seconds: local.battle.tuning.silentSeatSeconds,
+    seconds: Math.max(0, local.battle.tuning.silentSeatSeconds - local.battle.silence.elapsed),
+  };
+};
+
+/**
+ * DEC-154, C4/02 EV-16(c): a pause or an open gear panel stops the open step's silence clock with
+ * `elapsedSeconds` more counted. Nothing happens when the step named by `key` has moved on.
+ */
+export const holdBattleSilence = (
+  stack: LoopFrame[],
+  key: string,
+  elapsedSeconds: number,
+): void => {
+  const frame = battleFrame(stack);
+  if (!frame || openBattleSilence(stack)?.key !== key) return;
+  frame.local = {
+    ...frame.local,
+    // The stretch being counted ran while play did, so the clock is running for it.
+    battle: pauseClock(tick(resumeClock(frame.local.battle), elapsedSeconds)),
   };
 };
 
@@ -802,7 +823,8 @@ export const applyBattleSilence = (stack: LoopFrame[], key: string): boolean => 
   if (!frame || !open || open.key !== key) return false;
   frame.local = {
     ...frame.local,
-    battle: tick(frame.local.battle, open.seconds),
+    // The host's timer ran out its time: a whole step's seconds covers it with no rounding left over.
+    battle: tick(resumeClock(frame.local.battle), frame.local.battle.tuning.silentSeatSeconds),
   };
   return true;
 };
