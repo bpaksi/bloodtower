@@ -59,7 +59,7 @@ const scene = (kind: Beat["kind"], endOver: Partial<End> = {}, waitsForPick = fa
     round: 1,
     canRetreat: true,
     guard: null,
-    foe: { id: "foe-level-2", name: "Barrow Wights", level: 2, wounds: 3, start: 9, traits: [] },
+    foe: { id: "foe-level-2", name: "Moor Raiders", level: 2, wounds: 3, start: 9, traits: [] },
     heroes: [hero("hero-a", "Hero A"), hero("hero-b", "Hero B")],
     waiting: [],
     choice: null,
