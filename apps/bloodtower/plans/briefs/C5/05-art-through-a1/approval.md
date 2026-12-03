@@ -16,10 +16,10 @@ One line per asset id in `packs/test/assets/index.json`; EV-04 checks every id i
 - [x] painting.ch1-the-roads — approved by Bob 2026-11-27
 - [x] painting.ch2-the-keep — approved by Bob 2026-11-27
 - [x] painting.ch3-the-tower — approved by Bob 2026-11-27
-- [x] foe.level-1 — approved by Bob 2026-11-27
+- [x] foe.level-1 — approved by Bob 2026-11-27; repaint approved by Bob 2026-12-03 (#671)
 - [x] foe.level-2 — approved by Bob 2026-11-27
 - [x] foe.level-3 — approved by Bob 2026-11-27
-- [x] foe.level-4 — approved by Bob 2026-11-27
+- [x] foe.level-4 — approved by Bob 2026-11-27; repaint approved by Bob 2026-12-03 (#671)
 - [x] foe.warden~phase-1 — approved by Bob 2026-11-27
 - [x] foe.warden~phase-2 — approved by Bob 2026-11-27
 - [x] foe.warden~phase-3 — approved by Bob 2026-11-27
@@ -89,6 +89,8 @@ Change note 2026-11-27 (foe fixes, Bob): foe.keep-garrison is redone so the far 
 
 Change note 2026-12-02 (Bob's ticks, #826, drafts from PR #711): Bob approved eight as final, after seeing all seven pictures and being given the horn to play, with no redo notes. Rows added, ticked: painting.quest-herald, painting.quest-ambush, painting.quest-shrine, painting.quest-last-stand, item.tomas-map, item.signet and item.oath-blade above, and snd.battle_start in its base pack list below. These eight are now declared `final` in `packs/test/pack.yaml` and `packs/base/pack.yaml`. No other tick or status changes; no file is redone.
 
+Change note 2026-12-03 (#654, #671, #677): Marked the 37 Bob-approved 2026-11-27 C5-05 assets `final` in `packs/test/pack.yaml` (29 stills) and `packs/base/pack.yaml` (6 hero portraits; `painting.cover` and `glow.cover` stay cover-only). Repainted `foe.level-1` (forest ambush) and `foe.level-4` (Blood Tower night) so levels 1 and 4 read apart; Bob approved both repaints on 2026-12-03, keeping them `final`. Added six Charon battle narration clips (`vo.narrator.battle-*`) as `draft` in `packs/base/pack.yaml`, unticked below.
+
 ## Base pack hero portraits (Bob)
 
 Not part of EV-04 (base pack, not `packs/test`). Nothing is final until Bob ticks it here.
@@ -121,3 +123,14 @@ Change note 2026-11-27 (ruling 30 redo, after Bob listened at 7:40 AM ET): all t
 Change note 2026-11-27 (music, by Bob's direction at 8:00 AM ET, “all 3 should have music, slight different variances”): all three listen sounds now carry a variation of one shared low, dark cavern music motif (a D minor drone with a soft upper note), made with ffmpeg only. snd.listen-nothing is the calm variation under faint drips and a slight breeze; snd.listen-battle is a slightly tenser, pulsing variation under muffled talking and a crackling fire; snd.listen-trap is the dread variation, which plays alone after the catch, once the room tone drops out. Now 2.5 s each, still about −20 LUFS, still `draft` and unticked.
 
 Change note 2026-11-27 (Bob's 8:00 AM ET notes, applied): snd.listen-trap is now “ambience drops out, dread music only, no mechanism”: the shared cavern bed and motif, then the room tone, breeze and one far drip drain away fast, leaving only the dread variation; the catch, ratchet and grind are removed. snd.listen-battle is now “low talking and fire”: two muffled voices and a fire crackle over the tenser variation, with no footsteps or hits. snd.listen-nothing keeps the calm variation, with the drips set well back and a very slight breeze. Still 2.5 s, about −20 LUFS, `draft` and unticked. Bob's direction overrides the DEC-618 content wording (“a click and a drip”, “shuffling and breathing”) and ruling 30's “ambience not on the 1.0 list” line for these sounds; updating the DEC-618 card is a Gamewright follow-up.
+
+## Base pack battle narration (Bob)
+
+Not part of EV-04 (base pack, #671, #677). Nothing is final until Bob ticks it here.
+
+- [ ] vo.narrator.battle-round-won — approved by Bob
+- [ ] vo.narrator.battle-round-lost — approved by Bob
+- [ ] vo.narrator.battle-victory — approved by Bob
+- [ ] vo.narrator.battle-reward — approved by Bob
+- [ ] vo.narrator.battle-retreat — approved by Bob
+- [ ] vo.narrator.battle-fall — approved by Bob

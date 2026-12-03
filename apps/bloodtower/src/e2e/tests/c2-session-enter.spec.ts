@@ -94,7 +94,8 @@ test("base board setup shows its steps and waits for one press", async ({ browse
     await expect(steps).toHaveCount(3);
     expect((await steps.allInnerTexts()).map((t) => t.trim())).toEqual(STEPS);
     await expect(board.page.locator("main button")).toHaveCount(0);
-    expect(await bodyLabels(padA.page)).toEqual(["Board is set up"]);
+    // The board's screen can lead the iPad's own render: wait for the iPad's button (#823).
+    await expect.poll(() => bodyLabels(padA.page)).toEqual(["Board is set up"]);
     await expect(bodyButtons(padA.page).first()).toHaveClass(/bt-primary/);
     await shot(board.page, "base-board-board", testInfo);
     await shot(padA.page, "base-board-ipad", testInfo);
@@ -120,7 +121,7 @@ test("base board setup shows its steps and waits for one press", async ({ browse
     const padB = await openPad(browser, session.baseURL, session.host.joinCode);
     contexts.push(padB.context);
     await expect(deviceMain(padB.page)).toHaveAttribute("data-screen", "base-board");
-    expect(await bodyLabels(padB.page)).toEqual(["Board is set up"]);
+    await expect.poll(() => bodyLabels(padB.page)).toEqual(["Board is set up"]);
 
     // One press moves on. A second iPad's press after it changes nothing.
     await press(padA.page, "base-board-done");
@@ -147,7 +148,7 @@ test("base board setup shows its steps and waits for one press", async ({ browse
     await expect(board.page.locator('[data-startup-panel="tower-choice"]')).toContainText(QUESTION);
     await expect(board.page.locator("main button")).toHaveCount(0);
     await expect(board.page.locator("[data-join-corner]")).toHaveCount(1);
-    expect(await bodyLabels(padA.page)).toEqual(["Connect Tower", "Play without Tower"]);
+    await expect.poll(() => bodyLabels(padA.page)).toEqual(["Connect Tower", "Play without Tower"]);
     await expect(bodyButtons(padA.page).nth(0)).toHaveClass(/bt-primary/);
     await expect(bodyButtons(padA.page).nth(1)).toHaveClass(/bt-secondary/);
     for (const text of ["Continue", "Play"]) {
