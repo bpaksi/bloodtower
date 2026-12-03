@@ -138,11 +138,10 @@ The whole board opens. Two quests: The Lock and The Last Stand. When both are do
 | `the lock opening` *new* | The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring. | DEC-662, Q-C3-10 |
 | `needs the Warden's Signet` | Needs the Warden's Signet | DEC-654 (the disabled option's reason) |
 | `the lock, option, signet` *new* | Turn the Signet | DEC-674 |
-| `the lock, option, force` *new* | Force it | DEC-674 (a level-up battle) |
 | `the lock, signet` *new* | The ring turns in the lock. The gate opens without a sound. | DEC-674 (the Signet is kept) |
-| `the lock, force` *new* | You set your shoulders to the gate. Behind it, something hears you. | DEC-674 (the battle starts) |
-| `the lock, force won` *new* | The gate gives. What guarded it doesn't get up. | DEC-674 |
 | `the lock end hook` *new* | The Tower road is open. | DEC-662 |
+
+*Force it* and its two lines (`the lock, force`, `the lock, force won`) were dropped by Bob, 2026-12-02, via Warden (DEC-674). Without the Signet, The Lock shows disabled with `needs the Warden's Signet`.
 
 ### The Last Stand (plain scene with a battle, the Grass Sea)
 
@@ -162,7 +161,7 @@ A random level 3 foe (Q-C3-11), read as the Warden's sworn guard.
 |---|---|---|
 | `chapter 3 win, Loremaster` | The gate is open and the last stand held. The Warden's door is open, for now. | C4 Q-C4-01 (C4's win line). Was: "The Lock is turned…", which misreads a forced gate |
 | `seal break ch3, Loremaster` | The last stand holds, and the third seal breaks. Only the Warden remains. | C4 Q-C4-10 (kept) |
-| `seal-break-live, seal3` *new* | The Tower Seal | C4 seal-break-live names only two |
+| `seal-break-live, seal3` *new* | The Warden's Seal | C4/13 Copy `seal.3.name`; DEC-303 (Bob, 2026-11-27 and 2026-12-02, via Warden). Was: "The Tower Seal" |
 
 ## The finale: the Tower (1.0)
 
