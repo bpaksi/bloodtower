@@ -514,7 +514,7 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       const picks = deviceMain(pad).locator('[data-tomb-picker="pit"] button');
       game.session.waitClock?.advance(30_000);
       await holdsFor(500, () => expect(picks).toHaveCount(3));
-      await expectNameButtons(picks, ["Hero A", "Hero B", "Hero C"]);
+      await expectNameButtons(picks, ["Halden", "Silas", "Tilda"]);
       await expect(deviceMain(pad).locator("[data-tomb-title]")).toHaveText("Who takes the fall?");
       await expect(deviceMain(pad).locator("[data-tomb-pit-line]")).toHaveText(PIT_LINE);
       await expectToolbar(pad);
@@ -736,9 +736,9 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
         "Who takes the Signet?",
       );
       await expectNameButtons(deviceMain(pad).locator('[data-tomb-picker="signet"] button'), [
-        "Hero A",
-        "Hero B",
-        "Hero C",
+        "Halden",
+        "Silas",
+        "Tilda",
       ]);
       await expectToolbar(pad);
       await shoot(testInfo, "ev20-signet", game);
