@@ -89,14 +89,14 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: PT-04: the first win shows "Best: this game".
 - Method: playwright
 - How: `c3-stats.spec.ts`: fixture where the viewed game is the only win under its key (wins under other keys and a loss under its own key exist).
-- Pass evidence: on board and iPad the length line carries `[COPY: Best: this game]` (Copy table `stats.best.first`) and no best minutes figure; the average still shows.
+- Pass evidence: on board and iPad the length line carries "Best: this game" (Copy table `stats.best.first`) and no best minutes figure; the average still shows.
 - Fails if: a minutes figure from another key shows, the line is missing, or the "No win yet" text shows.
 
 ### EV-15 — No earlier win shows "No win yet to compare" (PT-04)
 - Requirement: PT-04 (Bob, 2026-11-14, adopted): "No win yet to compare" shows only when no win exists under the game's key; a lost game with an earlier win under its key shows that earlier best (keeps approved EV-01).
 - Method: playwright
 - How: fixtures: (a) a lost game whose key has no won game; (b) a first game ever (lost); (c) a lost game whose key holds an earlier 40 min win (the `c3-stats-loss` fixture of EV-01).
-- Pass evidence: (a) and (b) the length line carries `[COPY: No win yet to compare]` (Copy table `stats.best.none`), with no minutes figure and no "Best: this game"; (c) the length line shows the earlier best (40 min) and the average, and neither `[COPY: No win yet to compare]` nor `[COPY: Best: this game]`.
+- Pass evidence: (a) and (b) the length line carries "No win yet to compare" (Copy table `stats.best.none`), with no minutes figure and no "Best: this game"; (c) the length line shows the earlier best (40 min) and the average, and neither "No win yet to compare" nor "Best: this game".
 - Fails if: (a) or (b) shows a zero, a dash, a blank, or "Best: this game"; (c) shows "No win yet to compare" or hides the earlier best because the game was lost.
 
 ### EV-16 — The average uses the same key and counts won and lost only (PT-03, PT-04)
@@ -162,4 +162,4 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - ANSWERED Q-C3-21 (Bob approved 2026-10-31): the fun rating is per iPad, shown per seat.
 - ANSWERED (PT-04, Bob, 2026-11-14, adopted): a lost game with an earlier win under its key shows the earlier best; "No win yet to compare" only when no win exists under the key (EV-15, EV-01).
 - ANSWERED (PT-10, Bob, 2026-11-14, adopted): the stats screen gets no tap row; the targets are read-only in the tuning file (EV-18).
-- OPEN (PT-04, copy; Loremaster to confirm, Bob 2026-11-14 adopted: Loremaster's layout call in step 45): how the two new lines sit with `stats.length` ("Length: {L} (best {B} · average {A})") is a Loremaster layout call (step 45).
+- ANSWERED (PT-04, copy; Loremaster, 2026-12-03, step 45): `stats.best.first` ("Best: this game") and `stats.best.none` ("No win yet to compare") replace `best {B}` in `stats.length`. First win: "Length: {L} (Best: this game · average {A})". No win under the key: "Length: {L} (No win yet to compare · average {A})". An earlier best keeps "Length: {L} (best {B} · average {A})".
