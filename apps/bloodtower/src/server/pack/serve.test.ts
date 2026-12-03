@@ -48,7 +48,7 @@ const startPackServer = async () => {
   temps.push(root);
   cpSync(join(packs, "base"), join(root, "base"), { recursive: true });
   cpSync(join(packs, "test"), join(root, "test"), { recursive: true });
-  mkdirSync(join(root, "test", "audio"));
+  mkdirSync(join(root, "test", "audio"), { recursive: true });
   writeFileSync(join(root, "test", "audio", "loop.m4a"), "audio-bytes");
   // One declared audio asset beside the cover and the stills.
   writeFileSync(join(root, "test", "assets", "theme.m4a"), "theme-bytes");
@@ -249,6 +249,19 @@ describe("A1-8b-2 EV-03: the host serves a packed file by asset id", () => {
     temps.push(root);
     cpSync(join(packs, "base"), join(root, "base"), { recursive: true });
     cpSync(join(packs, "test"), join(root, "test"), { recursive: true });
+    // The repo pack now declares this line as a draft with a file. Keep this EV-05 case
+    // as a real missing-file fixture: placeholder in the temp pack.yaml, no m4a on disk,
+    // and an index entry that names a hash file that is not present.
+    const packYaml = join(root, "test", "pack.yaml");
+    const yaml = readFileSync(packYaml, "utf8");
+    const next = yaml.replace(
+      /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
+      '{id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "$1"}',
+    );
+    if (next === yaml)
+      throw new Error("failed to mark seal-break.01~vo-01 as a missing placeholder");
+    writeFileSync(packYaml, next);
+    rmSync(join(root, "test", "assets", `${LINE_ID}.m4a`), { force: true });
     writeFileSync(
       join(root, "test", "assets", "index.json"),
       JSON.stringify({

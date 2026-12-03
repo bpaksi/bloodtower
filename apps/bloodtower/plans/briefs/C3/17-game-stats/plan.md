@@ -19,6 +19,7 @@ Keep this a checklist; do not write a second design doc.
 - Deps change: no
 - Runs: cloud
 - Amended 2026-11-14 for PT-03, PT-04, PT-10 (step 44): added EV-13 to EV-20; two Copy slots (`stats.best.first`, `stats.best.none`) as `[COPY: ...]`. EV-03 is unchanged (its fixture is one key). Rulings adopted by Bob 2026-11-14 are applied to EV-15 and EV-18; no approved eval is changed in place. Needs Bob's new approval row. Illusionist adds mockup states `#best-first` and `#best-none`; mockup.html is not edited here.
+- Rows 27–28 confirmed and placed 2026-12-03 (Loremaster, step 45): "Best: this game" and "No win yet to compare" (PT-04, DEC-917). They replace `best {B}` in the length line. mockup.html is not edited here.
 
 ## What it does
 
@@ -87,8 +88,8 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 | 24 | `help.title` | Help | C2 feature 04 |
 | 25 | `help.game-stats` | Here's how tonight went. Rate it if you like, then tap Play again. | locked 2026-10-31 (Loremaster); same text in screen-spec and EV-12 |
 | 26 | `help.close` | Close | C2 feature 04 |
-| 27 | `stats.best.first` | [COPY: Best: this game] | ruling PT-04 (2026-11-12) gives these words; Loremaster confirms and places it in the length line (step 45) |
-| 28 | `stats.best.none` | [COPY: No win yet to compare] | ruling PT-04 (2026-11-12) gives these words; Loremaster confirms and places it in the length line (step 45) |
+| 27 | `stats.best.first` | Best: this game | PT-04 (2026-11-12) and DEC-917; Loremaster confirms (2026-12-03, step 45). Replaces `best {B}` in `stats.length` on a first win under the key: "Length: {L} (Best: this game · average {A})" |
+| 28 | `stats.best.none` | No win yet to compare | PT-04 (2026-11-12) and DEC-917 (Bob, 2026-11-14, adopted: only when no win exists under the key); Loremaster confirms (2026-12-03, step 45). Replaces `best {B}` in `stats.length`: "Length: {L} (No win yet to compare · average {A})" |
 
 ## OPEN questions
 

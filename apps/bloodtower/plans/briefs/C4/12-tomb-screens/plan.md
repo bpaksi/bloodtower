@@ -86,15 +86,15 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 | 30 | `help.tomb-screens` | Pick Left, Ahead or Right on your iPad, then Listen, Bold or On guard on that card. Tap Leave to get out. | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 31 | `help.close` | Close | C2 feature 04 |
 
-### Signet Reveal and pick (Bob, 2026-12-02, via Warden)
+### Signet Reveal and pick (Bob, 2026-12-02, via Warden; copy ruled 2026-12-03)
 
-Bob approved this copy on 2026-12-03 (comment on issue #449). The art is `item.signet` from the test pack. Illusionist still adds a `#signet` tab to mockup.html; it is a follow-up art issue and does not block EV-20 (Bob, 2026-12-03).
+Rows 32 to 34 are the copy EV-20 needs: the board line, the iPad title, and one button per present hero labelled with the hero's name, as the Pit pick (row 20). Bob approved the board line and the iPad title as copy in his ruling of 2026-12-03 ([#449 comment](https://github.com/bpaksi/bloodtower/issues/449#issuecomment-7379230346)). The board line is the Ruined Keep script's `the barrow, signet` line, unchanged. The art is `item.signet` from the test pack. The `#signet` tab in mockup.html is a follow-up art issue and does not block EV-20 (Bob, 2026-12-03). The Reveal and the pick are in this screen, not the quest scene (#825).
 
 | # | Slot | Exact text | Source |
 |---|------|------------|--------|
-| 32 | `signet.board` | On one bony hand is a ring with the same crest: the Warden's Signet. | research/stories/ruined-keep/script.md; Bob, 2026-12-03 |
-| 33 | `signet.ipad.title` | Who takes the Signet? | Bob, 2026-12-03 |
-| 34 | `signet.ipad.button` | {hero} | Bob, 2026-12-03 (the hero's name, nothing else; one per present hero) |
+| 32 | `pack.board.signet` | On one bony hand is a ring with the same crest: the Warden's Signet. | research/stories/ruined-keep/script.md (`the barrow, signet`, DEC-674); Bob approved as copy, 2026-12-03 (#449 comment) (pack: The Ruined Keep and its evals). Shows on the board over `item.signet` when the Barrow's guardian falls. 68 characters, under the 120 limit |
+| 33 | `ipad.signet.title` | Who takes the Signet? | Bob approved as copy, 2026-12-03 (#449 comment); same shape as `trap.pit.title` and C3/14 `item.pick`. Shows on every present iPad over the hero buttons |
+| 34 | `ipad.signet.button` | {hero} | the hero's name, nothing else; one per present hero, none for an absent hero (DEC-653, DEC-674; EV-20); same as `trap.pit.button` |
 
 ## OPEN questions
 

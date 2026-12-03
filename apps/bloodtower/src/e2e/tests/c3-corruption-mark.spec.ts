@@ -148,7 +148,7 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
       await expect(board.locator("[data-corruption-mark]")).toHaveCount(1);
       const mark = band.locator('[data-hero-panel="hero-b"] [data-corruption-mark="hero-b"]');
       await expect(mark).toHaveCount(1);
-      await expect(mark).toHaveAttribute("aria-label", label("Hero B"));
+      await expect(mark).toHaveAttribute("aria-label", label("Tilda"));
       expect((await mark.textContent())?.trim()).toBe("");
       await expect(mark.locator("svg")).toBeVisible();
       await expect(
@@ -222,7 +222,7 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
       await expect.poll(() => markIds(board2), { timeout: 20_000 }).toEqual(["hero-b"]);
       await expect(
         board2.locator('[data-hero-panel="hero-b"] [data-corruption-mark="hero-b"]'),
-      ).toHaveAttribute("aria-label", label("Hero B"));
+      ).toHaveAttribute("aria-label", label("Tilda"));
       await expect(pad2.locator("[data-menu]")).toHaveCount(0);
       await expect(deviceMain(pad2)).toHaveAttribute("data-paused", "false");
       await expect(board2.locator("main.bt-board")).toHaveAttribute("data-paused", "false");
@@ -251,7 +251,7 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
       await expect(span.locator('[data-corruption-mark="hero-b"]')).toHaveCount(1);
       await expect(span.locator('[data-corruption-mark="hero-b"]')).toHaveAttribute(
         "aria-label",
-        label("Hero B"),
+        label("Tilda"),
       );
       await expect(span.locator('[data-corruption-mark="hero-a"]')).toHaveCount(0);
     } finally {
@@ -268,11 +268,11 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
       await expect(span.locator("[data-corruption-mark]")).toHaveCount(2);
       await expect(span.locator('[data-corruption-mark="hero-a"]')).toHaveAttribute(
         "aria-label",
-        label("Hero A"),
+        label("Halden"),
       );
       await expect(span.locator('[data-corruption-mark="hero-b"]')).toHaveAttribute(
         "aria-label",
-        label("Hero B"),
+        label("Tilda"),
       );
     } finally {
       await closeAll(bothAt2.context, bothAt2.session.host);
@@ -317,7 +317,7 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
       ).toContainText("1 corruption");
       await expect(board.locator('[data-band] [data-corruption-mark="hero-a"]')).toHaveAttribute(
         "aria-label",
-        label("Hero A"),
+        label("Halden"),
       );
       expect(reloads).toEqual([]);
     } finally {

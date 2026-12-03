@@ -13,7 +13,7 @@ import { act, actByAction, actOn, deviceMain, readStatus } from "./support/devic
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
-const HERO_NAMES = ["Hero A", "Hero B", "Hero C", "Hero D"] as const;
+const HERO_NAMES = ["Halden", "Tilda", "Silas", "Fenn"] as const;
 const BOARD_VIEW = { width: 1920, height: 1080 };
 
 const projectViewport = (testInfo: TestInfo) => {

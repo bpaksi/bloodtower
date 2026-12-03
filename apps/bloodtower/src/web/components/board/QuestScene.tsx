@@ -109,8 +109,8 @@ export const QUEST_SCENE_COPY = {
   rewardsLine: (reward: string) => `You gain: ${reward}`,
   badgeGold: (n: number) => `+${n}`,
   badgeQuestGold: (n: number) => `quest +${n}`,
-  /** DEC-827 (BE-03): the quest pays the group once. Placeholder wording until Loremaster's line. */
-  questGold: (n: number) => `${n} gold to the group`,
+  /** DEC-827 (BE-03): the quest pays the group once. Loremaster line (`quest.gold`). */
+  questGold: (n: number) => `${n} gold shared by the group`,
   auto: "Moves on by itself.",
   /** Copy table `choice.prompt` (Loremaster): the question over the options. */
   choicePrompt: "Will you help?",
