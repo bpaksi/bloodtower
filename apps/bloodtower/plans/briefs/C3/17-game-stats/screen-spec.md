@@ -12,7 +12,7 @@ Show the game in numbers (SCR-019).
 
 ## States
 
-- **Stats**: the list per DEC-627, all from stored stats, in this order: Outcome (Won or Lost), time played, days, quests done, corruptions taken, gold left, key moments, then this game's active length with the best and the average. There is no "Skulls on the board" row.
+- **Stats**: the list per DEC-627, all from stored stats, in this order: Outcome (Won or Lost), time played, days, quests done, corruptions taken, gold left, key moments, then this game's active length with the best and the average. The length line is `stats.length`, "Length: {L} (best {B} · average {A})". On a first win under the key, `stats.best.first` (row 27) replaces `best {B}`: "Length: {L} (Best: this game · average {A})" (PT-04, DEC-917). When no win exists under the key, `stats.best.none` (row 28) replaces `best {B}`: "Length: {L} (No win yet to compare · average {A})". A lost game with an earlier win under its key keeps the earlier best minutes. There is no "Skulls on the board" row.
 - **Rating**: optional 1–5 on the iPads.
 - **Drill-in** (from tonight's games, C2 07): the same screen, with Play again.
 
