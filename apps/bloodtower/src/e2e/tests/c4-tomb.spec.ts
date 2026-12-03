@@ -115,6 +115,26 @@ const installSendCounter = async (page: Page) => {
 const sentCount = (page: Page) =>
   page.evaluate(() => (window as unknown as { __btSent?: number }).__btSent ?? 0);
 
+/** Counts every time the iPad's Menu or help sheet comes up, however it was asked for. */
+const installOpenCounter = async (page: Page) => {
+  await page.addInitScript(() => {
+    const win = window as unknown as { __btOpens: { menu: number; help: number } };
+    win.__btOpens = { menu: 0, help: 0 };
+    const up = { menu: false, help: false };
+    new MutationObserver(() => {
+      for (const key of ["menu", "help"] as const) {
+        const now = document.querySelector(`[data-${key}]`) !== null;
+        if (now && !up[key]) win.__btOpens[key] += 1;
+        up[key] = now;
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+};
+const opens = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __btOpens: { menu: number; help: number } }).__btOpens,
+  );
+
 const installBoardSocket = async (page: Page) => {
   await page.addInitScript(() => {
     const Native = window.WebSocket;
@@ -161,6 +181,7 @@ const openTable = async (browser: Browser, session: Host): Promise<Game> => {
   await board.goto("/board");
   await installSessionSocketHook(pad);
   await installSendCounter(pad);
+  await installOpenCounter(pad);
   await grantWakeLock(pad);
   await pad.goto(`/join?code=${session.host.joinCode}`);
   return { session, context, pad, board };
@@ -310,6 +331,51 @@ const tickUntil = async (game: Game, done: () => Promise<boolean>) => {
 
 const shows = async (page: Page, selector: string) => (await page.locator(selector).count()) > 0;
 
+/** The group's turn is over or has moves left: plays the day round until Enter is offered here. */
+const untilEnterOffered = async (game: Game) => {
+  const enter = deviceMain(game.pad).locator('button[data-action-id="enter"]:enabled');
+  await expect
+    .poll(
+      async () => {
+        if ((await enter.count()) > 0) return true;
+        const presses = { actions: ["continue", "record", "done", "end-turn"] };
+        if (!(await pressBetween(game.pad, presses))) game.session.waitClock?.advance(4_100);
+        return false;
+      },
+      { timeout: 90_000, intervals: [300] },
+    )
+    .toBe(true);
+};
+
+/**
+ * A way from a three-door entrance to the Exit through a Falling Rocks room and exactly one battle,
+ * and an entrance door beside it to listen at.
+ */
+const wayThroughEverything = (tomb: TombLayout) => {
+  const first = DIRECTIONS.filter((d) => tomb.rooms[0]?.doors[d] !== undefined);
+  if (first.length !== 3) return null;
+  type Step = { direction: Direction; kind: "nothing" | "trap" | "battle" | "exit" };
+  const queue: { at: number; steps: Step[] }[] = [{ at: 0, steps: [] }];
+  for (const { at, steps } of queue) {
+    for (const direction of DIRECTIONS) {
+      const door = tomb.rooms[at]?.doors[direction];
+      if (door === undefined) continue;
+      if (door === "exit") {
+        const battles = steps.filter((s) => s.kind === "battle").length;
+        const listen = first.find((d) => d !== steps[0]?.direction);
+        if (battles === 1 && steps.some((s) => s.kind === "trap") && listen) {
+          return { listen, steps: [...steps, { direction, kind: "exit" as const }] };
+        }
+        continue;
+      }
+      const room = tomb.rooms[door];
+      if (!room || room.kind === "guardian" || room.trap === "pit") continue;
+      queue.push({ at: room.id, steps: [...steps, { direction, kind: room.kind }] });
+    }
+  }
+  return null;
+};
+
 const expectToolbar = async (page: Page) => {
   const footer = page.locator("footer.bt-bar--bottom");
   await expect(footer).toBeVisible();
@@ -406,7 +472,6 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
     );
     const game = await startGame(browser, testInfo, seed, SOLO);
     const { pad, board } = game;
-    const opened = { menu: 0 };
     try {
       await enterTomb(game);
       // EV-01: the map left and the view right, under the pack's own line.
@@ -450,10 +515,55 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await expect(battleButton(pad, "--retreat")).toHaveCount(0);
       await expectToolbar(pad);
       await checkHelp(game, "battle");
-      // EV-10: the next screen is reached with no Menu opened.
+      // The won battle gives way to the next screen by itself.
       await tickUntil(game, () => shows(board, '[data-tomb-state="corridors"]'));
-      await expect(pad.locator("[data-menu]")).toHaveCount(0);
-      expect(opened.menu).toBe(0);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-10, EV-01: three cards, a listen, a trap, a battle and the Exit with no Menu or help", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const { seed, found } = findSeed(
+      "everything",
+      `${hpSeed(SOLO, 10)}~test-battle:wounds=1`,
+      wayThroughEverything,
+    );
+    const game = await startGame(browser, testInfo, seed, SOLO);
+    const { pad, board } = game;
+    try {
+      const before = await opens(pad);
+      await enterTomb(game);
+      await expect(deviceMain(pad).locator("[data-corridor]")).toHaveCount(3);
+      await go(pad, found.listen, "listen");
+      await expect(deviceMain(pad).locator("[data-tomb-listen-line]")).toHaveText(LISTEN_LINE);
+      let room = 1;
+      for (const step of found.steps) {
+        await go(pad, step.direction, "bold");
+        if (step.kind === "exit") break;
+        room += 1;
+        await expect(board.locator(`[data-room="${room}"][data-current]`)).toBeVisible({
+          timeout: 20_000,
+        });
+        if (step.kind === "nothing") continue;
+        await expect(tombState(board, step.kind)).toBeVisible({ timeout: 20_000 });
+        await tickUntil(game, () => shows(board, '[data-tomb-state="corridors"]'));
+      }
+      // EV-01: the barrow's own words at the Exit.
+      await expect(tombState(board, "exit")).toBeVisible({ timeout: 20_000 });
+      await expect(tombLine(board, "title")).toHaveText(`The barrow. Rooms found: ${room}.`);
+      await expect(tombLine(board, "exit")).toHaveText("The way out is open.");
+      await tombPress(pad, '[data-tomb-press="leave"]');
+      await expect(board.locator("[data-tomb]")).toHaveCount(0, { timeout: 20_000 });
+      // EV-10: neither came up on the whole way, and the counter does see one when asked for.
+      expect(await opens(pad)).toEqual(before);
+      await pad.locator('footer.bt-bar--bottom [data-action="help"]').click();
+      await pad.locator("[data-help]").getByRole("button", { name: "Close" }).click();
+      await pad.locator('footer.bt-bar--bottom [data-action="menu"]').click();
+      await expect(pad.locator("[data-menu]")).toBeVisible();
+      expect(await opens(pad)).toEqual({ menu: before.menu + 1, help: before.help + 1 });
     } finally {
       await closeAll(game);
     }
@@ -644,13 +754,14 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    // Two empty rooms in a row, so three rooms (the entrance's too) are cleared.
-    const deeper = findSeed("keep", "", (tomb) => {
+    // An empty room, then Falling Rocks: three rooms (the entrance's too) are cleared, and the
+    // third would spring again if the clearing were lost.
+    const deeper = findSeed("keep", hpSeed(SOLO, 10), (tomb) => {
       for (const first of DIRECTIONS) {
         const one = roomBehind(tomb, tomb.rooms[0]?.doors[first]);
         if (one?.kind !== "nothing") continue;
         for (const second of DIRECTIONS) {
-          if (roomBehind(tomb, one.doors[second])?.kind === "nothing") return [first, second];
+          if (roomBehind(tomb, one.doors[second])?.trap === "falling-rocks") return [first, second];
         }
       }
       return null;
@@ -661,6 +772,7 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
     try {
       await enterTomb(first);
       await walk(first, deeper.found);
+      await tickUntil(first, () => shows(first.board, '[data-tomb-state="corridors"]'));
       before = await mapCells(first.board);
       expect(before).toHaveLength(4);
       await quit(first);
@@ -692,6 +804,19 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await expect(third.board.locator("[data-panel]")).toHaveCount(0);
       await expect(deviceMain(third.pad)).toHaveAttribute("data-paused", "false");
       await expectToolbar(third.pad);
+      // C4/06 EV-14: leave and re-enter after the Continues. The same map, all three still cleared.
+      await tombPress(third.pad, '[data-tomb-press="leave"]');
+      await expect(third.board.locator("[data-tomb]")).toHaveCount(0, { timeout: 20_000 });
+      await untilEnterOffered(third);
+      await enterTomb(third);
+      const spots = (cells: string[]) => cells.map((cell) => cell.replace(/:(true|false)$/, ""));
+      expect(spots(await mapCells(third.board))).toEqual(spots(before));
+      for (const [index, direction] of deeper.found.entries()) {
+        await walk(third, [direction], index + 1);
+        // A cleared room asks nothing: no trap springs, the corridors are there at once.
+        await expect(tombState(third.board, "corridors")).toBeVisible({ timeout: 20_000 });
+      }
+      expect(await mapCells(third.board)).toEqual(before);
     } finally {
       await closeAll(third);
     }
@@ -805,19 +930,7 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await pressBattle(first.pad, "--retreat");
       await tickUntil(first, async () => (await first.board.locator("[data-tomb]").count()) === 0);
       // The group's turn ended: play the day round to its next turn here.
-      const enter = deviceMain(first.pad).locator('button[data-action-id="enter"]:enabled');
-      await expect
-        .poll(
-          async () => {
-            if ((await enter.count()) > 0) return true;
-            if (!(await pressBetween(first.pad, { actions: ["continue", "record", "done"] }))) {
-              first.session.waitClock?.advance(4_100);
-            }
-            return false;
-          },
-          { timeout: 90_000, intervals: [300] },
-        )
-        .toBe(true);
+      await untilEnterOffered(first);
       await enterTomb(first);
       // The room is not cleared: Bold meets the same foe and cuts it to 6.
       await go(first.pad, found, "bold");
