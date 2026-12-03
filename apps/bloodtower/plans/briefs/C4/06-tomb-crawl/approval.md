@@ -8,3 +8,4 @@
 | eval.md | Bob | 2026-11-22, chat "Yes, option (a)"; adds EV-19 to EV-21 moved from D2 / 01 (#585) | | blob 68c5b81b |
 | eval.md | Bob, via Warden | 2026-11-27, gap-check batches 1–5 | | |
 | eval.md | Bob | 2026-11-28, 8:06 AM ET, in chat ("Approve both"), #591 rulings Q7–Q11 (rulings-2026-11-28.md) | | blob c5a6de62 |
+| eval.md | Bob | 2026-12-03, in the bt-build coordinator thread; the 2026-12-02 edits (EV-05, EV-13) and EV-22, EV-23, back in #449 | #449 comment of 2026-12-03 | blob 8bfc2faa |
