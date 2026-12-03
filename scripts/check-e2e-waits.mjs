@@ -212,6 +212,18 @@ const matchingParen = (code, open) => {
   return code.length;
 };
 
+// True when `rest` (the code straight after a closing `}`) begins a braced `else {` or `else if (...) {`.
+const elseOpensBlock = (rest) => {
+  const m = rest.match(/^\s*else\b/);
+  if (m === null) return false;
+  const afterElse = rest.slice(m[0].length);
+  if (/^\s*\{/.test(afterElse)) return true;
+  const elseIf = afterElse.match(/^\s*if\s*\(/);
+  if (elseIf === null) return false;
+  const close = matchingParen(afterElse, elseIf[0].length - 1);
+  return close < afterElse.length && /^\s*\{/.test(afterElse.slice(close + 1));
+};
+
 /** Per rule, the 1-based lines of each violation in one file's source. */
 export const scanSource = (text) => {
   const code = stripNonCode(text);
@@ -258,7 +270,7 @@ export const scanSource = (text) => {
         const parent = frames.at(-1);
         if (!closed.fn && closed.cond && parent.chain !== null) {
           if (!closed.exits) parent.chain.outs.push(closed.pending);
-          if (!/^\s*else\b/.test(code.slice(match.index + 1))) {
+          if (!elseOpensBlock(code.slice(match.index + 1))) {
             const { outs, hasElse } = parent.chain;
             const through = outs.some(Boolean);
             // With a final `else` every path ran a branch; without one the skip path keeps the old state.
