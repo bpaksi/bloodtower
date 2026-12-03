@@ -62,7 +62,7 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
         .toBeGreaterThan(0);
       await expect(board.locator("[data-foe-name]")).toHaveText(/\S/);
       await expect(board.locator("[data-foe-trait]")).toHaveCount(2);
-      await expect(board.locator("[data-foe-trait]").first()).toHaveText("Beast");
+      await expect(board.locator("[data-foe-trait]").first()).toHaveText("Humanoid");
       await expect(board.locator("[data-foe-trait]").last()).toHaveText("Melee");
       // Level 1, four heroes: 4 + 3 wounds (DEC-563).
       await expect(strength(board)).toHaveAttribute("data-foe-strength", "7");
