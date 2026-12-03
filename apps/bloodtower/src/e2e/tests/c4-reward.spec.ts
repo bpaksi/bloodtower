@@ -105,20 +105,21 @@ test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-on
       // EV-12: the Reveal waits for the pick, however long.
       tick(game, 30_000);
       await holdsFor(HOLD_MS, () => expect(beat(board, "reward")).toHaveCount(1));
-      // EV-06: two iPads press 100 ms apart; the first press's hero takes the card.
+      // EV-06: two iPads press one after the other; the first press's hero takes the card.
       const first = giveButtons(pad2).filter({ hasText: /./ }).nth(2);
       const firstName = ((await first.textContent()) ?? "").replace("Give to ", "");
-      await expect(first).toBeEnabled({ timeout: WAIT_MS });
-      // The 100 ms gap starts only once the first press has been clicked (its act is on the
-      // socket). Starting it beside `actOn`, whose own checks before the click can take longer
-      // than 100 ms on a loaded runner, let the "second" press reach the host first (#778).
-      await first.click();
-      await pad.waitForTimeout(100);
-      // The second iPad's press, if its button is still on the page (the first may have closed it).
-      await pad.evaluate(() => {
-        const late = document.querySelector<HTMLButtonElement>("main.bt-device button[data-give]");
-        late?.click();
-      });
+      // The second iPad's press, for another hero, read while its button is still offered.
+      const late = giveButtons(pad).first();
+      await expect(late).not.toHaveText(`Give to ${firstName}`);
+      const latePrompt = (await late.getAttribute("data-prompt-id")) ?? "";
+      expect(latePrompt).not.toBe("");
+      // `actOn` returns once the host has answered, so the second press cannot overtake the first
+      // (#778). It goes as a raw frame, as from an iPad that had not yet drawn the answer.
+      await actOn(pad2, first);
+      const acked = async () => Number(await deviceMain(pad).getAttribute("data-acked"));
+      const before = await acked();
+      await sendBattlePress(pad, latePrompt);
+      await expect.poll(acked, { timeout: WAIT_MS }).toBeGreaterThan(before);
       await expect(beat(board, "taken")).toBeVisible({ timeout: WAIT_MS });
       await expect(rewardLines(board)).toHaveText(`${firstName} takes Healing potion.`);
       await expect(giveButtons(pad)).toHaveCount(0);

@@ -270,6 +270,7 @@ const gearGold = async (pad: Page, board: Page) => {
   const row = pad.locator('[data-menu] button[data-gear-item="current-party"]');
   await expect(row).toBeEnabled({ timeout: 20_000 });
   await row.click();
+  await expect(board.locator('[data-panel="current-party"]')).toBeVisible({ timeout: 20_000 });
   let total = 0;
   for (const id of FOUR) {
     const text = await board
