@@ -519,6 +519,7 @@ const takeFoe = (
   rolls: boolean[];
   stepUp: boolean | undefined;
   card: string | null;
+  ability: "spines" | null;
 } => {
   const test = play.testBattle ?? null;
   play.testBattle = null;
@@ -531,6 +532,7 @@ const takeFoe = (
     rolls: test?.rolls ?? [],
     stepUp: test?.stepUp,
     card: test?.card ?? null,
+    ability: test?.ability ?? null,
   };
 };
 
@@ -558,6 +560,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
           ...foeInput(level, input.disaster),
           id: entry.id,
           ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
+          ...(foe.ability ? { wonRoundAbility: foe.ability } : {}),
         },
         heroes: group.heroIds.map((id) => ({
           ...heroInput(play, id),

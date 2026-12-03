@@ -56,13 +56,20 @@ describe("buildTomb", () => {
   it("deals the non-guardian rooms 40/30/30 (C4/06 EV-11)", () => {
     const counts = { nothing: 0, battle: 0, trap: 0 };
     let total = 0;
+    const without: string[] = [];
     for (const seed of seeds(10_000)) {
-      for (const room of buildTomb({ seed, tuning: TUNING }).rooms) {
+      const { rooms } = buildTomb({ seed, tuning: TUNING });
+      if (!["battle", "trap"].every((kind) => rooms.some((r) => r.kind === kind))) {
+        without.push(seed);
+      }
+      for (const room of rooms) {
         if (room.kind === "guardian") continue;
         counts[room.kind] += 1;
         total += 1;
       }
     }
+    // Every tomb holds at least one battle and one trap.
+    expect(without).toEqual([]);
     expect(Math.abs(counts.nothing / total - 0.4)).toBeLessThan(0.02);
     expect(Math.abs(counts.battle / total - 0.3)).toBeLessThan(0.02);
     expect(Math.abs(counts.trap / total - 0.3)).toBeLessThan(0.02);

@@ -3,7 +3,7 @@ import { tombSceneSchema } from "../../../protocols/v2/views.ts";
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import { tuningRoot } from "../battle/fixtures.ts";
 import { foeEntry } from "../battle/foes.ts";
-import type { BattleLocal } from "../battle/play.ts";
+import { type BattleLocal, battleLoop } from "../battle/play.ts";
 import { initPlayState, type PlayState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
@@ -239,17 +239,28 @@ const saveAndRestore = (state: ShellState): ShellState => {
 const closeQuest = (state: ShellState): ShellState => endWait(endWait(state));
 
 describe("C4/06 EV-09 the tomb is built on the first entry only", () => {
-  it("has no layout before, builds 6 or 7 rooms on entry, and keeps them on the next visit", () => {
-    const before = build({ tomb: null });
+  it("has no layout before, builds 7 rooms on entry, and keeps them on the next visit", () => {
+    const seed = Array.from({ length: 200 }, (_, i) => `ev09-${i}~test-event:none`).find(
+      (row) => buildTomb({ seed: `${row}:tomb:barrow`, tuning: TOMB_TUNING }).rooms.length === 7,
+    );
+    if (!seed) throw new Error("No seed deals 7 rooms.");
+    const before = build({ seed, tomb: null });
     expect(tombRecordOf(playOf(before), "barrow")).toBeNull();
     const first = visit(before);
     const built = structuredClone(record(first).layout);
-    expect([6, 7]).toContain(built.rooms.length);
+    expect(built.rooms).toHaveLength(7);
     const out = press(first, "--leave");
-    const again = visit(build({ tomb: structuredClone(record(out)) }));
+    // The next visit is under another seed, so a layout built again would not be the same one.
+    const again = visit(build({ seed: SEED, tomb: structuredClone(record(out)) }));
     expect(record(again).layout).toEqual(built);
   });
 });
+
+/** The Tomb's open presses, without the room they are for. */
+const verbs = (state: ShellState) =>
+  offers(state)
+    .filter((o) => o.promptId.startsWith("tomb--"))
+    .map((o) => o.promptId.split("--").slice(3).join("--"));
 
 describe("C4/06 EV-04 and EV-23 listening, and the guardian's threshold", () => {
   it("a listened corridor offers no Bold, and its battle starts on guard", () => {
@@ -266,10 +277,8 @@ describe("C4/06 EV-04 and EV-23 listening, and the guardian's threshold", () => 
     state = press(state, "--bold--left");
     expect(tomb(state)?.step).toEqual({ kind: "threshold", direction: "left" });
     expect(battle(state)).toBeUndefined();
-    const verbs = offers(state)
-      .filter((o) => o.promptId.startsWith("tomb--"))
-      .map((o) => o.promptId.split("--").slice(3).join("--"));
-    expect(verbs).toEqual(["bold--left", "guard--left", "leave"]);
+    expect(parses(state).view).toBe("threshold");
+    expect(verbs(state)).toEqual(["bold--left", "guard--left", "leave"]);
     state = press(state, "--guard--left");
     expect(battle(state)?.battle.stance).toBe("on-guard");
   });
@@ -279,9 +288,9 @@ describe("C4/06 EV-04 and EV-23 listening, and the guardian's threshold", () => 
     state = press(state, "--listen--left");
     state = press(state, "--guard--left");
     expect(tomb(state)?.step.kind).toBe("threshold");
-    expect(offered(state, "--bold--left")).toBe(false);
-    expect(offered(state, "--guard--left")).toBe(true);
-    expect(offered(state, "--leave")).toBe(true);
+    expect(parses(state).view).toBe("threshold");
+    expect(battle(state)).toBeUndefined();
+    expect(verbs(state)).toEqual(["guard--left", "leave"]);
   });
 });
 
@@ -340,6 +349,7 @@ describe("C4/06 EV-07, EV-16 A and EV-17 retreating and leaving", () => {
     expect(record(state).found).toEqual([0, 3, 4]);
     expect(record(state).cleared).not.toContain(4);
     expect(record(state).standing[4]?.wounds).toBe(7);
+    expect(record(state).layout).toEqual(handTomb().layout);
     expect(quests(state).done).not.toContain("barrow");
   });
 
@@ -348,6 +358,8 @@ describe("C4/06 EV-07, EV-16 A and EV-17 retreating and leaving", () => {
     const kept = structuredClone(record(state));
     const gold = presentGold(playOf(state), groupOf(state).id);
     state = press(state, "--leave");
+    expect(tomb(state)).toBeUndefined();
+    expect(groupOf(state)).toMatchObject({ spaceId: BARROW, insideBuilding: false });
     expect(record(state)).toEqual(kept);
     expect(sheet(state, "hero-a").gold).toBe(15);
     expect(presentGold(playOf(state), groupOf(state).id)).toBe(gold);
@@ -359,13 +371,17 @@ describe("C4/06 EV-15 another group meets the same foe", () => {
   it("keeps its count, and one fresh Bold cut takes 7 to 6", () => {
     let state = press(visit(), "--bold--right");
     state = nextBattle(state, 7);
-    state = retreat(press(state, "--guard--ahead"));
-    const kept = structuredClone(record(state));
-    const foe = kept.standing[4];
+    state = press(state, "--guard--ahead");
+    const first = battle(state)?.battle.foe;
+    state = retreat(state);
+    const kept = structuredClone(record(saveAndRestore(state)));
     let second = press(visit(build({ heroes: ["hero-c", "hero-d"], tomb: kept })), "--bold--right");
     expect(record(second).cleared).not.toContain(4);
+    expect(record(second).layout).toEqual(handTomb().layout);
     second = press(second, "--bold--ahead");
-    expect(battle(second)?.battle.foe).toMatchObject({ wounds: 6, level: foe?.level });
+    expect(tomb(second)?.at).toBe(4);
+    expect(battle(second)?.battle.foe).toMatchObject({ id: first?.id, level: first?.level });
+    expect(battle(second)?.battle.foe.wounds).toBe(6);
   });
 });
 
@@ -398,16 +414,24 @@ describe("C4/06 EV-05 and EV-16 B the guardian", () => {
     let state = press(visit(build({ tomb: handTomb(2) })), "--bold--right");
     state = press(state, "--bold--left");
     state = nextBattle(state, 1);
+    const closes = vi.spyOn(battleLoop, "resultUp");
     state = press(state, "--bold--left");
     expect(battle(state)?.battle.foe.level).toBe(3);
     expect(battle(state)?.foeName).toBe("Moor Raiders");
+    // The entry Bold takes the guardian's last point: no round is played.
+    expect(battle(state)?.battle.result?.kind).toBe("won");
     state = fight(state);
+    expect(closes.mock.results.map((r) => r.value?.kind)).toEqual(["won"]);
+    closes.mockRestore();
+    const visits = vi.spyOn(tombLoop, "resultUp");
     expect(tomb(state)?.step).toEqual({ kind: "signet", item: "signet" });
     expect(offers(state).filter((o) => o.promptId.includes("--signet--"))).toHaveLength(2);
     expect(quests(state).done).not.toContain("barrow");
     const gold = (s: ShellState) => (sheet(s, "hero-a").gold ?? 0) + (sheet(s, "hero-b").gold ?? 0);
     const afterBattle = gold(state);
     state = press(state, "--signet--hero-b");
+    expect(visits.mock.results.map((r) => r.value?.outcome)).toEqual(["done"]);
+    visits.mockRestore();
     expect(quests(state).items).toEqual({ "hero-b": ["signet"] });
     expect(quests(state).done).toEqual(["barrow"]);
     expect(record(state).cleared).toContain(5);
@@ -623,6 +647,11 @@ describe("C4/06 EV-19 a trap fall in the Tomb", () => {
     state = endWait(state);
     expect(tomb(state)?.outcome).toBeNull();
     expect(record(state).cleared).toContain(roomId);
+    // The next room's presses are offered, and the fallen hero is still with the group.
+    expect(offered(state, "--leave")).toBe(true);
+    expect(offers(state).some((o) => o.promptId.includes("--bold--"))).toBe(true);
+    expect(groupOf(state).heroIds).toEqual(["hero-a", "hero-b"]);
+    expect(sheet(state, "hero-b").corruptions).toBe(0);
     const later = press(
       visit(build({ ...setup, tomb: structuredClone(record(press(state, "--leave"))) })),
       `--bold--${door}`,
@@ -652,6 +681,9 @@ describe("C4/06 EV-19 a trap fall in the Tomb", () => {
     expect(groupOf(state)).toMatchObject({ spaceId: BARROW, insideBuilding: false });
     expect(quests(state).done).toEqual([]);
     expect(offers(state).some((o) => o.promptId.startsWith("tomb--"))).toBe(false);
+    // No menu or quest rewards follow a failed quest, so no gold line.
+    expect(table(state)?.building ?? null).toBeNull();
+    expect(openDayWait(state.loops.stack)).toBeNull();
     expect(record(state).cleared).toContain(roomId);
     const again = press(
       visit(build({ ...(setup as Setup), tomb: structuredClone(record(state)) })),
@@ -661,22 +693,29 @@ describe("C4/06 EV-19 a trap fall in the Tomb", () => {
     expect(hp(again, "hero-a")).toBe((setup as Setup).hp?.["hero-a"]);
   });
 
-  it("(c) a third corruption from the Pit loses the game once and offers nothing more", () => {
+  /* (c) and (d): the unwind is also counted on a real host, in `server/core/outcomeScene.test.ts`. */
+  it("(c) a third corruption from the Pit loses the game and offers nothing more", () => {
+    const results = vi.spyOn(tombLoop, "resultUp");
     let state = press(
       visit(build({ heroes: ["hero-a"], hp: { "hero-a": 3 }, corruptions: { "hero-a": 2 } })),
       "--bold--left",
     );
     state = press(state, "--victim--hero-a");
     expect(ensureClock(playOf(state)).outcome).toMatchObject({ lost: true, reason: "corruption" });
+    // The Tomb closes once, and neither as done nor as failed: the loss is the only result.
+    expect(results.mock.results.map((r) => r.value?.outcome)).toEqual(["left"]);
+    results.mockRestore();
     expect(tomb(state)).toBeUndefined();
     expect(offers(state).some((o) => o.promptId.startsWith("tomb--"))).toBe(false);
     expect(quests(state).done).toEqual([]);
+    expect(openDayWait(state.loops.stack)).toBeNull();
   });
 
   it.each([
     ["A first", ["hero-a", "hero-b"]],
     ["B first", ["hero-b", "hero-a"]],
   ])("(d) Rocks fell both: A takes a third corruption, B a first (%s)", (_, heroes) => {
+    const results = vi.spyOn(tombLoop, "resultUp");
     const state = press(
       visit(build({ heroes, hp: { "hero-a": 2, "hero-b": 2 }, corruptions: { "hero-a": 2 } })),
       "--bold--ahead",
@@ -684,7 +723,11 @@ describe("C4/06 EV-19 a trap fall in the Tomb", () => {
     expect(sheet(state, "hero-a").corruptions).toBe(3);
     expect(sheet(state, "hero-b").corruptions).toBe(1);
     expect(ensureClock(playOf(state)).outcome).toMatchObject({ lost: true, reason: "corruption" });
+    expect(results.mock.results.map((r) => r.value?.outcome)).toEqual(["left"]);
+    results.mockRestore();
     expect(tomb(state)).toBeUndefined();
+    expect(offers(state).some((o) => o.promptId.startsWith("tomb--"))).toBe(false);
+    expect(quests(state).done).toEqual([]);
   });
 });
 
@@ -786,9 +829,9 @@ describe("C4/06 EV-02 every room is nothing, battle or trap", () => {
 });
 
 /** A game seed whose own Tomb has, off the entrance, the trap asked for with a battle past it. */
-const seedWith = (trap: "pit" | "falling-rocks") => {
+const seedWith = (trap: "pit" | "falling-rocks", markers = "") => {
   for (let i = 0; i < 20_000; i += 1) {
-    const seed = `ev20-${i}~test-event:none`;
+    const seed = `ev20-${i}~test-event:none${markers}`;
     const { rooms } = buildTomb({ seed: `${seed}:tomb:barrow`, tuning: TOMB_TUNING });
     for (const [direction, door] of Object.entries(rooms[0]?.doors ?? {})) {
       if (door === "exit" || rooms[door]?.trap !== trap) continue;
@@ -801,34 +844,29 @@ const seedWith = (trap: "pit" | "falling-rocks") => {
 };
 
 describe("C4/06 EV-20 a trap fall through the session", () => {
-  it("Falling Rocks fell one of two, who goes on to a battle won on one round", () => {
-    const { seed, direction, onward } = seedWith("falling-rocks");
+  /**
+   * Falling Rocks off the entrance fells one of two, then the Spine Fiends room past it is met
+   * Bold and played one round. The seed alone sets the foe: its count before the Bold cut, the
+   * round's win and the Spines. After the visit, only presses and waits move the game.
+   */
+  const spineRound = (count: number) => {
+    const { seed, direction, onward } = seedWith(
+      "falling-rocks",
+      `~test-battle:wounds=${count + 1}+rolls=w+ability=spines`,
+    );
     let state = press(
       visit(build({ seed, tomb: null, hp: { "hero-a": 2 } })),
       `--bold--${direction}`,
     );
-    expect(sheet(state, "hero-a")).toMatchObject({ corruptions: 1, hp: { hp: 1 } });
+    expect(sheet(state, "hero-a")).toMatchObject({ corruptions: 1, hp: { hp: 1 }, gold: 15 });
+    expect(sheet(state, "hero-b").gold).toBe(15);
     state = endWait(state);
-    expect(offers(state).some((o) => o.promptId.startsWith("tomb--"))).toBe(true);
-    // Bold: an on-guard stance's seeded hit could take the hero the rocks left at 1.
-    state = press(nextBattle(state, 1, [true]), `--bold--${onward}`);
+    // The fallen hero is offered in the next room with the group.
+    expect(groupOf(state).heroIds).toEqual(["hero-a", "hero-b"]);
+    expect(offered(state, `--bold--${onward}`)).toBe(true);
+    state = press(state, `--bold--${onward}`);
+    expect(battle(state)?.battle.foe).toMatchObject({ wounds: count, wonRoundAbility: "spines" });
     expect(battle(state)?.battle.heroes.map((h) => h.out)).toEqual([false, false]);
-    state = fight(state);
-    expect(tomb(state)?.step.kind).toBe("room");
-    expect(sheet(state, "hero-a").gold).toBeGreaterThanOrEqual(15);
-  });
-
-  /** The same road into a Spine Fiends room, played one round on a forced win. */
-  const spineRound = (wounds: number) => {
-    const { seed, direction, onward } = seedWith("falling-rocks");
-    let state = endWait(
-      press(visit(build({ seed, tomb: null, hp: { "hero-a": 2 } })), `--bold--${direction}`),
-    );
-    state = press(nextBattle(state, wounds + 1, [true]), `--bold--${onward}`);
-    const fiends = battle(state)?.battle;
-    if (!fiends) throw new Error("No battle is on.");
-    // No pack of 1.0 names Spine Fiends, so the fixture gives this foe their Spines.
-    fiends.foe.wonRoundAbility = "spines";
     state = press(state, "--fight");
     for (const id of ["hero-a", "hero-b"]) {
       state = press(state, `--${id}--r1--attack`, state.holdings[id] ?? "");
@@ -838,14 +876,14 @@ describe("C4/06 EV-20 a trap fall through the session", () => {
     return { state, after };
   };
 
-  it("a Spine Fiends room of count 1 is won on the round with no Spines line", () => {
-    // The Bold entry cuts 1, so a fixture count of 2 meets the round at 1.
+  it("Falling Rocks fell one of two, then a Spine Fiends room of count 1 is won: no Spines", () => {
     const { state, after } = spineRound(1);
-    expect(after.battle.foe.wonRoundAbility).toBe("spines");
     expect(after.battle.result?.kind).toBe("won");
     expect(after.battle.log.map((e) => e.kind)).not.toContain("round.spines");
     expect(JSON.stringify(projectShellView(state))).not.toMatch(/spine/i);
-    expect(tomb(fight(state))?.step.kind).toBe("room");
+    const done = fight(state);
+    expect(tomb(done)?.step.kind).toBe("room");
+    expect(sheet(done, "hero-a").gold).toBeGreaterThanOrEqual(15);
   });
 
   it("the same room with a count to spare does show the Spines", () => {
@@ -854,13 +892,16 @@ describe("C4/06 EV-20 a trap fall through the session", () => {
     expect(after.battle.log.map((e) => e.kind)).toContain("round.spines");
   });
 
-  it("a Pit fells a solo hero: back on the board, the quest failed, the purse unchanged", () => {
+  it("a second seed: a Pit fells a solo hero, who is back on the board, the quest failed", () => {
     const { seed, direction } = seedWith("pit");
+    const results = vi.spyOn(tombLoop, "resultUp");
     let state = press(
       visit(build({ seed, tomb: null, heroes: ["hero-a"], hp: { "hero-a": 4 } })),
       `--bold--${direction}`,
     );
     state = endWait(press(state, "--victim--hero-a"));
+    expect(results.mock.results.map((r) => r.value?.outcome)).toEqual(["failed"]);
+    results.mockRestore();
     expect(tomb(state)).toBeUndefined();
     expect(groupOf(state)).toMatchObject({ spaceId: BARROW, insideBuilding: false });
     expect(quests(state).done).toEqual([]);
@@ -1040,6 +1081,11 @@ describe("C4/06 EV-18 and EV-21 Continue", () => {
     expect(offered(restored, "--bold--ahead")).toBe(true);
     expect(record(restored)).toEqual(record(straight));
     expect(tomb(restored)).toEqual(tomb(straight));
-    expect(sheet(restored, "hero-a")).toEqual(sheet(straight, "hero-a"));
+    expect(groupOf(restored)).toEqual(groupOf(straight));
+    expect(quests(restored)).toEqual(quests(straight));
+    for (const id of ["hero-a", "hero-b"]) {
+      expect(sheet(restored, id)).toEqual(sheet(straight, id));
+    }
+    expect(openPresses(restored)).toEqual(openPresses(straight));
   });
 });

@@ -2,8 +2,13 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { encounterLoop } from "../../engine/loops/encounter/loop.ts";
 import { openOutcomeWait } from "../../engine/loops/game/loop.ts";
+import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
+import { TOMB_TUNING } from "../../engine/loops/tomb/fixtures.ts";
+import { buildTomb } from "../../engine/loops/tomb/layout.ts";
+import { tombLoop } from "../../engine/loops/tomb/loop.ts";
 import { OUTCOME_COPY } from "../../engine/views/outcome.ts";
 import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
@@ -359,6 +364,79 @@ describe("C3/16 outcome scene (win or loss)", () => {
     expect(
       game.session.projectBoard({ code: "000000", url: "http://x", reachable: true }).place,
     ).toBeNull();
+  });
+
+  it("C4/06 EV-19(c): a third corruption from the Pit unwinds the game once", async () => {
+    const barrow = "E-utars-barrows";
+    const markers = `~test-at:${barrow}~test-quest:${barrow}=barrow~test-named:hero-a=feral+lost~test-hp:hero-a=3/10`;
+    // A seed whose own Barrow has the Pit straight off the entrance.
+    const found = Array.from(
+      { length: 5_000 },
+      (_, at) => `c406-pit-${at}~test-event:none${markers}`,
+    )
+      .map((seed) => {
+        const { rooms } = buildTomb({ seed: `${seed}:tomb:barrow`, tuning: TOMB_TUNING });
+        const pit = Object.entries(rooms[0]?.doors ?? {}).find(
+          ([, door]) => door !== "exit" && rooms[door]?.trap === "pit",
+        );
+        return pit ? { seed, direction: pit[0] } : null;
+      })
+      .find((row) => row !== null);
+    if (!found) throw new Error("No seed has the Pit off the Barrow's entrance.");
+    const game = await realGame(found.seed, { tower: true });
+    await game.act("day-1-roll-done", "continue");
+    await game.act(`enter--hero-a--${barrow}`, "enter");
+    const press = async (suffix: string) => {
+      const offer = pressable(game).find((a) => a.promptId.endsWith(suffix));
+      if (!offer) {
+        throw new Error(`No ${suffix} in ${pressable(game).map((a) => a.promptId)}`);
+      }
+      await game.act(offer.promptId, offer.actionId);
+    };
+    await press("--pick--quest");
+    const results = vi.spyOn(tombLoop, "resultUp");
+    const questResults = vi.spyOn(encounterLoop, "resultUp");
+    await press(`--bold--${found.direction}`);
+    await press("--victim--hero-a");
+
+    const defeats = () =>
+      game.tower.sent().filter((entry) => entry.type === "sequence" && entry.sequence === "defeat");
+    const unwoundOnce = () => {
+      expect(defeats()).toHaveLength(1);
+      // Each loop under the game closed once; the Tomb handed up neither a win nor a failure.
+      expect(results.mock.results.map((r) => r.value?.outcome)).toEqual(["left"]);
+      expect(questResults).toHaveBeenCalledTimes(1);
+      expect(pressable(game)).toEqual([]);
+      const play = game.session.state().play;
+      if (!play) return;
+      expect(ensureQuests(play).done).toEqual([]);
+    };
+    expect(outcomeOf(game)).toMatchObject({
+      stage: "scene",
+      outcome: "lost",
+      reason: "corruption",
+      sceneId: "loss-corruption",
+    });
+    expect(game.session.state().loops.stack.map((frame) => frame.loopId)).toEqual([
+      "session",
+      "game",
+    ]);
+    unwoundOnce();
+    // The outcome scene and its summary play out: one lost game, and nothing runs again.
+    await game.tick(4_000);
+    await game.tick(4_000);
+    await game.tick(4_000);
+    expect(game.session.state().screen).toBe("session");
+    expect(defeats()).toHaveLength(1);
+    expect(results).toHaveBeenCalledTimes(1);
+    expect(questResults).toHaveBeenCalledTimes(1);
+    expect(projectGameRecords(game.store)).toHaveLength(1);
+    expect(projectGameRecords(game.store)[0]).toMatchObject({
+      outcome: "lost",
+      how: "corruption",
+    });
+    results.mockRestore();
+    questResults.mockRestore();
   });
 
   it("PT-02: fourth fallen building plays loss-buildings with exact Copy table line", async () => {

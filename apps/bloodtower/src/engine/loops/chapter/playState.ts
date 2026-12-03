@@ -147,6 +147,8 @@ export type TestBattle = {
   stepUp?: boolean;
   /** An item id a win draws as its card, though 1.0 draws none (DEC-120). */
   card?: string;
+  /** The foe's won-round ability, though no 1.0 foe has one (R2-122). */
+  ability?: "spines";
 };
 
 let activePlay: PlayState | null = null;
@@ -362,8 +364,9 @@ export const TEST_NO_RETREAT = "~test-no-retreat";
 /**
  * TEST ONLY (C4/03, C4/11): `~test-battle:level=3+wounds=1+rolls=wl+step=up+card=potion` sets the
  * next battle's foe level and count, its round rolls in order (`w` won, `l` lost), the step-up roll
- * (`up` or `no`) and the card a win draws (an item id; 1.0 draws none, DEC-120). Each part is
- * optional. Real seeds never carry it.
+ * (`up` or `no`) and the card a win draws (an item id; 1.0 draws none, DEC-120). `ability=spines`
+ * gives that foe Spines (C4/06 EV-20; no 1.0 foe has them). Each part is optional. Real seeds
+ * never carry it.
  */
 export const TEST_BATTLE = "~test-battle:";
 
@@ -379,6 +382,8 @@ const testBattleFrom = (body: string): TestBattle => {
       out.stepUp = value === "up";
     } else if (key === "card" && /^[a-z0-9-]+$/.test(value)) {
       out.card = value;
+    } else if (key === "ability" && value === "spines") {
+      out.ability = value;
     } else {
       throw new Error(`The test battle seed cannot read "${part}".`);
     }
