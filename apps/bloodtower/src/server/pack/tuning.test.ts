@@ -115,6 +115,7 @@ const DEC_703 = {
     },
     deal: { nothing: 40, battle: 30, trap: 30, at_least_battle: 1, at_least_trap: 1 },
     guardian: { level_up: 1 },
+    listen_wrong: { n: 1, d: 5 },
   },
   tower: {
     rooms: {
