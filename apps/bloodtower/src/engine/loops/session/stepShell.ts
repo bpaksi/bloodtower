@@ -799,7 +799,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     // The Tower panel's Done carries the pick the iPad confirmed (the host adds it before logging).
     if (e.action === "done" && e.item === "tower" && e.pick) {
       next.eventSeq = eventSeq + 1;
-      bindShellState(next);
+      // Binding wipes the open offers, so every waiting loop has to offer again.
+      rebindShell(next);
       applyTowerPick(next, e.pick, effects);
       resumeLoopsOrPauseOffers(next, eventSeq, effects);
       clearShellState();

@@ -352,6 +352,36 @@ describe("C2/08 the Menu's Tower item (DEC-229, UI-033)", () => {
     expect(state.towerChoice).toBe("connect");
   });
 
+  it("Go on without from the Menu offers the move roll again, and does not take it", () => {
+    let state = toPlay("seed-h", "connect");
+    const roll = () => open(state).filter((offer) => offer.promptId.endsWith("-roll-done"));
+    expect(roll()).toHaveLength(1);
+    const wanted = open(state)
+      .map((offer) => offer.promptId)
+      .filter((id) => !id.startsWith("menu-"));
+    const day = () => state.loops.stack.find((frame) => frame.loopId === "day")?.local;
+    const before = structuredClone(day());
+    state = step(
+      state,
+      { kind: "gear", v: 1, deviceId: "ipad-0", action: "open", item: "tower" },
+      {
+        kind: "gear",
+        v: 1,
+        deviceId: "ipad-0",
+        action: "done",
+        item: "tower",
+        pick: "Go on without",
+      },
+    );
+    expect(state.towerWithout).toBe(true);
+    expect(
+      open(state)
+        .map((offer) => offer.promptId)
+        .filter((id) => !id.startsWith("menu-")),
+    ).toEqual(wanted);
+    expect(day()).toEqual(before);
+  });
+
   it("EV-07 Cancel on the Menu's Reconnect returns to the Tower panel, playing without", () => {
     let state = goneWithout();
     state = step(

@@ -907,6 +907,17 @@ const passPieceCheck = (start: ShellState): ShellState => {
 
 const INTERRUPTIONS: [string, (state: ShellState) => ShellState][] = [
   [
+    "the Menu's Tower, Go on without, then Yes",
+    (state) => {
+      const gear = { kind: "gear", v: 1, deviceId: "pad-1" } as const;
+      let next = send(state, { ...gear, action: "open", item: "tower" });
+      next = send(next, { ...gear, action: "pick", pick: "Go on without" });
+      next = send(next, { ...gear, action: "done", item: "tower", pick: "Go on without" });
+      expect(next.towerWithout).toBe(true);
+      return next;
+    },
+  ],
+  [
     "a lost tower, then Go on without",
     (state) => {
       const paused = loseTower(state);
