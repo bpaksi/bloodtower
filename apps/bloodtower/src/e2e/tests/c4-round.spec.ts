@@ -29,7 +29,7 @@ const PICKER_HELP =
 
 const board = (game: Pick<Game, "board">) => game.board;
 const pickFor = (pad: Page) => pad.locator("main.bt-device [data-pick-for]");
-/** A solo hero's Pick for is drawn on the Story board, never on an iPad (DEC-928). */
+/** A silent hero with no other iPad is named on the Story board, never on an iPad (DEC-928). */
 const boardPickFor = (board: Page) => board.locator("[data-board-pick-for]");
 const waiting = (page: Page) => page.locator("[data-battle-waiting]");
 const result = (page: Page) => page.locator("[data-battle-result]");
@@ -333,9 +333,11 @@ test.describe("C4/10 survival: Continue after a restart", { tag: "@ipad-only" },
     try {
       await fightFrom(game.pad);
       await attack(game.pad, "hero-a", "hero-b");
-      // One iPad holds every hero, so no other iPad can show Pick for: the Story board does (DEC-928).
+      // One iPad holds every hero, so no other iPad can show Pick for: the Story board names each
+      // silent hero and offers nothing (DEC-928; Bob 2026-11-29).
       tick(game, 30_000);
       await expect(boardPickFor(game.board)).toHaveCount(2, { timeout: WAIT_MS });
+      await expect(boardPickFor(game.board)).toHaveText([/^Waiting on \S/, /^Waiting on \S/]);
       await expect(pickFor(game.pad)).toHaveCount(0);
       const databasePath = game.session.databasePath;
       await quitToSession(game.pad);
