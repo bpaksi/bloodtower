@@ -9,8 +9,11 @@ export {
   DEFAULT_PROFILES,
   defaultPacksDir,
   MOODS,
+  PORTRAIT,
+  profileFor,
   type SilentCaption,
   type Skipped,
+  VIEW_HALF,
 } from "./needs/build.ts";
 export { runNeeds } from "./needs/cli.ts";
 export { assetKeys, type Job, jobSchema, profileKey } from "./needs/deps.ts";

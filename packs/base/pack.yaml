@@ -15,7 +15,6 @@ heroes:
     wits: 2
     ability: Shield Wall, Weapon Master
     portrait: portrait.hero-a
-    voice: vo.hero-a
   - id: hero-b
     name: Hero B
     role: healer
@@ -25,7 +24,6 @@ heroes:
     wits: 3
     ability: Lightning, Mend
     portrait: portrait.hero-b
-    voice: vo.hero-b
   - id: hero-c
     name: Hero C
     role: magic-user
@@ -35,7 +33,6 @@ heroes:
     wits: 3
     ability: Magic Missile, Fireball
     portrait: portrait.hero-c
-    voice: vo.hero-c
   - id: hero-d
     name: Hero D
     role: scout
@@ -45,7 +42,6 @@ heroes:
     wits: 3
     ability: Shadow, Slip Past
     portrait: portrait.hero-d
-    voice: vo.hero-d
   - id: hero-e
     name: Hero E
     role: ranger
@@ -55,7 +51,6 @@ heroes:
     wits: 5
     ability: Beast Hunter, Pathfinder
     portrait: portrait.hero-e
-    voice: vo.hero-e
   - id: hero-f
     name: Hero F
     role: bard
@@ -65,7 +60,6 @@ heroes:
     wits: 5
     ability: Silver Tongue, Rally
     portrait: portrait.hero-f
-    voice: vo.hero-f
 
 building_types:
   - {id: citadel, name: Citadel}
