@@ -297,14 +297,26 @@ export const attackAll = async (game: Game) => {
 export const giveButtons = (pad: Page) => pad.locator("main.bt-device button[data-give]");
 
 /**
+ * The battle scene's beat kind on the board, read in one browser step: the beat's kind, "none" for
+ * a scene with no beat on, "gone" when no scene is up. The scene and its beat leave the page on
+ * their own (the host's 4 s), so a count and then a getAttribute is two reads, and the getAttribute
+ * waits for an element that no longer comes: the 30 s timeout of #849. One evaluateAll cannot wait.
+ */
+export const battleBeat = (board: Page): Promise<string> =>
+  board
+    .locator("[data-battle-scene]")
+    .evaluateAll((scenes) =>
+      scenes[0] ? (scenes[0].getAttribute("data-battle-beat") ?? "none") : "gone",
+    );
+
+/**
  * Walks the battle's close to the day (C4/11): a reward Reveal that waits is given to the first
  * hero offered; every other close beat ends on the fake clock's 4 s. Stops when the battle is gone.
  */
 export const finishBattleEnd = async (game: Game) => {
-  const scene = game.board.locator("[data-battle-scene]");
   for (let step = 0; step < 6; step += 1) {
-    if ((await scene.count()) === 0) return;
-    const before = await scene.getAttribute("data-battle-beat");
+    const before = await battleBeat(game.board);
+    if (before === "gone") return;
     // A Reveal that waits for its pick has no "Moves on by itself." under it.
     const waits =
       before === "reward" &&
@@ -329,15 +341,7 @@ export const finishBattleEnd = async (game: Game) => {
     } else {
       tick(game, 4_100);
     }
-    await expect
-      .poll(
-        async () =>
-          (await scene.count()) === 0 ? "gone" : await scene.getAttribute("data-battle-beat"),
-        {
-          timeout: WAIT_MS,
-        },
-      )
-      .not.toBe(before);
+    await expect.poll(() => battleBeat(game.board), { timeout: WAIT_MS }).not.toBe(before);
   }
 };
 
