@@ -171,13 +171,15 @@ describe("what counts as a press, a wait and a read", () => {
     assert.deepEqual(check(), []);
   });
 
-  it("a wait inside a block clears the press for the read after the block", () => {
+  it("a wait inside a block every path passes through clears the press", () => {
     spec(
       "blockwait.spec.ts",
       inTest([
         "await btn.click();",
-        "if (x) {",
+        "try {",
         '  await untilScreen(pad, "y");',
+        "} finally {",
+        "  log();",
         "}",
         "const n = await rows.count();",
       ]),
@@ -234,6 +236,156 @@ describe("what counts as a press, a wait and a read", () => {
     const errors = check();
     assert.equal(errors.length, 1);
     assert.match(errors[0], /tests\/support\/walk\.ts: wait 1 > 0 allowed/);
+  });
+});
+
+const readAfterPress = (name, lines) => {
+  spec(name, inTest(lines));
+  return check();
+};
+
+const expectLines = (errors, ...lines) => {
+  assert.equal(errors.length, 1, errors.join("\n"));
+  const list = lines.length === 1 ? `line ${lines[0]}` : `lines ${lines.join(", ")}`;
+  assert.match(errors[0], new RegExp(`read-after-press ${lines.length} > 0 allowed \\(${list}\\)`));
+};
+
+describe("#683 item 1: the raw act wrappers press in the calling function", () => {
+  for (const wrapper of ["sendAct", "sendActFromTest", "sendBattlePress"]) {
+    it(`${wrapper} followed by a plain read fails`, () => {
+      expectLines(
+        readAfterPress("raw.spec.ts", [`await ${wrapper}(pad, "p");`, "await rows.count();"]),
+        5,
+      );
+    });
+  }
+
+  it("declaring a wrapper is not a press", () => {
+    assert.deepEqual(
+      readAfterPress("decl.spec.ts", [
+        "async function sendAct(page, id) {",
+        "  await page.evaluate(() => id);",
+        "}",
+        "await rows.count();",
+      ]),
+      [],
+    );
+  });
+});
+
+describe("#683 item 2: only a wait every path passes through clears a press", () => {
+  const WAIT = '  await untilScreen(pad, "y");';
+
+  it("a wait inside an if block does not clear the press", () => {
+    expectLines(
+      readAfterPress("if.spec.ts", [
+        "await btn.click();",
+        "if (x) {",
+        WAIT,
+        "}",
+        "await rows.count();",
+      ]),
+      8,
+    );
+  });
+
+  it("a wait inside a loop does not clear the press", () => {
+    expectLines(
+      readAfterPress("loop.spec.ts", [
+        "await btn.click();",
+        "for (const id of ids) {",
+        WAIT,
+        "}",
+        "await rows.count();",
+      ]),
+      8,
+    );
+  });
+
+  it("a braceless conditional wait does not clear the press", () => {
+    expectLines(
+      readAfterPress("bare.spec.ts", [
+        "await btn.click();",
+        'if (x) await untilScreen(pad, "y");',
+        "await rows.count();",
+      ]),
+      6,
+    );
+  });
+
+  it("a wait in the condition itself clears the press", () => {
+    assert.deepEqual(
+      readAfterPress("cond.spec.ts", [
+        "await btn.click();",
+        'if (await untilScreen(pad, "y")) log();',
+        "await rows.count();",
+      ]),
+      [],
+    );
+  });
+
+  it("waits in both an if and its else clear the press", () => {
+    assert.deepEqual(
+      readAfterPress("both.spec.ts", [
+        "await btn.click();",
+        "if (x) {",
+        WAIT,
+        "} else if (z) {",
+        WAIT,
+        "} else {",
+        WAIT,
+        "}",
+        "await rows.count();",
+      ]),
+      [],
+    );
+  });
+
+  it("a wait in the if alone, with an else that has none, does not", () => {
+    expectLines(
+      readAfterPress("one.spec.ts", [
+        "await btn.click();",
+        "if (x) {",
+        WAIT,
+        "} else {",
+        "  log();",
+        "}",
+        "await rows.count();",
+      ]),
+      10,
+    );
+  });
+
+  it("a braceless return keeps the press made in its block", () => {
+    expectLines(
+      readAfterPress("return.spec.ts", [
+        "if (x) {",
+        "  await btn.click();",
+        "  if (b) return;",
+        "}",
+        "await rows.count();",
+      ]),
+      8,
+    );
+  });
+});
+
+describe("#683 item 3: the other presses (Bob, 2026-12-03)", () => {
+  for (const press of [
+    'page.keyboard.press("Enter")',
+    "btn.dblclick()",
+    'btn.dispatchEvent("click")',
+  ]) {
+    it(`${press} followed by a plain read fails`, () => {
+      expectLines(readAfterPress("other.spec.ts", [`await ${press};`, "await rows.count();"]), 5);
+    });
+  }
+
+  it("another dispatched event is not a press", () => {
+    assert.deepEqual(
+      readAfterPress("event.spec.ts", ['await btn.dispatchEvent("focus");', "await rows.count();"]),
+      [],
+    );
   });
 });
 

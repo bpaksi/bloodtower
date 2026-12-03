@@ -627,15 +627,10 @@ test.describe("CU/18 corner medallions", { tag: "@ipad-only" }, () => {
 
       // EV-10: keyboard focus draws a thin ring just outside the disc.
       await pad.locator("body").focus();
-      await expect
-        .poll(
-          async () => {
-            await pad.keyboard.press("Tab");
-            return pad.evaluate(() => document.activeElement?.getAttribute("data-action"));
-          },
-          { timeout: 20_000, intervals: [0] },
-        )
-        .toBe("help");
+      await expect(async () => {
+        await pad.keyboard.press("Tab");
+        await expect(pad.locator('[data-action="help"]')).toBeFocused({ timeout: 200 });
+      }).toPass({ timeout: 20_000, intervals: [0] });
       const focused = await readLayout(pad);
       expect(focused.help.disc.outlineStyle).not.toBe("none");
       expect(focused.help.disc.outlineWidth).toBeGreaterThanOrEqual(1);
