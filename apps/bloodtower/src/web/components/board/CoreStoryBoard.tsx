@@ -98,6 +98,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
   const battle = showMove ? (table?.battle ?? null) : null;
   // The Tomb (C4/12): its map and view take the board; a battle plays in the view half.
   const tomb = showMove ? (table?.tomb ?? null) : null;
+  // The foe panel is on the board only while play runs: not in a pause, not behind a hint Scroll.
+  const foePanel = battle !== null && !table?.outcome && !paused && !holding;
   // A quest in progress replaces the building's still and panel with its own scene (C3/14), and
   // takes the board at a wild space too, which has no still.
   const quest = table?.building?.quest ?? null;
@@ -150,8 +152,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
             <Fragment key={group.heroId}>
               <span data-hero-panel={group.heroId}>
                 <BandHealth name={group.heroName} hp={eventHero(group.heroId)?.hp} />
-                {/* In a battle the foe panel carries each hero's mark (C4/09 EV-20): one mark, not two. */}
-                {battle ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
+                {/* The foe panel carries each hero's mark while it is drawn (C4/09 EV-20, EV-22). */}
+                {foePanel ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
                 <HeroCorruptions table={table} heroId={group.heroId} />
               </span>
               {/* The other present heroes of the acting group get their own panel while an event shows (EV-01). */}

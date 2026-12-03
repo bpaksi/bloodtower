@@ -12,10 +12,13 @@ import {
   type Game,
   padsOf,
   playToBattle,
+  pressEventFight,
   quitToSession,
+  reachEvent,
   reportNarrationEnded,
   resumeGame,
   shoot,
+  startGame,
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
@@ -217,6 +220,39 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
         "aria-label",
         /has two corruptions\. A third ends the game\.$/,
       );
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-22 (#670): with no foe panel drawn the band carries the mark, so there is always one", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await startGame(browser, testInfo, {
+      seed: battleSeed("one-mark", "~test-corruption:hero-a=2"),
+      layout: "two-pads",
+    });
+    const { board } = game;
+    const panelMarks = board.locator("[data-battle-hero] [data-corruption-mark]");
+    try {
+      await reachEvent(game);
+      await pressEventFight(game);
+      // The first battle's hint is a Scroll that holds the foe panel back.
+      await expect(board.locator("main.bt-board")).toHaveAttribute("data-hint-hold", "true", {
+        timeout: WAIT_MS,
+      });
+      await expect(scene(board)).toHaveCount(0);
+      await expect(marks(board)).toHaveCount(1);
+      // The panel is drawn: its mark is the only one.
+      await expect(scene(board)).toBeVisible({ timeout: WAIT_MS });
+      await expect(panelMarks).toHaveCount(1);
+      await expect(marks(board)).toHaveCount(1);
+      // A dropped iPad pauses the game and the panel goes: the band carries the mark again.
+      await game.context2?.close();
+      await expect(board.locator("[data-tower-quiet]")).toBeVisible({ timeout: WAIT_MS });
+      await expect(scene(board)).toHaveCount(0);
+      await expect(marks(board)).toHaveCount(1);
     } finally {
       await closeAll(game);
     }

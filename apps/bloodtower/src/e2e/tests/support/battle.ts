@@ -228,7 +228,7 @@ export const padsOf = (game: Game): Page[] =>
   [game.pad, game.pad2].filter((page): page is Page => page !== null);
 
 /** Presses Fight at the event, on whichever iPad holds a hero of the group. */
-const pressEventFight = async (game: Game) => {
+export const pressEventFight = async (game: Game) => {
   for (const page of padsOf(game)) {
     const fight = page.locator('main.bt-device [data-event-option="fight"]');
     if ((await fight.count()) > 0) {
