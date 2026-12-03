@@ -1,12 +1,12 @@
 ---
 name: bt-build
 description: Start a batch of Bloodtower plan issues building, unattended, with Bloodtower's defaults. A short front door to plan-run. Use when Bob says "bt-build", "build the next batch", "build #445 #446", "start building", or "build N issues".
-argument-hint: "[#n #n … | N] [--both] [--max N] [--until-done] | --reconcile-only"
+argument-hint: "[#n #n … | N] [--both] [--max N] [--until-done] [--milestone \"Plan: …\"] | --reconcile-only"
 ---
 
 # bt-build
 
-A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [Models](#models), [A fresh coordinator per phase](#a-fresh-coordinator-per-phase), [Every wake](#every-wake), [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [After the merge](#after-the-merge), [Review A after green CI](#review-a-after-green-ci), [The fix-round test](#the-fix-round-test), [Reviewers](#reviewers), [Low reviews by Grok](#low-reviews-by-grok), [Update rounds for behind PRs](#update-rounds-for-behind-prs), [The blocker bar](#the-blocker-bar), [Finding provenance](#finding-provenance), [Closeout at `plan:ready`](#closeout-at-planready) and [Reconcile only](#reconcile-only); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
+A front door to the `plan-run` skill with Bloodtower's answers filled in, so starting a batch is one line. You are the plan-run coordinator: read [../plan-run/SKILL.md](../plan-run/SKILL.md) and follow it. This file sets the intake defaults and these overrides: [The milestone](#the-milestone), [Models](#models), [A fresh coordinator per phase](#a-fresh-coordinator-per-phase), [Every wake](#every-wake), [One coordinator per plan](#one-coordinator-per-plan), [Link every PR to its thread](#link-every-pr-to-its-thread), [After the merge](#after-the-merge), [Review A after green CI](#review-a-after-green-ci), [The fix-round test](#the-fix-round-test), [Reviewers](#reviewers), [Low reviews by Grok](#low-reviews-by-grok), [Update rounds for behind PRs](#update-rounds-for-behind-prs), [The blocker bar](#the-blocker-bar), [Finding provenance](#finding-provenance), [Closeout at `plan:ready`](#closeout-at-planready) and [Reconcile only](#reconcile-only); everything else (validation, dispatch, review loop, rounds, escalations) is plan-run's.
 
 ## Arguments
 
@@ -18,13 +18,18 @@ A front door to the `plan-run` skill with Bloodtower's answers filled in, so sta
 | `--both` | Balance across Hammer and Anvil. Default: Hammer only. |
 | `--max N` | Cap on running PRs, passed to plan.py as `--max-running N`. Default: 2. |
 | `--until-done` | Keep starting newly ready issues until the plan is done. Default: stop after this batch merges or escalates. |
-| `bt-build --reconcile-only` | No batch. Reconcile merges and closes no coordinator handled, leave a one-line report, and stop. Dispatches, claims and watches nothing. Takes no other argument. See [Reconcile only](#reconcile-only); the daily Haiku task on Hammer runs it. |
+| `--milestone "Plan: …"` | Work that open milestone, named by its exact title. Default: the newest open `Plan:` milestone. See [The milestone](#the-milestone). |
+| `bt-build --reconcile-only` | No batch. Reconcile merges and closes no coordinator handled in every open `Plan:` milestone, leave a one-line report, and stop. Dispatches, claims and watches nothing. Takes no other argument, `--milestone` included. See [Reconcile only](#reconcile-only); the daily Haiku task on Hammer runs it. |
 
-The milestone is the newest open `Plan:` milestone; plan.py picks it.
+### The milestone
+
+A batch works one plan. Without `--milestone` it is the newest open `Plan:` milestone; plan.py picks it.
+
+With `--milestone "<title>"`, pass `--milestone "<title>"` to **every** `plan.py` call in the run, wherever this file or plan-run writes one without it: "Reconcile first"'s `plan.py --full`, "Read the plan", [intake](#intake), every later pass, wake and merge, and each rebuild for a new phase. A call without it would read the newest plan instead. "The plan" everywhere else in the run is that milestone, including where follow-ups are filed. Name the title in the start report, in each phase report and in any command you ask Bob to start the next batch with, so a `/compact` or a new thread keeps it. If plan.py finds no open milestone with that title, stop as plan-run says for a failed plan.py; never fall back to the newest one.
 
 ## Intake
 
-Run plan-run's step 1 (plan.py) first. If it fails, stop as plan-run says.
+Run plan-run's step 1 (plan.py, with [the run's `--milestone`](#the-milestone) if it has one) first. If it fails, stop as plan-run says.
 
 Then do plan-run's step 0 with these answers already given, and tell Bob them in one short list:
 
@@ -48,8 +53,8 @@ Set `target.driverKind: "claudeAgent"` and `target.model` on every `delegate_tas
 ## A fresh coordinator per phase
 
 A phase is one batch: from its claims until every PR in it has merged, closed or escalated. Each phase gets a fresh context.
-- Without `--until-done`, stop at the end of the phase and tell Bob to start the next `bt-build` in a new thread.
-- With `--until-done`, at the end of a phase post the phase report, ask Bob to send `/compact` (don't wait for it), and rebuild everything for the next phase from GitHub (plan.py and PR comments), never from memory.
+- Without `--until-done`, stop at the end of the phase and tell Bob to start the next `bt-build` in a new thread, with the same [`--milestone`](#the-milestone) if this run had one.
+- With `--until-done`, at the end of a phase post the phase report, ask Bob to send `/compact` (don't wait for it), and rebuild everything for the next phase from GitHub (plan.py, with the run's [`--milestone`](#the-milestone), and PR comments), never from memory.
 
 ## Every wake
 
@@ -213,13 +218,15 @@ Only in plan-run's older-foundry fallback (no `ask-grok review` command), the re
 
 ## Reviewers
 
-Review B and Low reviews run on **Claude Sonnet 5.5** (Bob, 2026-12-01), in place of the Gemini 4 Neon reviewers of 2026-11-30. Everything else about them is plan-run's ("Dispatching a reviewer"): the brief, one reviewer per head, the retry, and the fix-check in rounds 2 and 3. The one exception is [Low reviews by Grok](#low-reviews-by-grok).
+Review B and Low reviews run on **Claude Sonnet 5.5** (Bob, 2026-12-01), in place of the Gemini 4 Neon reviewers of 2026-11-30. Everything else about them is plan-run's ("Dispatching a reviewer"): the brief, one reviewer per head, the retry, and the fix-check in rounds 2 and 3. The one exception is [Low reviews by Grok](#low-reviews-by-grok). Bloodtower's Review B row in `AGENTS.md` (and its matching note inside `AGENTS.md`'s `forgekit:local` block) is a Bloodtower override, so a `bpaksi/forgekit` sync must not silently revert it to a Claude-only row.
 
 **Why not Neon.** Neon reviewers stopped for Bob's approval on every command. A `delegate_task` child inherits the coordinator's runtime mode (`auto`); Antigravity has no `auto` mode (only `approval-required`, `auto-accept-edits` and `full-access`), so a Neon child falls back to asking. Hammer's Foundry allowlist covers Claude only, and T3 refuses a child mode broader than its parent's (`runtime_mode_escalation_denied`), so the coordinator can't give Neon `full-access` either.
 
 **What brings Neon back.** An Antigravity allowlist on Hammer (foundry repo, Bob), or a coordinator thread that itself runs at `full-access`. Until Bob says one of those is in place, never dispatch a reviewer on Antigravity.
 
-**Dispatching.** Build the `delegate_task` call exactly as plan-run's "Dispatching a reviewer" does, with `target.driverKind: "claudeAgent"` and `target.model: "claude-sonnet-5-5"`. Keep every other field plan-run sets: `role`, `mode`, `isolation`, the title, and on a linked machine `target.environmentId` and `target.projectId`. If that call fails on a linked machine, try this machine once, as plan-run says, still on Sonnet. If Sonnet 5.5 isn't offered (`orchestrator_capabilities`), say so in the start report and use plan-run's default Claude reviewer.
+**Dispatching.** Build the `delegate_task` call exactly as plan-run's "Dispatching a reviewer" does, with `target.driverKind: "claudeAgent"` and `target.model: "claude-sonnet-5-5"`. Keep every other field plan-run sets: `role`, `mode`, `isolation`, the title, and on a linked machine `target.environmentId` and `target.projectId`. If Sonnet 5.5 isn't offered (`orchestrator_capabilities`), say so in the start report and use plan-run's default Claude reviewer.
+- **Linked-machine fallback.** If that `delegate_task` call fails on a linked machine, try this machine once, as plan-run says (still on Sonnet, or Neon if Neon is re-enabled). If that retry on this machine fails too: when dispatching a non-default reviewer (Neon, or explicit Sonnet 5.5), fall back once to plan-run's default Claude reviewer on this machine for that PR and say so in your report; if that fallback also fails (or you were already dispatching plan-run's default Claude reviewer), stop retrying, treat that head's review as unavailable, post `bt-build: Review <B|Low> unavailable for head <full sha>: <the delegate_task error>` on the PR, tell Bob, and take the choice under **A missing review** below.
+- **Thread link at dispatch.** As soon as any Review B or Low reviewer is dispatched (whether Sonnet or Neon), put its thread link (from `delegate_task`) in your report — in the start report for any reviewer dispatched at start, and in that wake's report for every later dispatch — so Bob can open it to inspect or approve without waiting for a missing-review notice (a coordinator on Hammer may never be woken by CI).
 
 **The brief.** plan-run's reviewer brief as written, with these changes:
 - Its header line stays plan-run's: `Review B (Claude on <machine>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Low review (Claude on <machine>), …`).
@@ -271,7 +278,7 @@ Review B and Low reviews run on **Claude Sonnet 5.5** (Bob, 2026-12-01), in plac
 - **Rebuilding it in a new session.** At the start of each session, on each wake for an open PR, and right before any Review B or Low dispatch (first reviewer, retry, or plan-run's "dispatch a fresh one"), read the PR's comments with `gh pr view <pr> --repo <owner/repo> --json headRefOid,comments` and look for a comment whose **first line** starts with `bt-build: Review <B|Low> unavailable for head <current head sha>`. It is a record like Review A's ([the attempt record](#review-a-after-green-ci)), read only by its first line. When it's there, that head's review is final: **dispatch no reviewer of that kind for that head**, whatever plan-run says, so a new session never sends a third. Then check whether the choice above was made:
   - **Made** if any of these holds: the PR or the issue has `needs-owner`; a comment whose first line starts `bt-build: Review <B|Low> unavailable for head <that sha>: needs-owner:` is newer than the newest `unavailable` comment for that head **of the same review kind** that isn't a `needs-owner` one (for Review B, a comment whose first line starts `bt-build: Review B unavailable for head <that sha>`; for a Low review, `bt-build: Review Low unavailable for head <that sha>`; Review A's `unavailable` comments never count here); or a fix round for the PR is running ([the fix-round test](#the-fix-round-test), with the `t3_thread_list` reads it names; a Low-review PR has no Review A rebuild that makes them, so make them here, for Review B and Low PRs alike, before you judge "Not made"). Nothing more to do.
   - **Not made** (the session that posted the record ended before `needs-owner` or the fix round was applied): run the choice now, from "Then wait until CI for that head has finished" above, reading CI and the other review for this head. **Don't post a second `unavailable` comment and don't repeat the message to Bob**: the record already exists. The `needs-owner` comment you post then is itself an `unavailable`-prefixed record, so the head stays final.
-- **Fix rounds don't wait for it.** If that head has findings (from Review A or a failing CI), start the fix round with them and say the review hadn't posted. When the fix round pushes a new head, cancel the old head's reviewer with `task_cancel`, since its head is out of date, and dispatch a new one for the new head. If a review for the old head posts anyway, carry its findings that still apply to the new head into the next fix round, and count it toward nothing else.
+- **Fix rounds don't wait for it.** If that head has findings (from Review A or a failing CI), start the fix round with them and say the review hadn't posted. When the fix round pushes a new head, cancel the old head's reviewer with `task_cancel`, since its head is out of date, and dispatch a new one for the new head. If a review for the old head posts anyway, carry its findings that still apply to the new head (and meet [the blocker bar](#the-blocker-bar)) into the next fix round — or, if the new head is already round 3, send those still-valid findings to `needs-owner` as plan-run step 5 does (add `needs-owner` to the PR and the issue, remove `plan:in-progress`, list the findings in a PR comment for Bob, and `unwatch_pull_request`) — and count it toward nothing else.
 - A head is never `plan:ready` without its Review B or Low review approving that head.
 
 **Never ready before its review.** Never tell Bob a reviewed PR is ready, or list it as waiting to merge, before its required review (Review A and Review B for `kind:code`, the Low review for `kind:config` and `kind:art`) has posted and approved its current head. Until then, report it as waiting on that review, by name. This holds in every report: the start and end reports, a wake-up's report, and a list of PRs.
@@ -374,7 +381,7 @@ When a head's weak blockers were carried into the next head's request ([the bloc
 
 ### A send-back when the head is replaced
 
-A send-back task is a reviewer for one head. If a new head arrives while it runs (a fix or update round, or a push by Bob), cancel it with `task_cancel`, as for any reviewer of an out-of-date head ([Reviewers](#reviewers), "Fix rounds don't wait for it"), and dispatch the new head's review as usual. If its review posts anyway, the weak blockers it restates are carried into the next fix round only if they meet the bar and still apply; everything else counts toward nothing. The old head's `sent back` comment stays as history.
+A send-back task is a reviewer for one head. If a new head arrives while it runs (a fix or update round, or a push by Bob), cancel it with `task_cancel`, as for any reviewer of an out-of-date head ([Reviewers](#reviewers), "Fix rounds don't wait for it"), and dispatch the new head's review as usual. If its review posts anyway, the weak blockers it restates are carried into the next fix round only if they meet the bar and still apply (or to `needs-owner` if the new head is already round 3, as "Fix rounds don't wait for it" says); everything else counts toward nothing. The old head's `sent back` comment stays as history.
 
 ## Finding provenance
 
@@ -483,7 +490,26 @@ As well as plan-run's "Closed without merging" bullet:
 
 `bt-build --reconcile-only` is a safety net for merges and closes that no coordinator saw: a PR Bob merged while no session was watching it, or an after-merge job that failed or left the PR to a coordinator. A daily Haiku task on Hammer runs it ([below](#the-daily-task)). Bob or a coordinator can also run it by hand.
 
-It runs plan-run's "Reconcile first" with this file's reconcile additions, then stops. It skips [Intake](#intake) (nothing to ask), "Read the plan" beyond reconcile's own `plan.py --full`, and everything after: **no dispatch** (no issues, fix or update rounds, reviewers or cleanup tasks), **no claim comments**, no `watch_pull_request` or `unwatch_pull_request`, and no questions to Bob. Everything it changes, it changes itself, in this thread.
+It runs plan-run's "Reconcile first" with this file's reconcile additions on [every open plan](#every-open-plan), then stops. It skips [Intake](#intake) (nothing to ask), "Read the plan" beyond reconcile's own `plan.py --full` calls, and everything after: **no dispatch** (no issues, fix or update rounds, reviewers or cleanup tasks), **no claim comments**, no `watch_pull_request` or `unwatch_pull_request`, and no questions to Bob. Everything it changes, it changes itself, in this thread.
+
+### Every open plan
+
+A reconcile-only run covers every open `Plan:` milestone, not only the newest, since an older plan's merges need their records too.
+
+1. List the milestone titles that start with `Plan:`, from every issue, closed ones included, so a plan whose last issue just merged is still found:
+
+   ```bash
+   gh issue list --repo <owner/repo> --state all --limit 5000 --json milestone --jq '[.[].milestone.title // empty | select(startswith("Plan:"))] | unique'
+   ```
+
+   The list holds closed milestones too; step 2 drops them.
+2. Take the titles **one after another**. For each, run `python3 .claude/skills/plan-run/plan.py --full --milestone "<title>"`, which is also "Reconcile first"'s step 1 for that plan:
+   - `ok: true`: the plan is open. Reconcile it, as [What it does](#what-it-does) says, with its own issues and the PRs that close them, and file its follow-ups in its milestone. Finish it before the next title.
+   - The only error is `no open milestone titled …`: it's closed. Leave it out of the run and the report.
+   - Any other failure: change nothing in that plan, name it in the report's `plans` and put its error under `for Bob`, then go on to the next title.
+3. After the last plan, run plan-run's step 5, the asset check, **once**. An open `kind:art` or `kind:story` issue in any milestone covers a group. File uncovered groups in the highest-numbered open plan that has a `kind:art` or `kind:story` issue, open or closed, or in the highest-numbered open plan if none has.
+
+The `gh pr list` reads below cover the whole repo, so run each once and use it for every plan. A PR that closes issues in two plans is handled and reported once.
 
 ### Ownership
 
@@ -501,7 +527,7 @@ Its comments name it, so the owner can tell: the after-merge comment is `plan-ru
 
 ### What it does
 
-For each merged PR in the plan that has no `plan-run: after merge` comment and passes the ownership checks, do the after-merge work in-line ([After the merge](#after-the-merge)), never as an async task. Each write below happens once, in the step that names it:
+For each open plan in turn ([Every open plan](#every-open-plan)), and for each merged PR in it that has no `plan-run: after merge` comment and passes the ownership checks, do the after-merge work in-line ([After the merge](#after-the-merge)), never as an async task. Each write below happens once, in the step that names it:
 
 1. **Follow-ups and ticks.** Compare the last `bt-build: closeout ready` comment's head with the PR's `headRefOid`, as [At the merge](#at-the-merge) says.
    - Same head: file only follow-ups posted since that comment.
@@ -511,9 +537,9 @@ For each merged PR in the plan that has no `plan-run: after merge` comment and p
 4. **The after-merge comment** on the PR, in the form above.
 5. **Settle the PR's threads**: rebuild the list with `t3_thread_list` as [If you lost the list](#record-the-threads-as-you-dispatch) says (on this machine and each linked one), and settle each with `t3_thread_organize`, action `settle`. Never settle a coordinator or other top-level thread, or this run's own thread.
 
-Then the rest of reconcile: plan-run's step 4 (stray `plan:*` labels on closed issues, except an issue whose PR this run left for its owner, skipped for a refused command or put under `for Bob`: leave its labels as they are), the [between-sessions](#closed-without-merging) check for `plan:ready` PRs closed without merging (with the same ownership checks, skipping any issue an open PR still closes, adding `plan:blocked` and its comment so the issue waits for Bob, and settling the PR's threads afterwards), and plan-run's step 5, the asset check, filing any uncovered groups.
+Then the rest of reconcile: plan-run's step 4 (stray `plan:*` labels on closed issues, except an issue whose PR this run left for its owner, skipped for a refused command or put under `for Bob`: leave its labels as they are), the [between-sessions](#closed-without-merging) check for `plan:ready` PRs closed without merging (with the same ownership checks, skipping any issue an open PR still closes, adding `plan:blocked` and its comment so the issue waits for Bob, and settling the PR's threads afterwards). Then the next plan; after the last one, [the asset check](#every-open-plan), once.
 
-**Commands.** A scheduled run has no one to approve a command, so use only these, one per call, with `--repo <owner/repo>` on every `gh` command: `date -u +%Y-%m-%dT%H:%M:%SZ`, `python3 .claude/skills/plan-run/plan.py --full`, `gh pr list`, `gh pr view`, `gh issue view`, `gh issue list`, `gh issue edit`, `gh issue comment`, `gh issue close`, `gh issue create`, `gh pr comment`, `git worktree list`, `git -C <W> status --porcelain`, `git -C <W> log @{u}..`, `git rev-parse <branch>`, `git worktree remove <W>`, `git branch -D <branch>`. No `gh api`, no pipes, `&&`, `;`, `cat` or heredocs. Write comment and issue bodies with the Write tool to files outside the checkout and pass them with `--body-file`. If a command is refused or stops for approval, don't work around it: skip that PR's remaining steps and name the command in the report.
+**Commands.** A scheduled run has no one to approve a command, so use only these, one per call, with `--repo <owner/repo>` on every `gh` command: `date -u +%Y-%m-%dT%H:%M:%SZ`, `python3 .claude/skills/plan-run/plan.py --full --milestone "<title>"`, `gh pr list`, `gh pr view`, `gh issue view`, `gh issue list`, `gh issue edit`, `gh issue comment`, `gh issue close`, `gh issue create`, `gh pr comment`, `git worktree list`, `git -C <W> status --porcelain`, `git -C <W> log @{u}..`, `git rev-parse <branch>`, `git worktree remove <W>`, `git branch -D <branch>`. No `gh api`, no pipes, `&&`, `;`, `cat` or heredocs (the `|` inside the quoted `--jq` filter of [Every open plan](#every-open-plan)'s `gh issue list` is jq's, not a shell pipe; run that command as written). Write comment and issue bodies with the Write tool to files outside the checkout and pass them with `--body-file`. If a command is refused or stops for approval, don't work around it: skip that PR's remaining steps and name the command in the report.
 
 **When it stops.** If anything would need a decision (a `needs-owner` PR, an issue that contradicts itself, a claim comment with no coordinator id it can make out), change nothing for that PR and put it in the report under `for Bob`. Never dispatch to get past it.
 
@@ -522,16 +548,18 @@ Then the rest of reconcile: plan-run's step 4 (stray `plan:*` labels on closed i
 End with exactly one line:
 
 ```text
-bt-build reconcile-only <YYYY-MM-DD>: reconciled <PR #a, #b | none>; issues filed <#c, #d | none>; threads settled <n>; closed unmerged <PR #e | none>; left for owner <issue #g (PR #f, #h, owner <owner id>) | none>; for Bob <short note | none>
+bt-build reconcile-only <YYYY-MM-DD>: plans <"Plan: x", "Plan: y" | none | unknown>; reconciled <PR #a, #b | none>; issues filed <#c, #d | none>; threads settled <n>; closed unmerged <PR #e | none>; left for owner <issue #g (PR #f, #h, owner <owner id>) | none>; for Bob <short note | none>
 ```
+
+`plans` names every open `Plan:` milestone the run took, each title in quotes, including one with nothing to do or that failed. `none` means no open plan; `unknown` means the list of titles couldn't be had, with the command and its error under `for Bob`. The other fields cover all the plans together.
 
 `left for owner` names each issue left to its owner with every PR of it this run skipped, since the 6-hour rule leaves the whole issue, not one PR. Inside the parentheses the PRs and `owner <owner id>` are separated by `, `; two issues are separated by `, ` too (`issue #g (…), issue #i (…)`). Only the fields themselves are separated by `;`.
 
-When every list is empty and nothing was settled, end with `bt-build reconcile-only <YYYY-MM-DD>: nothing to do` instead.
+When every list after `plans` is empty and nothing was settled, end with `bt-build reconcile-only <YYYY-MM-DD>: plans <"Plan: x", "Plan: y" | none>; nothing to do` instead.
 
 ### The daily task
 
-Bob or a coordinator creates it once (this file doesn't create it). `schedule_task` has no model or thread field, so the model comes from the thread the call is made in, which `bindToCurrentThread` binds the task to. Make the call only from a top-level thread running **on Hammer, in the bloodtower project**, never from Anvil or another machine:
+Bob or a coordinator creates it once (this file doesn't create it). Its prompt names no milestone, since each run covers [every open plan](#every-open-plan): a new or closed plan needs no change to the task. `schedule_task` has no model or thread field, so the model comes from the thread the call is made in, which `bindToCurrentThread` binds the task to. Make the call only from a top-level thread running **on Hammer, in the bloodtower project**, never from Anvil or another machine:
 
 1. Open that thread on Hammer, and in it set Haiku: `t3_thread_configure` with `modelSelection: {"model": "claude-haiku-5-5"}` (the Claude provider; take the exact `instanceId` from `orchestrator_capabilities`).
 2. From the same thread, call:
@@ -551,4 +579,4 @@ schedule_task({
 
 ## Report
 
-When you start: the batch, the machine for each issue, the cap, and any skipped issues with the reason. When the batch ends: plan-run's final report, plus the issues now ready for the next `bt-build`.
+When you start: the milestone, the batch, the machine for each issue, the cap, any skipped issues with the reason, and the thread link of each reviewer dispatched at start (Review B, Low, or Neon, so Bob can open it without waiting for a missing-review notice). On any later wake that dispatches a Review B or Low reviewer, include its thread link in that wake's report too. When the batch ends: plan-run's final report, plus the issues now ready for the next `bt-build`.

@@ -9,12 +9,10 @@ Served at `/landing/window-mask/…`. They sit beside the hero, so they reuse th
 
 | File | Format | What |
 |---|---|---|
-| `window-mask.png` | 8-bit gray + alpha (LA), gray = alpha | **The mask.** White/opaque = lit glass or flame, black/transparent = everything else, with about a 4 px feather (Gaussian σ 1.6). It works with the default `mask-mode` (alpha) and with `mask-mode: luminance`. |
-| `window-mask.svg` | SVG, 1920×1080 viewBox | Hand-fitted vector version (pointed arch, ellipses, a rect) with the same feather as a filter. Groups `#group-a…d`. It matches the PNG at about 81 % IoU and is slightly fuller (it includes the dim arch apex). The PNG is the master. |
-| `window-mask-a.png` … `window-mask-d.png` | LA, as above | The same lights split into 4 flicker groups (table below). |
-| `window-mask-sections.png` | 8-bit gray (L), **label map** | One file holding all groups as flat gray levels over each group's feathered footprint: **a = 255, b = 192, c = 128, d = 64**, 0 = none. Use it for lookups or tooling, not as a CSS mask (flat edges). |
-| `window-glow.png` | RGBA, transparent | Baked candle halo for an additive layer: `--bt-candle #f5c451` core falling off to `--bt-flame #e8892b`, with a halo radius of about 60–90 px for the window and about 30–50 px for the lanterns. |
-| `window-glow-a.png` … `window-glow-d.png` | RGBA | The same halo split per group, for independent flicker. Composited together they equal `window-glow.png` (each is max-combined). |
+| `window-mask.png` | 8-bit gray + alpha (LA), gray = alpha | **The mask, used in code** (`BOARD_WINDOW_MASK_URL`). White/opaque = lit glass or flame, black/transparent = everything else, with about a 4 px feather (Gaussian σ 1.6). It works with the default `mask-mode` (alpha) and with `mask-mode: luminance`. |
+| `window-glow-a.png` … `window-glow-d.png` | RGBA | The halo split per group, for independent flicker (`WINDOW_GLOWS` in `boardWindowMask.ts`). Baked candle halo: `--bt-candle #f5c451` core falling off to `--bt-flame #e8892b`, with a halo radius of about 60–90 px for the window and about 30–50 px for the lanterns. |
+
+The unused tooling copies (`window-mask.svg`, `window-mask-{a,b,c,d}.png`, `window-mask-sections.png`, and the composite `window-glow.png`) were removed: code uses `window-mask.png` and the four `window-glow-*.png` group files only.
 
 ## Lights (hero pixels; bbox of the unfeathered core)
 
@@ -40,7 +38,8 @@ Option A (no TSX change, one flicker for all lights): the glow on the backdrop's
   content: "";
   position: absolute;
   inset: 0;
-  background: url("/landing/window-mask/window-glow.png") left top / cover no-repeat;
+  /* Composite glow was removed; Option B (the four group files) is what the code uses. */
+  background: url("/landing/window-mask/window-glow-a.png") left top / cover no-repeat;
   mix-blend-mode: screen; /* or plus-lighter */
   animation: bt-window-flicker 2.9s steps(1, end) infinite;
 }

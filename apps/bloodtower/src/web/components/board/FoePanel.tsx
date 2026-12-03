@@ -1,5 +1,11 @@
+"use client";
+
 import type { BattleScene } from "bloodtower-protocols";
 import { packStillImageUrl } from "../../lib/packAsset";
+import { reportPageLog } from "../../lib/pageLog.ts";
+
+/** A foe painting could not be loaded. Logged and toasted on the Story board (decision 0003). */
+export const FOE_PAINTING = "foe-painting";
 
 /** Copy table, C4/09 (Loremaster 2026-11-12; rows 23 and 24 filled 2026-11-16). Braces are filled in. */
 export const FOE_COPY = {
@@ -31,6 +37,7 @@ export const foePaintingFile = (level: number): string | null =>
 export function FoePanel({ scene }: { scene: BattleScene }) {
   const { foe } = scene;
   const painting = foePaintingFile(foe.level);
+  const paintingSrc = painting ? packStillImageUrl(painting) : null;
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
   return (
     <div className="bt-foe-panel" data-foe-panel="">
@@ -43,9 +50,20 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
           data-foe-painting={`level-${foe.level}`}
           aria-hidden="true"
         >
-          {painting ? (
+          {painting && paintingSrc ? (
             // biome-ignore lint/performance/noImgElement: pack stills are static files on the session host
-            <img src={packStillImageUrl(painting)} alt="" />
+            <img
+              src={paintingSrc}
+              alt=""
+              onError={() => {
+                void reportPageLog({
+                  level: "error",
+                  code: FOE_PAINTING,
+                  message: `The foe painting ${painting} could not be loaded from ${paintingSrc}.`,
+                  source: "board",
+                });
+              }}
+            />
           ) : null}
         </figure>
         <div className="bt-foe-facts">
