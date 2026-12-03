@@ -1,5 +1,6 @@
 import { eventRng } from "@dark-tower/rng";
 import type { BattleContext } from "../battle/close.ts";
+import type { SpellId } from "../battle/loop.ts";
 import {
   ensureClock,
   heroSheet,
@@ -103,10 +104,19 @@ export type PlayState = {
          * The caller's own foe (a disaster, a quest's battle): a foe standing on the space is not
          * the one fought. A level left out is the chapter's; a count left out is the level's full one.
          */
-        foe?: { level?: number; wounds?: number };
+        foe?: { level?: number; wounds?: number; as?: number };
         /** A plain scene's battle: a foe left standing stays with the quest, not the board (DEC-685). */
         quest?: boolean;
+        /** A Tomb room: the stance of this entry, applied once by the battle (DEC-607). */
+        tomb?: {
+          stance: "bold" | "on-guard";
+          /** The quest whose guardian this is; absent for an ordinary battle room. */
+          guardianOf?: string;
+          /** Spells each hero has cast this visit (DEC-652). */
+          usedSpells: Record<string, SpellId[]>;
+        };
       }
+    | { kind: "tomb"; groupId: string; questId: string; movesLeft: number }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
   testNoRetreat?: boolean;

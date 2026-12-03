@@ -5,6 +5,7 @@ import { ensureClock, heroSheet, isGameLost } from "../day/clock.ts";
 import {
   beginQuest,
   chooseOption,
+  completeQuest,
   endQuestBattle,
   leaveQuest,
   openQuestAt,
@@ -15,6 +16,8 @@ import {
 } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
+import type { TombDone } from "../tomb/loop.ts";
+import { tombDefOf } from "../tomb/record.ts";
 import {
   type BuildingLocal,
   type BuildingResult,
@@ -102,6 +105,21 @@ export const encounterLoop: LoopDefinition<EncounterLocal, EncounterResult> = {
       if (!finished?.kind) return { local: current, passComplete: false };
       current = afterQuestBattle(current, step.questId, finished);
       if (isGameLost(playState())) return { local: current, passComplete: true };
+    } else if (step.kind === "tomb") {
+      if (!step.started) {
+        playState().childInput = {
+          kind: "tomb",
+          groupId: current.groupId,
+          questId: step.questId,
+          movesLeft: movesOf(current),
+        };
+        ctx.startChild("tomb");
+        return { local: { ...current, step: { ...step, started: true } }, passComplete: false };
+      }
+      const finished = ctx.getParentResult() as TombDone | undefined;
+      if (!finished?.outcome) return { local: current, passComplete: false };
+      current = afterTomb(current, finished);
+      if (current.left) return { local: current, passComplete: true };
     } else if (step.kind === "result" && step.result.auto) {
       // A result with no Next waits for the host's `wait-end`, then moves on (EV-15, EV-16).
       if (!step.result.waitDone) return { local: current, passComplete: false };
@@ -411,12 +429,50 @@ const questRewards = (
   };
 };
 
+/**
+ * The Tomb visit is over, and the turn with it (DEC-821). The guardian beaten: the quest pays once
+ * (DEC-494, DEC-827) and its rewards show. Left or failed: the group is back on the board, the
+ * tomb kept (DEC-497, DEC-151).
+ */
+const afterTomb = (local: EncounterLocal, finished: TombDone): EncounterLocal => {
+  const play = playState();
+  loadLive(play, local.groupId, movesOf(local));
+  if (finished.outcome !== "done") {
+    const settled = settleQuestTurn(local);
+    handleEncounterLeave(local.groupId);
+    return { ...settled, left: true, awaitingPress: false };
+  }
+  completeQuest(play, local.groupId, finished.questId);
+  const item = tombDefOf(play, finished.questId)?.item;
+  return toResult(settleQuestTurn(local), {
+    pick: "quest",
+    auto: true,
+    quest: {
+      phase: "rewards",
+      questId: finished.questId,
+      optionId: "guardian",
+      gold: 0,
+      questGold: ensureQuests(play).tuning.questGold,
+      items: finished.holder && item ? [item] : [],
+      presentHeroes: 1,
+      tollShort: false,
+    },
+  });
+};
+
 /** The Quest pick (DEC-083, DEC-948): 1 move, then the quest's own step. */
 const startQuest = (local: EncounterLocal): EncounterLocal => {
   const play = playState();
   loadLive(play, local.groupId, movesOf(local));
   const gate = questPickGate(play, local.groupId);
   if (!gate.ok) return refused(local, REFUSALS[gate.reason]);
+  const here = groupById(play, local.groupId)?.spaceId;
+  const open = here ? openQuestAt(play, here) : null;
+  if (open && tombDefOf(play, open)) {
+    spendQuestMove(play, local.groupId);
+    const movesLeft = commitLive(play, local.groupId);
+    return toStep({ ...local, movesLeft }, { kind: "tomb", questId: open, started: false });
+  }
   const opened = handleQuestPick(local.groupId);
   if (!opened.ok) return refused(local, QUEST_REFUSALS[opened.reason]);
   spendQuestMove(play, local.groupId);

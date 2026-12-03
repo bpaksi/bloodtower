@@ -113,12 +113,13 @@ const viewOf = (play: PlayState, groupId: string, def: QuestDef): QuestView => {
   };
 };
 
-const finish = (play: PlayState, groupId: string, def: QuestDef): void => {
+/** A won quest, a plain scene's or a Tomb's: the group is paid once and the quest is done. */
+export const completeQuest = (play: PlayState, groupId: string, questId: string): void => {
   const store = ensureQuests(play);
   // DEC-827 (over DEC-700's 5 a hero): a won quest pays the group 10 gold, whatever its size.
   earnGold(play, groupId, store.tuning.questGold);
-  store.done.push(def.id);
-  delete store.progress[def.id];
+  store.done.push(questId);
+  delete store.progress[questId];
   markQuestWon(play);
 };
 
@@ -145,7 +146,7 @@ const runEffects = (play: PlayState, groupId: string, def: QuestDef): void => {
     }
     progress.next += 1;
   }
-  finish(play, groupId, def);
+  completeQuest(play, groupId, def.id);
 };
 
 const payCost = (play: PlayState, groupId: string, option: SceneOption): boolean => {

@@ -100,7 +100,7 @@ const storyPlayData = (
   story: LoadedStory["pack"],
   tuning: LoadedStory["base"]["tuning"],
 ): StoryPlayData => ({
-  quests: { chapters: story.chapters, scenes: story.scenes },
+  quests: { chapters: story.chapters, scenes: story.scenes, items: story.items },
   ...(tuning ? { tuning } : {}),
   chapters: tuning
     ? {

@@ -94,6 +94,10 @@ export type BattleLocal = {
   context?: BattleContext;
   /** A plain scene's battle: its standing foe stays with the quest (DEC-685). */
   quest?: boolean;
+  /** The level whose foe this is: a Tomb's guardian is its quest's foe one level up (DEC-608). */
+  foeAs?: number;
+  /** The Tomb quest whose guardian this is, so the board can show the pack's painting of it. */
+  guardianOf?: string;
   /** Log rows already turned into beats. */
   seen: number;
   /** The result beats still to show, the first one now. No press moves one on. */
@@ -116,6 +120,8 @@ export type BattleDone = {
   kind: "won" | "retreated" | "fallen" | "game-lost";
   /** The foe a retreat or a fall left, step-up included, with its count; for a quest to keep. */
   foe?: { level: number; wounds: number };
+  /** A Tomb room's battle: the spells each hero has now cast this visit (DEC-652). */
+  usedSpells?: Record<string, SpellId[]>;
 };
 
 /** Words for a press the battle could not take; the shell logs them and tells the iPad. */
@@ -535,18 +541,24 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     if (!group) throw new Error(`Unknown group ${input.groupId}.`);
     const foe = takeFoe(play, group.spaceId, input.foe ?? (input.quest ? {} : null));
     const level = foe.level;
-    const entry = foeEntry(level);
+    const entry = foeEntry(input.foe?.as ?? level);
     const seed = battleSeed(play, input.groupId);
+    const tomb = input.tomb;
     const battle = startBattle(
       {
         seed,
         tuning: battleTuning(play),
         foe: {
           ...foeInput(level, input.disaster),
+          id: entry.id,
           ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
         },
-        heroes: group.heroIds.map((id) => heroInput(play, id)),
+        heroes: group.heroIds.map((id) => ({
+          ...heroInput(play, id),
+          ...(tomb ? { usedSpells: tomb.usedSpells[id] ?? [] } : {}),
+        })),
         canRetreat: input.canRetreat,
+        ...(tomb ? { stance: tomb.stance, tombRoom: true } : {}),
         script: {
           rolls: foe.rolls,
           ...(foe.stepUp === undefined ? {} : { stepUp: foe.stepUp }),
@@ -565,6 +577,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       traits: [...entry.traits],
       ...(input.context ? { context: input.context } : {}),
       ...(input.quest ? { quest: true } : {}),
+      ...(input.foe?.as === undefined ? {} : { foeAs: input.foe.as }),
+      ...(tomb?.guardianOf ? { guardianOf: tomb.guardianOf } : {}),
       seen: 0,
       beats: [],
       serial: 0,
@@ -614,6 +628,13 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       groupId: local.groupId,
       kind,
       ...(level === undefined ? {} : { foe: { level, wounds: local.battle.foe.wounds } }),
+      ...(local.battle.tombRoom
+        ? {
+            usedSpells: Object.fromEntries(
+              local.battle.heroes.map((h) => [h.id, [...h.usedSpells]]),
+            ),
+          }
+        : {}),
     };
   },
 };
@@ -839,6 +860,8 @@ export const battleSceneOf = (
       id: s.foe.id,
       name: local.foeName,
       level: s.foe.level,
+      ...(local.foeAs === undefined ? {} : { as: local.foeAs }),
+      ...(local.guardianOf ? { guardianOf: local.guardianOf } : {}),
       wounds: s.foe.wounds,
       start: local.foeStart,
       traits: local.traits.slice(0, 2),

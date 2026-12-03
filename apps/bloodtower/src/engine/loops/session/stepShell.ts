@@ -33,6 +33,13 @@ import { allHeroesHeld, heldCount, partySize } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, isVirtuePrompt, virtuePressRefusal } from "../group-turn/loop.ts";
 import { updatePlayFrameOnPress } from "../play/presses.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
+import {
+  endTombWait,
+  restoreTombFrame,
+  TOMB_ACTION,
+  type TombLocal,
+  takeTombRefusal,
+} from "../tomb/loop.ts";
 import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
   applyTowerResult,
@@ -605,8 +612,10 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       // A building result's wait (C3/13), a chapter beat's (C3/15), or an outcome beat's (C3/16) ends the same way.
       const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
       const buildingEnded = endBuildingWait(next.loops.stack, e.waitId);
-      // A battle's result beat (C4/09): no Next, it ends on its own wait.
-      const battleEnded = !buildingEnded && endBattleWait(next.loops.stack, e.waitId);
+      // A battle's result beat (C4/09), or a Tomb trap's (C4/12): no Next, it ends on its own wait.
+      const battleEnded =
+        !buildingEnded &&
+        (endBattleWait(next.loops.stack, e.waitId) || endTombWait(next.loops.stack, e.waitId));
       const chapterEnded =
         !buildingEnded && !battleEnded && endChapterWait(next.loops.stack, next.play, e.waitId);
       const outcomeEnded =
@@ -1063,6 +1072,22 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
       }
+      if (e.actionId === TOMB_ACTION) {
+        // C4/06: a Tomb press the loop did not take is an error to log. A press it took moved the
+        // group, hurt heroes or kept a listen, so a Continue must see it.
+        const refusal = takeTombRefusal(next.loops.stack);
+        if (refusal) {
+          effects.push({
+            kind: "press-error",
+            v: 1,
+            code: "invalid-state",
+            message: refusal,
+            deviceId: e.deviceId,
+          });
+        } else if (next.play && next.activeGameId) {
+          requestCheckpoint(next.activeGameId, next.play.dayNumber);
+        }
+      }
       countPress(
         next,
         e.actionId,
@@ -1103,6 +1128,8 @@ export const refreshOffersAfterRestore = (state: ShellState): ShellEffect[] => {
     } else if (frame.loopId === "battle") {
       // C4/02 EV-19: the picks are kept, the silence clock restarts at 0 and no stale offer shows.
       frame.local = restoreBattleFrame(frame.local as BattleLocal);
+    } else if (frame.loopId === "tomb") {
+      frame.local = restoreTombFrame(frame.local as TombLocal);
     } else if (frame.loopId === "chapter") {
       // Set the table's Done or a freed skull's prompt is offered again (C3/15, EV-23).
       const local = frame.local as ChapterLocal;

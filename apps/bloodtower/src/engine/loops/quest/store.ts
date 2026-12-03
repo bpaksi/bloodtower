@@ -1,6 +1,7 @@
 import type { PackPlainScene } from "../../../protocols/pack-v2/scenes.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { type PlainScene, sceneFromPack } from "../scene/scene.ts";
+import type { TombRecord } from "../tomb/record.ts";
 
 export type QuestProgress = {
   /** The option the group took; null until it chooses. */
@@ -19,6 +20,14 @@ export type QuestDef = {
   id: string;
   chapter: number;
   scene: PlainScene;
+};
+
+/** A quest played as a Tomb (MEC-026): no plain scene; its fall of the guardian gives `item`. */
+export type TombDef = {
+  id: string;
+  chapter: number;
+  /** The story item the pack takes from this quest (DEC-653), or null. */
+  item: string | null;
 };
 
 /** `questGold` is paid once to the group's purse, whatever its size (DEC-827, BE-03). */
@@ -45,6 +54,10 @@ export type QuestStore = {
   flags: string[];
   /** Applied effects in order, as `kind:detail`. */
   log: string[];
+  /** The pack's Tomb quests. Absent when it has none, and in an autosave from before them. */
+  tombDefs?: TombDef[];
+  /** Each entered Tomb, kept across visits (DEC-151, DEC-602). Absent until one is entered. */
+  tombs?: Record<string, TombRecord>;
 };
 
 const stores = new WeakMap<PlayState, QuestStore>();
@@ -72,6 +85,7 @@ export const configureQuests = (
   play: PlayState,
   options: {
     defs?: QuestDef[];
+    tombDefs?: TombDef[];
     bySpace?: Record<string, string>;
     markersByChapter?: Record<number, Record<string, string>>;
     /** The current chapter; with `markersByChapter` it picks the live markers. */
@@ -81,6 +95,7 @@ export const configureQuests = (
 ): QuestStore => {
   const store = ensureQuests(play);
   if (options.defs) store.defs = options.defs;
+  if (options.tombDefs && options.tombDefs.length > 0) store.tombDefs = options.tombDefs;
   if (options.bySpace) store.bySpace = options.bySpace;
   if (options.markersByChapter) {
     store.markersByChapter = options.markersByChapter;
@@ -109,34 +124,50 @@ export type QuestPackData = {
     index: number;
     quests: Array<{
       id: string;
+      quest_type?: string | undefined;
       scene?: string | undefined;
       place?: { space: string } | undefined;
     }>;
   }>;
   scenes?: PackPlainScene[] | undefined;
+  items?: Array<{ id: string; from?: object | undefined }> | undefined;
 };
 
+const itemFromQuest = (story: QuestPackData, questId: string): string | null =>
+  story.items?.find((item) => (item.from as { quest?: string } | undefined)?.quest === questId)
+    ?.id ?? null;
+
 /**
- * The quest defs and markers a loaded pack declares: each quest with a plain scene, in its
- * chapter, and each placed quest's space. A quest with no plain scene (a Tomb) has no def until
- * its game exists (C4). Lint has already refused a scene id that is not declared; one that gets
- * here anyway throws, so a broken pack is never played as if the quest were missing.
+ * The quest defs and markers a loaded pack declares: each quest with a plain scene and each Tomb,
+ * in its chapter, and each placed quest's space. A quest with neither has no def. Lint has already
+ * refused a scene id that is not declared; one that gets here anyway throws, so a broken pack is
+ * never played as if the quest were missing.
  */
 export const questsFromPack = (
   story: QuestPackData,
 ): {
   defs: QuestDef[];
+  tombDefs: TombDef[];
   bySpace: Record<string, string>;
   markersByChapter: Record<number, Record<string, string>>;
 } => {
   const scenes = new Map((story.scenes ?? []).map((scene) => [scene.id, scene]));
   const defs: QuestDef[] = [];
+  const tombDefs: TombDef[] = [];
   const markersByChapter: Record<number, Record<string, string>> = {};
   for (const chapter of story.chapters) {
     const markers: Record<string, string> = {};
     markersByChapter[chapter.index] = markers;
     for (const quest of chapter.quests) {
       if (quest.place) markers[quest.place.space] = quest.id;
+      if (quest.quest_type === "tomb") {
+        tombDefs.push({
+          id: quest.id,
+          chapter: chapter.index,
+          item: itemFromQuest(story, quest.id),
+        });
+        continue;
+      }
       if (quest.scene === undefined) continue;
       const scene = scenes.get(quest.scene);
       if (!scene) {
@@ -147,7 +178,7 @@ export const questsFromPack = (
   }
   // `bySpace` is the first chapter's markers; the store swaps it as the chapter changes.
   const first = Math.min(...story.chapters.map((c) => c.index));
-  return { defs, bySpace: { ...(markersByChapter[first] ?? {}) }, markersByChapter };
+  return { defs, tombDefs, bySpace: { ...(markersByChapter[first] ?? {}) }, markersByChapter };
 };
 
 /** Loads the pack's quests into the store; tuning stays as configured. */
@@ -166,7 +197,9 @@ export const chapterProgress = (
   chapter: number,
 ): { done: number; total: number } => {
   const store = ensureQuests(play);
-  const ids = store.defs.filter((d) => d.chapter === chapter).map((d) => d.id);
+  const ids = [...store.defs, ...(store.tombDefs ?? [])]
+    .filter((d) => d.chapter === chapter)
+    .map((d) => d.id);
   return { done: ids.filter((id) => store.done.includes(id)).length, total: ids.length };
 };
 

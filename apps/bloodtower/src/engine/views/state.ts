@@ -214,6 +214,7 @@ export type BuildingPanelView = {
     | "quest"
     | "quest-hero"
     | "quest-battle"
+    | "tomb"
     | "result";
   heroIds: string[];
   prompt: string | null;

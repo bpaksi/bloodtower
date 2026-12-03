@@ -263,6 +263,8 @@ const buildingPanelSchema = z.strictObject({
     "quest-hero",
     // C4/04: the quest's battle has the screen; the panel holds no buttons.
     "quest-battle",
+    // C4/06: a Tomb visit has the screen, drawn from `tomb`.
+    "tomb",
   ]),
   heroIds: z.array(heroIdSchema).max(16),
   prompt: z.string().min(1).max(160).nullable(),
@@ -556,6 +558,10 @@ export const battleSceneSchema = z.strictObject({
     id: z.string().min(1).max(80),
     name: z.string().min(1).max(80),
     level: z.number().int().min(1).max(9),
+    /** The level whose foe this is, where it differs: a Tomb's guardian (DEC-608). */
+    as: z.number().int().min(1).max(9).optional(),
+    /** The Tomb quest whose guardian this is. */
+    guardianOf: z.string().min(1).max(80).optional(),
     /** "Strength left" (DEC-563): the foe's wounds now and at the start. */
     wounds: z.number().int().min(0).max(999),
     start: z.number().int().min(0).max(999),
