@@ -8,14 +8,15 @@ import {
   fightAndAttack,
   type Game,
   giveButtons,
+  padsOf,
   playToBattle,
   quitToSession,
   reportNarrationEnded,
   resumeGame,
-  shoot,
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
+import { capturePair } from "./support/capturePair.ts";
 import { actOn, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
@@ -101,7 +102,7 @@ test.describe("C4/11 the reward Reveal and who takes the card", { tag: "@ipad-on
       // EV-07, EV-09: the toolbar and this screen's help on the Give to state.
       await expectToolbar(pad);
       await checkHelp(pad, "reward-and-retreat", HELP);
-      await shoot(testInfo, "c4-11-ev04-reward", pad, board);
+      await capturePair(testInfo, { board, pads: padsOf(game), pairId: "c4-11-ev04-reward" });
       // EV-12: the Reveal waits for the pick, however long.
       tick(game, 30_000);
       await holdsFor(HOLD_MS, () => expect(beat(board, "reward")).toHaveCount(1));
@@ -290,7 +291,7 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
       await expect(pad.locator("main.bt-device [data-battle-tick]")).toHaveText(
         "Moves on by itself.",
       );
-      await shoot(testInfo, "c4-11-ev04-retreat", pad, board);
+      await capturePair(testInfo, { board, pads: padsOf(game), pairId: "c4-11-ev04-retreat" });
       // EV-11: with narration playing, 4.5 s is not enough; its end moves the result on.
       tick(game, 4_500);
       await holdsFor(HOLD_MS, () => expect(beat(board, "retreat")).toHaveCount(1));
@@ -402,7 +403,7 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
       await expect(board.locator("[data-step-up]")).toHaveCount(0);
       await expectToolbar(pad);
       await checkHelp(pad, "reward-and-retreat", HELP);
-      await shoot(testInfo, "c4-11-ev04-fall", pad, board);
+      await capturePair(testInfo, { board, pads: padsOf(game), pairId: "c4-11-ev04-fall" });
       tick(game, 3_800);
       await holdsFor(HOLD_MS, () => expect(beat(board, "fall")).toHaveCount(1));
       tick(game, 300);

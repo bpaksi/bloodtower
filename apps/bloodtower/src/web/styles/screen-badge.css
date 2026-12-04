@@ -1,0 +1,53 @@
+/*
+ * The opt-in screen ID badge (#867). Only rendered with ?screenId=1 or a BT_SCREEN_STAMP=1 build.
+ * Top centre: clear of the iPad corner medallions, the iPad bottom bar and the board's asset ID
+ * label (bottom left). The badge takes no pointer events; only its copy control does.
+ */
+.bt-screen-badge {
+  position: fixed;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 60vw;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(14, 12, 10, 0.82);
+  color: #f3e7c9;
+  font:
+    12px / 1.3 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  pointer-events: none;
+}
+
+.bt-screen-badge__id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bt-screen-badge__copy {
+  pointer-events: auto;
+  padding: 0 6px;
+  border: 1px solid #c9a85a;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Shown only after a failed copy (no clipboard over LAN http): the text to select by hand. */
+.bt-screen-badge__manual {
+  flex-basis: 100%;
+  pointer-events: auto;
+  user-select: all;
+  -webkit-user-select: all;
+  overflow-wrap: anywhere;
+}
