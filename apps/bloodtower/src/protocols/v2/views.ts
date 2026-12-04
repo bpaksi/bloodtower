@@ -496,6 +496,17 @@ const battleHeroSchema = z.strictObject({
     .nullable(),
   /** One corruption from the loss (PT-17, DEC-676): 2 corruptions while standing. */
   marked: z.boolean(),
+  /** The one-use cards this battle lets the hero spend (Tomas's Map, DEC-461); absent for none. */
+  spendable: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        name: z.string().min(1).max(80),
+        wild: z.number().int().min(1).max(99),
+      }),
+    )
+    .max(9)
+    .optional(),
 });
 
 const battleBeatSchema = z.strictObject({
@@ -586,6 +597,17 @@ export const battleSceneSchema = z.strictObject({
   heroes: z.array(battleHeroSchema).min(1).max(16),
   /** Heroes standing who have not picked (Copy `board.waiting`). */
   waiting: z.array(heroIdSchema).max(16),
+  /**
+   * While a card is picked to be spent on the round (C4/10 EV-27): the party's fight total without
+   * the spenders' own numbers (DEC-484), the cards' Wild, and who spends. Absent otherwise.
+   */
+  spendTotal: z
+    .strictObject({
+      fight: z.number().int().min(0).max(9999),
+      wild: z.number().int().min(1).max(999),
+      heroIds: z.array(heroIdSchema).min(1).max(16),
+    })
+    .optional(),
   /** The group's pick for the round: the first press decides (DEC-019). */
   choice: z.enum(["fight", "retreat"]).nullable(),
   /** Heroes one corruption from the loss and still standing (PT-17); a sat-out hero is not named. */

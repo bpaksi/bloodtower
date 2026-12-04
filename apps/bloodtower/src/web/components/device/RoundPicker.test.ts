@@ -163,16 +163,30 @@ describe("C4/10 the actions (Q-C4-16, Q-C4-18)", () => {
       expect(markup).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${label}<`));
     }
   });
-  it("#650: a held spend card takes the greyed Spend an Advantage's place", () => {
-    const actions = [
-      ...picks("a"),
-      offer("battle-act--a--r1--spend-tomas-map", "Spend Tomas's Map"),
-    ];
-    const markup = html(view(["a"], scene(), actions));
+  const holding = scene({
+    heroes: [
+      hero("a", { spendable: [{ id: "tomas-map", name: "Tomas's Map", wild: 5 }] }),
+      hero("b"),
+    ],
+  });
+  const mapOffer = offer("battle-act--a--r1--spend-tomas-map", "Spend Tomas's Map");
+
+  it("C4/10 EV-27: a held spend card opens Spend an Advantage; the card waits in its list", () => {
+    const markup = html(view(["a"], holding, [...picks("a"), mapOffer]));
     expect(markup).toMatch(
-      /data-prompt-id="battle-act--a--r1--spend-tomas-map"[^>]*>Spend Tomas&#x27;s Map</,
+      /<button(?![^>]*disabled)[^>]*data-battle-advantage=""[^>]*>Spend an Advantage</,
     );
-    expect(markup).not.toContain("Spend an Advantage");
+    expect(markup).not.toContain("Tomas");
+  });
+
+  it("C4/10 EV-27: shows the round total with the card's Wild to the spender's iPad only", () => {
+    const spent = scene({
+      heroes: [hero("a", { picked: true, pickLabel: "Tomas's Map" }), hero("b")],
+      waiting: ["b"],
+      spendTotal: { fight: 2, wild: 5, heroIds: ["a"] },
+    });
+    expect(html(view(["a"], spent, []))).toContain("2 + 5 Wild");
+    expect(html(view(["b"], spent, picks("b")))).not.toContain("+ 5 Wild");
   });
   it("a hero with a guard virtue and a spell gets Guard and Cast a spell", () => {
     const rich = scene({

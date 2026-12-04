@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { project } from "../../views/project.ts";
-import { buildingOf, offer, offers, pressOn, reachEvent, reachQuest } from "../event/fightKit.ts";
+import { openDayWait } from "../day/wait.ts";
+import {
+  buildingOf,
+  offer,
+  offers,
+  pressOn,
+  reachEvent,
+  reachQuest,
+  step,
+} from "../event/fightKit.ts";
 import { configureQuests, ensureQuests, heroItems } from "../quest/store.ts";
 import type { ShellState } from "../session/state.ts";
 import { projectShellView } from "../session/view.ts";
@@ -38,6 +47,23 @@ const questFight = (item: string, markers = "~test-battle:wounds=30+rolls=w+step
   return pressOn(pressOn(state, "--qopt--fight"), "--r0--fight");
 };
 
+const lastStrength = (state: ShellState): number => {
+  const row = battle(state).log.findLast((entry) => entry.kind === "round.result");
+  if (!row) throw new Error("No round result.");
+  return Number(row.data.strength);
+};
+
+/** Ends the round's result beats, then takes the next round's Fight. */
+const pastBeats = (state: ShellState): ShellState => {
+  let next = state;
+  for (let guard = 0; guard < 8; guard += 1) {
+    const wait = openDayWait(next.loops.stack);
+    if (!wait) return pressOn(next, "--r1--fight");
+    next = step(next, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
+  }
+  throw new Error("The round's beats never ended.");
+};
+
 const attack = (state: ShellState, ...heroes: string[]) =>
   heroes.reduce(
     (next, heroId) => pressOn(next, `battle-act--${heroId}--r1--attack`, heroId),
@@ -69,6 +95,37 @@ describe("Tomas's Map in a quest battle round (DEC-461)", () => {
     expect(battle(state).heroes.find((h) => h.id === "hero-b")?.spendable).toEqual([]);
   });
 
+  it("C4/10 EV-24, EV-25: gives nothing the next round and is not offered again", () => {
+    let state = questFight("tomas-map");
+    state = pressOn(state, "battle-act--hero-b--r1--spend-tomas-map", "hero-b");
+    state = attack(state, "hero-a", "hero-c", "hero-d");
+    // The round's result moves on by itself; the next round's picks follow.
+    state = pastBeats(state);
+    expect(offers(state).filter((row) => row.promptId.includes("--spend-"))).toEqual([]);
+    for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {
+      state = pressOn(state, `battle-act--${heroId}--r2--attack`, heroId);
+    }
+    expect(lastStrength(state)).toBe(4 * 2);
+  });
+
+  it("C4/10 EV-27: the view lists the card for its holder, then the round total with its Wild", () => {
+    const start = questFight("tomas-map");
+    const before = projectShellView(start).table?.battle;
+    expect(before?.heroes.filter((h) => h.spendable).map((h) => [h.heroId, h.spendable])).toEqual([
+      ["hero-b", [{ id: "tomas-map", name: "Tomas's Map", wild: 5 }]],
+    ]);
+    expect(before?.spendTotal ?? null).toBeNull();
+    let state = pressOn(start, "battle-act--hero-b--r1--spend-tomas-map", "hero-b");
+    // Three other heroes at fight 2; the spender's own number is out (DEC-484).
+    expect(projectShellView(state).table?.battle?.spendTotal).toEqual({
+      fight: 6,
+      wild: 5,
+      heroIds: ["hero-b"],
+    });
+    state = attack(state, "hero-a");
+    expect(projectShellView(state).table?.battle?.spendTotal).toMatchObject({ fight: 6 });
+  });
+
   it("stays in the hand when the pick is changed before the round runs", () => {
     let state = questFight("tomas-map");
     state = pressOn(state, "battle-act--hero-b--r1--spend-tomas-map", "hero-b");
@@ -78,7 +135,7 @@ describe("Tomas's Map in a quest battle round (DEC-461)", () => {
     expect(heroItems(state.play as never, "hero-b")).toEqual(["tomas-map"]);
   });
 
-  it("is not offered in a battle outside a quest or a Tower room", () => {
+  it("C4/10 EV-26: is not offered in an event's battle, which is the day-close kind", () => {
     let state = give(reachEvent("foes"), "hero-b", "tomas-map");
     state = pressOn(state, "--fight");
     state = pressOn(state, "--r0--fight");
