@@ -62,9 +62,9 @@ body {
   color: var(--bt-fg);
 }
 
-.bt-primary:disabled,
-.bt-secondary:disabled,
-.bt-ghost:disabled {
+.bt-primary:is(:disabled, [aria-disabled="true"]),
+.bt-secondary:is(:disabled, [aria-disabled="true"]),
+.bt-ghost:is(:disabled, [aria-disabled="true"]) {
   cursor: not-allowed;
   opacity: 0.45;
 }
@@ -295,8 +295,8 @@ body {
   letter-spacing: 0.06em;
 }
 
-.bt-device .bt-primary:disabled,
-.bt-device .bt-secondary:disabled {
+.bt-device .bt-primary:is(:disabled, [aria-disabled="true"]),
+.bt-device .bt-secondary:is(:disabled, [aria-disabled="true"]) {
   --bt-muted: var(--bt-iron-gall);
   background-color: var(--bt-parchment-dark);
   background-image: var(--bt-grain);
@@ -306,7 +306,7 @@ body {
   opacity: 0.65;
 }
 
-.bt-device .bt-ghost:disabled {
+.bt-device .bt-ghost:is(:disabled, [aria-disabled="true"]) {
   background-color: transparent;
   background-image: none;
   color: var(--bt-iron-gall);
@@ -315,9 +315,9 @@ body {
   opacity: 0.6;
 }
 
-.bt-device .bt-primary:active:not(:disabled),
-.bt-device .bt-secondary:active:not(:disabled),
-.bt-device .bt-ghost:active:not(:disabled) {
+.bt-device .bt-primary:active:not(:disabled, [aria-disabled="true"]),
+.bt-device .bt-secondary:active:not(:disabled, [aria-disabled="true"]),
+.bt-device .bt-ghost:active:not(:disabled, [aria-disabled="true"]) {
   transform: scale(0.98);
 }
 
@@ -335,9 +335,9 @@ body {
     transition: none;
   }
 
-  .bt-device .bt-primary:active:not(:disabled),
-  .bt-device .bt-secondary:active:not(:disabled),
-  .bt-device .bt-ghost:active:not(:disabled) {
+  .bt-device .bt-primary:active:not(:disabled, [aria-disabled="true"]),
+  .bt-device .bt-secondary:active:not(:disabled, [aria-disabled="true"]),
+  .bt-device .bt-ghost:active:not(:disabled, [aria-disabled="true"]) {
     transform: none;
   }
 }
@@ -350,6 +350,20 @@ body {
    * last control scroll clear of the 160 pt lower corners too. */
   padding: max(2rem, calc(var(--bt-ipad-corner) * 0.48))
     max(1.5rem, calc(var(--bt-ipad-corner) * 0.56)) calc(var(--bt-ipad-corner) - 88px);
+}
+
+/* #658: on an iPad the body runs between the 160 pt corners, as the pinned buttons do, so no
+ * heading or control sits under the upper corner art at any scroll position. The fight screens keep
+ * their own head (below). */
+@media (min-width: 700px) {
+  .bt-scroll {
+    padding-inline: var(--bt-ipad-corner);
+  }
+
+  /* Join's body is a centred 42rem column, so its own side margin counts toward the corner. */
+  .bt-device[data-screen="join"] .bt-scroll {
+    padding-inline: max(1.5rem, calc(var(--bt-ipad-corner) - max(0px, (100vw - 42rem) / 2)));
+  }
 }
 
 /* C4/14 fight screens only: the head as the approved mockup places it. Buttons keep the shared
@@ -417,7 +431,9 @@ body {
 
 .bt-compass {
   position: relative;
-  width: min(100%, 26rem);
+  /* #658: grows with the screen height past 26rem (768x1024), up to 40rem (1024x1366). The 45rem
+   * is the head, roster, move buttons and bottom bar around it, with a little to spare. */
+  width: min(100%, clamp(26rem, calc(100dvh - 45rem), 40rem));
   aspect-ratio: 1;
   margin-inline: auto;
 }
