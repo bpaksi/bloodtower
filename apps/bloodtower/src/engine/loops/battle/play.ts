@@ -296,9 +296,9 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   );
   const spaceId = group?.spaceId ?? "";
   const close: BattleClose = closeBattle(s, {
-    // A battle from the event after a group's turn has no context: its moves are spent and the game
-    // keeps no space the group came from, so the retreat is the free kind (DEC-670). A battle in a
-    // group's turn or a Tomb room carries its real one (#675).
+    // A battle from the event after a group's turn has no context: its moves are spent, so the
+    // retreat is the free kind (DEC-670). A quest battle in a group's turn, a Tomb room and a
+    // Tower room carry their real one (#675, #830, #459).
     ...(local.context ?? DAY_CLOSE_CONTEXT),
     spaceId,
     atBuilding: Boolean(play.content.board.spaceById.get(spaceId)?.building),
@@ -320,7 +320,10 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   const tally = quests.battles ?? { won: 0, retreated: 0, fallen: 0 };
   quests.battles = { ...tally, [result.kind]: tally[result.kind] + 1 };
   // DEC-313: a retreat falls back to the space the group came from.
-  if (group && close.spaceId !== group.spaceId) group.spaceId = close.spaceId;
+  if (group && close.spaceId !== group.spaceId) {
+    group.cameFrom = group.spaceId;
+    group.spaceId = close.spaceId;
+  }
   for (const row of close.log) clock.events.push({ kind: row.kind });
   // UI-040 (Bob, 2026-11-27): with one hero present the card is that hero's, and no one picks.
   const solo = s.heroes.length === 1 ? (s.heroes[0]?.id ?? null) : null;
