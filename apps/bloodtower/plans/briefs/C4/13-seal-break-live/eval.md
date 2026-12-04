@@ -5,7 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
 - Done-when: EV-01 … EV-25; survival evals last (EV-14 … EV-16, EV-23).
-- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-25 added (DEC-905); EV-04 and EV-22 note #680. Needs Bob's approval row.
+- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-25 added (DEC-905); EV-04 and EV-22 note #680. Approved by Bob 2026-12-04 (see ./approval.md).
 
 ## Checks
 

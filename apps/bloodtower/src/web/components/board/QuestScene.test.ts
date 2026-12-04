@@ -99,9 +99,13 @@ describe("#842 every Ruined Keep quest has its title and the script's lines", ()
   });
 
   it("#850: the Fight wins, one line each, at 120 characters or fewer", () => {
-    // Force it is still in the test pack until #450's build PR removes it (DEC-674).
+    // The Lock's Walk away line is not a Fight win, but it is held to the same 120-character cap.
     const wins = [
-      ["lock", "force-it", "The gate gives way. The Warden's crest cracks across the iron."],
+      [
+        "lock",
+        "walk-away",
+        "The gate stays shut. Whatever fits that hollow, you don't have it yet.",
+      ],
       [
         "last-stand",
         "hold-the-gate",
