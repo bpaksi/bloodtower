@@ -134,3 +134,14 @@ Not part of EV-04 (base pack, #671, #677). Nothing is final until Bob ticks it h
 - [ ] vo.narrator.battle-reward — approved by Bob
 - [ ] vo.narrator.battle-retreat — approved by Bob
 - [ ] vo.narrator.battle-fall — approved by Bob
+
+## Ruined Keep ambience (Bob)
+
+Not part of EV-04 (`packs/test/audio/`, no pack.yaml status field; #659). Nothing is final until Bob ticks it here.
+
+- [x] startup-ambient.m4a — Startup mood — approved by Bob 2026-12-04
+- [x] night1-ambient.m4a — Night 1 mood — approved by Bob 2026-12-04
+- [x] night2-ambient.m4a — Night 2 mood — approved by Bob 2026-12-04
+- [x] pg-music.m4a — Waiting music — approved by Bob 2026-12-04
+
+Change note 2026-12-04: Bob approved all four as final in chat at 8:51 AM ET ("Approve all four Ruined Keep ambience tracks as final and close #659."). The files were packed as drafts on 2026-12-03 from the Proving Ground v2 masters (PR #860). `audio/` has no pack.yaml status field, so the tick here is the record of final approval.
