@@ -112,9 +112,9 @@ Not part of EV-04 (base pack, SND-037). Nothing is final until Bob ticks it here
 
 Not part of EV-04 (base pack engine defaults, DEC-618; C5-05 §5). Nothing is final until Bob ticks it here.
 
-- [ ] snd.listen-nothing — still air — approved by Bob
-- [ ] snd.listen-trap — a click and a drip — approved by Bob
-- [ ] snd.listen-battle — shuffling and breathing — approved by Bob
+- [x] snd.listen-nothing — shared pg-music bed only — approved by Bob 2026-12-04
+- [x] snd.listen-trap — brief mid gust of wind — approved by Bob 2026-12-04
+- [x] snd.listen-battle — brief mid rustle/shift — approved by Bob 2026-12-04
 
 Change note 2026-11-27 (Gamewright ruling 30, approved by Bob): rough ffmpeg placeholders added, declared `draft` in `packs/base/pack.yaml` (type `sfx`, target `storyboard`), m4a AAC-LC mono 48 kHz, 2.0 s each, all three at about −20 LUFS so loudness alone does not tell them apart. Generated with ffmpeg only, no AI voice and no downloaded audio. No ambience (not on the 1.0 list). Nothing is ticked.
 
@@ -123,6 +123,8 @@ Change note 2026-11-27 (ruling 30 redo, after Bob listened at 7:40 AM ET): all t
 Change note 2026-11-27 (music, by Bob's direction at 8:00 AM ET, “all 3 should have music, slight different variances”): all three listen sounds now carry a variation of one shared low, dark cavern music motif (a D minor drone with a soft upper note), made with ffmpeg only. snd.listen-nothing is the calm variation under faint drips and a slight breeze; snd.listen-battle is a slightly tenser, pulsing variation under muffled talking and a crackling fire; snd.listen-trap is the dread variation, which plays alone after the catch, once the room tone drops out. Now 2.5 s each, still about −20 LUFS, still `draft` and unticked.
 
 Change note 2026-11-27 (Bob's 8:00 AM ET notes, applied): snd.listen-trap is now “ambience drops out, dread music only, no mechanism”: the shared cavern bed and motif, then the room tone, breeze and one far drip drain away fast, leaving only the dread variation; the catch, ratchet and grind are removed. snd.listen-battle is now “low talking and fire”: two muffled voices and a fire crackle over the tenser variation, with no footsteps or hits. snd.listen-nothing keeps the calm variation, with the drips set well back and a very slight breeze. Still 2.5 s, about −20 LUFS, `draft` and unticked. Bob's direction overrides the DEC-618 content wording (“a click and a drip”, “shuffling and breathing”) and ruling 30's “ambience not on the 1.0 list” line for these sounds; updating the DEC-618 card is a Gamewright follow-up.
+
+Change note 2026-12-04: Bob approved all three #660 v3 listen sounds as final in chat at 8:52 AM ET (“Approve all 3 #660 v3 listen sounds as final.”). The v3 drafts (shared deeper/broodier excerpt of the #659 `pg-music` bed; trap adds one brief mid gust of wind; battle adds one brief mid rustle/shift) were packed on 2026-12-03 (PR #864). Labels above updated from the old DEC-618 wording. Declared `final` in `packs/base/pack.yaml`.
 
 ## Base pack battle narration (Bob)
 
