@@ -1,4 +1,4 @@
-import type { PackPlainScene } from "../../../protocols/pack-v2/scenes.ts";
+import type { PackItemBonus, PackPlainScene } from "../../../protocols/pack-v2/scenes.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { type PlainScene, sceneFromPack } from "../scene/scene.ts";
 import type { TombRecord } from "../tomb/record.ts";
@@ -51,6 +51,8 @@ export type QuestStore = {
   progress: Record<string, QuestProgress>;
   /** Hero id → story items held (DEC-653). */
   items: Record<string, string[]>;
+  /** The pack's battle bonuses by item id (DEC-461, DEC-673). Absent when no item has one. */
+  itemBonuses?: Record<string, PackItemBonus>;
   flags: string[];
   /** Applied effects in order, as `kind:detail`. */
   log: string[];
@@ -91,9 +93,13 @@ export const configureQuests = (
     /** The current chapter; with `markersByChapter` it picks the live markers. */
     chapter?: number;
     tuning?: Partial<QuestTuning>;
+    itemBonuses?: Record<string, PackItemBonus>;
   },
 ): QuestStore => {
   const store = ensureQuests(play);
+  if (options.itemBonuses && Object.keys(options.itemBonuses).length > 0) {
+    store.itemBonuses = options.itemBonuses;
+  }
   if (options.defs) store.defs = options.defs;
   if (options.tombDefs && options.tombDefs.length > 0) store.tombDefs = options.tombDefs;
   if (options.bySpace) store.bySpace = options.bySpace;
@@ -130,7 +136,9 @@ export type QuestPackData = {
     }>;
   }>;
   scenes?: PackPlainScene[] | undefined;
-  items?: Array<{ id: string; from?: object | undefined }> | undefined;
+  items?:
+    | Array<{ id: string; from?: object | undefined; bonus?: PackItemBonus | undefined }>
+    | undefined;
 };
 
 const itemFromQuest = (story: QuestPackData, questId: string): string | null =>
@@ -150,8 +158,12 @@ export const questsFromPack = (
   tombDefs: TombDef[];
   bySpace: Record<string, string>;
   markersByChapter: Record<number, Record<string, string>>;
+  itemBonuses: Record<string, PackItemBonus>;
 } => {
   const scenes = new Map((story.scenes ?? []).map((scene) => [scene.id, scene]));
+  const itemBonuses = Object.fromEntries(
+    (story.items ?? []).flatMap((item) => (item.bonus ? [[item.id, item.bonus] as const] : [])),
+  );
   const defs: QuestDef[] = [];
   const tombDefs: TombDef[] = [];
   const markersByChapter: Record<number, Record<string, string>> = {};
@@ -178,7 +190,13 @@ export const questsFromPack = (
   }
   // `bySpace` is the first chapter's markers; the store swaps it as the chapter changes.
   const first = Math.min(...story.chapters.map((c) => c.index));
-  return { defs, tombDefs, bySpace: { ...(markersByChapter[first] ?? {}) }, markersByChapter };
+  return {
+    defs,
+    tombDefs,
+    bySpace: { ...(markersByChapter[first] ?? {}) },
+    markersByChapter,
+    itemBonuses,
+  };
 };
 
 /**

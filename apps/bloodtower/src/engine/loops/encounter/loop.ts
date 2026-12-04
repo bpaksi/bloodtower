@@ -220,7 +220,7 @@ const afterResult = (local: EncounterLocal): EncounterLocal => {
   // and Leave open (C3/14, EV-09). The turn already ended when the quest finished (DEC-821).
   const closing = stepOf(local);
   if (closing.kind === "result" && closing.result.quest) {
-    if (closing.result.quest.phase === "rewards") {
+    if (closing.result.quest.phase === "rewards" && !closing.result.quest.left) {
       return toResult(local, {
         pick: "quest",
         auto: true,
@@ -499,6 +499,24 @@ const questPress = (
   if (isGameLost(play)) {
     const movesLeft = commitLive(play, local.groupId);
     return { ...local, movesLeft, awaitingPress: false, refusal: null };
+  }
+  // DEC-838: the group left the quest open; the turn ends as after any other quest choice.
+  if (result.view.left) {
+    // Its line shows on the board first (SCR-014), with nothing gained.
+    return toResult(settleQuestTurn(local), {
+      pick: "quest",
+      auto: true,
+      quest: {
+        phase: "rewards",
+        questId,
+        optionId: optionId ?? "",
+        gold: 0,
+        questGold: 0,
+        items: [],
+        tollShort: false,
+        left: true,
+      },
+    });
   }
   if (result.view.done) {
     const settled = settleQuestTurn(local);

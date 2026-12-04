@@ -227,6 +227,8 @@ export function RoundPicker({
         }
         const attack = act("attack");
         const guard = act("guard");
+        // DEC-461: a one-use card this battle lets the hero spend, such as Tomas's Map.
+        const spend = view.actions.filter((row) => row.promptId.startsWith(`${prefix}spend-`));
         const spells = hero.spells
           .filter((spell) => !spell.used)
           .map((spell) => ({ spell, action: act(`spell-${spell.id}`) }));
@@ -256,7 +258,7 @@ export function RoundPicker({
             ) : (
               dead(ROUND_COPY.cast, "cast")
             )}
-            {dead(ROUND_COPY.advantage, "advantage")}
+            {spend.length > 0 ? spend.map(press) : dead(ROUND_COPY.advantage, "advantage")}
             {dead(ROUND_COPY.potion, "potion")}
             {guard ? press(guard) : dead(ROUND_COPY.guard, "guard")}
           </div>

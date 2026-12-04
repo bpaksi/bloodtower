@@ -166,6 +166,45 @@ describe("C3/14 the quest scene on the building panel", () => {
     expect(panel(paid)?.quest?.rewards?.tollShort).toBe(false);
   });
 
+  it("#650 DEC-838: Fall back ends the turn with no gold and the quest open", () => {
+    let state = inQuest("last-stand", { gold: 3 });
+    configureQuests(state.play as never, {
+      defs: [
+        ...DEFS,
+        {
+          id: "last-stand",
+          chapter: 3,
+          scene: {
+            id: "last-stand",
+            options: [
+              { id: "fall-back", label: "Fall back", effects: [{ kind: "leave" }] },
+              { id: "talk", label: "Talk", effects: [{ kind: "flag", flag: "talked" }] },
+            ],
+          },
+        },
+      ],
+    });
+    state = pressLabel(state, "Quest");
+    state = pressLabel(state, "Fall back");
+    // The option's line shows on the board, with nothing gained and the quest's dot not filled.
+    expect(panel(state)?.quest).toMatchObject({
+      phase: "rewards",
+      optionId: "fall-back",
+      track: { done: 0, total: 1 },
+      rewards: { gold: 0, questGold: 0, items: [] },
+    });
+    state = endWait(state);
+    // No end hook: the quest did not end.
+    expect(panel(state)?.step).toBe("menu");
+    expect(panel(state)?.quest ?? null).toBeNull();
+    // The turn ended: every pick on the menu is greyed (DEC-821).
+    expect(panel(state)?.options.length).toBeGreaterThan(0);
+    expect(panel(state)?.options.filter((o) => o.enabled)).toEqual([]);
+    expect(ensureQuests(state.play as never).done).not.toContain("last-stand");
+    expect(ensureQuests(state.play as never).progress["last-stand"]).toBeUndefined();
+    expect(gold(state, "hero-a")).toBe(3);
+  });
+
   it("EV-03: a quest item is carried, not usable; the Menu's item row stays as it was", () => {
     let state = pressLabel(inQuest("herald"), "Quest");
     state = pressLabel(state, "Take the job");

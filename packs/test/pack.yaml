@@ -133,12 +133,12 @@ scenes:
         label: "Pray at the altar"
         effects:
           - {kind: item, item: oath-blade}
-      # DEC-837: finishes the quest (this flag). Heal-every-present-hero-to-full is not
-      # encoded: scene effects are only gold, item, flag or battle.
+      # DEC-837: finishes the quest and heals every present hero of the taking group to full.
       - id: leave-the-shrine
         label: "Rest at the altar"
         effects:
           - {kind: flag, flag: shrine-left}
+          - {kind: heal-full}
   - id: lock
     options:
       - id: turn-the-signet
@@ -157,13 +157,13 @@ scenes:
         label: "Hold the line"
         effects:
           - {kind: battle}
-      # DEC-838: leave at no cost; the quest stays open. Not encoded: the engine finishes
-      # the quest after any option's effects, and there is no leave effect. This flag still
-      # completes the quest.
+      # DEC-838: leave at no cost; the quest stays open. The group's turn ends, no gold is paid,
+      # and the option is forgotten, so the group picks again on its next visit. `leave` is
+      # the option's only effect and takes no cost (pack schema).
       - id: rally-the-guard
         label: "Fall back"
         effects:
-          - {kind: flag, flag: last-stand-rallied}
+          - {kind: leave}
   - id: tower-end
     options:
       - id: break-the-seal
@@ -176,20 +176,20 @@ scenes:
           - {kind: flag, flag: ending-oath}
 
 items:
-  # DEC-461: spend for +5 Wild in a quest or Tower room battle round. The item schema has
-  # no effect field, so only the label is placed.
+  # DEC-461: spend once for +5 Wild in a quest or Tower room battle round.
   - id: tomas-map
     label: "Tomas's Map"
     from: {quest: herald, option: take-the-job}
+    bonus: {use: spend, wild: 5}
   # DEC-674: a story item with no engine effect; Turn the Signet needs it (already wired).
   - id: signet
     label: "The Warden's Signet"
     from: {quest: barrow}
-  # DEC-673: +3 Wild against The Warden. The item schema has no effect field, so only the
-  # label is placed.
+  # DEC-673: +3 Wild each round against The Warden.
   - id: oath-blade
     label: "The oath-blade"
     from: {quest: shrine, option: pray-at-the-altar}
+    bonus: {use: passive, wild: 3, against: warden}
 
 endings:
   win:

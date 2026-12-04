@@ -67,6 +67,8 @@ export type QuestResultInfo = {
   items: string[];
   /** The toll took all the group's gold and cost hit points (Q-C3-22). False for any other option. */
   tollShort: boolean;
+  /** The group left and the quest stays open (DEC-838): its line shows, with no end hook. */
+  left?: boolean;
 };
 
 /** What a finished pick says. The board shows it; names are filled in by the view. */

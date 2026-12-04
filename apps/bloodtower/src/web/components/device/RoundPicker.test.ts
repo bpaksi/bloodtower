@@ -163,6 +163,17 @@ describe("C4/10 the actions (Q-C4-16, Q-C4-18)", () => {
       expect(markup).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${label}<`));
     }
   });
+  it("#650: a held spend card takes the greyed Spend an Advantage's place", () => {
+    const actions = [
+      ...picks("a"),
+      offer("battle-act--a--r1--spend-tomas-map", "Spend Tomas's Map"),
+    ];
+    const markup = html(view(["a"], scene(), actions));
+    expect(markup).toMatch(
+      /data-prompt-id="battle-act--a--r1--spend-tomas-map"[^>]*>Spend Tomas&#x27;s Map</,
+    );
+    expect(markup).not.toContain("Spend an Advantage");
+  });
   it("a hero with a guard virtue and a spell gets Guard and Cast a spell", () => {
     const rich = scene({
       heroes: [

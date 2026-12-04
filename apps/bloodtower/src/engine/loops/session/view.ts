@@ -455,7 +455,7 @@ const buildQuestScene = (
     return {
       questId: info.questId,
       phase: info.phase,
-      track: { done: 1, total: 1 },
+      track: { done: info.left ? 0 : 1, total: 1 },
       optionId: info.optionId,
       options: [],
       pending: null,
