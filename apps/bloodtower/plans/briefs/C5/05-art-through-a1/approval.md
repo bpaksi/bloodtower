@@ -130,12 +130,14 @@ Change note 2026-12-04: Bob approved all three #660 v3 listen sounds as final in
 
 Not part of EV-04 (base pack, #671, #677). Nothing is final until Bob ticks it here.
 
-- [ ] vo.narrator.battle-round-won — approved by Bob
-- [ ] vo.narrator.battle-round-lost — approved by Bob
-- [ ] vo.narrator.battle-victory — approved by Bob
-- [ ] vo.narrator.battle-reward — approved by Bob
-- [ ] vo.narrator.battle-retreat — approved by Bob
-- [ ] vo.narrator.battle-fall — approved by Bob
+- [x] vo.narrator.battle-round-won — approved by Bob 2026-12-04
+- [x] vo.narrator.battle-round-lost — approved by Bob 2026-12-04
+- [x] vo.narrator.battle-victory — approved by Bob 2026-12-04
+- [x] vo.narrator.battle-reward — approved by Bob 2026-12-04
+- [x] vo.narrator.battle-retreat — approved by Bob 2026-12-04
+- [x] vo.narrator.battle-fall — approved by Bob 2026-12-04
+
+Change note 2026-12-04: Bob approved all six #875 battle narration clips as final in chat at 9:45 AM ET (“all 6 approved”). The Gemini TTS Charon drafts (2026-12-02, packed with #671/#677) are declared `final` in `packs/base/pack.yaml`.
 
 ## Ruined Keep ambience (Bob)
 
