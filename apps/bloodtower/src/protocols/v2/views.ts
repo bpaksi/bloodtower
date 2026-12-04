@@ -388,6 +388,8 @@ const chapterBeatSchema = z.strictObject({
       glyph: z.string().min(1).max(40),
       /** Null on a game's last seal break, which reveals no glyph (C4/08 EV-07). */
       boon: z.string().min(1).max(200).nullable(),
+      /** The iPad's card on a game's last seal break; null on the Reveal. */
+      heading: z.string().min(1).max(100).nullable(),
       /** The seal line's words (Q-C4-10), and whether the board has its audio. */
       line: z.string().min(1).max(200).nullable(),
       clip: z.boolean(),

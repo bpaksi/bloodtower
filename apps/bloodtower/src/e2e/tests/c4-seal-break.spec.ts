@@ -603,8 +603,24 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       await stageIs(table, "seal");
       await expect(table.board.locator("[data-seal-name]")).toHaveText("The Warden's Seal");
       await expect(table.board.locator("[data-seal-line]")).toHaveText(SEAL_LINES[2] ?? "");
-      await expect(table.board.locator("[data-seal-boon]")).toHaveCount(0);
-      await hear(table, "seal-break.03~vo-01");
+      await expect(table.board.locator("[data-seal-boon], [data-glyph-mark]")).toHaveCount(0);
+      await expect(table.board.locator('[data-outcome-audio="seal-break.03~vo-01"]')).toHaveCount(
+        1,
+      );
+      await expect
+        .poll(() =>
+          table.board
+            .locator('[data-seal-painting] img[src$="painting.seal-break-final.webp"]')
+            .evaluate((img) => (img as HTMLImageElement).naturalWidth),
+        )
+        .toBe(1920);
+      // The iPad's card has the one Continue, and no timer moves the break on.
+      await expect(table.pad.locator("[data-seal-heading]")).toHaveText("The Warden's Seal breaks");
+      const onward = deviceMain(table.pad).locator('button[data-action-id="continue"]');
+      await expect(onward).toHaveText("Continue");
+      table.clock.advance(30_000);
+      await holdsFor(500, () => stageIs(table, "seal"));
+      await onward.click();
       for (const stage of ["scene", "closing", "summary"]) {
         await expect(deviceMain(table.pad)).toHaveAttribute("data-outcome-stage", stage, {
           timeout: 20_000,

@@ -71,6 +71,13 @@ export const TABLE_DONE_ACTION = "done";
 export const tableSealPromptId = (chapter: number): string => `table-seal--${chapter}`;
 export const TABLE_SEAL_ACTION = "tick";
 
+/**
+ * The one Continue of a game's last seal break, `seal-continue--<chapter>` (C4/08 EV-07). The break
+ * waits for it, never on a timer; the press records the tower's seal itself.
+ */
+export const sealContinuePromptId = (chapter: number): string => `seal-continue--${chapter}`;
+export const SEAL_CONTINUE_ACTION = "continue";
+
 const parseTablePress = (promptId: string): { chapter: number; seal: boolean } | null => {
   const match = /^table-(done|seal)--(\d+)$/.exec(promptId);
   return match ? { chapter: Number(match[2]), seal: match[1] === "seal" } : null;
@@ -355,13 +362,18 @@ const beatStep = (
 ): Step | null => {
   const stage = store.stage ?? "days";
   const chapter = local.chapter;
-  if (
-    stage === "card" ||
-    stage === "reveal" ||
-    stage === "stamp" ||
-    stage === "close" ||
-    stage === "seal"
-  ) {
+  if (stage === "seal") {
+    // The last break of the game stands until Continue is pressed (C4/08 EV-07).
+    if (store.waitDone) {
+      store.pending = null;
+      return closeChapter(local, store, play);
+    }
+    if (local.awaitingPress) return waiting({ ...local, phase: "seal" });
+    ctx.offerPrompt(sealContinuePromptId(chapter), SEAL_CONTINUE_ACTION);
+    recordOffer(sealContinuePromptId(chapter), SEAL_CONTINUE_ACTION);
+    return waiting({ ...local, phase: "seal", awaitingPress: true });
+  }
+  if (stage === "card" || stage === "reveal" || stage === "stamp" || stage === "close") {
     // A save from before the wait opened has none: open it, so the beat still ends (EV-13).
     if (!store.wait) openWait(store, stage, chapter);
     if (!store.waitDone) return waiting({ ...local, phase: stage });
@@ -399,14 +411,13 @@ const beatStep = (
       const seal = breakSeal(play, store, shellState().seed, chapter, false);
       if (seal) {
         store.pending = { from: chapter, seal };
-        openWait(store, "seal", chapter);
+        goTo(store, "seal");
         note(store, `seal:${chapter}`);
         logEvent(store, "seal.broken", chapter);
         checkpoint(play);
-        return waiting({ ...local, phase: "seal" });
+        return beatStep({ ...local, phase: "seal", awaitingPress: false }, store, play, ctx);
       }
     }
-    if (stage === "seal") store.pending = null;
     return closeChapter(local, store, play);
   }
   if (stage === "table") {
@@ -545,6 +556,14 @@ export const handleChapterPress = (
 ): ChapterLocal => {
   const play = playState();
   const store = ensureChapters(play);
+  if (promptId === sealContinuePromptId(local.chapter)) {
+    // A late or repeated press changes nothing. `waitDone` marks the break as over.
+    if (actionId !== SEAL_CONTINUE_ACTION || store.stage !== "seal" || store.waitDone) return local;
+    const number = store.pending?.seal?.number;
+    if (number !== undefined) store.sealBroken = [...(store.sealBroken ?? []), number];
+    store.waitDone = true;
+    return { ...local, awaitingPress: false };
+  }
   const tableFor = parseTablePress(promptId);
   if (tableFor !== null) {
     // One Done ends the step; a late or repeated press changes nothing (EV-17, EV-24).

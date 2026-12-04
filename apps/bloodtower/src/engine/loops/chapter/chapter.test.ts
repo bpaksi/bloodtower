@@ -7,6 +7,7 @@ import {
   startRootLoop,
 } from "../../loop/runtime.ts";
 import type { LoopDefinition, LoopRegistry } from "../../loop/types.ts";
+import { buildChapterBeat } from "../../views/chapter.ts";
 import { checkChapter, ensureClock, markQuestWon, setBuildingSkulls } from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
 import { rollDayMoves, type SplitMoveShift, splitShiftOf } from "../day/roll.ts";
@@ -23,6 +24,7 @@ import {
   type ChapterPlan,
   configureChapters,
   ensureChapters,
+  openChapterWait,
   restoreChapters,
   snapshotChapters,
 } from "./chapters.ts";
@@ -31,6 +33,8 @@ import {
   type ChapterResult,
   chapterLoop,
   handleChapterPress,
+  SEAL_CONTINUE_ACTION,
+  sealContinuePromptId,
   TABLE_DONE_ACTION,
   TABLE_SEAL_ACTION,
   tableDonePromptId,
@@ -740,12 +744,43 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     }
   });
 
-  it("C4/08 EV-07: winning chapter 3 breaks the Warden's seal alone, then the game is won", () => {
+  it("C4/08 EV-07: winning chapter 3 breaks the Warden's seal alone, waits for Continue, then the game is won", () => {
     const run = booned({ tower: true, startChapter: 3, c4: true });
     ensureClock(run.play).held = 2;
     script = { 1: { done: ["lock", "last-stand"] } };
-    start(run);
+    startRootLoop(registry, run.seed, 0, run.runtime, run.effects, "chapter");
     const store = ensureChapters(run.play);
+    passChapterBeats(run.runtime, run.play, () => advance(run), { stopAtSeal: true });
+    // No wait ends the break: it stands until Continue, and nothing is recorded before it.
+    expect(store.stage).toBe("seal");
+    expect(openChapterWait(run.runtime.stack, run.play)).toBeNull();
+    expect(run.runtime.prompt).toMatchObject({
+      promptId: sealContinuePromptId(3),
+      actionId: SEAL_CONTINUE_ACTION,
+    });
+    expect(store.sealBroken ?? []).toEqual([]);
+    // The board and the iPad: the seal and its heading, no glyph boon, nothing that moves on itself.
+    expect(buildChapterBeat(run.play, "chapter", true)).toMatchObject({
+      stage: "seal",
+      tick: null,
+      table: null,
+      seal: { name: "Seal C", heading: "Seal C breaks", boon: null },
+    });
+
+    const frame = chapterFrame(run);
+    if (!frame) throw new Error("no chapter frame");
+    const pressed = () => {
+      frame.local = handleChapterPress(
+        frame.local as ChapterLocal,
+        sealContinuePromptId(3),
+        SEAL_CONTINUE_ACTION,
+      );
+    };
+    pressed();
+    // A repeated press changes nothing.
+    pressed();
+    resume(run);
+    expect(store.sealBroken).toEqual([3]);
     expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 3, last: true });
     expect(store.brokenSeals).toEqual(["seal-c"]);
     expect(store.boons).toEqual([]);

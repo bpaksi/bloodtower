@@ -47,6 +47,8 @@ export const CHAPTER_COPY_LINES = {
   tableTokens: (quests: string[]) => `Quest tokens: ${quests.join(", ")}`,
   tableSkulls: (n: number) => `Freed skulls: ${n}`,
   tableDone: "Done",
+  /** The iPad's card on a game's last seal break (C4/08 EV-07). */
+  finalSeal: (name: string) => `${name} breaks`,
   /** C4/13 Copy `board.won` and `board.skulls`: the board's lines around a live seal break. */
   sealBreaks: "The chapter is won. A seal breaks.",
   skullsFreed: "Skulls are freed. Choose a kingdom.",
@@ -73,20 +75,24 @@ export type ChapterBeatView = {
   close: string | null;
   /** The cue that plays with this beat: CUE-004 with the card, CUE-005 with the stamp. */
   cue: "CUE-004" | "CUE-005" | null;
-  /** The auto-advance line on a beat with no Next; null on Set the table (EV-19). */
+  /** The auto-advance line on a beat with no Next; null on Set the table and the last seal break. */
   tick: string | null;
   holdMs: number;
-  /** The narration line whose audio end ends the beat, or null for the 4 s timer. */
+  /**
+   * The line the board plays. Its audio end ends an auto-advance beat; on the last seal break it
+   * ends nothing. Null with no line to play (the 4 s timer).
+   */
   lineId: string | null;
   /**
    * The lit seal, on the Reveal and on a game's last seal break. `boon` is null on the last break,
-   * which reveals no glyph (C4/08 EV-07). `line` is the seal line's words; `clip` says the board
-   * has its audio and ends the beat when it ends.
+   * which reveals no glyph (C4/08 EV-07), and `heading` (the iPad's card) is set only there. `line`
+   * is the seal line's words; `clip` says the board has its audio.
    */
   seal: {
     name: string;
     glyph: string;
     boon: string | null;
+    heading: string | null;
     line: string | null;
     clip: boolean;
   } | null;
@@ -178,9 +184,14 @@ export const buildChapterBeat = (
   const def = store.plan.chapters.find((row) => row.index === chapter);
   if (!def) return null;
   const copy = CHAPTER_COPY[def.id];
-  const auto = stage !== "table";
+  const auto = stage !== "table" && stage !== "seal";
   const seal = stage === "reveal" || stage === "seal" ? (store.pending?.seal ?? null) : null;
-  const lineId = auto ? (store.wait?.lineId ?? null) : null;
+  // The last seal break has no wait: the board plays the seal's packed clip, if it has one.
+  const spoken =
+    seal?.line !== undefined && play.content.narration?.clips.includes(seal.line)
+      ? seal.line
+      : null;
+  const lineId = auto ? (store.wait?.lineId ?? null) : stage === "seal" ? spoken : null;
   // A seal breaks after this Scroll: the chapter closes with the tower, and a seal is still whole.
   const breaksNext =
     stage === "close" &&
@@ -217,6 +228,7 @@ export const buildChapterBeat = (
           name: seal.name,
           glyph: seal.glyph,
           boon: stage === "reveal" ? CHAPTER_COPY_LINES.sealBoon(seal.boon) : null,
+          heading: stage === "seal" ? CHAPTER_COPY_LINES.finalSeal(seal.name) : null,
           line: seal.caption ?? null,
           clip: seal.line !== undefined && lineId === seal.line,
         }
