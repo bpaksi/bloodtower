@@ -6,6 +6,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { act, actByAction, deviceMain } from "./support/device.ts";
+import { expectUpperCornersClear, hideErrorBanner, showErrorBanner } from "./support/ipadLayout.ts";
 
 /**
  * #592 / #594: every iPad screen sits on one full Theme B parchment page with dark ink,
@@ -295,58 +296,6 @@ const readPaint = (page: Page): Promise<Paint> =>
     };
   });
 
-/**
- * #658: with the page scrolled to the top, no heading, text, control or picture box in the iPad body
- * overlaps either upper corner's 160 px art box.
- */
-const expectUpperCornersClear = async (page: Page, shot: string) => {
-  const layout = await page.evaluate(() => {
-    const body = [...document.querySelectorAll("main.bt-device .bt-scroll")];
-    for (const scroller of body) scroller.scrollTop = 0;
-    const corners = ["tl", "tr"].map((name) => {
-      const el = document.querySelector(`[data-ipad-corner="${name}"]`);
-      if (!el) throw new Error(`No ${name} corner.`);
-      const r = el.getBoundingClientRect();
-      return { name, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-    });
-    const boxes = body
-      .flatMap((scroller) => [...scroller.querySelectorAll("*")])
-      .filter((el) => {
-        if (el.parentElement?.closest("svg")) return false;
-        const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
-        if (!ownText && !el.matches("h1, h2, h3, button, input, select, img, svg, article")) {
-          return false;
-        }
-        const r = el.getBoundingClientRect();
-        return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden";
-      })
-      .map((el) => {
-        const r = el.getBoundingClientRect();
-        return {
-          label: `${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 32)}"`,
-          left: r.left,
-          right: r.right,
-          top: r.top,
-          bottom: r.bottom,
-        };
-      });
-    return { corners, boxes };
-  });
-  expect(layout.boxes.length, `${shot}: body boxes`).toBeGreaterThan(0);
-  const overlaps = layout.boxes.flatMap((box) =>
-    layout.corners
-      .filter(
-        (c) =>
-          box.left < c.right - 0.5 &&
-          c.left < box.right - 0.5 &&
-          box.top < c.bottom - 0.5 &&
-          c.top < box.bottom - 0.5,
-      )
-      .map((c) => `${box.label} at ${Math.round(box.left)},${Math.round(box.top)} under ${c.name}`),
-  );
-  expect(overlaps, `${shot}: boxes under an upper corner`).toEqual([]);
-};
-
 const expectParchmentShell = async (page: Page, shot: string) => {
   await expect(deviceMain(page)).toBeVisible({ timeout: 20_000 });
   await page.screenshot({ path: test.info().outputPath(`${shot}.png`) });
@@ -587,6 +536,35 @@ const expectCompassClear = async (page: Page, at: string) => {
   return compass.width;
 };
 
+/**
+ * #658: "Moves left" and every button under the compass show whole inside the scroll area and above
+ * the bottom bar without scrolling.
+ */
+const expectUnderCompassClear = async (page: Page, at: string) => {
+  const layout = await page.evaluate(() => {
+    for (const scroller of document.querySelectorAll(".bt-scroll")) scroller.scrollTop = 0;
+    const bar = document.querySelector("[data-bottom-bar]")?.getBoundingClientRect();
+    const scroll = document.querySelector("main.bt-device .bt-scroll")?.getBoundingClientRect();
+    const rows = [
+      ...document.querySelectorAll("[data-move-map] [data-moves-left], [data-move-map] > button"),
+    ].map((el) => ({
+      name: (el.textContent ?? "").trim(),
+      bottom: el.getBoundingClientRect().bottom,
+    }));
+    return { barTop: bar?.top ?? 0, scrollBottom: scroll?.bottom ?? 0, rows };
+  });
+  expect(
+    layout.rows.some((row) => row.name.startsWith("Moves left")),
+    `${at}: Moves left is on the map`,
+  ).toBe(true);
+  for (const row of layout.rows) {
+    expect(row.bottom, `${at}: "${row.name}" bottom vs bar top`).toBeLessThanOrEqual(layout.barTop);
+    expect(row.bottom, `${at}: "${row.name}" bottom vs scroll`).toBeLessThanOrEqual(
+      layout.scrollBottom,
+    );
+  }
+};
+
 /** #658: the move map fits 768x1024, and a larger iPad portrait gets a larger compass. */
 const expectCompassScales = async (page: Page) => {
   const small = await expectCompassClear(page, "768x1024");
@@ -606,6 +584,11 @@ const expectCompassScales = async (page: Page) => {
       .map((button) => (button.textContent ?? "").trim()),
   );
   expect(wrapped, "1024x1366: place names on two lines").toEqual([]);
+  await expectUnderCompassClear(page, "1024x1366");
+  await showErrorBanner(page);
+  await expectUnderCompassClear(page, "1024x1366 with an error banner");
+  await expectUpperCornersClear(page, "1024x1366 with an error banner");
+  await hideErrorBanner(page);
   await page.setViewportSize(PORTRAIT.viewport);
   expect(large, `compass width 1024x1366 (${large}) vs 768x1024 (${small})`).toBeGreaterThan(small);
 };
