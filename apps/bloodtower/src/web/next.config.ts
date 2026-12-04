@@ -28,7 +28,12 @@ const config: NextConfig = {
   ],
   // A1-07 (D46): `SHOW_ASSET_IDS=1` at build time makes the board label the asset on screen. Any other
   // value is off. Static export, so the flag is fixed when the web UI is built.
-  env: { NEXT_PUBLIC_SHOW_ASSET_IDS: process.env.SHOW_ASSET_IDS === "1" ? "1" : "" },
+  // #867: `BT_SCREEN_STAMP=1` at build time turns the screen ID badge on in every page; without it
+  // the badge is opt-in per page with `?screenId=1`. Any other value is off.
+  env: {
+    NEXT_PUBLIC_SHOW_ASSET_IDS: process.env.SHOW_ASSET_IDS === "1" ? "1" : "",
+    NEXT_PUBLIC_BT_SCREEN_STAMP: process.env.BT_SCREEN_STAMP === "1" ? "1" : "",
+  },
   // Agent guidance for this repo lives in the root CLAUDE.md, so skip the generated AGENTS.md.
   agentRules: false,
 };

@@ -1,8 +1,22 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { ChromeBar } from "./ChromeBar.tsx";
 import type { MenuContext } from "./gearMenu.ts";
+
+/** Visual testing (#867): typing a code, a code waiting for the host, and no host. */
+export const JOIN_VISUAL_STATES = ["enter", "loading", "host-unavailable"] as const;
+export type JoinVariant = (typeof JOIN_VISUAL_STATES)[number];
+export const JOIN_SCREEN = defineScreen({
+  screen: "shell.join",
+  role: "device",
+  variants: JOIN_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/device/JoinScreen.tsx",
+});
+
+export const joinVariant = (shown: string | null, live: boolean): JoinVariant =>
+  !shown ? "enter" : live ? "loading" : "host-unavailable";
 
 const JOIN_MENU: MenuContext = {
   inGame: false,
@@ -38,7 +52,13 @@ export function JoinScreen({
   const shown = code ?? urlCode;
   const waitingOnHost = Boolean(shown) && !live;
   return (
-    <main className="bt-device" data-layout="ipad" data-screen="join" data-paused="false">
+    <main
+      {...screenMark(JOIN_SCREEN, joinVariant(shown, live))}
+      className="bt-device"
+      data-layout="ipad"
+      data-screen="join"
+      data-paused="false"
+    >
       <div className="bt-scroll mx-auto flex w-full max-w-2xl flex-col gap-6">
         <header className="space-y-2">
           <p className="bt-kicker">iPad</p>
@@ -49,6 +69,7 @@ export function JoinScreen({
               : "Type the six-digit join code shown on the Story board, or paste a rejoin token."}
           </p>
         </header>
+        {/* @bt-visual-ignore: this line is the "host-unavailable" variant */}
         {waitingOnHost ? <p>Session host unavailable.</p> : null}
         {shown ? (
           <article className="bt-card space-y-3 text-2xl">

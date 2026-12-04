@@ -2,9 +2,25 @@
 
 import type { BoardView } from "bloodtower-protocols";
 import { PACK_COVER_FILE, packStillImageUrl } from "../../lib/packAsset";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { DialogFrame } from "./DialogFrame";
 
 export type ChapterBeat = NonNullable<NonNullable<BoardView["table"]>["chapterBeat"]>;
+
+/** Visual testing (#867): the card's looks. The Reveal stage is SealBreak's. */
+export const CHAPTER_CARD_VISUAL_STATES = ["card", "stamp", "close", "table"] as const;
+export type ChapterCardVariant = (typeof CHAPTER_CARD_VISUAL_STATES)[number];
+export const CHAPTER_CARD_SCREEN = defineScreen({
+  screen: "c3.15-chapter-card",
+  role: "storyboard",
+  variants: CHAPTER_CARD_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/ChapterCard.tsx",
+  mockupRef: "apps/bloodtower/plans/briefs/C3/15-chapter-card/mockup.html",
+});
+
+/** The look a beat draws here. A Reveal is drawn by SealBreak; given one, the card shows. */
+export const chapterCardVariant = (stage: ChapterBeat["stage"]): ChapterCardVariant =>
+  stage === "reveal" ? "card" : stage;
 
 /**
  * UI-020 on the Story board (C3/15): the chapter card at the chapter's start (painting, name,
@@ -16,6 +32,7 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
   if (beat.stage === "close") {
     return (
       <DialogFrame
+        {...screenMark(CHAPTER_CARD_SCREEN, "close", { chapter: beat.chapter })}
         size="compact"
         className="bt-ink-in"
         data-chapter-beat="close"
@@ -27,8 +44,10 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
       >
         <p className="bt-label" data-chapter-stamp="" data-dialog-line="">
           {beat.label}
+          {/* @bt-visual-ignore: the chapter name is optional copy in the stamp line */}
           {beat.name ? `: ${beat.name}` : ""} · {beat.stamp}
         </p>
+        {/* @bt-visual-ignore: the close line is optional copy on the one close look */}
         {beat.close ? (
           <p data-chapter-close="" data-dialog-line="" style={{ fontSize: "1.6em" }}>
             {beat.close}
@@ -39,6 +58,10 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
   }
   return (
     <DialogFrame
+      {...screenMark(CHAPTER_CARD_SCREEN, chapterCardVariant(beat.stage), {
+        chapter: beat.chapter,
+        chapterId: beat.chapterId,
+      })}
       className="bt-ink-in"
       data-chapter-beat={beat.stage}
       data-chapter={beat.chapter}
@@ -57,6 +80,7 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
           alt=""
           style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }}
         />
+        {/* @bt-visual-ignore: the stamp rides the "stamp" variant; a card with no stamp is "card" */}
         {beat.stamp ? (
           <span
             data-chapter-stamp=""
@@ -82,6 +106,7 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
       <p className="bt-label" data-chapter-label="" data-dialog-line="">
         {beat.label}
       </p>
+      {/* @bt-visual-ignore: the chapter name and goal are optional copy on each look */}
       {beat.name ? (
         <h1
           data-chapter-name=""
@@ -91,6 +116,7 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
           {beat.name}
         </h1>
       ) : null}
+      {/* @bt-visual-ignore: the chapter name and goal are optional copy on each look */}
       {beat.goal ? (
         <p data-chapter-goal="" data-dialog-line="" style={{ fontSize: "1.3em" }}>
           {beat.goal}

@@ -5,11 +5,25 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { questItemName } from "../../../engine/views/questItems.ts";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { DialogFrame } from "./DialogFrame";
 
 type Table = NonNullable<BoardView["table"]>;
 type Building = NonNullable<Table["building"]>;
 type Quest = NonNullable<Building["quest"]>;
+
+/** Visual testing (#867): the quest's phases, and the item Reveal that replaces the painting. */
+export const QUEST_VISUAL_STATES = ["choose", "hero", "rewards", "end", "reveal"] as const;
+export type QuestVariant = (typeof QUEST_VISUAL_STATES)[number];
+export const QUEST_SCREEN = defineScreen({
+  screen: "c3.14-quest",
+  role: "storyboard",
+  variants: QUEST_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/QuestScene.tsx",
+  mockupRef: "apps/bloodtower/plans/briefs/C3/14-quest-scene/mockup.html",
+});
+
+export const questVariant = (quest: Quest): QuestVariant => (quest.reveal ? "reveal" : quest.phase);
 
 type QuestCopy = {
   title: string;
@@ -275,12 +289,18 @@ export function QuestScene({ quest }: { quest: Quest }) {
     : [];
   return (
     <section
+      {...screenMark(QUEST_SCREEN, questVariant(quest), {
+        questId: quest.questId,
+        phase: quest.phase,
+        option: quest.optionId,
+      })}
       className="bt-quest"
       data-quest-scene={quest.questId}
       data-quest-phase={quest.phase}
       data-quest-option={quest.optionId ?? undefined}
     >
       {/* The item Reveal (UI-036): the mockup's card, the item's name over its art. */}
+      {/* @bt-visual-ignore: the item card is the "reveal" variant; the painting is every other */}
       {quest.reveal ? (
         <figure className="bt-quest-card" data-reveal-card="">
           <p className="bt-quest-reveal" data-reveal="" data-reveal-item={quest.reveal}>

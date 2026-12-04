@@ -4,11 +4,21 @@ import type { BoardView } from "bloodtower-protocols";
 import { useEffect, useRef } from "react";
 import { playCoinCue } from "../../lib/audio/coinCue.ts";
 import { joinWarning } from "../../lib/boardView";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { setupProgress } from "../../lib/startupBoard";
 import { DialogFrame } from "./DialogFrame";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 
 type Chance = NonNullable<BoardView["chance"]>;
+
+/** Visual testing (#867): before the spin, and its result. */
+export const CHANCE_VISUAL_STATES = ["waiting", "result"] as const;
+export const CHANCE_SCREEN = defineScreen({
+  screen: "cu.15-purse-spin",
+  role: "storyboard",
+  variants: CHANCE_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/ChanceSpin.tsx",
+});
 
 /** What the board shows for the amount: the number, or "unavailable". Never a zero for a missing value (EV-13). */
 export const chanceAmountText = (amount: Chance["amount"]): string | null =>
@@ -39,6 +49,10 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
   const amount = chanceAmountText(chance.amount);
   return (
     <main
+      {...screenMark(CHANCE_SCREEN, amount === null ? "waiting" : "result", {
+        screen: view.screen,
+        amount,
+      })}
       className="bt-board"
       data-board-mode="startup"
       data-board-layer="startup"
@@ -49,11 +63,13 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
       data-volume={view.gear?.volume ?? undefined}
     >
       <div className="bt-board-backdrop" aria-hidden="true" />
+      {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">
           {warning}
         </p>
       ) : null}
+      {/* @bt-visual-ignore: the gear panel is an overlay on any look */}
       {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
       <div className="bt-startup-stage">
         <DialogFrame

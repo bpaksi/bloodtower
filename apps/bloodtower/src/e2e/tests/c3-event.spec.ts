@@ -15,8 +15,8 @@ import {
   passChapterCard,
   setSoundAndKeep,
   startAcceptanceHost,
-  waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
+import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
@@ -284,19 +284,9 @@ const checkHelp = async (pad: Page, board: Page) => {
   expect(await words(board).allInnerTexts()).toEqual(before);
 };
 
-const shoot = async (testInfo: TestInfo, name: string, pad: Page, board: Page) => {
-  await waitForBoardAnimationsSettled(board);
-  const dir = process.env.BT_SHOTS_DIR;
-  if (dir) {
-    await pad.screenshot({ path: `${dir}/${name}-ipad.png` });
-    await board.screenshot({ path: `${dir}/${name}-board.png` });
-  }
-  await testInfo.attach(`${name}-ipad`, { body: await pad.screenshot(), contentType: "image/png" });
-  await testInfo.attach(`${name}-board`, {
-    body: await board.screenshot(),
-    contentType: "image/png",
-  });
-};
+/** The iPad and the board, through capturePair (#868). */
+const shoot = (testInfo: TestInfo, name: string, pad: Page, board: Page) =>
+  capturePair(testInfo, { board, pads: [pad], pairId: name });
 
 const quitToSession = async (pad: Page) => {
   await pad.locator('[data-action="menu"]').click();
