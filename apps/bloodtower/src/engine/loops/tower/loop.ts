@@ -1,8 +1,7 @@
 import type { LoopDefinition } from "../../loop/types.ts";
-import { springTrap } from "../../rules/trap/index.ts";
+import { flooredTrapHp } from "../../rules/trap/index.ts";
 import type { SpellId } from "../battle/loop.ts";
 import type { BattleDone } from "../battle/play.ts";
-import { playPorts } from "../battle/ports.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
@@ -12,8 +11,8 @@ import { nextRoom, openTower, type TowerRecord, type TowerRoom, unusedShrine } f
 /*
  * The Tower (MEC-076): one group's visit. Rooms are opened one at a time; a trap costs everyone, a
  * shrine may be rested at once, and only a won stair room leads up. Retreat costs a move here too,
- * between rooms as in a battle (DEC-687). If every present hero falls, the game is lost (DEC-956,
- * and Bob, 2026-12-04, for a trap). The boss battle at the top is #460.
+ * between rooms as in a battle (DEC-687). If every present hero falls in a battle, the game is lost
+ * (DEC-956); a trap never fells anyone (DEC-960). The boss battle at the top is #460.
  */
 
 export const TOWER_LOOP_ID = "tower";
@@ -119,28 +118,15 @@ const loseGame = (play: PlayState): void => {
   if (!clock.outcome?.lost) clock.outcome = { lost: true, reason: "tower" };
 };
 
-/** A flat loss through the Tomb's own trap rules (DEC-489, DEC-566); no stance halves it here. */
-const springTowerTrap = (local: TowerLocal, key: string): TowerLocal => {
+/** A flat loss to each hero (DEC-566) that never fells one, so it never loses the game (DEC-960). */
+const springTowerTrap = (local: TowerLocal): TowerLocal => {
   const play = playState();
-  const tuning = towerTuningFrom(play.content.tuning);
-  const result = springTrap(
-    "falling-rocks",
-    "bold",
-    heroesOf(play, local.groupId).map((id) => {
-      const { sheet, hp } = hpOf(play, id);
-      return { id, hp: hp.hp, corruptions: sheet.corruptions };
-    }),
-    null,
-    playPorts(play, `${shellState().seed}:tower:${key}`),
-    -tuning.trap.hit_points,
-  );
-  for (const hero of result.heroes) {
-    const { sheet, hp } = hpOf(play, hero.id);
-    setHeroSheet(play, hero.id, { ...sheet, hp: { hp: hero.hp, max: hp.max } });
+  const loss = -towerTuningFrom(play.content.tuning).trap.hit_points;
+  for (const id of heroesOf(play, local.groupId)) {
+    const { sheet, hp } = hpOf(play, id);
+    setHeroSheet(play, id, { ...sheet, hp: { hp: flooredTrapHp(hp.hp, loss), max: hp.max } });
   }
-  if (!result.allFell) return toRoom(local);
-  loseGame(play);
-  return finish(local, "fallen");
+  return toRoom(local);
 };
 
 /** MEC-076 .8: each hero heals, up to their most, once per shrine. */
@@ -166,7 +152,7 @@ const openNext = (local: TowerLocal): TowerLocal => {
   if (next.kind === "warden") return toRoom(local);
   if (next.kind === "trap") {
     record.cleared.push(next.key);
-    return springTowerTrap(local, next.key);
+    return springTowerTrap(local);
   }
   if (next.kind === "shrine") {
     record.cleared.push(next.key);

@@ -41,6 +41,8 @@ type Setup = {
   /** Rooms 1 and 2 of the basement; the rest are guards. */
   rooms?: [TowerRoomKind, TowerRoomKind];
   hp?: number;
+  /** One starting hit-point total per present hero; the group is that many heroes. */
+  hps?: number[];
   moves?: number;
   unlocked?: boolean;
   spaceId?: string;
@@ -53,8 +55,10 @@ const handLevels = (rooms: [TowerRoomKind, TowerRoomKind]): TowerRoomKind[][] =>
   ["guard", "guard", "warden"],
 ];
 
+const HEROES = ["hero-a", "hero-b", "hero-c"];
+
 const build = (setup: Setup = {}): ShellState => {
-  const heroes = ["hero-a", "hero-b"];
+  const heroes = HEROES.slice(0, setup.hps?.length ?? 2);
   const play = initPlayState(SEED, PROVING_GROUNDS_PLAY);
   play.content = {
     ...play.content,
@@ -68,7 +72,7 @@ const build = (setup: Setup = {}): ShellState => {
   for (const id of heroes) {
     setHeroSheet(play, id, {
       ...heroSheet(ensureClock(play), id),
-      hp: { hp: setup.hp ?? 10, max: 10 },
+      hp: { hp: setup.hps?.[heroes.indexOf(id)] ?? setup.hp ?? 10, max: 10 },
       gold: 15,
       virtues: id === setup.guardVirtue ? [GUARD_VIRTUE] : [],
     });
@@ -277,19 +281,27 @@ describe("C5/01 EV-05 retreat costs a move", () => {
   });
 });
 
-describe("C5/01 EV-09 and the trap's total fall", () => {
+describe("C5/01 EV-09 a Tower trap costs each hero 2 hit points", () => {
   it("takes 2 hit points from each hero", () => {
     const state = press(enter(build({ rooms: ["trap", "guard"] })), "--open");
     expect(hp(state)).toEqual([8, 8]);
     expect(record(state).cleared).toEqual(["0-0"]);
     expect(loss(state)).toBeNull();
   });
+});
 
-  it("loses the game when it fells every present hero (Bob, 2026-12-04)", () => {
-    const state = press(enter(build({ rooms: ["trap", "guard"], hp: 2 })), "--open");
-    expect(loss(state)).toBe("tower");
-    expect(tower(state)).toBeUndefined();
-    expect(turn(state)).toBeUndefined();
+describe("C5/01 EV-13 a Tower trap never fells a hero or loses the game (DEC-960)", () => {
+  it.each([[[1, 1]], [[2, 1, 3]], [[1]]])("floors a group at %j hit points at 1", (hps) => {
+    const state = press(enter(build({ rooms: ["trap", "guard"], hps })), "--open");
+    const sheets = HEROES.slice(0, hps.length).map((id) =>
+      heroSheet(ensureClock(playOf(state)), id),
+    );
+    expect(sheets.map((sheet) => sheet.hp?.hp)).toEqual(hps.map(() => 1));
+    expect(sheets.map((sheet) => sheet.corruptions)).toEqual(hps.map(() => 0));
+    expect(loss(state)).toBeNull();
+    // The group stays in the Tower and goes on to the next room.
+    expect(verbs(state)).toEqual(["open", "retreat"]);
+    expect(battle(press(state, "--open"))).toBeDefined();
   });
 });
 
