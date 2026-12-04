@@ -3,6 +3,7 @@
 import type { BoardView, PieceCheckView } from "bloodtower-protocols";
 import { joinWarning } from "../../lib/boardView";
 import { JoinQr } from "../../lib/qr";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import {
   baseBoardSteps,
   CORNER_QR_SCREENS,
@@ -26,6 +27,43 @@ import { DialogFrame } from "./DialogFrame";
 import { GameStats } from "./GameStats.tsx";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HeroCard } from "./HeroCard";
+
+/**
+ * Visual testing (#867): one look per startup panel the dialog shows (StartupPanel below), the
+ * bare painting of "session-over", and "line": the public line for any other screen.
+ */
+export const STARTUP_VISUAL_STATES = [
+  "splash",
+  "table-join",
+  "base-board",
+  "tower-choice",
+  "tower-wake",
+  "pick-story",
+  "not-playable",
+  "game-settings",
+  "claim-heroes",
+  "setup",
+  "begin",
+  "piece-check",
+  "session",
+  "session-over",
+  "line",
+] as const;
+export type StartupVariant = (typeof STARTUP_VISUAL_STATES)[number];
+export const STARTUP_SCREEN = defineScreen({
+  screen: "shell.startup-board",
+  role: "storyboard",
+  variants: STARTUP_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/StartupBoard.tsx",
+});
+
+export const startupVariant = (
+  screen: BoardView["screen"],
+  pieceCheck: BoardView["pieceCheck"],
+): StartupVariant => {
+  if (screen === "piece-check") return pieceCheck ? "piece-check" : "line";
+  return STARTUP_VISUAL_STATES.find((state) => state === screen) ?? "line";
+};
 
 /** Join QR and the six-digit code. Display only: the iPad does the pressing. */
 function JoinBlock({ code, url, large }: { code: string; url: string; large?: boolean }) {
@@ -835,6 +873,7 @@ const setupStepId = (view: BoardView): string | undefined => {
 function SessionOverBoard({ view }: { view: BoardView }) {
   return (
     <main
+      {...screenMark(STARTUP_SCREEN, "session-over", { gear: view.gear?.panel })}
       className="bt-board"
       data-board-mode="startup"
       data-board-layer="startup"
@@ -844,6 +883,7 @@ function SessionOverBoard({ view }: { view: BoardView }) {
       data-volume={view.gear?.volume ?? undefined}
     >
       <div className="bt-board-backdrop" aria-hidden="true" />
+      {/* @bt-visual-ignore: the gear panel is an overlay on any look; its panel is in meta */}
       {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
     </main>
   );
@@ -861,6 +901,12 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
   const join = joinFromBoard(view);
   return (
     <main
+      {...screenMark(STARTUP_SCREEN, startupVariant(view.screen, view.pieceCheck), {
+        screen: view.screen,
+        setupStep,
+        pieceCheckStep: view.pieceCheck?.stepId,
+        gear: view.gear?.panel,
+      })}
       className="bt-board"
       data-board-mode="startup"
       data-board-layer="startup"
@@ -874,11 +920,13 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
       data-volume={view.gear?.volume ?? undefined}
     >
       <div className="bt-board-backdrop" aria-hidden="true" />
+      {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">
           {warning}
         </p>
       ) : null}
+      {/* @bt-visual-ignore: ?debug=1 only, never in a capture */}
       {debug ? (
         <p className="bt-status-strip" data-status-strip>
           <span data-status="tower">{status.tower}</span>
@@ -894,6 +942,7 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
           <p className="bt-join-code">{join.code}</p>
         </aside>
       ) : null}
+      {/* @bt-visual-ignore: the gear panel is an overlay on any look; its panel is in meta */}
       {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
       <div className="bt-startup-stage">
         <DialogFrame className="bt-ink-in" data-startup-dialog="">
@@ -909,6 +958,7 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
           <b>{waiting}</b>
         </p>
       </div>
+      {/* @bt-visual-ignore: ?debug=1 only, never in a capture */}
       {debug ? (
         <pre className="mt-4 max-h-64 overflow-auto text-xs opacity-70">
           {JSON.stringify(view, null, 2)}

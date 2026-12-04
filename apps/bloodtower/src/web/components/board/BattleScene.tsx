@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { BattleReward } from "./BattleReward";
 import { DialogFrame } from "./DialogFrame";
 import { FOE_COPY, FoePanel, joinNames } from "./FoePanel";
@@ -23,6 +24,41 @@ export const BATTLE_COPY = {
   waitingOnHero: (hero: string) => `Waiting on ${hero}`,
   warning: (names: string) => `${names}: two corruptions. A third ends the game.`,
 } as const;
+
+/**
+ * Visual testing (#867): the battle's stages, "warn" for a choice with a hero one corruption from
+ * the loss, and each result beat by its kind.
+ */
+export const BATTLE_VISUAL_STATES = [
+  "choice",
+  "warn",
+  "actions",
+  "retreat-guard",
+  "beat",
+  "closed",
+  "round-won",
+  "round-lost",
+  "victory",
+  "reward",
+  "taken",
+  "retreat",
+  "fall",
+  "game-lost",
+] as const;
+export type BattleVariant = (typeof BATTLE_VISUAL_STATES)[number];
+export const BATTLE_SCREEN = defineScreen({
+  screen: "c4.09-battle",
+  role: "storyboard",
+  variants: BATTLE_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/BattleScene.tsx",
+  mockupRef: "apps/bloodtower/plans/briefs/C4/09-battle-board/mockup.html",
+});
+
+export const battleVariant = (scene: Scene): BattleVariant => {
+  if (scene.beat) return scene.beat.kind;
+  if (scene.stage === "choice" && scene.warn.length > 0) return "warn";
+  return scene.stage;
+};
 
 /** SND-037, the horn (CUE-010). The board plays it when no tower is linked (Q-C4-14). */
 export const HORN_ASSET_ID = "snd.battle_start";
@@ -170,6 +206,13 @@ export function BattleScene({ scene }: { scene: Scene }) {
   const won = scene.beat?.kind === "reward" || scene.beat?.kind === "taken";
   return (
     <section
+      {...screenMark(BATTLE_SCREEN, battleVariant(scene), {
+        round: scene.round,
+        foe: scene.foe.id,
+        heroes: scene.heroes.length,
+        cursed: cursed.length,
+        guardianOf: scene.foe.guardianOf,
+      })}
       className="bt-battle"
       data-battle-scene={scene.stage}
       data-battle-round={scene.round}
@@ -188,9 +231,12 @@ export function BattleScene({ scene }: { scene: Scene }) {
               {FOE_COPY.cursedLine(hero.name, hero.cursed?.total ?? 0)}
             </p>
           ))}
+          {/* @bt-visual-ignore: the tick shows on the round beats, named by their variant */}
           {scene.beat && !endBeat ? <p data-battle-tick="">{BATTLE_COPY.tick}</p> : null}
         </div>
+        {/* @bt-visual-ignore: the reward is the "reward" and "taken" variants */}
         {endBeat && won ? <BattleReward scene={scene} /> : null}
+        {/* @bt-visual-ignore: the result is the "retreat", "fall" and "game-lost" variants */}
         {endBeat && !won ? <RetreatResult scene={scene} /> : null}
       </DialogFrame>
     </section>
