@@ -409,8 +409,10 @@ const chapterBeatSchema = z.strictObject({
         .max(3),
       done: z.string().min(1).max(40),
       promptId: z.string().min(1).max(80),
-      /** The Done that also confirms the seal, sent when its row is ticked (C4/13 EV-05). */
-      sealPromptId: z.string().min(1).max(80).nullable(),
+      /** The seal row's tick, kept by the host so it survives a restart (C4/13 EV-05, EV-23). */
+      sealTick: z
+        .strictObject({ promptId: z.string().min(1).max(80), ticked: z.boolean() })
+        .nullable(),
     })
     .nullable(),
 });
@@ -752,6 +754,28 @@ const tableBandSchema = z.strictObject({
   outcome: outcomeViewSchema.nullable().optional(),
   /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
   skullsNote: z.string().min(1).max(120).nullable().optional(),
+  /** The iPad's freed-skull pick, kingdom then building (C4/13). */
+  freedSkull: z
+    .strictObject({
+      kingdoms: z
+        .array(
+          z.strictObject({
+            id: z.enum(["N", "E", "S", "W"]),
+            label: z.string().min(1).max(80),
+            buildings: z
+              .array(
+                z.strictObject({
+                  name: z.string().min(1).max(40),
+                  promptId: z.string().min(1).max(120).nullable(),
+                }),
+              )
+              .max(8),
+          }),
+        )
+        .max(4),
+    })
+    .nullable()
+    .optional(),
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */
   unconfirmedPieces: z.number().int().min(0).max(16).optional(),
   health: z.literal("unavailable"),

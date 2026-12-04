@@ -57,17 +57,22 @@ export type ChapterResult = {
 };
 
 /**
- * Set the table's one Done (PT-21, DEC-929): `table-done--<chapter>`, action `done`. With the seal
- * row ticked the iPad sends the `--seal` form, which confirms the tower's seal (C4/13 EV-05); Done
- * is never gated on it (EV-24).
+ * Set the table's one Done (PT-21, DEC-929): `table-done--<chapter>`, action `done`. It is never
+ * gated on a row (EV-24).
  */
-export const tableDonePromptId = (chapter: number, sealTicked = false): string =>
-  `table-done--${chapter}${sealTicked ? "--seal" : ""}`;
+export const tableDonePromptId = (chapter: number): string => `table-done--${chapter}`;
 export const TABLE_DONE_ACTION = "done";
 
-const parseTableDone = (promptId: string): { chapter: number; sealTicked: boolean } | null => {
-  const match = /^table-done--(\d+)(--seal)?$/.exec(promptId);
-  return match ? { chapter: Number(match[1]), sealTicked: match[2] !== undefined } : null;
+/**
+ * The seal row's tick, `table-seal--<chapter>`, action `tick`. Unlike the other rows it is kept by
+ * the host, so it survives a restart (C4/13 EV-23); Done then records the tower's seal (EV-05).
+ */
+export const tableSealPromptId = (chapter: number): string => `table-seal--${chapter}`;
+export const TABLE_SEAL_ACTION = "tick";
+
+const parseTablePress = (promptId: string): { chapter: number; seal: boolean } | null => {
+  const match = /^table-(done|seal)--(\d+)$/.exec(promptId);
+  return match ? { chapter: Number(match[2]), seal: match[1] === "seal" } : null;
 };
 
 /** TEST ONLY: the three locked seals (`~test-seals`), for a story that declares none. */
@@ -258,7 +263,7 @@ const placeStep = (
   }
   if (local.awaitingPress) return waiting(local);
   note(store, ".25");
-  offerSkullPlacement(play.dayNumber, ctx);
+  offerSkullPlacement(play.dayNumber, ctx, { stayedInside: false });
   return waiting({ ...local, awaitingPress: true });
 };
 
@@ -403,13 +408,13 @@ const beatStep = (
   if (stage === "table") {
     // Set the table waits for Done and never on a timer (EV-19).
     if (local.awaitingPress) return waiting({ ...local, phase: "table" });
-    // The plain Done last: it is the one a save names as the open prompt.
-    const prompts = store.table?.seal ? [tableDonePromptId(chapter, true)] : [];
-    prompts.push(tableDonePromptId(chapter));
-    for (const promptId of prompts) {
-      ctx.offerPrompt(promptId, TABLE_DONE_ACTION);
-      recordOffer(promptId, TABLE_DONE_ACTION);
+    if (store.table?.seal) {
+      ctx.offerPrompt(tableSealPromptId(chapter), TABLE_SEAL_ACTION);
+      recordOffer(tableSealPromptId(chapter), TABLE_SEAL_ACTION);
     }
+    // Done last: it is the one a save names as the open prompt.
+    ctx.offerPrompt(tableDonePromptId(chapter), TABLE_DONE_ACTION);
+    recordOffer(tableDonePromptId(chapter), TABLE_DONE_ACTION);
     return waiting({ ...local, phase: "table", awaitingPress: true });
   }
   if (stage === "place") return placeStep({ ...local, phase: "place" }, store, play, ctx);
@@ -532,20 +537,27 @@ export const handleChapterPress = (
 ): ChapterLocal => {
   const play = playState();
   const store = ensureChapters(play);
-  const tableFor = parseTableDone(promptId);
+  const tableFor = parseTablePress(promptId);
   if (tableFor !== null) {
-    // One Done ends the step; a late or repeated Done changes nothing (EV-17, EV-24).
+    // One Done ends the step; a late or repeated press changes nothing (EV-17, EV-24).
     if (
-      actionId !== TABLE_DONE_ACTION ||
+      actionId !== (tableFor.seal ? TABLE_SEAL_ACTION : TABLE_DONE_ACTION) ||
       store.stage !== "table" ||
+      !store.table ||
       tableFor.chapter !== local.chapter
     ) {
       return local;
     }
+    if (tableFor.seal) {
+      if (!store.table.seal) return local;
+      store.table.sealTicked = !store.table.sealTicked;
+      checkpoint(play);
+      return { ...local, awaitingPress: false };
+    }
     note(store, `table.done:${local.chapter}`);
     logEvent(store, "table.done", local.chapter);
-    const number = store.table?.seal?.number;
-    if (tableFor.sealTicked && number !== undefined) {
+    const number = store.table.seal?.number;
+    if (store.table.sealTicked && number !== undefined) {
       store.sealBroken = [...(store.sealBroken ?? []), number];
     }
     store.table = null;

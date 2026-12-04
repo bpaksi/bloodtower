@@ -41,7 +41,8 @@ export function SetTheTableBoard({ table }: { table: Table }) {
 
 /**
  * Set the table on the iPad (PT-21, DEC-929): one check per chore and one Done. A tick is an aid
- * kept on this iPad only; Done is enabled from the start and never gated on ticks (EV-24).
+ * kept on this iPad only, except the seal row's (C4/13 EV-05); Done is enabled from the start and
+ * never gated on ticks (EV-24).
  */
 export function SetTheTableDevice({
   table,
@@ -56,9 +57,6 @@ export function SetTheTableDevice({
   onAct: (promptId: string, actionId: string) => void;
 }) {
   const [ticked, setTicked] = useState<string[]>([]);
-  // A ticked seal row confirms which seal broke on the tower (C4/13 EV-05); nothing gates Done.
-  const donePromptId =
-    ticked.includes("seal") && table.sealPromptId ? table.sealPromptId : table.promptId;
   return (
     <section className="mt-4" data-set-table="" aria-label={table.title}>
       <h2 className="text-xl font-semibold" data-table-title="">
@@ -66,7 +64,9 @@ export function SetTheTableDevice({
       </h2>
       <ul className="mt-3 flex flex-col gap-2">
         {table.rows.map((row) => {
-          const on = ticked.includes(row.id);
+          // The seal row's tick records which seal broke on the tower, so the host keeps it.
+          const seal = row.id === "seal" ? table.sealTick : null;
+          const on = seal ? seal.ticked : ticked.includes(row.id);
           return (
             <li key={row.id} data-table-row={row.id}>
               <button
@@ -75,11 +75,18 @@ export function SetTheTableDevice({
                 data-table-tick={row.id}
                 aria-pressed={on}
                 style={{ width: "100%", textAlign: "left", display: "flex", gap: "0.6em" }}
-                onClick={() =>
+                data-prompt-id={seal?.promptId}
+                data-action-id={seal ? "tick" : undefined}
+                disabled={seal ? !live || !offered : false}
+                onClick={() => {
+                  if (seal) {
+                    onAct(seal.promptId, "tick");
+                    return;
+                  }
                   setTicked((rows) =>
                     rows.includes(row.id) ? rows.filter((id) => id !== row.id) : [...rows, row.id],
-                  )
-                }
+                  );
+                }}
               >
                 <span
                   aria-hidden="true"
@@ -104,12 +111,12 @@ export function SetTheTableDevice({
         <button
           type="button"
           className="bt-primary"
-          data-prompt-id={donePromptId}
+          data-prompt-id={table.promptId}
           data-action-id="done"
           data-action="done"
           data-table-done=""
           disabled={!live || !offered}
-          onClick={() => onAct(donePromptId, "done")}
+          onClick={() => onAct(table.promptId, "done")}
         >
           {table.done}
         </button>
