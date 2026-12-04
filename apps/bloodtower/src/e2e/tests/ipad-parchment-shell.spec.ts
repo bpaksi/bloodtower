@@ -12,9 +12,12 @@ import { act, actByAction, deviceMain } from "./support/device.ts";
  * local Cormorant/IM Fell fonts, chamfered double-rule buttons, bordered join inputs,
  * a toolbar rule that runs into the lower corner flourishes (CU/18), clear disabled states, unclipped move-map nodes, and
  * opacity-aware contrast verification at 768x1024 (phone out of 1.0 per DEC-958).
+ * #658: nothing in the body sits under an upper corner, `aria-disabled` paints as disabled, and the
+ * move-map compass grows at 1024x1366 while staying clear of the bar and both medallions.
  */
 
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
+const LARGE_PORTRAIT = { width: 1024, height: 1366 };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const FOUR = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
@@ -292,9 +295,62 @@ const readPaint = (page: Page): Promise<Paint> =>
     };
   });
 
+/**
+ * #658: with the page scrolled to the top, no heading, text, control or picture box in the iPad body
+ * overlaps either upper corner's 160 px art box.
+ */
+const expectUpperCornersClear = async (page: Page, shot: string) => {
+  const layout = await page.evaluate(() => {
+    const body = [...document.querySelectorAll("main.bt-device .bt-scroll")];
+    for (const scroller of body) scroller.scrollTop = 0;
+    const corners = ["tl", "tr"].map((name) => {
+      const el = document.querySelector(`[data-ipad-corner="${name}"]`);
+      if (!el) throw new Error(`No ${name} corner.`);
+      const r = el.getBoundingClientRect();
+      return { name, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    });
+    const boxes = body
+      .flatMap((scroller) => [...scroller.querySelectorAll("*")])
+      .filter((el) => {
+        if (el.parentElement?.closest("svg")) return false;
+        const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
+        if (!ownText && !el.matches("h1, h2, h3, button, input, select, img, svg, article")) {
+          return false;
+        }
+        const r = el.getBoundingClientRect();
+        return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden";
+      })
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          label: `${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 32)}"`,
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+        };
+      });
+    return { corners, boxes };
+  });
+  expect(layout.boxes.length, `${shot}: body boxes`).toBeGreaterThan(0);
+  const overlaps = layout.boxes.flatMap((box) =>
+    layout.corners
+      .filter(
+        (c) =>
+          box.left < c.right - 0.5 &&
+          c.left < box.right - 0.5 &&
+          box.top < c.bottom - 0.5 &&
+          c.top < box.bottom - 0.5,
+      )
+      .map((c) => `${box.label} at ${Math.round(box.left)},${Math.round(box.top)} under ${c.name}`),
+  );
+  expect(overlaps, `${shot}: boxes under an upper corner`).toEqual([]);
+};
+
 const expectParchmentShell = async (page: Page, shot: string) => {
   await expect(deviceMain(page)).toBeVisible({ timeout: 20_000 });
   await page.screenshot({ path: test.info().outputPath(`${shot}.png`) });
+  await expectUpperCornersClear(page, shot);
   const paint = await readPaint(page);
   // The iPad page paints Theme B parchment (#e9d9b4) with the SVG parchment grain (--bt-grain).
   expect(paint.pageColor).toBe("rgb(233, 217, 180)");
@@ -318,9 +374,9 @@ const expectParchmentShell = async (page: Page, shot: string) => {
   for (const button of paint.buttons) {
     expect(button.borderRadius, `${button.label} border-radius`).toBe("0px");
     expect(button.clipPath, `${button.label} chamfer`).toMatch(/^polygon\(/);
-    if (!button.disabled) {
-      expect(button.borderTopStyle, `${button.label} double rule`).toBe("double");
-    }
+    expect(button.borderTopStyle, `${button.label} rule`).toBe(
+      button.disabled ? "dashed" : "double",
+    );
   }
   // Bottom bar: larger ? glyph; CU/18: the top rule sits on the medallion line (44 px up) and
   // runs into each lower flourish (ends 74 to 146 px in), and ? and gear are round, not chamfered.
@@ -364,6 +420,42 @@ const expectParchmentShell = async (page: Page, shot: string) => {
   const lead = paint.texts[0];
   expect(lead?.color).not.toBe("rgb(244, 239, 230)");
   return paint;
+};
+
+/**
+ * #658: a control marked only `aria-disabled="true"` paints like a `:disabled` one. No screen has
+ * such a control today, so each button style is read on a probe added to the iPad body.
+ */
+const expectAriaDisabledLooksDisabled = async (page: Page) => {
+  const probes = await page.evaluate(() => {
+    const body = document.querySelector("main.bt-device .bt-scroll");
+    if (!body) throw new Error("No iPad body.");
+    return ["bt-primary", "bt-secondary", "bt-ghost"].map((variant) => {
+      const read = (attribute: "disabled" | "aria-disabled") => {
+        const probe = document.createElement("button");
+        probe.className = variant;
+        probe.textContent = "Probe";
+        probe.setAttribute(attribute, "true");
+        body.append(probe);
+        const s = getComputedStyle(probe);
+        const paint = {
+          rule: `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`,
+          background: s.backgroundColor,
+          ink: s.color,
+          shadow: s.boxShadow,
+          opacity: s.opacity,
+          cursor: s.cursor,
+        };
+        probe.remove();
+        return paint;
+      };
+      return { variant, native: read("disabled"), aria: read("aria-disabled") };
+    });
+  });
+  for (const probe of probes) {
+    expect(probe.aria.rule, `${probe.variant} aria-disabled rule`).toContain("dashed");
+    expect(probe.aria, `${probe.variant} aria-disabled paint`).toEqual(probe.native);
+  }
 };
 
 /** Verifies #594 join input borders reach >= 3:1 non-text contrast against both card and parchment. */
@@ -457,6 +549,67 @@ const expectMoveMapClearsBar = async (page: Page) => {
   }
 };
 
+/**
+ * #658: the compass box sits whole above the bottom bar and inside the scroll area, overlapping
+ * neither lower medallion. Returns its width.
+ */
+const expectCompassClear = async (page: Page, at: string) => {
+  const layout = await page.evaluate(() => {
+    const box = (selector: string) => {
+      const el = document.querySelector(selector);
+      if (!el) throw new Error(`Missing ${selector}.`);
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width };
+    };
+    for (const scroller of document.querySelectorAll(".bt-scroll")) scroller.scrollTop = 0;
+    return {
+      compass: box("[data-move-map] .bt-compass"),
+      scroll: box("main.bt-device .bt-scroll"),
+      bar: box("[data-bottom-bar]"),
+      help: box('[data-bottom-bar] [data-action="help"]'),
+      menu: box('[data-bottom-bar] [data-action="menu"]'),
+    };
+  });
+  const { compass, scroll, bar } = layout;
+  for (const name of ["bar", "help", "menu"] as const) {
+    const other = layout[name];
+    const overlaps =
+      compass.left < other.right - 0.5 &&
+      other.left < compass.right - 0.5 &&
+      compass.top < other.bottom - 0.5 &&
+      other.top < compass.bottom - 0.5;
+    expect(overlaps, `${at}: compass overlaps ${name}`).toBe(false);
+  }
+  expect(compass.bottom, `${at}: compass bottom vs bar top`).toBeLessThanOrEqual(bar.top);
+  expect(compass.bottom, `${at}: compass bottom vs scroll`).toBeLessThanOrEqual(scroll.bottom);
+  expect(compass.left, `${at}: compass left`).toBeGreaterThanOrEqual(scroll.left);
+  expect(compass.right, `${at}: compass right`).toBeLessThanOrEqual(scroll.right);
+  return compass.width;
+};
+
+/** #658: the move map fits 768x1024, and a larger iPad portrait gets a larger compass. */
+const expectCompassScales = async (page: Page) => {
+  const small = await expectCompassClear(page, "768x1024");
+  await page.setViewportSize(LARGE_PORTRAIT);
+  const large = await expectCompassClear(page, "1024x1366");
+  await expectParchmentShell(page, "move-map-1024x1366");
+  await expectMoveMapClearsBar(page);
+  // With the room to grow, no place name needs a second line.
+  const wrapped = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-move-map] [data-slot] button")]
+      .filter((button) => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 8)));
+        return lines.size > 1;
+      })
+      .map((button) => (button.textContent ?? "").trim()),
+  );
+  expect(wrapped, "1024x1366: place names on two lines").toEqual([]);
+  await page.setViewportSize(PORTRAIT.viewport);
+  expect(large, `compass width 1024x1366 (${large}) vs 768x1024 (${small})`).toBeGreaterThan(small);
+};
+
 /** Verifies Menu dialog and Help sheet render on the Theme B parchment/ink tokens at 768x1024. */
 const expectDialogsOnThemeB = async (page: Page, prefix: string) => {
   const bar = page.locator("[data-bottom-bar]");
@@ -543,6 +696,7 @@ test.describe("#592 / #594 the iPad shell is one Theme B parchment page", {
       expect(joinPaint.bar?.back?.backgroundColor).toBe("rgba(0, 0, 0, 0)");
       expect(joinPaint.bar?.back?.opacity ?? 1).toBeLessThan(1);
       await expectJoinInputBorders(pad);
+      await expectAriaDisabledLooksDisabled(pad);
       await expectDialogsOnThemeB(pad, "join");
 
       await pad.goto(`/join?code=${session.host.joinCode}`);
@@ -576,6 +730,7 @@ test.describe("#592 / #594 the iPad shell is one Theme B parchment page", {
       await expect(pad.locator("[data-move-map]")).toBeVisible({ timeout: 20_000 });
       await expectParchmentShell(pad, "move-map");
       await expectMoveMapClearsBar(pad);
+      await expectCompassScales(pad);
       await expectDialogsOnThemeB(pad, "move-map");
 
       await actByAction(pad, "enter");
