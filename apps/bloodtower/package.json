@@ -16,6 +16,8 @@
     "assets:render": "pnpm -F bloodtower-assets render",
     "assets:pack": "pnpm -F bloodtower-assets run pack",
     "assets:redo": "pnpm -F bloodtower-assets redo",
+    "assets:qa": "pnpm -F bloodtower-assets qa",
+    "assets:studio": "pnpm -F bloodtower-assets studio",
     "playtest": "pnpm -F bloodtower-server playtest",
     "simulate": "pnpm -F bloodtower-server simulate"
   },

@@ -98,7 +98,7 @@ describe("A1-04a: render counts under fake providers", () => {
   }, 60000);
 });
 
-describe("A1-04a: --only leaves the other media alone, avatar is not offered", () => {
+describe("A1-04a: --only leaves the other media alone", () => {
   it("--only voice on a fresh work folder makes exactly the voice ids", async () => {
     const s = setup();
     const voice = await run(s, ["fx", "--only", "voice"]);
@@ -115,20 +115,45 @@ describe("A1-04a: --only leaves the other media alone, avatar is not offered", (
     expect(keysOf(s)).toEqual(PICTURE_IDS);
   }, 60000);
 
-  it("--only avatar exits 2 with a usage message and spawns nothing", async () => {
+  it("--only avatar forwards --only avatar to asset-studio", async () => {
     const s = setup();
-    let spawned = 0;
+    let seenArgs: readonly string[] = [];
     const result = await run(s, ["fx", "--only", "avatar"], {
-      spawn: async (...args) => {
-        spawned++;
-        return realSpawn(...args);
+      spawn: async (_cmd, args) => {
+        seenArgs = args;
+        return { code: 0, stdout: "rendered 0, failed 0\n", stderr: "" };
       },
     });
-    expect(result.code).toBe(2);
-    expect(result.err).toContain("avatar mode is not in asset-studio 0.2");
-    expect(result.err).toContain("Usage: assets:render");
-    expect(spawned).toBe(0);
-    expect(readdirSync(s.workFolder)).toEqual([]);
+    expect(result.code).toBe(0);
+    expect(seenArgs).toContain("--only");
+    expect(seenArgs[seenArgs.indexOf("--only") + 1]).toBe("avatar");
+  });
+
+  it("--dry-run prints the estimate and exits 0 without rendering files", async () => {
+    const s = setup();
+    const result = await run(s, ["fx", "--ai", "--takes", "2", "--dry-run"]);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("dry-run: estimated $");
+    expect(result.out).toContain("takes=2");
+    expect(keysOf(s)).toEqual([]);
+  }, 60000);
+
+  it("--max-cost aborts with AS-BUDGET-1 before calling providers when over budget", async () => {
+    const s = setup();
+    const result = await run(s, ["fx", "--ai", "--max-cost", "0"]);
+    expect(result.code).not.toBe(0);
+    expect(result.err).toContain("AS-BUDGET-1");
+    expect(keysOf(s)).toEqual([]);
+  }, 60000);
+
+  it("rejects invalid --takes and --max-cost values with exit 2", async () => {
+    const s = setup();
+    const badTakes = await run(s, ["fx", "--takes", "0"]);
+    expect(badTakes.code).toBe(2);
+    expect(badTakes.err).toContain("--takes must be a positive integer");
+    const badCost = await run(s, ["fx", "--max-cost", "-1"]);
+    expect(badCost.code).toBe(2);
+    expect(badCost.err).toContain("--max-cost must be a non-negative number");
   });
 });
 
