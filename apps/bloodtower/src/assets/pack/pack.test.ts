@@ -436,15 +436,20 @@ describe("an interrupted run, a second run and a linked story folder", () => {
 });
 
 describe("the render fixture: a copied work folder is what a real render leaves", () => {
-  // The work folder without its location: each file's hash, and the job with its folders blanked.
+  // The work folder without its location or per-run take timestamps: each file's hash,
+  // the job with its folders blanked, and the work index with take timestamps blanked.
   const shape = (s: Setup) => ({
     job: readFileSync(jobFile(s), "utf8")
       .replaceAll(s.packs, "<packs>")
       .replaceAll(s.workFolder, "<work>"),
+    index: readFileSync(join(s.workFolder, STORY, "index.json"), "utf8").replace(
+      /"createdAt":\s*"[^"]+"/g,
+      '"createdAt": "<timestamp>"',
+    ),
     files: snapshot(s.workFolder)
       .replaceAll(s.workFolder, "<work>")
       .split("\n")
-      .filter((line) => !line.includes("asset-job.json")),
+      .filter((line) => !line.includes("asset-job.json") && !line.includes(`/${STORY}/index.json`)),
   });
 
   // The voiced pack holds pictures and voice lines, so it covers every kind the fixture renders.
@@ -460,6 +465,7 @@ describe("the render fixture: a copied work folder is what a real render leaves"
     const got = shape(copied);
     expect(want.files.length).toBeGreaterThan(10);
     expect(got.files).toEqual(want.files);
+    expect(got.index).toBe(want.index);
     expect(got.job).toBe(want.job);
     // The job names this pack's own folder, not the folder of the pack that was rendered first.
     const job = readFileSync(jobFile(copied), "utf8");
