@@ -8,7 +8,7 @@
     "e2e": "playwright test",
     "e2e:install": "playwright install chromium webkit",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --dir unit"
   },
   "devDependencies": {
     "@playwright/test": "1.64.0",

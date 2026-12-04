@@ -83,6 +83,19 @@ export function ScreenMarkBadge({
     );
   };
 
+  return <ScreenMarkBadgeView mark={mark} copy={copy} onCopy={onCopy} />;
+}
+
+/** What the badge draws, for a mark and a copy state. */
+export function ScreenMarkBadgeView({
+  mark,
+  copy,
+  onCopy,
+}: {
+  mark: StampedMark | null;
+  copy: CopyState;
+  onCopy: () => void;
+}) {
   return (
     <div className="bt-screen-badge" data-screen-badge="" aria-live="polite">
       <span className="bt-screen-badge__id" data-screen-badge-id="">
@@ -100,6 +113,12 @@ export function ScreenMarkBadge({
             ? "Copied"
             : "Copy"}
       </button>
+      {copy === "failed" ? (
+        // No clipboard (an iPad over LAN http has none): the text to select and copy by hand.
+        <output className="bt-screen-badge__manual" data-screen-badge-manual="">
+          {badgeCopyText(mark)}
+        </output>
+      ) : null}
     </div>
   );
 }

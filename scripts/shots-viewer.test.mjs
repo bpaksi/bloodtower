@@ -65,18 +65,45 @@ describe("viewerRows", () => {
   it("makes one row per captured moment and one per uncovered state", () => {
     const rows = viewerRows(catalog, [shot]);
     assert.deepEqual(
-      rows.map((row) => [row.status, row.screen, row.variant]),
+      rows.map((row) => [row.status, row.pages[0].screen, row.pages[0].variant]),
       [
         ["covered", "c4.09-battle", "warn"],
         ["uncovered", "c4.09-battle", "victory"],
       ],
     );
-    assert.equal(rows[0].pads.length, 2);
+    assert.deepEqual(
+      rows[0].pages.map((one) => one.seat),
+      ["Board", "iPad 1", "iPad 2"],
+    );
   });
 
   it("calls a moment with a state the code does not declare unregistered", () => {
     const odd = { ...shot, board: page("storyboard", "c4.09-battle", "gone", "b.png") };
     assert.equal(viewerRows(catalog, [odd])[0].status, "unregistered");
+  });
+
+  it("keeps each iPad's own screen, so the screen filter and the stub find it", () => {
+    const picker = {
+      ...shot,
+      pads: [
+        page("device", "shell.device", "play", "ipad/p--ipad.png", {
+          meta: { part: "tomb" },
+          source: "apps/bloodtower/src/web/components/device/CoreDeviceScreen.tsx",
+        }),
+      ],
+    };
+    const [row] = viewerRows(catalog, [picker]);
+    assert.deepEqual(row.screens, ["c4.09-battle", "shell.device"]);
+    const stub = bugStub(row);
+    assert.match(stub, /iPad screen: shell\.device#play/);
+    assert.match(stub, /Meta: \{"part":"tomb"\}/);
+    assert.match(
+      stub,
+      /Component: apps\/bloodtower\/src\/web\/components\/device\/CoreDeviceScreen\.tsx/,
+    );
+    const html = renderViewer([row], { root: "/repo" });
+    assert.match(html, /data-screen="c4\.09-battle shell\.device"/);
+    assert.match(html, /<option value="shell\.device">/);
   });
 
   it("groups by chapter from the screen key; other keys are shell", () => {
@@ -92,12 +119,14 @@ describe("bugStub", () => {
   it("carries the screen, meta, component, test, both PNG paths and the mockup", () => {
     const stub = bugStub(viewerRows(catalog, [shot])[0]);
     for (const part of [
-      "Screen: c4.09-battle#warn",
+      "Board screen: c4.09-battle#warn",
       'Meta: {"round":1}',
       "Component: apps/bloodtower/src/web/components/board/BattleScene.tsx",
       "Test: c4-round.spec.ts › C4/10 › EV-01",
-      "Board PNG: ipad/c4-10-ev04-choice--board.png",
-      "iPad PNG: ipad/c4-10-ev04-choice--ipad-1.png, ipad/c4-10-ev04-choice--ipad-2.png",
+      "PNG: ipad/c4-10-ev04-choice--board.png",
+      "iPad 1 screen: shell.device#play",
+      "PNG: ipad/c4-10-ev04-choice--ipad-1.png",
+      "PNG: ipad/c4-10-ev04-choice--ipad-2.png",
       `Mockup: ${MOCKUP}`,
     ]) {
       assert.ok(stub.includes(part), `${part}\n---\n${stub}`);
@@ -106,10 +135,10 @@ describe("bugStub", () => {
 
   it("writes unavailable for what an uncovered row does not have", () => {
     const stub = bugStub(viewerRows(catalog, [])[2]);
-    assert.match(stub, /Screen: shell\.device#play/);
+    assert.match(stub, /iPad screen: shell\.device#play/);
     assert.match(stub, /Meta: unavailable/);
     assert.match(stub, /Test: unavailable/);
-    assert.match(stub, /Board PNG: unavailable/);
+    assert.match(stub, /PNG: unavailable/);
     assert.match(stub, /Mockup: unavailable/);
     assert.match(stub, /CoreDeviceScreen\.tsx/);
   });
@@ -157,6 +186,19 @@ describe("runShotsViewer", () => {
       const html = readFileSync(join(dir, "index.html"), "utf8");
       assert.match(html, /^<!doctype html>/);
       assert.match(lines.join("\n"), /index\.html/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails, and writes no page, when shots.json has no rows array", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bt-viewer-"));
+    try {
+      writeFileSync(join(dir, "shots.json"), "{}");
+      const { code, lines } = runShotsViewer(ROOT, dir);
+      assert.equal(code, 1);
+      assert.match(lines.join("\n"), /no rows array/);
+      assert.ok(!existsSync(join(dir, "index.html")));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

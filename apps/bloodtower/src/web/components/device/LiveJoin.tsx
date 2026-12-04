@@ -7,6 +7,7 @@ import {
   setPageLogContext,
   setPageLogSocket,
 } from "../../lib/pageLog.ts";
+import { keepScreenStamp } from "../../lib/ScreenMark.ts";
 import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import {
   DEVICE_TOKEN_KEY,
@@ -26,7 +27,7 @@ const codeFromLocation = () => {
 };
 
 const enterDevice = () => {
-  window.location.assign("/device");
+  window.location.assign(keepScreenStamp("/device", window.location.search));
 };
 
 /** The join page's error bar. Same banner as LiveDevice: the code, and no Reload. */

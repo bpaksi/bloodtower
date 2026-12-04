@@ -20,33 +20,52 @@ export const chapterOf = (screen) => {
   return match ? `C${match[1]}` : "shell";
 };
 
-/** The rows of the page: captured moments first, then the declared states never captured. */
+/** A page of a row as the viewer shows it: its seat label and what its innermost mark says. */
+const viewerPage = (seat, page) => ({
+  seat,
+  screen: page?.screenId ?? null,
+  variant: page?.variant ?? null,
+  meta: page?.meta ?? null,
+  component: page?.source ?? null,
+  png: page?.png ?? null,
+});
+
+/**
+ * The rows of the page: captured moments first, then the declared states never captured. A
+ * captured row keeps every page (board and each iPad) with its own screen, meta and component,
+ * and `screens` lists every state stamped on any page, for the screen filter.
+ */
 export function viewerRows(catalog, shots) {
   const declared = new Map(catalog.map((row) => [key(row.screen, row.variant), row]));
   const seen = new Set();
   const rows = shots.map((shot) => {
-    const pages = [shot.board, ...(shot.pads ?? [])].filter(Boolean);
+    const pads = shot.pads ?? [];
+    const pages = [
+      viewerPage("Board", shot.board),
+      ...pads.map((pad, index) =>
+        viewerPage(pads.length === 1 ? "iPad" : `iPad ${index + 1}`, pad),
+      ),
+    ];
     let status = "covered";
-    for (const page of pages) {
-      if ((page.marks ?? []).length === 0) status = "unregistered";
-      for (const mark of page.marks ?? []) {
+    const screens = new Set();
+    for (const page of [shot.board, ...pads]) {
+      if ((page?.marks ?? []).length === 0) status = "unregistered";
+      for (const mark of page?.marks ?? []) {
+        screens.add(mark.screen);
         if (declared.has(key(mark.screen, mark.variant))) seen.add(key(mark.screen, mark.variant));
         else status = "unregistered";
       }
     }
-    const lead = pages.find((page) => page.screenId) ?? shot.board;
+    const lead = pages.find((page) => page.screen) ?? pages[0];
     return {
       status,
-      chapter: chapterOf(lead?.screenId),
-      screen: lead?.screenId ?? null,
-      variant: lead?.variant ?? null,
+      chapter: chapterOf(lead.screen),
+      screens: [...screens],
+      pages,
       pair: `${shot.project ?? "default"}/${shot.pairId}`,
       testName: shot.testName ?? null,
-      meta: lead?.meta ?? null,
-      component: lead?.source ?? null,
-      board: shot.board?.png ?? null,
-      pads: (shot.pads ?? []).map((pad) => pad.png),
-      mockupRef: shot.mockupRef ?? lead?.mockupRef ?? null,
+      mockupRef:
+        shot.mockupRef ?? [shot.board, ...pads].find((page) => page?.mockupRef)?.mockupRef ?? null,
     };
   });
   for (const [id, row] of declared) {
@@ -54,32 +73,46 @@ export function viewerRows(catalog, shots) {
     rows.push({
       status: "uncovered",
       chapter: chapterOf(row.screen),
-      screen: row.screen,
-      variant: row.variant,
+      screens: [row.screen],
+      pages: [
+        {
+          seat: row.role === "device" ? "iPad" : "Board",
+          screen: row.screen,
+          variant: row.variant,
+          meta: null,
+          component: row.componentFile,
+          png: null,
+        },
+      ],
       pair: null,
       testName: null,
-      meta: null,
-      component: row.componentFile,
-      board: null,
-      pads: [],
       mockupRef: row.mockupRef,
     });
   }
   return rows;
 }
 
-/** The text Copy bug stub puts on the clipboard; a field the row does not have is unavailable. */
+const pageKey = (page) => (page.screen ? key(page.screen, page.variant) : NA);
+
+/** The row's heading: each page's state, board first. */
+const rowTitle = (row) => row.pages.map((page) => `${page.seat}: ${pageKey(page)}`).join(" · ");
+
+/**
+ * The text Copy bug stub puts on the clipboard: the row's test and mockup, then each page's
+ * screen, meta, component and PNG. A field the row does not have is unavailable.
+ */
 export const bugStub = (row) =>
   [
-    `Screen: ${row.screen ? key(row.screen, row.variant) : NA}`,
     `Coverage: ${row.status}`,
-    `Meta: ${row.meta ? JSON.stringify(row.meta) : NA}`,
-    `Component: ${row.component ?? NA}`,
     `Test: ${row.testName ?? NA}`,
     `Pair: ${row.pair ?? NA}`,
-    `Board PNG: ${row.board ?? NA}`,
-    `iPad PNG: ${row.pads.length > 0 ? row.pads.join(", ") : NA}`,
     `Mockup: ${row.mockupRef ?? NA}`,
+    ...row.pages.flatMap((page) => [
+      `${page.seat} screen: ${pageKey(page)}`,
+      `  Meta: ${page.meta ? JSON.stringify(page.meta) : NA}`,
+      `  Component: ${page.component ?? NA}`,
+      `  PNG: ${page.png ?? NA}`,
+    ]),
   ].join("\n");
 
 const esc = (value) =>
@@ -104,20 +137,27 @@ const options = (name, values) =>
     .map((value) => `<option value="${esc(value)}">${esc(value)}</option>`)
     .join("")}</select>`;
 
+/** The board slot, then one slot per iPad; a seat the row has no picture for shows empty. */
+const pictures = (row) => {
+  const board = row.pages.find((page) => page.seat === "Board");
+  const pads = row.pages.filter((page) => page.seat !== "Board");
+  return [
+    picture(board?.png ?? null, `Board: ${board ? pageKey(board) : NA}`, 480, 270),
+    ...(pads.length > 0 ? pads : [{ seat: "iPad", png: null, screen: null }]).map((pad) =>
+      picture(pad.png, `${pad.seat}: ${pageKey(pad)}`, 203, 270),
+    ),
+  ].join("");
+};
+
 const rowHtml = (
   row,
   root,
-) => `<section class="row ${row.status}" data-chapter="${esc(row.chapter)}" data-screen="${esc(row.screen ?? "")}" data-status="${row.status}">
-<header><b>${esc(row.screen ? key(row.screen, row.variant) : NA)}</b> <span class="tag">${row.status}</span> <span>${esc(row.pair ?? "")}</span>
+) => `<section class="row ${row.status}" data-chapter="${esc(row.chapter)}" data-screen="${esc(row.screens.join(" "))}" data-status="${row.status}">
+<header><b>${esc(rowTitle(row))}</b> <span class="tag">${row.status}</span> <span>${esc(row.pair ?? "")}</span>
 ${row.mockupRef ? `<a href="${esc(mockupHref(root, row.mockupRef))}">mockup</a>` : ""}
 <button type="button" class="copy" data-copy-stub>Copy bug stub</button> <span class="copied" role="status"></span></header>
 <p class="test">${esc(row.testName ?? "")}</p>
-<div class="pair">${picture(row.board, "Board", 480, 270)}${(row.pads.length > 0
-  ? row.pads
-  : [null]
-)
-  .map((png) => picture(png, "iPad", 203, 270))
-  .join("")}</div>
+<div class="pair">${pictures(row)}</div>
 <pre class="stub" hidden>${esc(bugStub(row))}</pre></section>`;
 
 const SCRIPT = `
@@ -125,7 +165,10 @@ const rows = [...document.querySelectorAll(".row")];
 const filters = [...document.querySelectorAll("select")];
 const apply = () => {
   for (const row of rows) {
-    row.hidden = filters.some((f) => f.value !== "" && row.dataset[f.dataset.filter] !== f.value);
+    // A row can carry several screens (board and iPads), space-separated.
+    row.hidden = filters.some(
+      (f) => f.value !== "" && !(row.dataset[f.dataset.filter] ?? "").split(" ").includes(f.value),
+    );
   }
 };
 for (const f of filters) f.addEventListener("change", apply);
@@ -148,7 +191,7 @@ for (const button of document.querySelectorAll("button.copy")) {
 export function renderViewer(rows, { root }) {
   const count = (status) => rows.filter((row) => row.status === status).length;
   const chapters = [...new Set(rows.map((row) => row.chapter))].sort();
-  const screens = [...new Set(rows.map((row) => row.screen).filter(Boolean))].sort();
+  const screens = [...new Set(rows.flatMap((row) => row.screens))].sort();
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bloodtower shots</title>
@@ -186,7 +229,10 @@ export function runShotsViewer(root, dir) {
   }
   writeCatalog(join(dir, "expected-screens.json"), screens);
   const shots = JSON.parse(readFileSync(file, "utf8"));
-  const rows = viewerRows(screens, Array.isArray(shots.rows) ? shots.rows : []);
+  if (!Array.isArray(shots?.rows)) {
+    return { code: 1, lines: [`shots:view: ${file} has no rows array; no page was written.`] };
+  }
+  const rows = viewerRows(screens, shots.rows);
   const out = join(dir, "index.html");
   writeFileSync(out, renderViewer(rows, { root }));
   const captured = rows.filter((row) => row.status !== "uncovered").length;

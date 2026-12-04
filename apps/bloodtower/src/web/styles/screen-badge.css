@@ -10,6 +10,7 @@
   transform: translateX(-50%);
   z-index: 2147483000;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   max-width: 60vw;
@@ -40,4 +41,13 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+/* Shown only after a failed copy (no clipboard over LAN http): the text to select by hand. */
+.bt-screen-badge__manual {
+  flex-basis: 100%;
+  pointer-events: auto;
+  user-select: all;
+  -webkit-user-select: all;
+  overflow-wrap: anywhere;
 }

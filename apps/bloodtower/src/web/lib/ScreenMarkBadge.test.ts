@@ -1,7 +1,12 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { badgeCopyText, badgeLabel, ScreenMarkBadge } from "./ScreenMarkBadge.tsx";
+import {
+  badgeCopyText,
+  badgeLabel,
+  ScreenMarkBadge,
+  ScreenMarkBadgeView,
+} from "./ScreenMarkBadge.tsx";
 
 const badge = (flag: string | undefined) =>
   renderToStaticMarkup(createElement(ScreenMarkBadge, { flag }));
@@ -38,5 +43,26 @@ describe("ScreenMarkBadge (#867)", () => {
       "c4.09-battle#warn apps/bloodtower/src/web/components/board/BattleScene.tsx",
     );
     expect(badgeCopyText(null)).toBe("unavailable unavailable");
+  });
+
+  it("after a failed copy, shows the text to select by hand with the error code", () => {
+    const mark = {
+      screen: "c4.12-tomb-picker",
+      variant: "pit",
+      role: "device",
+      meta: null,
+      source: "apps/bloodtower/src/web/components/device/TombPicker.tsx",
+      mockupRef: null,
+      leaf: true,
+    };
+    const view = (copy: "idle" | "copied" | "failed") =>
+      renderToStaticMarkup(createElement(ScreenMarkBadgeView, { mark, copy, onCopy: () => {} }));
+    const failed = view("failed");
+    expect(failed).toContain("Copy failed (screen-badge-copy)");
+    expect(failed).toMatch(
+      /data-screen-badge-manual="">c4\.12-tomb-picker#pit apps\/bloodtower\/src\/web\/components\/device\/TombPicker\.tsx</,
+    );
+    expect(view("idle")).not.toContain("data-screen-badge-manual");
+    expect(view("copied")).not.toContain("data-screen-badge-manual");
   });
 });
