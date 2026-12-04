@@ -1159,7 +1159,10 @@ export function CoreDeviceScreen({
   // An event that offers Fight draws its own head, so the same lines step aside for it (C4/14).
   // The freed-skull pick draws its own head too (C4/13 mockup tabs 3 and 4).
   const freedSkull = view.screen === "play" ? (view.table?.freedSkull ?? null) : null;
-  const ownHead = inBuilding || tombScene !== null || isFightEvent(view) || freedSkull !== null;
+  // The last seal break's card is its own head too (C4/13 mockup `#final-seal`).
+  const finalSeal = beat?.seal?.heading != null;
+  const ownHead =
+    inBuilding || tombScene !== null || isFightEvent(view) || freedSkull !== null || finalSeal;
   const panel = ownsPanel(view);
   const towerLostPause =
     view.screen === "pause" && actions.some((action) => action.actionId === "reconnect");
@@ -1274,7 +1277,21 @@ export function CoreDeviceScreen({
             onAct={onAct}
           />
         ) : beat ? (
-          beat.table ? (
+          beat.seal?.heading ? (
+            // A game's last seal break (C4/08 EV-07): the tower, one line, and Continue below.
+            <section
+              className="mt-12 flex flex-col items-center gap-4 text-center"
+              data-chapter-beat={beat.stage}
+              data-chapter={beat.chapter}
+            >
+              <div className="flex justify-center">
+                <TowerMark />
+              </div>
+              <h1 className="text-2xl font-semibold" data-seal-heading="">
+                {beat.seal.heading}
+              </h1>
+            </section>
+          ) : beat.table ? (
             <SetTheTableDevice
               table={beat.table}
               live={live}
