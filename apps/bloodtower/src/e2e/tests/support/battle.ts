@@ -15,8 +15,8 @@ import {
   passChapterCard,
   setSoundAndKeep,
   startAcceptanceHost,
-  waitForBoardAnimationsSettled,
 } from "./acceptance.ts";
+import { capturePair } from "./capturePair.ts";
 import { act, actByAction, actOn, deviceMain } from "./device.ts";
 
 /**
@@ -72,21 +72,12 @@ export const reportNarrationEnded = (board: Page, lineId: string) =>
   }, lineId);
 
 /**
- * Screenshots of both screens for the verifier: attached to the report, and written to
- * `BT_SHOTS_DIR` when it is set. `name` carries the mockup id it is compared with.
+ * Screenshots of both screens for the verifier, through `capturePair` (#868): attached to the
+ * report, and written to `BT_SHOTS_DIR` with a `shots.json` row when it is set. `name` carries the
+ * mockup id it is compared with. A spec with two pads calls `capturePair` with `padsOf(game)`.
  */
 export const shoot = async (testInfo: TestInfo, name: string, pad: Page, board: Page) => {
-  await waitForBoardAnimationsSettled(board);
-  const dir = process.env.BT_SHOTS_DIR;
-  if (dir) {
-    await pad.screenshot({ path: `${dir}/${name}-ipad.png` });
-    await board.screenshot({ path: `${dir}/${name}-board.png` });
-  }
-  await testInfo.attach(`${name}-ipad`, { body: await pad.screenshot(), contentType: "image/png" });
-  await testInfo.attach(`${name}-board`, {
-    body: await board.screenshot(),
-    contentType: "image/png",
-  });
+  await capturePair(testInfo, { board, pads: [pad], pairId: name });
 };
 
 export const installBoardSocket = async (page: Page) => {
