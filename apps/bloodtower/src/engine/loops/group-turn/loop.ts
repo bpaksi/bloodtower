@@ -34,7 +34,7 @@ export type GroupTurnLocal = {
    * The taps Back can still undo, oldest first (PT-19, Q5.2): the space each one left. Cleared by
    * a trigger, Enter and End turn (Q5.1). Absent on a save made before CU/05: read as empty.
    */
-  undo?: { fromSpaceId: string }[];
+  undo?: { fromSpaceId: string; cameFrom?: string }[];
   /** A correction at 0 moves: the turn waits for End turn instead of ending by itself (Q5.3). */
   awaitEnd?: boolean;
   /** The Tower visit this turn: entered and about to open, or open (MEC-076). */
@@ -313,6 +313,7 @@ export const applyWalk = (groupId: string, targetSpaceId: string): boolean => {
   const board = play.content.board;
   const neighbor = neighborsOf(board, group.spaceId).find((s) => s.id === targetSpaceId);
   if (!neighbor) return false;
+  group.cameFrom = group.spaceId;
   group.spaceId = targetSpaceId;
   return true;
 };
@@ -435,6 +436,8 @@ export const handleGroupTurnPress = (
       return { ...local, awaitingPress: false };
     }
     group.spaceId = last.fromSpaceId;
+    if (last.cameFrom === undefined) delete group.cameFrom;
+    else group.cameFrom = last.cameFrom;
     return {
       ...local,
       movesLeft: local.movesLeft + 1,
@@ -447,13 +450,16 @@ export const handleGroupTurnPress = (
   if (actionId === "walk") {
     const spaceId = parseWalkPrompt(promptId);
     if (!spaceId || local.movesLeft < 1) return { ...local, awaitingPress: false };
-    const fromSpaceId = groupById(playState(), local.groupId)?.spaceId;
+    const before = groupById(playState(), local.groupId);
+    const fromSpaceId = before?.spaceId;
+    const cameFrom = before?.cameFrom;
     if (!fromSpaceId || !applyWalk(local.groupId, spaceId)) {
       return { ...local, awaitingPress: false };
     }
     // A trigger closes the Back window and is never undone (Q5.1).
     const triggered = arrivalProbe(playState(), local.groupId, spaceId);
-    const undo = triggered ? [] : [...undoOf(local), { fromSpaceId }];
+    const step = { fromSpaceId, ...(cameFrom === undefined ? {} : { cameFrom }) };
+    const undo = triggered ? [] : [...undoOf(local), step];
     const movesLeft = local.movesLeft - 1;
     const landedOnBuildingWithNoMoves = movesLeft <= 0 && canEnterHere(playState(), spaceId);
     return {

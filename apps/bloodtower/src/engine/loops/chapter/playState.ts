@@ -50,6 +50,8 @@ export type GroupState = {
   id: string;
   heroIds: string[];
   spaceId: string;
+  /** The last space the group moved from: a retreat in its turn falls back there (DEC-313). */
+  cameFrom?: string;
   /** True while the encounter loop has the group inside a building (DEC-220). */
   insideBuilding: boolean;
   /** Seeded turn order slot; lower plays first (DEC-148). */

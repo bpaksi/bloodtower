@@ -412,11 +412,15 @@ export const actingGroupOf = (state: ShellState): ActingGroup => {
   let movesLeft: number | null = null;
   let waiting = false;
   if (!play) return { actingId, movesLeft, waiting };
+  /** A retreat's move, spent but not yet handed back to the turn while its result shows. */
+  let spent = 0;
 
   for (const frame of [...state.loops.stack].reverse()) {
     if (frame.loopId === "battle") {
       // The battle belongs to the group that met the foe; its heroes answer together (C4/10).
-      actingId = (frame.local as BattleLocal).groupId;
+      const local = frame.local as BattleLocal;
+      actingId = local.groupId;
+      spent = local.end?.moveSpent ? 1 : 0;
       continue;
     }
     if (frame.loopId === "encounter") {
@@ -446,7 +450,7 @@ export const actingGroupOf = (state: ShellState): ActingGroup => {
       break;
     }
   }
-  return { actingId, movesLeft, waiting };
+  return { actingId, movesLeft: movesLeft === null ? null : movesLeft - spent, waiting };
 };
 
 /** The prompt line when a virtue asks a choice (Loremaster, `virtue.choice.prompt`). */

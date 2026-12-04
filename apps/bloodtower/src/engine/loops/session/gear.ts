@@ -226,6 +226,8 @@ export const applyFixPosition = (state: ShellState, event: GearEvent): FixPositi
     .find((hero) => hero.id === lead)?.name;
   // The board line (Copy row 12, `board.fix-position-done`). The group's own record is the only change.
   group.spaceId = to;
+  // The record was wrong, so the space it "came from" is not known either (DEC-313).
+  delete group.cameFrom;
   const owns = next.gearOwner === event.deviceId && next.gearPanel === "game-board-setup";
   if (owns) next.gearPicked = `${heroName ?? lead}'s group is set on ${spaceName(board, to)}.`;
 

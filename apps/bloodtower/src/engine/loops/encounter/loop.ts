@@ -97,14 +97,14 @@ export const encounterLoop: LoopDefinition<EncounterLocal, EncounterResult> = {
     const step = stepOf(current);
     if (step.kind === "quest-battle") {
       if (!step.started) {
-        startQuestBattle(current.groupId, step.questId);
+        startQuestBattle(current.groupId, step.questId, movesOf(current));
         ctx.startChild("battle");
         return { local: { ...current, step: { ...step, started: true } }, passComplete: false };
       }
       const finished = ctx.getParentResult() as BattleDone | undefined;
       if (!finished?.kind) return { local: current, passComplete: false };
       current = afterQuestBattle(current, step.questId, finished);
-      if (isGameLost(playState())) return { local: current, passComplete: true };
+      if (current.left || isGameLost(playState())) return { local: current, passComplete: true };
     } else if (step.kind === "tomb") {
       if (!step.started) {
         playState().childInput = {
@@ -345,10 +345,10 @@ const questStep = (view: QuestView): BuildingStep => {
 
 /**
  * Names the quest's battle for the battle loop (MEC-077): its foe is the option's level, or the one
- * a retreat left with the quest, which skips the choice (DEC-685). The retreat context is the free
- * day-close kind until #830 gives a turn's battle its own.
+ * a retreat left with the quest, which skips the choice (DEC-685). It is fought in the group's
+ * turn, so Retreat needs a move left, spends it and falls back (DEC-313).
  */
-const startQuestBattle = (groupId: string, questId: string): void => {
+const startQuestBattle = (groupId: string, questId: string, movesLeft: number): void => {
   const play = playState();
   const opened = beginQuest(play, groupId, questId);
   const battle = opened.ok ? opened.view.battle : undefined;
@@ -356,8 +356,13 @@ const startQuestBattle = (groupId: string, questId: string): void => {
   play.childInput = {
     kind: "battle",
     groupId,
-    canRetreat: play.testNoRetreat !== true,
+    canRetreat: play.testNoRetreat !== true && movesLeft > 0,
     disaster: false,
+    context: {
+      when: "group-turn",
+      movesLeft,
+      cameFrom: groupById(play, groupId)?.cameFrom ?? null,
+    },
     foe: {
       ...(battle.foeLevel === undefined ? {} : { level: battle.foeLevel }),
       ...(battle.wounds === undefined ? {} : { wounds: battle.wounds }),
@@ -381,11 +386,20 @@ const afterQuestBattle = (
   }
   if (!finished.foe)
     throw new Error(`Quest ${questId}'s battle ended ${finished.kind} with no foe.`);
-  loadLive(play, local.groupId, movesOf(local));
-  const ended = endQuestBattle(play, local.groupId, questId, { won: false, foe: finished.foe });
-  if (!ended.ok) return refused(local, QUEST_REFUSALS[ended.reason]);
+  // The move a retreat spent is the turn's own (DEC-313).
+  const after = { ...local, movesLeft: movesOf(local) - (finished.moveSpent ? 1 : 0) };
+  loadLive(play, after.groupId, movesOf(after));
+  const ended = endQuestBattle(play, after.groupId, questId, { won: false, foe: finished.foe });
+  if (!ended.ok) return refused(after, QUEST_REFUSALS[ended.reason]);
+  // A retreat that fell back left the place: there is no menu of it to show (DEC-313).
+  const here = groupById(play, after.groupId)?.spaceId;
+  if (ensureQuests(play).bySpace[here ?? ""] !== questId) {
+    const settled = settleQuestTurn(after);
+    handleEncounterLeave(after.groupId);
+    return { ...settled, left: true, awaitingPress: false };
+  }
   // MEC-077: the quest is left, its progress kept; leaving ends the turn (DEC-821, DEC-948).
-  return endQuestTurn(local);
+  return endQuestTurn(after);
 };
 
 /**
