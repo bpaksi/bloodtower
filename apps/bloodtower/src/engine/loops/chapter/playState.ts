@@ -109,7 +109,7 @@ export type PlayState = {
          * The caller's own foe (a disaster, a quest's battle): a foe standing on the space is not
          * the one fought. A level left out is the chapter's; a count left out is the level's full one.
          */
-        foe?: { level?: number; wounds?: number; as?: number };
+        foe?: { level?: number; wounds?: number; as?: number; id?: string };
         /** A plain scene's battle: a foe left standing stays with the quest, not the board (DEC-685). */
         quest?: boolean;
         /** A Tomb room: the stance of this entry, applied once by the battle (DEC-607). */
@@ -141,6 +141,8 @@ export type PlayState = {
 export type StandingFoe = { id: string; level: number; wounds: number; spaceId: string };
 
 export type TestBattle = {
+  /** The foe's id, so a test fights The Warden before its battle lands (#460). */
+  foeId?: string;
   level?: number;
   wounds?: number;
   rolls?: boolean[];

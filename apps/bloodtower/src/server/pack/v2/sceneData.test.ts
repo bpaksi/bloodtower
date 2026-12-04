@@ -299,7 +299,7 @@ describe("C3-18 EV-05: lint enforces DEC-693", () => {
       option(m, "herald", "pay").effects = [{ kind: "corruption" }];
     });
     expect(messages(result).join("\n")).toMatch(
-      /P2-1 .*scene herald option pay: a scene effect is gold, item, flag or battle/,
+      /P2-1 .*scene herald option pay: a scene effect is gold, item, flag, battle, heal-full or leave/,
     );
   });
 
@@ -314,6 +314,53 @@ describe("C3-18 EV-05: lint enforces DEC-693", () => {
       option(m, "herald", "pay").cost = cost;
     });
     expect(messages(result)).toEqual([]);
+  });
+});
+
+describe("#650: the heal-full and leave effects, item bonuses and the one-key scene", () => {
+  it("passes heal-full beside another effect, leave alone, and both bonus shapes", () => {
+    const result = loadStory((m) => {
+      withScenes(m);
+      // `paid` is read by an ending, so it stays set here once the toll no longer sets it.
+      option(m, "herald", "pay").effects = [{ kind: "flag", flag: "paid" }, { kind: "heal-full" }];
+      option(m, "ambush", "toll").effects = [{ kind: "leave" }];
+      delete option(m, "ambush", "toll").cost;
+      const item = m.items?.[0] as Record<string, unknown>;
+      item.bonus = { use: "spend", wild: 5 };
+      const other = m.items?.[1] as Record<string, unknown>;
+      other.bonus = { use: "passive", wild: 3, against: "warden" };
+    });
+    expect(messages(result)).toEqual([]);
+  });
+
+  it("fails leave beside another effect, naming the option", () => {
+    const result = loadStory((m) => {
+      withScenes(m);
+      option(m, "herald", "pay").effects = [{ kind: "leave" }, { kind: "flag", flag: "x" }];
+    });
+    expect(messages(result).join("\n")).toMatch(/scene herald option pay: leave/);
+  });
+
+  it("fails a bonus with no known use", () => {
+    const result = loadStory((m) => {
+      withScenes(m);
+      (m.items?.[0] as Record<string, unknown>).bonus = { use: "twice", wild: 1 };
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it("passes a needs-item-only scene of one keyed option, and fails it without the key", () => {
+    const only = (keyed: boolean) =>
+      loadStory((m) => {
+        withScenes(m);
+        const lock = scene(m, "lock") as ReturnType<typeof scene> & { needs_item_only?: boolean };
+        const open = option(m, "lock", "open");
+        if (!keyed) delete open.needs_item;
+        lock.options = [open];
+        lock.needs_item_only = true;
+      });
+    expect(messages(only(true))).toEqual([]);
+    expect(only(false).ok).toBe(false);
   });
 });
 
