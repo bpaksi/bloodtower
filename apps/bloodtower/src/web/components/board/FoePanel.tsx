@@ -28,6 +28,17 @@ const PAINTED_LEVELS: readonly number[] = [1, 2, 3, 4];
 export const foePaintingFile = (level: number): string | null =>
   PAINTED_LEVELS.includes(level) ? `foe.level-${level}.webp` : null;
 
+/** The pack's own painting of a Tomb's guardian, by quest id (DEC-608). */
+const GUARDIAN_PAINTINGS: Record<string, string> = { barrow: "foe.keep-garrison.webp" };
+
+/** The painting a battle's foe stands in: a guardian's own, else the one of the level it is. */
+export const foePainting = (foe: BattleScene["foe"]): { key: string; file: string | null } => {
+  const guardian = foe.guardianOf ? GUARDIAN_PAINTINGS[foe.guardianOf] : undefined;
+  if (guardian) return { key: `guardian-${foe.guardianOf}`, file: guardian };
+  const level = foe.as ?? foe.level;
+  return { key: `level-${level}`, file: foePaintingFile(level) };
+};
+
 /**
  * UI-026 on the Story board: the foe's painting (the pack's still for its level, Q-C4-15), its name and two trait chips (DEC-068, DEC-579), the strength bar (DEC-563) and the
  * present heroes, each with the hit points the game knows (a hero sat out at 0 is dimmed).
@@ -36,7 +47,7 @@ export const foePaintingFile = (level: number): string | null =>
  */
 export function FoePanel({ scene }: { scene: BattleScene }) {
   const { foe } = scene;
-  const painting = foePaintingFile(foe.level);
+  const { key, file: painting } = foePainting(foe);
   const paintingSrc = painting ? packStillImageUrl(painting) : null;
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
   return (
@@ -45,11 +56,7 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
         Foe: {foe.name}. Strength left: <span data-foe-strength={foe.wounds}>{foe.wounds}</span>.
       </p>
       <div className="bt-foe-halves">
-        <figure
-          className="bt-foe-painting"
-          data-foe-painting={`level-${foe.level}`}
-          aria-hidden="true"
-        >
+        <figure className="bt-foe-painting" data-foe-painting={key} aria-hidden="true">
           {painting && paintingSrc ? (
             // biome-ignore lint/performance/noImgElement: pack stills are static files on the session host
             <img

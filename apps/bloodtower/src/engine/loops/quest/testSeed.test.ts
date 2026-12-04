@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { initPlayState } from "../chapter/playState.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
+import { TOMB_TUNING } from "../tomb/fixtures.ts";
+import { buildTomb } from "../tomb/layout.ts";
 import { HERALD } from "./fixtures.ts";
 import { openQuestAt } from "./quest.ts";
-import { ensureQuests } from "./store.ts";
+import { configureQuests, ensureQuests } from "./store.ts";
 import { applyQuestTestSeed } from "./testSeed.ts";
 
 const fresh = () => initPlayState("quest-seed", PROVING_GROUNDS_PLAY);
@@ -24,5 +26,36 @@ describe("the test-only quest marker (TEST ONLY)", () => {
 
     // (c) an unknown quest throws, naming it
     expect(() => applyQuestTestSeed(fresh(), "x~test-quest:N-egans-end=nope")).toThrow(/nope/);
+  });
+
+  it("C4/12: opens the pack's Tomb, or the test Tomb beside the pack's quests", () => {
+    const play = fresh();
+    configureQuests(play, {
+      defs: [{ id: "herald", chapter: 1, scene: HERALD }],
+      tombDefs: [{ id: "barrow", chapter: 2, item: "signet" }],
+    });
+    applyQuestTestSeed(play, "x~test-quest:N-egans-end=barrow");
+    expect(openQuestAt(play, "N-egans-end")).toBe("barrow");
+
+    applyQuestTestSeed(play, "x~test-quest:N-egans-end=crypt");
+    expect(openQuestAt(play, "N-egans-end")).toBe("crypt");
+    expect(ensureQuests(play).tombDefs?.map((def) => def.id)).toEqual(["barrow", "crypt"]);
+  });
+
+  it("C4/12 EV-04: ~test-tomb-reveal puts every room of a built Tomb on the map", () => {
+    const play = fresh();
+    ensureQuests(play).tombs = {
+      barrow: {
+        layout: buildTomb({ seed: "reveal", tuning: TOMB_TUNING }),
+        level: 1,
+        found: [0],
+        cleared: [0],
+        standing: {},
+        exitFound: false,
+      },
+    };
+    applyQuestTestSeed(play, "x~test-tomb-reveal");
+    const record = ensureQuests(play).tombs?.barrow;
+    expect(record?.found).toEqual(record?.layout.rooms.map((room) => room.id));
   });
 });

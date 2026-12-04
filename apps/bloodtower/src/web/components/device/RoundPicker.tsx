@@ -18,6 +18,7 @@ export const ROUND_COPY = {
   potion: "Drink a potion",
   guard: "Guard",
   changePick: "Change pick",
+  back: "Back",
   summary: (hero: string, action: string) => `${hero}: ${action}`,
   sittingOut: "You are sitting out this battle. Watch the board.",
   groupChoseRetreat: "The group chose Retreat.",
@@ -239,7 +240,7 @@ export function RoundPicker({
                   action ? press(action) : dead(spell.label, spell.id),
                 )}
                 <button type="button" className="bt-secondary" onClick={() => setCasting(null)}>
-                  Back
+                  {ROUND_COPY.back}
                 </button>
               </div>
             ) : spells.length > 0 ? (

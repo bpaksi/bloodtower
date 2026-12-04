@@ -25,8 +25,10 @@ import {
   choose,
   coverRetreat,
   offers,
+  pauseClock,
   pick,
   pickFor,
+  resumeClock,
   type SpellId,
   startBattle,
   tick,
@@ -94,6 +96,10 @@ export type BattleLocal = {
   context?: BattleContext;
   /** A plain scene's battle: its standing foe stays with the quest (DEC-685). */
   quest?: boolean;
+  /** The level whose foe this is: a Tomb's guardian is its quest's foe one level up (DEC-608). */
+  foeAs?: number;
+  /** The Tomb quest whose guardian this is, so the board can show the pack's painting of it. */
+  guardianOf?: string;
   /** Log rows already turned into beats. */
   seen: number;
   /** The result beats still to show, the first one now. No press moves one on. */
@@ -116,6 +122,8 @@ export type BattleDone = {
   kind: "won" | "retreated" | "fallen" | "game-lost";
   /** The foe a retreat or a fall left, step-up included, with its count; for a quest to keep. */
   foe?: { level: number; wounds: number };
+  /** A Tomb room's battle: the spells each hero has now cast this visit (DEC-652). */
+  usedSpells?: Record<string, SpellId[]>;
 };
 
 /** Words for a press the battle could not take; the shell logs them and tells the iPad. */
@@ -182,9 +190,12 @@ const heroInput = (play: PlayState, heroId: string): BattleHeroInput => {
 
 const foeLevelOf = (play: PlayState): number => tryChapters(play)?.foeLevel ?? 1;
 
-/** The battle's seed is the game's, the day and the group, so a replay deals the same cards. */
-const battleSeed = (play: PlayState, groupId: string): string =>
-  `${shellState().seed}:battle:${play.dayNumber}:${groupId}`;
+/**
+ * The battle's seed is the game's, the day and the group, so a replay deals the same cards. A Tomb
+ * holds several battles in one day, so its seed also names the battle.
+ */
+const battleSeed = (play: PlayState, groupId: string, tombFight?: string): string =>
+  `${shellState().seed}:battle:${play.dayNumber}:${groupId}${tombFight ? `:tomb:${tombFight}` : ""}`;
 
 /**
  * A battle cue to the tower. A sound goes out at the volume the table kept on Pick story, like the
@@ -264,7 +275,8 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   for (const id of heroes) {
     const sheet = heroSheet(clock, id);
     const after = close.gold[id];
-    if (after !== undefined && after !== sheet.gold)
+    // No figure is a 0 here, as it was in the split above: only a change writes one (#829).
+    if (after !== undefined && after !== (sheet.gold ?? 0))
       setHeroSheet(play, id, { ...sheet, gold: after });
   }
   // DEC-313: a retreat falls back to the space the group came from.
@@ -507,6 +519,7 @@ const takeFoe = (
   rolls: boolean[];
   stepUp: boolean | undefined;
   card: string | null;
+  ability: "spines" | null;
 } => {
   const test = play.testBattle ?? null;
   play.testBattle = null;
@@ -519,6 +532,7 @@ const takeFoe = (
     rolls: test?.rolls ?? [],
     stepUp: test?.stepUp,
     card: test?.card ?? null,
+    ability: test?.ability ?? null,
   };
 };
 
@@ -535,18 +549,25 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     if (!group) throw new Error(`Unknown group ${input.groupId}.`);
     const foe = takeFoe(play, group.spaceId, input.foe ?? (input.quest ? {} : null));
     const level = foe.level;
-    const entry = foeEntry(level);
-    const seed = battleSeed(play, input.groupId);
+    const entry = foeEntry(input.foe?.as ?? level);
+    const tomb = input.tomb;
+    const seed = battleSeed(play, input.groupId, tomb?.fight);
     const battle = startBattle(
       {
         seed,
         tuning: battleTuning(play),
         foe: {
           ...foeInput(level, input.disaster),
+          id: entry.id,
           ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
+          ...(foe.ability ? { wonRoundAbility: foe.ability } : {}),
         },
-        heroes: group.heroIds.map((id) => heroInput(play, id)),
+        heroes: group.heroIds.map((id) => ({
+          ...heroInput(play, id),
+          ...(tomb ? { usedSpells: tomb.usedSpells[id] ?? [] } : {}),
+        })),
         canRetreat: input.canRetreat,
+        ...(tomb ? { stance: tomb.stance, tombRoom: true } : {}),
         script: {
           rolls: foe.rolls,
           ...(foe.stepUp === undefined ? {} : { stepUp: foe.stepUp }),
@@ -565,6 +586,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       traits: [...entry.traits],
       ...(input.context ? { context: input.context } : {}),
       ...(input.quest ? { quest: true } : {}),
+      ...(input.foe?.as === undefined ? {} : { foeAs: input.foe.as }),
+      ...(tomb?.guardianOf ? { guardianOf: tomb.guardianOf } : {}),
       seen: 0,
       beats: [],
       serial: 0,
@@ -614,6 +637,13 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       groupId: local.groupId,
       kind,
       ...(level === undefined ? {} : { foe: { level, wounds: local.battle.foe.wounds } }),
+      ...(local.battle.tombRoom
+        ? {
+            usedSpells: Object.fromEntries(
+              local.battle.heroes.map((h) => [h.id, [...h.usedSpells]]),
+            ),
+          }
+        : {}),
     };
   },
 };
@@ -759,8 +789,9 @@ export const takeBattleRefusal = (stack: { loopId: string; local: unknown }[]): 
 };
 
 /**
- * PT-20: the silence clock of the open action step, or null. The host times `silentSeconds`, from 0
- * at each action step and again at 0 after a Continue (Bob, 2026-11-14), and sends `battle-silent`.
+ * PT-20: the silence clock of the open action step, or null. The host times the `seconds` still to
+ * run, counted from 0 at each action step and again after a Continue (Bob, 2026-11-14), and sends
+ * `battle-silent`.
  */
 export const openBattleSilence = (
   stack: readonly { loopId: string; local: unknown }[],
@@ -770,7 +801,25 @@ export const openBattleSilence = (
   if (waitingFor(local.battle).length === 0) return null;
   return {
     key: `battle-${local.groupId}-r${local.battle.round}`,
-    seconds: local.battle.tuning.silentSeatSeconds,
+    seconds: Math.max(0, local.battle.tuning.silentSeatSeconds - local.battle.silence.elapsed),
+  };
+};
+
+/**
+ * DEC-154, C4/02 EV-16(c): a pause or an open gear panel stops the open step's silence clock with
+ * `elapsedSeconds` more counted. Nothing happens when the step named by `key` has moved on.
+ */
+export const holdBattleSilence = (
+  stack: LoopFrame[],
+  key: string,
+  elapsedSeconds: number,
+): void => {
+  const frame = battleFrame(stack);
+  if (!frame || openBattleSilence(stack)?.key !== key) return;
+  frame.local = {
+    ...frame.local,
+    // The stretch being counted ran while play did, so the clock is running for it.
+    battle: pauseClock(tick(resumeClock(frame.local.battle), elapsedSeconds)),
   };
 };
 
@@ -781,7 +830,8 @@ export const applyBattleSilence = (stack: LoopFrame[], key: string): boolean => 
   if (!frame || !open || open.key !== key) return false;
   frame.local = {
     ...frame.local,
-    battle: tick(frame.local.battle, open.seconds),
+    // The host's timer ran out its time: a whole step's seconds covers it with no rounding left over.
+    battle: tick(resumeClock(frame.local.battle), frame.local.battle.tuning.silentSeatSeconds),
   };
   return true;
 };
@@ -839,6 +889,8 @@ export const battleSceneOf = (
       id: s.foe.id,
       name: local.foeName,
       level: s.foe.level,
+      ...(local.foeAs === undefined ? {} : { as: local.foeAs }),
+      ...(local.guardianOf ? { guardianOf: local.guardianOf } : {}),
       wounds: s.foe.wounds,
       start: local.foeStart,
       traits: local.traits.slice(0, 2),

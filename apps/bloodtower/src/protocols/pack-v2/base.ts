@@ -374,6 +374,8 @@ export const tuningSchema = z
       guardian: z.strictObject({
         level_up: positiveIntSchema,
       }),
+      /** DEC-618: how often a listen is wrong. */
+      listen_wrong: fractionSchema,
     }),
     tower: z.strictObject({
       rooms: z.strictObject({

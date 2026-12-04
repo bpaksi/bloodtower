@@ -122,7 +122,7 @@ describe("C3/14 the quest on the iPad", () => {
           options: [],
           pending: null,
           reveal: null,
-          rewards: { gold: 10, questGold: 5, items: [], presentHeroes: 1, tollShort: false },
+          rewards: { gold: 10, questGold: 10, items: [], tollShort: false },
         },
         [],
       ),

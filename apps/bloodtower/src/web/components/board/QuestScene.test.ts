@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { BoardView } from "bloodtower-protocols";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -52,6 +53,65 @@ describe("#825 the quest scene's pictures", () => {
   });
 });
 
+describe("#842 every Ruined Keep quest has its title and the script's lines", () => {
+  const pack = readFileSync(
+    new URL("../../../../../../packs/test/pack.yaml", import.meta.url),
+    "utf8",
+  );
+  const ids = [...pack.matchAll(/- \{id: ([a-z-]+), (?:scene|quest_type): /g)].map((m) => m[1]);
+
+  it("no quest of the pack shows its id as the title", () => {
+    expect(ids).toEqual(["herald", "ambush", "barrow", "shrine", "lock", "last-stand"]);
+    for (const questId of ids as string[]) {
+      const title = /data-quest-title=""[^>]*>([^<]*)</.exec(render({ ...base, questId }))?.[1];
+      expect(title, questId).toMatch(/^The [A-Z]/);
+      expect(questWords({ ...base, questId }), questId).not.toEqual([]);
+    }
+  });
+
+  const rewards = { gold: 0, questGold: 10, items: [], tollShort: false };
+  const words = (questId: string, phase: Quest["phase"], optionId: string | null = null) =>
+    questWords({ ...base, questId, phase, optionId, rewards: optionId ? rewards : null });
+
+  it("The Shrine: opening, both options' lines and the end hook", () => {
+    expect(render({ ...base, questId: "shrine" })).toContain("The Shrine");
+    expect(words("shrine", "choose")).toEqual([
+      "The shrine stands by the road, its altar cracked. An oath is cut into the stone, with the Warden's name under it.",
+    ]);
+    expect(words("shrine", "rewards", "pray-at-the-altar")).toEqual([
+      "You pray. Under the altar stone lies a blade, the one he swore on.",
+    ]);
+    expect(words("shrine", "rewards", "leave-the-shrine")).toEqual([
+      "You sleep beside the altar. You wake with your wounds closed, and the stone gone cold.",
+    ]);
+    expect(words("shrine", "end")).toEqual(["Whatever he swore here, he didn't keep it."]);
+  });
+
+  it("The Lock: opening, the Signet's line and the end hook", () => {
+    expect(render({ ...base, questId: "lock" })).toContain("The Lock");
+    expect(words("lock", "choose")).toEqual([
+      "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
+    ]);
+    expect(words("lock", "rewards", "turn-the-signet")).toEqual([
+      "The ring turns in the lock. The gate opens without a sound.",
+    ]);
+    expect(words("lock", "end")).toEqual(["The Tower road is open."]);
+  });
+
+  it("The Last Stand: opening and both options' lines", () => {
+    expect(render({ ...base, questId: "last-stand" })).toContain("The Last Stand");
+    expect(words("last-stand", "choose")).toEqual([
+      "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now.",
+    ]);
+    expect(words("last-stand", "rewards", "hold-the-gate")).toEqual([
+      "The last of his guard goes down in the grass. Nothing stands between you and the Tower.",
+    ]);
+    expect(words("last-stand", "rewards", "rally-the-guard")).toEqual([
+      "You give ground. They don't follow. They don't need to.",
+    ]);
+  });
+});
+
 describe("C3/14 the quest scene's words (Copy table)", () => {
   it("EV-01: the Herald's opening, with one step to come (EV-08)", () => {
     const html = render(base);
@@ -79,7 +139,7 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
       phase: "rewards",
       optionId: "ask-pay-first",
       track: { done: 1, total: 1 },
-      rewards: { gold: 10, questGold: 10, items: [], presentHeroes: 1, tollShort: false },
+      rewards: { gold: 10, questGold: 10, items: [], tollShort: false },
     });
     expect(html).toContain("Tomas counts ten gold out of the village box.");
     // DEC-827 (BE-03): the quest pays the group 10 gold, not an amount a hero.
@@ -94,7 +154,7 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
       ...base,
       phase: "rewards",
       optionId: "take-the-job",
-      rewards: { gold: 0, questGold: 5, items: ["tomas-map"], presentHeroes: 1, tollShort: false },
+      rewards: { gold: 0, questGold: 10, items: ["tomas-map"], tollShort: false },
     });
     expect(item).toMatch(/data-badge="item"[^>]*>Tomas&#x27;s Map</);
   });
@@ -105,7 +165,7 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
       questId: "ambush",
       phase: "rewards",
       optionId: "pay-the-toll",
-      rewards: { gold: 0, questGold: 5, items: [], presentHeroes: 1, tollShort: false },
+      rewards: { gold: 0, questGold: 10, items: [], tollShort: false },
     };
     expect(questWords(paid)[0]).toContain("Ten gold, and you walk.");
     const short = { ...paid, rewards: { ...(paid.rewards as object), tollShort: true } } as Quest;

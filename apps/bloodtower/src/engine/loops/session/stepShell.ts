@@ -33,6 +33,13 @@ import { allHeroesHeld, heldCount, partySize } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, isVirtuePrompt, virtuePressRefusal } from "../group-turn/loop.ts";
 import { updatePlayFrameOnPress } from "../play/presses.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
+import {
+  endTombWait,
+  restoreTombFrame,
+  TOMB_ACTION,
+  type TombLocal,
+  takeTombRefusal,
+} from "../tomb/loop.ts";
 import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
   applyTowerResult,
@@ -85,6 +92,7 @@ import {
   startReconnect,
 } from "./reconnect.ts";
 import { SESSION_ROOT_LOOP_ID } from "./registry.ts";
+import { reofferLoopPrompts } from "./reoffer.ts";
 import {
   bindShellState,
   clearShellState,
@@ -131,6 +139,16 @@ const resetGameAwaitingPress = (state: ShellState): void => {
   if (!frame) return;
   const local = frame.local as GameLocal;
   frame.local = { ...local, awaitingPress: false };
+};
+
+/**
+ * Binds the shell for an event that is no press. Binding clears the offers, so every waiting loop
+ * is set to offer again: a setup screen's Continue and Choose, and the presses of play.
+ */
+const rebindShell = (state: ShellState): void => {
+  resetGameAwaitingPress(state);
+  reofferLoopPrompts(state);
+  bindShellState(state);
 };
 
 // The loop may not have run again after a press; the session screen must still offer its presses.
@@ -339,9 +357,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   if (e.kind === "tower-snapshot") {
     const next = { ...state, tower: e.tower, eventSeq: eventSeq + 1 };
     pauseIfNeeded(next);
-    // Binding clears the offers, so a setup screen must offer its presses again (Continue, Choose).
-    resetGameAwaitingPress(next);
-    bindShellState(next);
+    rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -363,7 +379,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
 
   if (e.kind === "tower-result") {
     const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
-    bindShellState(next);
+    rebindShell(next);
     applyTowerResult(next, e.capabilityId, e.ok, effects);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
@@ -385,8 +401,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       }
     }
     pauseIfNeeded(next);
-    resetGameAwaitingPress(next);
-    bindShellState(next);
+    rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -428,13 +443,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       next.stage = "playing";
       next.screen = next.pieceCheck ? "piece-check" : "play";
       pauseIfNeeded(next);
-      // The pause replaced the offers with Quit: Set the table's Done or a freed skull's
-      // prompt is offered again (C3/15, EV-23).
-      const chapter = next.loops.stack.find((frame) => frame.loopId === "chapter");
-      if (chapter) chapter.local = { ...(chapter.local as ChapterLocal), awaitingPress: false };
     }
-    resetGameAwaitingPress(next);
-    bindShellState(next);
+    rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -605,8 +615,10 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       // A building result's wait (C3/13), a chapter beat's (C3/15), or an outcome beat's (C3/16) ends the same way.
       const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
       const buildingEnded = endBuildingWait(next.loops.stack, e.waitId);
-      // A battle's result beat (C4/09): no Next, it ends on its own wait.
-      const battleEnded = !buildingEnded && endBattleWait(next.loops.stack, e.waitId);
+      // A battle's result beat (C4/09), or a Tomb trap's (C4/12): no Next, it ends on its own wait.
+      const battleEnded =
+        !buildingEnded &&
+        (endBattleWait(next.loops.stack, e.waitId) || endTombWait(next.loops.stack, e.waitId));
       const chapterEnded =
         !buildingEnded && !battleEnded && endChapterWait(next.loops.stack, next.play, e.waitId);
       const outcomeEnded =
@@ -736,8 +748,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       });
     }
     // The story's Choose press must be offered again, as after a focus change.
-    resetGameAwaitingPress(next);
-    bindShellState(next);
+    rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -788,7 +799,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     // The Tower panel's Done carries the pick the iPad confirmed (the host adds it before logging).
     if (e.action === "done" && e.item === "tower" && e.pick) {
       next.eventSeq = eventSeq + 1;
-      bindShellState(next);
+      // Binding wipes the open offers, so every waiting loop has to offer again.
+      rebindShell(next);
       applyTowerPick(next, e.pick, effects);
       resumeLoopsOrPauseOffers(next, eventSeq, effects);
       clearShellState();
@@ -1063,6 +1075,22 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
       }
+      if (e.actionId === TOMB_ACTION) {
+        // C4/06: a Tomb press the loop did not take is an error to log. A press it took moved the
+        // group, hurt heroes or kept a listen, so a Continue must see it.
+        const refusal = takeTombRefusal(next.loops.stack);
+        if (refusal) {
+          effects.push({
+            kind: "press-error",
+            v: 1,
+            code: "invalid-state",
+            message: refusal,
+            deviceId: e.deviceId,
+          });
+        } else if (next.play && next.activeGameId) {
+          requestCheckpoint(next.activeGameId, next.play.dayNumber);
+        }
+      }
       countPress(
         next,
         e.actionId,
@@ -1103,6 +1131,8 @@ export const refreshOffersAfterRestore = (state: ShellState): ShellEffect[] => {
     } else if (frame.loopId === "battle") {
       // C4/02 EV-19: the picks are kept, the silence clock restarts at 0 and no stale offer shows.
       frame.local = restoreBattleFrame(frame.local as BattleLocal);
+    } else if (frame.loopId === "tomb") {
+      frame.local = restoreTombFrame(frame.local as TombLocal);
     } else if (frame.loopId === "chapter") {
       // Set the table's Done or a freed skull's prompt is offered again (C3/15, EV-23).
       const local = frame.local as ChapterLocal;

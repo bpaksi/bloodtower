@@ -133,6 +133,12 @@ describe("client messages", () => {
       narrationEndedMessageSchema.parse(envelope("narration-ended", { lineId: "pick-story.line" }))
         .payload.lineId,
     ).toBe("pick-story.line");
+    // #684: a pack's voiced line carries its take after a "~".
+    expect(
+      narrationEndedMessageSchema.parse(
+        envelope("narration-ended", { lineId: "finale-loss.skulls~vo-01" }),
+      ).payload.lineId,
+    ).toBe("finale-loss.skulls~vo-01");
 
     expect(
       logMessageSchema.parse(

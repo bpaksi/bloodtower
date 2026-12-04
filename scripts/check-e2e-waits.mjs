@@ -7,8 +7,8 @@
 // - wait: any `waitForTimeout(`.
 // - read-after-press: a non-retrying read after a press in the same function, with no wait between.
 // A press is `.click(`, `.dblclick(`, `.tap(`, `.press(`, `.dispatchEvent("click")`, `clickAct(`,
-// `pressOnce(`, a raw `send(` of an `act`, or the spec wrappers `sendAct(` and `sendActFromTest(`
-// (a raw send sits inside a `pad.evaluate` callback, a separate function, so the wrapper call in
+// `pressOnce(`, a raw `send(` of an `act`, or the spec wrappers `sendAct(`, `sendActFromTest(` and
+// `sendBattlePress(` (a raw send sits inside a `pad.evaluate` callback, a separate function, so the wrapper call in
 // the calling function is what counts). Only a wait that every path passes through clears a
 // press: a wait inside an `if`, `else`, loop, `switch` or `catch` block, or in a braceless
 // `if (b) await ...;`, does not, and a braceless `if (b) return;` does not end its block.
@@ -51,7 +51,7 @@ const WAIT_HELPERS = [
 
 const EVENT = new RegExp(
   [
-    String.raw`(?<press>\.(?:click|dblclick|tap|press)\(|(?<!\bfunction\s+)\b(?:clickAct|pressOnce|sendAct|sendActFromTest)\(|\bsend\(|\.dispatchEvent\()`,
+    String.raw`(?<press>\.(?:click|dblclick|tap|press)\(|(?<!\bfunction\s+)\b(?:clickAct|pressOnce|sendAct|sendActFromTest|sendBattlePress)\(|\bsend\(|\.dispatchEvent\()`,
     String.raw`(?<wait>\b(?:${WAIT_HELPERS.join("|")})\(|\bawait\s+expect\s*\(|\bexpect\.poll\(|\.toPass\(|\bwaitFor\w*\()`,
     String.raw`(?<read>\.(?:${READS.join("|")})\()`,
     "(?<brace>[{};])",

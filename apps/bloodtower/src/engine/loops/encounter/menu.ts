@@ -65,7 +65,6 @@ export type QuestResultInfo = {
   gold: number;
   questGold: number;
   items: string[];
-  presentHeroes: number;
   /** The toll took all the group's gold and cost hit points (Q-C3-22). False for any other option. */
   tollShort: boolean;
 };
@@ -100,6 +99,8 @@ export type BuildingStep =
   | { kind: "quest-hero"; questId: string; pending: "corruption" | "item" }
   /** The quest's battle: `started` once its loop is on the stack, so a Continue starts no second one. */
   | { kind: "quest-battle"; questId: string; started: boolean }
+  /** A Tomb quest's visit: `started` once its loop is on the stack. */
+  | { kind: "tomb"; questId: string; started: boolean }
   | { kind: "result"; result: BuildingResult };
 
 /** The slice of the encounter's local the model reads. */
@@ -366,8 +367,10 @@ export const buildingModel = (
     };
   }
 
-  // The battle has the screen; the building offers nothing under it.
-  if (step.kind === "quest-battle") return { ...base, prompt: null, options: [] };
+  // The battle, or the Tomb, has the screen; the building offers nothing under it.
+  if (step.kind === "quest-battle" || step.kind === "tomb") {
+    return { ...base, prompt: null, options: [] };
+  }
 
   if (step.kind === "quest" || step.kind === "quest-hero") {
     // The buttons are the quest's own: its visible options by the pack's labels, then Leave (DEC-948).

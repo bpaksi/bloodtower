@@ -3,6 +3,7 @@
 import type { BoardView } from "bloodtower-protocols";
 import { PACK_COVER_FILE, packStillImageUrl } from "../../lib/packAsset";
 import { DialogFrame } from "./DialogFrame";
+import { OutcomeVoice } from "./OutcomeVoice.tsx";
 
 export type Outcome = NonNullable<NonNullable<BoardView["table"]>["outcome"]>;
 
@@ -10,9 +11,20 @@ export type Outcome = NonNullable<NonNullable<BoardView["table"]>["outcome"]>;
  * SCR-018 on the Story board (C3/16): the win or loss outcome scene (ending painting + Loremaster
  * caption), the closing line on a win (chapter-1 or finale), and the one-line summary before
  * Game stats. No button: the host moves on when narration or cue ends, or after `holdMs`.
- * Display only. Styles are local to this file.
+ * A packed narration clip plays here and its end is sent to the host (#684). Styles are local to
+ * this file.
  */
-export function OutcomeScene({ outcome }: { outcome: Outcome }) {
+export function OutcomeScene({
+  outcome,
+  volume = 1,
+  onLineEnd,
+}: {
+  outcome: Outcome;
+  /** The board's voice level, 0 to 1. */
+  volume?: number;
+  /** Sends a narration line's end to the host. False means it did not go. */
+  onLineEnd?: ((lineId: string) => boolean) | undefined;
+}) {
   if (outcome.stage === "summary") {
     return (
       <DialogFrame
@@ -45,10 +57,20 @@ export function OutcomeScene({ outcome }: { outcome: Outcome }) {
       data-outcome-reason={outcome.reason ?? undefined}
       data-outcome-closing={outcome.closingId ?? undefined}
       data-cue={outcome.cue ?? undefined}
+      data-outcome-line={outcome.lineId ?? undefined}
       data-hold-ms={outcome.holdMs}
       role="status"
       style={{ textAlign: "center" }}
     >
+      {outcome.clip && outcome.lineId ? (
+        <OutcomeVoice
+          key={outcome.lineId}
+          lineId={outcome.lineId}
+          holdMs={outcome.holdMs}
+          volume={volume}
+          onEnd={onLineEnd}
+        />
+      ) : null}
       <div style={{ position: "relative" }}>
         {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
         <img

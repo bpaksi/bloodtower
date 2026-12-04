@@ -141,6 +141,7 @@ describe("C3/16 outcome scene on the iPad (SCR-018)", () => {
           tick: "Moves on by itself.",
           cue: null,
           lineId: null,
+          clip: false,
           holdMs: 4000,
         },
       },
