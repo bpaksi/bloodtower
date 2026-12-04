@@ -93,9 +93,10 @@ assets:
   - {id: portrait.hero-d, type: portrait, target: ipad, status: final, path: assets/portrait.hero-d.webp}
   - {id: portrait.hero-e, type: portrait, target: ipad, status: final, path: assets/portrait.hero-e.webp}
   - {id: portrait.hero-f, type: portrait, target: ipad, status: final, path: assets/portrait.hero-f.webp}
-  - {id: snd.listen-nothing, type: sfx, target: storyboard, status: draft, path: assets/snd.listen-nothing.m4a}
-  - {id: snd.listen-trap, type: sfx, target: storyboard, status: draft, path: assets/snd.listen-trap.m4a}
-  - {id: snd.listen-battle, type: sfx, target: storyboard, status: draft, path: assets/snd.listen-battle.m4a}
+  # Tomb listen sounds (DEC-618, #660): 2026-11-27 drafts, v3 on the #659 pg-music bed 2026-12-03; final by Bob's tick of 2026-12-04.
+  - {id: snd.listen-nothing, type: sfx, target: storyboard, status: final, path: assets/snd.listen-nothing.m4a}
+  - {id: snd.listen-trap, type: sfx, target: storyboard, status: final, path: assets/snd.listen-trap.m4a}
+  - {id: snd.listen-battle, type: sfx, target: storyboard, status: final, path: assets/snd.listen-battle.m4a}
   # Battle start horn (SND-037, #671): 2026-11-30 draft, redone the same day (Bob, 12:48 PM ET); final by Bob's tick of 2026-12-02.
   # Source: Wikimedia Commons File:Carnyx.ogg (Kabuto 7, 2012), CC BY-SA 3.0 Unported.
   # Packed file is a CC BY-SA 3.0 adaptation: one blast trimmed, light outdoor reverb, AAC-LC mono 48 kHz, ≈ −20 LUFS.
