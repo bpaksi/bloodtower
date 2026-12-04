@@ -2,10 +2,21 @@
 
 import type { BoardView } from "bloodtower-protocols";
 import { PACK_COVER_FILE, packStillImageUrl } from "../../lib/packAsset";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { DialogFrame } from "./DialogFrame";
 import { OutcomeVoice } from "./OutcomeVoice.tsx";
 
 export type Outcome = NonNullable<NonNullable<BoardView["table"]>["outcome"]>;
+
+/** Visual testing (#867): the outcome scene's stages. */
+export const OUTCOME_VISUAL_STATES = ["scene", "closing", "summary"] as const;
+export const OUTCOME_SCREEN = defineScreen({
+  screen: "c3.16-outcome",
+  role: "storyboard",
+  variants: OUTCOME_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/OutcomeScene.tsx",
+  mockupRef: "apps/bloodtower/plans/briefs/C3/16-outcome-scene/mockup.html",
+});
 
 /**
  * SCR-018 on the Story board (C3/16): the win or loss outcome scene (ending painting + Loremaster
@@ -28,6 +39,10 @@ export function OutcomeScene({
   if (outcome.stage === "summary") {
     return (
       <DialogFrame
+        {...screenMark(OUTCOME_SCREEN, "summary", {
+          outcome: outcome.outcome,
+          sceneId: outcome.sceneId,
+        })}
         size="compact"
         className="bt-ink-in"
         data-outcome-scene={outcome.sceneId}
@@ -50,6 +65,11 @@ export function OutcomeScene({
 
   return (
     <DialogFrame
+      {...screenMark(OUTCOME_SCREEN, outcome.stage, {
+        outcome: outcome.outcome,
+        sceneId: outcome.sceneId,
+        reason: outcome.reason,
+      })}
       className="bt-ink-in"
       data-outcome-scene={outcome.sceneId}
       data-outcome-stage={outcome.stage}
@@ -62,6 +82,7 @@ export function OutcomeScene({
       role="status"
       style={{ textAlign: "center" }}
     >
+      {/* @bt-visual-ignore: the voice draws nothing; it only plays the clip */}
       {outcome.clip && outcome.lineId ? (
         <OutcomeVoice
           key={outcome.lineId}
@@ -81,6 +102,7 @@ export function OutcomeScene({
           style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }}
         />
       </div>
+      {/* @bt-visual-ignore: the caption is optional copy under the painting */}
       {outcome.caption ? (
         <p
           data-outcome-caption=""

@@ -6,6 +6,7 @@ import { questItemName } from "../../../engine/views/questItems.ts";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { DialogFrame } from "./DialogFrame";
 
@@ -58,6 +59,23 @@ const SKINS: Record<string, TombWords> = {
 };
 
 export const tombWords = (questId: string): TombWords => SKINS[questId] ?? TOMB_COPY;
+
+/** Visual testing (#867): the view half's states (TOMB_VIEWS in the protocol). */
+export const TOMB_VISUAL_STATES = [
+  "corridors",
+  "threshold",
+  "trap",
+  "battle",
+  "signet",
+  "exit",
+] as const;
+export const TOMB_SCREEN = defineScreen({
+  screen: "c4.12-tomb",
+  role: "storyboard",
+  variants: TOMB_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/TombBoard.tsx",
+  mockupRef: "apps/bloodtower/plans/briefs/C4/12-tomb-screens/mockup.html",
+});
 
 /** A Tomb painting or item picture could not be loaded. Logged and toasted (decision 0003). */
 export const TOMB_PICTURE = "tomb-picture";
@@ -288,7 +306,6 @@ function TombState({ tomb }: { tomb: TombScene }) {
  * drawn for (C4/09). Display only: every choice is on the iPads.
  */
 export function TombBoard({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
-  const fighting = tomb.view === "battle";
   const halves = (
     <div className="bt-tomb-halves">
       <div className="bt-tomb-half">
@@ -303,13 +320,19 @@ export function TombBoard({ tomb, battle }: { tomb: TombScene; battle: ReactNode
   );
   return (
     <section
+      {...screenMark(TOMB_SCREEN, tomb.view, {
+        questId: tomb.questId,
+        roomsFound: tomb.roomsFound,
+        trap: tomb.trap?.kind,
+        heard: tomb.heard?.sound,
+      })}
       className="bt-tomb"
       data-tomb={tomb.questId}
       data-tomb-state={tomb.view}
       data-trap-line={tomb.trap?.wait?.lineId ?? undefined}
     >
       <ListenSound heard={tomb.heard} />
-      {fighting ? (
+      {tomb.view === "battle" ? (
         <>
           {halves}
           <TombState tomb={tomb} />

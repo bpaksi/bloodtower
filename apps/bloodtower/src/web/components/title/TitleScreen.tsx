@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Channel } from "../../lib/audio/levels.ts";
 import { useOpenBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
+import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import { WINDOW_GLOWS } from "../board/boardWindowMask.ts";
 import { SoundDialog } from "../board/SoundDialog.tsx";
 import "../../styles/title-screen.css";
@@ -10,6 +12,20 @@ import { BLOOD_TOWER_BANNER_SRC } from "./banner.ts";
 import { INTRO_CAPTIONS_URL, INTRO_MOVIE_URL, WINDOW_SILHOUETTE_URL } from "./introMovie.ts";
 
 type IntroState = "idle" | "playing" | "paused" | "ended" | "error";
+
+/** Visual testing (#867): the landing, with the intro movie open, or with the Sound dialog. */
+export const TITLE_VISUAL_STATES = ["landing", "intro", "sound"] as const;
+export type TitleVariant = (typeof TITLE_VISUAL_STATES)[number];
+export const TITLE_SCREEN = defineScreen({
+  screen: "shell.title",
+  role: "storyboard",
+  variants: TITLE_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/title/TitleScreen.tsx",
+});
+
+/** The intro draws over the Sound dialog when both are open. */
+export const titleVariant = (introOpen: boolean, soundOpen: boolean): TitleVariant =>
+  introOpen ? "intro" : soundOpen ? "sound" : "landing";
 
 /**
  * The Mac landing. A fine pointer with no touch points. Playwright's phone and iPad
@@ -171,7 +187,11 @@ export function TitleScreen() {
   };
 
   return (
-    <div className="bt-title-page" data-screen="title">
+    <div
+      {...screenMark(TITLE_SCREEN, titleVariant(introOpen, soundOpen), { intro: introState })}
+      className="bt-title-page"
+      data-screen="title"
+    >
       <div className="bt-title-backdrop" aria-hidden="true">
         <img
           className="bt-title-window-silhouette"
@@ -344,6 +364,7 @@ export function TitleScreen() {
           onContinue={() => setSoundOpen(false)}
         />
       ) : null}
+      <ScreenMarkBadge />
     </div>
   );
 }

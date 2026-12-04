@@ -15,6 +15,7 @@ import {
   setPageLogContext,
   setPageLogSocket,
 } from "../../lib/pageLog.ts";
+import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import { openSession, type SessionClient, sessionUrl, storyboardHello } from "../../lib/session";
 import { CoreStoryBoard } from "./CoreStoryBoard";
 import { PackedLineScene } from "./PackedLineScene.tsx";
@@ -134,6 +135,7 @@ export function LiveBoard() {
           onDone={() => setPackedLine(null)}
         />
       ) : null}
+      <ScreenMarkBadge />
     </>
   );
 }

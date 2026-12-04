@@ -12,10 +12,10 @@ import {
   playToBattle,
   quitToSession,
   resumeGame,
-  shoot,
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
+import { capturePair } from "./support/capturePair.ts";
 import { actOn, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
@@ -89,7 +89,11 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         await expectToolbar(page);
       }
       // C4/10 EV-04: the iPad at Fight or Retreat, for the mockup's `#choice`.
-      await shoot(testInfo, "c4-10-ev04-choice", pad, board(game));
+      await capturePair(testInfo, {
+        board: board(game),
+        pads: padsOf(game),
+        pairId: "c4-10-ev04-choice",
+      });
       // No one presses for 300 s: no Pick for, nothing chosen (EV-21).
       tick(game, 300_000);
       await holdsFor(HOLD_MS, async () => {
@@ -133,7 +137,11 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
       await expect(picker(pad2, "actions")).toBeVisible({ timeout: WAIT_MS });
       await expect(waiting(board(game))).toContainText("Waiting on:");
       // C4/10 EV-04: the iPad's action picks, for the mockup's `#actions`.
-      await shoot(testInfo, "c4-10-ev04-actions", pad, board(game));
+      await capturePair(testInfo, {
+        board: board(game),
+        pads: padsOf(game),
+        pairId: "c4-10-ev04-actions",
+      });
       // Hero D picks Attack: the board ticks them, the iPad shows the summary and Change pick.
       await attack(pad2, "hero-d");
       await expect(
@@ -263,7 +271,11 @@ test.describe("C4/10 PT-20 the silent seat", { tag: "@ipad-only" }, () => {
       );
       await expect(pickFor(pad2)).toHaveCount(0);
       // C4/10 EV-18: the iPad with the Pick for button, for the mockup's `#pick-for`.
-      await shoot(testInfo, "c4-10-ev18-pick-for", pad, board(game));
+      await capturePair(testInfo, {
+        board: board(game),
+        pads: padsOf(game),
+        pairId: "c4-10-ev18-pick-for",
+      });
       // The board still names the silent hero; nothing was picked without a press (Q-C4-11).
       await expect(waiting(board(game))).toContainText("Waiting on:");
       await expect(result(board(game))).toHaveCount(0);
