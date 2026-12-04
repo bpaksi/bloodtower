@@ -11,7 +11,7 @@ Keep this a checklist; do not write a second design doc.
 - Related AREA/docs: AREA-097, UI-026, CUE-010, UI-030, UI-036, DEC-466
 - Evals: ./eval.md
 - Screen spec: ./screen-spec.md
-- Mockup: none yet; Illusionist draws ./mockup.html from ./screen-spec.md before Bob approves the evals. Amended 2026-11-14 (PT-17): the Fight/Retreat state gains the warning line and the foe panel's hero mark; the Illusionist adds `#battle-warn` (EV-23).
+- Mockup: ./mockup.html (Amended 2026-11-14 (PT-17): the Fight/Retreat state gains the warning line and the foe panel's hero mark; the Illusionist adds `#battle-warn` (EV-23).)
 - Depends on: 02, 05, C3 11, and its `approval.md` on `main`
 - Touches: `apps/bloodtower/src/web/components/board/Battle*.tsx` (new), `apps/bloodtower/src/web/components/board/FoePanel.tsx` (new), `apps/bloodtower/src/engine/views/**` (read the corruption count), `apps/bloodtower/src/e2e/tests/c4-battle.spec.ts`
 - Builds: UI-026, CUE-010
