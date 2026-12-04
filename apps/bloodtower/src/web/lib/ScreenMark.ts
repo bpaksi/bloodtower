@@ -114,3 +114,8 @@ export function screenStampOn(
   if (flag === "1") return true;
   return new URLSearchParams(search).get("screenId") === "1";
 }
+
+/** `path`, keeping `?screenId=1` when the page it leaves has it, so the badge stays on. */
+export function keepScreenStamp(path: string, search: string): string {
+  return new URLSearchParams(search).get("screenId") === "1" ? `${path}?screenId=1` : path;
+}

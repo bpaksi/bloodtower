@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   defineScreen,
+  keepScreenStamp,
   pickScreenMark,
   type StampedMark,
   screenMark,
   screenStampOn,
 } from "./ScreenMark.ts";
+
+describe("keepScreenStamp", () => {
+  it("carries ?screenId=1 to the next page, and nothing else", () => {
+    expect(keepScreenStamp("/device", "?code=123456&screenId=1")).toBe("/device?screenId=1");
+    expect(keepScreenStamp("/device", "?code=123456")).toBe("/device");
+    expect(keepScreenStamp("/device", "?screenId=0")).toBe("/device");
+  });
+});
 
 const TOMB = defineScreen({
   screen: "c4.12-tomb",
