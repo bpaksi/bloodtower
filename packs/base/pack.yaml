@@ -101,11 +101,11 @@ assets:
   # Source: Wikimedia Commons File:Carnyx.ogg (Kabuto 7, 2012), CC BY-SA 3.0 Unported.
   # Packed file is a CC BY-SA 3.0 adaptation: one blast trimmed, light outdoor reverb, AAC-LC mono 48 kHz, ≈ −20 LUFS.
   - {id: snd.battle_start, type: sfx, target: storyboard, status: final, path: assets/snd.battle_start.m4a}
-  # Battle narration clips (#671, #677): the Loremaster's voice (Gemini TTS Charon, "slow, low, ominous storyteller"), 2026-12-02 drafts,
+  # Battle narration clips (#671, #677, #875): the Loremaster's voice (Gemini TTS Charon, "slow, low, ominous storyteller"), 2026-12-02 drafts, final by Bob's tick of 2026-12-04.
   # m4a AAC-LC mono 48 kHz, ≈ −18 LUFS. A base-pack asset has no text or speaker field, so the spoken lines (= captions) are in packs/base/COPY-battle-and-quest.md.
-  - {id: vo.narrator.battle-round-won, type: line, target: storyboard, status: draft, path: assets/vo.narrator.battle-round-won.m4a}
-  - {id: vo.narrator.battle-round-lost, type: line, target: storyboard, status: draft, path: assets/vo.narrator.battle-round-lost.m4a}
-  - {id: vo.narrator.battle-victory, type: line, target: storyboard, status: draft, path: assets/vo.narrator.battle-victory.m4a}
-  - {id: vo.narrator.battle-reward, type: line, target: storyboard, status: draft, path: assets/vo.narrator.battle-reward.m4a}
-  - {id: vo.narrator.battle-retreat, type: line, target: storyboard, status: draft, path: assets/vo.narrator.battle-retreat.m4a}
-  - {id: vo.narrator.battle-fall, type: line, target: storyboard, status: draft, path: assets/vo.narrator.battle-fall.m4a}
+  - {id: vo.narrator.battle-round-won, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-round-won.m4a}
+  - {id: vo.narrator.battle-round-lost, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-round-lost.m4a}
+  - {id: vo.narrator.battle-victory, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-victory.m4a}
+  - {id: vo.narrator.battle-reward, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-reward.m4a}
+  - {id: vo.narrator.battle-retreat, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-retreat.m4a}
+  - {id: vo.narrator.battle-fall, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-fall.m4a}
