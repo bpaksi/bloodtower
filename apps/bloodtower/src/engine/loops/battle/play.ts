@@ -104,6 +104,8 @@ export type BattleLocal = {
   foeAs?: number;
   /** The Tomb quest whose guardian this is, so the board can show the pack's painting of it. */
   guardianOf?: string;
+  /** A Tower room's battle: it hands the spells cast back to the visit (DEC-657). */
+  tower?: boolean;
   /** Log rows already turned into beats. */
   seen: number;
   /** The result beats still to show, the first one now. No press moves one on. */
@@ -126,8 +128,10 @@ export type BattleDone = {
   kind: "won" | "retreated" | "fallen" | "game-lost";
   /** The foe a retreat or a fall left, step-up included, with its count; for a quest to keep. */
   foe?: { level: number; wounds: number };
-  /** A Tomb room's battle: the spells each hero has now cast this visit (DEC-652). */
+  /** A Tomb or Tower room's battle: the spells each hero has now cast this visit (DEC-652). */
   usedSpells?: Record<string, SpellId[]>;
+  /** A retreat spent one of the caller's moves (DEC-313, DEC-687): the caller takes it. */
+  moveSpent?: boolean;
 };
 
 /** Words for a press the battle could not take; the shell logs them and tells the iPad. */
@@ -602,8 +606,11 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     const entry = foeEntry(input.foe?.as ?? level);
     const tomb = input.tomb;
     const foeId = foe.foeId ?? input.foe?.id ?? entry.id;
-    const against = { foeId, allowSpend: Boolean(input.quest || tomb) };
-    const seed = battleSeed(play, input.groupId, tomb?.fight);
+    const tower = input.tower;
+    // DEC-461: a one-use card is spent only in a quest, a Tomb or a Tower room.
+    const against = { foeId, allowSpend: Boolean(input.quest || tomb || tower) };
+    const seed = battleSeed(play, input.groupId, tomb?.fight ?? tower?.fight);
+    const usedSpells = tomb?.usedSpells ?? tower?.usedSpells;
     const battle = startBattle(
       {
         seed,
@@ -616,7 +623,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
         },
         heroes: group.heroIds.map((id) => ({
           ...heroInput(play, id, against),
-          ...(tomb ? { usedSpells: tomb.usedSpells[id] ?? [] } : {}),
+          ...(usedSpells ? { usedSpells: usedSpells[id] ?? [] } : {}),
         })),
         canRetreat: input.canRetreat,
         ...(tomb ? { stance: tomb.stance, tombRoom: true } : {}),
@@ -640,6 +647,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       ...(input.quest ? { quest: true } : {}),
       ...(input.foe?.as === undefined ? {} : { foeAs: input.foe.as }),
       ...(tomb?.guardianOf ? { guardianOf: tomb.guardianOf } : {}),
+      ...(tower ? { tower: true } : {}),
       seen: 0,
       beats: [],
       serial: 0,
@@ -689,7 +697,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       groupId: local.groupId,
       kind,
       ...(level === undefined ? {} : { foe: { level, wounds: local.battle.foe.wounds } }),
-      ...(local.battle.tombRoom
+      ...(local.end?.moveSpent ? { moveSpent: true } : {}),
+      ...(local.battle.tombRoom || local.tower
         ? {
             usedSpells: Object.fromEntries(
               local.battle.heroes.map((h) => [h.id, [...h.usedSpells]]),

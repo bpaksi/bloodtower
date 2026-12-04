@@ -41,7 +41,7 @@ export const gameRecordEffectV1 = z.object({
   partySize: z.number().int().min(0).nullable().optional(),
   heroIds: z.array(z.string()).optional(),
   /** How it ended: quit, won, or the way it was lost (DEC-043). */
-  how: z.enum(["quit", "won", "corruption", "skulls", "buildings"]).optional(),
+  how: z.enum(["quit", "won", "corruption", "skulls", "buildings", "tower"]).optional(),
   /** The scene the end plays (DEC-144); absent on a quit. */
   sceneId: z.string().nullable().optional(),
   /** The day the game ended on, null before the first day. */

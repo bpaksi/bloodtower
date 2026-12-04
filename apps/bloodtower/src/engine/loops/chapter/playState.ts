@@ -122,8 +122,11 @@ export type PlayState = {
           /** Names this battle among all the Tomb's, so one day's battles do not repeat. */
           fight: string;
         };
+        /** A Tower room's battle: spells are once a visit there too (DEC-657). */
+        tower?: { fight: string; usedSpells: Record<string, SpellId[]> };
       }
     | { kind: "tomb"; groupId: string; questId: string; movesLeft: number }
+    | { kind: "tower"; groupId: string; movesLeft: number }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
   testNoRetreat?: boolean;
@@ -340,6 +343,8 @@ export const TEST_QUESTS_DONE = "~test-quests-done:";
 export const TEST_SUPPLY = "~test-supply:";
 export const TEST_FLAG = "~test-flag:";
 export const TEST_FINALE = "~test-finale";
+/** TEST ONLY (C5/01): `~test-tower-open` unlocks the Tower of a running game. */
+export const TEST_TOWER_OPEN = "~test-tower-open";
 export const TEST_OUTCOME_LINE = "~test-outcome-line:";
 /**
  * TEST ONLY (C2-11): seed markers for Continue piece-check e2e tests.
@@ -418,6 +423,7 @@ export const TEST_SEED_MARKERS = [
   TEST_SUPPLY,
   TEST_FLAG,
   TEST_FINALE,
+  TEST_TOWER_OPEN,
   TEST_OUTCOME_LINE,
   TEST_FOES,
   TEST_BROKEN_SEALS,
@@ -562,6 +568,11 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
     const quests = ensureQuests(play);
     for (const id of ids) if (!quests.flags.includes(id)) quests.flags.push(id);
   }
+  if (seed.includes(TEST_TOWER_OPEN)) {
+    const chapters = tryChapters(play);
+    if (!chapters) throw new Error("The test Tower seed needs a running game with chapters.");
+    chapters.towerUnlocked = true;
+  }
   if (seed.includes(TEST_FINALE)) {
     const chapters = tryChapters(play);
     if (chapters) {
@@ -574,6 +585,8 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
           c4EndAfterChapter3: false,
         };
       }
+      // A won Tower was unlocked: the collapsed plan's trigger is never asked.
+      chapters.towerUnlocked = true;
       chapters.towerWon = true;
     }
   }

@@ -14,6 +14,8 @@ import { beginGroupTurn, endGroupTurn, turnHasEnded } from "../encounter/picks.t
 import { hasOpenEvent } from "../event/index.ts";
 import { openQuestAt } from "../quest/quest.ts";
 import { recordOffer } from "../session/shellRef.ts";
+import { TOWER_ACTION, type TowerDone, towerEnterPrompt } from "../tower/loop.ts";
+import { towerOpenAt } from "../tower/unlock.ts";
 
 export type GroupTurnLocal = {
   groupId: string;
@@ -35,6 +37,8 @@ export type GroupTurnLocal = {
   undo?: { fromSpaceId: string }[];
   /** A correction at 0 moves: the turn waits for End turn instead of ending by itself (Q5.3). */
   awaitEnd?: boolean;
+  /** The Tower visit this turn: entered and about to open, or open (MEC-076). */
+  tower?: "entered" | "inside";
 };
 
 /**
@@ -147,6 +151,13 @@ const offerMoveMap = (
     recordOffer(promptId, "enter");
   }
 
+  // DEC-363: from a space touching the Tower, for 1 move.
+  if (local.movesLeft >= 1 && towerOpenAt(play, group.spaceId)) {
+    const promptId = towerEnterPrompt(local.groupId);
+    ctx.offerPrompt(promptId, TOWER_ACTION);
+    recordOffer(promptId, TOWER_ACTION);
+  }
+
   offerVirtueChoice(local, ctx);
   offerBack(local, ctx);
   const endId = `end-turn--${local.groupId}`;
@@ -225,6 +236,18 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
       local = { ...local, movesLeft: 0, landedOnBuildingWithNoMoves: false, undo: [] };
     }
 
+    if (local.tower === "entered") {
+      play.childInput = { kind: "tower", groupId: local.groupId, movesLeft: local.movesLeft };
+      ctx.startChild("tower");
+      return { local: { ...local, tower: "inside" }, passComplete: false };
+    }
+    if (local.tower === "inside") {
+      const done = ctx.getParentResult() as Partial<TowerDone> | undefined;
+      if (!done?.outcome) return { local, passComplete: false };
+      const { tower: _visit, ...rest } = local;
+      local = { ...rest, awaitingPress: false, movesLeft: done.movesLeft ?? local.movesLeft };
+    }
+
     if (group?.insideBuilding) {
       play.childInput = { kind: "encounter", groupId: local.groupId, movesLeft: local.movesLeft };
       ctx.startChild("encounter");
@@ -265,7 +288,7 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
   exit: (local) => {
     if (isGameLost(playState())) return true;
     const group = groupById(playState(), local.groupId);
-    if (group?.insideBuilding) return false;
+    if (group?.insideBuilding || local.tower) return false;
     if (local.landedOnBuildingWithNoMoves && group && !group.insideBuilding) {
       if (canEnterHere(playState(), group.spaceId)) return false;
     }
@@ -360,9 +383,35 @@ export const handleGroupTurnPress = (
   // The panel is for the start of the turn: the first move, Enter or End turn closes it.
   if (
     local.virtue?.open &&
-    (actionId === "walk" || actionId === "enter" || actionId === "end-turn")
+    (actionId === "walk" ||
+      actionId === "enter" ||
+      actionId === "end-turn" ||
+      actionId === TOWER_ACTION)
   ) {
     local = { ...local, virtue: { ...local.virtue, open: false } };
+  }
+
+  // MEC-076 .1 and .2: Enter the Tower spends 1 move and, like Enter, closes the Back window.
+  if (actionId === TOWER_ACTION) {
+    const group = groupById(playState(), local.groupId);
+    if (
+      promptId !== towerEnterPrompt(local.groupId) ||
+      local.movesLeft < 1 ||
+      !group ||
+      group.insideBuilding ||
+      !towerOpenAt(playState(), group.spaceId)
+    ) {
+      return { ...local, awaitingPress: false };
+    }
+    return {
+      ...local,
+      movesLeft: local.movesLeft - 1,
+      awaitingPress: false,
+      landedOnBuildingWithNoMoves: false,
+      undo: [],
+      awaitEnd: false,
+      tower: "entered",
+    };
   }
 
   if (actionId === "end-turn" && promptId === `end-turn--${local.groupId}`) {
@@ -447,5 +496,6 @@ export const formatGroupAction = (
   if (actionId === "leave") return "leave";
   if (actionId === "end-turn") return "end turn";
   if (actionId === "back") return "back";
+  if (actionId === TOWER_ACTION) return "enter the Tower";
   return `${actionId}`;
 };

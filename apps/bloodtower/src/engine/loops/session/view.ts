@@ -87,6 +87,7 @@ import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
 import { tombLabel, tombSceneOf } from "../tomb/view.ts";
+import { TOWER_ACTION, towerLabel } from "../tower/loop.ts";
 import { BOARD_SET_UP_PROMPT } from "./enter.ts";
 import { fixPositionRefusal } from "./gear.ts";
 import {
@@ -178,6 +179,7 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);
   if (actionId === BATTLE_ACTION) return battleLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOMB_ACTION) return tombLabel(promptId, (id) => heroName(state, id));
+  if (actionId === TOWER_ACTION) return towerLabel(promptId);
   if (actionId === "build") return buildingLabel(state, promptId);
   if (actionId === "end-turn") return "End turn";
   // Set the table's one Done (C3/15 Copy `table.done`).

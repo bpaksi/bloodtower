@@ -118,6 +118,31 @@ describe("pack format v2 lint", () => {
     }
   });
 
+  it.each([
+    ["names none", "", /names no Tower unlock/],
+    [
+      "names two",
+      "tower:\n  unlock: {chapter_quests_done: 3, quest_done: the-lock}",
+      /exactly one/,
+    ],
+    ["names a chapter it has not", "tower:\n  unlock: {chapter_quests_done: 9}", /chapter 9/],
+  ])("DEC-645: refuses a playable story whose Tower unlock %s", (_name, block, message) => {
+    const { root, storyDir } = tempPacksV2();
+    try {
+      const manifest = join(storyDir, "pack.yaml");
+      const text = readFileSync(manifest, "utf8");
+      const edited = text.replace("tower:\n  unlock: {chapter_quests_done: 3}", block);
+      expect(edited).not.toBe(text);
+      writeFileSync(manifest, edited);
+      const result = loadPackV2Dir(storyDir, root);
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.issues.map((item) => item.message).join("\n")).toMatch(message);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("loads a story that also has markdown notes with backticks", () => {
     const { root, storyDir } = tempPacksV2();
     try {

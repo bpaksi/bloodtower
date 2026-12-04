@@ -425,7 +425,7 @@ export type ChapterBeatWire = z.infer<typeof chapterBeatSchema>;
 const outcomeViewSchema = z.strictObject({
   stage: z.enum(["scene", "closing", "summary"]),
   outcome: z.enum(["won", "lost"]),
-  reason: z.enum(["skulls", "corruption", "buildings"]).nullable(),
+  reason: z.enum(["skulls", "corruption", "buildings", "tower"]).nullable(),
   sceneId: z.string().min(1).max(80),
   caption: z.string().min(1).max(300).nullable(),
   closingId: z.string().min(1).max(80).nullable(),

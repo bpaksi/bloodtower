@@ -1,10 +1,11 @@
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition } from "../../loop/types.ts";
-import { ensureClock, isGameLost, noteNode } from "../day/clock.ts";
+import { type DayLoss, ensureClock, isGameLost, noteNode } from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
 import { applySkullRecord, offerSkullPlacement, parseSkullRecordPrompt } from "../day/skull.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { recordOffer, requestCheckpoint, shellState } from "../session/shellRef.ts";
+import { towerTriggerFired } from "../tower/unlock.ts";
 import {
   type ChapterEvent,
   type ChapterStage,
@@ -42,14 +43,14 @@ export type ChapterLocal = {
 
 export type ChapterOutcome = {
   kind: "won" | "lost";
-  reason?: "skulls" | "buildings" | "corruption";
+  reason?: Extract<DayLoss, { lost: true }>["reason"];
 };
 
 export type ChapterResult = {
   chapterId: string;
   chapter?: number;
   outcome?: "won" | "lost";
-  reason?: "skulls" | "buildings" | "corruption";
+  reason?: Extract<DayLoss, { lost: true }>["reason"];
   /** Won and last: the game ends (C3 chapter 1, or the finale). */
   last?: boolean;
   /** Set when the C4 switch ended the game at chapter 3 (Q-C4-01): the record's `end`. */
@@ -322,9 +323,9 @@ const openReveal = (
 };
 
 /**
- * The last chapter's quests are all done: the Tower unlocks. With the tower the chapter's seal
- * breaks live first, and Enter the Tower waits for it (DEC-303, C4/07 EV-03). Null when the Tower
- * opened at once.
+ * The story's trigger has fired (DEC-645): the Tower unlocks. With the finale's quests done and a
+ * tower, the chapter's seal breaks live first, and Enter the Tower waits for it (DEC-303, C4/07
+ * EV-03). Null when the Tower opened at once.
  */
 const unlockTower = (local: ChapterLocal, store: ChapterStore, play: PlayState): Step | null => {
   const shell = shellState();
@@ -333,7 +334,10 @@ const unlockTower = (local: ChapterLocal, store: ChapterStore, play: PlayState):
     store.towerUnlocked = true;
     return null;
   }
-  const seal = breakSeal(play, store, shell.seed, local.chapter, true);
+  // A trigger that fired before the finale's quests are done breaks no seal.
+  const seal = questsAllDone(play, store, local.chapter)
+    ? breakSeal(play, store, shell.seed, local.chapter, true)
+    : null;
   if (!seal) {
     store.towerUnlocked = true;
     return null;
@@ -484,7 +488,8 @@ export const chapterLoop: LoopDefinition<ChapterLocal, ChapterResult> = {
         }
         // The C4 end rule stops at chapter 3 before any Tower exists (Q-C4-01).
         const finale = isFinale(store, local.chapter) && !endsAtC4Chapter(store, local.chapter);
-        if (finale && !store.towerUnlocked && questsAllDone(play, store, local.chapter)) {
+        // Checked at the end of each day of the finale chapter (DEC-645, DEC-656).
+        if (finale && !store.towerUnlocked && towerTriggerFired(play, store, local.chapter)) {
           const beat = unlockTower(local, store, play);
           if (beat) return beat;
         }
