@@ -27,6 +27,7 @@ import { virtueName } from "../../rules/virtues/index.ts";
 import {
   buildChapterBeat,
   CHAPTER_COPY_LINES,
+  freedSkullPick,
   freedSkullsLine,
   isSealBreakBeat,
   SEAL_BREAK_HELP_SCREEN,
@@ -51,6 +52,7 @@ import { type GameStatsInput, gameStatsLines } from "../../views/stats.ts";
 import { foeEntry } from "../battle/foes.ts";
 import { BATTLE_ACTION, type BattleLocal, battleLabel, battleSceneOf } from "../battle/play.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
+import { tryChapters } from "../chapter/chapters.ts";
 import { ensureClock, heroCount, heroSheet, isFallen } from "../day/clock.ts";
 import { type DayLocal, eventChoicePromptId, parseEventChoicePrompt } from "../day/loop.ts";
 import { partyIsSplit, regroupPicks, regroupQueue } from "../day/regroup.ts";
@@ -181,6 +183,10 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   // Set the table's one Done (C3/15 Copy `table.done`).
   if (actionId === "done" && promptId.startsWith("table-done--"))
     return CHAPTER_COPY_LINES.tableDone;
+  // The seal row of Set the table, named by its seal (C4/13 EV-05).
+  if (actionId === "tick" && promptId.startsWith("table-seal--")) {
+    return (state.play ? tryChapters(state.play)?.table?.seal?.name : undefined) ?? "Seal";
+  }
   if (actionId === "record") {
     // Skull placement (DEC-092): one button per standing building, or the skull stayed inside (DEC-064).
     const target = promptId.split("--").slice(2).join("--");
@@ -770,6 +776,15 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
       ? null
       : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId, state.towerLinked),
     skullsNote: outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId),
+    freedSkull: outcome
+      ? null
+      : freedSkullPick(
+          play,
+          state.loops.stack.at(-1)?.loopId,
+          shownActions(state)
+            .filter((action) => action.actionId === "record" && action.open)
+            .map((action) => action.promptId),
+        ),
     outcome,
     ...(state.unconfirmedPieces.length > 0
       ? { unconfirmedPieces: state.unconfirmedPieces.length }

@@ -1,7 +1,9 @@
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
+import type { KingdomId } from "../loops/chapter/board.ts";
 import { endsAtC4Chapter, endsGame, tryChapters } from "../loops/chapter/chapters.ts";
-import { tableDonePromptId } from "../loops/chapter/loop.ts";
+import { tableDonePromptId, tableSealPromptId } from "../loops/chapter/loop.ts";
 import type { PlayState } from "../loops/chapter/playState.ts";
+import { parseSkullRecordPrompt } from "../loops/day/skull.ts";
 
 /*
  * C3/15 (UI-020, UI-044, PT-21): the chapter card, the stamped won card, the close Scroll, the
@@ -95,14 +97,14 @@ export type ChapterBeatView = {
     rows: ChapterTableRowView[];
     done: string;
     promptId: string;
-    /** The Done that also confirms the seal, when the seal row is ticked (C4/13 EV-05). */
-    sealPromptId: string | null;
+    /** The seal row's host-kept tick; null with no seal row (C4/13 EV-05, EV-23). */
+    sealTick: { promptId: string; ticked: boolean } | null;
   } | null;
 };
 
 /** True while the beat is part of a live seal break, whose help it shows (C4/13 EV-08). */
 export const isSealBreakBeat = (beat: ChapterBeatView): boolean =>
-  beat.note !== null || beat.seal !== null || Boolean(beat.table?.sealPromptId);
+  beat.note !== null || beat.seal !== null || Boolean(beat.table?.sealTick);
 
 /** The board's line while freed skulls wait to be placed, else null (C4/13 `board.skulls`). */
 export const freedSkullsLine = (
@@ -114,6 +116,50 @@ export const freedSkullsLine = (
   return store?.stage === "place" && store.skullsToPlace > 0
     ? CHAPTER_COPY_LINES.skullsFreed
     : null;
+};
+
+/** The building buttons of a freed skull, as the mockup lists them (C4/13 `building.*`, DEC-579). */
+const SKULL_BUILDINGS = [
+  { kind: "citadel", name: "Citadel" },
+  { kind: "sanctuary", name: "Sanctuary" },
+  { kind: "village", name: "Village" },
+  { kind: "bazaar", name: "Bazaar" },
+  { kind: "tavern", name: "Tavern" },
+] as const;
+
+export type FreedSkullPick = {
+  kingdoms: Array<{
+    id: KingdomId;
+    label: string;
+    /** `promptId` null: no standing building of this kind takes a skull here. */
+    buildings: Array<{ name: string; promptId: string | null }>;
+  }>;
+};
+
+/**
+ * The iPad's freed-skull pick, kingdom then building (C4/13 EV-03, EV-12), while a freed skull
+ * waits. `offered` holds the open record prompts of this step.
+ */
+export const freedSkullPick = (
+  play: PlayState | null | undefined,
+  topLoopId: string | undefined,
+  offered: readonly string[],
+): FreedSkullPick | null => {
+  if (!play || freedSkullsLine(play, topLoopId) === null) return null;
+  const { board } = play.content;
+  return {
+    kingdoms: board.kingdoms.map((kingdom) => ({
+      id: kingdom.id,
+      label: kingdom.label,
+      buildings: SKULL_BUILDINGS.map(({ kind, name }) => {
+        const space = board.spaces.find((s) => s.kingdom === kingdom.id && s.building === kind);
+        const promptId = space
+          ? offered.find((id) => parseSkullRecordPrompt(id)?.target === space.id)
+          : undefined;
+        return { name, promptId: promptId ?? null };
+      }),
+    })),
+  };
 };
 
 const questName = (id: string): string => QUEST_TOKEN_NAMES[id] ?? id;
@@ -183,7 +229,9 @@ export const buildChapterBeat = (
             rows,
             done: CHAPTER_COPY_LINES.tableDone,
             promptId: tableDonePromptId(chapter),
-            sealPromptId: store.table.seal ? tableDonePromptId(chapter, true) : null,
+            sealTick: store.table.seal
+              ? { promptId: tableSealPromptId(chapter), ticked: store.table.sealTicked === true }
+              : null,
           }
         : null,
   };

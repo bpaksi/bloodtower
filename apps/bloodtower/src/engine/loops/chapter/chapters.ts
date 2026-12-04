@@ -87,6 +87,8 @@ export type TableRows = {
   chapter: number;
   /** The seal that broke, or null with no tower or no seal left (DEC-306). */
   seal: SealDef | null;
+  /** The seal row is ticked: Done then records the tower's seal (C4/13 EV-05, EV-23). */
+  sealTicked?: boolean;
   /** Freed skulls to place after Done; 0 means no row (DEC-409). */
   skulls: number;
   /** The chapter's quest token ids, in pack order. */

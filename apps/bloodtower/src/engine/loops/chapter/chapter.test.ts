@@ -31,7 +31,9 @@ import {
   chapterLoop,
   handleChapterPress,
   TABLE_DONE_ACTION,
+  TABLE_SEAL_ACTION,
   tableDonePromptId,
+  tableSealPromptId,
 } from "./loop.ts";
 import { initPlayState, type PlayState } from "./playState.ts";
 import { passChapterBeats } from "./testBeats.ts";
@@ -606,15 +608,15 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
   };
 
   const confirmSeal = (run: Run, ticked: boolean): void => {
-    const frame = chapterFrame(run);
-    if (!frame) throw new Error("no chapter frame");
-    const local = frame.local as ChapterLocal;
-    frame.local = handleChapterPress(
-      local,
-      tableDonePromptId(local.chapter, ticked),
-      TABLE_DONE_ACTION,
-    );
-    resume(run);
+    const press = (promptId: (chapter: number) => string, actionId: string) => {
+      const frame = chapterFrame(run);
+      if (!frame) throw new Error("no chapter frame");
+      const local = frame.local as ChapterLocal;
+      frame.local = handleChapterPress(local, promptId(local.chapter), actionId);
+      resume(run);
+    };
+    if (ticked) press(tableSealPromptId, TABLE_SEAL_ACTION);
+    press(tableDonePromptId, TABLE_DONE_ACTION);
   };
 
   it("C4/13 EV-01: each beat is logged once, in order, through the freed skulls", () => {
