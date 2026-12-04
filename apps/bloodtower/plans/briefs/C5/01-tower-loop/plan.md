@@ -12,7 +12,7 @@ Keep this a checklist; do not write a second design doc.
 - Evals: ./eval.md
 - Screen spec: none (engine only; screens are in this cycle's screen features)
 - Mockup: none (no screen change)
-- Depends on: C4 02, C4 03, C4 06, C4 07 (the Tower unlocks once The Last Stand is done, DEC-645), and its `approval.md` on `main`
+- Depends on: C4 02, C4 03, C4 06, C4 07 (the Tower unlocks once chapter 3's quests are all done (The Lock and The Last Stand), DEC-645/DEC-636), and its `approval.md` on `main`
 - Touches: `apps/bloodtower/src/engine/loops/tower/**` (new level), `packs/test/**` (the Tower unlock)
 - Builds: MEC-076, DEC-566, DEC-363, DEC-360, DEC-356, DEC-645, DEC-702
 - Deps change: no
@@ -20,7 +20,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## What it does
 
-MEC-076: unlocked once the Last Stand is done (DEC-645), entered from a Tower-adjacent space for 1 move. Three levels of three rooms (guard, trap or shrine, then the stair guard), dealt from the seed on first visit and kept (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C5-11); the adversary at the top. A retreat costs as a battle retreat (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C5-04) and keeps every cleared room.
+MEC-076: unlocked once chapter 3's quests are all done (The Lock and The Last Stand) (DEC-645/DEC-636), entered from a Tower-adjacent space for 1 move. Three levels of three rooms (guard, trap or shrine, then the stair guard), dealt from the seed on first visit and kept (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C5-11); the adversary at the top. A retreat costs as a battle retreat (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C5-04) and keeps every cleared room.
 
 ## Cutover
 
