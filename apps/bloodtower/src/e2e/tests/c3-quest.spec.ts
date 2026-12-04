@@ -16,7 +16,7 @@ import {
   passChapterCard,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { settlePageAnimations } from "./support/animations.ts";
+import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
@@ -236,21 +236,9 @@ const checkHelp = async (pad: Page, board: Page) => {
   expect(await lines(board).allInnerTexts()).toEqual(before);
 };
 
-const shoot = async (testInfo: TestInfo, name: string, pad: Page, board: Page) => {
-  // The Scroll inks in; shoot after it settles, so it is not clipped mid-reveal.
-  await settlePageAnimations(board);
-  await settlePageAnimations(pad);
-  const dir = process.env.BT_SHOTS_DIR;
-  if (dir) {
-    await pad.screenshot({ path: `${dir}/${name}-ipad.png` });
-    await board.screenshot({ path: `${dir}/${name}-board.png` });
-  }
-  await testInfo.attach(`${name}-ipad`, { body: await pad.screenshot(), contentType: "image/png" });
-  await testInfo.attach(`${name}-board`, {
-    body: await board.screenshot(),
-    contentType: "image/png",
-  });
-};
+/** The Scroll inks in; capturePair (#868) settles both pages first, so it is not clipped. */
+const shoot = (testInfo: TestInfo, name: string, pad: Page, board: Page) =>
+  capturePair(testInfo, { board, pads: [pad], pairId: name });
 
 /** The host's event log for the saved game (append-only; a replay adds nothing). */
 const hostEvents = (databasePath: string) => {

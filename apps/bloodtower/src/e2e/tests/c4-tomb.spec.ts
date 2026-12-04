@@ -25,7 +25,7 @@ import {
   passChapterCard,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { settlePageAnimations } from "./support/animations.ts";
+import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
 
 /**
@@ -434,23 +434,9 @@ const checkHelp = async (game: Game, state: string) => {
   await expect(tombState(board, state)).toBeVisible();
 };
 
-const shoot = async (testInfo: TestInfo, name: string, game: Game) => {
-  await settlePageAnimations(game.board);
-  await settlePageAnimations(game.pad);
-  const dir = process.env.BT_SHOTS_DIR;
-  if (dir) {
-    await game.pad.screenshot({ path: `${dir}/${name}-ipad.png` });
-    await game.board.screenshot({ path: `${dir}/${name}-board.png` });
-  }
-  await testInfo.attach(`${name}-ipad`, {
-    body: await game.pad.screenshot(),
-    contentType: "image/png",
-  });
-  await testInfo.attach(`${name}-board`, {
-    body: await game.board.screenshot(),
-    contentType: "image/png",
-  });
-};
+/** The board and the iPad, through capturePair (#868). */
+const shoot = (testInfo: TestInfo, name: string, game: Game) =>
+  capturePair(testInfo, { board: game.board, pads: [game.pad], pairId: name });
 
 /** The picture is on the board and its file decoded: a broken image has no natural width. */
 const expectArt = async (board: Page, assetId: string) => {
