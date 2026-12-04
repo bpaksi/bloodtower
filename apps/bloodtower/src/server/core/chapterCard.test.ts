@@ -555,6 +555,22 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     expect(table()?.freedSkull ?? null).toBeNull();
   });
 
+  it("C4/07 EV-08: after a restart on the close Scroll, chapter 2 is still entered", async () => {
+    const game = await realGame(SEED);
+    await game.tick(4_000);
+    await winChapterOne(game);
+    await game.tick(4_000);
+    expect(beat(game)?.stage).toBe("close");
+    const again = await game.restart();
+    expect(beat(again)?.stage).toBe("close");
+    await again.tick(4_000);
+    expect(beat(again)).toMatchObject({ stage: "card", chapter: 2 });
+    const store = chapters(again);
+    expect(store.entered).toEqual([1, 2]);
+    expect(store.nodes.filter((n) => n === "card:2")).toHaveLength(1);
+    expect(store.bounds).toEqual(["N", "E"]);
+  });
+
   it("EV-19: Set the table never moves on by itself", async () => {
     const game = await realGame(SEED);
     await toTable(game);
