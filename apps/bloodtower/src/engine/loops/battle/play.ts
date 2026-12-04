@@ -3,7 +3,7 @@ import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition, LoopFrame } from "../../loop/types.ts";
 import { battleTuningFrom, foeWounds } from "../../rules/battle/index.ts";
 import type { GoldMap, RewardCard } from "../../rules/battle/reward.ts";
-import type { Advantage } from "../../rules/battle/strength.ts";
+import { type Advantage, roundStrength } from "../../rules/battle/strength.ts";
 import { CURSED_ADVANTAGE_LIMIT, countedAdvantages } from "../../rules/corruption/cursed.ts";
 import { itemName } from "../../rules/items/index.ts";
 import { poolSides } from "../../rules/purse/index.ts";
@@ -917,6 +917,28 @@ const pickLabelOf = (hero: BattleHero, battle: BattleState): string | null => {
   return PICK_LABEL[action.kind] ?? action.kind;
 };
 
+/**
+ * The round total while a card waits to be spent (C4/10 EV-27): the standing heroes who attack or
+ * have yet to pick add their fight, a spender adds the card's Wild instead (DEC-461, DEC-484).
+ */
+const spendTotalOf = (s: BattleState): { spendTotal?: BattleScene["spendTotal"] } => {
+  if (s.node !== "actions") return {};
+  let fight = 0;
+  let wild = 0;
+  const heroIds: string[] = [];
+  for (const hero of s.heroes) {
+    if (hero.out) continue;
+    const action = s.picks[hero.id];
+    if (action?.kind === "spend") {
+      wild += hero.spendable?.find((card) => card.id === action.item)?.wild ?? 0;
+      heroIds.push(hero.id);
+    } else if (!action || action.kind === "attack") {
+      fight += roundStrength(hero).strength;
+    }
+  }
+  return heroIds.length > 0 ? { spendTotal: { fight, wild, heroIds } } : {};
+};
+
 /** The battle as the board and the iPads read it. Null when the stack holds no battle. */
 export const battleSceneOf = (
   play: PlayState,
@@ -990,8 +1012,18 @@ export const battleSceneOf = (
             }
           : null,
         marked: !hero.out && hero.corruptions === CORRUPTION_LOSS_LIMIT - 1,
+        ...(hero.spendable && hero.spendable.length > 0
+          ? {
+              spendable: hero.spendable.map((card) => ({
+                id: card.id,
+                name: questItemName(card.id),
+                wild: card.wild,
+              })),
+            }
+          : {}),
       };
     }),
+    ...spendTotalOf(s),
     waiting: waitingFor(s),
     choice: s.choice,
     warn: s.heroes
