@@ -9,6 +9,7 @@ import { WINDOW_GLOWS } from "../board/boardWindowMask.ts";
 import { SoundDialog } from "../board/SoundDialog.tsx";
 import "../../styles/title-screen.css";
 import { BLOOD_TOWER_BANNER_SRC } from "./banner.ts";
+import { InkBats } from "./InkBats.tsx";
 import { INTRO_CAPTIONS_URL, INTRO_MOVIE_URL, WINDOW_SILHOUETTE_URL } from "./introMovie.ts";
 
 type IntroState = "idle" | "playing" | "paused" | "ended" | "error";
@@ -200,6 +201,7 @@ export function TitleScreen() {
           aria-hidden="true"
           data-window-silhouette=""
         />
+        <InkBats />
         {WINDOW_GLOWS.map((glow) => (
           <div
             key={glow.group}
