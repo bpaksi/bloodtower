@@ -400,6 +400,7 @@ export const buildingModel = (
           actionId: "build" as const,
           label: row.label,
           enabled: !row.disabled,
+          ...(row.reason ? { reason: row.reason } : {}),
         })),
         {
           promptId: buildPromptId(group, serial, "qleave"),

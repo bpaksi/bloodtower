@@ -98,8 +98,9 @@ type LoadedStory = Extract<ReturnType<typeof loadPackV2Dir>, { ok: true; kind: "
  * tuning there is no chapter plan, and the quests still load.
  */
 const narrationFrom = (story: LoadedStory["pack"], assets: PackAssetIndex) => {
+  const seals = new Set((story.seals ?? []).flatMap((seal) => (seal.voice ? [seal.voice] : [])));
   const lines = story.assets.flatMap((row) =>
-    row.type === "line" && OUTCOME_LINE_IDS.includes(row.id) ? [row.id] : [],
+    row.type === "line" && (OUTCOME_LINE_IDS.includes(row.id) || seals.has(row.id)) ? [row.id] : [],
   );
   // A clip is packed when the asset route can serve it by id: named by `assets/index.json`, or
   // declared with its own file in pack.yaml.
@@ -108,35 +109,73 @@ const narrationFrom = (story: LoadedStory["pack"], assets: PackAssetIndex) => {
   return { lines, clips: lines.filter(packed) };
 };
 
+/**
+ * The story's seals, each with the base pack's boon at the same place (DEC-303, Q-C3-17). A seal
+ * with no boon row is reported as a pack issue and left out.
+ */
+const sealDefs = (
+  story: LoadedStory["pack"],
+  base: LoadedStory["base"],
+  issues: PackV2LoadIssue[],
+) =>
+  (story.seals ?? []).flatMap((seal, index) => {
+    const boon = base.seal_boons?.[index];
+    if (!boon) {
+      issues.push({
+        rule: "P2-1",
+        file: `${story.pack_id}/pack.yaml`,
+        path: `seals.${index}`,
+        message: `P2-1: seal ${seal.id} has no boon: base pack ${base.pack_id} lists too few seal_boons.`,
+      });
+      return [];
+    }
+    const caption = story.assets.find((row) => row.id === seal.voice)?.text;
+    return [
+      {
+        id: seal.id,
+        name: seal.name,
+        glyph: boon.glyph,
+        boon: boon.text,
+        moves: boon.move,
+        ...(seal.voice ? { line: seal.voice } : {}),
+        ...(caption ? { caption } : {}),
+      },
+    ];
+  });
+
 const storyPlayData = (
   story: LoadedStory["pack"],
-  tuning: LoadedStory["base"]["tuning"],
+  base: LoadedStory["base"],
   assets: PackAssetIndex,
-): StoryPlayData => ({
-  narration: narrationFrom(story, assets),
-  quests: { chapters: story.chapters, scenes: story.scenes, items: story.items },
-  ...(tuning ? { tuning } : {}),
-  chapters: tuning
-    ? {
-        chapters: story.chapters.map((chapter) => ({
-          id: chapter.id,
-          index: chapter.index,
-          kingdoms: chapter.kingdoms,
-          quests: chapter.quests.flatMap((quest) =>
-            quest.place ? [{ id: quest.id, spaceId: quest.place.space }] : [],
-          ),
-        })),
-        seals: [],
-        c3EndAfterChapter1: tuning.c3_end_after_chapter_1,
-        c4EndAfterChapter3: tuning.c4_end_after_chapter_3,
-        foeLevel: {
-          chapter1: tuning.setup.foe_level_by_chapter.chapter_1,
-          perChapter: tuning.setup.foe_level_by_chapter.per_chapter,
-        },
-        sealBreakMin: tuning.skulls.seal_break.min,
-      }
-    : null,
-});
+  issues: PackV2LoadIssue[],
+): StoryPlayData => {
+  const tuning = base.tuning;
+  return {
+    narration: narrationFrom(story, assets),
+    quests: { chapters: story.chapters, scenes: story.scenes, items: story.items },
+    ...(tuning ? { tuning } : {}),
+    chapters: tuning
+      ? {
+          chapters: story.chapters.map((chapter) => ({
+            id: chapter.id,
+            index: chapter.index,
+            kingdoms: chapter.kingdoms,
+            quests: chapter.quests.flatMap((quest) =>
+              quest.place ? [{ id: quest.id, spaceId: quest.place.space }] : [],
+            ),
+          })),
+          seals: sealDefs(story, base, issues),
+          c3EndAfterChapter1: tuning.c3_end_after_chapter_1,
+          c4EndAfterChapter3: tuning.c4_end_after_chapter_3,
+          foeLevel: {
+            chapter1: tuning.setup.foe_level_by_chapter.chapter_1,
+            perChapter: tuning.setup.foe_level_by_chapter.per_chapter,
+          },
+          sealBreakMin: tuning.skulls.seal_break.min,
+        }
+      : null,
+  };
+};
 
 /**
  * A story pack that failed to load, as a door that is not playable. It reads only the manifest's
@@ -270,7 +309,7 @@ export const loadStoryCatalog = (packsDir: string): StoryCatalog => {
       })),
       setup: mergeSetupSteps(packSteps),
       heroes,
-      play: storyPlayData(story, loaded.base.tuning, assetIndex),
+      play: storyPlayData(story, loaded.base, assetIndex, issues),
     };
     stories.push(shellStory);
     // The demo entry's line rows and packed files (A1-8b-2, D49). Ids only.

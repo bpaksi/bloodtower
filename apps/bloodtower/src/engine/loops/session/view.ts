@@ -24,7 +24,13 @@ import { inNightPhase } from "../../hints/flow.ts";
 import { heldItems, itemName } from "../../rules/items/index.ts";
 import { isPurseAmount, poolSides } from "../../rules/purse/index.ts";
 import { virtueName } from "../../rules/virtues/index.ts";
-import { buildChapterBeat, CHAPTER_COPY_LINES } from "../../views/chapter.ts";
+import {
+  buildChapterBeat,
+  CHAPTER_COPY_LINES,
+  freedSkullsLine,
+  isSealBreakBeat,
+  SEAL_BREAK_HELP_SCREEN,
+} from "../../views/chapter.ts";
 import { comingDrop, dayPhaseView, rollView } from "../../views/day.ts";
 import { buildOutcomeView, type OutcomeView } from "../../views/outcome.ts";
 import { questItemName } from "../../views/questItems.ts";
@@ -760,7 +766,10 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
         }
       : {}),
     building: outcome ? null : buildBuilding(state),
-    chapterBeat: outcome ? null : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId),
+    chapterBeat: outcome
+      ? null
+      : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId, state.towerLinked),
+    skullsNote: outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId),
     outcome,
     ...(state.unconfirmedPieces.length > 0
       ? { unconfirmedPieces: state.unconfirmedPieces.length }
@@ -1142,10 +1151,13 @@ const helpScreenFor = (state: ShellState): string => {
     return "outcome-scene";
   }
   // The chapter's beats (C3/15): Set the table has its own help (EV-21); the others share one.
-  const beat =
-    state.screen === "play" && !openingMomentId(state)
-      ? buildChapterBeat(state.play, state.loops.stack.at(-1)?.loopId)
-      : null;
+  // A live seal break, through its freed skulls, has its own (C4/13 EV-08).
+  const inChapter = state.screen === "play" && !openingMomentId(state);
+  const topLoop = state.loops.stack.at(-1)?.loopId;
+  const beat = inChapter ? buildChapterBeat(state.play, topLoop, state.towerLinked) : null;
+  if ((beat && isSealBreakBeat(beat)) || (inChapter && freedSkullsLine(state.play, topLoop))) {
+    return SEAL_BREAK_HELP_SCREEN;
+  }
   if (beat) return beat.stage === "table" ? "set-the-table" : "chapter-card";
   if (
     state.screen === "play" &&

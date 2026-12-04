@@ -1,5 +1,6 @@
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
-import { tryChapters } from "../loops/chapter/chapters.ts";
+import { endsAtC4Chapter, endsGame, tryChapters } from "../loops/chapter/chapters.ts";
+import { tableDonePromptId } from "../loops/chapter/loop.ts";
 import type { PlayState } from "../loops/chapter/playState.ts";
 
 /*
@@ -44,9 +45,15 @@ export const CHAPTER_COPY_LINES = {
   tableTokens: (quests: string[]) => `Quest tokens: ${quests.join(", ")}`,
   tableSkulls: (n: number) => `Freed skulls: ${n}`,
   tableDone: "Done",
+  /** C4/13 Copy `board.won` and `board.skulls`: the board's lines around a live seal break. */
+  sealBreaks: "The chapter is won. A seal breaks.",
+  skullsFreed: "Skulls are freed. Choose a kingdom.",
 } as const;
 
-export type ChapterBeatStage = "card" | "stamp" | "close" | "reveal" | "table";
+/** The help screen of the live seal break (C4/13 Copy `help.seal-break-live`). */
+export const SEAL_BREAK_HELP_SCREEN = "seal-break-live";
+
+export type ChapterBeatStage = "card" | "stamp" | "close" | "reveal" | "table" | "seal";
 
 export type ChapterTableRowView = { id: "seal" | "skulls" | "tokens"; label: string };
 
@@ -69,13 +76,44 @@ export type ChapterBeatView = {
   holdMs: number;
   /** The narration line whose audio end ends the beat, or null for the 4 s timer. */
   lineId: string | null;
-  seal: { name: string; glyph: string; boon: string } | null;
+  /**
+   * The lit seal, on the Reveal and on a game's last seal break. `boon` is null on the last break,
+   * which reveals no glyph (C4/08 EV-07). `line` is the seal line's words; `clip` says the board
+   * has its audio and ends the beat when it ends.
+   */
+  seal: {
+    name: string;
+    glyph: string;
+    boon: string | null;
+    line: string | null;
+    clip: boolean;
+  } | null;
+  /** C4/13 `board.won`, on the close Scroll when a seal breaks next. */
+  note: string | null;
   table: {
     title: string;
     rows: ChapterTableRowView[];
     done: string;
     promptId: string;
+    /** The Done that also confirms the seal, when the seal row is ticked (C4/13 EV-05). */
+    sealPromptId: string | null;
   } | null;
+};
+
+/** True while the beat is part of a live seal break, whose help it shows (C4/13 EV-08). */
+export const isSealBreakBeat = (beat: ChapterBeatView): boolean =>
+  beat.note !== null || beat.seal !== null || Boolean(beat.table?.sealPromptId);
+
+/** The board's line while freed skulls wait to be placed, else null (C4/13 `board.skulls`). */
+export const freedSkullsLine = (
+  play: PlayState | null | undefined,
+  topLoopId: string | undefined,
+): string | null => {
+  if (!play || topLoopId !== "chapter") return null;
+  const store = tryChapters(play);
+  return store?.stage === "place" && store.skullsToPlace > 0
+    ? CHAPTER_COPY_LINES.skullsFreed
+    : null;
 };
 
 const questName = (id: string): string => QUEST_TOKEN_NAMES[id] ?? id;
@@ -84,26 +122,25 @@ const questName = (id: string): string => QUEST_TOKEN_NAMES[id] ?? id;
 export const buildChapterBeat = (
   play: PlayState | null | undefined,
   topLoopId: string | undefined,
+  towerLinked: boolean,
 ): ChapterBeatView | null => {
   if (!play || topLoopId !== "chapter") return null;
   const store = tryChapters(play);
   const stage = store?.stage;
-  if (
-    !store ||
-    (stage !== "card" &&
-      stage !== "stamp" &&
-      stage !== "close" &&
-      stage !== "reveal" &&
-      stage !== "table")
-  ) {
-    return null;
-  }
+  if (!store || stage === undefined || stage === "place" || stage === "days") return null;
   const chapter = store.current;
   const def = store.plan.chapters.find((row) => row.index === chapter);
   if (!def) return null;
   const copy = CHAPTER_COPY[def.id];
   const auto = stage !== "table";
-  const seal = stage === "reveal" ? (store.pending?.seal ?? null) : null;
+  const seal = stage === "reveal" || stage === "seal" ? (store.pending?.seal ?? null) : null;
+  const lineId = auto ? (store.wait?.lineId ?? null) : null;
+  // A seal breaks after this Scroll: the chapter closes with the tower, and a seal is still whole.
+  const breaksNext =
+    stage === "close" &&
+    towerLinked &&
+    (!endsGame(store, chapter) || endsAtC4Chapter(store, chapter)) &&
+    store.plan.seals.some((row) => !store.brokenSeals.includes(row.id));
   const rows = store.table
     ? ([
         ...(store.table.seal ? [{ id: "seal", label: store.table.seal.name }] : []),
@@ -128,17 +165,25 @@ export const buildChapterBeat = (
     cue: stage === "card" ? "CUE-004" : stage === "stamp" ? "CUE-005" : null,
     tick: auto ? CHAPTER_COPY_LINES.tickAuto : null,
     holdMs: AUTO_ADVANCE_MS,
-    lineId: auto ? (store.wait?.lineId ?? null) : null,
+    lineId,
     seal: seal
-      ? { name: seal.name, glyph: seal.glyph, boon: CHAPTER_COPY_LINES.sealBoon(seal.boon) }
+      ? {
+          name: seal.name,
+          glyph: seal.glyph,
+          boon: stage === "reveal" ? CHAPTER_COPY_LINES.sealBoon(seal.boon) : null,
+          line: seal.caption ?? null,
+          clip: seal.line !== undefined && lineId === seal.line,
+        }
       : null,
+    note: breaksNext ? CHAPTER_COPY_LINES.sealBreaks : null,
     table:
       stage === "table" && store.table
         ? {
             title: CHAPTER_COPY_LINES.tableTitle,
             rows,
             done: CHAPTER_COPY_LINES.tableDone,
-            promptId: `table-done--${chapter}`,
+            promptId: tableDonePromptId(chapter),
+            sealPromptId: store.table.seal ? tableDonePromptId(chapter, true) : null,
           }
         : null,
   };

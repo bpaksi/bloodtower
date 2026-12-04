@@ -9,7 +9,9 @@ const rec = (
   gameId: string,
   outcome: GameRecord["outcome"],
   minutes: number | null,
-  key: Partial<Pick<GameRecord, "storyId" | "length" | "difficulty" | "partySize">> = {},
+  key: Partial<
+    Pick<GameRecord, "storyId" | "length" | "difficulty" | "partySize" | "endRule">
+  > = {},
 ): GameRecord => {
   seq += 1;
   return {
@@ -20,12 +22,36 @@ const rec = (
     length: "standard",
     difficulty: "normal",
     partySize: 2,
+    endRule: "chapter_3",
     activeMs: minutes === null ? null : minutes * MIN,
     seq,
     atWall: "2026-11-23T00:00:00.000Z",
     ...key,
   };
 };
+
+describe("C4/08 EV-06 Best time's key includes the end rule (DEC-917)", () => {
+  it("a chapter-3 win's best is 40 min and the Tower win's is 90, neither borrowing", () => {
+    const records = [rec("ch3", "won", 40), rec("tower", "won", 90, { endRule: "finale" })];
+    expect(bestLineOf(records, "ch3")).toEqual({ state: "this-game" });
+    expect(bestLineOf(records, "tower")).toEqual({ state: "this-game" });
+    const later = [
+      ...records,
+      rec("ch3-loss", "lost", 10),
+      rec("tower-loss", "lost", 10, { endRule: "finale" }),
+    ];
+    expect(bestLineOf(later, "ch3-loss")).toEqual({ state: "earlier", ms: 40 * MIN });
+    expect(bestLineOf(later, "tower-loss")).toEqual({ state: "earlier", ms: 90 * MIN });
+  });
+
+  it("an older record with no end rule stored never shares a best", () => {
+    const old = { ...rec("old", "won", 20), endRule: undefined } as unknown as GameRecord;
+    expect(bestLineOf([old, rec("new", "won", 50)], "new")).toEqual({ state: "this-game" });
+    expect(bestLineOf([rec("first", "won", 20), { ...old, outcome: "lost" }], "old")).toEqual({
+      state: "none",
+    });
+  });
+});
 
 describe("the best line (C3/10, PT-04)", () => {
   it("EV-15: the best is the shortest earlier win under the whole key", () => {

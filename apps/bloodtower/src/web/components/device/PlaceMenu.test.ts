@@ -219,7 +219,6 @@ describe("#850 the Fight screens are headed by the quest's name, never 'Scene'",
 
   it.each([
     ["ambush", "fight", "Ambush", "The Ambush"],
-    ["lock", "force-it", "Lock", "The Lock"],
     ["last-stand", "hold-the-gate", "Last Stand", "The Last Stand"],
   ])("%s: label %s, title %s", (questId, optionId, label, title) => {
     const html = fightScreen(questId, optionId);

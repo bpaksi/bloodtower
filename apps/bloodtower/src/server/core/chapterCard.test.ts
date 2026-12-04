@@ -423,6 +423,7 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
       rows: [{ id: "tokens", label: "Quest tokens: The Barrow, The Shrine" }],
       done: "Done",
       promptId: "table-done--2",
+      sealPromptId: null,
     });
     expect(boardBeat(game)?.table).toEqual(table);
     expect(beat(game)?.tick).toBeNull();
@@ -462,26 +463,37 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     await game.tick(4_000);
     const reveal = beat(game);
     expect(reveal?.stage).toBe("reveal");
-    expect(reveal?.seal?.boon).toMatch(/^Its glyph lends you strength: .+\.$/);
+    expect(reveal?.seal?.boon).toBe("Its glyph lends you strength: next roll +1 move.");
     expect(pressable(game)).toEqual([]);
-    await game.tick(4_000);
+    // The seal's line is packed, so the Reveal holds for it and not for the clock (C4/13 EV-10).
+    await game.tick(5_000);
+    expect(beat(game)?.stage).toBe("reveal");
+    game.session.narrationEnded("seal-break.01~vo-01");
+    await game.session.whenIdle();
     const rows = beat(game)?.table?.rows ?? [];
     expect(rows.map((row) => row.id)).toEqual(["seal", "tokens"]);
-    expect(["The Road Seal", "The Keep Seal", "The Warden's Seal"]).toContain(rows[0]?.label);
+    expect(rows[0]?.label).toBe("The Road Seal");
     expect(rows[1]?.label).toBe("Quest tokens: The Barrow, The Shrine");
     // No skulls were held, so none are freed: no row, and no skull prompt before or after Done.
     expect(chapters(game).skullsToPlace).toBe(0);
-    expect(pressable(game).map((a) => a.promptId)).toEqual(["table-done--2"]);
-    await game.act("table-done--2", "done");
+    // The iPad draws one Done; the second offer is what it sends with the seal row ticked (EV-05).
+    expect(beat(game)?.table?.sealPromptId).toBe("table-done--2--seal");
+    expect(pressable(game).map((a) => a.promptId)).toEqual([
+      "table-done--2--seal",
+      "table-done--2",
+    ]);
+    expect(helpScreen(game)).toBe("seal-break-live");
+    await game.act("table-done--2--seal", "done");
     expect(beat(game)).toBeNull();
+    expect(chapters(game).sealBroken).toEqual([1]);
     expect(pressable(game).some((a) => a.promptId.startsWith("skull-record--"))).toBe(false);
     expect(shellLog(game)).toEqual([
       "chapter-card-1:timeout",
       "chapter-stamp-1:timeout",
       "chapter-close-1:timeout",
       "chapter-card-2:timeout",
-      "chapter-reveal-2:timeout",
-      "table-done--2",
+      expect.stringMatching(/^chapter-reveal-2:/),
+      "table-done--2--seal",
     ]);
   });
 

@@ -9,6 +9,7 @@ import {
 import type { LoopDefinition, LoopRegistry } from "../../loop/types.ts";
 import { checkChapter, ensureClock, markQuestWon, setBuildingSkulls } from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
+import { rollDayMoves, type SplitMoveShift, splitShiftOf } from "../day/roll.ts";
 import { skullRecordPromptId } from "../day/skull.ts";
 import { openMenu } from "../encounter/picks.ts";
 import { groupTurnLoop } from "../group-turn/loop.ts";
@@ -244,8 +245,10 @@ describe("chapter loop (MEC-033)", () => {
     start(run);
     const store = ensureChapters(run.play);
     expect(store.brokenSeals).toHaveLength(1);
-    const sealed = PLAN.seals.find((s) => s.id === store.brokenSeals[0]);
-    expect(store.boons).toEqual([sealed?.boon]);
+    // Seal N breaks at chapter N.
+    const sealed = { ...PLAN.seals[0], number: 1 };
+    expect(store.brokenSeals).toEqual(["seal-a"]);
+    expect(store.boons).toEqual([sealed.boon]);
     expect(store.skullsToPlace).toBe(2);
     // C3/15 (PT-21): the story first. Chapter 1 closes won, and no skull prompt shows yet.
     expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 1, last: false });
@@ -567,6 +570,166 @@ describe("D1 a freed skull that loses the game", () => {
 
     pressFreed(again, first.fatal);
     expectLostAtFirstFreedSkull(again, savedDay);
+  });
+});
+
+describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
+  const BOONED: ChapterPlan = {
+    ...PLAN,
+    c3EndAfterChapter1: false,
+    seals: PLAN.seals.map((seal) => ({ ...seal, moves: 1 })),
+  };
+
+  const booned = (options: { tower: boolean; startChapter?: number; c4?: boolean }): Run => {
+    const run = setup({ c3End: false, tower: options.tower });
+    configureChapters(
+      run.play,
+      { ...BOONED, c4EndAfterChapter3: options.c4 === true },
+      { startChapter: options.startChapter ?? 1 },
+    );
+    return run;
+  };
+
+  const events = (run: Run): string[] =>
+    (ensureChapters(run.play).events ?? []).map((row) => `${row.event}:${row.chapter}`);
+
+  const placeFreed = (run: Run, times: number): void => {
+    for (let i = 0; i < times; i++) {
+      const frame = chapterFrame(run);
+      if (!frame) throw new Error("no chapter frame");
+      frame.local = handleChapterPress(
+        frame.local as ChapterLocal,
+        skullRecordPromptId(run.play.dayNumber, spaceIn("N", 0)),
+      );
+      resume(run);
+    }
+  };
+
+  const confirmSeal = (run: Run, ticked: boolean): void => {
+    const frame = chapterFrame(run);
+    if (!frame) throw new Error("no chapter frame");
+    const local = frame.local as ChapterLocal;
+    frame.local = handleChapterPress(
+      local,
+      tableDonePromptId(local.chapter, ticked),
+      TABLE_DONE_ACTION,
+    );
+    resume(run);
+  };
+
+  it("C4/13 EV-01: each beat is logged once, in order, through the freed skulls", () => {
+    const run = booned({ tower: true });
+    ensureClock(run.play).held = 2;
+    script = { 1: { done: ["herald", "ambush"] } };
+    start(run);
+    const two = nextChapter(run, { stopAtTable: true });
+    confirmSeal(two, true);
+    placeFreed(two, 2);
+    expect(events(two)).toEqual([
+      "chapter.card:1",
+      "chapter.stamp:1",
+      "scroll.shown:1",
+      "chapter.card:2",
+      "seal.broken:2",
+      "glyph.revealed:2",
+      "table.shown:2",
+      "table.done:2",
+      "skulls.placed:2",
+    ]);
+  });
+
+  it("C4/13 EV-05: Done with the seal row ticked records seal_broken", () => {
+    const run = booned({ tower: true, startChapter: 2 });
+    script = { 1: { done: ["c2-a"] } };
+    start(run);
+    const three = nextChapter(run, { stopAtTable: true });
+    confirmSeal(three, true);
+    expect(ensureChapters(run.play).sealBroken).toEqual([2]);
+  });
+
+  it("C4/13 EV-24: Done with the seal row unticked goes on and records no seal", () => {
+    const run = booned({ tower: true });
+    ensureClock(run.play).held = 2;
+    script = { 1: { done: ["herald", "ambush"] } };
+    start(run);
+    const two = nextChapter(run, { stopAtTable: true });
+    confirmSeal(two, false);
+    expect(ensureChapters(run.play).sealBroken).toBeUndefined();
+    expect(two.runtime.prompt?.promptId).toContain("skull-record--");
+  });
+
+  it("C4/07 EV-08: the boon is waiting before the first freed skull and rides one roll", () => {
+    const run = booned({ tower: true });
+    ensureClock(run.play).held = 2;
+    script = { 1: { done: ["herald", "ambush"] } };
+    start(run);
+    const store = ensureChapters(run.play);
+    expect(store.rollBonus).toBe(1);
+    expect(store.skullsToPlace).toBe(2);
+
+    rollDayMoves(run.play, run.seed);
+    const first = Object.values(ensureClock(run.play).shifts);
+    expect(first.length).toBeGreaterThan(0);
+    // The total is the dice, the other shifts, then the boon.
+    const floor = ensureClock(run.play).tuning.moveFloor;
+    const total = (shift: SplitMoveShift, boon: number): number =>
+      Math.max(floor, shift.raw + boon + shift.virtue + shift.corruption + splitShiftOf(shift));
+    for (const shift of first) expect(shift).toMatchObject({ boon: 1, total: total(shift, 1) });
+    expect(store.rollBonus).toBe(0);
+
+    rollDayMoves(run.play, run.seed);
+    for (const shift of Object.values(ensureClock(run.play).shifts)) {
+      expect(shift).not.toHaveProperty("boon");
+      expect(shift.total).toBe(total(shift, 0));
+    }
+  });
+
+  it("C4/07 EV-03: with the C4 rule off, chapter 3's quests break its seal before the Tower unlocks", () => {
+    const run = booned({ tower: true, startChapter: 3 });
+    ensureClock(run.play).held = 2;
+    script = { 1: { done: ["lock", "last-stand"] } };
+    startRootLoop(registry, run.seed, 0, run.runtime, run.effects, "chapter");
+    // The card first, then the day that finishes both quests, up to the seal's Reveal.
+    const store = ensureChapters(run.play);
+    passChapterBeats(run.runtime, run.play, () => advance(run), { stopAtReveal: true });
+    expect(store.stage).toBe("reveal");
+    expect(store.brokenSeals).toEqual(["seal-c"]);
+    expect(store.towerUnlocked).toBe(false);
+    passChapterBeats(run.runtime, run.play, () => advance(run));
+    expect(run.runtime.prompt?.promptId).toContain("skull-record--");
+    expect(store.towerUnlocked).toBe(false);
+    placeFreed(run, 2);
+    expect(store.towerUnlocked).toBe(true);
+    expect(store.table).toBeNull();
+    expect(run.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
+  });
+
+  it("C4/08 EV-07: winning chapter 3 breaks the Warden's seal alone, then the game is won", () => {
+    const run = booned({ tower: true, startChapter: 3, c4: true });
+    ensureClock(run.play).held = 2;
+    script = { 1: { done: ["lock", "last-stand"] } };
+    start(run);
+    const store = ensureChapters(run.play);
+    expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 3, last: true });
+    expect(store.brokenSeals).toEqual(["seal-c"]);
+    expect(store.boons).toEqual([]);
+    expect(store.skullsToPlace).toBe(0);
+    expect(store.table).toBeNull();
+    expect(events(run)).toEqual([
+      "chapter.card:3",
+      "chapter.stamp:3",
+      "scroll.shown:3",
+      "seal.broken:3",
+    ]);
+  });
+
+  it("C4/08: with no tower, chapter 3 wins with no seal beat", () => {
+    const run = booned({ tower: false, startChapter: 3, c4: true });
+    script = { 1: { done: ["lock", "last-stand"] } };
+    start(run);
+    expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 3, last: true });
+    expect(ensureChapters(run.play).brokenSeals).toEqual([]);
+    expect(events(run)).not.toContain("seal.broken:3");
   });
 });
 

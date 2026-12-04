@@ -40,6 +40,7 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
       scenes: _scenes,
       items: _items,
       endings: _endings,
+      seals: _seals,
       ...restAfter
     } = after;
     expect(oldTitle).toBe("Proving Grounds");
@@ -421,14 +422,6 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
         text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
       },
       {
-        id: "lock.fight-won~vo-01",
-        type: "line",
-        target: "storyboard",
-        status: "placeholder",
-        speaker: "narrator",
-        text: "The gate gives way. The Warden's crest cracks across the iron.",
-      },
-      {
         id: "last-stand.opening~vo-01",
         type: "line",
         target: "storyboard",
@@ -502,7 +495,6 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       "item.tomas-map",
       "last-stand.fight-won~vo-01",
       "last-stand.opening~vo-01",
-      "lock.fight-won~vo-01",
       "lock.opening~vo-01",
       "painting.ch1-the-roads",
       "painting.ch2-the-keep",
@@ -602,11 +594,6 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
         id: "lock.opening~vo-01",
         speaker: "narrator",
         text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
-      },
-      {
-        id: "lock.fight-won~vo-01",
-        speaker: "narrator",
-        text: "The gate gives way. The Warden's crest cracks across the iron.",
       },
       {
         id: "last-stand.opening~vo-01",

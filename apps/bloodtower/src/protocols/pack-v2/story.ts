@@ -80,6 +80,14 @@ const setupStepSchema = z.strictObject({
 
 const ENGINE_SETUP_STEP_ID = "seals-and-skulls";
 
+/** A story's name and spoken line for one seal, in the order they break (DEC-303, Q-C4-10). */
+const sealSchema = z.strictObject({
+  id: idSchema,
+  name: z.string().min(1).max(80),
+  /** The `line` asset of this pack played at that seal's break. */
+  voice: assetIdSchema.optional(),
+});
+
 export const storyPackSchema = z
   .strictObject({
     format: z.literal(2),
@@ -115,6 +123,7 @@ export const storyPackSchema = z
     items: z.array(sceneItemSchema).optional(),
     /** Win lines by flag (DEC-664) and one loss scene per way to lose (DEC-043). */
     endings: endingsSchema.optional(),
+    seals: z.array(sealSchema).max(8).optional(),
     assets: z
       .array(
         z
@@ -171,6 +180,19 @@ export const storyPackSchema = z
         code: "custom",
         message: "P2-1: seals-and-skulls is an engine setup step, not a pack step.",
       });
+    }
+    const seals = pack.seals ?? [];
+    if (new Set(seals.map((seal) => seal.id)).size !== seals.length) {
+      ctx.addIssue({ code: "custom", message: "P2-1: each seal id is unique." });
+    }
+    for (const seal of seals) {
+      if (!seal.voice) continue;
+      if (!pack.assets.some((row) => row.id === seal.voice && row.type === "line")) {
+        ctx.addIssue({
+          code: "custom",
+          message: `P2-1: seal ${seal.id} names a line the pack does not declare: ${seal.voice}.`,
+        });
+      }
     }
   });
 

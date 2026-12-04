@@ -68,6 +68,8 @@ export type GameRecordPayloadV1 = {
   taps?: number;
   /** The game's stats as they stood at the end (DEC-627). Absent: none were known. */
   stats?: GameRecordStatsV1;
+  /** Which rule could end the game won (DEC-917). Absent: unknown. */
+  endRule?: "chapter_3" | "finale";
 };
 
 /** Stored stats (DEC-627). Null: the game never knew the value; it is shown as unavailable. */
@@ -75,15 +77,24 @@ export type GameRecordStatsV1 = {
   questsDone: number | null;
   corruptionsTaken: number | null;
   goldLeft: number | null;
+  /** C4/08 EV-03. Absent on a row from before these counts. */
+  battles_won?: number;
+  retreats?: number;
+  falls?: number;
+  tomb_rooms?: number;
 };
 
-/** Q-C3-18: the five kinds of key moment. */
+const LATER_COUNTS = ["battles_won", "retreats", "falls", "tomb_rooms"] as const;
+
+/** The Q-C3-18 five kinds of key moment, and C4's two (DEC-955). */
 export const KEY_MOMENT_KINDS = [
   "quest-done",
   "item-gained",
   "building-fallen",
   "corruption-taken",
   "chapter-won",
+  "km.battle_won",
+  "km.tomb_cleared",
 ] as const;
 export type KeyMomentKind = (typeof KEY_MOMENT_KINDS)[number];
 
@@ -120,7 +131,7 @@ const parseRecordStats = (raw: unknown): GameRecordStatsV1 => {
   if (typeof raw !== "object" || raw === null)
     throw new Error("game-record stats must be an object.");
   const stats = raw as Record<string, unknown>;
-  const count = (key: "questsDone" | "corruptionsTaken" | "goldLeft"): number | null => {
+  const count = (key: keyof GameRecordStatsV1): number | null => {
     const value = stats[key];
     if (value === null) return null;
     if (typeof value !== "number" || !Number.isInteger(value)) {
@@ -128,11 +139,18 @@ const parseRecordStats = (raw: unknown): GameRecordStatsV1 => {
     }
     return value;
   };
-  return {
+  const parsed: GameRecordStatsV1 = {
     questsDone: count("questsDone"),
     corruptionsTaken: count("corruptionsTaken"),
     goldLeft: count("goldLeft"),
   };
+  for (const key of LATER_COUNTS) {
+    if (stats[key] === undefined) continue;
+    const value = count(key);
+    if (value === null) throw new Error(`game-record stats ${key} must be a whole number.`);
+    parsed[key] = value;
+  }
+  return parsed;
 };
 
 /** The game clock: it runs while the game is played and stops for a pause, a quit or the end. */
@@ -298,11 +316,17 @@ export const parseHostPayload = <K extends HostEventKind>(
       if (typeof parsed.endedWall === "string") record.endedWall = parsed.endedWall;
       if (typeof parsed.taps === "number") record.taps = parsed.taps;
       if (parsed.stats !== undefined) record.stats = parseRecordStats(parsed.stats);
+      if (parsed.endRule !== undefined) {
+        if (parsed.endRule !== "chapter_3" && parsed.endRule !== "finale") {
+          throw new Error("game-record endRule must be chapter_3 or finale.");
+        }
+        record.endRule = parsed.endRule;
+      }
       return record as never;
     }
     case "key-moment": {
       if (!(KEY_MOMENT_KINDS as readonly unknown[]).includes(parsed.moment)) {
-        throw new Error("key-moment moment is not one of the five (Q-C3-18).");
+        throw new Error("key-moment moment is not a known kind (Q-C3-18, DEC-955).");
       }
       if (
         parsed.day !== null &&

@@ -99,9 +99,7 @@ describe("#842 every Ruined Keep quest has its title and the script's lines", ()
   });
 
   it("#850: the Fight wins, one line each, at 120 characters or fewer", () => {
-    // Force it is still in the test pack until #450's build PR removes it (DEC-674).
     const wins = [
-      ["lock", "force-it", "The gate gives way. The Warden's crest cracks across the iron."],
       [
         "last-stand",
         "hold-the-gate",

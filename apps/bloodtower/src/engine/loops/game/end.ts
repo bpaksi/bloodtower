@@ -21,10 +21,6 @@ export type GameEnd = {
   end?: "chapter_3";
 };
 
-/** Placeholder win copy for the C4 chapter 3 end (Q-C4-01); the real line replaces it. */
-export const CHAPTER_3_WIN_COPY =
-  '[COPY: chapter 3 win, Loremaster = "The Lock is turned and the last stand held. The Warden\'s door is open, for now."]';
-
 export const WIN_SCENE_ID = "win";
 
 /** One loss scene per way to lose (DEC-144). */

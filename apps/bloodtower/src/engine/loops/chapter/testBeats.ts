@@ -19,11 +19,11 @@ export const passChapterBeats = (
   runtime: { stack: LoopFrame[] },
   play: PlayState,
   resume: () => void,
-  options: { stopAtTable?: boolean } = {},
+  options: { stopAtTable?: boolean; stopAtReveal?: boolean } = {},
 ): void => {
   for (let guard = 0; guard < 50; guard += 1) {
     const wait = openChapterWait(runtime.stack, play);
-    if (wait) {
+    if (wait && !(options.stopAtReveal && tryChapters(play)?.stage === "reveal")) {
       endChapterWait(runtime.stack, play, wait.id);
       resume();
       continue;

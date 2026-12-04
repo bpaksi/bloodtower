@@ -1283,14 +1283,16 @@ export function CoreDeviceScreen({
               <p className="bt-label" data-chapter-label="">
                 {beat.label}
               </p>
-              {beat.stage === "reveal" && beat.seal ? (
+              {beat.seal ? (
                 <>
                   <h2 className="text-xl font-semibold" data-seal-name="">
                     {beat.seal.name}
                   </h2>
-                  <p className="mt-2 text-lg" data-seal-boon="">
-                    {beat.seal.boon}
-                  </p>
+                  {beat.seal.boon ? (
+                    <p className="mt-2 text-lg" data-seal-boon="">
+                      {beat.seal.boon}
+                    </p>
+                  ) : null}
                 </>
               ) : (
                 <>
