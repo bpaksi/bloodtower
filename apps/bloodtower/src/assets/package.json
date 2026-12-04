@@ -17,9 +17,9 @@
     "redo": "tsx redo/main.ts"
   },
   "dependencies": {
-    "@asset-studio/cli": "0.2.2",
-    "@asset-studio/formats": "0.2.2",
-    "@asset-studio/player": "0.2.2",
+    "@asset-studio/cli": "0.4.0",
+    "@asset-studio/formats": "0.4.0",
+    "@asset-studio/player": "0.4.0",
     "sharp": "0.35.5",
     "tsx": "4.23.15",
     "yaml": "2.9.1"
