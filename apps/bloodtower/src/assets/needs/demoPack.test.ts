@@ -114,6 +114,13 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
         path: "assets/painting.finale-loss.webp",
       },
       {
+        id: "painting.seal-break-final",
+        type: "still",
+        target: "storyboard",
+        status: "final",
+        path: "assets/painting.seal-break-final.webp",
+      },
+      {
         id: "painting.quest-herald",
         type: "still",
         target: "storyboard",
@@ -421,12 +428,12 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
         text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
       },
       {
-        id: "lock.fight-won~vo-01",
+        id: "lock.walked-away~vo-01",
         type: "line",
         target: "storyboard",
         status: "placeholder",
         speaker: "narrator",
-        text: "The gate gives way. The Warden's crest cracks across the iron.",
+        text: "The gate stays shut. Whatever fits that hollow, you don't have it yet.",
       },
       {
         id: "last-stand.opening~vo-01",
@@ -502,8 +509,8 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       "item.tomas-map",
       "last-stand.fight-won~vo-01",
       "last-stand.opening~vo-01",
-      "lock.fight-won~vo-01",
       "lock.opening~vo-01",
+      "lock.walked-away~vo-01",
       "painting.ch1-the-roads",
       "painting.ch2-the-keep",
       "painting.ch3-the-tower",
@@ -521,6 +528,7 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       "painting.quest-herald",
       "painting.quest-last-stand",
       "painting.quest-shrine",
+      "painting.seal-break-final",
       "painting.tower-basement-map",
       "painting.tower-main-map",
       "painting.tower-top-map",
@@ -604,9 +612,9 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
         text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
       },
       {
-        id: "lock.fight-won~vo-01",
+        id: "lock.walked-away~vo-01",
         speaker: "narrator",
-        text: "The gate gives way. The Warden's crest cracks across the iron.",
+        text: "The gate stays shut. Whatever fits that hollow, you don't have it yet.",
       },
       {
         id: "last-stand.opening~vo-01",

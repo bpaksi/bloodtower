@@ -60,6 +60,7 @@ One line per asset id in `packs/test/assets/index.json`; EV-04 checks every id i
 - [x] item.tomas-map — approved by Bob 2026-12-02
 - [x] item.signet — approved by Bob 2026-12-02
 - [x] item.oath-blade — approved by Bob 2026-12-02
+- [x] painting.seal-break-final — approved by Bob 2026-12-04 12:21 PM ET
 
 Change note 2026-11-02: avatar.loremaster (portrait, anchor, mouth-A–H) removed — talking portrait deferred, not in 1.0 (Bob, Nov 1: Loremaster is audio + captions). Cover locked as painting.cover. Small tweak; no re-approval per Bob's Nov 1 rule.
 
@@ -123,6 +124,8 @@ Change note 2026-11-27 (ruling 30 redo, after Bob listened at 7:40 AM ET): all t
 Change note 2026-11-27 (music, by Bob's direction at 8:00 AM ET, “all 3 should have music, slight different variances”): all three listen sounds now carry a variation of one shared low, dark cavern music motif (a D minor drone with a soft upper note), made with ffmpeg only. snd.listen-nothing is the calm variation under faint drips and a slight breeze; snd.listen-battle is a slightly tenser, pulsing variation under muffled talking and a crackling fire; snd.listen-trap is the dread variation, which plays alone after the catch, once the room tone drops out. Now 2.5 s each, still about −20 LUFS, still `draft` and unticked.
 
 Change note 2026-11-27 (Bob's 8:00 AM ET notes, applied): snd.listen-trap is now “ambience drops out, dread music only, no mechanism”: the shared cavern bed and motif, then the room tone, breeze and one far drip drain away fast, leaving only the dread variation; the catch, ratchet and grind are removed. snd.listen-battle is now “low talking and fire”: two muffled voices and a fire crackle over the tenser variation, with no footsteps or hits. snd.listen-nothing keeps the calm variation, with the drips set well back and a very slight breeze. Still 2.5 s, about −20 LUFS, `draft` and unticked. Bob's direction overrides the DEC-618 content wording (“a click and a drip”, “shuffling and breathing”) and ruling 30's “ambience not on the 1.0 list” line for these sounds; updating the DEC-618 card is a Gamewright follow-up.
+
+Change note 2026-12-04: Bob approved `painting.seal-break-final` as final in chat at 12:21 PM ET ("approved painting.seal-break-final as FINAL"). Oil-painted 1920×1080 (The Warden's Seal cracking) by Illusionist the same day; packed as `packs/test/assets/painting.seal-break-final.webp` and declared `final` in `packs/test/pack.yaml`. Ticked above. `index.json` is not committed.
 
 Change note 2026-12-04: Bob approved all three #660 v3 listen sounds as final in chat at 8:52 AM ET (“Approve all 3 #660 v3 listen sounds as final.”). The v3 drafts (shared deeper/broodier excerpt of the #659 `pg-music` bed; trap adds one brief mid gust of wind; battle adds one brief mid rustle/shift) were packed on 2026-12-03 (PR #864). Labels above updated from the old DEC-618 wording. Declared `final` in `packs/base/pack.yaml`.
 

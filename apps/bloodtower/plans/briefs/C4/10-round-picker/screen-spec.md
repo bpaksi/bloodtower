@@ -27,7 +27,12 @@ UI-027: the group picks Fight or Retreat; then each present hero picks one actio
 
 - Step 1, the group (every present iPad): **Fight**, **Retreat**.
 - Step 2, each present hero: **Attack**, **Cast a spell** (then the spell: **Lightning**, **Fireball**, **Magic Missile**), **Spend an Advantage**, **Drink a potion** (then **On {hero}**), **Guard** (guard virtue). An action the hero cannot take is greyed with its label. After picking: **Change pick** until the last present hero has picked (approved by Bob 2026-10-31 6:16 PM ET, Q-C4-18).
+- Tomas's Map (Bob, 2026-12-04, via Warden; DEC-461, DEC-922; mockup `#spend`): no new control. In a quest or Tower room battle, a hero who holds Tomas's Map sees one extra row, **Tomas's Map**, in the **Spend an Advantage** list, shown only to the holder. Spending it uses it up, adds +5 Wild Advantage for the round about to be fought, and the spender adds no fight number that round (DEC-484). It is not offered in map encounters or the day-close battle.
 - A sat-out hero: no buttons; "You are sitting out this battle. Watch the board." (Copy table: ipad.sitting-out).
+
+## Mockup state
+
+- `./mockup.html#spend` (tab "Spend · Tomas's Map"; also `#s=9`): the holder's iPad Spend list with one **Tomas's Map** row (sub line "+5 Wild this round", DEC-461) selected, a **Spend** button on the row, and the round total "{N} + 5 Wild", where `{N}` is the party's fight total after the spender's fight number is dropped (DEC-484). The dropped fight number is not shown as its own term (Bob, 2026-12-04 12:18 PM ET). It extends the Spend an Advantage step; UI-038 (the old use button) is retired by DEC-922, so the state is C4/10's. Bob approved it 2026-12-04 (see ./approval.md).
 
 ## Tokens
 
@@ -47,3 +52,6 @@ Back to the loop that called it (see ./plan.md).
 
 - Resolved Q-C4-16 **[Bob taste call]**: Round actions on the iPads (DEC-129): all at once or in turn? Options: (a) all at once; the board ticks each hero who has picked, and the round runs when all have; (b) in turn order, one iPad at a time. Gamewright pick: (a) (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET).
 - Resolved Q-C4-11 **[Bob taste call]**: Does a battle round have a timer on the iPads? Options: (a) no timer; the round waits for every present hero; (b) 30 seconds, then a missing pick becomes a normal attack (DEC-129). Gamewright pick: (a) (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET).
+- **Answered (Bob, 2026-12-04 12:18 PM ET):** the round total stays "{N} + 5 Wild". The spender's dropped fight number is not shown as its own term. `{N}` is the party's fight total after that number is dropped (DEC-484).
+- The Spend row's button label "Spend" and the round total line have no locked Copy slot; they are assumed in the mockup. Loremaster may fill slots.
+- Only Tomas's Map is drawn; other spendable cards the holder has would be further rows.
