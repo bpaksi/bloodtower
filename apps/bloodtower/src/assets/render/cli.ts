@@ -17,12 +17,15 @@ export interface RenderIo {
 }
 
 const USAGE =
-  "Usage: assets:render <story> [--ai] [--only voice|picture] [--work-folder <dir>] [--packs-dir <dir>]";
+  "Usage: assets:render <story> [--ai] [--only voice|picture|avatar] [--takes <n>] [--dry-run] [--max-cost <usd>] [--work-folder <dir>] [--packs-dir <dir>]";
 
 interface Args {
   story: string;
   ai: boolean;
-  only?: "voice" | "picture";
+  only?: "voice" | "picture" | "avatar";
+  takes?: number;
+  dryRun: boolean;
+  maxCost?: number;
   workFolder?: string;
   packsDir?: string;
 }
@@ -31,6 +34,9 @@ const parseArgs = (argv: readonly string[]): Args | string => {
   let story: string | undefined;
   let ai = false;
   let only: string | undefined;
+  let takes: number | undefined;
+  let dryRun = false;
+  let maxCost: number | undefined;
   let workFolder: string | undefined;
   let packsDir: string | undefined;
   const rest = argv.filter((arg) => arg !== "--");
@@ -42,9 +48,26 @@ const parseArgs = (argv: readonly string[]): Args | string => {
     };
     const named = (name: string) => arg === name || arg.startsWith(`${name}=`);
     if (arg === "--ai") ai = true;
+    else if (arg === "--dry-run") dryRun = true;
     else if (named("--only")) {
       only = value("--only");
-      if (only === undefined) return "--only needs voice or picture.";
+      if (only === undefined) return "--only needs voice, picture or avatar.";
+    } else if (named("--takes")) {
+      const raw = value("--takes");
+      if (raw === undefined) return "--takes needs a positive integer.";
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1) {
+        return `--takes must be a positive integer, not "${raw}".`;
+      }
+      takes = n;
+    } else if (named("--max-cost")) {
+      const raw = value("--max-cost");
+      if (raw === undefined) return "--max-cost needs a non-negative USD amount.";
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0) {
+        return `--max-cost must be a non-negative number, not "${raw}".`;
+      }
+      maxCost = n;
     } else if (named("--work-folder")) {
       workFolder = value("--work-folder");
       if (workFolder === undefined) return "--work-folder needs a path.";
@@ -59,16 +82,16 @@ const parseArgs = (argv: readonly string[]): Args | string => {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(story)) {
     return `${story} is not a story id (lowercase kebab-case).`;
   }
-  if (only === "avatar") {
-    return "--only avatar is not available: avatar mode is not in asset-studio 0.2.";
-  }
-  if (only !== undefined && only !== "voice" && only !== "picture") {
-    return `--only must be voice or picture, not "${only}".`;
+  if (only !== undefined && only !== "voice" && only !== "picture" && only !== "avatar") {
+    return `--only must be voice, picture or avatar, not "${only}".`;
   }
   return {
     story,
     ai,
+    dryRun,
     ...(only === undefined ? {} : { only }),
+    ...(takes === undefined ? {} : { takes }),
+    ...(maxCost === undefined ? {} : { maxCost }),
     ...(workFolder === undefined ? {} : { workFolder }),
     ...(packsDir === undefined ? {} : { packsDir }),
   };
@@ -119,6 +142,9 @@ export const runRender = async (argv: readonly string[], io: RenderIo): Promise<
     const binArgs = [assetStudioBin(), "render", jobFile];
     if (args.only !== undefined) binArgs.push("--only", args.only);
     if (args.ai) binArgs.push("--ai");
+    if (args.takes !== undefined) binArgs.push("--takes", String(args.takes));
+    if (args.dryRun) binArgs.push("--dry-run");
+    if (args.maxCost !== undefined) binArgs.push("--max-cost", String(args.maxCost));
     binArgs.push("--work-folder", workFolder);
     // The child's output goes to the person as it is written; it is also kept for the summary.
     let streamed = false;
@@ -139,6 +165,7 @@ export const runRender = async (argv: readonly string[], io: RenderIo): Promise<
       if (result.stderr !== "") io.err(result.stderr);
       if (result.stdout !== "") io.out(result.stdout);
     }
+    if (args.dryRun && result.code === 0) return 0;
 
     const after = readIndex(paths);
     const made = Object.keys(after).filter(
