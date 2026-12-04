@@ -55,14 +55,14 @@ importers:
   apps/bloodtower/src/assets:
     dependencies:
       '@asset-studio/cli':
-        specifier: 0.2.2
-        version: 0.2.2(@types/node@22.20.5)
+        specifier: 0.4.0
+        version: 0.4.0(@types/node@22.20.5)
       '@asset-studio/formats':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.4.0
+        version: 0.4.0
       '@asset-studio/player':
-        specifier: 0.2.2
-        version: 0.2.2(react@19.3.0)
+        specifier: 0.4.0
+        version: 0.4.0(react@19.3.0)
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@22.20.5)
@@ -179,11 +179,11 @@ importers:
   apps/bloodtower/src/web:
     dependencies:
       '@asset-studio/formats':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.4.0
+        version: 0.4.0
       '@asset-studio/player':
-        specifier: 0.2.2
-        version: 0.2.2(react@19.3.0)
+        specifier: 0.4.0
+        version: 0.4.0(react@19.3.0)
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -673,17 +673,17 @@ packages:
   '@asamuzakjp/nwsapi@2.3.9':
     resolution: {integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==}
 
-  '@asset-studio/cli@0.2.2':
-    resolution: {integrity: sha512-MtvNHYXBWljbz6rauOyMyjQnJ38UvuDNtfej8PNhLSJ8j9iHubIdcihBnECBPzGz6AsuO0xIluljItGbGOmO0A==}
+  '@asset-studio/cli@0.4.0':
+    resolution: {integrity: sha512-mOkXUokohMVtzWYrPFrO4Ys3Zl+XFzF/5Rcs3UV0sJiXZi1ocu89L80g8pRWFujYqw9tYX2Heu7VNPbXo+yv5A==}
     engines: {node: '>=22'}
     hasBin: true
 
-  '@asset-studio/formats@0.2.2':
-    resolution: {integrity: sha512-460xFYk2jVglceD+Z1Beq/c4W0gvKMQ0UUwWCahQUjvoPFVko7xJxdPbIM/PCpc1MpoQcWHd7qel+uEOrsT8KQ==}
+  '@asset-studio/formats@0.4.0':
+    resolution: {integrity: sha512-WD8F6ahDpcvDy3rW/0TuW9WA94o8JePYI6N4V+Ldy8uvAktroSTJdB41/oVgjO1ocYS6A7gq73w0jUwkJvY6pg==}
     engines: {node: '>=22'}
 
-  '@asset-studio/player@0.2.2':
-    resolution: {integrity: sha512-73sAL09ba9e80ZF+6QGY4Aw/TiUWSYmZQnwMkK6uXMbjpE5KEFpMj9lDljM7V2dUvRQ6n1TYo+tYZBRpPmJ80g==}
+  '@asset-studio/player@0.4.0':
+    resolution: {integrity: sha512-/e0fXwwUxiyWQmsj2kS3O/UNUWkWhDXF7wWfiEh1DpwdgLWynym9EicutmfICUFYOwHMQCuEPOJ1rGK9I3evpw==}
     engines: {node: '>=22'}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -3825,20 +3825,20 @@ snapshots:
 
   '@asamuzakjp/nwsapi@2.3.9': {}
 
-  '@asset-studio/cli@0.2.2(@types/node@22.20.5)':
+  '@asset-studio/cli@0.4.0(@types/node@22.20.5)':
     dependencies:
-      '@asset-studio/formats': 0.2.2
+      '@asset-studio/formats': 0.4.0
       sharp: 0.35.5(@types/node@22.20.5)
     transitivePeerDependencies:
       - '@types/node'
 
-  '@asset-studio/formats@0.2.2':
+  '@asset-studio/formats@0.4.0':
     dependencies:
       zod: 4.6.7
 
-  '@asset-studio/player@0.2.2(react@19.3.0)':
+  '@asset-studio/player@0.4.0(react@19.3.0)':
     dependencies:
-      '@asset-studio/formats': 0.2.2
+      '@asset-studio/formats': 0.4.0
       react: 19.3.0
 
   '@babel/code-frame@7.29.7':
