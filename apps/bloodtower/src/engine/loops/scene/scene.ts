@@ -39,8 +39,6 @@ export type SceneOption = {
 export type PlainScene = {
   id: string;
   options: SceneOption[];
-  /** Its one option needs a story item and it offers no other (The Lock, DEC-674). */
-  needsItemOnly?: boolean;
 };
 
 export const MIN_OPTIONS = 2;
@@ -65,7 +63,6 @@ export const visibleOptions = (scene: PlainScene, fightEnabled = false): SceneOp
  */
 export const sceneFromPack = (scene: PackPlainScene): PlainScene => ({
   id: scene.id,
-  ...(scene.needs_item_only ? { needsItemOnly: true } : {}),
   options: scene.options.map((option): SceneOption => {
     const effects: SceneEffect[] = [];
     let battle = false;
@@ -91,15 +88,11 @@ export const lintScene = (scene: PlainScene): string[] => {
   const hidden = scene.options.filter((o) => o.battle).length;
   // C3 exception to DEC-692: one shown option is fine only when every other option is a hidden battle.
   const c3Exception = total === 2 && hidden === 1 && visibleOptions(scene).length === 1;
-  // DEC-674: The Lock offers its one item option and nothing else.
-  const keyed = scene.needsItemOnly === true;
-  if (keyed && (total !== 1 || hidden > 0 || scene.options[0]?.needsItem === undefined)) {
-    issues.push(`${scene.id}: a needs-item-only scene is one option that needs an item.`);
-  } else if (!keyed && ((total < MIN_OPTIONS && !c3Exception) || total > MAX_OPTIONS)) {
+  if ((total < MIN_OPTIONS && !c3Exception) || total > MAX_OPTIONS) {
     issues.push(
       `${scene.id}: a scene has ${MIN_OPTIONS} or ${MAX_OPTIONS} options, found ${total}.`,
     );
-  } else if (!keyed && total < MIN_OPTIONS) {
+  } else if (total < MIN_OPTIONS) {
     issues.push(`${scene.id}: a one-option scene needs a hidden battle option beside it.`);
   }
   if (visibleOptions(scene).length === 0) issues.push(`${scene.id}: no option can be shown.`);

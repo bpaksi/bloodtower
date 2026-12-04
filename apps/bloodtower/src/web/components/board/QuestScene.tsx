@@ -97,6 +97,8 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     ],
     outcome: {
       "turn-the-signet": "The ring turns in the lock. The gate opens without a sound.",
+      // Walk away (Bob 2026-12-04, DEC-654; Loremaster's line). It replaced Force it (dropped, DEC-674).
+      "walk-away": "The gate stays shut. Whatever fits that hollow, you don't have it yet.",
     },
     endHook: "The Tower road is open.",
   },

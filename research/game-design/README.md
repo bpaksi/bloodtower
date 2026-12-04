@@ -36,6 +36,7 @@ A ruling is often refined by later ones. `pnpm graph show <ID>` lists them under
 | [audit-rulings-2026-11-13.md](audit-rulings-2026-11-13.md) | Gamewright's rulings on D1 to D6 of the Dark Tower consolidated audit, and the two design items from Hammer's status check (DEC-905 to DEC-914) |
 | [gap-check-rulings-2026-11-27.md](gap-check-rulings-2026-11-27.md) | Bob's v1.0 gap-check rulings, batches 1 to 5, and the Gamewright decisions he delegated the same day (DEC-954 to DEC-959, UI-066, UI-067) |
 | [c4-rulings-2026-12-02.md](c4-rulings-2026-12-02.md) | Bob's 2026-12-02 rulings on the C4/C5 brief check: the Signet pick on the Tomb's win screen, *Force it* dropped, chapter 3's close-out order and seal 3's name |
+| [c4-rulings-2026-12-04.md](c4-rulings-2026-12-04.md) | Bob's 2026-12-04 rulings on the pre-build gap check for #650, #450, #459 and #830: five approval rows, a Tower trap never fells a hero (DEC-960), the chapter 3 final seal break, *Walk away* at The Lock, Tomas's Map in the Spend list |
 | [cu-flag-rulings-2026-11-15.md](cu-flag-rulings-2026-11-15.md) | Gamewright's rulings on the four open CU/03, CU/04 and CU/07 flags: the night's stop at the loss, the groups card, the freed-skull pick order and the 1.0 virtue deck (DEC-931 to DEC-934) |
 | [cu-copy-rulings-2026-11-15.md](cu-copy-rulings-2026-11-15.md) | Gamewright's answers to Loremaster's CU/05, CU/08 and CU/10 copy questions (DEC-935, DEC-936) |
 | [specs/](specs/) | Build specifications drawn from the cards: art specs, asset requirements, and the Dracula story's D-01 to D-06 |

@@ -113,6 +113,35 @@ describe("C3/14 the quest scene on the building panel", () => {
     expect(button?.enabled).toBe(false);
   });
 
+  it("C4/07 EV-05: Walk away pays nothing, shows its line, skips the end hook and leaves The Lock open", () => {
+    const walkAway: QuestDef = {
+      id: "lock",
+      chapter: 3,
+      scene: {
+        id: "lock",
+        options: [
+          ...LOCK.options.slice(0, 1),
+          { id: "walk-away", label: "Walk away", effects: [{ kind: "leave" }] },
+        ],
+      },
+    };
+    const start = inQuest("lock", { gold: 3 });
+    configureQuests(start.play as never, { defs: [walkAway] });
+    const asked = pressLabel(start, "Quest");
+    const options = panel(asked)?.quest?.options;
+    expect(options?.map((o) => o.optionId)).toEqual(["open", "walk-away"]);
+    expect(panel(asked)?.options.find((o) => o.label === "Walk away")?.enabled).toBe(true);
+
+    const left = pressLabel(asked, "Walk away");
+    expect(panel(left)?.quest).toMatchObject({ phase: "rewards", optionId: "walk-away" });
+    const after = endWait(left);
+    expect(panel(after)?.quest ?? null).toBeNull();
+    const store = ensureQuests(after.play as never);
+    expect(store.done).not.toContain("lock");
+    expect(store.bySpace[VILLAGE]).toBe("lock");
+    expect(gold(after)).toBe(3);
+  });
+
   it("EV-06: the Ambush shows no Fight and carries the toll with the purse", () => {
     const state = pressLabel(inQuest("ambush", { gold: 6, heroes: ["hero-a", "hero-b"] }), "Quest");
     const quest = panel(state)?.quest;

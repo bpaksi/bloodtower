@@ -4,9 +4,10 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 
 - Brief: ./plan.md
 - Mockup: none
-- Done-when: EV-01 … EV-12; survival evals last (EV-11).
+- Done-when: EV-01 … EV-13; survival evals last (EV-11).
 - Amended 2026-11-27 (Bob, via Warden): EV-05 costs a move between Tower rooms and asks the guard; EV-12 is a total Tower fall, a game loss.
 - Amended 2026-12-04 (Bob, via Warden): EV-01 unlocks only once all of chapter 3's quests are done (The Lock and The Last Stand, DEC-645/DEC-636).
+- Amended 2026-12-04 (Bob, via Warden): EV-13 added. A Tower trap never takes a hero below 1 HP, so it never causes a fall or a game loss (DEC-960).
 
 ## Checks
 
@@ -96,9 +97,16 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Pass evidence: the Tower case ends the game lost. The board case ends the battle fallen and the game goes on (DEC-119).
 - Fails if: the Tower group returns to the board, or the board fall ends the game.
 
+### EV-13 — A Tower trap never fells a hero or loses the game (Bob, 2026-12-04, via Warden)
+- Requirement: DEC-960 (refines MEC-076 .11). A loss comes only from a Tower battle the group chose (DEC-956, EV-12).
+- Method: unit
+- How: (a) 2 heroes at 1 HP enter a trap room whose loss is 2 HP each. (b) A group of 3 at 2, 1 and 3 HP enters the same trap. (c) A solo hero at 1 HP enters it.
+- Pass evidence: every hero is at 1 HP afterwards (a hero already at 1 HP stays at 1); no hero is fallen, no corruption or sit-out starts, the game is not lost, and the group stays in the Tower and goes on to the next room.
+- Fails if: any hero reaches 0 HP or falls, the game ends lost, or the group is sent back to the board.
+
 ## Assumptions surfaced
 
-- Added 2026-12-02 (docs cleanup, Bob via Warden): a Tower trap is "a flat loss, as the Tomb's" (DEC-566, DEC-489), so it uses the same `rules/trap` code as the Tomb (C4/06 EV-06 and EV-19 hold the short-payer and fall cases). EV-09 only pins the 10 HP to 8 HP case. A Tower trap that fells every hero is not ruled: DEC-956 covers battles only, so EV-12 does not apply to it. Gamewright or Bob to rule before the Tower is built.
+- Added 2026-12-02 (docs cleanup, Bob via Warden): a Tower trap is "a flat loss, as the Tomb's" (DEC-566, DEC-489), so it uses the same `rules/trap` code as the Tomb (C4/06 EV-06 and EV-19 hold the short-payer and fall cases). EV-09 only pins the 10 HP to 8 HP case. A Tower trap that fells every hero is ruled by Bob, 2026-12-04 (DEC-960): hit points floor at 1, so a trap never causes a fall or a loss (EV-13). A trap type that costs a corruption is not a hit-point loss and is not ruled by DEC-960; Gamewright to say whether Tower traps use it.
 - Picks marked "(Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET)" are drafts; an eval tied to one changes if Bob picks otherwise.
 
 ## OPEN questions

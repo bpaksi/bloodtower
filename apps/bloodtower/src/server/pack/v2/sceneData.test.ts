@@ -317,7 +317,7 @@ describe("C3-18 EV-05: lint enforces DEC-693", () => {
   });
 });
 
-describe("#650: the heal-full and leave effects, item bonuses and the one-key scene", () => {
+describe("#650: the heal-full and leave effects and item bonuses", () => {
   it("passes heal-full beside another effect, leave alone, and both bonus shapes", () => {
     const result = loadStory((m) => {
       withScenes(m);
@@ -347,20 +347,6 @@ describe("#650: the heal-full and leave effects, item bonuses and the one-key sc
       (m.items?.[0] as Record<string, unknown>).bonus = { use: "twice", wild: 1 };
     });
     expect(result.ok).toBe(false);
-  });
-
-  it("passes a needs-item-only scene of one keyed option, and fails it without the key", () => {
-    const only = (keyed: boolean) =>
-      loadStory((m) => {
-        withScenes(m);
-        const lock = scene(m, "lock") as ReturnType<typeof scene> & { needs_item_only?: boolean };
-        const open = option(m, "lock", "open");
-        if (!keyed) delete open.needs_item;
-        lock.options = [open];
-        lock.needs_item_only = true;
-      });
-    expect(messages(only(true))).toEqual([]);
-    expect(only(false).ok).toBe(false);
   });
 });
 
