@@ -11,8 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@asset-studio/formats": "0.4.0",
-    "@asset-studio/player": "0.4.0",
+    "@asset-studio/formats": "0.5.0",
+    "@asset-studio/player": "0.5.0",
     "@base-ui/react": "1.9.0",
     "bloodtower-protocols": "workspace:*",
     "class-variance-authority": "0.7.1",

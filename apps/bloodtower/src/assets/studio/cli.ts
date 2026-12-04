@@ -1,6 +1,12 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { runStudio as defaultRunStudio } from "@asset-studio/studio";
+import {
+  runStudio as defaultRunStudio,
+  type StudioActionResult,
+  type StudioHost,
+  type StudioOptions,
+  type PackSummary as StudioPackSummary,
+} from "@asset-studio/studio";
 import { buildJob, defaultPacksDir } from "../needs/build.ts";
 import { CliError, resolveWorkFolder } from "../needs/deps.ts";
 import { formatIssues, NeedsError } from "../needs/issues.ts";
@@ -8,34 +14,11 @@ import { jobPath, writeJob } from "../needs/job.ts";
 import { errorText } from "../needs/source.ts";
 import { runPack } from "../pack/cli.ts";
 
-export interface StudioPackSummary {
-  id: string;
-  label?: string;
-  jobPath?: string;
-  packDir?: string;
-  description?: string;
-}
+export type { StudioActionResult, StudioHost, StudioPackSummary };
 
-export interface StudioActionResult {
-  ok: boolean;
-  summary: string;
-  lines?: string[];
-  data?: unknown;
-}
+export type RunStudioOptions = StudioOptions & { signal?: AbortSignal };
 
-export interface StudioHost {
-  listPacks?: () => Promise<StudioPackSummary[]> | StudioPackSummary[];
-  preparePack?: (
-    storyId: string,
-  ) => Promise<{ jobPath: string; summary?: string; lines?: string[] }>;
-  packStory?: (storyId: string, options: { drafts?: boolean }) => Promise<StudioActionResult>;
-}
-
-export type RunStudioOptions = Parameters<typeof defaultRunStudio>[0] & {
-  host?: StudioHost;
-};
-
-export type RunStudioFn = (options: RunStudioOptions) => Promise<void>;
+export type RunStudioFn = typeof defaultRunStudio;
 
 export interface StudioIo {
   env: Readonly<Record<string, string | undefined>>;
@@ -187,9 +170,7 @@ export const runAssetStudio = async (argv: readonly string[], io: StudioIo): Pro
       const built = buildJob(args.story, { packsDir });
       jobFile = writeJob(workFolder, built.job);
     }
-    const launch: RunStudioFn =
-      io.runStudio ?? ((opts) => defaultRunStudio(opts as Parameters<typeof defaultRunStudio>[0]));
-    await launch({
+    await (io.runStudio ?? defaultRunStudio)({
       env: io.env,
       cwd: io.cwd,
       workFolder,
