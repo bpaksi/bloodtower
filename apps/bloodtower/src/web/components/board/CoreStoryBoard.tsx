@@ -284,13 +284,30 @@ export function CoreStoryBoard({
         <TombBoard tomb={tomb} battle={battle ? <BattleScene scene={battle} /> : null} />
       ) : null}
       {beat && !outcome && !holding ? (
-        beat.stage === "reveal" ? (
-          <SealBreak beat={beat} />
+        beat.stage === "reveal" || beat.stage === "seal" ? (
+          <SealBreak beat={beat} volume={voiceVolume} onLineEnd={onNarrationEnd} />
         ) : (
           <ChapterCard beat={beat} />
         )
       ) : null}
       {beat?.table && !outcome && !holding ? <SetTheTableBoard table={beat.table} /> : null}
+      {/* @bt-visual-ignore: one line over the board while freed skulls are placed (C4/13) */}
+      {table?.skullsNote && !outcome && !holding ? (
+        <p
+          className="bt-caption"
+          data-skulls-note=""
+          role="status"
+          style={{
+            position: "fixed",
+            left: "50%",
+            bottom: "6%",
+            transform: "translateX(-50%)",
+            textShadow: "0 1px 4px #000",
+          }}
+        >
+          {table.skullsNote}
+        </p>
+      ) : null}
       {showMove &&
       table &&
       !outcome &&

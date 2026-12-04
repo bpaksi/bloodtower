@@ -197,17 +197,17 @@ test.describe("C4/14 Fight on events and scenes", { tag: "@ipad-only" }, () => {
     }
   });
 
-  test("EV-05: a scene whose second option holds a battle shows Fight in its place", async ({
+  // The Lock's "Force it" was the pack's one second-place battle; Bob dropped it (DEC-674, #450).
+  test("EV-05: a scene's battle option shows Fight in its own place", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
-    const game = await atQuest(browser, testInfo, "lock");
+    const game = await atQuest(browser, testInfo, "last-stand");
     try {
-      await expect(questLabels(game.pad)).toHaveText([/.*\S.*/, "Fight"]);
-      await expect(questLabels(game.pad).first()).not.toHaveText("Fight");
-      await expect(questButton(game.pad, "force-it").locator("[data-building-label]")).toHaveText(
-        "Fight",
-      );
+      await expect(questLabels(game.pad)).toHaveText(["Fight", "Fall back"]);
+      await expect(
+        questButton(game.pad, "hold-the-gate").locator("[data-building-label]"),
+      ).toHaveText("Fight");
     } finally {
       await closeAll(game);
     }

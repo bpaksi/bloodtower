@@ -18,9 +18,9 @@ export const CHAPTER_CARD_SCREEN = defineScreen({
   mockupRef: "apps/bloodtower/plans/briefs/C3/15-chapter-card/mockup.html",
 });
 
-/** The look a beat draws here. A Reveal is drawn by SealBreak; given one, the card shows. */
+/** The look a beat draws here. A seal beat is drawn by SealBreak; given one, the card shows. */
 export const chapterCardVariant = (stage: ChapterBeat["stage"]): ChapterCardVariant =>
-  stage === "reveal" ? "card" : stage;
+  stage === "reveal" || stage === "seal" ? "card" : stage;
 
 /**
  * UI-020 on the Story board (C3/15): the chapter card at the chapter's start (painting, name,
@@ -51,6 +51,12 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
         {beat.close ? (
           <p data-chapter-close="" data-dialog-line="" style={{ fontSize: "1.6em" }}>
             {beat.close}
+          </p>
+        ) : null}
+        {/* @bt-visual-ignore: the seal note is optional copy on the one close look */}
+        {beat.note ? (
+          <p data-chapter-note="" data-dialog-line="" style={{ fontSize: "1.3em" }}>
+            {beat.note}
           </p>
         ) : null}
       </DialogFrame>

@@ -6,6 +6,7 @@ import { applySkullRecord, offerSkullPlacement, parseSkullRecordPrompt } from ".
 import { ensureQuests } from "../quest/store.ts";
 import { recordOffer, requestCheckpoint, shellState } from "../session/shellRef.ts";
 import {
+  type ChapterEvent,
   type ChapterStage,
   type ChapterStore,
   chapterDef,
@@ -55,20 +56,31 @@ export type ChapterResult = {
   end?: "chapter_3";
 };
 
-/** Set the table's one Done (PT-21, DEC-929): `table-done--<chapter>`, action `done`. */
-export const tableDonePromptId = (chapter: number): string => `table-done--${chapter}`;
+/**
+ * Set the table's one Done (PT-21, DEC-929): `table-done--<chapter>`, action `done`. With the seal
+ * row ticked the iPad sends the `--seal` form, which confirms the tower's seal (C4/13 EV-05); Done
+ * is never gated on it (EV-24).
+ */
+export const tableDonePromptId = (chapter: number, sealTicked = false): string =>
+  `table-done--${chapter}${sealTicked ? "--seal" : ""}`;
 export const TABLE_DONE_ACTION = "done";
 
-const parseTableDone = (promptId: string): number | null => {
-  const match = /^table-done--(\d+)$/.exec(promptId);
-  return match ? Number(match[1]) : null;
+const parseTableDone = (promptId: string): { chapter: number; sealTicked: boolean } | null => {
+  const match = /^table-done--(\d+)(--seal)?$/.exec(promptId);
+  return match ? { chapter: Number(match[1]), sealTicked: match[2] !== undefined } : null;
 };
 
-/** TEST ONLY: the three locked seals (`~test-seals`), until C4/13 loads them from the pack. */
+/** TEST ONLY: the three locked seals (`~test-seals`), for a story that declares none. */
 const TEST_SEAL_DEFS: SealDef[] = [
-  { id: "road-seal", name: "The Road Seal", glyph: "road", boon: "+1 to a roll" },
-  { id: "keep-seal", name: "The Keep Seal", glyph: "keep", boon: "+1 to a roll" },
-  { id: "warden-seal", name: "The Warden's Seal", glyph: "warden", boon: "+1 to a roll" },
+  { id: "road-seal", name: "The Road Seal", glyph: "road", boon: "next roll +1 move", moves: 1 },
+  { id: "keep-seal", name: "The Keep Seal", glyph: "keep", boon: "next roll +1 move", moves: 1 },
+  {
+    id: "warden-seal",
+    name: "The Warden's Seal",
+    glyph: "warden",
+    boon: "next roll +1 move",
+    moves: 1,
+  },
 ];
 
 const blankLocal = (): ChapterLocal => ({
@@ -85,6 +97,11 @@ const note = (store: ChapterStore, node: string): void => {
   store.nodes.push(node);
 };
 
+const logEvent = (store: ChapterStore, event: ChapterEvent["event"], chapter: number): void => {
+  if (!store.events) store.events = [];
+  store.events.push({ event, chapter });
+};
+
 /** The checkpoint after each chapter beat, so a restart resumes the same beat (EV-13, EV-23). */
 const checkpoint = (play: PlayState): void => {
   const gameId = shellState().activeGameId;
@@ -93,9 +110,17 @@ const checkpoint = (play: PlayState): void => {
 
 /** Opens one auto-advance wait (EV-11, EV-12): the host ends it on audio end, or after 4 s. */
 const openWait = (store: ChapterStore, stage: ChapterStage, chapter: number): void => {
-  const line = markerBody(shellState().seed, TEST_CHAPTER_LINE, /^[\w.-]*/);
+  const shell = shellState();
+  const marked = markerBody(shell.seed, TEST_CHAPTER_LINE, /^[\w.-]*/);
+  // The seal beats speak the seal's line (Q-C4-10). Only a packed clip can end the wait.
+  const sealLine = stage === "reveal" || stage === "seal" ? store.pending?.seal?.line : undefined;
+  const voiced = sealLine && shell.play?.content.narration?.clips.includes(sealLine);
   store.stage = stage;
-  store.wait = { id: `chapter-${stage}-${chapter}`, maxMs: AUTO_ADVANCE_MS, lineId: line || null };
+  store.wait = {
+    id: `chapter-${stage}-${chapter}`,
+    maxMs: AUTO_ADVANCE_MS,
+    lineId: marked || (voiced ? sealLine : null),
+  };
   store.waitDone = false;
 };
 
@@ -149,6 +174,7 @@ const startChapter = (play: PlayState, store: ChapterStore, chapter: number): vo
   });
   openWait(store, "card", chapter);
   note(store, `card:${chapter}`);
+  logEvent(store, "chapter.card", chapter);
   checkpoint(play);
 };
 
@@ -158,20 +184,32 @@ const questsAllDone = (play: PlayState, store: ChapterStore, chapter: number): b
 };
 
 /**
- * MEC-033 close, with the tower: one seal breaks, its glyph's boon takes effect and the
- * skulls it frees go back on the board after Set the table (DEC-303, DEC-409, PT-21). The app
- * picks the seal (Q-C3-17).
+ * MEC-033 close, with the tower: the chapter's seal breaks (seal N at chapter N, else the first
+ * still whole). With `consequences`, its glyph's boon takes effect and the skulls it frees go back
+ * on the board (DEC-303, DEC-409, PT-21). The last break of a game that ends at chapter 3 has
+ * neither (C4/08 EV-07).
  */
-const breakSeal = (play: PlayState, store: ChapterStore, seed: string): SealDef | null => {
+const breakSeal = (
+  play: PlayState,
+  store: ChapterStore,
+  seed: string,
+  chapter: number,
+  consequences: boolean,
+): SealDef | null => {
   const clock = ensureClock(play);
   const seals =
     store.plan.seals.length === 0 && seed.includes(TEST_SEALS) ? TEST_SEAL_DEFS : store.plan.seals;
-  const open = seals.filter((s) => !store.brokenSeals.includes(s.id));
-  const seal = open.length > 0 ? nextPlayRng(seed, play).pick(open) : null;
-  if (!seal) return null;
+  const whole = (row: SealDef | undefined): row is SealDef =>
+    row !== undefined && !store.brokenSeals.includes(row.id);
+  const own = seals[chapter - 1];
+  const found = whole(own) ? own : seals.find(whole);
+  if (!found) return null;
+  const seal = { ...found, number: seals.indexOf(found) + 1 };
   note(store, "seal-break");
   store.brokenSeals.push(seal.id);
+  if (!consequences) return seal;
   store.boons.push(seal.boon);
+  store.rollBonus = (store.rollBonus ?? 0) + (seal.moves ?? 0);
   const min = Math.min(store.plan.sealBreakMin, clock.held);
   const freed = nextPlayRng(seed, play).int(min, clock.held);
   // A held skull already left the supply; placing it again must not spend it twice.
@@ -212,6 +250,7 @@ const placeStep = (
     };
   }
   if (store.skullsToPlace < 1) {
+    if (store.pending?.toTower) store.towerUnlocked = true;
     store.pending = null;
     goTo(store, "days");
     checkpoint(play);
@@ -233,6 +272,7 @@ const showTable = (play: PlayState, store: ChapterStore, chapter: number): void 
     quests: chapterDef(store, chapter).quests.map((q) => q.id),
   };
   note(store, `table.shown:${chapter}`);
+  logEvent(store, "table.shown", chapter);
   checkpoint(play);
 };
 
@@ -249,7 +289,7 @@ const closeChapter = (local: ChapterLocal, store: ChapterStore, play: PlayState)
   const shell = shellState();
   let seal: SealDef | null = null;
   if (shell.towerLinked) {
-    seal = breakSeal(play, store, shell.seed);
+    seal = breakSeal(play, store, shell.seed, local.chapter, true);
   } else {
     // DEC-306: no tower, the seals drop out; no boon, no skulls.
     store.sealsDroppedOut = true;
@@ -261,6 +301,42 @@ const closeChapter = (local: ChapterLocal, store: ChapterStore, play: PlayState)
   return { local: { ...local, phase: "done", outcome }, passComplete: true };
 };
 
+/** The glyph's Reveal comes right after the seal break, as a story beat (EV-02). */
+const openReveal = (
+  local: ChapterLocal,
+  store: ChapterStore,
+  play: PlayState,
+  chapter: number,
+): Step => {
+  openWait(store, "reveal", chapter);
+  note(store, `reveal:${chapter}`);
+  logEvent(store, "seal.broken", chapter);
+  logEvent(store, "glyph.revealed", chapter);
+  checkpoint(play);
+  return waiting({ ...local, phase: "reveal" });
+};
+
+/**
+ * The last chapter's quests are all done: the Tower unlocks. With the tower the chapter's seal
+ * breaks live first, and Enter the Tower waits for it (DEC-303, C4/07 EV-03). Null when the Tower
+ * opened at once.
+ */
+const unlockTower = (local: ChapterLocal, store: ChapterStore, play: PlayState): Step | null => {
+  const shell = shellState();
+  if (!shell.towerLinked) {
+    store.sealsDroppedOut = true;
+    store.towerUnlocked = true;
+    return null;
+  }
+  const seal = breakSeal(play, store, shell.seed, local.chapter, true);
+  if (!seal) {
+    store.towerUnlocked = true;
+    return null;
+  }
+  store.pending = { from: local.chapter, seal, toTower: true };
+  return openReveal(local, store, play, local.chapter);
+};
+
 /** One pass of the chapter's beats before and after its days. Null hands over to the days. */
 const beatStep = (
   local: ChapterLocal,
@@ -270,7 +346,13 @@ const beatStep = (
 ): Step | null => {
   const stage = store.stage ?? "days";
   const chapter = local.chapter;
-  if (stage === "card" || stage === "reveal" || stage === "stamp" || stage === "close") {
+  if (
+    stage === "card" ||
+    stage === "reveal" ||
+    stage === "stamp" ||
+    stage === "close" ||
+    stage === "seal"
+  ) {
     // A save from before the wait opened has none: open it, so the beat still ends (EV-13).
     if (!store.wait) openWait(store, stage, chapter);
     if (!store.waitDone) return waiting({ ...local, phase: stage });
@@ -282,32 +364,52 @@ const beatStep = (
       }
       if (store.pending.seal) {
         // The glyph's Reveal comes right after the seal break, as a story beat (EV-02).
-        openWait(store, "reveal", chapter);
-        note(store, `reveal:${chapter}`);
-        checkpoint(play);
-        return waiting({ ...local, phase: "reveal" });
+        return openReveal(local, store, play, chapter);
       }
       showTable(play, store, chapter);
       return beatStep({ ...local, phase: "table" }, store, play, ctx);
     }
     if (stage === "reveal") {
+      if (store.pending?.toTower) {
+        // No next chapter to set up: the freed skulls, then the Tower (DEC-303, C4/07 EV-03).
+        goTo(store, "place");
+        return beatStep({ ...local, phase: "place" }, store, play, ctx);
+      }
       showTable(play, store, chapter);
       return beatStep({ ...local, phase: "table" }, store, play, ctx);
     }
     if (stage === "stamp") {
       openWait(store, "close", chapter);
       note(store, `close:${chapter}`);
+      logEvent(store, "scroll.shown", chapter);
       checkpoint(play);
       return waiting({ ...local, phase: "close" });
     }
+    if (stage === "close" && endsAtC4Chapter(store, chapter) && shellState().towerLinked) {
+      // The Warden's Seal breaks live before the win scene (DEC-303, C4/08 EV-07).
+      const seal = breakSeal(play, store, shellState().seed, chapter, false);
+      if (seal) {
+        store.pending = { from: chapter, seal };
+        openWait(store, "seal", chapter);
+        note(store, `seal:${chapter}`);
+        logEvent(store, "seal.broken", chapter);
+        checkpoint(play);
+        return waiting({ ...local, phase: "seal" });
+      }
+    }
+    if (stage === "seal") store.pending = null;
     return closeChapter(local, store, play);
   }
   if (stage === "table") {
     // Set the table waits for Done and never on a timer (EV-19).
     if (local.awaitingPress) return waiting({ ...local, phase: "table" });
-    const promptId = tableDonePromptId(chapter);
-    ctx.offerPrompt(promptId, TABLE_DONE_ACTION);
-    recordOffer(promptId, TABLE_DONE_ACTION);
+    // The plain Done last: it is the one a save names as the open prompt.
+    const prompts = store.table?.seal ? [tableDonePromptId(chapter, true)] : [];
+    prompts.push(tableDonePromptId(chapter));
+    for (const promptId of prompts) {
+      ctx.offerPrompt(promptId, TABLE_DONE_ACTION);
+      recordOffer(promptId, TABLE_DONE_ACTION);
+    }
     return waiting({ ...local, phase: "table", awaitingPress: true });
   }
   if (stage === "place") return placeStep({ ...local, phase: "place" }, store, play, ctx);
@@ -325,7 +427,7 @@ export const chapterLoop: LoopDefinition<ChapterLocal, ChapterResult> = {
       store.resumed = false;
       // The saved beat resumes; a chapter card already over does not play again (DEC-675).
       const stage = store.stage ?? "days";
-      const won = stage === "stamp" || stage === "close";
+      const won = stage === "stamp" || stage === "close" || stage === "seal";
       return {
         ...local,
         phase: stage,
@@ -374,7 +476,10 @@ export const chapterLoop: LoopDefinition<ChapterLocal, ChapterResult> = {
         }
         // The C4 end rule stops at chapter 3 before any Tower exists (Q-C4-01).
         const finale = isFinale(store, local.chapter) && !endsAtC4Chapter(store, local.chapter);
-        if (finale && questsAllDone(play, store, local.chapter)) store.towerUnlocked = true;
+        if (finale && !store.towerUnlocked && questsAllDone(play, store, local.chapter)) {
+          const beat = unlockTower(local, store, play);
+          if (beat) return beat;
+        }
         const won = finale ? store.towerWon : questsAllDone(play, store, local.chapter);
         if (won) {
           note(store, "won");
@@ -383,6 +488,7 @@ export const chapterLoop: LoopDefinition<ChapterLocal, ChapterResult> = {
           store.outputs.push({ kind: "cue", chapter: local.chapter, cue: "CUE-005" });
           note(store, `cue:CUE-005:${local.chapter}`);
           note(store, `stamp:${local.chapter}`);
+          logEvent(store, "chapter.stamp", local.chapter);
           checkpoint(play);
           return waiting({ ...local, phase: "stamp", outcome: { kind: "won" } });
         }
@@ -429,10 +535,19 @@ export const handleChapterPress = (
   const tableFor = parseTableDone(promptId);
   if (tableFor !== null) {
     // One Done ends the step; a late or repeated Done changes nothing (EV-17, EV-24).
-    if (actionId !== TABLE_DONE_ACTION || store.stage !== "table" || tableFor !== local.chapter) {
+    if (
+      actionId !== TABLE_DONE_ACTION ||
+      store.stage !== "table" ||
+      tableFor.chapter !== local.chapter
+    ) {
       return local;
     }
     note(store, `table.done:${local.chapter}`);
+    logEvent(store, "table.done", local.chapter);
+    const number = store.table?.seal?.number;
+    if (tableFor.sealTicked && number !== undefined) {
+      store.sealBroken = [...(store.sealBroken ?? []), number];
+    }
     store.table = null;
     if (store.skullsToPlace > 0) {
       goTo(store, "place");
@@ -449,6 +564,7 @@ export const handleChapterPress = (
   if (isGameLost(play)) return local;
   if (!applySkullRecord(record.day, record.target)) return local;
   store.skullsToPlace -= 1;
+  if (store.skullsToPlace === 0) logEvent(store, "skulls.placed", local.chapter);
   noteNode(play, ".29");
   note(store, ".29");
   return { ...local, awaitingPress: false };

@@ -311,6 +311,10 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
     if (after !== undefined && after !== (sheet.gold ?? 0))
       setHeroSheet(play, id, { ...sheet, gold: after });
   }
+  // C4/08 EV-03: the record's battle counts; `applied` keeps a restart from counting twice.
+  const quests = ensureQuests(play);
+  const tally = quests.battles ?? { won: 0, retreated: 0, fallen: 0 };
+  quests.battles = { ...tally, [result.kind]: tally[result.kind] + 1 };
   // DEC-313: a retreat falls back to the space the group came from.
   if (group && close.spaceId !== group.spaceId) group.spaceId = close.spaceId;
   for (const row of close.log) clock.events.push({ kind: row.kind });

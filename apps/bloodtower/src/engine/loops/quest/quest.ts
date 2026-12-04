@@ -1,4 +1,5 @@
 import { gainCorruption } from "../../rules/corruption/index.ts";
+import { questItemName } from "../../views/questItems.ts";
 import { groupById, type PlayState } from "../chapter/playState.ts";
 import { markQuestWon } from "../day/clock.ts";
 import { earnGold, ensurePicks, presentGold, spendGold } from "../encounter/picks.ts";
@@ -22,7 +23,14 @@ export type QuestRefusal =
   | "nothing-to-pick"
   | "not-pickable";
 
-export type OptionView = { id: string; label: string; disabled: boolean; fight?: boolean };
+export type OptionView = {
+  id: string;
+  label: string;
+  disabled: boolean;
+  fight?: boolean;
+  /** Why a disabled option is closed, when it is for a story item (DEC-674). */
+  reason?: string;
+};
 
 export type Pending = { kind: "corruption" | "item"; heroes: string[] };
 
@@ -77,6 +85,19 @@ const isDisabled = (
   return goldNeeded(option) > (ensurePicks(play).purse[groupId] ?? 0);
 };
 
+/** `needs the Warden's Signet`: the line under an option whose story item the group lacks. */
+const missingItemReason = (
+  play: PlayState,
+  store: QuestStore,
+  groupId: string,
+  option: SceneOption,
+): string | null => {
+  if (!option.needsItem || holdsItem(store, presentHeroes(play, groupId), option.needsItem)) {
+    return null;
+  }
+  return `needs ${questItemName(option.needsItem).replace(/^The /, "the ")}`;
+};
+
 const pendingOf = (store: QuestStore, def: QuestDef, heroes: string[]): Pending | null => {
   const progress = store.progress[def.id];
   const option = optionOf(def.scene, progress?.optionId ?? null);
@@ -103,13 +124,17 @@ const viewOf = (play: PlayState, groupId: string, def: QuestDef): QuestView => {
   const battle = battleOf(def, store.progress[def.id]);
   return {
     questId: def.id,
-    options: offeredOptions(play, def.scene).map((o) => ({
-      id: o.id,
-      label: o.label,
-      // Fight is never disabled (Q-C4-02).
-      disabled: !o.battle && isDisabled(play, store, groupId, o),
-      ...(o.battle ? { fight: true } : {}),
-    })),
+    options: offeredOptions(play, def.scene).map((o) => {
+      const reason = o.battle ? null : missingItemReason(play, store, groupId, o);
+      return {
+        id: o.id,
+        label: o.label,
+        // Fight is never disabled (Q-C4-02).
+        disabled: !o.battle && isDisabled(play, store, groupId, o),
+        ...(o.battle ? { fight: true } : {}),
+        ...(reason ? { reason } : {}),
+      };
+    }),
     pending: pendingOf(store, def, presentHeroes(play, groupId)),
     ...(battle ? { battle } : {}),
     done: store.done.includes(def.id),

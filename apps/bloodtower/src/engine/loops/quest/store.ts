@@ -35,7 +35,12 @@ export type QuestTuning = { tollGold: number; tollHitPoints: number; questGold: 
 
 export const BASE_QUEST_TUNING: QuestTuning = { tollGold: 10, tollHitPoints: 2, questGold: 10 };
 
+/** Battles that ended with the game going on, by how they ended (DEC-116, C4/08 EV-03). */
+export type BattleTally = { won: number; retreated: number; fallen: number };
+
 export type QuestStore = {
+  /** The game's battle counts. Absent before the first battle ends, and in an older autosave. */
+  battles?: BattleTally;
   tuning: QuestTuning;
   defs: QuestDef[];
   /** Space id → quest id for each quest marker (DEC-083). */

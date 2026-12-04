@@ -139,17 +139,17 @@ scenes:
         effects:
           - {kind: flag, flag: shrine-left}
           - {kind: heal-full}
+  # DEC-674: The Lock offers only the keyed option, and without the Signet it stays closed.
+  # It has no battle: Bob dropped "Force it" on 2026-12-02, and The Lock is exempt from
+  # DEC-654's line asking every quest for an option with no need.
   - id: lock
+    needs_item_only: true
     options:
       - id: turn-the-signet
         label: "Turn the Signet"
         needs_item: signet
         effects:
           - {kind: flag, flag: lock-opened}
-      - id: force-it
-        label: "Force it"
-        effects:
-          - {kind: battle}
   # The foe is the random level-3 foe the engine draws (DEC-647); a battle effect names none.
   - id: last-stand
     options:
@@ -267,9 +267,14 @@ assets:
   - {id: "finale-loss.skulls~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The last skull falls. The Tower's shadow covers the land, and the roads are his for good.", path: assets/finale-loss.skulls~vo-01.m4a}
   - {id: "finale-loss.corruption~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "One of you hears the Tower call, and goes to it. Without them, the hunt is over.", path: assets/finale-loss.corruption~vo-01.m4a}
   - {id: "finale-loss.fallen-buildings~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.", path: assets/finale-loss.fallen-buildings~vo-01.m4a}
-  # Battle-option quest lines (#850; Loremaster). Text from research/stories/ruined-keep/script.md (accepted 2026-11-06) and the reserve line for The Lock's Force it. No files yet: caption only until packed.
+  # Battle-option quest lines (#850; Loremaster). Text from research/stories/ruined-keep/script.md (accepted 2026-11-06). No files yet: caption only until packed.
   - {id: "lock.opening~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring."}
-  - {id: "lock.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The gate gives way. The Warden's crest cracks across the iron."}
+  # The Lock has no battle line: "Force it" is dropped (#450).
   - {id: "last-stand.opening~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now."}
   - {id: "last-stand.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last of his guard goes down in the grass. Nothing stands between you and the Tower."}
   - {id: "ambush.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last raider runs. Every scratched crest on their shields was the same shape."}
+# The three seals, in the order they break: chapter N breaks seal N (#450, Q-C4-10). Their boons are the base pack's seal_boons.
+seals:
+  - {id: road-seal, name: "The Road Seal", voice: "seal-break.01~vo-01"}
+  - {id: keep-seal, name: "The Keep Seal", voice: "seal-break.02~vo-01"}
+  - {id: warden-seal, name: "The Warden's Seal", voice: "seal-break.03~vo-01"}

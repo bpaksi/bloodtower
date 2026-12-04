@@ -154,6 +154,14 @@ const sameKey = (a: GameRecord, b: GameRecord): boolean =>
   keyPart(a.partySize) === keyPart(b.partySize);
 
 /**
+ * Best time's key also holds the end rule (DEC-917, C4/08 EV-06): a game that ends at chapter 3
+ * never shares a best with one that plays to the Tower. An older record with no rule stored
+ * shares with none.
+ */
+const sameBestKey = (a: GameRecord, b: GameRecord): boolean =>
+  sameKey(a, b) && a.endRule !== undefined && a.endRule === b.endRule;
+
+/**
  * The best-line state (PT-04, EV-15 to EV-17):
  * - `earlier`: the shortest earlier win under the key, in minutes-to-be (ms here);
  * - `this-game`: this game is won and no earlier win under its key is shorter, so it is the best;
@@ -175,7 +183,7 @@ export const bestLineOf = (records: readonly GameRecord[], gameId: string): Best
   const record = records[at] as GameRecord;
   const earlier = records
     .slice(0, at)
-    .filter((other) => other.outcome === "won" && sameKey(record, other))
+    .filter((other) => other.outcome === "won" && sameBestKey(record, other))
     .map((other) => other.activeMs)
     .filter((ms): ms is number => typeof ms === "number");
   const best = earlier.length === 0 ? null : Math.min(...earlier);
@@ -225,6 +233,11 @@ export type GameStatsView = {
   questsDone: number | null;
   corruptionsTaken: number | null;
   goldLeft: number | null;
+  /** C4/08 EV-03. Null: the record is from before these counts. */
+  battles_won: number | null;
+  retreats: number | null;
+  falls: number | null;
+  tomb_rooms: number | null;
   /** In the order they happened, each with its day and names (Q-C3-18, C3/17 mockup). */
   keyMoments: KeyMoment[];
   best: BestLine;
@@ -251,6 +264,10 @@ export const projectGameStats = (store: EventStore, gameId: string): GameStatsVi
     questsDone: record.stats?.questsDone ?? null,
     corruptionsTaken: record.stats?.corruptionsTaken ?? null,
     goldLeft: record.stats?.goldLeft ?? null,
+    battles_won: record.stats?.battles_won ?? null,
+    retreats: record.stats?.retreats ?? null,
+    falls: record.stats?.falls ?? null,
+    tomb_rooms: record.stats?.tomb_rooms ?? null,
     keyMoments: keyMomentsOf(store.listEvents(gameId)),
     best: bestLineOf(records, gameId),
     averageMs: keyAverageMs(records, gameId),

@@ -25,7 +25,7 @@ import type { ShellEffect } from "../session/effects.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { bindShellState, clearShellState } from "../session/shellRef.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
-import { CHAPTER_3_WIN_COPY, gameEndFrom, type LossWay, lossSceneId, pickWinLine } from "./end.ts";
+import { gameEndFrom, type LossWay, lossSceneId, pickWinLine } from "./end.ts";
 import { type GameResult, gameLoop } from "./loop.ts";
 
 const spaceIn = (kingdom: string, n: number): string => {
@@ -226,12 +226,27 @@ describe("game loop end (MEC-032)", () => {
       chapter: 3,
       end: "chapter_3",
     });
-    expect(CHAPTER_3_WIN_COPY).toBe(
-      '[COPY: chapter 3 win, Loremaster = "The Lock is turned and the last stand held. The Warden\'s door is open, for now."]',
-    );
     expect(records(run)).toHaveLength(1);
     expect(records(run)[0]).toMatchObject({ outcome: "won", how: "won", sceneId: "win" });
   });
+
+  for (const chapter of [1, 2, 3]) {
+    it(`C4/08 EV-02: a third corruption in chapter ${chapter} loses the game there`, () => {
+      const run = setup({ c3End: false, c4End: true });
+      script = {
+        1: { done: ["herald", "ambush"] },
+        2: { done: ["c2-a"] },
+        3: { done: ["c3-a"] },
+        [chapter]: { corruption: true },
+      };
+      start(run);
+      expect(gameResult(run)).toMatchObject({ outcome: "lost", reason: "corruption" });
+      expect(ensureChapters(run.play).entered).toEqual([1, 2, 3].slice(0, chapter));
+      expect(records(run)).toHaveLength(1);
+      // C4/08 EV-06 (DEC-917): the record says which rule could end this game won.
+      expect(records(run)[0]).toMatchObject({ outcome: "lost", endRule: "chapter_3" });
+    });
+  }
 
   it("C4-01 EV-03: with the C4 switch off, chapter 3 won does not end the game", () => {
     const run = setup({ c3End: false, c4End: false });

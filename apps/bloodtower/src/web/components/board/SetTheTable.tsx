@@ -56,6 +56,9 @@ export function SetTheTableDevice({
   onAct: (promptId: string, actionId: string) => void;
 }) {
   const [ticked, setTicked] = useState<string[]>([]);
+  // A ticked seal row confirms which seal broke on the tower (C4/13 EV-05); nothing gates Done.
+  const donePromptId =
+    ticked.includes("seal") && table.sealPromptId ? table.sealPromptId : table.promptId;
   return (
     <section className="mt-4" data-set-table="" aria-label={table.title}>
       <h2 className="text-xl font-semibold" data-table-title="">
@@ -101,12 +104,12 @@ export function SetTheTableDevice({
         <button
           type="button"
           className="bt-primary"
-          data-prompt-id={table.promptId}
+          data-prompt-id={donePromptId}
           data-action-id="done"
           data-action="done"
           data-table-done=""
           disabled={!live || !offered}
-          onClick={() => onAct(table.promptId, "done")}
+          onClick={() => onAct(donePromptId, "done")}
         >
           {table.done}
         </button>

@@ -97,9 +97,6 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     ],
     outcome: {
       "turn-the-signet": "The ring turns in the lock. The gate opens without a sound.",
-      // The Fight win for Force it (#850). Force it was dropped (Bob 2026-12-02, DEC-674) but is
-      // still in `packs/test/pack.yaml` until #450's build PR removes it; that PR removes this line too.
-      "force-it": "The gate gives way. The Warden's crest cracks across the iron.",
     },
     endHook: "The Tower road is open.",
   },

@@ -447,7 +447,6 @@ describe("A1-03a pack:lint wiring", () => {
     "finale-loss.corruption~vo-01",
     "finale-loss.fallen-buildings~vo-01",
     "lock.opening~vo-01",
-    "lock.fight-won~vo-01",
     "last-stand.opening~vo-01",
     "last-stand.fight-won~vo-01",
     "ambush.fight-won~vo-01",

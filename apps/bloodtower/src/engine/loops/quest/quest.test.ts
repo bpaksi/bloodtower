@@ -101,6 +101,44 @@ describe("a group with no hero present takes no quest (DEC-957, #692)", () => {
   });
 });
 
+describe("C4/07 EV-05 The Lock needs its story item, per group (DEC-662, DEC-674)", () => {
+  /** Group A holds the signet; group B stands on the same space without it. */
+  const splitParty = () => {
+    const { play, groupId } = questPlay(["h1", "h2"]);
+    const first = play.groups.find((row) => row.id === groupId);
+    if (!first) throw new Error("No group.");
+    first.heroIds = ["h1"];
+    play.groups.push({ ...first, id: "group-b", heroIds: ["h2"] });
+    return { play, a: groupId, b: "group-b" };
+  };
+  const openOption = (play: ReturnType<typeof splitParty>["play"], groupId: string) =>
+    ok(beginQuest(play, groupId, "lock")).view.options.find((row) => row.id === "open");
+
+  it("without the item the option is disabled and says why", () => {
+    const { play, a } = splitParty();
+    expect(openOption(play, a)).toMatchObject({
+      disabled: true,
+      reason: "needs the Warden's Signet",
+    });
+  });
+
+  it("only the group that holds it can take it", () => {
+    const { play, a, b } = splitParty();
+    ensureQuests(play).items.h1 = ["signet"];
+    expect(openOption(play, b)).toMatchObject({
+      disabled: true,
+      reason: "needs the Warden's Signet",
+    });
+    expect(chooseOption(play, b, "lock", "open")).toMatchObject({ ok: false });
+    leaveQuest(play, "lock");
+    const mine = openOption(play, a);
+    expect(mine?.disabled).toBe(false);
+    expect(mine?.reason).toBeUndefined();
+    ok(chooseOption(play, a, "lock", "open"));
+    expect(ensureQuests(play).done).toContain("lock");
+  });
+});
+
 describe("quest survival", () => {
   it("EV-09: Continue keeps a done quest and its item", () => {
     const { play, groupId } = questPlay(["h1", "h2"]);

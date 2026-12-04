@@ -60,11 +60,10 @@ export const questGainLine = (option: QuestOption): string | null => {
 
 /**
  * The mockup's header label and title for a quest choice that offers Fight (C4/14), by quest id.
- * The Lock and The Last Stand are named as the board names them (#850), so neither says "Scene".
+ * The Last Stand is named as the board names it (#850), so it never says "Scene".
  */
 const FIGHT_HEADS: Record<string, { label: string; title: string }> = {
   ambush: { label: "Ambush", title: "The Ambush" },
-  lock: { label: "Lock", title: "The Lock" },
   "last-stand": { label: "Last Stand", title: "The Last Stand" },
 };
 
