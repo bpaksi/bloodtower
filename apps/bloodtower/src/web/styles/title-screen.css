@@ -20,7 +20,19 @@
   position: fixed;
   inset: 0;
   z-index: 0;
+  isolation: isolate;
   background-color: rgb(11 8 6);
+  background-image: url("/landing/hero.webp");
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: left top;
+}
+
+.bt-title-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   background-image: var(--bt-grain), url("/landing/hero.webp");
   background-repeat: repeat, no-repeat;
   background-size: auto, cover;
@@ -28,6 +40,7 @@
     0 0,
     left top;
   filter: sepia(0.12) contrast(1.05);
+  pointer-events: none;
 }
 
 .bt-title-backdrop::after {
@@ -324,6 +337,10 @@
 
 @media (max-aspect-ratio: 3 / 4) {
   .bt-title-backdrop {
+    background-position: 72% center;
+  }
+
+  .bt-title-backdrop::before {
     background-position:
       0 0,
       72% center;

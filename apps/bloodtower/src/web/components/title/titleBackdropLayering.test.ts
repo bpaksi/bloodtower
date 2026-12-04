@@ -67,7 +67,7 @@ function cssBlock(css: string, selector: string): string {
 }
 
 describe("landing page window-flicker layering (#876)", () => {
-  it.fails("isolates .bt-title-backdrop without wrapping mix-blend-mode children in a parent filter", () => {
+  it("isolates .bt-title-backdrop without wrapping mix-blend-mode children in a parent filter", () => {
     const css = readFileSync(TITLE_CSS_PATH, "utf8");
     const backdrop = cssBlock(css, ".bt-title-backdrop");
     const heroLayer = cssBlock(css, ".bt-title-backdrop::before");
@@ -77,7 +77,7 @@ describe("landing page window-flicker layering (#876)", () => {
     expect(heroLayer).toMatch(/\bfilter\s*:/u);
   });
 
-  it.fails("keeps transparent (alpha=0) pixels at RGB (0,0,0) in every window-glow PNG", () => {
+  it("keeps transparent (alpha=0) pixels at RGB (0,0,0) in every window-glow PNG", () => {
     for (const glow of WINDOW_GLOWS) {
       const filePath = resolve(PUBLIC_ROOT, glow.url.slice(1));
       const { rgba } = decodeRgbaPng(filePath);
