@@ -108,4 +108,24 @@ describe("assets:studio", () => {
     expect(err).toContain("AS-CONFIG-1");
     expect(called).toBe(0);
   });
+
+  it("supplies host.listPacks and host.preparePack for Bloodtower packs", async () => {
+    const s = setup();
+    let seen: Parameters<RunStudioFn>[0] | undefined;
+    const code = await runAssetStudio(["--work-folder", s.workFolder, "--packs-dir", s.packs], {
+      env: { ASSET_STUDIO_CONFIG_DIR: s.configDir },
+      cwd: tempDir("cwd"),
+      out: () => {},
+      err: () => {},
+      runStudio: async (opts) => {
+        seen = opts;
+      },
+    });
+    expect(code).toBe(0);
+    const packs = await seen?.host?.listPacks?.();
+    expect(packs?.map((p) => p.id)).toEqual(["fx"]);
+    const prepared = await seen?.host?.preparePack?.("fx");
+    expect(prepared?.jobPath).toBe(join(s.workFolder, "fx", "asset-job.json"));
+    expect(existsSync(prepared?.jobPath ?? "")).toBe(true);
+  });
 });
