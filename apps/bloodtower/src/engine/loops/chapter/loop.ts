@@ -428,8 +428,11 @@ export const chapterLoop: LoopDefinition<ChapterLocal, ChapterResult> = {
     const store = tryChapters(play);
     if (!store) return blankLocal();
     const local: ChapterLocal = { ...blankLocal(), chapter: store.current };
-    if (store.resumed) {
-      store.resumed = false;
+    // A host restore keeps its frame, so the flag can still be set when the next chapter's frame
+    // opens: only a chapter already entered resumes.
+    const resumed = store.resumed && store.entered.includes(store.current);
+    store.resumed = false;
+    if (resumed) {
       // The saved beat resumes; a chapter card already over does not play again (DEC-675).
       const stage = store.stage ?? "days";
       const won = stage === "stamp" || stage === "close" || stage === "seal";
