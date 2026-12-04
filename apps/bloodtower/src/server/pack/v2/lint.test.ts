@@ -520,6 +520,13 @@ describe("The Ruined Keep pack (C3-03)", () => {
     expect(optionsNeeding).toEqual(["lock/turn-the-signet"]);
     const lock = pack.scenes?.find((s) => s.id === "lock");
     expect(lock?.options.find((o) => o.id === "turn-the-signet")?.needs_item).toBe("signet");
+    // C4/07 EV-05: exactly two options, and Walk away is free and leaves The Lock open (DEC-654).
+    expect(lock?.options.map((o) => o.id)).toEqual(["turn-the-signet", "walk-away"]);
+    expect(lock?.options[1]).toEqual({
+      id: "walk-away",
+      label: "Walk away",
+      effects: [{ kind: "leave" }],
+    });
     // Given only where DEC-672, DEC-673 say; the Signet comes from the Tomb game, not a scene.
     const givers = (pack.scenes ?? []).flatMap((s) =>
       s.options.flatMap((o) =>
@@ -752,6 +759,7 @@ describe("The Ruined Keep pack (C3-03)", () => {
       "pack.yaml.scenes.2.options.0.label", // shrine / pray-at-the-altar
       "pack.yaml.scenes.2.options.1.label", // shrine / leave-the-shrine
       "pack.yaml.scenes.3.options.0.label", // lock / turn-the-signet
+      "pack.yaml.scenes.3.options.1.label", // lock / walk-away
       "pack.yaml.scenes.4.options.0.label", // last-stand / hold-the-gate
       "pack.yaml.scenes.4.options.1.label", // last-stand / rally-the-guard
       "pack.yaml.scenes.5.options.0.label", // tower-end / break-the-seal

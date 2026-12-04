@@ -197,14 +197,17 @@ test.describe("C4/14 Fight on events and scenes", { tag: "@ipad-only" }, () => {
     }
   });
 
-  // The Lock's "Force it" was the pack's one second-place battle; Bob dropped it (DEC-674, #450).
-  test("EV-05: a scene's battle option shows Fight in its own place", async ({
+  test("EV-05: a scene whose battle option shows Fight in its place", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
+    // Force it (The Lock's second option) was this check's fixture until Bob dropped it
+    // (2026-12-04, DEC-654). No pack scene now has a battle as its second option, so this uses
+    // The Last Stand, whose battle option is first.
     const game = await atQuest(browser, testInfo, "last-stand");
     try {
-      await expect(questLabels(game.pad)).toHaveText(["Fight", "Fall back"]);
+      await expect(questLabels(game.pad)).toHaveText(["Fight", /.*\S.*/]);
+      await expect(questLabels(game.pad).last()).not.toHaveText("Fight");
       await expect(
         questButton(game.pad, "hold-the-gate").locator("[data-building-label]"),
       ).toHaveText("Fight");

@@ -31,7 +31,7 @@ A placeholder that has no file is marked "(no file)".
 | Pack | Total | Final | Draft | Placeholder | Missing file | Not declared |
 |---|---|---|---|---|---|---|
 | packs/base | 19 | 16 | 0 | 3 | 0 | 0 |
-| packs/test (The Ruined Keep) | 61 | 38 | 13 | 4 | 2 | 4 |
+| packs/test (The Ruined Keep) | 64 | 39 | 13 | 5 | 2 | 5 |
 | packs/dracula: pictures | 112 | 0 | 0 | 0 | 5 | 107 |
 | packs/dracula: voice lines (D-06 manifest) | 255 | 0 | 0 | 0 | 255 | 0 |
 | UI (app-level) | 13 file rows (55 files) + 2 code-only rows | 1 row (Keeper avatar, 14 files) | 0 | 0 | 0 | 12 rows |
@@ -98,6 +98,7 @@ The 43 ids from `approval.md:12-54`, then the assets that code needs.
 | `painting.tower-top-map` | painting | Tower level map half (C5-05:93) | final (`pack.yaml:248`, `assets/painting.tower-top-map.webp`, AI art 1920×2160 (8:9), 2026-11-26, redo group 3; marked final by #654) | nothing (approved by Bob 2026-11-27, #654) |
 | `painting.finale-win` | painting | Win scene, both endings (C5-05:27) | final (`pack.yaml:217`, `assets/painting.finale-win.webp`, AI art 1920×1080, 2026-11-26; redone the same day per ruling 14: whole shard, its light gone dim, neither ending shown; marked final by #654) | nothing (approved by Bob 2026-11-27, #654) |
 | `painting.finale-loss` | painting | Loss scene, all three causes (C5-05:28) | final (`pack.yaml:218`, `assets/painting.finale-loss.webp`, AI art 1920×1080, 2026-11-26; marked final by #654) | nothing (approved by Bob 2026-11-27, #654) |
+| `painting.seal-break-final` | painting | Final seal break board, chapter 3 (The Warden's Seal cracking; C4/08 EV-07, C4/13 `#final-seal`; Bob, 2026-12-04) | final (`pack.yaml` `assets[]` row, `assets/painting.seal-break-final.webp`, oil-painted 1920×1080, Illusionist 2026-12-04; Bob approved as final at 12:21 PM ET) | nothing (approved by Bob 2026-12-04 12:21 PM ET, C5/05 approval.md) |
 | `chapter-card.01~vo-01` | voice line | Chapter 1 card (C5-05:156; script.md:37) | draft (`pack.yaml:258`, `assets/chapter-card.01~vo-01.m4a`, 2026-11-10 Gemini TTS Charon "slow, low, ominous storyteller", packed 2026-12-03, m4a AAC-LC mono 48 kHz, 6.71 s, ≈ −18 LUFS) | Bob's tick in approval.md |
 | `chapter-card.02~vo-01` | voice line | Chapter 2 card (C5-05:157; script.md:83) | draft (`pack.yaml:259`, `assets/chapter-card.02~vo-01.m4a`, 2026-11-10 Gemini TTS Charon "slow, low, ominous storyteller", packed 2026-12-03, m4a AAC-LC mono 48 kHz, 9.81 s, ≈ −18 LUFS) | Bob's tick in approval.md |
 | `chapter-card.03~vo-01` | voice line | Chapter 3 card (C5-05:158; script.md:129) | draft (`pack.yaml:260`, `assets/chapter-card.03~vo-01.m4a`, 2026-11-10 Gemini TTS Charon "slow, low, ominous storyteller", packed 2026-12-03, m4a AAC-LC mono 48 kHz, 10.32 s, ≈ −18 LUFS) | Bob's tick in approval.md |
@@ -113,6 +114,7 @@ The 43 ids from `approval.md:12-54`, then the assets that code needs.
 | `finale-loss.fallen-buildings~vo-01` | voice line | Loss, fallen buildings (C5-05:176; script.md:188) | draft (`pack.yaml:269`, `assets/finale-loss.fallen-buildings~vo-01.m4a`, 2026-11-10 Gemini TTS Charon "slow, low, ominous storyteller", packed 2026-12-03, m4a AAC-LC mono 48 kHz, 11.06 s, ≈ −18 LUFS) | Bob's tick in approval.md |
 | `finale-loss.tower~vo-01` | voice line | Loss, every hero fallen inside the Tower (#459, DEC-956; `outcomeLine.ts`) | not declared (no pack row; the board shows the placeholder caption `OUTCOME_COPY.lossTower` in `views/outcome.ts`) | final text (Loremaster, kind:story), then the voice |
 | `lock.opening~vo-01` | voice line | The Lock opening (#850; script.md:138) | placeholder (no file) (`pack.yaml:271`) | Bob's tick in approval.md |
+| `lock.walked-away~vo-01` | voice line | The Lock, after Walk away (Bob, 2026-12-04, DEC-654; Loremaster's line, not in script.md; `QUEST_COPY.lock.outcome["walk-away"]`). Replaces `lock.fight-won~vo-01`, which went with Force it | placeholder (no file) (`pack.yaml`) | Bob's tick in approval.md |
 | `last-stand.opening~vo-01` | voice line | The Last Stand opening (#850; script.md:152) | placeholder (no file) (`pack.yaml:273`) | Bob's tick in approval.md |
 | `last-stand.fight-won~vo-01` | voice line | The Last Stand, won by Fight (Hold the line) (#850; script.md:155) | placeholder (no file) (`pack.yaml:274`) | Bob's tick in approval.md |
 | `ambush.fight-won~vo-01` | voice line | The Ambush, won by Fight (#850; script.md:62) | placeholder (no file) (`pack.yaml:275`) | Bob's tick in approval.md |
@@ -296,7 +298,7 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 
 - ~~**packs/base, `vo.hero-a` … `vo.hero-f` (6)**~~ **Ruled 2026-11-26 (Bob):** no hero voices in 1.0; only the Loremaster is voiced (DEC-099, DEC-349). The six `line` entries are removed from `packs/base/pack.yaml`, so nothing goes to Loremaster here.
 - **packs/test (Ruined Keep): no voice line text is unfinished.** All 13 Loremaster lines were accepted by Bob on 2026-11-06 (`research/stories/ruined-keep/script.md:9`), and all 13 are now `line` placeholders in `packs/test/pack.yaml:242-256` (no files yet). The tagline (line 8) and the chapter 2 and 3 start narration (lines 79 and 93) were filled on 2026-11-27 from Loremaster drafts Bob accepted (7:21 AM ET). The other five were filled from `script.md` on 2026-11-26: `leave-the-shrine` is "Rest at the altar" (line 139, DEC-837), `rally-the-guard` is "Fall back" (line 164, DEC-838), and the item labels are Tomas's Map (line 182, DEC-461/672), The Warden's Signet (line 186, DEC-674) and The oath-blade (line 191, DEC-673). Heal-to-full, leave-and-stay-open, and the Map and oath-blade bonuses are encoded since #650 item 6; see §4.4.
-  - #850 added placeholder lines at `packs/test/pack.yaml:271-275`. Four are accepted `script.md` text and remain; the fifth, the Lock's reserve line for Force it, went with that option (#450).
+  - #850 added 5 placeholder lines. Four are accepted `script.md` text. The fifth is now `lock.walked-away~vo-01` ("The gate stays shut. Whatever fits that hollow, you don't have it yet."), Loremaster's line for The Lock's Walk away (Bob, 2026-12-04); it replaced the reserve line `lock.fight-won~vo-01` when Force it left the pack.
 - **The Tower loss line (1):** `finale-loss.tower~vo-01` and its caption (`OUTCOME_COPY.lossTower`) are placeholders until the Loremaster writes them (#459).
 - **packs/base, the seal boons (3):** `seal_boons` in `packs/base/pack.yaml` are placeholders ("next roll +1 move" for each). Their glyph names and boon text need the Loremaster (#450).
 - **packs/dracula, every line (255 in groups 1–6):** the manifest says "Every line is DRAFT (DEC-867)", pending DEC-785 / OPEN RULING 6 (`D-06-vo-manifest.md:3`; each `script/group*.md:3`).

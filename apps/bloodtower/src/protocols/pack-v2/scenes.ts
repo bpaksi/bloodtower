@@ -80,25 +80,12 @@ export const plainSceneSchema = z
   .strictObject({
     id: idSchema,
     options: z.array(sceneOptionSchema),
-    /**
-     * The scene offers its one option, which needs a story item, and no other (The Lock, Bob
-     * 2026-12-02, DEC-674): the one exception to the two-option minimum and to DEC-654.
-     */
-    needs_item_only: z.literal(true).optional(),
   })
   .superRefine((scene, ctx) => {
     const total = scene.options.length;
     const hidden = scene.options.filter((o) => o.effects.some(isBattle)).length;
-    const only = total === 1 ? scene.options[0] : undefined;
-    const keyed = scene.needs_item_only === true;
-    if (keyed && (only?.needs_item === undefined || hidden > 0)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["needs_item_only"],
-        message: `P2-1: scene ${scene.id}: needs_item_only is one option that needs an item, and no battle (DEC-674).`,
-      });
-      // C3 exception to DEC-692 (Q-C3-02): one shown option is fine when the rest are hidden battles.
-    } else if (!keyed && (total > MAX_SCENE_OPTIONS || total < MIN_SCENE_OPTIONS)) {
+    // C3 exception to DEC-692 (Q-C3-02): one shown option is fine when the rest are hidden battles.
+    if (total > MAX_SCENE_OPTIONS || total < MIN_SCENE_OPTIONS) {
       ctx.addIssue({
         code: "custom",
         path: ["options"],

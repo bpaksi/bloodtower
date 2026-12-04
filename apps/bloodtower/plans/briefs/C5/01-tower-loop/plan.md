@@ -14,7 +14,7 @@ Keep this a checklist; do not write a second design doc.
 - Mockup: none (no screen change)
 - Depends on: C4 02, C4 03, C4 06, C4 07 (the Tower unlocks once chapter 3's quests are all done (The Lock and The Last Stand), DEC-645/DEC-636), and its `approval.md` on `main`
 - Touches: `apps/bloodtower/src/engine/loops/tower/**` (new level), `packs/test/**` (the Tower unlock)
-- Builds: MEC-076, DEC-566, DEC-363, DEC-360, DEC-356, DEC-645, DEC-702
+- Builds: MEC-076, DEC-566, DEC-363, DEC-360, DEC-356, DEC-645, DEC-702, DEC-960
 - Deps change: no
 - Runs: cloud
 
@@ -37,7 +37,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-12 all pass (verifier table on PR). EV-12 is a total Tower fall, a game loss (Bob, 2026-11-27, via Warden).
+- [ ] EV-01 … EV-13 all pass (verifier table on PR). EV-12 is a total Tower fall, a game loss (Bob, 2026-11-27, via Warden). EV-13 is a trap never felling a hero or losing the game (DEC-960; Bob, 2026-12-04, via Warden).
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; 1.1 work (DEC-502).
 
 ## AREA / DEC checklist
@@ -54,6 +54,7 @@ Contract is ./eval.md. List EV IDs; do not restate them.
 - [ ] DEC-657: closed before coding (`decided`).
 - [ ] DEC-658: closed before coding (`decided`).
 - [ ] DEC-702: closed before coding (`decided`).
+- [ ] DEC-960: closed before coding (`decided`).
 
 ## Values (filled from cards)
 
