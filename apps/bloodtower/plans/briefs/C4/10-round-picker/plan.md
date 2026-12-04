@@ -11,7 +11,7 @@ Keep this a checklist; do not write a second design doc.
 - Related AREA/docs: AREA-097, UI-027, DEC-118, DEC-129
 - Evals: ./eval.md
 - Screen spec: ./screen-spec.md
-- Mockup: none yet; Illusionist draws ./mockup.html from ./screen-spec.md before Bob approves the evals. Amended 2026-11-14 (PT-20): the waiting state gains a Pick for button after 30 s; the Illusionist adds `#pick-for` (EV-18).
+- Mockup: ./mockup.html (Amended 2026-11-14 (PT-20): the waiting state gains a Pick for button after 30 s; the Illusionist adds `#pick-for` (EV-18).)
 - Depends on: 02, C2 06, and its `approval.md` on `main`
 - Touches: `apps/bloodtower/src/web/components/device/RoundPicker*.tsx` (new), `apps/bloodtower/src/e2e/tests/c4-round.spec.ts`
 - Builds: UI-027
