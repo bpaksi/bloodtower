@@ -52,6 +52,8 @@ export type GameOptions = {
   heroes?: 1 | 2 | 3 | 4;
   /** A copy of the packs, for a run under an edited tuning (C4/14). */
   packsDir?: string;
+  /** Test seed markers set while chapter 1's card is up, before the first group turn. */
+  onChapterCard?: string;
 };
 
 const each = (marker: string, value: (id: string) => string) =>
@@ -199,6 +201,12 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
   await act(pad, "continue-begin", "continue");
   for (const id of OPENING_IDS) {
     await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
+  }
+  if (options.onChapterCard) {
+    await expect(deviceMain(pad)).toHaveAttribute("data-chapter-stage", "card", {
+      timeout: WAIT_MS,
+    });
+    await session.host.applyTestSeed(options.onChapterCard);
   }
   await passChapterCard(pad, session.waitClock);
   await actByAction(pad, "continue");

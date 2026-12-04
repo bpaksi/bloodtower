@@ -58,6 +58,7 @@ ${cover}version: 0.1.0
 engine_min: 0.1.0
 base_pack: base
 players: {min: 1, max: 4}
+tower: {unlock: {chapter_quests_done: 1}}
 day:
   move_roll: {dice: 2d4, floor: 2, modifiers: false}
 start:

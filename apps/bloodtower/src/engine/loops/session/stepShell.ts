@@ -40,6 +40,12 @@ import {
   type TombLocal,
   takeTombRefusal,
 } from "../tomb/loop.ts";
+import {
+  restoreTowerFrame,
+  TOWER_ACTION,
+  type TowerLocal,
+  takeTowerRefusal,
+} from "../tower/loop.ts";
 import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
   applyTowerResult,
@@ -1091,6 +1097,21 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
       }
+      if (e.actionId === TOWER_ACTION) {
+        // C5/01: as the Tomb. Entering is a group-turn press; the rest are the Tower's own.
+        const refusal = takeTowerRefusal(next.loops.stack);
+        if (refusal) {
+          effects.push({
+            kind: "press-error",
+            v: 1,
+            code: "invalid-state",
+            message: refusal,
+            deviceId: e.deviceId,
+          });
+        } else if (next.play && next.activeGameId) {
+          requestCheckpoint(next.activeGameId, next.play.dayNumber);
+        }
+      }
       countPress(
         next,
         e.actionId,
@@ -1133,6 +1154,8 @@ export const refreshOffersAfterRestore = (state: ShellState): ShellEffect[] => {
       frame.local = restoreBattleFrame(frame.local as BattleLocal);
     } else if (frame.loopId === "tomb") {
       frame.local = restoreTombFrame(frame.local as TombLocal);
+    } else if (frame.loopId === "tower") {
+      frame.local = restoreTowerFrame(frame.local as TowerLocal);
     } else if (frame.loopId === "chapter") {
       // Set the table's Done or a freed skull's prompt is offered again (C3/15, EV-23).
       const local = frame.local as ChapterLocal;

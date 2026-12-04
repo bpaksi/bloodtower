@@ -38,7 +38,8 @@ export type DayLogEvent =
 
 export type DayLoss =
   | { lost: false }
-  | { lost: true; reason: "skulls" | "buildings" | "corruption" };
+  /** `tower`: every present hero fell inside the Tower (DEC-956). */
+  | { lost: true; reason: "skulls" | "buildings" | "corruption" | "tower" };
 
 export type DayClock = {
   tuning: DayTuning;

@@ -6,8 +6,8 @@ import type { ChapterResult } from "../chapter/loop.ts";
  * report into the end the close writes and the end point plays (DEC-144, DEC-664).
  */
 
-/** The three ways to lose (DEC-043). */
-export type LossWay = "corruption" | "skulls" | "buildings";
+/** The three ways to lose (DEC-043), and every present hero falling in the Tower (DEC-956). */
+export type LossWay = "corruption" | "skulls" | "buildings" | "tower";
 
 export type GameEnd = {
   outcome: "won" | "lost";

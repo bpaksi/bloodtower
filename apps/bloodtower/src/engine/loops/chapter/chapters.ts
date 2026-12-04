@@ -1,3 +1,5 @@
+import type { PackTowerUnlock } from "../../../protocols/pack-v2/story.ts";
+import type { TowerRecord } from "../tower/record.ts";
 import type { KingdomId } from "./board.ts";
 import type { PlayState } from "./playState.ts";
 
@@ -44,6 +46,8 @@ export type ChapterPlan = {
    * until the story loader passes the switch on.
    */
   c4EndAfterChapter3?: boolean;
+  /** The story's one Tower trigger (DEC-645). Absent: the finale chapter's quests all done. */
+  towerUnlock?: PackTowerUnlock;
   /** `skulls.seal_break.min`; the top is the skulls held in the tower. */
   sealBreakMin: number;
   /** `foe_level_by_chapter` (DEC-185). */
@@ -144,9 +148,11 @@ export type ChapterStore = {
   pending?: { from: number; seal: SealDef | null; toTower?: boolean } | null;
   /** The Set the table step while it shows, else null. */
   table?: TableRows | null;
-  /** The finale chapter (DEC-656): set by the Tower, which is C5. */
+  /** The Tower's trigger has fired (DEC-645). `towerWon` ends the finale chapter (DEC-656). */
   towerUnlocked: boolean;
   towerWon: boolean;
+  /** The Tower as dealt on the first visit, kept for every group (DEC-360). Absent: never entered. */
+  tower?: TowerRecord;
   /** Set by `restoreChapters`; the next chapter loop skips its enter and start (DEC-675). */
   resumed: boolean;
 };

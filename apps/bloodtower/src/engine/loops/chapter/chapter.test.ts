@@ -18,6 +18,7 @@ import { ensureQuests } from "../quest/store.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { bindShellState, clearShellState } from "../session/shellRef.ts";
 import { initialShellState } from "../session/state.ts";
+import { towerOpenAt } from "../tower/unlock.ts";
 import {
   type ChapterPlan,
   configureChapters,
@@ -704,6 +705,39 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     expect(store.towerUnlocked).toBe(true);
     expect(store.table).toBeNull();
     expect(run.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
+  });
+
+  it("C5/01 EV-01, C4/07 EV-03: Enter the Tower waits for The Last Stand, then for the seal break", () => {
+    const run = booned({ tower: true, startChapter: 3 });
+    const store = ensureChapters(run.play);
+    store.plan.towerUnlock = { chapter_quests_done: 3 };
+    const gate = run.play.content.board.spaces.find((s) => s.tower_adjacent)?.id ?? "";
+    // The Lock alone opens nothing (Bob, 2026-12-04).
+    script = { 1: { done: ["lock"] } };
+    start(run);
+    expect(towerOpenAt(run.play, gate)).toBe(false);
+
+    // Day 2, which was waiting, now finishes The Last Stand.
+    script = { 2: { done: ["last-stand"] } };
+    advance(run);
+    passChapterBeats(run.runtime, run.play, () => advance(run), { stopAtReveal: true });
+    expect(store.stage).toBe("reveal");
+    expect(towerOpenAt(run.play, gate)).toBe(false);
+    passChapterBeats(run.runtime, run.play, () => advance(run));
+    expect(towerOpenAt(run.play, gate)).toBe(true);
+  });
+
+  it("DEC-645: the story's other triggers open the Tower at the end of a finale day", () => {
+    for (const [trigger, done] of [
+      [{ quest_done: "lock" }, "lock"],
+      [{ chapter_opens: 3 }, "lock"],
+    ] as const) {
+      const run = booned({ tower: false, startChapter: 3 });
+      ensureChapters(run.play).plan.towerUnlock = trigger;
+      script = { 1: { done: [done] } };
+      start(run);
+      expect(ensureChapters(run.play).towerUnlocked).toBe(true);
+    }
   });
 
   it("C4/08 EV-07: winning chapter 3 breaks the Warden's seal alone, then the game is won", () => {

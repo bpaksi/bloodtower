@@ -24,6 +24,8 @@ export const OUTCOME_COPY = {
     "One of you hears the Tower call, and goes to it. Without them, the hunt is over.",
   lossBuildings:
     "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.",
+  /** PLACEHOLDER: no locked words yet for a total fall in the Tower (DEC-956). */
+  lossTower: "Every hero has fallen inside the Tower. The hunt is over.",
   tickAuto: "Moves on by itself.",
   summary: (days: number, questsDone: number, skullsOnBoard: number) =>
     `${days} days. ${questsDone} quests done. ${skullsOnBoard} skulls on the board.`,
@@ -44,6 +46,7 @@ const LOSS_TEXT_BY_WAY: Record<LossWay, string> = {
   skulls: OUTCOME_COPY.lossSkulls,
   corruption: OUTCOME_COPY.lossCorruption,
   buildings: OUTCOME_COPY.lossBuildings,
+  tower: OUTCOME_COPY.lossTower,
 };
 
 export type OutcomeStage = "scene" | "closing" | "summary";

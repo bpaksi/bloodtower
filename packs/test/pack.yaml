@@ -191,6 +191,10 @@ items:
     from: {quest: shrine, option: pray-at-the-altar}
     bonus: {use: passive, wild: 3, against: warden}
 
+# The Tower opens once The Lock and The Last Stand are done: all of chapter 3's quests (DEC-636, DEC-645).
+tower:
+  unlock: {chapter_quests_done: 3}
+
 endings:
   win:
     - id: win-break

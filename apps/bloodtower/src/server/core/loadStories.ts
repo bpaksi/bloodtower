@@ -167,6 +167,7 @@ const storyPlayData = (
           seals: sealDefs(story, base, issues),
           c3EndAfterChapter1: tuning.c3_end_after_chapter_1,
           c4EndAfterChapter3: tuning.c4_end_after_chapter_3,
+          ...(story.tower ? { towerUnlock: story.tower.unlock } : {}),
           foeLevel: {
             chapter1: tuning.setup.foe_level_by_chapter.chapter_1,
             perChapter: tuning.setup.foe_level_by_chapter.per_chapter,

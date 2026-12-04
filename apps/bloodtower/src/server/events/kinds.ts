@@ -39,7 +39,7 @@ export const PRESS_KINDS = ["flow-button", "menu", "help"] as const;
 export type PressKind = (typeof PRESS_KINDS)[number];
 
 /** How a game ended (DEC-043): quit, won, or the way it was lost. */
-export const GAME_HOWS = ["quit", "won", "corruption", "skulls", "buildings"] as const;
+export const GAME_HOWS = ["quit", "won", "corruption", "skulls", "buildings", "tower"] as const;
 export type GameHow = (typeof GAME_HOWS)[number];
 
 /**
