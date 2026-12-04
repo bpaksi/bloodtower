@@ -2,7 +2,7 @@
 
 import type { DeviceView, GearView, OfferedAction, PieceCheckView } from "bloodtower-protocols";
 import { Fragment, useState } from "react";
-
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { VOLUME_LINE } from "../../lib/volumeTest.ts";
 import { ITEMS_EMPTY } from "../board/PartyItemsPanel.tsx";
 import { SetTheTableDevice } from "../board/SetTheTable.tsx";
@@ -21,6 +21,37 @@ import {
 import { battleSceneFor, isBattleButton, RoundPicker, showsRoundPicker } from "./RoundPicker.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
 import { TowerMark } from "./TowerMark.tsx";
+
+/**
+ * Visual testing (#867): one look per device screen (`viewScreenSchema` in the protocol), and
+ * Pick story's volume step. The part of the screen on show (a gear panel, the outcome, a chapter
+ * beat) is diagnostic meta; the Tomb picker stamps itself.
+ */
+export const DEVICE_VISUAL_STATES = [
+  "pick-story",
+  "pick-story-sound",
+  "game-settings",
+  "claim-heroes",
+  "setup",
+  "begin",
+  "splash",
+  "table-join",
+  "base-board",
+  "tower-choice",
+  "tower-wake",
+  "piece-check",
+  "play",
+  "pause",
+  "session",
+  "session-over",
+  "not-playable",
+] as const;
+export const DEVICE_SCREEN = defineScreen({
+  screen: "shell.device",
+  role: "device",
+  variants: DEVICE_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/device/CoreDeviceScreen.tsx",
+});
 
 const openActions = (actions: OfferedAction[]) => actions.filter((action) => action.open);
 
@@ -1046,6 +1077,7 @@ export function CoreDeviceScreen({
     // Pick story opens on the volume step on the connect track (DEC-903). No iPad plays sound.
     return (
       <main
+        {...screenMark(DEVICE_SCREEN, "pick-story-sound", { volumes: volumes.length })}
         className="bt-device"
         data-screen={view.screen}
         data-sound-step="levels"
@@ -1053,6 +1085,7 @@ export function CoreDeviceScreen({
         data-acked={view.acked ?? undefined}
       >
         <div className="bt-scroll">
+          {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
           {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
           <>
             <p className="mt-2 text-lg" data-step-instruction="">
@@ -1075,6 +1108,7 @@ export function CoreDeviceScreen({
               ))}
             </div>
             <div className="mt-6 flex gap-3">
+              {/* @bt-visual-ignore: Keep and Try another are the host's offered buttons */}
               {keep ? (
                 <button
                   type="button"
@@ -1088,6 +1122,7 @@ export function CoreDeviceScreen({
                   {keep.label}
                 </button>
               ) : null}
+              {/* @bt-visual-ignore: Keep and Try another are the host's offered buttons */}
               {tryAnother ? (
                 <button
                   type="button"
@@ -1125,9 +1160,29 @@ export function CoreDeviceScreen({
     view.screen === "pause" && actions.some((action) => action.actionId === "reconnect");
 
   const pieceCheck = view.screen === "piece-check" ? (view.pieceCheck ?? null) : null;
+  // Diagnostic only (#867): which part of the screen is on show, in the order the body picks it.
+  const part = panel
+    ? "gear-panel"
+    : towerLostPause
+      ? "tower-lost"
+      : outcome
+        ? "outcome"
+        : pieceCheck
+          ? "piece-check"
+          : beat
+            ? beat.table
+              ? "set-the-table"
+              : "chapter-beat"
+            : "steps";
 
   return (
     <main
+      {...screenMark(DEVICE_SCREEN, view.screen, {
+        part,
+        heroes: view.heroes.length,
+        held: view.held === true,
+        setupStep,
+      })}
       className="bt-device"
       data-screen={view.screen}
       data-view-seq={view.seq ?? undefined}
@@ -1151,7 +1206,9 @@ export function CoreDeviceScreen({
         >
           {onStats ? view.shows : (SCREEN_TITLE[view.screen] ?? view.screen)}
         </h1>
+        {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
         {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
+        {/* @bt-visual-ignore: the screen's part (gear panel, outcome, beat) is `part` in meta */}
         {panel ? (
           <GearDevicePanel gear={panel} live={live} onAct={onAct} />
         ) : towerLostPause ? (
@@ -1528,6 +1585,7 @@ export function CoreDeviceScreen({
           </>
         )}
       </div>
+      {/* @bt-visual-ignore: the pinned buttons follow the screen's part, `part` in meta */}
       {panel || outcome || sessionOver || onSessionScreen || pinned.length === 0 ? null : (
         <div className="bt-pinned flex flex-col gap-3">{pinned.map(renderAction)}</div>
       )}

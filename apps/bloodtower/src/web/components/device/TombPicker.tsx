@@ -1,10 +1,29 @@
 "use client";
 
 import type { DeviceView, TombScene } from "bloodtower-protocols";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { TOMB_COPY } from "../board/TombBoard.tsx";
 import { FightHeading } from "./TowerMark.tsx";
 
 type Offered = DeviceView["actions"][number];
+
+/** Visual testing (#867): what the Tomb looks like on an iPad. A battle draws its own picker. */
+export const TOMB_PICKER_VISUAL_STATES = [
+  "see-board",
+  "see-board-auto",
+  "pit",
+  "signet",
+  "exit",
+  "corridors",
+  "threshold",
+] as const;
+export const TOMB_PICKER_SCREEN = defineScreen({
+  screen: "c4.12-tomb-picker",
+  role: "device",
+  variants: TOMB_PICKER_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/device/TombPicker.tsx",
+  mockupRef: "apps/bloodtower/plans/briefs/C4/12-tomb-screens/mockup.html",
+});
 
 /** Every Tomb button rides the one action id: the prompt id says which. */
 export const TOMB_ACTION_ID = "tomb";
@@ -35,6 +54,7 @@ export function TombPicker({
   onAct: (promptId: string, actionId: string) => void;
 }) {
   const mine = holdsOne(view, tomb);
+  const meta = { view: tomb.view, holdsOne: mine, heroes: view.heroes.length };
   const press = (promptId: string | null, label: string, kind: string, primary = false) => {
     const action = view.actions.find((row) => row.promptId === promptId);
     if (!action) return null;
@@ -63,7 +83,11 @@ export function TombPicker({
     </FightHeading>
   );
   const seeBoard = (auto: boolean) => (
-    <section className="bt-tomb-picker" data-tomb-picker="board">
+    <section
+      {...screenMark(TOMB_PICKER_SCREEN, auto ? "see-board-auto" : "see-board", meta)}
+      className="bt-tomb-picker"
+      data-tomb-picker="board"
+    >
       <FightHeading label={auto ? "" : TOMB_COPY.label}>
         <h2 className="bt-title" data-fight-title="" data-see-board="">
           {TOMB_COPY.seeBoard}
@@ -85,7 +109,11 @@ export function TombPicker({
     const victims = tomb.trap?.victims ?? [];
     if (victims.length === 0) return seeBoard(true);
     return (
-      <section className="bt-tomb-picker" data-tomb-picker="pit">
+      <section
+        {...screenMark(TOMB_PICKER_SCREEN, "pit", meta)}
+        className="bt-tomb-picker"
+        data-tomb-picker="pit"
+      >
         {head(TOMB_COPY.pitTitle, TOMB_COPY.trapLabel)}
         <p className="text-center" data-tomb-pit-line="">
           {TOMB_COPY.trapLine.pit}
@@ -96,7 +124,11 @@ export function TombPicker({
   }
   if (tomb.view === "signet") {
     return (
-      <section className="bt-tomb-picker" data-tomb-picker="signet">
+      <section
+        {...screenMark(TOMB_PICKER_SCREEN, "signet", meta)}
+        className="bt-tomb-picker"
+        data-tomb-picker="signet"
+      >
         {head(TOMB_COPY.signetTitle)}
         {tomb.signet?.picks.map((pick) => press(pick.promptId, pick.name, `signet-${pick.heroId}`))}
       </section>
@@ -104,7 +136,11 @@ export function TombPicker({
   }
   if (tomb.view === "exit") {
     return (
-      <section className="bt-tomb-picker" data-tomb-picker="exit">
+      <section
+        {...screenMark(TOMB_PICKER_SCREEN, "exit", meta)}
+        className="bt-tomb-picker"
+        data-tomb-picker="exit"
+      >
         {head(TOMB_COPY.exitTitle)}
         {press(tomb.leave, TOMB_COPY.leave, "leave", true)}
       </section>
@@ -114,8 +150,13 @@ export function TombPicker({
   const threshold = tomb.view === "threshold";
   const cards = threshold ? tomb.corridors.filter((corridor) => corridor.open) : tomb.corridors;
   return (
-    <section className="bt-tomb-picker" data-tomb-picker={tomb.view}>
+    <section
+      {...screenMark(TOMB_PICKER_SCREEN, tomb.view, meta)}
+      className="bt-tomb-picker"
+      data-tomb-picker={tomb.view}
+    >
       {head(TOMB_COPY.chooseWay)}
+      {/* @bt-visual-ignore: the listen line is optional copy after a listen; "heard" is in meta */}
       {tomb.heard ? (
         <p className="text-center" data-tomb-listen-line="">
           {TOMB_COPY.listenLine}
@@ -160,6 +201,7 @@ export function TombPicker({
           </div>
         );
       })}
+      {/* @bt-visual-ignore: Leave shows once a room can be left; the same look otherwise */}
       {tomb.leave ? (
         <div className="bt-tomb-leave">{press(tomb.leave, TOMB_COPY.leave, "leave")}</div>
       ) : null}
