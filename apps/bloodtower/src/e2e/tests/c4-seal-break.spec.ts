@@ -589,11 +589,12 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       await table.pad.locator('[data-table-tick="tokens"]').click();
       await table.pad.locator("button[data-table-done]").click();
       await expect(table.pad.locator("[data-set-table]")).toHaveCount(0, { timeout: 20_000 });
-      for (let guard = 0; guard < 4; guard += 1) {
-        if ((await table.pad.locator("[data-skull-pick]").count()) === 0) break;
-        await placeSkull(table.pad);
-        await table.pad.waitForTimeout(300);
-      }
+      // However many the seal freed (the draw is seeded): place until the picker is gone.
+      const pick = table.pad.locator("[data-skull-pick]");
+      await expect(async () => {
+        if ((await pick.count()) > 0) await placeSkull(table.pad);
+        await expect(pick).toHaveCount(0, { timeout: 2_000 });
+      }).toPass({ timeout: 60_000 });
       expect(savedChapters(table.host.databasePath).sealBroken).toBeUndefined();
 
       // C4/08 EV-07, EV-11: chapter 3's win breaks the Warden's Seal, alone, then the win.
