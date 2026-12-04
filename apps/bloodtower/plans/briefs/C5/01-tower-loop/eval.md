@@ -6,15 +6,16 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Mockup: none
 - Done-when: EV-01 … EV-12; survival evals last (EV-11).
 - Amended 2026-11-27 (Bob, via Warden): EV-05 costs a move between Tower rooms and asks the guard; EV-12 is a total Tower fall, a game loss.
+- Amended 2026-12-04 (Bob, via Warden): EV-01 unlocks only once all of chapter 3's quests are done (The Lock and The Last Stand, DEC-645/DEC-636).
 
 ## Checks
 
 ### EV-01 — Locked until the unlock fires
-- Requirement: DEC-645.
+- Requirement: DEC-645, DEC-636.
 - Method: unit
-- How: (sim) before and after The Last Stand.
-- Pass evidence: Enter hidden, then offered.
-- Fails if: offered early.
+- How: (sim) after only The Last Stand; after only The Lock; then after both. Sims must take the Barrow path: without the Signet, The Lock can't be finished (DEC-062).
+- Pass evidence: Enter stays hidden after only The Last Stand and after only The Lock; offered once both chapter 3 quests are done.
+- Fails if: offered after only one of the two quests, or still hidden after both.
 
 ### EV-02 — Enter costs 1 move
 - Requirement: DEC-363.
