@@ -44,7 +44,7 @@ describe("C3-19 quest markers per chapter", () => {
   it("EV-06: a pre-C3-19 snapshot (no per-chapter markers) restores whole and keeps its marker", () => {
     const play = initPlayState("quest", PROVING_GROUNDS_PLAY);
     const old = {
-      tuning: { tollGold: 10, tollHitPoints: 2, questGold: 5 },
+      tuning: { tollGold: 10, tollHitPoints: 2, questGold: 10 },
       defs: [],
       bySpace: { "N-a": "herald" },
       done: [],

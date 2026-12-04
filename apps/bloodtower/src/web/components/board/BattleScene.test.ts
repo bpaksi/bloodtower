@@ -232,13 +232,27 @@ describe("C4/10 DEC-928 a solo hero's Pick for shows on the Story board", () => 
       waiting: ["hero-a"],
       pickFor: [offer(shownTo)],
     });
-  it("draws the offer and its note when no iPad can show it", () => {
+  // Bob, 2026-11-29 (#670): the board is never input, so it names the hero and offers nothing.
+  it("reads `Waiting on {hero}` once, and offers nothing, when no iPad can show it", () => {
     const markup = html(solo([]));
     expect(markup).toContain('data-board-pick-for=""');
-    expect(text(markup)).toContain(
-      "Pick for Hero A. Sets Guard, or a normal attack if they cannot Guard.",
+    expect(text(markup)).toContain("Waiting on Hero A");
+    expect(text(markup).split("Waiting on")).toHaveLength(2);
+    expect(text(markup)).not.toContain("Pick for");
+    expect(text(markup)).not.toContain("Guard, or a normal attack");
+  });
+  it("keeps the waiting line for a hero another iPad can still be waited on for", () => {
+    const markup = html(
+      scene({
+        stage: "actions",
+        round: 1,
+        heroes: [hero("hero-a", "Hero A"), hero("hero-b", "Hero B")],
+        waiting: ["hero-a", "hero-b"],
+        pickFor: [offer([])],
+      }),
     );
-    expect(text(markup)).toContain("Waiting on: Hero A.");
+    expect(text(markup)).toContain("Waiting on: Hero B.");
+    expect(text(markup)).toContain("Waiting on Hero A");
   });
   it("draws nothing extra when another iPad shows it", () => {
     expect(html(solo(["hero-b"]))).not.toContain("data-board-pick-for");

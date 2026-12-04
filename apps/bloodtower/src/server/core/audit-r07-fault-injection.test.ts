@@ -341,8 +341,8 @@ describe("audit R07 (LC-04): the move roll", () => {
     expect(await playDrops(table, 2)).toEqual(expectedDrops);
   });
 
-  // AUDIT-BUG LC-04: Continue at "Take the move roll" skips that prompt; refreshOffersAfterRestore leaves the day frame's awaitingPress set, so the day body runs on as if it was pressed.
-  it.fails("R07-01b a stop at the roll prompt: Continue offers the roll prompt again", async () => {
+  // LC-04, fixed with #874: ending the re-pick pause now clears the day frame's flag too.
+  it("R07-01b a stop at the roll prompt: Continue offers the roll prompt again", async () => {
     const h = harness();
     const first = await reachPlay(h, "without");
     expect(first.open().map((action) => action.promptId)).toEqual(["day-1-roll-done"]);
@@ -402,8 +402,8 @@ describe("audit R07 (LC-04): the physical confirmation (skull record, tower trac
     expect(snapshot(table)).toEqual(before);
   });
 
-  // AUDIT-BUG LC-04: Continue at the skull record leaves the table with no prompt at all (day frame still awaitingPress in skull-place), so the drop can never be recorded.
-  it.fails("R07-04b a stop before the record: the record is asked again and lands as it would have", async () => {
+  // LC-04, fixed with #874: ending the re-pick pause now clears the day frame's flag too.
+  it("R07-04b a stop before the record: the record is asked again and lands as it would have", async () => {
     const control = harness();
     const ctl = await reachPlay(control, "connect");
     const ctlTargets = await toSkullRecord(ctl);

@@ -1,6 +1,6 @@
 import { pageServerOrigin } from "./serverOrigin.ts";
 
-const DEFAULT_PACK_ID = "test";
+export const DEFAULT_PACK_ID = "test";
 
 const assetPath = (packId: string, file: string) =>
   `/packs/${encodeURIComponent(packId)}/assets/${encodeURIComponent(file)}`;

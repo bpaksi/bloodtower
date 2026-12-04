@@ -28,6 +28,7 @@ import { QuestScene } from "./QuestScene";
 import { SealBreak } from "./SealBreak";
 import { SetTheTableBoard } from "./SetTheTable";
 import { StartupBoard } from "./StartupBoard";
+import { TombBoard } from "./TombBoard";
 import { VirtuePanel } from "./VirtuePanel";
 
 /** A hero's hit points on the edge band; unknown ones read unavailable, never zero. */
@@ -70,7 +71,19 @@ function TowerMark() {
 export const PLACE_STILL = "place-still";
 
 /** v2 story board. Startup is a centred dialog. Play is the move band or the place still. Display only. */
-export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boolean }) {
+export function CoreStoryBoard({
+  view,
+  debug,
+  voiceVolume,
+  onNarrationEnd,
+}: {
+  view: BoardView;
+  debug?: boolean;
+  /** The board's voice level, 0 to 1. */
+  voiceVolume?: number | undefined;
+  /** Sends a narration line's end to the host (#684). False means it did not go. */
+  onNarrationEnd?: ((lineId: string) => boolean) | undefined;
+}) {
   // The starting-purse step has its own panel (CU/15); every other startup screen is the dialog.
   if (view.screen === "setup" && view.chance)
     return <ChanceSpin view={view} chance={view.chance} />;
@@ -95,8 +108,13 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
   const event = showMove ? (table?.event ?? null) : null;
   // A battle (C4/09) replaces the day panels and the event while it shows.
   const battle = showMove ? (table?.battle ?? null) : null;
-  // A quest in progress replaces the building's still and panel with its own scene (C3/14).
-  const quest = layer === "place" ? (table?.building?.quest ?? null) : null;
+  // The Tomb (C4/12): its map and view take the board; a battle plays in the view half.
+  const tomb = showMove ? (table?.tomb ?? null) : null;
+  // The foe panel is on the board only while play runs: not in a pause, not behind a hint Scroll.
+  const foePanel = battle !== null && !table?.outcome && !paused && !holding;
+  // A quest in progress replaces the building's still and panel with its own scene (C3/14), and
+  // takes the board at a wild space too, which has no still.
+  const quest = table?.building?.quest ?? null;
   const eventHero = (heroId: string) => event?.heroes.find((hero) => hero.heroId === heroId);
   // The chapter's beats (C3/15) replace the day panels while one shows.
   const beat = showMove && !paused ? (table?.chapterBeat ?? null) : null;
@@ -146,8 +164,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
             <Fragment key={group.heroId}>
               <span data-hero-panel={group.heroId}>
                 <BandHealth name={group.heroName} hp={eventHero(group.heroId)?.hp} />
-                {/* In a battle the foe panel carries each hero's mark (C4/09 EV-20): one mark, not two. */}
-                {battle ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
+                {/* The foe panel carries each hero's mark while it is drawn (C4/09 EV-20, EV-22). */}
+                {foePanel ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
                 <HeroCorruptions table={table} heroId={group.heroId} />
               </span>
               {/* The other present heroes of the acting group get their own panel while an event shows (EV-01). */}
@@ -218,10 +236,15 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
         </header>
       ) : null}
       {showMove && table && !outcome ? <ThreatBar table={table} /> : null}
-      {outcome && !holding ? <OutcomeScene outcome={outcome} /> : null}
+      {outcome && !holding ? (
+        <OutcomeScene outcome={outcome} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+      ) : null}
       {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
       <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
-      {battle && !outcome && !paused && !holding ? <BattleScene scene={battle} /> : null}
+      {battle && !tomb && !outcome && !paused && !holding ? <BattleScene scene={battle} /> : null}
+      {tomb && !outcome && !paused && !holding ? (
+        <TombBoard tomb={tomb} battle={battle ? <BattleScene scene={battle} /> : null} />
+      ) : null}
       {beat && !outcome && !holding ? (
         beat.stage === "reveal" ? (
           <SealBreak beat={beat} />
@@ -230,10 +253,26 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
         )
       ) : null}
       {beat?.table && !outcome && !holding ? <SetTheTableBoard table={beat.table} /> : null}
-      {showMove && table && !outcome && !event && !battle && !beat && !paused && !holding ? (
+      {showMove &&
+      table &&
+      !outcome &&
+      !event &&
+      !battle &&
+      !tomb &&
+      !quest &&
+      !beat &&
+      !paused &&
+      !holding ? (
         <DayPanel table={table} />
       ) : null}
-      {showMove && table?.virtue && !outcome && !event && !battle && !paused && !holding ? (
+      {showMove &&
+      table?.virtue &&
+      !outcome &&
+      !event &&
+      !battle &&
+      !tomb &&
+      !paused &&
+      !holding ? (
         <VirtuePanel table={table} />
       ) : null}
       {momentId && layer !== "place" ? <OpeningMoment momentId={momentId} /> : null}
@@ -243,6 +282,8 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
       !table.virtue &&
       !event &&
       !battle &&
+      !tomb &&
+      !quest &&
       !paused &&
       !holding ? (
         <DialogFrame size="compact" className="bt-ink-in" data-play-waiting="" role="status">
@@ -271,7 +312,7 @@ export function CoreStoryBoard({ view, debug }: { view: BoardView; debug?: boole
         </figure>
       ) : null}
       {layer === "place" && place && !quest ? <AssetIdLabel assetId={place.stillId} /> : null}
-      {layer === "place" && quest && !paused ? <QuestScene quest={quest} /> : null}
+      {quest && !battle && !outcome && !paused ? <QuestScene quest={quest} /> : null}
       {layer === "place" && table?.building && !quest && !paused ? (
         <BuildingBoardPanel table={table} />
       ) : null}

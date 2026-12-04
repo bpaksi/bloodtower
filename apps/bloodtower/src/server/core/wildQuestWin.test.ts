@@ -10,6 +10,7 @@ import type { EncounterLocal } from "../../engine/loops/encounter/loop.ts";
 import { buildingModel } from "../../engine/loops/encounter/menu.ts";
 import { ensurePicks, setMoves } from "../../engine/loops/encounter/picks.ts";
 import { eventEligible } from "../../engine/loops/event/state.ts";
+import { openOutcomeWait } from "../../engine/loops/game/loop.ts";
 import { openQuestAt } from "../../engine/loops/quest/quest.ts";
 import { BASE_QUEST_TUNING, ensureQuests } from "../../engine/loops/quest/store.ts";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
@@ -313,6 +314,13 @@ const records = (game: Game) => projectGameRecords(game.store);
 const playOn = async (game: Game, until: () => boolean) => {
   let idle = 0;
   for (let guard = 0; guard < 600 && !until(); guard += 1) {
+    // An outcome line with a clip: the board plays it and reports its end (#684).
+    const line = openOutcomeWait(game.session.state().loops.stack)?.lineId;
+    if (line) {
+      game.session.narrationEnded(line);
+      await game.session.whenIdle();
+      continue;
+    }
     const pick = ["continue", "record", "done", "leave", "end-turn"]
       .map((id) => offer(game, id))
       .find((found) => found !== undefined);

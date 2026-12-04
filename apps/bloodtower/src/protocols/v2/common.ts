@@ -54,8 +54,8 @@ export const actionIdSchema = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 export const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{16,128}$/);
 export const joinCodeSchema = z.string().regex(/^\d{6}$/);
 
-/** A line id. A private line ends with `.private.<hero id>`. */
-export const lineIdSchema = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,79}$/);
+/** A line id. A private line ends with `.private.<hero id>`; a pack's voiced take, with `~vo-01`. */
+export const lineIdSchema = z.string().regex(/^[a-z0-9][a-z0-9.~-]{0,79}$/);
 
 export const FORM_FACTORS = ["mac", "ipad", "phone"] as const;
 export const formFactorSchema = z.enum(FORM_FACTORS);

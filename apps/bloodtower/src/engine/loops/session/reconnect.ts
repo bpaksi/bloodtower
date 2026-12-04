@@ -1,10 +1,8 @@
 import type { EngineEffect } from "../../effects.ts";
-import type { DayLocal } from "../day/loop.ts";
-import type { EncounterLocal } from "../encounter/loop.ts";
 import type { GameLocal } from "../game/loop.ts";
-import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import type { ShellEffect } from "./effects.ts";
 import { dropTowerStepsFromPieceCheck } from "./pieceCheck.ts";
+import { reofferLoopPrompts } from "./reoffer.ts";
 import type { PauseReturn, ShellState } from "./state.ts";
 
 type Effects = Array<EngineEffect | ShellEffect>;
@@ -41,17 +39,9 @@ export const reofferPlayPrompts = (state: ShellState): void => {
   for (const frame of state.loops.stack) {
     if (frame.loopId === "game") {
       frame.local = { ...(frame.local as GameLocal), awaitingPress: false };
-    } else if (frame.loopId === "group-turn") {
-      frame.local = { ...(frame.local as GroupTurnLocal), awaitingPress: false };
-    } else if (frame.loopId === "encounter") {
-      frame.local = { ...(frame.local as EncounterLocal), awaitingLeave: false };
-    } else if (frame.loopId === "day") {
-      const local = frame.local as DayLocal;
-      if (local.phase !== "groups" && local.phase !== "done" && local.phase !== "check") {
-        frame.local = { ...local, awaitingPress: false };
-      }
     }
   }
+  reofferLoopPrompts(state);
 };
 
 /** Ends a tower-lost pause: the game goes back to the node it paused at. */

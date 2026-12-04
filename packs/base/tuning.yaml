@@ -153,6 +153,8 @@ tomb:
     at_least_trap: 1
   guardian:
     level_up: 1
+  # DEC-618: a listen is wrong 1 time in 5, seeded with the room.
+  listen_wrong: {n: 1, d: 5}
 
 tower:
   rooms:

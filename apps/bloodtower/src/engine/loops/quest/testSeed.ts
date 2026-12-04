@@ -1,7 +1,7 @@
 import type { PlayState } from "../chapter/playState.ts";
 import type { PlainScene } from "../scene/scene.ts";
 import { AMBUSH, CURSE, HERALD, ROAD } from "./fixtures.ts";
-import { ensureQuests } from "./store.ts";
+import { ensureQuests, type TombDef } from "./store.ts";
 
 /**
  * TEST ONLY (F1/02, EV-09). The marker `~test-quest:<space>=<quest>` loads one of the quest
@@ -20,14 +20,35 @@ const FIXTURE_SCENES: Record<string, PlainScene> = {
   road: ROAD,
 };
 
+/** TEST ONLY (C4/12): a Tomb that is not The Barrow, so the board shows the plain Tomb lines. */
+const FIXTURE_TOMBS: Record<string, TombDef> = {
+  crypt: { id: "crypt", chapter: 1, item: "signet" },
+};
+
 const MARKER = /~test-quest:([\w-]*)=([\w-]*)/g;
 
+/** TEST ONLY (C4/12 EV-04): every room of every built Tomb is on the map. */
+export const TEST_TOMB_REVEAL = "~test-tomb-reveal";
+
 export const applyQuestTestSeed = (play: PlayState, seed: string): void => {
+  if (seed.includes(TEST_TOMB_REVEAL)) {
+    for (const record of Object.values(ensureQuests(play).tombs ?? {})) {
+      record.found = record.layout.rooms.map((room) => room.id);
+    }
+  }
   for (const [, space, quest] of seed.matchAll(MARKER)) {
     if (!space || !play.content.board.spaceById.has(space)) {
       throw new Error(`The test quest seed names "${space}", which is not a space.`);
     }
     const store = ensureQuests(play);
+    const fixtureTomb = quest ? FIXTURE_TOMBS[quest] : undefined;
+    if (fixtureTomb && !store.tombDefs?.some((def) => def.id === fixtureTomb.id)) {
+      store.tombDefs = [...(store.tombDefs ?? []), fixtureTomb];
+    }
+    if (quest && store.tombDefs?.some((def) => def.id === quest)) {
+      store.bySpace[space] = quest;
+      continue;
+    }
     // F1/03: a store that holds the pack's defs opens a pack quest and loads no fixture defs.
     if (store.defs.length > 0) {
       // C3/14: a fixture the pack does not carry (the corruption cost) is added beside the pack's quests.

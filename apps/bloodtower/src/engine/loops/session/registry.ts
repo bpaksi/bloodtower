@@ -5,6 +5,7 @@ import { dayLoop } from "../day/loop.ts";
 import { encounterLoop } from "../encounter/loop.ts";
 import { gameLoop } from "../game/loop.ts";
 import { groupTurnLoop } from "../group-turn/loop.ts";
+import { tombLoop } from "../tomb/loop.ts";
 import { sessionLoop } from "./loop.ts";
 
 export const SESSION_ROOT_LOOP_ID = "session";
@@ -17,4 +18,5 @@ export const createShellRegistry = (): LoopRegistry => ({
   "group-turn": groupTurnLoop as LoopRegistry[string],
   encounter: encounterLoop as LoopRegistry[string],
   battle: battleLoop as LoopRegistry[string],
+  tomb: tombLoop as LoopRegistry[string],
 });

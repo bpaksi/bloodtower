@@ -13,6 +13,7 @@ const snap = (overrides: Partial<OutcomeSnapshot> = {}): OutcomeSnapshot => ({
   closing: null,
   summary: { days: 4, questsDone: 1, skullsOnBoard: 7 },
   lineId: null,
+  clip: false,
   ...overrides,
 });
 

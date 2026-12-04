@@ -17,10 +17,27 @@ const base: Outcome = {
   tick: "Moves on by itself.",
   cue: null,
   lineId: null,
+  clip: false,
   holdMs: 4000,
 };
 
 const render = (outcome: Outcome) => renderToStaticMarkup(createElement(OutcomeScene, { outcome }));
+
+describe("#684 the outcome scene's narration clip", () => {
+  const lineId = "finale-loss.skulls~vo-01";
+
+  it("plays the pack line's clip when it is packed", () => {
+    expect(render({ ...base, lineId, clip: true })).toMatch(
+      /<audio data-outcome-audio="finale-loss\.skulls~vo-01"[^>]* src="[^"]*\/packs\/test\/by-id\/finale-loss\.skulls~vo-01"/,
+    );
+  });
+
+  it("asks for no file when the line has no clip", () => {
+    const html = render({ ...base, lineId, clip: false });
+    expect(html).toContain(`data-outcome-line="${lineId}"`);
+    expect(html).not.toContain("<audio");
+  });
+});
 
 describe("C3/16 OutcomeScene on the Story board (SCR-018)", () => {
   it("EV-05: renders the win scene with its painting, caption, and no CUE-003", () => {

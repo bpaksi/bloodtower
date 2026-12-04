@@ -1,12 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   attackButton,
+  battleButtons,
   battleSeed,
   checkHelp,
   chooseButton,
   closeAll,
   expectToolbar,
   type Game,
+  padsOf,
   playToBattle,
   quitToSession,
   resumeGame,
@@ -29,7 +31,7 @@ const PICKER_HELP =
 
 const board = (game: Pick<Game, "board">) => game.board;
 const pickFor = (pad: Page) => pad.locator("main.bt-device [data-pick-for]");
-/** A solo hero's Pick for is drawn on the Story board, never on an iPad (DEC-928). */
+/** A silent hero with no other iPad is named on the Story board, never on an iPad (DEC-928). */
 const boardPickFor = (board: Page) => board.locator("[data-board-pick-for]");
 const waiting = (page: Page) => page.locator("[data-battle-waiting]");
 const result = (page: Page) => page.locator("[data-battle-result]");
@@ -322,6 +324,139 @@ test.describe("C4/10 PT-20 the silent seat", { tag: "@ipad-only" }, () => {
   });
 });
 
+test.describe("C4/10 four iPads, one hero each", { tag: "@ipad-only" }, () => {
+  const SITTING_OUT = "You are sitting out this battle. Watch the board.";
+  const pickForHero = (pad: Page, heroId: string) =>
+    pad.locator(`main.bt-device [data-pick-for="${heroId}"]`);
+  const heroName = async (board: Page, heroId: string) =>
+    (await board.locator(`[data-battle-hero="${heroId}"] .bt-row__title`).innerText()).trim();
+  const fourPads = (game: Game): [Page, Page, Page, Page] => {
+    const [a, b, c, d] = padsOf(game);
+    if (!a || !b || !c || !d) throw new Error("This game has no four iPads.");
+    return [a, b, c, d];
+  };
+
+  test("EV-03, EV-06, EV-07, EV-08, EV-13 (#670): a sat-out hero's iPad has no picker, and is offered Pick for at 30 s", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("four-sat-out", "~test-hp:hero-a=9/9,hero-b=9/9,hero-c=9/9,hero-d=0/9"),
+      layout: "four-pads",
+    });
+    const [a, b, c, d] = fourPads(game);
+    try {
+      await fightFrom(a);
+      // The three standing heroes' pickers are open before anyone has picked.
+      for (const page of [a, b, c]) {
+        await expect(picker(page, "actions")).toBeVisible({ timeout: WAIT_MS });
+      }
+      await expect(d.locator("[data-ipad-sitting-out]")).toHaveText(SITTING_OUT);
+      await expect(battleButtons(d)).toHaveCount(0);
+      await expectToolbar(d);
+      await attack(a, "hero-a");
+      await attack(b, "hero-b");
+      await expect(waiting(board(game))).toContainText("Waiting on:");
+      tick(game, 29_900);
+      await holdsFor(HOLD_MS, async () => {
+        for (const page of [a, b, c, d]) await expect(pickFor(page)).toHaveCount(0);
+      });
+      // EV-07: the whole way here with no Menu and no help sheet.
+      await expect(board(game).locator("main.bt-board")).toHaveAttribute("data-gear-opens", "0");
+      for (const page of [a, b, c, d]) await expect(page.locator("[data-help]")).toHaveCount(0);
+      // EV-08 on the sitting-out state.
+      await checkHelp(d, "round-picker", PICKER_HELP);
+      await expect(d.locator("[data-ipad-sitting-out]")).toHaveText(SITTING_OUT);
+      tick(game, 100);
+      const name = await heroName(board(game), "hero-c");
+      for (const page of [a, b, d]) {
+        await expect(pickFor(page)).toHaveCount(1, { timeout: WAIT_MS });
+        await expect(pickForHero(page, "hero-c")).toHaveText(`Pick for ${name}`);
+        await expect(page.locator("[data-pick-note]")).toHaveText(
+          "Sets Guard, or a normal attack if they cannot Guard.",
+        );
+      }
+      await expect(pickFor(c)).toHaveCount(0);
+      await expect(d.locator("[data-ipad-sitting-out]")).toHaveText(SITTING_OUT);
+      await expectToolbar(d);
+      await expect(waiting(board(game))).toHaveText(`Waiting on: ${name}.`);
+      await actOn(d, pickFor(d));
+      await expect(result(board(game))).toBeVisible({ timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  /** Heroes C and D stay silent; iPad A picks for D, which sets `word`, and C's offer stays. */
+  const twoSilent = async (game: Game, word: "Guard" | "Attack") => {
+    const [a, b, c, d] = fourPads(game);
+    await fightFrom(a);
+    await attack(a, "hero-a");
+    await attack(b, "hero-b");
+    await expect(waiting(board(game))).toContainText("Waiting on:");
+    tick(game, 30_000);
+    for (const page of [a, b]) await expect(pickFor(page)).toHaveCount(2, { timeout: WAIT_MS });
+    // Each silent hero's iPad offers the other, never its own.
+    await expect(pickFor(c)).toHaveCount(1);
+    await expect(pickForHero(c, "hero-d")).toHaveCount(1);
+    await expect(pickFor(d)).toHaveCount(1);
+    await expect(pickForHero(d, "hero-c")).toHaveCount(1);
+    const late = (await pickForHero(b, "hero-d").getAttribute("data-prompt-id")) ?? "";
+    const name = await heroName(board(game), "hero-d");
+    await actOn(a, pickForHero(a, "hero-d"));
+    // Only hero D is picked: the summary is on D's own iPad, C's button remains.
+    await expect(d.locator("[data-pick-summary]")).toHaveText(`${name}: ${word}`);
+    await expect(
+      board(game).locator('[data-battle-hero="hero-d"][data-picked="true"]'),
+    ).toHaveCount(1);
+    await expect(
+      board(game).locator('[data-battle-hero="hero-c"][data-picked="true"]'),
+    ).toHaveCount(0);
+    for (const page of [a, b]) {
+      await expect(pickForHero(page, "hero-d")).toHaveCount(0);
+      await expect(pickForHero(page, "hero-c")).toHaveCount(1);
+    }
+    // A second tap on the button that has gone changes nothing: the first press won.
+    await sendAct(b, late, "battle");
+    await holdsFor(HOLD_MS, async () => {
+      await expect(d.locator("[data-pick-summary]")).toHaveText(`${name}: ${word}`);
+      await expect(result(board(game))).toHaveCount(0);
+    });
+    await actOn(a, pickForHero(a, "hero-c"));
+    await expect(result(board(game))).toBeVisible({ timeout: WAIT_MS });
+  };
+
+  test("EV-14, EV-16 (#670): two silent seats give two buttons; Pick for a hero who can Guard sets Guard", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("two-silent-guard", "~test-virtue-ids:hero-d=guard"),
+      layout: "four-pads",
+    });
+    try {
+      await twoSilent(game, "Guard");
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-16, EV-20 (#670): Pick for a hero who cannot Guard sets a normal Attack", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("two-silent-attack"),
+      layout: "four-pads",
+    });
+    try {
+      await twoSilent(game, "Attack");
+    } finally {
+      await closeAll(game);
+    }
+  });
+});
+
 test.describe("C4/10 survival: Continue after a restart", { tag: "@ipad-only" }, () => {
   test("EV-11, EV-12, EV-19: the picks are kept, the gear is closed, and the offer returns 30 s after Continue", async ({
     browser,
@@ -333,9 +468,11 @@ test.describe("C4/10 survival: Continue after a restart", { tag: "@ipad-only" },
     try {
       await fightFrom(game.pad);
       await attack(game.pad, "hero-a", "hero-b");
-      // One iPad holds every hero, so no other iPad can show Pick for: the Story board does (DEC-928).
+      // One iPad holds every hero, so no other iPad can show Pick for: the Story board names each
+      // silent hero and offers nothing (DEC-928; Bob 2026-11-29).
       tick(game, 30_000);
       await expect(boardPickFor(game.board)).toHaveCount(2, { timeout: WAIT_MS });
+      await expect(boardPickFor(game.board)).toHaveText([/^Waiting on \S/, /^Waiting on \S/]);
       await expect(pickFor(game.pad)).toHaveCount(0);
       const databasePath = game.session.databasePath;
       await quitToSession(game.pad);

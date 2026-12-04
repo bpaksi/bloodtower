@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bindPlayState } from "../chapter/playState.ts";
 import { handleQuestPick } from "../encounter/loop.ts";
 import { ensurePicks } from "../encounter/picks.ts";
+import { configureStoryPlay } from "../session/storyPlay.ts";
 import { questPlay } from "./fixtures.ts";
 import { beginQuest, chooseOption, leaveQuest, openQuestAt, pickHero } from "./quest.ts";
 import {
@@ -40,6 +41,63 @@ describe("a won quest pays the group, not each hero (BE-03, DEC-827, R06)", () =
     ok(pickHero(play, groupId, "herald", "h1", "seed"));
     expect(beginQuest(play, groupId, "herald")).toEqual({ ok: false, reason: "already-done" });
     expect(ensurePicks(play).purse[groupId]).toBe(10);
+  });
+});
+
+describe("the quest gold comes from the pack's won_quest (#692)", () => {
+  it("a pack that pays 7 pays 7 in the game", () => {
+    const { play, groupId } = questPlay(["h1", "h2"], 0);
+    configureStoryPlay(play, {
+      quests: { chapters: [{ index: 1, quests: [] }] },
+      chapters: null,
+      tuning: { gold: { won_quest: 7 } },
+    });
+    configureQuests(play, {
+      defs: [
+        {
+          id: "errand",
+          chapter: 1,
+          scene: { id: "errand", options: [{ id: "go", label: "Go", effects: [] }] },
+        },
+      ],
+    });
+    ok(beginQuest(play, groupId, "errand"));
+    ok(chooseOption(play, groupId, "errand", "go"));
+    expect(ensureQuests(play).done).toContain("errand");
+    expect(ensurePicks(play).purse[groupId]).toBe(7);
+  });
+
+  it("a pack tuning with no won_quest is refused, never read as the built-in 10", () => {
+    const { play } = questPlay(["h1"], 0);
+    expect(() =>
+      configureStoryPlay(play, {
+        quests: { chapters: [{ index: 1, quests: [] }] },
+        chapters: null,
+        tuning: {},
+      }),
+    ).toThrow(/gold\.won_quest/);
+  });
+});
+
+describe("a group with no hero present takes no quest (DEC-957, #692)", () => {
+  const refused = { ok: false, reason: "no-heroes" };
+
+  it("beginQuest refuses it and records no progress", () => {
+    const { play, groupId } = questPlay([], 7);
+    expect(beginQuest(play, groupId, "herald")).toEqual(refused);
+    expect(ensureQuests(play).progress.herald).toBeUndefined();
+  });
+
+  it("chooseOption refuses a group emptied after it entered, and pays nothing", () => {
+    const { play, groupId } = questPlay(["h1"], 7);
+    ok(beginQuest(play, groupId, "herald"));
+    const group = play.groups.find((row) => row.id === groupId);
+    if (!group) throw new Error("No group.");
+    group.heroIds = [];
+    expect(chooseOption(play, groupId, "herald", "job")).toEqual(refused);
+    expect(ensureQuests(play).progress.herald?.optionId).toBeNull();
+    expect(ensureQuests(play).done).toEqual([]);
+    expect(ensurePicks(play).purse[groupId]).toBe(7);
   });
 });
 

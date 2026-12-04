@@ -1,0 +1,447 @@
+import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
+import type { LoopDefinition } from "../../loop/types.ts";
+import { springTrap, type TrapKind, type TrapStance } from "../../rules/trap/index.ts";
+import type { SpellId } from "../battle/loop.ts";
+import type { BattleDone } from "../battle/play.ts";
+import { playPorts } from "../battle/ports.ts";
+import { groupById, type PlayState, playState } from "../chapter/playState.ts";
+import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
+import { ensureQuests } from "../quest/store.ts";
+import { recordOffer, shellState } from "../session/shellRef.ts";
+import { DIRECTIONS, type Direction, type Door, type TombHint } from "./layout.ts";
+import { openTomb, type TombRecord, tombDefOf, tombTuningFrom } from "./record.ts";
+
+/*
+ * The Tomb (MEC-026): a group's visit to a Tomb quest. Every visit starts at the entrance of the
+ * tomb as it was built (DEC-602). The group listens down corridors and takes one, bold or on guard,
+ * or leaves; a room is nothing, a trap or a battle, and the guardian's fall gives the quest's story
+ * item to the hero the group picks (DEC-653, DEC-674). The quest itself is paid by the encounter
+ * that started the visit (DEC-494).
+ */
+
+export const TOMB_LOOP_ID = "tomb";
+export const TOMB_ACTION = "tomb";
+
+export type TombWait = { id: string; maxMs: number; lineId: string | null };
+
+export type TrapApplied = {
+  victimId: string | null;
+  loss: number;
+  heroes: { id: string; hp: number; fell: boolean }[];
+  allFell: boolean;
+};
+
+export type TombStep =
+  /** The group chooses: listen, a corridor bold or on guard, or Leave. */
+  | { kind: "room" }
+  /** The guardian's sealed door is shown; the stance is chosen now (DEC-620, QD-04). */
+  | { kind: "threshold"; direction: Direction }
+  /** `applied` is null while the Pit waits for its pick; then the result beat runs `wait`. */
+  | {
+      kind: "trap";
+      trap: TrapKind;
+      stance: TrapStance;
+      applied: TrapApplied | null;
+      wait: TombWait | null;
+      waitDone: boolean;
+    }
+  | { kind: "battle"; stance: TrapStance; started: boolean }
+  /** The guardian fell: the group picks who holds its item. */
+  | { kind: "signet"; item: string };
+
+export type TombOutcome = "done" | "left" | "failed";
+
+export type TombLocal = {
+  groupId: string;
+  questId: string;
+  movesLeft: number;
+  /** The room the group stands in, or the Exit. */
+  at: Door;
+  step: TombStep;
+  /** Doors listened down on this visit: entered on guard only (DEC-587). */
+  listened: Door[];
+  /** The last listen made from where the group stands: the board says so and plays its sound. */
+  heard: { direction: Direction; hint: TombHint; serial: number } | null;
+  /** Spells each hero has cast on this visit (DEC-652). */
+  usedSpells: Record<string, SpellId[]>;
+  serial: number;
+  awaitingPress: boolean;
+  outcome: TombOutcome | null;
+  holder: string | null;
+  refusal: string | null;
+};
+
+export type TombDone = {
+  groupId: string;
+  questId: string;
+  outcome: TombOutcome;
+  /** Who took the guardian's item. */
+  holder: string | null;
+};
+
+const REFUSED = "That press does not fit what the Tomb is asking.";
+
+export const tombPrompt = (
+  groupId: string,
+  serial: number,
+  verb: "listen" | "bold" | "guard" | "leave" | "victim" | "signet",
+  arg?: string,
+): string => `tomb--${groupId}--${serial}--${verb}${arg === undefined ? "" : `--${arg}`}`;
+
+export const isTombPrompt = (promptId: string): boolean => promptId.startsWith("tomb--");
+
+const recordOf = (local: TombLocal): TombRecord =>
+  openTomb(playState(), shellState().seed, local.questId);
+
+export const heroesOf = (play: PlayState, groupId: string): string[] => {
+  const group = groupById(play, groupId);
+  if (!group) throw new Error(`Unknown group ${groupId}.`);
+  return group.heroIds;
+};
+
+/** The doors out of where the group stands; none at the Exit. */
+export const doorsAt = (record: TombRecord, at: Door): Partial<Record<Direction, Door>> =>
+  at === "exit" ? {} : (record.layout.rooms[at]?.doors ?? {});
+
+type Offer = { promptId: string };
+
+/** Every press the step takes, from the tomb as it stands and the heroes in it. */
+export const tombOffersOf = (
+  local: TombLocal,
+  record: TombRecord,
+  heroIds: readonly string[],
+): Offer[] => {
+  const { groupId, serial, step } = local;
+  const offer = (verb: Parameters<typeof tombPrompt>[2], arg?: string): Offer => ({
+    promptId: tombPrompt(groupId, serial, verb, arg),
+  });
+  if (step.kind === "room" || step.kind === "threshold") {
+    const doors = doorsAt(record, local.at);
+    const open = DIRECTIONS.filter(
+      (d) => doors[d] !== undefined && (step.kind === "room" || step.direction === d),
+    );
+    return [
+      ...open.flatMap((d) => {
+        const listened = local.listened.includes(doors[d] as Door);
+        return [
+          // Listening is free and unlimited (DEC-587); the iPad's card drops the button once used.
+          ...(step.kind === "room" ? [offer("listen", d)] : []),
+          ...(listened ? [] : [offer("bold", d)]),
+          offer("guard", d),
+        ];
+      }),
+      offer("leave"),
+    ];
+  }
+  if (step.kind === "trap" && !step.applied) return heroIds.map((id) => offer("victim", id));
+  if (step.kind === "signet") return heroIds.map((id) => offer("signet", id));
+  return [];
+};
+
+export const tombOffers = (local: TombLocal): Offer[] =>
+  tombOffersOf(local, recordOf(local), heroesOf(playState(), local.groupId));
+
+const toStep = (local: TombLocal, step: TombStep, change: Partial<TombLocal> = {}): TombLocal => ({
+  ...local,
+  ...change,
+  step,
+  serial: local.serial + 1,
+  awaitingPress: false,
+  refusal: null,
+});
+
+const finish = (
+  local: TombLocal,
+  outcome: TombOutcome,
+  holder: string | null = null,
+): TombLocal => ({
+  ...local,
+  outcome,
+  holder,
+  awaitingPress: false,
+  refusal: null,
+});
+
+const refused = (local: TombLocal, text: string = REFUSED): TombLocal => ({
+  ...local,
+  awaitingPress: false,
+  refusal: text,
+});
+
+const mark = (rooms: number[], id: number): void => {
+  if (!rooms.includes(id)) rooms.push(id);
+};
+
+/** DEC-906, DEC-939, DEC-940: the trap is paid once, whoever it takes; the room is then spent. */
+const spring = (
+  local: TombLocal,
+  step: Extract<TombStep, { kind: "trap" }>,
+  victimId: string | null,
+): TombLocal => {
+  const play = playState();
+  const room = local.at as number;
+  const seed = `${shellState().seed}:tomb:${local.questId}:${room}`;
+  const result = springTrap(
+    step.trap,
+    step.stance,
+    heroesOf(play, local.groupId).map((id) => {
+      const sheet = heroSheet(ensureClock(play), id);
+      if (!sheet.hp) throw new Error(`The trap needs ${id}'s hit points, which are unknown.`);
+      return { id, hp: sheet.hp.hp, corruptions: sheet.corruptions };
+    }),
+    victimId,
+    playPorts(play, seed),
+  );
+  for (const hero of result.heroes) {
+    const sheet = heroSheet(ensureClock(play), hero.id);
+    if (!sheet.hp) continue;
+    setHeroSheet(play, hero.id, { ...sheet, hp: { hp: hero.hp, max: sheet.hp.max } });
+  }
+  mark(recordOf(local).cleared, room);
+  const serial = local.serial + 1;
+  return toStep(local, {
+    ...step,
+    applied: {
+      victimId,
+      loss: result.loss,
+      heroes: result.heroes.map((h) => ({ id: h.id, hp: h.hp, fell: h.fell })),
+      allFell: result.allFell,
+    },
+    wait: {
+      id: `tomb-${local.groupId}-${serial}`,
+      maxMs: AUTO_ADVANCE_MS,
+      // No trap narration is packed: only a test seed gives a line (as for a battle's beats).
+      lineId: ensureClock(play).battleLine ?? null,
+    },
+    waitDone: false,
+  });
+};
+
+/** Through a door: the Exit, the guardian's threshold, or the room behind it. */
+const enter = (local: TombLocal, direction: Direction, stance: TrapStance): TombLocal => {
+  const record = recordOf(local);
+  const door = doorsAt(record, local.at)[direction];
+  if (door === undefined) return refused(local, "There is a wall that way.");
+  if (stance === "bold" && local.listened.includes(door)) {
+    return refused(local, "A corridor you listened down is entered on guard.");
+  }
+  if (door === "exit") {
+    record.exitFound = true;
+    return toStep(local, { kind: "room" }, { at: door, heard: null });
+  }
+  const room = record.layout.rooms[door];
+  if (!room) throw new Error(`The tomb ${local.questId} has no room ${door}.`);
+  const spent = record.cleared.includes(door);
+  if (room.kind === "guardian" && !spent && local.step.kind === "room") {
+    return toStep(local, { kind: "threshold", direction }, { heard: null });
+  }
+  mark(record.found, door);
+  const moved = { at: door, heard: null };
+  if (spent || room.kind === "nothing") {
+    mark(record.cleared, door);
+    return toStep(local, { kind: "room" }, moved);
+  }
+  if (room.kind === "trap") {
+    const trap = room.trap;
+    if (!trap) throw new Error(`Room ${door} of ${local.questId} is a trap with no trap.`);
+    const step = {
+      kind: "trap" as const,
+      trap,
+      stance,
+      applied: null,
+      wait: null,
+      waitDone: false,
+    };
+    const sprung = toStep(local, step, moved);
+    // The Pit waits for the group's pick; Falling Rocks hit everyone as the room is entered.
+    return trap === "pit" ? sprung : spring(sprung, step, null);
+  }
+  return toStep(local, { kind: "battle", stance, started: false }, moved);
+};
+
+const startRoomBattle = (local: TombLocal, stance: TrapStance): void => {
+  const play = playState();
+  const record = recordOf(local);
+  const room = record.layout.rooms[local.at as number];
+  if (!room) throw new Error(`The tomb ${local.questId} has no room ${String(local.at)}.`);
+  const guardian = room.kind === "guardian";
+  const standing = record.standing[room.id];
+  const up = guardian ? tombTuningFrom(play.content.tuning).guardian.level_up : 0;
+  record.battles = (record.battles ?? 0) + 1;
+  play.childInput = {
+    kind: "battle",
+    groupId: local.groupId,
+    // Retreat is always offered in a Tomb (DEC-497).
+    canRetreat: true,
+    disaster: false,
+    context: { when: "tomb", movesLeft: local.movesLeft, cameFrom: null },
+    foe: {
+      level: standing?.level ?? record.level + up,
+      ...(standing ? { wounds: standing.wounds } : {}),
+      as: record.level,
+    },
+    tomb: {
+      stance,
+      fight: `${local.questId}:${record.battles}`,
+      ...(guardian ? { guardianOf: local.questId } : {}),
+      usedSpells: local.usedSpells,
+    },
+  };
+};
+
+/** DEC-497, DEC-907: only a win clears the room; a retreat leaves the Tomb and a fall fails it. */
+const afterBattle = (local: TombLocal, finished: BattleDone): TombLocal => {
+  const play = playState();
+  const record = recordOf(local);
+  const room = record.layout.rooms[local.at as number];
+  if (!room) throw new Error(`The tomb ${local.questId} has no room ${String(local.at)}.`);
+  const next = { ...local, usedSpells: finished.usedSpells ?? local.usedSpells };
+  if (finished.kind === "won") {
+    mark(record.cleared, room.id);
+    delete record.standing[room.id];
+    if (room.kind !== "guardian") return toStep(next, { kind: "room" });
+    const item = tombDefOf(play, local.questId)?.item;
+    return item ? toStep(next, { kind: "signet", item }) : finish(next, "done");
+  }
+  if (finished.foe) record.standing[room.id] = { ...finished.foe };
+  return finish(next, finished.kind === "retreated" ? "left" : "failed");
+};
+
+const afterTrap = (local: TombLocal, applied: TrapApplied): TombLocal =>
+  applied.allFell ? finish(local, "failed") : toStep(local, { kind: "room" });
+
+export const tombLoop: LoopDefinition<TombLocal, TombDone> = {
+  id: TOMB_LOOP_ID,
+  enter: () => {
+    const play = playState();
+    const input = play.childInput;
+    if (input?.kind !== "tomb") throw new Error("The Tomb needs childInput from the encounter.");
+    play.childInput = null;
+    openTomb(play, shellState().seed, input.questId);
+    return {
+      groupId: input.groupId,
+      questId: input.questId,
+      movesLeft: input.movesLeft,
+      at: 0,
+      step: { kind: "room" },
+      listened: [],
+      heard: null,
+      usedSpells: {},
+      serial: 0,
+      awaitingPress: false,
+      outcome: null,
+      holder: null,
+      refusal: null,
+    };
+  },
+  body: (local, ctx) => {
+    // DEC-676: a third corruption stops the visit at once.
+    if (isGameLost(playState()) || local.outcome) return { local, passComplete: true };
+    let current = local;
+    const step = current.step;
+    if (step.kind === "battle") {
+      if (!step.started) {
+        startRoomBattle(current, step.stance);
+        ctx.startChild("battle");
+        return { local: { ...current, step: { ...step, started: true } }, passComplete: false };
+      }
+      const finished = ctx.getParentResult() as BattleDone | undefined;
+      if (!finished?.kind) return { local: current, passComplete: false };
+      if (finished.kind === "game-lost") return { local: current, passComplete: true };
+      current = afterBattle(current, finished);
+    } else if (step.kind === "trap" && step.applied) {
+      if (!step.waitDone) return { local: current, passComplete: false };
+      current = afterTrap(current, step.applied);
+    }
+    if (current.outcome) return { local: current, passComplete: true };
+    if (current.awaitingPress) return { local: current, passComplete: false };
+    for (const { promptId } of tombOffers(current)) {
+      ctx.offerPrompt(promptId, TOMB_ACTION);
+      recordOffer(promptId, TOMB_ACTION);
+    }
+    return { local: { ...current, awaitingPress: true }, passComplete: false };
+  },
+  exit: (local) => local.outcome !== null || isGameLost(playState()),
+  resultUp: (local) => ({
+    groupId: local.groupId,
+    questId: local.questId,
+    outcome: local.outcome ?? "left",
+    holder: local.holder,
+  }),
+};
+
+/**
+ * One press on the Tomb's own buttons. A press that does not fit the step it names is refused, not
+ * ignored: `refusal` carries the words, and the shell logs them and tells the iPad.
+ */
+export const handleTombPress = (local: TombLocal, promptId: string): TombLocal => {
+  const offered = tombOffers(local).some((row) => row.promptId === promptId);
+  if (!offered) return refused(local);
+  const [, , , verb, arg] = promptId.split("--");
+  const step = local.step;
+  if (verb === "leave") return finish(local, "left");
+  if (verb === "listen") {
+    const direction = arg as Direction;
+    const record = recordOf(local);
+    const door = doorsAt(record, local.at)[direction] as Door;
+    const room = door === "exit" ? null : record.layout.rooms[door];
+    // A spent room sounds like nothing; the Exit holds nothing.
+    const hint = !room || record.cleared.includes(room.id) ? "nothing" : room.hint;
+    return toStep(
+      local,
+      { kind: "room" },
+      {
+        listened: local.listened.includes(door) ? local.listened : [...local.listened, door],
+        heard: { direction, hint, serial: local.serial + 1 },
+      },
+    );
+  }
+  if (verb === "bold" || verb === "guard") {
+    return enter(local, arg as Direction, verb === "bold" ? "bold" : "on-guard");
+  }
+  if (verb === "victim" && step.kind === "trap") return spring(local, step, arg ?? null);
+  if (verb === "signet" && step.kind === "signet" && arg) {
+    const store = ensureQuests(playState());
+    store.items[arg] = [...(store.items[arg] ?? []), step.item];
+    store.log.push(`item:${step.item}:${arg}`);
+    return finish(local, "done", arg);
+  }
+  return refused(local);
+};
+
+type Stack = readonly { loopId: string; local: unknown }[];
+
+const tombFrame = (stack: Stack) =>
+  stack.find((row) => row.loopId === TOMB_LOOP_ID) as
+    | { loopId: string; local: TombLocal }
+    | undefined;
+
+/** The wait of a trap's result beat still open, or null. The host runs it. */
+export const openTombWait = (stack: Stack): TombWait | null => {
+  const step = tombFrame(stack)?.local.step;
+  return step?.kind === "trap" && step.applied && !step.waitDone ? step.wait : null;
+};
+
+/** Ends the open beat when `waitId` names it. False means nothing was open for it. */
+export const endTombWait = (stack: Stack, waitId: string): boolean => {
+  const frame = tombFrame(stack);
+  const step = frame?.local.step;
+  if (!frame || step?.kind !== "trap" || step.waitDone || step.wait?.id !== waitId) return false;
+  frame.local = { ...frame.local, step: { ...step, waitDone: true } };
+  return true;
+};
+
+export const takeTombRefusal = (stack: { loopId: string; local: unknown }[]): string | null => {
+  const frame = tombFrame(stack);
+  if (!frame?.local.refusal) return null;
+  const text = frame.local.refusal;
+  frame.local = { ...frame.local, refusal: null };
+  return text;
+};
+
+/** A restored frame offers its prompts again. */
+export const restoreTombFrame = (local: TombLocal): TombLocal => ({
+  ...local,
+  awaitingPress: false,
+  refusal: null,
+});

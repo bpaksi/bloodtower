@@ -7,6 +7,7 @@ import type { EncounterLocal } from "../encounter/loop.ts";
 import { handleBuildingPress, handleEncounterLeave } from "../encounter/loop.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { handleGroupTurnPress } from "../group-turn/loop.ts";
+import { handleTombPress, TOMB_ACTION, type TombLocal } from "../tomb/loop.ts";
 
 export const updatePlayFrameOnPress = (
   stack: LoopFrame[],
@@ -22,6 +23,12 @@ export const updatePlayFrameOnPress = (
     if (actionId === BATTLE_ACTION) {
       top.local = handleBattlePress(top.local as BattleLocal, promptId, deviceId);
     }
+    return;
+  }
+
+  if (top.loopId === "tomb") {
+    // C4/06: listen, a corridor, Leave, who takes the fall and who takes the guardian's item.
+    if (actionId === TOMB_ACTION) top.local = handleTombPress(top.local as TombLocal, promptId);
     return;
   }
 

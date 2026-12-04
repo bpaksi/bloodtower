@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import type { PressEvent } from "../../events.ts";
+import { removeCorruption } from "../../rules/corruption/index.ts";
 import { project } from "../../views/project.ts";
 import { TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
@@ -280,6 +281,19 @@ describe("C4/09 EV-25 a sat-out hero at 0 HP is not named or marked (PT-17)", ()
   });
 });
 
+describe("C4/09 EV-18 no warning once the marked hero is cleansed (PT-17)", () => {
+  it("the next battle after a cure from 2 corruptions to 1 warns of no one", () => {
+    const state = atEvent("~test-corruption:hero-a=2");
+    if (!state.play) throw new Error("No play state.");
+    // The rule a Cure pick runs.
+    removeCorruption(state.play, "hero-a", 1);
+    expect(sheetOf(state, "hero-a").corruptions).toBe(1);
+    const scene = battleOf(fightAtEvent(state).state);
+    expect(scene?.warn).toEqual([]);
+    expect(scene?.heroes.some((hero) => hero.marked)).toBe(false);
+  });
+});
+
 describe("C4/09 EV-11 a beat with narration waits for its audio end, not the 4 s", () => {
   it("carries the line, so the host never starts the 4 s timer for it", () => {
     let state = toBattle("~test-battle-line:battle.beat.01");
@@ -401,6 +415,21 @@ describe("C4/02 the battle loop is reachable from an event's Fight", () => {
 });
 
 describe("C4 the wire: every battle step projects through the board and iPad schemas", () => {
+  it("nine foes left standing still validate: the view is never rejected for their number (#829)", () => {
+    const state = atEvent();
+    if (!state.play) throw new Error("No play state.");
+    state.play.standingFoes = state.play.content.board.spaces.slice(0, 9).map((space) => ({
+      id: "foe-level-1",
+      level: 1,
+      wounds: 7,
+      spaceId: space.id,
+    }));
+    const view = projectShellView(state);
+    expect(view.table?.standingFoes).toHaveLength(9);
+    expect(() => project(view, { kind: "board" })).not.toThrow();
+    expect(() => project(view, { kind: "device", deviceId: "ipad-0" })).not.toThrow();
+  });
+
   it("Fight or Retreat, the picks, a Pick for offer and a result beat all validate", () => {
     const projectAll = (state: ShellState) => {
       const view = projectShellView(state);
@@ -707,6 +736,21 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     expect(inBattle(state)).toBe(false);
     expect(events(state, "battle.reward")).toBe(1);
     expect(ALL.some((id) => (sheetOf(state, id).items ?? []).length > 0)).toBe(false);
+  });
+
+  it("a close that changes no gold writes no gold figure on a hero who had none (#829)", () => {
+    const start = atEvent("~test-hp:hero-a=9/9,hero-b=9/9,hero-c=9/9,hero-d=9/9");
+    if (!start.play) throw new Error("No play state.");
+    const clock = ensureClock(start.play);
+    for (const id of ALL) {
+      const { gold: _none, ...bare } = heroSheet(clock, id);
+      setHeroSheet(start.play, id, bare);
+    }
+    let state = fightAtEvent(start).state;
+    state = step(state, press(offer(state, "--retreat").promptId, "battle", holderOf(state)));
+    state = endBeats(state);
+    expect(inBattle(state)).toBe(false);
+    for (const id of ALL) expect(sheetOf(state, id)).not.toHaveProperty("gold");
   });
 
   it("a level-1, 2 or 4 win draws no card either: gold only at every 1.0 level (DEC-120)", () => {

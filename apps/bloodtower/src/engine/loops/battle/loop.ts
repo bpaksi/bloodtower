@@ -63,6 +63,8 @@ export type BattleHeroInput = {
   max: number;
   canGuard: boolean;
   spells?: SpellId[];
+  /** Spells already cast this Tomb visit (DEC-652): not offered again in its next battle. */
+  usedSpells?: SpellId[];
   corruptions?: number;
   /** The Advantages the hero brings to an attack; all count unless the hero is Cursed (DEC-466). */
   advantages?: Advantage[];
@@ -563,7 +565,7 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
   const heroes: BattleHero[] = config.heroes.map((h) => ({
     ...h,
     spells: [...(h.spells ?? [])],
-    usedSpells: [],
+    usedSpells: [...(h.usedSpells ?? [])],
     corruptions: h.corruptions ?? 0,
     out: h.hp <= 0,
   }));

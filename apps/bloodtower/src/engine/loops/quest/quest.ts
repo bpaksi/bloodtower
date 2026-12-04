@@ -13,6 +13,7 @@ import { ensureQuests, type QuestDef, type QuestProgress, type QuestStore } from
 
 export type QuestRefusal =
   | "unknown-group"
+  | "no-heroes"
   | "unknown-quest"
   | "already-done"
   | "not-offered"
@@ -113,12 +114,13 @@ const viewOf = (play: PlayState, groupId: string, def: QuestDef): QuestView => {
   };
 };
 
-const finish = (play: PlayState, groupId: string, def: QuestDef): void => {
+/** A won quest, a plain scene's or a Tomb's: the group is paid once and the quest is done. */
+export const completeQuest = (play: PlayState, groupId: string, questId: string): void => {
   const store = ensureQuests(play);
   // DEC-827 (over DEC-700's 5 a hero): a won quest pays the group 10 gold, whatever its size.
   earnGold(play, groupId, store.tuning.questGold);
-  store.done.push(def.id);
-  delete store.progress[def.id];
+  store.done.push(questId);
+  delete store.progress[questId];
   markQuestWon(play);
 };
 
@@ -145,7 +147,7 @@ const runEffects = (play: PlayState, groupId: string, def: QuestDef): void => {
     }
     progress.next += 1;
   }
-  finish(play, groupId, def);
+  completeQuest(play, groupId, def.id);
 };
 
 const payCost = (play: PlayState, groupId: string, option: SceneOption): boolean => {
@@ -188,6 +190,8 @@ const payCost = (play: PlayState, groupId: string, option: SceneOption): boolean
 /** Enter the quest at the group's space or by id. Progress from an earlier visit resumes. */
 export const beginQuest = (play: PlayState, groupId: string, questId: string): QuestResult => {
   if (!groupById(play, groupId)) return { ok: false, reason: "unknown-group" };
+  // DEC-957: a group with no hero present takes no quest, whoever calls.
+  if (presentHeroes(play, groupId).length === 0) return { ok: false, reason: "no-heroes" };
   const store = ensureQuests(play);
   const def = defOf(store, questId);
   if (!def) return { ok: false, reason: "unknown-quest" };
@@ -204,6 +208,7 @@ export const chooseOption = (
   optionId: string,
 ): QuestResult => {
   if (!groupById(play, groupId)) return { ok: false, reason: "unknown-group" };
+  if (presentHeroes(play, groupId).length === 0) return { ok: false, reason: "no-heroes" };
   const store = ensureQuests(play);
   const def = defOf(store, questId);
   const progress = store.progress[questId];

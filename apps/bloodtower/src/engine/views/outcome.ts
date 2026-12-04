@@ -66,6 +66,8 @@ export type OutcomeSnapshot = {
   closing: OutcomeClosing | null;
   summary: OutcomeSummaryCounts;
   lineId: string | null;
+  /** The line's clip is packed: the board plays it and reports its end. */
+  clip: boolean;
 };
 
 export type OutcomeView = {
@@ -81,6 +83,7 @@ export type OutcomeView = {
   tick: string;
   holdMs: number;
   lineId: string | null;
+  clip: boolean;
 };
 
 /**
@@ -103,7 +106,7 @@ export const resolveOutcomeClosing = (
 
 /** Builds the board and iPad view for the current outcome beat (SCR-018, UI-046). */
 export const buildOutcomeView = (snapshot: OutcomeSnapshot): OutcomeView => {
-  const { stage, end, closing, summary, lineId } = snapshot;
+  const { stage, end, closing, summary, lineId, clip } = snapshot;
   const lost = end.outcome === "lost";
   const reason: LossWay | null = lost ? (end.reason ?? "skulls") : null;
   const caption =
@@ -129,5 +132,6 @@ export const buildOutcomeView = (snapshot: OutcomeSnapshot): OutcomeView => {
     tick: OUTCOME_COPY.tickAuto,
     holdMs: AUTO_ADVANCE_MS,
     lineId,
+    clip,
   };
 };

@@ -19,9 +19,8 @@ export const BATTLE_COPY = {
   lost: (round: number, hero: string) => `Round ${round}: the foe hit ${hero}.`,
   victory: "The foe falls. Victory.",
   tick: BATTLE_TICK_COPY,
-  // C4/10 Copy `button.pick-for` and `ipad.pick-for.note`, drawn on the board for a solo hero (DEC-928).
-  pickFor: (hero: string) => `Pick for ${hero}`,
-  pickForNote: "Sets Guard, or a normal attack if they cannot Guard.",
+  // A silent hero with no other iPad to pick for them (DEC-928; Bob 2026-11-29: text only).
+  waitingOnHero: (hero: string) => `Waiting on ${hero}`,
   warning: (names: string) => `${names}: two corruptions. A third ends the game.`,
 } as const;
 
@@ -84,7 +83,11 @@ const stepLines = (scene: Scene): { key: string; attr: string; text: string }[] 
   }
   if (scene.stage === "actions") {
     const lines: { key: string; attr: string; text: string }[] = [];
-    const waiting = scene.waiting.map((id) => nameOf(scene, id));
+    // A silent hero no iPad can pick for has a line of their own below, so this one leaves them out.
+    const alone = scene.pickFor.filter((offer) => offer.shownTo.length === 0);
+    const waiting = scene.waiting
+      .filter((id) => !alone.some((offer) => offer.heroId === id))
+      .map((id) => nameOf(scene, id));
     if (waiting.length > 0) {
       lines.push({
         key: "waiting",
@@ -101,13 +104,12 @@ const stepLines = (scene: Scene): { key: string; attr: string; text: string }[] 
         });
       }
     }
-    // DEC-928: with no other iPad to show it on (a solo hero), Pick for shows on the Story board.
-    for (const offer of scene.pickFor) {
-      if (offer.shownTo.length > 0) continue;
+    // The board is never input (DEC-278): it names the hero and offers nothing.
+    for (const offer of alone) {
       lines.push({
         key: `pick-for-${offer.heroId}`,
         attr: "data-board-pick-for",
-        text: `${BATTLE_COPY.pickFor(offer.name)}. ${BATTLE_COPY.pickForNote}`,
+        text: BATTLE_COPY.waitingOnHero(offer.name),
       });
     }
     return lines;

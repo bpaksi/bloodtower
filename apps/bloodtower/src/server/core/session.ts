@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { ControlPress } from "bloodtower-protocols";
-import { openBattleSilence } from "../../engine/loops/battle/play.ts";
+import { holdBattleSilence, openBattleSilence } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayContent } from "../../engine/loops/chapter/playState.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
@@ -792,23 +792,34 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
   // PT-20 (C4/02): a battle action step silent for the tuned seconds draws "Pick for <hero>". The
   // engine names the step and its seconds; this runs the clock and sends `battle-silent`. The clock
   // runs only while play does (no pause, no open gear panel) and starts at 0 for each step and again
-  // after a Continue (Bob, 2026-11-14), so a pause or a Menu opening restarts the count.
+  // after a Continue (Bob, 2026-11-14). A pause or a gear panel holds the count where it stands
+  // (DEC-154, C4/02 EV-16(c)): the time run so far goes to the engine's clock.
   let silenceCancel: (() => void) | undefined;
   let silenceFor: string | null = null;
+  let silenceSinceMs = 0;
   const scheduleBattleSilence = (): void => {
-    const open = openBattleSilence(state.loops.stack);
     const running =
-      open !== null &&
+      openBattleSilence(state.loops.stack) !== null &&
       state.screen === "play" &&
       state.stage === "playing" &&
       state.pause === null &&
       !state.gearPaused;
-    const key = running && open ? open.key : null;
+    const key = running ? (openBattleSilence(state.loops.stack)?.key ?? null) : null;
     if (key === silenceFor) return;
-    silenceCancel?.();
+    // A timer still pending is stopped partway: what it ran counts. One that fired is counted.
+    if (silenceCancel && silenceFor) {
+      silenceCancel();
+      holdBattleSilence(
+        state.loops.stack,
+        silenceFor,
+        (options.clock.monoMs() - silenceSinceMs) / 1000,
+      );
+    }
     silenceCancel = undefined;
     silenceFor = key;
+    const open = openBattleSilence(state.loops.stack);
     if (!key || !open) return;
+    silenceSinceMs = options.clock.monoMs();
     silenceCancel = startWaitTimer(() => {
       silenceCancel = undefined;
       enqueue({ kind: "battle-silent", v: 1, key }, null);

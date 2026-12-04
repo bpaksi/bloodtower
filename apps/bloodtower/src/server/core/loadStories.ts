@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { type BoardSpaceInput, buildBoardGraph } from "../../engine/loops/chapter/board.ts";
 import type { PlayContent } from "../../engine/loops/chapter/playState.ts";
+import { OUTCOME_LINE_IDS } from "../../engine/loops/game/outcomeLine.ts";
 import { mergeSetupSteps, type ShellStory } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import type { StoryPlayData } from "../../engine/loops/session/storyPlay.ts";
@@ -96,11 +97,24 @@ type LoadedStory = Extract<ReturnType<typeof loadPackV2Dir>, { ok: true; kind: "
  * with no place is left out of its chapter's goal. Numbers come from the base tuning; with no
  * tuning there is no chapter plan, and the quests still load.
  */
+const narrationFrom = (story: LoadedStory["pack"], assets: PackAssetIndex) => {
+  const lines = story.assets.flatMap((row) =>
+    row.type === "line" && OUTCOME_LINE_IDS.includes(row.id) ? [row.id] : [],
+  );
+  // A clip is packed when the asset route can serve it by id: named by `assets/index.json`, or
+  // declared with its own file in pack.yaml.
+  const packed = (id: string) =>
+    assets.indexed.get(id)?.kind === "line" || assets.declaredSounds.has(id);
+  return { lines, clips: lines.filter(packed) };
+};
+
 const storyPlayData = (
   story: LoadedStory["pack"],
   tuning: LoadedStory["base"]["tuning"],
+  assets: PackAssetIndex,
 ): StoryPlayData => ({
-  quests: { chapters: story.chapters, scenes: story.scenes },
+  narration: narrationFrom(story, assets),
+  quests: { chapters: story.chapters, scenes: story.scenes, items: story.items },
   ...(tuning ? { tuning } : {}),
   chapters: tuning
     ? {
@@ -256,7 +270,7 @@ export const loadStoryCatalog = (packsDir: string): StoryCatalog => {
       })),
       setup: mergeSetupSteps(packSteps),
       heroes,
-      play: storyPlayData(story, loaded.base.tuning),
+      play: storyPlayData(story, loaded.base.tuning, assetIndex),
     };
     stories.push(shellStory);
     // The demo entry's line rows and packed files (A1-8b-2, D49). Ids only.

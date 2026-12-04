@@ -1,5 +1,6 @@
 import { eventRng } from "@dark-tower/rng";
 import type { BattleContext } from "../battle/close.ts";
+import type { SpellId } from "../battle/loop.ts";
 import {
   ensureClock,
   heroSheet,
@@ -25,7 +26,12 @@ export type StartAssignment = {
   kingdom: KingdomId;
 };
 
+/** The story pack's outcome lines (#684): the ids it declares, and those whose clip is packed. */
+export type PackNarration = { lines: readonly string[]; clips: readonly string[] };
+
 export type PlayContent = {
+  /** Absent in a save from before it and in a hand-made test content: no line is then named. */
+  narration?: PackNarration;
   board: BoardGraph;
   moveRoll: MoveRollConfig;
   /**
@@ -103,10 +109,21 @@ export type PlayState = {
          * The caller's own foe (a disaster, a quest's battle): a foe standing on the space is not
          * the one fought. A level left out is the chapter's; a count left out is the level's full one.
          */
-        foe?: { level?: number; wounds?: number };
+        foe?: { level?: number; wounds?: number; as?: number };
         /** A plain scene's battle: a foe left standing stays with the quest, not the board (DEC-685). */
         quest?: boolean;
+        /** A Tomb room: the stance of this entry, applied once by the battle (DEC-607). */
+        tomb?: {
+          stance: "bold" | "on-guard";
+          /** The quest whose guardian this is; absent for an ordinary battle room. */
+          guardianOf?: string;
+          /** Spells each hero has cast this visit (DEC-652). */
+          usedSpells: Record<string, SpellId[]>;
+          /** Names this battle among all the Tomb's, so one day's battles do not repeat. */
+          fight: string;
+        };
       }
+    | { kind: "tomb"; groupId: string; questId: string; movesLeft: number }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
   testNoRetreat?: boolean;
@@ -130,6 +147,8 @@ export type TestBattle = {
   stepUp?: boolean;
   /** An item id a win draws as its card, though 1.0 draws none (DEC-120). */
   card?: string;
+  /** The foe's won-round ability, though no 1.0 foe has one (R2-122). */
+  ability?: "spines";
 };
 
 let activePlay: PlayState | null = null;
@@ -345,8 +364,9 @@ export const TEST_NO_RETREAT = "~test-no-retreat";
 /**
  * TEST ONLY (C4/03, C4/11): `~test-battle:level=3+wounds=1+rolls=wl+step=up+card=potion` sets the
  * next battle's foe level and count, its round rolls in order (`w` won, `l` lost), the step-up roll
- * (`up` or `no`) and the card a win draws (an item id; 1.0 draws none, DEC-120). Each part is
- * optional. Real seeds never carry it.
+ * (`up` or `no`) and the card a win draws (an item id; 1.0 draws none, DEC-120). `ability=spines`
+ * gives that foe Spines (C4/06 EV-20; no 1.0 foe has them). Each part is optional. Real seeds
+ * never carry it.
  */
 export const TEST_BATTLE = "~test-battle:";
 
@@ -362,6 +382,8 @@ const testBattleFrom = (body: string): TestBattle => {
       out.stepUp = value === "up";
     } else if (key === "card" && /^[a-z0-9-]+$/.test(value)) {
       out.card = value;
+    } else if (key === "ability" && value === "spines") {
+      out.ability = value;
     } else {
       throw new Error(`The test battle seed cannot read "${part}".`);
     }

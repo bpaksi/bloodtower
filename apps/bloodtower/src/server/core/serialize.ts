@@ -22,6 +22,7 @@ import {
   type ShellState,
   type TonightGame,
 } from "../../engine/loops/session/state.ts";
+import { restoreTombFrame, type TombLocal } from "../../engine/loops/tomb/loop.ts";
 import { OPENING_MOMENTS } from "../../protocols/opening.ts";
 
 /** JSON-safe shell state for checkpoint rows (no registry, devices as a list). */
@@ -193,7 +194,9 @@ export const deserializeShellState = ({
     stack: row.loops.stack.map((frame) =>
       frame.loopId === "battle"
         ? { ...frame, local: restoreBattleFrame(frame.local as BattleLocal) }
-        : frame,
+        : frame.loopId === "tomb"
+          ? { ...frame, local: restoreTombFrame(frame.local as TombLocal) }
+          : frame,
     ),
   },
   devices: new Set(row.devices),

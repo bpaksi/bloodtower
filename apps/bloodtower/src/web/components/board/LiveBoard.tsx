@@ -120,7 +120,12 @@ export function LiveBoard() {
           {notice}
         </p>
       ) : null}
-      <CoreStoryBoard view={state} debug={debug} />
+      <CoreStoryBoard
+        view={state}
+        debug={debug}
+        voiceVolume={audio.levels.voice}
+        onNarrationEnd={(lineId) => client.current?.sendNarrationEnded(lineId) ?? false}
+      />
       {packedLine ? (
         <PackedLineScene
           key={packedLine.play}

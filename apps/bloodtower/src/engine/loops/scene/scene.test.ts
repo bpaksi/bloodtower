@@ -205,17 +205,6 @@ describe("plain scenes", () => {
       expect(questRow(one.play, one.groupId)?.disabled).toBe(false);
       expect(questPickGate(one.play, one.groupId)).toEqual({ ok: true });
     });
-
-    it.each([FOREST, VILLAGE])(
-      "%s: a group with no heroes present cannot quest and is not paid (DEC-957)",
-      (space) => {
-        const { play, groupId } = at(space, [], QUEST_MOVES, true);
-        expect(questRow(play, groupId)?.disabled).toBe(true);
-        expect(questPickGate(play, groupId)).toEqual({ ok: false, reason: "no-target" });
-        expect(ensurePicks(play).purse[groupId]).toBe(7);
-        expect(ensurePicks(play).moves[groupId]).toBe(QUEST_MOVES);
-      },
-    );
   });
 
   it("EV-07: the board waits during a quest", () => {

@@ -1,10 +1,8 @@
 import type { PieceCheckView } from "../../../protocols/v2/views.ts";
 import { tryChapters } from "../chapter/chapters.ts";
-import type { ChapterLocal } from "../chapter/loop.ts";
 import { savedBuildingSkulls, trappedSkullCount } from "../day/skull.ts";
-import type { EncounterLocal } from "../encounter/loop.ts";
-import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { openQuestTokens } from "../quest/store.ts";
+import { reofferLoopPrompts } from "./reoffer.ts";
 import type { ShellState } from "./state.ts";
 
 /** Drum levels in wire order: 0 top, 1 middle, 2 bottom (DEC-716, DEC-937). */
@@ -233,23 +231,6 @@ export const ensurePieceCheckOffers = (state: ShellState): void => {
   state.offered.push({ promptId, actionId: PIECE_CHECK_SKIP_ACTION, open: true });
 };
 
-/** Resets awaiting-press flags on play loops so saved prompts re-offer when piece check enters play. */
-export const resetPlayPromptsAfterPieceCheck = (state: ShellState): void => {
-  for (const frame of state.loops.stack) {
-    if (frame.loopId === "group-turn") {
-      frame.local = { ...(frame.local as GroupTurnLocal), awaitingPress: false };
-    } else if (frame.loopId === "encounter") {
-      frame.local = {
-        ...(frame.local as EncounterLocal),
-        awaitingLeave: false,
-        awaitingPress: false,
-      };
-    } else if (frame.loopId === "chapter") {
-      frame.local = { ...(frame.local as ChapterLocal), awaitingPress: false };
-    }
-  }
-};
-
 const advancePieceCheck = (state: ShellState): boolean => {
   const check = state.pieceCheck;
   if (!check) return false;
@@ -261,7 +242,7 @@ const advancePieceCheck = (state: ShellState): boolean => {
       state.screen = "play";
       state.stage = "playing";
     }
-    resetPlayPromptsAfterPieceCheck(state);
+    reofferLoopPrompts(state);
     return true;
   }
   return false;
@@ -399,7 +380,7 @@ export const dropTowerStepsFromPieceCheck = (state: ShellState): boolean => {
       state.screen = "play";
       state.stage = "playing";
     }
-    resetPlayPromptsAfterPieceCheck(state);
+    reofferLoopPrompts(state);
     return true;
   }
   return false;

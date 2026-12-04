@@ -19,6 +19,7 @@ import {
   showsRewardTaker,
 } from "./RewardTaker.tsx";
 import { battleSceneFor, isBattleButton, RoundPicker, showsRoundPicker } from "./RoundPicker.tsx";
+import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
 import { TowerMark } from "./TowerMark.tsx";
 
 const openActions = (actions: OfferedAction[]) => actions.filter((action) => action.open);
@@ -951,6 +952,7 @@ export function CoreDeviceScreen({
       !isVirtueOption(action) &&
       !isEventChoice(action) &&
       !isBattleButton(action) &&
+      !isTombButton(action) &&
       action.actionId !== "build" &&
       !action.promptId.startsWith("table-done--"),
   );
@@ -965,6 +967,8 @@ export function CoreDeviceScreen({
   // The battle (C4/10): the round picker draws its own buttons, and its help is the picker's while
   // this iPad has a choice to make, the board's while a result shows.
   const battleScene = battleSceneFor(view);
+  // The Tomb (C4/12): its own presses, and the words and hero lines of the move step aside.
+  const tombScene = tombSceneFor(view);
   const battleHelp = battleScene
     ? showsBattleEnd(battleScene)
       ? REWARD_HELP_SCREEN
@@ -1115,7 +1119,7 @@ export function CoreDeviceScreen({
   // The building menu is the whole screen (UI-043): the move heading, roster and hero lines step aside.
   const inBuilding = view.screen === "play" && Boolean(view.table?.building);
   // An event that offers Fight draws its own head, so the same lines step aside for it (C4/14).
-  const ownHead = inBuilding || isFightEvent(view);
+  const ownHead = inBuilding || tombScene !== null || isFightEvent(view);
   const panel = ownsPanel(view);
   const towerLostPause =
     view.screen === "pause" && actions.some((action) => action.actionId === "reconnect");
@@ -1411,6 +1415,9 @@ export function CoreDeviceScreen({
             ) : null}
             {eventScene ? (
               <EventChoices view={view} scene={eventScene} live={live} onAct={onAct} />
+            ) : null}
+            {tombScene ? (
+              <TombPicker view={view} tomb={tombScene} live={live} onAct={onAct} />
             ) : null}
             {battleScene && showsRewardTaker(battleScene) ? (
               <RewardTaker view={view} scene={battleScene} live={live} onAct={onAct} />

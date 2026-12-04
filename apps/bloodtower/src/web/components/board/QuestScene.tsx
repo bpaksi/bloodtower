@@ -47,6 +47,53 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     outcomeShort: "You don't have ten. They take what you have, and a beating for the rest.",
     endHook: "The road is clear. Past the trees, the old keep stands on its hill.",
   },
+  // The Barrow reaches this scene only when its Tomb is won: the rewards and the end hook
+  // (research/stories/ruined-keep/script.md).
+  barrow: {
+    title: "The Barrow",
+    opening: [
+      "The keep's gate hangs open. Steps go down under it, and the air that comes up is cold.",
+    ],
+    outcome: {
+      guardian:
+        "The last of the garrison falls. Its shield bears the crest the raiders scratched off: the Warden's.",
+    },
+    endHook: "You climb back into the daylight. The raiders were never only raiders.",
+  },
+  // The Shrine, The Lock and The Last Stand: research/stories/ruined-keep/script.md. The Lock's
+  // force option was dropped (Bob 2026-12-02), and The Last Stand has no end hook in the script.
+  shrine: {
+    title: "The Shrine",
+    opening: [
+      "The shrine stands by the road, its altar cracked. An oath is cut into the stone, with the Warden's name under it.",
+    ],
+    outcome: {
+      "pray-at-the-altar": "You pray. Under the altar stone lies a blade, the one he swore on.",
+      "leave-the-shrine":
+        "You sleep beside the altar. You wake with your wounds closed, and the stone gone cold.",
+    },
+    endHook: "Whatever he swore here, he didn't keep it.",
+  },
+  lock: {
+    title: "The Lock",
+    opening: [
+      "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
+    ],
+    outcome: { "turn-the-signet": "The ring turns in the lock. The gate opens without a sound." },
+    endHook: "The Tower road is open.",
+  },
+  "last-stand": {
+    title: "The Last Stand",
+    opening: [
+      "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now.",
+    ],
+    outcome: {
+      "hold-the-gate":
+        "The last of his guard goes down in the grass. Nothing stands between you and the Tower.",
+      "rally-the-guard": "You give ground. They don't follow. They don't need to.",
+    },
+    endHook: "",
+  },
   // C4/14 Copy `plain.scene` (Loremaster): the test plain scene, which has no later lines.
   road: {
     title: "Scene",
@@ -96,7 +143,7 @@ export const QUEST_PICTURE = "quest-picture";
 
 /**
  * The story pack's painting for each quest, by quest id. The Lock shows the sealed door (DEC-662,
- * DEC-674). The Barrow has none: it is a Tomb, which never reaches this scene.
+ * DEC-674). The Barrow, a Tomb, reaches this scene only once won: it shows its chapter's keep.
  */
 const QUEST_PAINTINGS: Record<string, string> = {
   herald: "painting.quest-herald",
@@ -104,6 +151,7 @@ const QUEST_PAINTINGS: Record<string, string> = {
   shrine: "painting.quest-shrine",
   "last-stand": "painting.quest-last-stand",
   lock: "painting.keep-sealed-door",
+  barrow: "painting.ch2-the-keep",
 };
 
 /** The story pack's art for each quest item, by item id (UI-036). */
@@ -302,17 +350,14 @@ export function QuestScene({ quest }: { quest: Quest }) {
                 {questItemName(item)}
               </span>
             ))}
-            {Array.from({ length: rewards.presentHeroes }, (_, index) => (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: positional badges; the engine sends 1 (DEC-827)
-                key={index}
-                className="bt-quest-badge"
-                data-badge="quest-gold"
-                data-quest-gold={rewards.questGold}
-              >
-                {QUEST_SCENE_COPY.badgeQuestGold(rewards.questGold)}
-              </span>
-            ))}
+            {/* DEC-827: the base pays the group once, so there is one payout badge. */}
+            <span
+              className="bt-quest-badge"
+              data-badge="quest-gold"
+              data-quest-gold={rewards.questGold}
+            >
+              {QUEST_SCENE_COPY.badgeQuestGold(rewards.questGold)}
+            </span>
           </div>
         ) : null}
         {quest.phase === "rewards" || quest.phase === "end" ? (

@@ -252,6 +252,16 @@ describe("#683 item 1: raw act sends count as presses in the calling function", 
     assert.match(errors[0], /read-after-press 2 > 0 allowed \(lines 1, 2\)/);
   });
 
+  it("sendBattlePress followed by a plain read fails", () => {
+    spec(
+      "battle.spec.ts",
+      "const a = async () => { await sendBattlePress(pad, promptId); await rows.count(); };\n",
+    );
+    const errors = check();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /read-after-press 1 > 0 allowed \(line 1\)/);
+  });
+
   it("a wrapper whose raw send sits in a pad.evaluate callback counts in the caller only", () => {
     spec(
       "raw.spec.ts",
