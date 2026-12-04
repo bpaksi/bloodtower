@@ -56,6 +56,8 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
       "Their shields have had a crest scratched off.",
     ],
     outcome: {
+      // The Fight win (#850, script.md `the ambush, fight won`): the battle's effects apply, the option stays `fight`.
+      fight: "The last raider runs. Every scratched crest on their shields was the same shape.",
       "pay-the-toll": '"Ten gold, and you walk." You pay, and they melt back into the trees.',
     },
     outcomeShort: "You don't have ten. They take what you have, and a beating for the rest.",
@@ -74,8 +76,8 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     },
     endHook: "You climb back into the daylight. The raiders were never only raiders.",
   },
-  // The Shrine, The Lock and The Last Stand: research/stories/ruined-keep/script.md. The Lock's
-  // force option was dropped (Bob 2026-12-02), and The Last Stand has no end hook in the script.
+  // The Shrine, The Lock and The Last Stand: research/stories/ruined-keep/script.md. The Last Stand
+  // has no end hook in the script.
   shrine: {
     title: "The Shrine",
     opening: [
@@ -93,7 +95,12 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     opening: [
       "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
     ],
-    outcome: { "turn-the-signet": "The ring turns in the lock. The gate opens without a sound." },
+    outcome: {
+      "turn-the-signet": "The ring turns in the lock. The gate opens without a sound.",
+      // The Fight win for Force it (#850). Force it was dropped (Bob 2026-12-02, DEC-674) but is
+      // still in `packs/test/pack.yaml` until #450's build PR removes it; that PR removes this line too.
+      "force-it": "The gate gives way. The Warden's crest cracks across the iron.",
+    },
     endHook: "The Tower road is open.",
   },
   "last-stand": {
