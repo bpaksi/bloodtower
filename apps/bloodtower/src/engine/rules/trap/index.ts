@@ -14,8 +14,17 @@ export type TrapStance = "bold" | "on-guard";
 export const TRAP_LOSS: Record<TrapKind, number> = { pit: 4, "falling-rocks": 2 };
 
 /** DEC-607: on guard halves the trap's loss, rounded down. */
-export const trapLoss = (kind: TrapKind, stance: TrapStance, base = TRAP_LOSS[kind]): number =>
-  stance === "on-guard" ? Math.floor(base / 2) : base;
+export const trapLoss = (kind: TrapKind, stance: TrapStance): number => {
+  const base = TRAP_LOSS[kind];
+  return stance === "on-guard" ? Math.floor(base / 2) : base;
+};
+
+/**
+ * DEC-960: a Tower trap's flat loss never takes a hero below 1 hit point, so nobody falls and it
+ * never loses the game. Returns the hit points left.
+ */
+export const flooredTrapHp = (hp: number, loss: number): number =>
+  Math.max(Math.min(hp, 1), hp - loss);
 
 export type TrapHero = { id: string; hp: number; corruptions: number };
 
@@ -48,7 +57,6 @@ export type TrapResult = {
 /**
  * DEC-906, DEC-939. `victimId` is the Pit's pick (one hero); Falling Rocks hit every hero, all pay,
  * then one loss check. Corruptions are drawn in the group's hero order, but the counts never depend on it.
- * `base` is another place's flat loss (the Tower's, from its tuning) under the same rules (DEC-566).
  */
 export const springTrap = (
   kind: TrapKind,
@@ -56,13 +64,12 @@ export const springTrap = (
   heroes: readonly TrapHero[],
   victimId: string | null = null,
   ports: TrapPorts = {},
-  base: number = TRAP_LOSS[kind],
 ): TrapResult => {
   if (heroes.length === 0) throw new Error("A trap needs at least one hero.");
   if (kind === "pit" && !heroes.some((h) => h.id === victimId)) {
     throw new Error(`The Pit needs a hero of the group to fall on, not "${String(victimId)}".`);
   }
-  const loss = trapLoss(kind, stance, base);
+  const loss = trapLoss(kind, stance);
   let gameLost = false;
   const results = heroes.map((h): TrapHeroResult => {
     const hit = kind === "falling-rocks" || h.id === victimId;
