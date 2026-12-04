@@ -98,6 +98,27 @@ describe("#842 every Ruined Keep quest has its title and the script's lines", ()
     expect(words("lock", "end")).toEqual(["The Tower road is open."]);
   });
 
+  it("#850: the Fight wins, one line each, at 120 characters or fewer", () => {
+    // Force it is still in the test pack until #450's build PR removes it (DEC-674).
+    const wins = [
+      ["lock", "force-it", "The gate gives way. The Warden's crest cracks across the iron."],
+      [
+        "last-stand",
+        "hold-the-gate",
+        "The last of his guard goes down in the grass. Nothing stands between you and the Tower.",
+      ],
+      [
+        "ambush",
+        "fight",
+        "The last raider runs. Every scratched crest on their shields was the same shape.",
+      ],
+    ] as const;
+    for (const [questId, optionId, line] of wins) {
+      expect(words(questId, "rewards", optionId)).toEqual([line]);
+      expect(line.length).toBeLessThanOrEqual(120);
+    }
+  });
+
   it("The Last Stand: opening and both options' lines", () => {
     expect(render({ ...base, questId: "last-stand" })).toContain("The Last Stand");
     expect(words("last-stand", "choose")).toEqual([

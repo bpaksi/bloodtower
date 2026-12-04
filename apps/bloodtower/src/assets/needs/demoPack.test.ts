@@ -412,6 +412,46 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
         text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.",
         path: "assets/finale-loss.fallen-buildings~vo-01.m4a",
       },
+      {
+        id: "lock.opening~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "placeholder",
+        speaker: "narrator",
+        text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
+      },
+      {
+        id: "lock.fight-won~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "placeholder",
+        speaker: "narrator",
+        text: "The gate gives way. The Warden's crest cracks across the iron.",
+      },
+      {
+        id: "last-stand.opening~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "placeholder",
+        speaker: "narrator",
+        text: "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now.",
+      },
+      {
+        id: "last-stand.fight-won~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "placeholder",
+        speaker: "narrator",
+        text: "The last of his guard goes down in the grass. Nothing stands between you and the Tower.",
+      },
+      {
+        id: "ambush.fight-won~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "placeholder",
+        speaker: "narrator",
+        text: "The last raider runs. Every scratched crest on their shields was the same shape.",
+      },
     ]);
   });
 
@@ -437,6 +477,7 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
     const { job } = buildJob("test", { packsDir: REPO_PACKS });
     const rows = computeRows(job, workPathsFor(tempDir("wf"), "test"));
     expect(rows.map((r) => r.id)).toEqual([
+      "ambush.fight-won~vo-01",
       "chapter-card.01~vo-01",
       "chapter-card.02~vo-01",
       "chapter-card.03~vo-01",
@@ -459,6 +500,10 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       "item.oath-blade",
       "item.signet",
       "item.tomas-map",
+      "last-stand.fight-won~vo-01",
+      "last-stand.opening~vo-01",
+      "lock.fight-won~vo-01",
+      "lock.opening~vo-01",
       "painting.ch1-the-roads",
       "painting.ch2-the-keep",
       "painting.ch3-the-tower",
@@ -552,6 +597,31 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
         id: "finale-loss.fallen-buildings~vo-01",
         speaker: "narrator",
         text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.",
+      },
+      {
+        id: "lock.opening~vo-01",
+        speaker: "narrator",
+        text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
+      },
+      {
+        id: "lock.fight-won~vo-01",
+        speaker: "narrator",
+        text: "The gate gives way. The Warden's crest cracks across the iron.",
+      },
+      {
+        id: "last-stand.opening~vo-01",
+        speaker: "narrator",
+        text: "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now.",
+      },
+      {
+        id: "last-stand.fight-won~vo-01",
+        speaker: "narrator",
+        text: "The last of his guard goes down in the grass. Nothing stands between you and the Tower.",
+      },
+      {
+        id: "ambush.fight-won~vo-01",
+        speaker: "narrator",
+        text: "The last raider runs. Every scratched crest on their shields was the same shape.",
       },
     ]);
     // The provisional Charon voice, and no moods: audio and caption only (D48, D8).

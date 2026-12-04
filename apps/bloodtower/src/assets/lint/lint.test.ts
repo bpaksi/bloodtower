@@ -446,6 +446,11 @@ describe("A1-03a pack:lint wiring", () => {
     "finale-loss.skulls~vo-01",
     "finale-loss.corruption~vo-01",
     "finale-loss.fallen-buildings~vo-01",
+    "lock.opening~vo-01",
+    "lock.fight-won~vo-01",
+    "last-stand.opening~vo-01",
+    "last-stand.fight-won~vo-01",
+    "ambush.fight-won~vo-01",
   ];
   const writeIndex = async (story: string, status: "draft" | "final", drop?: string) => {
     const assets: Record<string, ReturnType<typeof entry>> = {};

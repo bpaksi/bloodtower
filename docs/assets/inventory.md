@@ -31,7 +31,7 @@ A placeholder that has no file is marked "(no file)".
 | Pack | Total | Final | Draft | Placeholder | Missing file | Not declared |
 |---|---|---|---|---|---|---|
 | packs/base | 16 | 10 | 6 | 0 | 0 | 0 |
-| packs/test (The Ruined Keep) | 57 | 38 | 13 | 0 | 2 | 4 |
+| packs/test (The Ruined Keep) | 62 | 38 | 13 | 5 | 2 | 4 |
 | packs/dracula: pictures | 112 | 0 | 0 | 0 | 5 | 107 |
 | packs/dracula: voice lines (D-06 manifest) | 255 | 0 | 0 | 0 | 255 | 0 |
 | UI (app-level) | 13 file rows (55 files) + 2 code-only rows | 1 row (Keeper avatar, 14 files) | 0 | 0 | 0 | 12 rows |
@@ -40,7 +40,6 @@ Not counted above:
 - the 152 Dracula mouth ids in `cast.yaml` (they wait for asset-studio 0.3, DEC-843; D-06:181)
 - the 346 old-plot lines in `packs/dracula/script.yaml`, which D-06:254 says to retire
 - the 17 deferred Long lines
-- the 4 battle-option quest lines added for #850 (`lock.opening~vo-01`, `last-stand.opening~vo-01`, `last-stand.fight-won~vo-01`, `ambush.fight-won~vo-01`), which are in the packs/test table below as missing-file rows, because `pack.yaml` does not declare them yet (see that table). Add 4 to that pack's Total and Missing file counts, and remove these 4 from this list, when the code PR declares the `line` rows (the totals row is left alone so it does not collide with other recounts)
 
 ---
 
@@ -111,10 +110,11 @@ The 43 ids from `approval.md:12-54`, then the assets that code needs.
 | `finale-loss.skulls~vo-01` | voice line | Loss, skulls (C5-05:174; script.md:186) | draft (`pack.yaml:267`, `assets/finale-loss.skulls~vo-01.m4a`, 2026-11-10 Gemini TTS Charon "slow, low, ominous storyteller", packed 2026-12-03, m4a AAC-LC mono 48 kHz, 13.64 s, ≈ −18 LUFS) | Bob's tick in approval.md |
 | `finale-loss.corruption~vo-01` | voice line | Loss, corruption (C5-05:175; script.md:187) | draft (`pack.yaml:268`, `assets/finale-loss.corruption~vo-01.m4a`, 2026-11-10 Gemini TTS Charon "slow, low, ominous storyteller", packed 2026-12-03, m4a AAC-LC mono 48 kHz, 9.41 s, ≈ −18 LUFS) | Bob's tick in approval.md |
 | `finale-loss.fallen-buildings~vo-01` | voice line | Loss, fallen buildings (C5-05:176; script.md:188) | draft (`pack.yaml:269`, `assets/finale-loss.fallen-buildings~vo-01.m4a`, 2026-11-10 Gemini TTS Charon "slow, low, ominous storyteller", packed 2026-12-03, m4a AAC-LC mono 48 kHz, 11.06 s, ≈ −18 LUFS) | Bob's tick in approval.md |
-| `lock.opening~vo-01` | voice line | The Lock opening (#850; script.md:138) | missing file; not declared in `pack.yaml` yet (text and row in `packs/test/COPY-battle-option-quests.md`) | the code PR that declares the row and the tests that pin the pack's rows (`demoPack.test.ts`, `needs.test.ts`, `lint.test.ts`); Bob's tick in approval.md |
-| `last-stand.opening~vo-01` | voice line | The Last Stand opening (#850; script.md:152) | missing file; not declared in `pack.yaml` yet (text and row in `packs/test/COPY-battle-option-quests.md`) | the code PR that declares the row and the tests that pin the pack's rows (`demoPack.test.ts`, `needs.test.ts`, `lint.test.ts`); Bob's tick in approval.md |
-| `last-stand.fight-won~vo-01` | voice line | The Last Stand, won by Fight (Hold the line) (#850; script.md:155) | missing file; not declared in `pack.yaml` yet (text and row in `packs/test/COPY-battle-option-quests.md`) | the code PR that declares the row and the tests that pin the pack's rows (`demoPack.test.ts`, `needs.test.ts`, `lint.test.ts`); Bob's tick in approval.md |
-| `ambush.fight-won~vo-01` | voice line | The Ambush, won by Fight (#850; script.md:62) | missing file; not declared in `pack.yaml` yet (text and row in `packs/test/COPY-battle-option-quests.md`) | the code PR that declares the row and the tests that pin the pack's rows (`demoPack.test.ts`, `needs.test.ts`, `lint.test.ts`); Bob's tick in approval.md |
+| `lock.opening~vo-01` | voice line | The Lock opening (#850; script.md:138) | placeholder (no file) (`pack.yaml:271`) | Bob's tick in approval.md |
+| `lock.fight-won~vo-01` | voice line | The Lock, won by Force it, the Fight option still in the pack until #450 removes it (#850; reserve line, not in script.md; `QUEST_COPY.lock.outcome["force-it"]`) | placeholder (no file) (`pack.yaml:272`) | Bob's tick in approval.md |
+| `last-stand.opening~vo-01` | voice line | The Last Stand opening (#850; script.md:152) | placeholder (no file) (`pack.yaml:273`) | Bob's tick in approval.md |
+| `last-stand.fight-won~vo-01` | voice line | The Last Stand, won by Fight (Hold the line) (#850; script.md:155) | placeholder (no file) (`pack.yaml:274`) | Bob's tick in approval.md |
+| `ambush.fight-won~vo-01` | voice line | The Ambush, won by Fight (#850; script.md:62) | placeholder (no file) (`pack.yaml:275`) | Bob's tick in approval.md |
 | `painting.cover` | painting | Pick Story card and the demo line backdrop (`demoLine.ts:17`; `loadStories.ts` reads `cover:`; `ChapterCard.tsx` and `OutcomeScene.tsx` stand-ins, #650 item 5) | final (`pack.yaml` `assets[]` row, `assets/painting.cover.webp`; `cover:` at `pack.yaml:5` names the same file, Gamewright ruling 9; was `assets/cover.png`). Declared as a row since #650 item 4: `needs/build.ts` no longer derives a second copy from `cover:` when the row exists. Draft redone 2026-11-26 per ruling 10 by the CV-02 fallback: `cover.png` upscaled 3× (Lanczos) to 3840×2160, so it lines up exactly but fails CV-03 (not an upscale) | nothing for the row: Bob ticked it (approval line 54, 2026-11-27); a painted 4K master is still wanted |
 | `glow.cover` | effect | Cover glow mask on Pick Story and the demo line (`demoLine.ts:18`; `needs/build.ts`) | final (`pack.yaml` `assets[]` row, `assets/glow.cover.webp`, #650 item 4). The A1 job builds it from `painting.cover`'s source, not from `cover.png` (ruling 9); the row is listed as skipped, not rendered on its own. Draft mask `assets/glow.cover.webp` (3840×2160, R=G=B lossless WebP) redone 2026-11-26 per ruling 11: the six window panes P1–P6 only (A1-art-specs §2), lanterns, doorway and keep at 0 | nothing: Bob ticked it (approval line 55, 2026-11-27) |
 | `grey-stair-04.png` (no id) | painting | `OpeningMoment.tsx` motion still for the engine opening moment `grey-stair.04` | missing file (declared: MotionStill shows unavailable until the files land; not removed, because `OPENING_MOMENTS` still plays after Begin) | nothing |
@@ -295,6 +295,7 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 
 - ~~**packs/base, `vo.hero-a` … `vo.hero-f` (6)**~~ **Ruled 2026-11-26 (Bob):** no hero voices in 1.0; only the Loremaster is voiced (DEC-099, DEC-349). The six `line` entries are removed from `packs/base/pack.yaml`, so nothing goes to Loremaster here.
 - **packs/test (Ruined Keep): no voice line text is unfinished.** All 13 Loremaster lines were accepted by Bob on 2026-11-06 (`research/stories/ruined-keep/script.md:9`), and all 13 are now `line` placeholders in `packs/test/pack.yaml:242-256` (no files yet). The tagline (line 8) and the chapter 2 and 3 start narration (lines 79 and 93) were filled on 2026-11-27 from Loremaster drafts Bob accepted (7:21 AM ET). The other five were filled from `script.md` on 2026-11-26: `leave-the-shrine` is "Rest at the altar" (line 139, DEC-837), `rally-the-guard` is "Fall back" (line 164, DEC-838), and the item labels are Tomas's Map (line 182, DEC-461/672), The Warden's Signet (line 186, DEC-674) and The oath-blade (line 191, DEC-673). Heal-to-full, leave-and-stay-open, and the Map and oath-blade bonuses are not encoded; see §4.4.
+  - #850 adds 5 more placeholder lines at `packs/test/pack.yaml:271-275`. Four are accepted `script.md` text. `lock.fight-won~vo-01` ("The gate gives way. The Warden's crest cracks across the iron.") is a reserve line for Force it, which Bob dropped on 2026-12-02 but which stays in the pack until #450's build PR removes it. That PR should remove the line and its row.
 - **packs/dracula, every line (255 in groups 1–6):** the manifest says "Every line is DRAFT (DEC-867)", pending DEC-785 / OPEN RULING 6 (`D-06-vo-manifest.md:3`; each `script/group*.md:3`).
   - group 1: opening and chapter cards, 10 lines
   - group 2: endings, 23 lines

@@ -58,11 +58,18 @@ export const questGainLine = (option: QuestOption): string | null => {
   return parts.length > 0 ? parts.join(", ") : null;
 };
 
-/** The mockup's header label and title for a quest choice that offers Fight (C4/14). */
+/**
+ * The mockup's header label and title for a quest choice that offers Fight (C4/14), by quest id.
+ * The Lock and The Last Stand are named as the board names them (#850), so neither says "Scene".
+ */
+const FIGHT_HEADS: Record<string, { label: string; title: string }> = {
+  ambush: { label: "Ambush", title: "The Ambush" },
+  lock: { label: "Lock", title: "The Lock" },
+  "last-stand": { label: "Last Stand", title: "The Last Stand" },
+};
+
 const fightHeadOf = (questId: string): { label: string; title: string } =>
-  questId === "ambush"
-    ? { label: "Ambush", title: "The Ambush" }
-    : { label: "Scene", title: "Scene" };
+  FIGHT_HEADS[questId] ?? { label: "Scene", title: "Scene" };
 
 /** True while a quest asks its choice and one of the answers is Fight. */
 const offersFight = (quest: BuildingPanel["quest"] | null): boolean =>

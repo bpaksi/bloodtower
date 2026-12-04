@@ -198,3 +198,38 @@ describe("C3/14 the quest on the iPad", () => {
     expect(two).not.toContain("bt-primary");
   });
 });
+
+describe("#850 the Fight screens are headed by the quest's name, never 'Scene'", () => {
+  const fightScreen = (questId: string, optionId: string) =>
+    render(
+      building(
+        {
+          questId,
+          phase: "choose",
+          track: { done: 0, total: 1 },
+          optionId: null,
+          options: [option({ promptId: "f", optionId, fight: true })],
+          pending: null,
+          reveal: null,
+          rewards: null,
+        },
+        [{ promptId: "f", label: "Fight", detail: null, enabled: true, reason: null }],
+      ),
+    );
+
+  it.each([
+    ["ambush", "fight", "Ambush", "The Ambush"],
+    ["lock", "force-it", "Lock", "The Lock"],
+    ["last-stand", "hold-the-gate", "Last Stand", "The Last Stand"],
+  ])("%s: label %s, title %s", (questId, optionId, label, title) => {
+    const html = fightScreen(questId, optionId);
+    expect(html).toContain(`data-fight-label="">${label}<`);
+    expect(html).toContain(`data-fight-title="">${title}<`);
+    expect(html).not.toContain(">Scene<");
+  });
+
+  it("a quest with no name of its own still falls back to Scene", () => {
+    const html = fightScreen("road", "fight");
+    expect(html).toContain('data-fight-title="">Scene<');
+  });
+});

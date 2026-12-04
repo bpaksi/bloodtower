@@ -156,6 +156,7 @@ describe("A1-02a: pack to job, work folder, needs list", () => {
     expect(text.code).toBe(0);
     expect(text.out).toBe(
       [
+        "ambush.fight-won~vo-01              line      missing",
         "chapter-card.01~vo-01               line      missing",
         "chapter-card.02~vo-01               line      missing",
         "chapter-card.03~vo-01               line      missing",
@@ -178,6 +179,10 @@ describe("A1-02a: pack to job, work folder, needs list", () => {
         "item.oath-blade                     item      missing",
         "item.signet                         item      missing",
         "item.tomas-map                      item      missing",
+        "last-stand.fight-won~vo-01          line      missing",
+        "last-stand.opening~vo-01            line      missing",
+        "lock.fight-won~vo-01                line      missing",
+        "lock.opening~vo-01                  line      missing",
         "painting.ch1-the-roads              painting  missing",
         "painting.ch2-the-keep               painting  missing",
         "painting.ch3-the-tower              painting  missing",
@@ -221,7 +226,7 @@ describe("A1-02a: pack to job, work folder, needs list", () => {
       status: "missing",
     });
     expect(rows[0]).toEqual({
-      id: "chapter-card.01~vo-01",
+      id: "ambush.fight-won~vo-01",
       kind: "line",
       origin: "job",
       status: "missing",
@@ -341,6 +346,7 @@ describe("A1-02b: cast, counts and ID sets", () => {
     const { job } = buildJob("test", { packsDir: REPO_PACKS });
     const rows = computeRows(job, workPathsFor(tempDir("wf"), "test")).map((r) => r.id);
     expect(rows).toEqual([
+      "ambush.fight-won~vo-01",
       "chapter-card.01~vo-01",
       "chapter-card.02~vo-01",
       "chapter-card.03~vo-01",
@@ -363,6 +369,10 @@ describe("A1-02b: cast, counts and ID sets", () => {
       "item.oath-blade",
       "item.signet",
       "item.tomas-map",
+      "last-stand.fight-won~vo-01",
+      "last-stand.opening~vo-01",
+      "lock.fight-won~vo-01",
+      "lock.opening~vo-01",
       "painting.ch1-the-roads",
       "painting.ch2-the-keep",
       "painting.ch3-the-tower",
@@ -409,6 +419,11 @@ describe("A1-02b: cast, counts and ID sets", () => {
       "finale-loss.skulls~vo-01",
       "finale-loss.corruption~vo-01",
       "finale-loss.fallen-buildings~vo-01",
+      "lock.opening~vo-01",
+      "lock.fight-won~vo-01",
+      "last-stand.opening~vo-01",
+      "last-stand.fight-won~vo-01",
+      "ambush.fight-won~vo-01",
     ]);
   });
 
