@@ -14,12 +14,15 @@
     "import": "tsx import/main.ts",
     "render": "tsx render/main.ts",
     "pack": "tsx pack/main.ts",
-    "redo": "tsx redo/main.ts"
+    "redo": "tsx redo/main.ts",
+    "qa": "tsx qa/main.ts",
+    "studio": "tsx studio/main.ts"
   },
   "dependencies": {
     "@asset-studio/cli": "0.4.0",
     "@asset-studio/formats": "0.4.0",
     "@asset-studio/player": "0.4.0",
+    "@asset-studio/studio": "0.4.0",
     "sharp": "0.35.5",
     "tsx": "4.23.15",
     "yaml": "2.9.1"
