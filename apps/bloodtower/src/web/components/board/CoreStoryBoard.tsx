@@ -5,6 +5,7 @@ import { Fragment } from "react";
 import { joinWarning, pauseText } from "../../lib/boardView";
 import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { claimCount, isStartupScreen } from "../../lib/startupBoard";
 import { AssetIdLabel } from "./AssetIdLabel";
 import { BattleHorn, BattleScene } from "./BattleScene";
@@ -70,6 +71,32 @@ function TowerMark() {
 /** A place still could not be loaded. Logged and toasted on the Story board (decision 0003). */
 export const PLACE_STILL = "place-still";
 
+/**
+ * Visual testing (#867): the play board's layers. The scenes it shows (event, battle, Tomb, quest,
+ * chapter beats, outcome) stamp themselves; the innermost mark names the screen.
+ */
+export const STORY_BOARD_VISUAL_STATES = ["move", "place", "pause", "hint", "moment"] as const;
+export type StoryBoardVariant = (typeof STORY_BOARD_VISUAL_STATES)[number];
+export const STORY_BOARD_SCREEN = defineScreen({
+  screen: "shell.story-board",
+  role: "storyboard",
+  variants: STORY_BOARD_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/CoreStoryBoard.tsx",
+});
+
+/** A pause wins, then a hint Scroll that holds the step, then an opening moment, then the layer. */
+export const storyBoardVariant = (
+  paused: string | null,
+  holding: boolean,
+  momentId: string | null,
+  layer: "place" | "move",
+): StoryBoardVariant => {
+  if (paused !== null) return "pause";
+  if (holding) return "hint";
+  if (momentId !== null && layer !== "place") return "moment";
+  return layer;
+};
+
 /** v2 story board. Startup is a centred dialog. Play is the move band or the place still. Display only. */
 export function CoreStoryBoard({
   view,
@@ -122,6 +149,14 @@ export function CoreStoryBoard({
   const outcome = showMove && !paused ? (table?.outcome ?? null) : null;
   return (
     <main
+      {...screenMark(STORY_BOARD_SCREEN, storyBoardVariant(paused, holding, momentId, layer), {
+        screen: view.screen,
+        chapter: table?.chapter,
+        day: table?.day,
+        place: place?.building,
+        groups: table?.groups.length,
+        gear: view.gear?.panel,
+      })}
       className="bt-board"
       data-screen={view.screen}
       data-board-mode="play"
@@ -136,6 +171,7 @@ export function CoreStoryBoard({
       data-volume={view.gear?.volume ?? undefined}
     >
       <div className="bt-board-backdrop" aria-hidden="true" />
+      {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">
           {warning}
@@ -158,6 +194,7 @@ export function CoreStoryBoard({
           )}
         </DialogFrame>
       ) : null}
+      {/* @bt-visual-ignore: the band is part of the "move" look; the outcome scene stamps itself */}
       {showMove && table && !outcome ? (
         <header className="bt-band" id="band" data-band>
           {table.groups.map((group) => (
@@ -235,6 +272,7 @@ export function CoreStoryBoard({
           </span>
         </header>
       ) : null}
+      {/* @bt-visual-ignore: the threat bar is part of the "move" look, with the band */}
       {showMove && table && !outcome ? <ThreatBar table={table} /> : null}
       {outcome && !holding ? (
         <OutcomeScene outcome={outcome} volume={voiceVolume} onLineEnd={onNarrationEnd} />
@@ -317,7 +355,9 @@ export function CoreStoryBoard({
         <BuildingBoardPanel table={table} />
       ) : null}
       {hint && !paused ? <HintScroll hint={hint} /> : null}
+      {/* @bt-visual-ignore: the gear panel is an overlay on any look; its panel is in meta */}
       {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
+      {/* @bt-visual-ignore: ?debug=1 only, never in a capture */}
       {debug ? (
         <pre className="mt-4 max-h-64 overflow-auto text-xs opacity-70">
           {JSON.stringify(view, null, 2)}

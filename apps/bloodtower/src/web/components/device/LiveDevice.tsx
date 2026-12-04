@@ -11,6 +11,7 @@ import {
   setPageLogSocket,
 } from "../../lib/pageLog.ts";
 import { WAKE_LOCK_REFUSED } from "../../lib/pageLogCodes.ts";
+import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import {
   DEVICE_TOKEN_KEY,
   deviceHello,
@@ -332,6 +333,7 @@ export function LiveDevice() {
           onDismiss={() => setWakeNotice(null)}
         />
       ) : null}
+      <ScreenMarkBadge />
     </>
   );
 }

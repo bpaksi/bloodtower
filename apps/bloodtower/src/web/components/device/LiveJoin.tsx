@@ -7,6 +7,7 @@ import {
   setPageLogContext,
   setPageLogSocket,
 } from "../../lib/pageLog.ts";
+import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import {
   DEVICE_TOKEN_KEY,
   deviceHello,
@@ -149,6 +150,7 @@ export function LiveJoin() {
       >
         <JoinErrorBar error={notice} />
       </JoinScreen>
+      <ScreenMarkBadge />
     </>
   );
 }

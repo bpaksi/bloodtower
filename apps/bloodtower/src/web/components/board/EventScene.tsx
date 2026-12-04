@@ -1,5 +1,6 @@
 import type { BoardView } from "bloodtower-protocols";
 import { eventTuningFrom } from "../../../engine/loops/event/rules.ts";
+import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { DialogFrame } from "./DialogFrame";
 
 type Table = NonNullable<BoardView["table"]>;
@@ -48,6 +49,48 @@ export function eventWords(scene: Scene): string | null {
   }
 }
 
+/** Visual testing (#867): what the event scene can look like. */
+export const EVENT_VISUAL_STATES = [
+  "quiet",
+  "windfall",
+  "windfall-reveal",
+  "hazard",
+  "hazard-saved",
+  "hazard-cost",
+  "foes",
+  "disaster",
+  "people",
+  "people-trick",
+] as const;
+export type EventVariant = (typeof EVENT_VISUAL_STATES)[number];
+export const EVENT_SCREEN = defineScreen({
+  screen: "c3.12-event",
+  role: "storyboard",
+  variants: EVENT_VISUAL_STATES,
+  source: "apps/bloodtower/src/web/components/board/EventScene.tsx",
+  mockupRef: "apps/bloodtower/plans/briefs/C3/12-event-scene/mockup.html",
+});
+
+export function eventVariant(scene: Scene): EventVariant {
+  const result = scene.result?.kind ?? null;
+  switch (scene.type) {
+    case "windfall":
+      return result === "windfall" ? "windfall-reveal" : "windfall";
+    case "hazard":
+      return result === "saved"
+        ? "hazard-saved"
+        : result === "hit-points"
+          ? "hazard-cost"
+          : "hazard";
+    case "people":
+      return scene.offer === "trick" ? "people-trick" : "people";
+    case "quiet":
+    case "foes":
+    case "disaster":
+      return scene.type;
+  }
+}
+
 /** The cost line after a hit-point pick (Copy row hazard.cost.hp), or null. */
 const costLine = (result: Result | null): string | null =>
   result?.kind === "hit-points" ? EVENT_COPY.hitPointsEach(Math.abs(result.amount)) : null;
@@ -63,6 +106,11 @@ export function EventScene({ scene }: { scene: Scene }) {
   const cost = costLine(result);
   return (
     <section
+      {...screenMark(EVENT_SCREEN, eventVariant(scene), {
+        stage: scene.stage,
+        hazard: scene.hazard,
+        heroes: scene.heroes.length,
+      })}
       className="bt-event"
       data-event-scene={scene.type}
       data-event-stage={scene.stage}
@@ -78,13 +126,16 @@ export function EventScene({ scene }: { scene: Scene }) {
         role="status"
         style={{ textAlign: "center" }}
       >
+        {/* @bt-visual-ignore: the words are absent only on "windfall" before its result */}
         {words ? <p data-dialog-line="">{words}</p> : null}
         {result?.kind === "windfall" ? (
           <p className="bt-event-reveal" data-reveal="" data-reveal-gold={result.gold}>
             {EVENT_COPY.gain(result.gold)}
           </p>
         ) : null}
+        {/* @bt-visual-ignore: the cost line is the "hazard-cost" variant (and a trick's cost) */}
         {cost ? <p data-event-cost="">{cost}</p> : null}
+        {/* @bt-visual-ignore: the auto tick shows on every result stage; the stage is in meta */}
         {scene.stage === "result" ? <p data-event-tick="">{EVENT_COPY.auto}</p> : null}
       </DialogFrame>
     </section>
