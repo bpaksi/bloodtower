@@ -339,6 +339,7 @@ describe("IMP assets:import test", () => {
       "painting.keep-sealed-door",
       "painting.finale-win",
       "painting.finale-loss",
+      "painting.seal-break-final",
       "painting.quest-herald",
       "painting.quest-ambush",
       "painting.quest-shrine",

@@ -726,7 +726,7 @@ describe("The Ruined Keep pack (C3-03)", () => {
       "pack.yaml.scenes.2.options.0.label", // shrine / pray-at-the-altar
       "pack.yaml.scenes.2.options.1.label", // shrine / leave-the-shrine
       "pack.yaml.scenes.3.options.0.label", // lock / turn-the-signet
-      "pack.yaml.scenes.3.options.1.label", // lock / force-it
+      "pack.yaml.scenes.3.options.1.label", // lock / walk-away
       "pack.yaml.scenes.4.options.0.label", // last-stand / hold-the-gate
       "pack.yaml.scenes.4.options.1.label", // last-stand / rally-the-guard
       "pack.yaml.scenes.5.options.0.label", // tower-end / break-the-seal

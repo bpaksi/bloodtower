@@ -4,8 +4,9 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
-- Done-when: EV-01 … EV-23; survival evals last (EV-11 … EV-12, EV-19).
+- Done-when: EV-01 … EV-27; survival evals last (EV-11 … EV-12, EV-19).
 - Amended 2026-11-27 (Bob, via Warden): EV-22 skips Fight or Retreat when Retreat is not offered; EV-23 is the guard-prompt iPad state.
+- Added 2026-12-04 (Bob, via Warden): EV-24 to EV-27 for Tomas's Map (DEC-461) as a row in the picker's Spend list, built by #650 item 6. No new control. The mockup state is the `#spend` tab of ./mockup.html (./screen-spec.md; Bob approved it 2026-12-04). The round total stays `{N} + 5 Wild`; the spender's dropped fight number is not shown as its own term (Bob, 2026-12-04 12:18 PM ET).
 
 ## Checks
 
@@ -171,6 +172,34 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - How: the group picks Retreat; one standing hero has a guard virtue. Then the same with no guard virtue.
 - Pass evidence: with a guard, the iPad shows one prompt asking whether that hero covers the last attack, before the retreat result; with none, that state is skipped.
 - Fails if: the prompt is missing when a guard is present, or shown when none is.
+
+### EV-24 — Tomas's Map gives +5 Wild for that round only (Bob, 2026-12-04, via Warden)
+- Requirement: DEC-461, DEC-922. The Map is a row in the round picker's Spend list.
+- Method: unit
+- How: (sim) a hero holds Tomas's Map in a quest battle. Spend it in round 1 and read the round totals for rounds 1 and 2.
+- Pass evidence: round 1's total includes +5 Wild Advantage; round 2's total has no Map bonus.
+- Fails if: the bonus is missing, is not 5, or still applies in round 2.
+
+### EV-25 — Spending the Map uses it up and the spender adds no fight number (Bob, 2026-12-04, via Warden)
+- Requirement: DEC-461, DEC-484.
+- Method: unit
+- How: (sim) the holder spends the Map in round 1 of a quest battle; read the holder's items and the round's fight numbers. Then the same with a second hero who adds a fight number.
+- Pass evidence: the Map is gone from the holder's items; the spender's fight number that round is 0 while the other hero's is unchanged; the spent Map is not offered in round 2 (one use).
+- Fails if: the Map stays, the spender still adds a fight number, or it can be spent twice.
+
+### EV-26 — The Map is offered only to the holder, in quest and Tower room battles (Bob, 2026-12-04, via Warden)
+- Requirement: DEC-461, DEC-672, DEC-359. Not offered anywhere else.
+- Method: unit
+- How: (sim) the holder in a map encounter battle, in a day-close battle, in a quest battle and in a Tower room battle; and a hero who does not hold the Map in the same quest battle. (Tower room battles run on fixtures in #650; Tower rooms land with C5/01.)
+- Pass evidence: the Map is offered in the quest and Tower room battles and only to the hero who holds it; not offered in the map encounter, not offered in the day-close battle, and not offered to a non-holder.
+- Fails if: it is offered in a map encounter or day-close battle, or to a hero who does not hold it, or it is missing in a quest or Tower room battle.
+
+### EV-27 — The holder's iPad shows the Map under Spend, and the total reflects +5 (Bob, 2026-12-04, via Warden)
+- Requirement: DEC-461, DEC-922; mockup tab `#spend` (./screen-spec.md).
+- Method: playwright
+- How: a quest battle with one hero holding Tomas's Map, on that hero's iPad: open the round picker, then Spend. Spend the Map and read the round total on the board and the iPad.
+- Pass evidence: **Tomas's Map** shows as a row in the Spend list on the holder's iPad only (a non-holder's Spend list has no Map row); after spending, the round total reads `{N} + 5 Wild`, where `{N}` is the party's fight total after the spender's fight number is dropped (DEC-484). The dropped fight number is not shown as its own term (Bob, 2026-12-04 12:18 PM ET).
+- Fails if: the Map shows on another hero's iPad, shows outside Spend, the total does not reflect +5, or the dropped fight number is shown as its own term.
 
 ## Assumptions surfaced
 

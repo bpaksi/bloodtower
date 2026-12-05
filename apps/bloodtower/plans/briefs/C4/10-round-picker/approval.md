@@ -9,5 +9,9 @@
 | eval.md | Bob, via Warden | 2026-11-27, gap-check batches 1–5 | | |
 | eval.md | Gamewright, under Bob's delegation via Warden | 2026-11-27, gap-check | | |
 | mockup.html | Bob | 2026-12-03 6:50 AM ET, in chat ("mockups approved"), PR #843 | corner medallions re-draw | blob feffac5a |
+| eval.md | Bob, via Warden | 2026-12-04 11:30 AM ET, new EV-24 to EV-27 (Tomas's Map in the round picker's Spend list: "Agree with Gamewright: the Map is a Spend row in the round picker (+5 Wild, the spender adds no fight number). Approve the four new evals and the RoundPicker mockup") | | |
+| mockup.html | Bob, via Warden | 2026-12-04 11:30 AM ET, in chat ("Approve the four new evals and the RoundPicker mockup"): new tab `#spend` (Tomas's Map in the Spend list; EV-27) | Spend tab added | blob 4721d40c |
+| eval.md | Bob, via Warden | 2026-12-04 12:18 PM ET, EV-27: the round total stays `{N} + 5 Wild`; the spender's dropped fight number is not shown ("the RoundPicker total stays '{N} + 5 Wild'") | | |
+| mockup.html | Bob, via Warden | 2026-12-04 12:18 PM ET, `#spend` notes: total stays `{N} + 5 Wild`, dropped fight number not shown | notes only | blob 198e4913 |
 
 Note (#595, 2026-11-27): `mockup.html` iPad frames updated from the superseded dark framed inset to the already-approved DEC-233 full-parchment frame (Bob, 2026-11-22; #593). Per the PR #651 gap-check ruling, this is not a new mockup approval.
