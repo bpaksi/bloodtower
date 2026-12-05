@@ -70,7 +70,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 ### EV-09 — Ward and boss deck end to end through the session (moved from C4/04 EV-09; Bob, 2026-11-27, via Warden)
 - Requirement: R04's Ward and boss-deck cases; DEC-908, DEC-909. Not required by C4/04.
 - Method: unit
-- How: one test that drives a seeded game through the session step shell by presses (as `towerLost.test.ts` does) into the Warden's battle: (a) Lightning and Magic Missile in round 1; (b) a second seed where a won round crosses a phase line with 3 cards in the draw pile.
+- How: one test that drives a seeded game through the session step shell by presses (as `towerLost.test.ts` does): (a) into a battle with a test foe that holds a Ward: Lightning and Magic Missile in round 1; (b) into the Warden's battle, with a second seed where a won round crosses a phase line with 3 cards in the draw pile.
+- Amended 2026-12-05 (Bob): the Warden has no Ward (DEC-688), so (a) tests the Ward on a test foe.
 - Pass evidence: (a) the foe count drops by 4 and the Missile is the cancelled spell; (b) the next round's view data shows cards left 3 + 1 and Rends left one higher, and the card face-up when the phase fired was resolved, not replaced.
 - Fails if: any step needs a direct state write after the start, the Ward cancels the strong spell, or the phase touches the face-up card.
 

@@ -12,6 +12,8 @@ export type BattleTuning = {
   oddsMaxPercent: number;
   heroesDivisor: number;
   wonRoundMinimum: number;
+  /** DEC-557, DEC-688: how much bigger than a Claw a trait card hits. */
+  traitExtraHitPoints: number;
   stepUp: { n: number; d: number };
   /** Flat cut of each spell (the file stores them negative). */
   spellCut: { magic_missile: number; lightning: number; fireball: number };
@@ -51,6 +53,7 @@ export const battleTuningFrom = (source?: unknown): BattleTuning => {
     oddsMaxPercent: whole(odds.max_percent, 90),
     heroesDivisor: Math.max(1, whole(odds.heroes_divisor, 2)),
     wonRoundMinimum: whole(won.minimum, 2),
+    traitExtraHitPoints: whole(battle.trait_extra_hit_points, 1),
     stepUp: { n: whole(step.n, 1), d: Math.max(1, whole(step.d, 3)) },
     spellCut: {
       magic_missile: cut(spells.magic_missile, 2),

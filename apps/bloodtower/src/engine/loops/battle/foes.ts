@@ -1,3 +1,5 @@
+import type { PackAdversary } from "../../../protocols/pack-v2/index.ts";
+import { bossDeck } from "../../rules/battle/boss.ts";
 import type { FoeInput, RoundCard } from "./loop.ts";
 
 /*
@@ -38,6 +40,22 @@ export const foeCards = (): RoundCard[] =>
     name: `Strike ${i + 1}`,
     hit: null,
   }));
+
+/** What a retreat keeps of the adversary besides his level and wounds (DEC-567). */
+export type BossKept = { start?: number; phases?: number };
+
+/** The Tower's adversary as a battle's foe: the story names them, the boss rules deal the deck. */
+export const bossInput = (
+  adversary: PackAdversary,
+  level: number,
+  traitExtra: number,
+  kept: BossKept = {},
+): FoeInput => ({
+  id: adversary.id,
+  level,
+  cards: bossDeck(level, adversary.traits, traitExtra),
+  boss: { crushing: adversary.ability.amount, ...kept },
+});
 
 export const foeInput = (level: number, disaster: boolean): FoeInput => {
   const entry = foeEntry(level);

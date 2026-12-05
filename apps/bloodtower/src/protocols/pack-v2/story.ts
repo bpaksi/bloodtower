@@ -109,6 +109,26 @@ const towerUnlockSchema = z
 
 export type PackTowerUnlock = z.infer<typeof towerUnlockSchema>;
 
+/** DEC-068's trait set; a foe holds two (DEC-579). */
+const traitSchema = z.enum(["Beast", "Magic", "Humanoid", "Melee", "Undead", "Stealth"]);
+
+/**
+ * DEC-567, DEC-688: the foe at the top of the story's Tower. His level is the base tuning's
+ * (`tower.warden.level`) and his deck and phases are the engine's boss rules.
+ */
+const adversarySchema = z.strictObject({
+  id: idSchema,
+  name: z.string().min(1).max(80),
+  traits: z.tuple([traitSchema, traitSchema]),
+  /** An ability that has a number, which grows by 1 at each phase (DEC-688). */
+  ability: z.strictObject({
+    kind: z.literal("crushing-blow"),
+    amount: z.number().int().positive(),
+  }),
+});
+
+export type PackAdversary = z.infer<typeof adversarySchema>;
+
 export const storyPackSchema = z
   .strictObject({
     format: z.literal(2),
@@ -147,6 +167,8 @@ export const storyPackSchema = z
     seals: z.array(sealSchema).max(8).optional(),
     /** The Tower (DEC-358): a playable story names what unlocks it, or it could not be won. */
     tower: z.strictObject({ unlock: towerUnlockSchema }).optional(),
+    /** Who waits at the top of the Tower (MEC-050). A playable story names them. */
+    adversary: adversarySchema.optional(),
     assets: z
       .array(
         z
@@ -220,6 +242,20 @@ export const storyPackSchema = z
   });
 
 export type StoryPack = z.infer<typeof storyPackSchema>;
+
+/** MEC-050 lint: a playable story names its adversary, or its Tower's last door has no foe. */
+export const adversaryIssues = (
+  story: StoryPack,
+): { rule: string; path: string; message: string }[] =>
+  story.playable && !story.adversary
+    ? [
+        {
+          rule: "P2-1",
+          path: "adversary",
+          message: "P2-1: the story names no adversary for the top of its Tower (MEC-050).",
+        },
+      ]
+    : [];
 
 /**
  * DEC-645 lint: a playable story names the trigger that unlocks its Tower, or the Tower would never

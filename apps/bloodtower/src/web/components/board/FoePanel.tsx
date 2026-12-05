@@ -51,7 +51,7 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
   const paintingSrc = painting ? packStillImageUrl(painting) : null;
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
   return (
-    <div className="bt-foe-panel" data-foe-panel="">
+    <div className="bt-foe-panel" data-foe-panel="" data-foe-phase={foe.boss?.phase}>
       <p className="bt-caption" data-foe-caption="" style={{ textAlign: "center" }}>
         Foe: {foe.name}. Strength left: <span data-foe-strength={foe.wounds}>{foe.wounds}</span>.
       </p>

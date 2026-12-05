@@ -770,6 +770,7 @@ describe("The Ruined Keep pack (C3-03)", () => {
       "pack.yaml.seals.0.name", // The Road Seal
       "pack.yaml.seals.1.name", // The Keep Seal
       "pack.yaml.seals.2.name", // The Warden's Seal
+      "pack.yaml.adversary.name", // The Warden, his name ruled in DEC-688
       "pack.yaml.endings.win.0.text", // win-break
       "pack.yaml.endings.win.1.text", // win-oath
       "pack.yaml.endings.loss.0.text", // corruption

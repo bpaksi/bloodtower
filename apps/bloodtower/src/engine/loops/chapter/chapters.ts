@@ -1,4 +1,4 @@
-import type { PackTowerUnlock } from "../../../protocols/pack-v2/story.ts";
+import type { PackAdversary, PackTowerUnlock } from "../../../protocols/pack-v2/story.ts";
 import type { TowerRecord } from "../tower/record.ts";
 import type { KingdomId } from "./board.ts";
 import type { PlayState } from "./playState.ts";
@@ -52,6 +52,8 @@ export type ChapterPlan = {
   sealBreakMin: number;
   /** `foe_level_by_chapter` (DEC-185). */
   foeLevel: { chapter1: number; perChapter: number };
+  /** Who waits at the top of the Tower (MEC-050). Absent in a save from before the pack named one. */
+  adversary?: PackAdversary;
 };
 
 /**

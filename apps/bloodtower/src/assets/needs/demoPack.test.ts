@@ -43,6 +43,8 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
       seals: _seals,
       // #459: the Tower's unlock trigger (DEC-645).
       tower: _tower,
+      // #460: the Warden, the Tower's boss (DEC-688).
+      adversary: _adversary,
       ...restAfter
     } = after;
     expect(oldTitle).toBe("Proving Grounds");
