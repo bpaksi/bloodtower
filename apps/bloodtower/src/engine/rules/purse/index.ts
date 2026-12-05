@@ -117,7 +117,7 @@ export const gainPresent = (gold: GoldMap, present: readonly string[], amount: n
 };
 
 /** Seat order: the start assignments' order, then play order for a hero with no assignment. */
-const seatOrder = (play: PlayState, heroIds: readonly string[]): string[] => {
+export const seatOrder = (play: PlayState, heroIds: readonly string[]): string[] => {
   const seat = (id: string): number => {
     const at = play.content.start.assignments.findIndex((row) => row.hero === id);
     return at < 0 ? Number.MAX_SAFE_INTEGER : at;

@@ -3375,8 +3375,30 @@
   list-style: none;
 }
 
+/* #673: one row per hero, the icon and name centred, as the mockup draws them. */
 .bt-foe-hero {
-  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--bt-vellum-shadow);
+  font-size: 1.3rem;
+}
+
+.bt-foe-hero .bt-row__main {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+}
+
+/* The heading reads dark on the parchment (#673). */
+.bt-board .bt-foe-panel [data-foe-caption] {
+  margin: 0;
+  color: var(--bt-iron-gall);
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-align: center;
 }
 
 .bt-foe-hero[data-out="true"] {
@@ -3657,6 +3679,61 @@
   min-height: 0;
 }
 
+/* C5/07 (UI-066): the Tower reuses the Tomb's halves; its map is one row of three rooms. */
+.bt-tower-map {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.375rem;
+  width: 100%;
+}
+
+.bt-tower-map .bt-tomb-cell {
+  min-height: 4.5rem;
+}
+
+.bt-tower-shut {
+  border: 2px dashed #6a5a40;
+  opacity: 0.45;
+}
+
+.bt-tower-placeholder {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 1.5rem;
+  border: 2px dashed #8a1e14;
+  color: #8a1e14;
+  font-style: italic;
+}
+
+.bt-tower-group {
+  margin-top: 0.6rem;
+}
+
+.bt-tower-group .bt-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A hero's row as the mockups draw it: the icon, then the name and what the game knows. */
+.bt-tower .bt-hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  border-top: 1px solid var(--bt-vellum-shadow);
+  font-size: 1.3rem;
+}
+
+.bt-hero-row .bt-row__title {
+  font-family: var(--bt-font-title);
+  font-weight: 700;
+}
+
+.bt-hero-icon {
+  flex: none;
+}
+
 /* C4/12 (DEC-591): the iPad's three corridor cards, as the approved mockup draws them. Buttons keep
  * the shared iPad size (R2-111). */
 .bt-tomb-picker {
@@ -3750,8 +3827,109 @@
   opacity: 0.45;
 }
 
+/* #673: the round head sits close under the top corners, so the Pick for button stays on screen. */
+.bt-device .bt-round-picker {
+  gap: 0.75rem;
+}
+
+.bt-device .bt-round-picker [data-fight-heading] {
+  margin-bottom: 0.25rem;
+}
+
+.bt-device .bt-round-picker [data-fight-heading] ~ div {
+  margin-top: 0;
+}
+
+.bt-round-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bt-round-hero > .bt-title {
+  margin: 0;
+  text-align: center;
+}
+
+/* Several heroes' picks on one iPad: a row each, the pick and its Change pick side by side. */
+.bt-round-picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.bt-round-picked p {
+  margin: 0;
+}
+
+.bt-device .bt-round-picked > button {
+  width: auto;
+}
+
+.bt-round-pickfor p {
+  text-align: center;
+}
+
 .bt-round-picker [data-pick-note] {
   margin: 0;
   font-size: 0.9rem;
   opacity: 0.8;
+}
+
+/* C4/13 (#897): Set the table and the freed-skull picks, as the approved mockup draws them. Buttons
+ * keep the shared iPad size (R2-111), and so do the rows, which are tapped. */
+.bt-device .bt-skull-picker,
+.bt-device .bt-set-table {
+  text-align: center;
+}
+
+.bt-table-rows {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--bt-vellum-shadow, #8a6f47);
+}
+
+.bt-table-tick {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: var(--bt-touch);
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--bt-vellum-shadow, #8a6f47);
+  background: transparent;
+  color: inherit;
+  font-family: var(--bt-font-title);
+  font-weight: 700;
+  font-size: 1.125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bt-table-tick:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bt-device .bt-set-table .bt-table-rows + div {
+  margin-top: 1.25rem;
+}
+
+.bt-board .bt-chapter-line {
+  margin: 0.2em 0 0.4em;
+  font-size: 2.4em;
+}
+
+.bt-board .bt-freed-skulls {
+  width: 80%;
+  text-align: center;
+}
+
+.bt-freed-skulls__line {
+  margin: 0.4em 0;
+  font-style: italic;
+  font-size: 2rem;
 }

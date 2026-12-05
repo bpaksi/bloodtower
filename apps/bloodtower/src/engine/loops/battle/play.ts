@@ -6,7 +6,7 @@ import type { GoldMap, RewardCard } from "../../rules/battle/reward.ts";
 import { type Advantage, roundStrength } from "../../rules/battle/strength.ts";
 import { CURSED_ADVANTAGE_LIMIT, countedAdvantages } from "../../rules/corruption/cursed.ts";
 import { itemName } from "../../rules/items/index.ts";
-import { poolSides } from "../../rules/purse/index.ts";
+import { poolSides, seatOrder } from "../../rules/purse/index.ts";
 import { GUARD_VIRTUE } from "../../rules/virtues/index.ts";
 import { questItemName } from "../../views/questItems.ts";
 import { tryChapters } from "../chapter/chapters.ts";
@@ -622,7 +622,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
           ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
           ...(foe.ability ? { wonRoundAbility: foe.ability } : {}),
         },
-        heroes: group.heroIds.map((id) => ({
+        // Seat order, however the group was joined (#673).
+        heroes: seatOrder(play, group.heroIds).map((id) => ({
           ...heroInput(play, id, against),
           ...(usedSpells ? { usedSpells: usedSpells[id] ?? [] } : {}),
         })),

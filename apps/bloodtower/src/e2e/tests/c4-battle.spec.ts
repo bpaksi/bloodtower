@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   attackAll,
   attackButton,
@@ -23,6 +23,7 @@ import {
   WAIT_MS,
 } from "./support/battle.ts";
 import { act, deviceMain, holdsFor } from "./support/device.ts";
+import { measureMockup } from "./support/mockupDiff.ts";
 
 /**
  * C4/09 (UI-026, CUE-010, PT-17) and the C4/02 and C4/05 Playwright halves: the battle on the
@@ -31,6 +32,14 @@ import { act, deviceMain, holdsFor } from "./support/device.ts";
  */
 
 const HOLD_MS = 400;
+/** The board against a state of the C4/09 mockup. */
+const compare = (browser: Browser, testInfo: TestInfo, board: Page, tab: string, name: string) =>
+  measureMockup(browser, testInfo, board, {
+    brief: "C4/09-battle-board",
+    tab,
+    device: "board",
+    name,
+  });
 const BOARD_HELP =
   "Pick Fight or Retreat on your iPad, then Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard.";
 const PICKER_HELP =
@@ -77,8 +86,11 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       const horn = board.locator('audio[data-battle-cue="snd.battle_start"]');
       await expect(horn).toHaveAttribute("data-cue-plays", "1");
       await holdsFor(HOLD_MS, () => expect(horn).toHaveAttribute("data-cue-plays", "1"));
+      // The top bar shows what the game knows of every hero, the gold and the moves (#673).
+      await expect(board.locator("#band")).not.toContainText("unavailable");
       // C4/09 EV-04: the board and the iPad at Fight or Retreat, for the mockup's `#battle`.
       await shoot(testInfo, "c4-09-ev04-battle", pad, board);
+      await compare(browser, testInfo, board, "battle", "c4-09-battle");
     } finally {
       await closeAll(game);
     }
@@ -196,6 +208,33 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
     await finishBattleEnd(game);
     await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
   };
+
+  test("EV-04: the fixed duel's first won and lost rounds, against `#round-won` and `#round-lost`", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(480_000);
+    const game = await playToBattle(browser, testInfo, { seed: duel("duel-shots"), heroes: 1 });
+    const { board, pad } = game;
+    try {
+      for (const state of ["round-won", "round-lost"] as const) {
+        await fightAndAttack(game);
+        await expect(board.locator(`[data-battle-scene][data-battle-beat="${state}"]`)).toBeVisible(
+          {
+            timeout: WAIT_MS,
+          },
+        );
+        await expect(board.locator("#band")).not.toContainText("unavailable");
+        await shoot(testInfo, `c4-09-ev04-${state}`, pad, board);
+        await compare(browser, testInfo, board, state, `c4-09-${state}`);
+        tick(game, 4_100);
+        await expect(board.locator(`[data-battle-beat="${state}"]`)).toHaveCount(0, {
+          timeout: WAIT_MS,
+        });
+      }
+    } finally {
+      await closeAll(game);
+    }
+  });
 
   test("EV-05, EV-07, EV-08, EV-13 (#670): 8 to 6, the cut and the hit, the toolbar on every result, no gear", async ({
     browser,
@@ -395,6 +434,7 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
     try {
       await expect(prompt(board)).toHaveText("Fight or Retreat?");
       await shoot(testInfo, "c4-09-ev23-battle-warn", pad, board);
+      await compare(browser, testInfo, board, "battle-warn", "c4-09-battle-warn");
       await expect(warning(board)).toHaveCount(1);
       await expect(warning(board)).toHaveText(
         /^.+ and .+: two corruptions\. A third ends the game\.$/,

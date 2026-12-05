@@ -22,7 +22,7 @@ import {
 } from "../../hints/copy.ts";
 import { inNightPhase } from "../../hints/flow.ts";
 import { heldItems, itemName } from "../../rules/items/index.ts";
-import { isPurseAmount, poolSides } from "../../rules/purse/index.ts";
+import { isPurseAmount, poolSides, seatOrder } from "../../rules/purse/index.ts";
 import { virtueName } from "../../rules/virtues/index.ts";
 import {
   buildChapterBeat,
@@ -49,6 +49,7 @@ import type {
   VirtuePanelView,
 } from "../../views/state.ts";
 import { type GameStatsInput, gameStatsLines } from "../../views/stats.ts";
+import { DAY_CLOSE_CONTEXT } from "../battle/close.ts";
 import { foeEntry } from "../battle/foes.ts";
 import { BATTLE_ACTION, type BattleLocal, battleLabel, battleSceneOf } from "../battle/play.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
@@ -87,7 +88,8 @@ import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
 import { tombLabel, tombSceneOf } from "../tomb/view.ts";
-import { TOWER_ACTION, towerLabel } from "../tower/loop.ts";
+import { TOWER_ACTION, TOWER_LOOP_ID, towerLabel } from "../tower/loop.ts";
+import { towerSceneOf } from "../tower/view.ts";
 import { BOARD_SET_UP_PROMPT } from "./enter.ts";
 import { fixPositionRefusal } from "./gear.ts";
 import {
@@ -670,16 +672,7 @@ const buildEvent = (state: ShellState): EventSceneView | null => {
           enabled: option.enabled,
         }))
       : [];
-  const heroes = group.heroIds.map((heroId) => {
-    const sheet = heroSheet(clock, heroId);
-    return {
-      heroId,
-      name: heroName(state, heroId),
-      hp: sheet.hp ? { hp: sheet.hp.hp, max: sheet.hp.max } : null,
-      gold: sheet.gold ?? null,
-    };
-  });
-  const known = heroes.every((hero) => hero.gold !== null);
+  const heroes = heroLines(state, play, group.heroIds);
   const result = event.result ?? null;
   return {
     groupId: group.id,
@@ -695,14 +688,57 @@ const buildEvent = (state: ShellState): EventSceneView | null => {
         : result,
     line: event.line ?? null,
     heroes,
-    // The pool (DEC-911, DEC-944): the heroes present plus every other seated hero's gold.
-    purse: known
-      ? heroes.reduce((sum, hero) => sum + (hero.gold ?? 0), 0) +
-        poolSides(play, group.id).absent.reduce(
-          (sum, id) => sum + (heroSheet(clock, id).gold ?? 0),
-          0,
-        )
-      : null,
+    purse: pooledGold(play, group.id, heroes),
+  };
+};
+
+const heroLines = (
+  state: ShellState,
+  play: NonNullable<ShellState["play"]>,
+  heroIds: readonly string[],
+) =>
+  heroIds.map((heroId) => {
+    const sheet = heroSheet(ensureClock(play), heroId);
+    return {
+      heroId,
+      name: heroName(state, heroId),
+      hp: sheet.hp ? { hp: sheet.hp.hp, max: sheet.hp.max } : null,
+      gold: sheet.gold ?? null,
+    };
+  });
+
+/** The pool (DEC-911, DEC-944): the heroes present plus every other seated hero's gold. */
+const pooledGold = (
+  play: NonNullable<ShellState["play"]>,
+  groupId: string,
+  present: readonly { gold: number | null }[],
+): number | null =>
+  present.every((hero) => hero.gold !== null)
+    ? present.reduce((sum, hero) => sum + (hero.gold ?? 0), 0) +
+      poolSides(play, groupId).absent.reduce(
+        (sum, id) => sum + (heroSheet(ensureClock(play), id).gold ?? 0),
+        0,
+      )
+    : null;
+
+/** The top bar's hit points and gold while a battle runs or a group is in the Tower (#673). */
+const buildParty = (state: ShellState) => {
+  const play = state.play;
+  const frame = state.loops.stack.find(
+    (row) => row.loopId === "battle" || row.loopId === TOWER_LOOP_ID,
+  );
+  if (!play || !frame) return null;
+  const { groupId } = frame.local as { groupId: string };
+  const group = play.groups.find((row) => row.id === groupId);
+  if (!group) return null;
+  const here = new Set(group.heroIds);
+  const seated = seatOrder(play, [...new Set(play.groups.flatMap((row) => row.heroIds))]);
+  return {
+    heroes: heroLines(state, play, seated).map(({ gold: _gold, ...hero }) => ({
+      ...hero,
+      present: here.has(hero.heroId),
+    })),
+    purse: pooledGold(play, group.id, heroLines(state, play, group.heroIds)),
   };
 };
 
@@ -766,6 +802,8 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     event: outcome ? null : buildEvent(state),
     battle: outcome ? null : buildBattle(state),
     tomb: outcome ? null : buildTomb(state),
+    tower: outcome ? null : towerSceneOf(play, state.loops.stack, (id) => heroName(state, id)),
+    party: outcome ? null : buildParty(state),
     ...(!outcome && (play.standingFoes?.length ?? 0) > 0
       ? {
           standingFoes: (play.standingFoes ?? []).map((foe) => ({
@@ -799,7 +837,13 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     purse: "unavailable",
     actingGroup: actingName,
     actingHeroId,
-    movesLeft,
+    // A battle with no group turn left under it (after the move's event, or at the day's close) is
+    // fought with the moves spent (#673).
+    movesLeft:
+      movesLeft ??
+      (state.loops.stack.some((frame) => frame.loopId === "battle")
+        ? DAY_CLOSE_CONTEXT.movesLeft
+        : null),
     moveRoll: rolled ?? null,
     modifier: "none",
     // The no-tower skull lines sit in the skull panel (PT-07), not in a second waiting box.
@@ -837,8 +881,13 @@ const buildPlace = (state: ShellState): PlaceStill | null => {
   if (isOnOutcome(state.loops.stack)) return null;
   // A quest's battle hands the board from the building's picture to the battle (C4/14).
   if (state.loops.stack.some((frame) => frame.loopId === "battle")) return null;
-  // The Tomb's map and view take the whole board (C4/12).
-  if (state.loops.stack.some((frame) => frame.loopId === TOMB_LOOP_ID)) return null;
+  // The Tomb's map and view take the whole board (C4/12), and so do the Tower's (C5/07).
+  if (
+    state.loops.stack.some(
+      (frame) => frame.loopId === TOMB_LOOP_ID || frame.loopId === TOWER_LOOP_ID,
+    )
+  )
+    return null;
   const inside = play.groups.find((group) => group.insideBuilding);
   if (!inside) return null;
   const building = play.content.board.spaceById.get(inside.spaceId)?.building;
