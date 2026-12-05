@@ -7,6 +7,7 @@ import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { claimCount, isStartupScreen } from "../../lib/startupBoard";
+import { FightTowerMark } from "../device/TowerMark.tsx";
 import { AssetIdLabel } from "./AssetIdLabel";
 import { BattleHorn, BattleScene } from "./BattleScene";
 import { BuildingBoardPanel } from "./BuildingBoardPanel";
@@ -29,6 +30,7 @@ import { QuestScene } from "./QuestScene";
 import { SealBreak } from "./SealBreak";
 import { StartupBoard } from "./StartupBoard";
 import { TombBoard } from "./TombBoard";
+import { TowerBoard } from "./TowerBoard.tsx";
 import { VirtuePanel } from "./VirtuePanel";
 
 /** A hero's hit points on the edge band; unknown ones read unavailable, never zero. */
@@ -136,12 +138,19 @@ export function CoreStoryBoard({
   const battle = showMove ? (table?.battle ?? null) : null;
   // The Tomb (C4/12): its map and view take the board; a battle plays in the view half.
   const tomb = showMove ? (table?.tomb ?? null) : null;
+  // The Tower (C5/07) takes the board the same way.
+  const tower = showMove ? (table?.tower ?? null) : null;
   // The foe panel is on the board only while play runs: not in a pause, not behind a hint Scroll.
   const foePanel = battle !== null && !table?.outcome && !paused && !holding;
   // A quest in progress replaces the building's still and panel with its own scene (C3/14), and
   // takes the board at a wild space too, which has no still.
   const quest = table?.building?.quest ?? null;
-  const eventHero = (heroId: string) => event?.heroes.find((hero) => hero.heroId === heroId);
+  // What the top bar knows: an event's heroes and purse, else a fight's or the Tower's (#673).
+  const party = showMove && !event ? (table?.party ?? null) : null;
+  const present = event?.heroes ?? party?.heroes.filter((hero) => hero.present) ?? [];
+  const bandHero = (heroId: string) =>
+    (event?.heroes ?? party?.heroes)?.find((hero) => hero.heroId === heroId);
+  const purse = (event ?? party)?.purse ?? null;
   // The chapter's beats (C3/15) replace the day panels while one shows.
   const beat = showMove && !paused ? (table?.chapterBeat ?? null) : null;
   // The outcome scene (C3/16) replaces the play board while it shows.
@@ -199,14 +208,15 @@ export function CoreStoryBoard({
           {table.groups.map((group) => (
             <Fragment key={group.heroId}>
               <span data-hero-panel={group.heroId}>
-                <BandHealth name={group.heroName} hp={eventHero(group.heroId)?.hp} />
+                <BandHealth name={group.heroName} hp={bandHero(group.heroId)?.hp} />
                 {/* The foe panel carries each hero's mark while it is drawn (C4/09 EV-20, EV-22). */}
                 {foePanel ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
                 <HeroCorruptions table={table} heroId={group.heroId} />
               </span>
-              {/* The other present heroes of the acting group get their own panel while an event shows (EV-01). */}
-              {eventHero(group.heroId)
-                ? event?.heroes
+              {/* The other present heroes of the acting group get their own panel while an event, a
+                  fight or the Tower shows (EV-01, #673). */}
+              {present.some((hero) => hero.heroId === group.heroId)
+                ? present
                     .filter((hero) => !table.groups.some((other) => other.heroId === hero.heroId))
                     .map((hero) => (
                       <span key={hero.heroId} data-hero-panel={hero.heroId}>
@@ -216,8 +226,8 @@ export function CoreStoryBoard({
                 : null}
             </Fragment>
           ))}
-          {event && event.purse !== null ? (
-            <span data-purse={event.purse}>{event.purse} gold</span>
+          {purse !== null ? (
+            <span data-purse={purse}>{purse} gold</span>
           ) : (
             <span data-purse="unavailable">unavailable</span>
           )}
@@ -278,9 +288,14 @@ export function CoreStoryBoard({
       ) : null}
       {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
       <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
-      {battle && !tomb && !outcome && !paused && !holding ? <BattleScene scene={battle} /> : null}
+      {battle && !tomb && !tower && !outcome && !paused && !holding ? (
+        <BattleScene scene={battle} />
+      ) : null}
       {tomb && !outcome && !paused && !holding ? (
         <TombBoard tomb={tomb} battle={battle ? <BattleScene scene={battle} /> : null} />
+      ) : null}
+      {tower && !outcome && !paused && !holding ? (
+        <TowerBoard tower={tower} battle={battle ? <BattleScene scene={battle} /> : null} />
       ) : null}
       {beat && !outcome && !holding ? (
         beat.stage === "reveal" || beat.stage === "seal" ? (
@@ -289,22 +304,14 @@ export function CoreStoryBoard({
           <ChapterCard beat={beat} />
         )
       ) : null}
-      {/* @bt-visual-ignore: one line over the board while freed skulls are placed (C4/13) */}
-      {table?.skullsNote && !outcome && !holding ? (
-        <p
-          className="bt-caption"
-          data-skulls-note=""
-          role="status"
-          style={{
-            position: "fixed",
-            left: "50%",
-            bottom: "6%",
-            transform: "translateX(-50%)",
-            textShadow: "0 1px 4px #000",
-          }}
-        >
-          {table.skullsNote}
-        </p>
+      {/* @bt-visual-ignore: the card shown while freed skulls are placed (C4/13 mockup tabs 3, 4) */}
+      {table?.skullsNote && !outcome && !paused && !holding ? (
+        <DialogFrame className="bt-ink-in bt-freed-skulls" role="status">
+          <FightTowerMark />
+          <p className="bt-freed-skulls__line" data-skulls-note="" data-dialog-line="">
+            {table.skullsNote}
+          </p>
+        </DialogFrame>
       ) : null}
       {showMove &&
       table &&
@@ -312,8 +319,10 @@ export function CoreStoryBoard({
       !event &&
       !battle &&
       !tomb &&
+      !tower &&
       !quest &&
       !beat &&
+      !table.skullsNote &&
       !paused &&
       !holding ? (
         <DayPanel table={table} />
@@ -324,6 +333,7 @@ export function CoreStoryBoard({
       !event &&
       !battle &&
       !tomb &&
+      !tower &&
       !paused &&
       !holding ? (
         <VirtuePanel table={table} />
@@ -336,7 +346,9 @@ export function CoreStoryBoard({
       !event &&
       !battle &&
       !tomb &&
+      !tower &&
       !quest &&
+      !table.skullsNote &&
       !paused &&
       !holding ? (
         <DialogFrame size="compact" className="bt-ink-in" data-play-waiting="" role="status">

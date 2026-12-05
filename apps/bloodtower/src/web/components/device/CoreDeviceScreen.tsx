@@ -22,6 +22,7 @@ import { battleSceneFor, isBattleButton, RoundPicker, showsRoundPicker } from ".
 import { SkullPlacer } from "./SkullPlacer.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
 import { TowerMark } from "./TowerMark.tsx";
+import { TOWER_ACTION_ID, TowerPicker, towerSceneFor } from "./TowerPicker.tsx";
 
 /**
  * Visual testing (#867): one look per device screen (`viewScreenSchema` in the protocol), and
@@ -985,6 +986,8 @@ export function CoreDeviceScreen({
       !isEventChoice(action) &&
       !isBattleButton(action) &&
       !isTombButton(action) &&
+      // The Tower's presses are its own screen's; Enter the Tower, outside it, stays in the list.
+      !(towerSceneFor(view) && action.actionId === TOWER_ACTION_ID) &&
       action.actionId !== "build" &&
       !action.promptId.startsWith("table-done--") &&
       !action.promptId.startsWith("table-seal--") &&
@@ -1003,6 +1006,8 @@ export function CoreDeviceScreen({
   const battleScene = battleSceneFor(view);
   // The Tomb (C4/12): its own presses, and the words and hero lines of the move step aside.
   const tombScene = tombSceneFor(view);
+  // The Tower (C5/07) draws its own page, as the Tomb does.
+  const towerScene = towerSceneFor(view);
   const battleHelp = battleScene
     ? showsBattleEnd(battleScene)
       ? REWARD_HELP_SCREEN
@@ -1161,8 +1166,18 @@ export function CoreDeviceScreen({
   const freedSkull = view.screen === "play" ? (view.table?.freedSkull ?? null) : null;
   // The last seal break's card is its own head too (C4/13 mockup `#final-seal`).
   const finalSeal = beat?.seal?.heading != null;
+  // Set the table draws its own head too (C4/13 mockup `#set-table-seal`).
+  const setTable = Boolean(beat?.table);
+  // A battle's picker draws its own head too (C4/10 mockup `#choice`).
   const ownHead =
-    inBuilding || tombScene !== null || isFightEvent(view) || freedSkull !== null || finalSeal;
+    inBuilding ||
+    tombScene !== null ||
+    towerScene !== null ||
+    battleScene !== null ||
+    isFightEvent(view) ||
+    freedSkull !== null ||
+    setTable ||
+    finalSeal;
   const panel = ownsPanel(view);
   const towerLostPause =
     view.screen === "pause" && actions.some((action) => action.actionId === "reconnect");
@@ -1501,6 +1516,9 @@ export function CoreDeviceScreen({
             ) : null}
             {tombScene ? (
               <TombPicker view={view} tomb={tombScene} live={live} onAct={onAct} />
+            ) : null}
+            {towerScene ? (
+              <TowerPicker view={view} tower={towerScene} live={live} onAct={onAct} />
             ) : null}
             {battleScene && showsRewardTaker(battleScene) ? (
               <RewardTaker view={view} scene={battleScene} live={live} onAct={onAct} />

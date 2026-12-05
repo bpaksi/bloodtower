@@ -3,6 +3,8 @@
 import type { BattleScene } from "bloodtower-protocols";
 import { packStillImageUrl } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { FightTowerMark } from "../device/TowerMark.tsx";
+import { HeroIcon } from "../HeroIcon.tsx";
 
 /** A foe painting could not be loaded. Logged and toasted on the Story board (decision 0003). */
 export const FOE_PAINTING = "foe-painting";
@@ -52,7 +54,8 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
   return (
     <div className="bt-foe-panel" data-foe-panel="">
-      <p className="bt-caption" data-foe-caption="" style={{ textAlign: "center" }}>
+      <FightTowerMark />
+      <p className="bt-caption" data-foe-caption="">
         Foe: {foe.name}. Strength left: <span data-foe-strength={foe.wounds}>{foe.wounds}</span>.
       </p>
       <div className="bt-foe-halves">
@@ -93,11 +96,12 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
         {scene.heroes.map((hero) => (
           <li
             key={hero.heroId}
-            className="bt-row bt-foe-hero"
+            className="bt-row bt-hero-row bt-foe-hero"
             data-battle-hero={hero.heroId}
             data-out={hero.out ? "true" : undefined}
             data-picked={scene.stage === "actions" && hero.picked ? "true" : undefined}
           >
+            <HeroIcon />
             <div className="bt-row__main">
               <div className="bt-row__title">{hero.name}</div>
               <div className="bt-foe-hero-facts">

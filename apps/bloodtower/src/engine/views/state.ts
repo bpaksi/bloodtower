@@ -5,6 +5,7 @@ import type {
   HintView,
   PieceCheckView,
   TombScene,
+  TowerScene,
 } from "../../protocols/v2/views.ts";
 import type { CompassSlot } from "../loops/chapter/board.ts";
 import type { HeroCardData } from "../loops/session/pack.ts";
@@ -265,6 +266,18 @@ export type TableBand = {
   battle?: BattleScene | null;
   /** The Tomb, only while a group is in one (C4/12). */
   tomb?: TombScene | null;
+  /** The Tower, only while a group is in it (C5/07). */
+  tower?: TowerScene | null;
+  /** What the top bar knows during a fight or in the Tower (#673). */
+  party?: {
+    heroes: {
+      heroId: string;
+      name: string;
+      present: boolean;
+      hp: { hp: number; max: number } | null;
+    }[];
+    purse: number | null;
+  } | null;
   /** Foes a retreat or fall left standing on the board, with their level (C4/03 EV-11). */
   standingFoes?: StandingFoeView[];
   /** The building menu while a group is inside a building (C3/13). */

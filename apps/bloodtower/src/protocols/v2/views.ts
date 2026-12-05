@@ -749,6 +749,80 @@ export const tombSceneSchema = z.strictObject({
 });
 export type TombScene = z.infer<typeof tombSceneSchema>;
 
+/** What the view half of the Tower shows (UI-066). */
+export const TOWER_VIEWS = ["door", "shrine", "stairs", "trap", "battle", "warden"] as const;
+
+const towerPromptSchema = z.string().min(1).max(200).nullable();
+
+/** The Tower (C5/07): the level's room map, what the view half shows and the iPad's presses. */
+export const towerSceneSchema = z.strictObject({
+  groupId: z.string().min(1).max(80),
+  heroIds: z.array(heroIdSchema).min(1).max(16),
+  level: z.number().int().min(1).max(3),
+  /** Bottom to top (DEC-566). */
+  levelName: z.enum(["basement", "main", "tower"]),
+  /** Rooms opened in the whole Tower. */
+  roomsFound: z.number().int().min(0).max(9),
+  view: z.enum(TOWER_VIEWS),
+  /** This level's rooms, the stair guard (or The Warden) last. */
+  rooms: z
+    .array(
+      z.strictObject({
+        key: z.string().min(1).max(8),
+        /** Null until opened. */
+        kind: z.enum(["guard", "trap", "shrine", "stair_guard", "warden"]).nullable(),
+        current: z.boolean(),
+        cleared: z.boolean(),
+      }),
+    )
+    .length(3),
+  heroes: z
+    .array(
+      z.strictObject({
+        heroId: heroIdSchema,
+        name: z.string().min(1).max(80),
+        /** Null when unknown: shown as unavailable, never zero. */
+        hp: z
+          .strictObject({
+            hp: z.number().int().min(0).max(999),
+            max: z.number().int().min(0).max(999),
+          })
+          .nullable(),
+      }),
+    )
+    .max(16),
+  open: towerPromptSchema,
+  climb: towerPromptSchema,
+  rest: towerPromptSchema,
+  retreat: towerPromptSchema,
+  /** The Warden's room with no move to leave with (#460 brings the fight). */
+  end: towerPromptSchema,
+});
+export type TowerScene = z.infer<typeof towerSceneSchema>;
+
+/** What the top bar knows during a fight or in the Tower (#673). Null: unknown, never zero. */
+const partySchema = z.strictObject({
+  /** Every seated hero, in seat order. */
+  heroes: z
+    .array(
+      z.strictObject({
+        heroId: heroIdSchema,
+        name: z.string().min(1).max(80),
+        /** In the group that fights, or is in the Tower. */
+        present: z.boolean(),
+        hp: z
+          .strictObject({
+            hp: z.number().int().min(0).max(999),
+            max: z.number().int().min(0).max(999),
+          })
+          .nullable(),
+      }),
+    )
+    .max(16),
+  /** The pooled gold (DEC-911, DEC-944). */
+  purse: z.number().int().min(0).nullable(),
+});
+
 const tableBandSchema = z.strictObject({
   chapter: z.string().min(1).max(120),
   day: z.number().int().min(0).max(99),
@@ -771,6 +845,10 @@ const tableBandSchema = z.strictObject({
   battle: battleSceneSchema.nullable().optional(),
   /** The Tomb, only while a group is in one (C4/12). */
   tomb: tombSceneSchema.nullable().optional(),
+  /** The Tower, only while a group is in it (C5/07). */
+  tower: towerSceneSchema.nullable().optional(),
+  /** Only while a battle runs or a group is in the Tower. */
+  party: partySchema.nullable().optional(),
   /** Foes a retreat or fall left standing on the board, with their level (C4/03 EV-11, #675). */
   // No cap: a view that fails validation is dropped whole, and foes pile up over a game (#829).
   standingFoes: z.array(standingFoeSchema).optional(),
