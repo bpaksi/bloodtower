@@ -39,7 +39,14 @@ export type StatsBest =
 
 /** One key moment (Q-C3-18): its kind, its day and the names the line needs. */
 export type StatsMoment = {
-  moment: "quest-done" | "item-gained" | "building-fallen" | "corruption-taken" | "chapter-won";
+  moment:
+    | "quest-done"
+    | "item-gained"
+    | "building-fallen"
+    | "corruption-taken"
+    | "chapter-won"
+    | "km.battle_won"
+    | "km.tomb_cleared";
   day: number | null;
   quest?: string;
   questId?: string;
@@ -91,6 +98,10 @@ const momentLine = (moment: StatsMoment): string => {
       return `Day ${day}: ${named(moment.building, moment.spaceId)} fell.`;
     case "chapter-won":
       return `Day ${day}: Chapter won.`;
+    case "km.battle_won":
+      return `Day ${day}: Battle won.`;
+    case "km.tomb_cleared":
+      return `Day ${day}: Tomb cleared.`;
   }
 };
 

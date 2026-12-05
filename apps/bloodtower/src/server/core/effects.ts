@@ -73,6 +73,7 @@ export const runShellEffects = async (
           activeMs: activeMsOf(rows),
           taps: tapCounts(rows).total,
           ...(effect.stats ? { stats: effect.stats } : {}),
+          ...(effect.endRule ? { endRule: effect.endRule } : {}),
         };
         if (
           last &&

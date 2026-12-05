@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHAPTER_3_WIN_COPY, type GameEnd, lossSceneId, WIN_SCENE_ID } from "../loops/game/end.ts";
+import { type GameEnd, lossSceneId, WIN_SCENE_ID } from "../loops/game/end.ts";
 import {
   buildOutcomeView,
   OUTCOME_COPY,
@@ -132,12 +132,15 @@ describe("C3/16 outcome view and Copy table", () => {
         { c3Chapter1: true, flags: new Set(["ending-break"]) },
       ),
     ).toEqual({ id: "win-chapter-1", text: OUTCOME_COPY.winChapter1 });
-    // C4 chapter 3 end uses CHAPTER_3_WIN_COPY.
+    // C4/08 EV-01: the chapter 3 end says the script's current line.
     expect(
       resolveOutcomeClosing(
         { outcome: "won", sceneId: WIN_SCENE_ID, chapter: 3, end: "chapter_3" },
         { c3Chapter1: false, flags: new Set() },
       ),
-    ).toEqual({ id: "win-chapter-3", text: CHAPTER_3_WIN_COPY });
+    ).toEqual({
+      id: "win-chapter-3",
+      text: "The gate is open and the last stand held. The Warden's door is open, for now.",
+    });
   });
 });

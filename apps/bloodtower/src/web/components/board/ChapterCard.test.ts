@@ -12,6 +12,7 @@ const beat: ChapterBeat = {
   goal: "Hear the herald.",
   stamp: null,
   close: null,
+  note: null,
   cue: null,
   tick: "Moves on by itself.",
   holdMs: 4000,

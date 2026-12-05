@@ -1,11 +1,5 @@
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
-import {
-  CHAPTER_3_WIN_COPY,
-  type GameEnd,
-  type LossWay,
-  pickWinLine,
-  type WinLineRow,
-} from "../loops/game/end.ts";
+import { type GameEnd, type LossWay, pickWinLine, type WinLineRow } from "../loops/game/end.ts";
 
 /*
  * C3/16 (SCR-018, UI-046, DEC-144, DEC-627, DEC-663, DEC-664, PT-02): the outcome scene on the
@@ -19,6 +13,8 @@ export const OUTCOME_COPY = {
   winScene: "Chapter cleared.",
   winChapter1:
     "The roads are open. On the far hill, a fire burns in the old keep, where no one has lived for forty years.",
+  /** The C4 chapter 3 end (Q-C4-01), the words of `chapter-win.03~vo-01` (C4/08 EV-01). */
+  winChapter3: "The gate is open and the last stand held. The Warden's door is open, for now.",
   winFinaleShattered: "The shard shatters. The Tower's call goes quiet, and the roads are yours.",
   winFinaleHolds:
     "You swear his oath and take up his watch. The Tower called to him once. It will call to you.",
@@ -28,6 +24,8 @@ export const OUTCOME_COPY = {
     "One of you hears the Tower call, and goes to it. Without them, the hunt is over.",
   lossBuildings:
     "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.",
+  /** PLACEHOLDER: no locked words yet for a total fall in the Tower (DEC-956). */
+  lossTower: "Every hero has fallen inside the Tower. The hunt is over.",
   tickAuto: "Moves on by itself.",
   summary: (days: number, questsDone: number, skullsOnBoard: number) =>
     `${days} days. ${questsDone} quests done. ${skullsOnBoard} skulls on the board.`,
@@ -48,6 +46,7 @@ const LOSS_TEXT_BY_WAY: Record<LossWay, string> = {
   skulls: OUTCOME_COPY.lossSkulls,
   corruption: OUTCOME_COPY.lossCorruption,
   buildings: OUTCOME_COPY.lossBuildings,
+  tower: OUTCOME_COPY.lossTower,
 };
 
 export type OutcomeStage = "scene" | "closing" | "summary";
@@ -96,7 +95,7 @@ export const resolveOutcomeClosing = (
   context: { c3Chapter1: boolean; flags: ReadonlySet<string> },
 ): OutcomeClosing | null => {
   if (end.outcome !== "won") return null;
-  if (end.end === "chapter_3") return { id: "win-chapter-3", text: CHAPTER_3_WIN_COPY };
+  if (end.end === "chapter_3") return { id: "win-chapter-3", text: OUTCOME_COPY.winChapter3 };
   if (context.c3Chapter1) return { id: "win-chapter-1", text: OUTCOME_COPY.winChapter1 };
   const picked = pickWinLine(FINALE_WIN_LINES, context.flags);
   if (!picked) return null;

@@ -4,11 +4,12 @@ import { deserializeShellState, serializeShellState } from "../../../server/core
 import type { PressEvent } from "../../events.ts";
 import { removeCorruption } from "../../rules/corruption/index.ts";
 import { project } from "../../views/project.ts";
-import { TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
+import { type PlayState, TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
 import { enterWithoutEvents } from "../session/enterKit.ts";
 import type { ShellEvent } from "../session/events.ts";
+import { endStats } from "../session/hub.ts";
 import { TEST_STORY } from "../session/pack.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
@@ -857,6 +858,12 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
       expect(sheetOf(state, id).hp?.hp).toBe(1);
       expect(sheetOf(state, id).corruptions).toBe(1);
     }
+    // C4/08 EV-03: the record counts the fall, once.
+    expect(endStats(state.play as PlayState)).toMatchObject({
+      battles_won: 0,
+      retreats: 0,
+      falls: 1,
+    });
     // A restart during the fall beat applies nothing twice (C4/11 EV-14).
     const back = restore(state);
     expect(battleOf(back)?.beat?.kind).toBe("fall");
@@ -876,6 +883,11 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     expect(scene?.end).toMatchObject({ kind: "retreated", foeLevel: { from: 2, to: 3 }, lost: 0 });
     expect(scene?.end?.lastHit).toBe(2);
     const back = restore(endWait(state));
+    expect(endStats(back.play as PlayState)).toMatchObject({
+      battles_won: 0,
+      retreats: 1,
+      falls: 0,
+    });
     expect(back.play?.standingFoes).toEqual([
       expect.objectContaining({ level: 3, spaceId: back.play?.groups[0]?.spaceId }),
     ]);
@@ -899,6 +911,11 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     ).toEqual(ALL);
     expect(sheetOf(state, "hero-a").gold).toBeGreaterThan(0);
     expect(ALL.reduce((sum, id) => sum + (sheetOf(state, id).gold ?? 0), 0)).toBe(6);
+    expect(endStats(state.play as PlayState)).toMatchObject({
+      battles_won: 1,
+      retreats: 0,
+      falls: 0,
+    });
     state = endWait(state);
     expect(inBattle(state)).toBe(false);
   });

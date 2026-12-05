@@ -6,8 +6,8 @@ import type { ChapterResult } from "../chapter/loop.ts";
  * report into the end the close writes and the end point plays (DEC-144, DEC-664).
  */
 
-/** The three ways to lose (DEC-043). */
-export type LossWay = "corruption" | "skulls" | "buildings";
+/** The three ways to lose (DEC-043), and every present hero falling in the Tower (DEC-956). */
+export type LossWay = "corruption" | "skulls" | "buildings" | "tower";
 
 export type GameEnd = {
   outcome: "won" | "lost";
@@ -20,10 +20,6 @@ export type GameEnd = {
   /** Set when the C4 switch ended the game at chapter 3 (Q-C4-01): the record's `end`. */
   end?: "chapter_3";
 };
-
-/** Placeholder win copy for the C4 chapter 3 end (Q-C4-01); the real line replaces it. */
-export const CHAPTER_3_WIN_COPY =
-  '[COPY: chapter 3 win, Loremaster = "The Lock is turned and the last stand held. The Warden\'s door is open, for now."]';
 
 export const WIN_SCENE_ID = "win";
 

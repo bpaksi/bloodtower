@@ -4,6 +4,7 @@ import type { BoardView } from "bloodtower-protocols";
 import { PACK_COVER_FILE, packStillImageUrl } from "../../lib/packAsset";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { DialogFrame } from "./DialogFrame";
+import { SetTheTableBoard } from "./SetTheTable";
 
 export type ChapterBeat = NonNullable<NonNullable<BoardView["table"]>["chapterBeat"]>;
 
@@ -18,9 +19,9 @@ export const CHAPTER_CARD_SCREEN = defineScreen({
   mockupRef: "apps/bloodtower/plans/briefs/C3/15-chapter-card/mockup.html",
 });
 
-/** The look a beat draws here. A Reveal is drawn by SealBreak; given one, the card shows. */
+/** The look a beat draws here. A seal beat is drawn by SealBreak; given one, the card shows. */
 export const chapterCardVariant = (stage: ChapterBeat["stage"]): ChapterCardVariant =>
-  stage === "reveal" ? "card" : stage;
+  stage === "reveal" || stage === "seal" ? "card" : stage;
 
 /**
  * UI-020 on the Story board (C3/15): the chapter card at the chapter's start (painting, name,
@@ -53,6 +54,12 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
             {beat.close}
           </p>
         ) : null}
+        {/* @bt-visual-ignore: the seal note is optional copy on the one close look */}
+        {beat.note ? (
+          <p data-chapter-note="" data-dialog-line="" style={{ fontSize: "1.3em" }}>
+            {beat.note}
+          </p>
+        ) : null}
       </DialogFrame>
     );
   }
@@ -78,7 +85,14 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
           data-dialog-art=""
           src={packStillImageUrl(PACK_COVER_FILE)}
           alt=""
-          style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }}
+          style={{
+            width: "100%",
+            aspectRatio: "16 / 9",
+            objectFit: "cover",
+            display: "block",
+            // Set the table's rows share the card, so its painting gives them room under the band.
+            ...(beat.table ? { maxHeight: "25vh" } : {}),
+          }}
         />
         {/* @bt-visual-ignore: the stamp rides the "stamp" variant; a card with no stamp is "card" */}
         {beat.stamp ? (
@@ -122,6 +136,8 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
           {beat.goal}
         </p>
       ) : null}
+      {/* @bt-visual-ignore: the rows are the "table" variant */}
+      {beat.table ? <SetTheTableBoard table={beat.table} /> : null}
     </DialogFrame>
   );
 }

@@ -28,6 +28,14 @@ describe("the test-only quest marker (TEST ONLY)", () => {
     expect(() => applyQuestTestSeed(fresh(), "x~test-quest:N-egans-end=nope")).toThrow(/nope/);
   });
 
+  it("C4/10 EV-27: puts a quest item in a hero's hand, and a hero not at play throws", () => {
+    const play = fresh();
+    const hero = play.groups[0]?.heroIds[0] ?? "";
+    applyQuestTestSeed(play, `x~test-quest-item:${hero}=tomas-map`);
+    expect(ensureQuests(play).items[hero]).toEqual(["tomas-map"]);
+    expect(() => applyQuestTestSeed(play, "x~test-quest-item:nobody=tomas-map")).toThrow(/nobody/);
+  });
+
   it("C4/12: opens the pack's Tomb, or the test Tomb beside the pack's quests", () => {
     const play = fresh();
     configureQuests(play, {

@@ -455,6 +455,18 @@ export const baseContentAssetsSchema = z.looseObject({
   assets: z.array(baseAssetSchema).default([]),
 });
 
+/**
+ * A seal's boon (DEC-303, Q-C3-17): the glyph its break reveals and what it gives. Rows pair with a
+ * story's `seals` by place, the first boon going to the first seal.
+ */
+const sealBoonSchema = z.strictObject({
+  glyph: idSchema,
+  text: z.string().min(1).max(120),
+  /** Moves added to the next day's roll. */
+  move: z.number().int().min(0).max(9),
+  status: z.enum(["placeholder", "draft", "final"]),
+});
+
 export const baseContentPackSchema = z
   .strictObject({
     format: z.literal(2),
@@ -470,6 +482,7 @@ export const baseContentPackSchema = z
     /** DEC-703. The loader requires this file on a base pack; schema fixtures may omit it. */
     tuning: tuningSchema.optional(),
     assets: z.array(baseAssetSchema).default([]),
+    seal_boons: z.array(sealBoonSchema).max(8).optional(),
   })
   .superRefine((pack, ctx) => {
     const heroIds = pack.heroes.map((h) => h.id);

@@ -50,6 +50,8 @@ export type GroupState = {
   id: string;
   heroIds: string[];
   spaceId: string;
+  /** The last space the group moved from: a retreat in its turn falls back there (DEC-313). */
+  cameFrom?: string;
   /** True while the encounter loop has the group inside a building (DEC-220). */
   insideBuilding: boolean;
   /** Seeded turn order slot; lower plays first (DEC-148). */
@@ -109,7 +111,7 @@ export type PlayState = {
          * The caller's own foe (a disaster, a quest's battle): a foe standing on the space is not
          * the one fought. A level left out is the chapter's; a count left out is the level's full one.
          */
-        foe?: { level?: number; wounds?: number; as?: number };
+        foe?: { level?: number; wounds?: number; as?: number; id?: string };
         /** A plain scene's battle: a foe left standing stays with the quest, not the board (DEC-685). */
         quest?: boolean;
         /** A Tomb room: the stance of this entry, applied once by the battle (DEC-607). */
@@ -122,8 +124,11 @@ export type PlayState = {
           /** Names this battle among all the Tomb's, so one day's battles do not repeat. */
           fight: string;
         };
+        /** A Tower room's battle: spells are once a visit there too (DEC-657). */
+        tower?: { fight: string; usedSpells: Record<string, SpellId[]> };
       }
     | { kind: "tomb"; groupId: string; questId: string; movesLeft: number }
+    | { kind: "tower"; groupId: string; movesLeft: number }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
   testNoRetreat?: boolean;
@@ -141,6 +146,8 @@ export type PlayState = {
 export type StandingFoe = { id: string; level: number; wounds: number; spaceId: string };
 
 export type TestBattle = {
+  /** The foe's id, so a test fights The Warden before its battle lands (#460). */
+  foeId?: string;
   level?: number;
   wounds?: number;
   rolls?: boolean[];
@@ -338,6 +345,8 @@ export const TEST_QUESTS_DONE = "~test-quests-done:";
 export const TEST_SUPPLY = "~test-supply:";
 export const TEST_FLAG = "~test-flag:";
 export const TEST_FINALE = "~test-finale";
+/** TEST ONLY (C5/01): `~test-tower-open` unlocks the Tower of a running game. */
+export const TEST_TOWER_OPEN = "~test-tower-open";
 export const TEST_OUTCOME_LINE = "~test-outcome-line:";
 /**
  * TEST ONLY (C2-11): seed markers for Continue piece-check e2e tests.
@@ -416,6 +425,7 @@ export const TEST_SEED_MARKERS = [
   TEST_SUPPLY,
   TEST_FLAG,
   TEST_FINALE,
+  TEST_TOWER_OPEN,
   TEST_OUTCOME_LINE,
   TEST_FOES,
   TEST_BROKEN_SEALS,
@@ -560,6 +570,11 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
     const quests = ensureQuests(play);
     for (const id of ids) if (!quests.flags.includes(id)) quests.flags.push(id);
   }
+  if (seed.includes(TEST_TOWER_OPEN)) {
+    const chapters = tryChapters(play);
+    if (!chapters) throw new Error("The test Tower seed needs a running game with chapters.");
+    chapters.towerUnlocked = true;
+  }
   if (seed.includes(TEST_FINALE)) {
     const chapters = tryChapters(play);
     if (chapters) {
@@ -572,6 +587,8 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
           c4EndAfterChapter3: false,
         };
       }
+      // A won Tower was unlocked: the collapsed plan's trigger is never asked.
+      chapters.towerUnlocked = true;
       chapters.towerWon = true;
     }
   }

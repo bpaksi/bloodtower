@@ -1,4 +1,5 @@
 import { gainCorruption } from "../../rules/corruption/index.ts";
+import { questItemName } from "../../views/questItems.ts";
 import { groupById, type PlayState } from "../chapter/playState.ts";
 import { markQuestWon } from "../day/clock.ts";
 import { earnGold, ensurePicks, presentGold, spendGold } from "../encounter/picks.ts";
@@ -22,7 +23,14 @@ export type QuestRefusal =
   | "nothing-to-pick"
   | "not-pickable";
 
-export type OptionView = { id: string; label: string; disabled: boolean; fight?: boolean };
+export type OptionView = {
+  id: string;
+  label: string;
+  disabled: boolean;
+  fight?: boolean;
+  /** Why a disabled option is closed, when it is for a story item (DEC-674). */
+  reason?: string;
+};
 
 export type Pending = { kind: "corruption" | "item"; heroes: string[] };
 
@@ -37,6 +45,8 @@ export type QuestView = {
   /** Set while the taken option's battle is not yet won (MEC-077 .3, .4). */
   battle?: QuestBattle;
   done: boolean;
+  /** The option just taken left the quest open (DEC-838): the turn ends, nothing is paid. */
+  left?: boolean;
 };
 
 export type QuestResult = { ok: true; view: QuestView } | { ok: false; reason: QuestRefusal };
@@ -75,6 +85,19 @@ const isDisabled = (
   return goldNeeded(option) > (ensurePicks(play).purse[groupId] ?? 0);
 };
 
+/** `needs the Warden's Signet`: the line under an option whose story item the group lacks. */
+const missingItemReason = (
+  play: PlayState,
+  store: QuestStore,
+  groupId: string,
+  option: SceneOption,
+): string | null => {
+  if (!option.needsItem || holdsItem(store, presentHeroes(play, groupId), option.needsItem)) {
+    return null;
+  }
+  return `needs ${questItemName(option.needsItem).replace(/^The /, "the ")}`;
+};
+
 const pendingOf = (store: QuestStore, def: QuestDef, heroes: string[]): Pending | null => {
   const progress = store.progress[def.id];
   const option = optionOf(def.scene, progress?.optionId ?? null);
@@ -101,13 +124,17 @@ const viewOf = (play: PlayState, groupId: string, def: QuestDef): QuestView => {
   const battle = battleOf(def, store.progress[def.id]);
   return {
     questId: def.id,
-    options: offeredOptions(play, def.scene).map((o) => ({
-      id: o.id,
-      label: o.label,
-      // Fight is never disabled (Q-C4-02).
-      disabled: !o.battle && isDisabled(play, store, groupId, o),
-      ...(o.battle ? { fight: true } : {}),
-    })),
+    options: offeredOptions(play, def.scene).map((o) => {
+      const reason = o.battle ? null : missingItemReason(play, store, groupId, o);
+      return {
+        id: o.id,
+        label: o.label,
+        // Fight is never disabled (Q-C4-02).
+        disabled: !o.battle && isDisabled(play, store, groupId, o),
+        ...(o.battle ? { fight: true } : {}),
+        ...(reason ? { reason } : {}),
+      };
+    }),
     pending: pendingOf(store, def, presentHeroes(play, groupId)),
     ...(battle ? { battle } : {}),
     done: store.done.includes(def.id),
@@ -124,23 +151,38 @@ export const completeQuest = (play: PlayState, groupId: string, questId: string)
   markQuestWon(play);
 };
 
-/** Applies effects in order until one needs a pick or the list ends; then the quest is done. */
-const runEffects = (play: PlayState, groupId: string, def: QuestDef): void => {
+/**
+ * Applies effects in order until one needs a pick or the list ends; then the quest is done.
+ * True when a `leave` effect left the quest open instead (DEC-838).
+ */
+const runEffects = (play: PlayState, groupId: string, def: QuestDef): boolean => {
   const store = ensureQuests(play);
   const progress = store.progress[def.id];
   const option = optionOf(def.scene, progress?.optionId ?? null);
-  if (!progress || !option) return;
+  if (!progress || !option) return false;
   // An option with a battle must win it before its effects apply (MEC-077 .6).
-  if (option.battle && !progress.won) return;
+  if (option.battle && !progress.won) return false;
   const picks = ensurePicks(play);
   while (progress.next < option.effects.length) {
     const effect = option.effects[progress.next];
-    if (!effect || effect.kind === "item") return;
+    if (!effect || effect.kind === "item") return false;
+    if (effect.kind === "leave") {
+      delete store.progress[def.id];
+      store.log.push(`leave:${def.id}`);
+      return true;
+    }
     if (effect.kind === "gold") {
       // A gain goes to the heroes present; a spend is a priced choice the pool pays (DEC-944, DEC-911).
       if (effect.amount >= 0) earnGold(play, groupId, effect.amount);
       else spendGold(play, groupId, Math.min(-effect.amount, picks.purse[groupId] ?? 0));
       store.log.push(`gold:${effect.amount}`);
+    } else if (effect.kind === "heal-full") {
+      for (const hero of presentHeroes(play, groupId)) {
+        // An unknown hit-point total is left alone, never read as zero.
+        const hp = picks.hp[hero];
+        if (hp) hp.hp = hp.max;
+      }
+      store.log.push("heal-full");
     } else {
       if (!store.flags.includes(effect.flag)) store.flags.push(effect.flag);
       store.log.push(`flag:${effect.flag}`);
@@ -148,6 +190,7 @@ const runEffects = (play: PlayState, groupId: string, def: QuestDef): void => {
     progress.next += 1;
   }
   completeQuest(play, groupId, def.id);
+  return false;
 };
 
 const payCost = (play: PlayState, groupId: string, option: SceneOption): boolean => {
@@ -221,8 +264,8 @@ export const chooseOption = (
   }
   progress.optionId = option.id;
   progress.costPaid = payCost(play, groupId, option);
-  if (progress.costPaid) runEffects(play, groupId, def);
-  return { ok: true, view: viewOf(play, groupId, def) };
+  const left = progress.costPaid && runEffects(play, groupId, def);
+  return { ok: true, view: { ...viewOf(play, groupId, def), ...(left ? { left } : {}) } };
 };
 
 /** The hero the group picked takes the corruption (DEC-693) or the item (DEC-653). */

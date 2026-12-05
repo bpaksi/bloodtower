@@ -35,10 +35,11 @@ export const sceneCostSchema = z.discriminatedUnion(
 
 /**
  * DEC-642's engine effects for a plain-scene option. A battle is an effect here, so DEC-692's
- * count includes it; the engine turns it into the option's `battle` flag. Hit points and
- * corruption are costs only.
+ * count includes it; the engine turns it into the option's `battle` flag. `heal-full` heals every
+ * present hero of the taking group (DEC-837) and `leave` leaves the quest open at no cost
+ * (DEC-838). Hit points and corruption are costs only.
  */
-export const SCENE_EFFECT_KINDS = ["gold", "item", "flag", "battle"] as const;
+export const SCENE_EFFECT_KINDS = ["gold", "item", "flag", "battle", "heal-full", "leave"] as const;
 
 export const sceneEffectSchema = z.discriminatedUnion(
   "kind",
@@ -53,8 +54,10 @@ export const sceneEffectSchema = z.discriminatedUnion(
     z.strictObject({ kind: z.literal("item"), item: idSchema }),
     z.strictObject({ kind: z.literal("flag"), flag: idSchema }),
     z.strictObject({ kind: z.literal("battle") }),
+    z.strictObject({ kind: z.literal("heal-full") }),
+    z.strictObject({ kind: z.literal("leave") }),
   ],
-  { error: "P2-1: a scene effect is gold, item, flag or battle (DEC-642)." },
+  { error: "P2-1: a scene effect is gold, item, flag, battle, heal-full or leave (DEC-642)." },
 );
 
 export const MIN_SCENE_OPTIONS = 2;
@@ -115,6 +118,16 @@ export const plainSceneSchema = z
           message: `P2-1: scene ${scene.id} option ${option.id}: 1 to ${MAX_OPTION_EFFECTS} effects, found ${count} (DEC-692).`,
         });
       }
+      if (
+        option.effects.some((effect) => effect.kind === "leave") &&
+        (count > 1 || option.cost !== undefined)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["options", index, "effects"],
+          message: `P2-1: scene ${scene.id} option ${option.id}: leave is at no cost and the only effect (DEC-838).`,
+        });
+      }
       const battles = option.effects.filter(isBattle).length;
       if (battles > 1) {
         ctx.addIssue({
@@ -126,6 +139,23 @@ export const plainSceneSchema = z
     }
   });
 
+const wildSchema = z.number().int().positive();
+
+/**
+ * A story item's Wild Advantage in battle. `spend` is a one-use card spent in a quest or Tower
+ * room battle round, and the spender adds no fight number that round (Tomas's Map, DEC-461,
+ * DEC-484). `passive` counts every round against the foe the story names (the oath-blade,
+ * DEC-673).
+ */
+export const itemBonusSchema = z.discriminatedUnion(
+  "use",
+  [
+    z.strictObject({ use: z.literal("spend"), wild: wildSchema }),
+    z.strictObject({ use: z.literal("passive"), wild: wildSchema, against: idSchema }),
+  ],
+  { error: "P2-1: an item bonus is spend, or passive against a named foe (DEC-461, DEC-673)." },
+);
+
 /** The giving quest and, when that quest is a plain scene, its option (DEC-653). */
 export const sceneItemSchema = z.strictObject({
   id: idSchema,
@@ -134,6 +164,7 @@ export const sceneItemSchema = z.strictObject({
     quest: idSchema,
     option: idSchema.optional(),
   }),
+  bonus: itemBonusSchema.optional(),
 });
 
 /** DEC-043: the ways the game is lost. */
@@ -163,6 +194,7 @@ export type PackSceneEffect = z.infer<typeof sceneEffectSchema>;
 export type PackSceneOption = z.infer<typeof sceneOptionSchema>;
 export type PackPlainScene = z.infer<typeof plainSceneSchema>;
 export type PackSceneItem = z.infer<typeof sceneItemSchema>;
+export type PackItemBonus = z.infer<typeof itemBonusSchema>;
 export type PackEndings = z.infer<typeof endingsSchema>;
 
 /**

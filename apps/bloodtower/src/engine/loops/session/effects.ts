@@ -41,7 +41,7 @@ export const gameRecordEffectV1 = z.object({
   partySize: z.number().int().min(0).nullable().optional(),
   heroIds: z.array(z.string()).optional(),
   /** How it ended: quit, won, or the way it was lost (DEC-043). */
-  how: z.enum(["quit", "won", "corruption", "skulls", "buildings"]).optional(),
+  how: z.enum(["quit", "won", "corruption", "skulls", "buildings", "tower"]).optional(),
   /** The scene the end plays (DEC-144); absent on a quit. */
   sceneId: z.string().nullable().optional(),
   /** The day the game ended on, null before the first day. */
@@ -56,17 +56,29 @@ export const gameRecordEffectV1 = z.object({
       questsDone: z.number().int().min(0).nullable(),
       corruptionsTaken: z.number().int().min(0).nullable(),
       goldLeft: z.number().int().nullable(),
+      /** C4/08 EV-03. Absent on a record from before these counts: unknown, never zero. */
+      battles_won: z.number().int().min(0).optional(),
+      retreats: z.number().int().min(0).optional(),
+      falls: z.number().int().min(0).optional(),
+      tomb_rooms: z.number().int().min(0).optional(),
     })
     .optional(),
+  /**
+   * Which rule could end the game won (DEC-917): chapter 3, or the Tower finale. Absent when the
+   * game had no chapter plan yet, and on an older record. Best time compares only like with like.
+   */
+  endRule: z.enum(["chapter_3", "finale"]).optional(),
 });
 
-/** The five Q-C3-18 kinds of key moment. */
+/** The five Q-C3-18 kinds of key moment, and C4's two (DEC-955, C4/08 EV-04). */
 export const KEY_MOMENT_KINDS = [
   "quest-done",
   "item-gained",
   "building-fallen",
   "corruption-taken",
   "chapter-won",
+  "km.battle_won",
+  "km.tomb_cleared",
 ] as const;
 
 /**

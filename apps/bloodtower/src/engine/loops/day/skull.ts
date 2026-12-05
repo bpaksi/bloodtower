@@ -38,6 +38,8 @@ const offerBuilding = (
 export const offerSkullPlacement = (
   day: number,
   ctx: { offerPrompt: (promptId: string, actionId: string) => void },
+  /** A skull freed from a seal is placed by hand: it cannot have stayed inside (C4/13 EV-12). */
+  options: { stayedInside: boolean } = { stayedInside: true },
 ): void => {
   const play = playState();
   // When the drop's kingdom is known, only that kingdom's standing buildings are offered (DEC-092);
@@ -48,6 +50,7 @@ export const offerSkullPlacement = (
     if (expected && space.kingdom !== expected) continue;
     offerBuilding(day, space.id, ctx);
   }
+  if (!options.stayedInside) return;
   const insideId = skullRecordPromptId(day, SKULL_STAYED_INSIDE_TARGET);
   ctx.offerPrompt(insideId, "record");
   recordOffer(insideId, "record");
