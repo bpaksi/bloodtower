@@ -3,14 +3,17 @@ import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition, LoopFrame } from "../../loop/types.ts";
 import { battleTuningFrom, foeWounds } from "../../rules/battle/index.ts";
 import type { GoldMap, RewardCard } from "../../rules/battle/reward.ts";
+import { type Advantage, roundStrength } from "../../rules/battle/strength.ts";
 import { CURSED_ADVANTAGE_LIMIT, countedAdvantages } from "../../rules/corruption/cursed.ts";
 import { itemName } from "../../rules/items/index.ts";
 import { poolSides } from "../../rules/purse/index.ts";
 import { GUARD_VIRTUE } from "../../rules/virtues/index.ts";
+import { questItemName } from "../../views/questItems.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
+import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
@@ -30,6 +33,7 @@ import {
   pickFor,
   resumeClock,
   type SpellId,
+  type SpendCard,
   startBattle,
   tick,
   waitingFor,
@@ -100,6 +104,8 @@ export type BattleLocal = {
   foeAs?: number;
   /** The Tomb quest whose guardian this is, so the board can show the pack's painting of it. */
   guardianOf?: string;
+  /** A Tower room's battle: it hands the spells cast back to the visit (DEC-657). */
+  tower?: boolean;
   /** Log rows already turned into beats. */
   seen: number;
   /** The result beats still to show, the first one now. No press moves one on. */
@@ -122,8 +128,10 @@ export type BattleDone = {
   kind: "won" | "retreated" | "fallen" | "game-lost";
   /** The foe a retreat or a fall left, step-up included, with its count; for a quest to keep. */
   foe?: { level: number; wounds: number };
-  /** A Tomb room's battle: the spells each hero has now cast this visit (DEC-652). */
+  /** A Tomb or Tower room's battle: the spells each hero has now cast this visit (DEC-652). */
   usedSpells?: Record<string, SpellId[]>;
+  /** A retreat spent one of the caller's moves (DEC-313, DEC-687): the caller takes it. */
+  moveSpent?: boolean;
 };
 
 /** Words for a press the battle could not take; the shell logs them and tells the iPad. */
@@ -164,7 +172,33 @@ const hpOf = (play: PlayState, heroId: string): { hp: number; max: number } => {
   return hp;
 };
 
-const heroInput = (play: PlayState, heroId: string): BattleHeroInput => {
+/** What the held story items add to this battle: a card to spend, or a standing bonus. */
+const itemBonusesOf = (
+  play: PlayState,
+  heroId: string,
+  fight: { foeId: string; allowSpend: boolean },
+): { spendable: SpendCard[]; passive: Advantage[] } => {
+  const spendable: SpendCard[] = [];
+  const passive: Advantage[] = [];
+  const store = tryQuests(play);
+  for (const id of store?.items[heroId] ?? []) {
+    const bonus = store?.itemBonuses?.[id];
+    if (!bonus) continue;
+    // DEC-461: a one-use card is spent only in a quest or a Tower room.
+    if (bonus.use === "spend") {
+      if (fight.allowSpend) spendable.push({ id, wild: bonus.wild });
+    } else if (bonus.against === fight.foeId) {
+      passive.push({ id, value: bonus.wild });
+    }
+  }
+  return { spendable, passive };
+};
+
+const heroInput = (
+  play: PlayState,
+  heroId: string,
+  against: { foeId: string; allowSpend: boolean },
+): BattleHeroInput => {
   const sheet = heroSheet(ensureClock(play), heroId);
   const card = heroCardOf(heroId)?.card;
   const fight = card?.fight ?? null;
@@ -174,7 +208,9 @@ const heroInput = (play: PlayState, heroId: string): BattleHeroInput => {
     );
   }
   const hp = hpOf(play, heroId);
+  const items = itemBonusesOf(play, heroId, against);
   return {
+    spendable: items.spendable,
     id: heroId,
     deviceId: shellState().holdings[heroId] ?? "",
     fight,
@@ -183,7 +219,7 @@ const heroInput = (play: PlayState, heroId: string): BattleHeroInput => {
     canGuard: (sheet.virtues ?? []).includes(GUARD_VIRTUE),
     spells: spellsOf(card?.ability),
     corruptions: sheet.corruptions,
-    advantages: sheet.advantages ?? [],
+    advantages: [...(sheet.advantages ?? []), ...items.passive],
     cursed: (sheet.named ?? []).includes("cursed"),
   };
 };
@@ -260,9 +296,9 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   );
   const spaceId = group?.spaceId ?? "";
   const close: BattleClose = closeBattle(s, {
-    // A battle from the event after a group's turn has no context: its moves are spent and the game
-    // keeps no space the group came from, so the retreat is the free kind (DEC-670). A battle in a
-    // group's turn or a Tomb room carries its real one (#675).
+    // A battle from the event after a group's turn has no context: its moves are spent, so the
+    // retreat is the free kind (DEC-670). A quest battle in a group's turn, a Tomb room and a
+    // Tower room carry their real one (#675, #830, #459).
     ...(local.context ?? DAY_CLOSE_CONTEXT),
     spaceId,
     atBuilding: Boolean(play.content.board.spaceById.get(spaceId)?.building),
@@ -279,8 +315,13 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
     if (after !== undefined && after !== (sheet.gold ?? 0))
       setHeroSheet(play, id, { ...sheet, gold: after });
   }
+  // C4/08 EV-03: the record's battle counts; `applied` keeps a restart from counting twice.
+  tallyBattle(play, result.kind);
   // DEC-313: a retreat falls back to the space the group came from.
-  if (group && close.spaceId !== group.spaceId) group.spaceId = close.spaceId;
+  if (group && close.spaceId !== group.spaceId) {
+    group.cameFrom = group.spaceId;
+    group.spaceId = close.spaceId;
+  }
   for (const row of close.log) clock.events.push({ kind: row.kind });
   // UI-040 (Bob, 2026-11-27): with one hero present the card is that hero's, and no one picks.
   const solo = s.heroes.length === 1 ? (s.heroes[0]?.id ?? null) : null;
@@ -318,6 +359,12 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
   if (rows.length === 0) return local;
   let next: BattleLocal = { ...local, seen: local.battle.log.length, beats: [...local.beats] };
   for (const row of rows) {
+    // DEC-461: a spent card leaves the hero for the rest of the game.
+    if (row.kind === "item.spent") {
+      const items = ensureQuests(playState()).items;
+      const heroId = String(row.data.heroId);
+      items[heroId] = (items[heroId] ?? []).filter((id) => id !== row.data.item);
+    }
     let beat: Omit<BattleBeat, "wait" | "waitDone"> | null = null;
     if (row.kind === "round.result") {
       const won = row.data.won === true;
@@ -443,6 +490,7 @@ export const battleLabel = (promptId: string, nameOf: (heroId: string) => string
   if (last === "attack") return "Attack";
   if (last === "guard") return "Guard";
   if (last.startsWith("spell-")) return SPELL_LABEL[last.slice("spell-".length) as SpellId] ?? last;
+  if (last.startsWith("spend-")) return `Spend ${questItemName(last.slice("spend-".length))}`;
   return "Choose";
 };
 
@@ -457,6 +505,8 @@ const actionOf = (name: string): Action | null => {
     const spell = name.slice("spell-".length) as SpellId;
     return ALL_SPELLS.includes(spell) ? { kind: "spell", spell } : null;
   }
+  // Whether the hero may spend it is the loop's own check.
+  if (name.startsWith("spend-")) return { kind: "spend", item: name.slice("spend-".length) };
   return null;
 };
 
@@ -497,6 +547,9 @@ const offerBattle = (
       if (hero.usedSpells.includes(spell)) continue;
       offer(battleActPrompt(hero.id, s.round, `spell-${spell}`));
     }
+    for (const card of hero.spendable ?? []) {
+      offer(battleActPrompt(hero.id, s.round, `spend-${card.id}`));
+    }
   }
   // A solo board offer (no other iPad) has no button to press, so no prompt (DEC-928).
   for (const row of offers(s)) {
@@ -520,6 +573,7 @@ const takeFoe = (
   stepUp: boolean | undefined;
   card: string | null;
   ability: "spines" | null;
+  foeId: string | null;
 } => {
   const test = play.testBattle ?? null;
   play.testBattle = null;
@@ -533,6 +587,7 @@ const takeFoe = (
     stepUp: test?.stepUp,
     card: test?.card ?? null,
     ability: test?.ability ?? null,
+    foeId: test?.foeId ?? null,
   };
 };
 
@@ -551,7 +606,12 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     const level = foe.level;
     const entry = foeEntry(input.foe?.as ?? level);
     const tomb = input.tomb;
-    const seed = battleSeed(play, input.groupId, tomb?.fight);
+    const foeId = foe.foeId ?? input.foe?.id ?? entry.id;
+    const tower = input.tower;
+    // DEC-461: a one-use card is spent only in a quest, a Tomb or a Tower room.
+    const against = { foeId, allowSpend: Boolean(input.quest || tomb || tower) };
+    const seed = battleSeed(play, input.groupId, tomb?.fight ?? tower?.fight);
+    const usedSpells = tomb?.usedSpells ?? tower?.usedSpells;
     const battle = startBattle(
       {
         seed,
@@ -563,8 +623,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
           ...(foe.ability ? { wonRoundAbility: foe.ability } : {}),
         },
         heroes: group.heroIds.map((id) => ({
-          ...heroInput(play, id),
-          ...(tomb ? { usedSpells: tomb.usedSpells[id] ?? [] } : {}),
+          ...heroInput(play, id, against),
+          ...(usedSpells ? { usedSpells: usedSpells[id] ?? [] } : {}),
         })),
         canRetreat: input.canRetreat,
         ...(tomb ? { stance: tomb.stance, tombRoom: true } : {}),
@@ -588,6 +648,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       ...(input.quest ? { quest: true } : {}),
       ...(input.foe?.as === undefined ? {} : { foeAs: input.foe.as }),
       ...(tomb?.guardianOf ? { guardianOf: tomb.guardianOf } : {}),
+      ...(tower ? { tower: true } : {}),
       seen: 0,
       beats: [],
       serial: 0,
@@ -637,7 +698,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       groupId: local.groupId,
       kind,
       ...(level === undefined ? {} : { foe: { level, wounds: local.battle.foe.wounds } }),
-      ...(local.battle.tombRoom
+      ...(local.end?.moveSpent ? { moveSpent: true } : {}),
+      ...(local.battle.tombRoom || local.tower
         ? {
             usedSpells: Object.fromEntries(
               local.battle.heroes.map((h) => [h.id, [...h.usedSpells]]),
@@ -849,7 +911,30 @@ const pickLabelOf = (hero: BattleHero, battle: BattleState): string | null => {
   const action = battle.picks[hero.id];
   if (!action) return null;
   if (action.kind === "spell") return SPELL_LABEL[action.spell];
+  if (action.kind === "spend") return questItemName(action.item);
   return PICK_LABEL[action.kind] ?? action.kind;
+};
+
+/**
+ * The round total while a card waits to be spent (C4/10 EV-27): the standing heroes who attack or
+ * have yet to pick add their fight, a spender adds the card's Wild instead (DEC-461, DEC-484).
+ */
+const spendTotalOf = (s: BattleState): { spendTotal?: BattleScene["spendTotal"] } => {
+  if (s.node !== "actions") return {};
+  let fight = 0;
+  let wild = 0;
+  const heroIds: string[] = [];
+  for (const hero of s.heroes) {
+    if (hero.out) continue;
+    const action = s.picks[hero.id];
+    if (action?.kind === "spend") {
+      wild += hero.spendable?.find((card) => card.id === action.item)?.wild ?? 0;
+      heroIds.push(hero.id);
+    } else if (!action || action.kind === "attack") {
+      fight += roundStrength(hero).strength;
+    }
+  }
+  return heroIds.length > 0 ? { spendTotal: { fight, wild, heroIds } } : {};
 };
 
 /** The battle as the board and the iPads read it. Null when the stack holds no battle. */
@@ -897,7 +982,8 @@ export const battleSceneOf = (
     },
     heroes: s.heroes.map((hero) => {
       const sheet = heroSheet(clock, hero.id);
-      const advantages = sheet.advantages ?? [];
+      // The battle's own list holds a held item's standing bonus too; an older save has none.
+      const advantages = hero.advantages ?? sheet.advantages ?? [];
       const cursed = hero.cursed === true;
       const round = lastRow(hero.id);
       const split = countedAdvantages(advantages);
@@ -924,8 +1010,18 @@ export const battleSceneOf = (
             }
           : null,
         marked: !hero.out && hero.corruptions === CORRUPTION_LOSS_LIMIT - 1,
+        ...(hero.spendable && hero.spendable.length > 0
+          ? {
+              spendable: hero.spendable.map((card) => ({
+                id: card.id,
+                name: questItemName(card.id),
+                wild: card.wild,
+              })),
+            }
+          : {}),
       };
     }),
+    ...spendTotalOf(s),
     waiting: waitingFor(s),
     choice: s.choice,
     warn: s.heroes

@@ -142,6 +142,8 @@ const seedRecord = (store: EventStore, gameId: string, seed: Seed) => {
       heroIds: ["hero-a", "hero-b"],
       how: seed.outcome === "quit" ? "quit" : seed.outcome === "won" ? "won" : "skulls",
       endDay: 4,
+      // The rule the harness's games record (DEC-917), so these earlier games share its best key.
+      endRule: "finale",
       activeMs: seed.activeMs,
       taps: 0,
     },

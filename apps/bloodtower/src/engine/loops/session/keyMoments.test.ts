@@ -10,7 +10,14 @@ import {
   setHeroSheet,
 } from "../day/clock.ts";
 import { questPlay } from "../quest/fixtures.ts";
-import { ensureQuests } from "../quest/store.ts";
+import {
+  ensureQuests,
+  type QuestStore,
+  restoreQuests,
+  snapshotQuests,
+  tallyBattle,
+} from "../quest/store.ts";
+import type { TombRecord } from "../tomb/record.ts";
 import { endStats } from "./hub.ts";
 import { momentsBetween, snapshotMoments } from "./keyMoments.ts";
 import type { ShellState } from "./state.ts";
@@ -131,7 +138,89 @@ describe("key moments from a step (Q-C3-18)", () => {
   });
 });
 
+describe("C4/08 EV-04 the battle and Tomb key moments (DEC-955)", () => {
+  /** A Tomb the party is in: the entrance, a guard and the guardian (room 2). */
+  const tombWith = (found: number[], cleared: number[]): TombRecord => ({
+    layout: {
+      length: "short",
+      rooms: [
+        { id: 0, kind: "entrance", doors: [1] },
+        { id: 1, kind: "guard", doors: [0, 2] },
+        { id: 2, kind: "guardian", doors: [1] },
+      ],
+    } as unknown as TombRecord["layout"],
+    level: 1,
+    found,
+    cleared,
+    standing: {},
+    exitFound: false,
+  });
+  const idsOf = (shell: ShellState, before: ReturnType<typeof snapshotMoments>) =>
+    momentsBetween(shell, before, snapshotMoments(shell)).map((row) => row.moment);
+
+  it("the first battle won is km.battle_won; a second win adds nothing", () => {
+    const { play, shell } = setUp();
+    const before = snapshotMoments(shell);
+    ensureQuests(play).battles = { won: 1, retreated: 0, fallen: 0 };
+    expect(idsOf(shell, before)).toEqual(["km.battle_won"]);
+    const again = snapshotMoments(shell);
+    ensureQuests(play).battles = { won: 2, retreated: 0, fallen: 0 };
+    expect(idsOf(shell, again)).toEqual([]);
+  });
+
+  it("a Tomb whose guardian room is cleared is km.tomb_cleared, once", () => {
+    const { play, shell } = setUp();
+    ensureQuests(play).tombs = { crypt: tombWith([0, 1], [0, 1]) };
+    const before = snapshotMoments(shell);
+    ensureQuests(play).tombs = { crypt: tombWith([0, 1, 2], [0, 1, 2]) };
+    expect(idsOf(shell, before)).toEqual(["km.tomb_cleared"]);
+    const after = snapshotMoments(shell);
+    ensureQuests(play).tombs = {
+      crypt: tombWith([0, 1, 2], [0, 1, 2]),
+      vault: tombWith([0, 1, 2], [0, 1, 2]),
+    };
+    expect(idsOf(shell, after)).toEqual([]);
+  });
+});
+
 describe("the stored end stats (C3/10 EV-05)", () => {
+  it("C4/08 EV-03: 2 battles won, 1 retreat, 1 fall and 5 Tomb rooms entered", () => {
+    const { play } = setUp();
+    const quests = ensureQuests(play);
+    quests.battles = { won: 2, retreated: 1, fallen: 1 };
+    const room = (found: number[]) =>
+      ({ layout: { rooms: [] }, found, cleared: [0], standing: {} }) as unknown as TombRecord;
+    // The entrance (room 0) is where the party starts: it is not a room entered.
+    quests.tombs = { crypt: room([0, 1, 2, 3]), vault: room([0, 4, 5]) };
+    expect(endStats(play)).toMatchObject({
+      battles_won: 2,
+      retreats: 1,
+      falls: 1,
+      tomb_rooms: 5,
+    });
+  });
+
+  it("C4/08 EV-03: a new game with no battle yet counts none", () => {
+    expect(endStats(setUp().play)).toMatchObject({ battles_won: 0, retreats: 0, falls: 0 });
+  });
+
+  it("a game saved before the counts existed leaves them unknown, never zero, even after a battle", () => {
+    const { play } = setUp();
+    const saved = JSON.parse(snapshotQuests(play)) as QuestStore;
+    delete saved.battles;
+    restoreQuests(play, JSON.stringify(saved));
+    const unknown = () => {
+      const stats = endStats(play);
+      expect(stats).not.toBeNull();
+      for (const key of ["battles_won", "retreats", "falls"]) expect(stats).not.toHaveProperty(key);
+    };
+    unknown();
+    tallyBattle(play, "won");
+    unknown();
+    // The key moment still knows a battle was won since.
+    expect(ensureQuests(play).battles?.won).toBe(1);
+  });
+
   it("counts every quest of the game, not only today's: a day-2 quest in a day-4 loss is 1", () => {
     const { play } = setUp();
     play.dayNumber = 2;

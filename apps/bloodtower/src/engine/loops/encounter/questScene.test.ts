@@ -113,6 +113,35 @@ describe("C3/14 the quest scene on the building panel", () => {
     expect(button?.enabled).toBe(false);
   });
 
+  it("C4/07 EV-05: Walk away pays nothing, shows its line, skips the end hook and leaves The Lock open", () => {
+    const walkAway: QuestDef = {
+      id: "lock",
+      chapter: 3,
+      scene: {
+        id: "lock",
+        options: [
+          ...LOCK.options.slice(0, 1),
+          { id: "walk-away", label: "Walk away", effects: [{ kind: "leave" }] },
+        ],
+      },
+    };
+    const start = inQuest("lock", { gold: 3 });
+    configureQuests(start.play as never, { defs: [walkAway] });
+    const asked = pressLabel(start, "Quest");
+    const options = panel(asked)?.quest?.options;
+    expect(options?.map((o) => o.optionId)).toEqual(["open", "walk-away"]);
+    expect(panel(asked)?.options.find((o) => o.label === "Walk away")?.enabled).toBe(true);
+
+    const left = pressLabel(asked, "Walk away");
+    expect(panel(left)?.quest).toMatchObject({ phase: "rewards", optionId: "walk-away" });
+    const after = endWait(left);
+    expect(panel(after)?.quest ?? null).toBeNull();
+    const store = ensureQuests(after.play as never);
+    expect(store.done).not.toContain("lock");
+    expect(store.bySpace[VILLAGE]).toBe("lock");
+    expect(gold(after)).toBe(3);
+  });
+
   it("EV-06: the Ambush shows no Fight and carries the toll with the purse", () => {
     const state = pressLabel(inQuest("ambush", { gold: 6, heroes: ["hero-a", "hero-b"] }), "Quest");
     const quest = panel(state)?.quest;
@@ -164,6 +193,45 @@ describe("C3/14 the quest scene on the building panel", () => {
     expect(panel(short)?.quest?.rewards?.tollShort).toBe(true);
     const paid = pressLabel(pressLabel(inQuest("ambush", { gold: 12 }), "Quest"), "Pay the toll");
     expect(panel(paid)?.quest?.rewards?.tollShort).toBe(false);
+  });
+
+  it("#650 DEC-838: Fall back ends the turn with no gold and the quest open", () => {
+    let state = inQuest("last-stand", { gold: 3 });
+    configureQuests(state.play as never, {
+      defs: [
+        ...DEFS,
+        {
+          id: "last-stand",
+          chapter: 3,
+          scene: {
+            id: "last-stand",
+            options: [
+              { id: "fall-back", label: "Fall back", effects: [{ kind: "leave" }] },
+              { id: "talk", label: "Talk", effects: [{ kind: "flag", flag: "talked" }] },
+            ],
+          },
+        },
+      ],
+    });
+    state = pressLabel(state, "Quest");
+    state = pressLabel(state, "Fall back");
+    // The option's line shows on the board, with nothing gained and the quest's dot not filled.
+    expect(panel(state)?.quest).toMatchObject({
+      phase: "rewards",
+      optionId: "fall-back",
+      track: { done: 0, total: 1 },
+      rewards: { gold: 0, questGold: 0, items: [] },
+    });
+    state = endWait(state);
+    // No end hook: the quest did not end.
+    expect(panel(state)?.step).toBe("menu");
+    expect(panel(state)?.quest ?? null).toBeNull();
+    // The turn ended: every pick on the menu is greyed (DEC-821).
+    expect(panel(state)?.options.length).toBeGreaterThan(0);
+    expect(panel(state)?.options.filter((o) => o.enabled)).toEqual([]);
+    expect(ensureQuests(state.play as never).done).not.toContain("last-stand");
+    expect(ensureQuests(state.play as never).progress["last-stand"]).toBeUndefined();
+    expect(gold(state, "hero-a")).toBe(3);
   });
 
   it("EV-03: a quest item is carried, not usable; the Menu's item row stays as it was", () => {

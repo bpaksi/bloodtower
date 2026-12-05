@@ -22,6 +22,7 @@ export function rollText(roll: Roll): string {
   if (roll.terrain !== 0) terms.push(signed(roll.terrain, "terrain"));
   if (roll.corruption !== 0) terms.push(signed(roll.corruption, "corruption"));
   if (roll.split) terms.push(signed(roll.split, "split"));
+  if (roll.boon) terms.push(signed(roll.boon, "boon"));
   return [`${roll.name}: ${roll.total}`, ...terms].join(" ");
 }
 

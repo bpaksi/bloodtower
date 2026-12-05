@@ -37,7 +37,7 @@ const STORY = {
 };
 
 /** Four heroes in one group, day 1's move roll still to take, Fight on. */
-const reachRoll = (): ShellState => {
+export const reachRoll = (): ShellState => {
   const seed = `fight${TEST_SEAT_TOGETHER}`;
   let state = stepShell(initialShellState({ sessionId: "s", seed, stories: [STORY] }), {
     kind: "start-session",

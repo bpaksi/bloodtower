@@ -10,14 +10,16 @@ import {
   giveButtons,
   padsOf,
   playToBattle,
+  pressEventFight,
   quitToSession,
+  reachEvent,
   reportNarrationEnded,
   resumeGame,
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
 import { capturePair } from "./support/capturePair.ts";
-import { actOn, deviceMain, holdsFor } from "./support/device.ts";
+import { actOn, betweenTurnButtons, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
 
 /**
  * C4/11 (UI-039, UI-040) with C4/03's close underneath: the reward Reveal and who takes the card,
@@ -297,6 +299,52 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
       await holdsFor(HOLD_MS, () => expect(beat(board, "retreat")).toHaveCount(1));
       await reportNarrationEnded(board, line);
       await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("#830: a foe that stepped up is fought again on a later day at its new level", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("again", "~test-battle:level=2+step=up"),
+    });
+    const { board, pad } = game;
+    const daysLeft = board.locator("#band [data-days-left]");
+    try {
+      const firstDay = await daysLeft.getAttribute("data-days-left");
+      await actOn(pad, chooseButton(pad, "retreat"));
+      await expect(board.locator("[data-foe-level]")).toHaveAttribute("data-foe-level", "2 → 3");
+      tick(game, 4_100);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+      // The day closes and the next one comes to the group's turn, still on the foe's space.
+      const endTurn = betweenTurnButtons(pad, ["end-turn"]);
+      await expect
+        .poll(
+          async () => {
+            if ((await endTurn.count()) > 0) return true;
+            if (!(await pressBetween(pad, { actions: ["continue", "record", "done"] }))) {
+              tick(game, 4_100);
+            }
+            return false;
+          },
+          { timeout: 90_000, intervals: [500] },
+        )
+        .toBe(true);
+      await expect(daysLeft).not.toHaveAttribute("data-days-left", firstDay ?? "");
+      // Only the step-up roll is fixed: the level is the foe's own. A new foe would be level 1.
+      await game.session.host.applyTestSeed("~test-event:foes~test-battle:step=up");
+      await reachEvent(game);
+      await expect(deviceMain(pad).locator('[data-event-option="fight"]')).toBeEnabled({
+        timeout: WAIT_MS,
+      });
+      await pressEventFight(game);
+      await actOn(pad, chooseButton(pad, "retreat"));
+      await expect(board.locator("[data-foe-level]")).toHaveAttribute("data-foe-level", "3 → 4", {
+        timeout: WAIT_MS,
+      });
     } finally {
       await closeAll(game);
     }

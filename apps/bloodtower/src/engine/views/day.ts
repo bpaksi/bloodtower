@@ -66,7 +66,14 @@ export const comingDrop = (input: {
 export const rollView = (input: {
   groupId: string;
   name: string;
-  shift: { raw: number; virtue: number; corruption: number; split?: number; total: number };
+  shift: {
+    raw: number;
+    virtue: number;
+    corruption: number;
+    split?: number;
+    boon?: number;
+    total: number;
+  };
 }): DayRollView => ({
   groupId: input.groupId,
   name: input.name,
@@ -75,6 +82,7 @@ export const rollView = (input: {
   terrain: 0,
   corruption: input.shift.corruption,
   ...(input.shift.split ? { split: input.shift.split } : {}),
+  ...(input.shift.boon ? { boon: input.shift.boon } : {}),
   total: input.shift.total,
 });
 
@@ -88,5 +96,6 @@ export const rollLine = (roll: DayRollView): string => {
   if (roll.terrain !== 0) terms.push(signed(roll.terrain, "terrain"));
   if (roll.corruption !== 0) terms.push(signed(roll.corruption, "corruption"));
   if (roll.split) terms.push(signed(roll.split, "split"));
+  if (roll.boon) terms.push(signed(roll.boon, "boon"));
   return [`${roll.name}: ${roll.total}`, ...terms].join(" ");
 };

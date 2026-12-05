@@ -24,7 +24,15 @@ export type SpellId = "magic_missile" | "lightning" | "fireball";
 /** DEC-122: a spell limited to once a battle (Lightning, Fireball: DEC-801, DEC-545). */
 const ONCE_SPELLS: readonly SpellId[] = ["lightning", "fireball"];
 
-export type Action = { kind: "attack" } | { kind: "guard" } | { kind: "spell"; spell: SpellId };
+export type Action =
+  | { kind: "attack" }
+  | { kind: "guard" }
+  | { kind: "spell"; spell: SpellId }
+  /** A one-use held card spent on the round (Tomas's Map, DEC-461). */
+  | { kind: "spend"; item: string };
+
+/** A held card the hero may spend once for Wild Advantage that round (DEC-461). */
+export type SpendCard = { id: string; wild: number };
 
 export type RoundCard = {
   id: string;
@@ -70,6 +78,8 @@ export type BattleHeroInput = {
   advantages?: Advantage[];
   /** The hero holds Cursed: at most 4 of their Advantages count in a round (DEC-466). */
   cursed?: boolean;
+  /** Cards this battle lets the hero spend: only in a quest or a Tower room (DEC-461). */
+  spendable?: SpendCard[];
 };
 
 export type Stance = "none" | "bold" | "on-guard";
@@ -464,13 +474,27 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
   const total = cuts.reduce((sum, c) => sum + c.cut, 0);
   s.foe.wounds = Math.max(0, s.foe.wounds - total);
   note(s, "round.spells", { cuts, total, cancelled });
+  // DEC-484: a spent card takes effect at once and leaves the hand, whatever the round does next.
+  let wild = 0;
+  const spent: Record<string, string[]> = {};
+  for (const h of standing(s)) {
+    const action = s.picks[h.id];
+    if (action?.kind !== "spend") continue;
+    const card = h.spendable?.find((row) => row.id === action.item);
+    if (!card) throw new Error(`${h.id} does not hold ${action.item}.`);
+    h.spendable = (h.spendable ?? []).filter((row) => row !== card);
+    wild += card.wild;
+    spent[h.id] = [card.id];
+    note(s, "item.spent", { heroId: h.id, item: card.id, wild: card.wild });
+  }
   // .36, DEC-643: a foe the spells felled ends the round: no Strike, roll or card lands.
   if (settle(s, ports)) return;
   const attackers = standing(s).filter((h) => s.picks[h.id]?.kind === "attack");
   // DEC-466: a Cursed hero's strength counts at most 4 Advantages; the record names which ones (EV-06).
-  const counted: Record<string, string[]> = {};
+  const counted: Record<string, string[]> = { ...spent };
   const ignored: Record<string, string[]> = {};
-  let strength = 0;
+  // A spender adds no fight number; the card's Wild counts like a Scroll's (DEC-461, DEC-484).
+  let strength = wild;
   for (const h of attackers) {
     const one = roundStrength(h);
     strength += one.strength;
@@ -566,6 +590,7 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
     ...h,
     spells: [...(h.spells ?? [])],
     usedSpells: [...(h.usedSpells ?? [])],
+    spendable: [...(h.spendable ?? [])],
     corruptions: h.corruptions ?? 0,
     out: h.hp <= 0,
   }));
@@ -666,6 +691,9 @@ export const coverRetreat = (
 };
 
 const legal = (hero: BattleHero, action: Action): void => {
+  if (action.kind === "spend" && !hero.spendable?.some((row) => row.id === action.item)) {
+    throw new Error(`${hero.id} cannot spend ${action.item}.`);
+  }
   if (action.kind === "guard" && !hero.canGuard) {
     throw new Error(`${hero.id} has no guard virtue.`);
   }

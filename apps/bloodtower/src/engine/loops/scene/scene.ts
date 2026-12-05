@@ -16,7 +16,11 @@ export type SceneEffect =
   | { kind: "gold"; amount: number }
   /** A quest item; the group picks the hero who takes it (DEC-653). */
   | { kind: "item"; item: string }
-  | { kind: "flag"; flag: string };
+  | { kind: "flag"; flag: string }
+  /** Every present hero of the taking group back to full hit points (DEC-837). */
+  | { kind: "heal-full" }
+  /** The group leaves at no cost: the quest stays open and the option is forgotten (DEC-838). */
+  | { kind: "leave" };
 
 export type SceneOption = {
   id: string;

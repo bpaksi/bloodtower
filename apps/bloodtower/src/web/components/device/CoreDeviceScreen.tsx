@@ -19,6 +19,7 @@ import {
   showsRewardTaker,
 } from "./RewardTaker.tsx";
 import { battleSceneFor, isBattleButton, RoundPicker, showsRoundPicker } from "./RoundPicker.tsx";
+import { SkullPlacer } from "./SkullPlacer.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
 import { TowerMark } from "./TowerMark.tsx";
 
@@ -985,7 +986,9 @@ export function CoreDeviceScreen({
       !isBattleButton(action) &&
       !isTombButton(action) &&
       action.actionId !== "build" &&
-      !action.promptId.startsWith("table-done--"),
+      !action.promptId.startsWith("table-done--") &&
+      !action.promptId.startsWith("table-seal--") &&
+      !(view.table?.freedSkull && action.actionId === "record"),
   );
   // The chapter's beats (C3/15): no Next on the card, stamp, close or Reveal; Set the table has Done.
   const beat = view.screen === "play" ? (view.table?.chapterBeat ?? null) : null;
@@ -1154,7 +1157,12 @@ export function CoreDeviceScreen({
   // The building menu is the whole screen (UI-043): the move heading, roster and hero lines step aside.
   const inBuilding = view.screen === "play" && Boolean(view.table?.building);
   // An event that offers Fight draws its own head, so the same lines step aside for it (C4/14).
-  const ownHead = inBuilding || tombScene !== null || isFightEvent(view);
+  // The freed-skull pick draws its own head too (C4/13 mockup tabs 3 and 4).
+  const freedSkull = view.screen === "play" ? (view.table?.freedSkull ?? null) : null;
+  // The last seal break's card is its own head too (C4/13 mockup `#final-seal`).
+  const finalSeal = beat?.seal?.heading != null;
+  const ownHead =
+    inBuilding || tombScene !== null || isFightEvent(view) || freedSkull !== null || finalSeal;
   const panel = ownsPanel(view);
   const towerLostPause =
     view.screen === "pause" && actions.some((action) => action.actionId === "reconnect");
@@ -1269,7 +1277,21 @@ export function CoreDeviceScreen({
             onAct={onAct}
           />
         ) : beat ? (
-          beat.table ? (
+          beat.seal?.heading ? (
+            // A game's last seal break (C4/08 EV-07): the tower, one line, and Continue below.
+            <section
+              className="mt-12 flex flex-col items-center gap-4 text-center"
+              data-chapter-beat={beat.stage}
+              data-chapter={beat.chapter}
+            >
+              <div className="flex justify-center">
+                <TowerMark />
+              </div>
+              <h1 className="text-2xl font-semibold" data-seal-heading="">
+                {beat.seal.heading}
+              </h1>
+            </section>
+          ) : beat.table ? (
             <SetTheTableDevice
               table={beat.table}
               live={live}
@@ -1283,14 +1305,16 @@ export function CoreDeviceScreen({
               <p className="bt-label" data-chapter-label="">
                 {beat.label}
               </p>
-              {beat.stage === "reveal" && beat.seal ? (
+              {beat.seal ? (
                 <>
                   <h2 className="text-xl font-semibold" data-seal-name="">
                     {beat.seal.name}
                   </h2>
-                  <p className="mt-2 text-lg" data-seal-boon="">
-                    {beat.seal.boon}
-                  </p>
+                  {beat.seal.boon ? (
+                    <p className="mt-2 text-lg" data-seal-boon="">
+                      {beat.seal.boon}
+                    </p>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -1318,6 +1342,8 @@ export function CoreDeviceScreen({
               ) : null}
             </section>
           )
+        ) : freedSkull ? (
+          <SkullPlacer pick={freedSkull} live={live} onAct={onAct} />
         ) : sessionOver ? (
           <p className="mt-2 text-lg" data-step-instruction="">
             {view.shows}

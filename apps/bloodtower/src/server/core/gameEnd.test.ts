@@ -479,16 +479,20 @@ describe("the game's record, written once per outcome (C3/10)", () => {
       [
         "activeMs",
         "averageMs",
+        "battles_won",
         "best",
         "corruptionsTaken",
         "days",
+        "falls",
         "gameId",
         "goldLeft",
         "how",
         "keyMoments",
         "outcome",
         "questsDone",
+        "retreats",
         "storyId",
+        "tomb_rooms",
       ].sort(),
     );
     // Mutate the live state: purse +50 and the day counter +3. The view must not move.
@@ -683,6 +687,8 @@ describe("the finished game's record and screens (C3/10 EV-15, EV-20)", () => {
       difficulty: "hard",
       partySize: 2,
     });
+    // C4/08 EV-06 (DEC-917): the record also stores the game's end rule.
+    expect(records[0]?.endRule).toBe("finale");
     expect(projectGameStats(store, records[0]?.gameId ?? "")?.best).toEqual({
       state: "this-game",
     });
