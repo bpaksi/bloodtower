@@ -4,6 +4,7 @@ import type { BoardView } from "bloodtower-protocols";
 import { PACK_COVER_FILE, packStillImageUrl } from "../../lib/packAsset";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { DialogFrame } from "./DialogFrame";
+import { SetTheTableBoard } from "./SetTheTable";
 
 export type ChapterBeat = NonNullable<NonNullable<BoardView["table"]>["chapterBeat"]>;
 
@@ -84,7 +85,14 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
           data-dialog-art=""
           src={packStillImageUrl(PACK_COVER_FILE)}
           alt=""
-          style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }}
+          style={{
+            width: "100%",
+            aspectRatio: "16 / 9",
+            objectFit: "cover",
+            display: "block",
+            // Set the table's rows share the card, so its painting gives them room under the band.
+            ...(beat.table ? { maxHeight: "25vh" } : {}),
+          }}
         />
         {/* @bt-visual-ignore: the stamp rides the "stamp" variant; a card with no stamp is "card" */}
         {beat.stamp ? (
@@ -128,6 +136,8 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
           {beat.goal}
         </p>
       ) : null}
+      {/* @bt-visual-ignore: the rows are the "table" variant */}
+      {beat.table ? <SetTheTableBoard table={beat.table} /> : null}
     </DialogFrame>
   );
 }

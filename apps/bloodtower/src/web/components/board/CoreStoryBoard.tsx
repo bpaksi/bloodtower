@@ -27,7 +27,6 @@ import { OpeningMoment } from "./OpeningMoment";
 import { OutcomeScene } from "./OutcomeScene";
 import { QuestScene } from "./QuestScene";
 import { SealBreak } from "./SealBreak";
-import { SetTheTableBoard } from "./SetTheTable";
 import { StartupBoard } from "./StartupBoard";
 import { TombBoard } from "./TombBoard";
 import { VirtuePanel } from "./VirtuePanel";
@@ -290,7 +289,6 @@ export function CoreStoryBoard({
           <ChapterCard beat={beat} />
         )
       ) : null}
-      {beat?.table && !outcome && !holding ? <SetTheTableBoard table={beat.table} /> : null}
       {/* @bt-visual-ignore: one line over the board while freed skulls are placed (C4/13) */}
       {table?.skullsNote && !outcome && !holding ? (
         <p

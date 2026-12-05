@@ -11,7 +11,14 @@ import {
   startAcceptanceHost,
   type WaitClock,
 } from "./support/acceptance.ts";
-import { act, betweenTurnButtons, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
+import {
+  act,
+  betweenTurnButtons,
+  deviceMain,
+  expectUncovered,
+  holdsFor,
+  pressBetween,
+} from "./support/device.ts";
 
 /**
  * C3/15 (UI-020, UI-044, PT-21): the chapter card, the stamped won card, the close Scroll, the
@@ -374,6 +381,8 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expect(board.locator("[data-set-table] [data-table-row]")).toHaveText([
         "Quest tokens: The Barrow, The Shrine",
       ]);
+      await expectUncovered(board, "[data-set-table] [data-table-title]", 1);
+      await expectUncovered(board, "[data-set-table] [data-table-row]", 1);
       await expect(pad.locator("body")).not.toContainText("[COPY:");
       await expect(board.locator("body")).not.toContainText("[COPY:");
       // EV-18: no glyph, drum or traitor rows.
@@ -440,6 +449,8 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expect(rows.nth(0)).toHaveAttribute("data-table-row", "seal");
       await expect(rows.nth(0)).toHaveText(/^(The Road Seal|The Keep Seal|The Warden's Seal)$/);
       await expect(rows.nth(1)).toHaveText("Quest tokens: The Barrow, The Shrine");
+      await expectUncovered(board, "[data-set-table] [data-table-title]", 1);
+      await expectUncovered(board, "[data-set-table] [data-table-row]", 2);
       await shot(board, testInfo, "board-set-table");
       await shot(pad, testInfo, "ipad-set-table");
       // EV-24 (b): tick only the tokens row; Done stays enabled and one press ends the step.

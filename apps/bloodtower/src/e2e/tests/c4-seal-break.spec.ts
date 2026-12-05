@@ -14,7 +14,14 @@ import {
   startAcceptanceHost,
   type WaitClock,
 } from "./support/acceptance.ts";
-import { act, betweenTurnButtons, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
+import {
+  act,
+  betweenTurnButtons,
+  deviceMain,
+  expectUncovered,
+  holdsFor,
+  pressBetween,
+} from "./support/device.ts";
 
 /**
  * C4/13 (the seal break live), with C4/07 EV-08 and C4/08 EV-05 and EV-07, on the iPad (768×1024)
@@ -400,10 +407,12 @@ const measure = async (
   try {
     const mock = await context.newPage();
     await mock.goto(`${pathToFileURL(MOCKUP).href}#${tab}`);
+    // The mockup draws the iPad beside the board; at full size it would lie over the board's shot.
+    const other = device === "board" ? ".mk-ipad-wrap" : ".mk-board-wrap";
     await mock.addStyleTag({
       content:
         ".mk-state{zoom:1!important}.bt-board{width:1920px!important;height:1080px!important}" +
-        ".bt-device{width:768px!important;height:1024px!important}",
+        `.bt-device{width:768px!important;height:1024px!important}${other}{display:none!important}`,
     });
     await mock.evaluate(() => document.fonts.ready);
     const drawn = await mock
@@ -477,6 +486,9 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       const words = ["The Road Seal", "Freed skulls: 2", "Quest tokens: The Barrow, The Shrine"];
       await expect(rows).toHaveText(words);
       await expect(table.board.locator("[data-set-table] [data-table-row]")).toHaveText(words);
+      // The words must be seen, not only present: nothing on the board lies over them (SCR-014).
+      await expectUncovered(table.board, "[data-set-table] [data-table-title]", 1);
+      await expectUncovered(table.board, "[data-set-table] [data-table-row]", words.length);
       await expect(table.pad.locator("[data-set-table]")).not.toContainText(/glyph|drum|traitor/i);
       await expect(deviceMain(table.pad).locator("button.bt-primary")).toHaveCount(1);
       await expect(table.pad.locator("[data-skull-pick]")).toHaveCount(0);
