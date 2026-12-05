@@ -1,0 +1,350 @@
+{
+  "version": 1,
+  "about": "Flight paths for the animated ink bats on the title page (issue #877). Registered to /landing/hero.webp, not to the viewport.",
+  "image": {
+    "src": "/landing/hero.webp",
+    "width": 1920,
+    "height": 1080
+  },
+  "coordinates": {
+    "space": "Normalized hero coordinates: x = hero_px_x / 1920, y = hero_px_y / 1080. (0,0) is the hero's top-left corner, y grows down. Values above 1.0 are off the right edge of the painting. svgPathHeroPx repeats each path in hero pixels (viewBox 0 0 1920 1080).",
+    "anchor": "A path point is where the bat sprite's anchor (body centre, frame pixel 96,78) sits.",
+    "cropModel": {
+      "css": "title-screen.css: .bt-title-backdrop { background-size: cover; background-position: left top }, and below aspect-ratio 3/4 (width/height <= 0.75) background-position: 72% center",
+      "formula": "s = max(W/1920, H/1080); px = 0.72 if W/H <= 0.75 else 0; py = 0.5 if W/H <= 0.75 else 0; offsetX = (W - 1920*s)*px; offsetY = (H - 1080*s)*py; viewport_x = hero_x*s + offsetX; viewport_y = hero_y*s + offsetY",
+      "stageCss": "A stage box placed over the backdrop and sized as the cover image reproduces this exactly: width: max(100vw, 100vh*16/9); height: max(100vh, 100vw*9/16); left: calc((100vw - max(100vw, 100vh*16/9)) * 0.72) in the portrait media query, else 0; top: 0 (py is 0.5 only in the portrait query: top: calc((100vh - max(100vh, 100vw*9/16)) * 0.5)). Inside it, an <svg viewBox=\"0 0 1920 1080\" width=\"100%\" height=\"100%\"> uses hero px or percentages directly. For a fixed/inset-0 backdrop, 100dvh vs 100vh must match whatever the backdrop uses."
+    },
+    "visibleHeroByViewport": {
+      "16:9 1920x1080": [0.0, 0.0, 1.0, 1.0],
+      "16:9 1280x720": [0.0, 0.0, 1.0, 1.0],
+      "16:10 1440x900": [0.0, 0.0, 0.9, 1.0],
+      "4:3 1024x768": [0.0, 0.0, 0.75, 1.0],
+      "iPad landscape 1180x820": [0.0, 0.0, 0.8095, 1.0],
+      "iPad portrait 820x1180": [0.4386, 0.0, 0.8294, 1.0],
+      "iPad portrait 768x1024": [0.4163, 0.0, 0.8381, 1.0],
+      "21:9 2560x1080": [0.0, 0.0, 1.0, 0.75],
+      "4K 3840x2160": [0.0, 0.0, 1.0, 1.0],
+      "phone 390x844": [0.5329, 0.0, 0.7928, 1.0]
+    }
+  },
+  "sprites": {
+    "bat-a": {
+      "webp": "/landing/bats/bat-a-sheet.webp",
+      "note": "Long-eared, pointed wings, the larger bat."
+    },
+    "bat-b": {
+      "webp": "/landing/bats/bat-b-sheet.webp",
+      "note": "Smaller, rounder wings, flatter flap."
+    },
+    "frame": {
+      "width": 192,
+      "height": 144,
+      "count": 7,
+      "flapFrames": 6,
+      "glideFrameIndex": 6,
+      "layout": "one horizontal row, 7 frames of 192x144 (sheet 1344x144)",
+      "anchor": [96, 78]
+    },
+    "css": "Show one frame in a 192x144 box scaled by displayWidthHeroPx/192; flap loop = background-position-x 0 -> -1152px (6 frames) with steps(6) over 0.75s; glide = background-position-x -1152px.",
+    "displayWidthHeroPxAtScale1": 96,
+    "displayWidthNote": "At scale 1.0 a frame is 96 hero px wide (a wing span of about 85 hero px); path scale values run 0.40-0.78. Painted bats in hero.webp are 40-65 px across. Size in hero px, so the bat grows and shrinks with the painting."
+  },
+  "schedule": {
+    "maxConcurrent": 1,
+    "firstDelayS": 25,
+    "gapS": [45, 120],
+    "pickOrder": "shuffle, never the same path twice in a row",
+    "durationJitter": 0.06,
+    "pauseOnHidden": true,
+    "reducedMotion": "no bats at all (do not mount the layer)",
+    "disableBelowViewportWidthPx": 700,
+    "note": "With only one bat in the air and 45-120 s of empty sky between passes, a viewer sees about one bat a minute for 8-9 s. Tune only the gap; do not add paths."
+  },
+  "layers": {
+    "bats": "Put the bat stage above the painting and below the ::after dark gradient so bats get the same darkening and vignette as the sky.",
+    "towerCutout": {
+      "mask": "/landing/bats/tower-mask.png",
+      "size": [1920, 1080],
+      "format": "8-bit gray+alpha (LA); tower opaque, everything else transparent; about 1px feather",
+      "use": "Draw a copy of the hero (same cover crop and filter) clipped by this mask (mask-image, mask-size cover, mask-position like the backdrop) ABOVE the bat stage. Bats then pass behind the tower. Paths never cross the tower except in behindTowerU, so a single always-on foreground layer is enough: no z-index swap per segment.",
+      "coversHeroPx": [1228, 14, 1535, 640],
+      "fadesOutBelowHeroY": "600-630 (the crag base, where no path goes)"
+    }
+  },
+  "uiKeepOut": {
+    "marginCssPx": 24,
+    "source": "Title screen (TitleScreen.tsx, title-screen.css): the .bt-title-shell block at the upper-left holds the banner, Keeper, kicker, the Story board / Hunter ('Enter the join code from the board') cards and the Sound / Play intro / Replay buttons. Measured in headless Chrome with the real CSS and fonts at each viewport below. The title page has no QR code: the QR and join code are on the Story board lobby (/board), which is a centred dialog over the same hero and is not covered by this layer.",
+    "rectsHeroNormalized": {
+      "16:9 1920x1080": [0.0021, 0.0037, 0.4938, 0.5799],
+      "16:9 1280x720": [0.0013, 0.0022, 0.4638, 0.9004],
+      "16:10 1440x900": [0.0025, 0.0044, 0.5925, 0.6888],
+      "4:3 1024x768": [0.0, 0.0, 0.431, 0.8443],
+      "iPad landscape 1180x820": [0.0, 0.0, 0.6473, 0.6859],
+      "iPad portrait 820x1180": [0.4349, 0.0, 0.6714, 0.6009],
+      "iPad portrait 768x1024": [0.4115, 0.0, 0.684, 0.6838],
+      "21:9 2560x1080": [0.0016, 0.0028, 0.3703, 0.4349],
+      "4K 3840x2160": [0.001, 0.0019, 0.2469, 0.29],
+      "phone 390x844": [0.5249, 0.0, 0.8008, 0.8955]
+    },
+    "rectFormat": "[x0, y0, x1, y1] in normalized hero coordinates, including the 24px margin",
+    "result": "Every path stays at hero x >= 0.69 and y between 0.06 and 0.44 including the sprite's extent. The widest UI keep-out reaches hero x 0.684 (iPad portrait 768x1024). No path touches any keep-out rectangle at any listed viewport except the phone 390x844, where the shell fills the screen: bats are disabled there (disableBelowViewportWidthPx)."
+  },
+  "viewportNotes": {
+    "16:9 and wider (1280x720 up to 4K)": "All three paths run in full. 21:9 shows hero y up to 0.75; paths top out at y 0.44, so still full.",
+    "16:10 (1440x900)": "Hero x up to 0.90 visible. emerge and return show most of their length (58-60%), turn shows its first 17%. Skip 'turn' (minViewportAspect 1.75).",
+    "4:3 (1024x768)": "Hero x up to 0.75: only the tower and a sliver of sky show. emerge and return are only 12-16% visible: skip all paths, or accept the occasional bat peeking from behind the tower (minViewportAspect 1.4 skips them).",
+    "iPad landscape (1180x820, 1.44)": "Hero x up to 0.81: emerge and return are 32% visible (they leave the tower and pass the moon). OK. 'turn' is off screen.",
+    "iPad portrait (820x1180, 768x1024)": "Crop is 72% centre: hero x 0.42-0.83 visible. emerge and return show 38-42% (tower to moon). 'turn' is off screen. UI shell fills hero x 0.41-0.68, y 0-0.68; paths are right of 0.69."
+  },
+  "paths": [
+    {
+      "id": "emerge",
+      "sprite": "bat-a",
+      "note": "Leaves from behind the tower, climbs across the moon, goes off the right edge.",
+      "durationS": 9.0,
+      "lengthHeroPx": 724,
+      "speedHeroPxPerS": 80,
+      "motion": "constant speed along the curve (arc-length paced: offset-distance 0%->100% linear, or SVG animateMotion calcMode=\"paced\"); the bat sprite never rotates to the heading, only banks by rotateDegByU",
+      "bezierNormalized": [
+        [0.72135, 0.31944, 0.72613, 0.31867, 0.74002, 0.31898, 0.75, 0.31481],
+        [0.75, 0.31481, 0.75998, 0.31065, 0.77083, 0.30556, 0.78125, 0.29444],
+        [0.78125, 0.29444, 0.79167, 0.28333, 0.80295, 0.2642, 0.8125, 0.24815],
+        [0.8125, 0.24815, 0.82205, 0.2321, 0.82812, 0.21204, 0.83854, 0.19815],
+        [0.83854, 0.19815, 0.84896, 0.18426, 0.86111, 0.17593, 0.875, 0.16481],
+        [0.875, 0.16481, 0.88889, 0.1537, 0.90625, 0.14074, 0.92188, 0.13148],
+        [0.92188, 0.13148, 0.9375, 0.12222, 0.95226, 0.11636, 0.96875, 0.10926],
+        [0.96875, 0.10926, 0.98524, 0.10216, 1.00521, 0.09414, 1.02083, 0.08889],
+        [1.02083, 0.08889, 1.03646, 0.08364, 1.05556, 0.07963, 1.0625, 0.07778]
+      ],
+      "svgPathHeroPx": "M 1385.0 345.0 C 1394.2 344.2, 1420.8 344.5, 1440.0 340.0 C 1459.2 335.5, 1480.0 330.0, 1500.0 318.0 C 1520.0 306.0, 1541.7 285.3, 1560.0 268.0 C 1578.3 250.7, 1590.0 229.0, 1610.0 214.0 C 1630.0 199.0, 1653.3 190.0, 1680.0 178.0 C 1706.7 166.0, 1740.0 152.0, 1770.0 142.0 C 1800.0 132.0, 1828.3 125.7, 1860.0 118.0 C 1891.7 110.3, 1930.0 101.7, 1960.0 96.0 C 1990.0 90.3, 2026.7 86.0, 2040.0 84.0",
+      "start": [0.72135, 0.31944],
+      "end": [1.0625, 0.07778],
+      "scaleByU": [[0, 0.78], [0.35, 0.72], [0.7, 0.55], [1, 0.45]],
+      "opacityByU": [[0, 0.95], [1, 0.95]],
+      "rotateDegByU": [
+        [0.0, -1.5],
+        [0.12, -6.0],
+        [0.25, -12],
+        [0.38, -11.1],
+        [0.5, -7.1],
+        [0.62, -5.4],
+        [0.75, -4.1],
+        [0.88, -3.4],
+        [1.0, -2.5]
+      ],
+      "flipX": false,
+      "flap": {
+        "frames": "0-5 looping",
+        "fps": 8,
+        "startFrameOffset": 0,
+        "glideFrame": 6,
+        "glideU": [[0.52, 0.6]]
+      },
+      "behindTowerU": [[0.0, 0.133]],
+      "fullyHiddenU": [[0.0, 0.043]],
+      "bobHeroPx": {
+        "amplitude": 3,
+        "periodS": 1.3,
+        "axis": "perpendicular to heading (a nested translateY loop is enough)"
+      },
+      "yJitterHeroPx": 10,
+      "minViewportAspect": 1.4,
+      "allowPortraitIpad": true,
+      "visibleFractionByViewport": {
+        "16:9 1920x1080": 0.863,
+        "16:9 1280x720": 0.863,
+        "16:10 1440x900": 0.595,
+        "4:3 1024x768": 0.125,
+        "iPad landscape 1180x820": 0.328,
+        "iPad portrait 820x1180": 0.398,
+        "iPad portrait 768x1024": 0.422,
+        "21:9 2560x1080": 0.863,
+        "4K 3840x2160": 0.863,
+        "phone 390x844": 0.263
+      },
+      "uiConflictByViewport": {
+        "16:9 1920x1080": 0.0,
+        "16:9 1280x720": 0.0,
+        "16:10 1440x900": 0.0,
+        "4:3 1024x768": 0.0,
+        "iPad landscape 1180x820": 0.0,
+        "iPad portrait 820x1180": 0.0,
+        "iPad portrait 768x1024": 0.0,
+        "21:9 2560x1080": 0.0,
+        "4K 3840x2160": 0.0,
+        "phone 390x844": 0.292
+      },
+      "extentsHeroPx": {
+        "minX": 1351,
+        "minY": 70,
+        "maxY": 370
+      }
+    },
+    {
+      "id": "return",
+      "sprite": "bat-b",
+      "note": "Comes in low from the right and slips behind the tower (ends hidden).",
+      "durationS": 8.5,
+      "lengthHeroPx": 699,
+      "speedHeroPxPerS": 82,
+      "motion": "constant speed along the curve (arc-length paced: offset-distance 0%->100% linear, or SVG animateMotion calcMode=\"paced\"); the bat sprite never rotates to the heading, only banks by rotateDegByU",
+      "bezierNormalized": [
+        [1.0625, 0.41852, 1.05556, 0.41512, 1.03646, 0.40586, 1.02083, 0.39815],
+        [1.02083, 0.39815, 1.00521, 0.39043, 0.98611, 0.37407, 0.96875, 0.37222],
+        [0.96875, 0.37222, 0.95139, 0.37037, 0.93316, 0.38858, 0.91667, 0.38704],
+        [0.91667, 0.38704, 0.90017, 0.38549, 0.88455, 0.37006, 0.86979, 0.36296],
+        [0.86979, 0.36296, 0.85503, 0.35586, 0.84115, 0.3463, 0.82812, 0.34444],
+        [0.82812, 0.34444, 0.8151, 0.34259, 0.80208, 0.34815, 0.79167, 0.35185],
+        [0.79167, 0.35185, 0.78125, 0.35556, 0.77517, 0.36327, 0.76562, 0.36667],
+        [0.76562, 0.36667, 0.75608, 0.37006, 0.74392, 0.37099, 0.73438, 0.37222],
+        [0.73438, 0.37222, 0.72483, 0.37346, 0.71267, 0.37377, 0.70833, 0.37407]
+      ],
+      "svgPathHeroPx": "M 2040.0 452.0 C 2026.7 448.3, 1990.0 438.3, 1960.0 430.0 C 1930.0 421.7, 1893.3 404.0, 1860.0 402.0 C 1826.7 400.0, 1791.7 419.7, 1760.0 418.0 C 1728.3 416.3, 1698.3 399.7, 1670.0 392.0 C 1641.7 384.3, 1615.0 374.0, 1590.0 372.0 C 1565.0 370.0, 1540.0 376.0, 1520.0 380.0 C 1500.0 384.0, 1488.3 392.3, 1470.0 396.0 C 1451.7 399.7, 1428.3 400.7, 1410.0 402.0 C 1391.7 403.3, 1368.3 403.7, 1360.0 404.0",
+      "start": [1.0625, 0.41852],
+      "end": [0.70833, 0.37407],
+      "scaleByU": [[0, 0.46], [0.5, 0.58], [1, 0.74]],
+      "opacityByU": [[0, 0.95], [1, 0.95]],
+      "rotateDegByU": [
+        [0.0, -4.6],
+        [0.12, -5.0],
+        [0.25, -2.7],
+        [0.38, 3.4],
+        [0.5, -6.1],
+        [0.62, -4.2],
+        [0.75, 3.4],
+        [0.88, 1.7],
+        [1.0, 0.7]
+      ],
+      "flipX": false,
+      "flap": {
+        "frames": "0-5 looping",
+        "fps": 8,
+        "startFrameOffset": 2,
+        "glideFrame": 6,
+        "glideU": [[0.4, 0.5]]
+      },
+      "behindTowerU": [[0.827, 1.0]],
+      "fullyHiddenU": [[0.91, 1.0]],
+      "bobHeroPx": {
+        "amplitude": 3,
+        "periodS": 1.3,
+        "axis": "perpendicular to heading (a nested translateY loop is enough)"
+      },
+      "yJitterHeroPx": 10,
+      "minViewportAspect": 1.4,
+      "allowPortraitIpad": true,
+      "visibleFractionByViewport": {
+        "16:9 1920x1080": 0.853,
+        "16:9 1280x720": 0.853,
+        "16:10 1440x900": 0.575,
+        "4:3 1024x768": 0.16,
+        "iPad landscape 1180x820": 0.323,
+        "iPad portrait 820x1180": 0.378,
+        "iPad portrait 768x1024": 0.403,
+        "21:9 2560x1080": 0.853,
+        "4K 3840x2160": 0.853,
+        "phone 390x844": 0.278
+      },
+      "uiConflictByViewport": {
+        "16:9 1920x1080": 0.0,
+        "16:9 1280x720": 0.0,
+        "16:10 1440x900": 0.0,
+        "4:3 1024x768": 0.0,
+        "iPad landscape 1180x820": 0.0,
+        "iPad portrait 820x1180": 0.0,
+        "iPad portrait 768x1024": 0.0,
+        "21:9 2560x1080": 0.0,
+        "4K 3840x2160": 0.0,
+        "phone 390x844": 0.3
+      },
+      "extentsHeroPx": {
+        "minX": 1327,
+        "minY": 351,
+        "maxY": 467
+      }
+    },
+    {
+      "id": "turn",
+      "sprite": "bat-a",
+      "note": "Far-off bat that wanders in over the right sky, turns around and leaves the way it came.",
+      "durationS": 9.0,
+      "lengthHeroPx": 733,
+      "speedHeroPxPerS": 81,
+      "motion": "constant speed along the curve (arc-length paced: offset-distance 0%->100% linear, or SVG animateMotion calcMode=\"paced\"); the bat sprite never rotates to the heading, only banks by rotateDegByU",
+      "bezierNormalized": [
+        [1.0625, 0.27778, 1.05556, 0.28056, 1.03472, 0.29444, 1.02083, 0.29444],
+        [1.02083, 0.29444, 1.00694, 0.29444, 0.99306, 0.27963, 0.97917, 0.27778],
+        [0.97917, 0.27778, 0.96528, 0.27593, 0.94965, 0.27716, 0.9375, 0.28333],
+        [0.9375, 0.28333, 0.92535, 0.28951, 0.91389, 0.30154, 0.90625, 0.31481],
+        [0.90625, 0.31481, 0.89861, 0.32809, 0.88993, 0.34784, 0.89167, 0.36296],
+        [0.89167, 0.36296, 0.8934, 0.37809, 0.90469, 0.39877, 0.91667, 0.40556],
+        [0.91667, 0.40556, 0.92865, 0.41235, 0.94792, 0.40833, 0.96354, 0.4037],
+        [0.96354, 0.4037, 0.97917, 0.39907, 0.99392, 0.3858, 1.01042, 0.37778],
+        [1.01042, 0.37778, 1.02691, 0.36975, 1.05382, 0.35926, 1.0625, 0.35556]
+      ],
+      "svgPathHeroPx": "M 2040.0 300.0 C 2026.7 303.0, 1986.7 318.0, 1960.0 318.0 C 1933.3 318.0, 1906.7 302.0, 1880.0 300.0 C 1853.3 298.0, 1823.3 299.3, 1800.0 306.0 C 1776.7 312.7, 1754.7 325.7, 1740.0 340.0 C 1725.3 354.3, 1708.7 375.7, 1712.0 392.0 C 1715.3 408.3, 1737.0 430.7, 1760.0 438.0 C 1783.0 445.3, 1820.0 441.0, 1850.0 436.0 C 1880.0 431.0, 1908.3 416.7, 1940.0 408.0 C 1971.7 399.3, 2023.3 388.0, 2040.0 384.0",
+      "start": [1.0625, 0.27778],
+      "end": [1.0625, 0.35556],
+      "scaleByU": [[0, 0.4], [0.5, 0.46], [1, 0.4]],
+      "opacityByU": [[0, 0.85], [1, 0.85]],
+      "rotateDegByU": [
+        [0.0, 3.9],
+        [0.12, -2.1],
+        [0.25, -0.2],
+        [0.38, 8.2],
+        [0.5, 12],
+        [0.62, 2.3],
+        [0.75, -4.3],
+        [0.88, -4.4],
+        [1.0, -4.0]
+      ],
+      "flipX": false,
+      "flap": {
+        "frames": "0-5 looping",
+        "fps": 8,
+        "startFrameOffset": 4,
+        "glideFrame": 6,
+        "glideU": [[0.3, 0.38], [0.62, 0.7]]
+      },
+      "behindTowerU": [],
+      "fullyHiddenU": [],
+      "bobHeroPx": {
+        "amplitude": 3,
+        "periodS": 1.3,
+        "axis": "perpendicular to heading (a nested translateY loop is enough)"
+      },
+      "yJitterHeroPx": 10,
+      "minViewportAspect": 1.75,
+      "allowPortraitIpad": false,
+      "visibleFractionByViewport": {
+        "16:9 1920x1080": 0.715,
+        "16:9 1280x720": 0.715,
+        "16:10 1440x900": 0.172,
+        "4:3 1024x768": 0.0,
+        "iPad landscape 1180x820": 0.0,
+        "iPad portrait 820x1180": 0.0,
+        "iPad portrait 768x1024": 0.0,
+        "21:9 2560x1080": 0.715,
+        "4K 3840x2160": 0.715,
+        "phone 390x844": 0.0
+      },
+      "uiConflictByViewport": {
+        "16:9 1920x1080": 0.0,
+        "16:9 1280x720": 0.0,
+        "16:10 1440x900": 0.0,
+        "4:3 1024x768": 0.0,
+        "iPad landscape 1180x820": 0.0,
+        "iPad portrait 820x1180": 0.0,
+        "iPad portrait 768x1024": 0.0,
+        "21:9 2560x1080": 0.0,
+        "4K 3840x2160": 0.0,
+        "phone 390x844": 0.0
+      },
+      "extentsHeroPx": {
+        "minX": 1691,
+        "minY": 285,
+        "maxY": 456
+      }
+    }
+  ]
+}
