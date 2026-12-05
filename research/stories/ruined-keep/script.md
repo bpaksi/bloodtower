@@ -169,7 +169,7 @@ A random level 3 foe (Q-C3-11), read as the Warden's sworn guard.
 |---|---|---|
 | `tower opening` *new* | The Tower door stands open. Inside, the stairs climb into the dark. | MEC-076 |
 | `tower-screens, board` | The Tower. Level {N}. / Rooms found: {N}. / A door, shut and cold. / A shrine. You can rest here. / The stairs climb on. | C5 tower-screens (kept) |
-| `tower-screens, trap` | Every hero loses 2 hit points. | Locked by Loremaster, 2026-10-31 (kept) |
+| `tower-screens, trap` | {hero} loses {N} hit points. / {hero} loses 1 hit point. / {hero} loses 0 hit points. | Loremaster, 2026-12-05 (Bob, DEC-960): one line per hero for the real loss after the 1 HP floor, N 2 or more / exactly 1 / exactly 0. Replaces "Every hero loses 2 hit points." (locked 2026-10-31); the Tomb's rocks line above is unchanged |
 | `boss-screen, opening` *new* | The Warden waits at the top, in what is left of his armour. "I kept it forty years," he says. "Then it spoke." | DEC-661, DEC-667 |
 | `boss-screen, board` | The Warden. Strength left: {N}. / The Warden changes. / The Warden falls. | C5 boss-screen (kept) |
 | `last choice, Warden falls` | The Warden falls. Beneath the keep lies the shard he swore to guard. Shatter it for good, or swear his oath and guard it in his place. | DEC-663, DEC-667 (kept) |
