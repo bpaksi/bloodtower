@@ -21,6 +21,8 @@ export type BoardSpace = {
   kingdom: KingdomId;
   terrain: string;
   building?: string;
+  /** The space touches the Tower in the board's centre (DEC-363). */
+  tower_adjacent?: boolean;
   adjacent: string[];
   /** When present this list is walked instead of `adjacent`. A null or absent slot is valid. */
   neighbours?: BoardNeighbour[];

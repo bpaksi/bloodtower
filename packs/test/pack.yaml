@@ -133,12 +133,13 @@ scenes:
         label: "Pray at the altar"
         effects:
           - {kind: item, item: oath-blade}
-      # DEC-837: finishes the quest (this flag). Heal-every-present-hero-to-full is not
-      # encoded: scene effects are only gold, item, flag or battle.
+      # DEC-837: finishes the quest and heals every present hero of the taking group to full.
       - id: leave-the-shrine
         label: "Rest at the altar"
         effects:
           - {kind: flag, flag: shrine-left}
+          - {kind: heal-full}
+  # DEC-674: The Lock opens only with the Signet. It has no battle: Bob dropped "Force it".
   - id: lock
     options:
       - id: turn-the-signet
@@ -146,23 +147,13 @@ scenes:
         needs_item: signet
         effects:
           - {kind: flag, flag: lock-opened}
-      # Bob, 2026-12-04 (DEC-654, DEC-674): the need-free way out of The Lock; no cost, and the
-      # quest stays open (a group without the Signet can come back). Loremaster's copy id
-      # lock.option.walk-away. The option is here so The Lock keeps the 2-option minimum (DEC-692).
-      # TODO(#650): replace this flag with the leave effect (item 6, the same one Fall back uses).
-      # There is no safe encoding on main today that leaves the quest open:
-      #   - SCENE_EFFECT_KINDS is only gold, item, flag, battle (scenes.ts); the schema requires
-      #     1 to 3 effects, so the option cannot be empty.
-      #   - runEffects (quest.ts) always calls completeQuest once those effects finish, so a flag,
-      #     gold or item completes The Lock; a battle would start a fight.
-      #   - leaveQuest exists but is a boolean no-op and no effect calls it. chooseOption also
-      #     sets progress.optionId, so a re-take would be not-offered until #650 resets it.
-      # Until #650 lands, Walk away still finishes The Lock (same known gap as Fall back below).
-      # Do not treat that as the intended rule; C4/07 EV-05 is the rule.
+      # Bob, 2026-12-04 (DEC-654, DEC-674): the need-free way out of The Lock (copy id
+      # lock.option.walk-away). No cost, and the quest stays open, so a group without the
+      # Signet can come back (the leave effect, as Fall back below).
       - id: walk-away
         label: "Walk away"
         effects:
-          - {kind: flag, flag: lock-walked-away}
+          - {kind: leave}
   # The foe is the random level-3 foe the engine draws (DEC-647); a battle effect names none.
   - id: last-stand
     options:
@@ -170,13 +161,13 @@ scenes:
         label: "Hold the line"
         effects:
           - {kind: battle}
-      # DEC-838: leave at no cost; the quest stays open. Not encoded: the engine finishes
-      # the quest after any option's effects, and there is no leave effect. This flag still
-      # completes the quest.
+      # DEC-838: leave at no cost; the quest stays open. The group's turn ends, no gold is paid,
+      # and the option is forgotten, so the group picks again on its next visit. `leave` is
+      # the option's only effect and takes no cost (pack schema).
       - id: rally-the-guard
         label: "Fall back"
         effects:
-          - {kind: flag, flag: last-stand-rallied}
+          - {kind: leave}
   - id: tower-end
     options:
       - id: break-the-seal
@@ -189,20 +180,24 @@ scenes:
           - {kind: flag, flag: ending-oath}
 
 items:
-  # DEC-461: spend for +5 Wild in a quest or Tower room battle round. The item schema has
-  # no effect field, so only the label is placed.
+  # DEC-461: spend once for +5 Wild in a quest or Tower room battle round.
   - id: tomas-map
     label: "Tomas's Map"
     from: {quest: herald, option: take-the-job}
+    bonus: {use: spend, wild: 5}
   # DEC-674: a story item with no engine effect; Turn the Signet needs it (already wired).
   - id: signet
     label: "The Warden's Signet"
     from: {quest: barrow}
-  # DEC-673: +3 Wild against The Warden. The item schema has no effect field, so only the
-  # label is placed.
+  # DEC-673: +3 Wild each round against The Warden.
   - id: oath-blade
     label: "The oath-blade"
     from: {quest: shrine, option: pray-at-the-altar}
+    bonus: {use: passive, wild: 3, against: warden}
+
+# The Tower opens once The Lock and The Last Stand are done: all of chapter 3's quests (DEC-636, DEC-645).
+tower:
+  unlock: {chapter_quests_done: 3}
 
 endings:
   win:
@@ -289,3 +284,8 @@ assets:
   - {id: "last-stand.opening~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now."}
   - {id: "last-stand.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last of his guard goes down in the grass. Nothing stands between you and the Tower."}
   - {id: "ambush.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last raider runs. Every scratched crest on their shields was the same shape."}
+# The three seals, in the order they break: chapter N breaks seal N (#450, Q-C4-10). Their boons are the base pack's seal_boons.
+seals:
+  - {id: road-seal, name: "The Road Seal", voice: "seal-break.01~vo-01"}
+  - {id: keep-seal, name: "The Keep Seal", voice: "seal-break.02~vo-01"}
+  - {id: warden-seal, name: "The Warden's Seal", voice: "seal-break.03~vo-01"}

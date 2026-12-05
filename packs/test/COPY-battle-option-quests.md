@@ -20,16 +20,15 @@ Final player-facing text for issue #850 (follow-up to PR #838), by Loremaster. R
 
 Titles are not voiced and have no asset row.
 
-## The Lock's Fight line is gone; Walk away has its own line
+## The Lock has no Fight line; Walk away has its own line
 
-`script.md:144` and DEC-674 say Bob dropped *Force it* on 2026-12-02. On 2026-12-04 Bob replaced it with a no-cost *Walk away* option (label "Walk away", copy id `lock.option.walk-away`; DEC-654, DEC-674). Loremaster's result line for it is `lock.walked-away~vo-01`: "The gate stays shut. Whatever fits that hollow, you don't have it yet." It replaces the reserve line `lock.fight-won~vo-01`. The pack, `QUEST_COPY.lock.outcome["walk-away"]`, the three pinned test lists and the inventory row all use the new id. The line is a `placeholder` until a voice file is packed. *Walk away* itself needs #650's leave effect; see `packs/test/pack.yaml`.
+Bob dropped *Force it* on 2026-12-02 (`script.md:144`, DEC-674, `research/game-design/c4-rulings-2026-12-02.md` ruling 2). On 2026-12-04 Bob replaced it with a no-cost *Walk away* option (label "Walk away", copy id `lock.option.walk-away`; DEC-654, DEC-674), which uses #650's leave effect, so The Lock stays open. Loremaster's result line for it is `lock.walked-away~vo-01`: "The gate stays shut. Whatever fits that hollow, you don't have it yet." It replaces the reserve line `lock.fight-won~vo-01`, which went with the Lock's Fight heading. The line is a `placeholder` until a voice file is packed.
 
 ## iPad Fight heading
 
 | Quest | `label` | `title` |
 |-------|---------|---------|
 | The Ambush | Ambush | The Ambush |
-| The Lock | Lock | The Lock |
 | The Last Stand | Last Stand | The Last Stand |
 
 Any other quest that offers Fight keeps "Scene" / "Scene".

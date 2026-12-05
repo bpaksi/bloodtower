@@ -3,6 +3,7 @@ import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { captureClock } from "../day/clock.ts";
 import { ensureQuests } from "../quest/store.ts";
+import type { TombRecord } from "../tomb/record.ts";
 import type { ShellEffect } from "./effects.ts";
 import type { ShellState } from "./state.ts";
 
@@ -27,7 +28,16 @@ export type KeyMomentSnapshot = {
   items: Record<string, string[]>;
   fallen: string[];
   chaptersWon: number;
+  /** DEC-955: any battle won, and any Tomb cleared. Each is one moment a game. */
+  battleWon: boolean;
+  tombCleared: boolean;
 };
+
+/** A Tomb is cleared when nothing is left in its guardian's room (DEC-907). */
+const anyTombCleared = (tombs: Record<string, TombRecord> | undefined): boolean =>
+  Object.values(tombs ?? {}).some((tomb) =>
+    tomb.layout.rooms.some((room) => room.kind === "guardian" && tomb.cleared.includes(room.id)),
+  );
 
 /** Reads what the moments are made of, or null before play has a day clock. Copies; never mutates. */
 export const snapshotMoments = (state: ShellState): KeyMomentSnapshot | null => {
@@ -52,6 +62,8 @@ export const snapshotMoments = (state: ShellState): KeyMomentSnapshot | null => 
       .filter(([, count]) => count >= FALLEN_AT)
       .map(([spaceId]) => spaceId),
     chaptersWon: (tryChapters(play)?.nodes ?? []).filter((node) => node === "won").length,
+    battleWon: (quests.battles?.won ?? 0) > 0,
+    tombCleared: anyTombCleared(quests.tombs),
   };
 };
 
@@ -102,6 +114,9 @@ export const momentsBetween = (
   const day = play.dayNumber > 0 ? play.dayNumber : null;
   const base = { kind: "key-moment" as const, v: 1 as const, gameId, day };
   const out: KeyMomentEffect[] = [];
+  // DEC-955: both only turn true, and the counts are saved, so each happens once a game.
+  if (after.battleWon && !before.battleWon) out.push({ ...base, moment: "km.battle_won" });
+  if (after.tombCleared && !before.tombCleared) out.push({ ...base, moment: "km.tomb_cleared" });
   for (const questId of added(before.questsDone, after.questsDone)) {
     const place = questPlaceName(play, questId);
     out.push({ ...base, moment: "quest-done", questId, quest: place ?? questId });

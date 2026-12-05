@@ -14,8 +14,17 @@ export type TrapStance = "bold" | "on-guard";
 export const TRAP_LOSS: Record<TrapKind, number> = { pit: 4, "falling-rocks": 2 };
 
 /** DEC-607: on guard halves the trap's loss, rounded down. */
-export const trapLoss = (kind: TrapKind, stance: TrapStance, base = TRAP_LOSS[kind]): number =>
-  stance === "on-guard" ? Math.floor(base / 2) : base;
+export const trapLoss = (kind: TrapKind, stance: TrapStance): number => {
+  const base = TRAP_LOSS[kind];
+  return stance === "on-guard" ? Math.floor(base / 2) : base;
+};
+
+/**
+ * DEC-960: a Tower trap's flat loss never takes a hero below 1 hit point, so nobody falls and it
+ * never loses the game. Returns the hit points left.
+ */
+export const flooredTrapHp = (hp: number, loss: number): number =>
+  Math.max(Math.min(hp, 1), hp - loss);
 
 export type TrapHero = { id: string; hp: number; corruptions: number };
 

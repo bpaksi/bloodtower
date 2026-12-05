@@ -118,6 +118,31 @@ describe("pack format v2 lint", () => {
     }
   });
 
+  it.each([
+    ["names none", "", /names no Tower unlock/],
+    [
+      "names two",
+      "tower:\n  unlock: {chapter_quests_done: 3, quest_done: the-lock}",
+      /exactly one/,
+    ],
+    ["names a chapter it has not", "tower:\n  unlock: {chapter_quests_done: 9}", /chapter 9/],
+  ])("DEC-645: refuses a playable story whose Tower unlock %s", (_name, block, message) => {
+    const { root, storyDir } = tempPacksV2();
+    try {
+      const manifest = join(storyDir, "pack.yaml");
+      const text = readFileSync(manifest, "utf8");
+      const edited = text.replace("tower:\n  unlock: {chapter_quests_done: 3}", block);
+      expect(edited).not.toBe(text);
+      writeFileSync(manifest, edited);
+      const result = loadPackV2Dir(storyDir, root);
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.issues.map((item) => item.message).join("\n")).toMatch(message);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("loads a story that also has markdown notes with backticks", () => {
     const { root, storyDir } = tempPacksV2();
     try {
@@ -495,6 +520,13 @@ describe("The Ruined Keep pack (C3-03)", () => {
     expect(optionsNeeding).toEqual(["lock/turn-the-signet"]);
     const lock = pack.scenes?.find((s) => s.id === "lock");
     expect(lock?.options.find((o) => o.id === "turn-the-signet")?.needs_item).toBe("signet");
+    // C4/07 EV-05: exactly two options, and Walk away is free and leaves The Lock open (DEC-654).
+    expect(lock?.options.map((o) => o.id)).toEqual(["turn-the-signet", "walk-away"]);
+    expect(lock?.options[1]).toEqual({
+      id: "walk-away",
+      label: "Walk away",
+      effects: [{ kind: "leave" }],
+    });
     // Given only where DEC-672, DEC-673 say; the Signet comes from the Tomb game, not a scene.
     const givers = (pack.scenes ?? []).flatMap((s) =>
       s.options.flatMap((o) =>
@@ -625,6 +657,7 @@ describe("The Ruined Keep pack (C3-03)", () => {
     "narration",
     "text",
     "label",
+    "name",
     "line",
     "goal",
     "hook",
@@ -734,6 +767,9 @@ describe("The Ruined Keep pack (C3-03)", () => {
       "pack.yaml.items.0.label", // tomas-map
       "pack.yaml.items.1.label", // signet
       "pack.yaml.items.2.label", // oath-blade
+      "pack.yaml.seals.0.name", // The Road Seal
+      "pack.yaml.seals.1.name", // The Keep Seal
+      "pack.yaml.seals.2.name", // The Warden's Seal
       "pack.yaml.endings.win.0.text", // win-break
       "pack.yaml.endings.win.1.text", // win-oath
       "pack.yaml.endings.loss.0.text", // corruption

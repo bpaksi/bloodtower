@@ -27,6 +27,11 @@ export const ROUND_COPY = {
   pickForNote: "Sets Guard, or a normal attack if they cannot Guard.",
   // DEC-680: `ipad.cover.prompt` (packs/base/COPY-battle-and-quest.md).
   coverPrompt: (hero: string) => `Does ${hero} cover the retreat?`,
+  // C4/10 mockup `#spend` (DEC-461): the Spend list's row, its button and the round total.
+  spend: "Spend",
+  spendWild: (wild: number) => `+${wild} Wild this round`,
+  roundTotal: "Round total",
+  total: (fight: number, wild: number) => `${fight} + ${wild} Wild`,
 } as const;
 
 /** Every battle button rides the one action id (C4/10): the prompt id says which. */
@@ -69,7 +74,13 @@ export function RoundPicker({
   onAct: (promptId: string, actionId: string) => void;
 }) {
   const [casting, setCasting] = useState<string | null>(null);
+  /** The hero whose Spend list is open. */
+  const [spending, setSpending] = useState<string | null>(null);
   const mine = heldHeroes(view, scene);
+  // The total is the spender's to see (DEC-410, DEC-461); the board shows it to the table.
+  const total = mine.some((hero) => scene.spendTotal?.heroIds.includes(hero.heroId))
+    ? scene.spendTotal
+    : undefined;
   const press = (action: Offered) => (
     <button
       key={action.promptId}
@@ -227,6 +238,11 @@ export function RoundPicker({
         }
         const attack = act("attack");
         const guard = act("guard");
+        // DEC-461, DEC-922: the one-use cards the host offers this hero to spend, as a list.
+        const cards = (hero.spendable ?? []).flatMap((card) => {
+          const action = act(`spend-${card.id}`);
+          return action ? [{ card, action }] : [];
+        });
         const spells = hero.spells
           .filter((spell) => !spell.used)
           .map((spell) => ({ spell, action: act(`spell-${spell.id}`) }));
@@ -256,12 +272,57 @@ export function RoundPicker({
             ) : (
               dead(ROUND_COPY.cast, "cast")
             )}
-            {dead(ROUND_COPY.advantage, "advantage")}
+            {cards.length === 0 ? (
+              dead(ROUND_COPY.advantage, "advantage")
+            ) : spending === hero.heroId ? (
+              <div data-spend-list="">
+                <p className="bt-label">{ROUND_COPY.advantage}</p>
+                {cards.map(({ card, action }) => (
+                  <div key={card.id} data-spend-row={card.id}>
+                    <p data-spend-name="">{card.name}</p>
+                    <p data-spend-wild="">{ROUND_COPY.spendWild(card.wild)}</p>
+                    <button
+                      type="button"
+                      className="bt-primary"
+                      data-prompt-id={action.promptId}
+                      data-action-id={action.actionId}
+                      data-action={action.actionId}
+                      disabled={!live || !action.open}
+                      onClick={() => {
+                        setSpending(null);
+                        onAct(action.promptId, action.actionId);
+                      }}
+                    >
+                      {ROUND_COPY.spend}
+                    </button>
+                  </div>
+                ))}
+                <button type="button" className="bt-secondary" onClick={() => setSpending(null)}>
+                  {ROUND_COPY.back}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="bt-secondary"
+                data-battle-advantage=""
+                disabled={!live}
+                onClick={() => setSpending(hero.heroId)}
+              >
+                {ROUND_COPY.advantage}
+              </button>
+            )}
             {dead(ROUND_COPY.potion, "potion")}
             {guard ? press(guard) : dead(ROUND_COPY.guard, "guard")}
           </div>
         );
       })}
+      {total ? (
+        <div data-round-total="">
+          <p className="bt-label">{ROUND_COPY.roundTotal}</p>
+          <p>{ROUND_COPY.total(total.fight, total.wild)}</p>
+        </div>
+      ) : null}
       {pickForButtons}
     </section>
   );

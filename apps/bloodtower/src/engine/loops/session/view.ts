@@ -24,7 +24,14 @@ import { inNightPhase } from "../../hints/flow.ts";
 import { heldItems, itemName } from "../../rules/items/index.ts";
 import { isPurseAmount, poolSides } from "../../rules/purse/index.ts";
 import { virtueName } from "../../rules/virtues/index.ts";
-import { buildChapterBeat, CHAPTER_COPY_LINES } from "../../views/chapter.ts";
+import {
+  buildChapterBeat,
+  CHAPTER_COPY_LINES,
+  freedSkullPick,
+  freedSkullsLine,
+  isSealBreakBeat,
+  SEAL_BREAK_HELP_SCREEN,
+} from "../../views/chapter.ts";
 import { comingDrop, dayPhaseView, rollView } from "../../views/day.ts";
 import { buildOutcomeView, type OutcomeView } from "../../views/outcome.ts";
 import { questItemName } from "../../views/questItems.ts";
@@ -45,6 +52,7 @@ import { type GameStatsInput, gameStatsLines } from "../../views/stats.ts";
 import { foeEntry } from "../battle/foes.ts";
 import { BATTLE_ACTION, type BattleLocal, battleLabel, battleSceneOf } from "../battle/play.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
+import { tryChapters } from "../chapter/chapters.ts";
 import { ensureClock, heroCount, heroSheet, isFallen } from "../day/clock.ts";
 import { type DayLocal, eventChoicePromptId, parseEventChoicePrompt } from "../day/loop.ts";
 import { partyIsSplit, regroupPicks, regroupQueue } from "../day/regroup.ts";
@@ -79,6 +87,7 @@ import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
 import { tombLabel, tombSceneOf } from "../tomb/view.ts";
+import { TOWER_ACTION, towerLabel } from "../tower/loop.ts";
 import { BOARD_SET_UP_PROMPT } from "./enter.ts";
 import { fixPositionRefusal } from "./gear.ts";
 import {
@@ -170,11 +179,16 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);
   if (actionId === BATTLE_ACTION) return battleLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOMB_ACTION) return tombLabel(promptId, (id) => heroName(state, id));
+  if (actionId === TOWER_ACTION) return towerLabel(promptId);
   if (actionId === "build") return buildingLabel(state, promptId);
   if (actionId === "end-turn") return "End turn";
   // Set the table's one Done (C3/15 Copy `table.done`).
   if (actionId === "done" && promptId.startsWith("table-done--"))
     return CHAPTER_COPY_LINES.tableDone;
+  // The seal row of Set the table, named by its seal (C4/13 EV-05).
+  if (actionId === "tick" && promptId.startsWith("table-seal--")) {
+    return (state.play ? tryChapters(state.play)?.table?.seal?.name : undefined) ?? "Seal";
+  }
   if (actionId === "record") {
     // Skull placement (DEC-092): one button per standing building, or the skull stayed inside (DEC-064).
     const target = promptId.split("--").slice(2).join("--");
@@ -398,11 +412,15 @@ export const actingGroupOf = (state: ShellState): ActingGroup => {
   let movesLeft: number | null = null;
   let waiting = false;
   if (!play) return { actingId, movesLeft, waiting };
+  /** A retreat's move, spent but not yet handed back to the turn while its result shows. */
+  let spent = 0;
 
   for (const frame of [...state.loops.stack].reverse()) {
     if (frame.loopId === "battle") {
       // The battle belongs to the group that met the foe; its heroes answer together (C4/10).
-      actingId = (frame.local as BattleLocal).groupId;
+      const local = frame.local as BattleLocal;
+      actingId = local.groupId;
+      spent = local.end?.moveSpent ? 1 : 0;
       continue;
     }
     if (frame.loopId === "encounter") {
@@ -432,7 +450,7 @@ export const actingGroupOf = (state: ShellState): ActingGroup => {
       break;
     }
   }
-  return { actingId, movesLeft, waiting };
+  return { actingId, movesLeft: movesLeft === null ? null : movesLeft - spent, waiting };
 };
 
 /** The prompt line when a virtue asks a choice (Loremaster, `virtue.choice.prompt`). */
@@ -455,7 +473,7 @@ const buildQuestScene = (
     return {
       questId: info.questId,
       phase: info.phase,
-      track: { done: 1, total: 1 },
+      track: { done: info.left ? 0 : 1, total: 1 },
       optionId: info.optionId,
       options: [],
       pending: null,
@@ -760,7 +778,19 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
         }
       : {}),
     building: outcome ? null : buildBuilding(state),
-    chapterBeat: outcome ? null : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId),
+    chapterBeat: outcome
+      ? null
+      : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId, state.towerLinked),
+    skullsNote: outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId),
+    freedSkull: outcome
+      ? null
+      : freedSkullPick(
+          play,
+          state.loops.stack.at(-1)?.loopId,
+          shownActions(state)
+            .filter((action) => action.actionId === "record" && action.open)
+            .map((action) => action.promptId),
+        ),
     outcome,
     ...(state.unconfirmedPieces.length > 0
       ? { unconfirmedPieces: state.unconfirmedPieces.length }
@@ -1142,10 +1172,13 @@ const helpScreenFor = (state: ShellState): string => {
     return "outcome-scene";
   }
   // The chapter's beats (C3/15): Set the table has its own help (EV-21); the others share one.
-  const beat =
-    state.screen === "play" && !openingMomentId(state)
-      ? buildChapterBeat(state.play, state.loops.stack.at(-1)?.loopId)
-      : null;
+  // A live seal break, through its freed skulls, has its own (C4/13 EV-08).
+  const inChapter = state.screen === "play" && !openingMomentId(state);
+  const topLoop = state.loops.stack.at(-1)?.loopId;
+  const beat = inChapter ? buildChapterBeat(state.play, topLoop, state.towerLinked) : null;
+  if ((beat && isSealBreakBeat(beat)) || (inChapter && freedSkullsLine(state.play, topLoop))) {
+    return SEAL_BREAK_HELP_SCREEN;
+  }
   if (beat) return beat.stage === "table" ? "set-the-table" : "chapter-card";
   if (
     state.screen === "play" &&

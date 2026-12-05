@@ -353,6 +353,15 @@ describe("C4/06 EV-07, EV-16 A and EV-17 retreating and leaving", () => {
     expect(quests(state).done).not.toContain("barrow");
   });
 
+  it("#830: that retreat is free, with the Tomb as the battle's context", () => {
+    let state = press(visit(), "--bold--right");
+    state = press(nextBattle(state, 7), "--guard--ahead");
+    expect(battle(state)?.context).toMatchObject({ when: "tomb", cameFrom: null });
+    state = press(state, "--retreat");
+    expect(battle(state)?.end).toMatchObject({ kind: "retreated", moveSpent: false });
+    expect(ensureClock(playOf(state)).events.some((row) => row.kind === "move.spent")).toBe(false);
+  });
+
   it("Leave before the next door changes no room, foe or purse", () => {
     let state = visit();
     const kept = structuredClone(record(state));

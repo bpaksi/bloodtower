@@ -69,4 +69,4 @@ export {
   winLineSchema,
 } from "./scenes.ts";
 export { flagCoverageIssues } from "./semantic.ts";
-export { type StoryPack, storyPackSchema } from "./story.ts";
+export { type StoryPack, storyPackSchema, towerUnlockIssues } from "./story.ts";

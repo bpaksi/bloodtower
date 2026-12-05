@@ -86,7 +86,7 @@ export const parseEventChoicePrompt = (
 
 export type DayResult = {
   dayNumber: number;
-  lost: null | { reason: "skulls" | "buildings" | "corruption" };
+  lost: null | { reason: "skulls" | "buildings" | "corruption" | "tower" };
 };
 
 const freshLocal = (): DayLocal => ({
@@ -398,12 +398,14 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
     const clock = ensureClock(play);
 
     // DEC-676: a loss ends the day at once: no later group, skull, effects panel or event runs.
-    // A third corruption stops anywhere. An emptied supply or a fourth fallen building (DEC-905) is
-    // set at the skull; the fatal no-tower skull's own line still waits for its press (DEC-931).
+    // A third corruption or a total fall in the Tower (DEC-956) stops anywhere. An emptied supply or
+    // a fourth fallen building (DEC-905) is set at the skull; the fatal no-tower skull's own line
+    // still waits for its press (DEC-931).
     if (clock.outcome?.lost === true && local.phase !== "done") {
       const waitsOnLine = local.phase === "skull-sim" && !local.skullPlaced;
-      if (clock.outcome.reason === "corruption" || !waitsOnLine) {
-        if (clock.outcome.reason !== "corruption") exitCheck(play, clock);
+      const ofHeroes = clock.outcome.reason === "corruption" || clock.outcome.reason === "tower";
+      if (ofHeroes || !waitsOnLine) {
+        if (!ofHeroes) exitCheck(play, clock);
         local = { ...local, phase: "done", awaitingPress: false, awaitingChild: false };
       }
     }

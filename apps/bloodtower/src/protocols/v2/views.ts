@@ -79,6 +79,8 @@ const dayRollSchema = z.strictObject({
   corruption: z.number().int().min(-99).max(99),
   /** The per-split-group shift while the party is split (PT-06). Absent on older views: 0. */
   split: z.number().int().min(-99).max(99).optional(),
+  /** A broken seal's boon on this roll (DEC-303). Absent without one. */
+  boon: z.number().int().min(0).max(99).optional(),
   total: z.number().int().min(0).max(99),
 });
 
@@ -367,7 +369,7 @@ const eventViewSchema = z.strictObject({
  * Scroll, the seal's Reveal and Set the table. Only while one shows; the days carry none.
  */
 const chapterBeatSchema = z.strictObject({
-  stage: z.enum(["card", "stamp", "close", "reveal", "table"]),
+  stage: z.enum(["card", "stamp", "close", "reveal", "table", "seal"]),
   chapter: z.number().int().min(1).max(9),
   chapterId: z.string().min(1).max(80),
   label: z.string().min(1).max(40),
@@ -384,9 +386,17 @@ const chapterBeatSchema = z.strictObject({
     .strictObject({
       name: z.string().min(1).max(80),
       glyph: z.string().min(1).max(40),
-      boon: z.string().min(1).max(200),
+      /** Null on a game's last seal break, which reveals no glyph (C4/08 EV-07). */
+      boon: z.string().min(1).max(200).nullable(),
+      /** The iPad's card on a game's last seal break; null on the Reveal. */
+      heading: z.string().min(1).max(100).nullable(),
+      /** The seal line's words (Q-C4-10), and whether the board has its audio. */
+      line: z.string().min(1).max(200).nullable(),
+      clip: z.boolean(),
     })
     .nullable(),
+  /** C4/13 `board.won`, on the close Scroll when a seal breaks next. */
+  note: z.string().min(1).max(120).nullable(),
   table: z
     .strictObject({
       title: z.string().min(1).max(60),
@@ -401,6 +411,10 @@ const chapterBeatSchema = z.strictObject({
         .max(3),
       done: z.string().min(1).max(40),
       promptId: z.string().min(1).max(80),
+      /** The seal row's tick, kept by the host so it survives a restart (C4/13 EV-05, EV-23). */
+      sealTick: z
+        .strictObject({ promptId: z.string().min(1).max(80), ticked: z.boolean() })
+        .nullable(),
     })
     .nullable(),
 });
@@ -413,7 +427,7 @@ export type ChapterBeatWire = z.infer<typeof chapterBeatSchema>;
 const outcomeViewSchema = z.strictObject({
   stage: z.enum(["scene", "closing", "summary"]),
   outcome: z.enum(["won", "lost"]),
-  reason: z.enum(["skulls", "corruption", "buildings"]).nullable(),
+  reason: z.enum(["skulls", "corruption", "buildings", "tower"]).nullable(),
   sceneId: z.string().min(1).max(80),
   caption: z.string().min(1).max(300).nullable(),
   closingId: z.string().min(1).max(80).nullable(),
@@ -482,6 +496,17 @@ const battleHeroSchema = z.strictObject({
     .nullable(),
   /** One corruption from the loss (PT-17, DEC-676): 2 corruptions while standing. */
   marked: z.boolean(),
+  /** The one-use cards this battle lets the hero spend (Tomas's Map, DEC-461); absent for none. */
+  spendable: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        name: z.string().min(1).max(80),
+        wild: z.number().int().min(1).max(99),
+      }),
+    )
+    .max(9)
+    .optional(),
 });
 
 const battleBeatSchema = z.strictObject({
@@ -572,6 +597,17 @@ export const battleSceneSchema = z.strictObject({
   heroes: z.array(battleHeroSchema).min(1).max(16),
   /** Heroes standing who have not picked (Copy `board.waiting`). */
   waiting: z.array(heroIdSchema).max(16),
+  /**
+   * While a card is picked to be spent on the round (C4/10 EV-27): the party's fight total without
+   * the spenders' own numbers (DEC-484), the cards' Wild, and who spends. Absent otherwise.
+   */
+  spendTotal: z
+    .strictObject({
+      fight: z.number().int().min(0).max(9999),
+      wild: z.number().int().min(1).max(999),
+      heroIds: z.array(heroIdSchema).min(1).max(16),
+    })
+    .optional(),
   /** The group's pick for the round: the first press decides (DEC-019). */
   choice: z.enum(["fight", "retreat"]).nullable(),
   /** Heroes one corruption from the loss and still standing (PT-17); a sat-out hero is not named. */
@@ -740,6 +776,30 @@ const tableBandSchema = z.strictObject({
   standingFoes: z.array(standingFoeSchema).optional(),
   /** The outcome scene and summary at the end of a game, only while it shows (C3/16). */
   outcome: outcomeViewSchema.nullable().optional(),
+  /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
+  skullsNote: z.string().min(1).max(120).nullable().optional(),
+  /** The iPad's freed-skull pick, kingdom then building (C4/13). */
+  freedSkull: z
+    .strictObject({
+      kingdoms: z
+        .array(
+          z.strictObject({
+            id: z.enum(["N", "E", "S", "W"]),
+            label: z.string().min(1).max(80),
+            buildings: z
+              .array(
+                z.strictObject({
+                  name: z.string().min(1).max(40),
+                  promptId: z.string().min(1).max(120).nullable(),
+                }),
+              )
+              .max(8),
+          }),
+        )
+        .max(4),
+    })
+    .nullable()
+    .optional(),
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */
   unconfirmedPieces: z.number().int().min(0).max(16).optional(),
   health: z.literal("unavailable"),

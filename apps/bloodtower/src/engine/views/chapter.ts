@@ -1,6 +1,9 @@
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
-import { tryChapters } from "../loops/chapter/chapters.ts";
+import type { KingdomId } from "../loops/chapter/board.ts";
+import { endsAtC4Chapter, endsGame, tryChapters } from "../loops/chapter/chapters.ts";
+import { tableDonePromptId, tableSealOpenPromptId } from "../loops/chapter/loop.ts";
 import type { PlayState } from "../loops/chapter/playState.ts";
+import { parseSkullRecordPrompt } from "../loops/day/skull.ts";
 
 /*
  * C3/15 (UI-020, UI-044, PT-21): the chapter card, the stamped won card, the close Scroll, the
@@ -44,9 +47,17 @@ export const CHAPTER_COPY_LINES = {
   tableTokens: (quests: string[]) => `Quest tokens: ${quests.join(", ")}`,
   tableSkulls: (n: number) => `Freed skulls: ${n}`,
   tableDone: "Done",
+  /** The iPad's card on a game's last seal break (C4/08 EV-07). */
+  finalSeal: (name: string) => `${name} breaks`,
+  /** C4/13 Copy `board.won` and `board.skulls`: the board's lines around a live seal break. */
+  sealBreaks: "The chapter is won. A seal breaks.",
+  skullsFreed: "Skulls are freed. Choose a kingdom.",
 } as const;
 
-export type ChapterBeatStage = "card" | "stamp" | "close" | "reveal" | "table";
+/** The help screen of the live seal break (C4/13 Copy `help.seal-break-live`). */
+export const SEAL_BREAK_HELP_SCREEN = "seal-break-live";
+
+export type ChapterBeatStage = "card" | "stamp" | "close" | "reveal" | "table" | "seal";
 
 export type ChapterTableRowView = { id: "seal" | "skulls" | "tokens"; label: string };
 
@@ -64,18 +75,97 @@ export type ChapterBeatView = {
   close: string | null;
   /** The cue that plays with this beat: CUE-004 with the card, CUE-005 with the stamp. */
   cue: "CUE-004" | "CUE-005" | null;
-  /** The auto-advance line on a beat with no Next; null on Set the table (EV-19). */
+  /** The auto-advance line on a beat with no Next; null on Set the table and the last seal break. */
   tick: string | null;
   holdMs: number;
-  /** The narration line whose audio end ends the beat, or null for the 4 s timer. */
+  /**
+   * The line the board plays. Its audio end ends an auto-advance beat; on the last seal break it
+   * ends nothing. Null with no line to play (the 4 s timer).
+   */
   lineId: string | null;
-  seal: { name: string; glyph: string; boon: string } | null;
+  /**
+   * The lit seal, on the Reveal and on a game's last seal break. `boon` is null on the last break,
+   * which reveals no glyph (C4/08 EV-07), and `heading` (the iPad's card) is set only there. `line`
+   * is the seal line's words; `clip` says the board has its audio.
+   */
+  seal: {
+    name: string;
+    glyph: string;
+    boon: string | null;
+    heading: string | null;
+    line: string | null;
+    clip: boolean;
+  } | null;
+  /** C4/13 `board.won`, on the close Scroll when a seal breaks next. */
+  note: string | null;
   table: {
     title: string;
     rows: ChapterTableRowView[];
     done: string;
     promptId: string;
+    /** The seal row's host-kept tick; null with no seal row (C4/13 EV-05, EV-23). */
+    sealTick: { promptId: string; ticked: boolean } | null;
   } | null;
+};
+
+/** True while the beat is part of a live seal break, whose help it shows (C4/13 EV-08). */
+export const isSealBreakBeat = (beat: ChapterBeatView): boolean =>
+  beat.note !== null || beat.seal !== null || Boolean(beat.table?.sealTick);
+
+/** The board's line while freed skulls wait to be placed, else null (C4/13 `board.skulls`). */
+export const freedSkullsLine = (
+  play: PlayState | null | undefined,
+  topLoopId: string | undefined,
+): string | null => {
+  if (!play || topLoopId !== "chapter") return null;
+  const store = tryChapters(play);
+  return store?.stage === "place" && store.skullsToPlace > 0
+    ? CHAPTER_COPY_LINES.skullsFreed
+    : null;
+};
+
+/** The building buttons of a freed skull, as the mockup lists them (C4/13 `building.*`, DEC-579). */
+const SKULL_BUILDINGS = [
+  { kind: "citadel", name: "Citadel" },
+  { kind: "sanctuary", name: "Sanctuary" },
+  { kind: "village", name: "Village" },
+  { kind: "bazaar", name: "Bazaar" },
+  { kind: "tavern", name: "Tavern" },
+] as const;
+
+export type FreedSkullPick = {
+  kingdoms: Array<{
+    id: KingdomId;
+    label: string;
+    /** `promptId` null: no standing building of this kind takes a skull here. */
+    buildings: Array<{ name: string; promptId: string | null }>;
+  }>;
+};
+
+/**
+ * The iPad's freed-skull pick, kingdom then building (C4/13 EV-03, EV-12), while a freed skull
+ * waits. `offered` holds the open record prompts of this step.
+ */
+export const freedSkullPick = (
+  play: PlayState | null | undefined,
+  topLoopId: string | undefined,
+  offered: readonly string[],
+): FreedSkullPick | null => {
+  if (!play || freedSkullsLine(play, topLoopId) === null) return null;
+  const { board } = play.content;
+  return {
+    kingdoms: board.kingdoms.map((kingdom) => ({
+      id: kingdom.id,
+      label: kingdom.label,
+      buildings: SKULL_BUILDINGS.map(({ kind, name }) => {
+        const space = board.spaces.find((s) => s.kingdom === kingdom.id && s.building === kind);
+        const promptId = space
+          ? offered.find((id) => parseSkullRecordPrompt(id)?.target === space.id)
+          : undefined;
+        return { name, promptId: promptId ?? null };
+      }),
+    })),
+  };
 };
 
 const questName = (id: string): string => QUEST_TOKEN_NAMES[id] ?? id;
@@ -84,26 +174,30 @@ const questName = (id: string): string => QUEST_TOKEN_NAMES[id] ?? id;
 export const buildChapterBeat = (
   play: PlayState | null | undefined,
   topLoopId: string | undefined,
+  towerLinked: boolean,
 ): ChapterBeatView | null => {
   if (!play || topLoopId !== "chapter") return null;
   const store = tryChapters(play);
   const stage = store?.stage;
-  if (
-    !store ||
-    (stage !== "card" &&
-      stage !== "stamp" &&
-      stage !== "close" &&
-      stage !== "reveal" &&
-      stage !== "table")
-  ) {
-    return null;
-  }
+  if (!store || stage === undefined || stage === "place" || stage === "days") return null;
   const chapter = store.current;
   const def = store.plan.chapters.find((row) => row.index === chapter);
   if (!def) return null;
   const copy = CHAPTER_COPY[def.id];
-  const auto = stage !== "table";
-  const seal = stage === "reveal" ? (store.pending?.seal ?? null) : null;
+  const auto = stage !== "table" && stage !== "seal";
+  const seal = stage === "reveal" || stage === "seal" ? (store.pending?.seal ?? null) : null;
+  // The last seal break has no wait: the board plays the seal's packed clip, if it has one.
+  const spoken =
+    seal?.line !== undefined && play.content.narration?.clips.includes(seal.line)
+      ? seal.line
+      : null;
+  const lineId = auto ? (store.wait?.lineId ?? null) : stage === "seal" ? spoken : null;
+  // A seal breaks after this Scroll: the chapter closes with the tower, and a seal is still whole.
+  const breaksNext =
+    stage === "close" &&
+    towerLinked &&
+    (!endsGame(store, chapter) || endsAtC4Chapter(store, chapter)) &&
+    store.plan.seals.some((row) => !store.brokenSeals.includes(row.id));
   const rows = store.table
     ? ([
         ...(store.table.seal ? [{ id: "seal", label: store.table.seal.name }] : []),
@@ -128,17 +222,31 @@ export const buildChapterBeat = (
     cue: stage === "card" ? "CUE-004" : stage === "stamp" ? "CUE-005" : null,
     tick: auto ? CHAPTER_COPY_LINES.tickAuto : null,
     holdMs: AUTO_ADVANCE_MS,
-    lineId: auto ? (store.wait?.lineId ?? null) : null,
+    lineId,
     seal: seal
-      ? { name: seal.name, glyph: seal.glyph, boon: CHAPTER_COPY_LINES.sealBoon(seal.boon) }
+      ? {
+          name: seal.name,
+          glyph: seal.glyph,
+          boon: stage === "reveal" ? CHAPTER_COPY_LINES.sealBoon(seal.boon) : null,
+          heading: stage === "seal" ? CHAPTER_COPY_LINES.finalSeal(seal.name) : null,
+          line: seal.caption ?? null,
+          clip: seal.line !== undefined && lineId === seal.line,
+        }
       : null,
+    note: breaksNext ? CHAPTER_COPY_LINES.sealBreaks : null,
     table:
       stage === "table" && store.table
         ? {
             title: CHAPTER_COPY_LINES.tableTitle,
             rows,
             done: CHAPTER_COPY_LINES.tableDone,
-            promptId: `table-done--${chapter}`,
+            promptId: tableDonePromptId(chapter),
+            sealTick: store.table.seal
+              ? {
+                  promptId: tableSealOpenPromptId(chapter, store.table.sealTicked === true),
+                  ticked: store.table.sealTicked === true,
+                }
+              : null,
           }
         : null,
   };

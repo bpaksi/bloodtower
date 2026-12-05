@@ -1,5 +1,4 @@
 import {
-  appendFileSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -53,10 +52,9 @@ const startPackServer = async () => {
   // One declared audio asset beside the cover and the stills.
   writeFileSync(join(root, "test", "assets", "theme.m4a"), "theme-bytes");
   const manifest = join(root, "test", "pack.yaml");
-  appendFileSync(
-    manifest,
-    "  - {id: music.theme, type: music, target: storyboard, status: final, path: assets/theme.m4a}\n",
-  );
+  const row =
+    "  - {id: music.theme, type: music, target: storyboard, status: final, path: assets/theme.m4a}";
+  writeFileSync(manifest, readFileSync(manifest, "utf8").replace("assets:\n", `assets:\n${row}\n`));
   const catalog = loadStoryCatalog(root);
   expect(catalog.issues).toEqual([]);
   const server = createServer((req, res) => {
