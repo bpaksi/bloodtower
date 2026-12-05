@@ -249,7 +249,7 @@ describe("C5/07 the Tower's view", () => {
     expect(shown?.climb).toBeNull();
   });
 
-  it("shows the trap that just sprung, until the next press", () => {
+  it("holds the trap that just sprung until Continue, with that the only press (EV-13)", () => {
     let state = press(enter(build({ rooms: ["trap", "shrine"] })), "--open");
     expect(scene(state)).toMatchObject({ view: "trap", roomsFound: 1 });
     expect(scene(state)?.rooms[0]).toEqual({
@@ -258,8 +258,36 @@ describe("C5/07 the Tower's view", () => {
       current: true,
       cleared: true,
     });
-    state = press(state, "--open");
-    expect(scene(state)?.view).toBe("shrine");
+    expect(verbs(state)).toEqual(["continue"]);
+    expect(labels(state)).toEqual(["Continue"]);
+    expect(scene(state)?.proceed).toMatch(/--continue$/);
+    expect(openDayWait(state.loops.stack)).toBeNull();
+    state = press(state, "--continue");
+    expect(scene(state)).toMatchObject({ view: "door", proceed: null });
+    expect(verbs(state)).toEqual(["open", "retreat"]);
+    expect(turn(state)?.movesLeft).toBe(2);
+  });
+
+  it("tells each hero's real loss on the trap, floored at 1 hit point (EV-09)", () => {
+    const state = press(enter(build({ rooms: ["trap", "guard"], hps: [10, 2, 1] })), "--open");
+    expect(scene(state)?.heroes.map((hero) => [hero.hp?.hp, hero.lost])).toEqual([
+      [8, 2],
+      [1, 1],
+      [1, 0],
+    ]);
+    expect(scene(press(state, "--continue"))?.heroes.map((hero) => hero.lost)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("keeps the held trap and its losses across a save", () => {
+    const state = press(enter(build({ rooms: ["trap", "guard"], hps: [2, 10] })), "--open");
+    const restored = deserializeShellState(serializeShellState(state));
+    refreshOffersAfterRestore(restored);
+    expect(scene(restored)).toEqual(scene(state));
+    expect(verbs(restored)).toEqual(["continue"]);
   });
 
   it("offers Rest at a found shrine and goes back to the next door once rested", () => {
@@ -420,8 +448,9 @@ describe("C5/01 EV-13 a Tower trap never fells a hero or loses the game (DEC-960
     expect(sheets.map((sheet) => sheet.corruptions)).toEqual(hps.map(() => 0));
     expect(loss(state)).toBeNull();
     // The group stays in the Tower and goes on to the next room.
-    expect(verbs(state)).toEqual(["open", "retreat"]);
-    expect(battle(press(state, "--open"))).toBeDefined();
+    const on = press(state, "--continue");
+    expect(verbs(on)).toEqual(["open", "retreat"]);
+    expect(battle(press(on, "--open"))).toBeDefined();
   });
 });
 
@@ -595,22 +624,35 @@ describe("Fix my position in the Tower (Q5.3)", () => {
   });
 });
 
-describe("C5/01 The Warden's room, until the boss battle (#460)", () => {
-  it("offers no fight: Retreat, or End turn with no move left", () => {
-    for (const [moves, expected] of [
-      [3, ["retreat"]],
-      [1, ["end"]],
-    ] as const) {
-      const start = build({ moves, rooms: ["shrine", "shrine"] });
-      const cleared = ["0-0", "0-1", "0-2", "1-0", "1-1", "1-2", "2-0", "2-1"];
-      record(start).cleared.push(...cleared);
-      record(start).rested.push("0-0", "0-1");
-      let state = press(enter(start), "--open");
-      expect(battle(state)).toBeUndefined();
-      expect(verbs(state)).toEqual(expected);
-      state = press(state, `--${expected[0]}`);
-      expect(tower(state)).toBeUndefined();
-      expect(ensureChapters(playOf(state)).towerWon).toBe(false);
-    }
+describe("C5/07 EV-14 The Warden's room, until the boss battle (#460)", () => {
+  const atTheWarden = (moves: number): ShellState => {
+    const start = build({ moves, rooms: ["shrine", "shrine"] });
+    const cleared = ["0-0", "0-1", "0-2", "1-0", "1-1", "1-2", "2-0", "2-1"];
+    record(start).cleared.push(...cleared);
+    record(start).rested.push("0-0", "0-1");
+    return press(enter(start), "--open");
+  };
+
+  it("offers Fight and, with a move left, Retreat", () => {
+    const state = atTheWarden(3);
+    expect(battle(state)).toBeUndefined();
+    expect(verbs(state)).toEqual(["fight", "retreat"]);
+    const scene = projectShellView(state).table?.tower;
+    expect(scene).toMatchObject({ view: "warden", level: 3 });
+    expect(scene?.fight).toMatch(/--fight$/);
+    expect(tower(press(state, "--retreat"))).toBeUndefined();
+  });
+
+  // #460 starts the battle. Until it lands, End turn stays so a group with no move can leave.
+  it("with no move left offers Fight and no Retreat", () => {
+    expect(verbs(atTheWarden(1))).toEqual(["fight", "end"]);
+    expect(tower(press(atTheWarden(1), "--end"))).toBeUndefined();
+  });
+
+  it("says Fight cannot start the battle yet, and leaves the group in the room", () => {
+    const state = press(atTheWarden(3), "--fight");
+    expect(battle(state)).toBeUndefined();
+    expect(verbs(state)).toEqual(["fight", "retreat"]);
+    expect(ensureChapters(playOf(state)).towerWon).toBe(false);
   });
 });

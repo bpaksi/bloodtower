@@ -31,18 +31,19 @@ const WIN = "~test-battle:wounds=1+rolls=wwwwwwww";
 
 type Rooms = [TowerRoomKind, TowerRoomKind];
 
-/** A seed whose Tower deals `basement` first, and `main` on the level above where it is named. */
-const towerSeed = (name: string, hp: string, basement: Rooms, main?: Rooms): string => {
-  const points = FOUR.map((id) => `${id}=${hp}`).join(",");
+/** A seed whose Tower deals each named level's first two rooms, bottom to top. */
+const towerSeed = (name: string, hp: string | string[], ...wanted: Rooms[]): string => {
+  const points = FOUR.map((id, at) => `${id}=${typeof hp === "string" ? hp : hp[at]}`).join(",");
   for (let i = 0; i < 20_000; i += 1) {
     const seed = `c507-${name}${i}~test-event:none~test-at:N-tower-scar-desert~test-hp:${points}`;
     // The host for these games adds the seat-together marker, and the Tower is dealt from that.
-    const [low, middle] = dealTower(`${seed}${TEST_SEAT_TOGETHER}:tower`, TOWER_TUNING).levels;
-    const fits = (dealt: TowerRoomKind[] | undefined, want: Rooms | undefined) =>
-      !want || (dealt?.[0] === want[0] && dealt[1] === want[1]);
-    if (fits(low, basement) && fits(middle, main)) return seed;
+    const { levels } = dealTower(`${seed}${TEST_SEAT_TOGETHER}:tower`, TOWER_TUNING);
+    const fits = wanted.every(
+      (want, at) => levels[at]?.[0] === want[0] && levels[at][1] === want[1],
+    );
+    if (fits) return seed;
   }
-  throw new Error(`No seed deals ${basement.join(", ")} for ${name}.`);
+  throw new Error(`No seed deals ${wanted.join(" / ")} for ${name}.`);
 };
 
 const board = (game: Pick<Game, "board">) => game.board;
@@ -52,14 +53,14 @@ const level = (page: Page) => page.locator("[data-tower-level]");
 const press = (pad: Page, verb: string) =>
   deviceMain(pad).locator(`button[data-action-id="tower"][data-prompt-id$="--${verb}"]`);
 const buttons = (pad: Page) => deviceMain(pad).locator("[data-tower-picker] button");
-const hitPoints = (page: Page) =>
-  page.locator('[data-tower] [data-view="trap"] [data-tower-hero] [data-hp]');
+const trapHero = (page: Page, heroId: string) =>
+  page.locator(`[data-tower] [data-view="trap"] [data-tower-hero="${heroId}"]`);
 
 const enterTower = async (
   browser: Browser,
   testInfo: TestInfo,
   seed: string,
-  heroes: 2 | 4 = 4,
+  heroes: 3 | 4 = 4,
 ) => {
   const game = await startGame(browser, testInfo, {
     seed,
@@ -128,15 +129,15 @@ const mapState = async (page: Page) => ({
 });
 
 test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
-  test("EV-01, EV-04, EV-09: a trap room shows on the view half beside the map, 8/10 HP each", async ({
+  test("EV-01, EV-04, EV-09, EV-13: a trap holds each hero's real loss until Continue", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
     const game = await enterTower(
       browser,
       testInfo,
-      towerSeed("trap", "10/10", ["trap", "guard"]),
-      2,
+      towerSeed("trap", ["10/10", "2/10", "1/10", "10/10"], ["trap", "guard"]),
+      3,
     );
     try {
       // EV-01: the level's room map on the left, the room view on the right.
@@ -152,13 +153,38 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await shoot(testInfo, "c5-07-door", game.pad, game.board);
 
       await actOn(game.pad, press(game.pad, "open"));
-      await expect(line(board(game), "trap")).toHaveText("Every hero loses 2 hit points.");
-      await expect(hitPoints(board(game))).toHaveText(["8/10 HP", "8/10 HP"]);
+      // EV-09: each hero's hit points and real loss, floored at 1 (DEC-960).
+      const expected = [
+        ["hero-a", "8/10 HP", "loses 2 hit points."],
+        ["hero-b", "1/10 HP", "loses 1 hit point."],
+        ["hero-c", "1/10 HP", "loses 0 hit points."],
+      ] as const;
+      const checkTrap = async () => {
+        await expect(board(game).locator("[data-trap-line]")).toHaveCount(3);
+        for (const [heroId, hp, loss] of expected) {
+          await expect(trapHero(board(game), heroId).locator("[data-hp]")).toHaveText(hp);
+          const name = await trapHero(board(game), heroId).locator(".bt-row__title").innerText();
+          await expect(board(game).locator(`[data-trap-line="${heroId}"]`)).toHaveText(
+            `${name} ${loss}`,
+          );
+        }
+        await expect(buttons(game.pad)).toHaveText(["Continue"]);
+      };
+      await checkTrap();
       await expect(line(board(game), "title")).toHaveText("The Tower. Level 1.");
       await expect(line(board(game), "rooms")).toHaveText("Rooms found: 1.");
       await expect(board(game).locator("#band")).not.toContainText("unavailable");
+      // EV-13: held for 15 s, with the toolbar, and nothing that says it moves on.
+      tick(game, 15_000);
       await shoot(testInfo, "c5-07-ev04-s0-trap", game.pad, game.board);
       await compare(browser, testInfo, game, 0, "c5-07-trap");
+      await checkTrap();
+      await expectToolbar(game.pad);
+      await expect(board(game).locator("body")).not.toContainText("Moves on by itself.");
+      await expect(game.pad.locator("body")).not.toContainText("Moves on by itself.");
+      await actOn(game.pad, press(game.pad, "continue"));
+      await expect(buttons(game.pad)).toHaveText(["Open the next door", "Retreat"]);
+      await expect(board(game).locator("[data-trap-line]")).toHaveCount(0);
     } finally {
       await closeAll(game);
     }
@@ -205,11 +231,12 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
     }
   });
 
-  test("EV-03, EV-04, EV-07, EV-10, EV-11, EV-12: up all three levels, and Continue on main", async ({
+  test("EV-03, EV-04, EV-06 to EV-08, EV-10 to EV-12, EV-14: up to The Warden, with a Continue", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(600_000);
-    const seed = towerSeed("climb", "30/30", ["shrine", "shrine"], ["shrine", "shrine"]);
+    const shrines: Rooms = ["shrine", "shrine"];
+    const seed = towerSeed("climb", "30/30", shrines, shrines, shrines);
     const game = await enterTower(browser, testInfo, seed);
     const { databasePath } = game.session;
     let kept: Awaited<ReturnType<typeof mapState>>;
@@ -264,9 +291,27 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await winTheStairs(browser, testInfo, again);
       await actOn(again.pad, press(again.pad, "climb"));
       await expect(level(board(again))).toHaveText("Level 3 of 3: tower");
+      await actOn(again.pad, press(again.pad, "open"));
+      await actOn(again.pad, press(again.pad, "open"));
+      await expect(board(again).locator('[data-room="2-1"][data-cleared]')).toHaveCount(1);
+      await actOn(again.pad, press(again.pad, "open"));
+      // EV-14: the normal room panel, with The Warden's phase-1 painting beside the map.
+      await expect(buttons(again.pad)).toHaveText(["Fight", "Retreat"]);
+      await expect(deviceMain(again.pad).locator("[data-fight-title]")).toHaveText("The Warden");
+      const painting = board(again).locator('[data-tower-painting="foe.warden~phase-1"] img');
+      await expect
+        .poll(() => painting.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+      const map = await board(again).locator("[data-tower-map]").boundingBox();
+      const shown = await painting.boundingBox();
+      expect((map?.x ?? 0) + (map?.width ?? 0)).toBeLessThanOrEqual(shown?.x ?? 0);
+      // EV-06 to EV-08: the toolbar and help here, and the way up needed neither the gear nor help.
       await expectToolbar(again.pad);
+      await expect(board(again).locator("main.bt-board")).toHaveAttribute("data-gear-opens", "0");
+      await shoot(testInfo, "c5-07-ev04-s0-top", again.pad, again.board);
+      await compare(browser, testInfo, again, 0, "c5-07-top");
       await checkHelp(again.pad, "tower-screens", HELP);
-      await shoot(testInfo, "c5-07-top", again.pad, again.board);
+      await expect(buttons(again.pad)).toHaveText(["Fight", "Retreat"]);
       // Quitting here still works with the Tower on screen.
       await quitToSession(again.pad);
     } finally {

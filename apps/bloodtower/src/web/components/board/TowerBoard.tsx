@@ -2,10 +2,13 @@
 
 import type { TOWER_VIEWS, TowerScene } from "bloodtower-protocols";
 import type { ReactNode } from "react";
+import { packStillImageUrl } from "../../lib/packAsset.ts";
+import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { HeroIcon } from "../HeroIcon.tsx";
 import { DialogFrame } from "./DialogFrame";
+import { FOE_PAINTING } from "./FoePanel.tsx";
 
 type Kind = NonNullable<TowerScene["rooms"][number]["kind"]>;
 
@@ -17,7 +20,9 @@ export const TOWER_COPY = {
   door: "A door, shut and cold.",
   shrine: "A shrine. You can rest here.",
   stairs: "The stairs climb on.",
-  trap: "Every hero loses 2 hit points.",
+  /** Rows 7, 22 and 23 (Loremaster, 2026-12-05): the hero's real loss. */
+  trap: (hero: string, lost: number) =>
+    lost === 1 ? `${hero} loses 1 hit point.` : `${hero} loses ${lost} hit points.`,
   level: (level: number, name: string) => `Level ${level} of 3: ${name}`,
   view: "View",
   kind: {
@@ -37,6 +42,8 @@ export const TOWER_COPY = {
   climb: "Climb",
   rest: "Rest",
   retreat: "Retreat",
+  proceed: "Continue",
+  fight: "Fight",
   end: "End turn",
   seeBoard: "See the Story board.",
 } as const;
@@ -112,6 +119,34 @@ function RoomArt() {
   );
 }
 
+/** The Warden's phase-1 painting, shown in their room before the fight (C5/07 EV-14). */
+export const WARDEN_PAINTING = "foe.warden~phase-1.webp";
+
+function WardenPainting() {
+  const src = packStillImageUrl(WARDEN_PAINTING);
+  return (
+    <figure
+      className="bt-tower-painting"
+      data-tower-painting="foe.warden~phase-1"
+      aria-hidden="true"
+    >
+      {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
+      <img
+        src={src}
+        alt=""
+        onError={() => {
+          void reportPageLog({
+            level: "error",
+            code: FOE_PAINTING,
+            message: `The foe painting ${WARDEN_PAINTING} could not be loaded from ${src}.`,
+            source: "board",
+          });
+        }}
+      />
+    </figure>
+  );
+}
+
 function Line({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p className="bt-caption" data-tower-line={id}>
@@ -127,12 +162,19 @@ function RoomView({ tower, battle }: { tower: TowerScene; battle: ReactNode }) {
       {tower.view === "door" && tower.roomsFound === 0 ? (
         <Line id="opening">{TOWER_COPY.opening}</Line>
       ) : null}
-      {tower.view === "door" || tower.view === "trap" || tower.view === "warden" ? (
-        <RoomArt />
-      ) : null}
+      {tower.view === "door" || tower.view === "trap" ? <RoomArt /> : null}
+      {tower.view === "warden" ? <WardenPainting /> : null}
       {tower.view === "trap" ? (
         <>
-          <Line id="trap">{TOWER_COPY.trap}</Line>
+          <div data-tower-line="trap">
+            {tower.heroes.map((hero) =>
+              hero.lost === null ? null : (
+                <p key={hero.heroId} className="bt-caption" data-trap-line={hero.heroId}>
+                  {TOWER_COPY.trap(hero.name, hero.lost)}
+                </p>
+              ),
+            )}
+          </div>
           <HitPoints heroes={tower.heroes} />
         </>
       ) : null}

@@ -12,6 +12,9 @@ export const FOE_PAINTING = "foe-painting";
 /** Copy table, C4/09 (Loremaster 2026-11-12; rows 23 and 24 filled 2026-11-16). Braces are filled in. */
 export const FOE_COPY = {
   foe: (foe: string, left: number) => `Foe: ${foe}. Strength left: ${left}.`,
+  /** Rows 25 and 26 (Loremaster, 2026-12-05; DEC-563), shown together beside the bar. */
+  strength: (left: number) => `Strength left: ${left}.`,
+  strengthExplain: "4 per level, plus 1 for each hero after the first.",
   cursedLine: (hero: string, total: number) => `${hero} is Cursed: 4 of ${total} count.`,
   cursedChip: (total: number) => `4 of ${total}`,
   corruptionMark: (hero: string) => `${hero} has two corruptions. A third ends the game.`,
@@ -87,6 +90,9 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
               </span>
             ))}
           </div>
+          <p className="bt-foe-strength" data-foe-strength-line="">
+            {FOE_COPY.strength(foe.wounds)} ({FOE_COPY.strengthExplain})
+          </p>
           <div className="bt-foe-bar" role="img" aria-label={`Strength left ${foe.wounds}`}>
             <div className="bt-foe-bar-fill" style={{ width: `${share}%` }} />
           </div>

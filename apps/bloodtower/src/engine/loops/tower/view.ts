@@ -21,7 +21,7 @@ const shownRoom = (
   const next = nextRoom(record) ?? rooms.at(-1);
   if (!next) throw new Error("The Tower has no rooms.");
   if (local.step.kind === "battle") return { view: "battle", room: next };
-  const sprung = at(local.sprung);
+  const sprung = at(local.sprung?.room);
   if (sprung) return { view: "trap", room: sprung };
   // The stairs belong to the level whose stair room was just won.
   if (record.climbPending) {
@@ -72,12 +72,19 @@ export const towerSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tow
       })),
     heroes: heroIds.map((heroId) => {
       const hp = heroSheet(ensureClock(play), heroId).hp;
-      return { heroId, name: nameOf(heroId), hp: hp ? { hp: hp.hp, max: hp.max } : null };
+      return {
+        heroId,
+        name: nameOf(heroId),
+        hp: hp ? { hp: hp.hp, max: hp.max } : null,
+        lost: local.sprung?.lost[heroId] ?? null,
+      };
     }),
     open: press("open"),
     climb: press("climb"),
     rest: press("rest"),
     retreat: press("retreat"),
+    proceed: press("continue"),
+    fight: press("fight"),
     end: press("end"),
   };
 };

@@ -25,7 +25,7 @@ const HP = `~test-hp:${FOUR.map((id) => `${id}=30/30`).join(",")}`;
 const SEED = `c501-e2e~test-event:none~test-at:N-tower-scar-desert${HP}`;
 const WIN = "~test-battle:wounds=1+rolls=wwwwwwww";
 
-type Next = "attack" | "fight" | "climb" | "open";
+type Next = "attack" | "fight" | "continue" | "climb" | "open";
 
 const towerButton = (game: Pick<Game, "pad">, verb: string) =>
   deviceMain(game.pad).locator(`button[data-action-id="tower"][data-prompt-id$="--${verb}"]`);
@@ -35,6 +35,8 @@ const nextAsk = async (game: Game): Promise<Next> => {
   const asks: Array<[Next, ReturnType<typeof towerButton>]> = [
     ["attack", deviceMain(game.pad).locator('button[data-prompt-id$="--attack"]:enabled')],
     ["fight", chooseButton(game.pad, "fight").and(game.pad.locator(":enabled"))],
+    // A sprung trap is held until Continue (C5/07 EV-13).
+    ["continue", towerButton(game, "continue").and(game.pad.locator(":enabled"))],
     ["climb", towerButton(game, "climb").and(game.pad.locator(":enabled"))],
     ["open", towerButton(game, "open").and(game.pad.locator(":enabled"))],
   ];
@@ -68,6 +70,8 @@ const climbToMain = async (game: Game) => {
       await expect(attackButton(game.pad, "hero-a")).toHaveCount(0, { timeout: WAIT_MS });
     } else if (ask === "fight") {
       await actOn(game.pad, chooseButton(game.pad, "fight"));
+    } else if (ask === "continue") {
+      await actOn(game.pad, towerButton(game, "continue"));
     } else {
       await game.session.host.applyTestSeed(WIN);
       await actOn(game.pad, towerButton(game, ask));
