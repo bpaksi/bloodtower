@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { PackAdversary } from "../../../protocols/pack-v2/index.ts";
+import type { BattleTuning } from "../../rules/battle/index.ts";
 import { VIRTUES } from "../../rules/virtues/index.ts";
 import { closeBattle } from "./close.ts";
 import { config, hero, tuning } from "./fixtures.ts";
-import { type BossKept, bossInput } from "./foes.ts";
+import { type BossKept, wardenInput } from "./foes.ts";
 import {
   type Action,
   type BattleConfig,
@@ -20,27 +20,34 @@ import {
   tick,
 } from "./index.ts";
 
-/** C5 / 02: the Warden's battle (DEC-567, DEC-688, DEC-360, DEC-557). */
+/**
+ * C5 / 02: the Warden's battle (DEC-567, DEC-688, DEC-557, DEC-658; Bob 2026-12-05). The eval
+ * counts phase 1 as the opening state; the state's `phases` counts the changes, so it reads one less.
+ */
 
-const WARDEN: PackAdversary = {
-  id: "warden",
-  name: "The Warden",
-  traits: ["Melee", "Humanoid"],
-  ability: { kind: "crushing-blow", amount: 1 },
+type Over = Omit<Partial<BattleConfig>, "foe"> & {
+  kept?: BossKept;
+  wounds?: number;
+  level?: number;
 };
 
-const warden = (kept: BossKept = {}, wounds?: number) => ({
-  ...bossInput(WARDEN, 5, 1, kept),
-  ...(wounds === undefined ? {} : { wounds }),
-});
-
-type Over = Omit<Partial<BattleConfig>, "foe"> & { kept?: BossKept; wounds?: number };
-
 /** A solo hero with fight 12: a won round cuts 6. Hit points far above any blow. */
-const strong = (id = "a") => hero(id, { fight: 12, hp: 100, max: 100 });
+const strong = (id = "a", over: Parameters<typeof hero>[1] = {}) =>
+  hero(id, { fight: 12, hp: 1000, max: 1000, ...over });
 
-const make = ({ kept, wounds, ...over }: Over = {}) =>
-  startBattle(config({ foe: warden(kept, wounds), heroes: [strong()], ...over }));
+const make = ({ kept, wounds, level = 5, ...over }: Over = {}) => {
+  const numbers = over.tuning ?? tuning();
+  return startBattle(
+    config({
+      foe: {
+        ...wardenInput(level, 5, numbers, kept),
+        ...(wounds === undefined ? {} : { wounds }),
+      },
+      heroes: [strong()],
+      ...over,
+    }),
+  );
+};
 
 const attack: Action = { kind: "attack" };
 
@@ -55,119 +62,201 @@ const round = (s: BattleState, picks: Record<string, Action> = {}): BattleState 
 
 const rends = (s: BattleState) => s.cards.filter((card) => card.rend).length;
 const phaseRows = (s: BattleState) => s.log.filter((row) => row.kind === "boss.phase");
-const lastResult = (s: BattleState) => {
-  const row = s.log.findLast((entry) => entry.kind === "round.result");
-  if (!row) throw new Error("No round has a result.");
+const lastOf = (s: BattleState, kind: string) => {
+  const row = s.log.findLast((entry) => entry.kind === kind);
+  if (!row) throw new Error(`No ${kind} row.`);
   return row.data;
 };
+const lastResult = (s: BattleState) => lastOf(s, "round.result");
 
-describe("C5/02 EV-06 level 5, 20 wounds for 1 hero and 21 for 2", () => {
-  it.each([
-    [1, 20],
-    [2, 21],
-  ])("%i heroes: %i wounds", (count, wounds) => {
-    const heroes = ["a", "b"].slice(0, count).map((id) => hero(id));
-    const s = make({ heroes });
-    expect(s.foe.level).toBe(5);
-    expect(s.foe.wounds).toBe(wounds);
+describe("C5/02 EV-01 his foe entry", () => {
+  it("is level 5 in the base tuning's battle, with Ward and the 8-card deck", () => {
+    const s = make();
+    expect(s.foe).toMatchObject({ id: "warden", level: 5, ward: true });
     expect(s.cards).toHaveLength(8);
+    expect(rends(s)).toBe(2);
   });
 });
 
-describe("C5/02 EV-02 a phase at two thirds and one third, one more Rend each", () => {
-  it("changes at 13 or less and at 6 or less of 20", () => {
-    let s = make({ script: { rolls: [true, true, true] } });
-    s = round(s);
-    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([14, 0, 2]);
-    s = round(s);
-    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([8, 1, 3]);
-    s = round(s);
-    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([2, 2, 4]);
+describe("C5/02 EV-06 20 wounds for 1 hero and 21 for 2, whatever the difficulty", () => {
+  it.each([
+    [1, 5, 20],
+    [2, 5, 21],
+    [1, 4, 20],
+    [2, 6, 21],
+  ])("%i heroes at level %i: %i wounds", (count, level, wounds) => {
+    const heroes = ["a", "b"].slice(0, count).map((id) => hero(id));
+    const s = make({ heroes, level });
+    expect(s.foe).toMatchObject({ level, wounds, boss: { start: wounds } });
+  });
+});
+
+describe("C5/02 EV-02 one wound at a time", () => {
+  const oneByOne: BattleTuning = { ...tuning(), wonRoundMinimum: 1 };
+
+  it.each([
+    [1, 20, 13, 6],
+    [2, 21, 14, 7],
+  ])("%i heroes from %i: changes at exactly %i and %i", (count, start, first, second) => {
+    const heroes = ["a", "b"].slice(0, count).map((id) => hero(id, { fight: count === 1 ? 1 : 0 }));
+    // With two heroes one of them brings the single point of strength.
+    if (count === 2) heroes[0] = hero("a", { fight: 1 });
+    let s = make({
+      tuning: oneByOne,
+      heroes,
+      script: { rolls: Array(start).fill(true) },
+    });
+    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([start, 0, 2]);
+    const changes: [number, number][] = [];
+    while (!s.result) {
+      const before = s.phases;
+      s = round(s);
+      if (s.phases !== before) changes.push([s.foe.wounds, rends(s)]);
+    }
+    expect(changes).toEqual([
+      [first, 3],
+      [second, 4],
+    ]);
     expect(phaseRows(s)).toHaveLength(2);
   });
+});
 
-  it("a spell cut that crosses a line fires it before the round's card lands", () => {
-    const caster = hero("a", { hp: 100, max: 100, spells: ["lightning"] });
-    let s = make({
-      heroes: [caster],
-      wounds: 16,
-      script: { rolls: [false], cardOrder: ["claw-1"] },
+describe("C5/02 EV-03 nothing but wounds ends him", () => {
+  const atTwo = (heroes: BattleConfig["heroes"], rolls: boolean[], cardOrder: string[] = []) =>
+    make({
+      heroes,
+      kept: { start: 20, phases: 2 },
+      wounds: 2,
+      script: { rolls, cardOrder },
     });
-    s = round(s, { a: { kind: "spell", spell: "lightning" } });
-    expect([s.foe.wounds, s.phases]).toEqual([12, 1]);
-    // The face-up Claw resolves with the ability he has now: 5 + 2.
-    expect(lastResult(s).amount).toBe(7);
+
+  it("(a) lost rounds of attack, guard, spend, change of pick and Pick for leave his wounds", () => {
+    const heroes = [
+      strong("a", { canGuard: true, spendable: [{ id: "map", wild: 5 }] }),
+      strong("b", { spells: ["magic_missile"], spendable: [{ id: "map-b", wild: 5 }] }),
+    ];
+    // The Claws and the trait cards: nothing here regrows him.
+    let s = atTwo(heroes, [false, false, false], ["claw-1", "claw-2", "trait-melee"]);
+    s = round(s, { a: { kind: "guard" } });
+    s = round(s, { a: { kind: "spend", item: "map" } });
+    s = choose(s, "pad-a", "fight");
+    s = pick(s, "a", attack);
+    s = changePick(s, "a");
+    s = pick(s, "a", attack);
+    s = pickFor(tick(s, 30), { deviceId: "pad-a", heroId: "b" });
+    expect(s.round).toBe(3);
+    expect(s.node).toBe("choice");
+    expect(s.foe.wounds).toBe(2);
+    expect(s.result).toBeNull();
   });
 
-  it("a blow that crosses both lines fires both, one Rend each", () => {
-    const s = round(make({ wounds: 9, script: { rolls: [true] } }));
-    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([3, 2, 4]);
+  it("(a) only a cut takes the last wounds, and 0 wins", () => {
+    // His Ward takes the Missile; the Lightning cuts the last 2.
+    const casters = [
+      hero("a", { spells: ["lightning"] }),
+      hero("b", { spells: ["magic_missile"] }),
+    ];
+    const s = round(atTwo(casters, []), {
+      a: { kind: "spell", spell: "lightning" },
+      b: { kind: "spell", spell: "magic_missile" },
+    });
+    expect([s.foe.wounds, s.result?.kind]).toEqual([0, "won"]);
+  });
+
+  it("(a) a fall of every hero ends the battle with his wounds as they were", () => {
+    const s = round(atTwo([hero("a", { hp: 1 })], [false], ["claw-1"]));
+    expect([s.foe.wounds, s.result?.kind]).toEqual([2, "fallen"]);
+  });
+
+  it("(a) the 1.0 pool holds no Inventive card (DEC-581)", () => {
+    expect([...VIRTUES.keys()].filter((id) => /inventive/i.test(id))).toEqual([]);
+  });
+
+  it("(b) a retreat with a move left ends the battle and keeps the wounds cut", () => {
+    let s = make({ script: { rolls: [true], cardOrder: ["claw-1", "claw-2"] } });
+    s = round(s);
+    expect(s.canRetreat).toBe(true);
+    s = choose(s, "pad-a", "retreat");
+    // The retreat draws from the pile the phase has not reached: still above the line.
+    expect([s.result?.kind, s.foe.wounds]).toEqual(["retreated", 14]);
+  });
+
+  it("(b) a guard's covered retreat keeps them too", () => {
+    let s = round(
+      make({
+        heroes: [strong("a", { canGuard: true })],
+        script: { rolls: [true], cardOrder: ["claw-1", "claw-2"] },
+      }),
+    );
+    s = coverRetreat(choose(s, "pad-a", "retreat"), "a", true);
+    expect([s.result?.kind, s.foe.wounds]).toEqual(["retreated", 14]);
   });
 });
 
-describe("C5/02 EV-04 he falls at 0", () => {
-  it("is won at once, with no phase and no revival", () => {
-    const s = round(make({ wounds: 6, script: { rolls: [true] } }));
-    expect(s.result?.kind).toBe("won");
-    expect(s.foe.wounds).toBe(0);
-    expect(s.phases).toBe(0);
-    expect(round(s).result?.kind).toBe("won");
-    expect(continueBattle(saveBattle(s)).foe.wounds).toBe(0);
-  });
-});
-
-describe("C5/02 EV-05 Crushing blow grows at each phase", () => {
-  const lost = (phases: number, card: string) =>
-    lastResult(
-      round(make({ kept: { start: 20, phases }, script: { rolls: [false], cardOrder: [card] } })),
-    ).amount;
+describe("C5/02 EV-05 Crushing blow adds to every hit and grows with the phase", () => {
+  const at = (phases: number, card: string, over: Over = {}) =>
+    make({
+      kept: { start: 20, phases },
+      script: { rolls: [false], cardOrder: [card] },
+      ...over,
+    });
 
   it("a lost Claw round hits 6, 7 and 8", () => {
-    expect([0, 1, 2].map((phases) => lost(phases, "claw-1"))).toEqual([6, 7, 8]);
+    expect([0, 1, 2].map((p) => lastResult(round(at(p, "claw-1"))).amount)).toEqual([6, 7, 8]);
   });
 
-  it("a phase-3 Rend hits 2 x 5 + 3 = 13", () => {
-    expect(lost(2, "rend-1")).toBe(13);
+  it("a Rend hits 11 in phase 1 and 13 in phase 3", () => {
+    expect([0, 2].map((p) => lastResult(round(at(p, "rend-1"))).amount)).toEqual([11, 13]);
   });
 
   it("a trait card is 1 bigger than a Claw", () => {
-    expect(lost(0, "trait-melee")).toBe(7);
+    expect(lastResult(round(at(0, "trait-melee"))).amount).toBe(7);
   });
 
-  it("is added before a guard's cut", () => {
-    const guard = hero("a", { hp: 100, max: 100, canGuard: true });
-    const s = round(
-      make({
-        heroes: [guard],
-        kept: { start: 20, phases: 2 },
-        script: { rolls: [false], cardOrder: ["rend-1"] },
-      }),
-      { a: { kind: "guard" } },
-    );
-    // A quarter or a half of 13, rounded up.
-    expect([4, 7]).toContain(lastResult(s).amount);
+  it("a Sweep hits everyone standing for half the level and the bonus", () => {
+    const heroes = [strong("a"), strong("b")];
+    const s = round(at(2, "sweep", { heroes }));
+    expect(lastResult(s).hits).toEqual([
+      { heroId: "a", amount: 6 },
+      { heroId: "b", amount: 6 },
+    ]);
+    expect(s.heroes.map((h) => h.hp)).toEqual([994, 994]);
   });
 
-  it("is not added to a retreat's last attack", () => {
-    const s = choose(
-      make({ kept: { start: 20, phases: 2 }, script: { cardOrder: ["claw-1"] } }),
-      "pad-a",
-      "retreat",
-    );
-    expect(s.log.find((row) => row.kind === "battle.last-attack")?.data.amount).toBe(5);
+  it("is added to the retreat's last attack in each phase", () => {
+    const last = (p: number) =>
+      lastOf(choose(at(p, "claw-1"), "pad-a", "retreat"), "battle.last-attack").amount;
+    expect([0, 1, 2].map(last)).toEqual([6, 7, 8]);
   });
-});
 
-describe("DEC-557 a Rend hits twice the level for every foe", () => {
-  it("hits 4 from a level-2 foe's Rend", () => {
-    const foe = {
-      id: "oreks",
-      level: 2,
-      wounds: 99,
-      cards: [{ id: "r", name: "Rend", hit: null, rend: true }],
-    };
-    const s = round(startBattle(config({ foe, heroes: [strong()], script: { rolls: [false] } })));
-    expect(lastResult(s).amount).toBe(4);
+  it("is added to the on-guard stance card in each phase", () => {
+    const stance = (p: number) =>
+      lastOf(at(p, "claw-1", { stance: "on-guard" }), "battle.stance").amount;
+    expect([0, 1, 2].map(stance)).toEqual([6, 7, 8]);
+  });
+
+  it("is added before a guard's cut: a covered phase-3 Rend is a guarded hit of 13", () => {
+    const heroes = [strong("a", { canGuard: true })];
+    const guarded = (s: BattleState) => lastResult(round(s, { a: { kind: "guard" } })).amount;
+    const seen = new Set<number>();
+    for (let n = 0; n < 20; n += 1) {
+      const seed = `guard-${n}`;
+      const warden = guarded(at(2, "rend-1", { heroes, seed }));
+      // The same seeded rule on a plain foe's card of 13.
+      const plain = guarded(
+        startBattle(
+          config({
+            seed,
+            heroes,
+            foe: { id: "plain", level: 5, cards: [{ id: "r", name: "Hit", hit: 13 }] },
+            script: { rolls: [false] },
+          }),
+        ),
+      );
+      expect(warden).toBe(plain);
+      seen.add(Number(warden));
+    }
+    expect([...seen].sort()).toEqual([4, 7]);
   });
 });
 
@@ -184,72 +273,140 @@ describe("C5/02 EV-07 his strength stays 5 in every phase", () => {
   });
 });
 
-describe("C5/02 EV-03 nothing but wounds ends him", () => {
-  const atTwo = (heroes: BattleConfig["heroes"], rolls: boolean[], item?: boolean) =>
-    make({
-      heroes: heroes.map((h) => (item ? { ...h, spendable: [{ id: "map", wild: 5 }] } : h)),
-      kept: { start: 20, phases: 2 },
-      wounds: 2,
-      script: { rolls },
+describe("C5/02 EV-10 a phase fires from any wound source", () => {
+  const cutOne: BattleTuning = {
+    ...tuning(),
+    spellCut: { magic_missile: 1, lightning: 4, fireball: 4 },
+  };
+  // The Ward is spent, so the spell below is not cancelled.
+  const spell = (kept: BossKept, wounds: number) => {
+    const s = make({
+      tuning: cutOne,
+      heroes: [strong("a", { spells: ["magic_missile"] })],
+      kept,
+      wounds,
+      script: { rolls: [false], cardOrder: ["claw-1"] },
     });
+    s.foe.wardUsed = true;
+    return round(s, { a: { kind: "spell", spell: "magic_missile" } });
+  };
 
-  it("(a) lost rounds of attack, guard, spend, change of pick and Pick for leave his wounds", () => {
-    const heroes = [
-      hero("a", { hp: 100, max: 100, canGuard: true }),
-      hero("b", { hp: 100, max: 100, spells: ["magic_missile"] }),
-    ];
-    let s = atTwo(heroes, [false, false, false], true);
-    s = round(s, { a: { kind: "guard" } });
-    s = round(s, { a: { kind: "spend", item: "map" } });
-    s = choose(s, "pad-a", "fight");
-    s = pick(s, "a", attack);
-    s = changePick(s, "a");
-    s = pick(s, "a", attack);
-    s = pickFor(tick(s, 30), { deviceId: "pad-a", heroId: "b" });
-    expect(s.round).toBe(3);
-    expect(s.node).toBe("choice");
-    expect(s.foe.wounds).toBe(2);
-    expect(s.result).toBeNull();
+  it("(a) a spell cut of 1 from 14 enters phase 2 before the card lands", () => {
+    const s = spell({ start: 20, phases: 0 }, 14);
+    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([13, 1, 3]);
+    // The face-up Claw resolves with the ability he has now: 5 + 2.
+    expect(lastResult(s).amount).toBe(7);
   });
 
-  it("(a) only a Fight cut takes the last wounds, and 0 wins", () => {
-    const caster = hero("a", { spells: ["magic_missile"] });
-    const s = round(atTwo([caster], []), { a: { kind: "spell", spell: "magic_missile" } });
-    expect([s.foe.wounds, s.result?.kind]).toEqual([0, "won"]);
+  it("(b) a Bold stance cut of 1 does the same at the start", () => {
+    const s = make({ kept: { start: 20, phases: 0 }, wounds: 14, stance: "bold" });
+    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([13, 1, 3]);
+    expect(phaseRows(s)).toHaveLength(1);
   });
 
-  it("(a) a fall of every hero ends the battle with his wounds as they were", () => {
-    const s = round(atTwo([hero("a", { hp: 1 })], [false]));
-    expect([s.foe.wounds, s.result?.kind]).toEqual([2, "fallen"]);
-  });
-
-  it("(a) the 1.0 pool holds no Inventive card (DEC-581)", () => {
-    expect([...VIRTUES.keys()].filter((id) => /inventive/i.test(id))).toEqual([]);
-  });
-
-  it("(b) a retreat with a move left ends the battle and keeps the wounds cut", () => {
-    let s = make({ script: { rolls: [true] } });
-    s = round(s);
-    expect(s.canRetreat).toBe(true);
-    s = choose(s, "pad-a", "retreat");
-    expect([s.result?.kind, s.foe.wounds]).toEqual(["retreated", 14]);
-  });
-
-  it("(b) a guard's covered retreat keeps them too", () => {
-    const guard = hero("a", { fight: 12, hp: 100, max: 100, canGuard: true });
-    let s = round(make({ heroes: [guard], script: { rolls: [true] } }));
-    s = coverRetreat(choose(s, "pad-a", "retreat"), "a", true);
-    expect([s.result?.kind, s.foe.wounds]).toEqual(["retreated", 14]);
-  });
-
-  it("with no move left there is no Retreat", () => {
-    const s = make({ canRetreat: false });
-    expect(s.node).toBe("actions");
-    expect(choose(s, "pad-a", "retreat")).toEqual(s);
+  it("(c) from phase 2 at 7, a spell cut of 1 enters phase 3", () => {
+    const s = spell({ start: 20, phases: 1 }, 7);
+    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([6, 2, 4]);
+    expect(phaseRows(s)).toHaveLength(1);
   });
 });
 
-describe("C5/02 retreat and return (DEC-567)", () => {
+describe("C5/02 EV-11 one blow over both lines to 0", () => {
+  it("plays phase 2, then phase 3, then the win", () => {
+    const huge: BattleTuning = {
+      ...tuning(),
+      spellCut: { magic_missile: 2, lightning: 4, fireball: 14 },
+    };
+    const start = make({
+      tuning: huge,
+      heroes: [strong("a", { spells: ["fireball"] })],
+      kept: { start: 20, phases: 0 },
+      wounds: 14,
+    });
+    start.foe.wardUsed = true;
+    const s = round(start, { a: { kind: "spell", spell: "fireball" } });
+    const order = s.log
+      .filter((row) => row.kind === "boss.phase" || row.kind === "battle.close")
+      .map((row) => row.data.phase ?? row.data.kind);
+    expect(order).toEqual([1, 2, "won"]);
+    expect([s.foe.wounds, s.phases, rends(s), s.result?.kind]).toEqual([0, 2, 4, "won"]);
+    expect(continueBattle(saveBattle(s)).foe.wounds).toBe(0);
+  });
+});
+
+describe("C5/02 EV-12 Howl may lift him over a line; phases are one-way", () => {
+  it("regrows 2, undoes nothing and fires nothing twice", () => {
+    let s = make({
+      heroes: [strong("a", { fight: 14, spells: ["magic_missile"] })],
+      kept: { start: 20, phases: 1 },
+      wounds: 13,
+      script: { rolls: [false, false, true], cardOrder: ["howl", "claw-1", "claw-2"] },
+    });
+    s.foe.wardUsed = true;
+    s = round(s);
+    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([15, 1, 3]);
+    expect(lastResult(s)).toMatchObject({ regrown: 2, hits: [] });
+    expect(s.heroes[0]?.hp).toBe(1000);
+    s = round(s, { a: { kind: "spell", spell: "magic_missile" } });
+    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([13, 1, 3]);
+    s = round(s);
+    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([6, 2, 4]);
+    expect(phaseRows(s)).toHaveLength(1);
+  });
+
+  it("never regrows him past his starting count", () => {
+    const s = round(make({ script: { rolls: [false], cardOrder: ["howl"] } }));
+    expect(s.foe.wounds).toBe(20);
+    expect(lastResult(s).regrown).toBe(0);
+  });
+
+  it("as the retreat's last attack, hits nobody", () => {
+    const s = choose(
+      make({ wounds: 10, kept: { start: 20, phases: 1 }, script: { cardOrder: ["howl"] } }),
+      "pad-a",
+      "retreat",
+    );
+    expect([s.foe.wounds, s.heroes[0]?.hp, s.result?.kind]).toEqual([12, 1000, "retreated"]);
+    expect(s.log.filter((row) => row.kind === "battle.last-attack")).toEqual([]);
+  });
+});
+
+describe("C5/02 EV-13 a retreat and a return keep the phase and the deck", () => {
+  it("meets the deck as it lay: cards left, Rends left and discards", () => {
+    let s = make({ kept: { start: 20, phases: 1 }, wounds: 12 });
+    for (let i = 0; i < 5; i += 1) s = round({ ...s, script: { ...s.script, rolls: [false] } });
+    s = choose(s, "pad-a", "retreat");
+    const left = deckPiles(s);
+    const again = make({
+      kept: {
+        start: 20,
+        phases: s.phases,
+        deck: { order: s.deck, pos: s.deckPos, cycle: s.cycle },
+      },
+      wounds: s.foe.wounds,
+      seed: "another-visit",
+    });
+    expect(deckPiles(again)).toEqual(left);
+    expect([left.held, again.phases, rends(again)]).toEqual([9, 1, 3]);
+    expect(again.deck).toContain("rend-phase-1");
+    expect(phaseRows(again)).toEqual([]);
+  });
+
+  it("refuses a kept deck that names a card he does not hold", () => {
+    expect(() =>
+      make({ kept: { start: 20, phases: 0, deck: { order: ["gone"], pos: 0, cycle: 0 } } }),
+    ).toThrow("gone");
+  });
+
+  it("keeps the starting count for the lines, whoever comes back", () => {
+    // Left by a solo hero at 15 of 20; two heroes return. 13 of 20 is the line, not 14 of 21.
+    const heroes = [strong("a"), strong("b", { fight: 0 })];
+    const s = round(
+      make({ heroes, kept: { start: 20, phases: 0 }, wounds: 20, script: { rolls: [true] } }),
+    );
+    expect([s.foe.wounds, s.phases]).toEqual([14, 0]);
+  });
+
   it("never steps him up, even when the roll would", () => {
     const s = choose(make({ script: { stepUp: true } }), "pad-a", "retreat");
     expect(s.result?.stepUp).toBe(false);
@@ -262,34 +419,39 @@ describe("C5/02 retreat and return (DEC-567)", () => {
       heroes: ["a"],
       gold: {},
     });
-    expect(close.foe).toMatchObject({ from: 5, to: 5, stepped: false, wounds: 20 });
+    expect(close.foe).toMatchObject({ from: 5, to: 5, stepped: false });
   });
+});
 
-  it("starts again in the phase he was left in, with its Rends in the deck", () => {
-    const s = make({ kept: { start: 21, phases: 1 }, wounds: 12 });
-    expect([s.foe.wounds, s.phases, rends(s), deckPiles(s).held]).toEqual([12, 1, 3, 9]);
-    expect(phaseRows(s)).toEqual([]);
+describe("C5/02 EV-14 the retreat follows DEC-687", () => {
+  it("with no move left there is no Retreat", () => {
+    const s = make({ canRetreat: false });
+    expect(s.node).toBe("actions");
+    expect(choose(s, "pad-a", "retreat")).toEqual(s);
   });
+});
 
-  it("keeps the starting count for the lines, whoever comes back", () => {
-    // Left by a solo hero at 15 of 20; two heroes return. 13 of 20 is the line, not 14 of 21.
-    const heroes = [strong("a"), hero("b", { fight: 0, hp: 100, max: 100 })];
+describe("C5/02 EV-16 a Rend is twice the level for every foe", () => {
+  it("hits 6 from a level-3 foe", () => {
+    const foe = {
+      id: "oreks",
+      level: 3,
+      wounds: 99,
+      cards: [{ id: "r", name: "Rend", hit: null, rend: true }],
+    };
     const s = round(
-      make({ heroes, kept: { start: 20, phases: 0 }, wounds: 20, script: { rolls: [true] } }),
+      startBattle(
+        config({ foe, heroes: [hero("a", { hp: 12, max: 12 })], script: { rolls: [false] } }),
+      ),
     );
-    expect([s.foe.wounds, s.phases]).toEqual([14, 0]);
-  });
-
-  it("never fires a phase a second time", () => {
-    const s = round(
-      make({ kept: { start: 20, phases: 1 }, wounds: 12, script: { rolls: [true] } }),
-    );
-    expect([s.foe.wounds, s.phases, rends(s)]).toEqual([6, 2, 4]);
+    expect(lastResult(s).amount).toBe(6);
+    expect(s.heroes[0]?.hp).toBe(6);
   });
 });
 
 describe("C5/02 the battle's numbers come from the tuning", () => {
-  it("reads the trait card's extra hit point", () => {
+  it("reads the trait card's extra hit point and the Warden's numbers", () => {
     expect(tuning().traitExtraHitPoints).toBe(1);
+    expect(tuning().warden.howlRegrow).toBe(2);
   });
 });

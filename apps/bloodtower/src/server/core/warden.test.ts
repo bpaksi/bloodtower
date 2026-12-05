@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type BattleLocal, battleSceneOf } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
+import { openOutcomeWait } from "../../engine/loops/game/loop.ts";
 import { enterWithoutEvents } from "../../engine/loops/session/enterKit.ts";
 import { initialShellState, type ShellState } from "../../engine/loops/session/state.ts";
 import { stepShell } from "../../engine/loops/session/stepShell.ts";
@@ -112,21 +113,19 @@ const allAttack = (state: ShellState): ShellState => {
 };
 
 describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
-  // Amended 2026-12-05 (Bob): The Warden has no Ward (DEC-688), so a test foe holds it.
-  it("(a) a test foe's Ward cancels the Missile: Lightning and Missile in round 1 cut 4", () => {
+  it("(a) The Warden's Ward cancels the Missile: Lightning and Missile in round 1 cut 4", () => {
     let state = toDayOne(
-      "~test-event:foes~test-at:N-egans-end~test-skulls:N-egans-end=1,N-dayside=1~test-battle:wounds=20+rolls=l+ability=ward",
+      "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:rolls=l+cards=claw-1",
     );
-    const endTurn = open(state).find((row) => row.actionId === "end-turn");
-    state = endWaits(press(state, endTurn?.promptId ?? "end-turn"));
-    state = press(state, "--fight");
+    state = press(press(state, "--enter"), "--open");
+    expect(sceneFoe(state)).toMatchObject({ id: "warden", wounds: 23 });
     expect(battle(state).battle.foe.ward).toBe(true);
     state = press(state, "--fight");
     state = act(state, "hero-a", "attack");
     state = act(state, "hero-b", "spell-lightning");
     state = act(state, "hero-c", "spell-magic_missile");
     state = act(state, "hero-d", "attack");
-    expect(sceneFoe(state).wounds).toBe(16);
+    expect(sceneFoe(state).wounds).toBe(23 - 4);
     const spells = battle(state).battle.log.find((row) => row.kind === "round.spells");
     expect(spells?.data).toMatchObject({
       total: 4,
@@ -137,7 +136,8 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
   it("(b) a won round crosses The Warden's line with 3 cards in the draw pile", () => {
     // Four heroes start at 23, so the first line is 15. Rounds 1 to 4 lost; round 5 won cuts 4 from 19.
     let state = toDayOne(
-      "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=19+rolls=llllw",
+      // The cards named come first, so no Howl lifts the count before the line.
+      "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=19+rolls=llllw+cards=claw-1.claw-2.sweep.trait-melee.trait-humanoid",
     );
     state = press(press(state, "--enter"), "--open");
     expect(sceneFoe(state)).toMatchObject({ id: "warden", name: "The Warden", level: 5 });
@@ -166,5 +166,29 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
       lands: false,
     });
     expect(after.log.filter((row) => row.kind === "boss.phase")).toHaveLength(1);
+  });
+});
+
+describe("C5/02 EV-15 The Warden's fall wins the game", () => {
+  it("plays the win scene and then the end, with no vote", () => {
+    let state = toDayOne(
+      "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=2+rolls=w",
+    );
+    state = allAttack(press(press(state, "--enter"), "--open"));
+
+    const seen: string[] = [];
+    for (let turns = 0; turns < 40 && state.loops.stack.length > 0; turns += 1) {
+      const outcome = openOutcomeWait(state.loops.stack);
+      const wait =
+        outcome ?? openChapterWait(state.loops.stack, state.play) ?? openDayWait(state.loops.stack);
+      if (!wait) break;
+      seen.push(outcome ? `outcome:${outcome.id}` : `other:${wait.id}`);
+      state = step(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
+    }
+    // The win scene, then the summary, with nothing asked of the table on the way: no vote.
+    expect(seen).toEqual(["outcome:outcome-scene", "outcome:outcome-summary"]);
+    // The game is over: no Tower, turn or day is left, only the table's next-game presses.
+    expect(state.loops.stack.map((row) => row.loopId)).toEqual(["session"]);
+    expect(open(state).map((row) => row.actionId)).toEqual(["play-again", "back"]);
   });
 });

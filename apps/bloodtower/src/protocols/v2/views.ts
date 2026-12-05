@@ -517,6 +517,13 @@ const battleBeatSchema = z.strictObject({
   cut: z.number().int().min(0).max(999).nullable(),
   /** A lost round's hit, in hit points (DEC-703, DEC-556). */
   hit: z.number().int().min(0).max(999).nullable(),
+  /** A lost round whose Sweep struck more than one hero: each one's hit (DEC-557). */
+  swept: z
+    .array(z.strictObject({ heroId: heroIdSchema, hit: z.number().int().min(0).max(999) }))
+    .max(16)
+    .optional(),
+  /** A lost round whose card was a Howl: the wounds the foe regrew (DEC-557). */
+  regrown: z.number().int().min(0).max(999).optional(),
   /** The battle's close; absent on a round's own beat. */
   holdMs: z.number().int().min(1).max(60_000),
   lineId: z.string().min(1).max(80).nullable(),

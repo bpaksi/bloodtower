@@ -2,7 +2,6 @@ import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
-  adversaryIssues,
   type BaseContentPack,
   baseContentPackSchema,
   flagCoverageIssues,
@@ -397,7 +396,6 @@ export const loadPackV2Dir = (dir: string, packsV2Root?: string): PackV2LoadResu
       ...flagCoverageIssues(story),
       ...sceneDataIssues(story),
       ...towerUnlockIssues(story),
-      ...adversaryIssues(story),
     ];
     if (semantic.length > 0) {
       return {

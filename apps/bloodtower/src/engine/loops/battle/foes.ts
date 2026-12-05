@@ -1,6 +1,6 @@
-import type { PackAdversary } from "../../../protocols/pack-v2/index.ts";
 import { bossDeck } from "../../rules/battle/boss.ts";
-import type { FoeInput, RoundCard } from "./loop.ts";
+import type { BattleTuning } from "../../rules/battle/index.ts";
+import type { BossKept, FoeInput, RoundCard } from "./loop.ts";
 
 /*
  * The foes of 1.0 until the A1 art run and the pack's foe entries land (Q-C4-15, C5). A pack has no
@@ -41,20 +41,34 @@ export const foeCards = (): RoundCard[] =>
     hit: null,
   }));
 
-/** What a retreat keeps of the adversary besides his level and wounds (DEC-567). */
-export type BossKept = { start?: number; phases?: number };
+export type { BossKept };
 
-/** The Tower's adversary as a battle's foe: the story names them, the boss rules deal the deck. */
-export const bossInput = (
-  adversary: PackAdversary,
+/**
+ * The Warden (DEC-688), who waits at the top of the Tower: Crushing blow on every hit and a Ward
+ * (Bob, 2026-12-05). His level and numbers are the base tuning's `tower.warden`.
+ */
+export const WARDEN: FoeEntry & { abilities: readonly string[] } = {
+  id: "warden",
+  name: "The Warden",
+  traits: ["Melee", "Humanoid"],
+  abilities: ["Crushing blow", "Ward"],
+};
+
+/**
+ * The Warden as a battle's foe. `level` is the one he fights at (easy and hard shift it, DEC-569);
+ * `countLevel` is his own, which sizes his wounds at any difficulty. `kept` is what a retreat left.
+ */
+export const wardenInput = (
   level: number,
-  traitExtra: number,
+  countLevel: number,
+  tuning: BattleTuning,
   kept: BossKept = {},
 ): FoeInput => ({
-  id: adversary.id,
+  id: WARDEN.id,
   level,
-  cards: bossDeck(level, adversary.traits, traitExtra),
-  boss: { crushing: adversary.ability.amount, ...kept },
+  ward: WARDEN.abilities.includes("Ward"),
+  cards: bossDeck(level, WARDEN.traits, tuning.traitExtraHitPoints),
+  boss: { ...kept, countLevel },
 });
 
 export const foeInput = (level: number, disaster: boolean): FoeInput => {

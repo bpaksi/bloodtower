@@ -1,5 +1,5 @@
 import { eventRng } from "@dark-tower/rng";
-import { bossPhasesDue, crushingBlow } from "../../rules/battle/boss.ts";
+import { bossPhasesDue, type CardEffect, crushingBlow, sweepHit } from "../../rules/battle/boss.ts";
 import {
   type BattleTuning,
   fallGoldLoss,
@@ -39,13 +39,21 @@ export type RoundCard = {
   id: string;
   name: string;
   /**
-   * Hit points the card takes off the hero it lands on. Null: the foe's level (tuning lost_round),
-   * and twice it for a Rend (DEC-557).
+   * Hit points the card takes off a hero it lands on. Null: the foe's level (tuning lost_round),
+   * twice it for a Rend, and half of it rounded up for a Sweep (DEC-557).
    */
   hit: number | null;
   /** DEC-567, DEC-909: a Rend card, counted by the foe panel's "Rends left". */
   rend?: boolean;
+  /** DEC-557: Sweep hits everyone standing; Howl hits nobody and regrows the foe's wounds. */
+  effect?: CardEffect;
 };
+
+/** The adversary's deck as a retreat left it (DEC-567): the order, the place in it and the cycle. */
+export type BossDeckKept = { order: string[]; pos: number; cycle: number };
+
+/** What a retreat keeps of the adversary besides his wounds. */
+export type BossKept = { start?: number; phases?: number; deck?: BossDeckKept };
 
 /** DEC-553: an ability that fires once before round 1. Ambush hits one random hero for the foe's level. */
 export type FoeAbility = { name: string; kind: "ambush" | "hit-each"; amount?: number };
@@ -66,11 +74,11 @@ export type FoeInput = {
   cards: RoundCard[];
   disaster?: boolean;
   /**
-   * DEC-567, DEC-688: the Tower's adversary. He changes phase at two thirds and one third wounds
-   * left, `crushing` makes a lost round's hit bigger, and a retreat never steps him up. `start` and
-   * `phases` are what a retreat kept; absent, this battle's full count and none.
+   * DEC-567, DEC-688: the Tower's adversary. He changes phase at his lines, Crushing blow adds to
+   * every hit he lands, and a retreat never steps him up. `countLevel` sizes his wounds when his
+   * level is shifted (DEC-569). The rest is what a retreat kept; absent, a first meeting.
    */
-  boss?: { crushing: number; start?: number; phases?: number };
+  boss?: BossKept & { countLevel?: number };
 };
 
 export type BattleHeroInput = {
@@ -153,8 +161,8 @@ export type BattleState = {
     wardUsed: boolean;
     colossus: boolean;
     disaster: boolean;
-    /** The Tower's adversary: their Crushing blow, and the count their phase lines are read from. */
-    boss?: { crushing: number; start: number };
+    /** The Tower's adversary: the starting count their phase lines are read from. */
+    boss?: { start: number };
   };
   cards: RoundCard[];
   heroes: BattleHero[];
@@ -302,23 +310,69 @@ export const addBossRend = (state: BattleState, rend: Partial<RoundCard> = {}): 
 };
 
 /**
- * Every cut to the foe's wounds. DEC-567: a boss that is still standing fires each phase line the
- * cut crossed, once. `phases` only ever rises, so no healing fires one again.
+ * DEC-567, DEC-658: checked after every wound change. The boss fires each line the count is at or
+ * below, once and in order, a blow to 0 included. `phases` only ever rises, so no regrowth fires one
+ * again.
  */
+const firePhases = (s: BattleState): void => {
+  if (!s.foe.boss) return;
+  const { phaseLines } = s.tuning.warden;
+  while (s.phases < bossPhasesDue(phaseLines, s.foe.boss.start, s.foe.wounds)) pushRend(s);
+};
+
+/** Every cut to the foe's wounds. */
 const cutFoe = (s: BattleState, amount: number): void => {
   if (amount === 0) return;
   s.foe.wounds = Math.max(0, s.foe.wounds - amount);
-  if (!s.foe.boss || s.foe.wounds === 0) return;
-  while (s.phases < bossPhasesDue(s.foe.boss.start, s.foe.wounds)) pushRend(s);
+  firePhases(s);
 };
 
-const cardHit = (s: BattleState, card: RoundCard): number =>
-  card.hit ?? (card.rend ? 2 * s.foe.level : s.foe.level);
+/** DEC-557: Howl. A boss never regrows past the count they started with. */
+const regrowFoe = (s: BattleState): number => {
+  const most = s.foe.boss?.start ?? Number.POSITIVE_INFINITY;
+  const regrown = Math.max(0, Math.min(s.tuning.warden.howlRegrow, most - s.foe.wounds));
+  s.foe.wounds += regrown;
+  note(s, "foe.regrow", { amount: regrown, wounds: s.foe.wounds });
+  firePhases(s);
+  return regrown;
+};
 
-/** DEC-688: a lost round's hit, the boss's Crushing blow included. */
-const lostRoundHit = (s: BattleState, card: RoundCard | undefined): number =>
-  (card ? cardHit(s, card) : s.foe.level) +
-  (s.foe.boss ? crushingBlow(s.foe.boss.crushing, s.phases) : 0);
+const cardHit = (s: BattleState, card: RoundCard): number => {
+  if (card.hit !== null) return card.hit;
+  if (card.effect === "sweep") return sweepHit(s.foe.level);
+  return card.rend ? 2 * s.foe.level : s.foe.level;
+};
+
+/** DEC-688: every hit the foe lands, the boss's Crushing blow included, before any guard's cut. */
+const foeHit = (s: BattleState, card: RoundCard): number => {
+  if (!s.foe.boss) return cardHit(s, card);
+  const { crushingHitPoints, crushingPerPhase } = s.tuning.warden;
+  return cardHit(s, card) + crushingBlow(crushingHitPoints, crushingPerPhase, s.phases);
+};
+
+type HeroHit = { heroId: string; amount: number };
+type Landing = { hits: HeroHit[]; regrown: number | null };
+
+/**
+ * One round card landing. Howl regrows and hits nobody. A guard takes one guarded hit for the party
+ * (DEC-319, DEC-556). Otherwise Sweep hits everyone standing, and any other card one hero.
+ */
+const landCard = (
+  s: BattleState,
+  card: RoundCard,
+  guard: BattleHero | null,
+  target: () => BattleHero,
+): Landing => {
+  if (card.effect === "howl") return { hits: [], regrown: regrowFoe(s) };
+  const normal = foeHit(s, card);
+  if (guard) return { hits: [{ heroId: guard.id, amount: guardedHit(s, normal) }], regrown: null };
+  const struck = card.effect === "sweep" ? standing(s) : [target()];
+  return { hits: struck.map((h) => ({ heroId: h.id, amount: normal })), regrown: null };
+};
+
+const applyHits = (s: BattleState, hits: HeroHit[], ports: BattlePorts): void => {
+  for (const row of hits) hit(s, heroById(s, row.heroId), row.amount, ports);
+};
 
 const corrupt = (s: BattleState, hero: BattleHero, ports: BattlePorts): void => {
   if (ports.corrupt) {
@@ -411,14 +465,14 @@ const applyStance = (s: BattleState, ports: BattlePorts): void => {
     note(s, "battle.stance", { stance: "bold", cut: 1 });
   } else if (s.stance === "on-guard") {
     const card = drawCard(s);
-    const target = pickTarget(s, standing(s));
+    const { hits } = landCard(s, card, null, () => pickTarget(s, standing(s)));
     note(s, "battle.stance", {
       stance: "on-guard",
       card: card.id,
-      heroId: target.id,
-      amount: cardHit(s, card),
+      heroId: hits[0]?.heroId ?? null,
+      amount: hits[0]?.amount ?? 0,
     });
-    hit(s, target, cardHit(s, card), ports);
+    applyHits(s, hits, ports);
   } else {
     note(s, "battle.stance", { stance: "none" });
   }
@@ -437,16 +491,13 @@ const retreatGuardOf = (s: BattleState): BattleHero | undefined => {
 /** MEC-038's last attack. `coveredBy` is the guard who covers it: a guarded hit on them (DEC-680, DEC-556). */
 const retreat = (s: BattleState, ports: BattlePorts, coveredBy: string | null = null): void => {
   const card = drawCard(s);
-  const target = coveredBy ? heroById(s, coveredBy) : pickTarget(s, standing(s));
-  const normal = cardHit(s, card);
-  const amount = coveredBy ? guardedHit(s, normal) : normal;
-  note(s, "battle.last-attack", {
-    card: card.id,
-    heroId: target.id,
-    amount,
-    guarded: coveredBy !== null,
-  });
-  hit(s, target, amount, ports);
+  const guard = coveredBy ? heroById(s, coveredBy) : null;
+  const { hits } = landCard(s, card, guard, () => pickTarget(s, standing(s)));
+  // One row for each hero struck; a Howl strikes nobody.
+  for (const row of hits) {
+    note(s, "battle.last-attack", { card: card.id, ...row, guarded: guard !== null });
+  }
+  applyHits(s, hits, ports);
   const verdict = gate(s, ports);
   // A retreat that fells everyone is a fall (DEC-671); the foe is never gone here.
   close(s, verdict === "game-lost" ? "game-lost" : verdict === "fallen" ? "fallen" : "retreated");
@@ -548,22 +599,22 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
     if (settle(s, ports)) return;
     if (s.foe.wonRoundAbility === "spines") spines(s, ports);
   } else {
-    const guard = guardOf(s);
-    const target = guard ?? pickTarget(s, standing(s));
-    const normal = lostRoundHit(s, card);
-    // DEC-319, DEC-556: the guard takes the hit for the party, cut to a seeded quarter to half.
-    const amount = guard ? guardedHit(s, normal) : normal;
+    if (!card) throw new Error(`Round ${s.round} has no revealed card to land.`);
+    const guard = guardOf(s) ?? null;
+    const { hits, regrown } = landCard(s, card, guard, () => pickTarget(s, standing(s)));
     note(s, "round.result", {
       round: s.round,
       won: false,
       strength,
       counted,
       ignored,
-      heroId: target.id,
-      amount,
-      guarded: Boolean(guard),
+      heroId: hits[0]?.heroId ?? null,
+      amount: hits[0]?.amount ?? 0,
+      hits,
+      regrown,
+      guarded: Boolean(guard) && hits.length > 0,
     });
-    hit(s, target, amount, ports);
+    applyHits(s, hits, ports);
   }
   if (settle(s, ports)) return;
   toChoice(s);
@@ -630,8 +681,8 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
     corruptions: h.corruptions ?? 0,
     out: h.hp <= 0,
   }));
-  const full = foeWounds(config.tuning, config.foe.level, heroes.length);
   const boss = config.foe.boss;
+  const full = foeWounds(config.tuning, boss?.countLevel ?? config.foe.level, heroes.length);
   // DEC-567: the Rends of the phases a retreat left him in are in the deck from the first shuffle.
   const kept = Array.from({ length: boss?.phases ?? 0 }, (_, i) => phaseRend(i + 1));
   const s: BattleState = {
@@ -648,7 +699,7 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
       wardUsed: false,
       colossus: config.foe.colossus ?? false,
       disaster: config.foe.disaster ?? false,
-      ...(boss ? { boss: { crushing: boss.crushing, start: boss.start ?? full } } : {}),
+      ...(boss ? { boss: { start: boss.start ?? full } } : {}),
     },
     cards: [...structuredClone(config.foe.cards), ...kept],
     heroes,
@@ -680,9 +731,20 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
     effects: [{ kind: "loop-trace", v: 1, loopId: BATTLE_LOOP_ID, phase: "enter" }],
     result: null,
   };
-  const first = shuffled(s);
-  const named = s.script.cardOrder.filter((id) => s.cards.some((c) => c.id === id));
-  s.deck = [...named, ...first.filter((id) => !named.includes(id))];
+  if (boss?.deck) {
+    // DEC-567: a return meets the deck as the retreat left it, never a fresh shuffle.
+    const unknown = boss.deck.order.filter((id) => !s.cards.some((c) => c.id === id));
+    if (unknown.length > 0) {
+      throw new Error(`The kept deck names cards the foe does not have: ${unknown.join(", ")}.`);
+    }
+    s.deck = [...boss.deck.order];
+    s.deckPos = boss.deck.pos;
+    s.cycle = boss.deck.cycle;
+  } else {
+    const first = shuffled(s);
+    const named = s.script.cardOrder.filter((id) => s.cards.some((c) => c.id === id));
+    s.deck = [...named, ...first.filter((id) => !named.includes(id))];
+  }
   advance(s, ports);
   return s;
 };
