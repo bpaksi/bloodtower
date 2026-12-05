@@ -27,6 +27,7 @@ import {
 } from "./support/acceptance.ts";
 import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
+import { expectUpperCornersClear, showErrorBanner } from "./support/ipadLayout.ts";
 
 /**
  * C4/12 (the Tomb on screen) and C4/06 EV-14 and EV-17, through the real host. The group stands at
@@ -458,7 +459,54 @@ const mapCells = (board: Page) =>
       ),
     );
 
+/** Each corridor card's three presses share one row, each label on one line, inside its card. */
+const expectPressRows = async (pad: Page, at: string) => {
+  const cards = await pad.locator("[data-corridor]").evaluateAll((rows) =>
+    rows.map((card) => {
+      const presses = [...card.querySelectorAll("button")].map((button) => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 8)));
+        const box = button.getBoundingClientRect();
+        return { top: Math.round(box.top), right: box.right, lines: lines.size };
+      });
+      return { inner: card.getBoundingClientRect().right, presses };
+    }),
+  );
+  expect(cards.length, `${at}: corridor cards`).toBe(3);
+  for (const card of cards) {
+    expect(card.presses.length, `${at}: presses on a card`).toBe(3);
+    expect(new Set(card.presses.map((p) => p.top)).size, `${at}: press rows`).toBe(1);
+    for (const press of card.presses) {
+      expect(press.lines, `${at}: lines in a press label`).toBe(1);
+      expect(press.right, `${at}: press inside its card`).toBeLessThanOrEqual(card.inner);
+    }
+  }
+};
+
 test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
+  test("#658: with an error banner the Tomb clears the upper corners, one press row a card", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const { seed } = findSeed("banner", "", (tomb) =>
+      Object.keys(tomb.rooms[0]?.doors ?? {}).length === 3 ? true : null,
+    );
+    const game = await startGame(browser, testInfo, seed, SOLO);
+    const { pad } = game;
+    try {
+      await enterTomb(game);
+      await expect(deviceMain(pad).locator("[data-corridor]")).toHaveCount(3);
+      await showErrorBanner(pad);
+      await expect(pad.locator(".bt-device-banner")).toBeVisible();
+      await expectUpperCornersClear(pad, "tomb with an error banner");
+      await expectPressRows(pad, "768x1024 with an error banner");
+      await pad.screenshot({ path: testInfo.outputPath("tomb-banner.png") });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
   test("EV-01, 02, 03, 06, 09, 10, 11 and C4/06 EV-17(a): the happy path to a won battle", async ({
     browser,
   }, testInfo) => {
