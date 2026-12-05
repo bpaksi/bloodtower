@@ -27,6 +27,8 @@ The Tower reuses the Tomb's two halves: the level's room map and the room view (
 
 - **Open the next door**, **Rest** (only at a found shrine; greyed otherwise), **Retreat**.
 - Stairs (the stair guard beaten): **Climb** goes up to the next level (Gamewright ruling).
+- Trap room (Bob, 2026-12-05): the result is one line per hero, all shown together (Copy rows 7, 22, 23: each hero's real loss after the 1 HP floor, DEC-960), and it is a HELD beat with one **Continue** (Copy row 16), not one per hero. It waits for a press; nothing on this screen moves on by itself.
+- Top level (Bob, 2026-12-05): the tower level's last room is The Warden's. The iPad shows the normal Tower room panel: the room name, **Fight** and **Retreat** (Retreat only with a move left, DEC-687). The board keeps the map left and shows The Warden's phase-1 painting (`foe.warden~phase-1`) in the room-view half. Fight starts The Warden's battle (C5/02), which hands to the round picker (C4 10) and C5/08's screens.
 - A guard or stair battle hands to the round picker (C4 10).
 
 ## Tokens
@@ -40,8 +42,8 @@ Back to the loop that called it (see ./plan.md).
 ## Values (filled from cards)
 
 - Level map: one row of 3 rooms per level, the stair guard last, levels basement / main / tower (DEC-566).
-- Shrine +2 HP each, once; trap −2 HP each (DEC-703).
-- Trap line: "Every hero loses 2 hit points." (locked by Loremaster, 2026-10-31), the second sentence of the Tomb's Falling Rocks line (C4-12 "Stones crash from the ceiling. Every hero loses 2 hit points."), reused for the Tower trap.
+- Shrine +2 HP each, once; trap −2 HP each, but never below 1 HP (DEC-703, DEC-960).
+- Trap lines (Loremaster, 2026-12-05): "{hero} loses {N} hit points." (N 2 or more), "{hero} loses 1 hit point.", "{hero} loses 0 hit points." (Copy rows 7, 22, 23): each hero's real hit-point loss. The old fixed line "Every hero loses 2 hit points." is false for a hero at 1 or 2 HP (DEC-960) and no longer applies. The Tomb's Falling Rocks line (C4-12) is a separate line and is not changed here.
 
 ## OPEN questions
 
