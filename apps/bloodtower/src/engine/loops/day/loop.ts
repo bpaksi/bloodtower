@@ -427,7 +427,9 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
 
     if (local.phase === "groups") {
       if (local.awaitingChild) {
-        const finished = ctx.getParentResult() as { groupId?: string } | undefined;
+        const finished = ctx.getParentResult() as
+          | { groupId?: string; gameWon?: boolean }
+          | undefined;
         if (!finished?.groupId) return { local, passComplete: false };
         local = {
           ...local,
@@ -435,8 +437,11 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
           awaitingChild: false,
           awaitingPress: false,
         };
-        // MEC-034 .9: a group that ended in the wild or at a skulled building draws (MEC-072).
-        if (
+        if (finished.gameWon) {
+          // DEC-567: The Warden has fallen. No event, later group or skull follows.
+          local = { ...local, phase: "done" };
+        } else if (
+          // MEC-034 .9: a group that ended in the wild or at a skulled building draws (MEC-072).
           eventForGroup(play, shell.seed, finished.groupId, eventTuningFrom(play.content.tuning))
         ) {
           noteNode(play, ".9");

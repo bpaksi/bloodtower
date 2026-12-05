@@ -1,8 +1,12 @@
 "use client";
 
 import type { BattleScene, DeviceView } from "bloodtower-protocols";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
 import { FightTowerMark } from "./TowerMark.tsx";
+
+/** How long a newly asked hero's buttons hold, so a double tap cannot pick for them. */
+const PICK_GUARD_MS = 500;
 
 type Offered = DeviceView["actions"][number];
 type BattleHeroView = BattleScene["heroes"][number];
@@ -78,11 +82,22 @@ export function RoundPicker({
   /** The hero whose Spend list is open. */
   const [spending, setSpending] = useState<string | null>(null);
   const mine = heldHeroes(view, scene);
+  const current = mine.find((hero) => !hero.out && !hero.picked);
+  // #673: the next hero's buttons take the place of the last one's, so they hold for a moment and
+  // a second tap meant for the hero before picks nobody.
+  const asked = current?.heroId ?? null;
+  const [armedFor, setArmedFor] = useState(asked);
+  useEffect(() => {
+    if (armedFor === asked) return;
+    const timer = setTimeout(() => setArmedFor(asked), PICK_GUARD_MS);
+    return () => clearTimeout(timer);
+  }, [armedFor, asked]);
+  const ready = live && armedFor === asked;
   // The total is the spender's to see (DEC-410, DEC-461); the board shows it to the table.
   const total = mine.some((hero) => scene.spendTotal?.heroIds.includes(hero.heroId))
     ? scene.spendTotal
     : undefined;
-  const press = (action: Offered, primary = false) => (
+  const press = (action: Offered, primary = false, enabled = live) => (
     <button
       key={action.promptId}
       type="button"
@@ -90,7 +105,7 @@ export function RoundPicker({
       data-prompt-id={action.promptId}
       data-action-id={action.actionId}
       data-action={action.actionId}
-      disabled={!live || !action.open}
+      disabled={!enabled || !action.open}
       onClick={() => onAct(action.promptId, action.actionId)}
     >
       {action.label}
@@ -102,12 +117,19 @@ export function RoundPicker({
     </button>
   );
 
-  /** The head the mockups draw on every state: the round, the tower, then the state's title. */
-  const head = (round: number, title?: ReactNode) => (
+  /**
+   * The head the mockups draw: the round, the tower, then the state's title. `See the Story board.`
+   * over a result has no round: the mockups' label is empty there.
+   */
+  const head = (round: number | null, title?: ReactNode) => (
     <div className="flex flex-col items-center gap-2 text-center" data-fight-heading="">
-      <p className="bt-label" data-round-label="" data-fight-label="">
-        {ROUND_COPY.round(round)}
-      </p>
+      {round === null ? (
+        <p className="bt-label" data-fight-label="" aria-hidden="true" />
+      ) : (
+        <p className="bt-label" data-round-label="" data-fight-label="">
+          {ROUND_COPY.round(round)}
+        </p>
+      )}
       <FightTowerMark />
       {title}
     </div>
@@ -127,9 +149,19 @@ export function RoundPicker({
     // A result shows on the board and moves on by itself: no choice to make (Copy `ipad.see-board`).
     // EV-05: an iPad whose press lost the race sees both buttons off and who won.
     const retreated = scene.choice === "retreat" && mine.length > 0;
+    // A result moves on by itself and says so (mockup `#round-won`); a C4/11 close has its own tick.
+    const movesOn = !retreated && scene.beat !== null && !isEndBeat(scene.beat.kind);
     return (
       <section className="bt-round-picker" data-round-picker="beat">
-        {head(Math.max(1, scene.beat?.round ?? scene.round), seeBoard)}
+        {head(movesOn ? null : Math.max(1, scene.beat?.round ?? scene.round), seeBoard)}
+        {movesOn ? (
+          <div className="bt-round-tick">
+            <i aria-hidden="true" />
+            <i aria-hidden="true" />
+            <i aria-hidden="true" className="bt-round-tick__next" />
+            <span data-battle-tick="">{BATTLE_TICK_COPY}</span>
+          </div>
+        ) : null}
         {retreated ? (
           <>
             {dead(ROUND_COPY.fight, "fight")}
@@ -249,11 +281,11 @@ export function RoundPicker({
         <h2 className="bt-title" data-fight-title="">
           {hero.name}
         </h2>
-        {attack ? press(attack, true) : dead(ROUND_COPY.attack, "attack")}
+        {attack ? press(attack, true, ready) : dead(ROUND_COPY.attack, "attack")}
         {casting === hero.heroId ? (
           <div className="bt-round-hero" data-spell-list="">
             {spells.map(({ spell, action }) =>
-              action ? press(action) : dead(spell.label, spell.id),
+              action ? press(action, false, ready) : dead(spell.label, spell.id),
             )}
             <button type="button" className="bt-secondary" onClick={() => setCasting(null)}>
               {ROUND_COPY.back}
@@ -264,7 +296,7 @@ export function RoundPicker({
             type="button"
             className="bt-secondary"
             data-battle-cast=""
-            disabled={!live}
+            disabled={!ready}
             onClick={() => setCasting(hero.heroId)}
           >
             {ROUND_COPY.cast}
@@ -306,18 +338,17 @@ export function RoundPicker({
             type="button"
             className="bt-secondary"
             data-battle-advantage=""
-            disabled={!live}
+            disabled={!ready}
             onClick={() => setSpending(hero.heroId)}
           >
             {ROUND_COPY.advantage}
           </button>
         )}
         {dead(ROUND_COPY.potion, "potion")}
-        {guard ? press(guard) : dead(ROUND_COPY.guard, "guard")}
+        {guard ? press(guard, false, ready) : dead(ROUND_COPY.guard, "guard")}
       </div>
     );
   };
-  const current = mine.find((hero) => !hero.out && !hero.picked);
   const picked = mine.filter((hero) => !hero.out && hero.picked);
   const sittingOut = mine.filter((hero) => hero.out);
   // With nobody left to ask here, one pick is the page's title (mockup `#pick-for`).

@@ -1,6 +1,4 @@
 import { type Browser, expect, type TestInfo, test } from "@playwright/test";
-import { openDatabase } from "../../server/db/client.ts";
-import { createEventStore } from "../../server/events/store.ts";
 import {
   attackAll,
   attackButton,
@@ -14,6 +12,7 @@ import {
   WAIT_MS,
 } from "./support/battle.ts";
 import { actOn, deviceMain } from "./support/device.ts";
+import { savedTower } from "./support/tower.ts";
 
 /**
  * C5/01 EV-11: the Tower's progress survives a restart and Continue. The group stands on a space
@@ -79,36 +78,6 @@ const climbToMain = async (game: Game) => {
     }
   }
   throw new Error("The heroes did not reach the main level.");
-};
-
-type SavedTower = { found: string[]; cleared: string[]; levels: string[][] };
-
-/** The Tower's record inside the host's last checkpoint, wherever it is nested. */
-const findTower = (value: unknown): SavedTower | null => {
-  if (typeof value === "string") {
-    return value.startsWith("{") ? findTower(JSON.parse(value)) : null;
-  }
-  if (typeof value !== "object" || value === null) return null;
-  const row = value as Record<string, unknown>;
-  if ("guardLevel" in row && "cleared" in row) return row as unknown as SavedTower;
-  for (const child of Object.values(row)) {
-    const found = findTower(child);
-    if (found) return found;
-  }
-  return null;
-};
-
-const savedTower = (databasePath: string): SavedTower => {
-  const opened = openDatabase(databasePath);
-  try {
-    const checkpoint = createEventStore(opened.db).latestCheckpoint();
-    if (!checkpoint) throw new Error("The host saved no checkpoint.");
-    const found = findTower(JSON.parse(checkpoint.stateJson));
-    if (!found) throw new Error("The checkpoint holds no Tower.");
-    return found;
-  } finally {
-    opened.close();
-  }
 };
 
 const BASEMENT = ["0-0", "0-1", "0-2"];

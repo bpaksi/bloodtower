@@ -44,7 +44,6 @@ export const TOWER_COPY = {
   retreat: "Retreat",
   proceed: "Continue",
   fight: "Fight",
-  end: "End turn",
   seeBoard: "See the Story board.",
 } as const;
 

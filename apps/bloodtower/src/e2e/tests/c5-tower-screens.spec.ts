@@ -17,8 +17,9 @@ import {
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
-import { actOn, deviceMain } from "./support/device.ts";
+import { actOn, deviceMain, readStatus } from "./support/device.ts";
 import { measureMockup } from "./support/mockupDiff.ts";
+import { savedGroupSpaces, savedTower } from "./support/tower.ts";
 
 /**
  * C5/07 (UI-066, UI-067): the Tower on the Story board and the iPad through the real host. The group
@@ -70,6 +71,31 @@ const enterTower = async (
   await actOn(game.pad, press(game.pad, "enter"));
   await expect(towerOnBoard(game.board)).toBeVisible({ timeout: WAIT_MS });
   return game;
+};
+
+const movesLeft = (game: Pick<Game, "board">) => game.board.locator("#band [data-moves]");
+
+/** Two spaces that touch the Tower and each other, so walking between them keeps Enter offered. */
+const BESIDE_THE_TOWER = ["N-tower-scar-desert", "E-bleak-wastes"] as const;
+
+/** Walks back and forth beside the Tower until `target` moves are left; returns the space reached. */
+const walkDownTo = async (game: Game, target: number): Promise<string> => {
+  await expect(press(game.pad, "enter")).toBeEnabled({ timeout: WAIT_MS });
+  let at = 0;
+  let left = Number((await readStatus(game.pad)).moves);
+  expect(left).toBeGreaterThanOrEqual(target);
+  while (left > target) {
+    at = 1 - at;
+    await actOn(
+      game.pad,
+      deviceMain(game.pad).locator(
+        `[data-move-map] button[data-action-id="walk"][data-prompt-id$="--${BESIDE_THE_TOWER[at]}"]`,
+      ),
+    );
+    left -= 1;
+    await expect.poll(async () => Number((await readStatus(game.pad)).moves)).toBe(left);
+  }
+  return BESIDE_THE_TOWER[at] as string;
 };
 
 const compare = async (
@@ -231,6 +257,47 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
     }
   });
 
+  test("EV-05: Retreat with exactly 1 move spends it; with 0 moves the room has none", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const seed = towerSeed("retreat", "5/12", ["shrine", "guard"]);
+
+    const one = await startGame(browser, testInfo, { seed, onChapterCard: "~test-tower-open" });
+    try {
+      // Entering costs a move, so 2 leaves exactly 1 inside.
+      const from = await walkDownTo(one, 2);
+      await actOn(one.pad, press(one.pad, "enter"));
+      await actOn(one.pad, press(one.pad, "open"));
+      await expect(movesLeft(one)).toHaveAttribute("data-moves", "1");
+      await expect(buttons(one.pad)).toHaveText(["Open the next door", "Rest", "Retreat"]);
+      await actOn(one.pad, press(one.pad, "retreat"));
+      await expect(towerOnBoard(board(one))).toHaveCount(0, { timeout: WAIT_MS });
+      // It was the last move, so the turn is over: no moves are left to show and no walk is offered.
+      await expect(movesLeft(one)).toHaveAttribute("data-moves", "unavailable");
+      await expect(deviceMain(one.pad).locator('button[data-action-id="walk"]')).toHaveCount(0);
+      // The group stands where it entered from, and the level keeps its opened room.
+      await expect.poll(() => savedGroupSpaces(one.session.databasePath)).toEqual([from]);
+      await expect.poll(() => savedTower(one.session.databasePath).found).toEqual(["0-0"]);
+    } finally {
+      await closeAll(one);
+    }
+
+    const none = await startGame(browser, testInfo, { seed, onChapterCard: "~test-tower-open" });
+    try {
+      // The same room, reached with the last move.
+      await walkDownTo(none, 1);
+      await actOn(none.pad, press(none.pad, "enter"));
+      await actOn(none.pad, press(none.pad, "open"));
+      await expect(line(board(none), "shrine")).toHaveText("A shrine. You can rest here.");
+      await expect(movesLeft(none)).toHaveAttribute("data-moves", "0");
+      await expect(buttons(none.pad)).toHaveText(["Open the next door", "Rest"]);
+      await expect(press(none.pad, "retreat")).toHaveCount(0);
+    } finally {
+      await closeAll(none);
+    }
+  });
+
   test("EV-03, EV-04, EV-06 to EV-08, EV-10 to EV-12, EV-14: up to The Warden, with a Continue", async ({
     browser,
   }, testInfo) => {
@@ -312,6 +379,14 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await compare(browser, testInfo, again, 0, "c5-07-top");
       await checkHelp(again.pad, "tower-screens", HELP);
       await expect(buttons(again.pad)).toHaveText(["Fight", "Retreat"]);
+      // EV-07, EV-14: Fight starts The Warden's battle, which hands to the round picker.
+      await actOn(again.pad, press(again.pad, "fight"));
+      await expect(board(again).locator("[data-foe-panel] [data-foe-name]")).toHaveText(
+        "The Warden",
+        { timeout: WAIT_MS },
+      );
+      await expect(chooseButton(again.pad, "fight")).toBeEnabled({ timeout: WAIT_MS });
+      await expect(board(again).locator("main.bt-board")).toHaveAttribute("data-gear-opens", "0");
       // Quitting here still works with the Tower on screen.
       await quitToSession(again.pad);
     } finally {

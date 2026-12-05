@@ -26,7 +26,11 @@ const shownRoom = (
   // The stairs belong to the level whose stair room was just won.
   if (record.climbPending) {
     const beaten = rooms[rooms.findIndex((row) => row.key === next.key) - 1];
-    if (!beaten) throw new Error("The Tower has stairs to climb and no room was beaten.");
+    if (!beaten) {
+      throw new Error(
+        `The Tower's record says there are stairs to climb, but no room comes before ${next.key}.`,
+      );
+    }
     return { view: "stairs", room: beaten };
   }
   if (next.kind === "warden" && record.found.includes(next.key)) {
@@ -85,6 +89,5 @@ export const towerSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tow
     retreat: press("retreat"),
     proceed: press("continue"),
     fight: press("fight"),
-    end: press("end"),
   };
 };
