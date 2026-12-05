@@ -5,7 +5,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: none
 - Done-when: EV-01 … EV-08; survival evals last (EV-08).
-- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-03 adds the chapter-3 order (no glyph or freed-skull picks on the last seal); EV-05 drops *Force it* and records The Lock's DEC-654 exemption. Needs Bob's approval row.
+- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-03 adds the chapter-3 order (no glyph or freed-skull picks on the last seal); EV-05 drops *Force it*. Approved by Bob 2026-12-04 (see ./approval.md).
+- Amended 2026-12-04 (Bob, via Warden): EV-05's DEC-654 exemption for The Lock is withdrawn. The Lock offers *Turn the Signet* and a no-cost *Walk away* (DEC-654, DEC-674); the quest stays open. Approved by Bob 2026-12-04.
 
 ## Checks
 
@@ -41,9 +42,9 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-662, DEC-674. In a split party, only the group holding the Signet can open it.
 - Method: unit
 - How: (sim) reach The Lock without, then with, the Signet. Then two groups on the space: group A holds the Signet, group B does not.
-- Pass evidence: without the Signet The Lock's option is `enabled: false` with the reason `[COPY: needs the Warden's Signet]`; with it, The Lock is done. Group B's option stays disabled with that reason; group A's option is enabled. The Lock offers no other option: *Force it* is dropped (Bob, 2026-12-02, via Warden; DEC-674), and `packs/test/pack.yaml` loses its `force-it` option in the same build PR.
-- Fails if: The Lock opens without the Signet, group B can open it, no reason is given, or a *Force it* option is offered.
-- Note: the reason text `[COPY: needs the Warden's Signet]` is the script's `needs the Warden's Signet` line. The Lock is exempt from DEC-654's "at least one option with no need" line (Bob, 2026-12-02, via Warden; DEC-654, DEC-674).
+- Pass evidence: without the Signet *Turn the Signet* is `enabled: false` with the reason `[COPY: needs the Warden's Signet]`; with it, The Lock is done. Group B's *Turn the Signet* stays disabled with that reason; group A's is enabled. The Lock offers exactly two options, *Turn the Signet* and *Walk away* (`walk-away`, label "Walk away"; Bob, 2026-12-04, via Warden). *Walk away* has no need, so it is enabled for every group, costs nothing, and leaves The Lock open: it is not in `done` and the group can take it again with the Signet (the leave effect #650 builds for Fall back, DEC-838). *Force it* is dropped (Bob, 2026-12-02, via Warden; DEC-674), and `packs/test/pack.yaml` has no `force-it` option.
+- Fails if: The Lock opens without the Signet, group B can open it, no reason is given, a *Force it* option is offered, *Walk away* is missing or disabled, *Walk away* costs anything, or it finishes The Lock.
+- Note: the reason text `[COPY: needs the Warden's Signet]` is the script's `needs the Warden's Signet` line. The Lock is not exempt from DEC-654's "at least one option with no need" line: *Walk away* is its need-free option (Bob, 2026-12-04, via Warden; DEC-654, DEC-674). With two options it also meets DEC-692's 2 to 3 minimum. Build order: this eval depends on #650's leave effect. Until that effect exists there is no safe encoding on main that leaves The Lock open: the only pack effect kinds are gold, item, flag and battle, and `runEffects` always finishes the quest after them (`leaveQuest` is a boolean no-op). `packs/test/pack.yaml` keeps a placeholder flag so the scene meets DEC-692; that flag still completes the quest today, like Fall back. #650 replaces it. Do not ship Walk away as a finish.
 
 ### EV-06 — Chapter 3 plays
 - Requirement: DEC-662.

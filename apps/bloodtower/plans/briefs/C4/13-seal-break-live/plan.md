@@ -12,6 +12,7 @@ Keep this a checklist; do not write a second design doc.
 - Evals: ./eval.md
 - Screen spec: ./screen-spec.md
 - Mockup: none yet; Illusionist draws ./mockup.html from ./screen-spec.md before Bob approves the evals. Amended 2026-11-14 (PT-21): the Seal broken state becomes the seal row of Set the table (C3/15), after the next chapter's card; the Illusionist adds `#set-table-seal` (EV-22); the Seal broken screen's `#seal` tab is reworked there.
+- Amended 2026-12-04 (Bob, via Warden): the mockup gains the `#final-seal` tab, the chapter 3 final seal break (C4/08 EV-07, ../08-c4-game-end/screen-spec.md). This brief's evals still cover chapters 1 and 2. The tab's board art is an SVG stand-in; the live board uses the oil-painted `painting.seal-break-final` (1920×1080, packed and declared `final` in `packs/test/pack.yaml`; Bob approved it as final 2026-12-04 12:21 PM ET).
 - Depends on: 07, C3 15, and its `approval.md` on `main`
 - Touches: `apps/bloodtower/src/web/components/board/SealBreak.tsx`, `apps/bloodtower/src/web/components/device/SkullPlacer.tsx`
 - Builds: UI-044

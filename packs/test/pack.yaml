@@ -146,10 +146,23 @@ scenes:
         needs_item: signet
         effects:
           - {kind: flag, flag: lock-opened}
-      - id: force-it
-        label: "Force it"
+      # Bob, 2026-12-04 (DEC-654, DEC-674): the need-free way out of The Lock; no cost, and the
+      # quest stays open (a group without the Signet can come back). Loremaster's copy id
+      # lock.option.walk-away. The option is here so The Lock keeps the 2-option minimum (DEC-692).
+      # TODO(#650): replace this flag with the leave effect (item 6, the same one Fall back uses).
+      # There is no safe encoding on main today that leaves the quest open:
+      #   - SCENE_EFFECT_KINDS is only gold, item, flag, battle (scenes.ts); the schema requires
+      #     1 to 3 effects, so the option cannot be empty.
+      #   - runEffects (quest.ts) always calls completeQuest once those effects finish, so a flag,
+      #     gold or item completes The Lock; a battle would start a fight.
+      #   - leaveQuest exists but is a boolean no-op and no effect calls it. chooseOption also
+      #     sets progress.optionId, so a re-take would be not-offered until #650 resets it.
+      # Until #650 lands, Walk away still finishes The Lock (same known gap as Fall back below).
+      # Do not treat that as the intended rule; C4/07 EV-05 is the rule.
+      - id: walk-away
+        label: "Walk away"
         effects:
-          - {kind: battle}
+          - {kind: flag, flag: lock-walked-away}
   # The foe is the random level-3 foe the engine draws (DEC-647); a battle effect names none.
   - id: last-stand
     options:
@@ -220,6 +233,9 @@ assets:
   - {id: painting.keep-sealed-door, type: still, target: storyboard, status: final, path: assets/painting.keep-sealed-door.webp}
   - {id: painting.finale-win, type: still, target: storyboard, status: final, path: assets/painting.finale-win.webp}
   - {id: painting.finale-loss, type: still, target: storyboard, status: final, path: assets/painting.finale-loss.webp}
+  # Final seal break board, chapter 3 (C4/08 EV-07, C4/13 #final-seal): oil-painted 1920x1080,
+  # Illusionist 2026-12-04; Bob approved as final at 12:21 PM ET.
+  - {id: painting.seal-break-final, type: still, target: storyboard, status: final, path: assets/painting.seal-break-final.webp}
   # Quest scene paintings and item art (inventory §3 issue 17, #694): AI art, 2026-11-30, final by Bob's ticks of 2026-12-02;
   # paintings 1920x1080, item cards 1024x1024 (UI-036 names no pixel size). Bob ticks finals in approval.md.
   - {id: painting.quest-herald, type: still, target: storyboard, status: final, path: assets/painting.quest-herald.webp}
@@ -267,9 +283,9 @@ assets:
   - {id: "finale-loss.skulls~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "The last skull falls. The Tower's shadow covers the land, and the roads are his for good.", path: assets/finale-loss.skulls~vo-01.m4a}
   - {id: "finale-loss.corruption~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "One of you hears the Tower call, and goes to it. Without them, the hunt is over.", path: assets/finale-loss.corruption~vo-01.m4a}
   - {id: "finale-loss.fallen-buildings~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.", path: assets/finale-loss.fallen-buildings~vo-01.m4a}
-  # Battle-option quest lines (#850; Loremaster). Text from research/stories/ruined-keep/script.md (accepted 2026-11-06) and the reserve line for The Lock's Force it. No files yet: caption only until packed.
+  # Battle-option quest lines (#850; Loremaster). Text from research/stories/ruined-keep/script.md (accepted 2026-11-06) and The Lock's Walk away line (Loremaster, 2026-12-04). No files yet: caption only until packed.
   - {id: "lock.opening~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring."}
-  - {id: "lock.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The gate gives way. The Warden's crest cracks across the iron."}
+  - {id: "lock.walked-away~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The gate stays shut. Whatever fits that hollow, you don't have it yet."}
   - {id: "last-stand.opening~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now."}
   - {id: "last-stand.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last of his guard goes down in the grass. Nothing stands between you and the Tower."}
   - {id: "ambush.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last raider runs. Every scratched crest on their shields was the same shape."}

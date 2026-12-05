@@ -5,6 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
 - Done-when: EV-01 … EV-10; survival evals last (EV-09 … EV-10).
+- Amended 2026-12-04 (docs only, Bob via Warden): EV-05's fixture is The Last Stand, whose battle option is first, because *Force it* (the old option-B fixture) was dropped. Wording only; the check is still "a battle option shows Fight".
 
 ## Checks
 
@@ -36,11 +37,11 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Pass evidence: pixel diff under 1% against `#foes`, `#ambush`.
 - Fails if: any image over 1% diff.
 
-### EV-05 — A plain-scene battle option shows Fight
+### EV-05 — A plain-scene battle option shows Fight (Amended 2026-12-04, fixture only)
 - Requirement: Q-C4-02 (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET); this feature owns the Fight button.
 - Method: playwright
-- How: a scene whose option B holds a battle.
-- Pass evidence: the iPad shows Fight in B's place plus the scene's other option label.
+- How: The Last Stand, whose first option (*Hold the line*) holds a battle. (The previous fixture was The Lock's *Force it* as option B; *Force it* was dropped, Bob 2026-12-02, and no pack scene now has a battle as its second option.)
+- Pass evidence: the iPad shows Fight in *Hold the line*'s place, and the scene's other option (*Fall back*) keeps its own label.
 - Fails if: no Fight, or the battle option shows under its scene label only.
 
 ### EV-06 — The toolbar is on every state

@@ -5,7 +5,10 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: none
 - Done-when: EV-01 … EV-07; survival evals last (EV-05).
-- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-01 uses the current win line; EV-07 added (straight from the last seal break to the win scene, no glyph or freed-skull picks). Needs Bob's approval row.
+- Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-01 uses the current win line; EV-07 added (straight from the last seal break to the win scene, no glyph or freed-skull picks). Approved by Bob 2026-12-04 (see ./approval.md).
+- Amended 2026-12-04 (Bob, via Warden): EV-07 spells out the final seal break: the board banner, the seal-break.03 line, the iPad's Continue card, the engine's own `seal_broken`, and that seal N breaks at chapter N. Approved by Bob 2026-12-04.
+- Amended 2026-12-04 12:15 PM ET (Bob, via Warden): the final seal break board shows `seal.line.3` under the banner "The Warden's Seal", and the `seal-break.03` voice line plays (already ruled).
+- Mockup: none of its own. The final seal break state is `../13-seal-break-live/mockup.html#final-seal` (./screen-spec.md).
 - Amended 2026-11-27 (Bob, via Warden): EV-02 adds chapter 1 and chapter 3 losses; EV-04's two kinds are approved; EV-06 adds the end rule to Best time.
 
 ## Checks
@@ -45,12 +48,12 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Pass evidence: the chapter-3 win's best is 40 min, not 90; the Tower win's best is 90 min, not 40.
 - Fails if: either game uses the other's time as its best.
 
-### EV-07 — Chapter 3's close-out order (Bob, 2026-12-02, via Warden)
-- Requirement: DEC-303, DEC-144, Q-C4-01.
+### EV-07 — Chapter 3's close-out order and the final seal break (Bob, 2026-12-02 and 2026-12-04, via Warden)
+- Requirement: DEC-303, DEC-144, Q-C4-01; mockup C4/13 `#final-seal`. The seal is fixed by chapter: seal N breaks at chapter N, so chapter 3 always breaks The Warden's Seal (not random; DEC-303).
 - Method: unit
-- How: (sim) tower on, `c4_end_after_chapter_3: true`, win chapter 3; read the event log.
-- Pass evidence: in order, `seal.broken` for The Warden's Seal (live), then the win scene with the chapter 3 win key, then the game end, each once; no `glyph.revealed`, no `table.shown` or `table.done` (Set the table), no `skulls.placed`, no `chapter.card`, no Enter the Tower offer; the `the-tower` `end` narration and the `tower-end` scene (the C5 finale lines) never play.
-- Fails if: the win scene comes before the seal break, a glyph or boon Reveal or a freed-skull pick shows, a finale line plays, a next chapter card or Set the table shows, or the game does not end.
+- How: (sim) tower on, `c4_end_after_chapter_3: true`, win chapter 3; read the event log and the board and iPad views at the break.
+- Pass evidence: in order, `seal.broken` for The Warden's Seal (live), then the win scene with the chapter 3 win key, then the game end, each once. At the break: the board plays the tower seal breaking over `painting.seal-break-final` (final, 1920×1080) with the banner "The Warden's Seal" and no glyph or boon Reveal panel; under that banner the board shows `seal.line.3`, "The last stand holds, and the third seal breaks. Only the Warden remains."; the `seal-break.03` voice line plays the same words (Bob, 2026-12-04 12:15 PM ET); the iPad shows one card, "The Warden's Seal breaks", with one **Continue** button, and waits for the press (no auto-advance), and the win scene starts only after Continue. The engine records `seal_broken` itself when Continue is pressed, with no physical-seal confirm (the game is ending); `seal_broken` is recorded exactly once. No `glyph.revealed`, no `table.shown` or `table.done` (Set the table), no `skulls.placed`, no `chapter.card`, no Enter the Tower offer; the `the-tower` `end` narration and the `tower-end` scene (the C5 finale lines) never play.
+- Fails if: the win scene comes before the seal break, a glyph or boon Reveal or a freed-skull pick shows, `seal.line.3` is missing from under the banner, the `seal-break.03` voice line does not play, the iPad card is missing or has more than one button, the card auto-advances without a press, `seal_broken` is missing, recorded twice, or waits for a physical confirm, a seal other than The Warden's Seal breaks, a finale line plays, a next chapter card or Set the table shows, or the game does not end.
 
 ## Survival evals (one per survival invariant in plan.md)
 

@@ -12,6 +12,7 @@ Keep this a checklist; do not write a second design doc.
 - Evals: ./eval.md
 - Screen spec: ./screen-spec.md
 - Mockup: ./mockup.html (Amended 2026-11-14 (PT-20): the waiting state gains a Pick for button after 30 s; the Illusionist adds `#pick-for` (EV-18).)
+- Amended 2026-12-04 (Bob, via Warden): the mockup gains the `#spend` tab, Tomas's Map in the Spend list (EV-24 to EV-27; DEC-461, DEC-922). Illusionist drew it; Bob approved it 2026-12-04.
 - Depends on: 02, C2 06, and its `approval.md` on `main`
 - Touches: `apps/bloodtower/src/web/components/device/RoundPicker*.tsx` (new), `apps/bloodtower/src/e2e/tests/c4-round.spec.ts`
 - Builds: UI-027
@@ -40,7 +41,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-23 all pass (verifier table on PR). EV-22 and EV-23 added 2026-11-27 (Bob, via Warden).
+- [ ] EV-01 … EV-27 all pass (verifier table on PR). EV-22 and EV-23 added 2026-11-27 (Bob, via Warden). EV-24 to EV-27 added 2026-12-04 (Bob, via Warden): Tomas's Map in the Spend list, built by #650 item 6.
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; the Tower finale and A1 art (C5).
 
 ## AREA / DEC checklist
