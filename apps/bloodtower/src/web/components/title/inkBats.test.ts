@@ -70,6 +70,17 @@ describe("bats.json (#877)", () => {
     );
   });
 
+  it("rejects a glide or behind-tower span that is not a pair of numbers", () => {
+    for (const bad of [[0.5], [[0.5]], [[0.1, "0.2"]]]) {
+      const glide = structuredClone(raw) as { paths: { flap: { glideU: unknown } }[] };
+      const behind = structuredClone(raw) as { paths: { behindTowerU: unknown }[] };
+      (glide.paths[0] as { flap: { glideU: unknown } }).flap.glideU = bad;
+      (behind.paths[0] as { behindTowerU: unknown }).behindTowerU = bad;
+      expect(() => parseBatsConfig(glide)).toThrow(/flap\.glideU/u);
+      expect(() => parseBatsConfig(behind)).toThrow(/behindTowerU/u);
+    }
+  });
+
   it("rejects a file with a missing part", () => {
     expect(() => parseBatsConfig(null)).toThrow(/not an object/u);
     expect(() => parseBatsConfig({ ...(raw as object), paths: [] })).toThrow(/no paths/u);
