@@ -39,6 +39,8 @@ export type GroupTurnLocal = {
   awaitEnd?: boolean;
   /** The Tower visit this turn: entered and about to open, or open (MEC-076). */
   tower?: "entered" | "inside";
+  /** The Warden fell on this turn (DEC-567): the day ends with it. */
+  gameWon?: boolean;
 };
 
 /**
@@ -56,7 +58,8 @@ const undoOf = (local: GroupTurnLocal) => local.undo ?? [];
 
 export const backPromptId = (groupId: string) => `back--${groupId}`;
 
-export type GroupTurnResult = { groupId: string };
+/** `gameWon`: The Warden fell, so no later group takes a turn (DEC-567). */
+export type GroupTurnResult = { groupId: string; gameWon?: boolean };
 
 const walkPromptId = (groupId: string, spaceId: string) => `walk--${groupId}--${spaceId}`;
 
@@ -246,6 +249,20 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
       if (!done?.outcome) return { local, passComplete: false };
       const { tower: _visit, ...rest } = local;
       local = { ...rest, awaitingPress: false, movesLeft: done.movesLeft ?? local.movesLeft };
+      // DEC-567: The Warden has fallen. The turn is over and no move or Back is offered again.
+      if (done.outcome === "won") {
+        return {
+          local: {
+            ...local,
+            movesLeft: 0,
+            undo: [],
+            awaitEnd: false,
+            landedOnBuildingWithNoMoves: false,
+            gameWon: true,
+          },
+          passComplete: true,
+        };
+      }
     }
 
     if (group?.insideBuilding) {
@@ -286,7 +303,7 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
     return { local, passComplete: false };
   },
   exit: (local) => {
-    if (isGameLost(playState())) return true;
+    if (isGameLost(playState()) || local.gameWon) return true;
     const group = groupById(playState(), local.groupId);
     if (group?.insideBuilding || local.tower) return false;
     if (local.landedOnBuildingWithNoMoves && group && !group.insideBuilding) {
@@ -302,7 +319,7 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
   resultUp: (local) => {
     // DEC-472, DEC-473: turn-end gold losses, once (an Uncertain pick already ended the turn).
     if (!isGameLost(playState())) endGroupTurn(playState(), local.groupId);
-    return { groupId: local.groupId };
+    return { groupId: local.groupId, ...(local.gameWon ? { gameWon: true } : {}) };
   },
 };
 
