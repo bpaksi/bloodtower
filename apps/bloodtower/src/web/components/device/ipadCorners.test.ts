@@ -46,22 +46,12 @@ describe("DEC-233 theme B iPad corners", () => {
     expect(Buffer.compare(served, mock)).toBe(0);
   });
 
-  it("styles #594 Theme B typography, chamfered buttons, join borders, and the medallion toolbar", () => {
+  // The #594 styles themselves (tokens, fonts, chamfers, bar rule, medallions) are read as painted
+  // in e2e/tests/ipad-parchment-shell.spec.ts.
+  it("draws both join inputs with a border (#594)", () => {
     const joinHtml = renderToStaticMarkup(createElement(JoinScreen, { live: true, code: null }));
     expect(joinHtml).toMatch(/name="code"[^>]*border-2|border-2[^>]*name="code"/);
     expect(joinHtml).toMatch(/name="token"[^>]*border-2|border-2[^>]*name="token"/);
-
-    const layout = readFileSync(join(import.meta.dirname, "../../app/layout.tsx"), "utf8");
-    expect(layout).toContain("game-tokens.css");
-
-    const globals = readFileSync(join(import.meta.dirname, "../../app/globals.css"), "utf8");
-    expect(globals).toContain("var(--bt-grain)");
-    expect(globals).toContain("var(--bt-font-body)");
-    expect(globals).toContain("var(--bt-font-title)");
-    expect(globals).toContain("var(--bt-font-label)");
-    expect(globals).toContain("clip-path: polygon(");
-    expect(globals).toContain(".bt-bottom-bar::before");
-    expect(globals).toContain(".bt-bottom-bar .bt-medallion");
   });
 });
 
