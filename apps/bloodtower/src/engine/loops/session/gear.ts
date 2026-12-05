@@ -178,7 +178,14 @@ export const fixPositionRefusal = (state: ShellState): string | null => {
   if (play.groups.some((group) => group.insideBuilding)) return FIX_POSITION_NOT_NOW_LINE;
   if (hasOpenEvent(play)) return FIX_POSITION_NOT_NOW_LINE;
   const top = state.loops.stack.at(-1)?.loopId;
-  if (top === "encounter" || top === "quest" || top === "scene" || top === "battle") {
+  if (
+    top === "encounter" ||
+    top === "quest" ||
+    top === "scene" ||
+    top === "battle" ||
+    // A group in the Tower stands on no space of the board.
+    top === "tower"
+  ) {
     return FIX_POSITION_NOT_NOW_LINE;
   }
   return null;

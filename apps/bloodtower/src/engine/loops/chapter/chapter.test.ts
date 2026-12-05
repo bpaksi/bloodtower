@@ -39,6 +39,7 @@ import {
   TABLE_SEAL_ACTION,
   tableDonePromptId,
   tableSealPromptId,
+  tableSealUntickPromptId,
 } from "./loop.ts";
 import { initPlayState, type PlayState } from "./playState.ts";
 import { passChapterBeats } from "./testBeats.ts";
@@ -665,6 +666,39 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     expect(two.runtime.prompt?.promptId).toContain("skull-record--");
   });
 
+  it("two iPads ticking the seal row leave it ticked, and Done records the seal", () => {
+    const run = booned({ tower: true, startChapter: 2 });
+    script = { 1: { done: ["c2-a"] } };
+    start(run);
+    const three = nextChapter(run, { stopAtTable: true });
+    const press = (promptId: string, actionId: string) => {
+      const frame = chapterFrame(three);
+      if (!frame) throw new Error("no chapter frame");
+      frame.local = handleChapterPress(frame.local as ChapterLocal, promptId, actionId);
+      resume(three, { stopAtTable: true });
+    };
+    // The second iPad's press was drawn before the first one landed.
+    press(tableSealPromptId(3), TABLE_SEAL_ACTION);
+    press(tableSealPromptId(3), TABLE_SEAL_ACTION);
+    expect(ensureChapters(run.play).table?.sealTicked).toBe(true);
+    // A press on the ticked row takes the tick off, once however many iPads send it.
+    press(tableSealUntickPromptId(3), TABLE_SEAL_ACTION);
+    press(tableSealUntickPromptId(3), TABLE_SEAL_ACTION);
+    expect(ensureChapters(run.play).table?.sealTicked).toBe(false);
+    press(tableSealPromptId(3), TABLE_SEAL_ACTION);
+    press(tableDonePromptId(3), TABLE_DONE_ACTION);
+    expect(ensureChapters(run.play).sealBroken).toEqual([2]);
+  });
+
+  it("C4/07 EV-02: winning chapters 1 and 2 with the tower breaks two seals", () => {
+    const run = booned({ tower: true });
+    script = { 1: { done: ["herald", "ambush"] }, 2: { done: ["c2-a"] } };
+    start(run);
+    expect(ensureChapters(run.play).brokenSeals).toEqual(["seal-a"]);
+    nextChapter(run);
+    expect(ensureChapters(run.play).brokenSeals).toEqual(["seal-a", "seal-b"]);
+  });
+
   it("C4/07 EV-08: the boon is waiting before the first freed skull and rides one roll", () => {
     const run = booned({ tower: true });
     ensureClock(run.play).held = 2;
@@ -727,6 +761,21 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     passChapterBeats(run.runtime, run.play, () => advance(run), { stopAtReveal: true });
     expect(store.stage).toBe("reveal");
     expect(towerOpenAt(run.play, gate)).toBe(false);
+    passChapterBeats(run.runtime, run.play, () => advance(run));
+    expect(towerOpenAt(run.play, gate)).toBe(true);
+  });
+
+  it("C5/01 EV-01: The Last Stand alone opens nothing; The Lock then does", () => {
+    const run = booned({ tower: false, startChapter: 3 });
+    const store = ensureChapters(run.play);
+    store.plan.towerUnlock = { chapter_quests_done: 3 };
+    const gate = run.play.content.board.spaces.find((s) => s.tower_adjacent)?.id ?? "";
+    script = { 1: { done: ["last-stand"] } };
+    start(run);
+    expect(towerOpenAt(run.play, gate)).toBe(false);
+
+    script = { 2: { done: ["lock"] } };
+    advance(run);
     passChapterBeats(run.runtime, run.play, () => advance(run));
     expect(towerOpenAt(run.play, gate)).toBe(true);
   });

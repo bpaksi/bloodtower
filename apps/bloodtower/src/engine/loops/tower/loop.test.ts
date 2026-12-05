@@ -9,11 +9,15 @@ import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { configureQuests, ensureQuests, heroItems } from "../quest/store.ts";
+import type { ShellEvent } from "../session/events.ts";
+import { FIX_POSITION_NOT_NOW_LINE, fixPositionRefusal } from "../session/gear.ts";
 import { TEST_STORY } from "../session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
+import { pauseGoWithoutPrompt, pauseReconnectPrompt } from "../session/reconnect.ts";
 import { bindShellState, clearShellState } from "../session/shellRef.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
+import { TOWER_DISCONNECTED, TOWER_READY } from "../session/tower.ts";
 import type { TowerRoomKind } from "./deal.ts";
 import { TOWER_TUNING } from "./fixtures.ts";
 import type { TowerLocal } from "./loop.ts";
@@ -382,6 +386,96 @@ describe("C5/01 the visit survives a save", () => {
     refreshOffersAfterRestore(restored);
     expect(record(restored)).toEqual(record(state));
     expect(verbs(restored)).toEqual(["open", "rest", "retreat"]);
+  });
+});
+
+/** A table with a tower in play and both iPads joined, as a pause needs. */
+const live = (state: ShellState): ShellState => {
+  // A group with no iPad would hold the table at the disconnect pause.
+  playOf(state).groups = playOf(state).groups.slice(0, 1);
+  state.boundStoryId = STORY.card.id;
+  const party = STORY.settings.find((s) => s.id === "party-size");
+  const two = party?.options.find((o) => o.label === "2");
+  if (!two) throw new Error("The story offers no party of two.");
+  state.settingValues = { ...state.settingValues, "party-size": two.id };
+  state.towerLinked = true;
+  state.towerWithout = false;
+  state.tower = TOWER_READY;
+  state.devices = new Set(["pad-1", "pad-2"]);
+  return state;
+};
+
+const event = (state: ShellState, sent: ShellEvent): ShellState => stepShell(state, sent).state;
+
+const loseTower = (state: ShellState): ShellState =>
+  event(state, { kind: "tower-snapshot", v: 1, tower: TOWER_DISCONNECTED });
+
+const passPieceCheck = (start: ShellState): ShellState => {
+  let state = start;
+  for (let i = 0; i < 12 && state.screen === "piece-check"; i += 1) {
+    const next =
+      offers(state).find((o) => o.actionId === "skip") ??
+      offers(state).find((o) => o.actionId === "confirm");
+    if (!next) throw new Error("The piece check offers nothing.");
+    state = send(state, next.promptId, next.actionId);
+  }
+  return state;
+};
+
+const INTERRUPTIONS: [string, (state: ShellState) => ShellState][] = [
+  [
+    "a dropped iPad that takes its hero again",
+    (state) => {
+      let next = event(state, { kind: "device-drop", v: 1, deviceId: "pad-2" });
+      expect(next.pause?.cause).toBe("disconnect");
+      next = event(next, { kind: "device-join", v: 1, deviceId: "pad-2" });
+      return event(next, {
+        kind: "hero-hold",
+        v: 1,
+        deviceId: "pad-2",
+        heroId: "hero-b",
+        action: "take",
+      });
+    },
+  ],
+  [
+    "a lost tower, then Go on without",
+    (state) => {
+      const paused = loseTower(state);
+      return passPieceCheck(press(paused, pauseGoWithoutPrompt(paused.pauseSerial)));
+    },
+  ],
+  [
+    "a lost tower, then Reconnect",
+    (state) => {
+      const paused = loseTower(state);
+      let next = press(paused, pauseReconnectPrompt(paused.pauseSerial));
+      next = event(next, { kind: "tower-result", v: 1, capabilityId: "tower.connect", ok: true });
+      next = event(next, { kind: "tower-snapshot", v: 1, tower: TOWER_READY });
+      next = press(next, "tower-calibrate");
+      next = event(next, { kind: "tower-result", v: 1, capabilityId: "tower.calibrate", ok: true });
+      return passPieceCheck(next);
+    },
+  ],
+  [
+    "a volume pressed on an iPad",
+    (state) => event(state, { kind: "volume-play", v: 1, deviceId: "pad-1", level: 1 }),
+  ],
+];
+
+describe.each(INTERRUPTIONS)("a group waiting between Tower rooms: after %s", (_, interrupt) => {
+  it("is offered the Tower's presses again", () => {
+    const before = press(live(enter(build({ rooms: ["shrine", "guard"] }))), "--open");
+    expect(verbs(before)).toEqual(["open", "rest", "retreat"]);
+    const after = interrupt(before);
+    expect(after.screen).toBe("play");
+    expect(verbs(after)).toEqual(["open", "rest", "retreat"]);
+  });
+});
+
+describe("Fix my position in the Tower (Q5.3)", () => {
+  it("is refused while a group is between rooms, as in the Tomb", () => {
+    expect(fixPositionRefusal(enter(build()))).toBe(FIX_POSITION_NOT_NOW_LINE);
   });
 });
 
