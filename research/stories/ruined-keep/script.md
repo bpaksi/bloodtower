@@ -140,8 +140,8 @@ The whole board opens. Two quests: The Lock and The Last Stand. When both are do
 | `the lock, option, signet` *new* | Turn the Signet | DEC-674 |
 | `the lock, signet` *new* | The ring turns in the lock. The gate opens without a sound. | DEC-674 (the Signet is kept) |
 | `the lock end hook` *new* | The Tower road is open. | DEC-662 |
-| `the lock, option, walk away` *new* | Walk away | Bob, 2026-12-04 (DEC-654, DEC-674); copy id `lock.option.walk-away`. No cost; the quest stays open. **Not yet accepted by Bob** |
-| `the lock, walked away` *new* | The gate stays shut. Whatever fits that hollow, you don't have it yet. | Loremaster, 2026-12-05 (#898); copy id `lock.walked-away~vo-01`. Points back to the opening's "hollow the size of a ring" without naming the Signet; "yet" says the group can retry. **Not yet accepted by Bob** |
+| `the lock, option, walk away` *new* | Walk away | Bob, 2026-12-04, via Warden (DEC-654, DEC-674; `c4-rulings-2026-12-04.md` ruling 4); copy id `lock.option.walk-away`. No cost; the quest stays open |
+| `the lock, walked away` *new* | The gate stays shut. Whatever fits that hollow, you don't have it yet. | Loremaster's line, in Bob's 2026-12-04 ruling (same ruling 4); voice id `lock.walked-away~vo-01`. Points back to the opening's "hollow the size of a ring" without naming the Signet; "yet" says the group can retry |
 
 *Force it* and its two lines (`the lock, force`, `the lock, force won`) were dropped by Bob, 2026-12-02, via Warden (DEC-674). *Walk away* replaced it as the no-cost leave option: the group walks off and the quest stays open to retry once they have the Signet. Without the Signet, the Turn the Signet option shows disabled with `needs the Warden's Signet`; Walk away costs nothing.
 
