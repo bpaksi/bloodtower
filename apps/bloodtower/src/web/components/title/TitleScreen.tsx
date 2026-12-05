@@ -54,15 +54,35 @@ const isIntroControlTarget = (event: Event) => {
 };
 
 /**
+ * A click anywhere on the screen ID badge (#883). Its ID and padding take no pointer events, so a
+ * click there targets what is behind the badge and only the spot tells. A key on its Copy button
+ * clicks at (0, 0), so the target tells that one.
+ */
+const isScreenBadgeClick = (event: MouseEvent) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest("[data-screen-badge]")) return true;
+  const box = document.querySelector("[data-screen-badge]")?.getBoundingClientRect();
+  if (!box) return false;
+  return (
+    event.clientX >= box.left &&
+    event.clientX <= box.right &&
+    event.clientY >= box.top &&
+    event.clientY <= box.bottom
+  );
+};
+
+/**
  * A click on the landing screen opens the Story board on a Mac (a fine pointer).
  * That open stays in this document, so the audio context keeps playing.
- * Links, Sound, and the intro movie controls keep their own job. A key unlocks audio and stays on `/`.
+ * Links, Sound, the intro movie controls, and the screen ID badge keep their own job.
+ * A key unlocks audio and stays on `/`.
  */
 const opensBoard = (event: Event) => {
   if (!event.isTrusted || !macPointer()) return false;
   if (!(event instanceof MouseEvent)) return false;
   if (isLinkTarget(event)) return false;
   if (isIntroControlTarget(event)) return false;
+  if (isScreenBadgeClick(event)) return false;
   const target = event.target instanceof Element ? event.target : null;
   if (target?.closest('[data-action="sound"], [data-sound-dialog], .bt-sound-backdrop')) {
     return false;

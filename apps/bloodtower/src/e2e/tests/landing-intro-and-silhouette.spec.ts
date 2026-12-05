@@ -1,4 +1,92 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+
+/**
+ * #883: the opt-in screen ID badge (`?screenId=1`) sits over the landing. On a Mac (a fine pointer,
+ * no touch: the desktop project) no click or key on it may open the Story board.
+ */
+const openBadgeLanding = async (page: Page, clipboard: "works" | "missing") => {
+  // Never the real clipboard: both badge states must stay on `/` without any permission.
+  await page.addInitScript((mode) => {
+    const stub = mode === "works" ? { writeText: async () => {} } : undefined;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, get: () => stub });
+  }, clipboard);
+  await page.goto("/?screenId=1");
+  await expect(page.locator("[data-screen-badge-id]")).toHaveText("shell.title#landing");
+  expect(
+    await page.evaluate(
+      () => window.matchMedia("(pointer: fine)").matches && navigator.maxTouchPoints === 0,
+    ),
+  ).toBe(true);
+};
+
+/** The board opens in this document with `pushState`, so the path is read from the page itself. */
+const expectStillOnLanding = async (page: Page, after: string) => {
+  expect(await page.evaluate(() => window.location.pathname), after).toBe("/");
+  await expect(page.locator('[data-screen="title"]'), after).toBeVisible();
+};
+
+/** A real mouse click at a spot in an element's box, whatever element takes the pointer there. */
+const clickSpot = async (page: Page, selector: string, at: "centre" | "left-padding") => {
+  const box = await page.locator(selector).boundingBox();
+  if (!box) throw new Error(`No box for ${selector}.`);
+  const x = at === "centre" ? box.x + box.width / 2 : box.x + 2;
+  await page.mouse.click(x, box.y + box.height / 2);
+};
+
+test("#883 a click or key on the screen ID badge stays on / on a Mac, copied", {
+  tag: "@desktop-only",
+}, async ({ page }) => {
+  await openBadgeLanding(page, "works");
+  const copy = page.locator("[data-screen-badge-copy]");
+
+  await copy.click();
+  await expectStillOnLanding(page, "Copy click");
+  await expect(copy).toHaveAttribute("data-screen-badge-copy", "copied");
+
+  // The ID text and the padding take no pointer events, so the click lands behind the badge.
+  await clickSpot(page, "[data-screen-badge-id]", "centre");
+  await expectStillOnLanding(page, "ID text click");
+  await clickSpot(page, "[data-screen-badge]", "left-padding");
+  await expectStillOnLanding(page, "badge padding click");
+
+  for (const key of ["Enter", "Space"]) {
+    await copy.focus();
+    await page.keyboard.press(key);
+    await expectStillOnLanding(page, `${key} on Copy`);
+  }
+
+  // The badge draws above the Sound dialog's backdrop.
+  await page.locator('[data-action="sound"]').click();
+  const dialog = page.locator("[data-sound-dialog]");
+  await expect(dialog).toBeVisible();
+  await copy.click();
+  await expectStillOnLanding(page, "Copy click with Sound open");
+  await clickSpot(page, "[data-screen-badge-id]", "centre");
+  await expectStillOnLanding(page, "ID text click with Sound open");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Anywhere else on the landing still opens the Story board.
+  await page.locator(".bt-title-kicker").click();
+  await expect(page).toHaveURL(/\/board$/);
+});
+
+test("#883 the screen ID badge stays on / after a failed copy, manual text included", {
+  tag: "@desktop-only",
+}, async ({ page }) => {
+  await openBadgeLanding(page, "missing");
+  const copy = page.locator("[data-screen-badge-copy]");
+
+  await copy.click();
+  await expectStillOnLanding(page, "failing Copy click");
+  await expect(copy).toHaveAttribute("data-screen-badge-copy", "failed");
+
+  await page.locator("[data-screen-badge-manual]").click();
+  await expectStillOnLanding(page, "manual text click");
+  await clickSpot(page, "[data-screen-badge-id]", "centre");
+  await expectStillOnLanding(page, "ID text click after a failed copy");
+});
 
 test("landing page has fire flicker, window silhouette, and manual Play/Replay intro popover", async ({
   page,
