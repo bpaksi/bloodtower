@@ -46,6 +46,7 @@ import {
   type TowerLocal,
   takeTowerRefusal,
 } from "../tower/loop.ts";
+import { applyTowerTestSeed } from "../tower/testSeed.ts";
 import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
   applyTowerResult,
@@ -483,6 +484,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     if (!state.play) throw new Error("There is no running game to seed.");
     applyTestSeed(state.play, e.markers);
     applyQuestTestSeed(state.play, e.markers);
+    applyTowerTestSeed(state.play, e.markers, state.seed);
     const drumsRaw = markerBody(e.markers, TEST_DRUMS, /^[0-3],[0-3],[0-3]/);
     let nextDrums = state.drums;
     if (drumsRaw !== null) {
@@ -1003,6 +1005,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         configureStoryPlay(next.play, story?.play);
         // TEST ONLY (F1/02): `~test-quest:` opens a fixture quest at a space; no marker, no change.
         applyQuestTestSeed(next.play, next.seed);
+        // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
+        applyTowerTestSeed(next.play, next.seed, next.seed);
       }
       if (
         next.openingIndex !== beforeOpening &&
