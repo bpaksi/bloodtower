@@ -1,6 +1,7 @@
 import type { PackItemBonus, PackPlainScene } from "../../../protocols/pack-v2/scenes.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { type PlainScene, sceneFromPack } from "../scene/scene.ts";
+import { towerEndSceneFrom } from "../scene/vote.ts";
 import type { TombRecord } from "../tomb/record.ts";
 
 export type QuestProgress = {
@@ -71,6 +72,8 @@ export type QuestStore = {
   tombDefs?: TombDef[];
   /** Each entered Tomb, kept across visits (DEC-151, DEC-602). Absent until one is entered. */
   tombs?: Record<string, TombRecord>;
+  /** The scene of the Tower's end hook (DEC-664). Absent when the pack has none. */
+  towerEnd?: PlainScene;
 };
 
 const stores = new WeakMap<PlayState, QuestStore>();
@@ -113,9 +116,11 @@ export const configureQuests = (
     chapter?: number;
     tuning?: Partial<QuestTuning>;
     itemBonuses?: Record<string, PackItemBonus>;
+    towerEnd?: PlainScene;
   },
 ): QuestStore => {
   const store = ensureQuests(play);
+  if (options.towerEnd) store.towerEnd = options.towerEnd;
   if (options.itemBonuses && Object.keys(options.itemBonuses).length > 0) {
     store.itemBonuses = options.itemBonuses;
   }
@@ -178,7 +183,9 @@ export const questsFromPack = (
   bySpace: Record<string, string>;
   markersByChapter: Record<number, Record<string, string>>;
   itemBonuses: Record<string, PackItemBonus>;
+  towerEnd?: PlainScene;
 } => {
+  const towerEnd = towerEndSceneFrom(story.scenes ?? []);
   const scenes = new Map((story.scenes ?? []).map((scene) => [scene.id, scene]));
   const itemBonuses = Object.fromEntries(
     (story.items ?? []).flatMap((item) => (item.bonus ? [[item.id, item.bonus] as const] : [])),
@@ -215,6 +222,7 @@ export const questsFromPack = (
     bySpace: { ...(markersByChapter[first] ?? {}) },
     markersByChapter,
     itemBonuses,
+    ...(towerEnd ? { towerEnd } : {}),
   };
 };
 

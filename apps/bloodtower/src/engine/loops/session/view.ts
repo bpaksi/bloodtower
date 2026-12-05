@@ -85,6 +85,7 @@ import {
 import { type GroupTurnLocal, virtuePanelOf, virtuePromptId } from "../group-turn/loop.ts";
 import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
+import { LAST_CHOICE_ACTION, lastChoiceDevice, lastChoiceLabel } from "../scene/vote.ts";
 import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
 import { tombLabel, tombSceneOf } from "../tomb/view.ts";
 import { TOWER_ACTION, towerLabel } from "../tower/loop.ts";
@@ -180,6 +181,11 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === BATTLE_ACTION) return battleLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOMB_ACTION) return tombLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOWER_ACTION) return towerLabel(promptId);
+  if (actionId === LAST_CHOICE_ACTION) {
+    const scene = state.play ? ensureQuests(state.play).towerEnd : undefined;
+    if (!scene) throw new Error(`The offer ${promptId} has no end scene to name it.`);
+    return lastChoiceLabel(scene, promptId, state.holdings, (id) => heroName(state, id));
+  }
   if (actionId === "build") return buildingLabel(state, promptId);
   if (actionId === "end-turn") return "End turn";
   // Set the table's one Done (C3/15 Copy `table.done`).
@@ -1331,7 +1337,11 @@ const shownActions = (state: ShellState): ViewState["actions"] => {
           label: labelFor(state, offer.promptId, offer.actionId),
           ...slotFor(state, offer.promptId, offer.actionId),
           open: true,
-          deviceId: null,
+          // C5/03: a hero's vote goes to the iPad that holds them.
+          deviceId:
+            offer.actionId === LAST_CHOICE_ACTION
+              ? lastChoiceDevice(offer.promptId, state.holdings)
+              : null,
         }
       : {
           promptId: offer.promptId,

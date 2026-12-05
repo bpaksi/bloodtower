@@ -33,6 +33,7 @@ import { allHeroesHeld, heldCount, partySize } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, isVirtuePrompt, virtuePressRefusal } from "../group-turn/loop.ts";
 import { updatePlayFrameOnPress } from "../play/presses.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
+import { LAST_CHOICE_ACTION } from "../scene/vote.ts";
 import {
   endTombWait,
   restoreTombFrame,
@@ -1101,8 +1102,9 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
       }
-      if (e.actionId === TOWER_ACTION) {
+      if (e.actionId === TOWER_ACTION || e.actionId === LAST_CHOICE_ACTION) {
         // C5/01: as the Tomb. Entering is a group-turn press; the rest are the Tower's own.
+        // C5/03: a vote taken is kept for Continue.
         const refusal = takeTowerRefusal(next.loops.stack);
         if (refusal) {
           effects.push({
