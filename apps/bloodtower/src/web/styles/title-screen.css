@@ -83,6 +83,84 @@
   animation-iteration-count: infinite;
 }
 
+/*
+ * Ink bats (#877), mounted by InkBats.tsx only while a bat is in the air. The layers sit above
+ * the painting and below the window glow, so the glow still lights the tower over them.
+ * The stage is the hero painting drawn the way the backdrop draws it: `cover`, with `left top`
+ * and, at 3 / 4 or narrower, `72% center`. A path point in hero px (viewBox 1920 x 1080) is then
+ * where the painting has that point. inkBats.ts (`heroToViewport`) repeats the numbers and
+ * inkBats.test.ts keeps the two in step.
+ */
+.bt-title-bats {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  container-type: size;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bt-title-bats-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max(100cqw, calc(100cqh * 16 / 9));
+  height: max(100cqh, calc(100cqw * 9 / 16));
+}
+
+.bt-title-bats-stage > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bt-bat-bob {
+  animation-name: bt-bat-bob;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes bt-bat-bob {
+  from {
+    transform: translateY(calc(var(--bt-bat-bob) * -1));
+  }
+  to {
+    transform: translateY(var(--bt-bat-bob));
+  }
+}
+
+/* The tower again, over the bats: the painting cut out by the tower mask, same crop and filter. */
+.bt-title-bats-tower {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-image: var(--bt-grain), url("/landing/hero.webp");
+  background-repeat: repeat, no-repeat;
+  background-size: auto, cover;
+  background-position:
+    0 0,
+    left top;
+  filter: sepia(0.12) contrast(1.05);
+  -webkit-mask-image: url("/landing/bats/tower-mask.png");
+  mask-image: url("/landing/bats/tower-mask.png");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: cover;
+  mask-size: cover;
+  -webkit-mask-position: left top;
+  mask-position: left top;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-title-bats,
+  .bt-title-bats-tower {
+    display: none;
+  }
+}
+
 @keyframes bt-title-window-flicker {
   0% {
     opacity: 1;
@@ -350,6 +428,19 @@
 
   .bt-title-window-glow {
     background-position: 72% center;
+  }
+
+  .bt-title-bats-stage {
+    left: calc((100cqw - max(100cqw, calc(100cqh * 16 / 9))) * 0.72);
+    top: calc((100cqh - max(100cqh, calc(100cqw * 9 / 16))) * 0.5);
+  }
+
+  .bt-title-bats-tower {
+    background-position:
+      0 0,
+      72% center;
+    -webkit-mask-position: 72% center;
+    mask-position: 72% center;
   }
 
   .bt-title-backdrop::after {

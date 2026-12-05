@@ -279,6 +279,7 @@ Screens are from spec.md D20 (`spec.md:35`): splash, tower-connect, pick-story, 
 | `landing/window-mask/window-mask.png` | UI | Landing window glow mask (`boardWindowMask.ts:6`) | not declared | nothing |
 | `landing/window-mask/window-glow-{a,b,c,d}.png` (4) | effect | Landing window flicker (`boardWindowMask.ts:21-24`, `TitleScreen.tsx`) | not declared | nothing |
 | `landing/window-mask/window-silhouette.svg` | effect | Landing tower window cloaked silhouette (`introMovie.ts:7`, `TitleScreen.tsx`) | not declared | nothing |
+| `landing/bats/bat-{a,b}-sheet.webp` (2), `landing/bats/tower-mask.png`, `landing/bats.json` | effect | Landing ink bats: two 7-frame sprite sheets (192×144), the tower cut-out so a bat passes behind the tower, and the flight paths in hero coordinates (`inkBats.ts`, `InkBats.tsx`, `TitleScreen.tsx`, #877). $0, drawn locally from `hero.webp`, no paid gens | final (approved by Bob, 2026-12-04, 12:44 PM ET) | nothing |
 | `board/dialog-frame/dialog-frame.svg` | UI | Every centred board dialog (`board.css:1910`; `DialogFrame.tsx:232`) | not declared | nothing |
 | `board/dialog-frame/dialog-parchment.webp` | UI | Dialog parchment tile (`board.css:1918`) | not declared | nothing |
 | `ipad/corners/corner-{tl,tr,bl,br}.png` (4) | UI | iPad screen corners, 480×480 @3x drawn at a fixed 160 pt; the lower two hold the ? and gear medallion rings (CU/18, ART-080 rev 2026-11-29; `IpadCorners.tsx:19`) | not declared (art approved by Bob, via Warden, 2026-11-29 9:40 AM ET) | nothing |
