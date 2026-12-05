@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { reportPageLog } from "../../lib/pageLog.ts";
 import {
   ANCHOR_X,
   ANCHOR_Y,
@@ -17,9 +18,16 @@ import {
   HERO_WIDTH,
   parseBatsConfig,
   passesBehindTower,
+  TOWER_MASK_URL,
 } from "./inkBats.ts";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+/** A bat failure goes to this console and to the host log (decision 0003). */
+const logBatError = (code: "bats-load" | "bats-art", message: string) => {
+  console.error(`${code}: ${message}`);
+  void reportPageLog({ level: "error", code, message });
+};
 
 /**
  * Ink bats over the title painting (#877). One bat crosses the sky now and then. The flight is
@@ -54,12 +62,27 @@ export function InkBats() {
         if (live) setConfig(parseBatsConfig(raw));
       })
       .catch((error: unknown) => {
-        console.error("[BT-BATS-LOAD] Ink bat paths could not be loaded", error);
+        const detail = error instanceof Error ? error.message : String(error);
+        logBatError("bats-load", `Ink bat paths could not be loaded: ${detail}`);
       });
     return () => {
       live = false;
     };
   }, [motionOk, config]);
+
+  // Fetch the art before the first flight, so the tower cut-out is there when a bat first needs
+  // it. A sheet or mask that fails to load would otherwise fail silently.
+  useEffect(() => {
+    if (!config) return;
+    const sheets = config.paths.map((path) => config.sprites[path.sprite]?.webp ?? "");
+    for (const url of new Set([TOWER_MASK_URL, ...sheets])) {
+      const probe = new Image();
+      // A CSS mask is fetched in CORS mode; ask the same way so the cached copy is reused.
+      if (url === TOWER_MASK_URL) probe.crossOrigin = "anonymous";
+      probe.onerror = () => logBatError("bats-art", `The ink bat art ${url} could not be loaded.`);
+      probe.src = url;
+    }
+  }, [config]);
 
   useEffect(() => {
     if (!motionOk || !config) return;

@@ -89,6 +89,11 @@ const isPairs = (value: unknown): value is Keys =>
   value.length > 0 &&
   value.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isNumber));
 
+/** A list of `[from, to]` spans of u. An empty list means none. */
+const isSpans = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.every((span) => Array.isArray(span) && span.length === 2 && span.every(isNumber));
+
 const isSegment = (value: unknown): value is BezierSegment =>
   Array.isArray(value) && value.length === 8 && value.every(isNumber);
 
@@ -133,8 +138,8 @@ export function parseBatsConfig(raw: unknown): BatsConfig {
     }
     if (!isRecord(path.flap) || !isNumber(path.flap.startFrameOffset))
       throw new Error(`${where}: flap`);
-    if (!Array.isArray(path.flap.glideU)) throw new Error(`${where}: flap.glideU`);
-    if (!Array.isArray(path.behindTowerU)) throw new Error(`${where}: behindTowerU`);
+    if (!isSpans(path.flap.glideU)) throw new Error(`${where}: flap.glideU`);
+    if (!isSpans(path.behindTowerU)) throw new Error(`${where}: behindTowerU`);
     if (
       !isRecord(path.bobHeroPx) ||
       !isNumber(path.bobHeroPx.amplitude) ||
@@ -269,7 +274,7 @@ export function isEligible(path: BatPath, viewport: Viewport): boolean {
 
 const round = (value: number, places = 2) => Number(value.toFixed(places));
 
-/** Name prefix for the generated animations; a flight number keeps two flights apart. */
+/** The names of one path's generated animations. */
 export const animationName = (pathId: string, part: "move" | "fade" | "flap") =>
   `bt-bat-${pathId}-${part}`;
 

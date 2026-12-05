@@ -131,6 +131,22 @@ test.describe("title page ink bats", { tag: "@desktop-only" }, () => {
     }
   });
 
+  for (const failure of [
+    { name: "paths", file: "**/landing/bats.json", code: "bats-load" },
+    { name: "art", file: "**/landing/bats/tower-mask.png", code: "bats-art" },
+  ]) {
+    test(`bat ${failure.name} that fail to load reach the host log`, async ({ page }) => {
+      await page.route(failure.file, (route) => route.fulfill({ status: 404, body: "" }));
+      const logged = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/log" &&
+          (response.request().postData() ?? "").includes(`"${failure.code}"`),
+      );
+      await openTitle(page);
+      expect((await logged).status()).toBe(204);
+    });
+  }
+
   test("prefers-reduced-motion: reduce means no bat motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const pathsRequests: string[] = [];
