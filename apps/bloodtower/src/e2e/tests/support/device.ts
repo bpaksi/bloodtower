@@ -18,6 +18,38 @@ const DEFAULT_SKIP = [
   "tower-calibrate",
 ] as const;
 
+/**
+ * Waits until `count` elements match `selector` and each one is on show: inside the viewport, with
+ * nothing drawn over its start, middle or end. A text assertion alone passes on covered words.
+ */
+export const expectUncovered = async (page: Page, selector: string, count: number) => {
+  await expect
+    .poll(
+      () =>
+        page.locator(selector).evaluateAll((elements) =>
+          elements.map((element) => {
+            // The words' own boxes: a block element is wider than its text.
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+            if (boxes.length === 0) return `not drawn: ${element.textContent}`;
+            const covered = boxes.some((box) =>
+              [0.05, 0.5, 0.95].some((at) => {
+                const hit = document.elementFromPoint(
+                  box.left + box.width * at,
+                  box.top + box.height / 2,
+                );
+                return !hit || !element.contains(hit);
+              }),
+            );
+            return covered ? `covered: ${element.textContent}` : "seen";
+          }),
+        ),
+      { timeout: DEFAULT_TIMEOUT_MS },
+    )
+    .toEqual(Array.from({ length: count }, () => "seen"));
+};
+
 type DeviceDiag = {
   screen: string | null;
   setupStep: string | null;

@@ -6,9 +6,9 @@ import type { ChapterBeat } from "./ChapterCard";
 type Table = NonNullable<ChapterBeat["table"]>;
 
 /**
- * Set the table on the Story board (C3/15, PT-21, DEC-929): the rows under the next chapter's
- * card, so every line the iPad shows is on the board too (SCR-014). Display only: no ticks, no
- * button.
+ * Set the table on the Story board (C3/15, PT-21, DEC-929): the rows at the foot of the next
+ * chapter's card, so every line the iPad shows is on the board too, and none is covered (SCR-014).
+ * The card's frame shrinks its painting to make room (DEC-705). Display only: no ticks, no button.
  */
 export function SetTheTableBoard({ table }: { table: Table }) {
   return (
@@ -16,16 +16,13 @@ export function SetTheTableBoard({ table }: { table: Table }) {
       data-set-table=""
       aria-label={table.title}
       style={{
-        position: "fixed",
-        left: "50%",
-        bottom: "6%",
-        transform: "translateX(-50%)",
+        borderTop: "1px solid currentColor",
+        marginTop: "0.6em",
+        paddingTop: "0.4em",
         textAlign: "center",
-        textShadow: "0 1px 4px #000",
-        maxWidth: "70%",
       }}
     >
-      <p className="bt-label" data-table-title="">
+      <p className="bt-label" data-table-title="" style={{ margin: "0 0 0.2em" }}>
         {table.title}
       </p>
       <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
