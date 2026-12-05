@@ -18,6 +18,8 @@ export const BATTLE_COPY = {
   picked: (name: string) => `${name} has picked.`,
   won: (round: number, hero: string, cut: number) => `Round ${round}: ${hero} struck for ${cut}.`,
   lost: (round: number, hero: string) => `Round ${round}: the foe hit ${hero}.`,
+  /** C5/02, DEC-557: a Howl round. Placeholder words until Loremaster's line. */
+  regrown: (round: number, wounds: number) => `Round ${round}: the foe regrows ${wounds}.`,
   victory: "The foe falls. Victory.",
   tick: BATTLE_TICK_COPY,
   // A silent hero with no other iPad to pick for them (DEC-928; Bob 2026-11-29: text only).
@@ -76,7 +78,13 @@ export const beatLine = (scene: Scene): string | null => {
     case "round-won":
       return BATTLE_COPY.won(beat.round, nameOf(scene, beat.heroId), beat.cut ?? 0);
     case "round-lost":
-      return BATTLE_COPY.lost(beat.round, nameOf(scene, beat.heroId));
+      if (beat.regrown !== undefined) return BATTLE_COPY.regrown(beat.round, beat.regrown);
+      return BATTLE_COPY.lost(
+        beat.round,
+        beat.swept
+          ? joinNames(beat.swept.map((row) => nameOf(scene, row.heroId)))
+          : nameOf(scene, beat.heroId),
+      );
     case "victory":
       return BATTLE_COPY.victory;
     case "reward":

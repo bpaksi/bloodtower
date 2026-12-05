@@ -17,13 +17,14 @@ import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
-import { bossInput, foeEntry, foeInput } from "./foes.ts";
+import { foeEntry, foeInput, WARDEN, wardenInput } from "./foes.ts";
 import {
   type Action,
   BATTLE_LOOP_ID,
   type BattleHero,
   type BattleHeroInput,
   type BattleState,
+  type BossKept,
   changePick,
   choose,
   coverRetreat,
@@ -65,6 +66,10 @@ export type BattleBeat = {
   heroId: string | null;
   cut: number | null;
   hit: number | null;
+  /** A Sweep that struck more than one hero: each one's hit. */
+  swept?: { heroId: string; hit: number }[];
+  /** A Howl landed: the wounds the foe regrew, in place of a hit. */
+  regrown?: number;
   wait: BattleWait;
   waitDone: boolean;
   /** The reward Reveal with a card to give: it waits for the Give to press, not its wait (C4/11 EV-12). */
@@ -129,9 +134,9 @@ export type BattleDone = {
   kind: "won" | "retreated" | "fallen" | "game-lost";
   /**
    * The foe a retreat or a fall left, step-up included, with its count; for a quest or a Tower room
-   * to keep. The Tower's adversary also leaves their starting count and phases (DEC-567).
+   * to keep. The Tower's adversary also leaves their starting count, phases and deck (DEC-567).
    */
-  foe?: { level: number; wounds: number; boss?: { start: number; phases: number } };
+  foe?: { level: number; wounds: number; boss?: Required<BossKept> };
   /** A Tomb or Tower room's battle: the spells each hero has now cast this visit (DEC-652). */
   usedSpells?: Record<string, SpellId[]>;
   /** A retreat spent one of the caller's moves (DEC-313, DEC-687): the caller takes it. */
@@ -373,6 +378,8 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
     if (row.kind === "round.result") {
       const won = row.data.won === true;
       const round = Number(row.data.round);
+      const hits = (row.data.hits ?? []) as { heroId: string; amount: number }[];
+      const regrown = typeof row.data.regrown === "number" ? row.data.regrown : null;
       beat = {
         kind: won ? "round-won" : "round-lost",
         round,
@@ -381,9 +388,15 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
           ? (local.battle.heroes.find((h) => local.battle.picks[h.id]?.kind === "attack")?.id ??
             local.battle.heroes.find((h) => !h.out)?.id ??
             null)
-          : String(row.data.heroId),
+          : typeof row.data.heroId === "string"
+            ? row.data.heroId
+            : null,
         cut: won ? Number(row.data.cut) : null,
-        hit: won ? null : Number(row.data.amount),
+        hit: won || regrown !== null ? null : Number(row.data.amount),
+        ...(hits.length > 1
+          ? { swept: hits.map((h) => ({ heroId: h.heroId, hit: h.amount })) }
+          : {}),
+        ...(regrown === null ? {} : { regrown }),
       };
       const counted = row.data.counted as Record<string, string[]> | undefined;
       const ignored = (row.data.ignored ?? {}) as Record<string, string[]>;
@@ -398,7 +411,9 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
           })),
         },
       };
-      if (!won) towerCue("lighting.sequence", { sequence: BATTLE_HIT_LIGHT_SEQUENCE });
+      if (!won && regrown === null) {
+        towerCue("lighting.sequence", { sequence: BATTLE_HIT_LIGHT_SEQUENCE });
+      }
     } else if (row.kind === "battle.close") {
       const kind = String(row.data.kind);
       beat = {
@@ -561,14 +576,6 @@ const offerBattle = (
   }
 };
 
-const adversaryOf = (play: PlayState) => {
-  const found = tryChapters(play)?.plan.adversary;
-  if (!found) {
-    throw new Error("The Tower's top room needs the story's adversary, which the game lacks.");
-  }
-  return found;
-};
-
 /**
  * The foe a battle on the group's space fights: the caller's own (a disaster, a quest), else one a
  * retreat or fall left there (its level and count kept, DEC-314, DEC-555), else the chapter's level.
@@ -584,8 +591,9 @@ const takeFoe = (
   rolls: boolean[];
   stepUp: boolean | undefined;
   card: string | null;
-  ability: "spines" | "ward" | null;
+  ability: "spines" | null;
   foeId: string | null;
+  cards: string[];
 } => {
   const test = play.testBattle ?? null;
   play.testBattle = null;
@@ -600,6 +608,7 @@ const takeFoe = (
     card: test?.card ?? null,
     ability: test?.ability ?? null,
     foeId: test?.foeId ?? null,
+    cards: test?.cards ?? [],
   };
 };
 
@@ -618,9 +627,9 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     const level = foe.level;
     const tomb = input.tomb;
     const tower = input.tower;
-    // The Tower's top room is the story's adversary; any other foe is the level's own.
-    const adversary = tower?.adversary ? adversaryOf(play) : null;
-    const entry = adversary ?? foeEntry(input.foe?.as ?? level);
+    // The Tower's top room is The Warden (DEC-688); any other foe is the level's own.
+    const warden = tower?.warden;
+    const entry = warden ? WARDEN : foeEntry(input.foe?.as ?? level);
     const foeId = foe.foeId ?? input.foe?.id ?? entry.id;
     // DEC-461: a one-use card is spent only in a quest, a Tomb or a Tower room.
     const against = { foeId, allowSpend: Boolean(input.quest || tomb || tower) };
@@ -632,13 +641,12 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
         seed,
         tuning,
         foe: {
-          ...(adversary
-            ? bossInput(adversary, level, tuning.traitExtraHitPoints, tower?.adversary)
+          ...(warden
+            ? wardenInput(level, warden.countLevel, tuning, warden)
             : foeInput(level, input.disaster)),
           id: entry.id,
           ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
-          ...(foe.ability === "spines" ? { wonRoundAbility: foe.ability } : {}),
-          ...(foe.ability === "ward" ? { ward: true } : {}),
+          ...(foe.ability ? { wonRoundAbility: foe.ability } : {}),
         },
         heroes: group.heroIds.map((id) => ({
           ...heroInput(play, id, against),
@@ -648,6 +656,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
         ...(tomb ? { stance: tomb.stance, tombRoom: true } : {}),
         script: {
           rolls: foe.rolls,
+          cardOrder: foe.cards,
           ...(foe.stepUp === undefined ? {} : { stepUp: foe.stepUp }),
         },
       },
@@ -723,7 +732,19 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
             foe: {
               level,
               wounds: local.battle.foe.wounds,
-              ...(boss ? { boss: { start: boss.start, phases: local.battle.phases } } : {}),
+              ...(boss
+                ? {
+                    boss: {
+                      start: boss.start,
+                      phases: local.battle.phases,
+                      deck: {
+                        order: [...local.battle.deck],
+                        pos: local.battle.deckPos,
+                        cycle: local.battle.cycle,
+                      },
+                    },
+                  }
+                : {}),
             },
           }),
       ...(local.end?.moveSpent ? { moveSpent: true } : {}),
@@ -1070,6 +1091,8 @@ export const battleSceneOf = (
           heroId: beat.heroId,
           cut: beat.cut,
           hit: beat.hit,
+          ...(beat.swept ? { swept: beat.swept } : {}),
+          ...(beat.regrown === undefined ? {} : { regrown: beat.regrown }),
           holdMs: beat.wait.maxMs,
           lineId: beat.wait.lineId,
           waitsForPick: beat.waitsForPick === true,

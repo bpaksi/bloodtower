@@ -49,9 +49,20 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
   const { foe } = scene;
   const { key, file: painting } = foePainting(foe);
   const paintingSrc = painting ? packStillImageUrl(painting) : null;
+  const beat = scene.beat?.kind === "round-lost" ? scene.beat : null;
+  /** The hit this hero took on the lost round now shown, or null: a Sweep strikes several. */
+  const hitOn = (heroId: string): number | null =>
+    beat?.swept?.find((row) => row.heroId === heroId)?.hit ??
+    (beat?.heroId === heroId ? (beat.hit ?? 0) : null);
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
   return (
-    <div className="bt-foe-panel" data-foe-panel="" data-foe-phase={foe.boss?.phase}>
+    <div
+      className="bt-foe-panel"
+      data-foe-panel=""
+      data-foe-phase={foe.boss?.phase}
+      data-foe-cards-left={foe.boss?.cardsLeft}
+      data-foe-rends-left={foe.boss?.rendsLeft}
+    >
       <p className="bt-caption" data-foe-caption="" style={{ textAlign: "center" }}>
         Foe: {foe.name}. Strength left: <span data-foe-strength={foe.wounds}>{foe.wounds}</span>.
       </p>
@@ -126,11 +137,11 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
                     <span className="bt-visually-hidden">{FOE_COPY.corruptionMark(hero.name)}</span>
                   </span>
                 ) : null}
-                {scene.beat?.kind === "round-lost" && scene.beat.heroId === hero.heroId ? (
-                  <span className="bt-chip bt-chip--hit" data-hit-chip={scene.beat.hit ?? 0}>
-                    −{scene.beat.hit ?? 0} hit points
+                {hitOn(hero.heroId) === null ? null : (
+                  <span className="bt-chip bt-chip--hit" data-hit-chip={hitOn(hero.heroId)}>
+                    −{hitOn(hero.heroId)} hit points
                   </span>
-                ) : null}
+                )}
               </div>
             </div>
           </li>

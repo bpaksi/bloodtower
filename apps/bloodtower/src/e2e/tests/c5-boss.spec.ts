@@ -20,7 +20,13 @@ import { actOn, deviceMain } from "./support/device.ts";
  */
 
 const HP = `~test-hp:${FOUR.map((id) => `${id}=30/30`).join(",")}`;
-const SEED = `c502-e2e~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=19+rolls=w${HP}`;
+const SEED = `c502-e2e~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=19+rolls=w+cards=claw-1${HP}`;
+
+/** After the won round: the Claw is face-up, and 8 cards lie to draw, all 3 Rends among them. */
+const expectDeck = async (game: Pick<Game, "board">) => {
+  await expect(panel(game)).toHaveAttribute("data-foe-cards-left", "8");
+  await expect(panel(game)).toHaveAttribute("data-foe-rends-left", "3");
+};
 
 const towerButton = (game: Pick<Game, "pad">, verb: string) =>
   deviceMain(game.pad).locator(`button[data-action-id="tower"][data-prompt-id$="--${verb}"]`);
@@ -54,6 +60,7 @@ const run = async (browser: Browser, testInfo: TestInfo) => {
     await expect(panel(first).locator("[data-foe-name]")).toHaveText("The Warden");
     await winFirstRound(first);
     await expect(panel(first)).toHaveAttribute("data-foe-phase", "2");
+    await expectDeck(first);
     await quitToSession(first.pad);
   } finally {
     await closeAll(first);
@@ -63,6 +70,8 @@ const run = async (browser: Browser, testInfo: TestInfo) => {
   try {
     await expect(panel(again)).toHaveAttribute("data-foe-phase", "2", { timeout: WAIT_MS });
     await expect(strength(again)).toHaveAttribute("data-foe-strength", "15");
+    // The saved deck holds the Rend that phase 2 added.
+    await expectDeck(again);
     await expect(chooseButton(again.pad, "fight")).toBeEnabled({ timeout: WAIT_MS });
   } finally {
     await closeAll(again);

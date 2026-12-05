@@ -1,3 +1,4 @@
+import type { BossKept } from "../battle/loop.ts";
 import { type ChapterStore, ensureChapters, tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { dealTower, type TowerLayout, type TowerRoomKind, towerTuningFrom } from "./deal.ts";
@@ -14,13 +15,10 @@ export type TowerRecord = TowerLayout & {
   /** Shrines already rested at. */
   rested: string[];
   /**
-   * A foe left standing by a retreat, with its count (DEC-651), by room. The adversary also keeps
-   * the count their phase lines are read from and the phases fired (DEC-567).
+   * A foe left standing by a retreat, with its count (DEC-651), by room. The Warden also keeps the
+   * count his phase lines are read from, the phases fired and his deck as it lay (DEC-567).
    */
-  standing: Record<
-    string,
-    { level: number; wounds: number; boss?: { start: number; phases: number } }
-  >;
+  standing: Record<string, { level: number; wounds: number; boss?: Required<BossKept> }>;
   /** Battles started in the Tower, so each deals its own. */
   battles: number;
 };

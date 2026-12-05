@@ -396,6 +396,15 @@ export const tuningSchema = z
       warden: z.strictObject({
         level: positiveIntSchema,
         counts_as: z.literal("any_foe"),
+        /** DEC-567: the two phase lines, as shares of the starting wound count. */
+        phase_lines: z.tuple([fractionSchema, fractionSchema]),
+        /** DEC-688: added to every hit he lands, and `per_phase` more at each phase. */
+        crushing_blow: z.strictObject({
+          hit_points: positiveIntSchema,
+          per_phase: positiveIntSchema,
+        }),
+        /** DEC-557: the wounds Howl regrows. */
+        howl_regrow: positiveIntSchema,
       }),
     }),
   })

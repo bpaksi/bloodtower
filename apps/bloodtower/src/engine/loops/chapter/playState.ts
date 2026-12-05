@@ -1,6 +1,6 @@
 import { eventRng } from "@dark-tower/rng";
 import type { BattleContext } from "../battle/close.ts";
-import type { SpellId } from "../battle/loop.ts";
+import type { BossKept, SpellId } from "../battle/loop.ts";
 import {
   ensureClock,
   heroSheet,
@@ -125,13 +125,13 @@ export type PlayState = {
           fight: string;
         };
         /**
-         * A Tower room's battle: spells are once a visit there too (DEC-657). `adversary` marks the
-         * top room, with what an earlier retreat from them kept (DEC-567).
+         * A Tower room's battle: spells are once a visit there too (DEC-657). `warden` marks the
+         * top room: the level that sizes his wounds, and what an earlier retreat kept (DEC-567).
          */
         tower?: {
           fight: string;
           usedSpells: Record<string, SpellId[]>;
-          adversary?: { start?: number; phases?: number };
+          warden?: BossKept & { countLevel: number };
         };
       }
     | { kind: "tomb"; groupId: string; questId: string; movesLeft: number }
@@ -155,14 +155,16 @@ export type StandingFoe = { id: string; level: number; wounds: number; spaceId: 
 export type TestBattle = {
   /** The foe's id for held items' bonuses, so a test fights "warden" outside the Tower. */
   foeId?: string;
+  /** The battle's card order, first first, so a test names the card a round reveals. */
+  cards?: string[];
   level?: number;
   wounds?: number;
   rolls?: boolean[];
   stepUp?: boolean;
   /** An item id a win draws as its card, though 1.0 draws none (DEC-120). */
   card?: string;
-  /** An ability no 1.0 foe has: Spines on a won round (R2-122), or a Ward (#460). */
-  ability?: "spines" | "ward";
+  /** The foe's won-round ability, though no 1.0 foe has one (R2-122). */
+  ability?: "spines";
 };
 
 let activePlay: PlayState | null = null;
@@ -387,8 +389,8 @@ export const TEST_NO_RETREAT = "~test-no-retreat";
  * TEST ONLY (C4/03, C4/11): `~test-battle:level=3+wounds=1+rolls=wl+step=up+card=potion` sets the
  * next battle's foe level and count, its round rolls in order (`w` won, `l` lost), the step-up roll
  * (`up` or `no`) and the card a win draws (an item id; 1.0 draws none, DEC-120). `ability=spines`
- * gives that foe Spines (C4/06 EV-20), `ability=ward` a Ward (C5/02 EV-09); no 1.0 foe has either.
- * Each part is optional. Real seeds never carry it.
+ * gives that foe Spines (C4/06 EV-20; no 1.0 foe has them). `cards=howl.claw-1` puts those cards
+ * first in the deck, in that order (C5/02). Each part is optional. Real seeds never carry it.
  */
 export const TEST_BATTLE = "~test-battle:";
 
@@ -404,8 +406,10 @@ const testBattleFrom = (body: string): TestBattle => {
       out.stepUp = value === "up";
     } else if (key === "card" && /^[a-z0-9-]+$/.test(value)) {
       out.card = value;
-    } else if (key === "ability" && (value === "spines" || value === "ward")) {
+    } else if (key === "ability" && value === "spines") {
       out.ability = value;
+    } else if (key === "cards" && /^[a-z0-9.-]+$/.test(value)) {
+      out.cards = value.split(".");
     } else {
       throw new Error(`The test battle seed cannot read "${part}".`);
     }
@@ -508,7 +512,7 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
     });
   }
   if (seed.includes(TEST_NO_RETREAT)) play.testNoRetreat = true;
-  const battle = markerBody(seed, TEST_BATTLE, /^[\w=+]*/);
+  const battle = markerBody(seed, TEST_BATTLE, /^[\w=+.-]*/);
   if (battle !== null) play.testBattle = testBattleFrom(battle);
   for (const [spaceId, value] of testMarker(seed, TEST_SKULLS, /^\d$/)) {
     if (!play.content.board.spaceById.get(spaceId)?.building) {

@@ -199,15 +199,6 @@ items:
 tower:
   unlock: {chapter_quests_done: 3}
 
-# MEC-050, DEC-688: The Warden, at the top of the Tower. His level is the base tuning's
-# (tower.warden.level). His 8-card deck holds two Rends and no Falter, and at two thirds and one
-# third wounds left he changes phase: one more Rend, and Crushing blow 1 bigger (DEC-567).
-adversary:
-  id: warden
-  name: "The Warden"
-  traits: [Melee, Humanoid]
-  ability: {kind: crushing-blow, amount: 1}
-
 endings:
   win:
     - id: win-break
