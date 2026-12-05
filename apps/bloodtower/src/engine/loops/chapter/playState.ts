@@ -1,6 +1,6 @@
 import { eventRng } from "@dark-tower/rng";
 import type { BattleContext } from "../battle/close.ts";
-import type { SpellId } from "../battle/loop.ts";
+import type { BossKept, SpellId } from "../battle/loop.ts";
 import {
   ensureClock,
   heroSheet,
@@ -124,8 +124,15 @@ export type PlayState = {
           /** Names this battle among all the Tomb's, so one day's battles do not repeat. */
           fight: string;
         };
-        /** A Tower room's battle: spells are once a visit there too (DEC-657). */
-        tower?: { fight: string; usedSpells: Record<string, SpellId[]> };
+        /**
+         * A Tower room's battle: spells are once a visit there too (DEC-657). `warden` marks the
+         * top room: the level that sizes his wounds, and what an earlier retreat kept (DEC-567).
+         */
+        tower?: {
+          fight: string;
+          usedSpells: Record<string, SpellId[]>;
+          warden?: BossKept & { countLevel: number };
+        };
       }
     | { kind: "tomb"; groupId: string; questId: string; movesLeft: number }
     | { kind: "tower"; groupId: string; movesLeft: number }
@@ -146,8 +153,10 @@ export type PlayState = {
 export type StandingFoe = { id: string; level: number; wounds: number; spaceId: string };
 
 export type TestBattle = {
-  /** The foe's id, so a test fights The Warden before its battle lands (#460). */
+  /** The foe's id for held items' bonuses, so a test fights "warden" outside the Tower. */
   foeId?: string;
+  /** The battle's card order, first first, so a test names the card a round reveals. */
+  cards?: string[];
   level?: number;
   wounds?: number;
   rolls?: boolean[];
@@ -347,6 +356,12 @@ export const TEST_FLAG = "~test-flag:";
 export const TEST_FINALE = "~test-finale";
 /** TEST ONLY (C5/01): `~test-tower-open` unlocks the Tower of a running game. */
 export const TEST_TOWER_OPEN = "~test-tower-open";
+/**
+ * TEST ONLY (C5/02): `~test-tower-warden` unlocks the Tower and clears every room below the
+ * adversary's. Read once the story's chapters are set (`applyTowerTestSeed`), so a start seed may
+ * carry it.
+ */
+export const TEST_TOWER_WARDEN = "~test-tower-warden";
 export const TEST_OUTCOME_LINE = "~test-outcome-line:";
 /**
  * TEST ONLY (C2-11): seed markers for Continue piece-check e2e tests.
@@ -374,8 +389,8 @@ export const TEST_NO_RETREAT = "~test-no-retreat";
  * TEST ONLY (C4/03, C4/11): `~test-battle:level=3+wounds=1+rolls=wl+step=up+card=potion` sets the
  * next battle's foe level and count, its round rolls in order (`w` won, `l` lost), the step-up roll
  * (`up` or `no`) and the card a win draws (an item id; 1.0 draws none, DEC-120). `ability=spines`
- * gives that foe Spines (C4/06 EV-20; no 1.0 foe has them). Each part is optional. Real seeds
- * never carry it.
+ * gives that foe Spines (C4/06 EV-20; no 1.0 foe has them). `cards=howl.claw-1` puts those cards
+ * first in the deck, in that order (C5/02). Each part is optional. Real seeds never carry it.
  */
 export const TEST_BATTLE = "~test-battle:";
 
@@ -393,6 +408,8 @@ const testBattleFrom = (body: string): TestBattle => {
       out.card = value;
     } else if (key === "ability" && value === "spines") {
       out.ability = value;
+    } else if (key === "cards" && /^[a-z0-9.-]+$/.test(value)) {
+      out.cards = value.split(".");
     } else {
       throw new Error(`The test battle seed cannot read "${part}".`);
     }
@@ -426,6 +443,7 @@ export const TEST_SEED_MARKERS = [
   TEST_FLAG,
   TEST_FINALE,
   TEST_TOWER_OPEN,
+  TEST_TOWER_WARDEN,
   TEST_OUTCOME_LINE,
   TEST_FOES,
   TEST_BROKEN_SEALS,
@@ -494,7 +512,7 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
     });
   }
   if (seed.includes(TEST_NO_RETREAT)) play.testNoRetreat = true;
-  const battle = markerBody(seed, TEST_BATTLE, /^[\w=+]*/);
+  const battle = markerBody(seed, TEST_BATTLE, /^[\w=+.-]*/);
   if (battle !== null) play.testBattle = testBattleFrom(battle);
   for (const [spaceId, value] of testMarker(seed, TEST_SKULLS, /^\d$/)) {
     if (!play.content.board.spaceById.get(spaceId)?.building) {
