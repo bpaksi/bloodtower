@@ -51,6 +51,7 @@ type Setup = {
   unlocked?: boolean;
   spaceId?: string;
   guardVirtue?: string;
+  seed?: string;
 };
 
 const handLevels = (rooms: [TowerRoomKind, TowerRoomKind]): TowerRoomKind[][] => [
@@ -63,10 +64,16 @@ const HEROES = ["hero-a", "hero-b", "hero-c"];
 
 const build = (setup: Setup = {}): ShellState => {
   const heroes = HEROES.slice(0, setup.hps?.length ?? 2);
-  const play = initPlayState(SEED, PROVING_GROUNDS_PLAY);
+  const seed = setup.seed ?? SEED;
+  const play = initPlayState(seed, PROVING_GROUNDS_PLAY);
   play.content = {
     ...play.content,
-    tuning: { ...tuningRoot(), fight_enabled: true, tower: TOWER_TUNING },
+    tuning: {
+      ...tuningRoot(),
+      fight_enabled: true,
+      tower: TOWER_TUNING,
+      setup: { difficulty: { easy: { foe_level: -1 }, hard: { foe_level: 1 } } },
+    },
   };
   play.dayNumber = 1;
   const group = play.groups[0];
@@ -90,7 +97,7 @@ const build = (setup: Setup = {}): ShellState => {
     chapters: [{ id: "ch-3", index: 1, kingdoms: ["N"], quests: [] }],
   });
   chapters.towerUnlocked = setup.unlocked ?? true;
-  const base = initialShellState({ sessionId: "s", seed: SEED, stories: [STORY] });
+  const base = initialShellState({ sessionId: "s", seed, stories: [STORY] });
   const turn: GroupTurnLocal = {
     groupId: group.id,
     movesLeft: setup.moves ?? 3,
@@ -111,7 +118,7 @@ const build = (setup: Setup = {}): ShellState => {
   };
   if (setup.rooms) {
     bindShellState(state);
-    openTower(play, SEED).levels = handLevels(setup.rooms);
+    openTower(play, seed).levels = handLevels(setup.rooms);
     clearShellState();
   }
   refreshOffersAfterRestore(state);
@@ -479,22 +486,176 @@ describe("Fix my position in the Tower (Q5.3)", () => {
   });
 });
 
-describe("C5/01 The Warden's room, until the boss battle (#460)", () => {
-  it("offers no fight: Retreat, or End turn with no move left", () => {
-    for (const [moves, expected] of [
-      [3, ["retreat"]],
-      [1, ["end"]],
-    ] as const) {
-      const start = build({ moves, rooms: ["shrine", "shrine"] });
-      const cleared = ["0-0", "0-1", "0-2", "1-0", "1-1", "1-2", "2-0", "2-1"];
-      record(start).cleared.push(...cleared);
-      record(start).rested.push("0-0", "0-1");
-      let state = press(enter(start), "--open");
-      expect(battle(state)).toBeUndefined();
-      expect(verbs(state)).toEqual(expected);
-      state = press(state, `--${expected[0]}`);
-      expect(tower(state)).toBeUndefined();
-      expect(ensureChapters(playOf(state)).towerWon).toBe(false);
+/** Every room before The Warden's is cleared: the next door is his. */
+const atTop = (setup: Setup = {}): ShellState => {
+  const start = build({ rooms: ["shrine", "shrine"], ...setup });
+  record(start).cleared.push("0-0", "0-1", "0-2", "1-0", "1-1", "1-2", "2-0", "2-1");
+  record(start).rested.push("0-0", "0-1");
+  return start;
+};
+
+const foeOf = (state: ShellState) => {
+  const found = battle(state);
+  if (!found) throw new Error("There is no battle.");
+  return found;
+};
+
+/** Ends the beats and presses until the battle offers Fight or Retreat, or is gone. */
+const retreatNow = (start: ShellState): ShellState => {
+  let state = press(start, "--retreat");
+  while (battle(state)) state = endWait(state);
+  return state;
+};
+
+/** One won round: Fight, every hero attacks, the beat ends. */
+const winRound = (start: ShellState): ShellState => {
+  let state = press(start, "--fight");
+  for (const heroId of Object.keys(state.holdings)) {
+    state = press(state, `${heroId}--r1--attack`, state.holdings[heroId] ?? "");
+  }
+  while (openDayWait(state.loops.stack)) state = endWait(state);
+  return state;
+};
+
+describe("C5/02 The Warden at the top of the Tower", () => {
+  it.each([
+    [[10], 20],
+    [[10, 10], 21],
+  ])("EV-06: heroes at %j meet him at level 5 with %i wounds", (hps, wounds) => {
+    const state = press(enter(atTop({ hps })), "--open");
+    const found = foeOf(state);
+    expect(found.battle.foe).toMatchObject({ id: "warden", level: 5, wounds });
+    expect(found.foeName).toBe("The Warden");
+    expect(found.traits).toEqual(["Melee", "Humanoid"]);
+    expect(found.foeStart).toBe(wounds);
+    expect(found.battle.cards.filter((card) => card.rend)).toHaveLength(2);
+  });
+
+  it("the oath-blade adds 3 against him (DEC-673)", () => {
+    const start = atTop();
+    configureQuests(playOf(start), {
+      itemBonuses: { "oath-blade": { use: "passive", wild: 3, against: "warden" } },
+    });
+    ensureQuests(playOf(start)).items["hero-a"] = ["oath-blade"];
+    const state = press(enter(start), "--open");
+    expect(foeOf(state).battle.heroes[0]?.advantages).toEqual([{ id: "oath-blade", value: 3 }]);
+  });
+
+  it("with no move left his door opens on a battle with no Retreat", () => {
+    const state = press(enter(atTop({ moves: 1 })), "--open");
+    expect(foeOf(state).battle.canRetreat).toBe(false);
+    expect(offered(state, "--retreat")).toBe(false);
+  });
+
+  const LEVELS = [
+    [undefined, 5],
+    ["easy", 4],
+    ["hard", 6],
+  ] as const;
+
+  const atDifficulty = (state: ShellState, difficulty: string | undefined): ShellState => {
+    if (difficulty) state.settingValues = { ...state.settingValues, difficulty };
+    return state;
+  };
+
+  it.each(LEVELS)("EV-06: at difficulty %s his level reads %i, his wounds 21", (setting, level) => {
+    const state = press(enter(atDifficulty(atTop(), setting)), "--open");
+    expect(foeOf(state).battle.foe).toMatchObject({ level, wounds: 21, boss: { start: 21 } });
+  });
+
+  /** A won round takes him from 15 of 21 past the line at 14; then the group retreats. */
+  const leftInPhaseTwo = (setup: Setup, difficulty?: string): ShellState => {
+    let state = enter(atDifficulty(atTop({ moves: 4, ...setup }), difficulty));
+    playOf(state).testBattle = { wounds: 15, rolls: [true], stepUp: true };
+    state = winRound(press(state, "--open"));
+    return retreatNow(state);
+  };
+
+  const comeBack = (state: ShellState): ShellState => {
+    const restored = deserializeShellState(serializeShellState(state));
+    refreshOffersAfterRestore(restored);
+    return press(enter(restored), "--open");
+  };
+
+  const expectAsLeft = (left: ShellState, level: number) => {
+    const kept = record(left).standing["2-2"];
+    expect(kept).toMatchObject({ boss: { start: 21, phases: 1 } });
+    // 13, or 15 when the retreat's last attack was his Howl.
+    expect([13, 15]).toContain(kept?.wounds);
+    const found = foeOf(comeBack(left));
+    expect(found.battle.foe).toMatchObject({ level, wounds: kept?.wounds });
+    expect(found.battle.phases).toBe(1);
+    expect(found.battle.cards.filter((card) => card.rend)).toHaveLength(3);
+    expect(found.battle.deck).toEqual(kept?.boss?.deck.order);
+    expect(found.battle.deckPos).toBe(kept?.boss?.deck.pos);
+    expect(found.battle.cycle).toBe(kept?.boss?.deck.cycle);
+    expect(found.battle.deck).toContain("rend-phase-1");
+    expect(found.foeStart).toBe(21);
+  };
+
+  it("EV-13: a retreat keeps his wounds, phase and deck, with no step-up, in 20 seeds", () => {
+    for (let n = 0; n < 20; n += 1) {
+      const left = leftInPhaseTwo({ seed: `c502-return-${n}~test-event:none` });
+      expect(tower(left)).toBeUndefined();
+      expect(turn(left)?.movesLeft).toBe(2);
+      expect(record(left).standing["2-2"]?.level).toBe(5);
+      expectAsLeft(left, 5);
     }
+  });
+
+  it.each([
+    ["easy", 4],
+    ["hard", 6],
+  ] as const)("EV-13: at %s he comes back at level %i", (difficulty, level) => {
+    expectAsLeft(leftInPhaseTwo({}, difficulty), level);
+  });
+
+  it("EV-14: with 1 move left the last attack lands with Crushing blow and the step spends it", () => {
+    let state = enter(atTop({ moves: 2 }));
+    playOf(state).testBattle = { cards: ["claw-1"] };
+    state = press(state, "--open");
+    expect(offered(state, "--retreat")).toBe(true);
+    state = retreatNow(state);
+    // A phase-1 Claw: 5 + 1 from one of the two heroes.
+    expect([...hp(state)].sort()).toEqual([10, 4].sort());
+    expect(tower(state)).toBeUndefined();
+    expect(turn(state)?.movesLeft ?? 0).toBe(0);
+    expect(playOf(state).groups[0]?.spaceId).toBe(GATE);
+  });
+
+  it("EV-17: Tomas's Map is offered to its holder only, and used up by the round", () => {
+    const start = atTop();
+    configureQuests(playOf(start), { itemBonuses: { "tomas-map": { use: "spend", wild: 5 } } });
+    ensureQuests(playOf(start)).items["hero-b"] = ["tomas-map"];
+    let state = enter(start);
+    playOf(state).testBattle = { rolls: [true] };
+    state = press(press(state, "--open"), "--fight");
+    expect(offered(state, "hero-b--r1--spend-tomas-map")).toBe(true);
+    expect(offered(state, "hero-a--r1--spend-tomas-map")).toBe(false);
+    state = press(state, "hero-b--r1--spend-tomas-map", "pad-2");
+    state = press(state, "hero-a--r1--attack", "pad-1");
+    const result = foeOf(state).battle.log.find((row) => row.kind === "round.result");
+    // The holder adds no fight number: the other hero's 2 and the card's 5.
+    expect(result?.data).toMatchObject({ strength: 7, counted: { "hero-b": ["tomas-map"] } });
+    expect(heroItems(playOf(state), "hero-b")).toEqual([]);
+  });
+
+  it("EV-04: cut to 0, the visit and the turn end with the Tower won (DEC-656)", () => {
+    let state = nextBattle(enter(atTop()), 2, [true]);
+    state = fight(press(state, "--open"));
+    expect(ensureChapters(playOf(state)).towerWon).toBe(true);
+    expect(tower(state)).toBeUndefined();
+    // `won` ends the turn at once; a `left` visit would have kept it open.
+    expect(turn(state)).toBeUndefined();
+    expect(verbs(state)).toEqual([]);
+    expect(record(state).cleared).toContain("2-2");
+    expect(loss(state)).toBeNull();
+  });
+
+  it("a fall of every hero loses the game, and the Tower is not won", () => {
+    let state = nextBattle(enter(atTop({ hp: 1 })), 20, Array(40).fill(false));
+    state = fight(press(state, "--open"));
+    expect(loss(state)).toBe("tower");
+    expect(ensureChapters(playOf(state)).towerWon).toBe(false);
   });
 });
