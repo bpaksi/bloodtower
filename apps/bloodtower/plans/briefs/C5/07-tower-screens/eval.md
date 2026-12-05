@@ -41,7 +41,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-566, DEC-360, DEC-687. Retreat is not free.
 - Method: playwright
 - How: Open the next door; at a found shrine Rest with heroes at 5/12; then Retreat with 1 move left; then the same room with 0 moves.
-- Pass evidence: Open: the next room shows on the view half; Rest: each hero 7/12 and Rest disables; with 1 move, Retreat spends it and the group stands on the Tower-adjacent space with the level kept; with 0 moves, Retreat is not offered.
+- Pass evidence: Open: the next room shows on the view half; Rest: each hero 7/12 and Rest is gone (hidden when unavailable: intake default Bob accepted 2026-12-05); with 1 move, Retreat spends it and the group stands on the Tower-adjacent space with the level kept; with 0 moves, Retreat is not offered.
 - Fails if: any button without its effect, or Retreat spends no move.
 
 ### EV-06 — The toolbar is on every state

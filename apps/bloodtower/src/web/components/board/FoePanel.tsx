@@ -3,6 +3,8 @@
 import type { BattleScene } from "bloodtower-protocols";
 import { packStillImageUrl } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { FightTowerMark } from "../device/TowerMark.tsx";
+import { HeroIcon } from "../HeroIcon.tsx";
 
 /** A foe painting could not be loaded. Logged and toasted on the Story board (decision 0003). */
 export const FOE_PAINTING = "foe-painting";
@@ -10,6 +12,9 @@ export const FOE_PAINTING = "foe-painting";
 /** Copy table, C4/09 (Loremaster 2026-11-12; rows 23 and 24 filled 2026-11-16). Braces are filled in. */
 export const FOE_COPY = {
   foe: (foe: string, left: number) => `Foe: ${foe}. Strength left: ${left}.`,
+  /** Rows 25 and 26 (Loremaster, 2026-12-05; DEC-563), shown together beside the bar. */
+  strength: (left: number) => `Strength left: ${left}.`,
+  strengthExplain: "4 per level, plus 1 for each hero after the first.",
   cursedLine: (hero: string, total: number) => `${hero} is Cursed: 4 of ${total} count.`,
   cursedChip: (total: number) => `4 of ${total}`,
   corruptionMark: (hero: string) => `${hero} has two corruptions. A third ends the game.`,
@@ -52,7 +57,8 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
   return (
     <div className="bt-foe-panel" data-foe-panel="">
-      <p className="bt-caption" data-foe-caption="" style={{ textAlign: "center" }}>
+      <FightTowerMark />
+      <p className="bt-caption" data-foe-caption="">
         Foe: {foe.name}. Strength left: <span data-foe-strength={foe.wounds}>{foe.wounds}</span>.
       </p>
       <div className="bt-foe-halves">
@@ -84,6 +90,9 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
               </span>
             ))}
           </div>
+          <p className="bt-foe-strength" data-foe-strength-line="">
+            {FOE_COPY.strength(foe.wounds)} ({FOE_COPY.strengthExplain})
+          </p>
           <div className="bt-foe-bar" role="img" aria-label={`Strength left ${foe.wounds}`}>
             <div className="bt-foe-bar-fill" style={{ width: `${share}%` }} />
           </div>
@@ -93,11 +102,12 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
         {scene.heroes.map((hero) => (
           <li
             key={hero.heroId}
-            className="bt-row bt-foe-hero"
+            className="bt-row bt-hero-row bt-foe-hero"
             data-battle-hero={hero.heroId}
             data-out={hero.out ? "true" : undefined}
             data-picked={scene.stage === "actions" && hero.picked ? "true" : undefined}
           >
+            <HeroIcon />
             <div className="bt-row__main">
               <div className="bt-row__title">{hero.name}</div>
               <div className="bt-foe-hero-facts">

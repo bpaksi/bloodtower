@@ -86,7 +86,10 @@ export {
   TOMB_DIRECTIONS,
   TOMB_SIDES,
   TOMB_VIEWS,
+  TOWER_VIEWS,
   type TombScene,
   type TombViewKind,
+  type TowerScene,
   tombSceneSchema,
+  towerSceneSchema,
 } from "./views.ts";

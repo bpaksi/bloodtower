@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { FightHeading } from "../device/TowerMark.tsx";
 import type { ChapterBeat } from "./ChapterCard";
 
 type Table = NonNullable<ChapterBeat["table"]>;
@@ -55,11 +56,13 @@ export function SetTheTableDevice({
 }) {
   const [ticked, setTicked] = useState<string[]>([]);
   return (
-    <section className="mt-4" data-set-table="" aria-label={table.title}>
-      <h2 className="text-xl font-semibold" data-table-title="">
-        {table.title}
-      </h2>
-      <ul className="mt-3 flex flex-col gap-2">
+    <section className="bt-set-table" data-set-table="" aria-label={table.title}>
+      <FightHeading label={table.title}>
+        <h1 className="bt-title" data-fight-title="" data-table-title="">
+          {table.title}
+        </h1>
+      </FightHeading>
+      <ul className="bt-table-rows">
         {table.rows.map((row) => {
           // The seal row's tick records which seal broke on the tower, so the host keeps it.
           const seal = row.id === "seal" ? table.sealTick : null;
@@ -68,10 +71,9 @@ export function SetTheTableDevice({
             <li key={row.id} data-table-row={row.id}>
               <button
                 type="button"
-                className="bt-secondary"
+                className="bt-table-tick"
                 data-table-tick={row.id}
                 aria-pressed={on}
-                style={{ width: "100%", textAlign: "left", display: "flex", gap: "0.6em" }}
                 data-prompt-id={seal?.promptId}
                 data-action-id={seal ? "tick" : undefined}
                 disabled={seal ? !live || !offered : false}
@@ -104,7 +106,7 @@ export function SetTheTableDevice({
           );
         })}
       </ul>
-      <div className="mt-6 flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <button
           type="button"
           className="bt-primary"

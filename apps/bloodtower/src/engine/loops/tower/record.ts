@@ -17,6 +17,8 @@ export type TowerRecord = TowerLayout & {
   standing: Record<string, { level: number; wounds: number }>;
   /** Battles started in the Tower, so each deals its own. */
   battles: number;
+  /** A beaten stair guard whose stairs nobody has climbed yet (UI-067: Climb and Retreat). */
+  climbPending?: boolean;
 };
 
 export type TowerRoom = { level: number; room: number; key: string; kind: TowerRoomKind };

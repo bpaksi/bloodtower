@@ -35,6 +35,9 @@ export const HELP_LINES: Record<string, string> = {
   // C4/12 Copy `help.tomb-screens` (Loremaster 2026-10-31): every state of the Tomb.
   "tomb-screens":
     "Pick Left, Ahead or Right on your iPad, then Listen, Bold or On guard on that card. Tap Leave to get out.",
+  // C5/07 Copy `help.tower-screens` (Loremaster 2026-10-31): every state of the Tower.
+  "tower-screens":
+    "Tap Open the next door to go deeper. Tap Rest at a shrine, or Retreat to fall back.",
   // C4/14 Copy `help.fight-buttons` (Loremaster 2026-10-31): any choice that offers Fight.
   "fight-buttons":
     "Tap Fight to start a battle, or Go around or Pay them off to avoid it. At The Ambush, Pay the toll instead. In a scene, Fight sits beside the scene's other choice.",
@@ -60,6 +63,7 @@ export const helpScreenFor = (
           building?: { quest?: QuestChoice | null | undefined } | null | undefined;
           event?: EventChoice | null | undefined;
           tomb?: unknown;
+          tower?: unknown;
           outcome?: unknown;
         }
       | null
@@ -84,13 +88,15 @@ export const helpScreenFor = (
       ? "tomb-screens"
       : battle
         ? battle
-        : fight
-          ? "fight-buttons"
-          : inEvent
-            ? "event-scene"
-            : onPlay && view.table?.building?.quest
-              ? "quest-scene"
-              : view.gear?.helpScreen;
+        : onPlay && view.table?.tower
+          ? "tower-screens"
+          : fight
+            ? "fight-buttons"
+            : inEvent
+              ? "event-scene"
+              : onPlay && view.table?.building?.quest
+                ? "quest-scene"
+                : view.gear?.helpScreen;
 };
 
 export const MENU_VERSION = "v0.0.0";
