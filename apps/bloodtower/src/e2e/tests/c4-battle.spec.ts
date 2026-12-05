@@ -40,6 +40,14 @@ const compare = (browser: Browser, testInfo: TestInfo, board: Page, tab: string,
     device: "board",
     name,
   });
+/** The iPad against the same state of the C4/09 mockup (EV-04 and EV-23 compare both devices). */
+const compareIpad = (browser: Browser, testInfo: TestInfo, pad: Page, tab: string, name: string) =>
+  measureMockup(browser, testInfo, pad, {
+    brief: "C4/09-battle-board",
+    tab,
+    device: "ipad",
+    name: `${name}-ipad`,
+  });
 const BOARD_HELP =
   "Pick Fight or Retreat on your iPad, then Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard.";
 const PICKER_HELP =
@@ -95,6 +103,7 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       // C4/09 EV-04: the board and the iPad at Fight or Retreat, for the mockup's `#battle`.
       await shoot(testInfo, "c4-09-ev04-battle", pad, board);
       await compare(browser, testInfo, board, "battle", "c4-09-battle");
+      await compareIpad(browser, testInfo, pad, "battle", "c4-09-battle");
     } finally {
       await closeAll(game);
     }
@@ -230,6 +239,12 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
         await expect(board.locator("#band")).not.toContainText("unavailable");
         await shoot(testInfo, `c4-09-ev04-${state}`, pad, board);
         await compare(browser, testInfo, board, state, `c4-09-${state}`);
+        // The iPad has nothing to pick: See the Story board, moving on by itself, no round title.
+        await expect(deviceMain(pad).locator("[data-battle-tick]")).toHaveText(
+          "Moves on by itself.",
+        );
+        await expect(deviceMain(pad).locator("[data-round-label]")).toHaveCount(0);
+        await compareIpad(browser, testInfo, pad, state, `c4-09-${state}`);
         tick(game, 4_100);
         await expect(board.locator(`[data-battle-beat="${state}"]`)).toHaveCount(0, {
           timeout: WAIT_MS,
@@ -439,6 +454,7 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       await expect(prompt(board)).toHaveText("Fight or Retreat?");
       await shoot(testInfo, "c4-09-ev23-battle-warn", pad, board);
       await compare(browser, testInfo, board, "battle-warn", "c4-09-battle-warn");
+      await compareIpad(browser, testInfo, pad, "battle-warn", "c4-09-battle-warn");
       await expect(warning(board)).toHaveCount(1);
       await expect(warning(board)).toHaveText(
         /^.+ and .+: two corruptions\. A third ends the game\.$/,

@@ -3284,8 +3284,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(62%, 1150px);
+  width: min(74%, 1426px);
   transform: translate(-50%, -50%);
+}
+
+/* C4/09 mockup: the frame spans the layer, as wide as the mockup draws it. */
+.bt-board[data-board-layer="move"] > .bt-battle > .bt-dialog-frame {
+  width: 100%;
 }
 
 .bt-foe-panel {
@@ -3348,15 +3353,13 @@
   font-size: 0.95rem;
 }
 
-.bt-foe-panel .bt-chip--warn {
-  border-color: #8a1e14;
+/* C4/09 mockup `#round-lost` and `#battle-warn`: the hit and the mark are lines under the name. */
+.bt-board .bt-foe-panel .bt-foe-sub {
+  flex-basis: 100%;
   color: #8a1e14;
-  font-weight: 700;
-}
-
-.bt-foe-panel .bt-chip--hit {
-  border-color: #8a1e14;
-  color: #8a1e14;
+  font-size: 1.05rem;
+  font-style: italic;
+  text-align: center;
 }
 
 .bt-foe-bar {
@@ -3394,12 +3397,15 @@
 
 .bt-foe-hero .bt-row__main {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: baseline;
-  gap: 0.9rem;
+  column-gap: 0.9rem;
 }
 
 /* The heading reads dark on the parchment (#673). */
-.bt-board .bt-foe-panel [data-foe-caption] {
+.bt-board .bt-foe-panel [data-foe-caption],
+.bt-board .bt-foe-panel .bt-foe-heading p {
   margin: 0;
   color: var(--bt-iron-gall);
   font-size: 1.6rem;
@@ -3876,6 +3882,40 @@
   text-align: center;
 }
 
+/* C4/10 mockup `#actions` and `#pick-for`: the hero asked, or the lone pick, is the page's title. */
+.bt-device .bt-round-hero > [data-fight-title] {
+  font-size: 2.4375rem;
+  line-height: 1.1;
+  letter-spacing: normal;
+}
+
+/* C4/09 mockup `#round-won`, `#round-lost`: three dots and the words, under See the Story board. */
+.bt-round-tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #5a4a30;
+}
+
+.bt-round-tick i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #c9a85a;
+}
+
+.bt-round-tick i.bt-round-tick__next {
+  border: 2px solid #c9a85a;
+  background: none;
+}
+
+.bt-round-tick [data-battle-tick] {
+  font-style: normal;
+  opacity: 1;
+}
+
 /* Several heroes' picks on one iPad: a row each, the pick and its Change pick side by side. */
 .bt-round-picked {
   display: flex;
@@ -3896,9 +3936,11 @@
   text-align: center;
 }
 
+/* C4/10 mockup `#pick-for`: the note is a caption under its button. */
 .bt-round-picker [data-pick-note] {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 1.15rem;
+  font-style: italic;
   opacity: 0.8;
 }
 

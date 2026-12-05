@@ -707,19 +707,24 @@ const heroLines = (
     };
   });
 
-/** The pool (DEC-911, DEC-944): the heroes present plus every other seated hero's gold. */
+/**
+ * The pool (DEC-911, DEC-944): the heroes present plus every other seated hero's gold. Null, shown
+ * as unavailable, when any of them has no gold figure.
+ */
 const pooledGold = (
   play: NonNullable<ShellState["play"]>,
   groupId: string,
   present: readonly { gold: number | null }[],
-): number | null =>
-  present.every((hero) => hero.gold !== null)
-    ? present.reduce((sum, hero) => sum + (hero.gold ?? 0), 0) +
-      poolSides(play, groupId).absent.reduce(
-        (sum, id) => sum + (heroSheet(ensureClock(play), id).gold ?? 0),
-        0,
-      )
-    : null;
+): number | null => {
+  const amounts = [
+    ...present.map((hero) => hero.gold),
+    ...poolSides(play, groupId).absent.map((id) => heroSheet(ensureClock(play), id).gold ?? null),
+  ];
+  return amounts.reduce<number | null>(
+    (sum, gold) => (sum === null || gold === null ? null : sum + gold),
+    0,
+  );
+};
 
 /** The top bar's hit points and gold while a battle runs or a group is in the Tower (#673). */
 const buildParty = (state: ShellState) => {

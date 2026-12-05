@@ -2,6 +2,7 @@ import type { LoopDefinition } from "../../loop/types.ts";
 import { flooredTrapHp } from "../../rules/trap/index.ts";
 import type { SpellId } from "../battle/loop.ts";
 import type { BattleDone } from "../battle/play.ts";
+import { ensureChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
@@ -12,13 +13,14 @@ import { nextRoom, openTower, type TowerRecord, type TowerRoom, unusedShrine } f
  * The Tower (MEC-076): one group's visit. Rooms are opened one at a time; a trap costs everyone, a
  * shrine may be rested at once, and only a won stair room leads up. Retreat costs a move here too,
  * between rooms as in a battle (DEC-687). If every present hero falls in a battle, the game is lost
- * (DEC-956); a trap never fells anyone (DEC-960). The boss battle at the top is #460.
+ * (DEC-956); a trap never fells anyone (DEC-960). The last room is The Warden's boss battle
+ * (DEC-567): a win there returns `won`, which ends the day and the finale chapter (DEC-656).
  */
 
 export const TOWER_LOOP_ID = "tower";
 export const TOWER_ACTION = "tower";
 
-export type TowerVerb = "open" | "climb" | "rest" | "retreat" | "continue" | "fight" | "end";
+export type TowerVerb = "open" | "climb" | "rest" | "retreat" | "continue" | "fight";
 
 /** A sprung trap room and what it took from each hero (DEC-960's real loss). */
 export type SprungTrap = { room: string; lost: Record<string, number> };
@@ -29,8 +31,8 @@ export type TowerLocal = {
   step: { kind: "room" } | { kind: "battle"; started: boolean };
   serial: number;
   awaitingPress: boolean;
-  /** `left`: the group is back on the space it entered from. `fallen`: the game is lost. */
-  outcome: "left" | "fallen" | null;
+  /** `left`: the group is back on the space it entered from. `won`: The Warden fell. */
+  outcome: TowerOutcome | null;
   /** Spells each hero has cast on this visit (DEC-657). */
   usedSpells: Record<string, SpellId[]>;
   /** The trap just sprung, held until Continue (C5/07 EV-13). */
@@ -38,12 +40,12 @@ export type TowerLocal = {
   refusal: string | null;
 };
 
-export type TowerDone = { groupId: string; outcome: "left" | "fallen"; movesLeft: number };
+/** `fallen`: every present hero fell and the game is lost (DEC-956). */
+export type TowerOutcome = "left" | "fallen" | "won";
+
+export type TowerDone = { groupId: string; outcome: TowerOutcome; movesLeft: number };
 
 const REFUSED = "That press does not fit what the Tower is asking.";
-
-/** #460 builds the battle; until then Fight says so. */
-export const WARDEN_FIGHT_NOT_BUILT = "The Warden's battle is not built yet.";
 
 export const towerEnterPrompt = (groupId: string): string => `tower--${groupId}--enter`;
 
@@ -59,7 +61,6 @@ export const towerLabel = (promptId: string): string => {
     retreat: "Retreat",
     continue: "Continue",
     fight: "Fight",
-    end: "End turn",
   };
   const verb = promptId.split("--").at(-1) ?? "";
   return labels[verb] ?? verb;
@@ -67,7 +68,7 @@ export const towerLabel = (promptId: string): string => {
 
 const recordNow = (): TowerRecord => openTower(playState(), shellState().seed);
 
-/** The Warden's room, opened. */
+/** The Warden's room, opened: their battle waits on Fight. */
 const atWarden = (record: TowerRecord, next: TowerRoom): boolean =>
   next.kind === "warden" && record.found.includes(next.key);
 
@@ -82,9 +83,8 @@ export const towerVerbs = (local: TowerLocal, record: TowerRecord): TowerVerb[] 
   if (record.climbPending) return ["climb", ...retreat];
   const next = nextRoom(record);
   if (!next) return retreat;
-  // C5/07 EV-14: Fight, and Retreat with a move left. Until #460 starts the battle, a group with
-  // no move can still end its turn.
-  if (atWarden(record, next)) return ["fight", ...(retreat.length ? retreat : (["end"] as const))];
+  // C5/07 EV-14: Fight, and Retreat with a move left.
+  if (atWarden(record, next)) return ["fight", ...retreat];
   return ["open", ...(unusedShrine(record) ? (["rest"] as const) : []), ...retreat];
 };
 
@@ -101,7 +101,7 @@ const toRoom = (local: TowerLocal, change: Partial<TowerLocal> = {}): TowerLocal
   refusal: null,
 });
 
-const finish = (local: TowerLocal, outcome: "left" | "fallen", movesLeft = local.movesLeft) => ({
+const finish = (local: TowerLocal, outcome: TowerOutcome, movesLeft = local.movesLeft) => ({
   ...local,
   outcome,
   movesLeft,
@@ -109,10 +109,10 @@ const finish = (local: TowerLocal, outcome: "left" | "fallen", movesLeft = local
   refusal: null,
 });
 
-const refused = (local: TowerLocal, line = REFUSED): TowerLocal => ({
+const refused = (local: TowerLocal): TowerLocal => ({
   ...local,
   awaitingPress: false,
-  refusal: line,
+  refusal: REFUSED,
 });
 
 const heroesOf = (play: PlayState, groupId: string): string[] => {
@@ -173,7 +173,6 @@ const openNext = (local: TowerLocal): TowerLocal => {
   const next = nextRoom(record);
   if (!next) return refused(local);
   if (!record.found.includes(next.key)) record.found.push(next.key);
-  if (next.kind === "warden") return toRoom(local);
   if (next.kind === "trap") {
     record.cleared.push(next.key);
     return springTowerTrap(local, next.key);
@@ -182,8 +181,13 @@ const openNext = (local: TowerLocal): TowerLocal => {
     record.cleared.push(next.key);
     return toRoom(local);
   }
-  return toRoom(local, { step: { kind: "battle", started: false } });
+  if (next.kind === "warden") return toRoom(local);
+  return startBattle(local);
 };
+
+/** The room in front of the group has a fight: the next body pass starts it. */
+const startBattle = (local: TowerLocal): TowerLocal =>
+  toRoom(local, { step: { kind: "battle", started: false } });
 
 const startRoomBattle = (local: TowerLocal): void => {
   const play = playState();
@@ -191,6 +195,8 @@ const startRoomBattle = (local: TowerLocal): void => {
   const next = nextRoom(record);
   if (!next) throw new Error("The Tower has no room left to fight in.");
   const standing = record.standing[next.key];
+  const top = next.kind === "warden";
+  const wardenLevel = towerTuningFrom(play.content.tuning).warden.level;
   record.battles += 1;
   play.childInput = {
     kind: "battle",
@@ -199,12 +205,36 @@ const startRoomBattle = (local: TowerLocal): void => {
     disaster: false,
     context: { when: "tower", movesLeft: local.movesLeft, cameFrom: null },
     foe: {
-      level: standing?.level ?? record.guardLevel,
+      // The Warden never steps up (DEC-567): his level is read afresh, the difficulty's shift on it.
+      level: top
+        ? wardenLevel + difficultyShift(play.content.tuning)
+        : (standing?.level ?? record.guardLevel),
       ...(standing ? { wounds: standing.wounds } : {}),
-      as: record.guardLevel,
+      ...(top ? {} : { as: record.guardLevel }),
     },
-    tower: { fight: `tower:${record.battles}`, usedSpells: local.usedSpells },
+    tower: {
+      fight: `tower:${record.battles}`,
+      usedSpells: local.usedSpells,
+      ...(top ? { warden: { ...standing?.boss, countLevel: wardenLevel } } : {}),
+    },
   };
+};
+
+/** DEC-569: what the table's difficulty adds to a foe's level; the base tuning holds the numbers. */
+const difficultyShift = (tuning: unknown): number => {
+  const shell = shellState();
+  const storyId = shell.chosenStoryId ?? shell.boundStoryId;
+  const story = shell.stories.find((row) => row.card.id === storyId);
+  const setting = story?.settings.find((row) => row.id === "difficulty");
+  const chosen = shell.settingValues.difficulty ?? setting?.default;
+  if (chosen === undefined || chosen === "normal") return 0;
+  const rows = (tuning as { setup?: { difficulty?: Record<string, { foe_level?: unknown }> } })
+    ?.setup?.difficulty;
+  const shift = rows?.[chosen]?.foe_level;
+  if (typeof shift !== "number") {
+    throw new Error(`The base tuning gives the difficulty "${chosen}" no foe level (DEC-569).`);
+  }
+  return shift;
 };
 
 /** DEC-566: only a win clears the room; a retreat leaves the Tower; a fall loses the game. */
@@ -217,7 +247,10 @@ const afterBattle = (local: TowerLocal, done: BattleDone): TowerLocal => {
     record.cleared.push(room.key);
     if (room.kind === "stair_guard") record.climbPending = true;
     delete record.standing[room.key];
-    return toRoom(next);
+    if (room.kind !== "warden") return toRoom(next);
+    // DEC-656: The Warden's fall wins the Tower.
+    ensureChapters(playState()).towerWon = true;
+    return finish(next, "won");
   }
   if (done.foe) record.standing[room.key] = { ...done.foe };
   if (done.kind === "retreated") {
@@ -285,11 +318,10 @@ export const handleTowerPress = (local: TowerLocal, promptId: string): TowerLoca
   if (!offersOf(local).includes(promptId)) return refused(local);
   const verb = promptId.split("--").at(-1) as TowerVerb;
   if (verb === "retreat") return finish(local, "left", local.movesLeft - 1);
-  if (verb === "end") return finish(local, "left");
   if (verb === "rest") return rest(local);
   if (verb === "climb") return climb(local);
   if (verb === "continue") return toRoom(local);
-  if (verb === "fight") return refused(local, WARDEN_FIGHT_NOT_BUILT);
+  if (verb === "fight") return startBattle(local);
   return openNext(local);
 };
 

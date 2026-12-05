@@ -112,7 +112,6 @@ export function TowerPicker({
       {press(tower.climb, TOWER_COPY.climb, "climb", true)}
       {press(tower.rest, TOWER_COPY.rest, "rest")}
       {press(tower.retreat, TOWER_COPY.retreat, "retreat")}
-      {press(tower.end, TOWER_COPY.end, "end")}
     </section>
   );
 }

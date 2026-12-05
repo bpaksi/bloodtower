@@ -1,6 +1,7 @@
 "use client";
 
 import type { BattleScene } from "bloodtower-protocols";
+import type { ReactNode } from "react";
 import { packStillImageUrl } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { FightTowerMark } from "../device/TowerMark.tsx";
@@ -49,18 +50,42 @@ export const foePainting = (foe: BattleScene["foe"]): { key: string; file: strin
  * present heroes, each with the hit points the game knows (a hero sat out at 0 is dimmed).
  * PT-17: a standing hero one corruption from the loss carries a mark with a text alternative.
  * Q-C4-05: a Cursed hero's row says "4 of N count".
+ * As the mockup draws them: `heading` (a result, or Fight or Retreat? with its warning) stands where
+ * the foe line does, a hit and a mark are lines under the hero's name, and a won round lists only a
+ * hero with something to say.
  */
-export function FoePanel({ scene }: { scene: BattleScene }) {
+export function FoePanel({ scene, heading }: { scene: BattleScene; heading?: ReactNode }) {
   const { foe } = scene;
   const { key, file: painting } = foePainting(foe);
   const paintingSrc = painting ? packStillImageUrl(painting) : null;
+  const beat = scene.beat?.kind === "round-lost" ? scene.beat : null;
+  /** The hit this hero took on the lost round now shown, or null: a Sweep strikes several. */
+  const hitOn = (heroId: string): number | null =>
+    beat?.swept?.find((row) => row.heroId === heroId)?.hit ??
+    (beat?.heroId === heroId ? (beat.hit ?? 0) : null);
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
+  const rows =
+    scene.beat?.kind === "round-won"
+      ? scene.heroes.filter((hero) => hero.cursed || hero.marked)
+      : scene.heroes;
   return (
-    <div className="bt-foe-panel" data-foe-panel="">
+    <div
+      className="bt-foe-panel"
+      data-foe-panel=""
+      data-foe-phase={foe.boss?.phase}
+      data-foe-cards-left={foe.boss?.cardsLeft}
+      data-foe-rends-left={foe.boss?.rendsLeft}
+    >
       <FightTowerMark />
-      <p className="bt-caption" data-foe-caption="">
-        Foe: {foe.name}. Strength left: <span data-foe-strength={foe.wounds}>{foe.wounds}</span>.
-      </p>
+      {heading ? (
+        <div className="bt-foe-heading" data-foe-heading="">
+          {heading}
+        </div>
+      ) : (
+        <p className="bt-caption" data-foe-caption="">
+          {FOE_COPY.foe(foe.name, foe.wounds)}
+        </p>
+      )}
       <div className="bt-foe-halves">
         <figure className="bt-foe-painting" data-foe-painting={key} aria-hidden="true">
           {painting && paintingSrc ? (
@@ -90,7 +115,7 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
               </span>
             ))}
           </div>
-          <p className="bt-foe-strength" data-foe-strength-line="">
+          <p className="bt-foe-strength" data-foe-strength-line="" data-foe-strength={foe.wounds}>
             {FOE_COPY.strength(foe.wounds)} ({FOE_COPY.strengthExplain})
           </p>
           <div className="bt-foe-bar" role="img" aria-label={`Strength left ${foe.wounds}`}>
@@ -99,7 +124,7 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
         </div>
       </div>
       <ul className="bt-list bt-foe-heroes" data-foe-heroes="">
-        {scene.heroes.map((hero) => (
+        {rows.map((hero) => (
           <li
             key={hero.heroId}
             className="bt-row bt-hero-row bt-foe-hero"
@@ -124,24 +149,22 @@ export function FoePanel({ scene }: { scene: BattleScene }) {
                     {FOE_COPY.cursedChip(hero.cursed.total)}
                   </span>
                 ) : null}
-                {hero.marked ? (
-                  <span
-                    className="bt-chip bt-chip--warn"
-                    data-corruption-mark=""
-                    role="img"
-                    aria-label={FOE_COPY.corruptionMark(hero.name)}
-                    title={FOE_COPY.corruptionMark(hero.name)}
-                  >
-                    <span aria-hidden="true">!</span>
-                    <span className="bt-visually-hidden">{FOE_COPY.corruptionMark(hero.name)}</span>
-                  </span>
-                ) : null}
-                {scene.beat?.kind === "round-lost" && scene.beat.heroId === hero.heroId ? (
-                  <span className="bt-chip bt-chip--hit" data-hit-chip={scene.beat.hit ?? 0}>
-                    −{scene.beat.hit ?? 0} hit points
-                  </span>
-                ) : null}
               </div>
+              {hero.marked ? (
+                <div
+                  className="bt-row__sub bt-foe-sub"
+                  data-corruption-mark=""
+                  role="img"
+                  aria-label={FOE_COPY.corruptionMark(hero.name)}
+                >
+                  {FOE_COPY.corruptionMark(hero.name)}
+                </div>
+              ) : null}
+              {hitOn(hero.heroId) === null ? null : (
+                <div className="bt-row__sub bt-foe-sub" data-hit-chip={hitOn(hero.heroId)}>
+                  −{hitOn(hero.heroId)} hit points
+                </div>
+              )}
             </div>
           </li>
         ))}

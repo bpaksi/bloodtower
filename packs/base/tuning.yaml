@@ -171,3 +171,8 @@ tower:
   warden:
     level: 5
     counts_as: any_foe
+    # DEC-567, DEC-688: the phase lines, as shares of the starting wound count rounded down.
+    phase_lines: [{n: 2, d: 3}, {n: 1, d: 3}]
+    # DEC-688: Crushing blow adds this to every hit he lands, and per_phase more at each phase.
+    crushing_blow: {hit_points: 1, per_phase: 1}
+    howl_regrow: 2 # DEC-557

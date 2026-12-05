@@ -18,6 +18,8 @@ export const BATTLE_COPY = {
   picked: (name: string) => `${name} has picked.`,
   won: (round: number, hero: string, cut: number) => `Round ${round}: ${hero} struck for ${cut}.`,
   lost: (round: number, hero: string) => `Round ${round}: the foe hit ${hero}.`,
+  /** C5/02, DEC-557: a Howl round. Placeholder words until Loremaster's line. */
+  regrown: (round: number, wounds: number) => `Round ${round}: the foe regrows ${wounds}.`,
   victory: "The foe falls. Victory.",
   tick: BATTLE_TICK_COPY,
   // A silent hero with no other iPad to pick for them (DEC-928; Bob 2026-11-29: text only).
@@ -76,7 +78,13 @@ export const beatLine = (scene: Scene): string | null => {
     case "round-won":
       return BATTLE_COPY.won(beat.round, nameOf(scene, beat.heroId), beat.cut ?? 0);
     case "round-lost":
-      return BATTLE_COPY.lost(beat.round, nameOf(scene, beat.heroId));
+      if (beat.regrown !== undefined) return BATTLE_COPY.regrown(beat.round, beat.regrown);
+      return BATTLE_COPY.lost(
+        beat.round,
+        beat.swept
+          ? joinNames(beat.swept.map((row) => nameOf(scene, row.heroId)))
+          : nameOf(scene, beat.heroId),
+      );
     case "victory":
       return BATTLE_COPY.victory;
     case "reward":
@@ -213,6 +221,15 @@ export function BattleScene({ scene }: { scene: Scene }) {
   const cursed = scene.heroes.filter((hero) => hero.cursed && !hero.out);
   const endBeat = scene.beat !== null && isEndBeat(scene.beat.kind);
   const won = scene.beat?.kind === "reward" || scene.beat?.kind === "taken";
+  const drawn = lines.map((line) => (
+    <p key={line.key} {...{ [line.attr]: "" }}>
+      {line.text}
+    </p>
+  ));
+  // The mockup draws a result, and Fight or Retreat? with its warning, where the foe line stands.
+  const onTop =
+    lines.length > 0 &&
+    (scene.beat !== null || (scene.stage === "choice" && scene.warn.length > 0));
   return (
     <section
       {...screenMark(BATTLE_SCREEN, battleVariant(scene), {
@@ -228,13 +245,9 @@ export function BattleScene({ scene }: { scene: Scene }) {
       data-battle-beat={scene.beat?.kind ?? undefined}
     >
       <DialogFrame size="default" className="bt-ink-in" role="status">
-        <FoePanel scene={scene} />
+        <FoePanel scene={scene} heading={onTop ? drawn : undefined} />
         <div className="bt-battle-lines" data-battle-lines="">
-          {lines.map((line) => (
-            <p key={line.key} {...{ [line.attr]: "" }}>
-              {line.text}
-            </p>
-          ))}
+          {onTop ? null : drawn}
           {cursed.map((hero) => (
             <p key={hero.heroId} data-cursed-line={hero.heroId}>
               {FOE_COPY.cursedLine(hero.name, hero.cursed?.total ?? 0)}
