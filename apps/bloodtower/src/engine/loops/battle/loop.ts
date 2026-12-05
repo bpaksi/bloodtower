@@ -1,4 +1,5 @@
 import { eventRng } from "@dark-tower/rng";
+import { bossPhasesDue, crushingBlow } from "../../rules/battle/boss.ts";
 import {
   type BattleTuning,
   fallGoldLoss,
@@ -37,7 +38,10 @@ export type SpendCard = { id: string; wild: number };
 export type RoundCard = {
   id: string;
   name: string;
-  /** Hit points the card takes off the hero it lands on. Null: the foe's level (tuning lost_round). */
+  /**
+   * Hit points the card takes off the hero it lands on. Null: the foe's level (tuning lost_round),
+   * and twice it for a Rend (DEC-557).
+   */
   hit: number | null;
   /** DEC-567, DEC-909: a Rend card, counted by the foe panel's "Rends left". */
   rend?: boolean;
@@ -61,6 +65,12 @@ export type FoeInput = {
   /** The foe's 8 round cards (DEC-649). */
   cards: RoundCard[];
   disaster?: boolean;
+  /**
+   * DEC-567, DEC-688: the Tower's adversary. He changes phase at two thirds and one third wounds
+   * left, `crushing` makes a lost round's hit bigger, and a retreat never steps him up. `start` and
+   * `phases` are what a retreat kept; absent, this battle's full count and none.
+   */
+  boss?: { crushing: number; start?: number; phases?: number };
 };
 
 export type BattleHeroInput = {
@@ -143,6 +153,8 @@ export type BattleState = {
     wardUsed: boolean;
     colossus: boolean;
     disaster: boolean;
+    /** The Tower's adversary: their Crushing blow, and the count their phase lines are read from. */
+    boss?: { crushing: number; start: number };
   };
   cards: RoundCard[];
   heroes: BattleHero[];
@@ -256,23 +268,17 @@ export const deckPiles = (s: BattleState): DeckPiles => {
   };
 };
 
-/**
- * DEC-909, DEC-658: a boss phase adds one Rend to the draw pile and shuffles that pile, seeded in
- * the battle's stream. The discards and the face-up card stay. The caller (C5-02's boss rules, or a
- * test trigger) fires it once per phase line crossed, in order. An empty draw pile makes the Rend its
- * only card; a later reveal that empties the pile reshuffles every card, the added Rends included.
- */
-export const addBossRend = (state: BattleState, rend: Partial<RoundCard> = {}): BattleState => {
-  const s = structuredClone(state);
-  if (s.node === "closed") throw new Error("A closed battle takes no boss phase.");
+const phaseRend = (phase: number, over: Partial<RoundCard> = {}): RoundCard => ({
+  name: "Rend",
+  hit: null,
+  ...over,
+  id: `rend-phase-${phase}`,
+  rend: true,
+});
+
+const pushRend = (s: BattleState, over: Partial<RoundCard> = {}): void => {
   s.phases += 1;
-  const card: RoundCard = {
-    name: "Rend",
-    hit: null,
-    ...rend,
-    id: `rend-phase-${s.phases}`,
-    rend: true,
-  };
+  const card = phaseRend(s.phases, over);
   s.cards.push(card);
   const draw = eventRng(`${s.seed}:phase:${s.phases}`, 0).shuffle([
     ...s.deck.slice(s.deckPos),
@@ -280,10 +286,39 @@ export const addBossRend = (state: BattleState, rend: Partial<RoundCard> = {}): 
   ]);
   s.deck = [...s.deck.slice(0, s.deckPos), ...draw];
   note(s, "boss.phase", { phase: s.phases, card: card.id, cardsLeft: draw.length });
+};
+
+/**
+ * DEC-909, DEC-658: a boss phase adds one Rend to the draw pile and shuffles that pile, seeded in
+ * the battle's stream. The discards and the face-up card stay. A boss's own cuts fire it once per
+ * phase line crossed, in order (a test trigger may too). An empty draw pile makes the Rend its only
+ * card; a later reveal that empties the pile reshuffles every card, the added Rends included.
+ */
+export const addBossRend = (state: BattleState, rend: Partial<RoundCard> = {}): BattleState => {
+  const s = structuredClone(state);
+  if (s.node === "closed") throw new Error("A closed battle takes no boss phase.");
+  pushRend(s, rend);
   return s;
 };
 
-const cardHit = (s: BattleState, card: RoundCard): number => card.hit ?? s.foe.level;
+/**
+ * Every cut to the foe's wounds. DEC-567: a boss that is still standing fires each phase line the
+ * cut crossed, once. `phases` only ever rises, so no healing fires one again.
+ */
+const cutFoe = (s: BattleState, amount: number): void => {
+  if (amount === 0) return;
+  s.foe.wounds = Math.max(0, s.foe.wounds - amount);
+  if (!s.foe.boss || s.foe.wounds === 0) return;
+  while (s.phases < bossPhasesDue(s.foe.boss.start, s.foe.wounds)) pushRend(s);
+};
+
+const cardHit = (s: BattleState, card: RoundCard): number =>
+  card.hit ?? (card.rend ? 2 * s.foe.level : s.foe.level);
+
+/** DEC-688: a lost round's hit, the boss's Crushing blow included. */
+const lostRoundHit = (s: BattleState, card: RoundCard | undefined): number =>
+  (card ? cardHit(s, card) : s.foe.level) +
+  (s.foe.boss ? crushingBlow(s.foe.boss.crushing, s.phases) : 0);
 
 const corrupt = (s: BattleState, hero: BattleHero, ports: BattlePorts): void => {
   if (ports.corrupt) {
@@ -331,7 +366,8 @@ const close = (s: BattleState, kind: ResultKind): void => {
   // DEC-555: 1 in 3, seeded; a lethal foe never steps. A test script may force the roll.
   const rolled =
     s.script.stepUp ?? eventRng(`${s.seed}:step-up`, 0).int(1, t.stepUp.d) <= t.stepUp.n;
-  const stepUp = standingFoe && stepFoe(s.foe.level, rolled).stepped;
+  // DEC-567: the Tower's adversary never steps up.
+  const stepUp = standingFoe && !s.foe.boss && stepFoe(s.foe.level, rolled).stepped;
   s.result = {
     kind,
     foeWounds: s.foe.wounds,
@@ -371,7 +407,7 @@ const applyAbility = (s: BattleState, ports: BattlePorts): void => {
 /** The stance of a genuine Tomb entry, applied here and nowhere else (MEC-038 .37 to .39). */
 const applyStance = (s: BattleState, ports: BattlePorts): void => {
   if (s.stance === "bold") {
-    s.foe.wounds = Math.max(0, s.foe.wounds - 1);
+    cutFoe(s, 1);
     note(s, "battle.stance", { stance: "bold", cut: 1 });
   } else if (s.stance === "on-guard") {
     const card = drawCard(s);
@@ -472,8 +508,8 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
   // (2) the surviving flat cuts, then (3) any halving, rounded down (DEC-655, DEC-553).
   if (s.foe.colossus) cuts = cuts.map((c) => ({ ...c, cut: Math.floor(c.cut / 2) }));
   const total = cuts.reduce((sum, c) => sum + c.cut, 0);
-  s.foe.wounds = Math.max(0, s.foe.wounds - total);
   note(s, "round.spells", { cuts, total, cancelled });
+  cutFoe(s, total);
   // DEC-484: a spent card takes effect at once and leaves the hand, whatever the round does next.
   let wild = 0;
   const spent: Record<string, string[]> = {};
@@ -506,15 +542,15 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
   note(s, "round.card", { round: s.round, card: card?.id ?? null, lands: !won });
   if (won) {
     const cut = wonRoundCut(s.tuning, strength);
-    s.foe.wounds = Math.max(0, s.foe.wounds - cut);
     note(s, "round.result", { round: s.round, won: true, strength, cut, counted, ignored });
+    cutFoe(s, cut);
     // DEC-907: the cut comes first. A foe the cut leaves gone is won at once and Spines never fires.
     if (settle(s, ports)) return;
     if (s.foe.wonRoundAbility === "spines") spines(s, ports);
   } else {
     const guard = guardOf(s);
     const target = guard ?? pickTarget(s, standing(s));
-    const normal = card ? cardHit(s, card) : s.foe.level;
+    const normal = lostRoundHit(s, card);
     // DEC-319, DEC-556: the guard takes the hit for the party, cut to a seeded quarter to half.
     const amount = guard ? guardedHit(s, normal) : normal;
     note(s, "round.result", {
@@ -594,6 +630,10 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
     corruptions: h.corruptions ?? 0,
     out: h.hp <= 0,
   }));
+  const full = foeWounds(config.tuning, config.foe.level, heroes.length);
+  const boss = config.foe.boss;
+  // DEC-567: the Rends of the phases a retreat left him in are in the deck from the first shuffle.
+  const kept = Array.from({ length: boss?.phases ?? 0 }, (_, i) => phaseRend(i + 1));
   const s: BattleState = {
     v: 1,
     seed: config.seed,
@@ -601,15 +641,16 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
     foe: {
       id: config.foe.id,
       level: config.foe.level,
-      wounds: config.foe.wounds ?? foeWounds(config.tuning, config.foe.level, heroes.length),
+      wounds: config.foe.wounds ?? full,
       startAbility: config.foe.startAbility ?? null,
       wonRoundAbility: config.foe.wonRoundAbility ?? null,
       ward: config.foe.ward ?? false,
       wardUsed: false,
       colossus: config.foe.colossus ?? false,
       disaster: config.foe.disaster ?? false,
+      ...(boss ? { boss: { crushing: boss.crushing, start: boss.start ?? full } } : {}),
     },
-    cards: structuredClone(config.foe.cards),
+    cards: [...structuredClone(config.foe.cards), ...kept],
     heroes,
     stance: config.stance ?? "none",
     canRetreat: config.canRetreat ?? true,
@@ -631,7 +672,7 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
     deck: [],
     deckPos: 0,
     cycle: 0,
-    phases: 0,
+    phases: kept.length,
     rollSeq: 0,
     randSeq: 0,
     silence: { elapsed: 0, paused: false },

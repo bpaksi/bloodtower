@@ -17,7 +17,7 @@ import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
-import { foeEntry, foeInput } from "./foes.ts";
+import { bossInput, foeEntry, foeInput } from "./foes.ts";
 import {
   type Action,
   BATTLE_LOOP_ID,
@@ -27,6 +27,7 @@ import {
   changePick,
   choose,
   coverRetreat,
+  deckPiles,
   offers,
   pauseClock,
   pick,
@@ -126,8 +127,11 @@ export type BattleLocal = {
 export type BattleDone = {
   groupId: string;
   kind: "won" | "retreated" | "fallen" | "game-lost";
-  /** The foe a retreat or a fall left, step-up included, with its count; for a quest to keep. */
-  foe?: { level: number; wounds: number };
+  /**
+   * The foe a retreat or a fall left, step-up included, with its count; for a quest or a Tower room
+   * to keep. The Tower's adversary also leaves their starting count and phases (DEC-567).
+   */
+  foe?: { level: number; wounds: number; boss?: { start: number; phases: number } };
   /** A Tomb or Tower room's battle: the spells each hero has now cast this visit (DEC-652). */
   usedSpells?: Record<string, SpellId[]>;
   /** A retreat spent one of the caller's moves (DEC-313, DEC-687): the caller takes it. */
@@ -557,6 +561,14 @@ const offerBattle = (
   }
 };
 
+const adversaryOf = (play: PlayState) => {
+  const found = tryChapters(play)?.plan.adversary;
+  if (!found) {
+    throw new Error("The Tower's top room needs the story's adversary, which the game lacks.");
+  }
+  return found;
+};
+
 /**
  * The foe a battle on the group's space fights: the caller's own (a disaster, a quest), else one a
  * retreat or fall left there (its level and count kept, DEC-314, DEC-555), else the chapter's level.
@@ -572,7 +584,7 @@ const takeFoe = (
   rolls: boolean[];
   stepUp: boolean | undefined;
   card: string | null;
-  ability: "spines" | null;
+  ability: "spines" | "ward" | null;
   foeId: string | null;
 } => {
   const test = play.testBattle ?? null;
@@ -604,23 +616,29 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     if (!group) throw new Error(`Unknown group ${input.groupId}.`);
     const foe = takeFoe(play, group.spaceId, input.foe ?? (input.quest ? {} : null));
     const level = foe.level;
-    const entry = foeEntry(input.foe?.as ?? level);
     const tomb = input.tomb;
-    const foeId = foe.foeId ?? input.foe?.id ?? entry.id;
     const tower = input.tower;
+    // The Tower's top room is the story's adversary; any other foe is the level's own.
+    const adversary = tower?.adversary ? adversaryOf(play) : null;
+    const entry = adversary ?? foeEntry(input.foe?.as ?? level);
+    const foeId = foe.foeId ?? input.foe?.id ?? entry.id;
     // DEC-461: a one-use card is spent only in a quest, a Tomb or a Tower room.
     const against = { foeId, allowSpend: Boolean(input.quest || tomb || tower) };
     const seed = battleSeed(play, input.groupId, tomb?.fight ?? tower?.fight);
     const usedSpells = tomb?.usedSpells ?? tower?.usedSpells;
+    const tuning = battleTuning(play);
     const battle = startBattle(
       {
         seed,
-        tuning: battleTuning(play),
+        tuning,
         foe: {
-          ...foeInput(level, input.disaster),
+          ...(adversary
+            ? bossInput(adversary, level, tuning.traitExtraHitPoints, tower?.adversary)
+            : foeInput(level, input.disaster)),
           id: entry.id,
           ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
-          ...(foe.ability ? { wonRoundAbility: foe.ability } : {}),
+          ...(foe.ability === "spines" ? { wonRoundAbility: foe.ability } : {}),
+          ...(foe.ability === "ward" ? { ward: true } : {}),
         },
         heroes: group.heroIds.map((id) => ({
           ...heroInput(play, id, against),
@@ -642,7 +660,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       groupId: input.groupId,
       battle,
       foeName: entry.name,
-      foeStart: foeWounds(battleTuning(play), level, group.heroIds.length),
+      // The adversary's bar keeps the count their first battle started with (DEC-567).
+      foeStart: battle.foe.boss?.start ?? foeWounds(tuning, level, group.heroIds.length),
       traits: [...entry.traits],
       ...(input.context ? { context: input.context } : {}),
       ...(input.quest ? { quest: true } : {}),
@@ -694,10 +713,19 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
   resultUp: (local) => {
     const kind = local.battle.result?.kind ?? "game-lost";
     const level = local.end?.foeLevel?.to;
+    const boss = local.battle.foe.boss;
     return {
       groupId: local.groupId,
       kind,
-      ...(level === undefined ? {} : { foe: { level, wounds: local.battle.foe.wounds } }),
+      ...(level === undefined
+        ? {}
+        : {
+            foe: {
+              level,
+              wounds: local.battle.foe.wounds,
+              ...(boss ? { boss: { start: boss.start, phases: local.battle.phases } } : {}),
+            },
+          }),
       ...(local.end?.moveSpent ? { moveSpent: true } : {}),
       ...(local.battle.tombRoom || local.tower
         ? {
@@ -937,6 +965,12 @@ const spendTotalOf = (s: BattleState): { spendTotal?: BattleScene["spendTotal"] 
   return heroIds.length > 0 ? { spendTotal: { fight, wild, heroIds } } : {};
 };
 
+/** DEC-567, DEC-909: the adversary's phase (1 to 3) and what is left of their deck. */
+const bossViewOf = (s: BattleState): NonNullable<BattleScene["foe"]["boss"]> => {
+  const { cardsLeft, rendsLeft } = deckPiles(s);
+  return { phase: s.phases + 1, cardsLeft, rendsLeft };
+};
+
 /** The battle as the board and the iPads read it. Null when the stack holds no battle. */
 export const battleSceneOf = (
   play: PlayState,
@@ -979,6 +1013,7 @@ export const battleSceneOf = (
       wounds: s.foe.wounds,
       start: local.foeStart,
       traits: local.traits.slice(0, 2),
+      ...(s.foe.boss ? { boss: bossViewOf(s) } : {}),
     },
     heroes: s.heroes.map((hero) => {
       const sheet = heroSheet(clock, hero.id);

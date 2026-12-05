@@ -593,6 +593,14 @@ export const battleSceneSchema = z.strictObject({
     start: z.number().int().min(0).max(999),
     /** Two chips from DEC-068's set, read from the foe entry (DEC-579). */
     traits: z.array(z.string().min(1).max(20)).max(2),
+    /** The Tower's adversary only: the phase and what is left of their deck (DEC-567, DEC-909). */
+    boss: z
+      .strictObject({
+        phase: z.number().int().min(1).max(3),
+        cardsLeft: z.number().int().min(0).max(99),
+        rendsLeft: z.number().int().min(0).max(99),
+      })
+      .optional(),
   }),
   heroes: z.array(battleHeroSchema).min(1).max(16),
   /** Heroes standing who have not picked (Copy `board.waiting`). */

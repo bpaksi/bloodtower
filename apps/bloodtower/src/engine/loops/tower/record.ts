@@ -13,8 +13,14 @@ export type TowerRecord = TowerLayout & {
   cleared: string[];
   /** Shrines already rested at. */
   rested: string[];
-  /** A guard left standing by a retreat, with its count (DEC-651), by room. */
-  standing: Record<string, { level: number; wounds: number }>;
+  /**
+   * A foe left standing by a retreat, with its count (DEC-651), by room. The adversary also keeps
+   * the count their phase lines are read from and the phases fired (DEC-567).
+   */
+  standing: Record<
+    string,
+    { level: number; wounds: number; boss?: { start: number; phases: number } }
+  >;
   /** Battles started in the Tower, so each deals its own. */
   battles: number;
 };
