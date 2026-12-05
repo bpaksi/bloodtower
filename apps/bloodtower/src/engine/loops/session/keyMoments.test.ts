@@ -10,7 +10,13 @@ import {
   setHeroSheet,
 } from "../day/clock.ts";
 import { questPlay } from "../quest/fixtures.ts";
-import { ensureQuests } from "../quest/store.ts";
+import {
+  ensureQuests,
+  type QuestStore,
+  restoreQuests,
+  snapshotQuests,
+  tallyBattle,
+} from "../quest/store.ts";
 import type { TombRecord } from "../tomb/record.ts";
 import { endStats } from "./hub.ts";
 import { momentsBetween, snapshotMoments } from "./keyMoments.ts";
@@ -192,6 +198,27 @@ describe("the stored end stats (C3/10 EV-05)", () => {
       falls: 1,
       tomb_rooms: 5,
     });
+  });
+
+  it("C4/08 EV-03: a new game with no battle yet counts none", () => {
+    expect(endStats(setUp().play)).toMatchObject({ battles_won: 0, retreats: 0, falls: 0 });
+  });
+
+  it("a game saved before the counts existed leaves them unknown, never zero, even after a battle", () => {
+    const { play } = setUp();
+    const saved = JSON.parse(snapshotQuests(play)) as QuestStore;
+    delete saved.battles;
+    restoreQuests(play, JSON.stringify(saved));
+    const unknown = () => {
+      const stats = endStats(play);
+      expect(stats).not.toBeNull();
+      for (const key of ["battles_won", "retreats", "falls"]) expect(stats).not.toHaveProperty(key);
+    };
+    unknown();
+    tallyBattle(play, "won");
+    unknown();
+    // The key moment still knows a battle was won since.
+    expect(ensureQuests(play).battles?.won).toBe(1);
   });
 
   it("counts every quest of the game, not only today's: a day-2 quest in a day-4 loss is 1", () => {

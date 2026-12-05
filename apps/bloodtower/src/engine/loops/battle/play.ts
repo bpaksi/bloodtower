@@ -13,7 +13,7 @@ import { tryChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
-import { ensureQuests, tryQuests } from "../quest/store.ts";
+import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
@@ -316,9 +316,7 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
       setHeroSheet(play, id, { ...sheet, gold: after });
   }
   // C4/08 EV-03: the record's battle counts; `applied` keeps a restart from counting twice.
-  const quests = ensureQuests(play);
-  const tally = quests.battles ?? { won: 0, retreated: 0, fallen: 0 };
-  quests.battles = { ...tally, [result.kind]: tally[result.kind] + 1 };
+  tallyBattle(play, result.kind);
   // DEC-313: a retreat falls back to the space the group came from.
   if (group && close.spaceId !== group.spaceId) {
     group.cameFrom = group.spaceId;

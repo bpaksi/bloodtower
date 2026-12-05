@@ -509,7 +509,10 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     await game.act("table-seal--2", "tick");
     const again = await game.restart();
     expect(beat(again)?.stage).toBe("table");
-    expect(beat(again)?.table?.sealTick).toEqual({ promptId: "table-seal--2", ticked: true });
+    expect(beat(again)?.table?.sealTick).toEqual({
+      promptId: "table-seal--2--untick",
+      ticked: true,
+    });
     expect(chapters(again).table?.sealTicked).toBe(true);
   });
 

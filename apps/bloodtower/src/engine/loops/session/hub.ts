@@ -423,10 +423,15 @@ export const endStats = (play: PlayState): GameRecordStats | null => {
     questsDone: quests.done.length,
     corruptionsTaken: sheets.reduce((sum, sheet) => sum + sheet.corruptions, 0),
     goldLeft: golds.length === 0 ? null : golds.reduce((sum, gold) => sum + gold, 0),
-    // C4/08 EV-03 (DEC-116). A game with no battle ended or no Tomb entered counts none.
-    battles_won: quests.battles?.won ?? 0,
-    retreats: quests.battles?.retreated ?? 0,
-    falls: quests.battles?.fallen ?? 0,
+    // C4/08 EV-03 (DEC-116). A game with no battle ended counts none. One saved before the counts
+    // existed has no whole total, so its record carries none: unknown, never zero.
+    ...(quests.battles && !quests.battles.partial
+      ? {
+          battles_won: quests.battles.won,
+          retreats: quests.battles.retreated,
+          falls: quests.battles.fallen,
+        }
+      : {}),
     // Every room found past the entrance the party starts in.
     tomb_rooms: Object.values(quests.tombs ?? {}).reduce(
       (sum, tomb) => sum + tomb.found.filter((room) => room !== 0).length,

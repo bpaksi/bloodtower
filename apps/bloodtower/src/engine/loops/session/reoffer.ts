@@ -3,6 +3,7 @@ import type { DayLocal } from "../day/loop.ts";
 import type { EncounterLocal } from "../encounter/loop.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import type { TombLocal } from "../tomb/loop.ts";
+import type { TowerLocal } from "../tower/loop.ts";
 import type { ShellState } from "./state.ts";
 
 /**
@@ -22,6 +23,8 @@ export const reofferLoopPrompts = (state: ShellState): void => {
       };
     } else if (frame.loopId === "tomb") {
       frame.local = { ...(frame.local as TombLocal), awaitingPress: false };
+    } else if (frame.loopId === "tower") {
+      frame.local = { ...(frame.local as TowerLocal), awaitingPress: false };
     } else if (frame.loopId === "chapter") {
       // Set the table's Done or a freed skull's prompt (C3/15, EV-23).
       frame.local = { ...(frame.local as ChapterLocal), awaitingPress: false };

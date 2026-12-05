@@ -135,6 +135,23 @@ describe("Tomas's Map in a quest battle round (DEC-461)", () => {
     expect(heroItems(state.play as never, "hero-b")).toEqual(["tomas-map"]);
   });
 
+  it("C4/10 EV-26: is not offered against a foe standing on the map, nor to anyone there", () => {
+    const start = give(reachEvent("foes"), "hero-b", "tomas-map");
+    const play = start.play;
+    const spaceId = play?.groups[0]?.spaceId;
+    if (!play || !spaceId) throw new Error("No group on the board.");
+    play.standingFoes = [{ id: "foe-level-3", level: 3, wounds: 9, spaceId }];
+    const state = pressOn(pressOn(start, "--fight"), "--r0--fight");
+    // The battle is the map's foe, met where it stands, and the holder is in it.
+    expect(battle(state).foe).toMatchObject({ level: 3, wounds: 9 });
+    expect(state.play?.standingFoes).toEqual([]);
+    expect(battle(state).heroes.find((h) => h.id === "hero-b")?.spendable ?? []).toEqual([]);
+    expect(offers(state).filter((row) => row.promptId.includes("--spend-"))).toEqual([]);
+    expect(offers(state).some((row) => row.promptId === "battle-act--hero-b--r1--attack")).toBe(
+      true,
+    );
+  });
+
   it("C4/10 EV-26: is not offered in an event's battle, which is the day-close kind", () => {
     let state = give(reachEvent("foes"), "hero-b", "tomas-map");
     state = pressOn(state, "--fight");

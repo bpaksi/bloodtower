@@ -69,7 +69,17 @@ export const TABLE_DONE_ACTION = "done";
  * the host, so it survives a restart (C4/13 EV-23); Done then records the tower's seal (EV-05).
  */
 export const tableSealPromptId = (chapter: number): string => `table-seal--${chapter}`;
+/**
+ * The ticked row's own press, which takes the tick off. Ticking and unticking are two prompts, so
+ * two iPads sending the same one never cancel each other.
+ */
+export const tableSealUntickPromptId = (chapter: number): string =>
+  `${tableSealPromptId(chapter)}--untick`;
 export const TABLE_SEAL_ACTION = "tick";
+
+/** The seal row's open press: the tick while it is clear, the untick once ticked. */
+export const tableSealOpenPromptId = (chapter: number, ticked: boolean): string =>
+  ticked ? tableSealUntickPromptId(chapter) : tableSealPromptId(chapter);
 
 /**
  * The one Continue of a game's last seal break, `seal-continue--<chapter>` (C4/08 EV-07). The break
@@ -78,9 +88,12 @@ export const TABLE_SEAL_ACTION = "tick";
 export const sealContinuePromptId = (chapter: number): string => `seal-continue--${chapter}`;
 export const SEAL_CONTINUE_ACTION = "continue";
 
-const parseTablePress = (promptId: string): { chapter: number; seal: boolean } | null => {
-  const match = /^table-(done|seal)--(\d+)$/.exec(promptId);
-  return match ? { chapter: Number(match[2]), seal: match[1] === "seal" } : null;
+const parseTablePress = (
+  promptId: string,
+): { chapter: number; seal: boolean; untick: boolean } | null => {
+  const match = /^table-(done|seal)--(\d+)(--untick)?$/.exec(promptId);
+  if (!match || (match[3] && match[1] !== "seal")) return null;
+  return { chapter: Number(match[2]), seal: match[1] === "seal", untick: Boolean(match[3]) };
 };
 
 /** TEST ONLY: the three locked seals (`~test-seals`), for a story that declares none. */
@@ -424,8 +437,9 @@ const beatStep = (
     // Set the table waits for Done and never on a timer (EV-19).
     if (local.awaitingPress) return waiting({ ...local, phase: "table" });
     if (store.table?.seal) {
-      ctx.offerPrompt(tableSealPromptId(chapter), TABLE_SEAL_ACTION);
-      recordOffer(tableSealPromptId(chapter), TABLE_SEAL_ACTION);
+      const tick = tableSealOpenPromptId(chapter, store.table.sealTicked === true);
+      ctx.offerPrompt(tick, TABLE_SEAL_ACTION);
+      recordOffer(tick, TABLE_SEAL_ACTION);
     }
     // Done last: it is the one a save names as the open prompt.
     ctx.offerPrompt(tableDonePromptId(chapter), TABLE_DONE_ACTION);
@@ -577,7 +591,7 @@ export const handleChapterPress = (
     }
     if (tableFor.seal) {
       if (!store.table.seal) return local;
-      store.table.sealTicked = !store.table.sealTicked;
+      store.table.sealTicked = !tableFor.untick;
       checkpoint(play);
       return { ...local, awaitingPress: false };
     }

@@ -36,10 +36,16 @@ export type QuestTuning = { tollGold: number; tollHitPoints: number; questGold: 
 export const BASE_QUEST_TUNING: QuestTuning = { tollGold: 10, tollHitPoints: 2, questGold: 10 };
 
 /** Battles that ended with the game going on, by how they ended (DEC-116, C4/08 EV-03). */
-export type BattleTally = { won: number; retreated: number; fallen: number };
+export type BattleTally = {
+  won: number;
+  retreated: number;
+  fallen: number;
+  /** Counted from part way through an older autosave: the game's totals stay unknown. */
+  partial?: true;
+};
 
 export type QuestStore = {
-  /** The game's battle counts. Absent before the first battle ends, and in an older autosave. */
+  /** The game's battle counts. Absent only in an autosave from before them. */
   battles?: BattleTally;
   tuning: QuestTuning;
   defs: QuestDef[];
@@ -83,9 +89,17 @@ export const ensureQuests = (play: PlayState): QuestStore => {
     items: {},
     flags: [],
     log: [],
+    battles: { won: 0, retreated: 0, fallen: 0 },
   };
   stores.set(play, created);
   return created;
+};
+
+/** One battle that ended with the game going on (C4/08 EV-03). */
+export const tallyBattle = (play: PlayState, kind: "won" | "retreated" | "fallen"): void => {
+  const store = ensureQuests(play);
+  const tally = store.battles ?? { won: 0, retreated: 0, fallen: 0, partial: true };
+  store.battles = { ...tally, [kind]: tally[kind] + 1 };
 };
 
 export const configureQuests = (

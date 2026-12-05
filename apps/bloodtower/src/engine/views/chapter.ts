@@ -1,7 +1,7 @@
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
 import type { KingdomId } from "../loops/chapter/board.ts";
 import { endsAtC4Chapter, endsGame, tryChapters } from "../loops/chapter/chapters.ts";
-import { tableDonePromptId, tableSealPromptId } from "../loops/chapter/loop.ts";
+import { tableDonePromptId, tableSealOpenPromptId } from "../loops/chapter/loop.ts";
 import type { PlayState } from "../loops/chapter/playState.ts";
 import { parseSkullRecordPrompt } from "../loops/day/skull.ts";
 
@@ -242,7 +242,10 @@ export const buildChapterBeat = (
             done: CHAPTER_COPY_LINES.tableDone,
             promptId: tableDonePromptId(chapter),
             sealTick: store.table.seal
-              ? { promptId: tableSealPromptId(chapter), ticked: store.table.sealTicked === true }
+              ? {
+                  promptId: tableSealOpenPromptId(chapter, store.table.sealTicked === true),
+                  ticked: store.table.sealTicked === true,
+                }
               : null,
           }
         : null,
