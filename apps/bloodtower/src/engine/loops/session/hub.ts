@@ -1,6 +1,7 @@
 import { hashSeed } from "@dark-tower/rng";
 import type { EngineEffect } from "../../effects.ts";
 import { resetHints } from "../../hints/flow.ts";
+import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { captureClock } from "../day/clock.ts";
 import type { GameEnd } from "../game/end.ts";
@@ -416,16 +417,38 @@ export const endStats = (play: PlayState): GameRecordStats | null => {
       return sheet ? [sheet] : [];
     });
   const golds = sheets.flatMap((sheet) => (sheet.gold === undefined ? [] : [sheet.gold]));
+  const quests = ensureQuests(play);
   return {
     // The whole game's quests: `clock.questsWon` is today's count and resets each day.
-    questsDone: ensureQuests(play).done.length,
+    questsDone: quests.done.length,
     corruptionsTaken: sheets.reduce((sum, sheet) => sum + sheet.corruptions, 0),
     goldLeft: golds.length === 0 ? null : golds.reduce((sum, gold) => sum + gold, 0),
+    // C4/08 EV-03 (DEC-116). A game with no battle ended counts none. One saved before the counts
+    // existed has no whole total, so its record carries none: unknown, never zero.
+    ...(quests.battles && !quests.battles.partial
+      ? {
+          battles_won: quests.battles.won,
+          retreats: quests.battles.retreated,
+          falls: quests.battles.fallen,
+        }
+      : {}),
+    // Every room found past the entrance the party starts in.
+    tomb_rooms: Object.values(quests.tombs ?? {}).reduce(
+      (sum, tomb) => sum + tomb.found.filter((room) => room !== 0).length,
+      0,
+    ),
   };
 };
 
 const withStats = (stats: GameRecordStats | null): { stats?: GameRecordStats } =>
   stats ? { stats } : {};
+
+/** The game's end rule (DEC-917), known once it has a chapter plan. */
+const withEndRule = (play: PlayState | null): { endRule?: "chapter_3" | "finale" } => {
+  const chapters = play ? tryChapters(play) : null;
+  if (!chapters) return {};
+  return { endRule: chapters.plan.c4EndAfterChapter3 ? "chapter_3" : "finale" };
+};
 
 /**
  * The record effect for a game (DEC-116, DEC-117, PT-04). The host stamps the times and the
@@ -450,6 +473,7 @@ export const gameRecordEffect = (
   sceneId: end?.sceneId ?? null,
   endDay: state.play && state.play.dayNumber > 0 ? state.play.dayNumber : null,
   ...withStats(state.play ? endStats(state.play) : null),
+  ...withEndRule(state.play),
 });
 
 /**

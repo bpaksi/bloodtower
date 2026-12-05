@@ -80,6 +80,35 @@ const setupStepSchema = z.strictObject({
 
 const ENGINE_SETUP_STEP_ID = "seals-and-skulls";
 
+/** A story's name and spoken line for one seal, in the order they break (DEC-303, Q-C4-10). */
+const sealSchema = z.strictObject({
+  id: idSchema,
+  name: z.string().min(1).max(80),
+  /** The `line` asset of this pack played at that seal's break. */
+  voice: assetIdSchema.optional(),
+});
+
+/** DEC-645: what unlocks the Tower. A story names exactly one. */
+const towerUnlockSchema = z
+  .strictObject({
+    /** A chapter opens, by its index. */
+    chapter_opens: z.number().int().positive().optional(),
+    /** A chapter's quests are all done, by its index. */
+    chapter_quests_done: z.number().int().positive().optional(),
+    quest_done: idSchema.optional(),
+    item_held: idSchema.optional(),
+  })
+  .superRefine((unlock, ctx) => {
+    if (Object.values(unlock).filter((value) => value !== undefined).length !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        message: "P2-1: the Tower unlock names exactly one trigger (DEC-645).",
+      });
+    }
+  });
+
+export type PackTowerUnlock = z.infer<typeof towerUnlockSchema>;
+
 export const storyPackSchema = z
   .strictObject({
     format: z.literal(2),
@@ -115,6 +144,9 @@ export const storyPackSchema = z
     items: z.array(sceneItemSchema).optional(),
     /** Win lines by flag (DEC-664) and one loss scene per way to lose (DEC-043). */
     endings: endingsSchema.optional(),
+    seals: z.array(sealSchema).max(8).optional(),
+    /** The Tower (DEC-358): a playable story names what unlocks it, or it could not be won. */
+    tower: z.strictObject({ unlock: towerUnlockSchema }).optional(),
     assets: z
       .array(
         z
@@ -172,6 +204,56 @@ export const storyPackSchema = z
         message: "P2-1: seals-and-skulls is an engine setup step, not a pack step.",
       });
     }
+    const seals = pack.seals ?? [];
+    if (new Set(seals.map((seal) => seal.id)).size !== seals.length) {
+      ctx.addIssue({ code: "custom", message: "P2-1: each seal id is unique." });
+    }
+    for (const seal of seals) {
+      if (!seal.voice) continue;
+      if (!pack.assets.some((row) => row.id === seal.voice && row.type === "line")) {
+        ctx.addIssue({
+          code: "custom",
+          message: `P2-1: seal ${seal.id} names a line the pack does not declare: ${seal.voice}.`,
+        });
+      }
+    }
   });
 
 export type StoryPack = z.infer<typeof storyPackSchema>;
+
+/**
+ * DEC-645 lint: a playable story names the trigger that unlocks its Tower, or the Tower would never
+ * open and the game could not be won (DEC-062). What the trigger names is declared by the story.
+ */
+export const towerUnlockIssues = (
+  story: StoryPack,
+): { rule: string; path: string; message: string }[] => {
+  const issue = (rule: string, message: string) => ({
+    rule,
+    path: "tower.unlock",
+    message: `${rule}: ${message}`,
+  });
+  const unlock = story.tower?.unlock;
+  if (!unlock) {
+    return story.playable
+      ? [issue("P2-1", "the story names no Tower unlock, so its Tower would never open (DEC-645).")]
+      : [];
+  }
+  const indexes = story.chapters.map((c) => c.index);
+  const questIds = story.chapters.flatMap((c) => c.quests.map((q) => q.id));
+  const itemIds = (story.items ?? []).map((item) => item.id);
+  const missing = [
+    ...[unlock.chapter_opens, unlock.chapter_quests_done].flatMap((index) =>
+      index === undefined || indexes.includes(index) ? [] : [`chapter ${index}`],
+    ),
+    ...(unlock.quest_done === undefined || questIds.includes(unlock.quest_done)
+      ? []
+      : [`quest ${unlock.quest_done}`]),
+    ...(unlock.item_held === undefined || itemIds.includes(unlock.item_held)
+      ? []
+      : [`item ${unlock.item_held}`]),
+  ];
+  return missing.map((name) =>
+    issue("P2-2", `the Tower unlock names ${name}, which the story does not declare.`),
+  );
+};

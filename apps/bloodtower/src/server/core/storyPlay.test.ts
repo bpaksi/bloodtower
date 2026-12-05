@@ -85,7 +85,37 @@ describe("the loader gives a story its quests and chapter plan (F1/03)", () => {
         ],
       },
     ]);
-    expect(plan?.seals).toEqual([]);
+    // Chapter N breaks seal N; each takes the base pack's boon at its place (#450).
+    expect(plan?.seals).toEqual([
+      {
+        id: "road-seal",
+        name: "The Road Seal",
+        glyph: "glyph-road",
+        boon: "next roll +1 move",
+        moves: 1,
+        line: "seal-break.01~vo-01",
+        caption:
+          "The roads are clear, and a seal breaks like an old oath giving way. Ahead stands the Ruined Keep.",
+      },
+      {
+        id: "keep-seal",
+        name: "The Keep Seal",
+        glyph: "glyph-keep",
+        boon: "next roll +1 move",
+        moves: 1,
+        line: "seal-break.02~vo-01",
+        caption: "The Keep gives up its dead, and a second seal cracks. The Tower waits.",
+      },
+      {
+        id: "warden-seal",
+        name: "The Warden's Seal",
+        glyph: "glyph-warden",
+        boon: "next roll +1 move",
+        moves: 1,
+        line: "seal-break.03~vo-01",
+        caption: "The last stand holds, and the third seal breaks. Only the Warden remains.",
+      },
+    ]);
     expect(plan?.c3EndAfterChapter1).toBe(false);
     expect(plan?.foeLevel).toEqual({ chapter1: 1, perChapter: 1 });
     expect(plan?.sealBreakMin).toBe(0);

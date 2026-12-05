@@ -65,6 +65,8 @@ const seededDatabase = (records: Seed[]): { databasePath: string; dir: string } 
           length: null,
           difficulty: null,
           partySize: seed.partySize ?? 1,
+          // Best time compares games under one end rule (DEC-917); these games play the shipped one.
+          endRule: "chapter_3",
           heroIds: ["hero-a"],
           how: seed.outcome === "quit" ? "quit" : seed.outcome === "won" ? "won" : "skulls",
           endDay: 4,

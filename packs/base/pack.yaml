@@ -109,3 +109,9 @@ assets:
   - {id: vo.narrator.battle-reward, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-reward.m4a}
   - {id: vo.narrator.battle-retreat, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-retreat.m4a}
   - {id: vo.narrator.battle-fall, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-fall.m4a}
+# What each seal's glyph gives when it breaks (DEC-303, Q-C3-17): a story's first seal takes the
+# first row. Placeholder glyphs and boons until the Loremaster writes them (#450).
+seal_boons:
+  - {glyph: glyph-road, text: "next roll +1 move", move: 1, status: placeholder}
+  - {glyph: glyph-keep, text: "next roll +1 move", move: 1, status: placeholder}
+  - {glyph: glyph-warden, text: "next roll +1 move", move: 1, status: placeholder}

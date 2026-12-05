@@ -303,6 +303,8 @@ describe("A1-8b-2 EV-11: a restore does not replay the line", () => {
     const { boot } = harness(packsWith({}));
     const { session } = await boot();
     await demo(session, await joinPad(session), "play");
-    expect(JSON.stringify(session.state())).not.toContain(LINE_ID);
+    // The loaded stories name the same clip as chapter 1's seal break (#450); nothing else may.
+    const { stories, ...written } = session.state();
+    expect(JSON.stringify(written)).not.toContain(LINE_ID);
   });
 });

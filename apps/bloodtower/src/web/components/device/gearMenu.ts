@@ -41,6 +41,9 @@ export const HELP_LINES: Record<string, string> = {
   "chapter-card": "This is your chapter goal. Finish it before the days run out.",
   "set-the-table":
     "Tick the rows that show as an aid, then tap Done. You do not have to tick them all.",
+  // C4/13 Copy `help.seal-break-live`: the close Scroll through the freed skulls, with the tower.
+  "seal-break-live":
+    "Tick the rows on Set the table as an aid, then tap Done. Then pick a kingdom and a building for each freed skull and tap Place skull.",
   "outcome-scene": "The chapter is over. See how it ended; the game stats come next.",
 };
 

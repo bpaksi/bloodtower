@@ -1,10 +1,14 @@
 import { virtuesCount } from "../../rules/corruption/index.ts";
+import { tryChapters } from "../chapter/chapters.ts";
 import { groupById, nextPlayRng, type PlayState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, type MoveShift } from "./clock.ts";
 import { applyMoveTotal } from "./rules.ts";
 
-/** A roll record with the split term (PT-06). Older records have none, which reads as 0. */
-export type SplitMoveShift = MoveShift & { split?: number };
+/**
+ * A roll record with the split term (PT-06) and a broken seal's boon (DEC-303). Older records have
+ * neither, which reads as 0.
+ */
+export type SplitMoveShift = MoveShift & { split?: number; boon?: number };
 
 /** The split term of a roll record: 0 when the party was not split or the record predates it. */
 export const splitShiftOf = (shift: SplitMoveShift): number =>
@@ -19,6 +23,10 @@ export const rollDayMoves = (play: PlayState, seed: string): void => {
   play.dayRolls = {};
   clock.shifts = {};
   const split = play.groups.length > 1;
+  // A broken seal's boon rides on this roll only, for every group, then is spent.
+  const chapters = tryChapters(play);
+  const boon = chapters?.rollBonus ?? 0;
+  if (chapters && boon !== 0) chapters.rollBonus = 0;
   for (const groupId of play.turnOrder) {
     const group = groupById(play, groupId);
     if (!group) continue;
@@ -31,7 +39,7 @@ export const rollDayMoves = (play: PlayState, seed: string): void => {
     const splitShift = split ? clock.tuning.perSplitGroup : 0;
     const raw = nextPlayRng(seed, play).roll(clock.tuning.moveDice).total;
     const total = applyMoveTotal(
-      raw,
+      raw + boon,
       virtueShift,
       corruptionShift,
       splitShift,
@@ -44,6 +52,7 @@ export const rollDayMoves = (play: PlayState, seed: string): void => {
       corruption: corruptionShift,
       total,
       ...(splitShift === 0 ? {} : { split: splitShift }),
+      ...(boon === 0 ? {} : { boon }),
     };
     clock.shifts[groupId] = shift;
   }

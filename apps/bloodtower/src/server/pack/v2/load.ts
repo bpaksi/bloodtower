@@ -12,6 +12,7 @@ import {
   sceneDataIssues,
   sceneLabelForPath,
   storyPackSchema,
+  towerUnlockIssues,
 } from "../../../protocols/pack-v2/index.ts";
 import {
   indexPackAssets,
@@ -391,7 +392,11 @@ export const loadPackV2Dir = (dir: string, packsV2Root?: string): PackV2LoadResu
       };
     }
     const story = parsed.data;
-    const semantic = [...flagCoverageIssues(story), ...sceneDataIssues(story)];
+    const semantic = [
+      ...flagCoverageIssues(story),
+      ...sceneDataIssues(story),
+      ...towerUnlockIssues(story),
+    ];
     if (semantic.length > 0) {
       return {
         ok: false,

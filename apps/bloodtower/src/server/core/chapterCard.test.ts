@@ -230,8 +230,8 @@ const shellLog = (game: Game) => {
     if (event?.kind === "wait-end" && event.waitId?.startsWith("chapter-")) {
       return [`${event.waitId}:${event.cause}`];
     }
-    if (event?.kind === "press" && event.promptId?.startsWith("table-done--")) {
-      return [event.promptId];
+    if (event?.kind === "press" && /^table-(done|seal)--/.test(event.promptId ?? "")) {
+      return [event.promptId ?? ""];
     }
     return [];
   });
@@ -423,6 +423,7 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
       rows: [{ id: "tokens", label: "Quest tokens: The Barrow, The Shrine" }],
       done: "Done",
       promptId: "table-done--2",
+      sealTick: null,
     });
     expect(boardBeat(game)?.table).toEqual(table);
     expect(beat(game)?.tick).toBeNull();
@@ -462,27 +463,115 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     await game.tick(4_000);
     const reveal = beat(game);
     expect(reveal?.stage).toBe("reveal");
-    expect(reveal?.seal?.boon).toMatch(/^Its glyph lends you strength: .+\.$/);
+    expect(reveal?.seal?.boon).toBe("Its glyph lends you strength: next roll +1 move.");
     expect(pressable(game)).toEqual([]);
-    await game.tick(4_000);
+    // The seal's line is packed, so the Reveal holds for it and not for the clock (C4/13 EV-10).
+    await game.tick(5_000);
+    expect(beat(game)?.stage).toBe("reveal");
+    game.session.narrationEnded("seal-break.01~vo-01");
+    await game.session.whenIdle();
     const rows = beat(game)?.table?.rows ?? [];
     expect(rows.map((row) => row.id)).toEqual(["seal", "tokens"]);
-    expect(["The Road Seal", "The Keep Seal", "The Warden's Seal"]).toContain(rows[0]?.label);
+    expect(rows[0]?.label).toBe("The Road Seal");
     expect(rows[1]?.label).toBe("Quest tokens: The Barrow, The Shrine");
     // No skulls were held, so none are freed: no row, and no skull prompt before or after Done.
     expect(chapters(game).skullsToPlace).toBe(0);
-    expect(pressable(game).map((a) => a.promptId)).toEqual(["table-done--2"]);
+    // The iPad draws one Done; the seal row's tick is a press of its own, kept by the host (EV-05).
+    expect(beat(game)?.table?.sealTick).toEqual({ promptId: "table-seal--2", ticked: false });
+    expect(pressable(game).map((a) => `${a.promptId}:${a.label}`)).toEqual([
+      "table-seal--2:The Road Seal",
+      "table-done--2:Done",
+    ]);
+    expect(helpScreen(game)).toBe("seal-break-live");
+    await game.act("table-seal--2", "tick");
+    expect(beat(game)?.table?.sealTick?.ticked).toBe(true);
     await game.act("table-done--2", "done");
     expect(beat(game)).toBeNull();
+    expect(chapters(game).sealBroken).toEqual([1]);
     expect(pressable(game).some((a) => a.promptId.startsWith("skull-record--"))).toBe(false);
     expect(shellLog(game)).toEqual([
       "chapter-card-1:timeout",
       "chapter-stamp-1:timeout",
       "chapter-close-1:timeout",
       "chapter-card-2:timeout",
-      "chapter-reveal-2:timeout",
+      expect.stringMatching(/^chapter-reveal-2:/),
+      "table-seal--2",
       "table-done--2",
     ]);
+  });
+
+  it("C4/13 EV-23: a restart in Set the table keeps the ticked seal row", async () => {
+    const game = await realGame(`${SEED}~test-seals`, { tower: true });
+    await toTable(game);
+    await game.tick(4_000);
+    game.session.narrationEnded("seal-break.01~vo-01");
+    await game.session.whenIdle();
+    await game.act("table-seal--2", "tick");
+    const again = await game.restart();
+    expect(beat(again)?.stage).toBe("table");
+    expect(beat(again)?.table?.sealTick).toEqual({
+      promptId: "table-seal--2--untick",
+      ticked: true,
+    });
+    expect(chapters(again).table?.sealTicked).toBe(true);
+  });
+
+  it("C4/13 EV-03, EV-12: after Done each freed skull is a kingdom, then a building", async () => {
+    const game = await realGame(`${SEED}~test-seals`, { tower: true });
+    await game.session.applyTestSeed("~test-inside:2");
+    await toTable(game);
+    await game.tick(4_000);
+    game.session.narrationEnded("seal-break.01~vo-01");
+    await game.session.whenIdle();
+    const table = () => game.session.projectDevice(game.pad).table;
+    // Nothing to pick before Done (DEC-933).
+    expect(table()?.freedSkull ?? null).toBeNull();
+    expect(beat(game)?.table?.rows.map((row) => row.id)).toContain("skulls");
+    await game.act("table-done--2", "done");
+    const kingdoms = () => table()?.freedSkull?.kingdoms ?? [];
+    expect(kingdoms().map((row) => row.label)).toEqual([
+      "Arisilon (N)",
+      "Brynthia (E)",
+      "Durnin (S)",
+      "Zenon (W)",
+    ]);
+    for (const row of kingdoms()) {
+      expect(row.buildings.map((b) => b.name)).toEqual([
+        "Citadel",
+        "Sanctuary",
+        "Village",
+        "Bazaar",
+        "Tavern",
+      ]);
+      // The board has no Tavern, so that button never takes a skull.
+      expect(row.buildings.at(-1)?.promptId).toBeNull();
+    }
+    // A freed skull is placed on a building: "stayed inside" is not offered.
+    expect(pressable(game).some((a) => a.promptId.endsWith("--inside"))).toBe(false);
+    const total = chapters(game).skullsToPlace;
+    expect(total).toBeGreaterThan(0);
+    for (let placed = 0; placed < total; placed += 1) {
+      const target = kingdoms()[1]?.buildings.find((b) => b.promptId)?.promptId;
+      if (!target) throw new Error("No building takes the skull.");
+      await game.act(target, "record");
+    }
+    expect(table()?.freedSkull ?? null).toBeNull();
+  });
+
+  it("C4/07 EV-08: after a restart on the close Scroll, chapter 2 is still entered", async () => {
+    const game = await realGame(SEED);
+    await game.tick(4_000);
+    await winChapterOne(game);
+    await game.tick(4_000);
+    expect(beat(game)?.stage).toBe("close");
+    const again = await game.restart();
+    expect(beat(again)?.stage).toBe("close");
+    await again.tick(4_000);
+    expect(beat(again)).toMatchObject({ stage: "card", chapter: 2 });
+    const store = chapters(again);
+    expect(store.entered).toEqual([1, 2]);
+    expect(store.nodes.filter((n) => n === "card:2")).toHaveLength(1);
+    expect(store.bounds).toEqual(["N", "E"]);
   });
 
   it("EV-19: Set the table never moves on by itself", async () => {

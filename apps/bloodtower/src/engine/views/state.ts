@@ -8,7 +8,7 @@ import type {
 } from "../../protocols/v2/views.ts";
 import type { CompassSlot } from "../loops/chapter/board.ts";
 import type { HeroCardData } from "../loops/session/pack.ts";
-import type { ChapterBeatView } from "./chapter.ts";
+import type { ChapterBeatView, FreedSkullPick } from "./chapter.ts";
 import type { OutcomeView } from "./outcome.ts";
 
 export type PrivateLine = {
@@ -75,6 +75,8 @@ export type DayRollView = {
   corruption: number;
   /** The per-split-group shift (PT-06). Omitted when the party is not split. */
   split?: number;
+  /** A broken seal's boon on this roll (DEC-303). Omitted without one. */
+  boon?: number;
   total: number;
 };
 
@@ -269,6 +271,10 @@ export type TableBand = {
   building?: BuildingPanelView | null;
   /** The chapter's card, stamp, close, Reveal or Set the table, only while it shows (C3/15). */
   chapterBeat?: ChapterBeatView | null;
+  /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
+  skullsNote?: string | null;
+  /** The iPad's freed-skull pick, kingdom then building (C4/13 EV-03, EV-12). */
+  freedSkull?: FreedSkullPick | null;
   /** The outcome scene and one-line summary at the end of a game, only while it shows (C3/16). */
   outcome?: OutcomeView | null;
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */

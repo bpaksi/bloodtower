@@ -22,6 +22,8 @@ export const BATTLE_COPY = {
   tick: BATTLE_TICK_COPY,
   // A silent hero with no other iPad to pick for them (DEC-928; Bob 2026-11-29: text only).
   waitingOnHero: (hero: string) => `Waiting on ${hero}`,
+  /** C4/10 EV-27: the round total while a card waits to be spent (mockup `#spend`). */
+  total: (fight: number, wild: number) => `Round total: ${fight} + ${wild} Wild`,
   warning: (names: string) => `${names}: two corruptions. A third ends the game.`,
 } as const;
 
@@ -139,6 +141,13 @@ const stepLines = (scene: Scene): { key: string; attr: string; text: string }[] 
           text: BATTLE_COPY.picked(hero.name),
         });
       }
+    }
+    if (scene.spendTotal) {
+      lines.push({
+        key: "total",
+        attr: "data-battle-total",
+        text: BATTLE_COPY.total(scene.spendTotal.fight, scene.spendTotal.wild),
+      });
     }
     // The board is never input (DEC-278): it names the hero and offers nothing.
     for (const offer of alone) {

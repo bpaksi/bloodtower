@@ -16,8 +16,8 @@ import type { BattleState, LogEntry, ResultKind } from "./loop.ts";
  * once (DEC-119, DEC-120) and a Continue never applies it again.
  */
 
-/** Where the battle is: in a group's turn, at the day's close, or in a Tomb room. */
-export type CloseWhen = "group-turn" | "day-close" | "tomb";
+/** Where the battle is: in a group's turn, at the day's close, or in a Tomb or Tower room. */
+export type CloseWhen = "group-turn" | "day-close" | "tomb" | "tower";
 
 /**
  * Where a battle was entered, kept with it so its close reads the real turn (#675). A battle from
@@ -50,12 +50,15 @@ export type CloseContext = {
   testCard?: RewardCard | null;
 };
 
+/** A retreat that costs a move: in a group's turn (DEC-313), and in the Tower (DEC-687). */
+const costsMove = (when: CloseWhen): boolean => when === "group-turn" || when === "tower";
+
 /**
- * DEC-313, DEC-670, DEC-497: Retreat needs a move left in a group's turn. At the day's close and in
- * a Tomb it is always offered (and costs no move).
+ * DEC-313, DEC-670, DEC-497, DEC-687: Retreat needs a move left in a group's turn and in the Tower.
+ * At the day's close and in a Tomb it is always offered (and costs no move).
  */
 export const retreatOffered = (ctx: Pick<CloseContext, "when" | "movesLeft">): boolean =>
-  ctx.when !== "group-turn" || ctx.movesLeft > 0;
+  !costsMove(ctx.when) || ctx.movesLeft > 0;
 
 export type BattleClose = {
   kind: ResultKind;
@@ -77,7 +80,7 @@ export type BattleClose = {
   spaceId: string;
   /** A foe left standing (retreat or fall), with its step-up (DEC-555) and its count (DEC-314). */
   foe: (FoeStep & { id: string; wounds: number }) | null;
-  /** A standing foe outside a Tomb stays on the board; a Tomb room holds its own (F1, DEC-497). */
+  /** A standing foe outside a Tomb or Tower stays on the board; a room holds its own (DEC-497). */
   boardFoe: boolean;
   /** A Tomb room: only a win clears it, and its living foe keeps its count (F1, DEC-651). */
   room: { cleared: boolean; count: number } | null;
@@ -111,14 +114,15 @@ export const closeBattle = (state: BattleState, ctx: CloseContext): BattleClose 
   const lastHit = last
     ? { heroId: String(last.data.heroId), amount: Number(last.data.amount) }
     : null;
-  // DEC-313: a retreat in a group's turn spends a move; at day close or in a Tomb it is free.
+  // DEC-313, DEC-687: a retreat in a group's turn or the Tower spends a move; others are free.
   const retreated = state.choice === "retreat" && (kind === "retreated" || kind === "fallen");
-  const spends = retreated && ctx.when === "group-turn" && ctx.movesLeft > 0;
+  const spends = retreated && costsMove(ctx.when) && ctx.movesLeft > 0;
   const movesLeft = spends ? ctx.movesLeft - 1 : ctx.movesLeft;
   if (spends) log.push({ kind: "move.spent", data: { movesLeft } });
-  // DEC-313: back to the space it came from; a building, or a Tomb, keeps the group where it is.
-  const fallsBack =
-    kind === "retreated" && ctx.when !== "tomb" && !ctx.atBuilding && ctx.cameFrom !== null;
+  // DEC-313: back to the space it came from; a building, a Tomb or the Tower keeps the group put
+  // (it never left the space it entered from, DEC-687).
+  const inRoom = ctx.when === "tomb" || ctx.when === "tower";
+  const fallsBack = kind === "retreated" && !inRoom && !ctx.atBuilding && ctx.cameFrom !== null;
   const spaceId = fallsBack ? (ctx.cameFrom as string) : ctx.spaceId;
   const standing = kind === "retreated" || kind === "fallen";
   const foe = standing
@@ -143,7 +147,7 @@ export const closeBattle = (state: BattleState, ctx: CloseContext): BattleClose 
     movesLeft,
     spaceId,
     foe,
-    boardFoe: foe !== null && ctx.when !== "tomb",
+    boardFoe: foe !== null && !inRoom,
     room,
     log,
   };

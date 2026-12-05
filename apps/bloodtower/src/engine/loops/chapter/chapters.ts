@@ -1,3 +1,5 @@
+import type { PackTowerUnlock } from "../../../protocols/pack-v2/story.ts";
+import type { TowerRecord } from "../tower/record.ts";
 import type { KingdomId } from "./board.ts";
 import type { PlayState } from "./playState.ts";
 
@@ -20,7 +22,19 @@ export type ChapterDef = {
  * A seal and the boon its glyph gives when it breaks (DEC-303, Q-C3-17). `name` is the locked
  * story name the Set the table row shows (C3/15 Copy `table.row.seal`).
  */
-export type SealDef = { id: string; name: string; glyph: string; boon: string };
+export type SealDef = {
+  id: string;
+  name: string;
+  glyph: string;
+  boon: string;
+  /** Moves the boon adds to the next day's roll (DEC-303, Q-C3-17). Absent: none. */
+  moves?: number;
+  /** The seal-break line the pack voices (Q-C4-10), and its words for the board's caption. */
+  line?: string;
+  caption?: string;
+  /** The seal's place in the story's list, 1 first; set when it breaks. */
+  number?: number;
+};
 
 export type ChapterPlan = {
   chapters: ChapterDef[];
@@ -32,6 +46,8 @@ export type ChapterPlan = {
    * until the story loader passes the switch on.
    */
   c4EndAfterChapter3?: boolean;
+  /** The story's one Tower trigger (DEC-645). Absent: the finale chapter's quests all done. */
+  towerUnlock?: PackTowerUnlock;
   /** `skulls.seal_break.min`; the top is the skulls held in the tower. */
   sealBreakMin: number;
   /** `foe_level_by_chapter` (DEC-185). */
@@ -40,9 +56,32 @@ export type ChapterPlan = {
 
 /**
  * Where a chapter frame is (C3/15). The chapter card, the won stamp, the close Scroll and the
- * seal Reveal each wait for a host `wait-end`; Set the table waits for Done (PT-21).
+ * seal Reveal each wait for a host `wait-end`; Set the table waits for Done (PT-21). `seal` is the
+ * last seal break of a game that ends at chapter 3: the lit seal alone, no glyph (C4/08 EV-07).
  */
-export type ChapterStage = "card" | "reveal" | "table" | "place" | "days" | "stamp" | "close";
+export type ChapterStage =
+  | "card"
+  | "reveal"
+  | "table"
+  | "place"
+  | "days"
+  | "stamp"
+  | "close"
+  | "seal";
+
+/** One entry of the chapter's event log (C4/13 EV-01, screen-spec "Log events"). */
+export type ChapterEvent = {
+  event:
+    | "chapter.stamp"
+    | "scroll.shown"
+    | "chapter.card"
+    | "seal.broken"
+    | "glyph.revealed"
+    | "table.shown"
+    | "table.done"
+    | "skulls.placed";
+  chapter: number;
+};
 
 /** An auto-advance wait, named as data like the day's (C3/20). The host runs it. */
 export type ChapterWait = { id: string; maxMs: number; lineId: string | null };
@@ -52,6 +91,8 @@ export type TableRows = {
   chapter: number;
   /** The seal that broke, or null with no tower or no seal left (DEC-306). */
   seal: SealDef | null;
+  /** The seal row is ticked: Done then records the tower's seal (C4/13 EV-05, EV-23). */
+  sealTicked?: boolean;
   /** Freed skulls to place after Done; 0 means no row (DEC-409). */
   skulls: number;
   /** The chapter's quest token ids, in pack order. */
@@ -84,6 +125,12 @@ export type ChapterStore = {
   foeLevel: number;
   brokenSeals: string[];
   boons: string[];
+  /** Moves the broken seals' boons add to the next day's roll; 0 once rolled. Absent: 0. */
+  rollBonus?: number;
+  /** Seal numbers confirmed on Set the table's ticked seal row (`seal_broken`, EV-05, EV-24). */
+  sealBroken?: number[];
+  /** The chapter beats in the order they happened. Absent in an autosave from before C4/13. */
+  events?: ChapterEvent[];
   /** Seals fell away because the tower was not in play (DEC-306). */
   sealsDroppedOut: boolean;
   /** Freed skulls still to be placed on the board (DEC-409). */
@@ -98,12 +145,14 @@ export type ChapterStore = {
    * seal Reveal (with a seal) and Set the table (PT-21). `seal` is null with no tower (DEC-306).
    * `from` is the won chapter, which a freed-skull loss names (DEC-938).
    */
-  pending?: { from: number; seal: SealDef | null } | null;
+  pending?: { from: number; seal: SealDef | null; toTower?: boolean } | null;
   /** The Set the table step while it shows, else null. */
   table?: TableRows | null;
-  /** The finale chapter (DEC-656): set by the Tower, which is C5. */
+  /** The Tower's trigger has fired (DEC-645). `towerWon` ends the finale chapter (DEC-656). */
   towerUnlocked: boolean;
   towerWon: boolean;
+  /** The Tower as dealt on the first visit, kept for every group (DEC-360). Absent: never entered. */
+  tower?: TowerRecord;
   /** Set by `restoreChapters`; the next chapter loop skips its enter and start (DEC-675). */
   resumed: boolean;
 };

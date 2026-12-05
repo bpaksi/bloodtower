@@ -30,7 +30,21 @@ const MARKER = /~test-quest:([\w-]*)=([\w-]*)/g;
 /** TEST ONLY (C4/12 EV-04): every room of every built Tomb is on the map. */
 export const TEST_TOMB_REVEAL = "~test-tomb-reveal";
 
+/**
+ * TEST ONLY (C4/10 EV-27). `~test-quest-item:<hero>=<item>` puts a quest item in a hero's hand, so
+ * an end-to-end test can spend it without playing the quest that gives it.
+ */
+export const TEST_QUEST_ITEM = "~test-quest-item:";
+const ITEM_MARKER = /~test-quest-item:([\w-]+)=([\w-]+)/g;
+
 export const applyQuestTestSeed = (play: PlayState, seed: string): void => {
+  for (const [, heroId, item] of seed.matchAll(ITEM_MARKER)) {
+    if (!heroId || !item || !play.groups.some((group) => group.heroIds.includes(heroId))) {
+      throw new Error(`The test quest item seed names "${heroId}", which is not a hero at play.`);
+    }
+    const store = ensureQuests(play);
+    store.items[heroId] = [...(store.items[heroId] ?? []), item];
+  }
   if (seed.includes(TEST_TOMB_REVEAL)) {
     for (const record of Object.values(ensureQuests(play).tombs ?? {})) {
       record.found = record.layout.rooms.map((room) => room.id);
