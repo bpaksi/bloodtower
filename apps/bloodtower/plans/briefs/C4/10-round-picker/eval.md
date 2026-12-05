@@ -5,6 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
 - Done-when: EV-01 … EV-27; survival evals last (EV-11 … EV-12, EV-19).
+- Amended 2026-12-05 (Bob, via Warden; Gamewright's brief check for #673 and #460): EV-04 passes at a pixel diff under 1% OR a named reason recorded in the eval evidence (Q10); EV-18 stays at 1%. EV-26 now includes The Warden's room as a Tower room battle for Tomas's Map (Q11, DEC-672).
 - Amended 2026-11-27 (Bob, via Warden): EV-22 skips Fight or Retreat when Retreat is not offered; EV-23 is the guard-prompt iPad state.
 - Added 2026-12-04 (Bob, via Warden): EV-24 to EV-27 for Tomas's Map (DEC-461) as a row in the picker's Spend list, built by #650 item 6. No new control. The mockup state is the `#spend` tab of ./mockup.html (./screen-spec.md; Bob approved it 2026-12-04). The round total stays `{N} + 5 Wild`; the spender's dropped fight number is not shown as its own term (Bob, 2026-12-04 12:18 PM ET).
 
@@ -35,8 +36,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: UI-027.
 - Method: screenshot
 - How: iPad 768×1024 portrait, mockup `#choice`, `#actions`.
-- Pass evidence: pixel diff under 1% against `#choice` and `#actions`.
-- Fails if: any image over 1% diff.
+- Pass evidence: each image has a pixel diff under 1% against `#choice` and `#actions`, OR a named reason for every difference over it, written in the eval evidence (the PR's verifier table) (Bob, 2026-12-05).
+- Fails if: any image is over 1% diff with no named reason recorded, or a reason does not name the difference.
 
 ### EV-05 — The group's Fight or Retreat is the first press
 - Requirement: the plan's rule: the first press on any present iPad decides; the others' buttons disable.
@@ -190,8 +191,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 ### EV-26 — The Map is offered only to the holder, in quest and Tower room battles (Bob, 2026-12-04, via Warden)
 - Requirement: DEC-461, DEC-672, DEC-359. Not offered anywhere else.
 - Method: unit
-- How: (sim) the holder in a map encounter battle, in a day-close battle, in a quest battle and in a Tower room battle; and a hero who does not hold the Map in the same quest battle. (Tower room battles run on fixtures in #650; Tower rooms land with C5/01.)
-- Pass evidence: the Map is offered in the quest and Tower room battles and only to the hero who holds it; not offered in the map encounter, not offered in the day-close battle, and not offered to a non-holder.
+- How: (sim) the holder in a map encounter battle, in a day-close battle, in a quest battle and in a Tower room battle (a guard, a stair guard, and The Warden's room, Bob 2026-12-05, DEC-672); and a hero who does not hold the Map in the same quest battle. (Tower room battles run on fixtures in #650; Tower rooms land with C5/01 and The Warden's battle with C5/02.)
+- Pass evidence: the Map is offered in the quest and Tower room battles (The Warden's included) and only to the hero who holds it; not offered in the map encounter, not offered in the day-close battle, and not offered to a non-holder.
 - Fails if: it is offered in a map encounter or day-close battle, or to a hero who does not hold it, or it is missing in a quest or Tower room battle.
 
 ### EV-27 — The holder's iPad shows the Map under Spend, and the total reflects +5 (Bob, 2026-12-04, via Warden)
