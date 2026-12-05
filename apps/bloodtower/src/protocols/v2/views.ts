@@ -788,6 +788,8 @@ export const towerSceneSchema = z.strictObject({
             max: z.number().int().min(0).max(999),
           })
           .nullable(),
+        /** What the trap on show took from this hero (DEC-960's real loss). Null outside it. */
+        lost: z.number().int().min(0).max(999).nullable(),
       }),
     )
     .max(16),
@@ -795,7 +797,11 @@ export const towerSceneSchema = z.strictObject({
   climb: towerPromptSchema,
   rest: towerPromptSchema,
   retreat: towerPromptSchema,
-  /** The Warden's room with no move to leave with (#460 brings the fight). */
+  /** The held trap's one Continue (EV-13). */
+  proceed: towerPromptSchema,
+  /** The Warden's room (EV-14). The battle it starts is #460's. */
+  fight: towerPromptSchema,
+  /** The Warden's room with no move to leave with, until #460 brings the fight. */
   end: towerPromptSchema,
 });
 export type TowerScene = z.infer<typeof towerSceneSchema>;

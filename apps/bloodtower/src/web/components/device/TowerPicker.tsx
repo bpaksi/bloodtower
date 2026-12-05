@@ -6,7 +6,13 @@ import { TOWER_COPY } from "../board/TowerBoard.tsx";
 import { FightHeading } from "./TowerMark.tsx";
 
 /** Visual testing (#867): what the Tower looks like on an iPad. A battle draws its own picker. */
-export const TOWER_PICKER_VISUAL_STATES = ["see-board", "rooms", "stairs", "warden"] as const;
+export const TOWER_PICKER_VISUAL_STATES = [
+  "see-board",
+  "rooms",
+  "stairs",
+  "trap",
+  "warden",
+] as const;
 export const TOWER_PICKER_SCREEN = defineScreen({
   screen: "c5.07-tower-picker",
   role: "device",
@@ -22,13 +28,22 @@ export const TOWER_ACTION_ID = "tower";
 export const towerSceneFor = (view: DeviceView): TowerScene | null =>
   view.screen === "play" ? (view.table?.tower ?? null) : null;
 
-const variantOf = (tower: TowerScene): "rooms" | "stairs" | "warden" =>
-  tower.view === "stairs" ? "stairs" : tower.view === "warden" ? "warden" : "rooms";
+const variantOf = (tower: TowerScene): "rooms" | "stairs" | "trap" | "warden" =>
+  tower.view === "stairs" || tower.view === "trap" || tower.view === "warden"
+    ? tower.view
+    : "rooms";
+
+const titleOf = (variant: ReturnType<typeof variantOf>): string => {
+  if (variant === "stairs") return TOWER_COPY.stairsTitle;
+  // EV-14: the room panel names The Warden's room.
+  return variant === "warden" ? TOWER_COPY.kind.warden : TOWER_COPY.ipadTitle;
+};
 
 /**
  * UI-067 on the group's iPad: Open the next door, Rest at a found shrine and Retreat; on the stairs,
- * Climb and Retreat. A battle brings its own buttons (C4/10). The buttons are the host's offered
- * actions, so a press the host did not offer cannot be sent.
+ * Climb and Retreat; Continue on a sprung trap; Fight and Retreat in The Warden's room. A battle
+ * brings its own buttons (C4/10). The buttons are the host's offered actions, so a press the host
+ * did not offer cannot be sent.
  */
 export function TowerPicker({
   view,
@@ -88,14 +103,16 @@ export function TowerPicker({
     >
       <FightHeading label={TOWER_COPY.ipadLevel(tower.level)}>
         <h2 className="bt-title" data-fight-title="">
-          {variant === "stairs" ? TOWER_COPY.stairsTitle : TOWER_COPY.ipadTitle}
+          {titleOf(variant)}
         </h2>
       </FightHeading>
+      {press(tower.proceed, TOWER_COPY.proceed, "continue", true)}
+      {press(tower.fight, TOWER_COPY.fight, "fight", true)}
       {press(tower.open, TOWER_COPY.open, "open", true)}
       {press(tower.climb, TOWER_COPY.climb, "climb", true)}
       {press(tower.rest, TOWER_COPY.rest, "rest")}
       {press(tower.retreat, TOWER_COPY.retreat, "retreat")}
-      {press(tower.end, TOWER_COPY.end, "end", true)}
+      {press(tower.end, TOWER_COPY.end, "end")}
     </section>
   );
 }
