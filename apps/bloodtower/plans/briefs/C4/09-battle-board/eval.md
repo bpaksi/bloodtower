@@ -5,6 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
 - Done-when: EV-01 … EV-25; survival evals last (EV-12 … EV-16, EV-24).
+- Amended 2026-12-05 (Bob, via Warden; Gamewright's brief check for #673, Q10): EV-04 passes at a pixel diff under 1% OR a named reason for each image over it, recorded in the eval evidence. The Strength-left wording and its explainer come from Loremaster (Copy rows 25 and 26): the heading stays "Foe: {foe}. Strength left: {N}." (C5/08's `board.foe` stays "The Warden. Strength left: {N}."), and the bar line reads "Strength left: {N}. (4 per level, plus 1 for each hero after the first.)". EV-23 stays at 1%.
 
 ## Checks
 
@@ -33,8 +34,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: UI-026.
 - Method: screenshot
 - How: board 1920×1080 and iPad 768×1024 portrait; mockup `#battle`, `#round-won`, `#round-lost`.
-- Pass evidence: six images; pixel diff under 1% against each mockup id.
-- Fails if: any image over 1% diff.
+- Pass evidence: six images; each has a pixel diff under 1% against its mockup id, OR a named reason for every difference over it, written in the eval evidence (the PR's verifier table), e.g. placeholder art in the mockup (Bob, 2026-12-05).
+- Fails if: any image is over 1% diff with no named reason recorded, or a reason does not name the difference.
 
 ### EV-05 — Strength left and the round result show
 - Requirement: UI-026.
