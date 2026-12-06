@@ -33,8 +33,8 @@ export const OUTCOME_COPY = {
 
 /** The two finale closing lines (DEC-663, DEC-664), matched to pack.yaml's `endings.win`. */
 export const FINALE_WIN_LINES: readonly WinLineRow[] = [
-  { id: "win-break", when: { type: "flag", flag: "ending-break", value: true } },
-  { id: "win-oath", when: { type: "flag", flag: "ending-oath", value: true } },
+  { id: "win-break", when: { type: "flag", flag: "seal-broken", value: true } },
+  { id: "win-oath", when: { type: "flag", flag: "oath-sworn", value: true } },
 ];
 
 const FINALE_TEXT_BY_ID: Record<string, string> = {
