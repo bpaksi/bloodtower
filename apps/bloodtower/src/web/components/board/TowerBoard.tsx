@@ -100,8 +100,10 @@ function LevelMap({ tower }: { tower: TowerScene }) {
           </div>
         ))}
       </div>
-      {/* The trap's view and a battle's panel list the heroes with their hit points, so they show once. */}
-      {tower.view === "trap" || tower.view === "battle" ? null : (
+      {/* The trap's view and a battle's panel list the heroes with their hit points, so they show once.
+          The Warden's room has no Rest and no climb, so no eval reads hit points there (C5/07 EV-05, EV-11),
+          and the mockup tab draws no list. */}
+      {tower.view === "trap" || tower.view === "battle" || tower.view === "warden" ? null : (
         <div className="bt-tower-group">
           <HitPoints heroes={tower.heroes} />
         </div>
