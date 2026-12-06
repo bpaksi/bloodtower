@@ -81,12 +81,12 @@ const variant = (label: string, drop: string[]) => {
       unlinkSync(join(root, "test/assets", file));
     }
     if (id === LINE_ID) {
-      // The repo pack declares this line as a draft with a file. Keep this missing-file fixture
+      // The repo pack declares this line as final with a file. Keep this missing-file fixture
       // loadable by setting the temp pack.yaml row back to placeholder and dropping its m4a.
       const packYaml = join(root, "test/pack.yaml");
       const yaml = readFileSync(packYaml, "utf8");
       const next = yaml.replace(
-        /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
+        /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
         '{id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "$1"}',
       );
       if (next === yaml)
