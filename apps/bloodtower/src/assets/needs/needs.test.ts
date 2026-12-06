@@ -810,7 +810,7 @@ describe("#650 item 1: render profiles by kind and size (ruling 7)", () => {
       ["a", "b", "c", "d", "e", "f"].map((h) => [`portrait.hero-${h}`, "portrait", [PORTRAIT]]),
     );
     // The hand-made horn keeps an id asset-studio cannot key (#671), and the base battle
-    // narration lines (#671/#677) have no text or speaker fields; the job leaves them out.
+    // narration lines (#671/#677), the seal glyphs and the Tower loss line (#899) have no text or speaker fields; the job leaves them out.
     expect(skipped.map((s) => s.id)).toEqual([
       "snd.battle_start",
       "vo.narrator.battle-round-won",
@@ -819,6 +819,10 @@ describe("#650 item 1: render profiles by kind and size (ruling 7)", () => {
       "vo.narrator.battle-reward",
       "vo.narrator.battle-retreat",
       "vo.narrator.battle-fall",
+      "glyph-road",
+      "glyph-keep",
+      "glyph-warden",
+      "finale-loss.tower~vo-01",
     ]);
     expect(job.sounds.map((s) => s.id)).toEqual([
       "snd.listen-nothing",
