@@ -295,7 +295,10 @@ export function CoreStoryBoard({
         <TombBoard tomb={tomb} battle={battle ? <BattleScene scene={battle} /> : null} />
       ) : null}
       {tower && !outcome && !paused && !holding ? (
-        <TowerBoard tower={tower} battle={battle ? <BattleScene scene={battle} /> : null} />
+        <TowerBoard
+          tower={tower}
+          battle={battle ? <BattleScene scene={battle} framed={false} /> : null}
+        />
       ) : null}
       {beat && !outcome && !holding ? (
         beat.stage === "reveal" || beat.stage === "seal" ? (

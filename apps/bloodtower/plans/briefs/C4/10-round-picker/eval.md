@@ -36,8 +36,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: UI-027.
 - Method: screenshot
 - How: iPad 768×1024 portrait, mockup `#choice`, `#actions`.
-- Pass evidence: each image has a pixel diff under 1% against `#choice` and `#actions`, OR a named reason for every difference over it, written in the eval evidence (the PR's verifier table) (Bob, 2026-12-05).
-- Fails if: any image is over 1% diff with no named reason recorded, or a reason does not name the difference.
+- Pass evidence: each image has a pixel diff under 1% against `#choice` and `#actions` where reachable, otherwise the PR names each remaining difference with screenshots, and Bob approves (Bob, 2026-12-05, via bt-build: "Fix content, accept style").
+- Fails if: any image is over 1% diff with a difference the PR does not name or Bob has not approved.
 
 ### EV-05 — The group's Fight or Retreat is the first press
 - Requirement: the plan's rule: the first press on any present iPad decides; the others' buttons disable.
@@ -120,8 +120,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: PT-20.
 - Method: screenshot
 - How: A's iPad 768×1024 portrait with the Pick for button; compare with ./mockup.html `#pick-for` (the Illusionist adds it; mockup.html is not edited by the brief PR).
-- Pass evidence: pixel diff under 1% against `#pick-for`; the button sits with the waiting state's parts in the mockup's order.
-- Fails if: over 1% diff, or the mockup id is missing.
+- Pass evidence: pixel diff under 1% against `#pick-for` where reachable, otherwise the PR names each remaining difference with screenshots, and Bob approves (Bob, 2026-12-05, via bt-build: "Fix content, accept style"); the button sits with the waiting state's parts in the mockup's order.
+- Fails if: over 1% diff with a difference the PR does not name or Bob has not approved, or the mockup id is missing.
 
 ### EV-20 — Tapping it for a hero who cannot Guard picks a normal attack (PT-20)
 - Requirement: PT-20 (Bob, 2026-11-14, adopted): a hero without a guard virtue gets a normal attack from "Pick for".

@@ -100,8 +100,8 @@ function LevelMap({ tower }: { tower: TowerScene }) {
           </div>
         ))}
       </div>
-      {/* The trap's view carries the hit points it just took, so they show once. */}
-      {tower.view === "trap" ? null : (
+      {/* The trap's view and a battle's panel list the heroes with their hit points, so they show once. */}
+      {tower.view === "trap" || tower.view === "battle" ? null : (
         <div className="bt-tower-group">
           <HitPoints heroes={tower.heroes} />
         </div>
@@ -186,7 +186,8 @@ function RoomView({ tower, battle }: { tower: TowerScene; battle: ReactNode }) {
 
 /**
  * The Tower on the Story board (C5/07, UI-066): the Tomb's two halves, the level's room map and the
- * room view. A battle takes the view half and keeps the dark board its panel is drawn for (C4/09).
+ * room view, both on one parchment card. A battle takes the view half and draws its panel there
+ * without a frame of its own (the "Guard battle" mockup tab).
  * Display only: every choice is on the iPads.
  */
 export function TowerBoard({ tower, battle }: { tower: TowerScene; battle: ReactNode }) {
@@ -227,18 +228,11 @@ export function TowerBoard({ tower, battle }: { tower: TowerScene; battle: React
       data-tower={tower.groupId}
       data-tower-state={tower.view}
     >
-      {tower.view === "battle" ? (
-        <>
-          {halves}
-          {state}
-        </>
-      ) : (
-        <DialogFrame className="bt-tomb-page">
-          <FightTowerMark />
-          {halves}
-          {state}
-        </DialogFrame>
-      )}
+      <DialogFrame className="bt-tomb-page">
+        <FightTowerMark />
+        {halves}
+        {state}
+      </DialogFrame>
     </section>
   );
 }
