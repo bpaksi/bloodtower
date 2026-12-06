@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
-import { TEST_SEAT_TOGETHER } from "../../engine/loops/chapter/playState.ts";
+import { TEST_SEAT_TOGETHER, TEST_TOWER_WARDEN } from "../../engine/loops/chapter/playState.ts";
 import { dealTower, type TowerRoomKind } from "../../engine/loops/tower/deal.ts";
 import { TOWER_TUNING } from "../../engine/loops/tower/fixtures.ts";
 import {
@@ -295,6 +295,42 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await expect(press(none.pad, "retreat")).toHaveCount(0);
     } finally {
       await closeAll(none);
+    }
+  });
+
+  test("EV-14: with 0 moves left The Warden's room offers only Fight, which starts his battle", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    // The test seed clears every room below The Warden's, so the next door is his.
+    const seed = `c507-warden-none~test-event:none~test-at:N-tower-scar-desert${TEST_TOWER_WARDEN}`;
+    const game = await startGame(browser, testInfo, { seed });
+    try {
+      // Entering costs a move, so 1 leaves 0 inside.
+      await walkDownTo(game, 1);
+      await actOn(game.pad, press(game.pad, "enter"));
+      await actOn(game.pad, press(game.pad, "open"));
+      await expect(movesLeft(game)).toHaveAttribute("data-moves", "0");
+      await expect(deviceMain(game.pad).locator("[data-fight-title]")).toHaveText("The Warden");
+      // DEC-687: Retreat costs a move, so with none left only Fight shows (no End turn either).
+      await expect(buttons(game.pad)).toHaveText(["Fight"]);
+      await expect(press(game.pad, "retreat")).toHaveCount(0);
+      await expect(press(game.pad, "end")).toHaveCount(0);
+      await expectToolbar(game.pad);
+      await actOn(game.pad, press(game.pad, "fight"));
+      await expect(game.board.locator("[data-foe-panel] [data-foe-name]")).toHaveText(
+        "The Warden",
+        { timeout: WAIT_MS },
+      );
+      // With no move left the battle has no Retreat, so there is no Fight or Retreat? step either:
+      // the heroes' picks open at once (C4/10 EV-22).
+      await expect(deviceMain(game.pad).locator('[data-round-picker="actions"]')).toBeVisible({
+        timeout: WAIT_MS,
+      });
+      await expect(chooseButton(game.pad, "fight")).toHaveCount(0);
+      await expect(chooseButton(game.pad, "retreat")).toHaveCount(0);
+    } finally {
+      await closeAll(game);
     }
   });
 

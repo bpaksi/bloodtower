@@ -3356,7 +3356,8 @@
 /* C4/09 mockup `#round-lost` and `#battle-warn`: the hit and the mark are lines under the name. */
 .bt-board .bt-foe-panel .bt-foe-sub {
   flex-basis: 100%;
-  color: #8a1e14;
+  /* The mockup's `.bt-row__sub` colour (`--bt-ink-muted`), not red (verifier, round 2, item 4). */
+  color: #4a3f32;
   font-size: 1.05rem;
   font-style: italic;
   text-align: center;

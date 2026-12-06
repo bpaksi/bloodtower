@@ -95,16 +95,12 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Pass evidence: kingdom buttons `Arisilon (N)`, `Brynthia (E)`, `Durnin (S)`, `Zenon (W)`; then building buttons Citadel, Sanctuary, Village, Bazaar, Tavern.
 - Fails if: any missing, extra or misnamed button.
 
-### EV-13 — The Seal broken title is the seal's name (Amended 2026-11-14 (PT-21))
-- Requirement: Gamewright ruling; Loremaster seal names.
+### EV-13 — The Seal broken title is the seal's name (Amended 2026-11-14 (PT-21); reworded 2026-12-05, #897, approved by Bob on the PR: Bob, 2026-12-05, via bt-build, see ./approval.md)
+- Requirement: Gamewright ruling; Loremaster seal names. Seal 3 breaks only at the game's end and never reaches Set the table (C4/08 EV-07).
 - Method: playwright
-- How: break seals 1, 2 and 3 in a fixture; stop on Set the table each time.
-- Pass evidence: the seal row reads exactly "The Road Seal", "The Keep Seal", "The Warden's Seal" in turn.
+- How: break seals 1 and 2 in a fixture; stop on Set the table each time.
+- Pass evidence: the seal row reads exactly "The Road Seal", then "The Keep Seal". ("The Warden's Seal" is named on the final seal break: EV-11 and C4/08 EV-07.)
 - Fails if: a generic title or a wrong name.
-- **Proposed rewording, 2026-12-05 (#897). Not approved; Bob approves it on the PR.** Seal 3 breaks only at the game's end and never reaches Set the table (C4/08 EV-07), so:
-  - How: break seals 1 and 2 in a fixture; stop on Set the table each time.
-  - Pass evidence: the seal row reads exactly "The Road Seal", then "The Keep Seal". ("The Warden's Seal" is named on the final seal break: EV-11 and C4/08 EV-07.)
-  - Fails if: a generic title or a wrong name.
 
 ### EV-17 — Set the table holds the lit seal, the freed skulls and the quest tokens, with one Done (PT-21)
 - Requirement: PT-21 (1.0 half): one check per chore and one Done; same step as C3/15 EV-17, now with the tower on.

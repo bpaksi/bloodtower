@@ -351,8 +351,8 @@ export function RoundPicker({
   };
   const picked = mine.filter((hero) => !hero.out && hero.picked);
   const sittingOut = mine.filter((hero) => hero.out);
-  // With nobody left to ask here, one pick is the page's title (mockup `#pick-for`).
-  const alone = !current && picked.length === 1;
+  // With nobody left to ask here, each pick is a title, as the mockup's `#pick-for` draws "Hero A: Attack".
+  const alone = !current && picked.length > 0;
 
   return (
     <section className="bt-round-picker" data-round-picker="actions">
