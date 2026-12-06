@@ -5,6 +5,15 @@ import type { BattleDone } from "../battle/play.ts";
 import { ensureChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
+import { ensureQuests } from "../quest/store.ts";
+import {
+  LAST_CHOICE_ACTION,
+  lastChoicePrompts,
+  openVote,
+  pressLastChoice,
+  recordVoteStep,
+  type VoteState,
+} from "../scene/vote.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
 import { towerTuningFrom } from "./deal.ts";
 import { nextRoom, openTower, type TowerRecord, type TowerRoom, unusedShrine } from "./record.ts";
@@ -28,7 +37,11 @@ export type SprungTrap = { room: string; lost: Record<string, number> };
 export type TowerLocal = {
   groupId: string;
   movesLeft: number;
-  step: { kind: "room" } | { kind: "battle"; started: boolean };
+  step:
+    | { kind: "room" }
+    | { kind: "battle"; started: boolean }
+    /** The end hook's scene, after The Warden falls (DEC-664). */
+    | { kind: "last-choice"; vote: VoteState };
   serial: number;
   awaitingPress: boolean;
   /** `left`: the group is back on the space it entered from. `won`: The Warden fell. */
@@ -237,6 +250,22 @@ const difficultyShift = (tuning: unknown): number => {
   return shift;
 };
 
+/** DEC-689: before the game ends, a story with an end scene asks its group for the last choice. */
+const endHook = (local: TowerLocal): TowerLocal => {
+  const play = playState();
+  const scene = ensureQuests(play).towerEnd;
+  if (!scene) return finish(local, "won");
+  const options = scene.options.map((option) => option.id);
+  const vote = openVote(heroesOf(play, local.groupId), options);
+  return toRoom(local, { step: { kind: "last-choice", vote } });
+};
+
+/** What the Tower is asking now, and the action that answers it. */
+const pressesOf = (local: TowerLocal): { actionId: string; promptIds: string[] } =>
+  local.step.kind === "last-choice"
+    ? { actionId: LAST_CHOICE_ACTION, promptIds: lastChoicePrompts(local.step.vote) }
+    : { actionId: TOWER_ACTION, promptIds: offersOf(local) };
+
 /** DEC-566: only a win clears the room; a retreat leaves the Tower; a fall loses the game. */
 const afterBattle = (local: TowerLocal, done: BattleDone): TowerLocal => {
   const record = recordNow();
@@ -250,7 +279,7 @@ const afterBattle = (local: TowerLocal, done: BattleDone): TowerLocal => {
     if (room.kind !== "warden") return toRoom(next);
     // DEC-656: The Warden's fall wins the Tower.
     ensureChapters(playState()).towerWon = true;
-    return finish(next, "won");
+    return endHook(next);
   }
   if (done.foe) record.standing[room.key] = { ...done.foe };
   if (done.kind === "retreated") {
@@ -299,9 +328,10 @@ export const towerLoop: LoopDefinition<TowerLocal, TowerDone> = {
     }
     if (current.outcome) return { local: current, passComplete: true };
     if (current.awaitingPress) return { local: current, passComplete: false };
-    for (const promptId of offersOf(current)) {
-      ctx.offerPrompt(promptId, TOWER_ACTION);
-      recordOffer(promptId, TOWER_ACTION);
+    const { actionId, promptIds } = pressesOf(current);
+    for (const promptId of promptIds) {
+      ctx.offerPrompt(promptId, actionId);
+      recordOffer(promptId, actionId);
     }
     return { local: { ...current, awaitingPress: true }, passComplete: false };
   },
@@ -323,6 +353,28 @@ export const handleTowerPress = (local: TowerLocal, promptId: string): TowerLoca
   if (verb === "continue") return toRoom(local);
   if (verb === "fight") return startBattle(local);
   return openNext(local);
+};
+
+/** One hero's vote in the last choice. The vote that decides it ends the Tower won. */
+export const handleLastChoicePress = (
+  local: TowerLocal,
+  promptId: string,
+  deviceId?: string,
+): TowerLocal => {
+  if (local.step.kind !== "last-choice") return refused(local);
+  const shell = shellState();
+  const step = pressLastChoice(local.step.vote, promptId, deviceId, shell.holdings, shell.seed);
+  if (!step) return refused(local);
+  const store = ensureQuests(playState());
+  if (!store.towerEnd) throw new Error("The last choice runs and the game has no end scene.");
+  recordVoteStep(store, store.towerEnd, step);
+  if (step.kind === "decided") return finish(local, "won");
+  return {
+    ...local,
+    step: { kind: "last-choice", vote: step.vote },
+    awaitingPress: false,
+    refusal: null,
+  };
 };
 
 export const takeTowerRefusal = (stack: { loopId: string; local: unknown }[]): string | null => {
