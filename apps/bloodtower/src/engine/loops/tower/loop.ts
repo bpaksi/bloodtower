@@ -16,7 +16,7 @@ import {
 } from "../scene/vote.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
 import { towerTuningFrom } from "./deal.ts";
-import { nextRoom, openTower, type TowerRecord, unusedShrine } from "./record.ts";
+import { nextRoom, openTower, type TowerRecord, type TowerRoom, unusedShrine } from "./record.ts";
 
 /*
  * The Tower (MEC-076): one group's visit. Rooms are opened one at a time; a trap costs everyone, a
@@ -29,7 +29,10 @@ import { nextRoom, openTower, type TowerRecord, unusedShrine } from "./record.ts
 export const TOWER_LOOP_ID = "tower";
 export const TOWER_ACTION = "tower";
 
-export type TowerVerb = "open" | "climb" | "rest" | "retreat";
+export type TowerVerb = "open" | "climb" | "rest" | "retreat" | "continue" | "fight";
+
+/** A sprung trap room and what it took from each hero (DEC-960's real loss). */
+export type SprungTrap = { room: string; lost: Record<string, number> };
 
 export type TowerLocal = {
   groupId: string;
@@ -45,6 +48,8 @@ export type TowerLocal = {
   outcome: TowerOutcome | null;
   /** Spells each hero has cast on this visit (DEC-657). */
   usedSpells: Record<string, SpellId[]>;
+  /** The trap just sprung, held until Continue (C5/07 EV-13). */
+  sprung?: SprungTrap | undefined;
   refusal: string | null;
 };
 
@@ -65,8 +70,10 @@ export const towerLabel = (promptId: string): string => {
     enter: "Enter the Tower",
     open: "Open the next door",
     climb: "Climb",
-    rest: "Rest at the shrine",
+    rest: "Rest",
     retreat: "Retreat",
+    continue: "Continue",
+    fight: "Fight",
   };
   const verb = promptId.split("--").at(-1) ?? "";
   return labels[verb] ?? verb;
@@ -74,14 +81,23 @@ export const towerLabel = (promptId: string): string => {
 
 const recordNow = (): TowerRecord => openTower(playState(), shellState().seed);
 
+/** The Warden's room, opened: their battle waits on Fight. */
+const atWarden = (record: TowerRecord, next: TowerRoom): boolean =>
+  next.kind === "warden" && record.found.includes(next.key);
+
 /** MEC-076 .6: Open, Rest and Retreat; at the stairs, Climb and Retreat (DEC-566). */
 export const towerVerbs = (local: TowerLocal, record: TowerRecord): TowerVerb[] => {
   if (local.step.kind !== "room") return [];
+  // C5/07 EV-13: the trap waits for its one Continue.
+  if (local.sprung) return ["continue"];
   // DEC-687: Retreat is offered only with a move left.
   const retreat: TowerVerb[] = local.movesLeft > 0 ? ["retreat"] : [];
+  // UI-067: on the stairs, Climb and Retreat only. A retreat leaves the climb waiting.
+  if (record.climbPending) return ["climb", ...retreat];
   const next = nextRoom(record);
   if (!next) return retreat;
-  if (next.kind === "stair_guard") return ["climb", ...retreat];
+  // C5/07 EV-14: Fight, and Retreat with a move left.
+  if (atWarden(record, next)) return ["fight", ...retreat];
   return ["open", ...(unusedShrine(record) ? (["rest"] as const) : []), ...retreat];
 };
 
@@ -94,6 +110,7 @@ const toRoom = (local: TowerLocal, change: Partial<TowerLocal> = {}): TowerLocal
   step: change.step ?? { kind: "room" },
   serial: local.serial + 1,
   awaitingPress: false,
+  sprung: change.sprung,
   refusal: null,
 });
 
@@ -130,14 +147,17 @@ const loseGame = (play: PlayState): void => {
 };
 
 /** A flat loss to each hero (DEC-566) that never fells one, so it never loses the game (DEC-960). */
-const springTowerTrap = (local: TowerLocal): TowerLocal => {
+const springTowerTrap = (local: TowerLocal, room: string): TowerLocal => {
   const play = playState();
   const loss = -towerTuningFrom(play.content.tuning).trap.hit_points;
+  const lost: Record<string, number> = {};
   for (const id of heroesOf(play, local.groupId)) {
     const { sheet, hp } = hpOf(play, id);
-    setHeroSheet(play, id, { ...sheet, hp: { hp: flooredTrapHp(hp.hp, loss), max: hp.max } });
+    const left = flooredTrapHp(hp.hp, loss);
+    lost[id] = hp.hp - left;
+    setHeroSheet(play, id, { ...sheet, hp: { hp: left, max: hp.max } });
   }
-  return toRoom(local);
+  return toRoom(local, { sprung: { room, lost } });
 };
 
 /** MEC-076 .8: each hero heals, up to their most, once per shrine. */
@@ -155,6 +175,12 @@ const rest = (local: TowerLocal): TowerLocal => {
   return toRoom(local);
 };
 
+/** MEC-076 .16: up the stairs to the next level's closed door. */
+const climb = (local: TowerLocal): TowerLocal => {
+  recordNow().climbPending = false;
+  return toRoom(local);
+};
+
 const openNext = (local: TowerLocal): TowerLocal => {
   const record = recordNow();
   const next = nextRoom(record);
@@ -162,14 +188,19 @@ const openNext = (local: TowerLocal): TowerLocal => {
   if (!record.found.includes(next.key)) record.found.push(next.key);
   if (next.kind === "trap") {
     record.cleared.push(next.key);
-    return springTowerTrap(local);
+    return springTowerTrap(local, next.key);
   }
   if (next.kind === "shrine") {
     record.cleared.push(next.key);
     return toRoom(local);
   }
-  return toRoom(local, { step: { kind: "battle", started: false } });
+  if (next.kind === "warden") return toRoom(local);
+  return startBattle(local);
 };
+
+/** The room in front of the group has a fight: the next body pass starts it. */
+const startBattle = (local: TowerLocal): TowerLocal =>
+  toRoom(local, { step: { kind: "battle", started: false } });
 
 const startRoomBattle = (local: TowerLocal): void => {
   const play = playState();
@@ -243,6 +274,7 @@ const afterBattle = (local: TowerLocal, done: BattleDone): TowerLocal => {
   const next = { ...local, usedSpells: done.usedSpells ?? local.usedSpells };
   if (done.kind === "won") {
     record.cleared.push(room.key);
+    if (room.kind === "stair_guard") record.climbPending = true;
     delete record.standing[room.key];
     if (room.kind !== "warden") return toRoom(next);
     // DEC-656: The Warden's fall wins the Tower.
@@ -317,6 +349,9 @@ export const handleTowerPress = (local: TowerLocal, promptId: string): TowerLoca
   const verb = promptId.split("--").at(-1) as TowerVerb;
   if (verb === "retreat") return finish(local, "left", local.movesLeft - 1);
   if (verb === "rest") return rest(local);
+  if (verb === "climb") return climb(local);
+  if (verb === "continue") return toRoom(local);
+  if (verb === "fight") return startBattle(local);
   return openNext(local);
 };
 

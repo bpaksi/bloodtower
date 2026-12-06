@@ -148,6 +148,33 @@ describe("C4/09 EV-05, EV-13 the round result lines", () => {
       expect(text(markup)).toContain("Moves on by itself.");
     }
   });
+  it("puts the result line where the foe heading stands, and keeps the strength readable (mockup)", () => {
+    for (const beat of [won, lost]) {
+      const markup = html(beat);
+      expect(markup).toMatch(/data-foe-heading=""[\s\S]*data-battle-result=""[\s\S]*bt-foe-halves/);
+      expect(markup).not.toContain("data-foe-caption");
+      expect(markup).toContain('data-foe-strength="8"');
+    }
+  });
+  it("a won round lists no hero with nothing to say; a lost one shows the hit as a line under the name", () => {
+    expect(html(won)).not.toContain("data-battle-hero");
+    expect(html(lost)).toMatch(
+      /bt-row__title">Hero A<[\s\S]*class="bt-row__sub[^"]*" data-hit-chip="2"/,
+    );
+  });
+  it("a won round keeps the row of a Cursed or marked hero", () => {
+    const cursed = { total: 6, limit: 4, counted: ["adv-1"], dimmed: ["adv-5"] };
+    const markup = html(
+      scene({
+        stage: "beat",
+        round: 1,
+        heroes: [hero("hero-a", "Hero A", { cursed }), hero("hero-b", "Hero B")],
+        beat: won.beat,
+      }),
+    );
+    expect(markup).toContain('data-battle-hero="hero-a"');
+    expect(markup).not.toContain('data-battle-hero="hero-b"');
+  });
   it("victory reads `The foe falls. Victory.`", () => {
     const markup = html(
       scene({
@@ -183,6 +210,16 @@ describe("C4/09 EV-17 to EV-20, EV-25 the near-defeat warning (PT-17)", () => {
     expect(markup.match(/data-corruption-mark/g)).toHaveLength(1);
     expect(markup).toMatch(/data-battle-hero="hero-a"[\s\S]*data-corruption-mark/);
     expect(markup).toContain('aria-label="Hero A has two corruptions. A third ends the game."');
+  });
+  it("puts Fight or Retreat? and the warning under the top, and the mark as a line under the hero (mockup)", () => {
+    const markup = html(scene({ heroes: [marked("hero-a", "Hero A")], warn: ["hero-a"] }));
+    expect(markup).toMatch(
+      /data-foe-heading=""[\s\S]*data-battle-prompt[\s\S]*data-corruption-warning[\s\S]*bt-foe-halves/,
+    );
+    expect(markup).not.toContain("data-foe-caption");
+    expect(markup).toMatch(
+      /class="bt-row__sub[^"]*" data-corruption-mark=""[^>]*>Hero A has two corruptions\. A third ends the game\.</,
+    );
   });
   it("names every marked hero in one line, one element", () => {
     const markup = html(

@@ -3284,8 +3284,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(62%, 1150px);
+  width: min(74%, 1426px);
   transform: translate(-50%, -50%);
+}
+
+/* C4/09 mockup: the frame spans the layer, as wide as the mockup draws it. */
+.bt-board[data-board-layer="move"] > .bt-battle > .bt-dialog-frame {
+  width: 100%;
 }
 
 .bt-foe-panel {
@@ -3348,15 +3353,14 @@
   font-size: 0.95rem;
 }
 
-.bt-foe-panel .bt-chip--warn {
-  border-color: #8a1e14;
-  color: #8a1e14;
-  font-weight: 700;
-}
-
-.bt-foe-panel .bt-chip--hit {
-  border-color: #8a1e14;
-  color: #8a1e14;
+/* C4/09 mockup `#round-lost` and `#battle-warn`: the hit and the mark are lines under the name. */
+.bt-board .bt-foe-panel .bt-foe-sub {
+  flex-basis: 100%;
+  /* The mockup's `.bt-row__sub` colour (`--bt-ink-muted`), not red (verifier, round 2, item 4). */
+  color: #4a3f32;
+  font-size: 1.05rem;
+  font-style: italic;
+  text-align: center;
 }
 
 .bt-foe-bar {
@@ -3369,14 +3373,45 @@
   background: #8a1e14;
 }
 
+.bt-board .bt-foe-panel .bt-foe-strength {
+  margin: 0 0 0.3rem;
+  color: var(--bt-iron-gall);
+  font-size: 1.1rem;
+}
+
 .bt-foe-heroes {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* #673: one row per hero, the icon and name centred, as the mockup draws them. */
 .bt-foe-hero {
-  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--bt-vellum-shadow);
+  font-size: 1.3rem;
+}
+
+.bt-foe-hero .bt-row__main {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 0.9rem;
+}
+
+/* The heading reads dark on the parchment (#673). */
+.bt-board .bt-foe-panel [data-foe-caption],
+.bt-board .bt-foe-panel .bt-foe-heading p {
+  margin: 0;
+  color: var(--bt-iron-gall);
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-align: center;
 }
 
 .bt-foe-hero[data-out="true"] {
@@ -3657,6 +3692,80 @@
   min-height: 0;
 }
 
+/* C5/07 (UI-066): the Tower reuses the Tomb's halves; its map is one row of three rooms. */
+.bt-tower-map {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.375rem;
+  width: 100%;
+}
+
+.bt-tower-map .bt-tomb-cell {
+  min-height: 4.5rem;
+}
+
+.bt-tower-shut {
+  border: 2px dashed #6a5a40;
+  opacity: 0.45;
+}
+
+.bt-tower-placeholder {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 1.5rem;
+  border: 2px dashed #8a1e14;
+  color: #8a1e14;
+  font-style: italic;
+}
+
+/* A full trap page carries a line and a row for each hero, so its art gives up height. */
+.bt-tomb-view[data-view="trap"] .bt-tower-placeholder {
+  margin: 0;
+  padding: 0.4rem;
+}
+
+.bt-tower-painting {
+  width: 100%;
+  height: 34vh;
+  margin: 0;
+}
+
+.bt-tower-painting img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.bt-tower-group {
+  margin-top: 0.6rem;
+}
+
+.bt-tower-group .bt-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A hero's row as the mockups draw it: the icon, then the name and what the game knows. */
+.bt-tower .bt-hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  border-top: 1px solid var(--bt-vellum-shadow);
+  font-size: 1.3rem;
+}
+
+.bt-hero-row .bt-row__title {
+  font-family: var(--bt-font-title);
+  font-weight: 700;
+}
+
+.bt-hero-icon {
+  flex: none;
+}
+
 /* C4/12 (DEC-591): the iPad's three corridor cards, as the approved mockup draws them. Buttons keep
  * the shared iPad size (R2-111). */
 .bt-tomb-picker {
@@ -3750,8 +3859,145 @@
   opacity: 0.45;
 }
 
+/* #673: the round head sits close under the top corners, so the Pick for button stays on screen. */
+.bt-device .bt-round-picker {
+  gap: 0.75rem;
+}
+
+.bt-device .bt-round-picker [data-fight-heading] {
+  margin-bottom: 0.25rem;
+}
+
+.bt-device .bt-round-picker [data-fight-heading] ~ div {
+  margin-top: 0;
+}
+
+.bt-round-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bt-round-hero > .bt-title {
+  margin: 0;
+  text-align: center;
+}
+
+/* C4/10 mockup `#actions` and `#pick-for`: the hero asked, or the lone pick, is the page's title. */
+.bt-device .bt-round-hero > [data-fight-title] {
+  font-size: 2.4375rem;
+  line-height: 1.1;
+  letter-spacing: normal;
+}
+
+/* C4/09 mockup `#round-won`, `#round-lost`: three dots and the words, under See the Story board. */
+.bt-round-tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #5a4a30;
+}
+
+.bt-round-tick i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #c9a85a;
+}
+
+.bt-round-tick i.bt-round-tick__next {
+  border: 2px solid #c9a85a;
+  background: none;
+}
+
+.bt-round-tick [data-battle-tick] {
+  font-style: normal;
+  opacity: 1;
+}
+
+/* Several heroes' picks on one iPad: a row each, the pick and its Change pick side by side. */
+.bt-round-picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.bt-round-picked p {
+  margin: 0;
+}
+
+.bt-device .bt-round-picked > button {
+  width: auto;
+}
+
+.bt-round-pickfor p {
+  text-align: center;
+}
+
+/* C4/10 mockup `#pick-for`: the note is a caption under its button. */
 .bt-round-picker [data-pick-note] {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 1.15rem;
+  font-style: italic;
   opacity: 0.8;
+}
+
+/* C4/13 (#897): Set the table and the freed-skull picks, as the approved mockup draws them. Buttons
+ * keep the shared iPad size (R2-111), and so do the rows, which are tapped. */
+.bt-device .bt-skull-picker,
+.bt-device .bt-set-table {
+  text-align: center;
+}
+
+.bt-table-rows {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--bt-vellum-shadow, #8a6f47);
+}
+
+.bt-table-tick {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: var(--bt-touch);
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--bt-vellum-shadow, #8a6f47);
+  background: transparent;
+  color: inherit;
+  font-family: var(--bt-font-title);
+  font-weight: 700;
+  font-size: 1.125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bt-table-tick:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bt-device .bt-set-table .bt-table-rows + div {
+  margin-top: 1.25rem;
+}
+
+.bt-board .bt-chapter-line {
+  margin: 0.2em 0 0.4em;
+  font-size: 2.4em;
+}
+
+.bt-board .bt-freed-skulls {
+  width: 80%;
+  text-align: center;
+}
+
+.bt-freed-skulls__line {
+  margin: 0.4em 0;
+  font-style: italic;
+  font-size: 2rem;
 }

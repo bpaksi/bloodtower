@@ -111,10 +111,10 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Fails if: Retreat is offered with no move, the retreat is free, or his last attack does not land.
 
 ### EV-15 — When the Warden falls the game goes to the win scene, then the end (Bob, 2026-12-05, via Warden)
-- Requirement: DEC-567 (Q7); C5/03 (the last choice) is not built yet.
+- Requirement: DEC-567 (Q7); C5/03 (the last choice) is built (#461), so the vote runs before `won`.
 - Method: unit
 - How: through the session step shell, win the Warden's battle in a seeded game.
-- Pass evidence: the Tower loop returns `TowerDone` with outcome `won`; the existing win scene plays, then the end; the game is not stuck at the top room; no vote runs.
+- Pass evidence: the last choice's vote step runs after his fall (C5/03), then the Tower loop returns `TowerDone` with outcome `won`; the existing win scene plays, then the end; the game is not stuck at the top room.
 - Fails if: the group stays in the Tower, `TowerDone` reads left or fallen, or the game does not end.
 
 ### EV-16 — Rend is twice the level for every foe (Bob, 2026-12-05, via Warden)

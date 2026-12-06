@@ -1,7 +1,6 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import { openDatabase } from "../../server/db/client.ts";
 import { projectGameRecords } from "../../server/events/gameStats.ts";
@@ -22,6 +21,7 @@ import {
   holdsFor,
   pressBetween,
 } from "./support/device.ts";
+import { measureMockup } from "./support/mockupDiff.ts";
 
 /**
  * C4/13 (the seal break live), with C4/07 EV-08 and C4/08 EV-05 and EV-07, on the iPad (768×1024)
@@ -45,7 +45,6 @@ const SEAL_LINES = [
 ];
 const KINGDOMS = ["Arisilon (N)", "Brynthia (E)", "Durnin (S)", "Zenon (W)"];
 const BUILDINGS = ["Citadel", "Sanctuary", "Village", "Bazaar", "Tavern"];
-const MOCKUP = join(import.meta.dirname, "../../../plans/briefs/C4/13-seal-break-live/mockup.html");
 const PACKS = join(import.meta.dirname, "../../../../../packs");
 
 type Host = Awaited<ReturnType<typeof startAcceptanceHost>>;
@@ -359,77 +358,15 @@ const findChapters = (value: unknown): ChaptersJson | null => {
 
 const times = (rows: string[], row: string) => rows.filter((found) => found === row).length;
 
-/**
- * Percent of pixels that differ (any channel by more than 24 of 255) between a mockup element and
- * a screen. Both are drawn at the screen's size.
- */
-const pixelDiff = async (page: Page, mockup: Buffer, screen: Buffer): Promise<number> =>
-  page.evaluate(
-    async ([a, b]) => {
-      const load = async (data: string) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${data}`;
-        await image.decode();
-        return image;
-      };
-      const [left, right] = [await load(a ?? ""), await load(b ?? "")];
-      const pixels = (image: HTMLImageElement) => {
-        const canvas = document.createElement("canvas");
-        canvas.width = right.width;
-        canvas.height = right.height;
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("No canvas.");
-        context.drawImage(image, 0, 0, right.width, right.height);
-        return context.getImageData(0, 0, right.width, right.height).data;
-      };
-      const [one, two] = [pixels(left), pixels(right)];
-      let differing = 0;
-      for (let i = 0; i < one.length; i += 4) {
-        if ([0, 1, 2].some((c) => Math.abs((one[i + c] ?? 0) - (two[i + c] ?? 0)) > 24)) {
-          differing += 1;
-        }
-      }
-      return (100 * differing) / (one.length / 4);
-    },
-    [mockup.toString("base64"), screen.toString("base64")],
-  );
-
 /** EV-04, EV-22: measures a screen against a mockup tab and records the number. */
-const measure = async (
+const measure = (
   browser: Browser,
   testInfo: TestInfo,
   page: Page,
   tab: string,
   device: "board" | "ipad",
   name: string,
-) => {
-  const context = await browser.newContext({ viewport: { width: 2900, height: 1400 } });
-  try {
-    const mock = await context.newPage();
-    await mock.goto(`${pathToFileURL(MOCKUP).href}#${tab}`);
-    // The mockup draws the iPad beside the board; at full size it would lie over the board's shot.
-    const other = device === "board" ? ".mk-ipad-wrap" : ".mk-board-wrap";
-    await mock.addStyleTag({
-      content:
-        ".mk-state{zoom:1!important}.bt-board{width:1920px!important;height:1080px!important}" +
-        `.bt-device{width:768px!important;height:1024px!important}${other}{display:none!important}`,
-    });
-    await mock.evaluate(() => document.fonts.ready);
-    const drawn = await mock
-      .locator(`.mk-state.on ${device === "board" ? ".bt-board" : ".bt-device"}`)
-      .screenshot({ animations: "disabled", path: testInfo.outputPath(`${name}-mockup.png`) });
-    const screen = await page.screenshot({
-      animations: "disabled",
-      path: testInfo.outputPath(`${name}-screen.png`),
-    });
-    const percent = await pixelDiff(mock, drawn, screen);
-    const line = `C4/13 screenshot diff ${name}: ${percent.toFixed(2)}%`;
-    testInfo.annotations.push({ type: "screenshot-diff", description: line });
-    console.log(line);
-  } finally {
-    await context.close();
-  }
-};
+) => measureMockup(browser, testInfo, page, { brief: "C4/13-seal-break-live", tab, device, name });
 
 const kingdomButtons = (pad: Page) => pad.locator("[data-skull-pick] button[data-skull-kingdom]");
 const buildingButtons = (pad: Page) => pad.locator("[data-skull-pick] button[data-skull-building]");

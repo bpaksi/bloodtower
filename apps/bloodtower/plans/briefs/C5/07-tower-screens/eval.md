@@ -34,14 +34,14 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: MEC-076.
 - Method: screenshot
 - How: the mockup has no element ids, so the states are its tabs: "Level map and room view" (a basement room), "Stairs", and "Guard battle". The top level is compared with "Level map and room view" with the level and room name swapped and The Warden's phase-1 painting in the room-view half (no top-level tab is drawn; the Illusionist may add `#top`).
-- Pass evidence: pixel diff under 1% against each of those tabs, board 1920×1080 and iPad 768×1024.
-- Fails if: any image over 1% diff, or the top level is not compared.
+- Pass evidence: pixel diff under 1% against each of those tabs, board 1920×1080 and iPad 768×1024, where reachable; otherwise the PR names each remaining difference with screenshots, and Bob approves (Bob, 2026-12-05, via bt-build: "Fix content, accept style").
+- Fails if: an image is over 1% diff with a difference the PR does not name or Bob has not approved, or the top level is not compared.
 
 ### EV-05 — Open, Rest and Retreat do what they say (Amended 2026-11-27, Bob via Warden)
 - Requirement: DEC-566, DEC-360, DEC-687. Retreat is not free.
 - Method: playwright
 - How: Open the next door; at a found shrine Rest with heroes at 5/12; then Retreat with 1 move left; then the same room with 0 moves.
-- Pass evidence: Open: the next room shows on the view half; Rest: each hero 7/12 and Rest disables; with 1 move, Retreat spends it and the group stands on the Tower-adjacent space with the level kept; with 0 moves, Retreat is not offered.
+- Pass evidence: Open: the next room shows on the view half; Rest: each hero 7/12 and Rest is gone (hidden when unavailable: intake default Bob accepted 2026-12-05); with 1 move, Retreat spends it and the group stands on the Tower-adjacent space with the level kept; with 0 moves, Retreat is not offered.
 - Fails if: any button without its effect, or Retreat spends no move.
 
 ### EV-06 — The toolbar is on every state

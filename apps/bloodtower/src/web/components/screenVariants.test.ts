@@ -3,6 +3,7 @@ import {
   type BattleScene as BattleSceneView,
   type BoardView,
   TOMB_VIEWS,
+  TOWER_VIEWS,
   viewScreenSchema,
 } from "bloodtower-protocols";
 import { describe, expect, it } from "vitest";
@@ -13,6 +14,7 @@ import { EVENT_VISUAL_STATES, eventVariant } from "./board/EventScene.tsx";
 import { QUEST_VISUAL_STATES, questVariant } from "./board/QuestScene.tsx";
 import { STARTUP_VISUAL_STATES, startupVariant } from "./board/StartupBoard.tsx";
 import { TOMB_VISUAL_STATES } from "./board/TombBoard.tsx";
+import { TOWER_VISUAL_STATES } from "./board/TowerBoard.tsx";
 import { DEVICE_VISUAL_STATES } from "./device/CoreDeviceScreen.tsx";
 import { JOIN_VISUAL_STATES, joinVariant } from "./device/JoinScreen.tsx";
 import { TITLE_VISUAL_STATES, titleVariant } from "./title/TitleScreen.tsx";
@@ -38,6 +40,10 @@ describe("screen variants stay within their declared unions", () => {
 
   it("the Tomb board's looks are the protocol's Tomb views", () => {
     expect([...TOMB_VISUAL_STATES]).toEqual([...TOMB_VIEWS]);
+  });
+
+  it("the Tower board's looks are the protocol's Tower views", () => {
+    expect([...TOWER_VISUAL_STATES]).toEqual([...TOWER_VIEWS]);
   });
 
   it("the battle resolves every stage and every beat kind", () => {

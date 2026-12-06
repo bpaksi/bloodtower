@@ -2,7 +2,7 @@
 
 import type { DeviceView } from "bloodtower-protocols";
 import { useState } from "react";
-import { TowerMark } from "./TowerMark.tsx";
+import { FightHeading } from "./TowerMark.tsx";
 
 export type FreedSkull = NonNullable<NonNullable<DeviceView["table"]>["freedSkull"]>;
 
@@ -26,16 +26,13 @@ export function SkullPlacer({
   // A building that fell since it was tapped is no longer a choice.
   const target = kingdom?.buildings.some((row) => row.promptId === chosen) ? chosen : null;
   return (
-    <section
-      className="mt-4 flex flex-col items-center gap-3 text-center"
-      data-skull-pick={kingdom ? "building" : "kingdom"}
-    >
-      <p className="bt-label">Skulls</p>
-      <TowerMark />
-      <h2 className="text-xl font-semibold" data-skull-title="">
-        {kingdom ? "Choose a building" : "Choose a kingdom"}
-      </h2>
-      <div className="mt-3 flex w-full flex-col gap-3">
+    <section className="bt-skull-picker" data-skull-pick={kingdom ? "building" : "kingdom"}>
+      <FightHeading label="Skulls">
+        <h1 className="bt-title" data-fight-title="" data-skull-title="">
+          {kingdom ? "Choose a building" : "Choose a kingdom"}
+        </h1>
+      </FightHeading>
+      <div className="flex w-full flex-col gap-3">
         {kingdom
           ? kingdom.buildings.map((building) => (
               <button
@@ -64,23 +61,25 @@ export function SkullPlacer({
             ))}
       </div>
       {kingdom ? (
-        <button
-          type="button"
-          className="bt-primary mt-3 w-full"
-          data-prompt-id={target ?? undefined}
-          data-action-id="record"
-          data-skull-place=""
-          disabled={!live || target === null}
-          onClick={() => {
-            if (!target) return;
-            // The next freed skull starts again at the kingdom.
-            setKingdomId(null);
-            setChosen(null);
-            onAct(target, "record");
-          }}
-        >
-          Place skull
-        </button>
+        <div className="flex w-full flex-col">
+          <button
+            type="button"
+            className="bt-primary"
+            data-prompt-id={target ?? undefined}
+            data-action-id="record"
+            data-skull-place=""
+            disabled={!live || target === null}
+            onClick={() => {
+              if (!target) return;
+              // The next freed skull starts again at the kingdom.
+              setKingdomId(null);
+              setChosen(null);
+              onAct(target, "record");
+            }}
+          >
+            Place skull
+          </button>
+        </div>
       ) : null}
     </section>
   );

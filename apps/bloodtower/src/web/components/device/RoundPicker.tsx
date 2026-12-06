@@ -1,7 +1,12 @@
 "use client";
 
 import type { BattleScene, DeviceView } from "bloodtower-protocols";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
+import { FightTowerMark } from "./TowerMark.tsx";
+
+/** How long a newly asked hero's buttons hold, so a double tap cannot pick for them. */
+const PICK_GUARD_MS = 500;
 
 type Offered = DeviceView["actions"][number];
 type BattleHeroView = BattleScene["heroes"][number];
@@ -77,19 +82,30 @@ export function RoundPicker({
   /** The hero whose Spend list is open. */
   const [spending, setSpending] = useState<string | null>(null);
   const mine = heldHeroes(view, scene);
+  const current = mine.find((hero) => !hero.out && !hero.picked);
+  // #673: the next hero's buttons take the place of the last one's, so they hold for a moment and
+  // a second tap meant for the hero before picks nobody.
+  const asked = current?.heroId ?? null;
+  const [armedFor, setArmedFor] = useState(asked);
+  useEffect(() => {
+    if (armedFor === asked) return;
+    const timer = setTimeout(() => setArmedFor(asked), PICK_GUARD_MS);
+    return () => clearTimeout(timer);
+  }, [armedFor, asked]);
+  const ready = live && armedFor === asked;
   // The total is the spender's to see (DEC-410, DEC-461); the board shows it to the table.
   const total = mine.some((hero) => scene.spendTotal?.heroIds.includes(hero.heroId))
     ? scene.spendTotal
     : undefined;
-  const press = (action: Offered) => (
+  const press = (action: Offered, primary = false, enabled = live) => (
     <button
       key={action.promptId}
       type="button"
-      className="bt-secondary"
+      className={primary ? "bt-primary" : "bt-secondary"}
       data-prompt-id={action.promptId}
       data-action-id={action.actionId}
       data-action={action.actionId}
-      disabled={!live || !action.open}
+      disabled={!enabled || !action.open}
       onClick={() => onAct(action.promptId, action.actionId)}
     >
       {action.label}
@@ -101,12 +117,51 @@ export function RoundPicker({
     </button>
   );
 
+  /**
+   * The head the mockups draw: the round, the tower, then the state's title. `See the Story board.`
+   * over a result has no round: the mockups' label is empty there.
+   */
+  const head = (round: number | null, title?: ReactNode) => (
+    <div className="flex flex-col items-center gap-2 text-center" data-fight-heading="">
+      {round === null ? (
+        <p className="bt-label" data-fight-label="" aria-hidden="true" />
+      ) : (
+        <p className="bt-label" data-round-label="" data-fight-label="">
+          {ROUND_COPY.round(round)}
+        </p>
+      )}
+      <FightTowerMark />
+      {title}
+    </div>
+  );
+  const seeBoard = (
+    <h2 className="bt-title" data-fight-title="" data-see-board="">
+      {ROUND_COPY.seeBoard}
+    </h2>
+  );
+  const board = (
+    <section className="bt-round-picker" data-round-picker="board">
+      {head(Math.max(1, scene.round), seeBoard)}
+    </section>
+  );
+
   if (scene.beat !== null || scene.stage === "closed") {
     // A result shows on the board and moves on by itself: no choice to make (Copy `ipad.see-board`).
     // EV-05: an iPad whose press lost the race sees both buttons off and who won.
     const retreated = scene.choice === "retreat" && mine.length > 0;
+    // A result moves on by itself and says so (mockup `#round-won`); a C4/11 close has its own tick.
+    const movesOn = !retreated && scene.beat !== null && !isEndBeat(scene.beat.kind);
     return (
       <section className="bt-round-picker" data-round-picker="beat">
+        {head(movesOn ? null : Math.max(1, scene.beat?.round ?? scene.round), seeBoard)}
+        {movesOn ? (
+          <div className="bt-round-tick">
+            <i aria-hidden="true" />
+            <i aria-hidden="true" />
+            <i aria-hidden="true" className="bt-round-tick__next" />
+            <span data-battle-tick="">{BATTLE_TICK_COPY}</span>
+          </div>
+        ) : null}
         {retreated ? (
           <>
             {dead(ROUND_COPY.fight, "fight")}
@@ -114,17 +169,10 @@ export function RoundPicker({
             <p data-group-chose="retreat">{ROUND_COPY.groupChoseRetreat}</p>
           </>
         ) : null}
-        <p data-see-board="">{ROUND_COPY.seeBoard}</p>
       </section>
     );
   }
-  if (mine.length === 0) {
-    return (
-      <section className="bt-round-picker" data-round-picker="board">
-        <p data-see-board="">{ROUND_COPY.seeBoard}</p>
-      </section>
-    );
-  }
+  if (mine.length === 0) return board;
 
   const pickFor = scene.pickFor.filter((offer) =>
     offer.shownTo.some((heroId) => mine.some((hero) => hero.heroId === heroId)),
@@ -138,7 +186,7 @@ export function RoundPicker({
             <div key={offer.promptId}>
               <button
                 type="button"
-                className="bt-secondary"
+                className="bt-primary"
                 data-pick-for={offer.heroId}
                 data-prompt-id={offer.promptId}
                 data-action-id={BATTLE_ACTION_ID}
@@ -158,21 +206,23 @@ export function RoundPicker({
   if (scene.stage === "retreat-guard") {
     // DEC-680, UI-027: the guard is asked, on their own iPad, before the retreat result.
     const guard = scene.heroes.find((hero) => hero.heroId === scene.guard);
-    if (!guard || !mine.some((hero) => hero.heroId === guard.heroId)) {
-      return (
-        <section className="bt-round-picker" data-round-picker="board">
-          <p data-see-board="">{ROUND_COPY.seeBoard}</p>
-        </section>
-      );
-    }
+    if (!guard || !mine.some((hero) => hero.heroId === guard.heroId)) return board;
     const yes = find(view, "--yes");
     const no = find(view, "--no");
     return (
       <section className="bt-round-picker" data-round-picker="retreat-guard">
-        <h2 data-round-prompt="" data-retreat-guard={guard.heroId}>
-          {ROUND_COPY.coverPrompt(guard.name)}
-        </h2>
-        {yes ? press(yes) : null}
+        {head(
+          Math.max(1, scene.round),
+          <h2
+            className="bt-title"
+            data-fight-title=""
+            data-round-prompt=""
+            data-retreat-guard={guard.heroId}
+          >
+            {ROUND_COPY.coverPrompt(guard.name)}
+          </h2>,
+        )}
+        {yes ? press(yes, true) : null}
         {no ? press(no) : null}
       </section>
     );
@@ -184,10 +234,12 @@ export function RoundPicker({
     const retreat = find(view, "--retreat");
     return (
       <section className="bt-round-picker" data-round-picker="choice">
-        <p className="bt-label" data-round-label="">
-          {ROUND_COPY.round(scene.round + 1)}
-        </p>
-        <h2 data-round-prompt="">{ROUND_COPY.prompt}</h2>
+        {head(
+          scene.round + 1,
+          <h2 className="bt-title" data-fight-title="" data-round-prompt="">
+            {ROUND_COPY.prompt}
+          </h2>,
+        )}
         {retreated ? (
           <>
             {dead(ROUND_COPY.fight, "fight")}
@@ -196,7 +248,7 @@ export function RoundPicker({
           </>
         ) : (
           <>
-            {fight ? press(fight) : dead(ROUND_COPY.fight, "fight")}
+            {fight ? press(fight, true) : dead(ROUND_COPY.fight, "fight")}
             {scene.canRetreat
               ? retreat
                 ? press(retreat)
@@ -208,112 +260,135 @@ export function RoundPicker({
     );
   }
 
+  const changeOf = (heroId: string) =>
+    view.actions.find((row) => row.promptId === `battle-change--${heroId}--r${scene.round}`);
+  /** One hero's actions: the mockup asks one hero at a time, so no button is pushed off screen. */
+  const actionsOf = (hero: BattleHeroView) => {
+    const prefix = `battle-act--${hero.heroId}--r${scene.round}--`;
+    const act = (name: string) => view.actions.find((row) => row.promptId === `${prefix}${name}`);
+    const attack = act("attack");
+    const guard = act("guard");
+    // DEC-461, DEC-922: the one-use cards the host offers this hero to spend, as a list.
+    const cards = (hero.spendable ?? []).flatMap((card) => {
+      const action = act(`spend-${card.id}`);
+      return action ? [{ card, action }] : [];
+    });
+    const spells = hero.spells
+      .filter((spell) => !spell.used)
+      .map((spell) => ({ spell, action: act(`spell-${spell.id}`) }));
+    return (
+      <div key={hero.heroId} className="bt-round-hero" data-hero-picker={hero.heroId}>
+        <h2 className="bt-title" data-fight-title="">
+          {hero.name}
+        </h2>
+        {attack ? press(attack, true, ready) : dead(ROUND_COPY.attack, "attack")}
+        {casting === hero.heroId ? (
+          <div className="bt-round-hero" data-spell-list="">
+            {spells.map(({ spell, action }) =>
+              action ? press(action, false, ready) : dead(spell.label, spell.id),
+            )}
+            <button type="button" className="bt-secondary" onClick={() => setCasting(null)}>
+              {ROUND_COPY.back}
+            </button>
+          </div>
+        ) : spells.length > 0 ? (
+          <button
+            type="button"
+            className="bt-secondary"
+            data-battle-cast=""
+            disabled={!ready}
+            onClick={() => setCasting(hero.heroId)}
+          >
+            {ROUND_COPY.cast}
+          </button>
+        ) : (
+          dead(ROUND_COPY.cast, "cast")
+        )}
+        {cards.length === 0 ? (
+          dead(ROUND_COPY.advantage, "advantage")
+        ) : spending === hero.heroId ? (
+          <div className="bt-round-hero" data-spend-list="">
+            <p className="bt-label">{ROUND_COPY.advantage}</p>
+            {cards.map(({ card, action }) => (
+              <div key={card.id} data-spend-row={card.id}>
+                <p data-spend-name="">{card.name}</p>
+                <p data-spend-wild="">{ROUND_COPY.spendWild(card.wild)}</p>
+                <button
+                  type="button"
+                  className="bt-primary"
+                  data-prompt-id={action.promptId}
+                  data-action-id={action.actionId}
+                  data-action={action.actionId}
+                  disabled={!live || !action.open}
+                  onClick={() => {
+                    setSpending(null);
+                    onAct(action.promptId, action.actionId);
+                  }}
+                >
+                  {ROUND_COPY.spend}
+                </button>
+              </div>
+            ))}
+            <button type="button" className="bt-secondary" onClick={() => setSpending(null)}>
+              {ROUND_COPY.back}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="bt-secondary"
+            data-battle-advantage=""
+            disabled={!ready}
+            onClick={() => setSpending(hero.heroId)}
+          >
+            {ROUND_COPY.advantage}
+          </button>
+        )}
+        {dead(ROUND_COPY.potion, "potion")}
+        {guard ? press(guard, false, ready) : dead(ROUND_COPY.guard, "guard")}
+      </div>
+    );
+  };
+  const picked = mine.filter((hero) => !hero.out && hero.picked);
+  const sittingOut = mine.filter((hero) => hero.out);
+  // With nobody left to ask here, each pick is a title, as the mockup's `#pick-for` draws "Hero A: Attack".
+  const alone = !current && picked.length > 0;
+
   return (
     <section className="bt-round-picker" data-round-picker="actions">
-      <p className="bt-label" data-round-label="">
-        {ROUND_COPY.round(scene.round)}
-      </p>
-      {mine.map((hero) => {
-        if (hero.out) {
-          return (
-            <div key={hero.heroId} data-sitting-out={hero.heroId}>
-              <p data-ipad-sitting-out="">{ROUND_COPY.sittingOut}</p>
-            </div>
-          );
-        }
-        const prefix = `battle-act--${hero.heroId}--r${scene.round}--`;
-        const act = (name: string) =>
-          view.actions.find((row) => row.promptId === `${prefix}${name}`);
-        const change = view.actions.find(
-          (row) => row.promptId === `battle-change--${hero.heroId}--r${scene.round}`,
-        );
-        if (hero.picked) {
-          return (
-            <div key={hero.heroId} data-hero-picker={hero.heroId} data-picked="true">
-              <h2>{hero.name}</h2>
-              <p data-pick-summary="">{ROUND_COPY.summary(hero.name, hero.pickLabel ?? "")}</p>
-              {change ? press(change) : null}
-            </div>
-          );
-        }
-        const attack = act("attack");
-        const guard = act("guard");
-        // DEC-461, DEC-922: the one-use cards the host offers this hero to spend, as a list.
-        const cards = (hero.spendable ?? []).flatMap((card) => {
-          const action = act(`spend-${card.id}`);
-          return action ? [{ card, action }] : [];
-        });
-        const spells = hero.spells
-          .filter((spell) => !spell.used)
-          .map((spell) => ({ spell, action: act(`spell-${spell.id}`) }));
+      {head(scene.round)}
+      {current ? actionsOf(current) : null}
+      {picked.map((hero) => {
+        const change = changeOf(hero.heroId);
         return (
-          <div key={hero.heroId} data-hero-picker={hero.heroId}>
-            <h2>{hero.name}</h2>
-            {attack ? press(attack) : dead(ROUND_COPY.attack, "attack")}
-            {casting === hero.heroId ? (
-              <div data-spell-list="">
-                {spells.map(({ spell, action }) =>
-                  action ? press(action) : dead(spell.label, spell.id),
-                )}
-                <button type="button" className="bt-secondary" onClick={() => setCasting(null)}>
-                  {ROUND_COPY.back}
-                </button>
-              </div>
-            ) : spells.length > 0 ? (
-              <button
-                type="button"
-                className="bt-secondary"
-                data-battle-cast=""
-                disabled={!live}
-                onClick={() => setCasting(hero.heroId)}
-              >
-                {ROUND_COPY.cast}
-              </button>
-            ) : (
-              dead(ROUND_COPY.cast, "cast")
-            )}
-            {cards.length === 0 ? (
-              dead(ROUND_COPY.advantage, "advantage")
-            ) : spending === hero.heroId ? (
-              <div data-spend-list="">
-                <p className="bt-label">{ROUND_COPY.advantage}</p>
-                {cards.map(({ card, action }) => (
-                  <div key={card.id} data-spend-row={card.id}>
-                    <p data-spend-name="">{card.name}</p>
-                    <p data-spend-wild="">{ROUND_COPY.spendWild(card.wild)}</p>
-                    <button
-                      type="button"
-                      className="bt-primary"
-                      data-prompt-id={action.promptId}
-                      data-action-id={action.actionId}
-                      data-action={action.actionId}
-                      disabled={!live || !action.open}
-                      onClick={() => {
-                        setSpending(null);
-                        onAct(action.promptId, action.actionId);
-                      }}
-                    >
-                      {ROUND_COPY.spend}
-                    </button>
-                  </div>
-                ))}
-                <button type="button" className="bt-secondary" onClick={() => setSpending(null)}>
-                  {ROUND_COPY.back}
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="bt-secondary"
-                data-battle-advantage=""
-                disabled={!live}
-                onClick={() => setSpending(hero.heroId)}
-              >
-                {ROUND_COPY.advantage}
-              </button>
-            )}
-            {dead(ROUND_COPY.potion, "potion")}
-            {guard ? press(guard) : dead(ROUND_COPY.guard, "guard")}
+          <div
+            key={hero.heroId}
+            className={alone ? "bt-round-hero" : "bt-round-picked"}
+            data-hero-picker={hero.heroId}
+            data-picked="true"
+          >
+            <p
+              className={alone ? "bt-title text-center" : undefined}
+              data-fight-title={alone ? "" : undefined}
+              data-pick-summary=""
+            >
+              {ROUND_COPY.summary(hero.name, hero.pickLabel ?? "")}
+            </p>
+            {change ? press(change) : null}
+          </div>
+        );
+      })}
+      {sittingOut.map((hero) => {
+        const only = !current && picked.length === 0 && sittingOut.length === 1;
+        return (
+          <div key={hero.heroId} data-sitting-out={hero.heroId}>
+            <p
+              className={only ? "bt-title text-center" : "text-center"}
+              data-fight-title={only ? "" : undefined}
+              data-ipad-sitting-out=""
+            >
+              {ROUND_COPY.sittingOut}
+            </p>
           </div>
         );
       })}

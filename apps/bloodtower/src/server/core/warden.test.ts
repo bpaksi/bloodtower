@@ -110,6 +110,10 @@ const standing = (state: ShellState): string[] =>
     .battle.heroes.filter((hero) => !hero.out)
     .map((hero) => hero.id);
 
+/** Into the Tower, open The Warden's door and press the room panel's Fight (C5/07 EV-14). */
+const meetTheWarden = (state: ShellState): ShellState =>
+  press(press(press(state, "--enter"), "--open"), "--fight");
+
 const allAttack = (state: ShellState): ShellState => {
   let next = press(state, "--fight");
   for (const heroId of standing(next)) next = act(next, heroId, "attack");
@@ -121,7 +125,7 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
     let state = toDayOne(
       "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:rolls=l+cards=claw-1",
     );
-    state = press(press(state, "--enter"), "--open");
+    state = meetTheWarden(state);
     expect(sceneFoe(state)).toMatchObject({ id: "warden", wounds: 23 });
     expect(battle(state).battle.foe.ward).toBe(true);
     state = press(state, "--fight");
@@ -143,7 +147,7 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
       // The cards named come first, so no Howl lifts the count before the line.
       "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=19+rolls=llllw+cards=claw-1.claw-2.sweep.trait-melee.trait-humanoid",
     );
-    state = press(press(state, "--enter"), "--open");
+    state = meetTheWarden(state);
     expect(sceneFoe(state)).toMatchObject({ id: "warden", name: "The Warden", level: 5 });
     for (let lost = 0; lost < 4; lost += 1) state = allAttack(state);
     expect([sceneFoe(state).wounds, sceneFoe(state).boss?.phase]).toEqual([19, 1]);
@@ -176,14 +180,10 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
 /** The Warden at 2 wounds with a won round next, then that round fought: he falls. */
 const toFall = (): ShellState =>
   allAttack(
-    press(
-      press(
-        toDayOne(
-          "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=2+rolls=w",
-        ),
-        "--enter",
+    meetTheWarden(
+      toDayOne(
+        "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=2+rolls=w",
       ),
-      "--open",
     ),
   );
 

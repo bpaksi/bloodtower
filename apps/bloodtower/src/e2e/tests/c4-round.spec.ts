@@ -1,4 +1,11 @@
-import { expect, type Page, test } from "@playwright/test";
+import {
+  type Browser,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+  test,
+} from "@playwright/test";
 import {
   attackButton,
   battleButtons,
@@ -7,6 +14,7 @@ import {
   chooseButton,
   closeAll,
   expectToolbar,
+  FOUR,
   type Game,
   padsOf,
   playToBattle,
@@ -17,6 +25,7 @@ import {
 } from "./support/battle.ts";
 import { capturePair } from "./support/capturePair.ts";
 import { actOn, deviceMain, holdsFor } from "./support/device.ts";
+import { measureMockup } from "./support/mockupDiff.ts";
 
 /**
  * C4/10 (UI-027, DEC-129, PT-20) and the C4/02 Playwright halves: the round picker on the iPads
@@ -26,6 +35,22 @@ import { actOn, deviceMain, holdsFor } from "./support/device.ts";
  */
 
 const HOLD_MS = 400;
+/** The iPad against a state of the C4/10 mockup. */
+const compare = (browser: Browser, testInfo: TestInfo, pad: Page, tab: string, name: string) =>
+  measureMockup(browser, testInfo, pad, {
+    brief: "C4/10-round-picker",
+    tab,
+    device: "ipad",
+    name,
+  });
+/** Wholly on screen without scrolling: below the top edge and above the bottom toolbar. */
+const expectAboveToolbar = async (pad: Page, target: Locator) => {
+  const box = await target.boundingBox();
+  const bar = await pad.locator("main.bt-device footer.bt-bar--bottom").boundingBox();
+  if (!box || !bar) throw new Error("The control or the toolbar is not drawn.");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+};
 const PICKER_HELP =
   "Choose Fight or Retreat, then each hero picks Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard. The round starts when everyone has picked.";
 
@@ -94,6 +119,7 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         pads: padsOf(game),
         pairId: "c4-10-ev04-choice",
       });
+      await compare(browser, testInfo, pad, "choice", "c4-10-choice");
       // No one presses for 300 s: no Pick for, nothing chosen (EV-21).
       tick(game, 300_000);
       await holdsFor(HOLD_MS, async () => {
@@ -142,6 +168,12 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         pads: padsOf(game),
         pairId: "c4-10-ev04-actions",
       });
+      // One hero's actions at a time, none of them under the toolbar (#673).
+      await expect(pad.locator("main.bt-device [data-hero-picker]")).toHaveCount(1);
+      for (const button of await pad.locator("main.bt-device [data-hero-picker] button").all()) {
+        await expectAboveToolbar(pad, button);
+      }
+      await compare(browser, testInfo, pad, "actions", "c4-10-actions");
       // Hero D picks Attack: the board ticks them, the iPad shows the summary and Change pick.
       await attack(pad2, "hero-d");
       await expect(
@@ -166,6 +198,46 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         pad2.locator('main.bt-device button[data-prompt-id^="battle-change--"]'),
       ).toHaveCount(0);
       await expect(pad2.locator("[data-see-board]")).toHaveText("See the Story board.");
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("one iPad, several heroes: a second tap as the next hero appears picks nobody (#673)", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(480_000);
+    const game = await playToBattle(browser, testInfo, { seed: battleSeed("double-tap") });
+    const { pad } = game;
+    try {
+      await fightFrom(pad);
+      await expect(attackButton(pad, "hero-a")).toBeEnabled({ timeout: WAIT_MS });
+      // Taps hero A's Attack, then taps hero B's the moment it takes that place on the page.
+      await pad.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            const attackOf = (heroId: string) =>
+              document.querySelector<HTMLButtonElement>(
+                `main.bt-device [data-hero-picker="${heroId}"] button[data-prompt-id$="--attack"]`,
+              );
+            const watch = new MutationObserver(() => {
+              const next = attackOf("hero-b");
+              if (!next) return;
+              watch.disconnect();
+              next.click();
+              resolve();
+            });
+            watch.observe(document.body, { childList: true, subtree: true });
+            attackOf("hero-a")?.click();
+          }),
+      );
+      const picked = (heroId: string) =>
+        board(game).locator(`[data-battle-hero="${heroId}"][data-picked="true"]`);
+      await expect(picked("hero-a")).toHaveCount(1, { timeout: WAIT_MS });
+      await holdsFor(HOLD_MS, () => expect(picked("hero-b")).toHaveCount(0));
+      // A moment later the same button answers a tap.
+      await attack(pad, "hero-b");
+      await expect(picked("hero-b")).toHaveCount(1);
     } finally {
       await closeAll(game);
     }
@@ -276,6 +348,10 @@ test.describe("C4/10 PT-20 the silent seat", { tag: "@ipad-only" }, () => {
         pads: padsOf(game),
         pairId: "c4-10-ev18-pick-for",
       });
+      // The button and its note are wholly on screen, three heroes' picks above them (#673).
+      await expectAboveToolbar(pad, pickFor(pad));
+      await expectAboveToolbar(pad, pad.locator("[data-pick-note]"));
+      await compare(browser, testInfo, pad, "pick-for", "c4-10-pick-for");
       // The board still names the silent hero; nothing was picked without a press (Q-C4-11).
       await expect(waiting(board(game))).toContainText("Waiting on:");
       await expect(result(board(game))).toHaveCount(0);
@@ -283,6 +359,31 @@ test.describe("C4/10 PT-20 the silent seat", { tag: "@ipad-only" }, () => {
       await expectToolbar(pad);
       await checkHelp(pad, "round-picker", PICKER_HELP);
       await expect(pickFor(pad)).toHaveCount(1);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("EV-18: an iPad holding one hero who has picked, with Pick for, against `#pick-for`", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(480_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("silent-one"),
+      layout: "four-pads",
+    });
+    const { pad } = game;
+    try {
+      await fightFrom(pad);
+      // Three iPads pick; the fourth hero stays silent.
+      for (const [at, page] of padsOf(game).slice(0, 3).entries()) {
+        await attack(page, FOUR[at] as string);
+      }
+      tick(game, 30_000);
+      await expect(pickFor(pad)).toHaveCount(1, { timeout: WAIT_MS });
+      await expect(pad.locator("[data-pick-summary]")).toHaveText(/: Attack$/);
+      await expectAboveToolbar(pad, pickFor(pad));
+      await compare(browser, testInfo, pad, "pick-for", "c4-10-pick-for-one");
     } finally {
       await closeAll(game);
     }

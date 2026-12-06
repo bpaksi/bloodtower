@@ -50,6 +50,10 @@ const run = async (browser: Browser, testInfo: TestInfo) => {
   try {
     await actOn(first.pad, towerButton(first, "enter"));
     await actOn(first.pad, towerButton(first, "open"));
+    // The room panel first (C5/07 EV-14): its Fight starts the battle.
+    await actOn(first.pad, towerButton(first, "fight"));
+    // The room panel's own Fight button ends with `--fight` too, so wait for it to go.
+    await expect(towerButton(first, "fight")).toHaveCount(0, { timeout: WAIT_MS });
     await actOn(first.pad, chooseButton(first.pad, "fight"));
     await attackAll(first);
     // The Warden falls: each of the four heroes is asked, with both options.
