@@ -182,13 +182,13 @@ A random level 3 foe (Q-C3-11), read as the Warden's sworn guard.
 
 ## Final words for the placeholders (#898)
 
-Loremaster, 2026-12-05. **None of these is accepted by Bob yet.** "Kept" means the current words stay; the row records that the Loremaster checked them against DEC-834. The seal boons keep their effect, "next roll +1 move" (`move: 1`); the board reads "Its glyph lends you strength: {text}."
+Loremaster, 2026-12-05. **All accepted by Bob, 2026-12-05.** "Kept" means the current words stay; the row records that the Loremaster checked them against DEC-834. The seal boons keep their effect, "next roll +1 move" (`move: 1`); the board reads "Its glyph lends you strength: {text}."
 
 | Tag | Line | Notes |
 |---|---|---|
-| `seal boon, glyph-road` | the long road gives a little: your next roll gets +1 move | Changed. `seal_boons` in `packs/base/pack.yaml`, draft. Was: "next roll +1 move" |
-| `seal boon, glyph-keep` | the old stone holds you steady: your next roll gets +1 move | Changed. Same row, draft |
-| `seal boon, glyph-warden` | the Warden's mark drives you on: your next roll gets +1 move | Changed. Same row, draft |
+| `seal boon, glyph-road` | the long road gives a little: your next roll gets +1 move | Changed. `seal_boons` in `packs/base/pack.yaml`, final. Was: "next roll +1 move" |
+| `seal boon, glyph-keep` | the old stone holds you steady: your next roll gets +1 move | Changed. Same list, final |
+| `seal boon, glyph-warden` | the Warden's mark drives you on: your next roll gets +1 move | Changed. Same list, final |
 | `finale-loss.tower~vo-01` | The Tower keeps you. No one comes down the stairs, and the roads are his for good. | Changed. Voice line and caption are the same words (DEC-956: every hero fell inside the Tower). Was the caption "Every hero has fallen inside the Tower. The hunt is over." Echoes the skulls loss's "the roads are his for good"; counts no one |
 | `key moment, battle won` | Day {N}: Battle won. | Kept |
 | `key moment, tomb cleared` | Day {N}: Tomb cleared. | Kept |
