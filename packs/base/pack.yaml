@@ -110,8 +110,11 @@ assets:
   - {id: vo.narrator.battle-retreat, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-retreat.m4a}
   - {id: vo.narrator.battle-fall, type: line, target: storyboard, status: final, path: assets/vo.narrator.battle-fall.m4a}
 # What each seal's glyph gives when it breaks (DEC-303, Q-C3-17): a story's first seal takes the
-# first row. Placeholder glyphs and boons until the Loremaster writes them (#450).
+# first row. Words by the Loremaster, accepted by Bob 2026-12-05 (#898). The board shows
+# "Its glyph lends you strength: {text}." so `text` is a fragment, no capital start, no full stop.
+# There is no name field (the seal names are C4/13's `seal.N.name`). All three keep the effect
+# "next roll +1 move" (`move: 1`); a different effect needs Bob's ruling.
 seal_boons:
-  - {glyph: glyph-road, text: "next roll +1 move", move: 1, status: placeholder}
-  - {glyph: glyph-keep, text: "next roll +1 move", move: 1, status: placeholder}
-  - {glyph: glyph-warden, text: "next roll +1 move", move: 1, status: placeholder}
+  - {glyph: glyph-road, text: "the long road gives a little: your next roll gets +1 move", move: 1, status: final}
+  - {glyph: glyph-keep, text: "the old stone holds you steady: your next roll gets +1 move", move: 1, status: final}
+  - {glyph: glyph-warden, text: "the Warden's mark drives you on: your next roll gets +1 move", move: 1, status: final}

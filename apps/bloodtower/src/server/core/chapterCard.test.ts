@@ -463,7 +463,9 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     await game.tick(4_000);
     const reveal = beat(game);
     expect(reveal?.stage).toBe("reveal");
-    expect(reveal?.seal?.boon).toBe("Its glyph lends you strength: next roll +1 move.");
+    expect(reveal?.seal?.boon).toBe(
+      "Its glyph lends you strength: the long road gives a little: your next roll gets +1 move.",
+    );
     expect(pressable(game)).toEqual([]);
     // The seal's line is packed, so the Reveal holds for it and not for the clock (C4/13 EV-10).
     await game.tick(5_000);
