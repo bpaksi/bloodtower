@@ -168,16 +168,18 @@ scenes:
         label: "Fall back"
         effects:
           - {kind: leave}
+  # The Tower's end hook (DEC-664): after The Warden falls each present hero votes; a tie re-votes
+  # once, then the seeded draw (Q-C5-03). The option's flag picks the win line (C5/03 EV-02).
   - id: tower-end
     options:
       - id: break-the-seal
         label: "Shatter the shard"
         effects:
-          - {kind: flag, flag: ending-break}
+          - {kind: flag, flag: seal-broken}
       - id: swear-the-oath
         label: "Swear the oath"
         effects:
-          - {kind: flag, flag: ending-oath}
+          - {kind: flag, flag: oath-sworn}
 
 items:
   # DEC-461: spend once for +5 Wild in a quest or Tower room battle round.
@@ -202,10 +204,10 @@ tower:
 endings:
   win:
     - id: win-break
-      when: {type: flag, flag: ending-break}
+      when: {type: flag, flag: seal-broken}
       text: "The shard shatters. The Tower's call goes quiet, and the roads are yours."
     - id: win-oath
-      when: {type: flag, flag: ending-oath}
+      when: {type: flag, flag: oath-sworn}
       text: "You swear his oath and take up his watch. The Tower called to him once. It will call to you."
   loss:
     - {way: corruption, text: "One of you hears the Tower call, and goes to it. Without them, the hunt is over."}

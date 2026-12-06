@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import { type BattleLocal, battleSceneOf } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
-import { openOutcomeWait } from "../../engine/loops/game/loop.ts";
+import { activeOutcome, isOnOutcome, openOutcomeWait } from "../../engine/loops/game/loop.ts";
+import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { enterWithoutEvents } from "../../engine/loops/session/enterKit.ts";
 import { initialShellState, type ShellState } from "../../engine/loops/session/state.ts";
-import { stepShell } from "../../engine/loops/session/stepShell.ts";
+import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
+import { projectShellView } from "../../engine/loops/session/view.ts";
+import { project } from "../../engine/views/project.ts";
 import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
+import { deserializeShellState, serializeShellState } from "./serialize.ts";
 
 /**
  * C5 / 02 EV-09 (moved from C4 / 04): the Ward and the boss deck end to end through the session step
@@ -169,12 +173,130 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
   });
 });
 
-describe("C5/02 EV-15 The Warden's fall wins the game", () => {
-  it("plays the win scene and then the end, with no vote", () => {
-    let state = toDayOne(
-      "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=2+rolls=w",
+/** The Warden at 2 wounds with a won round next, then that round fought: he falls. */
+const toFall = (): ShellState =>
+  allAttack(
+    press(
+      press(
+        toDayOne(
+          "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=2+rolls=w",
+        ),
+        "--enter",
+      ),
+      "--open",
+    ),
+  );
+
+const SHATTER = "break-the-seal";
+const SWEAR = "swear-the-oath";
+
+const votes = (state: ShellState) => open(state).filter((row) => row.actionId === "last-choice");
+
+/** One hero's vote, pressed on their own iPad. */
+const vote = (state: ShellState, heroId: string, option: string): ShellState =>
+  press(state, `--${heroId}--${option}`, `ipad-${HEROES.indexOf(heroId)}`);
+
+/** Every hero's vote in turn, then the day's and the chapter's own beats. */
+const voteAll = (state: ShellState, options: readonly string[]): ShellState =>
+  endWaits(HEROES.reduce((next, heroId, at) => vote(next, heroId, options[at] ?? SHATTER), state));
+
+const flags = (state: ShellState): string[] => {
+  if (!state.play) throw new Error("There is no running game.");
+  return ensureQuests(state.play).flags;
+};
+
+const restart = (state: ShellState): ShellState => {
+  const restored = deserializeShellState(serializeShellState(state));
+  refreshOffersAfterRestore(restored);
+  return restored;
+};
+
+const iPad = (state: ShellState, at: number) =>
+  project(projectShellView(state), { kind: "device", deviceId: `ipad-${at}` })
+    .actions.filter((row) => row.actionId === "last-choice")
+    .map((row) => row.label);
+
+describe("C5/03 the last choice runs in the Tower's end hook", () => {
+  it("EV-01: The Warden's fall asks every hero for a vote before the game ends", () => {
+    const state = toFall();
+    expect(votes(state)).toHaveLength(HEROES.length * 2);
+    expect(isOnOutcome(state.loops.stack)).toBe(false);
+    expect(state.loops.stack.at(-1)?.loopId).toBe("tower");
+    // The first battle's hint holds the iPads for its beat; then each is offered its own hero's two
+    // options, and nobody else's.
+    const hint = state.hint ? step(state, { kind: "hint-end", v: 1, hintId: state.hint }) : state;
+    for (const at of HEROES.keys()) {
+      expect(iPad(hint, at)).toEqual(["Shatter the shard", "Swear the oath"]);
+    }
+  });
+
+  for (const [option, set, unset, closing] of [
+    [SHATTER, "seal-broken", "oath-sworn", "win-break"],
+    [SWEAR, "oath-sworn", "seal-broken", "win-oath"],
+  ] as const) {
+    it(`EV-02: ${option} sets ${set} and the game ends on its own line`, () => {
+      const state = voteAll(
+        toFall(),
+        HEROES.map(() => option),
+      );
+      expect(flags(state)).toContain(set);
+      expect(flags(state)).not.toContain(unset);
+      expect(activeOutcome(state.loops.stack)?.closing?.id).toBe(closing);
+      expect(votes(state)).toEqual([]);
+    });
+  }
+
+  it("EV-03: a split vote is asked once more, and a second split is drawn", () => {
+    const split = [SHATTER, SHATTER, SWEAR, SWEAR];
+    const again = voteAll(toFall(), split);
+    expect(votes(again)).toHaveLength(HEROES.length * 2);
+    expect(isOnOutcome(again.loops.stack)).toBe(false);
+    expect(flags(again)).not.toContain("seal-broken");
+    expect(flags(again)).not.toContain("oath-sworn");
+
+    const decided = voteAll(again, split);
+    expect(isOnOutcome(decided.loops.stack)).toBe(true);
+    expect(
+      ["seal-broken", "oath-sworn"].filter((flag) => flags(decided).includes(flag)),
+    ).toHaveLength(1);
+    if (!decided.play) throw new Error("There is no running game.");
+    expect(ensureQuests(decided.play).log.filter((row) => row.startsWith("last-choice:"))).toEqual([
+      "last-choice:revote",
+      "last-choice:drawn",
+    ]);
+  });
+
+  it("refuses a vote pressed on another hero's iPad and counts nothing", () => {
+    const state = press(toFall(), `--hero-a--${SHATTER}`, "ipad-1");
+    expect(votes(state)).toHaveLength(HEROES.length * 2);
+  });
+
+  it("EV-04: a vote cast before a restart is kept", () => {
+    const state = restart(vote(toFall(), "hero-a", SWEAR));
+    expect(votes(state).map((row) => row.promptId)).not.toContain(`vote--1--hero-a--${SWEAR}`);
+    expect(votes(state)).toHaveLength((HEROES.length - 1) * 2);
+  });
+
+  it("EV-04: the resolved flag survives a restart and no new vote is asked", () => {
+    const state = restart(
+      voteAll(
+        toFall(),
+        HEROES.map(() => SHATTER),
+      ),
     );
-    state = allAttack(press(press(state, "--enter"), "--open"));
+    expect(flags(state)).toContain("seal-broken");
+    expect(flags(state)).not.toContain("oath-sworn");
+    expect(votes(state)).toEqual([]);
+    expect(activeOutcome(state.loops.stack)?.closing?.id).toBe("win-break");
+  });
+});
+
+describe("C5/02 EV-15 The Warden's fall wins the game", () => {
+  it("plays the win scene and then the end, once the last choice is made", () => {
+    let state = voteAll(
+      toFall(),
+      HEROES.map(() => SHATTER),
+    );
 
     const seen: string[] = [];
     for (let turns = 0; turns < 40 && state.loops.stack.length > 0; turns += 1) {
@@ -185,8 +307,12 @@ describe("C5/02 EV-15 The Warden's fall wins the game", () => {
       seen.push(outcome ? `outcome:${outcome.id}` : `other:${wait.id}`);
       state = step(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
     }
-    // The win scene, then the summary, with nothing asked of the table on the way: no vote.
-    expect(seen).toEqual(["outcome:outcome-scene", "outcome:outcome-summary"]);
+    // The win scene, the chosen line, then the summary, with nothing more asked of the table.
+    expect(seen).toEqual([
+      "outcome:outcome-scene",
+      "outcome:outcome-closing",
+      "outcome:outcome-summary",
+    ]);
     // The game is over: no Tower, turn or day is left, only the table's next-game presses.
     expect(state.loops.stack.map((row) => row.loopId)).toEqual(["session"]);
     expect(open(state).map((row) => row.actionId)).toEqual(["play-again", "back"]);

@@ -562,7 +562,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     }
   });
 
-  test("EV-03: finale win with ending-break vs ending-oath plays two distinct closing lines", async ({
+  test("EV-03: finale win with seal-broken vs oath-sworn plays two distinct closing lines", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(240_000);
@@ -579,8 +579,8 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
         await table.close();
       }
     };
-    const shattered = await runFinale("ending-break");
-    const holds = await runFinale("ending-oath");
+    const shattered = await runFinale("seal-broken");
+    const holds = await runFinale("oath-sworn");
     expect(shattered).toBe(COPY.winFinaleShattered);
     expect(holds).toBe(COPY.winFinaleHolds);
     expect(shattered).not.toBe(holds);
