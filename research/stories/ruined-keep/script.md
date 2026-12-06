@@ -140,8 +140,10 @@ The whole board opens. Two quests: The Lock and The Last Stand. When both are do
 | `the lock, option, signet` *new* | Turn the Signet | DEC-674 |
 | `the lock, signet` *new* | The ring turns in the lock. The gate opens without a sound. | DEC-674 (the Signet is kept) |
 | `the lock end hook` *new* | The Tower road is open. | DEC-662 |
+| `the lock, option, walk away` *new* | Walk away | Bob, 2026-12-04, via Warden (DEC-654, DEC-674; `c4-rulings-2026-12-04.md` ruling 4); copy id `lock.option.walk-away`. No cost; the quest stays open |
+| `the lock, walked away` *new* | The gate stays shut. Whatever fits that hollow, you don't have it yet. | Loremaster's line, in Bob's 2026-12-04 ruling (same ruling 4); voice id `lock.walked-away~vo-01`. Points back to the opening's "hollow the size of a ring" without naming the Signet; "yet" says the group can retry |
 
-*Force it* and its two lines (`the lock, force`, `the lock, force won`) were dropped by Bob, 2026-12-02, via Warden (DEC-674). Without the Signet, The Lock shows disabled with `needs the Warden's Signet`.
+*Force it* and its two lines (`the lock, force`, `the lock, force won`) were dropped by Bob, 2026-12-02, via Warden (DEC-674). *Walk away* replaced it as the no-cost leave option: the group walks off and the quest stays open to retry once they have the Signet. Without the Signet, the Turn the Signet option shows disabled with `needs the Warden's Signet`; Walk away costs nothing.
 
 ### The Last Stand (plain scene with a battle, the Grass Sea)
 
@@ -177,6 +179,23 @@ A random level 3 foe (Q-C3-11), read as the Warden's sworn guard.
 | `option, swear the oath` | Swear the oath | DEC-663 (kept) |
 | `finale-and-endings, board` | Choose together. / Waiting on: {hero}. / {hero} has voted. / The choice is made. | C5 Q-C5-03 (kept) |
 | `tie, vote again` | A tie. Vote once more. | C5 Q-C5-03 (kept) |
+
+## Final words for the placeholders (#898)
+
+Loremaster, 2026-12-05. **All accepted by Bob, 2026-12-05.** "Kept" means the current words stay; the row records that the Loremaster checked them against DEC-834. The seal boons keep their effect, "next roll +1 move" (`move: 1`); the board reads "Its glyph lends you strength: {text}."
+
+| Tag | Line | Notes |
+|---|---|---|
+| `seal boon, glyph-road` | the long road gives a little: your next roll gets +1 move | Changed. `seal_boons` in `packs/base/pack.yaml`, final. Was: "next roll +1 move" |
+| `seal boon, glyph-keep` | the old stone holds you steady: your next roll gets +1 move | Changed. Same list, final |
+| `seal boon, glyph-warden` | the Warden's mark drives you on: your next roll gets +1 move | Changed. Same list, final |
+| `finale-loss.tower~vo-01` | The Tower keeps you. No one comes down the stairs, and the roads are his for good. | Changed. Voice line and caption are the same words (DEC-956: every hero fell inside the Tower). Was the caption "Every hero has fallen inside the Tower. The hunt is over." Echoes the skulls loss's "the roads are his for good"; counts no one |
+| `key moment, battle won` | Day {N}: Battle won. | Kept |
+| `key moment, tomb cleared` | Day {N}: Tomb cleared. | Kept |
+| `seal break iPad card, ch3` | The Warden's Seal breaks | Kept (C4/08 heading, confirmed) |
+| `spend, row action` | Spend | Kept |
+| `spend, round total` | Round total: {N} + 5 Wild | Kept; Bob ruled 2026-12-04 the total stays "{N} + 5 Wild" |
+| `tower buttons` | Enter the Tower / Open the next door / Climb / Rest at the shrine / Retreat / End turn / Continue | Kept. C5/07's screen spec says "Rest" and its help line "Rest at a shrine"; the code says "Rest at the shrine". The Loremaster picks "Rest at the shrine" for all three; Gamewright to align |
 
 ## Endings (1.0)
 

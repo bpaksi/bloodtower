@@ -14,7 +14,7 @@ const LOSS_LINES: Record<LossWay, string> = {
   skulls: "finale-loss.skulls~vo-01",
   corruption: "finale-loss.corruption~vo-01",
   buildings: "finale-loss.fallen-buildings~vo-01",
-  // No pack declares it yet: the scene shows its caption with no voice.
+  // No pack declares it yet: the scene shows its caption (`OUTCOME_COPY.lossTower`) with no voice.
   tower: "finale-loss.tower~vo-01",
 };
 

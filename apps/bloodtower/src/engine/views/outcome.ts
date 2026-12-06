@@ -24,8 +24,8 @@ export const OUTCOME_COPY = {
     "One of you hears the Tower call, and goes to it. Without them, the hunt is over.",
   lossBuildings:
     "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.",
-  /** PLACEHOLDER: no locked words yet for a total fall in the Tower (DEC-956). */
-  lossTower: "Every hero has fallen inside the Tower. The hunt is over.",
+  /** A total fall in the Tower (DEC-956). Loremaster's words, accepted by Bob 2026-12-05 (#898). */
+  lossTower: "The Tower keeps you. No one comes down the stairs, and the roads are his for good.",
   tickAuto: "Moves on by itself.",
   summary: (days: number, questsDone: number, skullsOnBoard: number) =>
     `${days} days. ${questsDone} quests done. ${skullsOnBoard} skulls on the board.`,
