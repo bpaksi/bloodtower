@@ -76,8 +76,16 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
       data-cue={beat.cue ?? undefined}
       data-hold-ms={beat.holdMs}
       role="status"
-      style={{ textAlign: "center" }}
+      // Set the table's card is the mockup's narrower one, its chapter and name on one line (C4/13).
+      style={{ textAlign: "center", ...(beat.table ? { width: "55%" } : {}) }}
     >
+      {/* @bt-visual-ignore: the one-line heading is the "table" variant */}
+      {beat.table && beat.name ? (
+        <h1 className="bt-chapter-line" data-dialog-line="">
+          <span data-chapter-label="">{beat.label}</span>:{" "}
+          <span data-chapter-name="">{beat.name}</span>
+        </h1>
+      ) : null}
       <div style={{ position: "relative" }}>
         {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
         <img
@@ -117,11 +125,14 @@ export function ChapterCard({ beat }: { beat: ChapterBeat }) {
           </span>
         ) : null}
       </div>
-      <p className="bt-label" data-chapter-label="" data-dialog-line="">
-        {beat.label}
-      </p>
+      {/* @bt-visual-ignore: the label and name move into the one-line heading on the "table" look */}
+      {beat.table && beat.name ? null : (
+        <p className="bt-label" data-chapter-label="" data-dialog-line="">
+          {beat.label}
+        </p>
+      )}
       {/* @bt-visual-ignore: the chapter name and goal are optional copy on each look */}
-      {beat.name ? (
+      {beat.name && !beat.table ? (
         <h1
           data-chapter-name=""
           data-dialog-line=""

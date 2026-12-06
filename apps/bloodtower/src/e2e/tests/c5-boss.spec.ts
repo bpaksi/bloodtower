@@ -56,6 +56,9 @@ const run = async (browser: Browser, testInfo: TestInfo) => {
   try {
     await actOn(first.pad, towerButton(first, "enter"));
     await actOn(first.pad, towerButton(first, "open"));
+    // The room panel first (C5/07 EV-14): its Fight starts the battle.
+    await expect(panel(first)).toHaveCount(0);
+    await actOn(first.pad, towerButton(first, "fight"));
     await expect(panel(first)).toHaveAttribute("data-foe-phase", "1", { timeout: WAIT_MS });
     await expect(panel(first).locator("[data-foe-name]")).toHaveText("The Warden");
     await winFirstRound(first);

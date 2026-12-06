@@ -34,8 +34,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: UI-026.
 - Method: screenshot
 - How: board 1920×1080 and iPad 768×1024 portrait; mockup `#battle`, `#round-won`, `#round-lost`.
-- Pass evidence: six images; each has a pixel diff under 1% against its mockup id, OR a named reason for every difference over it, written in the eval evidence (the PR's verifier table), e.g. placeholder art in the mockup (Bob, 2026-12-05).
-- Fails if: any image is over 1% diff with no named reason recorded, or a reason does not name the difference.
+- Pass evidence: six images; each has a pixel diff under 1% against its mockup id where reachable, otherwise the PR names each remaining difference with screenshots, and Bob approves (Bob, 2026-12-05, via bt-build: "Fix content, accept style").
+- Fails if: any image is over 1% diff with a difference the PR does not name or Bob has not approved.
 
 ### EV-05 — Strength left and the round result show
 - Requirement: UI-026.
@@ -146,8 +146,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: PT-17.
 - Method: screenshot
 - How: board 1920×1080 and iPad 768×1024 portrait; compare with ./mockup.html `#battle-warn` (Fight/Retreat line with the warning and the foe panel mark; the Illusionist adds it; mockup.html is not edited by the brief PR).
-- Pass evidence: pixel diff under 1% against `#battle-warn`; the warning line and the mark are in the places the mockup shows.
-- Fails if: over 1% diff, or the mockup id is missing.
+- Pass evidence: pixel diff under 1% against `#battle-warn` where reachable, otherwise the PR names each remaining difference with screenshots, and Bob approves (Bob, 2026-12-05, via bt-build: "Fix content, accept style"); the warning line and the mark are in the places the mockup shows.
+- Fails if: over 1% diff with a difference the PR does not name or Bob has not approved, or the mockup id is missing.
 
 ### EV-25 — A sat-out hero at 0 HP is not named (PT-17)
 - Requirement: PT-17 (Bob, 2026-11-14, adopted; Gamewright to confirm): a sat-out hero at 0 HP (DEC-119) is not named in the warning and gets no foe-panel mark.

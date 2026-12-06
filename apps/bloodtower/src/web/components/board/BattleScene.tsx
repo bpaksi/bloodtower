@@ -216,11 +216,23 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
  * the battle is on. Display only; the choices are on the iPads (C4/10). A result beat has no Next:
  * it moves on by itself (Q-C4-17).
  */
-export function BattleScene({ scene }: { scene: Scene }) {
+export function BattleScene({ scene, framed = true }: { scene: Scene; framed?: boolean }) {
+  // The Tower's view half draws a battle on the page that already holds both halves (C5/07 mockup
+  // "Guard battle"): one parchment card, so the panel brings no frame of its own there.
+  const Frame = framed ? DialogFrame : "div";
   const lines = stepLines(scene);
   const cursed = scene.heroes.filter((hero) => hero.cursed && !hero.out);
   const endBeat = scene.beat !== null && isEndBeat(scene.beat.kind);
   const won = scene.beat?.kind === "reward" || scene.beat?.kind === "taken";
+  const drawn = lines.map((line) => (
+    <p key={line.key} {...{ [line.attr]: "" }}>
+      {line.text}
+    </p>
+  ));
+  // The mockup draws a result, and Fight or Retreat? with its warning, where the foe line stands.
+  const onTop =
+    lines.length > 0 &&
+    (scene.beat !== null || (scene.stage === "choice" && scene.warn.length > 0));
   return (
     <section
       {...screenMark(BATTLE_SCREEN, battleVariant(scene), {
@@ -235,14 +247,10 @@ export function BattleScene({ scene }: { scene: Scene }) {
       data-battle-round={scene.round}
       data-battle-beat={scene.beat?.kind ?? undefined}
     >
-      <DialogFrame size="default" className="bt-ink-in" role="status">
-        <FoePanel scene={scene} />
+      <Frame {...(framed ? { size: "default" as const } : {})} className="bt-ink-in" role="status">
+        <FoePanel scene={scene} heading={onTop ? drawn : undefined} />
         <div className="bt-battle-lines" data-battle-lines="">
-          {lines.map((line) => (
-            <p key={line.key} {...{ [line.attr]: "" }}>
-              {line.text}
-            </p>
-          ))}
+          {onTop ? null : drawn}
           {cursed.map((hero) => (
             <p key={hero.heroId} data-cursed-line={hero.heroId}>
               {FOE_COPY.cursedLine(hero.name, hero.cursed?.total ?? 0)}
@@ -255,7 +263,7 @@ export function BattleScene({ scene }: { scene: Scene }) {
         {endBeat && won ? <BattleReward scene={scene} /> : null}
         {/* @bt-visual-ignore: the result is the "retreat", "fall" and "game-lost" variants */}
         {endBeat && !won ? <RetreatResult scene={scene} /> : null}
-      </DialogFrame>
+      </Frame>
     </section>
   );
 }
