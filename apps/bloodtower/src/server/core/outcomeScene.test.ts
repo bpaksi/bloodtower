@@ -497,7 +497,7 @@ describe("C3/16 outcome scene (win or loss)", () => {
     ).toEqual([]);
   });
 
-  it("EV-03: finale win with ending-break vs ending-oath plays two distinct closing lines", async () => {
+  it("EV-03: finale win with seal-broken vs oath-sworn plays two distinct closing lines", async () => {
     const runFinale = async (flag: string) => {
       const game = await realGame(SEED);
       await game.session.applyTestSeed(`~test-finale~test-flag:${flag}`);
@@ -506,8 +506,8 @@ describe("C3/16 outcome scene (win or loss)", () => {
       await game.tick(4_000);
       return outcomeOf(game);
     };
-    const shattered = await runFinale("ending-break");
-    const holds = await runFinale("ending-oath");
+    const shattered = await runFinale("seal-broken");
+    const holds = await runFinale("oath-sworn");
     expect(shattered?.caption).toBe(OUTCOME_COPY.winFinaleShattered);
     expect(holds?.caption).toBe(OUTCOME_COPY.winFinaleHolds);
     expect(shattered?.caption).not.toBe(holds?.caption);
@@ -569,8 +569,8 @@ describe("C3/16 outcome scene (win or loss)", () => {
   });
 
   it.each([
-    ["ending-break", "finale-win.shattered~vo-01"],
-    ["ending-oath", "finale-win.oath~vo-01"],
+    ["seal-broken", "finale-win.shattered~vo-01"],
+    ["oath-sworn", "finale-win.oath~vo-01"],
   ])("#684: the %s finale win names its closing line from the pack", async (flag, lineId) => {
     const game = await realGame(SEED);
     await game.session.applyTestSeed(`~test-finale~test-flag:${flag}`);

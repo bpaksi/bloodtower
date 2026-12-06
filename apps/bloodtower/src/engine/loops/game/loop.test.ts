@@ -397,12 +397,12 @@ describe("D1 EV-07 the game end runs once with the reason", () => {
 
 describe("the win line follows the last choice (EV-03, DEC-664)", () => {
   const lines = [
-    { id: "win-break", when: { type: "flag" as const, flag: "ending-break", value: true } },
-    { id: "win-oath", when: { type: "flag" as const, flag: "ending-oath", value: true } },
+    { id: "win-break", when: { type: "flag" as const, flag: "seal-broken", value: true } },
+    { id: "win-oath", when: { type: "flag" as const, flag: "oath-sworn", value: true } },
   ];
   it("each flag plays its own closing line id", () => {
-    expect(pickWinLine(lines, new Set(["ending-break"]))).toBe("win-break");
-    expect(pickWinLine(lines, new Set(["ending-oath"]))).toBe("win-oath");
+    expect(pickWinLine(lines, new Set(["seal-broken"]))).toBe("win-break");
+    expect(pickWinLine(lines, new Set(["oath-sworn"]))).toBe("win-oath");
   });
   it("no flag plays no line, never a wrong one", () => {
     expect(pickWinLine(lines, new Set())).toBeNull();

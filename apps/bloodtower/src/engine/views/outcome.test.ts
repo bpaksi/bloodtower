@@ -108,11 +108,11 @@ describe("C3/16 outcome view and Copy table", () => {
     const end: GameEnd = { outcome: "won", sceneId: WIN_SCENE_ID, chapter: 3 };
     const shattered = resolveOutcomeClosing(end, {
       c3Chapter1: false,
-      flags: new Set(["ending-break"]),
+      flags: new Set(["seal-broken"]),
     });
     const holds = resolveOutcomeClosing(end, {
       c3Chapter1: false,
-      flags: new Set(["ending-oath"]),
+      flags: new Set(["oath-sworn"]),
     });
     expect(shattered).toEqual({
       id: "win-break",
@@ -129,7 +129,7 @@ describe("C3/16 outcome view and Copy table", () => {
     expect(
       resolveOutcomeClosing(
         { outcome: "won", sceneId: WIN_SCENE_ID, chapter: 1 },
-        { c3Chapter1: true, flags: new Set(["ending-break"]) },
+        { c3Chapter1: true, flags: new Set(["seal-broken"]) },
       ),
     ).toEqual({ id: "win-chapter-1", text: OUTCOME_COPY.winChapter1 });
     // C4/08 EV-01: the chapter 3 end says the script's current line.

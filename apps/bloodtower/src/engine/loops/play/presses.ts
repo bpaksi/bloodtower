@@ -7,8 +7,14 @@ import type { EncounterLocal } from "../encounter/loop.ts";
 import { handleBuildingPress, handleEncounterLeave } from "../encounter/loop.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { handleGroupTurnPress } from "../group-turn/loop.ts";
+import { LAST_CHOICE_ACTION } from "../scene/vote.ts";
 import { handleTombPress, TOMB_ACTION, type TombLocal } from "../tomb/loop.ts";
-import { handleTowerPress, TOWER_ACTION, type TowerLocal } from "../tower/loop.ts";
+import {
+  handleLastChoicePress,
+  handleTowerPress,
+  TOWER_ACTION,
+  type TowerLocal,
+} from "../tower/loop.ts";
 
 export const updatePlayFrameOnPress = (
   stack: LoopFrame[],
@@ -36,6 +42,10 @@ export const updatePlayFrameOnPress = (
   if (top.loopId === "tower") {
     // C5/01: open, climb, rest, retreat.
     if (actionId === TOWER_ACTION) top.local = handleTowerPress(top.local as TowerLocal, promptId);
+    // C5/03: one hero's vote in the end hook's scene.
+    if (actionId === LAST_CHOICE_ACTION) {
+      top.local = handleLastChoicePress(top.local as TowerLocal, promptId, deviceId);
+    }
     return;
   }
 
