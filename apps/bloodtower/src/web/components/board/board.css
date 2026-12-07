@@ -3418,6 +3418,36 @@
   opacity: 0.45;
 }
 
+/* C5/08 Q-C5-08: with no tower the board shows the phase change itself, one shake of the panel. */
+.bt-battle[data-boss-shake] .bt-foe-panel {
+  animation: bt-boss-shake 0.7s ease-in-out 1;
+}
+
+@keyframes bt-boss-shake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  15% {
+    transform: translate(-10px, 3px) rotate(-0.8deg);
+  }
+  35% {
+    transform: translate(9px, -3px) rotate(0.7deg);
+  }
+  55% {
+    transform: translate(-6px, 2px) rotate(-0.4deg);
+  }
+  75% {
+    transform: translate(4px, -1px) rotate(0.3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-battle[data-boss-shake] .bt-foe-panel {
+    animation: none;
+  }
+}
+
 .bt-foe-hero[data-picked="true"] .bt-row__title::after {
   content: " ✓";
 }

@@ -11,14 +11,8 @@ import { ChromeBar } from "./ChromeBar.tsx";
 import { EventChoices, eventSceneFor, isEventChoice, isFightEvent } from "./EventChoices.tsx";
 import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
-import {
-  EndTick,
-  REWARD_HELP_SCREEN,
-  RewardTaker,
-  showsBattleEnd,
-  showsRewardTaker,
-} from "./RewardTaker.tsx";
-import { battleSceneFor, isBattleButton, RoundPicker, showsRoundPicker } from "./RoundPicker.tsx";
+import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./RewardTaker.tsx";
+import { battleHelpFor, battleSceneFor, isBattleButton, RoundPicker } from "./RoundPicker.tsx";
 import { SkullPlacer } from "./SkullPlacer.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
 import { TowerMark } from "./TowerMark.tsx";
@@ -1008,13 +1002,7 @@ export function CoreDeviceScreen({
   const tombScene = tombSceneFor(view);
   // The Tower (C5/07) draws its own page, as the Tomb does.
   const towerScene = towerSceneFor(view);
-  const battleHelp = battleScene
-    ? showsBattleEnd(battleScene)
-      ? REWARD_HELP_SCREEN
-      : showsRoundPicker(view, battleScene)
-        ? "round-picker"
-        : "battle-board"
-    : null;
+  const battleHelp = battleScene ? battleHelpFor(view, battleScene) : null;
   const quit =
     actions.find((action) => action.promptId === "menu-quit") ??
     actions.find((action) => action.actionId === "quit-story");

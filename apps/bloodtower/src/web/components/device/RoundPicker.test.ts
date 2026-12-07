@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CoreDeviceScreen } from "./CoreDeviceScreen.tsx";
 import { HELP_LINES, helpScreenFor } from "./gearMenu.ts";
-import { battleSceneFor, showsRoundPicker } from "./RoundPicker.tsx";
+import { battleHelpFor, battleSceneFor, showsRoundPicker } from "./RoundPicker.tsx";
 
 /** C4/10: the round picker on the iPad, drawn from the structured scene and the host's offers. */
 
@@ -291,6 +291,82 @@ describe("C4/10 EV-23 the guard's question before a retreat", () => {
     const markup = html(view(["b"], asking, cover));
     expect(markup).toContain("See the Story board.");
     expect(markup).not.toContain("battle-cover");
+  });
+});
+
+describe("C5/08 EV-05, EV-07: The Warden's battle has its own help on every state", () => {
+  const warden = {
+    id: "warden",
+    name: "The Warden",
+    level: 5,
+    wounds: 20,
+    start: 20,
+    traits: ["Melee", "Humanoid"],
+    boss: { phase: 1, cardsLeft: 8, rendsLeft: 2, abilities: ["Crushing blow", "Ward"] },
+  };
+  const beatOf = (kind: string, extra: Record<string, unknown> = {}) => ({
+    kind,
+    round: 1,
+    heroId: null,
+    cut: null,
+    hit: null,
+    holdMs: 4000,
+    lineId: null,
+    waitsForPick: false,
+    ...extra,
+  });
+  const states: [string, ReturnType<typeof scene>][] = [
+    ["Fight or Retreat (he arrives)", scene({ foe: warden, stage: "choice", round: 0 })],
+    ["picking", scene({ foe: warden, stage: "actions" })],
+    [
+      "a phase change",
+      scene({
+        foe: warden,
+        stage: "beat",
+        beat: beatOf("boss-phase", { phase: 2, show: "board" }),
+      }),
+    ],
+    [
+      "the round result",
+      scene({ foe: warden, stage: "beat", beat: beatOf("round-won", { cut: 4 }) }),
+    ],
+    ["The Warden falls", scene({ foe: warden, stage: "beat", beat: beatOf("victory") })],
+  ];
+  it("names boss-screen at every state, and the line is Loremaster's exactly", () => {
+    for (const [name, battle] of states) {
+      const next = view(["a"], battle, picks("a"));
+      const found = battleSceneFor(next);
+      expect(found && battleHelpFor(next, found), name).toBe("boss-screen");
+    }
+    expect(HELP_LINES["boss-screen"]).toBe(
+      "The Warden's last battle. Pick Fight or Retreat on your iPad, then your action.",
+    );
+  });
+  it("heads Fight or Retreat and the picks with `The Warden` (Copy `ipad.warden`), not the round", () => {
+    for (const [battle, offers] of [
+      [states[0]?.[1], choose()],
+      [states[1]?.[1], picks("a")],
+    ] as const) {
+      if (!battle) throw new Error("Missing state.");
+      const markup = html(view(["a"], battle, [...offers]));
+      expect(markup).toMatch(/data-fight-label=""[^>]*>The Warden</);
+      expect(markup).not.toContain("data-round-label");
+    }
+    expect(html(view(["a"], scene(), picks("a")))).toMatch(/data-fight-label=""[^>]*>Round 1</);
+  });
+  it("an ordinary foe keeps the battle's own two sheets", () => {
+    const picking = view(["a"], scene(), picks("a"));
+    const found = battleSceneFor(picking);
+    expect(found && battleHelpFor(picking, found)).toBe("round-picker");
+  });
+  it("the phase change and The Warden falls show no button, only `See the Story board.` and the tick", () => {
+    for (const battle of [states[2]?.[1], states[4]?.[1]]) {
+      if (!battle) throw new Error("Missing state.");
+      const markup = html(view(["a"], battle, []));
+      expect(markup).toContain("See the Story board.");
+      expect(markup).toContain("Moves on by itself.");
+      expect(markup).not.toMatch(/data-action-id="battle"/);
+    }
   });
 });
 

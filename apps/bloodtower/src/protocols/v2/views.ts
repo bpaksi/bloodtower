@@ -450,6 +450,8 @@ export type OutcomeWire = z.infer<typeof outcomeViewSchema>;
 export const BATTLE_BEATS = [
   "round-won",
   "round-lost",
+  /** C5/08: the Tower's adversary changes phase (DEC-567): a new painting and a show, no press. */
+  "boss-phase",
   "victory",
   /** C4/11 UI-040: the reward Reveal. It waits for the Give to pick when there is one to make. */
   "reward",
@@ -524,6 +526,13 @@ const battleBeatSchema = z.strictObject({
     .optional(),
   /** A lost round whose card was a Howl: the wounds the foe regrew (DEC-557). */
   regrown: z.number().int().min(0).max(999).optional(),
+  /**
+   * The Tower's adversary only (C5/08): the phase his painting shows while this beat is on, so the
+   * painting changes with the "boss-phase" beat and not before it.
+   */
+  phase: z.number().int().min(1).max(3).optional(),
+  /** A "boss-phase" beat: who plays the show, the tower (linked) or the board alone (Q-C5-08). */
+  show: z.enum(["tower", "board"]).optional(),
   /** The battle's close; absent on a round's own beat. */
   holdMs: z.number().int().min(1).max(60_000),
   lineId: z.string().min(1).max(80).nullable(),
@@ -606,6 +615,8 @@ export const battleSceneSchema = z.strictObject({
         phase: z.number().int().min(1).max(3),
         cardsLeft: z.number().int().min(0).max(99),
         rendsLeft: z.number().int().min(0).max(99),
+        /** The abilities the panel names beside the two trait chips (DEC-688, C5/08 `chip.ability`). */
+        abilities: z.array(z.string().min(1).max(40)).max(4),
       })
       .optional(),
   }),

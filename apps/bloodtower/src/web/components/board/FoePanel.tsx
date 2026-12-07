@@ -6,6 +6,7 @@ import { packStillImageUrl } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { HeroIcon } from "../HeroIcon.tsx";
+import { BOSS_COPY } from "./BossPhase.tsx";
 
 /** A foe painting could not be loaded. Logged and toasted on the Story board (decision 0003). */
 export const FOE_PAINTING = "foe-painting";
@@ -37,8 +38,16 @@ export const foePaintingFile = (level: number): string | null =>
 /** The pack's own painting of a Tomb's guardian, by quest id (DEC-608). */
 const GUARDIAN_PAINTINGS: Record<string, string> = { barrow: "foe.keep-garrison.webp" };
 
-/** The painting a battle's foe stands in: a guardian's own, else the one of the level it is. */
+/** The packed painting of The Warden's phase, `foe.warden~phase-1` to `phase-3` (Q-C5-02). */
+export const wardenPaintingFile = (phase: number): string => `foe.warden~phase-${phase}.webp`;
+
+/**
+ * The painting a battle's foe stands in: the Tower's adversary's own, by phase, at whatever level
+ * the difficulty makes him fight (C5/08); a guardian's own; else the one of the level it is.
+ */
 export const foePainting = (foe: BattleScene["foe"]): { key: string; file: string | null } => {
+  if (foe.boss)
+    return { key: `warden-phase-${foe.boss.phase}`, file: wardenPaintingFile(foe.boss.phase) };
   const guardian = foe.guardianOf ? GUARDIAN_PAINTINGS[foe.guardianOf] : undefined;
   if (guardian) return { key: `guardian-${foe.guardianOf}`, file: guardian };
   const level = foe.as ?? foe.level;
@@ -83,7 +92,7 @@ export function FoePanel({ scene, heading }: { scene: BattleScene; heading?: Rea
         </div>
       ) : (
         <p className="bt-caption" data-foe-caption="">
-          {FOE_COPY.foe(foe.name, foe.wounds)}
+          {foe.boss ? BOSS_COPY.foe(foe.wounds) : FOE_COPY.foe(foe.name, foe.wounds)}
         </p>
       )}
       <div className="bt-foe-halves">
@@ -112,6 +121,16 @@ export function FoePanel({ scene, heading }: { scene: BattleScene; heading?: Rea
             {foe.traits.map((trait) => (
               <span key={trait} className="bt-chip" data-foe-trait={trait.toLowerCase()}>
                 {trait}
+              </span>
+            ))}
+            {/* DEC-688: the adversary's abilities, apart from the two trait chips (C5/08 `chip.ability`). */}
+            {(foe.boss?.abilities ?? []).map((ability) => (
+              <span
+                key={ability}
+                className="bt-chip"
+                data-foe-ability={ability.toLowerCase().replace(/\s+/g, "-")}
+              >
+                {ability}
               </span>
             ))}
           </div>

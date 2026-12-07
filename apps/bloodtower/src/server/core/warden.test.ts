@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type BattleLocal, battleSceneOf } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
+import { ensureClock } from "../../engine/loops/day/clock.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
 import { activeOutcome, isOnOutcome, openOutcomeWait } from "../../engine/loops/game/loop.ts";
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
@@ -23,9 +24,20 @@ const catalog = loadStoryCatalog(join(import.meta.dirname, "../../../../../packs
 
 type Event = Parameters<typeof stepShell>[1];
 
+/** Every tower command the steps asked for, so the show a test plays can be read after (C5/08). */
+const towerSent: { capabilityId: string; params: Record<string, unknown> }[] = [];
+
 const step = (state: ShellState, ...events: Event[]) => {
   let cursor = state;
-  for (const event of events) cursor = stepShell(cursor, event).state;
+  for (const event of events) {
+    const stepped = stepShell(cursor, event);
+    for (const effect of stepped.effects) {
+      if (effect.kind === "tower-command") {
+        towerSent.push({ capabilityId: effect.capabilityId, params: effect.params });
+      }
+    }
+    cursor = stepped.state;
+  }
   return cursor;
 };
 
@@ -164,6 +176,7 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
       phase: 2,
       cardsLeft: 3 + 1,
       rendsLeft: (atReveal?.rendsLeft ?? 0) + 1,
+      abilities: ["Crushing blow", "Ward"],
     });
     // The face-up card was resolved as the round's card, and the phase left it where it lay.
     const after = battle(state).battle;
@@ -316,5 +329,164 @@ describe("C5/02 EV-15 The Warden's fall wins the game", () => {
     // The game is over: no Tower, turn or day is left, only the table's next-game presses.
     expect(state.loops.stack.map((row) => row.loopId)).toEqual(["session"]);
     expect(open(state).map((row) => row.actionId)).toEqual(["play-again", "back"]);
+  });
+});
+
+/** The battle scene the board is sent, or null once the battle has left the stack. */
+const sceneNow = (state: ShellState) => {
+  if (!state.play || !state.loops.stack.some((row) => row.loopId === "battle")) return null;
+  return battleSceneOf(state.play, state.loops.stack, (id) => id);
+};
+
+const endOne = (state: ShellState): ShellState => {
+  const wait =
+    openChapterWait(state.loops.stack, state.play) ?? openDayWait(state.loops.stack) ?? null;
+  if (!wait) throw new Error("No wait is open.");
+  return step(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
+};
+
+/** Every beat the battle shows from here, each ended on its own wait: its kind and the painting's phase. */
+const walkBeats = (start: ShellState): { state: ShellState; seen: string[] } => {
+  let state = start;
+  const seen: string[] = [];
+  for (let turns = 0; turns < 12; turns += 1) {
+    const scene = sceneNow(state);
+    if (!scene?.beat) break;
+    seen.push(`${scene.beat.kind}:${scene.foe.boss?.phase}`);
+    state = endOne(state);
+  }
+  return { state, seen };
+};
+
+/** One fought round: Fight, then every standing hero attacks. The result beat waits. */
+const fightRound = (state: ShellState): ShellState => {
+  let next = press(state, "--fight");
+  for (const heroId of standing(next)) next = act(next, heroId, "attack");
+  return next;
+};
+
+const bossEvents = (state: ShellState, kind: string): number =>
+  state.play ? ensureClock(state.play).events.filter((row) => row.kind === kind).length : 0;
+
+/** The Warden at 16 wounds with a won round next (cut 4): 12 left, past the line at 15 only. */
+const towardPhaseTwo = (): ShellState =>
+  meetTheWarden(
+    toDayOne(
+      "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=16+rolls=w+cards=claw-1",
+    ),
+  );
+
+/** The Warden at 2 wounds with a won round next: that blow crosses both lines to 0. */
+const towardTheFall = (): ShellState =>
+  meetTheWarden(
+    toDayOne(
+      "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=2+rolls=w",
+    ),
+  );
+
+const tower = (state: ShellState): ShellState => {
+  state.towerLinked = true;
+  state.towerWithout = false;
+  state.keptVolume = 1;
+  return state;
+};
+
+describe("C5/08 The Warden on screen", () => {
+  it("EV-01, EV-08: a won round that crosses his line shows the result, then The Warden changes, then goes on by itself", () => {
+    const fought = fightRound(towardPhaseTwo());
+    const beat = sceneNow(fought)?.beat;
+    expect(beat).toMatchObject({ kind: "round-won", round: 1 });
+    expect(sceneNow(fought)?.foe.boss?.phase).toBe(1);
+    const changed = endOne(fought);
+    const scene = sceneNow(changed);
+    expect(scene?.beat).toMatchObject({ kind: "boss-phase", phase: 2, holdMs: 4000 });
+    expect(scene?.foe.boss?.phase).toBe(2);
+    // No Next and no press: the beat only waits (Q-C4-17).
+    expect(open(changed).filter((row) => row.actionId === "battle")).toEqual([]);
+    const after = endOne(changed);
+    expect(sceneNow(after)?.beat).toBeNull();
+    expect(sceneNow(after)?.stage).toBe("choice");
+    expect(sceneNow(after)?.foe.boss?.phase).toBe(2);
+  });
+
+  it("EV-02: with no tower the phase beat is the board's own show", () => {
+    const changed = endOne(fightRound(towardPhaseTwo()));
+    expect(sceneNow(changed)?.beat).toMatchObject({ kind: "boss-phase", show: "board" });
+    expect(towerSent.filter((row) => row.capabilityId === "lighting.sequence")).toEqual([]);
+  });
+
+  it("EV-03: with a tower he arrives with a light show and each phase plays another", () => {
+    towerSent.length = 0;
+    const arrived = meetTheWarden(
+      tower(
+        toDayOne(
+          "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=2+rolls=w",
+        ),
+      ),
+    );
+    const shows = () =>
+      towerSent.filter((row) => row.capabilityId === "lighting.sequence").map((row) => row.params);
+    expect(shows()).toEqual([{ sequence: "wholeTowerBreathing" }]);
+    // One blow over both lines plays phases 2 and 3, each a show of its own, then the win.
+    const walked = walkBeats(fightRound(arrived));
+    expect(shows()).toEqual([
+      { sequence: "wholeTowerBreathing" },
+      { sequence: "flareThenFlicker", soundIndex: 65 },
+      { sequence: "flareThenFlicker", soundIndex: 65 },
+    ]);
+    expect(walked.seen.slice(0, 4)).toEqual([
+      "round-won:1",
+      "boss-phase:2",
+      "boss-phase:3",
+      "victory:3",
+    ]);
+    towerSent.length = 0;
+  });
+
+  it("EV-04, EV-15: one blow over both lines plays phases 2 and 3 in order, then The Warden falls, and the win is written once", () => {
+    const fought = fightRound(towardTheFall());
+    const walked = walkBeats(fought);
+    expect(walked.seen[0]).toBe("round-won:1");
+    expect(walked.seen.slice(1, 3)).toEqual(["boss-phase:2", "boss-phase:3"]);
+    expect(walked.seen[3]).toBe("victory:3");
+    expect(bossEvents(walked.state, "boss.defeated")).toBe(1);
+  });
+
+  it("EV-13, EV-15: a restart during the falls beat shows it again and writes the win once", () => {
+    let state = fightRound(towardTheFall());
+    // Walk to the victory beat, then restart on it.
+    for (let turns = 0; turns < 6 && sceneNow(state)?.beat?.kind !== "victory"; turns += 1) {
+      state = endOne(state);
+    }
+    expect(sceneNow(state)?.beat?.kind).toBe("victory");
+    expect(bossEvents(state, "boss.defeated")).toBe(1);
+    const again = restart(state);
+    expect(sceneNow(again)?.beat?.kind).toBe("victory");
+    expect(bossEvents(again, "boss.defeated")).toBe(1);
+    const walked = walkBeats(again);
+    expect(bossEvents(walked.state, "boss.defeated")).toBe(1);
+  });
+
+  it("EV-13: a restart during a phase beat shows it again and plays no second show", () => {
+    towerSent.length = 0;
+    let state = endOne(
+      fightRound(
+        meetTheWarden(
+          tower(
+            toDayOne(
+              "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=16+rolls=w+cards=claw-1",
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(sceneNow(state)?.beat?.kind).toBe("boss-phase");
+    const sentBefore = towerSent.length;
+    state = restart(state);
+    expect(sceneNow(state)?.beat).toMatchObject({ kind: "boss-phase", phase: 2 });
+    expect(sceneNow(state)?.foe.boss?.phase).toBe(2);
+    expect(towerSent.length).toBe(sentBefore);
+    expect(sceneNow(endOne(state))?.beat).toBeNull();
+    towerSent.length = 0;
   });
 });
