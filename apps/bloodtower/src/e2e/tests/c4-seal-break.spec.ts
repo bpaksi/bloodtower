@@ -220,19 +220,22 @@ const hear = async (table: Table, lineId: string) => {
   }, lineId);
 };
 
-/** Presses what a table presses between turns, and moves the clock when nothing is offered. */
-const playUntilStamp = async (table: Table, quests: string) => {
-  await table.host.host.applyTestSeed(`~test-quests-done:${quests}`);
-  const atStamp = async () =>
-    (await deviceMain(table.pad).getAttribute("data-chapter-stage")) === "stamp";
+/**
+ * Applies `markers`, then presses what a table presses between turns, and moves the clock when
+ * nothing is offered, until the chapter reaches `target`.
+ */
+const playUntilStage = async (table: Table, markers: string, target: string) => {
+  await table.host.host.applyTestSeed(markers);
+  const there = async () =>
+    (await deviceMain(table.pad).getAttribute("data-chapter-stage")) === target;
   for (let guard = 0; guard < 150; guard += 1) {
-    if (await atStamp()) return;
+    if (await there()) return;
     if (await pressBetween(table.pad, { actions: ["continue", "record", "end-turn"] })) continue;
     await expect
       .poll(
         async () => {
           const ready =
-            (await atStamp()) ||
+            (await there()) ||
             (await betweenTurnButtons(table.pad, ["continue", "record", "end-turn"]).count()) > 0;
           // Look first, then move the clock: an advance past a beat would skip it.
           if (!ready) table.clock.advance(4_000);
@@ -242,12 +245,12 @@ const playUntilStamp = async (table: Table, quests: string) => {
       )
       .toBe(true);
   }
-  await stageIs(table, "stamp");
+  await stageIs(table, target);
 };
 
 /** From the chapter card to the close Scroll of a won chapter. */
 const winToClose = async (table: Table, quests: string) => {
-  await playUntilStamp(table, quests);
+  await playUntilStage(table, `~test-quests-done:${quests}`, "stamp");
   table.clock.advance(4_000);
   await stageIs(table, "close");
 };
@@ -494,7 +497,7 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
     }
   });
 
-  test("EV-02, EV-11, EV-13, EV-20, EV-24, C4/08 EV-05 and EV-07: the three seals to the game's end", async ({
+  test("EV-02, EV-11, EV-13, EV-20, EV-24, C4/08 EV-05: the three seals, the Tower open, then the game's end", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
@@ -546,37 +549,33 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       }).toPass({ timeout: 60_000 });
       expect(savedChapters(table.host.databasePath).sealBroken).toBeUndefined();
 
-      // C4/08 EV-07, EV-11: chapter 3's win breaks the Warden's Seal, alone, then the win.
-      await winToClose(table, "lock+last-stand");
-      table.clock.advance(4_000);
-      await stageIs(table, "seal");
+      // C5/04 EV-01: chapter 3's quests end nothing. The Warden's Seal breaks and the Tower opens.
+      await playUntilStage(table, "~test-quests-done:lock+last-stand", "reveal");
       await expect(table.board.locator("[data-seal-name]")).toHaveText("The Warden's Seal");
       await expect(table.board.locator("[data-seal-line]")).toHaveText(SEAL_LINES[2] ?? "");
-      await expect(table.board.locator("[data-seal-boon], [data-glyph-mark]")).toHaveCount(0);
-      await expect(table.board.locator('[data-outcome-audio="seal-break.03~vo-01"]')).toHaveCount(
-        1,
-      );
-      await expect
-        .poll(() =>
-          table.board
-            .locator('[data-seal-painting] img[src$="painting.seal-break-final.webp"]')
-            .evaluate((img) => (img as HTMLImageElement).naturalWidth),
-        )
-        .toBe(1920);
-      // The iPad's card has the one Continue, and no timer moves the break on.
-      await expect(table.pad.locator("[data-seal-heading]")).toHaveText("The Warden's Seal breaks");
-      const onward = deviceMain(table.pad).locator('button[data-action-id="continue"]');
-      await expect(onward).toHaveText("Continue");
-      table.clock.advance(30_000);
-      await holdsFor(500, () => stageIs(table, "seal"));
-      await onward.click();
+      await hear(table, "seal-break.03~vo-01");
+      await expect(deviceMain(table.pad)).not.toHaveAttribute("data-chapter-stage", "reveal", {
+        timeout: 20_000,
+      });
+      await expect(async () => {
+        if ((await pick.count()) > 0) await placeSkull(table.pad);
+        await expect(pick).toHaveCount(0, { timeout: 2_000 });
+      }).toPass({ timeout: 60_000 });
+      await expect(deviceMain(table.pad)).toHaveAttribute("data-screen", "play");
+      await expect(table.pad.locator("[data-outcome-stage]")).toHaveCount(0);
+
+      // The Tower won ends the game: the running chapter becomes the won finale (test seed).
+      await playUntilStage(table, "~test-finale~test-flag:seal-broken", "stamp");
+      table.clock.advance(4_000);
+      await stageIs(table, "close");
+      table.clock.advance(4_000);
       for (const stage of ["scene", "closing", "summary"]) {
         await expect(deviceMain(table.pad)).toHaveAttribute("data-outcome-stage", stage, {
           timeout: 20_000,
         });
         await expect(table.pad.locator("[data-set-table], [data-skull-pick]")).toHaveCount(0);
         // The closing has a packed line, so it waits for that line's end; the others for 4 s.
-        if (stage === "closing") await hear(table, "chapter-win.03~vo-01");
+        if (stage === "closing") await hear(table, "finale-win.shattered~vo-01");
         else table.clock.advance(4_000);
       }
       await expect(deviceMain(table.pad)).toHaveAttribute("data-screen", "session", {
@@ -702,7 +701,7 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       await expect(deviceMain(table.pad)).not.toHaveAttribute("data-chapter-stage", "card", {
         timeout: 20_000,
       });
-      await playUntilStamp(table, "herald+ambush");
+      await playUntilStage(table, "~test-quests-done:herald+ambush", "stamp");
       await hear(table, line);
       await stageIs(table, "close");
       await expectNoNext(table.pad);
