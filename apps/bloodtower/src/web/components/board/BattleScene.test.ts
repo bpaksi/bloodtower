@@ -436,6 +436,19 @@ describe("C5/08 EV-01 The Warden's painting is the one of his phase", () => {
     expect(html({ ...picks, round: 2 })).not.toContain("data-boss-opening");
     expect(html({ ...picks, canRetreat: true })).not.toContain("data-boss-opening");
   });
+  it("keeps his foe line above a round result, as the mockup's round result tab draws it", () => {
+    for (const kind of ["round-won", "round-lost"] as const) {
+      const markup = html({ ...warden(5, 1), stage: "beat", beat: beatOf(kind, { cut: 4 }) });
+      expect(markup, kind).toMatch(
+        /data-foe-caption=""[^>]*>The Warden\. Strength left: 20\.<[\s\S]*data-battle-result=""/,
+      );
+    }
+    // A phase change and an ordinary foe's result still stand in the foe line's place.
+    const phased = { ...warden(5, 2), stage: "beat" as const, beat: beatOf("boss-phase") };
+    expect(html(phased)).not.toContain("data-foe-caption");
+    const ordinary = scene({ stage: "beat", beat: beatOf("round-won", { cut: 4 }) });
+    expect(html(ordinary)).not.toContain("data-foe-caption");
+  });
   it("EV-01, EV-08: a phase beat reads `The Warden changes.`, with no button and the tick", () => {
     const markup = html({
       ...warden(5, 2),

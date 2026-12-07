@@ -72,6 +72,9 @@ export function FoePanel({ scene, heading }: { scene: BattleScene; heading?: Rea
   const hitOn = (heroId: string): number | null =>
     beat?.swept?.find((row) => row.heroId === heroId)?.hit ??
     (beat?.heroId === heroId ? (beat.hit ?? 0) : null);
+  // C5/08 mockup "Round result": his foe line stays above the result, which elsewhere replaces it.
+  const bossResult =
+    Boolean(foe.boss) && (scene.beat?.kind === "round-won" || scene.beat?.kind === "round-lost");
   const share = foe.start > 0 ? Math.max(0, Math.min(100, (foe.wounds / foe.start) * 100)) : 0;
   const rows =
     scene.beat?.kind === "round-won"
@@ -86,15 +89,18 @@ export function FoePanel({ scene, heading }: { scene: BattleScene; heading?: Rea
       data-foe-rends-left={foe.boss?.rendsLeft}
     >
       <FightTowerMark />
+      {/* @bt-visual-ignore: the round beats and the steps without a heading, named by their variant */}
+      {!heading || bossResult ? (
+        <p className="bt-caption" data-foe-caption="">
+          {foe.boss ? BOSS_COPY.foe(foe.wounds) : FOE_COPY.foe(foe.name, foe.wounds)}
+        </p>
+      ) : null}
+      {/* @bt-visual-ignore: a result or a warning, named by the battle's variant */}
       {heading ? (
         <div className="bt-foe-heading" data-foe-heading="">
           {heading}
         </div>
-      ) : (
-        <p className="bt-caption" data-foe-caption="">
-          {foe.boss ? BOSS_COPY.foe(foe.wounds) : FOE_COPY.foe(foe.name, foe.wounds)}
-        </p>
-      )}
+      ) : null}
       <div className="bt-foe-halves">
         <figure className="bt-foe-painting" data-foe-painting={key} aria-hidden="true">
           {painting && paintingSrc ? (
@@ -134,11 +140,13 @@ export function FoePanel({ scene, heading }: { scene: BattleScene; heading?: Rea
               </span>
             ))}
           </div>
-          <p className="bt-foe-strength" data-foe-strength-line="" data-foe-strength={foe.wounds}>
-            {FOE_COPY.strength(foe.wounds)} ({FOE_COPY.strengthExplain})
-          </p>
-          <div className="bt-foe-bar" role="img" aria-label={`Strength left ${foe.wounds}`}>
-            <div className="bt-foe-bar-fill" style={{ width: `${share}%` }} />
+          <div className="bt-foe-strength-row">
+            <p className="bt-foe-strength" data-foe-strength-line="" data-foe-strength={foe.wounds}>
+              {FOE_COPY.strength(foe.wounds)} ({FOE_COPY.strengthExplain})
+            </p>
+            <div className="bt-foe-bar" role="img" aria-label={`Strength left ${foe.wounds}`}>
+              <div className="bt-foe-bar-fill" style={{ width: `${share}%` }} />
+            </div>
           </div>
         </div>
       </div>

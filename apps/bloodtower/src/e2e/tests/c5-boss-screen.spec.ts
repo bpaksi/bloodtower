@@ -17,7 +17,7 @@ import {
 } from "./support/battle.ts";
 import { actOn, deviceMain, holdsFor } from "./support/device.ts";
 import { measureMockup } from "./support/mockupDiff.ts";
-import { savedClockEvents } from "./support/tower.ts";
+import { savedBattleKinds, savedClockEvents } from "./support/tower.ts";
 
 /**
  * C5/08 (DEC-567, Q-C5-02, Q-C5-08): The Warden on screen through the real host. A test seed unlocks
@@ -45,6 +45,15 @@ const shaking = (game: Pick<Game, "board">) => game.board.locator("[data-boss-sh
 const battleButtons = (game: Pick<Game, "pad">) =>
   deviceMain(game.pad).locator('button[data-action-id="battle"]');
 
+/** His light shows and the victory sound (38), in the order the tower was sent them. */
+const towerShows = (game: Pick<Game, "session">) =>
+  game.session.tower.sent().flatMap((row) => {
+    if (row.type === "sound") return row.soundIndex === 38 ? ["victory"] : [];
+    if (row.type !== "sequence") return [];
+    const name = row.sequence ?? "";
+    return ["wholeTowerBreathing", "flareThenFlicker"].includes(name) ? [name] : [];
+  });
+
 /** The battle shows this beat, with the painting of this phase, loaded. */
 const expectBeat = async (game: Pick<Game, "board">, kind: string, phase: number) => {
   await expect(scene(game)).toHaveAttribute("data-battle-beat", kind, { timeout: WAIT_MS });
@@ -58,6 +67,12 @@ const expectPainting = async (game: Pick<Game, "board">, phase: number) => {
   await expect
     .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
+  // The whole painting shows: a box of another shape would cut his head off.
+  const stretch = await image.evaluate(
+    (img: HTMLImageElement) =>
+      img.clientWidth / img.clientHeight / (img.naturalWidth / img.naturalHeight),
+  );
+  expect(stretch).toBeCloseTo(1, 1);
 };
 
 const compare = async (
@@ -90,6 +105,18 @@ const meetTheWarden = async (game: Seats) => {
   await expect(towerButton(game, "fight")).toHaveCount(0, { timeout: WAIT_MS });
   await expectPainting(game, 1);
   await expect(chooseButton(game.pad, "fight")).toBeEnabled({ timeout: WAIT_MS });
+  // His battle is one card of its own, not the Tower's two halves (Bob, 2026-12-07).
+  await expect(game.board.locator("main.bt-board > .bt-battle[data-boss]")).toHaveCount(1);
+  await expect(game.board.locator("[data-tower]")).toHaveCount(0);
+};
+
+/** The log rows that a cut and a phase change write, each counted. */
+const cutRows = (databasePath: string) => {
+  const kinds = savedBattleKinds(databasePath);
+  return {
+    results: kinds.filter((kind) => kind === "round.result").length,
+    phases: kinds.filter((kind) => kind === "boss.phase").length,
+  };
 };
 
 const fight = async (game: Game) => {
@@ -138,6 +165,9 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
       await checkHelp(game.pad, "boss-screen", HELP);
       await compare(browser, testInfo, game, 0, "c5-08-phase1");
 
+      // A table has touched the screen by now; a browser plays no sound on a page nobody has.
+      await game.board.mouse.click(5, 5);
+
       // Picking.
       await actOn(game.pad, chooseButton(game.pad, "fight"));
       await expectToolbar(game.pad);
@@ -160,9 +190,12 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
         await expect(result(game)).toHaveText("The Warden changes.");
         await expect(shaking(game)).toHaveCount(1);
         await expect(cue(game)).toHaveAttribute("data-cue-plays", plays);
+        // EV-02: the browser played it, not only asked to.
+        await expect
+          .poll(() => cue(game).evaluate((audio: HTMLAudioElement) => audio.played.length))
+          .toBeGreaterThan(0);
         await expect(game.board.locator("[data-battle-tick]")).toHaveText("Moves on by itself.");
         await checkBeatOnPad(game);
-        if (phase === 2) await compare(browser, testInfo, game, 2, "c5-08-phase2-no-tower");
         await endsAtFourSeconds(game, "boss-phase", phase);
       }
 
@@ -182,30 +215,30 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
   }, testInfo) => {
     test.setTimeout(600_000);
     const game = await startGame(browser, testInfo, { seed: seedOf("tower", 2), tower: true });
-    const shows = () =>
-      game.session.tower
-        .sent()
-        .filter((row) => row.type === "sequence")
-        .filter((row) => ["wholeTowerBreathing", "flareThenFlicker"].includes(row.sequence ?? ""))
-        .map((row) => row.sequence);
+    const shows = () => towerShows(game);
+    const arrival = "wholeTowerBreathing";
+    const flare = "flareThenFlicker";
     try {
       await meetTheWarden(game);
-      await expect.poll(shows).toEqual(["wholeTowerBreathing"]);
+      await expect.poll(shows).toEqual([arrival]);
       await fight(game);
+      // The round's result: he has not changed yet, so the tower has been asked for nothing more.
       await expectBeat(game, "round-won", 1);
+      await holdsFor(HOLD_MS, async () => expect(shows()).toEqual([arrival]));
       tick(game, 4_100);
       await expectBeat(game, "boss-phase", 2);
       // The tower has the show: the board changes the painting and nothing else.
       await expect(shaking(game)).toHaveCount(0);
       await expect(cue(game)).toHaveAttribute("data-cue-plays", "0");
-      await compare(browser, testInfo, game, 1, "c5-08-phase2-tower");
+      await expect.poll(shows).toEqual([arrival, flare]);
+      await holdsFor(HOLD_MS, async () => expect(shows()).toEqual([arrival, flare]));
       tick(game, 4_100);
       await expectBeat(game, "boss-phase", 3);
-      await expect
-        .poll(shows)
-        .toEqual(["wholeTowerBreathing", "flareThenFlicker", "flareThenFlicker"]);
+      await expect.poll(shows).toEqual([arrival, flare, flare]);
+      await holdsFor(HOLD_MS, async () => expect(shows()).toEqual([arrival, flare, flare]));
       tick(game, 4_100);
       await expectBeat(game, "victory", 3);
+      await expect.poll(shows).toEqual([arrival, flare, flare, "victory"]);
       // EV-06: on to the last choice with no Menu and no help opened.
       await expect
         .poll(
@@ -271,6 +304,8 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     } finally {
       await closeAll(first);
     }
+    const before = cutRows(databasePath);
+    expect(before).toEqual({ results: 1, phases: 2 });
 
     const second = await resumeGame(browser, testInfo, { databasePath, seed });
     try {
@@ -288,6 +323,11 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
         "data-foe-strength",
         "5",
       );
+      // The mockup's "Pick an action" tab: the heroes are picking.
+      await actOn(second.pad, chooseButton(second.pad, "fight"));
+      await expect(deviceMain(second.pad).locator('[data-round-picker="actions"]')).toBeVisible({
+        timeout: WAIT_MS,
+      });
       await compare(browser, testInfo, second, 3, "c5-08-phase3");
       // Volume is greyed with no tower linked, so the party panel stands in, as in C4/09.
       await second.pad.locator('[data-action="menu"]').click();
@@ -298,6 +338,8 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     } finally {
       await closeAll(second);
     }
+    // The phase beats shown again and ended: still one cut and the same two phase rows.
+    expect(cutRows(databasePath)).toEqual(before);
 
     const third = await resumeGame(browser, testInfo, { databasePath, seed });
     try {
@@ -308,6 +350,76 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
       await expectToolbar(third.pad);
     } finally {
       await closeAll(third);
+    }
+  });
+
+  test("EV-13: a restart during the round result shows it again and cuts once", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    // 16 wounds: the won round leaves 12, past his first line only.
+    const seed = seedOf("result-restart", 16);
+    const first = await startGame(browser, testInfo, { seed });
+    const { databasePath } = first.session;
+    try {
+      await meetTheWarden(first);
+      await fight(first);
+      await expectBeat(first, "round-won", 1);
+    } finally {
+      await closeAll(first);
+    }
+    expect(cutRows(databasePath)).toEqual({ results: 1, phases: 1 });
+
+    const again = await resumeGame(browser, testInfo, { databasePath, seed });
+    try {
+      await expectBeat(again, "round-won", 1);
+      await expect(panel(again).locator("[data-foe-strength]")).toHaveAttribute(
+        "data-foe-strength",
+        "12",
+      );
+      tick(again, 4_100);
+      await expectBeat(again, "boss-phase", 2);
+      tick(again, 4_100);
+      await expect(chooseButton(again.pad, "fight")).toBeEnabled({ timeout: WAIT_MS });
+      await expect(panel(again).locator("[data-foe-strength]")).toHaveAttribute(
+        "data-foe-strength",
+        "12",
+      );
+      // No quit: the checkpoint of a game saved and quit holds no battle to read.
+    } finally {
+      await closeAll(again);
+    }
+    expect(cutRows(databasePath)).toEqual({ results: 1, phases: 1 });
+  });
+
+  test("EV-04: the round result and phase 2 as the mockup draws them", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    for (const tower of [false, true]) {
+      // One line crossed, so he still stands in phase 2 with strength to draw.
+      const seed = seedOf(tower ? "shot-tower" : "shot-board", 16);
+      const game = await startGame(browser, testInfo, { seed, tower });
+      try {
+        await meetTheWarden(game);
+        await fight(game);
+        await expectBeat(game, "round-won", 1);
+        await expect(panel(game).locator("[data-foe-caption]")).toHaveText(
+          "The Warden. Strength left: 12.",
+        );
+        if (!tower) await compare(browser, testInfo, game, 4, "c5-08-round-result");
+        tick(game, 4_100);
+        await expectBeat(game, "boss-phase", 2);
+        await compare(
+          browser,
+          testInfo,
+          game,
+          tower ? 1 : 2,
+          tower ? "c5-08-phase2-tower" : "c5-08-phase2-no-tower",
+        );
+      } finally {
+        await closeAll(game);
+      }
     }
   });
 

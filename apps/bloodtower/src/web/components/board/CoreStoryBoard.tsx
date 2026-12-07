@@ -288,13 +288,14 @@ export function CoreStoryBoard({
       ) : null}
       {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
       <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
-      {battle && !tomb && !tower && !outcome && !paused && !holding ? (
+      {/* The Warden's battle is a card of its own, out of the Tower's halves (C5/08; Bob, 2026-12-07). */}
+      {battle && !tomb && (!tower || battle.foe.boss) && !outcome && !paused && !holding ? (
         <BattleScene scene={battle} />
       ) : null}
       {tomb && !outcome && !paused && !holding ? (
         <TombBoard tomb={tomb} battle={battle ? <BattleScene scene={battle} /> : null} />
       ) : null}
-      {tower && !outcome && !paused && !holding ? (
+      {tower && !battle?.foe.boss && !outcome && !paused && !holding ? (
         <TowerBoard
           tower={tower}
           battle={battle ? <BattleScene scene={battle} framed={false} /> : null}

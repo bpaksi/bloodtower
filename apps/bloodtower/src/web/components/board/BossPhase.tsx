@@ -65,7 +65,7 @@ export function BossPhaseCue({ scene, origin }: { scene: BattleScene; origin?: s
       void reportPageLog({
         level: "warn",
         code: "boss-phase-cue",
-        message: `The boss phase sound ${BOSS_CUE_ASSET_ID} did not play: ${detail}.`,
+        message: `The boss phase sound ${BOSS_CUE_ASSET_ID} did not play: ${detail}`,
         source: "board",
       });
     });
