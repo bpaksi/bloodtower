@@ -28,6 +28,8 @@ import { nextRoom, openTower, type TowerRecord, type TowerRoom, unusedShrine } f
 
 export const TOWER_LOOP_ID = "tower";
 export const TOWER_ACTION = "tower";
+/** The quest log line the Tower's end hook writes once, before the finale flag and the outcome (DEC-689). */
+export const TOWER_END_HOOK_LOG = "tower-end:hook";
 
 export type TowerVerb = "open" | "climb" | "rest" | "retreat" | "continue" | "fight";
 
@@ -253,7 +255,10 @@ const difficultyShift = (tuning: unknown): number => {
 /** DEC-689: before the game ends, a story with an end scene asks its group for the last choice. */
 const endHook = (local: TowerLocal): TowerLocal => {
   const play = playState();
-  const scene = ensureQuests(play).towerEnd;
+  const store = ensureQuests(play);
+  // The hook runs first: the flag the last choice sets and the outcome both come after this line.
+  store.log.push(TOWER_END_HOOK_LOG);
+  const scene = store.towerEnd;
   if (!scene) return finish(local, "won");
   const options = scene.options.map((option) => option.id);
   const vote = openVote(heroesOf(play, local.groupId), options);

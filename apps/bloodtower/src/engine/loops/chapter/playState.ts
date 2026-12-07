@@ -601,8 +601,6 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
         chapters.plan = {
           ...chapters.plan,
           chapters: [current],
-          c3EndAfterChapter1: false,
-          c4EndAfterChapter3: false,
         };
       }
       // A won Tower was unlocked: the collapsed plan's trigger is never asked.
@@ -642,7 +640,6 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
           glyph: id,
           boon: "+1",
         })),
-        c3EndAfterChapter1: false,
         sealBreakMin: 0,
         foeLevel: { chapter1: 1, perChapter: 1 },
       });

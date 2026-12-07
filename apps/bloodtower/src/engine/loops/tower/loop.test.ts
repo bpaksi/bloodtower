@@ -91,7 +91,6 @@ const build = (setup: Setup = {}): ShellState => {
   }
   configureQuests(play, {});
   const chapters = configureChapters(play, {
-    c3EndAfterChapter1: false,
     sealBreakMin: 0,
     foeLevel: { chapter1: 1, perChapter: 1 },
     seals: [],

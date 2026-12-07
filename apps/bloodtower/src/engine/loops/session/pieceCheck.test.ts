@@ -193,7 +193,6 @@ describe("piece check from a save (C2-11)", () => {
         const chapters = configureChapters(play, {
           chapters: [{ id: "ch1", index: 1, kingdoms: ["N"], quests: [] }],
           seals: [{ id: "road-seal", name: "The Road Seal", glyph: "road", boon: "+1" }],
-          c3EndAfterChapter1: false,
           sealBreakMin: 0,
           foeLevel: { chapter1: 1, perChapter: 1 },
         });
@@ -303,7 +302,6 @@ describe("piece check from a save (C2-11)", () => {
         const chapters = configureChapters(play, {
           chapters: [{ id: "ch1", index: 1, kingdoms: ["N"], quests: [] }],
           seals: [{ id: "road-seal", name: "The Road Seal", glyph: "road", boon: "+1" }],
-          c3EndAfterChapter1: false,
           sealBreakMin: 0,
           foeLevel: { chapter1: 1, perChapter: 1 },
         });
