@@ -42,6 +42,16 @@ export const savedClockEvents = (databasePath: string): { kind: string }[] =>
   saved(databasePath, "state log", (row) => "nightsCounted" in row && Array.isArray(row.events))
     .events as { kind: string }[];
 
+/** The running battle's own log inside the host's last checkpoint, as the kinds of its rows. */
+export const savedBattleKinds = (databasePath: string): string[] => {
+  const battle = saved(
+    databasePath,
+    "battle",
+    (row) => "phases" in row && "deckPos" in row && Array.isArray(row.log),
+  );
+  return (battle.log as Array<{ kind: string }>).map((row) => row.kind);
+};
+
 /** The space each group stands on in the host's last checkpoint. */
 export const savedGroupSpaces = (databasePath: string): string[] => {
   const play = saved(

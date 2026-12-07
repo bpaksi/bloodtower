@@ -384,6 +384,14 @@ const towardTheFall = (): ShellState =>
     ),
   );
 
+/** What the tower was asked to play, in order: a light sequence or a sound, by its number. */
+const cues = (): string[] =>
+  towerSent.map(({ capabilityId, params }) =>
+    capabilityId === "lighting.sequence"
+      ? [params.sequence, params.soundIndex].filter((part) => part !== undefined).join(" ")
+      : `sound ${params.soundIndex}`,
+  );
+
 const tower = (state: ShellState): ShellState => {
   state.towerLinked = true;
   state.towerWithout = false;
@@ -424,22 +432,48 @@ describe("C5/08 The Warden on screen", () => {
         ),
       ),
     );
-    const shows = () =>
-      towerSent.filter((row) => row.capabilityId === "lighting.sequence").map((row) => row.params);
-    expect(shows()).toEqual([{ sequence: "wholeTowerBreathing" }]);
-    // One blow over both lines plays phases 2 and 3, each a show of its own, then the win.
-    const walked = walkBeats(fightRound(arrived));
-    expect(shows()).toEqual([
-      { sequence: "wholeTowerBreathing" },
-      { sequence: "flareThenFlicker", soundIndex: 65 },
-      { sequence: "flareThenFlicker", soundIndex: 65 },
-    ]);
-    expect(walked.seen.slice(0, 4)).toEqual([
-      "round-won:1",
-      "boss-phase:2",
-      "boss-phase:3",
-      "victory:3",
-    ]);
+    const horn = "sound 37";
+    const arrival = [horn, "wholeTowerBreathing"];
+    const phaseShow = "flareThenFlicker 65";
+    expect(cues()).toEqual(arrival);
+    // One blow over both lines. Nothing more is sent while the round result still shows him unchanged.
+    let state = fightRound(arrived);
+    expect(sceneNow(state)?.beat?.kind).toBe("round-won");
+    expect(cues()).toEqual(arrival);
+    // Each show goes out with its own beat, and the win's sound only once he falls.
+    state = endOne(state);
+    expect(sceneNow(state)?.beat).toMatchObject({ kind: "boss-phase", phase: 2, show: "tower" });
+    expect(cues()).toEqual([...arrival, phaseShow]);
+    state = endOne(state);
+    expect(sceneNow(state)?.beat).toMatchObject({ kind: "boss-phase", phase: 3, show: "tower" });
+    expect(cues()).toEqual([...arrival, phaseShow, phaseShow]);
+    state = endOne(state);
+    expect(sceneNow(state)?.beat?.kind).toBe("victory");
+    expect(cues()).toEqual([...arrival, phaseShow, phaseShow, "sound 38"]);
+    walkBeats(state);
+    expect(cues()).toEqual([...arrival, phaseShow, phaseShow, "sound 38"]);
+    towerSent.length = 0;
+  });
+
+  it("EV-13: a restart during the round result keeps the show for the phase beat, sent once", () => {
+    let state = fightRound(
+      meetTheWarden(
+        tower(
+          toDayOne(
+            "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=16+rolls=w+cards=claw-1",
+          ),
+        ),
+      ),
+    );
+    expect(sceneNow(state)?.beat?.kind).toBe("round-won");
+    towerSent.length = 0;
+    state = tower(restart(state));
+    expect(sceneNow(state)?.beat?.kind).toBe("round-won");
+    expect(cues()).toEqual([]);
+    state = endOne(state);
+    expect(sceneNow(state)?.beat).toMatchObject({ kind: "boss-phase", phase: 2, show: "tower" });
+    expect(cues()).toEqual(["flareThenFlicker 65"]);
+    expect(sceneNow(state)?.foe.wounds).toBe(12);
     towerSent.length = 0;
   });
 
@@ -481,11 +515,13 @@ describe("C5/08 The Warden on screen", () => {
       ),
     );
     expect(sceneNow(state)?.beat?.kind).toBe("boss-phase");
-    const sentBefore = towerSent.length;
-    state = restart(state);
+    // A restore with a tower still linked: its own effects must ask the tower for nothing.
+    const restored = tower(deserializeShellState(serializeShellState(state)));
+    const effects = refreshOffersAfterRestore(restored);
+    expect(effects.filter((effect) => effect.kind === "tower-command")).toEqual([]);
+    state = restored;
     expect(sceneNow(state)?.beat).toMatchObject({ kind: "boss-phase", phase: 2 });
     expect(sceneNow(state)?.foe.boss?.phase).toBe(2);
-    expect(towerSent.length).toBe(sentBefore);
     expect(sceneNow(endOne(state))?.beat).toBeNull();
     towerSent.length = 0;
   });

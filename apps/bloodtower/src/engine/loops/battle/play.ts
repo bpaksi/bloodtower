@@ -79,8 +79,13 @@ export type BattleBeat = {
   regrown?: number;
   /** The Tower's adversary: the phase his painting shows on this beat (C5/08). */
   phase?: number;
-  /** A "boss-phase" beat: the tower plays the show when one is linked, else the board does. */
+  /**
+   * A "boss-phase" beat on screen: the tower plays the show when one is linked, else the board does.
+   * Unset while the beat is still queued.
+   */
   show?: "tower" | "board";
+  /** The adversary's tower cue for this beat has had its turn: a restart never plays it again. */
+  cued?: boolean;
   wait: BattleWait;
   waitDone: boolean;
   /** The reward Reveal with a card to give: it waits for the Give to press, not its wait (C4/11 EV-12). */
@@ -388,6 +393,8 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
   let next: BattleLocal = { ...local, seen: local.battle.log.length, beats: [...local.beats] };
   // C5/08: the phase his painting shows as these rows play out. A phase row moves it on, so the
   // painting changes with the "boss-phase" beat and not with the round result before it.
+  // `battle.phases` rises only with a "boss.phase" log row (`firePhases`), so taking off the rows
+  // not yet shown leaves the phase these rows started in. A new way to change phase must log one.
   const boss = local.battle.foe.boss !== undefined;
   let phase = local.battle.phases - rows.filter((row) => row.kind === "boss.phase").length + 1;
   for (const row of rows) {
@@ -438,21 +445,15 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
         towerCue("lighting.sequence", { sequence: BATTLE_HIT_LIGHT_SEQUENCE });
       }
     } else if (row.kind === "boss.phase") {
-      // C5/08 (Q-C5-08): the tower plays the full show; with none, the board plays its own.
+      // Its show waits for the beat to come on screen (`cueBeat`).
       phase = Number(row.data.phase) + 1;
-      const onTower = towerPlays();
       beat = {
         kind: "boss-phase",
         round: local.battle.round,
         heroId: null,
         cut: null,
         hit: null,
-        show: onTower ? "tower" : "board",
       };
-      towerCue("lighting.sequence", {
-        sequence: BOSS_PHASE_LIGHT_SEQUENCE,
-        soundIndex: BOSS_PHASE_SOUND_INDEX,
-      });
     } else if (row.kind === "battle.close") {
       const kind = String(row.data.kind);
       beat = {
@@ -469,7 +470,8 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
         cut: null,
         hit: null,
       };
-      if (kind === "won")
+      // The adversary's waits for the victory beat, so it cannot cut a phase show short.
+      if (kind === "won" && !boss)
         towerCue("sound.play-stateful", { soundIndex: BATTLE_VICTORY_SOUND_INDEX });
     }
     if (!beat) continue;
@@ -503,6 +505,29 @@ const pushBeat = (
     ...(waitsForPick ? { waitsForPick } : {}),
   });
   return next;
+};
+
+/**
+ * C5/08 (DEC-567, Q-C5-08): the adversary's cues go out as their beat comes on screen, not as the
+ * round resolves, so each show matches its painting and a blow over both lines plays one after the
+ * other. The beat is marked in the same step, so a restart plays nothing again.
+ */
+const cueBeat = (local: BattleLocal): BattleLocal => {
+  const [beat, ...rest] = local.beats;
+  if (!beat || beat.cued || !local.battle.foe.boss) return local;
+  if (beat.kind === "boss-phase") {
+    const show = towerPlays() ? "tower" : "board";
+    towerCue("lighting.sequence", {
+      sequence: BOSS_PHASE_LIGHT_SEQUENCE,
+      soundIndex: BOSS_PHASE_SOUND_INDEX,
+    });
+    return { ...local, beats: [{ ...beat, show, cued: true }, ...rest] };
+  }
+  if (beat.kind === "victory") {
+    towerCue("sound.play-stateful", { soundIndex: BATTLE_VICTORY_SOUND_INDEX });
+    return { ...local, beats: [{ ...beat, cued: true }, ...rest] };
+  }
+  return local;
 };
 
 const change = (local: BattleLocal, battle: BattleState): BattleLocal => {
@@ -749,6 +774,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     if (isGameLost(play)) return { local: { ...local, done: true }, passComplete: true };
     if (local.done) return { local, passComplete: true };
     if (local.beats.length > 0) {
+      local = cueBeat(local);
       // The reward Reveal's Give to buttons are its only press (C4/11); other beats offer none.
       offerBattle(local, ctx);
       return { local, passComplete: false };

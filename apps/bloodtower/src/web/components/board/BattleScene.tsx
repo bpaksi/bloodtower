@@ -268,6 +268,7 @@ export function BattleScene({ scene, framed = true }: { scene: Scene; framed?: b
       data-battle-scene={scene.stage}
       data-battle-round={scene.round}
       data-battle-beat={scene.beat?.kind ?? undefined}
+      data-boss={scene.foe.boss ? "" : undefined}
       data-boss-shake={bossShakes(scene) ? "" : undefined}
     >
       <Frame {...(framed ? { size: "default" as const } : {})} className="bt-ink-in" role="status">
