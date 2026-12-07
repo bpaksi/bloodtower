@@ -373,6 +373,17 @@ const beatStep = (
 ): Step | null => {
   const stage = store.stage ?? "days";
   const chapter = local.chapter;
+  // The finale is won only by the Tower. A finale on a won beat without that win is a save from
+  // under the retired chapter 3 end: it goes back to the finale's days (C5/04 EV-05).
+  const wonBeat = stage === "stamp" || stage === "close" || stage === "seal";
+  if (wonBeat && isFinale(store, chapter) && !store.towerWon) {
+    store.pending = null;
+    store.wait = null;
+    store.waitDone = false;
+    goTo(store, "days");
+    checkpoint(play);
+    return null;
+  }
   if (stage === "seal") {
     // The last break of the game stands until Continue is pressed (C4/08 EV-07).
     if (store.waitDone) {

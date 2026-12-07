@@ -1,6 +1,3 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   enterWithoutTower,
@@ -26,8 +23,8 @@ import {
  * host's waits run on the fake clock. Chapter 1 is won by the test marker `~test-quests-done`
  * (both quests done) and the first day's end; the quest scenes are not under test here.
  *
- * `c3: true` plays a copy of the packs with `c3_end_after_chapter_1: true` (Q-C3-01). The base
- * tuning has it off (C4-01): that is the brief's `c3_end_after_chapter_1: false` fixture.
+ * The game ends only when the Tower is won (C5/04), so the chapter end that leads to the outcome
+ * plays the `~test-finale` marker: the running chapter becomes the won finale.
  */
 
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
@@ -41,20 +38,6 @@ const HELP_TABLE =
 
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
-const c3Packs = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "c3-chapter-packs-"));
-  const source = join(import.meta.dirname, "../../../../../packs");
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(source, id), join(root, id), { recursive: true });
-  }
-  const file = join(root, "base", "tuning.yaml");
-  const text = readFileSync(file, "utf8");
-  const edited = text.replace("c3_end_after_chapter_1: false", "c3_end_after_chapter_1: true");
-  if (edited === text) throw new Error("The tuning has no C3 switch to turn on.");
-  writeFileSync(file, edited);
-  return root;
-};
-
 type Table = {
   host: Awaited<ReturnType<typeof startAcceptanceHost>>;
   pad: Page;
@@ -66,13 +49,11 @@ type Table = {
 const openTable = async (
   browser: Browser,
   testInfo: TestInfo,
-  options: { c3?: boolean; tower?: boolean; seed?: string } = {},
+  options: { tower?: boolean; seed?: string } = {},
 ): Promise<Table> => {
-  const packsDir = options.c3 ? c3Packs() : undefined;
   const host = await startAcceptanceHost(testInfo, {
     seed: options.seed ?? SEED,
     fakeWait: true,
-    ...(packsDir ? { packsDir } : {}),
   });
   const clock = host.waitClock;
   if (!clock) throw new Error("The host has no fake wait clock.");
@@ -127,7 +108,6 @@ const openTable = async (
       await padContext.close();
       await boardContext.close();
       await host.host.close();
-      if (packsDir) rmSync(packsDir, { recursive: true, force: true });
     },
   };
 };
@@ -250,11 +230,11 @@ const shot = async (page: Page, testInfo: TestInfo, name: string) => {
 };
 
 test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" }, () => {
-  test("EV-01, EV-04, EV-05, EV-06, EV-08 to EV-12: card, stamp and close Scroll in C3", async ({
+  test("EV-01, EV-04, EV-05, EV-06, EV-08 to EV-12: card, stamp and close Scroll at the finale's end", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(240_000);
-    const table = await openTable(browser, testInfo, { c3: true });
+    const table = await openTable(browser, testInfo);
     try {
       const { pad, board, clock } = table;
       // EV-01: the card for The Roads, painting, name and goal; no Next; it moves on by itself.
@@ -284,6 +264,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       });
 
       // EV-05: the stamped card, then the close Scroll, then the outcome.
+      await table.host.host.applyTestSeed("~test-finale~test-flag:seal-broken");
       await playUntilStamp(table);
       const stamped = board.locator('[data-chapter-beat="stamp"]');
       await expect(stamped.locator("[data-chapter-stamp]")).toHaveText("Cleared");
@@ -300,11 +281,11 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expectNoNext(pad);
       await expectToolbar(pad);
       await expectHelp(pad, "chapter-card", HELP_CARD, "close");
-      // No seal and no skull prompt in C3.
+      // The finale's close breaks no seal and asks for no skull.
       await expect(board.locator('[data-chapter-beat="reveal"], [data-set-table]')).toHaveCount(0);
       await expect(pad.locator('button[data-prompt-id^="skull-record--"]')).toHaveCount(0);
       clock.advance(4_000);
-      // C3/16: the win outcome (scene -> chapter-1 closing -> summary) follows the close Scroll.
+      // C3/16: the win outcome (scene -> the flag's closing line -> summary) follows the close Scroll.
       for (const stage of ["scene", "closing", "summary"]) {
         await expect(deviceMain(pad)).toHaveAttribute("data-outcome-stage", stage, {
           timeout: 20_000,
@@ -327,7 +308,6 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
   }, testInfo) => {
     test.setTimeout(180_000);
     const table = await openTable(browser, testInfo, {
-      c3: true,
       seed: `${SEED}~test-chapter-line:chapter.line-1`,
     });
     try {

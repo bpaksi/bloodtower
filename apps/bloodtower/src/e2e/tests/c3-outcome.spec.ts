@@ -33,8 +33,6 @@ const BASE_SEED = "c316-e2e~test-event:none";
 
 const COPY = {
   winScene: "Chapter cleared.",
-  winChapter1:
-    "The roads are open. On the far hill, a fire burns in the old keep, where no one has lived for forty years.",
   winFinaleShattered: "The shard shatters. The Tower's call goes quiet, and the roads are yours.",
   winFinaleHolds:
     "You swear his oath and take up his watch. The Tower called to him once. It will call to you.",
@@ -73,16 +71,6 @@ const copyPacks = (prefix: string): string => {
 const silentPacks = (): string => {
   const root = copyPacks("c3-outcome-silent-");
   unvoiceOutcomeLines(root);
-  return root;
-};
-
-const c3Packs = (): string => {
-  const root = silentPacks();
-  const file = join(root, "base", "tuning.yaml");
-  const text = readFileSync(file, "utf8");
-  const edited = text.replace("c3_end_after_chapter_1: false", "c3_end_after_chapter_1: true");
-  if (edited === text) throw new Error("The tuning has no C3 switch to turn on.");
-  writeFileSync(file, edited);
   return root;
 };
 
@@ -161,7 +149,6 @@ const openTable = async (
   browser: Browser,
   testInfo: TestInfo,
   options: {
-    c3?: boolean;
     packsDir?: string;
     /** The repo's packs as they are, draft narrator clips and all. */
     voiced?: boolean;
@@ -170,8 +157,7 @@ const openTable = async (
     hints?: "on" | "off";
   } = {},
 ): Promise<Table> => {
-  const packsDir =
-    options.packsDir ?? (options.voiced ? undefined : options.c3 ? c3Packs() : silentPacks());
+  const packsDir = options.packsDir ?? (options.voiced ? undefined : silentPacks());
   const host = await startAcceptanceHost(testInfo, {
     seed: options.seed ?? BASE_SEED,
     fakeWait: true,
@@ -484,14 +470,16 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     }
   });
 
-  test("EV-04, EV-05, EV-07, EV-08, EV-09, EV-10: C3 win plays win scene, win.chapter-1 (no finale line), summary, Game stats; no CUE-003", async ({
+  test("EV-04, EV-05, EV-07, EV-08, EV-09, EV-10: a finale win plays win scene, its flag's line, summary, Game stats; no CUE-003", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(240_000);
-    const table = await openTable(browser, testInfo, { c3: true, tower: true });
+    const table = await openTable(browser, testInfo, { tower: true });
     try {
       const { pad, board, clock } = table;
-      await table.host.host.applyTestSeed("~test-quests-done:herald+ambush");
+      await table.host.host.applyTestSeed(
+        "~test-quests-done:herald+ambush~test-finale~test-flag:seal-broken",
+      );
       await playUntilOutcome(table);
       await outcomeStageIs(table, "scene");
 
@@ -524,14 +512,13 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expectToolbar(pad);
       await expectHelp(pad, "scene", "win");
 
-      // EV-05: Loremaster C3 chapter-1 closing line next (never a finale line).
+      // EV-05: the closing line of the flag next, and not the other one (DEC-664).
       clock.advance(4_000);
       await outcomeStageIs(table, "closing");
       const closing = board.locator(
         '.bt-dialog-frame[data-outcome-scene="win"][data-outcome-stage="closing"]',
       );
-      await expect(closing.locator("[data-outcome-caption]")).toHaveText(COPY.winChapter1);
-      await expect(closing).not.toContainText(COPY.winFinaleShattered);
+      await expect(closing.locator("[data-outcome-caption]")).toHaveText(COPY.winFinaleShattered);
       await expect(closing).not.toContainText(COPY.winFinaleHolds);
       await expectNoNext(pad);
 

@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { openDatabase } from "../../server/db/client.ts";
@@ -170,25 +169,7 @@ const walkToEnter = async (pad: Page, target: string, waitClock: WaitTicker | nu
   throw new Error(`Never reached Enter at ${target}.`);
 };
 
-/**
- * C4-01 turned the C3 end (chapter 1 won ends the game) off in the base tuning. This spec proves
- * the C3 end, so it plays a copy of the packs with that switch on, as `liveQuests.test.ts` does.
- */
-const c3Packs = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "f1-04-packs-"));
-  const source = join(import.meta.dirname, "../../../../../packs");
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(source, id), join(root, id), { recursive: true });
-  }
-  const file = join(root, "base", "tuning.yaml");
-  const text = readFileSync(file, "utf8");
-  const edited = text.replace("c3_end_after_chapter_1: false", "c3_end_after_chapter_1: true");
-  if (edited === text) throw new Error("The tuning has no C3 switch to turn on.");
-  writeFileSync(file, edited);
-  return root;
-};
-
-const wonRecords = (databasePath: string) => {
+const gameRecords = (databasePath: string) => {
   const opened = openDatabase(databasePath);
   try {
     return projectGameRecords(createEventStore(opened.db));
@@ -198,16 +179,14 @@ const wonRecords = (databasePath: string) => {
 };
 
 test.describe("F1/04 chapter 1 won through Enter on the wild marker", { tag: "@ipad-only" }, () => {
-  test("EV-09: Muted Forest and Egan's End, both quests, the day ends, the game is won", async ({
+  test("EV-09: Muted Forest and Egan's End, both quests, the day ends, chapter 2 opens", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
-    const packsDir = c3Packs();
     // C3/14: a finished quest shows its rewards and end-hook steps before the menu; each ends on the
     // host's wait clock, which the test advances (`endQuestSteps`).
     const { host, baseURL, databasePath, waitClock } = await startAcceptanceHost(testInfo, {
       seed: SEED,
-      packsDir,
       fakeWait: true,
     });
     const context = await browser.newContext({ baseURL, ...PORTRAIT });
@@ -261,30 +240,33 @@ test.describe("F1/04 chapter 1 won through Enter on the wild marker", { tag: "@i
       await endQuestSteps(pad, waitClock);
       await actByAction(pad, "leave");
 
-      // Play on to the day's end: the game ends won and the record is written once.
-      const onSession = async () =>
-        (await deviceMain(pad).getAttribute("data-screen", { timeout: 5_000 })) === "session";
+      // Play on to the day's end: chapter 1 is won and stamped, and the game goes on (C5/04).
+      const stage = () => deviceMain(pad).getAttribute("data-chapter-stage", { timeout: 5_000 });
+      const stamped = async () => (await stage()) === "stamp";
       for (let guard = 0; guard < 200; guard += 1) {
-        if (await onSession()) break;
+        if (await stamped()) break;
         if (!(await pressBetween(pad))) {
           await advanceUntil(
             waitClock,
-            async () => (await onSession()) || (await betweenTurnButtons(pad).count()) > 0,
+            async () => (await stamped()) || (await betweenTurnButtons(pad).count()) > 0,
           );
         }
       }
-      await untilScreen(pad, "session");
-      // The board leaves play too.
-      await expect(board.locator("main.bt-board")).toHaveAttribute("data-screen", "session", {
+      await expect(deviceMain(pad)).toHaveAttribute("data-chapter-stage", "stamp");
+      waitClock?.advance(4_000);
+      await expect(deviceMain(pad)).toHaveAttribute("data-chapter-stage", "close", {
         timeout: 20_000,
       });
-      const records = wonRecords(databasePath);
-      expect(records).toHaveLength(1);
-      expect(records[0]).toMatchObject({ outcome: "won" });
+      waitClock?.advance(4_000);
+      // Chapter 2's card, on the iPad and the board: no outcome, no session screen, no record.
+      await expect(board.locator('[data-chapter-beat="card"][data-chapter="2"]')).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play");
+      expect(gameRecords(databasePath)).toEqual([]);
     } finally {
       await context.close();
       await host.close();
-      rmSync(packsDir, { recursive: true, force: true });
     }
   });
 });

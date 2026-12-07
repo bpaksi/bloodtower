@@ -7,7 +7,6 @@ import {
   startRootLoop,
 } from "../../loop/runtime.ts";
 import type { LoopDefinition, LoopRegistry } from "../../loop/types.ts";
-import { buildChapterBeat } from "../../views/chapter.ts";
 import { checkChapter, ensureClock, markQuestWon, setBuildingSkulls } from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
 import { rollDayMoves, type SplitMoveShift, splitShiftOf } from "../day/roll.ts";
@@ -24,7 +23,6 @@ import {
   type ChapterPlan,
   configureChapters,
   ensureChapters,
-  openChapterWait,
   restoreChapters,
   snapshotChapters,
 } from "./chapters.ts";
@@ -33,8 +31,6 @@ import {
   type ChapterResult,
   chapterLoop,
   handleChapterPress,
-  SEAL_CONTINUE_ACTION,
-  sealContinuePromptId,
   TABLE_DONE_ACTION,
   TABLE_SEAL_ACTION,
   tableDonePromptId,
@@ -812,6 +808,32 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     expect(store.pending).toMatchObject({ from: 3, toTower: true });
     expect(store.skullsToPlace).toBe(2);
   });
+});
+
+describe("C5/04 EV-05 a chapter 3 save from under the C4 end resumes into the finale", () => {
+  for (const stage of ["stamp", "close", "seal"] as const) {
+    it(`saved at the ${stage} beat, it plays the finale's days and does not end`, () => {
+      const first = setup({ tower: true, startChapter: 3 });
+      start(first);
+      ensureQuests(first.play).done.push("lock", "last-stand");
+      // The save as C4 wrote it: the retired switch in the plan, the chapter won and closing.
+      const saved = JSON.parse(snapshotChapters(first.play)) as Record<string, unknown>;
+      saved.plan = { ...(saved.plan as object), c4EndAfterChapter3: true };
+      saved.stage = stage;
+
+      const again = setup({ tower: true, startChapter: 3 });
+      ensureQuests(again.play).done.push("lock", "last-stand");
+      restoreChapters(again.play, JSON.stringify(saved));
+      script = {};
+      start(again);
+
+      expect(chapterResult(again)).toBeUndefined();
+      expect(again.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
+      const store = ensureChapters(again.play);
+      expect(store.stage).toBe("days");
+      expect(store.towerWon).toBe(false);
+    });
+  }
 });
 
 describe("D4 a later chapter's quest on a fallen building", () => {
