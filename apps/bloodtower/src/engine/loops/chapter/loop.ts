@@ -11,8 +11,6 @@ import {
   type ChapterStage,
   type ChapterStore,
   chapterDef,
-  endsAtC4Chapter,
-  endsGame,
   ensureChapters,
   isFinale,
   type SealDef,
@@ -305,10 +303,10 @@ const showTable = (play: PlayState, store: ChapterStore, chapter: number): void 
 /** The won chapter's close is over: the game ends, or the next chapter's frame takes over. */
 const closeChapter = (local: ChapterLocal, store: ChapterStore, play: PlayState): Step => {
   const outcome: ChapterOutcome = { kind: "won" };
-  const finale = isFinale(store, local.chapter) && !endsAtC4Chapter(store, local.chapter);
   store.wait = null;
   store.waitDone = false;
-  if (endsGame(store, local.chapter) || finale) {
+  // Only the finale ends the game: the Tower won is the one win (MEC-032, C5/04).
+  if (isFinale(store, local.chapter)) {
     store.stage = "close";
     return { local: { ...local, phase: "done", outcome }, passComplete: true };
   }
@@ -419,18 +417,6 @@ const beatStep = (
       checkpoint(play);
       return waiting({ ...local, phase: "close" });
     }
-    if (stage === "close" && endsAtC4Chapter(store, chapter) && shellState().towerLinked) {
-      // The Warden's Seal breaks live before the win scene (DEC-303, C4/08 EV-07).
-      const seal = breakSeal(play, store, shellState().seed, chapter, false);
-      if (seal) {
-        store.pending = { from: chapter, seal };
-        goTo(store, "seal");
-        note(store, `seal:${chapter}`);
-        logEvent(store, "seal.broken", chapter);
-        checkpoint(play);
-        return beatStep({ ...local, phase: "seal", awaitingPress: false }, store, play, ctx);
-      }
-    }
     return closeChapter(local, store, play);
   }
   if (stage === "table") {
@@ -511,8 +497,7 @@ export const chapterLoop: LoopDefinition<ChapterLocal, ChapterResult> = {
             passComplete: true,
           };
         }
-        // The C4 end rule stops at chapter 3 before any Tower exists (Q-C4-01).
-        const finale = isFinale(store, local.chapter) && !endsAtC4Chapter(store, local.chapter);
+        const finale = isFinale(store, local.chapter);
         // Checked at the end of each day of the finale chapter (DEC-645, DEC-656).
         if (finale && !store.towerUnlocked && towerTriggerFired(play, store, local.chapter)) {
           const beat = unlockTower(local, store, play);
@@ -551,10 +536,9 @@ export const chapterLoop: LoopDefinition<ChapterLocal, ChapterResult> = {
       chapterId: def.id,
       chapter: local.chapter,
       outcome: local.outcome?.kind ?? "lost",
-      last: won && (endsGame(store, local.chapter) || isFinale(store, local.chapter)),
+      last: won && isFinale(store, local.chapter),
     };
     if (local.outcome?.reason) result.reason = local.outcome.reason;
-    if (result.last && endsAtC4Chapter(store, local.chapter)) result.end = "chapter_3";
     return result;
   },
 };

@@ -446,8 +446,9 @@ const withStats = (stats: GameRecordStats | null): { stats?: GameRecordStats } =
 /** The game's end rule (DEC-917), known once it has a chapter plan. */
 const withEndRule = (play: PlayState | null): { endRule?: "chapter_3" | "finale" } => {
   const chapters = play ? tryChapters(play) : null;
+  // The Tower won is the only end now (C5/04); `chapter_3` stays in the type for old records.
   if (!chapters) return {};
-  return { endRule: chapters.plan.c4EndAfterChapter3 ? "chapter_3" : "finale" };
+  return { endRule: "finale" };
 };
 
 /**

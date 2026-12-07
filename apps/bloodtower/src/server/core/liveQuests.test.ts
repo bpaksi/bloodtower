@@ -31,20 +31,13 @@ import { shellCheckpointFromState } from "./shellCheckpoint.ts";
 const repoPacksDir = join(import.meta.dirname, "../../../../../packs");
 
 /**
- * These tests pin the C3 end (chapter 1 won ends the game). C4 turned that switch off in the
- * base tuning (C4-01), so they load a copy of the packs with it back on.
+ * Chapter 1 won opens chapter 2 and the game goes on: only the Tower won ends a game (C5/04). The
+ * packs are copied so the loader works on files these tests own.
  */
 const packsDir = mkdtempSync(join(tmpdir(), "live-quests-packs-"));
 for (const id of ["base", "test", "dracula"]) {
   cpSync(join(repoPacksDir, id), join(packsDir, id), { recursive: true });
 }
-const tuningFile = join(packsDir, "base", "tuning.yaml");
-const c3Tuning = readFileSync(tuningFile, "utf8").replace(
-  "c3_end_after_chapter_1: false",
-  "c3_end_after_chapter_1: true",
-);
-if (!c3Tuning.includes("c3_end_after_chapter_1: true")) throw new Error("tuning has no C3 switch");
-writeFileSync(tuningFile, c3Tuning);
 const catalog = loadStoryCatalog(packsDir);
 afterAll(() => rmSync(packsDir, { recursive: true, force: true }));
 
@@ -374,7 +367,7 @@ const records = (game: Game) => projectGameRecords(game.store);
 const EV06_SEED = "f103-c~test-event:none~test-at:N-egans-end";
 
 describe("a chapter's close in a real game (F1/03)", () => {
-  it("EV-06: chapter 1's quests done ends the game won at that day's end, once", async () => {
+  it("EV-06: chapter 1's quests done win the chapter, not the game; chapter 2 opens (C5/04)", async () => {
     const game = await realGame(EV06_SEED, ["hero-a"]);
     await doHerald(game);
     // (a) One quest done: the day ends and day 2 starts; the game goes on.
@@ -383,20 +376,15 @@ describe("a chapter's close in a real game (F1/03)", () => {
     expect(playOf(game).dayNumber).toBe(2);
     expect(records(game)).toHaveLength(0);
 
-    // (b) The Ambush done, then the day's end.
+    // (b) The Ambush done, then the day's end: chapter 1 is won and chapter 2 opens.
     doAmbush(game);
-    await playOn(game, () => ended(game));
-    expect(ended(game)).toBe(true);
-    expect(records(game)).toHaveLength(1);
-    expect(records(game)[0]).toMatchObject({ outcome: "won", how: "won", sceneId: "win" });
-    expect(game.session.state().games.map((g) => g.outcome)).toEqual(["won"]);
-    const play = playOf(game);
-    expect(play.dayNumber).toBe(2);
-    const chapters = tryChapters(play);
-    expect(chapters?.current).toBe(1);
-    expect(chapters?.nodes).not.toContain("seal-break");
-    expect(chapters?.skullsToPlace).toBe(0);
-    expect(chapters?.nodes).toContain("won");
+    await playOn(game, () => (tryChapters(playOf(game))?.entered ?? []).includes(2) || ended(game));
+    expect(ended(game)).toBe(false);
+    expect(records(game)).toHaveLength(0);
+    expect(game.session.state().games.map((g) => g.outcome)).toEqual([]);
+    const chapters = tryChapters(playOf(game));
+    expect(chapters?.entered).toEqual([1, 2]);
+    expect(chapters?.nodes.filter((node) => node === "won")).toHaveLength(1);
   });
 
   it("EV-07: a lost day ends a real game; a story with no plan starts day 2", async () => {
@@ -465,7 +453,7 @@ describe("a chapter's close in a real game (F1/03)", () => {
 });
 
 describe("Continue mid chapter 1 (F1/03 survival)", () => {
-  it("EV-11: the chapter store survives, nothing runs twice, and a win still ends the game", async () => {
+  it("EV-11: the chapter store survives, nothing runs twice, and a won chapter still opens the next", async () => {
     const game = await realGame(EV06_SEED, ["hero-a"]);
     await doHerald(game);
     const before = structuredClone(tryChapters(playOf(game))?.outputs);
@@ -500,16 +488,16 @@ describe("Continue mid chapter 1 (F1/03 survival)", () => {
     expect(openQuestAt(play, "N-egans-end")).toBeNull();
 
     doAmbush(resumed);
-    await playOn(resumed, () => ended(resumed));
-    expect(ended(resumed)).toBe(true);
-    expect(records(resumed)).toHaveLength(1);
-    expect(records(resumed)[0]).toMatchObject({ outcome: "won", sceneId: "win" });
-    // The start is not replayed; the win adds only its stamp cue (C3/15, EV-06).
-    expect(tryChapters(play)?.outputs).toEqual([
+    await playOn(resumed, () => (tryChapters(play)?.entered ?? []).includes(2) || ended(resumed));
+    expect(ended(resumed)).toBe(false);
+    // Only the quit above is recorded: the won chapter wrote no end.
+    expect(records(resumed).map((record) => record.outcome)).toEqual(["quit"]);
+    // The start is not replayed; the win adds only its stamp cue (C3/15, EV-06), then chapter 2 opens.
+    expect(tryChapters(play)?.outputs.slice(0, (before?.length ?? 0) + 1)).toEqual([
       ...(before ?? []),
       { kind: "cue", chapter: 1, cue: "CUE-005" },
     ]);
-    expect(tryChapters(play)?.entered).toEqual([1]);
+    expect(tryChapters(play)?.entered).toEqual([1, 2]);
     expect(ensureQuests(play).done.filter((id) => id === "herald")).toHaveLength(1);
   });
 });

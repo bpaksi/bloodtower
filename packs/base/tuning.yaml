@@ -1,8 +1,6 @@
 # DEC-703 placeholders (DEC-500, DEC-131). The engine reads these numbers from this file.
-# The game switches (Q-C3-01, Q-C3-02, Q-C4-01). C4 turns Fight on and moves the end to chapter 3;
-# C5 feature 04 turns that end off. No story pack overrides this file.
-c3_end_after_chapter_1: false
-c4_end_after_chapter_3: true
+# The game switch (Q-C3-02). The game ends when the Tower is won (C5/04): the temporary C3 and C4
+# early-end switches are gone. No story pack overrides this file.
 fight_enabled: true
 
 # PT-10 placeholder game-length targets, in minutes (Bob 2026-11-14). Read-only: no setting

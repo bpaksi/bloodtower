@@ -25,7 +25,7 @@ import type { ShellEffect } from "../session/effects.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { bindShellState, clearShellState } from "../session/shellRef.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
-import { gameEndFrom, type LossWay, lossSceneId, pickWinLine } from "./end.ts";
+import { type LossWay, lossSceneId, pickWinLine } from "./end.ts";
 import { type GameResult, gameLoop } from "./loop.ts";
 
 const spaceIn = (kingdom: string, n: number): string => {
@@ -36,7 +36,6 @@ const spaceIn = (kingdom: string, n: number): string => {
 };
 
 const PLAN: ChapterPlan = {
-  c3EndAfterChapter1: true,
   sealBreakMin: 2,
   foeLevel: { chapter1: 1, perChapter: 1 },
   seals: [{ id: "seal-a", name: "Seal A", glyph: "glyph-a", boon: "boon-a" }],
@@ -127,7 +126,11 @@ type Run = {
   effects: EngineEffect[];
 };
 
-const setup = (options: { c3End: boolean; c4End?: boolean }): Run => {
+/**
+ * `towerWon` plays a one-chapter game whose Tower is already won: that chapter is the finale, and
+ * it ends the game won (C5/04). The default plan has three chapters, so chapter 3 is the finale.
+ */
+const setup = (options: { towerWon?: boolean } = {}): Run => {
   script = {};
   const shell = initialShellState({ sessionId: "t", seed: "game-loop" });
   shell.screen = "play";
@@ -139,11 +142,14 @@ const setup = (options: { c3End: boolean; c4End?: boolean }): Run => {
   shell.autosave = { gameId: "game-1", packId: "test", seed: "game-loop", day: 1 };
   holder.play = play;
   bindShellState(shell);
-  configureChapters(play, {
-    ...PLAN,
-    c3EndAfterChapter1: options.c3End,
-    c4EndAfterChapter3: options.c4End ?? false,
-  });
+  const chapters = configureChapters(
+    play,
+    options.towerWon ? { ...PLAN, chapters: PLAN.chapters.slice(0, 1) } : PLAN,
+  );
+  if (options.towerWon) {
+    chapters.towerUnlocked = true;
+    chapters.towerWon = true;
+  }
   return { shell, play, runtime: emptyLoopRuntime(), effects: [] };
 };
 
@@ -170,7 +176,7 @@ afterEach(() => {
 
 describe("game loop end (MEC-032)", () => {
   it("EV-01: a lost chapter 2 ends the game lost; chapter 3 never opens", () => {
-    const run = setup({ c3End: false });
+    const run = setup();
     script = { 1: { done: ["herald", "ambush"] }, 2: { supply: 0 } };
     start(run);
     expect(gameResult(run)).toMatchObject({ outcome: "lost", reason: "skulls" });
@@ -181,7 +187,7 @@ describe("game loop end (MEC-032)", () => {
   });
 
   it("EV-01: a chapter 1 win with more chapters opens chapter 2, and the game goes on", () => {
-    const run = setup({ c3End: false });
+    const run = setup();
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
     expect(gameResult(run)).toBeUndefined();
@@ -189,18 +195,8 @@ describe("game loop end (MEC-032)", () => {
     expect(records(run)).toHaveLength(0);
   });
 
-  it("EV-07: in C3 clearing chapter 1 wins the game; no chapter 2", () => {
-    const run = setup({ c3End: true });
-    script = { 1: { done: ["herald", "ambush"] } };
-    start(run);
-    expect(gameResult(run)).toMatchObject({ outcome: "won", sceneId: "win" });
-    expect(ensureChapters(run.play).entered).toEqual([1]);
-    expect(records(run)).toHaveLength(1);
-    expect(records(run)[0]).toMatchObject({ outcome: "won", how: "won", sceneId: "win" });
-  });
-
-  it("C4-01 EV-02: with the C4 switches, a chapter 1 win opens chapter 2 and ends nothing", () => {
-    const run = setup({ c3End: false, c4End: true });
+  it("C5/04 EV-01: a chapter 1 win never ends a game with more chapters; chapter 2 opens", () => {
+    const run = setup();
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
     expect(gameResult(run)).toBeUndefined();
@@ -208,31 +204,35 @@ describe("game loop end (MEC-032)", () => {
     expect(records(run)).toHaveLength(0);
   });
 
-  it("C4-01 EV-03: chapter 3 won ends the C4 game won, with end chapter_3 and no chapter 4", () => {
-    const run = setup({ c3End: false, c4End: true });
+  it("C5/04 EV-01: chapter 3 won opens the finale and does not end the game", () => {
+    const run = setup();
     script = {
       1: { done: ["herald", "ambush"] },
       2: { done: ["c2-a"] },
       3: { done: ["c3-a"] },
     };
     start(run);
-    expect(gameResult(run)).toMatchObject({ outcome: "won", sceneId: "win" });
+    // No result and no record: the Tower is still to be won.
+    expect(gameResult(run)).toBeUndefined();
+    expect(records(run)).toHaveLength(0);
     expect(ensureChapters(run.play).entered).toEqual([1, 2, 3]);
-    expect(
-      gameEndFrom({ chapterId: "ch-3", chapter: 3, outcome: "won", last: true, end: "chapter_3" }),
-    ).toEqual({
-      outcome: "won",
-      sceneId: "win",
-      chapter: 3,
-      end: "chapter_3",
-    });
+    expect(ensureChapters(run.play).towerWon).toBe(false);
+  });
+
+  it("C5/04: the finale with the Tower won ends the game won", () => {
+    const run = setup({ towerWon: true });
+    script = { 1: {} };
+    start(run);
+    expect(gameResult(run)).toMatchObject({ outcome: "won", sceneId: "win" });
+    expect(gameResult(run)?.reason).toBeUndefined();
     expect(records(run)).toHaveLength(1);
     expect(records(run)[0]).toMatchObject({ outcome: "won", how: "won", sceneId: "win" });
+    expect(records(run)[0]).not.toHaveProperty("end");
   });
 
   for (const chapter of [1, 2, 3]) {
     it(`C4/08 EV-02: a third corruption in chapter ${chapter} loses the game there`, () => {
-      const run = setup({ c3End: false, c4End: true });
+      const run = setup();
       script = {
         1: { done: ["herald", "ambush"] },
         2: { done: ["c2-a"] },
@@ -244,24 +244,13 @@ describe("game loop end (MEC-032)", () => {
       expect(ensureChapters(run.play).entered).toEqual([1, 2, 3].slice(0, chapter));
       expect(records(run)).toHaveLength(1);
       // C4/08 EV-06 (DEC-917): the record says which rule could end this game won.
-      expect(records(run)[0]).toMatchObject({ outcome: "lost", endRule: "chapter_3" });
+      expect(records(run)[0]).toMatchObject({ outcome: "lost", endRule: "finale" });
     });
   }
 
-  it("C4-01 EV-03: with the C4 switch off, chapter 3 won does not end the game", () => {
-    const run = setup({ c3End: false, c4End: false });
-    script = {
-      1: { done: ["herald", "ambush"] },
-      2: { done: ["c2-a"] },
-      3: { done: ["c3-a"] },
-    };
-    start(run);
-    expect(ensureChapters(run.play).entered).toEqual([1, 2, 3]);
-  });
-
   it("EV-08: a finished game clears the autosave in the shell", () => {
-    const run = setup({ c3End: true });
-    script = { 1: { done: ["herald", "ambush"] } };
+    const run = setup({ towerWon: true });
+    script = { 1: {} };
     start(run);
     expect(run.shell.autosave).toBeNull();
   });
@@ -277,7 +266,7 @@ describe("game loop end (MEC-032)", () => {
       ],
     ];
     for (const [way, day] of ways) {
-      const run = setup({ c3End: false });
+      const run = setup();
       script = { 1: day };
       start(run);
       expect(gameResult(run)).toMatchObject({ outcome: "lost", reason: way });
@@ -302,7 +291,7 @@ describe("game loop end (MEC-032)", () => {
       ["N", "E", "S", "W"],
       ["N", "N", "E", "E"],
     ]) {
-      const run = setup({ c3End: false });
+      const run = setup();
       script = { 1: { fall: four(kingdoms) } };
       start(run);
       expect(gameResult(run)).toMatchObject({ outcome: "lost", reason: "buildings" });
@@ -310,7 +299,7 @@ describe("game loop end (MEC-032)", () => {
       clearShellState();
     }
     // (c) three fallen in three kingdoms, supply above 0: the game goes on.
-    const run = setup({ c3End: false });
+    const run = setup();
     script = { 1: { fall: four(["N", "E", "S"]), supply: 5 } };
     start(run);
     expect(gameResult(run)).toBeUndefined();
@@ -336,7 +325,7 @@ describe("D1 EV-07 the game end runs once with the reason", () => {
   };
 
   it("a simulated night: the second skull after a fallen fourth building is refused", () => {
-    const run = setup({ c3End: false });
+    const run = setup();
     const east = [0, 1, 2, 3].map((n) => spaceIn("E", n));
     script = {
       1: {
@@ -358,7 +347,7 @@ describe("D1 EV-07 the game end runs once with the reason", () => {
   });
 
   it("the last skull from the supply: the next is refused", () => {
-    const run = setup({ c3End: false });
+    const run = setup();
     script = { 1: { supply: 1, drops: [spaceIn("N", 2), spaceIn("N", 3)] } };
     start(run);
     expectOneLoss(run, "skulls", "loss-skulls");
@@ -368,7 +357,7 @@ describe("D1 EV-07 the game end runs once with the reason", () => {
   });
 
   it("a freed skull that fells the fourth building: chapter 1 is named, chapter 2's days never start", () => {
-    const run = setup({ c3End: false });
+    const run = setup();
     run.shell.towerLinked = true;
     ensureClock(run.play).held = 2;
     for (const id of [spaceIn("S", 0), spaceIn("S", 1), spaceIn("W", 0)]) {
