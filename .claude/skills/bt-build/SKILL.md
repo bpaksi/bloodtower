@@ -584,3 +584,9 @@ schedule_task({
 ## Report
 
 When you start: the milestone, the batch, the machine for each issue, the cap, any skipped issues with the reason, and the thread link of each reviewer dispatched at start (Review B, Low, or Neon, so Bob can open it without waiting for a missing-review notice). On any later wake that dispatches a Review B or Low reviewer, include its thread link in that wake's report too. When the batch ends: plan-run's final report, plus the issues now ready for the next `bt-build`.
+
+## State CLI, Webhooks, and Provider Caching (#927, #928, #930)
+
+- **State CLI (#927):** Prefer `node scripts/bt-build-state.mjs --pr <n> --repo <owner/repo>` to read Review A attempt counts, current-head reviews, round records, closeout head match, and after-merge status in one JSON call instead of re-deriving record precedence from prose. Use `--reconcile-window [days]` for the `merged:>=YYYY-MM-DD` filter.
+- **Webhook reconcile (#928):** When configuring automated reconcile on Hammer in a `full-access` thread, prefer `schedule_task` with `schedule: { type: "webhook" }`, `filters` on `pull_request` (`action: "closed"`), `dedupe: { coalesceKey: "{{body.pull_request.number}}", coalesceWindowSeconds: 120 }`, and `freshSession: true` instead of a daily full-history cron scan.
+- **Prompt caching & Batch API (#930):** Keep static instructions (`AGENTS.md`, `REVIEW.md`, skill rules) at the front of prompts before dynamic diffs/comments so Anthropic/Gemini prefix caches stay warm, and use Anthropic Message Batches / Gemini Batch & Flex tiers (50% discount) for offline bulk validation scripts (`assets:qa`, pack/card audits).
