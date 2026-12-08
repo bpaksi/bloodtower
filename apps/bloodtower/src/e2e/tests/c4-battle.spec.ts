@@ -689,7 +689,7 @@ test.describe("C4/09 the hit and victory cues (CUE-010) with the tower", {
       const sent = session.tower.sent();
       expect(sent.filter((row) => row.type === "sound" && row.soundIndex === 37)).toHaveLength(1);
       expect(
-        sent.filter((row) => row.type === "sequence" && row.sequence === "battle-hit"),
+        sent.filter((row) => row.type === "sequence" && row.sequence === "angryStrobe01"),
       ).toHaveLength(lost);
       expect(sent.filter((row) => row.type === "sound" && row.soundIndex === 38)).toHaveLength(
         won ? 1 : 0,

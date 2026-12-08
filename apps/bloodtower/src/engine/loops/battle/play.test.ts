@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+// By path, not by package name: the engine has no tower dependency, only this test reads the catalog.
+import { validateCommand } from "../../../../../../packages/tower/src/protocols/command.ts";
 import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import type { PressEvent } from "../../events.ts";
@@ -16,6 +18,7 @@ import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
 import { projectShellView } from "../session/view.ts";
 import { tuningRoot } from "./fixtures.ts";
+import * as battlePlay from "./play.ts";
 import { type BattleContext, type BattleLocal, openBattleSilence, towerCueParams } from "./play.ts";
 
 /**
@@ -193,14 +196,59 @@ describe("C4/09 EV-06 the tower cues carry the volume the table kept (CUE-010)",
   });
 
   it("a light sequence has no sound to give a volume to", () => {
-    expect(towerCueParams("lighting.sequence", { sequence: "battle-hit" }, 1)).toEqual({
-      sequence: "battle-hit",
+    expect(towerCueParams("lighting.sequence", { sequence: "angryStrobe01" }, 1)).toEqual({
+      sequence: "angryStrobe01",
     });
   });
 
   it("with no tower linked nothing is sent", () => {
     const state = atEvent();
     expect(towerCommands(fightAtEvent(state).effects)).toEqual([]);
+  });
+});
+
+describe("the battle's light cues are sequences the tower has (#911)", () => {
+  it("a lost round sends Angry Strobe 01 with no sound, and the tower accepts it (DEC-616)", () => {
+    const start = atEvent("~test-battle:level=3+rolls=l+step=no");
+    start.towerLinked = true;
+    start.towerWithout = false;
+    let state = fightAtEvent(start).state;
+    state = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+    const picks = (battleOf(state)?.heroes ?? []).map((hero) =>
+      open(state).find((o) => o.promptId.startsWith(`battle-act--${hero.heroId}--`)),
+    );
+    const effects = picks.flatMap((pick) => {
+      if (!pick) throw new Error("A standing hero has no Attack to press.");
+      const heroId = pick.promptId.split("--")[1] ?? "";
+      const next = stepShell(state, press(pick.promptId, "battle", state.holdings[heroId]));
+      state = next.state;
+      return next.effects;
+    });
+    expect(battleOf(state)?.beat?.kind).toBe("round-lost");
+    const lights = effects.filter(
+      (effect) => effect.kind === "tower-command" && effect.capabilityId === "lighting.sequence",
+    );
+    expect(lights).toEqual([
+      {
+        kind: "tower-command",
+        v: 1,
+        capabilityId: "lighting.sequence",
+        params: { sequence: "angryStrobe01" },
+      },
+    ]);
+    for (const light of lights) {
+      if (light.kind !== "tower-command") continue;
+      expect(validateCommand(light.capabilityId, light.params).ok).toBe(true);
+    }
+  });
+
+  it("every light sequence the battle names is in the tower's catalog", () => {
+    const named = Object.entries(battlePlay).filter(([name]) => name.endsWith("_LIGHT_SEQUENCE"));
+    expect(named.map(([name]) => name)).toContain("BATTLE_HIT_LIGHT_SEQUENCE");
+    const refused = named.filter(
+      ([, sequence]) => !validateCommand("lighting.sequence", { sequence }).ok,
+    );
+    expect(refused).toEqual([]);
   });
 });
 
