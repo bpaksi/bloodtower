@@ -29,26 +29,18 @@ import { type CoreSession, createCoreSession } from "./session.ts";
  */
 
 const repoPacksDir = join(import.meta.dirname, "../../../../../packs");
-const copyPacks = (c3End: boolean, options: { voiced?: boolean } = {}): string => {
+const copyPacks = (options: { voiced?: boolean } = {}): string => {
   const dir = mkdtempSync(join(tmpdir(), "outcome-scene-packs-"));
   for (const id of ["base", "test", "dracula"]) {
     cpSync(join(repoPacksDir, id), join(dir, id), { recursive: true });
   }
   if (!options.voiced) unvoiceOutcomeLines(dir);
-  if (c3End) {
-    const file = join(dir, "base", "tuning.yaml");
-    const text = readFileSync(file, "utf8");
-    const edited = text.replace("c3_end_after_chapter_1: false", "c3_end_after_chapter_1: true");
-    if (edited === text) throw new Error("The tuning has no C3 switch to turn on.");
-    writeFileSync(file, edited);
-  }
   return dir;
 };
-const c3Dir = copyPacks(true);
-const c4Dir = copyPacks(false);
+const c4Dir = copyPacks();
 /** A pack whose skulls loss line has its clip packed, as `assets:pack` leaves it (#684). */
 const SKULLS_LINE = "finale-loss.skulls~vo-01";
-const clipDir = copyPacks(false);
+const clipDir = copyPacks();
 writeFileSync(join(clipDir, "test", "assets", "skulls-line.m4a"), "clip");
 writeFileSync(
   join(clipDir, "test", "assets", "index.json"),
@@ -65,15 +57,14 @@ writeFileSync(
   }),
 );
 /** The test pack as it is in the repo: its draft narrator clips are declared in pack.yaml. */
-const draftDir = copyPacks(false, { voiced: true });
+const draftDir = copyPacks({ voiced: true });
 const catalogs = {
-  c3: loadStoryCatalog(c3Dir),
   next: loadStoryCatalog(c4Dir),
   clip: loadStoryCatalog(clipDir),
   draft: loadStoryCatalog(draftDir),
 };
 afterAll(() => {
-  for (const dir of [c3Dir, c4Dir, clipDir, draftDir]) {
+  for (const dir of [c4Dir, clipDir, draftDir]) {
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -123,20 +114,13 @@ type Game = {
 const realGame = async (
   seed: string,
   options: {
-    c3?: boolean;
     clip?: boolean;
     draft?: boolean;
     tower?: boolean;
     hints?: "on" | "off";
   } = {},
 ): Promise<Game> => {
-  const catalog = options.c3
-    ? catalogs.c3
-    : options.clip
-      ? catalogs.clip
-      : options.draft
-        ? catalogs.draft
-        : catalogs.next;
+  const catalog = options.clip ? catalogs.clip : options.draft ? catalogs.draft : catalogs.next;
   const dir = mkdtempSync(join(tmpdir(), "bloodtower-outcome-"));
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
@@ -457,9 +441,10 @@ describe("C3/16 outcome scene (win or loss)", () => {
     });
   });
 
-  it("EV-05 & EV-07: C3 win plays win scene, then win.chapter-1 (no finale line), then summary, with no CUE-003", async () => {
-    const game = await realGame(SEED, { c3: true, tower: true });
-    await game.session.applyTestSeed("~test-quests-done:herald+ambush");
+  it("C5/04 EV-02 & EV-07: the won finale plays win scene, then its flag's line, then summary, with no CUE-003", async () => {
+    // Replaces the C3 chapter 1 win (EV-05 & EV-07), which the retired switch played.
+    const game = await realGame(SEED, { tower: true });
+    await game.session.applyTestSeed("~test-finale~test-flag:seal-broken");
     await playUntilOutcome(game);
     expect(outcomeOf(game)).toMatchObject({
       stage: "scene",
@@ -476,18 +461,13 @@ describe("C3/16 outcome scene (win or loss)", () => {
     expect(outcomeOf(game)).toMatchObject({
       stage: "closing",
       sceneId: "win",
-      closingId: "win-chapter-1",
-      caption: OUTCOME_COPY.winChapter1,
+      closingId: "win-break",
+      caption: OUTCOME_COPY.winFinaleShattered,
       cue: null,
     });
 
     await game.tick(4_000);
-    expect(outcomeOf(game)).toMatchObject({
-      stage: "summary",
-      sceneId: "win",
-      summary: "1 days. 2 quests done. 1 skulls on the board.",
-      cue: null,
-    });
+    expect(outcomeOf(game)).toMatchObject({ stage: "summary", sceneId: "win", cue: null });
 
     await game.tick(4_000);
     expect(game.session.state().screen).toBe("session");
@@ -578,14 +558,6 @@ describe("C3/16 outcome scene (win or loss)", () => {
     expect(outcomeOf(game)).toMatchObject({ stage: "scene", lineId: null });
     await game.tick(4_000);
     expect(outcomeOf(game)).toMatchObject({ stage: "closing", lineId, clip: false });
-  });
-
-  it("#684: the chapter 1 win names its closing line from the pack", async () => {
-    const game = await realGame(SEED, { c3: true });
-    await game.session.applyTestSeed("~test-quests-done:herald+ambush");
-    await playUntilOutcome(game);
-    await game.tick(4_000);
-    expect(outcomeOf(game)).toMatchObject({ stage: "closing", lineId: "chapter-win.01~vo-01" });
   });
 
   it("#684: a loss to fallen buildings names that line", async () => {

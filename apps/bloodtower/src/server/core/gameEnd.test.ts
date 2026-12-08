@@ -90,7 +90,6 @@ const spaceIn = (kingdom: string, n: number): string => {
 };
 
 const PLAN: ChapterPlan = {
-  c3EndAfterChapter1: true,
   sealBreakMin: 2,
   foeLevel: { chapter1: 1, perChapter: 1 },
   seals: [{ id: "seal-a", name: "Seal A", glyph: "glyph-a", boon: "boon-a" }],
@@ -104,8 +103,7 @@ const PLAN: ChapterPlan = {
         { id: "ambush", spaceId: spaceIn("N", 1) },
       ],
     },
-    // A second chapter, so chapter 1 is not the finale: C3 ends after chapter 1 (Q-C3-01).
-    { id: "ch-2", index: 2, kingdoms: ["E"], quests: [{ id: "c2-a", spaceId: spaceIn("E", 0) }] },
+    // One chapter, so chapter 1 is the finale: the game is won when the Tower is (C5/04).
   ],
 };
 
@@ -190,11 +188,14 @@ const armChapters = (session: CoreSession, ending: "win" | "loss" | "none") => {
   const state = session.state();
   const play = state.play;
   if (!play) throw new Error("No play state.");
-  configureChapters(play, PLAN);
+  const chapters = configureChapters(play, PLAN);
   const frame = state.loops.stack.find((row) => row.loopId === "chapter");
   if (!frame) throw new Error("No chapter frame.");
   frame.local = { ...(frame.local as object), chapter: 1 };
   if (ending === "win") {
+    // The Tower is already won: the finale then ends the game won at the end of the day.
+    chapters.towerUnlocked = true;
+    chapters.towerWon = true;
     ensureClock(play).supply = 24;
     ensureQuests(play).done.push("herald", "ambush");
     markQuestWon(play);

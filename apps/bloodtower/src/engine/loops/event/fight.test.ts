@@ -21,7 +21,6 @@ const inLevel2Chapter = (state: ShellState): ShellState => {
   configureChapters(state.play, {
     chapters: [{ id: "one", index: 1, kingdoms: ["N"], quests: [] } as never],
     seals: [],
-    c3EndAfterChapter1: false,
     sealBreakMin: 0,
     foeLevel: { chapter1: 2, perChapter: 1 },
   });

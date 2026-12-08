@@ -1,6 +1,6 @@
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
 import type { KingdomId } from "../loops/chapter/board.ts";
-import { endsAtC4Chapter, endsGame, tryChapters } from "../loops/chapter/chapters.ts";
+import { isFinale, tryChapters } from "../loops/chapter/chapters.ts";
 import { tableDonePromptId, tableSealOpenPromptId } from "../loops/chapter/loop.ts";
 import type { PlayState } from "../loops/chapter/playState.ts";
 import { parseSkullRecordPrompt } from "../loops/day/skull.ts";
@@ -196,7 +196,7 @@ export const buildChapterBeat = (
   const breaksNext =
     stage === "close" &&
     towerLinked &&
-    (!endsGame(store, chapter) || endsAtC4Chapter(store, chapter)) &&
+    !isFinale(store, chapter) &&
     store.plan.seals.some((row) => !store.brokenSeals.includes(row.id));
   const rows = store.table
     ? ([
