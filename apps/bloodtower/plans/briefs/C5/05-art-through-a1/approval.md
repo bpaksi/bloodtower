@@ -38,19 +38,19 @@ One line per asset id in `packs/test/assets/index.json`; EV-04 checks every id i
 - [x] painting.tower-top-map — approved by Bob 2026-11-27
 - [x] painting.finale-win — approved by Bob 2026-11-27
 - [x] painting.finale-loss — approved by Bob 2026-11-27
-- [ ] chapter-card.01~vo-01 — approved by Bob
-- [ ] chapter-card.02~vo-01 — approved by Bob
-- [ ] chapter-card.03~vo-01 — approved by Bob
-- [ ] chapter-win.01~vo-01 — approved by Bob
-- [ ] chapter-win.03~vo-01 — approved by Bob
-- [ ] seal-break.01~vo-01 — approved by Bob
-- [ ] seal-break.02~vo-01 — approved by Bob
-- [ ] seal-break.03~vo-01 — approved by Bob
-- [ ] finale-win.shattered~vo-01 — approved by Bob
-- [ ] finale-win.oath~vo-01 — approved by Bob
-- [ ] finale-loss.skulls~vo-01 — approved by Bob
-- [ ] finale-loss.corruption~vo-01 — approved by Bob
-- [ ] finale-loss.fallen-buildings~vo-01 — approved by Bob
+- [x] chapter-card.01~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] chapter-card.02~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] chapter-card.03~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] chapter-win.01~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] chapter-win.03~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] seal-break.01~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] seal-break.02~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] seal-break.03~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] finale-win.shattered~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] finale-win.oath~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] finale-loss.skulls~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] finale-loss.corruption~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] finale-loss.fallen-buildings~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
 - [x] painting.cover — 16:9 Ruined Keep cover for 1.0 (Bob locked Nov 2 2026 via Warden) — approved by Bob 2026-11-27
 - [x] glow.cover — approved by Bob 2026-11-27
 - [x] painting.quest-herald — approved by Bob 2026-12-02
@@ -152,3 +152,5 @@ Not part of EV-04 (`packs/test/audio/`, no pack.yaml status field; #659). Nothin
 - [x] pg-music.m4a — Waiting music — approved by Bob 2026-12-04
 
 Change note 2026-12-04: Bob approved all four as final in chat at 8:51 AM ET ("Approve all four Ruined Keep ambience tracks as final and close #659."). The files were packed as drafts on 2026-12-03 from the Proving Ground v2 masters (PR #860). `audio/` has no pack.yaml status field, so the tick here is the record of final approval.
+
+Change note 2026-12-06: Bob approved all 13 #463 Ruined Keep narrator voice lines as final in chat with Warden at 10:14 AM ET ("all"). The Gemini TTS Charon drafts (2026-11-10, packed 2026-12-03) are declared `final` in `packs/test/pack.yaml`.
