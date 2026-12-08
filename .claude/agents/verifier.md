@@ -21,9 +21,10 @@ Run inside the step's worktree and use the ports in its `.wt.json`. Never connec
 
 1. Confirm `git rev-parse HEAD` is the PR head SHA. If it is not, stop and say so. Do not post a table for a different commit.
 2. Read every EV in `eval.md`. Run each one on that head.
+   - **Fix rounds (`Round > 1`):** Only re-run and re-judge EVs that failed in the previous round plus any EVs whose UI files changed in the fix-round diff. Carry forward EVs that already passed on the prior head with `pass (carried from <short sha>)` without re-attaching all passing screenshot pairs.
    - Method `unit` or `playwright`: run the test named in How. The proof is the test name and the command result. A missing test is a FAIL.
    - Method `screenshot`: capture the app at the named viewport and state, and render `mockup.html` at the same viewport. Attach both images. Judge them side by side against Pass evidence. Record pass or FAIL with a one-line reason. There is no pixel threshold. A missing mockup, viewport, or state is a FAIL.
-3. Post the eval table below as a PR comment: `gh pr comment <n> --body-file <file>`. That is your only write. Fill Head SHA, the round, and a row for every EV. Done means every row is pass on this head.
+3. Post the eval table below as a PR comment: `gh pr comment <n> --body-file <file>`. That is your only write. Fill Head SHA, the round, and a row for every EV. Done means every row is pass on this head. If re-judging a single EV on the **same head** (e.g., after an owner ruling), post a short 1-line EV addendum instead of a second full `## Eval table` comment.
 
 ## When the PR has no eval.md
 
