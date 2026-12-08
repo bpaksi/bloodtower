@@ -175,6 +175,29 @@ describe("C4/09 EV-05, EV-13 the round result lines", () => {
     expect(markup).toContain('data-battle-hero="hero-a"');
     expect(markup).not.toContain('data-battle-hero="hero-b"');
   });
+  it.each([2, 0])("a Howl round reads the round and the %i regrown, with no hit (#905)", (n) => {
+    const markup = html(
+      scene({
+        stage: "beat",
+        round: 3,
+        beat: {
+          kind: "round-lost",
+          round: 3,
+          heroId: null,
+          cut: null,
+          hit: null,
+          regrown: n,
+          holdMs: 4000,
+          lineId: null,
+          waitsForPick: false,
+        },
+      }),
+    );
+    expect(markup).toMatch(
+      new RegExp(`data-battle-result=""[^>]*>Round 3: the foe regrows ${n}\\.<`),
+    );
+    expect(markup).not.toContain("data-hit-chip");
+  });
   it("victory reads `The foe falls. Victory.`", () => {
     const markup = html(
       scene({
