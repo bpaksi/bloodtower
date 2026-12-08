@@ -33,8 +33,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: UI-026.
 - Method: screenshot
 - How: mockup `#phase1`..`#phase3`.
-- Pass evidence: pixel diff under 1% against `#phase1`, `#phase2`, `#phase3`.
-- Fails if: any image over 1% diff.
+- Pass evidence: pixel diff against `#phase1`, `#phase2`, `#phase3` under 1% where reachable; otherwise the PR names each remaining difference with screenshots and Bob approves. (Amended 2026-12-07, Bob via bt-build, PR #910.)
+- Fails if: an image over 1% diff has a difference the PR does not name with a screenshot, or Bob has not approved.
 
 ### EV-05 — The toolbar is on every state
 - Requirement: every iPad state has the bottom toolbar, "?" at the left and the gear at the right (C3 rule, Bob 2026-10-31 10:37 AM ET).

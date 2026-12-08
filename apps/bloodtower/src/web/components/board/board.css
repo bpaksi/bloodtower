@@ -3418,6 +3418,62 @@
   opacity: 0.45;
 }
 
+/* C5/08 mockup: his battle is one card 80% of the board, the strength line and its bar on one row. */
+.bt-board[data-board-layer="move"] > .bt-battle[data-boss] {
+  width: 80%;
+}
+
+/* His paintings are 16:9; the box takes their shape, so the wide card cuts nothing off them. */
+.bt-foe-panel[data-foe-phase] .bt-foe-painting {
+  flex: 0 0 auto;
+  aspect-ratio: 16 / 9;
+}
+
+.bt-foe-panel[data-foe-phase] .bt-foe-strength-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.bt-board .bt-foe-panel[data-foe-phase] .bt-foe-strength {
+  margin: 0;
+}
+
+.bt-foe-panel[data-foe-phase] .bt-foe-bar {
+  flex: 1;
+  min-width: 12rem;
+}
+
+/* C5/08 Q-C5-08: with no tower the board shows the phase change itself, one shake of the panel. */
+.bt-battle[data-boss-shake] .bt-foe-panel {
+  animation: bt-boss-shake 0.7s ease-in-out 1;
+}
+
+@keyframes bt-boss-shake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  15% {
+    transform: translate(-10px, 3px) rotate(-0.8deg);
+  }
+  35% {
+    transform: translate(9px, -3px) rotate(0.7deg);
+  }
+  55% {
+    transform: translate(-6px, 2px) rotate(-0.4deg);
+  }
+  75% {
+    transform: translate(4px, -1px) rotate(0.3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-battle[data-boss-shake] .bt-foe-panel {
+    animation: none;
+  }
+}
+
 .bt-foe-hero[data-picked="true"] .bt-row__title::after {
   content: " ✓";
 }
