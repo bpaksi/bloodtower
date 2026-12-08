@@ -55,10 +55,13 @@ export const BATTLE_ACTION = "battle";
 
 export type { BattleContext };
 
-/** SND-037 Battle Start, the horn; SND-038 Battle Victory (CUE-010). The hit is a light sequence. */
+/**
+ * SND-037 Battle Start, the horn; SND-038 Battle Victory (CUE-010). The hit is a light sequence with
+ * no sound: LSQ-005 Angry Strobe 01 (DEC-616), by its name in `TOWER_LIGHT_SEQUENCES`.
+ */
 export const BATTLE_HORN_SOUND_INDEX = 37;
 export const BATTLE_VICTORY_SOUND_INDEX = 38;
-export const BATTLE_HIT_LIGHT_SEQUENCE = "battle-hit";
+export const BATTLE_HIT_LIGHT_SEQUENCE = "angryStrobe01";
 /**
  * C5/08, DEC-567, DEC-616: the Tower's adversary's shows. Arrival is the horn, then LSQ-020 Whole
  * Tower Breathing; each phase change is the foe event sound (SND-065) with a flare, one command.
