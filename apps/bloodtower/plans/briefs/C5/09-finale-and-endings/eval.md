@@ -40,8 +40,8 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: SCR-018.
 - Method: screenshot
 - How: mockup `#vote`, `#shattered`, `#holds`.
-- Pass evidence: pixel diff under 1% against `#vote`, `#shattered`, `#holds`.
-- Fails if: any image over 1% diff.
+- Pass evidence: pixel diff under 1% against `#vote`, `#shattered`, `#holds` where reachable, otherwise the PR names each remaining difference and Bob approves (Bob, 2026-12-08).
+- Fails if: an image is over 1% diff with a difference the PR does not name, or Bob has not approved.
 
 ### EV-06 — The win line is voiced
 - Requirement: Q-C5-07 (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET).

@@ -8,6 +8,7 @@ import {
   type BattleScene,
   type GearView,
   type HintView,
+  type LastChoiceScene,
   type TombScene,
 } from "../../../protocols/v2/views.ts";
 import {
@@ -86,10 +87,17 @@ import {
 import { type GroupTurnLocal, virtuePanelOf, virtuePromptId } from "../group-turn/loop.ts";
 import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
-import { LAST_CHOICE_ACTION, lastChoiceDevice, lastChoiceLabel } from "../scene/vote.ts";
+import {
+  LAST_CHOICE_ACTION,
+  lastChoiceDevice,
+  lastChoiceLabel,
+  voteForDevices,
+  voteForPromptsOf,
+  votePromptsOf,
+} from "../scene/vote.ts";
 import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
 import { tombLabel, tombSceneOf } from "../tomb/view.ts";
-import { TOWER_ACTION, TOWER_LOOP_ID, towerLabel } from "../tower/loop.ts";
+import { activeLastChoice, TOWER_ACTION, TOWER_LOOP_ID, towerLabel } from "../tower/loop.ts";
 import { towerSceneOf } from "../tower/view.ts";
 import { BOARD_SET_UP_PROMPT } from "./enter.ts";
 import { fixPositionRefusal } from "./gear.ts";
@@ -791,12 +799,51 @@ const buildOutcome = (state: ShellState): OutcomeView | null => {
   });
 };
 
+/** The Tower's last choice (C5/09): who has voted, and the presses; never what anyone chose. */
+const buildLastChoice = (state: ShellState): LastChoiceScene | null => {
+  const open = activeLastChoice(state.loops.stack);
+  if (!open || !state.play) return null;
+  const scene = ensureQuests(state.play).towerEnd;
+  if (!scene) throw new Error("The last choice runs and the game has no end scene.");
+  const { vote, silent } = open;
+  const presses = (promptIds: string[]) =>
+    promptIds.map((promptId, index) => ({ optionId: vote.options[index] ?? "", promptId }));
+  const toVote = (heroId: string) => vote.votes[heroId] === undefined;
+  const seated = seatOrder(state.play, vote.voters);
+  return {
+    round: vote.round,
+    options: vote.options.map((id) => {
+      const option = scene.options.find((row) => row.id === id);
+      if (!option) throw new Error(`The end scene has no option ${id}.`);
+      return { id, label: option.label };
+    }),
+    voters: seated.map((heroId) => ({
+      heroId,
+      name: heroName(state, heroId),
+      voted: !toVote(heroId),
+      prompts: toVote(heroId) ? presses(votePromptsOf(vote, heroId)) : [],
+    })),
+    voteFor: (silent ? seated.filter(toVote) : []).map((heroId) => {
+      const devices = voteForDevices(vote, heroId, state.holdings);
+      return {
+        heroId,
+        name: heroName(state, heroId),
+        shownTo: seated.filter((id) => devices.includes(state.holdings[id] ?? "")),
+        prompts: presses(voteForPromptsOf(vote, heroId, state.holdings)),
+      };
+    }),
+  };
+};
+
 const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   if (state.screen !== "play" && state.screen !== "pause") return null;
   const play = state.play;
   if (!play) return null;
   const board = play.content.board;
   const outcome = buildOutcome(state);
+  // The last choice and the ending's beats are centred cards: no room, battle or waiting box under.
+  const lastChoice = outcome ? null : buildLastChoice(state);
+  const ending = outcome !== null || lastChoice !== null;
 
   const { actingId, movesLeft, waiting } = actingGroupOf(state);
 
@@ -811,9 +858,10 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     ...dayPanels,
     virtue: outcome ? null : buildVirtue(state),
     event: outcome ? null : buildEvent(state),
-    battle: outcome ? null : buildBattle(state),
-    tomb: outcome ? null : buildTomb(state),
-    tower: outcome ? null : towerSceneOf(play, state.loops.stack, (id) => heroName(state, id)),
+    battle: ending ? null : buildBattle(state),
+    tomb: ending ? null : buildTomb(state),
+    tower: ending ? null : towerSceneOf(play, state.loops.stack, (id) => heroName(state, id)),
+    ...(lastChoice ? { lastChoice } : {}),
     party: outcome ? null : buildParty(state),
     ...(!outcome && (play.standingFoes?.length ?? 0) > 0
       ? {
@@ -860,7 +908,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     // The no-tower skull lines sit in the skull panel (PT-07), not in a second waiting box.
     // Nor in a box over the groups card (CU/04) or the outcome scene (C3/16): both sit centred.
     waitingFor:
-      waiting && actingName && !outcome && !onSkullSim(state) && !dayPanels.groupsCard
+      waiting && actingName && !ending && !onSkullSim(state) && !dayPanels.groupsCard
         ? `${actingName} is choosing`
         : null,
     groups: play.groups.map((group) => {
