@@ -54,6 +54,8 @@ export type GameOptions = {
   packsDir?: string;
   /** Test seed markers set while chapter 1's card is up, before the first group turn. */
   onChapterCard?: string;
+  /** Runs on the Story board before it loads, for an init script. */
+  onBoard?: (board: Page) => Promise<void>;
 };
 
 const each = (marker: string, value: (id: string) => string) =>
@@ -143,6 +145,7 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
   const board = await context.newPage();
   await board.setViewportSize(BOARD_SIZE);
   await installBoardSocket(board);
+  await options.onBoard?.(board);
   await board.goto("/board");
   await installSessionSocketHook(pad);
   await installSendCounter(pad);
@@ -398,7 +401,13 @@ export const quitToSession = async (pad: Page) => {
 export const resumeGame = async (
   browser: Browser,
   testInfo: TestInfo,
-  from: { databasePath: string; seed: string },
+  from: {
+    databasePath: string;
+    seed: string;
+    onBoard?: (board: Page) => Promise<void>;
+    /** The saved game had a tower and this host has none: say so once the heroes are held. */
+    goOnWithoutTower?: boolean;
+  },
 ) => {
   const session = await startAcceptanceHost(testInfo, {
     databasePath: from.databasePath,
@@ -411,13 +420,19 @@ export const resumeGame = async (
   const board = await context.newPage();
   await board.setViewportSize(BOARD_SIZE);
   await installBoardSocket(board);
+  await from.onBoard?.(board);
   await board.goto("/board");
   await installSessionSocketHook(pad);
   await installSendCounter(pad);
   await grantWakeLock(pad);
   await pad.goto(`/join?code=${session.host.joinCode}`);
+  if (from.goOnWithoutTower) await setSoundAndKeep(pad);
   await act(pad, "continue-saved-game", "continue");
   await holdHeroesFromTest(pad, [...FOUR]);
+  if (from.goOnWithoutTower) {
+    await pad.locator('button[data-pause-ask="go-on-without"]').click({ timeout: WAIT_MS });
+    await actByAction(pad, "go-on-without");
+  }
   await finishPieceCheck(pad);
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: WAIT_MS });
   // One iPad takes every hero back: the shape of a `Game`, so the shared steps take it too.
