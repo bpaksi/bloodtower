@@ -1,7 +1,7 @@
 "use client";
 
 import type { TOWER_VIEWS, TowerScene } from "bloodtower-protocols";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
@@ -32,7 +32,6 @@ export const TOWER_COPY = {
     stair_guard: "Stair guard",
     warden: "The Warden",
   } satisfies Record<Kind, string>,
-  placeholder: "PLACEHOLDER: room view: placeholder art",
   hitPoints: (hp: { hp: number; max: number } | null) =>
     hp ? `${hp.hp}/${hp.max} HP` : "unavailable",
   ipadLevel: (level: number) => `Level ${level}`,
@@ -64,6 +63,44 @@ export const TOWER_SCREEN = defineScreen({
   mockupRef: "apps/bloodtower/plans/briefs/C5/07-tower-screens/mockup.html",
 });
 
+/** A Tower painting could not be loaded. Logged and toasted (decision 0003). */
+export const TOWER_PICTURE = "tower-picture";
+
+/** The door's and the trap's room view (#935, Bob 2026-12-08). */
+const ROOM_PAINTING = "painting.keep-crypt~left-corridor";
+
+/** The map half's backdrop, by level: 1 basement, 2 main, 3 top. */
+const MAP_PAINTINGS = [
+  "painting.tower-basement-map",
+  "painting.tower-main-map",
+  "painting.tower-top-map",
+];
+
+/** A painting from the pack. One that fails to load is logged and leaves nothing in its place. */
+function TowerPicture({ assetId, className }: { assetId: string; className: string }) {
+  const [failed, setFailed] = useState<string | undefined>();
+  const src = packStillImageUrl(`${assetId}.webp`);
+  if (failed === assetId) return null;
+  return (
+    // biome-ignore lint/performance/noImgElement: pack art is a static file on the session host
+    <img
+      className={className}
+      data-tower-art={assetId}
+      src={src}
+      alt=""
+      onError={() => {
+        setFailed(assetId);
+        void reportPageLog({
+          level: "error",
+          code: TOWER_PICTURE,
+          message: `The picture ${assetId} could not be loaded from ${src}.`,
+          source: "board",
+        });
+      }}
+    />
+  );
+}
+
 function HitPoints({ heroes }: { heroes: TowerScene["heroes"] }) {
   return (
     <ul className="bt-list">
@@ -82,10 +119,15 @@ function HitPoints({ heroes }: { heroes: TowerScene["heroes"] }) {
   );
 }
 
-/** UI-066, the map half: the level, its three rooms with the stair guard last, the group. */
+/**
+ * UI-066, the map half: the level, its three rooms with the stair guard last, the group, laid over
+ * the level's map painting.
+ */
 function LevelMap({ tower }: { tower: TowerScene }) {
+  const painting = MAP_PAINTINGS[tower.level - 1];
   return (
-    <div data-tower-map="">
+    <div className="bt-tower-chart" data-tower-map="">
+      {painting ? <TowerPicture assetId={painting} className="bt-tower-chart__art" /> : null}
       <div className="bt-tower-map">
         {tower.rooms.map((room) => (
           <div
@@ -109,14 +151,6 @@ function LevelMap({ tower }: { tower: TowerScene }) {
         </div>
       )}
     </div>
-  );
-}
-
-function RoomArt() {
-  return (
-    <p className="bt-tower-placeholder" data-tower-placeholder="">
-      {TOWER_COPY.placeholder}
-    </p>
   );
 }
 
@@ -163,7 +197,9 @@ function RoomView({ tower, battle }: { tower: TowerScene; battle: ReactNode }) {
       {tower.view === "door" && tower.roomsFound === 0 ? (
         <Line id="opening">{TOWER_COPY.opening}</Line>
       ) : null}
-      {tower.view === "door" || tower.view === "trap" ? <RoomArt /> : null}
+      {tower.view === "door" || tower.view === "trap" ? (
+        <TowerPicture assetId={ROOM_PAINTING} className="bt-tower-room-art" />
+      ) : null}
       {tower.view === "warden" ? <WardenPainting /> : null}
       {tower.view === "trap" ? (
         <>
