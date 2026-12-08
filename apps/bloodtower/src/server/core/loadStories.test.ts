@@ -2,6 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { outcomeLineId } from "../../engine/loops/game/outcomeLine.ts";
 import { initialShellState } from "../../engine/loops/session/state.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
 import { project } from "../../engine/views/project.ts";
@@ -14,6 +15,18 @@ const pickStoryDoors = (catalog: ReturnType<typeof loadStoryCatalog>) => {
   state.screen = "pick-story";
   return project(projectShellView(state), { kind: "device", deviceId: "ipad-0" }).doors;
 };
+
+describe("The drawn tie's voice (#463, C5/09 tie.again)", () => {
+  it("is a packed clip in packs/test, and the drawn beat names it", () => {
+    const story = loadStoryCatalog(packsDir).stories.find((item) => item.card.id === "test");
+    const narration = story?.play?.narration;
+    expect(narration?.clips).toContain("finale-tie.again~vo-01");
+    const end = { outcome: "won", sceneId: "win", chapter: 3 } as Parameters<
+      typeof outcomeLineId
+    >[1];
+    expect(outcomeLineId(narration, end, null, "drawn")).toBe("finale-tie.again~vo-01");
+  });
+});
 
 describe("Pick story doors (C2-14, EV-03)", () => {
   it("has one door per story pack, Dracula not playable, and no load error", () => {
