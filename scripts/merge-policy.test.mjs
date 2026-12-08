@@ -1591,6 +1591,27 @@ describe("merge-policy clean-merge approval carry-forward (#923)", () => {
     assert.equal(result.tier, "bob");
   });
 
+  it("does not carry forward an older APPROVE past a nearer ancestor's REQUEST_CHANGES", () => {
+    const OLDER = "e".repeat(40);
+    const result = classify(
+      pr({
+        files: [file("apps/bloodtower/src/web/Screen.tsx")],
+        labels: ["kind:code"],
+        issue: CODE_ISSUE,
+        approvedAncestors: [OLD, OLDER],
+        comments: [
+          {
+            body: `Review A (Grok Bot), head ${OLDER}, verdict APPROVE`,
+            authorAssociation: "OWNER",
+          },
+          review("Review B", "APPROVE", OLDER),
+          review("Review B", "REQUEST_CHANGES", OLD),
+        ],
+      }),
+    );
+    assert.equal(result.tier, "bob");
+  });
+
   it("cleanMergeAncestors collects verified clean main-merge parents and stops on dirty trees", () => {
     const MAIN_TIP = "c".repeat(40);
     const TREE = "d".repeat(40);

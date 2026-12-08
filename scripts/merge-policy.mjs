@@ -303,7 +303,7 @@ export const reviewsOn = (comments, head, approvedAncestors = []) => {
     const older = byHead.get(ancestor);
     if (!older) continue;
     for (const [kind, entry] of Object.entries(older)) {
-      if (!reviews[kind] && entry.verdict === "APPROVE") reviews[kind] = entry;
+      if (!reviews[kind]) reviews[kind] = entry;
     }
   }
   return reviews;
