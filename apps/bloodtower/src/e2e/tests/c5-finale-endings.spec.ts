@@ -185,6 +185,7 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
       await expect(board.locator('[data-voter="hero-b"]')).toHaveAttribute("data-voted", "false");
       await expect(deviceMain(game.pad).locator("h2.bt-title")).toHaveText("See the Story board.");
       await expectToolbar(game.pad);
+      await checkHelp(game.pad, "finale-and-endings", HELP);
       await measureMockup(browser, testInfo, board, {
         brief: BRIEF,
         tab: "s=1",
@@ -200,6 +201,7 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
       await expect(deviceMain(game.pad).locator("h2.bt-title")).toHaveText(TIE);
       await expect(votes(game.pad)).toHaveCount(2);
       await expectToolbar(game.pad);
+      await checkHelp(game.pad, "finale-and-endings", HELP);
       await measureMockup(browser, testInfo, board, {
         brief: BRIEF,
         tab: "s=2",
@@ -231,6 +233,10 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
       await actOn(game.pad, offer.getByRole("button", { name: "Shatter the shard" }));
 
       await toEnding(game, "closing");
+      await expect(board.locator("audio[data-outcome-audio]")).toHaveAttribute(
+        "data-outcome-audio",
+        "finale-win.shattered~vo-01",
+      );
       await expect(deviceMain(game.pad).locator("[data-see-board]")).toHaveText(
         "See the Story board.",
       );
