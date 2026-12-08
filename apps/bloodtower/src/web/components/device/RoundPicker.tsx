@@ -3,6 +3,7 @@
 import type { BattleScene, DeviceView } from "bloodtower-protocols";
 import { type ReactNode, useEffect, useState } from "react";
 import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
+import { REWARD_HELP_SCREEN, showsBattleEnd } from "./RewardTaker.tsx";
 import { FightTowerMark } from "./TowerMark.tsx";
 
 /** How long a newly asked hero's buttons hold, so a double tap cannot pick for them. */
@@ -14,6 +15,7 @@ type BattleHeroView = BattleScene["heroes"][number];
 /** Copy table, C4/10 (Loremaster 2026-11-12; rows 29 and 30 filled 2026-11-15). Braces are filled in. */
 export const ROUND_COPY = {
   round: (n: number) => `Round ${n}`,
+  warden: "The Warden",
   prompt: "Fight or Retreat?",
   fight: "Fight",
   retreat: "Retreat",
@@ -55,6 +57,22 @@ const heldHeroes = (view: DeviceView, scene: BattleScene): BattleHeroView[] =>
 /** True when this iPad shows the round picker's own states, not the beat's "See the Story board." */
 export const showsRoundPicker = (view: DeviceView, scene: BattleScene): boolean =>
   scene.beat === null && scene.stage !== "closed" && heldHeroes(view, scene).length > 0;
+
+/** C5/08: the help sheet of every state of The Warden's battle (Copy `help.boss-screen`). */
+export const BOSS_HELP_SCREEN = "boss-screen";
+
+/**
+ * The help sheet of the battle on this iPad: C4/11's for its close, The Warden's own for every other
+ * state of his battle (C5/08), else the picker's while this iPad has a choice, the board's after.
+ */
+export const battleHelpFor = (view: DeviceView, scene: BattleScene): string =>
+  showsBattleEnd(scene)
+    ? REWARD_HELP_SCREEN
+    : scene.foe.boss
+      ? BOSS_HELP_SCREEN
+      : showsRoundPicker(view, scene)
+        ? "round-picker"
+        : "battle-board";
 
 const find = (view: DeviceView, suffix: string): Offered | undefined =>
   view.actions.find((action) => isBattleButton(action) && action.promptId.endsWith(suffix));
@@ -125,6 +143,11 @@ export function RoundPicker({
     <div className="flex flex-col items-center gap-2 text-center" data-fight-heading="">
       {round === null ? (
         <p className="bt-label" data-fight-label="" aria-hidden="true" />
+      ) : scene.foe.boss ? (
+        // C5/08 Copy `ipad.warden`: his battle is headed with his name, not the round.
+        <p className="bt-label" data-fight-label="">
+          {ROUND_COPY.warden}
+        </p>
       ) : (
         <p className="bt-label" data-round-label="" data-fight-label="">
           {ROUND_COPY.round(round)}

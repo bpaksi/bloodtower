@@ -59,6 +59,13 @@ export type { BattleContext };
 export const BATTLE_HORN_SOUND_INDEX = 37;
 export const BATTLE_VICTORY_SOUND_INDEX = 38;
 export const BATTLE_HIT_LIGHT_SEQUENCE = "battle-hit";
+/**
+ * C5/08, DEC-567, DEC-616: the Tower's adversary's shows. Arrival is the horn, then LSQ-020 Whole
+ * Tower Breathing; each phase change is the foe event sound (SND-065) with a flare, one command.
+ */
+export const BOSS_ARRIVAL_LIGHT_SEQUENCE = "wholeTowerBreathing";
+export const BOSS_PHASE_LIGHT_SEQUENCE = "flareThenFlicker";
+export const BOSS_PHASE_SOUND_INDEX = 65;
 
 export type BattleBeat = {
   kind: BattleBeatKind;
@@ -70,6 +77,15 @@ export type BattleBeat = {
   swept?: { heroId: string; hit: number }[];
   /** A Howl landed: the wounds the foe regrew, in place of a hit. */
   regrown?: number;
+  /** The Tower's adversary: the phase his painting shows on this beat (C5/08). */
+  phase?: number;
+  /**
+   * A "boss-phase" beat on screen: the tower plays the show when one is linked, else the board does.
+   * Unset while the beat is still queued.
+   */
+  show?: "tower" | "board";
+  /** The adversary's tower cue for this beat has had its turn: a restart never plays it again. */
+  cued?: boolean;
   wait: BattleWait;
   waitDone: boolean;
   /** The reward Reveal with a card to give: it waits for the Give to press, not its wait (C4/11 EV-12). */
@@ -255,9 +271,15 @@ export const towerCueParams = (
     ? { ...params, volume: keptVolume ?? DEFAULT_TOWER_VOLUME }
     : params;
 
+/** A tower is linked and the table has not gone on without it. */
+const towerPlays = (): boolean => {
+  const shell = shellState();
+  return shell.towerLinked && !shell.towerWithout;
+};
+
 const towerCue = (capabilityId: string, params: Record<string, unknown>): void => {
   const shell = shellState();
-  if (!shell.towerLinked || shell.towerWithout) return;
+  if (!towerPlays()) return;
   requestTowerCommand(capabilityId, towerCueParams(capabilityId, params, shell.keptVolume));
 };
 
@@ -332,6 +354,8 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
     group.spaceId = close.spaceId;
   }
   for (const row of close.log) clock.events.push({ kind: row.kind });
+  // C5/08 EV-15: The Warden's fall is written once; `applied` keeps a restart from writing it twice.
+  if (s.foe.boss && result.kind === "won") clock.events.push({ kind: "boss.defeated" });
   // UI-040 (Bob, 2026-11-27): with one hero present the card is that hero's, and no one picks.
   const solo = s.heroes.length === 1 ? (s.heroes[0]?.id ?? null) : null;
   if (close.card && solo) giveCard(play, solo, close.card);
@@ -367,6 +391,12 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
   const rows = local.battle.log.slice(local.seen);
   if (rows.length === 0) return local;
   let next: BattleLocal = { ...local, seen: local.battle.log.length, beats: [...local.beats] };
+  // C5/08: the phase his painting shows as these rows play out. A phase row moves it on, so the
+  // painting changes with the "boss-phase" beat and not with the round result before it.
+  // `battle.phases` rises only with a "boss.phase" log row (`firePhases`), so taking off the rows
+  // not yet shown leaves the phase these rows started in. A new way to change phase must log one.
+  const boss = local.battle.foe.boss !== undefined;
+  let phase = local.battle.phases - rows.filter((row) => row.kind === "boss.phase").length + 1;
   for (const row of rows) {
     // DEC-461: a spent card leaves the hero for the rest of the game.
     if (row.kind === "item.spent") {
@@ -414,6 +444,16 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
       if (!won && regrown === null) {
         towerCue("lighting.sequence", { sequence: BATTLE_HIT_LIGHT_SEQUENCE });
       }
+    } else if (row.kind === "boss.phase") {
+      // Its show waits for the beat to come on screen (`cueBeat`).
+      phase = Number(row.data.phase) + 1;
+      beat = {
+        kind: "boss-phase",
+        round: local.battle.round,
+        heroId: null,
+        cut: null,
+        hit: null,
+      };
     } else if (row.kind === "battle.close") {
       const kind = String(row.data.kind);
       beat = {
@@ -430,12 +470,14 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
         cut: null,
         hit: null,
       };
-      if (kind === "won")
+      // The adversary's waits for the victory beat, so it cannot cut a phase show short.
+      if (kind === "won" && !boss)
         towerCue("sound.play-stateful", { soundIndex: BATTLE_VICTORY_SOUND_INDEX });
     }
     if (!beat) continue;
     // A game lost here ends the loop at once: no beat holds it (DEC-676).
     if (beat.kind === "game-lost") continue;
+    if (boss) beat = { ...beat, phase: Math.min(3, phase) };
     next = pushBeat(next, beat);
     if (row.kind === "battle.close") {
       // C4/03: the close is written now, once, so its beats show what it gave and took.
@@ -463,6 +505,29 @@ const pushBeat = (
     ...(waitsForPick ? { waitsForPick } : {}),
   });
   return next;
+};
+
+/**
+ * C5/08 (DEC-567, Q-C5-08): the adversary's cues go out as their beat comes on screen, not as the
+ * round resolves, so each show matches its painting and a blow over both lines plays one after the
+ * other. The beat is marked in the same step, so a restart plays nothing again.
+ */
+const cueBeat = (local: BattleLocal): BattleLocal => {
+  const [beat, ...rest] = local.beats;
+  if (!beat || beat.cued || !local.battle.foe.boss) return local;
+  if (beat.kind === "boss-phase") {
+    const show = towerPlays() ? "tower" : "board";
+    towerCue("lighting.sequence", {
+      sequence: BOSS_PHASE_LIGHT_SEQUENCE,
+      soundIndex: BOSS_PHASE_SOUND_INDEX,
+    });
+    return { ...local, beats: [{ ...beat, show, cued: true }, ...rest] };
+  }
+  if (beat.kind === "victory") {
+    towerCue("sound.play-stateful", { soundIndex: BATTLE_VICTORY_SOUND_INDEX });
+    return { ...local, beats: [{ ...beat, cued: true }, ...rest] };
+  }
+  return local;
 };
 
 const change = (local: BattleLocal, battle: BattleState): BattleLocal => {
@@ -665,6 +730,8 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     );
     // CUE-010: the horn is on the tower when one is linked; the board plays it otherwise (Q-C4-14).
     towerCue("sound.play-stateful", { soundIndex: BATTLE_HORN_SOUND_INDEX });
+    // C5/08, DEC-567: his arrival is the horn and then a light show (DEC-616 beat 1).
+    if (warden) towerCue("lighting.sequence", { sequence: BOSS_ARRIVAL_LIGHT_SEQUENCE });
     syncHeroes(play, battle);
     return takeBeats({
       groupId: input.groupId,
@@ -707,6 +774,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     if (isGameLost(play)) return { local: { ...local, done: true }, passComplete: true };
     if (local.done) return { local, passComplete: true };
     if (local.beats.length > 0) {
+      local = cueBeat(local);
       // The reward Reveal's Give to buttons are its only press (C4/11); other beats offer none.
       offerBattle(local, ctx);
       return { local, passComplete: false };
@@ -987,10 +1055,22 @@ const spendTotalOf = (s: BattleState): { spendTotal?: BattleScene["spendTotal"] 
   return heroIds.length > 0 ? { spendTotal: { fight, wild, heroIds } } : {};
 };
 
-/** DEC-567, DEC-909: the adversary's phase (1 to 3) and what is left of their deck. */
-const bossViewOf = (s: BattleState): NonNullable<BattleScene["foe"]["boss"]> => {
+/**
+ * DEC-567, DEC-909: the adversary's phase (1 to 3) and what is left of their deck. A result beat
+ * shows the phase it was made in (C5/08), so a round's result stays in the phase it was won in
+ * until the "boss-phase" beat changes the painting.
+ */
+const bossViewOf = (
+  s: BattleState,
+  beat: BattleBeat | null,
+): NonNullable<BattleScene["foe"]["boss"]> => {
   const { cardsLeft, rendsLeft } = deckPiles(s);
-  return { phase: s.phases + 1, cardsLeft, rendsLeft };
+  return {
+    phase: beat?.phase ?? s.phases + 1,
+    cardsLeft,
+    rendsLeft,
+    abilities: [...WARDEN.abilities],
+  };
 };
 
 /** The battle as the board and the iPads read it. Null when the stack holds no battle. */
@@ -1035,7 +1115,7 @@ export const battleSceneOf = (
       wounds: s.foe.wounds,
       start: local.foeStart,
       traits: local.traits.slice(0, 2),
-      ...(s.foe.boss ? { boss: bossViewOf(s) } : {}),
+      ...(s.foe.boss ? { boss: bossViewOf(s, beat) } : {}),
     },
     heroes: s.heroes.map((hero) => {
       const sheet = heroSheet(clock, hero.id);
@@ -1094,6 +1174,8 @@ export const battleSceneOf = (
           hit: beat.hit,
           ...(beat.swept ? { swept: beat.swept } : {}),
           ...(beat.regrown === undefined ? {} : { regrown: beat.regrown }),
+          ...(beat.phase === undefined ? {} : { phase: beat.phase }),
+          ...(beat.show === undefined ? {} : { show: beat.show }),
           holdMs: beat.wait.maxMs,
           lineId: beat.wait.lineId,
           waitsForPick: beat.waitsForPick === true,

@@ -7,6 +7,7 @@ import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { BattleReward } from "./BattleReward";
+import { BOSS_COPY, BossPhaseCue, bossShakes } from "./BossPhase";
 import { DialogFrame } from "./DialogFrame";
 import { FOE_COPY, FoePanel, joinNames } from "./FoePanel";
 import { RetreatResult } from "./RetreatResult";
@@ -42,6 +43,7 @@ export const BATTLE_VISUAL_STATES = [
   "closed",
   "round-won",
   "round-lost",
+  "boss-phase",
   "victory",
   "reward",
   "taken",
@@ -85,8 +87,11 @@ export const beatLine = (scene: Scene): string | null => {
           ? joinNames(beat.swept.map((row) => nameOf(scene, row.heroId)))
           : nameOf(scene, beat.heroId),
       );
+    case "boss-phase":
+      return BOSS_COPY.phase;
     case "victory":
-      return BATTLE_COPY.victory;
+      // C5/08 `board.falls`: The Warden's own line, in place of an ordinary foe's.
+      return scene.foe.boss ? BOSS_COPY.falls : BATTLE_COPY.victory;
     case "reward":
     case "taken":
     case "retreat":
@@ -96,8 +101,24 @@ export const beatLine = (scene: Scene): string | null => {
   }
 };
 
+type Line = { key: string; attr: string; text: string };
+
+/**
+ * C5/08 `boss.opening`: The Warden's first line, before a round is fought. It stands with the first
+ * Fight or Retreat; with no Retreat there is no such step, so it stands with the first picks.
+ */
+const openingLines = (scene: Scene): Line[] => {
+  const arriving =
+    scene.stage === "choice"
+      ? scene.round === 0
+      : scene.stage === "actions" && scene.round === 1 && !scene.canRetreat;
+  return scene.foe.boss && !scene.beat && arriving
+    ? [{ key: "opening", attr: "data-boss-opening", text: BOSS_COPY.opening }]
+    : [];
+};
+
 /** The line under the foe panel for the step the battle is on (the board's words, Copy `board.*`). */
-const stepLines = (scene: Scene): { key: string; attr: string; text: string }[] => {
+const stepLines = (scene: Scene): Line[] => {
   if (scene.beat) {
     const text = beatLine(scene);
     return text ? [{ key: "beat", attr: "data-battle-result", text }] : [];
@@ -106,6 +127,7 @@ const stepLines = (scene: Scene): { key: string; attr: string; text: string }[] 
     const lines: { key: string; attr: string; text: string }[] = [
       { key: "prompt", attr: "data-battle-prompt", text: BATTLE_COPY.prompt },
     ];
+    lines.unshift(...openingLines(scene));
     // PT-17: one line naming every standing hero one fall from defeat, beside the prompt.
     const marked = scene.warn.map((id) => nameOf(scene, id));
     if (marked.length > 0) {
@@ -128,7 +150,7 @@ const stepLines = (scene: Scene): { key: string; attr: string; text: string }[] 
     ];
   }
   if (scene.stage === "actions") {
-    const lines: { key: string; attr: string; text: string }[] = [];
+    const lines: Line[] = openingLines(scene);
     // A silent hero no iPad can pick for has a line of their own below, so this one leaves them out.
     const alone = scene.pickFor.filter((offer) => offer.shownTo.length === 0);
     const waiting = scene.waiting
@@ -246,6 +268,8 @@ export function BattleScene({ scene, framed = true }: { scene: Scene; framed?: b
       data-battle-scene={scene.stage}
       data-battle-round={scene.round}
       data-battle-beat={scene.beat?.kind ?? undefined}
+      data-boss={scene.foe.boss ? "" : undefined}
+      data-boss-shake={bossShakes(scene) ? "" : undefined}
     >
       <Frame {...(framed ? { size: "default" as const } : {})} className="bt-ink-in" role="status">
         <FoePanel scene={scene} heading={onTop ? drawn : undefined} />
@@ -264,6 +288,8 @@ export function BattleScene({ scene, framed = true }: { scene: Scene; framed?: b
         {/* @bt-visual-ignore: the result is the "retreat", "fall" and "game-lost" variants */}
         {endBeat && !won ? <RetreatResult scene={scene} /> : null}
       </Frame>
+      {/* @bt-visual-ignore: the phase sound has no picture; the shake is the "boss-phase" variant */}
+      {scene.foe.boss ? <BossPhaseCue scene={scene} /> : null}
     </section>
   );
 }

@@ -29,6 +29,8 @@ export const HELP_LINES: Record<string, string> = {
     "Pick Fight or Retreat on your iPad, then Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard.",
   "round-picker":
     "Choose Fight or Retreat, then each hero picks Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard. The round starts when everyone has picked.",
+  // C5/08 Copy `help.boss-screen` (Loremaster 2026-10-31): every state of The Warden's battle.
+  "boss-screen": "The Warden's last battle. Pick Fight or Retreat on your iPad, then your action.",
   // C4/11 (Loremaster 2026-10-31): the reward, retreat and fall states share one sheet.
   "reward-and-retreat": "Tap Give to {hero} on an iPad to choose who takes the card.",
   "quest-scene": "A quest is in front of you. Pick one of its options.",
@@ -70,7 +72,7 @@ export const helpScreenFor = (
       | undefined;
   },
   inEvent: boolean,
-  battle: "round-picker" | "battle-board" | "reward-and-retreat" | null = null,
+  battle: string | null = null,
 ): string | undefined => {
   const onPlay = !view.screen || view.screen === "play";
   const quest = view.table?.building?.quest;

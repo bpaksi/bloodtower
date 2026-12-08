@@ -370,6 +370,123 @@ describe("Q-C4-15 the foe painting is the pack's still for the foe's level", () 
   });
 });
 
+/** C5/08 (Q-C5-02): The Warden has one painting per phase, at whatever level he fights. */
+describe("C5/08 EV-01 The Warden's painting is the one of his phase", () => {
+  const warden = (level: number, phase: number) =>
+    scene({
+      foe: {
+        id: "warden",
+        name: "The Warden",
+        level,
+        wounds: 20,
+        start: 20,
+        traits: ["Melee", "Humanoid"],
+        boss: { phase, cardsLeft: 8, rendsLeft: 2, abilities: ["Crushing blow", "Ward"] },
+      },
+    });
+  it("shows foe.warden~phase-N at the levels 4, 5 and 6 (easy, normal, hard)", () => {
+    for (const level of [4, 5, 6]) {
+      for (const phase of [1, 2, 3]) {
+        const markup = html(warden(level, phase));
+        expect(markup, `level ${level} phase ${phase}`).toContain(
+          `data-foe-painting="warden-phase-${phase}"`,
+        );
+        expect(markup).toMatch(
+          new RegExp(`<img src="[^"]*/assets/foe\\.warden~phase-${phase}\\.webp" alt=""`),
+        );
+      }
+    }
+  });
+  it("names the Warden's two abilities as chips apart from the two trait chips (DEC-688)", () => {
+    const markup = html(warden(5, 1));
+    expect(markup.match(/data-foe-trait=/g)).toHaveLength(2);
+    expect(markup).toMatch(/data-foe-ability="crushing-blow"[^>]*>Crushing blow</);
+    expect(markup).toMatch(/data-foe-ability="ward"[^>]*>Ward</);
+  });
+  it("an ordinary foe has no ability chip", () => {
+    expect(html(scene())).not.toContain("data-foe-ability");
+  });
+  const beatOf = (kind: NonNullable<Scene["beat"]>["kind"], extra = {}) => ({
+    kind,
+    round: 1,
+    heroId: null,
+    cut: null,
+    hit: null,
+    holdMs: 4000,
+    lineId: null,
+    waitsForPick: false,
+    ...extra,
+  });
+  it("heads the opening with the locked board.foe line, not `Foe:` (screen-spec)", () => {
+    expect(text(html(warden(5, 1)))).toContain("The Warden. Strength left: 20.");
+    expect(text(html(warden(5, 1)))).not.toContain("Foe:");
+  });
+  it("speaks his opening line at the first Fight or Retreat, and not in a later round", () => {
+    const opening =
+      'The Warden waits at the top, in what is left of his armour. "I kept it forty years," he says. "Then it spoke."';
+    // The engine counts a round when it is fought, so the arrival is round 0.
+    const first = { ...warden(5, 1), stage: "choice" as const, round: 0, beat: null };
+    expect(text(html(first)).replaceAll("&quot;", '"')).toContain(opening);
+    expect(html({ ...first, round: 1 })).not.toContain("data-boss-opening");
+    expect(html(scene({ stage: "choice", round: 0 }))).not.toContain("data-boss-opening");
+  });
+  it("with no Retreat there is no choice step, so the first picks carry the opening (EV-22)", () => {
+    const picks = { ...warden(5, 1), stage: "actions" as const, round: 1, canRetreat: false };
+    expect(html(picks)).toContain("data-boss-opening");
+    expect(html({ ...picks, round: 2 })).not.toContain("data-boss-opening");
+    expect(html({ ...picks, canRetreat: true })).not.toContain("data-boss-opening");
+  });
+  it("keeps his foe line above a round result, as the mockup's round result tab draws it", () => {
+    for (const kind of ["round-won", "round-lost"] as const) {
+      const markup = html({ ...warden(5, 1), stage: "beat", beat: beatOf(kind, { cut: 4 }) });
+      expect(markup, kind).toMatch(
+        /data-foe-caption=""[^>]*>The Warden\. Strength left: 20\.<[\s\S]*data-battle-result=""/,
+      );
+    }
+    // A phase change and an ordinary foe's result still stand in the foe line's place.
+    const phased = { ...warden(5, 2), stage: "beat" as const, beat: beatOf("boss-phase") };
+    expect(html(phased)).not.toContain("data-foe-caption");
+    const ordinary = scene({ stage: "beat", beat: beatOf("round-won", { cut: 4 }) });
+    expect(html(ordinary)).not.toContain("data-foe-caption");
+  });
+  it("EV-01, EV-08: a phase beat reads `The Warden changes.`, with no button and the tick", () => {
+    const markup = html({
+      ...warden(5, 2),
+      stage: "beat",
+      beat: beatOf("boss-phase", { phase: 2, show: "board" }),
+    });
+    expect(markup).toMatch(
+      /data-foe-heading=""[\s\S]*data-battle-result=""[^>]*>The Warden changes\./,
+    );
+    expect(markup).not.toMatch(/<button/);
+    expect(text(markup)).toContain("Moves on by itself.");
+    expect(markup).toContain('data-foe-painting="warden-phase-2"');
+  });
+  it("EV-11: the victory beat reads `The Warden falls.`, an ordinary foe's `The foe falls. Victory.`", () => {
+    const falls = html({ ...warden(5, 3), stage: "beat", beat: beatOf("victory") });
+    expect(text(falls)).toContain("The Warden falls.");
+    expect(text(falls)).not.toContain("The foe falls.");
+    const plain = html(scene({ stage: "beat", beat: beatOf("victory") }));
+    expect(text(plain)).toContain("The foe falls. Victory.");
+  });
+  it("EV-02, Q-C5-08: with no tower the board shakes and plays the sound; with a tower it does neither", () => {
+    const phaseOn = (show: "tower" | "board") =>
+      html({ ...warden(5, 2), stage: "beat", beat: beatOf("boss-phase", { phase: 2, show }) });
+    expect(phaseOn("board")).toContain("data-boss-shake");
+    expect(phaseOn("tower")).not.toContain("data-boss-shake");
+    // Only the Warden's scene has the sound element, whatever beat it is on.
+    expect(phaseOn("board")).toMatch(/<audio[^>]*data-boss-cue=/);
+    expect(html(warden(5, 1))).not.toContain("data-boss-shake");
+    expect(html(scene())).not.toContain("data-boss-cue");
+  });
+  it("the packed phase paintings exist in the test pack", () => {
+    const assets = join(import.meta.dirname, "../../../../../../packs/test/assets");
+    for (const phase of [1, 2, 3]) {
+      expect(existsSync(join(assets, `foe.warden~phase-${phase}.webp`))).toBe(true);
+    }
+  });
+});
+
 const findImages = (
   node: ReactNode,
   out: ReactElement<Record<string, unknown>>[] = [],
