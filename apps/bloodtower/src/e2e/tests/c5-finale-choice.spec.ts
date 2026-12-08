@@ -16,8 +16,8 @@ import { actOn, deviceMain } from "./support/device.ts";
 /**
  * C5/03 EV-04: the resolved last choice survives Continue. A test seed leaves only The Warden, two
  * wounds from falling. He falls, four heroes on one iPad vote to shatter the shard, and the game is
- * quit on the win scene, before the chosen ending's line. After a host restart and Continue the
- * ending is still the shattered one and no vote is asked.
+ * quit on the chosen ending's line. After a host restart and Continue the ending is still the
+ * shattered one and no vote is asked.
  */
 
 const HP = `~test-hp:${FOUR.map((id) => `${id}=30/30`).join(",")}`;
@@ -67,11 +67,7 @@ const run = async (browser: Browser, testInfo: TestInfo) => {
       );
     }
     await expect(votes(first)).toHaveCount(0, { timeout: WAIT_MS });
-    await tickUntil(
-      first,
-      async () => (await first.board.getByText("Chapter cleared.").count()) > 0,
-    );
-    await expect(first.board.getByText(SHATTERED)).toHaveCount(0);
+    await tickUntil(first, async () => (await first.board.getByText(SHATTERED).count()) > 0);
     await quitToSession(first.pad);
   } finally {
     await closeAll(first);
@@ -88,7 +84,7 @@ const run = async (browser: Browser, testInfo: TestInfo) => {
 };
 
 test.describe("C5/03 the last choice", { tag: "@ipad-only" }, () => {
-  test("EV-04: shatter the shard, quit before the ending, Continue: still shattered", async ({
+  test("EV-04: shatter the shard, quit on the ending, Continue: still shattered", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);

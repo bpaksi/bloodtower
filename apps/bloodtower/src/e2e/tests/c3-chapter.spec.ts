@@ -285,8 +285,8 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expect(board.locator('[data-chapter-beat="reveal"], [data-set-table]')).toHaveCount(0);
       await expect(pad.locator('button[data-prompt-id^="skull-record--"]')).toHaveCount(0);
       clock.advance(4_000);
-      // C3/16: the win outcome (scene -> the flag's closing line -> summary) follows the close Scroll.
-      for (const stage of ["scene", "closing", "summary"]) {
+      // C5/09: the finale's outcome (the flag's line -> scene -> summary) follows the close Scroll.
+      for (const stage of ["closing", "scene", "summary"]) {
         await expect(deviceMain(pad)).toHaveAttribute("data-outcome-stage", stage, {
           timeout: 20_000,
         });

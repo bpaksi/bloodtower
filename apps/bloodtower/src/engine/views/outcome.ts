@@ -6,7 +6,9 @@ import { type GameEnd, type LossWay, pickWinLine, type WinLineRow } from "../loo
  * Story board and iPad. Words come verbatim from the brief's locked Copy table (Loremaster
  * 2026-11-12). Beat order:
  * - Loss: scene (Painting + loss narration + CUE-003) -> summary -> Game stats.
- * - Win:  scene (Painting + "Chapter cleared.") -> closing (Loremaster / finale line) -> summary -> Game stats.
+ * - Win:  scene (Painting + "Chapter cleared.") -> closing (Loremaster line) -> summary -> Game stats.
+ * - Finale (C5/09, Q-C5-09): drawn (only after a second tie) -> closing ("The choice is made." and
+ *   the ending's line) -> scene -> summary -> Game stats.
  */
 
 export const OUTCOME_COPY = {
@@ -26,6 +28,10 @@ export const OUTCOME_COPY = {
     "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.",
   /** A total fall in the Tower (DEC-956). Loremaster's words, accepted by Bob 2026-12-05 (#898). */
   lossTower: "The Tower keeps you. No one comes down the stairs, and the roads are his for good.",
+  /** C5/09 Copy `tie.again`: after a second tie, before `board.decided`. It names no result. */
+  tieAgain: "Tied again. The draw decides.",
+  /** C5/09 Copy `board.decided`. */
+  decided: "The choice is made.",
   tickAuto: "Moves on by itself.",
   summary: (days: number, questsDone: number, skullsOnBoard: number) =>
     `${days} days. ${questsDone} quests done. ${skullsOnBoard} skulls on the board.`,
@@ -49,9 +55,13 @@ const LOSS_TEXT_BY_WAY: Record<LossWay, string> = {
   tower: OUTCOME_COPY.lossTower,
 };
 
-export type OutcomeStage = "scene" | "closing" | "summary";
+export type OutcomeStage = "drawn" | "scene" | "closing" | "summary";
 
 export type OutcomeClosing = { id: string; text: string };
+
+/** The closing line of one of the finale's two endings. */
+export const isFinaleClosing = (closing: OutcomeClosing | null): boolean =>
+  closing !== null && FINALE_WIN_LINES.some((line) => line.id === closing.id);
 
 export type OutcomeSummaryCounts = {
   days: number;
@@ -83,7 +93,15 @@ export type OutcomeView = {
   holdMs: number;
   lineId: string | null;
   clip: boolean;
+  /** The line above the caption: `board.decided` over a finale ending's line (C5/09). */
+  lead?: string | null;
+  /** How many of the iPad tick's three dots are filled. */
+  dots?: number;
 };
+
+/** A finale shows its line before its scene, so its two beats share the second dot. */
+const dotsFor = (stage: OutcomeStage, closing: OutcomeClosing | null): number =>
+  stage === "summary" ? 3 : stage === "closing" || isFinaleClosing(closing) ? 2 : 1;
 
 /**
  * Picks the win closing line (Q-C3-23, Q-C4-01, DEC-663, DEC-664).
@@ -111,12 +129,16 @@ export const buildOutcomeView = (snapshot: OutcomeSnapshot): OutcomeView => {
   const caption =
     stage === "summary"
       ? null
-      : stage === "closing"
-        ? (closing?.text ?? null)
-        : lost
-          ? LOSS_TEXT_BY_WAY[reason ?? "skulls"]
-          : OUTCOME_COPY.winScene;
+      : stage === "drawn"
+        ? OUTCOME_COPY.tieAgain
+        : stage === "closing"
+          ? (closing?.text ?? null)
+          : lost
+            ? LOSS_TEXT_BY_WAY[reason ?? "skulls"]
+            : OUTCOME_COPY.winScene;
   return {
+    lead: stage === "closing" && isFinaleClosing(closing) ? OUTCOME_COPY.decided : null,
+    dots: dotsFor(stage, closing),
     stage,
     outcome: end.outcome,
     reason,

@@ -470,7 +470,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     }
   });
 
-  test("EV-04, EV-05, EV-07, EV-08, EV-09, EV-10: a finale win plays win scene, its flag's line, summary, Game stats; no CUE-003", async ({
+  test("EV-04, EV-05, EV-07, EV-08, EV-09, EV-10: a finale win plays its flag's line, win scene, summary, Game stats; no CUE-003", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(240_000);
@@ -480,13 +480,26 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await table.host.host.applyTestSeed(
         "~test-quests-done:herald+ambush~test-finale~test-flag:seal-broken",
       );
+      // C5/09: a finale win opens on the ending's line, with no painting and no outcome-scene help.
       await playUntilOutcome(table);
-      await outcomeStageIs(table, "scene");
+      await outcomeStageIs(table, "closing");
 
-      // EV-09: happy path reached win scene with 0 gear opens.
+      // EV-09: happy path reached the ending with 0 gear opens.
       await expect(boardMain(board)).toHaveAttribute("data-gear-opens", "0");
 
-      // EV-05: win scene first.
+      // EV-05: the closing line of the flag first, and not the other one (DEC-664).
+      const closing = board.locator(
+        '.bt-dialog-frame[data-outcome-scene="win"][data-outcome-stage="closing"]',
+      );
+      await expect(closing.locator("[data-outcome-caption]")).toHaveText(COPY.winFinaleShattered);
+      await expect(closing).not.toContainText(COPY.winFinaleHolds);
+      await expectNoNext(pad);
+
+      // EV-05: the win scene second. C5/09 EV-10: with no clip the line holds 4 s (±200 ms).
+      clock.advance(3_800);
+      await holdsFor(250, () => outcomeStageIs(table, "closing"));
+      clock.advance(200);
+      await outcomeStageIs(table, "scene");
       const scene = board.locator(
         '.bt-dialog-frame[data-outcome-scene="win"][data-outcome-stage="scene"]',
       );
@@ -511,16 +524,6 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       // EV-08 & EV-10: toolbar + Help on win scene.
       await expectToolbar(pad);
       await expectHelp(pad, "scene", "win");
-
-      // EV-05: the closing line of the flag next, and not the other one (DEC-664).
-      clock.advance(4_000);
-      await outcomeStageIs(table, "closing");
-      const closing = board.locator(
-        '.bt-dialog-frame[data-outcome-scene="win"][data-outcome-stage="closing"]',
-      );
-      await expect(closing.locator("[data-outcome-caption]")).toHaveText(COPY.winFinaleShattered);
-      await expect(closing).not.toContainText(COPY.winFinaleHolds);
-      await expectNoNext(pad);
 
       // EV-05: summary line third.
       clock.advance(4_000);
@@ -558,8 +561,6 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       try {
         await table.host.host.applyTestSeed(`~test-finale~test-flag:${flag}`);
         await playUntilOutcome(table);
-        await outcomeStageIs(table, "scene");
-        table.clock.advance(4_000);
         await outcomeStageIs(table, "closing");
         return (await table.board.locator("[data-outcome-caption]").innerText()).trim();
       } finally {
