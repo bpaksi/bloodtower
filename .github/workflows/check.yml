@@ -208,8 +208,34 @@ jobs:
   # scripts/check-playwright-image.mjs (`pnpm check:repo`) fails when they differ. No
   # bluetooth or udev headers: pnpm runs install scripts only for esbuild and lefthook
   # (pnpm-workspace.yaml), so nothing here compiles the native tower library.
-  e2e:
+  e2e-build:
     needs: scope
+    if: github.event_name == 'pull_request' && needs.scope.outputs.needs_e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: pnpm setup
+        uses: pnpm/action-setup@v4
+      - name: node setup
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+      # Build once and share apps/bloodtower/src/web/out across all four e2e shards (#929).
+      - name: build
+        run: pnpm --dir apps/bloodtower build
+      - name: upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: bloodtower-web-out
+          path: apps/bloodtower/src/web/out
+          retention-days: 1
+
+  e2e:
+    needs: [scope, e2e-build]
     if: github.event_name == 'pull_request' && needs.scope.outputs.needs_e2e == 'true'
     runs-on: ubuntu-latest
     container:
@@ -238,10 +264,12 @@ jobs:
           cache: pnpm
       - name: pnpm install
         run: pnpm install --frozen-lockfile
-      # The same build the e2e webServer would run (pack lint, then next build). Done once
-      # here; E2E_PREBUILT=1 tells the webServer not to build it again.
-      - name: build
-        run: pnpm --dir apps/bloodtower build
+      # Download the shared static export from e2e-build; E2E_PREBUILT=1 skips rebuilding.
+      - name: download web build
+        uses: actions/download-artifact@v4
+        with:
+          name: bloodtower-web-out
+          path: apps/bloodtower/src/web/out
       - name: playwright e2e (shard ${{ matrix.shard }}/4)
         env:
           E2E_PREBUILT: "1"
@@ -264,7 +292,7 @@ jobs:
   # The required status. `always()` matters: a skipped job counts as a pass for branch
   # protection, so this job must run and fail when an earlier job failed or was cancelled.
   check:
-    needs: [scope, suite, e2e]
+    needs: [scope, suite, e2e-build, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -273,18 +301,20 @@ jobs:
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           SUITE_RESULT: ${{ needs.suite.result }}
+          E2E_BUILD_RESULT: ${{ needs.e2e-build.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e=${E2E_RESULT}"
+          echo "scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT}"
           ok=true
-          # `suite` and `e2e` are skipped when scope says they are not needed. They are
+          # `suite`, `e2e-build` and `e2e` are skipped when scope says they are not needed. They are
           # also skipped when scope failed, which the first test catches.
           [ "$SCOPE_RESULT" = "success" ] || ok=false
           case "$SUITE_RESULT" in success | skipped) ;; *) ok=false ;; esac
+          case "$E2E_BUILD_RESULT" in success | skipped) ;; *) ok=false ;; esac
           case "$E2E_RESULT" in success | skipped) ;; *) ok=false ;; esac
           if [ "$ok" != true ]; then
-            echo "::error::check failed: scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e=${E2E_RESULT}"
+            echo "::error::check failed: scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT}"
             exit 1
           fi
