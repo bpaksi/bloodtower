@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import type { CommandLifecyclePayload } from "@dark-tower/tower";
 import {
   createAdapterEventList,
   createCommandExecutor,
@@ -60,57 +62,14 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
   const store = createStateStore();
   const records = createTowerRecords(store);
   const feed = feedStateStore(session, store, { skulls: records });
-  let idleOutcome: "ok" | "failed" | null = null;
-  let idleReason = "";
-  let rotateOutcome: "ok" | "failed" | null = null;
-  let rotateReason = "";
+  /** The latest stage of each command still being waited on, by command id. */
+  const waiting = new Map<string, CommandLifecyclePayload | undefined>();
   const executor = createCommandExecutor({
     session,
     records,
     onLifecycle: (payload) => {
       feed.refresh();
-      if (payload.capabilityId === "mechanics.rotate-drum") {
-        if (payload.stage === "confirmed") {
-          rotateOutcome = "ok";
-          return;
-        }
-        if (
-          payload.stage === "failed" ||
-          payload.stage === "timed-out" ||
-          payload.stage === "rejected" ||
-          payload.stage === "indeterminate"
-        ) {
-          rotateOutcome = "failed";
-          rotateReason =
-            payload.reason ??
-            (payload.stage === "indeterminate"
-              ? "Tower command mechanics.rotate-drum was not answered."
-              : `Tower command mechanics.rotate-drum ${payload.stage}.`);
-        }
-        return;
-      }
-      if (payload.capabilityId !== "lighting.all-off") return;
-      if (payload.stage === "confirmed") {
-        idleOutcome = "ok";
-        return;
-      }
-      if (payload.stage === "indeterminate" && payload.written === false) {
-        idleOutcome = "ok";
-        return;
-      }
-      if (
-        payload.stage === "failed" ||
-        payload.stage === "timed-out" ||
-        payload.stage === "rejected" ||
-        payload.stage === "indeterminate"
-      ) {
-        idleOutcome = "failed";
-        idleReason =
-          payload.reason ??
-          (payload.stage === "indeterminate"
-            ? "Tower command lighting.all-off was not answered."
-            : `Tower command lighting.all-off ${payload.stage}.`);
-      }
+      if (waiting.has(payload.commandId)) waiting.set(payload.commandId, payload);
     },
   });
   const listeners = new Set<() => void>();
@@ -121,6 +80,54 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
   session.onTowerReport(() => notify());
 
   const snapshot = () => mapShellTower(session.status());
+
+  /** Sends one command, once, and returns the stage it ended on. */
+  const submit = async (capabilityId: string, params: Record<string, unknown>) => {
+    const commandId = `cmd-${randomUUID()}`;
+    waiting.set(commandId, undefined);
+    try {
+      await executor.submit({ commandId, clientId: "bloodtower-host", capabilityId, params });
+      return waiting.get(commandId);
+    } finally {
+      waiting.delete(commandId);
+    }
+  };
+
+  /** Turns how a command ended into the host's answer, and logs anything but a confirmation. */
+  const judge = (
+    capabilityId: string,
+    end: CommandLifecyclePayload | undefined,
+    log: HostLogger,
+  ): "ok" | "failed" => {
+    const stage = end?.stage;
+    if (stage === "confirmed") return "ok";
+    const reason = end?.reason?.trim() ?? "";
+    // A drum that did not confirm its turn counts as failed, answered or not.
+    if (capabilityId === "mechanics.rotate-drum") {
+      log.error(
+        "tower-command-failed",
+        reason ||
+          (stage === "indeterminate" || stage === undefined
+            ? `Tower command ${capabilityId} was not answered.`
+            : `Tower command ${capabilityId} ${stage}.`),
+      );
+      return "failed";
+    }
+    if (stage === "indeterminate") {
+      // Nothing had to be written: the tower was already dark.
+      if (capabilityId === "lighting.all-off" && end?.written === false) return "ok";
+      log.warn(
+        "tower-command-unanswered",
+        `Tower command ${capabilityId} indeterminate: ${reason || "The tower did not answer."}`,
+      );
+      return "ok";
+    }
+    log.error(
+      "tower-command-failed",
+      `Tower command ${capabilityId} ${stage ?? "ended with no outcome"}: ${reason || "No reason was given."}`,
+    );
+    return "failed";
+  };
 
   const runCapability = async (
     capabilityId: string,
@@ -138,57 +145,9 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
         notify();
         return "ok";
       }
-      if (capabilityId === "lighting.all-off") {
-        idleOutcome = null;
-        idleReason = "";
-        await executor.submit({
-          commandId: `cmd-${Date.now()}`,
-          clientId: "bloodtower-host",
-          capabilityId,
-          params,
-        });
-        notify();
-        if (idleOutcome !== "ok") {
-          log.error(
-            "tower-command-failed",
-            idleReason.trim() === ""
-              ? "Tower command lighting.all-off was not answered."
-              : idleReason,
-          );
-          return "failed";
-        }
-        return "ok";
-      }
-      if (capabilityId === "mechanics.rotate-drum") {
-        rotateOutcome = null;
-        rotateReason = "";
-        await executor.submit({
-          commandId: `cmd-${Date.now()}`,
-          clientId: "bloodtower-host",
-          capabilityId,
-          params,
-        });
-        notify();
-        if (rotateOutcome !== "ok") {
-          log.error(
-            "tower-command-failed",
-            rotateReason.trim() === ""
-              ? "Tower command mechanics.rotate-drum was not answered."
-              : rotateReason,
-          );
-          return "failed";
-        }
-        return "ok";
-      }
-      const commandId = `cmd-${Date.now()}`;
-      await executor.submit({
-        commandId,
-        clientId: "bloodtower-host",
-        capabilityId,
-        params,
-      });
+      const end = await submit(capabilityId, params);
       notify();
-      return "ok";
+      return judge(capabilityId, end, log);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       log.error(
