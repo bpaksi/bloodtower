@@ -19,7 +19,7 @@ import {
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
-import { actOn, deviceMain } from "./support/device.ts";
+import { actOn, deviceMain, holdsFor } from "./support/device.ts";
 import { measureMockup } from "./support/mockupDiff.ts";
 
 /**
@@ -116,11 +116,78 @@ const toEnding = async (table: Table, name: "drawn" | "closing") => {
   await stage(table, name);
 };
 
-/** The line holds until its audio ends, or for 4 s with no clip (EV-10, EV-11). */
+type HeldWindow = { __btHeld: Array<() => void> | null; __btRelease: () => number };
+
+/**
+ * The board ends the finale line itself (its clip's end, or 4 s after a refused start), which would
+ * race the checks on the line. This holds the board's report until the test lets it go.
+ */
+const holdLineEnd = async (board: Page): Promise<void> => {
+  await board.addInitScript(() => {
+    const win = window as unknown as HeldWindow;
+    const send = WebSocket.prototype.send;
+    win.__btHeld = [];
+    WebSocket.prototype.send = function (this: WebSocket, data) {
+      if (win.__btHeld && typeof data === "string" && data.includes('"finale-win.')) {
+        win.__btHeld.push(() => send.call(this, data));
+        return;
+      }
+      send.call(this, data);
+    };
+    win.__btRelease = () => {
+      const held = win.__btHeld ?? [];
+      win.__btHeld = null;
+      for (const go of held) go();
+      return held.length;
+    };
+  });
+};
+
+/** Sends what was held, and stops holding. Returns how many reports the board had made. */
+const releaseLineEnd = (board: Page) =>
+  board.evaluate(() => (window as unknown as HeldWindow).__btRelease());
+
+const clipState = (board: Page) =>
+  board.locator("audio[data-outcome-audio]").evaluate((node) => {
+    const audio = node as HTMLAudioElement;
+    return { playing: !audio.paused && !audio.ended, ended: audio.ended };
+  });
+
+/** Ends the line for a test that does not watch the clip itself. */
 const endLine = async (table: Table, lineId: string) => {
-  const clip = await table.board.locator("audio[data-outcome-audio]").count();
-  if (clip > 0) await reportNarrationEnded(table.board, lineId);
-  else tick(table, 4_100);
+  await releaseLineEnd(table.board);
+  await reportNarrationEnded(table.board, lineId);
+};
+
+/** The ending's flag, as often as the saved state log has it (EV-13). */
+const endingFlags = (databasePath: string): string[] => {
+  const opened = openDatabase(databasePath);
+  try {
+    const store = createEventStore(opened.db);
+    const gameId = store.getAutosave()?.gameId;
+    const checkpoint = gameId ? store.lastCheckpoint(gameId) : null;
+    if (!checkpoint) throw new Error("The host saved no checkpoint.");
+    const state = JSON.parse(checkpoint.stateJson) as { quests?: { log: string[] } | null };
+    return (state.quests?.log ?? []).filter((row) =>
+      ["flag:seal-broken", "flag:oath-sworn"].includes(row),
+    );
+  } finally {
+    opened.close();
+  }
+};
+
+/** A quiet table on one iPad: one line names everyone, and nothing is cut off at 1920×1080. */
+const expectQuietBoard = async (board: Page, first: "[data-vote-line]" | "[data-vote-tie]") => {
+  await expect(board.locator("[data-vote-waiting]")).toHaveText(
+    /^Waiting on: [^,]+, [^,]+, [^,]+, [^,]+\.$/,
+    { timeout: WAIT_MS },
+  );
+  await expect(board.locator("[data-vote-for]")).toHaveCount(0);
+  const frame = board.locator(".bt-last-choice");
+  await expect(frame).toBeInViewport({ ratio: 1 });
+  await expect(board.locator(first)).toBeInViewport({ ratio: 1 });
+  await expect(board.locator("[data-vote-waiting]")).toBeInViewport({ ratio: 1 });
+  expect(await frame.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThan(2);
 };
 
 const shownEvents = (databasePath: string): number => {
@@ -135,12 +202,12 @@ const shownEvents = (databasePath: string): number => {
 };
 
 /** From the ending's line through the outcome scene to Game stats, with no press. */
-const finishEnding = async (table: Table, line: string, lineId: string) => {
+const finishEnding = async (table: Table, line: string, end: () => Promise<void>) => {
   await stage(table, "closing");
   await expect(table.board.locator("[data-outcome-lead]")).toHaveText(DECIDED);
   await expect(table.board.locator("[data-outcome-caption]")).toHaveText(line);
   await expect(table.board.locator("main.bt-board button")).toHaveCount(0);
-  await endLine(table, lineId);
+  await end();
   await stage(table, "scene");
   await expect(table.board.locator("[data-outcome-caption]")).toHaveText("Chapter cleared.");
   tick(table, 4_100);
@@ -156,7 +223,10 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    const game = await playToVote(browser, testInfo, { layout: "four-pads" });
+    const game = await playToVote(browser, testInfo, {
+      layout: "four-pads",
+      onBoard: holdLineEnd,
+    });
     const { board } = game;
     try {
       const all = pads(game);
@@ -194,7 +264,10 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
       });
       await vote(game, "hero-b", SHATTER);
       await vote(game, "hero-c", SWEAR);
-      await vote(game, "hero-d", SWEAR);
+      // The fourth hero's Swear comes through another iPad's offer, so the presser's pick counts.
+      tick(game, 30_100);
+      const swear = game.pad.locator('[data-vote-for="hero-d"]');
+      await actOn(game.pad, swear.getByRole("button", { name: "Swear the oath" }));
 
       // The tie: one more vote.
       await expect(board.locator("[data-vote-tie]")).toHaveText(TIE, { timeout: WAIT_MS });
@@ -230,6 +303,8 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
       await expect(silent.locator("[data-vote-for]")).toHaveCount(0);
       // Nothing voted by itself: the silent seat still holds its own two buttons.
       await expect(votes(silent)).toHaveCount(2);
+      // A real board has been pressed before play, which lets the browser start audio.
+      await board.locator("body").click({ position: { x: 5, y: 5 } });
       await actOn(game.pad, offer.getByRole("button", { name: "Shatter the shard" }));
 
       await toEnding(game, "closing");
@@ -237,6 +312,11 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
         "data-outcome-audio",
         "finale-win.shattered~vo-01",
       );
+      await expect(board.locator("[data-outcome-caption]")).toHaveText(SHATTERED);
+      // EV-11: past 4 s on the host's clock, with the clip still playing, the line holds.
+      await expect.poll(async () => (await clipState(board)).playing).toBe(true);
+      tick(game, 4_500);
+      await holdsFor(500, () => stage(game, "closing"));
       await expect(deviceMain(game.pad).locator("[data-see-board]")).toHaveText(
         "See the Story board.",
       );
@@ -258,8 +338,38 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
         name: "ipad-shattered",
       });
       await expect(board.locator("main.bt-board")).toHaveAttribute("data-gear-opens", "0");
-      await finishEnding(game, SHATTERED, "finale-win.shattered~vo-01");
+      // EV-06: the clip plays to its end, and the board's report of that end moves the beat on.
+      await finishEnding(game, SHATTERED, async () => {
+        await expect
+          .poll(async () => (await clipState(board)).ended, { timeout: WAIT_MS })
+          .toBe(true);
+        await stage(game, "closing");
+        expect(await releaseLineEnd(board)).toBeGreaterThan(0);
+      });
       expect(shownEvents(game.session.databasePath)).toBe(1);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("four heroes on one iPad: a quiet vote is one line, with nothing cut off", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const game = await playToVote(browser, testInfo, {});
+    try {
+      tick(game, 30_100);
+      await expectQuietBoard(game.board, "[data-vote-line]");
+      await expect(game.board.locator("[data-vote-together]")).toBeInViewport({ ratio: 1 });
+      await expect(game.board.locator("[data-vote-option]")).toHaveCount(2);
+      // The shared iPad keeps each hero's own two buttons, and draws no offer.
+      await expect(votes(game.pad)).toHaveCount(8);
+      await expect(game.pad.locator("[data-vote-for]")).toHaveCount(0);
+
+      await voteAll(game, [SHATTER, SHATTER, SWEAR, SWEAR]);
+      await expect(game.board.locator("[data-vote-tie]")).toHaveText(TIE, { timeout: WAIT_MS });
+      tick(game, 30_100);
+      await expectQuietBoard(game.board, "[data-vote-tie]");
     } finally {
       await closeAll(game);
     }
@@ -279,7 +389,9 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
       await closeAll(first);
     }
 
-    const again = await resumeGame(browser, testInfo, { databasePath, seed: SEED });
+    const resume = { databasePath, seed: SEED, onBoard: holdLineEnd };
+    const again = await resumeGame(browser, testInfo, resume);
+    let flagged: string[] = [];
     try {
       await expect(again.board.locator('[data-voted="true"]')).toHaveCount(2, {
         timeout: WAIT_MS,
@@ -297,24 +409,61 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
       tick(again, 4_100);
       await stage(again, "closing");
       await expect(again.board.locator("[data-outcome-lead]")).toHaveText(DECIDED);
+      flagged = endingFlags(databasePath);
+      expect(flagged).toHaveLength(1);
     } finally {
       await closeAll(again);
     }
 
     // A restart on the ending's line: the same ending, and still one outcome scene.
-    const last = await resumeGame(browser, testInfo, { databasePath, seed: SEED });
+    const last = await resumeGame(browser, testInfo, resume);
     try {
       await stage(last, "closing");
       const line = await last.board.locator("[data-outcome-caption]").textContent();
-      expect([SHATTERED, HOLDS]).toContain(line);
-      await finishEnding(
-        last,
-        line ?? "",
-        line === SHATTERED ? "finale-win.shattered~vo-01" : "finale-win.oath~vo-01",
-      );
+      const shattered = flagged[0] === "flag:seal-broken";
+      expect(line).toBe(shattered ? SHATTERED : HOLDS);
+      // EV-13: the flag is in the state log once, on the beat shown again and on the next one.
+      expect(endingFlags(databasePath)).toEqual(flagged);
+      await finishEnding(last, line ?? "", async () => {
+        await endLine(last, shattered ? "finale-win.shattered~vo-01" : "finale-win.oath~vo-01");
+        await stage(last, "scene");
+        expect(endingFlags(databasePath)).toEqual(flagged);
+      });
       expect(shownEvents(databasePath)).toBe(1);
     } finally {
       await closeAll(last);
+    }
+  });
+
+  test("the Volume panel open on the vote comes back closed after a restart", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    // Volume needs a tower: the gear greys it out without one.
+    const first = await playToVote(browser, testInfo, { tower: true });
+    const { databasePath } = first.session;
+    try {
+      await first.pad.locator('[data-action="menu"]').click();
+      await first.pad.locator('[data-menu] [data-gear-item="volume"]').click();
+      await expect(first.board.locator('[data-panel="volume"]')).toBeVisible();
+      await expect(first.board.locator("main.bt-board")).toHaveAttribute("data-paused", "true");
+    } finally {
+      await closeAll(first);
+    }
+
+    const again = await resumeGame(browser, testInfo, {
+      databasePath,
+      seed: SEED,
+      goOnWithoutTower: true,
+    });
+    try {
+      await expect(votes(again.pad)).toHaveCount(8, { timeout: WAIT_MS });
+      await expect(again.pad.locator("[data-menu], [data-panel]")).toHaveCount(0);
+      await expect(again.board.locator("[data-menu], [data-panel]")).toHaveCount(0);
+      await expect(again.board.locator("main.bt-board")).toHaveAttribute("data-paused", "false");
+      await expectToolbar(again.pad);
+    } finally {
+      await closeAll(again);
     }
   });
 
@@ -322,7 +471,7 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    const game = await playToVote(browser, testInfo, { heroes: 1 });
+    const game = await playToVote(browser, testInfo, { heroes: 1, onBoard: holdLineEnd });
     try {
       tick(game, 30_100);
       const offer = game.board.locator('[data-vote-for="hero-a"]');
@@ -339,7 +488,16 @@ test.describe("C5/09 the last choice and the endings", { tag: "@ipad-only" }, ()
         device: "board",
         name: "board-holds",
       });
-      await finishEnding(game, HOLDS, "finale-win.oath~vo-01");
+      await expect(deviceMain(game.pad).locator("[data-see-board]")).toHaveText(
+        "See the Story board.",
+      );
+      await measureMockup(browser, testInfo, game.pad, {
+        brief: BRIEF,
+        tab: "s=4",
+        device: "ipad",
+        name: "ipad-holds",
+      });
+      await finishEnding(game, HOLDS, () => endLine(game, "finale-win.oath~vo-01"));
       expect(shownEvents(game.session.databasePath)).toBe(1);
     } finally {
       await closeAll(game);
