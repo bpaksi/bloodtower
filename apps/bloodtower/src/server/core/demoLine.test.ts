@@ -35,13 +35,13 @@ const temp = (label: string) => {
 
 const hashName = (seed: string, ext: string) => `${seed.repeat(64).slice(0, 64)}.${ext}`;
 
-/** The repo pack now declares this line as a draft with a file. A missing-file fixture has to
+/** The repo pack now declares this line as final with a file. A missing-file fixture has to
  *  drop that file and set the temp pack.yaml row back to placeholder, or the pack fails to load. */
 const markDemoLineMissing = (root: string) => {
   const packYaml = join(root, "test", "pack.yaml");
   const yaml = readFileSync(packYaml, "utf8");
   const next = yaml.replace(
-    /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: draft, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
+    /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
     '{id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "$1"}',
   );
   if (next === yaml) throw new Error("failed to mark seal-break.01~vo-01 as a missing placeholder");
