@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
@@ -66,7 +66,7 @@ const seededDatabase = (records: Seed[]): { databasePath: string; dir: string } 
           difficulty: null,
           partySize: seed.partySize ?? 1,
           // Best time compares games under one end rule (DEC-917); these games play the shipped one.
-          endRule: "chapter_3",
+          endRule: "finale",
           heroIds: ["hero-a"],
           how: seed.outcome === "quit" ? "quit" : seed.outcome === "won" ? "won" : "skulls",
           endDay: 4,
@@ -87,19 +87,8 @@ const seededDatabase = (records: Seed[]): { databasePath: string; dir: string } 
   return { databasePath, dir };
 };
 
-const c3Packs = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "c3-stats-packs-"));
-  const source = join(import.meta.dirname, "../../../../../packs");
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(source, id), join(root, id), { recursive: true });
-  }
-  const file = join(root, "base", "tuning.yaml");
-  const text = readFileSync(file, "utf8");
-  const edited = text.replace("c3_end_after_chapter_1: false", "c3_end_after_chapter_1: true");
-  if (edited === text) throw new Error("The tuning has no C3 switch to turn on.");
-  writeFileSync(file, edited);
-  return root;
-};
+/** Both quests done, and the running chapter made the won finale: the day's end wins the game. */
+const WIN_MARKERS = "~test-quests-done:herald+ambush~test-finale~test-flag:seal-broken";
 
 const installBoardSocket = async (page: Page) => {
   await page.addInitScript(() => {
@@ -140,14 +129,12 @@ type Table = {
 const openTable = async (
   browser: Browser,
   testInfo: TestInfo,
-  options: { c3?: boolean; tower?: boolean; seed?: string; seeded?: Seed[] } = {},
+  options: { tower?: boolean; seed?: string; seeded?: Seed[] } = {},
 ): Promise<Table> => {
-  const packsDir = options.c3 ? c3Packs() : undefined;
   const seeded = options.seeded ? seededDatabase(options.seeded) : null;
   const host = await startAcceptanceHost(testInfo, {
     seed: options.seed ?? BASE_SEED,
     fakeWait: true,
-    ...(packsDir ? { packsDir } : {}),
     ...(seeded ? { databasePath: seeded.databasePath } : {}),
   });
   const clock = host.waitClock;
@@ -192,7 +179,6 @@ const openTable = async (
       await padContext.close();
       await boardContext.close();
       await host.host.close();
-      if (packsDir) rmSync(packsDir, { recursive: true, force: true });
       if (seeded) rmSync(seeded.dir, { recursive: true, force: true });
     },
   };
@@ -400,7 +386,6 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
   }, testInfo) => {
     test.setTimeout(240_000);
     const table = await openTable(browser, testInfo, {
-      c3: true,
       // A win under another key and a loss under this one do not make this the second win.
       seeded: [
         { outcome: "won", activeMs: 10 * MIN, partySize: 4 },
@@ -409,7 +394,7 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
     });
     try {
       const { pad, board } = table;
-      await table.host.host.applyTestSeed("~test-quests-done:herald+ambush");
+      await table.host.host.applyTestSeed(WIN_MARKERS);
       await reachStats(table);
       const rows = await boardRows(board);
       expect(rows.labels).toEqual(ROWS);
@@ -439,7 +424,7 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
     browser,
   }, testInfo) => {
     test.setTimeout(240_000);
-    const table = await openTable(browser, testInfo, { c3: true });
+    const table = await openTable(browser, testInfo);
     try {
       const { pad, board } = table;
       // Quit mid-game: tonight's games list it as quit.
@@ -453,7 +438,7 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
       await act(pad, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad, ["hero-a"]);
       await finishPieceCheck(pad);
-      await table.host.host.applyTestSeed("~test-quests-done:herald+ambush");
+      await table.host.host.applyTestSeed(WIN_MARKERS);
       await reachStats(table);
 
       // Straight after the win.

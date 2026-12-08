@@ -7,7 +7,6 @@ import {
   startRootLoop,
 } from "../../loop/runtime.ts";
 import type { LoopDefinition, LoopRegistry } from "../../loop/types.ts";
-import { buildChapterBeat } from "../../views/chapter.ts";
 import { checkChapter, ensureClock, markQuestWon, setBuildingSkulls } from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
 import { rollDayMoves, type SplitMoveShift, splitShiftOf } from "../day/roll.ts";
@@ -24,7 +23,6 @@ import {
   type ChapterPlan,
   configureChapters,
   ensureChapters,
-  openChapterWait,
   restoreChapters,
   snapshotChapters,
 } from "./chapters.ts";
@@ -33,8 +31,6 @@ import {
   type ChapterResult,
   chapterLoop,
   handleChapterPress,
-  SEAL_CONTINUE_ACTION,
-  sealContinuePromptId,
   TABLE_DONE_ACTION,
   TABLE_SEAL_ACTION,
   tableDonePromptId,
@@ -52,7 +48,6 @@ const spaceIn = (kingdom: string, n: number): string => {
 };
 
 const PLAN: ChapterPlan = {
-  c3EndAfterChapter1: true,
   sealBreakMin: 2,
   foeLevel: { chapter1: 1, perChapter: 1 },
   seals: [
@@ -139,7 +134,11 @@ type Run = {
   seed: string;
 };
 
-const setup = (options: { c3End: boolean; tower: boolean; startChapter?: number }): Run => {
+/**
+ * `towerWon` plays a one-chapter game whose Tower is already won: chapter 1 is then the finale
+ * and ends the game won (C5/04). Without it the plan has three chapters and chapter 3 is the finale.
+ */
+const setup = (options: { tower: boolean; startChapter?: number; towerWon?: boolean }): Run => {
   script = {};
   const seed = "chapter-test";
   const shell = initialShellState({ sessionId: "t", seed });
@@ -150,9 +149,13 @@ const setup = (options: { c3End: boolean; tower: boolean; startChapter?: number 
   bindShellState(shell);
   const store = configureChapters(
     play,
-    { ...PLAN, c3EndAfterChapter1: options.c3End },
+    options.towerWon ? { ...PLAN, chapters: PLAN.chapters.slice(0, 1) } : PLAN,
     { startChapter: options.startChapter ?? 1 },
   );
+  if (options.towerWon) {
+    store.towerUnlocked = true;
+    store.towerWon = true;
+  }
   expect(store.current).toBe(options.startChapter ?? 1);
   return { play, runtime: emptyLoopRuntime(), effects: [], seed };
 };
@@ -199,7 +202,7 @@ afterEach(() => {
 
 describe("chapter loop (MEC-033)", () => {
   it("EV-01: won at the .11 of the day the last quest is done", () => {
-    const run = setup({ c3End: false, tower: false });
+    const run = setup({ tower: false });
     script = { 1: { done: ["herald"] }, 2: { done: ["ambush"] } };
     start(run);
     expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 1, last: false });
@@ -207,7 +210,7 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-01: not won after one quest", () => {
-    const run = setup({ c3End: false, tower: false });
+    const run = setup({ tower: false });
     script = { 1: { done: ["herald"] } };
     start(run);
     expect(chapterResult(run)).toBeUndefined();
@@ -216,7 +219,7 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-02: a loss on the day of the last finish is a loss", () => {
-    const run = setup({ c3End: false, tower: false });
+    const run = setup({ tower: false });
     script = { 1: { done: ["herald", "ambush"], supply: 0 } };
     start(run);
     expect(chapterResult(run)).toMatchObject({ outcome: "lost", reason: "skulls" });
@@ -226,7 +229,7 @@ describe("chapter loop (MEC-033)", () => {
   it("EV-03: board bounds and foe level step per chapter", () => {
     const seen: Record<number, { bounds: string[]; foe: number }> = {};
     for (const chapter of [2, 3]) {
-      const run = setup({ c3End: false, tower: false, startChapter: chapter });
+      const run = setup({ tower: false, startChapter: chapter });
       start(run);
       const store = ensureChapters(run.play);
       seen[chapter] = { bounds: store.bounds, foe: store.foeLevel };
@@ -240,14 +243,14 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("#675: a foe a retreat left standing does not outlive its chapter (DEC-185 steps the level up)", () => {
-    const run = setup({ c3End: false, tower: false, startChapter: 2 });
+    const run = setup({ tower: false, startChapter: 2 });
     run.play.standingFoes = [{ id: "foe-1", level: 2, wounds: 1, spaceId: "somewhere" }];
     start(run);
     expect(run.play.standingFoes).toEqual([]);
   });
 
   it("EV-04: with the tower a won chapter breaks a seal; its skulls go back after Set the table", () => {
-    const run = setup({ c3End: false, tower: true });
+    const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
@@ -295,7 +298,7 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-04b: a freed skull that stayed inside is consumed like a placement", () => {
-    const run = setup({ c3End: false, tower: true });
+    const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
@@ -317,7 +320,7 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-05: without the tower the seals drop out", () => {
-    const run = setup({ c3End: false, tower: false });
+    const run = setup({ tower: false });
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
     const store = ensureChapters(run.play);
@@ -331,7 +334,7 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-06: the finale chapter does not win on its quests", () => {
-    const run = setup({ c3End: false, tower: true, startChapter: 3 });
+    const run = setup({ tower: true, startChapter: 3 });
     script = { 1: { done: ["lock", "last-stand"] } };
     start(run);
     const store = ensureChapters(run.play);
@@ -344,25 +347,26 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   for (const tower of [true, false]) {
-    it(`EV-07: in C3 clearing chapter 1 is the win (tower ${tower})`, () => {
-      const run = setup({ c3End: true, tower });
+    it(`C5/04 EV-07: the finale with the Tower won is the win, and breaks no seal (tower ${tower})`, () => {
+      const run = setup({ tower, towerWon: true });
       ensureClock(run.play).held = 2;
-      script = { 1: { done: ["herald"] }, 2: { done: ["ambush"] } };
+      script = { 1: {} };
       start(run);
       const store = ensureChapters(run.play);
       expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 1, last: true });
+      expect(chapterResult(run)).not.toHaveProperty("end");
       expect(store.nodes).not.toContain("seal-break");
       expect(store.brokenSeals).toEqual([]);
       expect(store.skullsToPlace).toBe(0);
       expect(store.entered).toEqual([1]);
       expect(store.current).toBe(1);
       expect(run.runtime.stack).toEqual([]);
-      expect(run.play.dayNumber).toBe(2);
+      expect(run.play.dayNumber).toBe(1);
     });
   }
 
   it("EV-08: the enter runs the challenge step and places chapter 1's tokens only", () => {
-    const run = setup({ c3End: true, tower: false });
+    const run = setup({ tower: false });
     start(run);
     const store = ensureChapters(run.play);
     expect(store.nodes.filter((n) => n === "challenge-step")).toHaveLength(1);
@@ -376,7 +380,7 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-09: the start emits cue, narration and card, once each and in order", () => {
-    const run = setup({ c3End: true, tower: false });
+    const run = setup({ tower: false });
     start(run);
     const store = ensureChapters(run.play);
     expect(store.outputs.map((o) => o.kind)).toEqual(["cue", "narration", "card"]);
@@ -390,14 +394,14 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-10: Continue skips the enter and start, and the saved day resumes", () => {
-    const first = setup({ c3End: false, tower: false, startChapter: 2 });
+    const first = setup({ tower: false, startChapter: 2 });
     start(first);
     const saved = snapshotChapters(first.play);
     const savedDay = first.play.dayNumber;
     expect(ensureChapters(first.play).outputs).toHaveLength(3);
 
     // A new process: fresh store from the save, then the loop starts again.
-    const again = setup({ c3End: false, tower: false, startChapter: 2 });
+    const again = setup({ tower: false, startChapter: 2 });
     again.play.dayNumber = savedDay - 1;
     const store = restoreChapters(again.play, saved);
     store.outputs = [];
@@ -416,7 +420,7 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-11: a broken seal and its boon survive Continue", () => {
-    const run = setup({ c3End: false, tower: true });
+    const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
@@ -426,7 +430,7 @@ describe("chapter loop (MEC-033)", () => {
     expect(broken).toHaveLength(1);
     const saved = snapshotChapters(run.play);
 
-    const again = setup({ c3End: false, tower: true });
+    const again = setup({ tower: true });
     const restored = restoreChapters(again.play, saved);
     expect(restored.brokenSeals).toEqual(broken);
     expect(restored.boons).toEqual(boons);
@@ -434,7 +438,7 @@ describe("chapter loop (MEC-033)", () => {
   });
 
   it("EV-12: Continue mid-placement resumes the placement, then chapter 2's days play", () => {
-    const run = setup({ c3End: false, tower: true });
+    const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
@@ -452,7 +456,7 @@ describe("chapter loop (MEC-033)", () => {
     expect(ensureChapters(run.play).skullsToPlace).toBe(1);
 
     // A new process: the store comes from the save, then the loop starts again.
-    const again = setup({ c3End: false, tower: true });
+    const again = setup({ tower: true });
     again.play.dayNumber = savedDay;
     const store = restoreChapters(again.play, saved);
     script = { 2: { done: ["c2-a"] } };
@@ -487,7 +491,7 @@ describe("chapter loop (MEC-033)", () => {
 describe("D1 a freed skull that loses the game", () => {
   /** Three buildings fallen (south and west) and one at 3, then the won chapter breaks a seal. */
   const toBreak = (): { run: Run; fatal: string } => {
-    const run = setup({ c3End: false, tower: true });
+    const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
     for (const id of [spaceIn("S", 0), spaceIn("S", 1), spaceIn("W", 0)]) {
       setBuildingSkulls(run.play, id, 4);
@@ -561,7 +565,7 @@ describe("D1 a freed skull that loses the game", () => {
     expect(ensureChapters(first.run.play).skullsToPlace).toBe(2);
 
     // A new process: the store comes from the save; the board's skulls come back too.
-    const again = setup({ c3End: false, tower: true });
+    const again = setup({ tower: true });
     again.play.dayNumber = savedDay;
     for (const id of [spaceIn("S", 0), spaceIn("S", 1), spaceIn("W", 0)]) {
       setBuildingSkulls(again.play, id, 4);
@@ -584,17 +588,12 @@ describe("D1 a freed skull that loses the game", () => {
 describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
   const BOONED: ChapterPlan = {
     ...PLAN,
-    c3EndAfterChapter1: false,
     seals: PLAN.seals.map((seal) => ({ ...seal, moves: 1 })),
   };
 
-  const booned = (options: { tower: boolean; startChapter?: number; c4?: boolean }): Run => {
-    const run = setup({ c3End: false, tower: options.tower });
-    configureChapters(
-      run.play,
-      { ...BOONED, c4EndAfterChapter3: options.c4 === true },
-      { startChapter: options.startChapter ?? 1 },
-    );
+  const booned = (options: { tower: boolean; startChapter?: number }): Run => {
+    const run = setup({ tower: options.tower });
+    configureChapters(run.play, BOONED, { startChapter: options.startChapter ?? 1 });
     return run;
   };
 
@@ -793,69 +792,53 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     }
   });
 
-  it("C4/08 EV-07: winning chapter 3 breaks the Warden's seal alone, waits for Continue, then the game is won", () => {
-    const run = booned({ tower: true, startChapter: 3, c4: true });
+  it("C5/04 EV-01: chapter 3's quests done open the finale and do not end the game", () => {
+    // C4/08 EV-07 retired: the game-ending seal beat belonged to the temporary chapter 3 end. The
+    // seal now breaks as the Tower unlocks (C4/07 EV-03), and the game goes on to the Tower.
+    const run = booned({ tower: true, startChapter: 3 });
     ensureClock(run.play).held = 2;
     script = { 1: { done: ["lock", "last-stand"] } };
-    startRootLoop(registry, run.seed, 0, run.runtime, run.effects, "chapter");
-    const store = ensureChapters(run.play);
-    passChapterBeats(run.runtime, run.play, () => advance(run), { stopAtSeal: true });
-    // No wait ends the break: it stands until Continue, and nothing is recorded before it.
-    expect(store.stage).toBe("seal");
-    expect(openChapterWait(run.runtime.stack, run.play)).toBeNull();
-    expect(run.runtime.prompt).toMatchObject({
-      promptId: sealContinuePromptId(3),
-      actionId: SEAL_CONTINUE_ACTION,
-    });
-    expect(store.sealBroken ?? []).toEqual([]);
-    // The board and the iPad: the seal and its heading, no glyph boon, nothing that moves on itself.
-    expect(buildChapterBeat(run.play, "chapter", true)).toMatchObject({
-      stage: "seal",
-      tick: null,
-      table: null,
-      seal: { name: "Seal C", heading: "Seal C breaks", boon: null },
-    });
-
-    const frame = chapterFrame(run);
-    if (!frame) throw new Error("no chapter frame");
-    const pressed = () => {
-      frame.local = handleChapterPress(
-        frame.local as ChapterLocal,
-        sealContinuePromptId(3),
-        SEAL_CONTINUE_ACTION,
-      );
-    };
-    pressed();
-    // A repeated press changes nothing.
-    pressed();
-    resume(run);
-    expect(store.sealBroken).toEqual([3]);
-    expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 3, last: true });
-    expect(store.brokenSeals).toEqual(["seal-c"]);
-    expect(store.boons).toEqual([]);
-    expect(store.skullsToPlace).toBe(0);
-    expect(store.table).toBeNull();
-    expect(events(run)).toEqual([
-      "chapter.card:3",
-      "chapter.stamp:3",
-      "scroll.shown:3",
-      "seal.broken:3",
-    ]);
-  });
-
-  it("C4/08: with no tower, chapter 3 wins with no seal beat", () => {
-    const run = booned({ tower: false, startChapter: 3, c4: true });
-    script = { 1: { done: ["lock", "last-stand"] } };
     start(run);
-    expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 3, last: true });
-    expect(ensureChapters(run.play).brokenSeals).toEqual([]);
-    expect(events(run)).not.toContain("seal.broken:3");
+    const store = ensureChapters(run.play);
+    expect(chapterResult(run)).toBeUndefined();
+    expect(store.stage).not.toBe("seal");
+    expect(store.towerWon).toBe(false);
+    expect(store.nodes).not.toContain("won");
+    // The seal broke live as the Tower unlocked; its freed skulls are placed before the Tower opens.
+    expect(store.pending).toMatchObject({ from: 3, toTower: true });
+    expect(store.skullsToPlace).toBe(2);
   });
+});
+
+describe("C5/04 EV-05 a chapter 3 save from under the C4 end resumes into the finale", () => {
+  for (const stage of ["stamp", "close", "seal"] as const) {
+    it(`saved at the ${stage} beat, it plays the finale's days and does not end`, () => {
+      const first = setup({ tower: true, startChapter: 3 });
+      start(first);
+      ensureQuests(first.play).done.push("lock", "last-stand");
+      // The save as C4 wrote it: the retired switch in the plan, the chapter won and closing.
+      const saved = JSON.parse(snapshotChapters(first.play)) as Record<string, unknown>;
+      saved.plan = { ...(saved.plan as object), c4EndAfterChapter3: true };
+      saved.stage = stage;
+
+      const again = setup({ tower: true, startChapter: 3 });
+      ensureQuests(again.play).done.push("lock", "last-stand");
+      restoreChapters(again.play, JSON.stringify(saved));
+      script = {};
+      start(again);
+
+      expect(chapterResult(again)).toBeUndefined();
+      expect(again.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
+      const store = ensureChapters(again.play);
+      expect(store.stage).toBe("days");
+      expect(store.towerWon).toBe(false);
+    });
+  }
 });
 
 describe("D4 a later chapter's quest on a fallen building", () => {
   it("EV-08: chapter 2's quest is placed on the fallen building and works the same (DEC-942)", () => {
-    const run = setup({ c3End: false, tower: false });
+    const run = setup({ tower: false });
     const fallen = spaceIn("E", 0);
     setBuildingSkulls(run.play, fallen, 4);
     script = { 1: { done: ["herald", "ambush"] } };

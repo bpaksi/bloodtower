@@ -153,22 +153,17 @@ test("EV-05: the tuning read at Begin survives Continue, whatever the file says 
     await playToBegin(pad.page);
     await quitGame(pad.page);
     atBegin = chapterPlanSaved(databasePath);
-    // The switches the game began under: the C4 values from the repo's tuning.
-    expect(atBegin?.plan).toMatchObject({
-      c3EndAfterChapter1: false,
-      c4EndAfterChapter3: true,
-    });
+    // The numbers the game began under, from the repo's tuning. No early-end switch is left (C5/04).
+    expect(atBegin?.plan).toMatchObject({ foeLevel: { chapter1: 1, perChapter: 1 } });
+    expect(atBegin?.plan).not.toHaveProperty("c3EndAfterChapter1");
+    expect(atBegin?.plan).not.toHaveProperty("c4EndAfterChapter3");
   } finally {
     await closeAll(contexts);
     await first.host.close();
   }
 
-  // Edit the tuning file between Begin and Continue. Both switches move, so a re-read shows.
-  editTuning(packsDir, (text) =>
-    text
-      .replace("c3_end_after_chapter_1: false", "c3_end_after_chapter_1: true")
-      .replace("c4_end_after_chapter_3: true", "c4_end_after_chapter_3: false"),
-  );
+  // Edit the tuning file between Begin and Continue. A number in the plan moves, so a re-read shows.
+  editTuning(packsDir, (text) => text.replace("chapter_1: 1", "chapter_1: 2"));
 
   const second = await startAcceptanceHost(testInfo, { databasePath, seed, packsDir });
   const next: BrowserContext[] = [];

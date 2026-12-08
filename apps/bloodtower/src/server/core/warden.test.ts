@@ -304,6 +304,36 @@ describe("C5/03 the last choice runs in the Tower's end hook", () => {
   });
 });
 
+describe("C5/04 EV-06 the Tower's end hook, then the flag, then the outcome (DEC-689)", () => {
+  const order = (state: ShellState): string[] => {
+    if (!state.play) throw new Error("There is no running game.");
+    return ensureQuests(state.play).log.filter(
+      (row) => row === "tower-end:hook" || row.startsWith("flag:") || row.startsWith("game-end:"),
+    );
+  };
+
+  it("logs the hook, the finale flag and the won outcome, each once, in that order", () => {
+    const state = voteAll(
+      toFall(),
+      HEROES.map(() => SHATTER),
+    );
+    expect(order(state)).toEqual(["tower-end:hook", "flag:seal-broken", "game-end:won"]);
+  });
+
+  it("the outcome is not logged while the last choice is still asking", () => {
+    const asking = toFall();
+    expect(order(asking)).toEqual(["tower-end:hook"]);
+  });
+
+  it("the oath's flag takes the same place in the order", () => {
+    const state = voteAll(
+      toFall(),
+      HEROES.map(() => SWEAR),
+    );
+    expect(order(state)).toEqual(["tower-end:hook", "flag:oath-sworn", "game-end:won"]);
+  });
+});
+
 describe("C5/02 EV-15 The Warden's fall wins the game", () => {
   it("plays the win scene and then the end, once the last choice is made", () => {
     let state = voteAll(

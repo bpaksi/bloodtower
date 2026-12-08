@@ -21,8 +21,6 @@ export const applyTowerTestSeed = (play: PlayState, markers: string, gameSeed: s
   chapters.plan = {
     ...chapters.plan,
     chapters: [current],
-    c3EndAfterChapter1: false,
-    c4EndAfterChapter3: false,
   };
   chapters.towerUnlocked = true;
   const record = openTower(play, gameSeed);

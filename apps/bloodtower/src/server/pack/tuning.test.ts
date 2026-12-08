@@ -24,8 +24,6 @@ const basePack = join(repoRoot, "packs", "base");
 
 /** Fixture copied from DEC-703's rows: setup, day and moves, skulls, battle, heroes, gold, Tomb and Tower. */
 const DEC_703 = {
-  c3_end_after_chapter_1: false,
-  c4_end_after_chapter_3: true,
   fight_enabled: true,
   game_length_targets: { short: 90, standard: 120 },
   setup: {
@@ -174,6 +172,17 @@ const expectLint = (result: PackV2LoadResult, key: string) => {
   ).toBe(true);
 };
 
+/** The strict schema refuses a key it does not know and names it in the message. */
+const expectUnknownField = (result: PackV2LoadResult, key: string) => {
+  expect(result.ok).toBe(false);
+  if (result.ok) return;
+  expect(
+    result.issues.some(
+      (item) => item.file.includes("tuning.yaml") && item.message.includes(`"${key}"`),
+    ),
+  ).toBe(true);
+};
+
 describe("tuning.yaml", () => {
   it("matches DEC-703", () => {
     const tuning = tuningOf(basePack);
@@ -283,16 +292,34 @@ describe("tuning.yaml", () => {
     expectLint(result, "game_length_targets");
   });
 
-  it("C4-01 EV-01 base tuning has Fight on, the C3 end off and the C4 end on", () => {
+  it("C4-01 EV-01 base tuning has Fight on, and no early-end switch is left (C5/04)", () => {
     const raw = parseYaml(readFileSync(join(basePack, "tuning.yaml"), "utf8")) as Tuning;
     expect(raw.fight_enabled).toBe(true);
-    expect(raw.c3_end_after_chapter_1).toBe(false);
-    expect(raw.c4_end_after_chapter_3).toBe(true);
+    expect(raw).not.toHaveProperty("c3_end_after_chapter_1");
+    expect(raw).not.toHaveProperty("c4_end_after_chapter_3");
     const loaded = tuningOf(basePack);
     expect(loaded.fight_enabled).toBe(true);
-    expect(loaded.c3_end_after_chapter_1).toBe(false);
-    expect(loaded.c4_end_after_chapter_3).toBe(true);
     expect(eventTuningFrom(loaded).fightEnabled).toBe(true);
+  });
+
+  it("C5/04 EV-03 a tuning file with c4_end_after_chapter_3 is rejected and the field is named", () => {
+    const run = withTuning((text) =>
+      text.replace(
+        "\nfight_enabled: true\n",
+        "\nfight_enabled: true\nc4_end_after_chapter_3: true\n",
+      ),
+    );
+    expectUnknownField(run.result, "c4_end_after_chapter_3");
+  });
+
+  it("C5/04 EV-04 a tuning file with c3_end_after_chapter_1 is rejected and the field is named", () => {
+    const run = withTuning((text) =>
+      text.replace(
+        "\nfight_enabled: true\n",
+        "\nfight_enabled: true\nc3_end_after_chapter_1: false\n",
+      ),
+    );
+    expectUnknownField(run.result, "c3_end_after_chapter_1");
   });
 
   it("C4/02 EV-15 the base file carries battle.silent_seat_seconds: 30 and the battle reads it (PT-20)", () => {
@@ -325,30 +352,14 @@ describe("tuning.yaml", () => {
     ).toBe(true);
   });
 
-  it("requires the three switches to be booleans", () => {
+  it("requires the Fight switch to be a boolean", () => {
     const cases = [
-      (text: string) => text.replace("\nc3_end_after_chapter_1: false\n", "\n"),
-      (text: string) => text.replace("\nc4_end_after_chapter_3: true\n", "\n"),
       (text: string) => text.replace("\nfight_enabled: true\n", "\n"),
-      (text: string) =>
-        text.replace("c3_end_after_chapter_1: false", 'c3_end_after_chapter_1: "yes"'),
-      (text: string) =>
-        text.replace("c4_end_after_chapter_3: true", 'c4_end_after_chapter_3: "yes"'),
       (text: string) => text.replace("fight_enabled: true", 'fight_enabled: "yes"'),
     ];
-    const keys = [
-      "c3_end_after_chapter_1",
-      "c4_end_after_chapter_3",
-      "fight_enabled",
-      "c3_end_after_chapter_1",
-      "c4_end_after_chapter_3",
-      "fight_enabled",
-    ];
-    for (const [index, edit] of cases.entries()) {
+    for (const edit of cases) {
       const run = withTuning(edit);
-      const key = keys[index];
-      if (!key) throw new Error("Missing switch key.");
-      expectLint(run.result, key);
+      expectLint(run.result, "fight_enabled");
     }
   });
 

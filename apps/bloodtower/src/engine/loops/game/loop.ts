@@ -12,7 +12,6 @@ import {
   type OutcomeSummaryCounts,
   resolveOutcomeClosing,
 } from "../../views/outcome.ts";
-import { tryChapters } from "../chapter/chapters.ts";
 import type { ChapterResult } from "../chapter/loop.ts";
 import { markerBody, TEST_OUTCOME_LINE } from "../chapter/playState.ts";
 import { ensureClock } from "../day/clock.ts";
@@ -130,10 +129,10 @@ const startOutcome = (end: GameEnd): OutcomeState => {
   const skullsOnBoard = play
     ? Object.values(ensureClock(play).skulls).reduce((sum, count) => sum + count, 0)
     : 0;
-  const chapters = play ? tryChapters(play) : null;
-  const c3Chapter1 = end.chapter === 1 && chapters?.plan.c3EndAfterChapter1 === true;
+  // The outcome comes after the Tower's end hook and the finale flag (DEC-689, EV-06).
+  if (play) ensureQuests(play).log.push(`game-end:${end.outcome}`);
   const flags = new Set(play ? ensureQuests(play).flags : []);
-  const closing = resolveOutcomeClosing(end, { c3Chapter1, flags });
+  const closing = resolveOutcomeClosing(end, { c3Chapter1: false, flags });
   const lost = end.outcome === "lost";
   const cues: "CUE-003"[] = [];
   if (lost) {

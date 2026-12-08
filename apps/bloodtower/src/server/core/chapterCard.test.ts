@@ -20,30 +20,21 @@ import { type CoreSession, createCoreSession } from "./session.ts";
 /*
  * C3/15: the chapter card, the stamped won card, the close Scroll, the seal's Reveal and Set the
  * table, played on a real host with the Ruined Keep pack. The host's wait timer runs on a clock
- * the test moves, so "4 s" is exact. `c3` loads the packs with the C3 end on (Q-C3-01); the base
- * tuning has it off (C4-01), which is the fixture with `c3_end_after_chapter_1: false`.
+ * the test moves, so "4 s" is exact. The game ends only when the Tower is won (C5/04); a test that
+ * needs the end plays the `~test-finale` seed, which makes the running chapter the won finale.
  */
 
 const repoPacksDir = join(import.meta.dirname, "../../../../../packs");
-const copyPacks = (c3End: boolean): string => {
+const copyPacks = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "chapter-card-packs-"));
   for (const id of ["base", "test", "dracula"]) {
     cpSync(join(repoPacksDir, id), join(dir, id), { recursive: true });
   }
-  if (c3End) {
-    const file = join(dir, "base", "tuning.yaml");
-    const text = readFileSync(file, "utf8");
-    const edited = text.replace("c3_end_after_chapter_1: false", "c3_end_after_chapter_1: true");
-    if (edited === text) throw new Error("The tuning has no C3 switch to turn on.");
-    writeFileSync(file, edited);
-  }
   return dir;
 };
-const c3Dir = copyPacks(true);
-const c4Dir = copyPacks(false);
-const catalogs = { c3: loadStoryCatalog(c3Dir), next: loadStoryCatalog(c4Dir) };
+const c4Dir = copyPacks();
+const catalogs = { next: loadStoryCatalog(c4Dir) };
 afterAll(() => {
-  rmSync(c3Dir, { recursive: true, force: true });
   rmSync(c4Dir, { recursive: true, force: true });
 });
 
@@ -88,11 +79,8 @@ type Game = {
   restart: () => Promise<Game>;
 };
 
-const realGame = async (
-  seed: string,
-  options: { c3?: boolean; tower?: boolean } = {},
-): Promise<Game> => {
-  const catalog = options.c3 ? catalogs.c3 : catalogs.next;
+const realGame = async (seed: string, options: { tower?: boolean } = {}): Promise<Game> => {
+  const catalog = catalogs.next;
   const dir = mkdtempSync(join(tmpdir(), "bloodtower-chapter-card-"));
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
@@ -259,10 +247,17 @@ const winChapterOne = async (game: Game) => {
   expect(beat(game)?.stage).toBe("stamp");
 };
 
-/** The chapter 1 win's closing line has a clip in the test pack: the board reports its end (#684). */
+/** The finale's closing line has a clip in the test pack: the board reports its end (#684). */
 const hearClosingLine = async (game: Game) => {
-  game.session.narrationEnded("chapter-win.01~vo-01");
+  game.session.narrationEnded("finale-win.shattered~vo-01");
   await game.session.whenIdle();
+};
+
+/** The Tower won in a one-chapter game: the running chapter is the finale and the day ends it. */
+const winFinale = async (game: Game) => {
+  await game.session.applyTestSeed("~test-finale~test-flag:seal-broken");
+  await playOn(game, () => beat(game)?.stage === "stamp");
+  expect(beat(game)?.stage).toBe("stamp");
 };
 
 const SEED = "c315~test-event:none";
@@ -338,11 +333,11 @@ describe("C3/15 the chapter card at the start", () => {
   });
 });
 
-describe("C3/15 the chapter end in C3 (Q-C3-01)", () => {
+describe("C3/15 the finale's end (C5/04: the Tower won is the one end)", () => {
   it("EV-05, EV-06, EV-09, EV-10, EV-11: stamp with CUE-005, the close Scroll, then the outcome", async () => {
-    const game = await realGame(SEED, { c3: true, tower: true });
+    const game = await realGame(SEED, { tower: true });
     await game.tick(4_000);
-    await winChapterOne(game);
+    await winFinale(game);
     expect(beat(game)).toMatchObject({ stage: "stamp", stamp: "Cleared", cue: "CUE-005" });
     expect(helpScreen(game)).toBe("chapter-card");
     expect(pressable(game)).toEqual([]);
@@ -355,7 +350,7 @@ describe("C3/15 the chapter end in C3 (Q-C3-01)", () => {
     expect(game.session.state().screen).toBe("play");
     expect(pressable(game)).toEqual([]);
     await game.tick(4_000);
-    // The outcome follows (feature 16): win scene, chapter-1 closing, summary, then Game stats.
+    // The outcome follows (feature 16): win scene, the flag's closing line, summary, then Game stats.
     expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("scene");
     await game.tick(4_000);
     expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("closing");
@@ -376,9 +371,9 @@ describe("C3/15 the chapter end in C3 (Q-C3-01)", () => {
   });
 
   it("EV-13: a restart on the stamped card shows it again; CUE-005 is applied once", async () => {
-    const game = await realGame(SEED, { c3: true });
+    const game = await realGame(SEED);
     await game.tick(4_000);
-    await winChapterOne(game);
+    await winFinale(game);
     const again = await game.restart();
     expect(beat(again)?.stage).toBe("stamp");
     await again.tick(4_000);
