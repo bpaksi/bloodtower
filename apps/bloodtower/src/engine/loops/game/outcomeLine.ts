@@ -18,7 +18,7 @@ const LOSS_LINES: Record<LossWay, string> = {
   tower: "finale-loss.tower~vo-01",
 };
 
-/** C5/09 Copy `tie.again`. No pack declares it yet: the beat shows its caption with no voice. */
+/** C5/09 Copy `tie.again`. A pack with no such line shows the caption with no voice. */
 const DRAWN_LINE = "finale-tie.again~vo-01";
 
 /** Every line an outcome beat can speak: all a story's play data carries of its voiced lines. */

@@ -779,11 +779,7 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
     cpSync(join(REPO_PACKS, "base"), join(packs, "base"), { recursive: true });
     const manifestFile = join(packs, "test/pack.yaml");
     const rows = readFileSync(manifestFile, "utf8").split("\n");
-    // #463: `last-choice.line~vo-01` is one 134-character line, which the pack step would store as
-    // one caption, over the 120-character cap (A1-13, DEC-576). C5/09 shows it as two captions, but
-    // `assets:pack` cannot split one line yet, so this render and pack run leaves the row out.
     const kept = rows.filter((row) => {
-      if (row.includes('id: "last-choice.line~vo-01"')) return false;
       const still = /^ {2}- \{id: "?([^",]+)"?, type: still,/u.exec(row);
       return (
         still?.[1] === undefined ||
@@ -836,6 +832,11 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
       assets: Record<string, { captions: string[]; size?: { width: number; height: number } }>;
     };
     expect(index.assets[LINE_ID]?.captions).toEqual([LINE_TEXT]);
+    // #463: the 134-character last choice is packed as the two captions C5/09 shows.
+    expect(index.assets["last-choice.line~vo-01"]?.captions).toEqual([
+      "The Warden falls. Beneath the keep lies the shard he swore to guard.",
+      "Shatter it for good, or swear his oath and guard it in his place.",
+    ]);
     // Each picture is rendered at its own profile's size, the glow mask at the cover's.
     for (const [id, profile] of [...Object.entries(ONE_PER_PROFILE), ["glow.cover", DASHBOARD]]) {
       const size = DEFAULT_PROFILES[profile as string];
@@ -845,8 +846,8 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
   }, 60_000);
 });
 
-describe("A1-8b-1 Done when 7: packs/test/assets has the 24 packed line and sound files and no index", () => {
-  it("has the 24 packed m4a files (23 lines, 1 sound) and no index.json or hash-named file", async () => {
+describe("A1-8b-1 Done when 7: packs/test/assets has the 25 packed line and sound files and no index", () => {
+  it("has the 25 packed m4a files (24 lines, 1 sound) and no index.json or hash-named file", async () => {
     const { readdirSync } = await import("node:fs");
     const names = readdirSync(join(REPO_PACKS, "test/assets"));
     const packed = [
