@@ -85,21 +85,64 @@ type Holdings = Readonly<Record<string, string | null | undefined>>;
 const promptOf = (vote: VoteState, heroId: string, optionId: string): string =>
   `vote--${vote.round}--${heroId}--${optionId}`;
 
-/** One press per option for each hero still to vote. */
-export const lastChoicePrompts = (vote: VoteState): string[] =>
-  vote.voters
-    .filter((heroId) => vote.votes[heroId] === undefined)
-    .flatMap((heroId) => vote.options.map((optionId) => promptOf(vote, heroId, optionId)));
+const VOTE_FOR = "votefor";
 
-const partsOf = (promptId: string): { heroId: string; optionId: string } => {
-  const [, , heroId, optionId] = promptId.split("--");
-  if (!heroId || !optionId) throw new Error(`${promptId} is not a last-choice prompt.`);
-  return { heroId, optionId };
+const stillToVote = (vote: VoteState): string[] =>
+  vote.voters.filter((heroId) => vote.votes[heroId] === undefined);
+
+/** One press per option for a hero's own vote. */
+export const votePromptsOf = (vote: VoteState, heroId: string): string[] =>
+  vote.options.map((optionId) => promptOf(vote, heroId, optionId));
+
+/**
+ * DEC-954, as Pick for (DEC-928): the iPads of the voting group that may vote for `heroId`, every
+ * one but the one holding that hero. Empty when there is no other iPad (a solo hero): the offer is
+ * then the Story board's, which takes no input.
+ */
+export const voteForDevices = (vote: VoteState, heroId: string, holdings: Holdings): string[] => {
+  const own = holdings[heroId];
+  const devices = vote.voters.flatMap((id) => {
+    const device = holdings[id];
+    return device && device !== own ? [device] : [];
+  });
+  return [...new Set(devices)];
 };
 
-/** The iPad that casts this vote: the one holding the hero. Null when nobody holds them. */
-export const lastChoiceDevice = (promptId: string, holdings: Holdings): string | null =>
-  holdings[partsOf(promptId).heroId] ?? null;
+/**
+ * DEC-954 (Bob, 2026-12-08: the presser chooses): both options for each hero still to vote that
+ * another iPad can vote for. Offered only once the seat has been silent long enough.
+ */
+export const voteForPromptsOf = (vote: VoteState, heroId: string, holdings: Holdings): string[] =>
+  voteForDevices(vote, heroId, holdings).length === 0
+    ? []
+    : vote.options.map((optionId) => `${VOTE_FOR}--${vote.round}--${heroId}--${optionId}`);
+
+/** One press per option for each hero still to vote, then the "Vote for" presses of a silent step. */
+export const lastChoicePrompts = (
+  vote: VoteState,
+  silent = false,
+  holdings: Holdings = {},
+): string[] => [
+  ...stillToVote(vote).flatMap((heroId) => votePromptsOf(vote, heroId)),
+  ...(silent
+    ? stillToVote(vote).flatMap((heroId) => voteForPromptsOf(vote, heroId, holdings))
+    : []),
+];
+
+const partsOf = (promptId: string): { verb: string; heroId: string; optionId: string } => {
+  const [verb, , heroId, optionId] = promptId.split("--");
+  if (!verb || !heroId || !optionId) throw new Error(`${promptId} is not a last-choice prompt.`);
+  return { verb, heroId, optionId };
+};
+
+/**
+ * The iPad that casts this vote: the one holding the hero. Null when nobody holds them, and on a
+ * "Vote for", which any other iPad of the group may press.
+ */
+export const lastChoiceDevice = (promptId: string, holdings: Holdings): string | null => {
+  const { verb, heroId } = partsOf(promptId);
+  return verb === VOTE_FOR ? null : (holdings[heroId] ?? null);
+};
 
 /** The option's words, named for the hero when one iPad votes for more than one. */
 export const lastChoiceLabel = (
@@ -108,26 +151,36 @@ export const lastChoiceLabel = (
   holdings: Holdings,
   nameOf: (heroId: string) => string,
 ): string => {
-  const { heroId, optionId } = partsOf(promptId);
+  const { verb, heroId, optionId } = partsOf(promptId);
   const option = scene.options.find((row) => row.id === optionId);
   if (!option) throw new Error(`Scene ${scene.id} has no option ${optionId}.`);
+  // A "Vote for" button stands under its hero's own heading.
+  if (verb === VOTE_FOR) return option.label;
   const device = holdings[heroId];
   const shared = device != null && Object.values(holdings).filter((d) => d === device).length > 1;
   return shared ? `${nameOf(heroId)}: ${option.label}` : option.label;
 };
 
-/** One press: the offered vote of a hero, from the iPad that holds them. Null when refused. */
+/**
+ * One press: a hero's offered vote from the iPad that holds them, or a "Vote for" from another iPad
+ * of the group once the step is `silent`. The first vote for a hero stands. Null when refused.
+ */
 export const pressLastChoice = (
   vote: VoteState,
   promptId: string,
   deviceId: string | undefined,
   holdings: Holdings,
   seed: string,
+  silent = false,
 ): VoteStep | null => {
-  if (!lastChoicePrompts(vote).includes(promptId)) return null;
-  if (!deviceId || lastChoiceDevice(promptId, holdings) !== deviceId) return null;
-  const { heroId, optionId } = partsOf(promptId);
-  return castVote(vote, heroId, optionId, seed);
+  if (!lastChoicePrompts(vote, silent, holdings).includes(promptId)) return null;
+  const { verb, heroId, optionId } = partsOf(promptId);
+  if (!deviceId) return null;
+  const allowed =
+    verb === VOTE_FOR
+      ? voteForDevices(vote, heroId, holdings).includes(deviceId)
+      : holdings[heroId] === deviceId;
+  return allowed ? castVote(vote, heroId, optionId, seed) : null;
 };
 
 /** Writes what a vote step did: the re-vote or the draw in the log, and the winner's flags. */

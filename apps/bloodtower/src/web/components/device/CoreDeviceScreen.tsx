@@ -4,6 +4,7 @@ import type { DeviceView, GearView, OfferedAction, PieceCheckView } from "bloodt
 import { Fragment, useState } from "react";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { VOLUME_LINE } from "../../lib/volumeTest.ts";
+import { VOTE_COPY } from "../board/OutcomeVote.tsx";
 import { ITEMS_EMPTY } from "../board/PartyItemsPanel.tsx";
 import { SetTheTableDevice } from "../board/SetTheTable.tsx";
 import { DeviceErrorBanner, type DeviceErrorBannerModel } from "../errors/DeviceErrorBanner.tsx";
@@ -15,8 +16,9 @@ import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./Reward
 import { battleHelpFor, battleSceneFor, isBattleButton, RoundPicker } from "./RoundPicker.tsx";
 import { SkullPlacer } from "./SkullPlacer.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
-import { TowerMark } from "./TowerMark.tsx";
+import { FightTowerMark, TowerMark } from "./TowerMark.tsx";
 import { TOWER_ACTION_ID, TowerPicker, towerSceneFor } from "./TowerPicker.tsx";
+import { LAST_CHOICE_ACTION_ID, lastChoiceFor, Vote } from "./Vote.tsx";
 
 /**
  * Visual testing (#867): one look per device screen (`viewScreenSchema` in the protocol), and
@@ -982,6 +984,7 @@ export function CoreDeviceScreen({
       !isTombButton(action) &&
       // The Tower's presses are its own screen's; Enter the Tower, outside it, stays in the list.
       !(towerSceneFor(view) && action.actionId === TOWER_ACTION_ID) &&
+      action.actionId !== LAST_CHOICE_ACTION_ID &&
       action.actionId !== "build" &&
       !action.promptId.startsWith("table-done--") &&
       !action.promptId.startsWith("table-seal--") &&
@@ -1002,6 +1005,8 @@ export function CoreDeviceScreen({
   const tombScene = tombSceneFor(view);
   // The Tower (C5/07) draws its own page, as the Tomb does.
   const towerScene = towerSceneFor(view);
+  // The last choice (C5/09) is a page of its own too.
+  const lastChoice = lastChoiceFor(view);
   const battleHelp = battleScene ? battleHelpFor(view, battleScene) : null;
   const quit =
     actions.find((action) => action.promptId === "menu-quit") ??
@@ -1161,6 +1166,7 @@ export function CoreDeviceScreen({
     inBuilding ||
     tombScene !== null ||
     towerScene !== null ||
+    lastChoice !== null ||
     battleScene !== null ||
     isFightEvent(view) ||
     freedSkull !== null ||
@@ -1232,8 +1238,15 @@ export function CoreDeviceScreen({
             data-outcome={outcome.outcome}
           >
             <div className="flex justify-center">
-              <TowerMark />
+              {outcome.stage === "drawn" || outcome.lead ? <FightTowerMark /> : <TowerMark />}
             </div>
+            {outcome.stage === "drawn" || outcome.lead ? (
+              <div data-fight-heading="">
+                <h2 className="bt-title" data-fight-title="" data-see-board="">
+                  {VOTE_COPY.seeBoard}
+                </h2>
+              </div>
+            ) : null}
             <div
               className="flex items-center justify-center gap-2 text-[var(--bt-muted)]"
               data-outcome-tick=""
@@ -1253,7 +1266,7 @@ export function CoreDeviceScreen({
                     width: 12,
                     height: 12,
                     borderRadius: "50%",
-                    background: outcome.stage === "scene" ? "none" : "#c9a85a",
+                    background: (outcome.dots ?? 1) >= 2 ? "#c9a85a" : "none",
                     border: "2px solid #c9a85a",
                     display: "inline-block",
                   }}
@@ -1263,7 +1276,7 @@ export function CoreDeviceScreen({
                     width: 12,
                     height: 12,
                     borderRadius: "50%",
-                    background: outcome.stage === "summary" ? "#c9a85a" : "none",
+                    background: (outcome.dots ?? 1) >= 3 ? "#c9a85a" : "none",
                     border: "2px solid #c9a85a",
                     display: "inline-block",
                   }}
@@ -1508,6 +1521,7 @@ export function CoreDeviceScreen({
             {towerScene ? (
               <TowerPicker view={view} tower={towerScene} live={live} onAct={onAct} />
             ) : null}
+            {lastChoice ? <Vote view={view} choice={lastChoice} live={live} onAct={onAct} /> : null}
             {battleScene && showsRewardTaker(battleScene) ? (
               <RewardTaker view={view} scene={battleScene} live={live} onAct={onAct} />
             ) : battleScene ? (

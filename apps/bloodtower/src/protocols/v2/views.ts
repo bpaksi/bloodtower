@@ -425,7 +425,11 @@ export type ChapterBeatWire = z.infer<typeof chapterBeatSchema>;
  * painting and narration, optional win closing line, then the one-line summary before Game stats.
  */
 const outcomeViewSchema = z.strictObject({
-  stage: z.enum(["scene", "closing", "summary"]),
+  stage: z.enum(["drawn", "scene", "closing", "summary"]),
+  /** The line above the caption, on a finale ending's beat (C5/09). */
+  lead: z.string().min(1).max(80).nullable().optional(),
+  /** Filled dots of the iPad's three-dot tick. */
+  dots: z.number().int().min(1).max(3).optional(),
   outcome: z.enum(["won", "lost"]),
   reason: z.enum(["skulls", "corruption", "buildings", "tower"]).nullable(),
   sceneId: z.string().min(1).max(80),
@@ -781,6 +785,47 @@ export const TOWER_VIEWS = ["door", "shrine", "stairs", "trap", "battle", "warde
 const towerPromptSchema = z.string().min(1).max(200).nullable();
 
 /** The Tower (C5/07): the level's room map, what the view half shows and the iPad's presses. */
+/** One press of the last choice: the option and the prompt that casts it. */
+const votePressSchema = z.strictObject({
+  optionId: z.string().min(1).max(80),
+  promptId: z.string().min(1).max(160),
+});
+
+/**
+ * The last choice on the board and the iPads (C5/09). It says who has voted, never what they chose.
+ * `voteFor` is DEC-954's offer for a silent or absent seat: `shownTo` names the other heroes whose
+ * iPads draw its presses; empty for a solo hero, whose offer is the Story board's to show.
+ */
+export const lastChoiceSceneSchema = z.strictObject({
+  round: z.union([z.literal(1), z.literal(2)]),
+  options: z
+    .array(z.strictObject({ id: z.string().min(1).max(80), label: z.string().min(1).max(80) }))
+    .min(2)
+    .max(4),
+  voters: z
+    .array(
+      z.strictObject({
+        heroId: heroIdSchema,
+        name: z.string().min(1).max(80),
+        voted: z.boolean(),
+        prompts: z.array(votePressSchema).max(4),
+      }),
+    )
+    .min(1)
+    .max(16),
+  voteFor: z
+    .array(
+      z.strictObject({
+        heroId: heroIdSchema,
+        name: z.string().min(1).max(80),
+        shownTo: z.array(heroIdSchema).max(16),
+        prompts: z.array(votePressSchema).max(4),
+      }),
+    )
+    .max(16),
+});
+export type LastChoiceScene = z.infer<typeof lastChoiceSceneSchema>;
+
 export const towerSceneSchema = z.strictObject({
   groupId: z.string().min(1).max(80),
   heroIds: z.array(heroIdSchema).min(1).max(16),
@@ -884,6 +929,8 @@ const tableBandSchema = z.strictObject({
   standingFoes: z.array(standingFoeSchema).optional(),
   /** The outcome scene and summary at the end of a game, only while it shows (C3/16). */
   outcome: outcomeViewSchema.nullable().optional(),
+  /** The Tower's last choice while it asks (C5/09). */
+  lastChoice: lastChoiceSceneSchema.nullable().optional(),
   /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
   skullsNote: z.string().min(1).max(120).nullable().optional(),
   /** The iPad's freed-skull pick, kingdom then building (C4/13). */

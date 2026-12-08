@@ -42,6 +42,7 @@ import {
   takeTombRefusal,
 } from "../tomb/loop.ts";
 import {
+  applyVoteSilence,
   restoreTowerFrame,
   TOWER_ACTION,
   type TowerLocal,
@@ -110,6 +111,7 @@ import {
   matchOffer,
   requestCheckpoint,
   takePendingCheckpoint,
+  takePendingOutcomeShown,
   takePendingTowerCommands,
 } from "./shellRef.ts";
 import { answerVolume, applyVolumeResult, pressVolume, VOLUME_TEST_SOUND } from "./sound.ts";
@@ -245,6 +247,8 @@ const resumeLoopsOrPauseOffers = (
       day: checkpoint.day,
     });
   }
+  const shown = takePendingOutcomeShown();
+  if (shown) effects.push({ kind: "outcome-shown", v: 1, ...shown });
   for (const command of takePendingTowerCommands()) {
     effects.push({
       kind: "tower-command",
@@ -590,10 +594,14 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   }
 
   if (e.kind === "battle-silent") {
-    // PT-20: the host's clock says the open action step has been silent for the tuned seconds. A
-    // late or repeated one, or one for another step, changes nothing: an expected race, one debug line.
+    // PT-20 and DEC-954: the host's clock says the open action step, or the last choice's vote
+    // round, has been silent for the tuned seconds. A late or repeated one, or one for another
+    // step, changes nothing: an expected race, one debug line.
     const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
-    if (!applyBattleSilence(next.loops.stack, e.key)) {
+    if (
+      !applyBattleSilence(next.loops.stack, e.key) &&
+      !applyVoteSilence(next.loops.stack, e.key)
+    ) {
       return {
         state: next,
         effects,

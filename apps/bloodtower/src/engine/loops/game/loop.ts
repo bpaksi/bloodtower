@@ -7,6 +7,7 @@ import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition } from "../../loop/types.ts";
 import { drawPurse, isPurseAmount } from "../../rules/purse/index.ts";
 import {
+  isFinaleClosing,
   type OutcomeClosing,
   type OutcomeStage,
   type OutcomeSummaryCounts,
@@ -26,6 +27,7 @@ import type { ShellScreen } from "../session/screens.ts";
 import {
   recordOffer,
   requestCheckpoint,
+  requestOutcomeShown,
   requestTowerCommand,
   shellState,
 } from "../session/shellRef.ts";
@@ -66,6 +68,11 @@ export type OutcomeState = {
   stage: OutcomeStage;
   end: GameEnd;
   closing: OutcomeClosing | null;
+  /**
+   * The finale: the ending's line comes straight before the outcome scene (C5/09, Q-C5-09). Absent
+   * for a chapter win, a loss and a save from before it: the scene comes first.
+   */
+  lineFirst?: boolean | undefined;
   summary: OutcomeSummaryCounts;
   /** CUE-003 fired once on a loss; preserved in checkpoints so Continue never replays it (EV-13). */
   cueFired: boolean;
@@ -133,6 +140,10 @@ const startOutcome = (end: GameEnd): OutcomeState => {
   if (play) ensureQuests(play).log.push(`game-end:${end.outcome}`);
   const flags = new Set(play ? ensureQuests(play).flags : []);
   const closing = resolveOutcomeClosing(end, { c3Chapter1: false, flags });
+  const lineFirst = isFinaleClosing(closing);
+  // A second tie is said before the ending's line, without naming the result (Q-C5-03).
+  const drawn = lineFirst && Boolean(play && ensureQuests(play).log.includes("last-choice:drawn"));
+  const stage: OutcomeStage = drawn ? "drawn" : lineFirst ? "closing" : "scene";
   const lost = end.outcome === "lost";
   const cues: "CUE-003"[] = [];
   if (lost) {
@@ -150,16 +161,33 @@ const startOutcome = (end: GameEnd): OutcomeState => {
     recordGame(shell, shell.activeGameId, end.outcome);
     requestCheckpoint(shell.activeGameId, Math.max(1, days));
   }
+  if (stage === "scene") showOutcomeScene(end);
   return {
-    stage: "scene",
+    stage,
     end,
     closing,
+    ...(lineFirst ? { lineFirst } : {}),
     summary: { days, questsDone, skullsOnBoard },
     cueFired: lost,
     cues,
-    wait: outcomeWaitFor("scene", end, closing),
+    wait: outcomeWaitFor(stage, end, closing),
     waitDone: false,
   };
+};
+
+const showOutcomeScene = (end: GameEnd): void => {
+  const gameId = shellState().activeGameId;
+  if (gameId) requestOutcomeShown({ gameId, sceneId: end.sceneId, outcome: end.outcome });
+};
+
+/** The beat after this one: the finale says its line, then enters the scene (C5/09). */
+const stageAfter = (outcome: OutcomeState): OutcomeStage => {
+  if (outcome.stage === "drawn") return "closing";
+  if (outcome.lineFirst) return outcome.stage === "closing" ? "scene" : "summary";
+  if (outcome.stage === "scene" && outcome.end.outcome === "won" && outcome.closing) {
+    return "closing";
+  }
+  return "summary";
 };
 
 /** The outcome state while the game loop is on the outcome scene, else null. */
@@ -391,10 +419,10 @@ export const gameLoop: LoopDefinition<GameLocal, GameResult> = {
           requestCheckpoint(shell.activeGameId, Math.max(1, outcome.summary.days));
         }
       };
-      if (outcome.stage === "scene") {
-        const nextStage: OutcomeStage =
-          outcome.end.outcome === "won" && outcome.closing ? "closing" : "summary";
+      if (outcome.stage !== "summary") {
+        const nextStage = stageAfter(outcome);
         saveBeat();
+        if (nextStage === "scene") showOutcomeScene(outcome.end);
         return {
           local: {
             ...local,
@@ -402,21 +430,6 @@ export const gameLoop: LoopDefinition<GameLocal, GameResult> = {
               ...outcome,
               stage: nextStage,
               wait: outcomeWaitFor(nextStage, outcome.end, outcome.closing),
-              waitDone: false,
-            },
-          },
-          passComplete: false,
-        };
-      }
-      if (outcome.stage === "closing") {
-        saveBeat();
-        return {
-          local: {
-            ...local,
-            outcome: {
-              ...outcome,
-              stage: "summary",
-              wait: outcomeWaitFor("summary", outcome.end, outcome.closing),
               waitDone: false,
             },
           },

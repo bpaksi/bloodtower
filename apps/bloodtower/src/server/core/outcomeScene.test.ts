@@ -441,16 +441,18 @@ describe("C3/16 outcome scene (win or loss)", () => {
     });
   });
 
-  it("C5/04 EV-02 & EV-07: the won finale plays win scene, then its flag's line, then summary, with no CUE-003", async () => {
+  it("C5/04 EV-02 & EV-07: the won finale plays its flag's line, then win scene, then summary, with no CUE-003", async () => {
     // Replaces the C3 chapter 1 win (EV-05 & EV-07), which the retired switch played.
     const game = await realGame(SEED, { tower: true });
     await game.session.applyTestSeed("~test-finale~test-flag:seal-broken");
     await playUntilOutcome(game);
     expect(outcomeOf(game)).toMatchObject({
-      stage: "scene",
+      stage: "closing",
       outcome: "won",
       sceneId: "win",
-      caption: OUTCOME_COPY.winScene,
+      closingId: "win-break",
+      lead: OUTCOME_COPY.decided,
+      caption: OUTCOME_COPY.winFinaleShattered,
       cue: null,
     });
     expect(
@@ -459,10 +461,9 @@ describe("C3/16 outcome scene (win or loss)", () => {
 
     await game.tick(4_000);
     expect(outcomeOf(game)).toMatchObject({
-      stage: "closing",
+      stage: "scene",
       sceneId: "win",
-      closingId: "win-break",
-      caption: OUTCOME_COPY.winFinaleShattered,
+      caption: OUTCOME_COPY.winScene,
       cue: null,
     });
 
@@ -482,8 +483,7 @@ describe("C3/16 outcome scene (win or loss)", () => {
       const game = await realGame(SEED);
       await game.session.applyTestSeed(`~test-finale~test-flag:${flag}`);
       await playUntilOutcome(game);
-      expect(outcomeOf(game)?.stage).toBe("scene");
-      await game.tick(4_000);
+      expect(outcomeOf(game)?.stage).toBe("closing");
       return outcomeOf(game);
     };
     const shattered = await runFinale("seal-broken");
@@ -555,9 +555,9 @@ describe("C3/16 outcome scene (win or loss)", () => {
     const game = await realGame(SEED);
     await game.session.applyTestSeed(`~test-finale~test-flag:${flag}`);
     await playUntilOutcome(game);
-    expect(outcomeOf(game)).toMatchObject({ stage: "scene", lineId: null });
-    await game.tick(4_000);
     expect(outcomeOf(game)).toMatchObject({ stage: "closing", lineId, clip: false });
+    await game.tick(4_000);
+    expect(outcomeOf(game)).toMatchObject({ stage: "scene", lineId: null });
   });
 
   it("#684: a loss to fallen buildings names that line", async () => {
