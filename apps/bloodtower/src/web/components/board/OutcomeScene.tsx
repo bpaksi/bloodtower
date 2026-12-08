@@ -3,13 +3,14 @@
 import type { BoardView } from "bloodtower-protocols";
 import { PACK_COVER_FILE, packStillImageUrl } from "../../lib/packAsset";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
+import { FightTowerMark } from "../device/TowerMark.tsx";
 import { DialogFrame } from "./DialogFrame";
 import { OutcomeVoice } from "./OutcomeVoice.tsx";
 
 export type Outcome = NonNullable<NonNullable<BoardView["table"]>["outcome"]>;
 
 /** Visual testing (#867): the outcome scene's stages. */
-export const OUTCOME_VISUAL_STATES = ["scene", "closing", "summary"] as const;
+export const OUTCOME_VISUAL_STATES = ["drawn", "scene", "closing", "summary"] as const;
 export const OUTCOME_SCREEN = defineScreen({
   screen: "c3.16-outcome",
   role: "storyboard",
@@ -63,6 +64,10 @@ export function OutcomeScene({
     );
   }
 
+  // C5/09: the draw's line and a finale ending's line are cards of words under the Tower's mark,
+  // with no painting; the outcome scene follows them.
+  const ending = outcome.stage === "drawn" || Boolean(outcome.lead);
+
   return (
     <DialogFrame
       {...screenMark(OUTCOME_SCREEN, outcome.stage, {
@@ -70,7 +75,7 @@ export function OutcomeScene({
         sceneId: outcome.sceneId,
         reason: outcome.reason,
       })}
-      className="bt-ink-in"
+      className={ending ? "bt-ink-in bt-last-choice" : "bt-ink-in"}
       data-outcome-scene={outcome.sceneId}
       data-outcome-stage={outcome.stage}
       data-outcome={outcome.outcome}
@@ -92,22 +97,34 @@ export function OutcomeScene({
           onEnd={onLineEnd}
         />
       ) : null}
-      <div style={{ position: "relative" }}>
-        {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
-        <img
-          data-painting=""
-          data-dialog-art=""
-          src={packStillImageUrl(PACK_COVER_FILE)}
-          alt=""
-          style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }}
-        />
-      </div>
+      {/* @bt-visual-ignore: the mark or the painting follows the stage, which is the variant */}
+      {ending ? (
+        <FightTowerMark />
+      ) : (
+        <div style={{ position: "relative" }}>
+          {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
+          <img
+            data-painting=""
+            data-dialog-art=""
+            src={packStillImageUrl(PACK_COVER_FILE)}
+            alt=""
+            style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", display: "block" }}
+          />
+        </div>
+      )}
+      {/* @bt-visual-ignore: the lead is optional copy over a finale ending's line */}
+      {outcome.lead ? (
+        <p className="bt-last-choice__line" data-outcome-lead="" data-dialog-line="">
+          {outcome.lead}
+        </p>
+      ) : null}
       {/* @bt-visual-ignore: the caption is optional copy under the painting */}
       {outcome.caption ? (
         <p
           data-outcome-caption=""
           data-dialog-line=""
-          style={{ fontSize: "1.5em", margin: "0.8em 0 0.2em" }}
+          className={ending ? "bt-last-choice__line" : undefined}
+          style={ending ? undefined : { fontSize: "1.5em", margin: "0.8em 0 0.2em" }}
         >
           {outcome.caption}
         </p>

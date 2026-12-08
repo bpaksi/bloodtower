@@ -569,7 +569,7 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       table.clock.advance(4_000);
       await stageIs(table, "close");
       table.clock.advance(4_000);
-      for (const stage of ["scene", "closing", "summary"]) {
+      for (const stage of ["closing", "scene", "summary"]) {
         await expect(deviceMain(table.pad)).toHaveAttribute("data-outcome-stage", stage, {
           timeout: 20_000,
         });

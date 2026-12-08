@@ -77,6 +77,7 @@ export {
   gearPanelSchema,
   gearViewSchema,
   type HintView,
+  type LastChoiceScene,
   type PackedLine,
   PIECE_CHECK_STEP_IDS,
   type PieceCheckStepIdWire,
