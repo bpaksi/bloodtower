@@ -286,22 +286,36 @@ const marksFinal = (path, line) =>
 export const REVIEW_LINE =
   /^(Review A|Review B|Low review) \(([^)]*)\), head ([0-9a-f]{40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
 
-/** The latest review of each kind on `head`, from trusted comments in order: { kind: {who, verdict} }. */
-const reviewsOn = (comments, head) => {
-  const reviews = {};
+/** The latest review of each kind on `head` (or carried forward from clean-merge `approvedAncestors`), from trusted comments in order: { kind: {who, verdict} }. */
+export const reviewsOn = (comments, head, approvedAncestors = []) => {
+  const byHead = new Map();
   for (const comment of comments ?? []) {
     if (!TRUSTED.has(comment.authorAssociation)) continue;
     const first = (comment.body ?? "").trim().split("\n")[0].trim();
     const match = REVIEW_LINE.exec(first);
-    if (match && match[3] === head) reviews[match[1]] = { who: match[2], verdict: match[4] };
+    if (!match) continue;
+    const [, kind, who, sha, verdict] = match;
+    if (!byHead.has(sha)) byHead.set(sha, {});
+    byHead.get(sha)[kind] = { who, verdict };
+  }
+  const reviews = { ...(byHead.get(head) ?? {}) };
+  for (const ancestor of approvedAncestors) {
+    const older = byHead.get(ancestor);
+    if (!older) continue;
+    for (const [kind, entry] of Object.entries(older)) {
+      if (!reviews[kind]) reviews[kind] = entry;
+    }
   }
   return reviews;
 };
 
-/** The latest verdict of each review kind on `head`, from trusted comments in order. */
-const verdictsOn = (comments, head) =>
+/** The latest verdict of each review kind on `head` (with clean-merge carry-forward), from trusted comments in order. */
+const verdictsOn = (comments, head, approvedAncestors = []) =>
   Object.fromEntries(
-    Object.entries(reviewsOn(comments, head)).map(([kind, { verdict }]) => [kind, verdict]),
+    Object.entries(reviewsOn(comments, head, approvedAncestors)).map(([kind, { verdict }]) => [
+      kind,
+      verdict,
+    ]),
   );
 
 const result = (tier, reasons) => ({ tier, label: `merge:${tier}`, reasons });
@@ -441,7 +455,7 @@ export const classify = (pr, options = {}) => {
   if (reasons.length > 0) return result("bob", reasons);
 
   const kinds = new Set(paths.map((path) => pathKind(path)));
-  const verdicts = verdictsOn(pr.comments, pr.headSha);
+  const verdicts = verdictsOn(pr.comments, pr.headSha, pr.approvedAncestors);
 
   const required = requiredReviews(labels);
 
@@ -515,8 +529,47 @@ export const timeline = (view) =>
     .sort((a, b) => (a.entry.at ?? "").localeCompare(b.entry.at ?? "") || a.index - b.index)
     .map(({ entry }) => ({ body: entry.body, authorAssociation: entry.authorAssociation }));
 
+const runGit = (args) =>
+  execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+
+/**
+ * Walks up to 5 first-parent clean merges of `origin/main` (or `main`) from `headSha`.
+ * Only merges whose tree matches `git merge-tree --write-tree p1 p2` exactly qualify,
+ * so conflict-resolution or manual code edits never carry forward earlier approvals.
+ */
+export const cleanMergeAncestors = (headSha, git = runGit) => {
+  const ancestors = [];
+  let cur = headSha;
+  for (let i = 0; i < 5 && cur; i += 1) {
+    try {
+      const parts = git(["rev-list", "--parents", "-n", "1", cur]).split(/\s+/);
+      if (parts.length !== 3) break;
+      const [, p1, p2] = parts;
+      let onMain = false;
+      for (const ref of ["origin/main", "main"]) {
+        try {
+          git(["merge-base", "--is-ancestor", p2, ref]);
+          onMain = true;
+          break;
+        } catch {
+          // Try next main ref.
+        }
+      }
+      if (!onMain) break;
+      const mergeTree = git(["merge-tree", "--write-tree", p1, p2]).split(/\s+/)[0];
+      const curTree = git(["rev-parse", `${cur}^{tree}`]);
+      if (!mergeTree || mergeTree !== curTree) break;
+      ancestors.push(p1);
+      cur = p1;
+    } catch {
+      break;
+    }
+  }
+  return ancestors;
+};
+
 /** Reads one PR through `gh` (a function taking argv and returning stdout). */
-export const loadPr = (number, gh) => {
+export const loadPr = (number, gh, git = runGit) => {
   const view = JSON.parse(gh(["pr", "view", String(number), "--json", PR_FIELDS]));
 
   const issues = [];
@@ -556,6 +609,7 @@ export const loadPr = (number, gh) => {
     changedFiles: view.changedFiles,
     diff,
     comments: timeline(view),
+    approvedAncestors: cleanMergeAncestors(view.headRefOid, git),
     issue: issues[0] ?? null,
     issues,
     unreadIssues,
