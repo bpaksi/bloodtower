@@ -13,6 +13,7 @@ You review the requirements of one plan step in the Bloodtower repo before it is
 2. Check for:
    - conflicts between the step, the spec, the PRD and earlier rulings;
    - acceptance criteria that are missing or cannot be tested;
+   - any `eval.md` containing `1%` or numeric pixel-diff thresholds (conflicts with `verifier.md`'s side-by-side / no-pixel-threshold rule; flag before build);
    - open rulings the step depends on;
    - `Touches` entries outside the step's scope, or files the step clearly needs that `Touches` leaves out;
    - a `Done when` that is missing or not measurable: draft one (observable results with numbers, at most 3 viewports for UI, a `Not required` list) for Bob to approve;
