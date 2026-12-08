@@ -30,7 +30,32 @@ permissions:
   contents: read
 
 jobs:
+  e2e-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: pnpm setup
+        uses: pnpm/action-setup@v4
+      - name: node setup
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+      # Build once and share apps/bloodtower/src/web/out across all four e2e shards (#929).
+      - name: build
+        run: pnpm --dir apps/bloodtower build
+      - name: upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: bloodtower-web-out
+          path: apps/bloodtower/src/web/out
+          retention-days: 1
+
   e2e:
+    needs: e2e-build
     runs-on: ubuntu-latest
     # Same image as check.yml's e2e job; see the comment there. The tag's version must equal
     # @playwright/test (scripts/check-playwright-image.mjs).
@@ -57,10 +82,12 @@ jobs:
           cache: pnpm
       - name: pnpm install
         run: pnpm install --frozen-lockfile
-      # The same build the e2e webServer would run (pack lint, then next build). Done once
-      # here; E2E_PREBUILT=1 tells the webServer not to build it again.
-      - name: build
-        run: pnpm --dir apps/bloodtower build
+      # Download the shared static export from e2e-build; E2E_PREBUILT=1 skips rebuilding.
+      - name: download web build
+        uses: actions/download-artifact@v4
+        with:
+          name: bloodtower-web-out
+          path: apps/bloodtower/src/web/out
       - name: playwright e2e (shard ${{ matrix.shard }}/4)
         env:
           E2E_PREBUILT: "1"
