@@ -51,6 +51,18 @@ One line per asset id in `packs/test/assets/index.json`; EV-04 checks every id i
 - [x] finale-loss.skulls~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
 - [x] finale-loss.corruption~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
 - [x] finale-loss.fallen-buildings~vo-01 — approved by Bob 2026-12-06 10:14 AM ET
+- [x] lock.opening~vo-01 — approved by Bob 2026-12-08
+- [x] lock.walked-away~vo-01 — approved by Bob 2026-12-08
+- [x] last-stand.opening~vo-01 — approved by Bob 2026-12-08
+- [x] last-stand.fight-won~vo-01 — approved by Bob 2026-12-08
+- [x] ambush.fight-won~vo-01 — approved by Bob 2026-12-08
+- [x] boss.opening~vo-01 — approved by Bob 2026-12-08
+- [x] board.phase~vo-01 — approved by Bob 2026-12-08
+- [x] board.falls~vo-01 — approved by Bob 2026-12-08
+- [x] finale-tie.again~vo-01 — approved by Bob 2026-12-08
+- [x] last-choice.line~vo-01 — approved by Bob 2026-12-08
+- [x] tie.line~vo-01 — approved by Bob 2026-12-08
+- [x] snd.warden-phase — Warden phase-change sound — approved by Bob 2026-12-08
 - [x] painting.cover — 16:9 Ruined Keep cover for 1.0 (Bob locked Nov 2 2026 via Warden) — approved by Bob 2026-11-27
 - [x] glow.cover — approved by Bob 2026-11-27
 - [x] painting.quest-herald — approved by Bob 2026-12-02
@@ -154,3 +166,5 @@ Not part of EV-04 (`packs/test/audio/`, no pack.yaml status field; #659). Nothin
 Change note 2026-12-04: Bob approved all four as final in chat at 8:51 AM ET ("Approve all four Ruined Keep ambience tracks as final and close #659."). The files were packed as drafts on 2026-12-03 from the Proving Ground v2 masters (PR #860). `audio/` has no pack.yaml status field, so the tick here is the record of final approval.
 
 Change note 2026-12-06: Bob approved all 13 #463 Ruined Keep narrator voice lines as final in chat with Warden at 10:14 AM ET ("all"). The Gemini TTS Charon drafts (2026-11-10, packed 2026-12-03) are declared `final` in `packs/test/pack.yaml`.
+
+Change note 2026-12-08: Bob approved all 12 #463 drafts as final in chat with Warden ("audio sounds good", then "Approve all 12 clips, including the Warden opening"): 11 Loremaster voice lines and the Warden phase-change sound. The lines are Gemini TTS Charon, one take each, drafted 2026-12-08 (m4a AAC-LC mono 48 kHz, ≈ −18 LUFS); they fill the five `lock.*`, `last-stand.*` and `ambush.*` placeholders and add six rows to `packs/test/pack.yaml`. The five copy-slot lines `boss.opening`, `board.phase`, `board.falls`, `last-choice.line` and `tie.line` take the pack ids `boss.opening~vo-01`, `board.phase~vo-01`, `board.falls~vo-01`, `last-choice.line~vo-01` and `tie.line~vo-01` (Bob, 2026-12-08). `snd.warden-phase` (Bob, 2026-12-08) is the phase-change sound for SND-065 "Foe Event": ffmpeg synthesis only, 2.5 s, ≈ −20 LUFS, declared `sfx` and `final` in `packs/test/pack.yaml`. Bob approved voicing the Warden's opening line `boss.opening~vo-01`, which C5-05 §6(d) had kept as a silent caption (spec updated). Files and records only: no playback uses these files yet, and the board still plays the base horn `snd.battle_start`.

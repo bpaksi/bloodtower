@@ -184,7 +184,7 @@ The listen sounds must not tell the room kind apart by loudness alone; a wrong h
 
 **6.5 The Warden's Portrait (ADOPTED).** DEC-661 gives the Warden “one Portrait, a ruined knight”.
 
-- **Sub-decision (d), Gamewright:** no separate `portrait.warden`. `foe.warden~phase-1` is his one picture under DEC-661. His boss-screen opening line stays a silent caption (only the Loremaster is voiced, Q-C5-07), so there are no stills or mouths (DEC-719). `foe.warden~phase-1` therefore carries his likeness: face readable at TV distance, same face and armour in phases 2 and 3 (§2 FO-03).
+- **Sub-decision (d), Gamewright:** no separate `portrait.warden`. `foe.warden~phase-1` is his one picture under DEC-661. His boss-screen opening line was a silent caption (only the Loremaster is voiced, Q-C5-07). Bob approved voicing it on 2026-12-08 (#463): the Loremaster reads it as `boss.opening~vo-01`, audio plus caption, so there are still no stills or mouths (DEC-719). Nothing plays it yet. `foe.warden~phase-1` therefore carries his likeness: face readable at TV distance, same face and armour in phases 2 and 3 (§2 FO-03).
 
 **6.6 The garrison guardian (ADOPTED).** The Barrow's guardian is “the keep's dead garrison … still in its rusted mail” (script; DEC-662, DEC-608), and its fall is the reveal. Without its own painting it would fall back to the quest foe one level up (`foe.level-3` on a normal chapter 2, DEC-608), which shows living guards wearing the crest. Added: **`foe.keep-garrison`**, one Beginning painting (§2 size, CONFIRMED by Wright screen check 2026-11-10): undead soldiers rising in rusted mail, shields bearing the Warden's crest. The story names its own guardian (DEC-608).
 

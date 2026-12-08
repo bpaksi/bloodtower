@@ -452,6 +452,14 @@ describe("A1-03a pack:lint wiring", () => {
     "last-stand.opening~vo-01",
     "last-stand.fight-won~vo-01",
     "ambush.fight-won~vo-01",
+    // #463, Bob's ticks of 2026-12-08: the Warden, board and finale-tie lines, and the phase sound.
+    "boss.opening~vo-01",
+    "board.phase~vo-01",
+    "board.falls~vo-01",
+    "finale-tie.again~vo-01",
+    "last-choice.line~vo-01",
+    "tie.line~vo-01",
+    "snd.warden-phase",
   ];
   const writeIndex = async (story: string, status: "draft" | "final", drop?: string) => {
     const assets: Record<string, ReturnType<typeof entry>> = {};
@@ -465,15 +473,18 @@ describe("A1-03a pack:lint wiring", () => {
               captions: ["A caption."],
               status,
             })
-          : kind === "glow"
-            ? entry("glow", { file: "glow.png", size: { width: 16, height: 9 }, status })
-            : entry(kind, { status, size: { width: 16, height: 9 } });
+          : kind === "snd"
+            ? entry("effect", { file: "effect.m4a", size: { seconds: 1 }, status })
+            : kind === "glow"
+              ? entry("glow", { file: "glow.png", size: { width: 16, height: 9 }, status })
+              : entry(kind, { status, size: { width: 16, height: 9 } });
     }
     if (drop) delete assets[drop];
     await writeImage(join(story, "assets/glow.png"), 16, 9, () => [7, 7, 7]);
     // The loader resolves an indexed id to its file, so each indexed file is on disk (D45).
     for (const e of Object.values(assets)) {
-      if (e.kind === "line") writeFileSync(join(story, "assets", e.file), "m4a");
+      if (e.kind === "line" || e.kind === "effect")
+        writeFileSync(join(story, "assets", e.file), "m4a");
       else if (e.kind !== "glow")
         await writeImage(join(story, "assets", e.file), 16, 9, () => [7, 7, 7]);
     }

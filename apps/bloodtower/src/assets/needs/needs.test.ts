@@ -157,6 +157,9 @@ describe("A1-02a: pack to job, work folder, needs list", () => {
     expect(text.out).toBe(
       [
         "ambush.fight-won~vo-01              line      missing",
+        "board.falls~vo-01                   line      missing",
+        "board.phase~vo-01                   line      missing",
+        "boss.opening~vo-01                  line      missing",
         "chapter-card.01~vo-01               line      missing",
         "chapter-card.02~vo-01               line      missing",
         "chapter-card.03~vo-01               line      missing",
@@ -165,6 +168,7 @@ describe("A1-02a: pack to job, work folder, needs list", () => {
         "finale-loss.corruption~vo-01        line      missing",
         "finale-loss.fallen-buildings~vo-01  line      missing",
         "finale-loss.skulls~vo-01            line      missing",
+        "finale-tie.again~vo-01              line      missing",
         "finale-win.oath~vo-01               line      missing",
         "finale-win.shattered~vo-01          line      missing",
         "foe.keep-garrison                   foe       missing",
@@ -179,6 +183,7 @@ describe("A1-02a: pack to job, work folder, needs list", () => {
         "item.oath-blade                     item      missing",
         "item.signet                         item      missing",
         "item.tomas-map                      item      missing",
+        "last-choice.line~vo-01              line      missing",
         "last-stand.fight-won~vo-01          line      missing",
         "last-stand.opening~vo-01            line      missing",
         "lock.opening~vo-01                  line      missing",
@@ -213,6 +218,8 @@ describe("A1-02a: pack to job, work folder, needs list", () => {
         "seal-break.01~vo-01                 line      missing",
         "seal-break.02~vo-01                 line      missing",
         "seal-break.03~vo-01                 line      missing",
+        "snd.warden-phase                    effect    missing",
+        "tie.line~vo-01                      line      missing",
         "",
       ].join("\n"),
     );
@@ -348,6 +355,9 @@ describe("A1-02b: cast, counts and ID sets", () => {
     const rows = computeRows(job, workPathsFor(tempDir("wf"), "test")).map((r) => r.id);
     expect(rows).toEqual([
       "ambush.fight-won~vo-01",
+      "board.falls~vo-01",
+      "board.phase~vo-01",
+      "boss.opening~vo-01",
       "chapter-card.01~vo-01",
       "chapter-card.02~vo-01",
       "chapter-card.03~vo-01",
@@ -356,6 +366,7 @@ describe("A1-02b: cast, counts and ID sets", () => {
       "finale-loss.corruption~vo-01",
       "finale-loss.fallen-buildings~vo-01",
       "finale-loss.skulls~vo-01",
+      "finale-tie.again~vo-01",
       "finale-win.oath~vo-01",
       "finale-win.shattered~vo-01",
       "foe.keep-garrison",
@@ -370,6 +381,7 @@ describe("A1-02b: cast, counts and ID sets", () => {
       "item.oath-blade",
       "item.signet",
       "item.tomas-map",
+      "last-choice.line~vo-01",
       "last-stand.fight-won~vo-01",
       "last-stand.opening~vo-01",
       "lock.opening~vo-01",
@@ -404,6 +416,8 @@ describe("A1-02b: cast, counts and ID sets", () => {
       "seal-break.01~vo-01",
       "seal-break.02~vo-01",
       "seal-break.03~vo-01",
+      "snd.warden-phase",
+      "tie.line~vo-01",
     ]);
     // The demo line row (D48) brings the built-in Loremaster, audio only.
     expect(job.cast.map((c) => [c.id, c.moods])).toEqual([["narrator", []]]);
@@ -426,6 +440,12 @@ describe("A1-02b: cast, counts and ID sets", () => {
       "last-stand.opening~vo-01",
       "last-stand.fight-won~vo-01",
       "ambush.fight-won~vo-01",
+      "boss.opening~vo-01",
+      "board.phase~vo-01",
+      "board.falls~vo-01",
+      "finale-tie.again~vo-01",
+      "last-choice.line~vo-01",
+      "tie.line~vo-01",
     ]);
   });
 
