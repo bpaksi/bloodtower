@@ -42,19 +42,20 @@ So `bt-build` with nothing open to decide asks no questions at all.
 
 ## Models
 
-| Work | Model |
-| --- | --- |
-| This coordinator | Sonnet (`claude-sonnet-5-5`) |
-| Builds, fix rounds, update rounds, tests, docs, reviewers | Sonnet |
-| Planning (`plan-write`), and an issue that adds a new workflow or script over 200 lines | Opus (`claude-opus-5-5`) |
+| Work | Model | Options |
+| --- | --- | --- |
+| This coordinator | Sonnet (`claude-sonnet-5-5`) | `effort: "medium"` |
+| Builds, fix rounds, update rounds, tests, docs, Review B | Sonnet (`claude-sonnet-5-5`) | `effort: "medium"` (`"low"` for fix-check rounds) |
+| `Low review` (`kind:art`, `kind:config`), `verifier`, `--reconcile-only` | Haiku (`claude-haiku-5-5`) | `effort: "low"` |
+| Planning (`plan-write`), and an issue that adds a new workflow or script over 200 lines | Opus (`claude-opus-5-5`) | `effort: "medium"` |
 
-Set `target.driverKind: "claudeAgent"` and `target.model` on every `delegate_task`. A round sent with `t3_thread_send` keeps its thread's model. If this thread isn't on Sonnet, set it with `t3_thread_configure` (it applies from the next turn) and say so in the start report.
+Set `target.driverKind: "claudeAgent"`, `target.model`, and `target.options` on every `delegate_task` (when Antigravity is used, set `thought_level: "medium"` or `"low"`). A round sent with `t3_thread_send` keeps its thread's model. If this thread isn't on Sonnet, set it with `t3_thread_configure` (it applies from the next turn) and say so in the start report.
 
 ## A fresh coordinator per phase
 
-A phase is one batch: from its claims until every PR in it has merged, closed or escalated. Each phase gets a fresh context.
-- Without `--until-done`, stop at the end of the phase and tell Bob to start the next `bt-build` in a new thread, with the same [`--milestone`](#the-milestone) if this run had one.
-- With `--until-done`, at the end of a phase post the phase report, ask Bob to send `/compact` (don't wait for it), and rebuild everything for the next phase from GitHub (plan.py, with the run's [`--milestone`](#the-milestone), and PR comments), never from memory.
+A phase is one batch: from its claims until every PR in it has merged, closed or escalated. Each phase gets a fresh context, and finished coordinator threads are settled with `t3_thread_organize` (`settle`).
+- Without `--until-done`, stop at the end of the phase, settle this thread, and tell Bob to start the next `bt-build` in a new thread, with the same [`--milestone`](#the-milestone) if this run had one.
+- With `--until-done`, at the end of a phase post the phase report, reset context (via `/compact` or `t3_thread_send` with `freshContext: true`), and rebuild everything for the next phase from GitHub (plan.py, with the run's [`--milestone`](#the-milestone), and PR comments), never from memory.
 
 ## Every wake
 
@@ -117,20 +118,20 @@ Each `delegate_task` result gives the child's thread id (`childThreadId`). For e
 
 **Closed without merging.** Do the owner check before the steps in [Closed without merging](#closed-without-merging), and settle the PR's threads afterwards.
 
-## Review A after green CI
+## Review A after green CI, Review B, and Verifier
 
-Review A and Review B have different jobs. Review A (Grok) asks **does it match the design?**: the brief, the eval rows, and the DEC, card and PRD ids the issue cites, as [docs/review-a.md](../../../docs/review-a.md) says. Review B asks **can it break?** ([Reviewers](#reviewers)). CI covers the build and the tests, so Review A waits for it. Evidence: on #669 Grok approved while Review B found the DEC-928 solo pick missing and the verifier found 6 failing evals, and three Review A tasks ran for one head.
+Review A and Review B have different jobs. Review A (Grok) asks **does it match the design?**: the brief, the eval rows, and the DEC, card and PRD ids the issue cites, as [docs/review-a.md](../../../docs/review-a.md) says. Review B asks **can it break?** ([Reviewers](#reviewers)). CI covers the build and the tests, and the verifier covers `eval.md`, so Review A waits until **CI is green, Review B has posted `APPROVE`, and (when the PR has an `eval.md`) the verifier's eval table is all-pass** on that head. Evidence: on #669, #904, and #912 Grok approved heads that failed Review B or the verifier, wasting Cursor allowance and `round_cap` slots.
 
-This overrides when plan-run dispatches Review A: step 4 item 2 ("Send both at once; neither waits for CI"), and in step 5 the fix-round bullet ("When the fix round finishes with a new head, dispatch Review A …") and the update-round bullet ("Then dispatch Review A and the reviewer …"). Review B and Low reviews still go out at once for each new head, as plan-run says.
+This overrides when plan-run dispatches Review A: step 4 item 2 ("Send both at once; neither waits for CI"), and in step 5 the fix-round bullet ("When the fix round finishes with a new head, dispatch Review A …") and the update-round bullet ("Then dispatch Review A and the reviewer …"). Review B, Low reviews, and the verifier still go out at once for each new head, as plan-run says.
 
 **Only `kind:code`.** Everything in this section applies only to `kind:code` PRs, the one kind AGENTS.md's review matrix gives Review A. Never run Review A for any other kind: a `kind:config` or `kind:art` PR gets one Low review (a config one may be [Grok's](#low-reviews-by-grok), art never), and test-only, docs-only, design and story PRs get no review. Such a PR reaches `plan:ready` with green CI and the reviews its kind needs (an approving Low review on its head, or none), with no Review A.
 
-**Read CI yourself, on every wake.** Don't count on the PR watcher to wake you when CI finishes: on a machine whose token can't read check runs it never sees CI (plan-run step 5, "Reading CI"). So each time you're woken for a `kind:code` PR, whatever woke you (a comment, a review, a finished child task, a message), first read CI with `gh run list --branch <pr branch> --json name,status,conclusion,headSha`, counting only runs whose `headSha` is the PR's current head. Do the same when that head's Review B task finishes: read its result with `task_status`, then read CI, so a head whose CI went green while Review B ran gets its Review A then.
+**Read CI yourself, on every wake.** Don't count on the PR watcher to wake you when CI finishes: on a machine whose token can't read check runs it never sees CI (plan-run step 5, "Reading CI"). So each time you're woken for a `kind:code` PR, whatever woke you (a comment, a review, a finished child task, a message), first read CI with `gh run list --branch <pr branch> --json name,status,conclusion,headSha`, counting only runs whose `headSha` is the PR's current head. Do the same when that head's Review B or verifier task finishes: read its result with `task_status`, then read CI, so a head whose CI, Review B, and verifier are all green/approved gets its Review A then.
 
-**When a head's CI has finished:**
-- **Green:** dispatch Review A for that head, after the duplicate check below.
-- **Red:** no Review A for that head. Its failing jobs are findings: plan-run's "Failing checks" bullet applies as written. If the failure is one it re-runs (only e2e failed, in no spec the PR added or changed), re-run it once and treat the head as still running until the re-run finishes; don't start a fix round yet. If the re-run turns the head green, it's a green head: dispatch Review A and wait for it before any fix round, even if Review B already posted `REQUEST_CHANGES`, so the head's findings go into one round. Otherwise (no re-run allowed, or the re-run failed too), start the fix round with the failing job names and any Review B findings already posted for that head; don't wait for a Review A that won't come. The fix round's new head gets Review A once its own CI is green.
-- **Still running:** dispatch nothing for Review A yet. You read CI again on the next wake. If no child task for this PR is still running (its Review B has finished), nothing else may wake you, so tell Bob once per head: "CI for PR #<pr>, head <sha>, is still running and this machine's PR watcher may not see it finish. Review A goes out on the next wake-up; send this thread any message to wake it." Don't poll, sleep or loop to wait.
+**When a head's CI, Review B, and verifier have finished:**
+- **All green/approved:** dispatch Review A for that head, after the duplicate check below.
+- **Any failed (red CI, Review B `REQUEST_CHANGES`, or verifier FAIL):** no Review A for that head. Its failing jobs and findings go straight to the fix round. If only e2e failed in CI (in no spec the PR added or changed), re-run it once as plan-run says and treat the head as still running until the re-run finishes; don't start a fix round yet.
+- **Still running:** dispatch nothing for Review A yet. You read CI again on the next wake. If no child task for this PR is still running (Review B and verifier have finished), nothing else may wake you, so tell Bob once per head: "CI for PR #<pr>, head <sha>, is still running and this machine's PR watcher may not see it finish. Review A goes out on the next wake-up; send this thread any message to wake it." Don't poll, sleep or loop to wait.
 
 **Rounds.** Every head a fix round pushes is a round, red or green, as plan-run's "Rounds" says. A red head counts whether or not its Review B posted, including one whose Review B was cancelled for an out-of-date head ([Reviewers](#reviewers), "A missing review"); its failing jobs were its review. A `kind:code` head is never `plan:ready` without a Review A APPROVE on it, so only a green head can get there.
 
@@ -224,7 +225,7 @@ Review B and Low reviews run on **Claude Sonnet 5.5** (Bob, 2026-12-01), in plac
 
 **What brings Neon back.** An Antigravity allowlist on Hammer (foundry repo, Bob), or a coordinator thread that itself runs at `full-access`. Until Bob says one of those is in place, never dispatch a reviewer on Antigravity.
 
-**Dispatching.** Build the `delegate_task` call exactly as plan-run's "Dispatching a reviewer" does, with `target.driverKind: "claudeAgent"` and `target.model: "claude-sonnet-5-5"`. Keep every other field plan-run sets: `role`, `mode`, `isolation`, the title, and on a linked machine `target.environmentId` and `target.projectId`. If Sonnet 5.5 isn't offered (`orchestrator_capabilities`), say so in the start report and use plan-run's default Claude reviewer.
+**Dispatching.** Build the `delegate_task` call as plan-run's "Dispatching a reviewer" does, with `target.driverKind: "claudeAgent"`: use `claude-sonnet-5-5` with `target.options: { effort: "medium" }` (`"low"` for fix-check rounds) for **Review B**, and `claude-haiku-5-5` with `target.options: { effort: "low" }` for **Low reviews** (`kind:art`, `kind:config`). Keep every other field plan-run sets: `role`, `mode`, `isolation`, the title, and on a linked machine `target.environmentId` and `target.projectId`. If the chosen model isn't offered (`orchestrator_capabilities`), say so in the start report and fall back to plan-run's default Claude reviewer.
 - **Linked-machine fallback.** If that `delegate_task` call fails on a linked machine, try this machine once, as plan-run says (still on Sonnet, or Neon if Neon is re-enabled). If that retry on this machine fails too: when dispatching a non-default reviewer (Neon, or explicit Sonnet 5.5), fall back once to plan-run's default Claude reviewer on this machine for that PR and say so in your report; if that fallback also fails (or you were already dispatching plan-run's default Claude reviewer), stop retrying, treat that head's review as unavailable, post `bt-build: Review <B|Low> unavailable for head <full sha>: <the delegate_task error>` on the PR, tell Bob, and take the choice under **A missing review** below.
 - **Thread link at dispatch.** As soon as any Review B or Low reviewer is dispatched (whether Sonnet or Neon), put its thread link (from `delegate_task`) in your report — in the start report for any reviewer dispatched at start, and in that wake's report for every later dispatch — so Bob can open it to inspect or approve without waiting for a missing-review notice (a coordinator on Hammer may never be woken by CI).
 
@@ -527,7 +528,7 @@ Its comments name it, so the owner can tell: the after-merge comment is `plan-ru
 
 ### What it does
 
-For each open plan in turn ([Every open plan](#every-open-plan)), and for each merged PR in it that has no `plan-run: after merge` comment and passes the ownership checks, do the after-merge work in-line ([After the merge](#after-the-merge)), never as an async task. Each write below happens once, in the step that names it:
+For each open plan in turn ([Every open plan](#every-open-plan)), and for each **recently merged** PR in it (merged within the last 7 days, using `--search "merged:>=<YYYY-MM-DD>"` on `gh pr list --state merged`, rather than scanning all 100+ historical merged PRs) that has no `plan-run: after merge` comment and passes the ownership checks, do the after-merge work in-line ([After the merge](#after-the-merge)), never as an async task. Each write below happens once, in the step that names it:
 
 1. **Follow-ups and ticks.** Compare the last `bt-build: closeout ready` comment's head with the PR's `headRefOid`, as [At the merge](#at-the-merge) says.
    - Same head: file only follow-ups posted since that comment.
