@@ -3,6 +3,7 @@ import type {
   BattleScene,
   GearView,
   HintView,
+  LastChoiceScene,
   PieceCheckView,
   TombScene,
   TowerScene,
@@ -268,6 +269,8 @@ export type TableBand = {
   tomb?: TombScene | null;
   /** The Tower, only while a group is in it (C5/07). */
   tower?: TowerScene | null;
+  /** The Tower's last choice while it asks (C5/09). */
+  lastChoice?: LastChoiceScene | null;
   /** What the top bar knows during a fight or in the Tower (#673). */
   party?: {
     heroes: {

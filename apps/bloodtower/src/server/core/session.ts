@@ -27,6 +27,7 @@ import {
 } from "../../engine/loops/session/stepShell.ts";
 import { towerReady } from "../../engine/loops/session/tower.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
+import { holdVoteSilence, openVoteSilence } from "../../engine/loops/tower/loop.ts";
 import { project } from "../../engine/views/project.ts";
 import type { GameStatsInput } from "../../engine/views/stats.ts";
 import type { BoardView, DeviceView, ErrorCode, PackedLine } from "../../protocols/v2/index.ts";
@@ -789,35 +790,36 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     }, wait.maxMs);
   };
 
-  // PT-20 (C4/02): a battle action step silent for the tuned seconds draws "Pick for <hero>". The
-  // engine names the step and its seconds; this runs the clock and sends `battle-silent`. The clock
-  // runs only while play does (no pause, no open gear panel) and starts at 0 for each step and again
-  // after a Continue (Bob, 2026-11-14). A pause or a gear panel holds the count where it stands
-  // (DEC-154, C4/02 EV-16(c)): the time run so far goes to the engine's clock.
+  // PT-20 (C4/02): a battle action step silent for the tuned seconds draws "Pick for <hero>", and a
+  // round of the last choice draws "Vote for <hero>" (DEC-954). The engine names the step and its
+  // seconds; this runs the clock and sends `battle-silent`. The clock runs only while play does (no
+  // pause, no open gear panel) and starts at 0 for each step and again after a Continue (Bob,
+  // 2026-11-14). A pause or a gear panel holds the count where it stands (DEC-154, C4/02
+  // EV-16(c)): the time run so far goes to the engine's clock.
   let silenceCancel: (() => void) | undefined;
   let silenceFor: string | null = null;
   let silenceSinceMs = 0;
+  const openSeatSilence = () =>
+    openBattleSilence(state.loops.stack) ?? openVoteSilence(state.loops.stack);
   const scheduleBattleSilence = (): void => {
     const running =
-      openBattleSilence(state.loops.stack) !== null &&
+      openSeatSilence() !== null &&
       state.screen === "play" &&
       state.stage === "playing" &&
       state.pause === null &&
       !state.gearPaused;
-    const key = running ? (openBattleSilence(state.loops.stack)?.key ?? null) : null;
+    const key = running ? (openSeatSilence()?.key ?? null) : null;
     if (key === silenceFor) return;
     // A timer still pending is stopped partway: what it ran counts. One that fired is counted.
     if (silenceCancel && silenceFor) {
       silenceCancel();
-      holdBattleSilence(
-        state.loops.stack,
-        silenceFor,
-        (options.clock.monoMs() - silenceSinceMs) / 1000,
-      );
+      const ran = (options.clock.monoMs() - silenceSinceMs) / 1000;
+      holdBattleSilence(state.loops.stack, silenceFor, ran);
+      holdVoteSilence(state.loops.stack, silenceFor, ran);
     }
     silenceCancel = undefined;
     silenceFor = key;
-    const open = openBattleSilence(state.loops.stack);
+    const open = openSeatSilence();
     if (!key || !open) return;
     silenceSinceMs = options.clock.monoMs();
     silenceCancel = startWaitTimer(() => {

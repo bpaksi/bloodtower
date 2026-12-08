@@ -18,10 +18,14 @@ const LOSS_LINES: Record<LossWay, string> = {
   tower: "finale-loss.tower~vo-01",
 };
 
+/** C5/09 Copy `tie.again`. No pack declares it yet: the beat shows its caption with no voice. */
+const DRAWN_LINE = "finale-tie.again~vo-01";
+
 /** Every line an outcome beat can speak: all a story's play data carries of its voiced lines. */
 export const OUTCOME_LINE_IDS: readonly string[] = [
   ...Object.values(LOSS_LINES),
   ...Object.values(CLOSING_LINES),
+  DRAWN_LINE,
 ];
 
 /**
@@ -38,6 +42,8 @@ export const outcomeLineId = (
   let id: string | undefined;
   if (end.outcome === "lost" && stage === "scene") {
     id = LOSS_LINES[end.reason ?? "skulls"];
+  } else if (stage === "drawn") {
+    id = DRAWN_LINE;
   } else if (end.outcome === "won" && stage === "closing" && closing) {
     id = CLOSING_LINES[closing.id];
   }

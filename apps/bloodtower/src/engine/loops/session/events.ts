@@ -126,7 +126,8 @@ export const waitEndEventV1 = z.object({
 
 /**
  * PT-20 (C4/02): the open battle action step has been silent for the tuned seconds, so "Pick for
- * <hero>" is offered. The host sends it from its timer and does not log it: the clock restarts at 0
+ * <hero>" is offered; the last choice's vote round does the same with "Vote for <hero>" (DEC-954).
+ * The host sends it from its timer and does not log it: the clock restarts at 0
  * on Continue (Bob, 2026-11-14), so a replay must never see it. It carries no seconds: the engine
  * holds the value in the tuning (EV-15).
  */
