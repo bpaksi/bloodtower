@@ -57,17 +57,33 @@ const buttons = (pad: Page) => deviceMain(pad).locator("[data-tower-picker] butt
 const trapHero = (page: Page, heroId: string) =>
   page.locator(`[data-tower] [data-view="trap"] [data-tower-hero="${heroId}"]`);
 
+const ROOM_PAINTING = "painting.keep-crypt~left-corridor";
+
+const towerArt = (page: Page, assetId: string) =>
+  page.locator(`[data-tower] img[data-tower-art="${assetId}"]`);
+
+/** The painting is on the board and its file decoded: a broken image has no natural width. */
+const expectArt = async (page: Page, assetId: string) => {
+  const picture = towerArt(page, assetId);
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+};
+
 const enterTower = async (
   browser: Browser,
   testInfo: TestInfo,
   seed: string,
   heroes: 3 | 4 = 4,
+  beforeEntering?: (board: Page) => Promise<void>,
 ) => {
   const game = await startGame(browser, testInfo, {
     seed,
     heroes,
     onChapterCard: "~test-tower-open",
   });
+  await beforeEntering?.(game.board);
   await actOn(game.pad, press(game.pad, "enter"));
   await expect(towerOnBoard(game.board)).toBeVisible({ timeout: WAIT_MS });
   return game;
@@ -176,6 +192,10 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       );
       await expect(line(board(game), "door")).toHaveText("A door, shut and cold.");
       await expect(buttons(game.pad)).toHaveText(["Open the next door", "Retreat"]);
+      // #935: the door shows its painting, and the map half the basement's.
+      await expectArt(board(game), ROOM_PAINTING);
+      await expectArt(board(game), "painting.tower-basement-map");
+      await expect(towerOnBoard(board(game))).not.toContainText("PLACEHOLDER");
       await shoot(testInfo, "c5-07-door", game.pad, game.board);
 
       await actOn(game.pad, press(game.pad, "open"));
@@ -197,6 +217,8 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
         await expect(buttons(game.pad)).toHaveText(["Continue"]);
       };
       await checkTrap();
+      await expectArt(board(game), ROOM_PAINTING);
+      await expect(towerOnBoard(board(game))).not.toContainText("PLACEHOLDER");
       await expect(line(board(game), "title")).toHaveText("The Tower. Level 1.");
       await expect(line(board(game), "rooms")).toHaveText("Rooms found: 1.");
       await expect(board(game).locator("#band")).not.toContainText("unavailable");
@@ -211,6 +233,36 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await actOn(game.pad, press(game.pad, "continue"));
       await expect(buttons(game.pad)).toHaveText(["Open the next door", "Retreat"]);
       await expect(board(game).locator("[data-trap-line]")).toHaveCount(0);
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("#935: a painting that fails to load is logged and toasted, with no placeholder", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const blocked = [ROOM_PAINTING, "painting.tower-basement-map"];
+    const game = await enterTower(
+      browser,
+      testInfo,
+      towerSeed("blocked", "10/10", ["trap", "guard"]),
+      4,
+      async (page) => {
+        for (const assetId of blocked) {
+          await page.route(
+            (url) => decodeURIComponent(url.pathname).endsWith(`/assets/${assetId}.webp`),
+            (route) => route.fulfill({ status: 404, body: "Not found." }),
+          );
+        }
+      },
+    );
+    try {
+      // The toast comes from the host's log: it is on the board because the error was logged.
+      await expect(board(game).locator('[data-error-code="tower-picture"]')).toBeVisible();
+      for (const assetId of blocked) await expect(towerArt(board(game), assetId)).toHaveCount(0);
+      await expect(towerOnBoard(board(game))).not.toContainText("PLACEHOLDER");
+      await expect(board(game).locator("[data-tower-map] [data-room]")).toHaveCount(3);
     } finally {
       await closeAll(game);
     }
@@ -232,6 +284,8 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await checkHelp(game.pad, "tower-screens", HELP);
       await actOn(game.pad, press(game.pad, "open"));
       await expect(line(board(game), "shrine")).toHaveText("A shrine. You can rest here.");
+      // #935: the shrine stays text only.
+      await expect(towerArt(board(game), ROOM_PAINTING)).toHaveCount(0);
       await expect(buttons(game.pad)).toHaveText(["Open the next door", "Rest", "Retreat"]);
       await expectToolbar(game.pad);
       await checkHelp(game.pad, "tower-screens", HELP);
@@ -350,6 +404,7 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await winTheStairs(browser, testInfo, game, true);
       // EV-10: the stairs offer Climb and Retreat, and nothing else.
       await expect(line(board(game), "stairs")).toHaveText("The stairs climb on.");
+      await expect(towerArt(board(game), ROOM_PAINTING)).toHaveCount(0);
       await expect(buttons(game.pad)).toHaveText(["Climb", "Retreat"]);
       await expect(deviceMain(game.pad).locator("[data-fight-title]")).toHaveText("Stairs");
       await expectToolbar(game.pad);
@@ -362,6 +417,8 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
 
       await actOn(game.pad, press(game.pad, "climb"));
       await expect(level(board(game))).toHaveText("Level 2 of 3: main");
+      await expectArt(board(game), "painting.tower-main-map");
+      await shoot(testInfo, "c5-07-level-2", game.pad, game.board);
       await expect(board(game).locator('[data-room="1-0"]')).toHaveAttribute("data-current", "");
       await actOn(game.pad, press(game.pad, "open"));
       await expect(board(game).locator('[data-room="1-0"][data-cleared]')).toHaveCount(1);
@@ -394,6 +451,8 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await winTheStairs(browser, testInfo, again);
       await actOn(again.pad, press(again.pad, "climb"));
       await expect(level(board(again))).toHaveText("Level 3 of 3: tower");
+      await expectArt(board(again), "painting.tower-top-map");
+      await shoot(testInfo, "c5-07-level-3", again.pad, again.board);
       await actOn(again.pad, press(again.pad, "open"));
       await actOn(again.pad, press(again.pad, "open"));
       await expect(board(again).locator('[data-room="2-1"][data-cleared]')).toHaveCount(1);

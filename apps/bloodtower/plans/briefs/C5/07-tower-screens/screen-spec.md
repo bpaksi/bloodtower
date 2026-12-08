@@ -42,6 +42,7 @@ Back to the loop that called it (see ./plan.md).
 ## Values (filled from cards)
 
 - Level map: one row of 3 rooms per level, the stair guard last, levels basement / main / tower (DEC-566).
+- Paintings (Bob, 2026-12-08, #935): the map half's backdrop is `painting.tower-basement-map`, `painting.tower-main-map` or `painting.tower-top-map` for level 1, 2 or 3, with the room cells over it. The door and trap views show `painting.keep-crypt~left-corridor`; shrine and stairs are text only. A painting that fails to load logs `tower-picture` and leaves no placeholder.
 - Shrine +2 HP each, once; trap −2 HP each, but never below 1 HP (DEC-703, DEC-960).
 - Trap lines (Loremaster, 2026-12-05): "{hero} loses {N} hit points." (N 2 or more), "{hero} loses 1 hit point.", "{hero} loses 0 hit points." (Copy rows 7, 22, 23): each hero's real hit-point loss. The old fixed line "Every hero loses 2 hit points." is false for a hero at 1 or 2 HP (DEC-960) and no longer applies. The Tomb's Falling Rocks line (C4-12) is a separate line and is not changed here.
 
