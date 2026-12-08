@@ -280,12 +280,21 @@ assets:
   - {id: "finale-loss.skulls~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The last skull falls. The Tower's shadow covers the land, and the roads are his for good.", path: assets/finale-loss.skulls~vo-01.m4a}
   - {id: "finale-loss.corruption~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "One of you hears the Tower call, and goes to it. Without them, the hunt is over.", path: assets/finale-loss.corruption~vo-01.m4a}
   - {id: "finale-loss.fallen-buildings~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land.", path: assets/finale-loss.fallen-buildings~vo-01.m4a}
-  # Battle-option quest lines (#850; Loremaster). Text from research/stories/ruined-keep/script.md (accepted 2026-11-06) and The Lock's Walk away line (Loremaster, 2026-12-04). No files yet: caption only until packed.
-  - {id: "lock.opening~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring."}
-  - {id: "lock.walked-away~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The gate stays shut. Whatever fits that hollow, you don't have it yet."}
-  - {id: "last-stand.opening~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now."}
-  - {id: "last-stand.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last of his guard goes down in the grass. Nothing stands between you and the Tower."}
-  - {id: "ambush.fight-won~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "The last raider runs. Every scratched crest on their shields was the same shape."}
+  # Battle-option quest lines (#850; Loremaster). Text from research/stories/ruined-keep/script.md (accepted 2026-11-06) and The Lock's Walk away line (Loremaster, 2026-12-04). Gemini TTS Charon, drafted 2026-12-08, final by Bob's tick of 2026-12-08 (#463).
+  - {id: "lock.opening~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.", path: assets/lock.opening~vo-01.m4a}
+  - {id: "lock.walked-away~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The gate stays shut. Whatever fits that hollow, you don't have it yet.", path: assets/lock.walked-away~vo-01.m4a}
+  - {id: "last-stand.opening~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now.", path: assets/last-stand.opening~vo-01.m4a}
+  - {id: "last-stand.fight-won~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The last of his guard goes down in the grass. Nothing stands between you and the Tower.", path: assets/last-stand.fight-won~vo-01.m4a}
+  - {id: "ambush.fight-won~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The last raider runs. Every scratched crest on their shields was the same shape.", path: assets/ambush.fight-won~vo-01.m4a}
+  # Warden, board and finale-tie lines (#463): Loremaster voice, same take and post as above. Bob approved all of them on 2026-12-08, including the Warden's opening, which C5-05 §6(d) had kept as a silent caption.
+  - {id: "boss.opening~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The Warden waits at the top, in what is left of his armour. \"I kept it forty years,\" he says. \"Then it spoke.\"", path: assets/boss.opening~vo-01.m4a}
+  - {id: "board.phase~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The Warden changes.", path: assets/board.phase~vo-01.m4a}
+  - {id: "board.falls~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The Warden falls.", path: assets/board.falls~vo-01.m4a}
+  - {id: "finale-tie.again~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "Tied again. The draw decides.", path: assets/finale-tie.again~vo-01.m4a}
+  - {id: "last-choice.line~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The Warden falls. Beneath the keep lies the shard he swore to guard. Shatter it for good, or swear his oath and guard it in his place.", path: assets/last-choice.line~vo-01.m4a}
+  - {id: "tie.line~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "A tie. Vote once more.", path: assets/tie.line~vo-01.m4a}
+  # Warden phase-change sound (#463, SND-065 "Foe Event"): ffmpeg synthesis, no provider or samples, m4a AAC-LC mono 48 kHz, 2.5 s, ≈ −20 LUFS. Drafted 2026-12-08, final by Bob's tick of 2026-12-08. Nothing plays it yet: the board still uses the base horn snd.battle_start.
+  - {id: snd.warden-phase, type: sfx, target: storyboard, status: final, path: assets/snd.warden-phase.m4a}
 # The three seals, in the order they break: chapter N breaks seal N (#450, Q-C4-10). Their boons are the base pack's seal_boons.
 seals:
   - {id: road-seal, name: "The Road Seal", voice: "seal-break.01~vo-01"}

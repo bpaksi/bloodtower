@@ -369,6 +369,8 @@ describe("IMP assets:import test", () => {
     ]) {
       writeFileSync(join(packDir, "assets", `${id}.webp`), webp);
     }
+    // The Warden phase sound (#463, `snd.warden-phase`) is a declared effect row, so it needs a source file too. The picture render below never reads it.
+    writeFileSync(join(packDir, "assets", "snd.warden-phase.m4a"), "not real audio");
     const argv = ["test", "--work-folder", f.work, "--packs-dir", f.packs];
     const r = run(argv, f, FAKE, false);
     expect(r.out).toContain("matched 4, skipped 0, failed 0");

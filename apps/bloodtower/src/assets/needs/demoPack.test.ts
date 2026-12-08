@@ -426,41 +426,107 @@ describe("A1-8b-1 Done when 1: packs/test is The Ruined Keep, id test", () => {
         id: "lock.opening~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "final",
         speaker: "narrator",
         text: "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring.",
+        path: "assets/lock.opening~vo-01.m4a",
       },
       {
         id: "lock.walked-away~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "final",
         speaker: "narrator",
         text: "The gate stays shut. Whatever fits that hollow, you don't have it yet.",
+        path: "assets/lock.walked-away~vo-01.m4a",
       },
       {
         id: "last-stand.opening~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "final",
         speaker: "narrator",
         text: "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now.",
+        path: "assets/last-stand.opening~vo-01.m4a",
       },
       {
         id: "last-stand.fight-won~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "final",
         speaker: "narrator",
         text: "The last of his guard goes down in the grass. Nothing stands between you and the Tower.",
+        path: "assets/last-stand.fight-won~vo-01.m4a",
       },
       {
         id: "ambush.fight-won~vo-01",
         type: "line",
         target: "storyboard",
-        status: "placeholder",
+        status: "final",
         speaker: "narrator",
         text: "The last raider runs. Every scratched crest on their shields was the same shape.",
+        path: "assets/ambush.fight-won~vo-01.m4a",
+      },
+      {
+        id: "boss.opening~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "final",
+        speaker: "narrator",
+        text: 'The Warden waits at the top, in what is left of his armour. "I kept it forty years," he says. "Then it spoke."',
+        path: "assets/boss.opening~vo-01.m4a",
+      },
+      {
+        id: "board.phase~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "final",
+        speaker: "narrator",
+        text: "The Warden changes.",
+        path: "assets/board.phase~vo-01.m4a",
+      },
+      {
+        id: "board.falls~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "final",
+        speaker: "narrator",
+        text: "The Warden falls.",
+        path: "assets/board.falls~vo-01.m4a",
+      },
+      {
+        id: "finale-tie.again~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "final",
+        speaker: "narrator",
+        text: "Tied again. The draw decides.",
+        path: "assets/finale-tie.again~vo-01.m4a",
+      },
+      {
+        id: "last-choice.line~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "final",
+        speaker: "narrator",
+        text: "The Warden falls. Beneath the keep lies the shard he swore to guard. Shatter it for good, or swear his oath and guard it in his place.",
+        path: "assets/last-choice.line~vo-01.m4a",
+      },
+      {
+        id: "tie.line~vo-01",
+        type: "line",
+        target: "storyboard",
+        status: "final",
+        speaker: "narrator",
+        text: "A tie. Vote once more.",
+        path: "assets/tie.line~vo-01.m4a",
+      },
+      {
+        id: "snd.warden-phase",
+        type: "sfx",
+        target: "storyboard",
+        status: "final",
+        path: "assets/snd.warden-phase.m4a",
       },
     ]);
   });
@@ -488,6 +554,9 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
     const rows = computeRows(job, workPathsFor(tempDir("wf"), "test"));
     expect(rows.map((r) => r.id)).toEqual([
       "ambush.fight-won~vo-01",
+      "board.falls~vo-01",
+      "board.phase~vo-01",
+      "boss.opening~vo-01",
       "chapter-card.01~vo-01",
       "chapter-card.02~vo-01",
       "chapter-card.03~vo-01",
@@ -496,6 +565,7 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       "finale-loss.corruption~vo-01",
       "finale-loss.fallen-buildings~vo-01",
       "finale-loss.skulls~vo-01",
+      "finale-tie.again~vo-01",
       "finale-win.oath~vo-01",
       "finale-win.shattered~vo-01",
       "foe.keep-garrison",
@@ -510,6 +580,7 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       "item.oath-blade",
       "item.signet",
       "item.tomas-map",
+      "last-choice.line~vo-01",
       "last-stand.fight-won~vo-01",
       "last-stand.opening~vo-01",
       "lock.opening~vo-01",
@@ -544,6 +615,8 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
       LINE_ID,
       "seal-break.02~vo-01",
       "seal-break.03~vo-01",
+      "snd.warden-phase",
+      "tie.line~vo-01",
     ]);
     expect(rows.find((r) => r.id === LINE_ID)?.kind).toBe("line");
     expect(rows.filter((r) => r.id.startsWith("glow.")).length).toBe(1);
@@ -634,6 +707,36 @@ describe("A1-8b-1 Done when 2: assets:needs lists the demo ids", () => {
         speaker: "narrator",
         text: "The last raider runs. Every scratched crest on their shields was the same shape.",
       },
+      {
+        id: "boss.opening~vo-01",
+        speaker: "narrator",
+        text: 'The Warden waits at the top, in what is left of his armour. "I kept it forty years," he says. "Then it spoke."',
+      },
+      {
+        id: "board.phase~vo-01",
+        speaker: "narrator",
+        text: "The Warden changes.",
+      },
+      {
+        id: "board.falls~vo-01",
+        speaker: "narrator",
+        text: "The Warden falls.",
+      },
+      {
+        id: "finale-tie.again~vo-01",
+        speaker: "narrator",
+        text: "Tied again. The draw decides.",
+      },
+      {
+        id: "last-choice.line~vo-01",
+        speaker: "narrator",
+        text: "The Warden falls. Beneath the keep lies the shard he swore to guard. Shatter it for good, or swear his oath and guard it in his place.",
+      },
+      {
+        id: "tie.line~vo-01",
+        speaker: "narrator",
+        text: "A tie. Vote once more.",
+      },
     ]);
     // The provisional Charon voice, and no moods: audio and caption only (D48, D8).
     expect(job.cast).toEqual([
@@ -676,7 +779,11 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
     cpSync(join(REPO_PACKS, "base"), join(packs, "base"), { recursive: true });
     const manifestFile = join(packs, "test/pack.yaml");
     const rows = readFileSync(manifestFile, "utf8").split("\n");
+    // #463: `last-choice.line~vo-01` is one 134-character line, which the pack step would store as
+    // one caption, over the 120-character cap (A1-13, DEC-576). C5/09 shows it as two captions, but
+    // `assets:pack` cannot split one line yet, so this render and pack run leaves the row out.
     const kept = rows.filter((row) => {
+      if (row.includes('id: "last-choice.line~vo-01"')) return false;
       const still = /^ {2}- \{id: "?([^",]+)"?, type: still,/u.exec(row);
       return (
         still?.[1] === undefined ||
@@ -738,8 +845,8 @@ describe("A1-8b-1 Done when 3: fake providers, render, pack --drafts, loader", (
   }, 60_000);
 });
 
-describe("A1-8b-1 Done when 7: packs/test/assets has the 13 draft line files and no index", () => {
-  it("has the 13 packed draft m4a files and no index.json or hash-named file", async () => {
+describe("A1-8b-1 Done when 7: packs/test/assets has the 24 packed line and sound files and no index", () => {
+  it("has the 24 packed m4a files (23 lines, 1 sound) and no index.json or hash-named file", async () => {
     const { readdirSync } = await import("node:fs");
     const names = readdirSync(join(REPO_PACKS, "test/assets"));
     const packed = [
@@ -756,6 +863,20 @@ describe("A1-8b-1 Done when 7: packs/test/assets has the 13 draft line files and
       "finale-loss.skulls~vo-01.m4a",
       "finale-loss.corruption~vo-01.m4a",
       "finale-loss.fallen-buildings~vo-01.m4a",
+      // #463, Bob's ticks of 2026-12-08: the battle-option quest lines, the Warden, board and
+      // finale-tie lines, and the Warden phase-change sound.
+      "lock.opening~vo-01.m4a",
+      "lock.walked-away~vo-01.m4a",
+      "last-stand.opening~vo-01.m4a",
+      "last-stand.fight-won~vo-01.m4a",
+      "ambush.fight-won~vo-01.m4a",
+      "boss.opening~vo-01.m4a",
+      "board.phase~vo-01.m4a",
+      "board.falls~vo-01.m4a",
+      "finale-tie.again~vo-01.m4a",
+      "last-choice.line~vo-01.m4a",
+      "tie.line~vo-01.m4a",
+      "snd.warden-phase.m4a",
     ];
     expect(names.filter((n) => n === "index.json" || /^[0-9a-f]{64}\./.test(n))).toEqual([]);
     expect(names.filter((n) => n.endsWith(".m4a")).sort()).toEqual([...packed].sort());
