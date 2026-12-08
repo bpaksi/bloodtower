@@ -96,8 +96,8 @@ export const votePromptsOf = (vote: VoteState, heroId: string): string[] =>
 
 /**
  * DEC-954, as Pick for (DEC-928): the iPads of the voting group that may vote for `heroId`, every
- * one but the one holding that hero. Empty when there is no other iPad (a solo hero): the offer is
- * then the Story board's, which takes no input.
+ * one but the one holding that hero. Empty when no other iPad holds a voter (a solo hero, or a
+ * party on one iPad): the Story board, which takes no input, then shows it.
  */
 export const voteForDevices = (vote: VoteState, heroId: string, holdings: Holdings): string[] => {
   const own = holdings[heroId];

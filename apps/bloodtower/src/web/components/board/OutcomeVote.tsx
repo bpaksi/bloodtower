@@ -67,14 +67,19 @@ const CheckIcon = () => (
 /**
  * The last choice on the Story board (C5/09): the line and both options, then who has voted. It
  * never shows what anyone chose. A solo hero's "Vote for" offer has no other iPad to go to, so it
- * is shown here (DEC-954); the board takes no input (DEC-278).
+ * is shown here (DEC-954); the board takes no input (DEC-278). A larger party held on one iPad has
+ * its own buttons there, so the board only names who it waits on, once, as Pick for does.
  */
 export function OutcomeVote({ choice }: { choice: LastChoiceScene }) {
   const voted = choice.voters.filter((voter) => voter.voted);
   const waiting = choice.voters.filter((voter) => !voter.voted);
   const ticking = voted.length > 0;
   const variant = ticking ? "ticks" : choice.round === 2 ? "tie" : "ask";
-  const here = choice.voteFor.filter((offer) => offer.shownTo.length === 0);
+  const alone = choice.voteFor.filter((offer) => offer.shownTo.length === 0);
+  const solo = choice.voters.length === 1;
+  const here = solo ? alone : [];
+  // With a vote already in, the "Waiting on" line above names them.
+  const named = solo || ticking ? [] : alone;
   const options = (
     <ul className="bt-list" data-vote-options="">
       {choice.options.map((option) => (
@@ -137,6 +142,12 @@ export function OutcomeVote({ choice }: { choice: LastChoiceScene }) {
           </p>
           {options}
         </>
+      ) : null}
+      {/* @bt-visual-ignore: a quiet table's one line; the card's variant does not change */}
+      {named.length > 0 ? (
+        <p className="bt-last-choice__line" data-dialog-line="" data-vote-waiting="">
+          {VOTE_COPY.waitingOn(named.map((offer) => offer.name).join(", "))}
+        </p>
       ) : null}
       {here.map((offer) => (
         <div key={offer.heroId} data-vote-for={offer.heroId}>

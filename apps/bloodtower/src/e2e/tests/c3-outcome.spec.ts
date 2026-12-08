@@ -495,8 +495,10 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(closing).not.toContainText(COPY.winFinaleHolds);
       await expectNoNext(pad);
 
-      // EV-05: the win scene second.
-      clock.advance(4_000);
+      // EV-05: the win scene second. C5/09 EV-10: with no clip the line holds 4 s (±200 ms).
+      clock.advance(3_800);
+      await holdsFor(250, () => outcomeStageIs(table, "closing"));
+      clock.advance(200);
       await outcomeStageIs(table, "scene");
       const scene = board.locator(
         '.bt-dialog-frame[data-outcome-scene="win"][data-outcome-stage="scene"]',
