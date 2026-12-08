@@ -19,7 +19,7 @@ export const BATTLE_COPY = {
   picked: (name: string) => `${name} has picked.`,
   won: (round: number, hero: string, cut: number) => `Round ${round}: ${hero} struck for ${cut}.`,
   lost: (round: number, hero: string) => `Round ${round}: the foe hit ${hero}.`,
-  /** C5/02, DEC-557: a Howl round. Placeholder words until Loremaster's line. */
+  /** C5/02, DEC-557: a Howl round (Loremaster 2026-12-08). At full strength it reads `regrows 0`. */
   regrown: (round: number, wounds: number) => `Round ${round}: the foe regrows ${wounds}.`,
   victory: "The foe falls. Victory.",
   tick: BATTLE_TICK_COPY,
