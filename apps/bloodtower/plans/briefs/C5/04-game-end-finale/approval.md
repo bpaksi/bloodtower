@@ -5,3 +5,9 @@
 | eval.md | Bob | 2026-10-31 6:16 PM ("Approve all") | | |
 | mockup.html | n/a | | | no mockup: no screen change |
 | eval.md | Bob, via Warden | 2026-11-27, gap-check batches 1–5 | | |
+
+## Exception: one e2e spec for EV-05
+
+Bob, answering bt-build on PR #912 ([comment](https://github.com/bpaksi/bloodtower/pull/912#issuecomment-7516084653)):
+
+> **EV-05:** "Allow one e2e spec". One Playwright test is added for EV-05 (load the old chapter-3-end save, press Continue), as an exception to #462's "no new e2e step".
