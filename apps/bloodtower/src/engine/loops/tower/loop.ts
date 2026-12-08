@@ -1,4 +1,5 @@
-import type { LoopDefinition } from "../../loop/types.ts";
+import type { LoopDefinition, LoopFrame } from "../../loop/types.ts";
+import { battleTuningFrom } from "../../rules/battle/index.ts";
 import { flooredTrapHp } from "../../rules/trap/index.ts";
 import type { SpellId } from "../battle/loop.ts";
 import type { BattleDone } from "../battle/play.ts";
@@ -43,7 +44,7 @@ export type TowerLocal = {
     | { kind: "room" }
     | { kind: "battle"; started: boolean }
     /** The end hook's scene, after The Warden falls (DEC-664). */
-    | { kind: "last-choice"; vote: VoteState };
+    | LastChoiceStep;
   serial: number;
   awaitingPress: boolean;
   /** `left`: the group is back on the space it entered from. `won`: The Warden fell. */
@@ -54,6 +55,21 @@ export type TowerLocal = {
   sprung?: SprungTrap | undefined;
   refusal: string | null;
 };
+
+/**
+ * The vote, and its silent seat's clock (DEC-954): `waited` seconds of `silentSeconds` have run in
+ * this round. Both are absent in a save from before them.
+ */
+export type LastChoiceStep = {
+  kind: "last-choice";
+  vote: VoteState;
+  waited?: number | undefined;
+  silentSeconds?: number | undefined;
+};
+
+/** The silent seat has waited the tuned seconds: "Vote for" is offered (DEC-954). */
+export const voteIsSilent = (step: LastChoiceStep): boolean =>
+  step.silentSeconds !== undefined && (step.waited ?? 0) >= step.silentSeconds;
 
 /** `fallen`: every present hero fell and the game is lost (DEC-956). */
 export type TowerOutcome = "left" | "fallen" | "won";
@@ -262,14 +278,27 @@ const endHook = (local: TowerLocal): TowerLocal => {
   if (!scene) return finish(local, "won");
   const options = scene.options.map((option) => option.id);
   const vote = openVote(heroesOf(play, local.groupId), options);
-  return toRoom(local, { step: { kind: "last-choice", vote } });
+  return toRoom(local, {
+    step: { kind: "last-choice", vote, waited: 0, silentSeconds: silentSecondsNow() },
+  });
 };
 
 /** What the Tower is asking now, and the action that answers it. */
 const pressesOf = (local: TowerLocal): { actionId: string; promptIds: string[] } =>
   local.step.kind === "last-choice"
-    ? { actionId: LAST_CHOICE_ACTION, promptIds: lastChoicePrompts(local.step.vote) }
+    ? {
+        actionId: LAST_CHOICE_ACTION,
+        promptIds: lastChoicePrompts(
+          local.step.vote,
+          voteIsSilent(local.step),
+          shellState().holdings,
+        ),
+      }
     : { actionId: TOWER_ACTION, promptIds: offersOf(local) };
+
+/** DEC-954: the same seconds as Pick for (DEC-928), read from the battle tuning. */
+const silentSecondsNow = (): number =>
+  battleTuningFrom(playState().content.tuning).silentSeatSeconds;
 
 /** DEC-566: only a win clears the room; a retreat leaves the Tower; a fall loses the game. */
 const afterBattle = (local: TowerLocal, done: BattleDone): TowerLocal => {
@@ -332,6 +361,13 @@ export const towerLoop: LoopDefinition<TowerLocal, TowerDone> = {
       current = afterBattle(current, done);
     }
     if (current.outcome) return { local: current, passComplete: true };
+    // A vote saved before its clock gets one now.
+    if (current.step.kind === "last-choice" && current.step.silentSeconds === undefined) {
+      current = {
+        ...current,
+        step: { ...current.step, waited: 0, silentSeconds: silentSecondsNow() },
+      };
+    }
     if (current.awaitingPress) return { local: current, passComplete: false };
     const { actionId, promptIds } = pressesOf(current);
     for (const promptId of promptIds) {
@@ -368,7 +404,15 @@ export const handleLastChoicePress = (
 ): TowerLocal => {
   if (local.step.kind !== "last-choice") return refused(local);
   const shell = shellState();
-  const step = pressLastChoice(local.step.vote, promptId, deviceId, shell.holdings, shell.seed);
+  const asked = local.step;
+  const step = pressLastChoice(
+    asked.vote,
+    promptId,
+    deviceId,
+    shell.holdings,
+    shell.seed,
+    voteIsSilent(asked),
+  );
   if (!step) return refused(local);
   const store = ensureQuests(playState());
   if (!store.towerEnd) throw new Error("The last choice runs and the game has no end scene.");
@@ -376,10 +420,65 @@ export const handleLastChoicePress = (
   if (step.kind === "decided") return finish(local, "won");
   return {
     ...local,
-    step: { kind: "last-choice", vote: step.vote },
+    // The re-vote starts the silent seat's clock again; a vote within a round does not.
+    step: { ...asked, vote: step.vote, ...(step.kind === "revote" ? { waited: 0 } : {}) },
     awaitingPress: false,
     refusal: null,
   };
+};
+
+type LoopRows = readonly { loopId: string; local: unknown }[];
+
+/** The open last choice and its frame, or null. */
+const lastChoiceFrame = <Row extends { loopId: string; local: unknown }>(
+  stack: readonly Row[],
+): { frame: Row; local: TowerLocal; step: LastChoiceStep } | null => {
+  const frame = stack.find((row) => row.loopId === TOWER_LOOP_ID);
+  const local = frame?.local as TowerLocal | undefined;
+  if (!frame || !local || local.outcome || local.step.kind !== "last-choice") return null;
+  return { frame, local, step: local.step };
+};
+
+/** The open vote as the screens need it, or null. */
+export const activeLastChoice = (
+  stack: LoopRows,
+): { groupId: string; vote: VoteState; silent: boolean } | null => {
+  const open = lastChoiceFrame(stack);
+  if (!open) return null;
+  return { groupId: open.local.groupId, vote: open.step.vote, silent: voteIsSilent(open.step) };
+};
+
+/**
+ * DEC-954: the silent seat's clock of the open vote round, or null. The host times the `seconds`
+ * still to run, as for Pick for, and sends `battle-silent`.
+ */
+export const openVoteSilence = (stack: LoopRows): { key: string; seconds: number } | null => {
+  const open = lastChoiceFrame(stack);
+  if (!open || open.step.silentSeconds === undefined || voteIsSilent(open.step)) return null;
+  return {
+    key: `vote-${open.local.groupId}-r${open.step.vote.round}`,
+    seconds: open.step.silentSeconds - (open.step.waited ?? 0),
+  };
+};
+
+/** DEC-154: a pause or a gear panel holds the clock with `elapsedSeconds` more counted. */
+export const holdVoteSilence = (stack: LoopFrame[], key: string, elapsedSeconds: number): void => {
+  const open = lastChoiceFrame(stack);
+  if (!open || openVoteSilence(stack)?.key !== key) return;
+  const waited = (open.step.waited ?? 0) + elapsedSeconds;
+  open.frame.local = { ...open.local, step: { ...open.step, waited } };
+};
+
+/** The host's `battle-silent` for a vote: offer again, now with "Vote for". False when stale. */
+export const applyVoteSilence = (stack: LoopFrame[], key: string): boolean => {
+  const open = lastChoiceFrame(stack);
+  if (!open || openVoteSilence(stack)?.key !== key) return false;
+  open.frame.local = {
+    ...open.local,
+    step: { ...open.step, waited: open.step.silentSeconds },
+    awaitingPress: false,
+  };
+  return true;
 };
 
 export const takeTowerRefusal = (stack: { loopId: string; local: unknown }[]): string | null => {
@@ -390,9 +489,10 @@ export const takeTowerRefusal = (stack: { loopId: string; local: unknown }[]): s
   return local.refusal;
 };
 
-/** A restored frame offers its prompts again. */
+/** A restored frame offers its prompts again; the silent seat's clock starts at 0 (DEC-954). */
 export const restoreTowerFrame = (local: TowerLocal): TowerLocal => ({
   ...local,
+  step: local.step.kind === "last-choice" ? { ...local.step, waited: 0 } : local.step,
   awaitingPress: false,
   refusal: null,
 });

@@ -23,6 +23,7 @@ export const HOST_EVENT_KINDS = [
   "game-record",
   "play-clock",
   "key-moment",
+  "outcome.shown",
 ] as const;
 
 export type HostEventKind = (typeof HOST_EVENT_KINDS)[number];
@@ -153,6 +154,9 @@ const parseRecordStats = (raw: unknown): GameRecordStatsV1 => {
   return parsed;
 };
 
+/** The outcome scene came on screen: once per game end (C5/09 EV-12). */
+export type OutcomeShownPayloadV1 = { v: 1; sceneId: string; outcome: "won" | "lost" };
+
 /** The game clock: it runs while the game is played and stops for a pause, a quit or the end. */
 export type PlayClockPayloadV1 = { v: 1; running: boolean };
 
@@ -203,7 +207,9 @@ export const parseHostPayload = <K extends HostEventKind>(
                 ? PlayClockPayloadV1
                 : K extends "key-moment"
                   ? KeyMomentPayloadV1
-                  : VersionChangedPayloadV1 => {
+                  : K extends "outcome.shown"
+                    ? OutcomeShownPayloadV1
+                    : VersionChangedPayloadV1 => {
   const parsed = assertV1(JSON.parse(payloadJson));
   switch (kind) {
     case "engine": {
@@ -352,6 +358,15 @@ export const parseHostPayload = <K extends HostEventKind>(
         moment.chapter = parsed.chapter;
       }
       return moment as never;
+    }
+    case "outcome.shown": {
+      if (typeof parsed.sceneId !== "string" || parsed.sceneId.length === 0) {
+        throw new Error("outcome.shown needs a sceneId.");
+      }
+      if (parsed.outcome !== "won" && parsed.outcome !== "lost") {
+        throw new Error("outcome.shown outcome must be won or lost.");
+      }
+      return { v: 1, sceneId: parsed.sceneId, outcome: parsed.outcome } as never;
     }
     case "play-clock": {
       if (typeof parsed.running !== "boolean") throw new Error("play-clock needs running.");

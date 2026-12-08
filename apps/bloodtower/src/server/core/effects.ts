@@ -118,6 +118,22 @@ export const runShellEffects = async (
         });
         break;
       }
+      case "outcome-shown": {
+        if (ctx.replaying) break;
+        const { kind: _kind, gameId, ...shown } = effect;
+        ctx.store.append({
+          gameId,
+          kind: "outcome.shown",
+          payload: shown,
+          atMonoMs: ctx.clock.monoMs(),
+          atWall: ctx.clock.wall(),
+          deviceId: null,
+          seed: ctx.meta.seed,
+          packVersion: ctx.meta.packVersion,
+          engineVersion: ctx.meta.engineVersion,
+        });
+        break;
+      }
       case "checkpoint-write": {
         const afterSeq = ctx.store.nextSeq(effect.gameId) - 1;
         ctx.store.writeCheckpoint({

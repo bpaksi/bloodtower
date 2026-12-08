@@ -118,6 +118,7 @@ export {
   type HintView,
   helloMessageSchema,
   helloPayloadSchema,
+  type LastChoiceScene,
   loggedMessageSchema,
   logMessageSchema,
   logPayloadSchema,

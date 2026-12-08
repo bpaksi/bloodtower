@@ -50,6 +50,9 @@ export const HELP_LINES: Record<string, string> = {
   "seal-break-live":
     "Tick the rows on Set the table as an aid, then tap Done. Then pick a kingdom and a building for each freed skull and tap Place skull.",
   "outcome-scene": "The chapter is over. See how it ended; the game stats come next.",
+  // C5/09 Copy `help.finale-and-endings`: the last choice and the ending it plays.
+  "finale-and-endings":
+    "Each hero taps Shatter the shard or Swear the oath. A tie means one more vote, then the app draws.",
 };
 
 type QuestChoice = { phase?: string; options?: readonly { fight?: boolean | undefined }[] };
@@ -66,7 +69,8 @@ export const helpScreenFor = (
           event?: EventChoice | null | undefined;
           tomb?: unknown;
           tower?: unknown;
-          outcome?: unknown;
+          outcome?: { stage?: string; lead?: string | null | undefined } | null | undefined;
+          lastChoice?: unknown;
         }
       | null
       | undefined;
@@ -84,6 +88,11 @@ export const helpScreenFor = (
       event.options?.some((option) => option.optionId === "fight") === true) ||
       (quest?.phase === "choose" &&
         quest.options?.some((option) => option.fight === true) === true));
+  // The last choice and its ending's own beats (C5/09), before the outcome scene they lead into.
+  const outcome = view.table?.outcome;
+  if (onPlay && (view.table?.lastChoice || outcome?.stage === "drawn" || outcome?.lead)) {
+    return "finale-and-endings";
+  }
   return onPlay && view.table?.outcome
     ? "outcome-scene"
     : onPlay && view.table?.tomb

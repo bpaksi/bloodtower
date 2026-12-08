@@ -65,6 +65,21 @@ export const takePendingCheckpoint = (): { gameId: string; day: number } | null 
   return row;
 };
 
+type PendingOutcomeShown = { gameId: string; sceneId: string; outcome: "won" | "lost" };
+
+let pendingOutcomeShown: PendingOutcomeShown | null = null;
+
+/** The outcome scene came on screen (C5/09 EV-12). The step turns this into one effect. */
+export const requestOutcomeShown = (shown: PendingOutcomeShown): void => {
+  pendingOutcomeShown = shown;
+};
+
+export const takePendingOutcomeShown = (): PendingOutcomeShown | null => {
+  const row = pendingOutcomeShown;
+  pendingOutcomeShown = null;
+  return row;
+};
+
 type PendingTowerCommand = {
   capabilityId: string;
   params: Record<string, unknown>;

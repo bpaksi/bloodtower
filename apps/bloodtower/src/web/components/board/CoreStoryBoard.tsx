@@ -26,6 +26,7 @@ import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HintScroll } from "./HintScroll";
 import { OpeningMoment } from "./OpeningMoment";
 import { OutcomeScene } from "./OutcomeScene";
+import { OutcomeVote } from "./OutcomeVote.tsx";
 import { QuestScene } from "./QuestScene";
 import { SealBreak } from "./SealBreak";
 import { StartupBoard } from "./StartupBoard";
@@ -155,6 +156,9 @@ export function CoreStoryBoard({
   const beat = showMove && !paused ? (table?.chapterBeat ?? null) : null;
   // The outcome scene (C3/16) replaces the play board while it shows.
   const outcome = showMove && !paused ? (table?.outcome ?? null) : null;
+  // The last choice (C5/09) takes the board the same way; `ending` hides what either replaces.
+  const lastChoice = showMove && !paused ? (table?.lastChoice ?? null) : null;
+  const ending = outcome !== null || lastChoice !== null;
   return (
     <main
       {...screenMark(STORY_BOARD_SCREEN, storyBoardVariant(paused, holding, momentId, layer), {
@@ -203,7 +207,7 @@ export function CoreStoryBoard({
         </DialogFrame>
       ) : null}
       {/* @bt-visual-ignore: the band is part of the "move" look; the outcome scene stamps itself */}
-      {showMove && table && !outcome ? (
+      {showMove && table && !ending ? (
         <header className="bt-band" id="band" data-band>
           {table.groups.map((group) => (
             <Fragment key={group.heroId}>
@@ -282,7 +286,8 @@ export function CoreStoryBoard({
         </header>
       ) : null}
       {/* @bt-visual-ignore: the threat bar is part of the "move" look, with the band */}
-      {showMove && table && !outcome ? <ThreatBar table={table} /> : null}
+      {showMove && table && !ending ? <ThreatBar table={table} /> : null}
+      {lastChoice && !holding ? <OutcomeVote choice={lastChoice} /> : null}
       {outcome && !holding ? (
         <OutcomeScene outcome={outcome} volume={voiceVolume} onLineEnd={onNarrationEnd} />
       ) : null}
@@ -301,7 +306,7 @@ export function CoreStoryBoard({
           battle={battle ? <BattleScene scene={battle} framed={false} /> : null}
         />
       ) : null}
-      {beat && !outcome && !holding ? (
+      {beat && !ending && !holding ? (
         beat.stage === "reveal" || beat.stage === "seal" ? (
           <SealBreak beat={beat} volume={voiceVolume} onLineEnd={onNarrationEnd} />
         ) : (
@@ -319,7 +324,7 @@ export function CoreStoryBoard({
       ) : null}
       {showMove &&
       table &&
-      !outcome &&
+      !ending &&
       !event &&
       !battle &&
       !tomb &&
@@ -333,7 +338,7 @@ export function CoreStoryBoard({
       ) : null}
       {showMove &&
       table?.virtue &&
-      !outcome &&
+      !ending &&
       !event &&
       !battle &&
       !tomb &&
@@ -345,7 +350,7 @@ export function CoreStoryBoard({
       {momentId && layer !== "place" ? <OpeningMoment momentId={momentId} /> : null}
       {showMove &&
       table?.waitingFor &&
-      !outcome &&
+      !ending &&
       !table.virtue &&
       !event &&
       !battle &&
