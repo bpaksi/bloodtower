@@ -7,6 +7,7 @@ import {
   autoMerges,
   BOB_AFTER_REVERT,
   classify,
+  cleanMergeAncestors,
   DISARM_LIMIT,
   digestWindow,
   dryRun,
@@ -1553,5 +1554,57 @@ describe("toDisarm", () => {
     };
     assert.throws(() => toDisarm(gh, "expired"), /HTTP 502/);
     assert.throws(() => toDisarm(gh, "maybe"), /trial state/);
+  });
+});
+
+describe("merge-policy clean-merge approval carry-forward (#923)", () => {
+  it("carries forward APPROVE from approvedAncestors when current head has no review yet", () => {
+    const result = classify(
+      pr({
+        files: [file("apps/bloodtower/src/web/Screen.tsx")],
+        labels: ["kind:code"],
+        issue: CODE_ISSUE,
+        approvedAncestors: [OLD],
+        comments: [
+          { body: `Review A (Grok Bot), head ${OLD}, verdict APPROVE`, authorAssociation: "OWNER" },
+          review("Review B", "APPROVE", OLD),
+        ],
+      }),
+    );
+    assert.equal(result.tier, "trial");
+  });
+
+  it("does not carry forward REQUEST_CHANGES, and current-head REQUEST_CHANGES overrides", () => {
+    const result = classify(
+      pr({
+        files: [file("apps/bloodtower/src/web/Screen.tsx")],
+        labels: ["kind:code"],
+        issue: CODE_ISSUE,
+        approvedAncestors: [OLD],
+        comments: [
+          { body: `Review A (Grok Bot), head ${OLD}, verdict APPROVE`, authorAssociation: "OWNER" },
+          review("Review B", "APPROVE", OLD),
+          review("Review B", "REQUEST_CHANGES", HEAD),
+        ],
+      }),
+    );
+    assert.equal(result.tier, "bob");
+  });
+
+  it("cleanMergeAncestors collects verified clean main-merge parents and stops on dirty trees", () => {
+    const MAIN_TIP = "c".repeat(40);
+    const TREE = "d".repeat(40);
+    const git = (args) => {
+      if (args[0] === "rev-list" && args[4] === HEAD) return `${HEAD} ${OLD} ${MAIN_TIP}`;
+      if (args[0] === "rev-list" && args[4] === OLD) return `${OLD} ${"e".repeat(40)}`;
+      if (args[0] === "merge-base") return "";
+      if (args[0] === "merge-tree") return TREE;
+      if (args[0] === "rev-parse") return TREE;
+      throw new Error(`unexpected git ${args.join(" ")}`);
+    };
+    assert.deepEqual(cleanMergeAncestors(HEAD, git), [OLD]);
+
+    const dirtyGit = (args) => (args[0] === "merge-tree" ? "f".repeat(40) : git(args));
+    assert.deepEqual(cleanMergeAncestors(HEAD, dirtyGit), []);
   });
 });
