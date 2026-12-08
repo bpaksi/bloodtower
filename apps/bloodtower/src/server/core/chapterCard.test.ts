@@ -350,11 +350,11 @@ describe("C3/15 the finale's end (C5/04: the Tower won is the one end)", () => {
     expect(game.session.state().screen).toBe("play");
     expect(pressable(game)).toEqual([]);
     await game.tick(4_000);
-    // The outcome follows (feature 16): win scene, the flag's closing line, summary, then Game stats.
-    expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("scene");
-    await game.tick(4_000);
+    // The outcome follows (C5/09): the flag's closing line, win scene, summary, then Game stats.
     expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("closing");
     await hearClosingLine(game);
+    expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("scene");
+    await game.tick(4_000);
     expect(game.session.projectDevice(game.pad).table?.outcome?.stage).toBe("summary");
     await game.tick(4_000);
     expect(game.session.state().screen).toBe("session");
@@ -379,9 +379,9 @@ describe("C3/15 the finale's end (C5/04: the Tower won is the one end)", () => {
     await again.tick(4_000);
     expect(beat(again)?.stage).toBe("close");
     await again.tick(4_000);
-    expect(again.session.projectDevice(again.pad).table?.outcome?.stage).toBe("scene");
-    await again.tick(4_000);
+    expect(again.session.projectDevice(again.pad).table?.outcome?.stage).toBe("closing");
     await hearClosingLine(again);
+    await again.tick(4_000);
     await again.tick(4_000);
     expect(again.session.state().screen).toBe("session");
     expect(chapters(again).nodes.filter((n) => n === "cue:CUE-005:1")).toHaveLength(1);

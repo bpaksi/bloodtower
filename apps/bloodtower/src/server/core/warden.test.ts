@@ -335,7 +335,7 @@ describe("C5/04 EV-06 the Tower's end hook, then the flag, then the outcome (DEC
 });
 
 describe("C5/02 EV-15 The Warden's fall wins the game", () => {
-  it("plays the win scene and then the end, once the last choice is made", () => {
+  it("plays the ending's line, the win scene and then the end, once the last choice is made", () => {
     let state = voteAll(
       toFall(),
       HEROES.map(() => SHATTER),
@@ -350,10 +350,10 @@ describe("C5/02 EV-15 The Warden's fall wins the game", () => {
       seen.push(outcome ? `outcome:${outcome.id}` : `other:${wait.id}`);
       state = step(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
     }
-    // The win scene, the chosen line, then the summary, with nothing more asked of the table.
+    // The chosen line, the win scene (C5/09), then the summary, with nothing more asked.
     expect(seen).toEqual([
-      "outcome:outcome-scene",
       "outcome:outcome-closing",
+      "outcome:outcome-scene",
       "outcome:outcome-summary",
     ]);
     // The game is over: no Tower, turn or day is left, only the table's next-game presses.

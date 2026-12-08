@@ -108,6 +108,18 @@ export const keyMomentEffectV1 = z.object({
   chapter: z.number().int().min(1).optional(),
 });
 
+/**
+ * The game's outcome scene came on screen (C5/09 EV-12). The host writes it as an `outcome.shown`
+ * log row: once per game, since a Continue resumes the scene and does not enter it again.
+ */
+export const outcomeShownEffectV1 = z.object({
+  kind: z.literal("outcome-shown"),
+  v: z.literal(1),
+  gameId: z.string(),
+  sceneId: z.string(),
+  outcome: z.enum(["won", "lost"]),
+});
+
 export const towerCommandEffectV1 = z.object({
   kind: z.literal("tower-command"),
   v: z.literal(1),
@@ -163,6 +175,7 @@ export const shellEffectSchema = z.discriminatedUnion("kind", [
   autosaveWriteEffectV1,
   gameRecordEffectV1,
   keyMomentEffectV1,
+  outcomeShownEffectV1,
   towerCommandEffectV1,
   checkpointWriteEffectV1,
   pressErrorEffectV1,
