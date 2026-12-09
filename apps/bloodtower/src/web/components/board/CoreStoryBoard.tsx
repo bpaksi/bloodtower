@@ -10,6 +10,7 @@ import { claimCount, isStartupScreen } from "../../lib/startupBoard";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { AssetIdLabel } from "./AssetIdLabel";
 import { BattleHorn, BattleScene } from "./BattleScene";
+import { BoardLineCue, boardCueOf } from "./BoardLineCue";
 import { BuildingBoardPanel } from "./BuildingBoardPanel";
 import { ChanceSpin } from "./ChanceSpin";
 import { ChapterCard } from "./ChapterCard";
@@ -293,17 +294,43 @@ export function CoreStoryBoard({
       ) : null}
       {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
       <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
+      {/* #463: a press step's voiced line (a quest's or the Warden's opening, the last choice). */}
+      <BoardLineCue
+        cue={boardCueOf({
+          quest: outcome ? null : quest,
+          battle: outcome ? null : battle,
+          lastChoice,
+        })}
+        hold={paused !== null || holding}
+        volume={voiceVolume ?? 1}
+      />
       {/* The Warden's battle is a card of its own, out of the Tower's halves (C5/08; Bob, 2026-12-07). */}
       {battle && !tomb && (!tower || battle.foe.boss) && !outcome && !paused && !holding ? (
-        <BattleScene scene={battle} />
+        <BattleScene scene={battle} volume={voiceVolume} onLineEnd={onNarrationEnd} />
       ) : null}
       {tomb && !outcome && !paused && !holding ? (
-        <TombBoard tomb={tomb} battle={battle ? <BattleScene scene={battle} /> : null} />
+        <TombBoard
+          tomb={tomb}
+          battle={
+            battle ? (
+              <BattleScene scene={battle} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+            ) : null
+          }
+        />
       ) : null}
       {tower && !battle?.foe.boss && !outcome && !paused && !holding ? (
         <TowerBoard
           tower={tower}
-          battle={battle ? <BattleScene scene={battle} framed={false} /> : null}
+          battle={
+            battle ? (
+              <BattleScene
+                scene={battle}
+                framed={false}
+                volume={voiceVolume}
+                onLineEnd={onNarrationEnd}
+              />
+            ) : null
+          }
         />
       ) : null}
       {beat && !ending && !holding ? (
@@ -386,7 +413,14 @@ export function CoreStoryBoard({
         </figure>
       ) : null}
       {layer === "place" && place && !quest ? <AssetIdLabel assetId={place.stillId} /> : null}
-      {quest && !battle && !outcome && !paused ? <QuestScene quest={quest} /> : null}
+      {quest && !battle && !outcome && !paused ? (
+        <QuestScene
+          quest={quest}
+          holdMs={table?.building?.holdMs}
+          volume={voiceVolume}
+          onLineEnd={onNarrationEnd}
+        />
+      ) : null}
       {layer === "place" && table?.building && !quest && !paused ? (
         <BuildingBoardPanel table={table} />
       ) : null}

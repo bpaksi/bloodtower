@@ -248,3 +248,93 @@ describe("C4/04 EV-05 The Last Stand", () => {
     expect(battleOf(game)?.foe.level).toBe(3);
   });
 });
+
+/** The quest's step and its voice, as the board is sent them (#463). */
+const questVoice = (game: Game) => {
+  const quest = questOf(game);
+  return quest
+    ? { phase: quest.phase, optionId: quest.optionId, voice: quest.voice ?? null }
+    : null;
+};
+
+/** The board says the line ended (D7); the host then ends the step's wait. */
+const lineEnded = async (game: Game, lineId: string) => {
+  game.session().narrationEnded(lineId);
+  await game.session().whenIdle();
+};
+
+/** Chapters 1 and 2 won by marking their quests done; the day's end closes each. */
+const toChapterThree = async (game: Game) => {
+  for (const [quests, next] of [
+    [["herald", "ambush"], 2],
+    [["barrow", "shrine"], 3],
+  ] as const) {
+    ensureQuests(playOf(game)).done.push(...quests);
+    await playOn(game, () => tryChapters(playOf(game))?.current === next);
+  }
+};
+
+describe("#463 the battle-option quests' voiced lines (C3/14 EV-13, EV-14)", () => {
+  it("ambush.fight-won: the won Fight's rewards step speaks its line and moves on only at its end", async () => {
+    const game = await hostGame(`c463-ambush${MARKERS}`);
+    await toQuest(game, "N-muted-forest");
+    // The Ambush's opening has no voice: only its result line is packed.
+    expect(questVoice(game)).toEqual({ phase: "choose", optionId: null, voice: null });
+    await pressEnding(game, "--qopt--fight");
+    await winBattle(game);
+    const line = "ambush.fight-won~vo-01";
+    expect(questVoice(game)).toEqual({
+      phase: "rewards",
+      optionId: "fight",
+      voice: { lineId: line, waits: true },
+    });
+    // The host's timer never runs for a step with a line: it is still there.
+    await settle(game.session());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(questVoice(game)?.phase).toBe("rewards");
+    await lineEnded(game, "another.line~vo-01");
+    expect(questVoice(game)?.phase).toBe("rewards");
+    await lineEnded(game, line);
+    expect(questVoice(game)).toMatchObject({ phase: "end", voice: null });
+  });
+
+  it("The Last Stand: its opening speaks while the choice is open, and the won line on rewards", async () => {
+    const game = await hostGame(`c463-stand${MARKERS}`);
+    await toChapterThree(game);
+    await toQuest(game, "W-the-grass-sea");
+    expect(questVoice(game)).toEqual({
+      phase: "choose",
+      optionId: null,
+      voice: { lineId: "last-stand.opening~vo-01", waits: false },
+    });
+    await pressEnding(game, "--qopt--hold-the-gate");
+    await winBattle(game);
+    expect(questVoice(game)).toEqual({
+      phase: "rewards",
+      optionId: "hold-the-gate",
+      voice: { lineId: "last-stand.fight-won~vo-01", waits: true },
+    });
+    await lineEnded(game, "last-stand.fight-won~vo-01");
+    expect(questVoice(game)?.phase).not.toBe("rewards");
+  });
+
+  it("The Lock: its opening speaks while the choice is open, and Walk away's line holds its step", async () => {
+    const game = await hostGame(`c463-lock${MARKERS}`);
+    await toChapterThree(game);
+    await toQuest(game, "S-howling-desert");
+    expect(questVoice(game)).toEqual({
+      phase: "choose",
+      optionId: null,
+      voice: { lineId: "lock.opening~vo-01", waits: false },
+    });
+    await pressEnding(game, "--qopt--walk-away");
+    expect(questVoice(game)).toEqual({
+      phase: "rewards",
+      optionId: "walk-away",
+      voice: { lineId: "lock.walked-away~vo-01", waits: true },
+    });
+    await lineEnded(game, "lock.walked-away~vo-01");
+    expect(questOf(game)).toBeNull();
+    expect(ensureQuests(playOf(game)).done).not.toContain("lock");
+  });
+});

@@ -210,6 +210,8 @@ export type QuestSceneView = {
     items: string[];
     tollShort: boolean;
   } | null;
+  /** The step's packed voice (#463); `waits` when the rewards step ends on its audio end. */
+  voice?: { lineId: string; waits: boolean };
 };
 
 export type BuildingPanelView = {

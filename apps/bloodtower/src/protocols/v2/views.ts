@@ -248,6 +248,11 @@ const questSceneSchema = z.strictObject({
       tollShort: z.boolean(),
     })
     .nullable(),
+  /**
+   * The step's packed voice (#463): the opening while the choice is open, or the result line on
+   * the rewards step, whose wait ends on its audio end (`waits`). Absent: caption only.
+   */
+  voice: z.strictObject({ lineId: z.string().min(1).max(80), waits: z.boolean() }).optional(),
 });
 
 /** The building menu (C3/13, UI-043): one panel for every step of it. */
@@ -540,6 +545,8 @@ const battleBeatSchema = z.strictObject({
   /** The battle's close; absent on a round's own beat. */
   holdMs: z.number().int().min(1).max(60_000),
   lineId: z.string().min(1).max(80).nullable(),
+  /** The board has `lineId`'s packed file and plays it, then sends its end (#463). */
+  clip: z.literal(true).optional(),
   /** The beat waits for a press (the reward's Give to pick), never for its narration or 4 s. */
   waitsForPick: z.boolean(),
 });
@@ -621,6 +628,8 @@ export const battleSceneSchema = z.strictObject({
         rendsLeft: z.number().int().min(0).max(99),
         /** The abilities the panel names beside the two trait chips (DEC-688, C5/08 `chip.ability`). */
         abilities: z.array(z.string().min(1).max(40)).max(4),
+        /** `boss.opening`'s packed voice, while his opening line shows (#463). Absent: caption only. */
+        openingLine: z.string().min(1).max(80).optional(),
       })
       .optional(),
   }),
@@ -823,6 +832,8 @@ export const lastChoiceSceneSchema = z.strictObject({
       }),
     )
     .max(16),
+  /** This round's packed voice (#463): `last-choice.line` on the first vote, `tie.line` on the second. */
+  line: z.string().min(1).max(80).optional(),
 });
 export type LastChoiceScene = z.infer<typeof lastChoiceSceneSchema>;
 

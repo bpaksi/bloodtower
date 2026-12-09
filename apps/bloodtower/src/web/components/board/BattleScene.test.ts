@@ -502,6 +502,40 @@ describe("C5/08 EV-01 The Warden's painting is the one of his phase", () => {
     expect(html(warden(5, 1))).not.toContain("data-boss-shake");
     expect(html(scene())).not.toContain("data-boss-cue");
   });
+  it("#463: the phase sound is the story pack's snd.warden-phase, not the horn", () => {
+    const markup = html({
+      ...warden(5, 2),
+      stage: "beat",
+      beat: beatOf("boss-phase", { phase: 2, show: "board" }),
+    });
+    expect(markup).toMatch(
+      /<audio[^>]*data-boss-cue="snd\.warden-phase"[^>]*src="[^"]*\/packs\/test\/by-id\/snd\.warden-phase"/,
+    );
+    expect(markup).not.toContain("snd.battle_start");
+    const assets = join(import.meta.dirname, "../../../../../../packs/test/assets");
+    expect(existsSync(join(assets, "snd.warden-phase.m4a"))).toBe(true);
+  });
+  it("#463 EV-09, EV-11: a beat with a packed line plays it; one with a test seed's line does not", () => {
+    const voiced = (kind: "boss-phase" | "victory", lineId: string, clip: boolean) =>
+      html({
+        ...warden(5, 2),
+        stage: "beat",
+        beat: beatOf(kind, { phase: 2, show: "board", lineId, ...(clip ? { clip: true } : {}) }),
+      });
+    expect(voiced("boss-phase", "board.phase~vo-01", true)).toMatch(
+      /<audio[^>]*data-outcome-audio="board\.phase~vo-01"[^>]*src="[^"]*\/packs\/test\/by-id\/board\.phase~vo-01"/,
+    );
+    expect(voiced("victory", "board.falls~vo-01", true)).toContain(
+      'data-outcome-audio="board.falls~vo-01"',
+    );
+    // The host still waits on a seed's line; the board has no file for it, so it plays nothing.
+    expect(voiced("boss-phase", "boss.beat.01", false)).not.toContain("data-outcome-audio");
+    expect(html({ ...warden(5, 2), stage: "beat", beat: beatOf("round-won") })).not.toContain(
+      "data-outcome-audio",
+    );
+    // The caption is the same with or without the voice.
+    expect(text(voiced("victory", "board.falls~vo-01", true))).toContain("The Warden falls.");
+  });
   it("the packed phase paintings exist in the test pack", () => {
     const assets = join(import.meta.dirname, "../../../../../../packs/test/assets");
     for (const phase of [1, 2, 3]) {
