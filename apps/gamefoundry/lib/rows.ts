@@ -123,6 +123,8 @@ function effectiveAssets(input: RowInput): Map<string, Owned<SourceAsset>> {
   }
   for (const [id, override] of Object.entries(story.overrides.assets)) {
     if (override.op === "replace") map.set(id, { value: override.value, owner: story.id });
+    // A suppressed asset is switched off: nothing that points at it resolves.
+    if (override.op === "suppress") map.delete(id);
   }
   return map;
 }
@@ -234,7 +236,8 @@ function characterRows(input: RowInput, assets: Map<string, Owned<SourceAsset>>)
 
 function assetRows(input: RowInput, assets: Map<string, Owned<SourceAsset>>): Row[] {
   return idsOf(input, "assets").flatMap((id): Row[] => {
-    // A suppressed asset leaves the effective map, so its row shows the base value.
+    // A suppressed asset leaves the effective map, so its row shows the base value it switched
+    // off; `applySuppress` then marks it missing.
     const entry = assets.get(id) ?? { value: input.base.assets[id], owner: input.base.id };
     if (entry.value === undefined) return [];
     const value = entry.value as SourceAsset;
@@ -302,6 +305,13 @@ function beatRows(): Row[] {
   }));
 }
 
+/**
+ * A `suppress` override switches the base entry off in the story: it plays nothing, so it is
+ * `missing` with no variants or media. Its value stays, so the inspector shows what was switched off.
+ */
+const applySuppress = (row: Row): Row =>
+  row.suppressed ? { ...row, status: "missing", variants: 0, media: undefined } : row;
+
 /** Every row of the list: characters, assets, beats, then quests. */
 export function buildRows(input: RowInput): Row[] {
   const assets = effectiveAssets(input);
@@ -310,5 +320,5 @@ export function buildRows(input: RowInput): Row[] {
     ...assetRows(input, assets),
     ...beatRows(),
     ...questRows(input),
-  ];
+  ].map(applySuppress);
 }

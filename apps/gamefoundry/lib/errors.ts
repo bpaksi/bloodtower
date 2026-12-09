@@ -15,6 +15,7 @@ export const ERROR_CODES = {
   GF_EXTEND_ASSET: "Only a pool asset can be extended; override other assets.",
   GF_MEDIA_PATH: "That media path is outside the pack.",
   GF_MEDIA_READ: "The media file cannot be read.",
+  GF_MEDIA_LOAD: "A thumbnail or audio file failed to load.",
   GF_COMPILE: "The compiler failed to run.",
   GF_BAD_REQUEST: "The request is malformed.",
   GF_INTERNAL: "An unexpected server error.",

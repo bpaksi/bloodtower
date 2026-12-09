@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { CompileReport, ReportIssue } from "../lib/compile-report.ts";
 import { type ApiError, ERROR_CODES, type ErrorCode } from "../lib/errors.ts";
-import { type Media, type Mode, ORIGINS, type Row, SECTIONS, STATUSES } from "../lib/rows.ts";
+import { type Mode, ORIGINS, type Row, SECTIONS, STATUSES } from "../lib/rows.ts";
 import {
   ALL,
   filterRows,
@@ -16,6 +16,7 @@ import {
   kindsOf,
   type ViewFilter,
 } from "../lib/view.ts";
+import { MediaPreview } from "./MediaPreview.tsx";
 
 export type PackOption = {
   id: string | null;
@@ -37,9 +38,6 @@ type Props = {
 };
 
 type Notice = { code: string; message: string };
-
-const mediaUrl = (media: Media): string =>
-  `/api/media?pack=${encodeURIComponent(media.pack)}&file=${encodeURIComponent(media.file)}`;
 
 const variantLabel = (count: number): string => (count > 1 ? `N (${count})` : String(count));
 
@@ -72,18 +70,6 @@ const asNotice = (error: unknown): Notice =>
   typeof error === "object" && error !== null && "code" in error && "message" in error
     ? (error as Notice)
     : { code: "GF_INTERNAL", message: String(error) };
-
-function Preview({ media }: { media: Media | undefined }) {
-  if (!media) return <span className="muted">–</span>;
-  if (media.type === "image") {
-    // biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media.
-    return <img className="thumb" src={mediaUrl(media)} alt="" loading="lazy" />;
-  }
-  return (
-    // biome-ignore lint/a11y/useMediaCaption: a preview of a raw voice or sound file.
-    <audio className="audio" controls preload="none" src={mediaUrl(media)} />
-  );
-}
 
 function IssueList({ title, issues }: { title: string; issues: ReportIssue[] }) {
   if (issues.length === 0) return null;
@@ -416,7 +402,11 @@ export function Foundry(props: Props) {
                   tabIndex={0}
                 >
                   <td>
-                    <Preview media={item.media} />
+                    <MediaPreview
+                      key={item.media ? `${item.media.pack}/${item.media.file}` : "none"}
+                      media={item.media}
+                      onError={setNotice}
+                    />
                   </td>
                   <td>
                     <span className="mono">{item.id}</span>

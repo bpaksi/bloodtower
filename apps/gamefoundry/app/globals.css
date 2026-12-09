@@ -232,6 +232,11 @@ table.list {
   display: block;
 }
 
+.media-error {
+  color: var(--error);
+  font-size: 11px;
+}
+
 .audio {
   height: 24px;
   width: 160px;

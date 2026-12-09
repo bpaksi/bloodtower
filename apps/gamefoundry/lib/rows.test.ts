@@ -97,7 +97,37 @@ describe("story mode over a read-only base", () => {
   it("marks a replace override overridden and a suppress overridden and suppressed", () => {
     expect(rows.get("assets:hall-line")).toMatchObject({ origin: "overridden", readOnly: false });
     expect(rows.get("assets:hall-line")?.editPath).toEqual(["overrides", "assets", "hall-line"]);
-    expect(rows.get("assets:gate-sfx")).toMatchObject({ origin: "overridden", suppressed: true });
+    expect(rows.get("assets:gate-sfx")).toMatchObject({
+      origin: "overridden",
+      suppressed: true,
+      status: "missing",
+    });
+  });
+
+  it("applies a suppress override: the entry is off, so missing, with no variants or media", () => {
+    const off = sourceStoryPackSchema.parse({
+      ...storyPackJson(),
+      overrides: {
+        ...storyPackJson().overrides,
+        characters: { sage: { op: "suppress" } },
+        assets: { "sage-portrait": { op: "suppress" }, "hall-voice": { op: "suppress" } },
+        quests: { "q-tomb": { op: "suppress" } },
+      },
+    });
+    const rows2 = byKey(buildRows({ mode: "story", base, story: off }));
+    for (const key of ["characters:sage", "assets:sage-portrait", "quests:q-tomb"]) {
+      expect(rows2.get(key)).toMatchObject({
+        origin: "overridden",
+        suppressed: true,
+        status: "missing",
+        variants: 0,
+      });
+      expect(rows2.get(key)?.media).toBeUndefined();
+    }
+    // The inspector still shows the base value the story switched off.
+    expect(rows2.get("assets:sage-portrait")?.value).toMatchObject({ file: "img/sage.png" });
+    // A composite whose voice is suppressed now points at nothing.
+    expect(rows2.get("assets:hall-scene")?.status).toBe("missing");
   });
 
   it("marks a story pool appended to a base pool extended, and replace: true overridden", () => {
