@@ -1,0 +1,246 @@
+// The Engine Beat Registry: every moment the engine can ask the presentation layer to dress.
+// Pure data and lookups, so the engine, the stage player and the web app can all import it.
+
+export const BEAT_CHANNELS = ["backdrop", "ambient", "music", "stage", "ipad"] as const;
+export type BeatChannel = (typeof BEAT_CHANNELS)[number];
+
+/** `venue` is dropped until a story needs sub-locations. */
+export const BEAT_SCOPE_DIMENSIONS = [
+  "space",
+  "building_type",
+  "kingdom",
+  "terrain",
+  "quest",
+  "quest_type",
+  "character",
+  "boss",
+  "mood",
+  "phase",
+  "chapter",
+  "first_visit",
+] as const;
+export type BeatScopeDimension = (typeof BEAT_SCOPE_DIMENSIONS)[number];
+
+export type BeatPacing = "blocking" | "non-blocking";
+
+export type BeatTemplate = {
+  readonly id: string;
+  /** The part of the id before the first dot. */
+  readonly category: string;
+  /** Plain-English authoring context: when the engine fires this beat. */
+  readonly when: string;
+  readonly pacing: BeatPacing;
+  readonly channels: readonly BeatChannel[];
+  /** Asset kinds an author is expected to bind (see `AtomicKind`). */
+  readonly expectedKinds: readonly string[];
+  /** What the base pack plays when nothing more specific is bound. */
+  readonly baseDefault: string;
+  readonly scopes: readonly BeatScopeDimension[];
+};
+
+type Spec = Omit<BeatTemplate, "id" | "category">;
+
+const GEO: readonly BeatScopeDimension[] = ["space", "building_type", "kingdom", "terrain"];
+const QUEST: readonly BeatScopeDimension[] = ["quest", "quest_type", "kingdom", "terrain"];
+const STATE: readonly BeatScopeDimension[] = ["chapter", "first_visit"];
+
+const SPECS: Record<string, Spec> = {
+  "space.arrive": {
+    when: "A party token lands on a board space and its turn there begins.",
+    pacing: "non-blocking",
+    channels: ["backdrop", "ambient", "ipad"],
+    expectedKinds: ["image", "ambient"],
+    baseDefault: "Neutral terrain backdrop with the kingdom ambient bed.",
+    scopes: [...GEO, ...STATE, "mood"],
+  },
+  "building.enter": {
+    when: "A hero walks into a building (inn, market, temple) on the current space.",
+    pacing: "blocking",
+    channels: ["backdrop", "ambient", "music", "stage"],
+    expectedKinds: ["image", "ambient", "music"],
+    baseDefault: "Generic interior backdrop for the building type.",
+    scopes: [...GEO, ...STATE],
+  },
+  "building.leave": {
+    when: "A hero steps back outside after visiting a building.",
+    pacing: "non-blocking",
+    channels: ["backdrop", "ambient"],
+    expectedKinds: ["image", "ambient"],
+    baseDefault: "Return to the space backdrop.",
+    scopes: [...GEO, "chapter"],
+  },
+  "day.dawn": {
+    when: "The tower's day counter rolls over and a new day starts.",
+    pacing: "non-blocking",
+    channels: ["backdrop", "ambient", "music", "ipad"],
+    expectedKinds: ["image", "ambient", "sfx"],
+    baseDefault: "Soft sunrise wash and a short bird bed.",
+    scopes: ["kingdom", "terrain", "chapter"],
+  },
+  "dungeon.enter": {
+    when: "The party crosses the threshold into a dungeon.",
+    pacing: "blocking",
+    channels: ["backdrop", "ambient", "music", "stage"],
+    expectedKinds: ["image", "ambient", "music", "voice"],
+    baseDefault: "Dark stone entrance with a low drone.",
+    scopes: [...GEO, ...STATE],
+  },
+  "dungeon.corridor": {
+    when: "The party advances along a dungeon corridor between rooms.",
+    pacing: "non-blocking",
+    channels: ["backdrop", "ambient"],
+    expectedKinds: ["image", "ambient"],
+    baseDefault: "Torch-lit corridor loop.",
+    scopes: ["space", "kingdom", "terrain", "chapter", "mood"],
+  },
+  "dungeon.listen.quiet": {
+    when: "A hero listens at a door and hears nothing.",
+    pacing: "non-blocking",
+    channels: ["ambient", "stage"],
+    expectedKinds: ["sfx", "caption"],
+    baseDefault: "Silence with a distant drip.",
+    scopes: ["space", "kingdom", "terrain", "character"],
+  },
+  "dungeon.listen.danger": {
+    when: "A hero listens at a door and hears enemies beyond it.",
+    pacing: "non-blocking",
+    channels: ["ambient", "stage"],
+    expectedKinds: ["sfx", "caption"],
+    baseDefault: "Muffled growls and scraping.",
+    scopes: ["space", "kingdom", "terrain", "character"],
+  },
+  "battle.start": {
+    when: "A battle begins and the board hands over to the fight screen.",
+    pacing: "blocking",
+    channels: ["backdrop", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "sfx"],
+    baseDefault: "Battle backdrop and combat theme sting.",
+    scopes: [...QUEST, "boss", "chapter"],
+  },
+  "battle.hit": {
+    when: "A hero or foe lands a hit during battle.",
+    pacing: "non-blocking",
+    channels: ["stage", "ipad"],
+    expectedKinds: ["sfx", "tower_cue"],
+    baseDefault: "Impact sting and a red tower flash.",
+    scopes: ["boss", "character", "phase"],
+  },
+  "battle.victory": {
+    when: "The party wins a battle.",
+    pacing: "blocking",
+    channels: ["music", "stage", "ipad"],
+    expectedKinds: ["music", "voice", "sfx"],
+    baseDefault: "Short victory fanfare.",
+    scopes: [...QUEST, "boss", "chapter"],
+  },
+  "battle.defeat": {
+    when: "The party is beaten in a battle.",
+    pacing: "blocking",
+    channels: ["music", "stage", "ipad"],
+    expectedKinds: ["music", "voice", "sfx"],
+    baseDefault: "Low somber sting.",
+    scopes: [...QUEST, "boss", "chapter"],
+  },
+  "boss.reveal": {
+    when: "A boss first appears, before its fight begins.",
+    pacing: "blocking",
+    channels: ["backdrop", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "voice", "tower_cue"],
+    baseDefault: "Dark silhouette with a heavy drone.",
+    scopes: ["boss", "kingdom", "terrain", "chapter", "first_visit"],
+  },
+  "boss.phase_change": {
+    when: "A boss crosses a health threshold and changes phase.",
+    pacing: "blocking",
+    channels: ["backdrop", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "voice", "tower_cue"],
+    baseDefault: "Roar and tower shake.",
+    scopes: ["boss", "phase", "chapter"],
+  },
+  "boss.defeat": {
+    when: "A boss is defeated.",
+    pacing: "blocking",
+    channels: ["backdrop", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "voice", "tower_cue"],
+    baseDefault: "Collapse sting and a long exhale.",
+    scopes: ["boss", "kingdom", "terrain", "chapter"],
+  },
+  "chapter.start": {
+    when: "A story chapter begins.",
+    pacing: "blocking",
+    channels: ["backdrop", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "voice"],
+    baseDefault: "Chapter title card with a rising motif.",
+    scopes: ["chapter", "kingdom", "terrain"],
+  },
+  "chapter.end": {
+    when: "A story chapter's goals are met and it closes.",
+    pacing: "blocking",
+    channels: ["backdrop", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "voice"],
+    baseDefault: "Closing card with a resolving motif.",
+    scopes: ["chapter", "kingdom", "terrain"],
+  },
+  "seal.break": {
+    when: "The party breaks one of the tower's seals.",
+    pacing: "blocking",
+    channels: ["backdrop", "ambient", "music", "stage", "ipad"],
+    expectedKinds: ["image", "sfx", "tower_cue", "music"],
+    baseDefault: "Crack of light and a deep boom.",
+    scopes: ["chapter", "kingdom", "terrain", "boss"],
+  },
+  "finale.approach": {
+    when: "The party starts the final approach to the tower's heart.",
+    pacing: "blocking",
+    channels: ["backdrop", "ambient", "music", "stage"],
+    expectedKinds: ["image", "ambient", "music"],
+    baseDefault: "Storm backdrop and a building theme.",
+    scopes: ["chapter", "kingdom", "terrain"],
+  },
+  "finale.choice": {
+    when: "The players are asked to choose how the story ends.",
+    pacing: "blocking",
+    channels: ["music", "stage", "ipad"],
+    expectedKinds: ["music", "voice", "caption"],
+    baseDefault: "Held chord while the vote is open.",
+    scopes: ["chapter", "character"],
+  },
+  "finale.ending": {
+    when: "The chosen ending plays out and the game closes.",
+    pacing: "blocking",
+    channels: ["backdrop", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "voice"],
+    baseDefault: "Ending card with a closing theme.",
+    scopes: ["chapter", "character"],
+  },
+};
+
+const BEATS: readonly BeatTemplate[] = Object.entries(SPECS).map(([id, spec]) => ({
+  id,
+  category: id.slice(0, id.indexOf(".")),
+  ...spec,
+}));
+
+const BY_ID: ReadonlyMap<string, BeatTemplate> = new Map(BEATS.map((b) => [b.id, b]));
+
+/** Every beat template, in registry order. */
+export function listBeats(): readonly BeatTemplate[] {
+  return BEATS;
+}
+
+/** The beat with this id, or `undefined`. Prototype keys like `constructor` never match. */
+export function getBeat(id: string): BeatTemplate | undefined {
+  return BY_ID.get(id);
+}
+
+export function isBeatId(id: string): boolean {
+  return BY_ID.has(id);
+}
+
+export function beatsByCategory(category: string): readonly BeatTemplate[] {
+  return BEATS.filter((b) => b.category === category);
+}
+
+export function beatsForChannel(channel: BeatChannel): readonly BeatTemplate[] {
+  return BEATS.filter((b) => b.channels.includes(channel));
+}
