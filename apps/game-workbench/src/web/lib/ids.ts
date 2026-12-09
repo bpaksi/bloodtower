@@ -1,6 +1,6 @@
 /**
  * Design IDs. Every piece of the game design has a stable kind-prefixed ID, so Bob and Claude
- * can name it exactly. The new prefixes (SCR-, UI-, CUE-…) come with the research/game-design
+ * can name it exactly. The new prefixes (SCR-, UI-, CUE-…) come with the design/game-design
  * reorg and the cards; the older families (R-ENG-20, AST-T04, E17, Q3) already appear in the docs and are kept.
  */
 import {

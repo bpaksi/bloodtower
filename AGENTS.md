@@ -28,10 +28,10 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 
 ### Plans
 
-- A plan is GitHub issues in an open `Plan: …` milestone, in the format in `.claude/skills/plan-run/PLAN-FORMAT.md`. There is no other plan format.
+- A plan is GitHub issues in an open `Plan: …` milestone, in the format in `.agents/skills/plan-run/PLAN-FORMAT.md`. There is no other plan format.
 - `plan-write` turns an idea or spec into a plan. `plan-run` works the latest plan in parallel through T3: it validates the plan, dispatches ready issues as child tasks under a concurrency cap, and watches their PRs. It refuses a plan that doesn't conform.
 - Ready issues whose `Touches` overlap are built as one PR per area, with the issues as checklist items in the PR body. A PR may mix kinds; its highest review gate applies, and docs don't get a PR of their own.
-- Review findings are fixed on the open branch. A new issue is filed only for a bug found after the merge, a security problem, or a placeholder; nits and other review follow-ups are listed on the PR. Follow-up depth is capped at 1 ([plan-run, Follow-ups](.claude/skills/plan-run/SKILL.md#follow-ups)).
+- Review findings are fixed on the open branch. A new issue is filed only for a bug found after the merge, a security problem, or a placeholder; nits and other review follow-ups are listed on the PR. Follow-up depth is capped at 1 ([plan-run, Follow-ups](.agents/skills/plan-run/SKILL.md#follow-ups)).
 - When a PR merges, the merge-policy workflow writes the records on the PR and its issues. The coordinator closed out at `plan:ready`, and each session starts by reconciling anything left.
 - Placeholder art, voice or dialogue is always a follow-up, so missing assets become `kind:art` or `kind:story` issues instead of being forgotten. A repo with an asset check names it in its local block below, and the coordinator runs it when it reconciles.
 - A plan that changes the process doesn't activate its new rules until its closing PR merges.
@@ -58,9 +58,9 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 <!-- forgekit:local:start -->
 Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQUEST_CHANGES`, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md). Where it and the Agentic SDLC section above differ, the section above wins.
 
-**Review B and Low reviews** (issue #696; overrides the Who does what Review B row above if a forgekit sync reverts it): in Bloodtower, Review B and Low reviews are run by a non-author coding agent — currently Claude Sonnet 5.5 (`bt-build`, Bob 2026-12-01) until Hammer has an Antigravity allowlist — and `bt-build` may ask Grok Bot for a config or skill-text Low review (with Claude Sonnet as fallback). Preserve this override when syncing the Agentic SDLC block from `bpaksi/forgekit`; details in [bt-build](.claude/skills/bt-build/SKILL.md#reviewers).
+**Review B and Low reviews** (issue #696; overrides the Who does what Review B row above if a forgekit sync reverts it): in Bloodtower, Review B and Low reviews are run by a non-author coding agent — currently Claude Sonnet 5.5 (`bt-build`, Bob 2026-12-01) until Hammer has an Antigravity allowlist — and `bt-build` may ask Grok Bot for a config or skill-text Low review (with Claude Sonnet as fallback). Preserve this override when syncing the Agentic SDLC block from `bpaksi/forgekit`; details in [bt-build](.agents/skills/bt-build/SKILL.md#reviewers).
 
-**Closeout at `plan:ready`**: when the coordinator marks a plan PR `plan:ready`, it files what the follow-up rule allows, ticks the issue's "Done when" boxes, and removes the child's worktree and local branch then, before Bob merges, and posts `bt-build: closeout ready: …` on the PR. At the merge the workflow writes the records. Details: [bt-build](.claude/skills/bt-build/SKILL.md#closeout-at-planready).
+**Closeout at `plan:ready`**: when the coordinator marks a plan PR `plan:ready`, it files what the follow-up rule allows, ticks the issue's "Done when" boxes, and removes the child's worktree and local branch then, before Bob merges, and posts `bt-build: closeout ready: …` on the PR. At the merge the workflow writes the records. Details: [bt-build](.agents/skills/bt-build/SKILL.md#closeout-at-planready).
 
 **Auto-merge trial** (issue #705; overrides the Rules bullet above on who merges `merge:trial` PRs, for the trial's dates only):
 - The trial runs through the date in `MERGE_TRIAL_END` in `.github/workflows/merge-policy.yml` (YYYY-MM-DD, UTC). **End date: 2026-12-16**, 14 days after the first trial merge (#715, 2026-12-02). Change it there and here together, in one `merge:bob` PR.
@@ -88,9 +88,9 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 | `apps/<app>/` | One app: `intent/` (Bob's words), `spec.md`, `plans/Mx-*.md`, `README.md` |
 | `apps/<app>/src/<part>/` | Code parts, each its own package (`tower-poc`: `web`, `server`, `protocols`, `e2e`) |
 | `packages/` | Shared code, only once a second app needs it |
-| `research/` | Notes and findings, no code |
-| `.claude/` | Hooks, agents and skills shared by every app (canonical for Claude Code and shared with Antigravity) |
-| `.agents/` | Antigravity bridge (`skills.json` pointing to `.claude/skills`, `hooks.json` + adapters wrapping `.claude/hooks`) |
+| `design/` | Game design cards and docs (`design/game-design/`) and cross-app decisions (`design/decisions/`), no code |
+| `.agents/` | Vendor-neutral home of the agent setup shared by Claude Code and Antigravity: `hooks/` (guards, adapters and their tests), `skills/`, `roles/` (role playbooks), plus `skills.json` and `hooks.json` for Antigravity |
+| `.claude/` | Thin pointers into `.agents/`: `settings.json` runs the hooks from `.agents/hooks/`, and `skills` and `agents` are relative symlinks to `.agents/skills` and `.agents/roles` |
 | `CLAUDE.md` / `GEMINI.md` | Thin agent entry points referencing this file (`GEMINI.md` also maps Claude tool/model names for Antigravity) |
 
 ### Commands
@@ -99,7 +99,7 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 |---|---|---|
 | root | `pnpm install` | Dependencies and git hooks. Commits then run Gitleaks 8.30.1 on staged changes (`scripts/gitleaks-protect.mjs`; default rules, one RFC 6455 nonce allow). A code commit also runs `scripts/pre-commit-check.mjs`: Biome, the static repo checks, then typecheck and tests for the app or package the staged files are in. It is not the full check |
 | root | `pnpm check` | Biome, repo checks (pins, cross-app imports, e2e waits, hook tests), then typecheck and unit tests in every package. Run it before opening a PR; the commit hook no longer does |
-| root | `pnpm check:cards` / `pnpm check:packs` | The card lint, and the pack lint plus the tests that read packs. Lite CI runs them; a commit that stages a `research/game-design/` file runs the first |
+| root | `pnpm check:cards` / `pnpm check:packs` | The card lint, and the pack lint plus the tests that read packs. Lite CI runs them; a commit that stages a `design/game-design/` file runs the first |
 | root | `pnpm build` | Builds every app |
 | root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | Make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json` |
 | root | `pnpm card-id <PREFIX> [count]` | Reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
@@ -117,12 +117,12 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 
 ### How work flows
 
-Active planning and parallel dispatch follow forgekit: plans live as GitHub issues in open `Plan: …` milestones (`.claude/skills/plan-run/PLAN-FORMAT.md`) and are dispatched with `plan-run`, or `bt-build` for a batch with Bloodtower's defaults (see [Plans](#plans)). App-level specs, briefs, and evals remain under `apps/<app>/`. Who reviews which PR, review rounds, `needs-owner` and the merge rule are the Agentic SDLC section's ([Who does what](#who-does-what) and [Rules](#rules)), and `plan-run` runs them for `Plan:` milestone PRs; [docs/sdlc.md](docs/sdlc.md) holds the Bloodtower-specific detail (brief/eval, the verifier, lite CI).
+Active planning and parallel dispatch follow forgekit: plans live as GitHub issues in open `Plan: …` milestones (`.agents/skills/plan-run/PLAN-FORMAT.md`) and are dispatched with `plan-run`, or `bt-build` for a batch with Bloodtower's defaults (see [Plans](#plans)). App-level specs, briefs, and evals remain under `apps/<app>/`. Who reviews which PR, review rounds, `needs-owner` and the merge rule are the Agentic SDLC section's ([Who does what](#who-does-what) and [Rules](#rules)), and `plan-run` runs them for `Plan:` milestone PRs; [docs/sdlc.md](docs/sdlc.md) holds the Bloodtower-specific detail (brief/eval, the verifier, lite CI).
 
 1. Read the app's `spec.md`, any active `Plan:` milestone issue, and the current `plans/Mx-*.md` (or feature brief/eval) before changing code. If they conflict with the intent, the spec wins.
 2. One branch per plan step/issue: `plan/<issue>-<slug>` (or `<type>/<app>-<slug>` / `chore/<slug>` for non-plan work). Never commit on `main`.
 3. If the work deviates from the plan or spec, update that document in the same commit.
-4. Before handing over, run `pnpm check`, push the branch and open a PR with the evidence and the plan step id in the body.
+4. Before handing over, run `pnpm check`, push the branch and open a PR with the evidence and the plan step id in the body. The body follows `.github/pull_request_template.md`, including its `## For Bob` section, filled in: `pr-body-guard` blocks `gh pr create` while that section is missing, empty, or still holds `<...>` placeholders.
 5. CI runs Gitleaks on the PR, and `pnpm check` unless the diff stays on the lite allowlist (game-design, docs, packs, story scripts, app icons). A lite diff runs the card lint when it touches cards and the pack checks when it touches packs. A PR that can reach the Bloodtower build also runs the e2e suite (four parallel shards), and a red e2e fails `check`. For a feature PR with an `eval.md`, the `verifier` posts the eval table on the PR head and again after each fix round that changes code. The PR gets the reviews the [review matrix](#rules) requires, each a comment headed with its [review line](#who-does-what); a Review B or Low reviewer may follow `adversary-bugs` (and `adversary-prd` when the step claims PRD ids). Reviewers trust CI and give `REQUEST_CHANGES` only for the list in [docs/sdlc.md](docs/sdlc.md) §4: a regression, an unmet `Done when`, a broken standing rule, or a change outside `Touches`. Bob squash-merges `merge:bob` and `merge:trial` PRs, and the merge-policy workflow auto-merges `merge:auto` PRs (and `merge:trial` PRs during the auto-merge trial), once CI is green, every required review is APPROVE on the same head and, for a feature PR, the eval table is all-pass on it; no agent merges. If round 3 still has findings, the coordinator labels the PR `needs-owner` (`needs-bob` for a PR outside a `Plan:` milestone) and stops that step. Bob signs off only at the plan's gate steps.
 
 ### Conventions
@@ -142,7 +142,7 @@ Active planning and parallel dispatch follow forgekit: plans live as GitHub issu
 
 ### Errors
 
-Never eat, hide or ignore an error, however small ([decision 0003](research/decisions/0003-error-logging.md)).
+Never eat, hide or ignore an error, however small ([decision 0003](design/decisions/0003-error-logging.md)).
 
 - Log every error. No empty `catch`, no `.catch(() => {})`, no promise left unhandled: a `catch` either recovers fully or logs an error.
 - An outcome the code expects and fully recovers from (a retry that succeeds, a lost first-press race) is not an error. It may write a `debug` line. When the recovery fails, it is an error.
@@ -151,7 +151,7 @@ Never eat, hide or ignore an error, however small ([decision 0003](research/deci
 
 ### Hooks that will stop you
 
-Enforced in both Claude Code (`.claude/settings.json`) and Antigravity (`.agents/hooks.json`, wrapping the shared guards in `.claude/hooks/`):
+Enforced in both Claude Code (`.claude/settings.json`) and Antigravity (`.agents/hooks.json`, wrapping the shared guards in `.agents/hooks/`, which both run):
 
 | Hook | Blocks |
 |---|---|
@@ -160,6 +160,7 @@ Enforced in both Claude Code (`.claude/settings.json`) and Antigravity (`.agents
 | `pin-guard` | Changing or removing a pinned version, installing another one, `up --latest` with no package names, or editing `scripts/pinned-versions.json` |
 | `test-lock` | Changing test files on a `fix/*` branch after its first commit, except removing a `.fails` marker |
 | `worktree-guard` | In a `pnpm wt` worktree (one with a `.wt.json`): any edit or shell write outside that worktree. Temp folders stay writable |
+| `pr-body-guard` | `gh pr create` whose body (`--body` or `--body-file`) lacks `.github/pull_request_template.md`'s `## For Bob` section, leaves a field empty or leaves a `<...>` placeholder in it, or can't be read (`--fill`, `--web`, stdin, a command substitution) |
 | `protect-env` / `.claude/settings.json` `permissions.deny` | Reading or editing `.env*` files |
 
 The hooks also read shell commands, so `sed -i`, `rm`, `mv`, a redirect or a script aimed at a protected file is blocked too. So is a git command that would throw away uncommitted work in an intent file or the pin list, such as `git clean`, `git stash`, `git checkout -- .`, `git restore <folder>` or `git reset --hard`. A hook that crashes blocks the call, and a commit or a discarding command is blocked when git cannot say which branch or folder it applies to; run it from the repo folder or with `git -C <path>`. That reading is best effort: a command the hook does not understand is not permission. The rules above hold either way.

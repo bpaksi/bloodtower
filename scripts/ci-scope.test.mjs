@@ -18,11 +18,11 @@ describe("ci-scope", () => {
   });
 
   it("runs the card lint for a card-only change", () => {
-    assert.deepEqual(flags(["research/game-design/cards/DEC-880.md"]), {
+    assert.deepEqual(flags(["design/game-design/cards/DEC-880.md"]), {
       ...NONE,
       needs_cards: true,
     });
-    assert.deepEqual(flags(["research/game-design/glossary.md", "docs/sdlc.md"]), {
+    assert.deepEqual(flags(["design/game-design/glossary.md", "docs/sdlc.md"]), {
       ...NONE,
       needs_cards: true,
     });
@@ -37,15 +37,17 @@ describe("ci-scope", () => {
   });
 
   it("runs both lite checks when a change touches cards and packs (PR #420)", () => {
-    assert.deepEqual(
-      flags(["packs/dracula/script.yaml", "research/game-design/cards/DEC-884.md"]),
-      { needs_full_ci: false, needs_cards: true, needs_packs: true, needs_e2e: true },
-    );
+    assert.deepEqual(flags(["packs/dracula/script.yaml", "design/game-design/cards/DEC-884.md"]), {
+      needs_full_ci: false,
+      needs_cards: true,
+      needs_packs: true,
+      needs_e2e: true,
+    });
   });
 
   it("runs pnpm check, and not the lite checks, once any path leaves the allowlist", () => {
     assert.deepEqual(
-      flags(["apps/bloodtower/src/engine/step.ts", "research/game-design/cards/DEC-001.md"]),
+      flags(["apps/bloodtower/src/engine/step.ts", "design/game-design/cards/DEC-001.md"]),
       { needs_full_ci: true, needs_cards: false, needs_packs: false, needs_e2e: true },
     );
   });
@@ -69,12 +71,13 @@ describe("ci-scope", () => {
     for (const path of [
       "apps/tower-poc/src/server/server.ts",
       "apps/game-workbench/src/web/lib/cards.ts",
-      ".claude/hooks/lib.mjs",
+      ".claude/settings.json",
       ".agents/hooks.json",
       ".agents/hooks/run-guards.mjs",
+      ".agents/hooks/pr-body-guard.mjs",
       "CLAUDE.md",
       "GEMINI.md",
-      "research/decisions/0003-error-logging.md",
+      "design/decisions/0003-error-logging.md",
     ]) {
       assert.deepEqual(flags([path]), { ...NONE, needs_full_ci: true }, path);
     }
@@ -139,7 +142,7 @@ describe("ci-scope", () => {
 
   it("prints name=value lines for GITHUB_OUTPUT from paths on stdin", () => {
     const out = execFileSync("node", [fileURLToPath(new URL("./ci-scope.mjs", import.meta.url))], {
-      input: "research/game-design/cards/Q-001.md\npacks/test/pack.yaml\n",
+      input: "design/game-design/cards/Q-001.md\npacks/test/pack.yaml\n",
       encoding: "utf8",
     });
     assert.deepEqual(out.trim().split("\n").slice(0, 4), [

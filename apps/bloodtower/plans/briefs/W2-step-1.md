@@ -4,7 +4,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## Meta
 
-- Plan: Weekend, from `research/game-design/weekend-c1-acceptance.md` (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W2 is the next Production-ready start slice after W1. W3 through W8 stay out of this file.
+- Plan: Weekend, from `design/game-design/weekend-c1-acceptance.md` (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W2 is the next Production-ready start slice after W1. W3 through W8 stay out of this file.
 - Step: 1 (file `W2-step-1.md`)
 - Owner: Gamewright (design). This is the build-lane brief. Warden reviews it for completeness. Anvil implements only after it is merged and that review passes.
 - Related AREA/docs: AREA-048, AREA-049, AREA-051, AREA-056; SCR-002, SCR-003, SCR-005, SCR-016; weekend acceptance, "Production-ready start" (the landing, Sound, and action-name lines only); `apps/bloodtower/src/e2e/playwright.config.ts` projects `phone`, `ipad`, and `desktop`.

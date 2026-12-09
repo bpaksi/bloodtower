@@ -170,7 +170,7 @@ const isTest = (path) =>
     segments(path).includes("__fixtures__"));
 
 /** Design and story records of Bob's rulings, and the pack text he accepted. */
-const isDesign = (path) => under(path, "research/game-design");
+const isDesign = (path) => under(path, "design/game-design");
 const isPackText = (path) => /^packs\/[^/]+\/(pack|script|cast)\.ya?ml$/.test(path);
 const isArt = (path) => /^packs\/[^/]+\/assets\//.test(path);
 

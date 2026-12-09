@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 14-virtue-panel-and-choice
 - Kind: screen
 - Owner: Gamewright (brief, evals); a Wright developer (build); Illusionist replaces the mockup
-- Related AREA/docs: PT-13 in [the playtest](../../../../../../research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md); [design-freeze.md](../../../catchup/design-freeze.md) section H; UI-037, UI-013, UI-045, UI-038 (retired), DEC-408, DEC-479, DEC-481, DEC-114, DEC-196 (AREA-069, AREA-050, AREA-095, AREA-078)
+- Related AREA/docs: PT-13 in [the playtest](../../../../../../design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md); [design-freeze.md](../../../catchup/design-freeze.md) section H; UI-037, UI-013, UI-045, UI-038 (retired), DEC-408, DEC-479, DEC-481, DEC-114, DEC-196 (AREA-069, AREA-050, AREA-095, AREA-078)
 - Evals: ./eval.md
 - Screen spec: ./screen-spec.md (CU/07's, whole; only the states named in "What it does" belong to this part)
 - Mockup: ./mockup.html (CU/07's draft, whole; only this part's sections belong to it)

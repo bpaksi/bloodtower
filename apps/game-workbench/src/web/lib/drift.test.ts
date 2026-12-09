@@ -353,6 +353,55 @@ describe("readHistory on a small git repo", () => {
   });
 });
 
+describe("readHistory across a folder rename", () => {
+  it("follows the old folder name and does not count the move as a card change", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "drift-"));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-C", root, ...args], {
+          encoding: "utf8",
+          env: gitEnv({
+            GIT_AUTHOR_NAME: "t",
+            GIT_AUTHOR_EMAIL: "t@example.com",
+            GIT_AUTHOR_DATE: "2026-10-23T10:00:00",
+            GIT_COMMITTER_NAME: "t",
+            GIT_COMMITTER_EMAIL: "t@example.com",
+            GIT_COMMITTER_DATE: "2026-10-23T10:00:00",
+            GIT_CONFIG_GLOBAL: "/dev/null",
+          }),
+        });
+      git("init", "-q", "-b", "main");
+      const old = path.join(root, "old", "cards");
+      mkdirSync(old, { recursive: true });
+      writeFileSync(path.join(old, "DEC-001.md"), "a");
+      writeFileSync(path.join(old, "DEC-002.md"), "a");
+      git("add", ".");
+      git("commit", "-q", "-m", "docs: first (#1)");
+      writeFileSync(path.join(old, "DEC-002.md"), "b");
+      git("add", ".");
+      git("commit", "-q", "-m", "docs: second (#2)");
+      git("mv", "old", "new");
+      git("commit", "-q", "-m", "refactor: rename (#3)");
+      writeFileSync(path.join(root, "new", "cards", "DEC-001.md"), "c");
+      git("add", ".");
+      git("commit", "-q", "-m", "docs: third (#4)");
+      const h = readHistory(root, "new/cards", ["old/cards"]);
+      expect(h.cardCommits.map((c) => c.subject)).toEqual([
+        "docs: third (#4)",
+        "docs: second (#2)",
+        "docs: first (#1)",
+      ]);
+      expect(h.cardCommits.map((c) => c.files)).toEqual([
+        { "DEC-001": "M" },
+        { "DEC-002": "M" },
+        { "DEC-001": "A", "DEC-002": "A" },
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("drift on the real plans and cards", () => {
   // Spawns git and node over the whole history, which can pass the 5000 ms default under load.
   it("flags DEC-155 and DEC-275 for C1 step 6, as the CLI prints", { timeout: 60_000 }, () => {

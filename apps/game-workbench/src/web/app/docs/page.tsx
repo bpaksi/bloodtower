@@ -21,7 +21,7 @@ export default function Home() {
     docs.map((d) => [
       `doc:${d.slug}`,
       {
-        file: `research/game-design/${d.file}`,
+        file: `design/game-design/${d.file}`,
         section: [],
         lines: { start: 1, end: d.lines },
         ids: d.ids,
@@ -35,8 +35,8 @@ export default function Home() {
       <section className="page-head">
         <h1>Game design document</h1>
         <p className="muted">
-          Story-neutral design, read from research/game-design. Click an ID to copy it. Use Prompt
-          to start a change scoped to a document or section.
+          Story-neutral design, read from design/game-design. Click an ID to copy it. Use Prompt to
+          start a change scoped to a document or section.
         </p>
       </section>
 

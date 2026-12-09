@@ -10,7 +10,7 @@ import type { SpawnFn, SpawnResult } from "../render/spawn.ts";
 import { runRedo } from "./cli.ts";
 import { runSequence } from "./sequence.ts";
 
-const SKILL_DIR = join(import.meta.dirname, "../../../../../.claude/skills/bt-assets");
+const SKILL_DIR = join(import.meta.dirname, "../../../../../.agents/skills/bt-assets");
 
 interface Setup {
   packs: string;

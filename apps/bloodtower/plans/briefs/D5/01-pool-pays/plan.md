@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 01-pool-pays
 - Kind: fix (engine; no new screen state, no new copy)
 - Owner: Gamewright (brief, evals); Anvil (build, inspect first)
-- Related AREA/docs: issue #502; finding BE-05 and test R06 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); ruling DEC-911 (#509); DEC-944 (this brief); index [research/game-design/audit-rulings-2026-11-13.md](../../../../../../research/game-design/audit-rulings-2026-11-13.md) section D5
+- Related AREA/docs: issue #502; finding BE-05 and test R06 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); ruling DEC-911 (#509); DEC-944 (this brief); index [design/game-design/audit-rulings-2026-11-13.md](../../../../../../design/game-design/audit-rulings-2026-11-13.md) section D5
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: none (no new screen state: an existing row is enabled or greyed by a different total)

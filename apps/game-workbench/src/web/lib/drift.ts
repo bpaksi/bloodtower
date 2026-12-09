@@ -234,8 +234,15 @@ export function gitEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return { ...env, ...extra };
 }
 
-/** Reads every first-parent commit, and the card files each one touched, newest first. */
-export function readHistory(root: string, cardsRel: string): History {
+/** Where the cards lived before the research/ to design/ rename (2026-12-09). */
+export const LEGACY_CARDS_RELS = ["research/game-design/cards"];
+
+/**
+ * Reads every first-parent commit, and the card files each one touched, newest first.
+ * `legacyRels` are earlier homes of the cards folder: their history counts, but a card that
+ * leaves a legacy folder and appears in `cardsRel` in the same commit was moved, not changed.
+ */
+export function readHistory(root: string, cardsRel: string, legacyRels: string[] = []): History {
   const git = (args: string[]) =>
     execFileSync("git", ["-C", root, ...args], {
       encoding: "utf8",
@@ -259,18 +266,33 @@ export function readHistory(root: string, cardsRel: string): History {
     "--name-status",
     "--",
     cardsRel,
+    ...legacyRels,
   ]);
   for (const block of log.split("\x01").filter((b) => b.trim())) {
     const [sha = "", ...lines] = block.trim().split("\n");
     const commit = bySha.get(sha);
     if (!commit) throw new Error(`graph drift: card commit ${sha} is not in the first-parent log`);
-    const files: Record<string, string> = {};
+    const current: Record<string, string> = {};
+    const legacy: Record<string, string> = {};
     for (const line of lines) {
       const [status = "", file = ""] = line.split("\t");
-      if (path.posix.dirname(file) !== cardsRel || !file.endsWith(".md")) continue;
+      const dir = path.posix.dirname(file);
+      if (!file.endsWith(".md") || (dir !== cardsRel && !legacyRels.includes(dir))) continue;
       const id = path.posix.basename(file, ".md");
-      if (id !== "README") files[id] = status.charAt(0);
+      if (id === "README") continue;
+      (dir === cardsRel ? current : legacy)[id] = status.charAt(0);
     }
+    const files: Record<string, string> = {};
+    let moved = 0;
+    for (const [id, status] of Object.entries(current)) {
+      // Deleted from a legacy folder and added to the current one in one commit: moved, not changed.
+      if (status === "A" && legacy[id] === "D") moved += 1;
+      else files[id] = status;
+    }
+    for (const [id, status] of Object.entries(legacy)) {
+      if (!(id in current)) files[id] = status;
+    }
+    if (moved > 0 && Object.keys(files).length === 0) continue;
     cardCommits.push({ ...commit, files });
   }
   return { commits, cardCommits };
@@ -305,7 +327,7 @@ export function loadPlanSteps(root = repoRoot()): PlanStep[] {
 
 export function loadDrift(root = repoRoot()): { drift: StepDrift[]; graph: Graph } {
   const { graph } = buildGraph();
-  const history = readHistory(root, "research/game-design/cards");
+  const history = readHistory(root, "design/game-design/cards", LEGACY_CARDS_RELS);
   const drift = loadPlanSteps(root)
     .filter((s) => s.ids.some((id) => graph.nodes[id]?.kind === "card"))
     .map((s) => stepDrift(graph, s, history));

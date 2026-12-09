@@ -20,7 +20,7 @@ vi.mock("next/link", () => ({
 const places: GraphPlaces = {
   graphHref: "/graph",
   docBase: "/doc/",
-  sourceDir: "research/game-design",
+  sourceDir: "design/game-design",
   kindLabels: { idea: "Idea", question: "Question", AREA: "Area" },
   layerLabels: { core: "Core loop" },
 };
@@ -343,7 +343,7 @@ describe("FocusGraph document IDs", () => {
       .getByText(/gdd\.md/)
       .closest("a");
     expect(link?.getAttribute("href")).toBe("/doc/gdd#L12");
-    expect(within(detail).getByText(/lines 3/).textContent).toBe("research/other/x.md · lines 3");
+    expect(within(detail).getByText(/lines 3/).textContent).toBe("design/other/x.md · lines 3");
   });
 });
 
@@ -486,8 +486,8 @@ describe("FocusGraph sources", () => {
 
   it("prints an outside source without lines and keeps the full path in the tooltip", () => {
     const span = sourcesOf([{ file: "../other/x.md" }]).querySelector("span.mono") as HTMLElement;
-    expect(span.textContent).toBe("research/other/x.md");
-    expect(span.title).toBe("research/game-design/../other/x.md");
+    expect(span.textContent).toBe("design/other/x.md");
+    expect(span.title).toBe("design/game-design/../other/x.md");
   });
 
   it("resolves .. against the parent of a nested sourceDir", () => {

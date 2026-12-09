@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 12-gaps-skip-parked
 - Kind: tooling
 - Owner: Gamewright (brief, evals); a Wright developer (build)
-- Related AREA/docs: DEC-901 (a parked mechanic is closed); DEC-625 (a parked card is out of the reach walk); `research/game-design/catchup-gap-triage-2026-11-12.md`; design-freeze.md section G (the 84-gap triage); G-1.0 gate (C5-10)
+- Related AREA/docs: DEC-901 (a parked mechanic is closed); DEC-625 (a parked card is out of the reach walk); `design/game-design/catchup-gap-triage-2026-11-12.md`; design-freeze.md section G (the 84-gap triage); G-1.0 gate (C5-10)
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: none (no screen change)

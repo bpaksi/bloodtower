@@ -1,6 +1,6 @@
 # @dark-tower/workbench
 
-The shared parts of the read-only workbenches (`apps/game-workbench`, `apps/story-workbench`). Decision: [research/decisions/0002-workbench-package.md](../../research/decisions/0002-workbench-package.md).
+The shared parts of the read-only workbenches (`apps/game-workbench`, `apps/story-workbench`). Decision: [design/decisions/0002-workbench-package.md](../../design/decisions/0002-workbench-package.md).
 
 | Entry | What | Runs in |
 |---|---|---|

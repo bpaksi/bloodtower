@@ -91,5 +91,5 @@ Flash safety: the opacity swing (0.62–1) is confined to small areas (the glass
 
 - `tokens.css`: `--bt-candle #f5c451` (glow core), `--bt-flame #e8892b` (glow edge), the `bt-candle` / `.bt-flicker` pattern (`steps(1, end)`, irregular stops), and the reduced-motion "no flicker" rule.
 - `game-look.md` §5 Motion (candle flicker: stepped, irregular, never a sine) and §2 (candle yellow is precious: only the lit windows glow).
-- `research/game-design/playthrough-ui-notes-2026-10-17.md` R3-UI-01 (painting is the permanent background) and R3-UI-02 (motion-still mask layer, 1–2 Hz jitter, reduced motion = steady glow).
+- `design/game-design/playthrough-ui-notes-2026-10-17.md` R3-UI-01 (painting is the permanent background) and R3-UI-02 (motion-still mask layer, 1–2 Hz jitter, reduced motion = steady glow).
 - `docs/research/splash-animation/README.md` (layered motion-still over a static painting; bats stay on #72).

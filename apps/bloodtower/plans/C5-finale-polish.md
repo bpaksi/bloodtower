@@ -127,7 +127,7 @@ As in C3 and C4. Folders are `plans/briefs/C5/NN-<feature>/`.
 - Folder: [briefs/C5/10-g-1-0-gate](briefs/C5/10-g-1-0-gate/plan.md)
 - Kind: process
 - Depends on: 01 to 09, and its `approval.md` on `main`
-- Touches: `apps/bloodtower/plans/C5-finale-polish.md` (Results), `research/game-design/release-1.0-punch-list.md`
+- Touches: `apps/bloodtower/plans/C5-finale-polish.md` (Results), `design/game-design/release-1.0-punch-list.md`
 - Builds: DEC-696
 - Done-when: EV-01 … EV-04
 - Open: Q-C5-10

@@ -79,7 +79,7 @@ export function Sidebar() {
             );
           })}
         </div>
-        <p className="sidebar-foot">Source: research/game-design</p>
+        <p className="sidebar-foot">Source: design/game-design</p>
       </div>
     </nav>
   );

@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 11-remove-ipad-enable-sound
 - Kind: engine
 - Owner: Gamewright (brief, evals); a Wright developer (build); the Illusionist (mockup change); Loremaster (sign-off of removed strings)
-- Related AREA/docs: PT-24 in `research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`; DEC-903 (the ruling, in `catchup-rulings-2026-11-12.md` row 9); DEC-201 (all sound on the Story board); DEC-274; C2/04, C2/05; design-freeze.md sections G and H
+- Related AREA/docs: PT-24 in `design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`; DEC-903 (the ruling, in `catchup-rulings-2026-11-12.md` row 9); DEC-201 (all sound on the Story board); DEC-274; C2/04, C2/05; design-freeze.md sections G and H
 - Evals: ./eval.md
 - Screen spec: none (the screen change is a removal; see "Gates")
 - Mockup: none (no new mockup here: the Illusionist changes C2/05's mockup.html, see "Gates")

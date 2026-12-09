@@ -2,11 +2,11 @@
 
 Status: backlog, 2026-10-20. Steps 5, 6, 9, 10 and 11 approved by Bob on 2026-10-21 (batches B1 to B5). Step 7 approved by Bob on 2026-10-21 ("let's build it"; batch B6 is 7b). Steps 3, 4 and 8 stay proposals until Bob approves them. Tier: Experiment (one plan, one branch and PR per step).
 
-This file is the workbench's backlog. New asks for the workbench go here as a step or under Later. Design content (cards, documents) goes in `research/game-design/`, not here.
+This file is the workbench's backlog. New asks for the workbench go here as a step or under Later. Design content (cards, documents) goes in `design/game-design/`, not here.
 
 ## Goal
 
-A local, read-only site over `research/game-design/`: the cards as a graph, the documents, and in time every numbered piece (screens, UI, cues, sounds, sketches). Changes go through a prompt pasted into Claude.
+A local, read-only site over `design/game-design/`: the cards as a graph, the documents, and in time every numbered piece (screens, UI, cues, sounds, sketches). Changes go through a prompt pasted into Claude.
 
 ## New direction (Bob, 2026-10-21): a knowledge-graph tool for building software
 
@@ -99,9 +99,9 @@ Other findings, without a ruling:
 
 ## Steps
 
-### Step 1: Reorganise `research/game-design/`
+### Step 1: Reorganise `design/game-design/`
 - Chapters, catalogs, visuals, every piece numbered.
-- Touches: `research/game-design/**`, `apps/game-workbench/src/web/lib/content.ts`
+- Touches: `design/game-design/**`, `apps/game-workbench/src/web/lib/content.ts`
 
 ### Step 2: Full GDD browser
 - `/id/<ID>` pages, backlinks, ID lint in `pnpm check`. (Search moved to step 5, live refresh to step 4.)
@@ -112,7 +112,7 @@ Other findings, without a ruling:
 - Done when: a card edited on the branch shows in the list; an unchanged card does not.
 
 ### Step 4: Live refresh (brought forward from step 2)
-- The open page updates when a file under `research/game-design/` changes, without a manual reload.
+- The open page updates when a file under `design/game-design/` changes, without a manual reload.
 
 ### Step 5: Find an ID or a word (Bob, 2026-10-20)
 The top-bar box is there but disabled ("coming").
@@ -183,7 +183,7 @@ How it is built:
   - Not required: animation, drag to resize, phone widths (below 1000 px), panels on `/map` and `/docs`
 
 ### Step 7: Sound review tool (Bob, 2026-10-20)
-Bob listens to each of the 113 tower sounds and records how it feels, so sounds can be assigned to game mechanics. Today each `SND-` card says only the name and category; lengths are "?" in [tower-sound-inventory.md](../../../research/game-design/tower-sound-inventory.md).
+Bob listens to each of the 113 tower sounds and records how it feels, so sounds can be assigned to game mechanics. Today each `SND-` card says only the name and category; lengths are "?" in [tower-sound-inventory.md](../../../design/game-design/tower-sound-inventory.md).
 
 Bob ruled on 2026-10-21 (see Answers): listening and recording happen in tower-poc, and the workbench shows the results. The work is split in two.
 
@@ -202,9 +202,9 @@ Bob ruled on 2026-10-21 (see Answers): listening and recording happen in tower-p
 **7b: `/sounds` in the workbench (this plan).**
 - One row per `SND-` card, grouped by category, with its feel and length once recorded, and "unavailable" when not.
 - Filter by mood or reads-as to choose a sound for a mechanic. No Play button.
-- The `feel:` card field, in `research/game-design/cards/README.md` and the card schema.
+- The `feel:` card field, in `design/game-design/cards/README.md` and the card schema.
 - Done when: the card lint accepts a `feel:` block and rejects an unknown mood (the two new moods included); `/sounds` lists a card with a `feel:` block under its category, and the mood filter hides a card with another mood.
-- Touches: `apps/game-workbench/src/web/**`, `research/game-design/cards/README.md` (the `feel:` field), `packages/workbench/src/cards.ts`, `apps/game-workbench/README.md` (the page), `apps/game-workbench/plans/plan.md`
+- Touches: `apps/game-workbench/src/web/**`, `design/game-design/cards/README.md` (the `feel:` field), `packages/workbench/src/cards.ts`, `apps/game-workbench/README.md` (the page), `apps/game-workbench/plans/plan.md`
 - Builds: none
 - Depends on: none
 - Deps change: no
@@ -213,31 +213,31 @@ Bob ruled on 2026-10-21 (see Answers): listening and recording happen in tower-p
 - 7b can be built before 7a; until then every row shows "unavailable".
 - As built: `CardSchema` gets an optional `checkFields(type, data)`, and the game's `checkFeel` (`lib/feel.ts`) is the check. Every `feel:` field is optional; the block also fails on a card that is not a sound, an unknown field, or a length that is not a whole number above 0. `/sounds` groups by the card's `part-of` area under AREA-021 ("Tower sounds: <category>"), filters with `?mood=` and `?reads=` links (no client code), and is linked from the sidebar.
 - Bob's ruling (2026-10-21): the review records only the feeling a sound produces. **Fits** and **Avoid** are dropped from 7a and from the `feel:` block. Linking sounds to mechanics waits until mechanics are prototyped; a mechanic's tower interaction (lights, sound and movement as one unit) is then a `CUE-` card, and the rules already allow `cue uses <tower output>`.
-- Changed 2026-10-26 (Bob): the review moved out of tower-poc into `apps/sound-review-tool`, with fewer fields. The `feel:` block is now `soundsLike` (Bob's words), `tone` (good, bad, neutral) and `lengthMs`; mood, reads-as, strength, `answerLengthMs` and note are gone, and `/sounds` filters by `?tone=`. The export is `research/game-design/sound-feel.json`, version 2. The 7a and 7b text above is kept as history.
+- Changed 2026-10-26 (Bob): the review moved out of tower-poc into `apps/sound-review-tool`, with fewer fields. The `feel:` block is now `soundsLike` (Bob's words), `tone` (good, bad, neutral) and `lengthMs`; mood, reads-as, strength, `answerLengthMs` and note are gone, and `/sounds` filters by `?tone=`. The export is `design/game-design/sound-feel.json`, version 2. The 7a and 7b text above is kept as history.
 - Changed 2026-10-27 (Bob): the tool has no export. It saves to `~/Desktop/sound-feel.json` as Bob goes, and that file is the output (`apps/sound-review-tool/README.md` has its shape).
 - Later, the same review for the 21 light sequences (`LSQ-`) and the light effects (`LFX-`).
 
 ### Step 8: From design to requirements (Bob, 2026-10-20)
-Today [requirements.md](../../../research/game-design/requirements.md) holds the `R-` requirements as a draft, and the cards hold questions, options and decisions. Nothing shows which decisions have become requirements yet. Proposal, kept small:
+Today [requirements.md](../../../design/game-design/requirements.md) holds the `R-` requirements as a draft, and the cards hold questions, options and decisions. Nothing shows which decisions have become requirements yet. Proposal, kept small:
 - **Ready view** (`/ready`): `decided` cards with no link to an `R-` requirement, grouped by area. These are the next requirements to write.
 - **Draft requirement** button on a card: a prompt asking Claude to write an `R-` row (MUST/SHOULD/MAY, a test, the source card) in the right section of requirements.md, and to link the card to it with a new `becomes` link.
 - **Coverage**: on the map page, per area, how many decisions have a requirement. A lint warning (not an error) for an `R-` row with no source.
 - When a whole area is ready, the existing `prd-02-write` skill turns its requirements into a PRD for `apps/game`. No new tool is needed for that.
 - Done when: a decided card with no `becomes` link shows in the ready view, and stops showing once it has one; the draft prompt names the card, its area and its linked decisions.
-- Touches: `apps/game-workbench/src/web/**`, `research/game-design/cards/README.md` (the `becomes` link), `packages/workbench/src/graph-types.ts`, `apps/game-workbench/src/web/lib/link-rules.ts` (a `becomes` row), `research/game-design/cards/.link-baseline.json`
+- Touches: `apps/game-workbench/src/web/**`, `design/game-design/cards/README.md` (the `becomes` link), `packages/workbench/src/graph-types.ts`, `apps/game-workbench/src/web/lib/link-rules.ts` (a `becomes` row), `design/game-design/cards/.link-baseline.json`
 - Depends on: 10 (`/ready` reuses step 10's decided-card rule)
 - Requirements stay as `R-` rows in requirements.md, with no `REQ-` cards (Bob, 2026-10-21).
 
 ### Step 9: Link rules for new links (Bob, 2026-10-21)
 Today 1,184 links are mostly loose (`refines` 239, `uses` 216, `affects` 138), and only 12 are `needs`.
-- `research/game-design/cards/README.md` gets a rules table for each link type: which card types it may join, and whether it sets build order. `needs` means "B must be settled or built before A" and is the only link that sets build order. It may join two questions (Bob, 2026-10-21).
+- `design/game-design/cards/README.md` gets a rules table for each link type: which card types it may join, and whether it sets build order. `needs` means "B must be settled or built before A" and is the only link that sets build order. It may join two questions (Bob, 2026-10-21).
 - The first table allows each type pair today's cards use 5 or more times, plus `part-of` → area (Bob, 2026-10-21). While building, Bob also ruled to add rules by meaning on top: `conflicts` between any two things; `answers` from anything to a question; `needs` from a buildable thing or idea to a buildable thing or question, and question → question; and screen, ui and cue may use ui, cue and tower outputs. Frequency alone would have blocked every new `needs` and `conflicts` link. Result: 52 common shapes plus the meaning rules, with 134 links in the baseline and no cycles.
 - The generic checker is `packages/workbench/src/rules.ts`. It takes the rules table and the app's `kindOf`, because 109 links point at IDs that are not cards (`R-`, `E`, `AST-T`…). The table lives in the app, in `apps/game-workbench/src/web/lib/link-rules.ts`. The checker fails when `needs` or `part-of` links form a cycle.
-- Old links are grandfathered. A baseline file (`research/game-design/cards/.link-baseline.json`) lists today's rule breaks, one `from|rel|to` key each, sorted.
+- Old links are grandfathered. A baseline file (`design/game-design/cards/.link-baseline.json`) lists today's rule breaks, one `from|rel|to` key each, sorted.
   - The card lint fails on any break not in the baseline, so a new link must follow the rules. An old one waits for the link review (Later).
   - The lint also fails on a baseline entry that is no longer a break, so fixing an old link means removing its line.
 - Depends on: none
-- Touches: `research/game-design/cards/README.md`, `research/game-design/cards/.link-baseline.json`, `packages/workbench/src/**`, `apps/game-workbench/src/web/lib/**`, `apps/game-workbench/plans/plan.md` (this deviation and the Done row)
+- Touches: `design/game-design/cards/README.md`, `design/game-design/cards/.link-baseline.json`, `packages/workbench/src/**`, `apps/game-workbench/src/web/lib/**`, `apps/game-workbench/plans/plan.md` (this deviation and the Done row)
 - Deps change: no
 - Runs: local (it sets the rules Bob reviews)
 - Model: opus (schema design)
@@ -327,7 +327,7 @@ Bob ruled in the v1 readiness review that the gaps report's "Decided ruling no d
 - Card lint: `layer: process` joins core, configurable, optional and story (DEC-695). An optional `release: "1.1"` is allowed on any card; no field means 1.0, and any other value fails (DEC-696).
 - Gaps, no deliverable: skips decided rulings on the `process` (DEC-695) and `story` (DEC-697) layers. A 1.0 ruling must be reached from a 1.0 deliverable; one that only 1.1 deliverables reach stays a 1.0 gap, with the detail "reached only from 1.1 deliverables".
 - Gaps by release: every gap on a `release: "1.1"` card (rulings and mechanics among them) is grouped after all the 1.0 groups. `pnpm graph gaps` prints them under "Waits for 1.1" and ends `N gaps (X for 1.0, Y for 1.1)`; `/gaps` gives them their own heading.
-- Touches: `packages/workbench/src/{graph-types.ts,cards.ts,cards.test.ts,gaps.ts,gaps.test.ts}`, `packages/workbench/styles/graph.css`, `apps/game-workbench/src/web/{lib/graph-types.ts,lib/gaps.ts,lib/gaps.test.ts,lib/cards.test.ts,lib/progress.test.ts,app/gaps/page.tsx}`, `apps/game-workbench/plans/plan.md`, `research/game-design/cards/README.md`
+- Touches: `packages/workbench/src/{graph-types.ts,cards.ts,cards.test.ts,gaps.ts,gaps.test.ts}`, `packages/workbench/styles/graph.css`, `apps/game-workbench/src/web/{lib/graph-types.ts,lib/gaps.ts,lib/gaps.test.ts,lib/cards.test.ts,lib/progress.test.ts,app/gaps/page.tsx}`, `apps/game-workbench/plans/plan.md`, `design/game-design/cards/README.md`
 - Deps change: no
 - Done when: the new rules have tests; the lint on the real cards folder stays green; `pnpm graph gaps` runs; `pnpm check` passes.
 - Not required: retagging the cards. The design session does that on its own branch once this merges.

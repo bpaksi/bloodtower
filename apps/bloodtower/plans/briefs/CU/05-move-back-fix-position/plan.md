@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 05-move-back-fix-position
 - Kind: engine
 - Owner: Gamewright (brief, evals); a Wright developer, runner hammer (build)
-- Related AREA/docs: GitHub issue #478; PT-19 in `research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`; `plans/catchup/design-freeze.md` section H; DEC-035, DEC-209, DEC-220, MEC-035, UI-023, DEC-229, C2/04 (gear), W7 move map
+- Related AREA/docs: GitHub issue #478; PT-19 in `design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`; `plans/catchup/design-freeze.md` section H; DEC-035, DEC-209, DEC-220, MEC-035, UI-023, DEC-229, C2/04 (gear), W7 move map
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: ./mockup.html (a Gamewright draft for the Illusionist to replace)

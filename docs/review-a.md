@@ -5,19 +5,19 @@ Review A is Wright (Grok Bot). It runs on `kind:code` plan PRs, beside Review B 
 | Review | Question | Covers |
 | --- | --- | --- |
 | **Review A** (this file) | Does the change match the design? | The brief, the eval rows, the DEC and card ids, the PRD ids |
-| **Review B / Low review** | Can it break? | Bugs, races, restore and Continue paths, error handling, tower safety (bt-build, [Reviewers](../.claude/skills/bt-build/SKILL.md#reviewers)) |
+| **Review B / Low review** | Can it break? | Bugs, races, restore and Continue paths, error handling, tower safety (bt-build, [Reviewers](../.agents/skills/bt-build/SKILL.md#reviewers)) |
 
-CI covers the build, types, tests and e2e. Review A doesn't redo them. `ask-grok review` (foundry) includes this file in the request it sends Grok (bpaksi/foundry#71). bt-build sends Review A only for a head whose `check` is green ([Review A after green CI](../.claude/skills/bt-build/SKILL.md#review-a-after-green-ci)).
+CI covers the build, types, tests and e2e. Review A doesn't redo them. `ask-grok review` (foundry) includes this file in the request it sends Grok (bpaksi/foundry#71). bt-build sends Review A only for a head whose `check` is green ([Review A after green CI](../.agents/skills/bt-build/SKILL.md#review-a-after-green-ci)).
 
 ## What Review A reads
 
 1. **The plan issue** the PR closes: What to build, "Done when", `Touches`, and every id it cites.
 2. **The brief and eval**, when the issue or PR names one: `apps/<app>/plans/briefs/<area>/<step>/plan.md` (or `brief.md`), its `eval.md`, and `approval.md` or a mockup if there is one.
 3. **The design ids** the issue, brief or eval cites:
-   - DEC, MEC, UI, SCR and other card ids: `research/game-design/cards/<ID>.md`.
-   - Rulings files the brief names (for example `research/game-design/gap-check-rulings-2026-11-27.md`).
+   - DEC, MEC, UI, SCR and other card ids: `design/game-design/cards/<ID>.md`.
+   - Rulings files the brief names (for example `design/game-design/gap-check-rulings-2026-11-27.md`).
    - PRD, AT and SC ids (`PRD-12`, `AT-12b`, `SC-2`): `apps/burgomaster-funeral-poc/docs/PRD.md`.
-   - Early requirement ids (`R-ENG-7`, `R3-UI-22`): `research/game-design/requirements.md`; a card wins where they differ (DEC-610).
+   - Early requirement ids (`R-ENG-7`, `R3-UI-22`): `design/game-design/requirements.md`; a card wins where they differ (DEC-610).
    - Architecture decision rows (`D36`): the app's `spec.md`, §1.
    - Eval checks (`EV-19`): the feature's `eval.md`. [docs/sdlc.md, "Where IDs live"](sdlc.md#where-ids-live) lists every kind.
 4. **The diff** at the PR head, and the code it changes.
@@ -41,7 +41,7 @@ A finding blocks the merge (`REQUEST_CHANGES`) only if it gives all three:
 
 A design id the diff misses is a blocker when the issue's "Done when" (or the eval row it claims) depends on it. Otherwise it's a spec hole for Bob, or a follow-up.
 
-The verdict line is Review A's own: the coordinator never counts a `REQUEST_CHANGES` review as APPROVE. Review A is never sent back for the same head. If it says `REQUEST_CHANGES` and no finding on the head meets the bar, the PR goes straight to Bob (`needs-owner`). If the head has other findings that meet the bar, the weak blockers go in the next head's request, to restate with a §4 reason, a file and line, and a failure case, or drop. See bt-build, [The blocker bar](../.claude/skills/bt-build/SKILL.md#the-blocker-bar).
+The verdict line is Review A's own: the coordinator never counts a `REQUEST_CHANGES` review as APPROVE. Review A is never sent back for the same head. If it says `REQUEST_CHANGES` and no finding on the head meets the bar, the PR goes straight to Bob (`needs-owner`). If the head has other findings that meet the bar, the weak blockers go in the next head's request, to restate with a §4 reason, a file and line, and a failure case, or drop. See bt-build, [The blocker bar](../.agents/skills/bt-build/SKILL.md#the-blocker-bar).
 
 ## How Review A reports
 

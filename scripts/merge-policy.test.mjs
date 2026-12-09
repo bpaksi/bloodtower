@@ -75,7 +75,7 @@ const adds = (path, ...lines) =>
 
 describe("merge-policy auto tier", () => {
   it("is auto for game-design cards only", () => {
-    assert.equal(tier({ files: [file("research/game-design/cards/DEC-099.md")] }), "auto");
+    assert.equal(tier({ files: [file("design/game-design/cards/DEC-099.md")] }), "auto");
   });
 
   it("is auto for briefs, plans and the asset inventory", () => {
@@ -455,7 +455,7 @@ describe("merge-policy bob tier", () => {
     assert.equal(
       tier({
         files: [
-          file("research/game-design/cards/DEC-001.md"),
+          file("design/game-design/cards/DEC-001.md"),
           file("scripts/e2e-waits-allowlist.json"),
         ],
       }),
@@ -467,7 +467,7 @@ describe("merge-policy bob tier", () => {
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
-    ".claude/skills/plan-run/SKILL.md",
+    ".agents/skills/plan-run/SKILL.md",
     ".agents/hooks.json",
     ".github/workflows/check.yml",
     "scripts/wt.mjs",
@@ -499,7 +499,7 @@ describe("merge-policy bob tier", () => {
 
   for (const label of ["needs-owner", "plan:hitl"]) {
     it(`always sends a PR or issue labelled ${label} to bob`, () => {
-      const files = [file("research/game-design/cards/DEC-001.md")];
+      const files = [file("design/game-design/cards/DEC-001.md")];
       assert.equal(tier({ files, labels: [label] }), "bob");
       assert.equal(
         tier({ files, issue: { ...CODE_ISSUE, labels: ["kind:design", label] } }),
@@ -514,7 +514,7 @@ describe("merge-policy bob tier", () => {
 
   it("is bob when the file list is shorter than the PR's changed-file count", () => {
     const result = classify(
-      pr({ files: [file("research/game-design/cards/DEC-001.md")], changedFiles: 101 }),
+      pr({ files: [file("design/game-design/cards/DEC-001.md")], changedFiles: 101 }),
     );
     assert.equal(result.tier, "bob");
     assert.match(result.reasons.join("\n"), /1 of 101 files/);
@@ -682,14 +682,14 @@ describe("merge-policy review round 1 fixes", () => {
 
     it("doesn't matter for design cards, which hold no final-art marks", () => {
       assert.equal(
-        tier({ files: [file("research/game-design/cards/DEC-001.md")], diff: null }),
+        tier({ files: [file("design/game-design/cards/DEC-001.md")], diff: null }),
         "auto",
       );
     });
 
     it("is bob for a rename", () => {
       const result = classify(
-        pr({ files: [file("research/game-design/cards/DEC-002.md", 0, 0, "RENAMED")], diff: null }),
+        pr({ files: [file("design/game-design/cards/DEC-002.md", 0, 0, "RENAMED")], diff: null }),
       );
       assert.equal(result.tier, "bob");
       assert.match(result.reasons.join("\n"), /renamed from an unknown path/);
@@ -701,7 +701,7 @@ describe("merge-policy review round 1 fixes", () => {
       pr({ files: [file(to, 0, 0, "RENAMED")], diff: diffOf(to, { from }) });
 
     it("is bob when a bob-only file is renamed into an auto path", () => {
-      const result = classify(renamed("scripts/wt.mjs", "research/game-design/cards/wt.md"));
+      const result = classify(renamed("scripts/wt.mjs", "design/game-design/cards/wt.md"));
       assert.equal(result.tier, "bob");
       assert.match(result.reasons.join("\n"), /scripts\/wt\.mjs/);
     });
@@ -842,13 +842,13 @@ describe("merge-policy review round 1 fixes", () => {
     });
 
     it("counts a test file only under apps/ or packages/", () => {
-      assert.equal(tier({ files: [file("research/notes/x.test.ts")] }), "bob");
+      assert.equal(tier({ files: [file("design/notes/x.test.ts")] }), "bob");
     });
   });
 
   describe("linked issues", () => {
     it("reads labels from every linked issue", () => {
-      const files = [file("research/game-design/cards/DEC-001.md")];
+      const files = [file("design/game-design/cards/DEC-001.md")];
       const issues = [
         CODE_ISSUE,
         { ...CODE_ISSUE, number: 43, labels: ["kind:code", "plan:hitl"] },
@@ -871,7 +871,7 @@ describe("merge-policy review round 1 fixes", () => {
 
     it("is bob when a linked issue could not be read", () => {
       const result = classify(
-        pr({ files: [file("research/game-design/cards/DEC-001.md")], unreadIssues: [42] }),
+        pr({ files: [file("design/game-design/cards/DEC-001.md")], unreadIssues: [42] }),
       );
       assert.equal(result.tier, "bob");
       assert.match(result.reasons.join("\n"), /#42/);

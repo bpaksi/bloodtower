@@ -30,10 +30,10 @@ The Mac runs this host. The Story board is display-only at `/board`. Hero device
 
 ## How work reaches the code
 
-Bloodtower has no `intent/` folder. The design cards in `research/game-design/cards/` stand in for it (Bob, 2026-11-07).
+Bloodtower has no `intent/` folder. The design cards in `design/game-design/cards/` stand in for it (Bob, 2026-11-07).
 
 ```text
-design cards (DEC-, MEC-, SCR-, UI-, CUE-)       research/game-design/cards/
+design cards (DEC-, MEC-, SCR-, UI-, CUE-)       design/game-design/cards/
    └► milestone plan, each step with Builds: <IDs>   plans/C2…C5-*.md
         └► feature folder: plan, evals, mockup, Bob's approval   plans/briefs/<plan>/<##-feature>/
              └► one branch and PR per feature; the verifier runs the evals

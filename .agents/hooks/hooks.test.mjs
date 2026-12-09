@@ -194,6 +194,41 @@ describe("shared guards via run-guards.mjs", () => {
     );
   });
 
+  it("enforces pr-body-guard on run_command: gh pr create needs a filled For Bob section", () => {
+    const filled = [
+      "Closes #1",
+      "",
+      "## For Bob",
+      "Decision asked: merge",
+      "Time needed: ~5 min",
+      "Already proven by CI (skip these): unit tests",
+      "Try it: n/a (CI only)",
+      "Look closely at: the hook paths",
+      "Screenshots: none (no UI)",
+      "",
+    ].join("\n");
+    const create = (text) => `gh pr create --title x --body "${text}"`;
+    const decision = (CommandLine) =>
+      runGuards(["pr-body-guard"], call("run_command", { CommandLine })).decision;
+
+    assert.equal(decision(create("Closes #1\n\n## Summary\nx")), "deny");
+    assert.equal(decision("gh pr create --fill"), "deny");
+    assert.equal(decision(create(filled)), "allow");
+    assert.equal(decision("gh pr view 12"), "allow");
+  });
+
+  it("registers pr-body-guard on run_command in hooks.json and on Bash in settings.json", () => {
+    const config = JSON.parse(readFileSync(join(REPO, ".agents/hooks.json"), "utf8"));
+    const runCommand = config["bloodtower-guards"].PreToolUse.find((group) =>
+      group.matcher.split("|").includes("run_command"),
+    );
+    assert.match(runCommand.hooks[0].command, /\bpr-body-guard\b/);
+
+    const settings = JSON.parse(readFileSync(join(REPO, ".claude/settings.json"), "utf8"));
+    const bash = settings.hooks.PreToolUse.find((group) => group.matcher === "Bash");
+    assert.ok(bash.hooks.some((hook) => hook.command.includes("/.agents/hooks/pr-body-guard.mjs")));
+  });
+
   it("enforces pin-guard on edit_file, write_file (including Append), and run_command", () => {
     const pkgPath = join(tmp, "package.json");
     const [pinnedName, pinnedVersion] = Object.entries(PINS)[0];

@@ -11,19 +11,19 @@ import { fileURLToPath } from "node:url";
 
 /** Lite CI (Bob / Warden, 2026-10-25/26): a change that stays in these trees skips `pnpm check`. */
 export const LITE_TREES = [
-  "research/game-design",
+  "design/game-design",
   "docs",
   "packs",
   "assets/stories",
   "assets/app-icon",
 ];
 
-const CARDS_TREE = "research/game-design";
+const CARDS_TREE = "design/game-design";
 const PACKS_TREE = "packs";
 
 /** Trees the Bloodtower build and its e2e run never read. `packs` is not one: the host loads it. */
 const E2E_SAFE_TREES = [
-  "research",
+  "design",
   "docs",
   "assets/stories",
   "assets/app-icon",
