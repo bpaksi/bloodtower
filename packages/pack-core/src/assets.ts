@@ -14,6 +14,12 @@ export const atomicKindSchema = z.enum([
 ]);
 export type AtomicKind = z.infer<typeof atomicKindSchema>;
 
+/** DEC-576: a caption shows at most this many code points. */
+export const CAPTION_MAX = 120;
+
+/** The A1 lint rule for a caption over `CAPTION_MAX`. */
+export const CAPTION_RULE = "A1-13";
+
 /** Which payload a kind carries: a media file, caption text, or a tower cue name. */
 function payloadOf(kind: AtomicKind): "file" | "text" | "cue" {
   if (kind === "caption") return "text";
@@ -29,6 +35,13 @@ function checkPayload(
   const needs = payloadOf(value.kind);
   if (needs === "text" && value.text === undefined) {
     ctx.addIssue({ code: "custom", path: ["text"], message: "a caption needs `text`." });
+  }
+  if (needs === "text" && value.text !== undefined && [...value.text].length > CAPTION_MAX) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["text"],
+      message: `${CAPTION_RULE}: a caption is at most ${CAPTION_MAX} characters (DEC-576). Split the line.`,
+    });
   }
   if (needs === "cue" && value.cue === undefined) {
     ctx.addIssue({ code: "custom", path: ["cue"], message: "a tower_cue needs `cue`." });
