@@ -71,9 +71,10 @@ describe("ci-scope", () => {
     for (const path of [
       "apps/tower-poc/src/server/server.ts",
       "apps/game-workbench/src/web/lib/cards.ts",
-      ".claude/hooks/lib.mjs",
+      ".claude/settings.json",
       ".agents/hooks.json",
       ".agents/hooks/run-guards.mjs",
+      ".agents/hooks/pr-body-guard.mjs",
       "CLAUDE.md",
       "GEMINI.md",
       "design/decisions/0003-error-logging.md",

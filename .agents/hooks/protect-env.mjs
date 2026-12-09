@@ -1,6 +1,6 @@
 // PreToolUse (Read|Edit|Write|MultiEdit|Bash): secrets live in .env* files; agents never read or edit them.
 import { basename, resolve } from "node:path";
-import { block, editedPath, findShellWrite, runGuard } from "../../.claude/hooks/lib.mjs";
+import { block, editedPath, findShellWrite, runGuard } from "./lib.mjs";
 
 const WHY =
   "Secrets belong in env only and .env* files are off limits to agents (AGENTS.md, docs/sdlc.md). Ask Bob if a variable needs to be set.";

@@ -1,6 +1,6 @@
 // PreToolUse adapter for Antigravity (.agents/hooks.json).
 // Translates Antigravity's camelCase `toolCall` payload into the Claude hook schema expected by
-// `.claude/hooks/*.mjs` and `.agents/hooks/protect-env.mjs`, runs each requested guard in order,
+// `.agents/hooks/*.mjs` (the guards Claude Code runs too), runs each requested guard in order,
 // and emits Antigravity's JSON decision (`{"decision":"allow"}` or `{"decision":"deny","reason":"..."}`).
 // Fails closed on any error or non-zero guard exit.
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,6 @@ import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CLAUDE_HOOKS = resolve(HERE, "../../.claude/hooks");
 const REPO_ROOT = resolve(HERE, "../..");
 
 const respond = (payload) => {
@@ -22,10 +21,7 @@ const allow = () => respond({ decision: "allow" });
 
 const resolveGuard = (name) => {
   const local = resolve(HERE, `${name}.mjs`);
-  if (existsSync(local)) return local;
-  const shared = resolve(CLAUDE_HOOKS, `${name}.mjs`);
-  if (existsSync(shared)) return shared;
-  return undefined;
+  return existsSync(local) ? local : undefined;
 };
 
 /** Translates an Antigravity PreToolUse payload into the Claude hook stdin shape. */

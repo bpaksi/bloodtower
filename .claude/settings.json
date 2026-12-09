@@ -9,19 +9,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/worktree-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/worktree-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           },
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/protect-intent.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/protect-intent.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           },
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/pin-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/pin-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           },
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/test-lock.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/test-lock.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           }
         ]
       },
@@ -30,23 +30,27 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/worktree-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/worktree-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           },
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/no-main-commit.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/no-main-commit.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           },
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/protect-intent.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/protect-intent.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           },
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/pin-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/pin-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           },
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.claude/hooks/test-lock.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/test-lock.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
+          },
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; f=\"$d/.agents/hooks/pr-body-guard.mjs\"; [ -f \"$f\" ] || exit 0; node \"$f\" || exit 2"
           }
         ]
       }
@@ -57,7 +61,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; bash \"$d/.claude/hooks/format.sh\""
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; bash \"$d/.agents/hooks/format.sh\""
           }
         ]
       }

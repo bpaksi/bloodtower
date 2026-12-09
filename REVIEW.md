@@ -10,7 +10,7 @@ The reviews have different jobs:
 | **Review B** (`kind:code`) | Can it break? | The passes below. Review A checks the design match and CI runs the build and tests, so Review B doesn't spend itself on "Done when" conformance or on re-running checks. |
 | **Low review** (`kind:config`, `kind:art`) | Can it break? | The passes below, plus the issue's "Done when" list, since no Review A runs on these kinds. |
 
-Which PRs get which review, what a round is, and the merge rule are AGENTS.md's (Agentic SDLC, "Rules"); `plan-run` (or `bt-build`, [Reviewers](.claude/skills/bt-build/SKILL.md#reviewers)) runs them for `Plan:` milestone PRs, and [docs/sdlc.md](docs/sdlc.md) §4 has the Bloodtower detail.
+Which PRs get which review, what a round is, and the merge rule are AGENTS.md's (Agentic SDLC, "Rules"); `plan-run` (or `bt-build`, [Reviewers](.agents/skills/bt-build/SKILL.md#reviewers)) runs them for `Plan:` milestone PRs, and [docs/sdlc.md](docs/sdlc.md) §4 has the Bloodtower detail.
 
 ## Passes, in order
 
@@ -35,7 +35,7 @@ A finding blocks the merge (`REQUEST_CHANGES`) only if it gives all three:
 
 A finding from the passes above that misses any of the three is not a blocker: write it under Non-blocking or Follow-ups. If something is only a suspicion, say so and label it a question, not a finding.
 
-**The send-back.** Your verdict line is final: the coordinator never reads `REQUEST_CHANGES` as `APPROVE`. A `REQUEST_CHANGES` Review B or Low review whose blockers all miss the bar, when the head has no other findings (no bar-meeting blocker from another review, no failing check), goes back **once**, to its own reviewer, for the same head. With other findings, the weak blockers go in the reviewer's next-head request instead. The reviewer restates each blocker with a reason, a file and line and a failure case, or drops it, and posts a new review whose verdict is its own. The newest review for the head replaces the older one. If that review still has no blocker that meets the bar, or no review posts, the PR goes to `needs-owner` for Bob. [bt-build, The send-back](.claude/skills/bt-build/SKILL.md#the-send-back) has the steps, including how a new session resumes one. Review A, and a Low review written by Grok Bot, are never sent back for the same head: when it says `REQUEST_CHANGES` and no finding on the head meets the bar, the PR goes straight to `needs-owner`.
+**The send-back.** Your verdict line is final: the coordinator never reads `REQUEST_CHANGES` as `APPROVE`. A `REQUEST_CHANGES` Review B or Low review whose blockers all miss the bar, when the head has no other findings (no bar-meeting blocker from another review, no failing check), goes back **once**, to its own reviewer, for the same head. With other findings, the weak blockers go in the reviewer's next-head request instead. The reviewer restates each blocker with a reason, a file and line and a failure case, or drops it, and posts a new review whose verdict is its own. The newest review for the head replaces the older one. If that review still has no blocker that meets the bar, or no review posts, the PR goes to `needs-owner` for Bob. [bt-build, The send-back](.agents/skills/bt-build/SKILL.md#the-send-back) has the steps, including how a new session resumes one. Review A, and a Low review written by Grok Bot, are never sent back for the same head: when it says `REQUEST_CHANGES` and no finding on the head meets the bar, the PR goes straight to `needs-owner`.
 
 ## The report
 
@@ -54,6 +54,6 @@ Follow-ups:
 
 - Write `Blockers: none` when there are none. `REQUEST_CHANGES` only when the Blockers list isn't empty.
 - Nits go under Non-blocking, at most 5, most useful first; none in a Low review. Spec holes for Bob or Gamewright go there too.
-- Keep it to about 1,500 characters, and say what was not reviewed, and why. [.claude/agents/adversary-bugs.md](.claude/agents/adversary-bugs.md), "Post on the PR", has the rest of the format.
+- Keep it to about 1,500 characters, and say what was not reviewed, and why. [.agents/roles/adversary-bugs.md](.agents/roles/adversary-bugs.md), "Post on the PR", has the rest of the format.
 
 Older PRs end their reviews with `Blocking: none` or `Blocking: <count>`. That line is retired: a PR merges when CI is green and every review the matrix requires is APPROVE on the same head, for plan PRs and for any other PR. Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs.
