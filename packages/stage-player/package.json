@@ -1,0 +1,29 @@
+{
+  "name": "@dark-tower/stage-player",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The shared beat renderer: <StagePlayer /> and its 4-channel (backdrop, ambient, music, stage) playback controller. Used by Bloodtower's Story board and Gamefoundry's previewer.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles/*": "./styles/*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dark-tower/pack-core": "workspace:*",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "29.1.1",
+    "vitest": "5.0.4"
+  }
+}

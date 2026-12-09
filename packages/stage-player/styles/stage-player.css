@@ -1,0 +1,115 @@
+/* <StagePlayer /> layers. Import once: `@dark-tower/stage-player/styles/stage-player.css`.
+   Timings match TRANSITION_MS (400ms) in StagePlayer.tsx. */
+
+.stage-player {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+
+.stage-backdrop,
+.stage-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stage-layer[data-current][data-transition="crossfade"] {
+  animation: stage-in 400ms ease-in-out both;
+}
+.stage-layer[data-leaving][data-transition="crossfade"] {
+  animation: stage-out 400ms ease-in-out both;
+}
+/* `fade` goes through black: out first, then in. */
+.stage-layer[data-leaving][data-transition="fade"] {
+  animation: stage-out 200ms ease-in both;
+}
+.stage-layer[data-current][data-transition="fade"] {
+  animation: stage-in 200ms ease-out 200ms both;
+}
+
+.stage-stage[data-transition="crossfade"] > *,
+.stage-stage[data-transition="fade"] > * {
+  animation: stage-in 400ms ease-in-out both;
+}
+
+.stage-speaker {
+  position: absolute;
+  inset: auto 0 0 auto;
+  margin: 0;
+  height: 80%;
+  aspect-ratio: 3 / 4;
+}
+
+.stage-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* The mouth set is a horizontal sprite of full-portrait frames, shown only where the anchor
+   image is opaque. */
+.stage-speaker .stage-mouth {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+}
+
+.stage-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  max-width: min(90%, 48rem);
+  margin: 0;
+  padding: 0.5rem 1rem;
+  transform: translateX(-50%);
+  color: #f4ead5;
+  background: rgb(0 0 0 / 0.6);
+  text-align: center;
+  font-size: 1.25rem;
+}
+
+.stage-controls {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@keyframes stage-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes stage-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-layer,
+  .stage-stage > * {
+    animation-duration: 1ms !important;
+  }
+}
