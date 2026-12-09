@@ -275,8 +275,11 @@ async function readCache(
 
 /**
  * Copy only what changed into the compiled pack folder. A file whose size and mtime match the
- * cache is skipped unread; otherwise its hash decides. Files the last compile placed and this one
- * does not are removed. Never throws: a failure is an error issue.
+ * cache is skipped unread; otherwise its hash decides. A file is copied to a temp name and renamed
+ * into place, and its cache entry is recorded only after that succeeds. Files the last compile
+ * placed and this one does not are removed, but only when every copy succeeded: a failed sync
+ * leaves the last good output and its cache entries as they were. Never throws: a failure is an
+ * error issue.
  */
 export async function syncMedia(
   outPackDir: string,
@@ -288,6 +291,7 @@ export async function syncMedia(
   const cache = await readCache(cacheFile, pack, issues);
   const next: Record<string, CacheEntry> = {};
   const result: MediaSync = { copied: [], skipped: [], removed: [] };
+  let failed = false;
 
   for (const { src, dest } of copies) {
     const target = join(outPackDir, dest);
@@ -305,15 +309,17 @@ export async function syncMedia(
       const sha256 = createHash("sha256")
         .update(await readFile(src))
         .digest("hex");
-      next[dest] = { src, size: info.size, mtimeMs: info.mtimeMs, sha256 };
+      const entry = { src, size: info.size, mtimeMs: info.mtimeMs, sha256 };
       if (present && cached?.sha256 === sha256) {
+        next[dest] = entry;
         result.skipped.push(dest);
         continue;
       }
-      await mkdir(dirname(target), { recursive: true });
-      await copyFile(src, target);
+      await copyAtomic(src, target);
+      next[dest] = entry;
       result.copied.push(dest);
     } catch (error) {
+      failed = true;
       issues.push(
         issue(
           "error",
@@ -327,7 +333,14 @@ export async function syncMedia(
     }
   }
 
-  for (const dest of Object.keys(cache)) {
+  if (failed) {
+    // Keep every entry the last compile recorded for a file this one did not place, so the old
+    // output stays described and a later good compile still finds what to remove.
+    for (const [dest, entry] of Object.entries(cache)) {
+      if (!Object.hasOwn(next, dest)) next[dest] = entry;
+    }
+  }
+  for (const dest of failed ? [] : Object.keys(cache)) {
     if (Object.hasOwn(next, dest)) continue;
     // The cache is a file on disk: never remove anything outside the compiled pack folder.
     if (!relativeFileSchema.safeParse(dest).success) {
@@ -378,10 +391,32 @@ export async function syncMedia(
   return result;
 }
 
-/** Write a file whole: a reader never sees half of it. */
-export async function writeAtomic(file: string, text: string): Promise<void> {
+let tempCounter = 0;
+
+/** A temp name next to `file`, unique to this process and call, so parallel writers never share one. */
+const tempName = (file: string): string => `${file}.${process.pid}.${++tempCounter}.tmp`;
+
+/** Put `write`'s temp file in place of `file`, removing the temp file if anything fails. */
+async function replaceAtomic(file: string, write: (temp: string) => Promise<void>): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
-  await writeFile(temp, text);
-  await rename(temp, file);
+  const temp = tempName(file);
+  try {
+    await write(temp);
+    await rename(temp, file);
+  } catch (error) {
+    await rm(temp, { force: true }).catch((cleanup: unknown) => {
+      throw new AggregateError([error, cleanup], `cannot remove the temp file ${temp}`);
+    });
+    throw error;
+  }
+}
+
+/** Write a file whole: a reader never sees half of it. */
+export function writeAtomic(file: string, text: string): Promise<void> {
+  return replaceAtomic(file, (temp) => writeFile(temp, text));
+}
+
+/** Copy a file whole: a failed copy leaves the old target untouched. */
+function copyAtomic(src: string, target: string): Promise<void> {
+  return replaceAtomic(target, (temp) => copyFile(src, temp));
 }
