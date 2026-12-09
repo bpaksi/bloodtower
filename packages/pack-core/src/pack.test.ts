@@ -222,6 +222,81 @@ describe("quests and board", () => {
   });
 });
 
+describe("#961 follow-ups", () => {
+  const story = (value: unknown) => ({
+    format: "pack-v3",
+    kind: "story",
+    id: "funeral",
+    version: "0.1.0",
+    name: "Funeral",
+    extends: "base",
+    overrides: { characters: { mara: value } },
+  });
+
+  it("parses an extend override without injecting defaults, so applyOverride keeps the base", () => {
+    const base = sourcePackSchema.parse(basePack);
+    if (base.kind !== "base") throw new Error("expected a base pack");
+    const parsed = sourcePackSchema.parse(
+      story({ op: "extend", value: { name: "Mara the Grey" } }),
+    );
+    if (parsed.kind !== "story") throw new Error("expected a story pack");
+    const override = parsed.overrides.characters.mara;
+    if (!override || override.op !== "extend") throw new Error("expected an extend");
+    expect(override.value).toEqual({ name: "Mara the Grey" });
+    const merged = applyOverride(base.characters.mara, override);
+    expect(merged).toMatchObject({
+      name: "Mara the Grey",
+      profile: { race: "human", age: 41, accent: "northern" },
+      voice: { moods: { angry: { pace: 1.2 } } },
+      presentation: { moods: { angry: { portrait: pool(["mara-angry"]) } } },
+    });
+  });
+
+  it("throws when an extend names no base entry", () => {
+    expect(() => applyOverride(undefined, { op: "extend", value: { name: "X" } })).toThrow(
+      /no base entry/,
+    );
+  });
+
+  it("checks a composite speaker's mood against the character's moods", () => {
+    const withMood = (mood: string) => ({
+      ...basePack,
+      assets: {
+        ...sourceAssets,
+        "hall-scene": { type: "composite", layers: { speaker: { character: "mara", mood } } },
+      },
+    });
+    expect(validSource(withMood("angry"))).toBe(true);
+    expect(validSource(withMood("calm"))).toBe(false);
+  });
+
+  it("fails cleanly, with no TypeError, on a prototype-member character or mood", () => {
+    const scene = (speaker: unknown) => ({
+      ...basePack,
+      assets: { ...sourceAssets, "hall-scene": { type: "composite", layers: { speaker } } },
+    });
+    for (const speaker of [
+      { character: "constructor" },
+      { character: "toString", mood: "angry" },
+      { character: "mara", mood: "constructor" },
+      { character: "mara", mood: "toString" },
+    ]) {
+      const result = sourcePackSchema.safeParse(scene(speaker));
+      expect(result.success).toBe(false);
+    }
+  });
+
+  it("needs a board space key to start with its kingdom (DEC-225)", () => {
+    const board = (key: string, kingdom: string) => ({
+      ...basePack,
+      board: { spaces: { [key]: { kingdom, terrain: "hills" } } },
+      quests: {},
+    });
+    expect(validSource(board("N-keep", "N"))).toBe(true);
+    expect(validSource(board("N-keep", "S"))).toBe(false);
+  });
+});
+
 describe("applyOverride", () => {
   it("replaces, extends and suppresses", () => {
     const base = { name: "A", id: 1 };
@@ -275,6 +350,22 @@ describe("runtime pack", () => {
     for (const file of ["/abs/a.png", "../a.png", "C:\\a.png", "img\\a.png"]) {
       expect(validRuntime(withAsset("mara-portrait", { ...portrait, file }))).toBe(false);
     }
+  });
+
+  it("fails cleanly, with no TypeError, on a prototype-member character, mood, ref or boss", () => {
+    const speakers = [
+      { character: "constructor" },
+      { character: "mara", mood: "constructor" },
+      { character: "mara", mood: "toString" },
+    ];
+    for (const speaker of speakers) {
+      const node = { type: "composite", layers: { speaker } };
+      expect(runtimePackSchema.safeParse(withAsset("hall-scene", node)).success).toBe(false);
+    }
+    const ref = { type: "composite", layers: { sfx: "constructor" } };
+    expect(validRuntime(withAsset("hall-scene", ref))).toBe(false);
+    const boss = { ...runtime, quests: { q: { ...raid, boss: "constructor" } } };
+    expect(validRuntime(boss)).toBe(false);
   });
 
   it("is flat: no extends, and every ref resolves", () => {

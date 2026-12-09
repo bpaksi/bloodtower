@@ -47,6 +47,18 @@ export const terrainSchema = z.enum([
   "grasslands",
 ]);
 
+export const buildingTypeIdSchema = z.enum(["citadel", "sanctuary", "village", "bazaar"]);
+
+/** The six hero roles (DEC-100). */
+export const heroRoleSchema = z.enum([
+  "fighter",
+  "healer",
+  "magic-user",
+  "scout",
+  "ranger",
+  "bard",
+]);
+
 export const questTypeIdSchema = z.enum([
   "tomb",
   "cave",

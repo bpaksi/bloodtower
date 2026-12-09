@@ -15,9 +15,21 @@ export const boardSpaceSchema = z.strictObject({
   name: z.string().optional(),
 });
 
-export const boardSchema = z.strictObject({
-  spaces: z.record(spaceIdSchema, boardSpaceSchema),
-});
+export const boardSchema = z
+  .strictObject({
+    spaces: z.record(spaceIdSchema, boardSpaceSchema),
+  })
+  .superRefine((board, ctx) => {
+    for (const [id, space] of Object.entries(board.spaces)) {
+      if (!id.startsWith(`${space.kingdom}-`)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["spaces", id, "kingdom"],
+          message: `P2-1: space ${id} kingdom letter must match its id (DEC-225).`,
+        });
+      }
+    }
+  });
 
 /** `space: "random"` lets the engine pick a space in the kingdom, optionally by terrain. */
 export const placementSchema = z.strictObject({

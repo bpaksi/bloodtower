@@ -1,10 +1,16 @@
 import { z } from "zod";
 import { assetMapSchema, sourceAssetSchema } from "./assets.ts";
+import { buildingTypesSchema, questTypesSchema } from "./catalog.ts";
 import { partialSourceCharacterSchema, sourceCharacterSchema } from "./character.ts";
+import { heroesSchema, sealBoonsSchema } from "./heroes.ts";
 import { assetIdSchema, idSchema, semverSchema } from "./ids.ts";
 import { overrideSchema } from "./inherit.ts";
+import { coverSchema, settingsSchema } from "./metadata.ts";
 import { boardSchema, partialQuestSchema, questSchema } from "./quest.ts";
 import { checkClosedRefs } from "./refs.ts";
+import { endingsSchema, plainSceneSchema, sceneItemSchema } from "./scenes.ts";
+import { towerSchema } from "./tower.ts";
+import { tuningSchema } from "./tuning.ts";
 
 export const PACK_V3_FORMAT = "pack-v3" as const;
 
@@ -12,6 +18,26 @@ const collections = {
   characters: z.record(idSchema, sourceCharacterSchema).default({}),
   assets: assetMapSchema(sourceAssetSchema).default({}),
   quests: z.record(idSchema, questSchema).default({}),
+};
+
+/** Base-pack gameplay data (DEC-100, DEC-303, DEC-703): the cast, the tables and the seal boons. */
+export const baseGameplayFields = {
+  cover: coverSchema.optional(),
+  building_types: buildingTypesSchema.optional(),
+  quest_types: questTypesSchema.optional(),
+  heroes: heroesSchema.optional(),
+  tuning: tuningSchema.optional(),
+  seal_boons: sealBoonsSchema.optional(),
+};
+
+/** Story-pack gameplay data (C3-18): plain scenes, the items they give, and the endings. */
+export const storyGameplayFields = {
+  cover: coverSchema.optional(),
+  settings: settingsSchema.optional(),
+  tower: towerSchema.optional(),
+  scenes: z.array(plainSceneSchema).optional(),
+  items: z.array(sceneItemSchema).optional(),
+  endings: endingsSchema.optional(),
 };
 
 const common = {
@@ -28,6 +54,7 @@ export const sourceBasePackSchema = z
     kind: z.literal("base"),
     board: boardSchema.optional(),
     ...collections,
+    ...baseGameplayFields,
   })
   .superRefine(checkClosedRefs);
 
@@ -44,6 +71,7 @@ export const sourceStoryPackSchema = z.strictObject({
   extends: idSchema,
   board: boardSchema.optional(),
   ...collections,
+  ...storyGameplayFields,
   overrides: z
     .strictObject({
       characters: z
