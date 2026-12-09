@@ -293,7 +293,7 @@ assets:
   - {id: "finale-tie.again~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "Tied again. The draw decides.", path: assets/finale-tie.again~vo-01.m4a}
   - {id: "last-choice.line~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "The Warden falls. Beneath the keep lies the shard he swore to guard. Shatter it for good, or swear his oath and guard it in his place.", path: assets/last-choice.line~vo-01.m4a}
   - {id: "tie.line~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "A tie. Vote once more.", path: assets/tie.line~vo-01.m4a}
-  # Warden phase-change sound (#463, SND-065 "Foe Event"): ffmpeg synthesis, no provider or samples, m4a AAC-LC mono 48 kHz, 2.5 s, ≈ −20 LUFS. Drafted 2026-12-08, final by Bob's tick of 2026-12-08. Nothing plays it yet: the board still uses the base horn snd.battle_start.
+  # Warden phase-change sound (#463, SND-065 "Foe Event"): ffmpeg synthesis, no provider or samples, m4a AAC-LC mono 48 kHz, 2.5 s, ≈ −20 LUFS. Drafted 2026-12-08, final by Bob's tick of 2026-12-08. The board plays it on a phase beat with no tower linked (BossPhase.tsx, #463 wiring 2026-12-09).
   - {id: snd.warden-phase, type: sfx, target: storyboard, status: final, path: assets/snd.warden-phase.m4a}
 # The three seals, in the order they break: chapter N breaks seal N (#450, Q-C4-10). Their boons are the base pack's seal_boons.
 seals:

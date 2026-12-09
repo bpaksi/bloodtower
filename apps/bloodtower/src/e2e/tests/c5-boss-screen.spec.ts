@@ -1,4 +1,8 @@
+import { cpSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type Browser, expect, type TestInfo, test } from "@playwright/test";
+import { unvoiceLines } from "../../server/pack/unvoiceLines.ts";
 import {
   attackAll,
   checkHelp,
@@ -34,6 +38,31 @@ const seedOf = (name: string, wounds: number, extra = "") =>
 const HOLD_MS = 1_000;
 
 type Seats = Pick<Game, "board" | "pad" | "session">;
+
+/** His three voiced lines in the test pack (#463). */
+const WARDEN_LINES = ["boss.opening~vo-01", "board.phase~vo-01", "board.falls~vo-01"] as const;
+
+/** A copy of the packs with his lines unvoiced: the audio-off run, on the host's 4 s timer. */
+const silentPacks = (): string => {
+  const root = mkdtempSync(join(tmpdir(), "c5-boss-screen-silent-"));
+  const source = join(import.meta.dirname, "../../../../../packs");
+  for (const id of ["base", "test", "dracula"]) {
+    cpSync(join(source, id), join(root, id), { recursive: true });
+  }
+  unvoiceLines(root, WARDEN_LINES);
+  return root;
+};
+
+/** The board played this line: the browser played it, not only asked to. */
+const expectPlayed = async (game: Pick<Game, "board">, selector: string) => {
+  const audio = game.board.locator(selector);
+  await expect(audio).toHaveCount(1, { timeout: WAIT_MS });
+  await expect
+    .poll(() => audio.evaluate((element: HTMLAudioElement) => element.played.length), {
+      timeout: WAIT_MS,
+    })
+    .toBeGreaterThan(0);
+};
 
 const towerButton = (game: Pick<Game, "pad">, verb: string) =>
   deviceMain(game.pad).locator(`button[data-action-id="tower"][data-prompt-id$="--${verb}"]`);
@@ -150,7 +179,11 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     browser,
   }, testInfo) => {
     test.setTimeout(600_000);
-    const game = await startGame(browser, testInfo, { seed: seedOf("fall", 2) });
+    // EV-08's audio-off run: his lines have no file, so each beat ends at 4 s.
+    const game = await startGame(browser, testInfo, {
+      seed: seedOf("fall", 2),
+      packsDir: silentPacks(),
+    });
     try {
       await meetTheWarden(game);
       await expect(panel(game).locator("[data-foe-trait]")).toHaveText(["Melee", "Humanoid"]);
@@ -281,6 +314,43 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
         await holdsFor(HOLD_MS, () => expect(here).toHaveCount(1));
         await expect(battleButtons(game)).toHaveCount(0);
         await reportNarrationEnded(game.board, line);
+        await expect(here).toHaveCount(0, { timeout: WAIT_MS });
+      }
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("#463, EV-08, EV-11: his opening, phase and fall lines play, and each beat ends with its line", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const game = await startGame(browser, testInfo, { seed: seedOf("voiced", 2) });
+    try {
+      // A table has touched the screen first; a browser plays no sound on a page nobody has.
+      await game.board.mouse.click(5, 5);
+      await meetTheWarden(game);
+      // The opening plays while Fight or Retreat is open, and holds nothing.
+      await expectPlayed(game, 'audio[data-board-line="boss.opening~vo-01"]');
+      await fight(game);
+      await expect(game.board.locator("audio[data-board-line]")).toHaveCount(0, {
+        timeout: WAIT_MS,
+      });
+      await expectBeat(game, "round-won", 1);
+      await expect(game.board.locator("audio[data-outcome-audio]")).toHaveCount(0);
+      await endsAtFourSeconds(game, "round-won", 1);
+      for (const [kind, phase, lineId] of [
+        ["boss-phase", 2, "board.phase~vo-01"],
+        ["boss-phase", 3, "board.phase~vo-01"],
+        ["victory", 3, "board.falls~vo-01"],
+      ] as const) {
+        await expectBeat(game, kind, phase);
+        await expectPlayed(game, `audio[data-outcome-audio="${lineId}"]`);
+        await expect(battleButtons(game)).toHaveCount(0);
+        // The host's clock stands still: only the line's own end moves the beat on.
+        const here = game.board.locator(
+          `[data-battle-scene][data-battle-beat="${kind}"] [data-foe-panel][data-foe-phase="${phase}"]`,
+        );
         await expect(here).toHaveCount(0, { timeout: WAIT_MS });
       }
     } finally {

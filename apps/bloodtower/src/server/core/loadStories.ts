@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { type BoardSpaceInput, buildBoardGraph } from "../../engine/loops/chapter/board.ts";
 import type { PlayContent } from "../../engine/loops/chapter/playState.ts";
+import { BOARD_LINE_IDS } from "../../engine/loops/game/boardLines.ts";
 import { OUTCOME_LINE_IDS } from "../../engine/loops/game/outcomeLine.ts";
 import { mergeSetupSteps, type ShellStory } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
@@ -99,8 +100,11 @@ type LoadedStory = Extract<ReturnType<typeof loadPackV2Dir>, { ok: true; kind: "
  */
 const narrationFrom = (story: LoadedStory["pack"], assets: PackAssetIndex) => {
   const seals = new Set((story.seals ?? []).flatMap((seal) => (seal.voice ? [seal.voice] : [])));
+  // The outcome beats' lines, the seals' and the board's other voiced lines (#463).
+  const spoken = (id: string) =>
+    OUTCOME_LINE_IDS.includes(id) || BOARD_LINE_IDS.includes(id) || seals.has(id);
   const lines = story.assets.flatMap((row) =>
-    row.type === "line" && (OUTCOME_LINE_IDS.includes(row.id) || seals.has(row.id)) ? [row.id] : [],
+    row.type === "line" && spoken(row.id) ? [row.id] : [],
   );
   // A clip is packed when the asset route can serve it by id: named by `assets/index.json`, or
   // declared with its own file in pack.yaml.

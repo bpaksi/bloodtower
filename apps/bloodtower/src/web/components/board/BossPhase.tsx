@@ -3,6 +3,7 @@
 import type { BattleScene } from "bloodtower-protocols";
 import { useEffect, useRef } from "react";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
+import { DEFAULT_PACK_ID } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 
 /**
@@ -25,10 +26,10 @@ export const BOSS_COPY = {
 } as const;
 
 /**
- * The board's stand-in for the phase sound until the A1 art run packs the boss's own (a follow-up on
- * the PR): the packed horn, SND-037.
+ * The Warden's phase-change sound on the board (#463, SND-065 "Foe Event"): the Ruined Keep's own,
+ * packed in the story pack. It replaced the stand-in, the base pack's horn `snd.battle_start`.
  */
-export const BOSS_CUE_ASSET_ID = "snd.battle_start";
+export const BOSS_CUE_ASSET_ID = "snd.warden-phase";
 
 /** The beat is the Warden's phase change and the board plays the show: no tower is linked. */
 export const bossShakes = (scene: BattleScene): boolean =>
@@ -77,7 +78,7 @@ export function BossPhaseCue({ scene, origin }: { scene: BattleScene; origin?: s
       data-boss-cue={BOSS_CUE_ASSET_ID}
       data-cue-plays="0"
       preload="none"
-      src={packedFileUrl("base", BOSS_CUE_ASSET_ID, origin ?? "")}
+      src={packedFileUrl(DEFAULT_PACK_ID, BOSS_CUE_ASSET_ID, origin ?? "")}
     />
   );
 }
