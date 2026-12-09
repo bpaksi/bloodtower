@@ -8,6 +8,7 @@ import {
   type SourceCharacter,
   type SourceStoryPack,
 } from "@dark-tower/pack-core";
+import type { StoredBinding } from "./authoring.ts";
 
 export const SECTIONS = ["characters", "assets", "beats", "quests"] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -50,11 +51,17 @@ export type Row = {
   editValue?: unknown;
   /** The value the row shows: the effective entry (base, merged or the story's own). */
   value: unknown;
+  /** In story mode, the base pack's entry for an id the base has (to show what the story changed). */
+  baseValue?: unknown;
 };
 
-export type RowInput =
+/** Beat bindings from each layer's `gamefoundry.json`. */
+export type BindingLayers = { story: readonly StoredBinding[]; base: readonly StoredBinding[] };
+
+export type RowInput = (
   | { mode: "base"; base: SourceBasePack }
-  | { mode: "story"; base: SourceBasePack; story: SourceStoryPack };
+  | { mode: "story"; base: SourceBasePack; story: SourceStoryPack }
+) & { bindings?: BindingLayers | undefined };
 
 type Owned<T> = { value: T; owner: string };
 
@@ -129,7 +136,10 @@ function effectiveAssets(input: RowInput): Map<string, Owned<SourceAsset>> {
   return map;
 }
 
-type Placement = Pick<Row, "origin" | "readOnly" | "editPath" | "editValue" | "suppressed">;
+type Placement = Pick<
+  Row,
+  "origin" | "readOnly" | "editPath" | "editValue" | "suppressed" | "baseValue"
+>;
 
 /** Origin and edit target of an entry the base has, seen from a story pack. */
 function inheritedPlacement(
@@ -175,7 +185,9 @@ function placementOf(
       editValue: own<unknown>(input.base[section], id),
     };
   }
-  if (Object.hasOwn(input.base[section], id)) return inheritedPlacement(section, id, input.story);
+  if (Object.hasOwn(input.base[section], id)) {
+    return { ...inheritedPlacement(section, id, input.story), baseValue: input.base[section][id] };
+  }
   return {
     origin: "story",
     readOnly: false,
@@ -286,23 +298,31 @@ function questRows(input: RowInput): Row[] {
 }
 
 /**
- * Beats come from the Engine Beat Registry (code, not pack data). Source packs carry no beat
- * bindings yet, so every beat is a read-only base row with nothing bound.
+ * Beats come from the Engine Beat Registry (code, not pack data). Their bindings live in each
+ * layer's `gamefoundry.json` and are edited through the beat focus editor, never as a row value,
+ * so a beat row is read-only. Variants count the bindings; origin is `story` when the story binds it.
  */
-function beatRows(): Row[] {
-  return listBeats().map((beat) => ({
-    key: `beats:${beat.id}`,
-    section: "beats",
-    id: beat.id,
-    name: beat.when,
-    kind: "beat",
-    detail: beat.channels.join(", "),
-    variants: 0,
-    origin: "base",
-    status: "missing",
-    readOnly: true,
-    value: beat,
-  }));
+function beatRows(input: RowInput): Row[] {
+  const story = input.mode === "story" ? (input.bindings?.story ?? []) : [];
+  const base = input.bindings?.base ?? [];
+  return listBeats().map((beat) => {
+    const own = story.filter((binding) => binding.beat === beat.id);
+    const inherited = base.filter((binding) => binding.beat === beat.id);
+    const count = own.length + inherited.length;
+    return {
+      key: `beats:${beat.id}`,
+      section: "beats",
+      id: beat.id,
+      name: beat.when,
+      kind: "beat",
+      detail: beat.channels.join(", "),
+      variants: count,
+      origin: own.length > 0 ? "story" : "base",
+      status: count === 0 ? "missing" : "final",
+      readOnly: true,
+      value: beat,
+    };
+  });
 }
 
 /**
@@ -318,7 +338,7 @@ export function buildRows(input: RowInput): Row[] {
   return [
     ...characterRows(input, assets),
     ...assetRows(input, assets),
-    ...beatRows(),
+    ...beatRows(input),
     ...questRows(input),
   ].map(applySuppress);
 }

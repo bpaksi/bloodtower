@@ -4,8 +4,10 @@
 // Client code: imports only pure modules (never lib/server/ or the pack-core compiler).
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
 import type { CompileReport, ReportIssue } from "../lib/compile-report.ts";
-import { type ApiError, ERROR_CODES, type ErrorCode } from "../lib/errors.ts";
+import { storedValueFor } from "../lib/edit-target.ts";
+import { ERROR_CODES, type ErrorCode } from "../lib/errors.ts";
 import { type Mode, ORIGINS, type Row, SECTIONS, STATUSES } from "../lib/rows.ts";
 import {
   ALL,
@@ -16,6 +18,8 @@ import {
   kindsOf,
   type ViewFilter,
 } from "../lib/view.ts";
+import { asNotice, call, type Notice } from "./api.ts";
+import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
 
 export type PackOption = {
@@ -35,41 +39,12 @@ type Props = {
   rows: Row[];
   packsDir: string;
   initialRow: string | null;
+  /** The open pack's gamefoundry.json, and the base's (read-only in story mode). */
+  authoring: Authoring;
+  baseAuthoring: Authoring;
 };
 
-type Notice = { code: string; message: string };
-
 const variantLabel = (count: number): string => (count > 1 ? `N (${count})` : String(count));
-
-/** Call an API route. Resolves to the JSON body, or throws a Notice with the error code. */
-async function call<T>(url: string, method: string, body: unknown): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  } catch (error) {
-    throw { code: "GF_NETWORK", message: String(error) } satisfies Notice;
-  }
-  const json = (await response.json().catch((error: unknown) => {
-    throw { code: "GF_INTERNAL", message: `bad response: ${String(error)}` } satisfies Notice;
-  })) as T | ApiError;
-  if (!response.ok) {
-    const apiError = (json as ApiError).error;
-    throw {
-      code: apiError?.code ?? "GF_INTERNAL",
-      message: apiError?.message ?? response.statusText,
-    } satisfies Notice;
-  }
-  return json as T;
-}
-
-const asNotice = (error: unknown): Notice =>
-  typeof error === "object" && error !== null && "code" in error && "message" in error
-    ? (error as Notice)
-    : { code: "GF_INTERNAL", message: String(error) };
 
 function IssueList({ title, issues }: { title: string; issues: ReportIssue[] }) {
   if (issues.length === 0) return null;
@@ -93,95 +68,6 @@ function IssueList({ title, issues }: { title: string; issues: ReportIssue[] }) 
         ))}
       </ul>
     </details>
-  );
-}
-
-function Inspector(props: {
-  row: Row;
-  mode: Mode;
-  packId: string;
-  baseId: string;
-  busy: boolean;
-  onClose: () => void;
-  onAction: (action: "extend" | "override") => void;
-  onSave: (text: string) => void;
-}) {
-  const { row, mode } = props;
-  const [text, setText] = useState(() => JSON.stringify(row.editValue ?? row.value, null, 2));
-  const inheritedBase = mode === "story" && row.readOnly && row.section !== "beats";
-  const canExtend =
-    row.section !== "assets" ||
-    (typeof row.value === "object" && row.value !== null && "type" in row.value
-      ? row.value.type === "pool"
-      : false);
-  return (
-    <aside className="inspector" aria-label={`Inspector: ${row.id}`}>
-      <header>
-        <h2 className="mono">{row.id}</h2>
-        <button type="button" onClick={props.onClose} aria-label="Close inspector">
-          ×
-        </button>
-      </header>
-      <p>
-        <span className={`badge origin-${row.origin}`}>{row.origin}</span>{" "}
-        <span className={`badge status-${row.status}`}>{row.status}</span>{" "}
-        {row.suppressed && <span className="badge">suppressed</span>} {row.section} · {row.kind}
-        {row.detail ? ` · ${row.detail}` : ""}
-      </p>
-      {inheritedBase && (
-        <div className="readonly-note" role="note">
-          <p>
-            Inherited from <b>{props.baseId}</b>. Base is read-only while a story is open.
-          </p>
-          <div className="actions">
-            <button
-              type="button"
-              disabled={props.busy || !canExtend}
-              title={canExtend ? undefined : ERROR_CODES.GF_EXTEND_ASSET}
-              onClick={() => props.onAction("extend")}
-            >
-              Extend in this story
-            </button>
-            <button type="button" disabled={props.busy} onClick={() => props.onAction("override")}>
-              Override in this story
-            </button>
-            <a
-              className="button"
-              href={`/?pack=${encodeURIComponent(props.baseId)}&row=${encodeURIComponent(row.key)}`}
-            >
-              Switch to <code>{props.baseId}</code> to edit
-            </a>
-          </div>
-        </div>
-      )}
-      {row.readOnly ? (
-        <pre className="json">{JSON.stringify(row.value, null, 2)}</pre>
-      ) : (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            props.onSave(text);
-          }}
-        >
-          <label className="field">
-            <span>
-              Value in <b>{props.packId}</b>
-              {row.editPath ? <span className="mono"> · {row.editPath.join(".")}</span> : null}
-            </span>
-            <textarea
-              className="json"
-              value={text}
-              spellCheck={false}
-              onChange={(event) => setText(event.target.value)}
-              rows={18}
-            />
-          </label>
-          <button type="submit" disabled={props.busy}>
-            Save
-          </button>
-        </form>
-      )}
-    </aside>
   );
 }
 
@@ -234,17 +120,35 @@ export function Foundry(props: Props) {
       router.refresh();
     });
 
-  const save = (target: Row, text: string) =>
-    run("save", async () => {
-      let value: unknown;
-      try {
-        value = JSON.parse(text);
-      } catch (error) {
-        throw { code: "GF_BAD_REQUEST", message: `not JSON: ${String(error)}` } satisfies Notice;
-      }
-      await call("/api/entry", "PUT", { pack: props.packId, row: target.key, value });
+  /** Run a write; resolves true when it succeeded (the page then reloads the pack). */
+  const write = async (where: string, job: () => Promise<void>): Promise<boolean> => {
+    let ok = false;
+    await run(where, async () => {
+      await job();
+      ok = true;
       router.refresh();
     });
+    return ok;
+  };
+
+  const saveStored = (target: Row, stored: unknown) =>
+    write("save", () =>
+      call("/api/entry", "PUT", { pack: props.packId, row: target.key, value: stored }),
+    );
+
+  const saveEntry = (target: Row, next: unknown, touched: readonly string[] = []) =>
+    write("save", async () => {
+      let stored: unknown;
+      try {
+        stored = storedValueFor(target, next, touched);
+      } catch (error) {
+        throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
+      }
+      await call("/api/entry", "PUT", { pack: props.packId, row: target.key, value: stored });
+    });
+
+  const authoringOp = (op: AuthoringOp) =>
+    write(op.op, () => call("/api/authoring", "POST", { pack: props.packId, ...op }));
 
   const set = <K extends keyof ViewFilter>(key: K, value: ViewFilter[K]) =>
     setFilter((current) => ({ ...current, [key]: value }));
@@ -436,16 +340,28 @@ export function Foundry(props: Props) {
           ))}
         </table>
         {row && (
-          <Inspector
-            key={`${row.key}:${JSON.stringify(row.editValue ?? row.value)}`}
-            row={row}
-            mode={props.mode}
-            packId={props.packId}
-            baseId={props.baseId}
-            busy={busy}
+          <FocusEditor
+            key={`${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify(props.authoring)}`}
+            ctx={{
+              row,
+              rows: props.rows,
+              mode: props.mode,
+              packId: props.packId,
+              baseId: props.baseId,
+              busy,
+              editable: !row.readOnly && row.editPath !== undefined,
+              authoring: props.authoring,
+              baseAuthoring: props.baseAuthoring,
+              save: (next, touched) => saveEntry(row, next, touched),
+              saveStored: (stored) => saveStored(row, stored),
+              authoringOp,
+              notify: (found) => {
+                console.error(`[${found.code}] ${found.message}`);
+                setNotice(found);
+              },
+            }}
             onClose={() => setSelected(null)}
             onAction={(action) => storyAction(row, action)}
-            onSave={(text) => save(row, text)}
           />
         )}
       </div>

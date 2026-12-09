@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "@dark-tower/stage-player/styles/stage-player.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

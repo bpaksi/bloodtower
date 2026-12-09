@@ -1,0 +1,357 @@
+"use client";
+
+// Beat Registry binding picker & inspector: the beat's `when` context, its bindings in each layer,
+// a binding form limited to the beat's scoped modifiers (no `venue`), the resolved specificity
+// fallback chain (story -> base) for a test context, and a cycle-variant / test-mood preview.
+import {
+  type BeatContext,
+  type BeatTemplate,
+  type SourceCharacter,
+  selectFromPool,
+  tierOf,
+} from "@dark-tower/pack-core";
+import { useMemo, useState } from "react";
+import {
+  BINDABLE_GUARDS,
+  BINDABLE_SCOPES,
+  bindingIssues,
+  bindingsFor,
+  fallbackChain,
+  type StoredBinding,
+} from "../../lib/authoring.ts";
+import { moodsOf } from "../../lib/character.ts";
+import { stageLibraryOf } from "../../lib/stage.ts";
+import { assetIds, type EditorContext } from "./parts.tsx";
+import { StagePreview } from "./StagePreview.tsx";
+
+type Form = {
+  id: string;
+  scope: Record<string, string>;
+  chapter: string;
+  firstVisit: "" | "true" | "false";
+  refs: string;
+  mode: "shuffle-bag" | "random";
+};
+
+const emptyForm = (beat: BeatTemplate, taken: readonly StoredBinding[]): Form => ({
+  id: nextId(beat, taken),
+  scope: {},
+  chapter: "",
+  firstVisit: "",
+  refs: "",
+  mode: "shuffle-bag",
+});
+
+function nextId(beat: BeatTemplate, taken: readonly StoredBinding[]): string {
+  const stem = beat.id.replaceAll(".", "-");
+  let n = 1;
+  while (taken.some((binding) => binding.id === `${stem}-${n}`)) n++;
+  return `${stem}-${n}`;
+}
+
+const formOf = (binding: StoredBinding): Form => ({
+  id: binding.id,
+  scope: { ...binding.scope } as Record<string, string>,
+  chapter: binding.guard?.chapter ?? "",
+  firstVisit:
+    binding.guard?.first_visit === undefined ? "" : binding.guard.first_visit ? "true" : "false",
+  refs: binding.refs.join(", "),
+  mode: binding.mode ?? "shuffle-bag",
+});
+
+/** The binding a form describes. Empty fields are left out. */
+export function bindingOf(beatId: string, form: Form): StoredBinding {
+  const scope: StoredBinding["scope"] = {};
+  for (const key of BINDABLE_SCOPES) {
+    const value = form.scope[key]?.trim();
+    if (value) scope[key] = value;
+  }
+  const guard: NonNullable<StoredBinding["guard"]> = {};
+  if (form.chapter.trim() !== "") guard.chapter = form.chapter.trim();
+  if (form.firstVisit !== "") guard.first_visit = form.firstVisit === "true";
+  return {
+    id: form.id.trim(),
+    beat: beatId,
+    scope,
+    ...(Object.keys(guard).length > 0 ? { guard } : {}),
+    refs: form.refs
+      .split(",")
+      .map((ref) => ref.trim())
+      .filter((ref) => ref !== ""),
+    ...(form.mode === "random" ? { mode: "random" as const } : {}),
+  };
+}
+
+const describe = (binding: StoredBinding): string => {
+  const parts = [
+    ...Object.entries(binding.scope).map(([k, v]) => `${k}=${v}`),
+    ...(binding.guard?.chapter ? [`chapter=${binding.guard.chapter}`] : []),
+    ...(binding.guard?.first_visit === undefined
+      ? []
+      : [`first_visit=${binding.guard.first_visit}`]),
+  ];
+  return parts.length > 0 ? parts.join(" · ") : "global";
+};
+
+export function BeatEditor({ ctx, beat }: { ctx: EditorContext; beat: BeatTemplate }) {
+  const layers = useMemo(
+    () =>
+      ctx.mode === "story"
+        ? { story: ctx.authoring.bindings, base: ctx.baseAuthoring.bindings }
+        : { story: [] as StoredBinding[], base: ctx.authoring.bindings },
+    [ctx.mode, ctx.authoring, ctx.baseAuthoring],
+  );
+  /** The layer the open pack writes. */
+  const writable = ctx.mode === "story" ? "story" : "base";
+  const allowedScopes = BINDABLE_SCOPES.filter((key) => beat.scopes.includes(key));
+  const allowedGuards = BINDABLE_GUARDS.filter((key) => beat.scopes.includes(key));
+  const ids = useMemo(() => new Set(assetIds(ctx.rows)), [ctx.rows]);
+  const [form, setForm] = useState<Form>(() => emptyForm(beat, layers[writable]));
+  const [context, setContext] = useState<Record<string, string>>({});
+  const draftBinding = bindingOf(beat.id, form);
+  const issues = bindingIssues(draftBinding, ids);
+
+  const testCtx: BeatContext = {};
+  for (const key of BINDABLE_SCOPES) if (context[key]) testCtx[key] = context[key];
+  if (context.chapter) testCtx.chapter = context.chapter;
+  if (context.first_visit) testCtx.first_visit = context.first_visit === "true";
+  const chain = fallbackChain(layers, beat.id, testCtx);
+  const winner = chain[0];
+
+  const library = useMemo(() => stageLibraryOf(ctx.rows, ctx.packId), [ctx.rows, ctx.packId]);
+  const moods = useMemo(
+    () => [
+      ...new Set(
+        ctx.rows
+          .filter((row) => row.section === "characters")
+          .flatMap((row) => moodsOf(row.value as SourceCharacter)),
+      ),
+    ],
+    [ctx.rows],
+  );
+  const refFor = (variant: number) =>
+    winner === undefined
+      ? undefined
+      : selectFromPool(winner.binding.pool, {
+          seed: "gamefoundry",
+          poolId: `${winner.layer}:${winner.binding.id}`,
+          drawCount: variant,
+        });
+
+  const layerList = (name: "story" | "base") => {
+    const list = bindingsFor(layers[name], beat.id);
+    const editable = name === writable;
+    return (
+      <section aria-label={`${name} bindings`}>
+        <h4>
+          {name === "story"
+            ? `Story (${ctx.packId})`
+            : `Base (${ctx.mode === "story" ? ctx.baseId : ctx.packId})`}
+          {!editable && <span className="muted small"> · read-only</span>}
+        </h4>
+        {list.length === 0 ? (
+          <p className="muted small">No bindings.</p>
+        ) : (
+          <ul className="bindings">
+            {list.map((binding) => (
+              <li key={binding.id}>
+                <span className="mono">{binding.id}</span>{" "}
+                <span className="muted">{describe(binding)}</span> →{" "}
+                <span className="mono">{binding.refs.join(", ")}</span>
+                {binding.mode === "random" && <span className="muted small"> (random)</span>}{" "}
+                {editable && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={ctx.busy}
+                      onClick={() => setForm(formOf(binding))}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ctx.busy}
+                      onClick={() => void ctx.authoringOp({ op: "binding.delete", id: binding.id })}
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  };
+
+  return (
+    <div className="editor beat-editor">
+      <section aria-label="Beat template">
+        <p className="when">{beat.when}</p>
+        <dl className="facts">
+          <dt>Pacing</dt>
+          <dd>{beat.pacing}</dd>
+          <dt>Channels</dt>
+          <dd>{beat.channels.join(", ")}</dd>
+          <dt>Expected kinds</dt>
+          <dd>{beat.expectedKinds.join(", ")}</dd>
+          <dt>Base default</dt>
+          <dd>{beat.baseDefault}</dd>
+          <dt>Modifiers</dt>
+          <dd>{[...allowedScopes, ...allowedGuards].join(", ") || "global only"}</dd>
+        </dl>
+      </section>
+
+      <section aria-label="Bindings">
+        <h3>Bindings</h3>
+        {ctx.mode === "story" && layerList("story")}
+        {layerList("base")}
+      </section>
+
+      <form
+        className="binding-form"
+        aria-label="Bind beat"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (issues.length > 0) return;
+          void ctx
+            .authoringOp({ op: "binding.put", binding: draftBinding })
+            .then((ok) => ok && setForm(emptyForm(beat, [...layers[writable], draftBinding])));
+        }}
+      >
+        <h3>Bind in {ctx.packId}</h3>
+        <label className="field">
+          <span>Binding id</span>
+          <input value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} />
+        </label>
+        <div className="profile-grid">
+          {allowedScopes.map((key) => (
+            <label className="field" key={key}>
+              <span>{key}</span>
+              <input
+                value={form.scope[key] ?? ""}
+                placeholder="any"
+                onChange={(e) =>
+                  setForm({ ...form, scope: { ...form.scope, [key]: e.target.value } })
+                }
+              />
+            </label>
+          ))}
+          {allowedGuards.includes("chapter") && (
+            <label className="field">
+              <span>chapter</span>
+              <input
+                value={form.chapter}
+                placeholder="any"
+                onChange={(e) => setForm({ ...form, chapter: e.target.value })}
+              />
+            </label>
+          )}
+          {allowedGuards.includes("first_visit") && (
+            <label className="field">
+              <span>first_visit</span>
+              <select
+                value={form.firstVisit}
+                onChange={(e) =>
+                  setForm({ ...form, firstVisit: e.target.value as Form["firstVisit"] })
+                }
+              >
+                <option value="">any</option>
+                <option value="true">true</option>
+                <option value="false">false</option>
+              </select>
+            </label>
+          )}
+        </div>
+        <label className="field">
+          <span>Assets (comma-separated)</span>
+          <input value={form.refs} onChange={(e) => setForm({ ...form, refs: e.target.value })} />
+        </label>
+        <label className="field inline">
+          <span>Draw mode</span>
+          <select
+            value={form.mode}
+            onChange={(e) => setForm({ ...form, mode: e.target.value as Form["mode"] })}
+          >
+            <option value="shuffle-bag">shuffle-bag</option>
+            <option value="random">random</option>
+          </select>
+        </label>
+        {issues.length > 0 && (
+          <ul className="issues" aria-label="Binding problems">
+            {issues.map((issue) => (
+              <li key={issue} className="error">
+                <span className="code">GF_BINDING_INVALID</span> {issue}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="muted small">
+          Specificity tier {tierOf(draftBinding.scope)} (0 is most specific, 8 global)
+        </p>
+        <button type="submit" className="primary" disabled={ctx.busy || issues.length > 0}>
+          Save binding
+        </button>
+      </form>
+
+      <section aria-label="Fallback chain">
+        <h3>Resolved fallback chain</h3>
+        <div className="profile-grid">
+          {allowedScopes.map((key) => (
+            <label className="field" key={key}>
+              <span>ctx {key}</span>
+              <input
+                value={context[key] ?? ""}
+                onChange={(e) => setContext({ ...context, [key]: e.target.value })}
+              />
+            </label>
+          ))}
+          <label className="field">
+            <span>ctx chapter</span>
+            <input
+              value={context.chapter ?? ""}
+              onChange={(e) => setContext({ ...context, chapter: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span>ctx first_visit</span>
+            <select
+              value={context.first_visit ?? ""}
+              onChange={(e) => setContext({ ...context, first_visit: e.target.value })}
+            >
+              <option value="">false</option>
+              <option value="true">true</option>
+            </select>
+          </label>
+        </div>
+        {chain.length === 0 ? (
+          <p className="muted">
+            Nothing bound matches: the base default plays ({beat.baseDefault}).
+          </p>
+        ) : (
+          <ol className="chain" aria-label="Candidates">
+            {chain.map((candidate, index) => (
+              <li
+                key={`${candidate.layer}:${candidate.binding.id}`}
+                className={index === 0 ? "winner" : ""}
+              >
+                <span className={`badge origin-${candidate.layer}`}>{candidate.layer}</span>{" "}
+                <span className="mono">{candidate.binding.id}</span> · tier {candidate.tier}
+                {index === 0 ? " · wins" : " · fallback"}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <StagePreview
+        library={library}
+        beatId={beat.id}
+        refFor={refFor}
+        moods={moods}
+        onError={ctx.notify}
+      />
+    </div>
+  );
+}
