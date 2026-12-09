@@ -205,3 +205,34 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
     ]);
   });
 });
+
+describe("#463 the quest scene's voice", () => {
+  it("plays the rewards step's packed line, whose end the host waits for", () => {
+    const html = render({
+      ...base,
+      questId: "lock",
+      phase: "rewards",
+      optionId: "walk-away",
+      rewards: { gold: 0, questGold: 0, items: [], tollShort: false },
+      voice: { lineId: "lock.walked-away~vo-01", waits: true },
+    });
+    expect(html).toMatch(
+      /<audio[^>]*data-outcome-audio="lock\.walked-away~vo-01"[^>]*src="[^"]*\/packs\/test\/by-id\/lock\.walked-away~vo-01"/,
+    );
+    expect(html).toContain(
+      "The gate stays shut. Whatever fits that hollow, you don&#x27;t have it yet.",
+    );
+  });
+  it("leaves the opening's line to the board's press-step voice: the scene draws no audio", () => {
+    const html = render({
+      ...base,
+      questId: "lock",
+      voice: { lineId: "lock.opening~vo-01", waits: false },
+    });
+    expect(html).not.toContain("<audio");
+    expect(html).toContain("The gate on the Tower road is sealed with iron");
+  });
+  it("with no voice the scene has no audio", () => {
+    expect(render({ ...base, questId: "lock" })).not.toContain("<audio");
+  });
+});

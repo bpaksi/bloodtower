@@ -76,6 +76,7 @@ import {
   type OptionId,
   refreshLedger,
 } from "../event/index.ts";
+import { lastChoiceLine, packedLine, QUEST_OPENING_LINES } from "../game/boardLines.ts";
 import { activeOutcome, isOnOutcome } from "../game/loop.ts";
 import {
   onPurseStep,
@@ -484,8 +485,11 @@ const buildQuestScene = (
   const step = local.step;
   const store = ensureQuests(play);
   const group = play.groups.find((row) => row.id === local.groupId);
+  const narration = play.content.narration;
   if (step?.kind === "result" && step.result.quest) {
     const info = step.result.quest;
+    // #463: the rewards step's voice is its wait's own line, when the board has its file.
+    const spoken = packedLine(narration, step.result.wait?.lineId ?? undefined);
     return {
       questId: info.questId,
       phase: info.phase,
@@ -500,6 +504,7 @@ const buildQuestScene = (
         items: info.items,
         tollShort: info.tollShort,
       },
+      ...(spoken && !step.result.waitDone ? { voice: { lineId: spoken, waits: true } } : {}),
     };
   }
   if (step?.kind !== "quest" && step?.kind !== "quest-hero") return null;
@@ -544,6 +549,9 @@ const buildQuestScene = (
       ? ((takenOption?.effects.find((e) => e.kind === "item") as { item: string } | undefined)
           ?.item ?? null)
       : null;
+  // #463: the opening's voice plays while the choice is open; it holds nothing.
+  const opening =
+    step.kind === "quest" ? packedLine(narration, QUEST_OPENING_LINES[step.questId]) : null;
   return {
     questId: step.questId,
     phase: step.kind === "quest-hero" ? "hero" : "choose",
@@ -553,6 +561,7 @@ const buildQuestScene = (
     pending,
     reveal,
     rewards: null,
+    ...(opening ? { voice: { lineId: opening, waits: false } } : {}),
   };
 };
 
@@ -810,6 +819,8 @@ const buildLastChoice = (state: ShellState): LastChoiceScene | null => {
     promptIds.map((promptId, index) => ({ optionId: vote.options[index] ?? "", promptId }));
   const toVote = (heroId: string) => vote.votes[heroId] === undefined;
   const seated = seatOrder(state.play, vote.voters);
+  // #463: the round's voice; it plays while the vote is open and holds nothing.
+  const line = lastChoiceLine(state.play.content.narration, vote.round);
   return {
     round: vote.round,
     options: vote.options.map((id) => {
@@ -832,6 +843,7 @@ const buildLastChoice = (state: ShellState): LastChoiceScene | null => {
         prompts: presses(voteForPromptsOf(vote, heroId, state.holdings)),
       };
     }),
+    ...(line ? { line } : {}),
   };
 };
 

@@ -10,6 +10,7 @@ import { BattleReward } from "./BattleReward";
 import { BOSS_COPY, BossPhaseCue, bossShakes } from "./BossPhase";
 import { DialogFrame } from "./DialogFrame";
 import { FOE_COPY, FoePanel, joinNames } from "./FoePanel";
+import { OutcomeVoice } from "./OutcomeVoice.tsx";
 import { RetreatResult } from "./RetreatResult";
 
 /** Copy table, C4/09 and C4/10 (Loremaster 2026-11-12). Words in braces are filled in by the app. */
@@ -107,14 +108,27 @@ type Line = { key: string; attr: string; text: string };
  * C5/08 `boss.opening`: The Warden's first line, before a round is fought. It stands with the first
  * Fight or Retreat; with no Retreat there is no such step, so it stands with the first picks.
  */
-const openingLines = (scene: Scene): Line[] => {
+export const showsBossOpening = (scene: Scene): boolean => {
   const arriving =
     scene.stage === "choice"
       ? scene.round === 0
       : scene.stage === "actions" && scene.round === 1 && !scene.canRetreat;
-  return scene.foe.boss && !scene.beat && arriving
+  return Boolean(scene.foe.boss) && !scene.beat && arriving;
+};
+
+const openingLines = (scene: Scene): Line[] =>
+  showsBossOpening(scene)
     ? [{ key: "opening", attr: "data-boss-opening", text: BOSS_COPY.opening }]
     : [];
+
+/**
+ * A result beat's packed narration (#463: the Warden's phase beat and his fall). The host waits
+ * for its end. Two beats in a row may speak the same line, so the key names the beat.
+ */
+const beatVoiceKey = (scene: Scene): string | null => {
+  const beat = scene.beat;
+  if (!beat?.clip || !beat.lineId) return null;
+  return `${scene.battleId}-${beat.kind}-${beat.round}-${beat.phase ?? 0}`;
 };
 
 /** The line under the foe panel for the step the battle is on (the board's words, Copy `board.*`). */
@@ -238,7 +252,19 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
  * the battle is on. Display only; the choices are on the iPads (C4/10). A result beat has no Next:
  * it moves on by itself (Q-C4-17).
  */
-export function BattleScene({ scene, framed = true }: { scene: Scene; framed?: boolean }) {
+export function BattleScene({
+  scene,
+  framed = true,
+  volume = 1,
+  onLineEnd,
+}: {
+  scene: Scene;
+  framed?: boolean;
+  /** The board's voice level, 0 to 1. */
+  volume?: number;
+  /** Sends a narration line's end to the host. False means it did not go. */
+  onLineEnd?: ((lineId: string) => boolean) | undefined;
+}) {
   // The Tower's view half draws a battle on the page that already holds both halves (C5/07 mockup
   // "Guard battle"): one parchment card, so the panel brings no frame of its own there.
   const Frame = framed ? DialogFrame : "div";
@@ -246,6 +272,7 @@ export function BattleScene({ scene, framed = true }: { scene: Scene; framed?: b
   const cursed = scene.heroes.filter((hero) => hero.cursed && !hero.out);
   const endBeat = scene.beat !== null && isEndBeat(scene.beat.kind);
   const won = scene.beat?.kind === "reward" || scene.beat?.kind === "taken";
+  const voiceKey = beatVoiceKey(scene);
   const drawn = lines.map((line) => (
     <p key={line.key} {...{ [line.attr]: "" }}>
       {line.text}
@@ -290,6 +317,16 @@ export function BattleScene({ scene, framed = true }: { scene: Scene; framed?: b
       </Frame>
       {/* @bt-visual-ignore: the phase sound has no picture; the shake is the "boss-phase" variant */}
       {scene.foe.boss ? <BossPhaseCue scene={scene} /> : null}
+      {/* @bt-visual-ignore: the voice draws nothing; it only plays the clip */}
+      {voiceKey && scene.beat?.lineId ? (
+        <OutcomeVoice
+          key={voiceKey}
+          lineId={scene.beat.lineId}
+          holdMs={scene.beat.holdMs}
+          volume={volume}
+          onEnd={onLineEnd}
+        />
+      ) : null}
     </section>
   );
 }

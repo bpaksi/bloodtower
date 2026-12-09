@@ -308,6 +308,25 @@ describe("#825 the base pack's battle horn by asset id", () => {
   });
 });
 
+describe("#463 the board's new files by asset id", () => {
+  it.each([
+    "snd.warden-phase",
+    "boss.opening~vo-01",
+    "board.phase~vo-01",
+    "lock.opening~vo-01",
+    "tie.line~vo-01",
+  ])("serves /packs/test/by-id/%s from its declared path", async (assetId) => {
+    const { port, root } = await startPackServer();
+    const res = await fetch(
+      `http://127.0.0.1:${port}/packs/test/by-id/${encodeURIComponent(assetId)}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("audio/mp4");
+    const bytes = Buffer.from(await res.arrayBuffer());
+    expect(bytes.equals(readFileSync(join(root, "test", "assets", `${assetId}.m4a`)))).toBe(true);
+  });
+});
+
 describe("resolveAssetImage", () => {
   it("resolves by manifest path stem in an isolated assets folder", () => {
     const dir = mkdtempSync(join(tmpdir(), "bloodtower-resolve-"));

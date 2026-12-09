@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { questItemName } from "../../views/questItems.ts";
 import { initPlayState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet } from "../day/clock.ts";
+import { BOARD_LINE_IDS } from "../game/boardLines.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { AMBUSH, HERALD, LOCK } from "../quest/fixtures.ts";
 import { configureQuests, ensureQuests, type QuestDef } from "../quest/store.ts";
@@ -243,5 +244,62 @@ describe("C3/14 the quest scene on the building panel", () => {
     expect(hero?.storyItems).toEqual([{ id: "tomas-map", name: "Tomas's Map" }]);
     expect(hero?.items).toBe("1 held");
     expect(questItemName("not-an-item")).toBe("unavailable");
+  });
+});
+
+describe("#463 the quest scene's voice", () => {
+  const WALK_AWAY: QuestDef = {
+    id: "lock",
+    chapter: 3,
+    scene: {
+      id: "lock",
+      options: [
+        ...LOCK.options.slice(0, 1),
+        { id: "walk-away", label: "Walk away", effects: [{ kind: "leave" }] },
+      ],
+    },
+  };
+  const atTheLock = (clips: readonly string[] | null) => {
+    const start = inQuest("lock", { gold: 3 });
+    const play = start.play as NonNullable<ShellState["play"]>;
+    configureQuests(play, { defs: [WALK_AWAY] });
+    if (clips) play.content = { ...play.content, narration: { lines: BOARD_LINE_IDS, clips } };
+    return pressLabel(start, "Quest");
+  };
+
+  it("The Lock's opening is carried while its choice is open, and holds nothing", () => {
+    const asked = atTheLock(BOARD_LINE_IDS);
+    expect(panel(asked)?.quest?.voice).toEqual({ lineId: "lock.opening~vo-01", waits: false });
+    expect(openBuildingWait(asked.loops.stack)).toBeNull();
+  });
+
+  it("Walk away's line is the rewards step's wait, so only its audio end moves it on", () => {
+    const left = pressLabel(atTheLock(BOARD_LINE_IDS), "Walk away");
+    expect(panel(left)?.quest?.voice).toEqual({ lineId: "lock.walked-away~vo-01", waits: true });
+    expect(openBuildingWait(left.loops.stack)?.lineId).toBe("lock.walked-away~vo-01");
+    expect(panel(endWait(left))?.quest ?? null).toBeNull();
+  });
+
+  it("with no packed file (or a save from before #463) there is no voice and the 4 s wait stays", () => {
+    for (const clips of [[], null]) {
+      const asked = atTheLock(clips);
+      expect(panel(asked)?.quest?.voice).toBeUndefined();
+      const left = pressLabel(asked, "Walk away");
+      expect(panel(left)?.quest?.voice).toBeUndefined();
+      expect(openBuildingWait(left.loops.stack)?.lineId).toBeNull();
+    }
+  });
+
+  it("a test seed's line still holds the step, and the board is given no voice for it", () => {
+    const start = inQuest("lock", { gold: 3, extra: "~test-building-line:quest.line.01" });
+    const play = start.play as NonNullable<ShellState["play"]>;
+    configureQuests(play, { defs: [WALK_AWAY] });
+    play.content = {
+      ...play.content,
+      narration: { lines: BOARD_LINE_IDS, clips: BOARD_LINE_IDS },
+    };
+    const left = pressLabel(pressLabel(start, "Quest"), "Walk away");
+    expect(openBuildingWait(left.loops.stack)?.lineId).toBe("quest.line.01");
+    expect(panel(left)?.quest?.voice).toBeUndefined();
   });
 });

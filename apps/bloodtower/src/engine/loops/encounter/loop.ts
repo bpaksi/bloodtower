@@ -2,6 +2,7 @@ import type { LoopDefinition } from "../../loop/types.ts";
 import type { BattleDone } from "../battle/play.ts";
 import { groupById, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost } from "../day/clock.ts";
+import { questResultLine } from "../game/boardLines.ts";
 import {
   beginQuest,
   chooseOption,
@@ -197,10 +198,17 @@ const toResult = (
   fields: Omit<BuildingResult, "wait" | "waitDone" | "auto"> & { auto: boolean },
 ): EncounterLocal => {
   const serial = nextSerial(local);
+  const play = playState();
+  // A quest's rewards step speaks its packed result line and waits for its end (C3/14 EV-14, #463).
+  const quest = fields.quest;
+  const questLine =
+    quest?.phase === "rewards"
+      ? questResultLine(play.content.narration, quest.questId, quest.optionId, quest.tollShort)
+      : null;
   const result: BuildingResult = {
     ...fields,
     wait: fields.auto
-      ? resultWait(local.groupId, serial, ensureClock(playState()).buildingLine ?? null)
+      ? resultWait(local.groupId, serial, ensureClock(play).buildingLine ?? questLine)
       : null,
     waitDone: false,
   };

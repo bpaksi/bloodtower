@@ -7,6 +7,7 @@ import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { DialogFrame } from "./DialogFrame";
+import { OutcomeVoice } from "./OutcomeVoice.tsx";
 
 type Table = NonNullable<BoardView["table"]>;
 type Building = NonNullable<Table["building"]>;
@@ -282,7 +283,20 @@ function Track({ done, total }: { done: number; total: number }) {
  * UI-042 on the Story board: the quest's painting, its narration on a Scroll, the track (UI-025),
  * the item Reveal (UI-036) and the rewards (MEC-037 .9). Display only; the options are on the iPad.
  */
-export function QuestScene({ quest }: { quest: Quest }) {
+export function QuestScene({
+  quest,
+  holdMs = 4000,
+  volume = 1,
+  onLineEnd,
+}: {
+  quest: Quest;
+  /** The building panel's hold: how long a line that cannot play holds the step. */
+  holdMs?: number;
+  /** The board's voice level, 0 to 1. */
+  volume?: number;
+  /** Sends a narration line's end to the host. False means it did not go. */
+  onLineEnd?: ((lineId: string) => boolean) | undefined;
+}) {
   const copy = QUEST_COPY[quest.questId];
   const painting = QUEST_PAINTINGS[quest.questId];
   const rewards = quest.rewards;
@@ -305,6 +319,17 @@ export function QuestScene({ quest }: { quest: Quest }) {
       data-quest-phase={quest.phase}
       data-quest-option={quest.optionId ?? undefined}
     >
+      {/* #463: the rewards step's packed result line; the host waits for its end (EV-14). */}
+      {/* @bt-visual-ignore: the voice draws nothing; it only plays the clip */}
+      {quest.voice?.waits ? (
+        <OutcomeVoice
+          key={`${quest.questId}-${quest.phase}-${quest.voice.lineId}`}
+          lineId={quest.voice.lineId}
+          holdMs={holdMs}
+          volume={volume}
+          onEnd={onLineEnd}
+        />
+      ) : null}
       {/* The item Reveal (UI-036): the mockup's card, the item's name over its art. */}
       {/* @bt-visual-ignore: the item card is the "reveal" variant; the painting is every other */}
       {quest.reveal ? (

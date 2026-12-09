@@ -2,6 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { BOARD_LINE_IDS } from "../../engine/loops/game/boardLines.ts";
 import { outcomeLineId } from "../../engine/loops/game/outcomeLine.ts";
 import { initialShellState } from "../../engine/loops/session/state.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
@@ -25,6 +26,56 @@ describe("The drawn tie's voice (#463, C5/09 tie.again)", () => {
       typeof outcomeLineId
     >[1];
     expect(outcomeLineId(narration, end, null, "drawn")).toBe("finale-tie.again~vo-01");
+  });
+});
+
+describe("#463 the board's other voiced lines", () => {
+  const story = loadStoryCatalog(packsDir).stories.find((item) => item.card.id === "test");
+  it("are the ten lines packs/test packs as final, and each is a packed clip", () => {
+    expect([...BOARD_LINE_IDS].sort()).toEqual(
+      [
+        "lock.opening~vo-01",
+        "lock.walked-away~vo-01",
+        "last-stand.opening~vo-01",
+        "last-stand.fight-won~vo-01",
+        "ambush.fight-won~vo-01",
+        "boss.opening~vo-01",
+        "board.phase~vo-01",
+        "board.falls~vo-01",
+        "last-choice.line~vo-01",
+        "tie.line~vo-01",
+      ].sort(),
+    );
+    const narration = story?.play?.narration;
+    for (const id of BOARD_LINE_IDS) {
+      expect(narration?.lines, id).toContain(id);
+      expect(narration?.clips, id).toContain(id);
+    }
+  });
+  it("leaves a line out of the clips when the pack has no file for it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bt-board-lines-"));
+    try {
+      for (const id of ["base", "test", "dracula"]) {
+        cpSync(join(packsDir, id), join(dir, id), { recursive: true });
+      }
+      // A local `assets:pack` run may leave an index that names the file; this copy has none.
+      rmSync(join(dir, "test", "assets", "index.json"), { force: true });
+      const file = join(dir, "test", "pack.yaml");
+      const text = readFileSync(file, "utf8");
+      const edited = text.replace(
+        /status: final(, speaker: narrator, text: "A tie\. Vote once more\."), path: [^}]*\}/,
+        "status: placeholder$1}",
+      );
+      expect(edited).not.toBe(text);
+      writeFileSync(file, edited);
+      const narration = loadStoryCatalog(dir).stories.find((item) => item.card.id === "test")?.play
+        ?.narration;
+      expect(narration?.lines).toContain("tie.line~vo-01");
+      expect(narration?.clips).not.toContain("tie.line~vo-01");
+      expect(narration?.clips).toContain("last-choice.line~vo-01");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

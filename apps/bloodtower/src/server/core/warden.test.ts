@@ -177,6 +177,7 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
       cardsLeft: 3 + 1,
       rendsLeft: (atReveal?.rendsLeft ?? 0) + 1,
       abilities: ["Crushing blow", "Ward"],
+      openingLine: "boss.opening~vo-01",
     });
     // The face-up card was resolved as the round's card, and the phase left it where it lay.
     const after = battle(state).battle;
@@ -398,13 +399,11 @@ const fightRound = (state: ShellState): ShellState => {
 const bossEvents = (state: ShellState, kind: string): number =>
   state.play ? ensureClock(state.play).events.filter((row) => row.kind === kind).length : 0;
 
+const WARDEN_AT_16 =
+  "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=16+rolls=w+cards=claw-1";
+
 /** The Warden at 16 wounds with a won round next (cut 4): 12 left, past the line at 15 only. */
-const towardPhaseTwo = (): ShellState =>
-  meetTheWarden(
-    toDayOne(
-      "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=16+rolls=w+cards=claw-1",
-    ),
-  );
+const towardPhaseTwo = (): ShellState => meetTheWarden(toDayOne(WARDEN_AT_16));
 
 /** The Warden at 2 wounds with a won round next: that blow crosses both lines to 0. */
 const towardTheFall = (): ShellState =>
@@ -554,5 +553,109 @@ describe("C5/08 The Warden on screen", () => {
     expect(sceneNow(state)?.foe.boss?.phase).toBe(2);
     expect(sceneNow(endOne(state))?.beat).toBeNull();
     towerSent.length = 0;
+  });
+});
+
+/** A save from before #463: its play data carries none of the board's new clips. */
+const unvoiced = (state: ShellState): ShellState => {
+  if (!state.play) throw new Error("There is no running game.");
+  const narration = state.play.content.narration;
+  if (narration) {
+    const old = (id: string) => !id.startsWith("board.") && !id.startsWith("boss.");
+    state.play.content = {
+      ...state.play.content,
+      narration: { lines: narration.lines.filter(old), clips: narration.clips.filter(old) },
+    };
+  }
+  return state;
+};
+
+describe("#463 The Warden's voiced lines (C5/08 EV-09, EV-11)", () => {
+  it("boss.opening: his scene carries the packed opening line for the board to speak", () => {
+    const met = meetTheWarden(toDayOne(WARDEN_AT_16));
+    expect(sceneNow(met)).toMatchObject({ stage: "choice", round: 0, beat: null });
+    expect(sceneNow(met)?.foe.boss?.openingLine).toBe("boss.opening~vo-01");
+    // A save from before the line was packed: the caption shows, with no voice.
+    expect(sceneNow(unvoiced(met))?.foe.boss?.openingLine).toBeUndefined();
+  });
+
+  it("board.phase: the phase beat waits for its packed line's end, and the round result does not speak", () => {
+    const fought = fightRound(towardPhaseTwo());
+    expect(sceneNow(fought)?.beat).toMatchObject({ kind: "round-won", lineId: null });
+    expect(sceneNow(fought)?.beat?.clip).toBeUndefined();
+    const changed = endOne(fought);
+    expect(sceneNow(changed)?.beat).toMatchObject({
+      kind: "boss-phase",
+      lineId: "board.phase~vo-01",
+      clip: true,
+    });
+    // The host runs no 4 s timer for a wait with a line: only its audio end ends it.
+    expect(openDayWait(changed.loops.stack)?.lineId).toBe("board.phase~vo-01");
+    const other = step(changed, {
+      kind: "wait-end",
+      v: 1,
+      waitId: "not-this-one",
+      cause: "audio-end",
+    });
+    expect(sceneNow(other)?.beat?.kind).toBe("boss-phase");
+    expect(sceneNow(endOne(changed))?.beat).toBeNull();
+  });
+
+  it("board.phase: a restart on the phase beat keeps its line", () => {
+    const changed = endOne(fightRound(towardPhaseTwo()));
+    expect(sceneNow(restart(changed))?.beat).toMatchObject({
+      kind: "boss-phase",
+      lineId: "board.phase~vo-01",
+      clip: true,
+    });
+  });
+
+  it("board.falls: the victory beat speaks his fall, and the reward after it does not", () => {
+    let state = fightRound(towardTheFall());
+    for (let turns = 0; turns < 6 && sceneNow(state)?.beat?.kind !== "victory"; turns += 1) {
+      expect(sceneNow(state)?.beat?.lineId).toBe(
+        sceneNow(state)?.beat?.kind === "boss-phase" ? "board.phase~vo-01" : null,
+      );
+      state = endOne(state);
+    }
+    expect(sceneNow(state)?.beat).toMatchObject({
+      kind: "victory",
+      lineId: "board.falls~vo-01",
+      clip: true,
+    });
+    state = endOne(state);
+    expect(sceneNow(state)?.beat).toMatchObject({ kind: "reward", lineId: null });
+  });
+
+  it("a save from before the lines were packed keeps the 4 s beats and shows the captions only", () => {
+    const changed = endOne(fightRound(unvoiced(towardPhaseTwo())));
+    expect(sceneNow(changed)?.beat).toMatchObject({ kind: "boss-phase", lineId: null });
+    expect(sceneNow(changed)?.beat?.clip).toBeUndefined();
+    expect(openDayWait(changed.loops.stack)?.lineId).toBeNull();
+  });
+});
+
+describe("#463 the last choice's voiced lines (C5/09 last-choice.line, tie.line)", () => {
+  const lastChoice = (state: ShellState) => {
+    const ready = state.hint ? step(state, { kind: "hint-end", v: 1, hintId: state.hint }) : state;
+    return projectShellView(ready).table?.lastChoice ?? null;
+  };
+  it("the first vote carries last-choice.line, and the re-vote after a tie carries tie.line", () => {
+    const asked = toFall();
+    expect(lastChoice(asked)).toMatchObject({ round: 1, line: "last-choice.line~vo-01" });
+    const again = voteAll(asked, [SHATTER, SHATTER, SWEAR, SWEAR]);
+    expect(lastChoice(again)).toMatchObject({ round: 2, line: "tie.line~vo-01" });
+  });
+  it("a vote cast keeps the round's line: the step goes on until every hero has voted", () => {
+    expect(lastChoice(vote(toFall(), "hero-a", SWEAR))?.line).toBe("last-choice.line~vo-01");
+  });
+  it("names no line when the pack has no file for it", () => {
+    const state = toFall();
+    if (!state.play?.content.narration) throw new Error("No narration.");
+    state.play.content = {
+      ...state.play.content,
+      narration: { lines: state.play.content.narration.lines, clips: [] },
+    };
+    expect(lastChoice(state)?.line).toBeUndefined();
   });
 });

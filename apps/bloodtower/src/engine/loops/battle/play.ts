@@ -13,6 +13,7 @@ import { tryChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
+import { BOSS_LINES, bossBeatLine, packedLine } from "../game/boardLines.ts";
 import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
@@ -295,13 +296,19 @@ const syncHeroes = (play: PlayState, battle: BattleState): void => {
   }
 };
 
-const beatWait = (local: BattleLocal): BattleWait => ({
-  id: `battle-${local.groupId}-${local.serial}`,
-  maxMs: AUTO_ADVANCE_MS,
-  // A beat with narration waits for its audio end, never for the 4 s (Q-C4-17, C4/09 EV-11). No
-  // battle clip is packed yet, so only a test seed gives one.
-  lineId: ensureClock(playState()).battleLine ?? null,
-});
+const beatWait = (local: BattleLocal, kind: BattleBeatKind): BattleWait => {
+  const play = playState();
+  return {
+    id: `battle-${local.groupId}-${local.serial}`,
+    maxMs: AUTO_ADVANCE_MS,
+    // A beat with narration waits for its audio end, never for the 4 s (Q-C4-17, C4/09 EV-11,
+    // C5/08 EV-09, EV-11). The Warden's phase beat and his fall speak his packed lines (#463); a
+    // test seed's line stands in for any beat's.
+    lineId:
+      ensureClock(play).battleLine ??
+      (local.battle.foe.boss ? bossBeatLine(play.content.narration, kind) : null),
+  };
+};
 
 /** C4/11: the card goes into the hero's hand once, and the state log says so (EV-16). */
 const giveCard = (play: PlayState, heroId: string, card: RewardCard): void => {
@@ -503,7 +510,7 @@ const pushBeat = (
   const next = { ...local, serial: local.serial + 1, beats: [...local.beats] };
   next.beats.push({
     ...beat,
-    wait: beatWait(next),
+    wait: beatWait(next, beat.kind),
     waitDone: false,
     ...(waitsForPick ? { waitsForPick } : {}),
   });
@@ -1066,13 +1073,16 @@ const spendTotalOf = (s: BattleState): { spendTotal?: BattleScene["spendTotal"] 
 const bossViewOf = (
   s: BattleState,
   beat: BattleBeat | null,
+  play: PlayState,
 ): NonNullable<BattleScene["foe"]["boss"]> => {
   const { cardsLeft, rendsLeft } = deckPiles(s);
+  const openingLine = packedLine(play.content.narration, BOSS_LINES.opening);
   return {
     phase: beat?.phase ?? s.phases + 1,
     cardsLeft,
     rendsLeft,
     abilities: [...WARDEN.abilities],
+    ...(openingLine ? { openingLine } : {}),
   };
 };
 
@@ -1118,7 +1128,7 @@ export const battleSceneOf = (
       wounds: s.foe.wounds,
       start: local.foeStart,
       traits: local.traits.slice(0, 2),
-      ...(s.foe.boss ? { boss: bossViewOf(s, beat) } : {}),
+      ...(s.foe.boss ? { boss: bossViewOf(s, beat, play) } : {}),
     },
     heroes: s.heroes.map((hero) => {
       const sheet = heroSheet(clock, hero.id);
@@ -1181,6 +1191,10 @@ export const battleSceneOf = (
           ...(beat.show === undefined ? {} : { show: beat.show }),
           holdMs: beat.wait.maxMs,
           lineId: beat.wait.lineId,
+          // The board plays the line only when it has its file; a test seed's line has none.
+          ...(packedLine(play.content.narration, beat.wait.lineId ?? undefined)
+            ? { clip: true }
+            : {}),
           waitsForPick: beat.waitsForPick === true,
         }
       : null,
