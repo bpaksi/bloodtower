@@ -15,7 +15,7 @@ Which PRs get which review, what a round is, and the merge rule are AGENTS.md's 
 ## Passes, in order
 
 1. **Bugs.** Wrong logic, races and ordering (two devices, a late or repeated message, a reconnect), the restore and Continue paths (a saved session reloaded mid-step, a page refresh, a server restart), leaked resources (sockets, timers, processes), and tests that cannot fail.
-2. **Error handling** under [decision 0003](research/decisions/0003-error-logging.md): no error eaten, hidden, or kept from the person whose action caused it.
+2. **Error handling** under [decision 0003](design/decisions/0003-error-logging.md): no error eaten, hidden, or kept from the person whose action caused it.
 3. **Physical-action safety** (tower apps, AGENTS.md "Tower safety"). Each of these is a broken standing rule:
    - a path from the UI to the tower that bypasses the command executor
    - a message type or parameter that can carry raw bytes to the tower

@@ -2,7 +2,7 @@
   "name": "game-workbench-web",
   "version": "0.0.0",
   "private": true,
-  "description": "Next.js UI for the game workbench. Reads research/game-design on each request; never writes.",
+  "description": "Next.js UI for the game workbench. Reads design/game-design on each request; never writes.",
   "type": "module",
   "scripts": {
     "dev": "next dev -p 4797",

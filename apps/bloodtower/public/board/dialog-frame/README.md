@@ -68,4 +68,4 @@ Opening motion stays the step-1 rule: `bt-ink-in` (900 ms, `--bt-ease-ink`) and 
 
 - `tokens.css`: `--bt-iron-gall #2a1d14` (rules and ornaments), `--bt-blood #8e1b1b` (inner rule and lozenge centre), `--bt-vellum-shadow #8a6f47` (corner-block seed and burn colour), `--bt-parchment #e9d9b4` / `--bt-parchment-dark #c9b182` (fill), `--bt-radius: 0` (square corners).
 - `game-look.md` §3 Frames (parchment page, ink double rule, ornate border / "plate" language, square corners), §2 palette ratio (blood stays a hairline), §4a TV rule (the rules are ≥ 1.5px at 1x and the ornaments about 17px across, so they read at couch distance), §7 Avoid (no radius, no outer shadow, no gloss).
-- Agreed look: `research/game-design/mockups/2026-10-17/frames-mac-0-sound.png` and `v2-mac.png` (parchment, ink edge, red inner rule over the dimmed landing painting). The mock's outer drop shadow is deliberately left out because §7 forbids it.
+- Agreed look: `design/game-design/mockups/2026-10-17/frames-mac-0-sound.png` and `v2-mac.png` (parchment, ink edge, red inner rule over the dimmed landing painting). The mock's outer drop shadow is deliberately left out because §7 forbids it.

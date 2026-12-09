@@ -87,7 +87,7 @@ Nothing here is planned or built until 1.0 ships. The one 1.2 line the rulings t
 
 ## H. Rulings (Gamewright, 2026-11-12)
 
-From `research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md` and the catch-up rulings note. Gamewright's design calls (Bob's standing rule, relayed by Warden). None reverses a Bob lock. The queue step that carries each is in README.md. 1.0 only; the 1.1 parts are parked.
+From `design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md` and the catch-up rulings note. Gamewright's design calls (Bob's standing rule, relayed by Warden). None reverses a Bob lock. The queue step that carries each is in README.md. 1.0 only; the 1.1 parts are parked.
 
 - **PT-02:** the fallen-buildings loss is 4 buildings anywhere on the board. A new DEC replaces DEC-044; AREA-043 is reworded. The code already works this way (`fallenLimit`).
 - **PT-03:** one record per game id; a quit stamps it `quit`; Continue reopens it and the final outcome overwrites it. Totals and averages count won and lost records only.
@@ -117,4 +117,4 @@ Not carried here (not in the rulings I received): PT-11, PT-12, PT-14, PT-25 to 
 
 ## I. Sources checked
 
-`research/game-design/cards` (DEC, AREA, Q, UI, CUE), `research/game-design/specs/dracula/D-01` to `D-06`, `lenka-look.md`, `research/stories/dracula-v2/continuity-guide.md`, the playtest doc `2026-11-12-paper-playtest-v1-v1.2.md` (read from the box; not yet on main), `catchup-rulings-2026-11-12.md` and `catchup-gap-triage-2026-11-12.md` (Gamewright's patch, read from a scratch clone, not yet on main), `apps/bloodtower/plans/**` (C2 to C5, A1, A1-P2 runbook, 1.0-milestones), `packs/**`, and the code at main dc36df3.
+`design/game-design/cards` (DEC, AREA, Q, UI, CUE), `design/game-design/specs/dracula/D-01` to `D-06`, `lenka-look.md`, `research/stories/dracula-v2/continuity-guide.md`, the playtest doc `2026-11-12-paper-playtest-v1-v1.2.md` (read from the box; not yet on main), `catchup-rulings-2026-11-12.md` and `catchup-gap-triage-2026-11-12.md` (Gamewright's patch, read from a scratch clone, not yet on main), `apps/bloodtower/plans/**` (C2 to C5, A1, A1-P2 runbook, 1.0-milestones), `packs/**`, and the code at main dc36df3.

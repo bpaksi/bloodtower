@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 04-queued-split-rejoin
 - Kind: engine
 - Owner: Gamewright (brief, evals); a Wright developer, runner anvil (build)
-- Related AREA/docs: GitHub issue #477; PT-18 and PT-06 in `research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`; `plans/catchup/design-freeze.md` section H; DEC-640, DEC-148, DEC-821, DEC-079, DEC-500, DEC-615, DEC-684, MEC-034, DEC-229; C2/04 (gear), C3-11 (#384, merged)
+- Related AREA/docs: GitHub issue #477; PT-18 and PT-06 in `design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`; `plans/catchup/design-freeze.md` section H; DEC-640, DEC-148, DEC-821, DEC-079, DEC-500, DEC-615, DEC-684, MEC-034, DEC-229; C2/04 (gear), C3-11 (#384, merged)
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: ./mockup.html (a Gamewright draft for the Illusionist to replace)

@@ -88,7 +88,7 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 | `apps/<app>/` | One app: `intent/` (Bob's words), `spec.md`, `plans/Mx-*.md`, `README.md` |
 | `apps/<app>/src/<part>/` | Code parts, each its own package (`tower-poc`: `web`, `server`, `protocols`, `e2e`) |
 | `packages/` | Shared code, only once a second app needs it |
-| `research/` | Notes and findings, no code |
+| `design/` | Game design cards and docs (`design/game-design/`) and cross-app decisions (`design/decisions/`), no code |
 | `.claude/` | Hooks, agents and skills shared by every app (canonical for Claude Code and shared with Antigravity) |
 | `.agents/` | Antigravity bridge (`skills.json` pointing to `.claude/skills`, `hooks.json` + adapters wrapping `.claude/hooks`) |
 | `CLAUDE.md` / `GEMINI.md` | Thin agent entry points referencing this file (`GEMINI.md` also maps Claude tool/model names for Antigravity) |
@@ -99,7 +99,7 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 |---|---|---|
 | root | `pnpm install` | Dependencies and git hooks. Commits then run Gitleaks 8.30.1 on staged changes (`scripts/gitleaks-protect.mjs`; default rules, one RFC 6455 nonce allow). A code commit also runs `scripts/pre-commit-check.mjs`: Biome, the static repo checks, then typecheck and tests for the app or package the staged files are in. It is not the full check |
 | root | `pnpm check` | Biome, repo checks (pins, cross-app imports, e2e waits, hook tests), then typecheck and unit tests in every package. Run it before opening a PR; the commit hook no longer does |
-| root | `pnpm check:cards` / `pnpm check:packs` | The card lint, and the pack lint plus the tests that read packs. Lite CI runs them; a commit that stages a `research/game-design/` file runs the first |
+| root | `pnpm check:cards` / `pnpm check:packs` | The card lint, and the pack lint plus the tests that read packs. Lite CI runs them; a commit that stages a `design/game-design/` file runs the first |
 | root | `pnpm build` | Builds every app |
 | root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | Make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json` |
 | root | `pnpm card-id <PREFIX> [count]` | Reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
@@ -142,7 +142,7 @@ Active planning and parallel dispatch follow forgekit: plans live as GitHub issu
 
 ### Errors
 
-Never eat, hide or ignore an error, however small ([decision 0003](research/decisions/0003-error-logging.md)).
+Never eat, hide or ignore an error, however small ([decision 0003](design/decisions/0003-error-logging.md)).
 
 - Log every error. No empty `catch`, no `.catch(() => {})`, no promise left unhandled: a `catch` either recovers fully or logs an error.
 - An outcome the code expects and fully recovers from (a retry that succeeds, a lost first-press race) is not an error. It may write a `debug` line. When the recovery fails, it is an error.

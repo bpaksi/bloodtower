@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 06-toolbar-order
 - Kind: fix
 - Owner: Gamewright (brief, evals); a Wright developer (build)
-- Related AREA/docs: PT-23 in [the playtest](../../../../../../research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md); [design-freeze.md](../../../catchup/design-freeze.md) section H; UI-032, DEC-227 (AREA-078); C2 feature 04
+- Related AREA/docs: PT-23 in [the playtest](../../../../../../design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md); [design-freeze.md](../../../catchup/design-freeze.md) section H; UI-032, DEC-227 (AREA-078); C2 feature 04
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: none (no screen change: main already draws this order, this step pins it, see "What main does today")

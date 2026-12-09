@@ -2,7 +2,7 @@
 Date: 2026-10-19 · Status: accepted
 
 ## Context
-`apps/game-workbench` shows the game design (`research/game-design/`) as documents and a graph of linked cards, and turns every change into a prompt for Claude. Bob wants a second workbench for stories (`apps/story-workbench`): several stories side by side, each kept apart, with the story code in every ID (`DRA-CHR-004`). Bob ruled that it is a separate app and that the shared code moves to `packages/` first, once the game-workbench graph work is merged.
+`apps/game-workbench` shows the game design (`design/game-design/`) as documents and a graph of linked cards, and turns every change into a prompt for Claude. Bob wants a second workbench for stories (`apps/story-workbench`): several stories side by side, each kept apart, with the story code in every ID (`DRA-CHR-004`). Bob ruled that it is a separate app and that the shared code moves to `packages/` first, once the game-workbench graph work is merged.
 
 ## Decision
 - `packages/workbench` (`@dark-tower/workbench`) holds what both workbenches need:

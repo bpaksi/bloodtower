@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 01-skull-loss-dispatch
 - Kind: fix (engine; the ruling is already on main)
 - Owner: Gamewright (brief, evals); Anvil (build, inspect first)
-- Related AREA/docs: issue #499; finding LC-01 and test R03 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); ruling DEC-905 (#509), amended by DEC-915 (4 buildings anywhere) and DEC-933 (freed skulls after Set the table); DEC-931 (the simulated night stops at the loss); index [research/game-design/audit-rulings-2026-11-13.md](../../../../../../research/game-design/audit-rulings-2026-11-13.md) section D1
+- Related AREA/docs: issue #499; finding LC-01 and test R03 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); ruling DEC-905 (#509), amended by DEC-915 (4 buildings anywhere) and DEC-933 (freed skulls after Set the table); DEC-931 (the simulated night stops at the loss); index [design/game-design/audit-rulings-2026-11-13.md](../../../../../../design/game-design/audit-rulings-2026-11-13.md) section D1
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: none (no screen change)

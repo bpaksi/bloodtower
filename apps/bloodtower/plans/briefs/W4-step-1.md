@@ -4,7 +4,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## Meta
 
-- Plan: Weekend, from `research/game-design/weekend-c1-acceptance.md` (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W4 is the party-size and pick step. W1 through W3 and W5 through W8 stay out of this file.
+- Plan: Weekend, from `design/game-design/weekend-c1-acceptance.md` (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W4 is the party-size and pick step. W1 through W3 and W5 through W8 stay out of this file.
 - Step: 1
 - Owner: Gamewright (design). This is the Wright build-lane brief. Warden reviews it for completeness. Wright implements only after it is merged and that review passes.
 - Related AREA/docs: AREA-049; AREA-007; weekend acceptance, "Story setup" (the party-size line and the pick-heroes line only); `packs/base/pack.yaml` heroes `hero-a` through `hero-f`; `packs/test/pack.yaml`; `apps/bloodtower/src/e2e/playwright.config.ts` projects `phone`, `ipad`, and `desktop`.

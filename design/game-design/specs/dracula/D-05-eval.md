@@ -21,7 +21,7 @@
 
 ## 2. P-007, the Dracula numbers pass (DEC-889), specified for a runner
 
-**Why it isn't run here:** P-006 was a throwaway script written from the cards (DEC-814). It isn't in the repo and isn't on the box: a search found only P-006's results page. Rebuilding it here would give numbers that can't be compared with P-006's. A runner with the P-006 script runs P-007 by extending it, exactly as below. The results go into `research/game-design/probes/P-007-dracula-numbers-pass.md`, laid out like P-006's page.
+**Why it isn't run here:** P-006 was a throwaway script written from the cards (DEC-814). It isn't in the repo and isn't on the box: a search found only P-006's results page. Rebuilding it here would give numbers that can't be compared with P-006's. A runner with the P-006 script runs P-007 by extending it, exactly as below. The results go into `design/game-design/probes/P-007-dracula-numbers-pass.md`, laid out like P-006's page.
 
 **Base:** P-006's script and its plain table (DEC-818), unchanged. The same policy, the same limits ("Script limits" in P-006), and mulberry32 dice.
 

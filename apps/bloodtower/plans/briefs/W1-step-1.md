@@ -4,7 +4,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## Meta
 
-- Plan: Weekend, from `research/game-design/weekend-c1-acceptance.md` (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W1 is the first build step. W2 through W8 stay out of this file.
+- Plan: Weekend, from `design/game-design/weekend-c1-acceptance.md` (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W1 is the first build step. W2 through W8 stay out of this file.
 - Step: 1
 - Owner: Gamewright (design). This is the Wright build-lane brief. Warden reviews it for completeness. Wright implements only after it is merged and that review passes.
 - Related AREA/docs: AREA-078; weekend acceptance, "Production-ready start" (the iPad chrome lines only); `apps/bloodtower/src/e2e/playwright.config.ts` projects `phone` and `ipad`.

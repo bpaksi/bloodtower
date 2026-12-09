@@ -69,7 +69,7 @@ describe("card files", () => {
     );
   });
 
-  // The lint: every card in research/game-design/cards parses, and every link resolves to a card,
+  // The lint: every card in design/game-design/cards parses, and every link resolves to a card,
   // a document ID, or carries a note saying what it is.
   // Loads the full cards folder; CI can exceed vitest's 5s default under load (see find.test.ts).
   it("has no broken cards or dangling links in the real folder", { timeout: 30_000 }, () => {

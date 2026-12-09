@@ -114,7 +114,7 @@ Illusionist dialog-frame and window-mask assets are already on `main` (a5bacf5).
 Branch: feat/visuals-01-sound-dialog
 Depends on: #106 merged (hard: steps 3–5, combined in #106, create `DialogFrame.tsx`). Do not edit .bt-board-backdrop (step 2).
 
-Read CLAUDE.md, docs/art-direction/game-look.md (§2–3 frames, §4a type, §7 avoid), research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-03), apps/bloodtower/public/board/dialog-frame/README.md, docs/deliveries/2026-10-18-dialog-frame-and-window-mask.md. Visual target: research/game-design/mockups/2026-10-17/frames-mac-0-sound.png. Code: SoundDialog.tsx, DialogFrame.tsx (created in #106; reuse it with `size="compact"`), board.css (.bt-sound-* only — no duplicate frame chrome outside DialogFrame).
+Read CLAUDE.md, docs/art-direction/game-look.md (§2–3 frames, §4a type, §7 avoid), design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-03), apps/bloodtower/public/board/dialog-frame/README.md, docs/deliveries/2026-10-18-dialog-frame-and-window-mask.md. Visual target: design/game-design/mockups/2026-10-17/frames-mac-0-sound.png. Code: SoundDialog.tsx, DialogFrame.tsx (created in #106; reuse it with `size="compact"`), board.css (.bt-sound-* only — no duplicate frame chrome outside DialogFrame).
 
 Goal: the Sound dialog matches the Illusionist frame language over the landing painting, TV-readable type (≥ 28px labels), candle focus rings—not browser default grey card.
 
@@ -145,7 +145,7 @@ Illusionist dialog-frame and window-mask assets are already on `main` (a5bacf5).
 Branch: feat/visuals-02-backdrop-flicker
 Depends on: step 6 merged, or Option A (CSS-only, no `StoryBoard.tsx` edit). Touch only `.bt-board-backdrop` (markup), `boardWindowMask.ts`, and `board.css` backdrop rules; do not edit SoundDialog or DialogFrame.
 
-Read CLAUDE.md, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-02), docs/research/splash-animation/README.md, apps/bloodtower/public/landing/window-mask/README.md, docs/deliveries/2026-10-18-dialog-frame-and-window-mask.md. Code: board.css (.bt-board > .bt-board-backdrop), boardWindowMask.ts (create it), StoryBoard.tsx (backdrop children only).
+Read CLAUDE.md, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-02), docs/research/splash-animation/README.md, apps/bloodtower/public/landing/window-mask/README.md, docs/deliveries/2026-10-18-dialog-frame-and-window-mask.md. Code: board.css (.bt-board > .bt-board-backdrop), boardWindowMask.ts (create it), StoryBoard.tsx (backdrop children only).
 
 Goal: the hero painting (`/landing/hero.webp`) has slow, irregular window-glow flicker (motion-still), not a strobe.
 
@@ -175,7 +175,7 @@ Illusionist dialog-frame and window-mask assets are already on `main` (a5bacf5).
 Branch: feat/visuals-03-startup-shell
 Depends on: play track steps 6–8 merged (recommended; same as the Status table; rebases StoryBoard). Hard dependency of steps 1 and 9 (it creates `DialogFrame.tsx`). Do not run with 1, 4, 5 or 9 until this merges.
 
-Read CLAUDE.md, apps/bloodtower/spec.md (D28), research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-10 layer 3, R3-UI-11), apps/bloodtower/public/board/dialog-frame/README.md. Visual target: v2-mac.png. Code: StoryBoard.tsx, DialogFrame.tsx (create if missing), board.css (.bt-board-main startup grid).
+Read CLAUDE.md, apps/bloodtower/spec.md (D28), design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-10 layer 3, R3-UI-11), apps/bloodtower/public/board/dialog-frame/README.md. Visual target: v2-mac.png. Code: StoryBoard.tsx, DialogFrame.tsx (create if missing), board.css (.bt-board-main startup grid).
 
 Goal: before `play`, one centred dialog (layer 3) over the landing painting; hunter roll and join QR hidden or folded per R3-UI-11.
 
@@ -203,7 +203,7 @@ Illusionist dialog-frame and window-mask assets are already on `main` (a5bacf5).
 Branch: feat/visuals-04-carousel-dialog
 Depends on: step 3. Run alone (owns PickStoryPanel + carousel CSS).
 
-Read CLAUDE.md, spec.md D28, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-24, R3-UI-51), docs/art-direction/game-look.md §3. Code: StoryBoard.tsx (PickStoryPanel, CarouselPeek), board.css (.bt-carousel*).
+Read CLAUDE.md, spec.md D28, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-24, R3-UI-51), docs/art-direction/game-look.md §3. Code: StoryBoard.tsx (PickStoryPanel, CarouselPeek), board.css (.bt-carousel*).
 
 Goal: Pick Game as centred parchment dialog with plate-framed 16:9 covers; focused card dominant, neighbours peeking.
 
@@ -230,7 +230,7 @@ Illusionist dialog-frame and window-mask assets are already on `main` (a5bacf5).
 Branch: feat/visuals-05-startup-summary
 Depends on: step 3. Does not use `DialogFrame` — summary is `.bt-panel` / ink panel.
 
-Read research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-25), archive/shell-prompts.md step 5. Shell step 5 (#87) is already on `main`: `SummaryPanel` (in StoryBoard.tsx), `data-summary` / `data-summary-item`, `SummaryItemId` (includes "setup", in screens.ts) and `storyboardState.summary` (in messages.ts) all exist. Code: StoryBoard.tsx (SummaryPanel), board.css, src/web/lib/screens.ts.
+Read design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-25), archive/shell-prompts.md step 5. Shell step 5 (#87) is already on `main`: `SummaryPanel` (in StoryBoard.tsx), `data-summary` / `data-summary-item`, `SummaryItemId` (includes "setup", in screens.ts) and `storyboardState.summary` (in messages.ts) all exist. Code: StoryBoard.tsx (SummaryPanel), board.css, src/web/lib/screens.ts.
 
 Goal: restyle and relocate the existing `SummaryPanel` (game, settings, tower, hunters, setup steps done; empty -> "not chosen yet"). Do not rebuild it.
 
@@ -315,7 +315,7 @@ Illusionist dialog-frame and window-mask assets are already on `main` (a5bacf5).
 Branch: feat/visuals-09-waiting-dialog
 Depends on: #106 (steps 3–5), 8 and 10 merged (#106 creates `DialogFrame.tsx`; 10 owns the visual layer). Rebase if 11 is in flight. Lane: Dialog / startup.
 
-Read research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-10, R3-UI-30) and R2-115 (research/game-design/r2-screen-flow.md), apps/bloodtower/public/board/dialog-frame/README.md. Code: StoryBoard PlayPanel, DialogFrame.tsx, board.css, src/web/lib/audio/layers.ts (read `isVisualMoment`).
+Read design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-10, R3-UI-30) and R2-115 (design/game-design/r2-screen-flow.md), apps/bloodtower/public/board/dialog-frame/README.md. Code: StoryBoard PlayPanel, DialogFrame.tsx, board.css, src/web/lib/audio/layers.ts (read `isVisualMoment`).
 
 Goal: text-only play moments show small centred waiting dialog over the painting, not full parchment column.
 

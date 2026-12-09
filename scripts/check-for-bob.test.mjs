@@ -229,7 +229,7 @@ describe("check-for-bob template", () => {
 describe("check-for-bob run", () => {
   const SCRIPT = { path: "scripts/tool.mjs", additions: 1, deletions: 0, changeType: "MODIFIED" };
   const CARD = {
-    path: "research/game-design/cards/DEC-099.md",
+    path: "design/game-design/cards/DEC-099.md",
     additions: 1,
     deletions: 0,
     changeType: "MODIFIED",

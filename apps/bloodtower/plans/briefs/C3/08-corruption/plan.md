@@ -48,23 +48,23 @@ Contract is ./eval.md. List EV IDs; do not restate them.
 
 ## AREA / DEC checklist
 
-- [x] [MEC-080](../../../../../../research/game-design/cards/MEC-080.md): closed: named corruptions and hero state; card lines 36–40; Q-C3-15 in this brief fixes the C3 draw.
-- [x] [DEC-019](../../../../../../research/game-design/cards/DEC-019.md): closed: present heroes agree on event options; card line 11. Does not invent a new giving action.
-- [x] [DEC-466](../../../../../../research/game-design/cards/DEC-466.md): deferred to C4, owner Wright: battle-only Cursed, card lines 18–21; C3 exclusion is already locked in eval EV-08 / Assumptions surfaced.
-- [x] [DEC-468](../../../../../../research/game-design/cards/DEC-468.md): closed: building pick ends the holder's group turn, card lines 19–21.
-- [x] [DEC-470](../../../../../../research/game-design/cards/DEC-470.md): closed: village-pick trigger, card lines 19–21; −2 from approved Q-C3-16, not the card's unnumbered placeholder.
-- [x] [DEC-471](../../../../../../research/game-design/cards/DEC-471.md): closed: bazaar-pick trigger, card lines 19–21; −2 from approved Q-C3-16.
-- [x] [DEC-472](../../../../../../research/game-design/cards/DEC-472.md): closed: end turn on building space, card lines 19–21; −2 from approved Q-C3-16.
-- [x] [DEC-473](../../../../../../research/game-design/cards/DEC-473.md): closed: end turn in home kingdom, card lines 19–21; −1 from approved Q-C3-16.
-- [x] [DEC-474](../../../../../../research/game-design/cards/DEC-474.md): closed: holder's virtues/gear give no move-roll bonus, card lines 20–22; not a second corruption penalty.
-- [x] [DEC-475](../../../../../../research/game-design/cards/DEC-475.md): closed: no Cleanse at 3 skulls; other removal still works, card lines 20–22; preserve EV-04 disabled presentation.
-- [x] [DEC-476](../../../../../../research/game-design/cards/DEC-476.md): closed ruling: cannot give, can receive, card lines 19–21. EV-07 action/DEC-544 conflict is ruled by DEC-894 (a guard, no give action); see correction.
-- [x] [DEC-477](../../../../../../research/game-design/cards/DEC-477.md): closed: buy surcharge after haggle, card lines 20–22; +2 from approved Q-C3-16. No new stacking/discount rule here.
-- [x] [DEC-676](../../../../../../research/game-design/cards/DEC-676.md): closed: third corruption stops all open loops immediately, card lines 15–22; no later quest effect or drop.
-- [x] [DEC-684](../../../../../../research/game-design/cards/DEC-684.md): closed: most-corrupted hero, not sum; floor 2, card lines 15–22; accepted despite older proposal wording.
-- [x] [DEC-718](../../../../../../research/game-design/cards/DEC-718.md): closed exclusion: Suspicious / Weak return in 1.1, owner Wright for that later delivery; card lines 14–20. This does not defer the nine-card C3 set.
-- [x] [DEC-043](../../../../../../research/game-design/cards/DEC-043.md): closed: third corruption is a loss (card title line 3), refined to immediate by DEC-676 lines 16–18.
-- [x] [DEC-170](../../../../../../research/game-design/cards/DEC-170.md): deferred delivery to feature 06, owner Wright: one-at-a-time cure, card line 13; DEC-552 lines 15–22 caps the rise. Held second-cure pricing is separate, not an 08 gate change.
+- [x] [MEC-080](../../../../../../design/game-design/cards/MEC-080.md): closed: named corruptions and hero state; card lines 36–40; Q-C3-15 in this brief fixes the C3 draw.
+- [x] [DEC-019](../../../../../../design/game-design/cards/DEC-019.md): closed: present heroes agree on event options; card line 11. Does not invent a new giving action.
+- [x] [DEC-466](../../../../../../design/game-design/cards/DEC-466.md): deferred to C4, owner Wright: battle-only Cursed, card lines 18–21; C3 exclusion is already locked in eval EV-08 / Assumptions surfaced.
+- [x] [DEC-468](../../../../../../design/game-design/cards/DEC-468.md): closed: building pick ends the holder's group turn, card lines 19–21.
+- [x] [DEC-470](../../../../../../design/game-design/cards/DEC-470.md): closed: village-pick trigger, card lines 19–21; −2 from approved Q-C3-16, not the card's unnumbered placeholder.
+- [x] [DEC-471](../../../../../../design/game-design/cards/DEC-471.md): closed: bazaar-pick trigger, card lines 19–21; −2 from approved Q-C3-16.
+- [x] [DEC-472](../../../../../../design/game-design/cards/DEC-472.md): closed: end turn on building space, card lines 19–21; −2 from approved Q-C3-16.
+- [x] [DEC-473](../../../../../../design/game-design/cards/DEC-473.md): closed: end turn in home kingdom, card lines 19–21; −1 from approved Q-C3-16.
+- [x] [DEC-474](../../../../../../design/game-design/cards/DEC-474.md): closed: holder's virtues/gear give no move-roll bonus, card lines 20–22; not a second corruption penalty.
+- [x] [DEC-475](../../../../../../design/game-design/cards/DEC-475.md): closed: no Cleanse at 3 skulls; other removal still works, card lines 20–22; preserve EV-04 disabled presentation.
+- [x] [DEC-476](../../../../../../design/game-design/cards/DEC-476.md): closed ruling: cannot give, can receive, card lines 19–21. EV-07 action/DEC-544 conflict is ruled by DEC-894 (a guard, no give action); see correction.
+- [x] [DEC-477](../../../../../../design/game-design/cards/DEC-477.md): closed: buy surcharge after haggle, card lines 20–22; +2 from approved Q-C3-16. No new stacking/discount rule here.
+- [x] [DEC-676](../../../../../../design/game-design/cards/DEC-676.md): closed: third corruption stops all open loops immediately, card lines 15–22; no later quest effect or drop.
+- [x] [DEC-684](../../../../../../design/game-design/cards/DEC-684.md): closed: most-corrupted hero, not sum; floor 2, card lines 15–22; accepted despite older proposal wording.
+- [x] [DEC-718](../../../../../../design/game-design/cards/DEC-718.md): closed exclusion: Suspicious / Weak return in 1.1, owner Wright for that later delivery; card lines 14–20. This does not defer the nine-card C3 set.
+- [x] [DEC-043](../../../../../../design/game-design/cards/DEC-043.md): closed: third corruption is a loss (card title line 3), refined to immediate by DEC-676 lines 16–18.
+- [x] [DEC-170](../../../../../../design/game-design/cards/DEC-170.md): deferred delivery to feature 06, owner Wright: one-at-a-time cure, card line 13; DEC-552 lines 15–22 caps the rise. Held second-cure pricing is separate, not an 08 gate change.
 
 - AREA-097: C3 context decided (card lines 10–12). AREA-099 remains `open` (card line 4); only Q-C3-15/16 are closed here, not the whole numbers pass. See [correction](./gate-correction.md) for unresolved gate items.
 

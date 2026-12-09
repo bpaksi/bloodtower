@@ -1,5 +1,5 @@
 /**
- * The game design's link rules (step 9; the table in research/game-design/cards/README.md).
+ * The game design's link rules (step 9; the table in design/game-design/cards/README.md).
  * Bob, 2026-10-21: allow every shape today's cards use 5 or more times, plus a few rules by
  * meaning. Breaks that existed then are grandfathered in cards/.link-baseline.json. No Node imports.
  */

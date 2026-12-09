@@ -16,10 +16,10 @@ Out of scope: visual design. That comes later from Illusionist, building on the 
 
 | Source | Ids used |
 |---|---|
-| research/game-design/setup-wizard-and-summary.md | R-WIZ-1..12, R-SUM-1..7 |
-| research/game-design/landing-and-initial-screens.md | R-UI-1..11 |
-| research/game-design/requirements.md | R-DEV-1..9, R-SES-2, R-LEN-1..5, R-STA |
-| research/game-design/story-engine.md | R-ENG-1..34, R-AV-1..7 |
+| design/game-design/setup-wizard-and-summary.md | R-WIZ-1..12, R-SUM-1..7 |
+| design/game-design/landing-and-initial-screens.md | R-UI-1..11 |
+| design/game-design/requirements.md | R-DEV-1..9, R-SES-2, R-LEN-1..5, R-STA |
+| design/game-design/story-engine.md | R-ENG-1..34, R-AV-1..7 |
 | apps/burgomaster-funeral-poc/docs/poc-v2-flow.md | V2-1 (screen roles), V2-2 (flow controls on iPads, first press wins), V2-9 (splash then wizard) |
 | apps/bloodtower/spec.md | §3 protocols, §6 tower safety, §8 R1 out of scope |
 | apps/bloodtower/plans/archive/R1-step1-foundation.md, apps/bloodtower/plans/archive/B4-handoff.md | R1 steps, AC-1..AC-9, B3 follow-ups (token shown on join page; QR fails on loopback) |

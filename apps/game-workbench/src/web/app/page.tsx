@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const PLACES: GraphPlaces = {
   graphHref: "/",
   docBase: "/doc/",
-  sourceDir: "research/game-design",
+  sourceDir: "design/game-design",
   kindLabels: KIND_LABEL,
   layerLabels: LAYER_LABEL,
 };
@@ -29,7 +29,7 @@ export default async function GraphPage({
       <section className="page-head">
         <h1>No cards yet</h1>
         <p className="muted">
-          Use New idea to start a thread. Cards live in research/game-design/cards.
+          Use New idea to start a thread. Cards live in design/game-design/cards.
         </p>
       </section>
     );

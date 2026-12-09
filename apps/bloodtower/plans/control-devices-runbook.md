@@ -14,8 +14,8 @@ Control delivers the **Story board Menu** (R3-UI-39): Mac mouse/keyboard access 
 
 | Item | What | Primary sources |
 |---|---|---|
-| Board Menu chrome | Corner **Menu** control + **Esc**; top-left per mock (§2.9) | R3-UI-39; `research/game-design/mockups/2026-10-17/v2-mac.png` |
-| Abandon / Save and quit | Three-way confirm (Save and quit / Abandon / Keep playing); Keep playing default | R2-64; R3-UI-39; `research/game-design/r2-screen-flow.md` §3.6 |
+| Board Menu chrome | Corner **Menu** control + **Esc**; top-left per mock (§2.9) | R3-UI-39; `design/game-design/mockups/2026-10-17/v2-mac.png` |
+| Abandon / Save and quit | Three-way confirm (Save and quit / Abandon / Keep playing); Keep playing default | R2-64; R3-UI-39; `design/game-design/r2-screen-flow.md` §3.6 |
 | Resume | Ends host pause from the board when legal (same lock as device Resume) | R3-UI-39; R2 pause menu (`pause` / `resume` in `control.ts`) |
 | Replay last video | Replays the last full-screen visual with zoom; no game-state change beyond a replay counter | R3-UI-34; Visuals steps 10–11 (`isVisualMoment`, zoom layer) |
 | Reconnect tower | Explicit reconnect from menu (no auto-reconnect) | R3-UI-39 tower info; R2-23; `spec.md` D5, D15 deviation |
@@ -113,7 +113,7 @@ Control is mostly **one step at a time**: steps 1 and 4–6 all touch `engine.ts
 Branch: feat/control-01-board-press-contract
 Depends on: rebase on origin/main after Visuals step 11 (feat/visuals-11-keeper-cinema) merges.
 
-Read CLAUDE.md, apps/bloodtower/spec.md (D7, D10, D15, D20), research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-39, R2-04), research/game-design/r2-screen-flow.md (R2-64). Code: src/protocols/messages.ts, control.ts, src/server/hub/host.ts, src/server/session/engine.ts (press logging only), src/web/lib/session.ts.
+Read CLAUDE.md, apps/bloodtower/spec.md (D7, D10, D15, D20), design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-39, R2-04), design/game-design/r2-screen-flow.md (R2-64). Code: src/protocols/messages.ts, control.ts, src/server/hub/host.ts, src/server/session/engine.ts (press logging only), src/web/lib/session.ts.
 
 Goal: the story board may send whitelisted menu actions through the same press pipeline as iPads, logged as device "board", without opening hold/focus-story/pick/set from the board.
 
@@ -140,7 +140,7 @@ Open a PR titled "feat(bloodtower): board menu press contract (control step 1)".
 Branch: feat/control-02-menu-chrome
 Depends on: step 1 merged.
 
-Read research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-39, §2.9 mock), docs/art-direction/game-look.md (ink panels). Visual: research/game-design/mockups/2026-10-17/v2-mac.png (menu icon top-left; debug top-right later). Code: new BoardMenu.tsx, LiveBoard.tsx, StoryBoard.tsx (mount point only), board.css (.bt-board-menu*).
+Read design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-39, §2.9 mock), docs/art-direction/game-look.md (ink panels). Visual: design/game-design/mockups/2026-10-17/v2-mac.png (menu icon top-left; debug top-right later). Code: new BoardMenu.tsx, LiveBoard.tsx, StoryBoard.tsx (mount point only), board.css (.bt-board-menu*).
 
 Goal: every board screen shows Menu (mouse + Esc). Panel lists Abandon game, Resume, Replay last video, Reconnect tower, Statistics/Debug, Tower information, Version information — wired or visibly disabled per engine state. No confirm flows yet except close menu.
 

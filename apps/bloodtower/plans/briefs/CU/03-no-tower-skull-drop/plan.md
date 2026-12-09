@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 03-no-tower-skull-drop
 - Kind: engine
 - Owner: Gamewright (brief, evals); a Wright developer, runner anvil (build)
-- Related AREA/docs: GitHub issue #476; PT-07 in `research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`; `plans/catchup/design-freeze.md` section H (PT-07); DEC-305, DEC-092; C2/08 eval EV-04 and its "A skull falls on <building>" line; C3-04 (merged)
+- Related AREA/docs: GitHub issue #476; PT-07 in `design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`; `plans/catchup/design-freeze.md` section H (PT-07); DEC-305, DEC-092; C2/08 eval EV-04 and its "A skull falls on <building>" line; C3-04 (merged)
 - Evals: ./eval.md
 - Amended 2026-11-14 (PT-07, Bob: "Reword to five"): EV-06 now takes exactly 5 skulls/lines, because four lines of the longest title ("Sanctuary") total 108 characters and cannot pass 120. Marked in place. Also EV-07 (Bob, "Reword EV-07"): its How now says the browser spec feeds the board a `boardView` frame with four skull lines, with the real host's line generation covered by EV-06 plus a real-host single-line run in the same spec. Also EV-08 (Bob, "Yes, keep 28px"): its pass evidence now says heading, order, stacking, centring and the heading gap match the mockup, and type size and line pitch follow the board's 28px TV scale. Marked in place. Bob adds the new approval row after merge-ready.
 - Screen spec: none

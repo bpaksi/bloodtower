@@ -1,4 +1,4 @@
-# research/game-design
+# design/game-design
 
 The design of the Bloodtower game: mechanics, screens, tower cues, art and the rules every story shares.
 

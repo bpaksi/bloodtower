@@ -240,7 +240,7 @@ Review B and Low reviews run on **Claude Sonnet 5.5** (Bob, 2026-12-01), in plac
   bugs and wrong logic; races and ordering (two devices, a late or repeated
   message, a reconnect); the restore and Continue paths (a saved session
   reloaded mid-step, a page refresh, a server restart); error handling under
-  decision 0003 (research/decisions/0003-error-logging.md: no error eaten,
+  decision 0003 (design/decisions/0003-error-logging.md: no error eaten,
   hidden, or kept from the person whose action caused it); tower safety
   (AGENTS.md "Tower safety"); and tests that can't fail. Also flag placeholder
   art, voice or dialogue the PR doesn't list under Follow-ups.

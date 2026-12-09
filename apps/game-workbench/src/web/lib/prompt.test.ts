@@ -34,7 +34,7 @@ describe("sections", () => {
 
 describe("prompt starter", () => {
   const scope = {
-    file: "research/game-design/sessions.md",
+    file: "design/game-design/sessions.md",
     section: ["Sessions", "Startup"],
     lines: { start: 3, end: 6 },
     ids: ["R-SES-1", "R-SES-2"],
@@ -42,7 +42,7 @@ describe("prompt starter", () => {
 
   it("puts the scope first and the idea last", () => {
     const p = buildPrompt(scope, "change", "  Let a late hunter join mid-night. ");
-    expect(p).toMatch(/^Scope: research\/game-design\/sessions\.md\n/);
+    expect(p).toMatch(/^Scope: design\/game-design\/sessions\.md\n/);
     expect(p).toContain("Section: Sessions › Startup (lines 3–6)");
     expect(p).toContain("IDs in scope: R-SES-1, R-SES-2");
     expect(p.endsWith("Change: Let a late hunter join mid-night.")).toBe(true);

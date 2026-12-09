@@ -21,7 +21,7 @@ Copy this into Claude Code from the repo folder. Change the first line to the se
 ```text
 Dungeon review: Tomb (MEC-026).
 
-Follow research/game-design/dungeon-review.md. Read the set piece's card and everything it links to (`pnpm graph show <ID>`), the prototype's FINDINGS.md, and its simulation numbers.
+Follow design/game-design/dungeon-review.md. Read the set piece's card and everything it links to (`pnpm graph show <ID>`), the prototype's FINDINGS.md, and its simulation numbers.
 
 Then review it with me one question at a time, multiple choice, high level first, in the order the guide gives. I make the visuals myself. When I describe a picture or give you an image, record it as the guide says.
 
@@ -51,10 +51,10 @@ One question at a time, high level first. Numbers come last.
 - **Bob's words:** each idea Bob states goes in an `IDEA-` card, quoted as he said it.
 - **Rulings:** each answer Bob chooses becomes a `DEC-` card with `status: decided`, which `refines` the set piece's `MEC-` card.
 - **Claude's proposals:** anything Bob has not chosen is recorded with `status: proposed`. Claude's ideas are never written up as Bob's.
-- **Visuals:** each image Bob makes is saved to `research/game-design/mockups/<date>-<set-piece>/`, with a short descriptive name. Each one gets an `SK-` sketch card: `part-of` the set piece's area, with the image path and what it shows in its body. A picture Bob only describes gets an `SK-` card with his words and no image.
+- **Visuals:** each image Bob makes is saved to `design/game-design/mockups/<date>-<set-piece>/`, with a short descriptive name. Each one gets an `SK-` sketch card: `part-of` the set piece's area, with the image path and what it shows in its body. A picture Bob only describes gets an `SK-` card with his words and no image.
 - **The set piece card:** once the review ends, the `MEC-` card is rewritten to the one-picture version. It names its picture (`SK-`), meter, choices and round, and links the new `DEC-` cards. Whatever the review cut is listed at the bottom under **Cut**, with a line on why.
 - **The prototype:** its `FINDINGS.md` gets a **Review** section with the date, the PR, what changed, and whether the prototype now needs a table view or new numbers.
-- **The assets:** each asset the picture needs gets a row in the walkthrough's `asset-needs.csv` (`research/game-design/mockups/2026-10-21-setup-walkthrough/`), with the set piece as the step and the new card IDs.
+- **The assets:** each asset the picture needs gets a row in the walkthrough's `asset-needs.csv` (`design/game-design/mockups/2026-10-21-setup-walkthrough/`), with the set piece as the step and the new card IDs.
 - **The summary:** the PR body lists the picture, the meter, the choices, the rulings, the cut list, the open questions, and the assets needed.
 
 **Checks before the PR:**

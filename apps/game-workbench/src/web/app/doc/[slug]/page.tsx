@@ -15,7 +15,7 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
   const doc = loadDoc(slug);
   if (!doc) notFound();
 
-  const file = `research/game-design/${doc.file}`;
+  const file = `design/game-design/${doc.file}`;
   const sections = parseSections(doc.markdown);
   const scopes: Record<string, PromptScope> = {
     [`doc:${doc.slug}`]: { file, section: [], lines: { start: 1, end: doc.lines }, ids: doc.ids },

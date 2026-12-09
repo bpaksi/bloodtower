@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 01-trap-fall-and-spines
 - Kind: fix (engine; the rulings are already on main)
 - Owner: Gamewright (brief, evals); Anvil (build, inspect first)
-- Related AREA/docs: issue #500; findings QD-05 and CB-06, test R04 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); rulings DEC-906 (QD-05) and DEC-907 (CB-06), both #509; index [research/game-design/audit-rulings-2026-11-13.md](../../../../../../research/game-design/audit-rulings-2026-11-13.md) section D2
+- Related AREA/docs: issue #500; findings QD-05 and CB-06, test R04 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); rulings DEC-906 (QD-05) and DEC-907 (CB-06), both #509; index [design/game-design/audit-rulings-2026-11-13.md](../../../../../../design/game-design/audit-rulings-2026-11-13.md) section D2
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: none (no screen change)

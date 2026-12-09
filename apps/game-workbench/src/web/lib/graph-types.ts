@@ -14,7 +14,7 @@ export {
   STATUSES,
 } from "@dark-tower/workbench";
 
-/** Card format: research/game-design/cards/README.md. */
+/** Card format: design/game-design/cards/README.md. */
 export const CARD_TYPES = [
   "area",
   "idea",

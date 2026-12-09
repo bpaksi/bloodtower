@@ -2,9 +2,9 @@
 
 Bob runs these prompts in Claude Code on the Mac, one per branch. Wright tracks progress here: update the status and PR # when a step opens or merges.
 
-**Visual draft (Illusionist, Oct 2026):** `docs/art-direction/game-look.md` with `docs/art-direction/tokens.css`, `docs/art-direction/moodboard.png`, and static mocks `docs/art-direction/mocks/story-board-1920x1080.png`, `story-board.html`, `frames-mac-0-sound.png` is not in art-direction; use `research/game-design/mockups/2026-10-17/frames-mac-0-sound.png` for the Sound dialog. Shell flow references (dialogs over the landing painting, not final look): `research/game-design/mockups/2026-10-17/v2-mac.png`, `v2-ipad.png`, `v2-iphone.png`.
+**Visual draft (Illusionist, Oct 2026):** `docs/art-direction/game-look.md` with `docs/art-direction/tokens.css`, `docs/art-direction/moodboard.png`, and static mocks `docs/art-direction/mocks/story-board-1920x1080.png`, `story-board.html`, `frames-mac-0-sound.png` is not in art-direction; use `design/game-design/mockups/2026-10-17/frames-mac-0-sound.png` for the Sound dialog. Shell flow references (dialogs over the landing painting, not final look): `design/game-design/mockups/2026-10-17/v2-mac.png`, `v2-ipad.png`, `v2-iphone.png`.
 
-**Requirements:** `research/game-design/playthrough-ui-notes-2026-10-17.md` (R3-UI-01, 03, 10–12, 11, 24–25, 30–33, 33b, 60, 64), `apps/bloodtower/spec.md` (D7, D28, V2-1 display only), `docs/deliveries/2026-10-17-shell-audio-and-covers.md` (audio levels; do not re-normalize).
+**Requirements:** `design/game-design/playthrough-ui-notes-2026-10-17.md` (R3-UI-01, 03, 10–12, 11, 24–25, 30–33, 33b, 60, 64), `apps/bloodtower/spec.md` (D7, D28, V2-1 display only), `docs/deliveries/2026-10-17-shell-audio-and-covers.md` (audio levels; do not re-normalize).
 
 **Code today:** `src/web/components/board/{StoryBoard.tsx,LiveBoard.tsx,SoundDialog.tsx,CameraStill.tsx,KeeperScene.tsx}`, `src/web/components/board/board.css`, `src/web/lib/audio/{layers.ts,boardAudio.ts}`, `src/web/components/title/TitleScreen.tsx` (Mac landing before `/board`), `src/e2e/tests/{board-look.spec.ts,opening-screens.spec.ts,sound-dialog.spec.ts,acceptance.spec.ts}`. Camera tracks and uniform-scale stills landed in #78; Sound dialog and layers in #83. iPad device CSS is out of scope unless a step says otherwise (Bob: iPad screens are fine).
 
@@ -67,7 +67,7 @@ Depends on: step 3 merged (recommended) or dialog frame delivered. Do not run un
 
 Missing asset: Illusionist **dialog frame** (in progress). Wrap the dialog in `DialogFrame` from `src/web/components/board/DialogFrame.tsx` (create swap point on first use). Until delivery, `DialogFrame` renders `.bt-dialog-frame-placeholder` only inside that file. Follow-up: swap in final dialog frame from Illusionist at `DialogFrame.tsx`; remove `ILLUSIONIST_PLACEHOLDER_DIALOG_FRAME`.
 
-Read CLAUDE.md, docs/art-direction/game-look.md (§2–3 frames, §4a type, §7 avoid), research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-03). Visual target: research/game-design/mockups/2026-10-17/frames-mac-0-sound.png. Code: SoundDialog.tsx, DialogFrame.tsx, board.css (.bt-sound-*; no duplicate frame chrome outside DialogFrame).
+Read CLAUDE.md, docs/art-direction/game-look.md (§2–3 frames, §4a type, §7 avoid), design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-03). Visual target: design/game-design/mockups/2026-10-17/frames-mac-0-sound.png. Code: SoundDialog.tsx, DialogFrame.tsx, board.css (.bt-sound-*; no duplicate frame chrome outside DialogFrame).
 
 Goal: the Sound dialog matches the Illusionist frame language over the landing painting, TV-readable type (≥ 28px labels), candle focus rings—not browser default grey card.
 
@@ -93,7 +93,7 @@ Depends on: none. Do not run until **window mask** is delivered unless Bob appro
 
 Missing asset: Illusionist **window mask** (in progress). Use `BOARD_WINDOW_MASK_URL` from `src/web/components/board/boardWindowMask.ts` as the only mask source (`ILLUSIONIST_PLACEHOLDER_WINDOW_MASK` until delivery). Wire `board.css` through `var(--bt-window-mask)` set from that export. Follow-up: swap in final window mask from Illusionist in `boardWindowMask.ts`; remove placeholder.
 
-Read CLAUDE.md, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-02), docs/research/splash-animation/README.md (motion-still technique, wish list). Code: board.css (.bt-board > .bt-board-backdrop), boardWindowMask.ts.
+Read CLAUDE.md, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-02), docs/research/splash-animation/README.md (motion-still technique, wish list). Code: board.css (.bt-board > .bt-board-backdrop), boardWindowMask.ts.
 
 Goal: the hero painting on the Story board (`/landing/hero.webp`) has slow, irregular window-glow flicker (motion-still: static art + mask layer), not a strobe.
 
@@ -120,7 +120,7 @@ Depends on: none. Run after play track (steps 6–11) and after **dialog frame**
 
 Missing asset: Illusionist **dialog frame** (in progress). Introduce `DialogFrame.tsx` here if step 1 has not run. Wrap each startup centre column panel (`SplashPanel`, tower/pick/settings/party/begin, etc.) in `DialogFrame`; placeholder chrome lives only in `DialogFrame.tsx`. Follow-up: swap in final dialog frame from Illusionist at `DialogFrame.tsx`.
 
-Read CLAUDE.md, apps/bloodtower/spec.md (D28: start-up dialogs not yet centred), research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-10 layer 3, R3-UI-11). Visual target: v2-mac.png (dialogs over painting). Code: StoryBoard.tsx, DialogFrame.tsx, board.css (grid for .bt-board-main), src/web/lib/screens.ts only if you need a helper for "is startup screen".
+Read CLAUDE.md, apps/bloodtower/spec.md (D28: start-up dialogs not yet centred), design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-10 layer 3, R3-UI-11). Visual target: v2-mac.png (dialogs over painting). Code: StoryBoard.tsx, DialogFrame.tsx, board.css (grid for .bt-board-main), src/web/lib/screens.ts only if you need a helper for "is startup screen".
 
 Goal: before `play`, the board is not a three-column dashboard: the landing painting fills the view, with one centred dialog (layer 3). Hunter roll and join QR are hidden or folded into the dialog area per R3-UI-11; the R2-01 status strip stays debug-only (`?debug=1`, already hidden in board-look).
 
@@ -146,7 +146,7 @@ Depends on: step 3 (centered shell). Blocked on **dialog frame** (same as step 3
 
 Missing asset: Illusionist **dialog frame** — carousel lives inside `DialogFrame` from step 3; do not add a second outer frame. Follow-up: swap in final dialog frame from Illusionist at `DialogFrame.tsx`.
 
-Read CLAUDE.md, spec.md D28, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-24, R3-UI-51). Visual: v2-mac.png carousel frame; docs/art-direction/game-look.md §3 ornate border on art. Code: StoryBoard.tsx (PickStoryPanel, CarouselPeek), board.css (.bt-carousel*).
+Read CLAUDE.md, spec.md D28, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-24, R3-UI-51). Visual: v2-mac.png carousel frame; docs/art-direction/game-look.md §3 ornate border on art. Code: StoryBoard.tsx (PickStoryPanel, CarouselPeek), board.css (.bt-carousel*).
 
 Goal: Pick Game reads as a centred parchment dialog with cover art in a plate frame, focused card dominant, neighbours peeking—matching D28 and the Oct 17 mac mock inside the startup shell.
 
@@ -169,7 +169,7 @@ Open a PR titled "feat(bloodtower): Pick Game carousel visuals (visuals step 4)"
 Branch: feat/visuals-05-startup-summary
 Depends on: step 3. Can run with step 6 only after 3 merges (rebases StoryBoard.tsx). Does not use dialog frame — summary is `.bt-panel` / ink panel per game-look.md §3.
 
-Read research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-25), archive/shell-prompts.md step 5 (future setup steps). Code: StoryBoard.tsx (new SummaryPanel or aside), board.css, src/web/lib/screens.ts helpers.
+Read design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-25), archive/shell-prompts.md step 5 (future setup steps). Code: StoryBoard.tsx (new SummaryPanel or aside), board.css, src/web/lib/screens.ts helpers.
 
 Goal: during startup, a summary panel echoes choices: game (cover + title), settings, tower state, hunters with holder, setup steps done. Empty items read "not chosen yet". Back clearing is engine behaviour—only display what state already holds.
 
@@ -263,7 +263,7 @@ Depends on: step 8. Run after **dialog frame** is delivered (or Bob approves pla
 
 Missing asset: Illusionist **dialog frame** (in progress). Small centred waiting UI must be wrapped in `DialogFrame` only; no ad-hoc border CSS elsewhere. Follow-up: swap in final dialog frame from Illusionist at `DialogFrame.tsx`.
 
-Read research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-10 layer 3, R3-UI-30) and R2-115 (research/game-design/r2-screen-flow.md). Code: StoryBoard PlayPanel, DialogFrame.tsx, board.css, src/web/lib/audio/layers.ts (isVisualMoment—text-only moments are not visual).
+Read design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-10 layer 3, R3-UI-30) and R2-115 (design/game-design/r2-screen-flow.md). Code: StoryBoard PlayPanel, DialogFrame.tsx, board.css, src/web/lib/audio/layers.ts (isVisualMoment—text-only moments are not visual).
 
 Goal: when play has no full-screen visual (no still, not Keeper, not clip), show a small centred waiting dialog over the painting with the prompt label ("Waiting for…"), not a full parchment page filling the column.
 
