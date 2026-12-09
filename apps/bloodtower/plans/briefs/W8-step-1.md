@@ -4,7 +4,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## Meta
 
-- Plan: Weekend, from `research/game-design/weekend-c1-acceptance.md` §4 (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W8 is the exit and quit step. W1 through W7 stay out of this file.
+- Plan: Weekend, from `design/game-design/weekend-c1-acceptance.md` §4 (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W8 is the exit and quit step. W1 through W7 stay out of this file.
 - Step: 1
 - Owner: Gamewright (design). This is the Wright build-lane brief. Warden reviews it for completeness. Wright implements only after it is merged and that review passes.
 - Related AREA/docs: AREA-077; AREA-052; DEC-218; DEC-219; DEC-208; DEC-214; DEC-229; DEC-155; SCR-020; SCR-021; weekend acceptance §4; `apps/bloodtower/src/e2e/tests/area-077.spec.ts`; `apps/bloodtower/src/e2e/tests/acceptance.spec.ts`; tower inventory command `lighting.all-off`.

@@ -6,7 +6,7 @@ Builds asset-studio P2 S3-fix to S9 (release 0.2), then Bloodtower A1 steps 2 to
 
 **Assumption, not a ruling:** Claude runs asset-studio's remaining P2 steps, since Bob asked for this plan to build them. Before each step starts, Claude checks for an open PR or `agent/*` branch on that step and stops it if one exists.
 
-Sources: [P2 plan](https://github.com/bpaksi/asset-studio/blob/main/plans/P2-asset-studio.md), [A1 plan](A1-asset-adapter.md), [A1-P2 requirements](../../../research/game-design/specs/A1-P2-requirements.md), asset-studio briefs `plans/briefs/P2-step-{3-store-correctness,5,7}.md`. P2 S10 to S15 and A1 steps 9, 10 and G-A1b (1.1) are out of scope.
+Sources: [P2 plan](https://github.com/bpaksi/asset-studio/blob/main/plans/P2-asset-studio.md), [A1 plan](A1-asset-adapter.md), [A1-P2 requirements](../../../design/game-design/specs/A1-P2-requirements.md), asset-studio briefs `plans/briefs/P2-step-{3-store-correctness,5,7}.md`. P2 S10 to S15 and A1 steps 9, 10 and G-A1b (1.1) are out of scope.
 
 ## Waves
 

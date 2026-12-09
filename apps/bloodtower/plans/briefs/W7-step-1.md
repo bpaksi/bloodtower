@@ -4,7 +4,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## Meta
 
-- Plan: Weekend, from `research/game-design/weekend-c1-acceptance.md` §3 "Move around the board" (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W7 is the move step. UI-023 names it the next build after the startup polish. W1 through W6 and W8 stay out of this file.
+- Plan: Weekend, from `design/game-design/weekend-c1-acceptance.md` §3 "Move around the board" (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W7 is the move step. UI-023 names it the next build after the startup polish. W1 through W6 and W8 stay out of this file.
 - Step: 1
 - Owner: Gamewright (design). This is the Wright build-lane brief. Warden reviews it for completeness. Wright implements only after it is merged and that review passes.
 - Related AREA/docs: AREA-077; UI-023; UI-028; UI-031; DEC-189; DEC-201; DEC-220; MEC-035; `apps/bloodtower/src/e2e/tests/area-077.spec.ts`; `apps/bloodtower/src/engine/loops/session/placeCaption.ts`. Playwright projects in `apps/bloodtower/src/e2e/playwright.config.ts`: `phone` (390×844), `ipad` (820×1180), `desktop` (1440×900, the Story board at `/board`).

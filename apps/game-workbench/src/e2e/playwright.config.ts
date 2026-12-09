@@ -22,7 +22,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // The same path as `pnpm start`: a production build, read-only, reading research/game-design.
+    // The same path as `pnpm start`: a production build, read-only, reading design/game-design.
     command: `pnpm -F game-workbench-web build && pnpm -F game-workbench-web exec next start -p ${PORT} -H 127.0.0.1`,
     url: baseURL,
     reuseExistingServer: false,

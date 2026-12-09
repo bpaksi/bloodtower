@@ -54,7 +54,7 @@ Conventions: line id = `<moment>.vo-NN` (matches manifest line ids); `(thought)`
 
 ## Retired ids (Loremaster, 2026-11-10, D-06 VO §7)
 
-These moments are taken out of `script.yaml`. Line ids are stable, so these ids are **retired and must never be reused**. They are the old companion-absence variants (`~no-<hunter>`) and private iPad moments (`.private.<hunter>`), which DEC-856 forbids (no companion or private variants). The A1 runbook flags them as silent `invalid-id` lines. 262 moments and 355 lines are retired. Every line id is `<moment>.vo-NN` under a moment listed here. The replacement copy is Loremaster's DRAFT script in `research/game-design/specs/dracula/script/`, and `script.yaml` is regenerated from it when the pack is rewritten. Until then, `scripts/dracula-pack-convert.py` would bring these ids back if it were rerun on the old `.md` scripts, so do not rerun it.
+These moments are taken out of `script.yaml`. Line ids are stable, so these ids are **retired and must never be reused**. They are the old companion-absence variants (`~no-<hunter>`) and private iPad moments (`.private.<hunter>`), which DEC-856 forbids (no companion or private variants). The A1 runbook flags them as silent `invalid-id` lines. 262 moments and 355 lines are retired. Every line id is `<moment>.vo-NN` under a moment listed here. The replacement copy is Loremaster's DRAFT script in `design/game-design/specs/dracula/script/`, and `script.yaml` is regenerated from it when the pack is rewritten. Until then, `scripts/dracula-pack-convert.py` would bring these ids back if it were rerun on the old `.md` scripts, so do not rerun it.
 
 - `n1-burgomasters-house.09.private.agnes`
 - `n1-burgomasters-house.09.private.tomas`

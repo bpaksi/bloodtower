@@ -17,6 +17,6 @@ pre-commit:
       # (apps/game-workbench/src/web/lib/cards.test.ts) runs here instead.
       # Two patterns: `**/` needs a folder, so the first covers the documents at the top.
       glob:
-        - "research/game-design/*.md"
-        - "research/game-design/**/*.md"
+        - "design/game-design/*.md"
+        - "design/game-design/**/*.md"
       run: pnpm check:cards

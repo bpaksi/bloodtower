@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const PLAN_PY = fileURLToPath(new URL("../.claude/skills/plan-run/plan.py", import.meta.url));
+const PLAN_PY = fileURLToPath(new URL("../.agents/skills/plan-run/plan.py", import.meta.url));
 
 const issue = (number, touches, { labels = [], kind = "kind:code" } = {}) => ({
   number,

@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 09-hints-and-rules
 - Kind: screen
 - Owner: Gamewright (brief, evals); a Wright developer (build); Loremaster (Copy table, step 45)
-- Related AREA/docs: PT-16 in `research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md` (and design-freeze.md section H); DEC-571; DEC-229 (Look up); UI-035 (Scroll); SCR-008 (Game settings); DEC-639; DEC-708; Q-259; LQ-3
+- Related AREA/docs: PT-16 in `design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md` (and design-freeze.md section H); DEC-571; DEC-229 (Look up); UI-035 (Scroll); SCR-008 (Game settings); DEC-639; DEC-708; Q-259; LQ-3
 - Evals: ./eval.md
 - Screen spec: ./screen-spec.md
 - Mockup: ./mockup.html (a Gamewright draft for the Illusionist to replace)

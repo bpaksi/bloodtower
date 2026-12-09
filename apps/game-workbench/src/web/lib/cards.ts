@@ -39,7 +39,7 @@ const PREFIX: Record<CardType, string> = {
   example: "EX",
 };
 
-/** Card format: research/game-design/cards/README.md. */
+/** Card format: design/game-design/cards/README.md. */
 export const GAME_CARDS: CardSchema = {
   types: CARD_TYPES,
   // Pieces keep their asset-catalog IDs (AST-B04 skulls); every other type is PREFIX-NNN.
@@ -52,7 +52,7 @@ export const GAME_CARDS: CardSchema = {
   },
   layers: LAYERS,
   rels: RELS,
-  dir: "research/game-design/cards",
+  dir: "design/game-design/cards",
   checkFields: checkFeel,
   render: renderMarkdown,
 };

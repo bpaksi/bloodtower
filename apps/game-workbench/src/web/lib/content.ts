@@ -8,7 +8,7 @@ import {
 } from "@dark-tower/workbench/server";
 import { GAME_IDS } from "./ids.ts";
 
-/** One markdown file in research/game-design, as the workbench shows it. */
+/** One markdown file in design/game-design, as the workbench shows it. */
 export type DesignDoc = Doc;
 
 export { repoRoot };
@@ -63,7 +63,7 @@ const GROUPS: { title: string; note: string; slugs: string[] }[] = [
 ];
 
 export function designDir(root = repoRoot()): string {
-  return path.join(root, "research", "game-design");
+  return path.join(root, "design", "game-design");
 }
 
 export function parseDoc(file: string, markdown: string): DesignDoc {

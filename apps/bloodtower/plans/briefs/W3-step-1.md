@@ -4,7 +4,7 @@ Keep this a checklist; do not write a second design doc.
 
 ## Meta
 
-- Plan: Weekend, from `research/game-design/weekend-c1-acceptance.md` (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W3 is the Pick Story slice of Production-ready start, after W1 and W2. W4 through W8 stay out of this file.
+- Plan: Weekend, from `design/game-design/weekend-c1-acceptance.md` (Bob, Blood Tower room, 2026-10-25, on main as #218 at `570aa333`). W3 is the Pick Story slice of Production-ready start, after W1 and W2. W4 through W8 stay out of this file.
 - Step: 1 (file `W3-step-1.md`)
 - Owner: Gamewright (design). This is the build-lane brief. Warden reviews it for completeness. Anvil implements only after it is merged and that review passes.
 - Related AREA/docs: AREA-049, AREA-050; SCR-007, UI-016, SCR-013, SCR-009; weekend acceptance, "Production-ready start" (the Pick Story carousel and the Dracula door only); `apps/bloodtower/src/e2e/playwright.config.ts` projects `phone`, `ipad`, and `desktop`.

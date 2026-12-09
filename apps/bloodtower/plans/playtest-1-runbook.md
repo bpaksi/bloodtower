@@ -247,7 +247,7 @@ Build playtest-1 step P5 (device menu shown on the board) for apps/bloodtower.
 
 Branch: feat/bloodtower-device-menu from the latest origin/main, in its own worktree. Depends on P3 and P8 being merged. Runbook: apps/bloodtower/plans/playtest-1-runbook.md §P5. Bob's rulings R4 and R5 (2026-10-20).
 
-Read first: CLAUDE.md, docs/sdlc.md, apps/bloodtower/spec.md (D7, D20, D25 focus-story as the model of a non-press message, the §3 contract), research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-38 menu on every device screen, R3-UI-39 board menu, R3-UI-40, R2-111, R2-113), the playtest notes for I7 and J1. Code: DeviceScreen.tsx, LiveDevice.tsx, controls.ts, StoryBoard.tsx, DialogFrame.tsx, src/protocols/messages.ts and control.ts, engine.ts, the hub.
+Read first: CLAUDE.md, docs/sdlc.md, apps/bloodtower/spec.md (D7, D20, D25 focus-story as the model of a non-press message, the §3 contract), design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-38 menu on every device screen, R3-UI-39 board menu, R3-UI-40, R2-111, R2-113), the playtest notes for I7 and J1. Code: DeviceScreen.tsx, LiveDevice.tsx, controls.ts, StoryBoard.tsx, DialogFrame.tsx, src/protocols/messages.ts and control.ts, engine.ts, the hub.
 
 This step changes messages and session state. Say so plainly in the PR.
 
@@ -312,7 +312,7 @@ Build playtest-1 step P8 (device polish) for apps/bloodtower.
 
 Branch: feat/bloodtower-device-polish from the latest origin/main, in its own worktree. Depends on P2 being merged (both edit DeviceScreen.tsx). Runbook: apps/bloodtower/plans/playtest-1-runbook.md §P8.
 
-Read first: CLAUDE.md, the playtest notes for B1 and B2, docs/art-direction/game-look.md with tokens.css, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-51 devices show no images). Code: DeviceScreen.tsx, JoinScreen.tsx, formFactor.ts, the device CSS.
+Read first: CLAUDE.md, the playtest notes for B1 and B2, docs/art-direction/game-look.md with tokens.css, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-51 devices show no images). Code: DeviceScreen.tsx, JoinScreen.tsx, formFactor.ts, the device CSS.
 
 Goal: the iPad never scrolls on a start-up screen, and nobody mistakes an option for Continue.
 

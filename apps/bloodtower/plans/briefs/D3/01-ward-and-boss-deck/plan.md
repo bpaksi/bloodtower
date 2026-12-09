@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 01-ward-and-boss-deck
 - Kind: fix (engine; the rulings are already on main)
 - Owner: Gamewright (brief, evals); Anvil (build, inspect first)
-- Related AREA/docs: issue #501; findings CB-04 and CB-05, test R04 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); rulings DEC-908 (CB-04) and DEC-909 (CB-05), both #509; index [research/game-design/audit-rulings-2026-11-13.md](../../../../../../research/game-design/audit-rulings-2026-11-13.md) section D3
+- Related AREA/docs: issue #501; findings CB-04 and CB-05, test R04 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); rulings DEC-908 (CB-04) and DEC-909 (CB-05), both #509; index [design/game-design/audit-rulings-2026-11-13.md](../../../../../../design/game-design/audit-rulings-2026-11-13.md) section D3
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: none (no screen change; the foe panel's counts are view data only)
