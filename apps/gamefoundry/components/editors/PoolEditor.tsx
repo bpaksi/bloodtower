@@ -4,6 +4,7 @@
 // the live preview cycling through the pool's draws.
 import type { SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
 import { useMemo, useState } from "react";
+import { own } from "../../lib/authoring.ts";
 import { moodsOf } from "../../lib/character.ts";
 import { stageLibraryOf } from "../../lib/stage.ts";
 import { moveItem } from "../../lib/timeline.ts";
@@ -18,7 +19,7 @@ export function PoolEditor({ ctx, pool }: { ctx: EditorContext; pool: Pool }) {
   // A story pool that appends shows its base refs too; only its own refs are edited here.
   const inherited = effective.refs.slice(0, Math.max(0, effective.refs.length - pool.refs.length));
   const appends = inherited.length > 0;
-  const disabled = ctx.authoring.disabled[ctx.row.id] ?? [];
+  const disabled = own(ctx.authoring.disabled, ctx.row.id) ?? [];
   const off = !ctx.editable || ctx.busy;
   const save = (next: Pool) => void ctx.save(next);
   const library = useMemo(() => stageLibraryOf(ctx.rows, ctx.packId), [ctx.rows, ctx.packId]);

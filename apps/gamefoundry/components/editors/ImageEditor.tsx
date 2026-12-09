@@ -4,7 +4,7 @@
 // history, review status, and the live stage preview.
 import type { SourceAsset } from "@dark-tower/pack-core";
 import { type PointerEvent, useMemo, useRef, useState } from "react";
-import type { Anchor } from "../../lib/authoring.ts";
+import { type Anchor, own } from "../../lib/authoring.ts";
 import { ownerOf, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import { type EditorContext, PromptHistory, StatusField, TakeStrip } from "./parts.tsx";
 import { StagePreview } from "./StagePreview.tsx";
@@ -163,7 +163,7 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
           <AnchorOverlay
             key={draft.file}
             src={packMediaUrl(owner, draft.file)}
-            anchor={ctx.authoring.anchors[ctx.row.id]}
+            anchor={own(ctx.authoring.anchors, ctx.row.id)}
             editable={ctx.editable}
             onSave={(anchor) => void ctx.authoringOp({ op: "anchor", row: ctx.row.key, ...anchor })}
             onLoadError={loadError(draft.file)}

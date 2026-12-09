@@ -9,6 +9,7 @@ import {
   type Authoring,
   type AuthoringOp,
   bindingIssues,
+  own,
   parseAuthoring,
   type StoredBinding,
 } from "../authoring.ts";
@@ -156,7 +157,7 @@ export async function applyAuthoring(
         prompt: op.prompt,
         ...(op.seed ? { seed: op.seed } : {}),
       };
-      next.history[row.id] = [...(next.history[row.id] ?? []), entry];
+      next.history[row.id] = [...(own(next.history, row.id) ?? []), entry];
       await writeAuthoring(ws, next);
       return;
     }
@@ -165,7 +166,7 @@ export async function applyAuthoring(
       const pool = assetOf(row, "pool");
       const refs = Array.isArray(pool.refs) ? (pool.refs as string[]) : [];
       const weights = Array.isArray(pool.weights) ? (pool.weights as number[]) : undefined;
-      const disabled = next.disabled[row.id] ?? [];
+      const disabled = own(next.disabled, row.id) ?? [];
       if (op.enabled) {
         if (!disabled.includes(op.ref)) {
           throw new GfError("GF_BAD_REQUEST", `${op.ref} is not a disabled variant of ${row.id}.`);

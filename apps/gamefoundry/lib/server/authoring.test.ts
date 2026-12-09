@@ -8,6 +8,7 @@ import { AUTHORING_FILE, type StoredBinding } from "../authoring.ts";
 import { setMoodSlot } from "../character.ts";
 import { storedValueFor } from "../edit-target.ts";
 import { GfError } from "../errors.ts";
+import { basePackJson } from "../fixtures.ts";
 import { applyAuthoring, parseOp } from "./authoring.ts";
 import { saveEntry } from "./edit.ts";
 import { openWorkspace } from "./packs.ts";
@@ -293,5 +294,52 @@ describe("beat binding saves", () => {
   it("rejects a malformed op", () => {
     expect(() => parseOp({ op: "explode" })).toThrow(GfError);
     expect(() => parseOp({ op: "variant", row: "assets:x", ref: "y" })).toThrow(GfError);
+  });
+});
+
+describe("prototype-named asset ids", () => {
+  const withAsset = (asset: object) => {
+    const pack = basePackJson() as { assets: Record<string, unknown> };
+    pack.assets = { ...pack.assets, constructor: asset };
+    packs.write("src/bloodtower-pack-base/pack.json", JSON.stringify(pack));
+  };
+
+  it("saves a prompt and its history for an asset called constructor", async () => {
+    withAsset({ type: "atomic", kind: "portrait", file: "img/sage.png" });
+    await applyAuthoring(packs.config, "base", {
+      op: "prompt",
+      row: "assets:constructor",
+      prompt: "p1",
+      seed: "1",
+    });
+    await applyAuthoring(packs.config, "base", {
+      op: "anchor",
+      row: "assets:constructor",
+      x: 0.1,
+      y: 0.2,
+    });
+    const side = sidecar(packs.baseDir);
+    expect(side.history.constructor.map((h: { prompt: string }) => h.prompt)).toEqual(["p1"]);
+    expect(side.anchors.constructor).toEqual({ x: 0.1, y: 0.2 });
+    expect(json(packs.baseDir).assets.constructor.prompt).toBe("p1");
+  });
+
+  it("disables and enables a variant of a pool called constructor", async () => {
+    withAsset({ type: "pool", refs: ["hall-line", "hall-voice"] });
+    await applyAuthoring(packs.config, "base", {
+      op: "variant",
+      row: "assets:constructor",
+      ref: "hall-line",
+      enabled: false,
+    });
+    expect(sidecar(packs.baseDir).disabled.constructor).toEqual(["hall-line"]);
+    expect(json(packs.baseDir).assets.constructor.refs).toEqual(["hall-voice"]);
+    await applyAuthoring(packs.config, "base", {
+      op: "variant",
+      row: "assets:constructor",
+      ref: "hall-line",
+      enabled: true,
+    });
+    expect(sidecar(packs.baseDir).disabled).toEqual({});
   });
 });

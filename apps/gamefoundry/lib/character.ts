@@ -1,5 +1,6 @@
 // The character editor's model: profile fields, the Mood × Asset matrix and its edits. Pure.
 import type { SourceCharacter } from "@dark-tower/pack-core";
+import { own as ownOf } from "./authoring.ts";
 
 export const PROFILE_FIELDS = [
   "race",
@@ -55,7 +56,7 @@ function cellOf(character: SourceCharacter, mood: string | null, column: MatrixC
     if (mood === null) {
       return { mood, column, own: true, delivery: { style: character.voice.style } };
     }
-    const own = character.voice.moods?.[mood];
+    const own = ownOf(character.voice.moods, mood);
     return {
       mood,
       column,
@@ -66,7 +67,7 @@ function cellOf(character: SourceCharacter, mood: string | null, column: MatrixC
   if (mood === null) {
     return { mood, column, own: true, refs: character.presentation.default[column].refs };
   }
-  const own = character.presentation.moods?.[mood]?.[column];
+  const own = ownOf(character.presentation.moods, mood)?.[column];
   return {
     mood,
     column,
@@ -109,7 +110,7 @@ export function setMoodSlot(
     return next;
   }
   const moods = { ...(next.presentation.moods ?? {}) };
-  const slots = { ...(moods[mood] ?? {}) };
+  const slots = { ...(ownOf(moods, mood) ?? {}) };
   if (refs === null) delete slots[slot];
   else slots[slot] = { type: "pool", refs, mode: "shuffle-bag", replace: false };
   moods[mood] = slots;

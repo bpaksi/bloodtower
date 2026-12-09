@@ -3,7 +3,7 @@
 // Pieces the focus editors share: the editor context, ref pickers, the review status with its
 // Approve button, the take strip and the prompt/seed history.
 import { useId, useState } from "react";
-import type { Authoring, AuthoringOp } from "../../lib/authoring.ts";
+import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
 import type { Mode, Row } from "../../lib/rows.ts";
 import type { Notice } from "../api.ts";
 
@@ -174,7 +174,7 @@ export function PromptHistory(props: {
   const { ctx } = props;
   const [prompt, setPrompt] = useState(props.prompt ?? "");
   const [seed, setSeed] = useState("");
-  const history = [...(ctx.authoring.history[ctx.row.id] ?? [])].reverse();
+  const history = [...(own(ctx.authoring.history, ctx.row.id) ?? [])].reverse();
   return (
     <section aria-label={props.label}>
       <h3>{props.label}</h3>

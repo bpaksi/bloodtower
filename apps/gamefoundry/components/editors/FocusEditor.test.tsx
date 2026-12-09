@@ -18,7 +18,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 
-const base = sourceBasePackSchema.parse(basePackJson()) as SourceBasePack;
+const basePack = sourceBasePackSchema.parse(basePackJson()) as SourceBasePack;
+const base = basePack;
 const story = sourceStoryPackSchema.parse(storyPackJson()) as SourceStoryPack;
 
 const binding = (patch: Partial<StoredBinding> = {}): StoredBinding => ({
@@ -44,8 +45,9 @@ afterEach(() => {
 function setup(
   mode: Mode,
   key: string,
-  opts: { authoring?: Authoring; baseAuthoring?: Authoring } = {},
+  opts: { authoring?: Authoring; baseAuthoring?: Authoring; base?: SourceBasePack } = {},
 ) {
+  const base = opts.base ?? basePack;
   const authoring = opts.authoring ?? emptyAuthoring();
   const baseAuthoring = opts.baseAuthoring ?? emptyAuthoring();
   const rows =
@@ -387,5 +389,39 @@ describe("beat editor", () => {
     expect(within(bar).getByText(/keep-bg|hall-line/).textContent).not.toBe(first);
     fireEvent.change(within(bar).getByLabelText("Test mood"), { target: { value: "angry" } });
     expect((within(bar).getByLabelText("Test mood") as HTMLSelectElement).value).toBe("angry");
+  });
+});
+
+describe("prototype-named asset ids", () => {
+  const packWith = (asset: object): SourceBasePack => {
+    const json = basePackJson() as { assets: Record<string, unknown> };
+    json.assets = { ...json.assets, constructor: asset };
+    return sourceBasePackSchema.parse(json) as SourceBasePack;
+  };
+
+  it("opens the image editor for a portrait called constructor with no history or anchor", () => {
+    setup("base", "assets:constructor", {
+      base: packWith({ type: "atomic", kind: "portrait", file: "img/sage.png" }),
+    });
+    expect(screen.getByText("No prompt history yet.")).toBeTruthy();
+    expect(screen.getByText(/Mouth anchor: not set/)).toBeTruthy();
+  });
+
+  it("opens the pool editor for a pool called constructor with nothing disabled", () => {
+    setup("base", "assets:constructor", { base: packWith({ type: "pool", refs: ["hall-line"] }) });
+    expect(screen.getByLabelText("Variants")).toBeTruthy();
+    expect(screen.queryByText("Disabled")).toBeNull();
+  });
+
+  it("builds the mood matrix for a mood called constructor", () => {
+    const json = basePackJson() as {
+      characters: { sage: { voice: { moods: Record<string, unknown> } } };
+    };
+    json.characters.sage.voice.moods = {
+      ...json.characters.sage.voice.moods,
+      constructor: { pace: 0.8 },
+    };
+    setup("base", "characters:sage", { base: sourceBasePackSchema.parse(json) as SourceBasePack });
+    expect(screen.getByTestId("cell-constructor-portrait").className).toContain("fallback");
   });
 });
