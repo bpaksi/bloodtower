@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@dark-tower/rng": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

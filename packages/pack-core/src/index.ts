@@ -1,4 +1,5 @@
 export * from "./assets.ts";
+export * from "./beats/index.ts";
 export * from "./catalog.ts";
 export * from "./character.ts";
 export * from "./conditions.ts";
@@ -9,6 +10,7 @@ export * from "./inherit.ts";
 export * from "./lint.ts";
 export * from "./metadata.ts";
 export * from "./quest.ts";
+export * from "./resolver/index.ts";
 export * from "./runtime.ts";
 export * from "./scenes.ts";
 export * from "./source.ts";
