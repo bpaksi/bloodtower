@@ -1,7 +1,9 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -12,6 +14,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runtimePackSchema } from "../index.ts";
 import { type CompileOptions, compilePack } from "./index.ts";
+import { writeAtomic } from "./media.ts";
 
 /** A PNG header with the given size: enough for the compiler's size reader. */
 const png = (width: number, height: number, seed = 0): Buffer => {
@@ -248,6 +251,77 @@ describe("incremental rebuilds", () => {
     rmSync(join(root, "out/base/media/base/img/sage.png"));
     const again = await compilePack(opts());
     expect(again.media.copied).toEqual(["media/base/img/sage.png"]);
+  });
+});
+
+// A read-only output folder makes a copy fail. Root ignores file modes, so these skip as root.
+const asRoot = process.getuid?.() === 0;
+const readOnly = async <T>(dir: string, run: () => Promise<T>): Promise<T> => {
+  chmodSync(join(root, dir), 0o555);
+  try {
+    return await run();
+  } finally {
+    chmodSync(join(root, dir), 0o755);
+  }
+};
+const cacheOf = (id: string): Record<string, { sha256: string }> =>
+  JSON.parse(readFileSync(join(root, "out", id, ".compile-cache.json"), "utf8"));
+
+describe("a failed media copy (review round 1)", () => {
+  it.skipIf(asRoot)("is copied cleanly by the next compile, never skipped", async () => {
+    await compilePack(opts());
+    const before = cacheOf("base")["media/base/vo/hall.ogg"]?.sha256;
+    write("src/base/vo/hall.ogg", "OggS voice, take two");
+
+    const failed = await readOnly("out/base/media/base/vo", () => compilePack(opts()));
+    expect(failed.ok).toBe(false);
+    expect(failed.errors).toContainEqual(expect.objectContaining({ code: "media-copy" }));
+    // The cache still describes the old output file, and the old file is whole.
+    expect(cacheOf("base")["media/base/vo/hall.ogg"]?.sha256).toBe(before);
+    expect(readFileSync(join(root, "out/base/media/base/vo/hall.ogg"), "utf8")).toBe("OggS voice");
+
+    const next = await compilePack(opts());
+    expect(next.ok).toBe(true);
+    expect(next.media.copied).toEqual(["media/base/vo/hall.ogg"]);
+    expect(readFileSync(join(root, "out/base/media/base/vo/hall.ogg"), "utf8")).toContain("two");
+  });
+
+  it.skipIf(asRoot)("leaves the last good manifest, media and cache in place", async () => {
+    await compilePack(opts());
+    const manifest = readFileSync(join(root, "out/base/manifest.json"), "utf8");
+    const cache = cacheOf("base");
+
+    // hall.ogg is no longer used, and the changed sage.png cannot be copied.
+    const base = basePack();
+    const { "hall-voice": _gone, ...assets } = base.assets;
+    writePack("src/base", {
+      ...base,
+      assets: {
+        ...assets,
+        "hall-scene": { type: "composite", layers: { speaker: { character: "sage" } } },
+      },
+    });
+    write("src/base/img/sage.png", png(64, 64, 7));
+    const failed = await readOnly("out/base/media/base/img", () => compilePack(opts()));
+    expect(failed.ok).toBe(false);
+    expect(failed.media.removed).toEqual([]);
+    expect(existsSync(join(root, "out/base/media/base/vo/hall.ogg"))).toBe(true);
+    expect(readFileSync(join(root, "out/base/manifest.json"), "utf8")).toBe(manifest);
+    expect(cacheOf("base")).toEqual(cache);
+
+    const next = await compilePack(opts());
+    expect(next.ok).toBe(true);
+    expect(next.media.copied).toEqual(["media/base/img/sage.png"]);
+    expect(next.media.removed).toEqual(["media/base/vo/hall.ogg"]);
+  });
+});
+
+describe("writeAtomic", () => {
+  it("uses a temp file of its own, so two writes to one file do not collide", async () => {
+    const file = join(root, "out/x/manifest.json");
+    await Promise.all(Array.from({ length: 8 }, (_, i) => writeAtomic(file, `${i}\n`)));
+    expect(readFileSync(file, "utf8")).toMatch(/^\d\n$/);
+    expect(readdirSync(join(root, "out/x"))).toEqual(["manifest.json"]);
   });
 });
 
