@@ -1,0 +1,30 @@
+{
+  "name": "gamefoundry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gamefoundry: the pack, character, story and asset authoring app. Opens the base pack (read/write) or a story pack over a read-only base, and compiles into PACKS_DIR.",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 4799",
+    "build": "next build",
+    "start": "next start -p 4799",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dark-tower/pack-core": "workspace:*",
+    "@dark-tower/stage-player": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "29.1.1",
+    "vitest": "5.0.4"
+  }
+}
