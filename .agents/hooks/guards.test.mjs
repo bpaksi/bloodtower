@@ -656,6 +656,126 @@ describe("a guard that cannot read its input", () => {
   });
 });
 
+describe("pr-body-guard", () => {
+  const FILLED_FOR_BOB = [
+    "## For Bob",
+    "Decision asked: merge",
+    "Time needed: ~5 min",
+    "Already proven by CI (skip these): unit tests",
+    "Try it: n/a (CI only)",
+    "Look closely at: the hook paths, which every agent now loads from .agents/",
+    "Screenshots: none (no UI)",
+  ].join("\n");
+  const body = (forBob = FILLED_FOR_BOB) =>
+    `Closes #1\n\n## Summary\nx\n\n${forBob}\n\n## Risks\nnone\n`;
+  // Double-quotes text the way a shell command would carry it, newlines and all.
+  const dq = (text) => `"${text.replace(/(["\\$`])/g, "\\$1")}"`;
+  const create = (text) => `gh pr create --title "feat: x" --body ${dq(text)}`;
+  let bodyDir;
+  before(() => {
+    bodyDir = join(tmp, "pr-bodies");
+    mkdirSync(bodyDir);
+    writeFileSync(join(bodyDir, "good.md"), body());
+    writeFileSync(join(bodyDir, "no-section.md"), "Closes #1\n\n## Summary\nx\n");
+  });
+  const inRepo = (hook, command) => shell(hook, command, REPO);
+
+  cases("pr-body-guard", inRepo, ALLOWED, [
+    "gh pr view 12",
+    "gh pr list --state open",
+    "gh pr edit 12 --body hello",
+    'git commit -m "gh pr create is guarded"',
+    'echo "gh pr create"',
+  ]);
+
+  it("allows gh pr create whose body has a filled For Bob section", () => {
+    assert.equal(inRepo("pr-body-guard", create(body())), ALLOWED);
+    assert.equal(inRepo("pr-body-guard", `gh pr create -t x --body=${dq(body())}`), ALLOWED);
+    assert.equal(inRepo("pr-body-guard", `gh pr create -t x -b ${dq(body())}`), ALLOWED);
+    assert.equal(inRepo("pr-body-guard", `git push -u origin HEAD && ${create(body())}`), ALLOWED);
+  });
+
+  it("allows a body given as a heredoc or a file", () => {
+    assert.equal(
+      inRepo("pr-body-guard", `gh pr create --title x --body "$(cat <<'EOF'\n${body()}\nEOF\n)"`),
+      ALLOWED,
+    );
+    assert.equal(
+      inRepo("pr-body-guard", `gh pr create --title x --body-file ${join(bodyDir, "good.md")}`),
+      ALLOWED,
+    );
+    assert.equal(
+      inRepo("pr-body-guard", `gh pr create --title x -F ${join(bodyDir, "good.md")}`),
+      ALLOWED,
+    );
+  });
+
+  it("blocks gh pr create with no body to check", () => {
+    for (const command of [
+      "gh pr create",
+      'gh pr create --title "feat: x"',
+      "gh pr create --fill",
+      "gh pr create --web",
+      "gh pr create --title x --body-file -",
+      'gh pr create --title x --body "$(some-generator)"',
+      `gh pr create --title x --body-file ${join(bodyDir, "missing.md")}`,
+    ]) {
+      assert.equal(inRepo("pr-body-guard", command), BLOCKED, command);
+    }
+  });
+
+  it("blocks a body whose For Bob section is missing, empty or still the template", () => {
+    const empty = FILLED_FOR_BOB.replace("Time needed: ~5 min", "Time needed:");
+    const template = [
+      "## For Bob",
+      "Decision asked: merge | ruling on <x> | visual sign-off on <EV-xx>",
+      "Time needed: ~<n> min",
+      "Already proven by CI (skip these): <EVs and specs>",
+      "Try it: `pnpm wt <branch>` → `pnpm dev` (port from .wt.json) → <URL>, <viewport/device>",
+      "Look closely at: <risky file or behaviour, and why>",
+      "Screenshots: actual | mockup",
+    ].join("\n");
+    const placeholder = FILLED_FOR_BOB.replace("merge", "ruling on <x>");
+    for (const text of [
+      "Closes #1\n\n## Summary\nx\n",
+      body(empty),
+      body(template),
+      body(placeholder),
+      body("## For Bob\n"),
+    ]) {
+      assert.equal(inRepo("pr-body-guard", create(text)), BLOCKED, text);
+    }
+    assert.equal(
+      inRepo(
+        "pr-body-guard",
+        `gh pr create --title x --body-file ${join(bodyDir, "no-section.md")}`,
+      ),
+      BLOCKED,
+    );
+    assert.equal(
+      inRepo(
+        "pr-body-guard",
+        `gh pr create --title x --body "$(cat <<'EOF'\n${body(empty)}\nEOF\n)"`,
+      ),
+      BLOCKED,
+    );
+  });
+
+  it("names the missing section in what it tells the agent", () => {
+    const res = spawnSync("node", [join(HOOKS, "pr-body-guard.mjs")], {
+      input: JSON.stringify({
+        tool_name: "Bash",
+        cwd: REPO,
+        tool_input: { command: create("Closes #1\n") },
+      }),
+      encoding: "utf8",
+    });
+    assert.equal(res.status, BLOCKED);
+    assert.match(res.stderr, /For Bob/);
+    assert.match(res.stderr, /pull_request_template/);
+  });
+});
+
 describe("the hook commands in settings.json", () => {
   const settings = JSON.parse(readFileSync(join(REPO, ".claude/settings.json"), "utf8"));
   const guards = settings.hooks.PreToolUse.flatMap((group) => group.hooks).map(
@@ -666,22 +786,27 @@ describe("the hook commands in settings.json", () => {
   const runIn = (name, source) => {
     const dir = makeRepo(name, "feat/app-thing");
     if (source !== undefined) {
-      mkdirSync(join(dir, ".claude/hooks"), { recursive: true });
+      mkdirSync(join(dir, ".agents/hooks"), { recursive: true });
       for (const hook of [
         "worktree-guard",
         "protect-intent",
         "no-main-commit",
         "pin-guard",
         "test-lock",
+        "pr-body-guard",
       ]) {
-        writeFileSync(join(dir, `.claude/hooks/${hook}.mjs`), source);
+        writeFileSync(join(dir, `.agents/hooks/${hook}.mjs`), source);
       }
     }
     return guards.map((command) => spawnSync("sh", ["-c", command], { cwd: dir, input }).status);
   };
 
-  it("covers every guard entry: four on edits, five on shell commands", () => {
-    assert.equal(guards.length, 9);
+  it("covers every guard entry: four on edits, six on shell commands", () => {
+    assert.equal(guards.length, 10);
+  });
+
+  it("runs every guard from the shared .agents/hooks folder", () => {
+    for (const command of guards) assert.match(command, /\$d\/\.agents\/hooks\/[a-z-]+\.mjs/);
   });
 
   it("blocks when a guard cannot load or crashes before it decides", () => {

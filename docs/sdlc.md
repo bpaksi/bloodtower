@@ -1,6 +1,6 @@
 # How Bloodtower applies the AI-Native SDLC Playbook
 
-> **Note:** Active planning and parallel dispatch now follow forgekit — see [AGENTS.md](../AGENTS.md) and [`.claude/skills/plan-run/PLAN-FORMAT.md`](../.claude/skills/plan-run/PLAN-FORMAT.md). Who does what, the review matrix, review rounds and the merge rule are AGENTS.md's Agentic SDLC section; `plan-run` (or `bt-build`, for Bloodtower's defaults) runs them for `Plan:` milestones. Where this document and AGENTS.md differ, AGENTS.md wins. This document remains the reference for Bloodtower-specific guardrails, the lite CI allowlist, the verifier's eval table, plan gates, and brief/eval conventions.
+> **Note:** Active planning and parallel dispatch now follow forgekit — see [AGENTS.md](../AGENTS.md) and [`.agents/skills/plan-run/PLAN-FORMAT.md`](../.agents/skills/plan-run/PLAN-FORMAT.md). Who does what, the review matrix, review rounds and the merge rule are AGENTS.md's Agentic SDLC section; `plan-run` (or `bt-build`, for Bloodtower's defaults) runs them for `Plan:` milestones. Where this document and AGENTS.md differ, AGENTS.md wins. This document remains the reference for Bloodtower-specific guardrails, the lite CI allowlist, the verifier's eval table, plan gates, and brief/eval conventions.
 
 Source: [The AI-Native SDLC Playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook). This repo uses a **lean solo loop**: Bob is originator, product owner and tech lead. Agents plan, build and self-verify, and every change reaches `main` through a squash-merged pull request on `bpaksi/bloodtower`. Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs. Agents still never merge (AGENTS.md's "Who does what" says which agent does what). Bob's sign-off is also required at the named gates (below).
 
@@ -87,40 +87,41 @@ Reading a shell command is a guess about where it runs. When a `cd` or `git -C` 
 | No raw-bytes message type in a tower protocol | Protocol unit test plus a reviewer check |
 | Test-first bug fixes | `/bugfix` skill: commit the failing test first. A hook blocks edits and shell changes to test files on `fix/*` branches after the first commit. Removing a `.fails` marker, and nothing else, stays allowed so the fix can be proven. |
 | Cross-app imports | Apps never import from another app's folder; shared code goes through `packages/`. `scripts/check-imports.mjs` in `pnpm check` fails on a cross-app import; reviewers check too. |
-| Format/lint | PostToolUse hook runs `biome check --write` on edited files (`.claude/hooks/format.sh` and `.agents/hooks/format.mjs`) |
+| Format/lint | PostToolUse hook runs `biome check --write` on edited files (`.agents/hooks/format.sh` and `.agents/hooks/format.mjs`) |
+| A PR body follows the PR template | `pr-body-guard` (`.agents/hooks/pr-body-guard.mjs`, in both `.claude/settings.json` and `.agents/hooks.json`) blocks `gh pr create` when the body lacks the `## For Bob` section of `.github/pull_request_template.md`, leaves a field empty, or leaves a `<...>` placeholder in it. It reuses the rules of `scripts/check-for-bob.mjs`, as for a `merge:bob` PR. |
 | Secrets | `.env*` denied in `.claude/settings.json` permissions and `.agents/hooks/protect-env.mjs` |
 
 ## Agent config (root, created in tower-poc M0, used by every app)
 
-`AGENTS.md` is the single source of truth for SDLC rules, repo conventions, commands, safety rules, and hooks. `CLAUDE.md` imports `@AGENTS.md`; `GEMINI.md` points Antigravity (via T3 Code) to `AGENTS.md` and maps Claude tool/model names. `.agents/` bridges Antigravity into the shared skills and guard hooks under `.claude/` with no duplicated logic.
+`AGENTS.md` is the single source of truth for SDLC rules, repo conventions, commands, safety rules, and hooks. `CLAUDE.md` imports `@AGENTS.md`; `GEMINI.md` points Antigravity (via T3 Code) to `AGENTS.md` and maps Claude tool/model names. `.agents/` is the vendor-neutral home of the shared hooks, skills and role playbooks, and `.claude/` only points into it (`.claude/settings.json` runs the hooks from `.agents/hooks/`; `.claude/skills` and `.claude/agents` are relative symlinks to `.agents/skills` and `.agents/roles`), so Claude Code and Antigravity run the same files with no duplicated logic.
 
 ```text
 AGENTS.md                       # Agentic SDLC + repo map, commands, conventions, hooks, known mistakes
 CLAUDE.md                       # thin Claude Code entry point importing @AGENTS.md
 GEMINI.md                       # thin Antigravity (T3 Code) entry point referencing AGENTS.md + tool/model mapping
 REVIEW.md                       # review passes: bugs, physical-action safety, spec/plan compliance; what blocks (as §4); nit cap 5
-.agents/skills.json             # exposes all shared skills from .claude/skills/ to Antigravity
-.agents/hooks.json              # Antigravity PreToolUse/PostToolUse hooks wrapping .claude/hooks/
-.agents/hooks/*.mjs             # Antigravity adapters (run-guards, protect-env, format) + hooks.test.mjs run by pnpm check
-.claude/settings.json           # Claude Code hooks + permissions
-.claude/hooks/*.mjs, format.sh    # shared guards, with hooks.test.mjs run by pnpm check
-.claude/agents/verifier.md      # fresh context: runs the feature's eval.md and posts the eval table (screenshot EVs side by side, no pixel threshold); no eval.md: checks + Playwright + screenshots; reports, never fixes code or evals (model: haiku)
-.claude/agents/adversary-bugs.md  # optional instructions a Review B reviewer may follow: adversarial PR review, all REVIEW.md passes; fix-check in rounds 2-3 (model: sonnet)
-.claude/agents/adversary-prd.md   # optional extra check when a step claims PRD/AT/SC ids: checks them against the diff (model: haiku)
-.claude/agents/developer.md     # builds one plan step in its own worktree with tests, pushes, opens the PR (model: sonnet; Opus only when the step says `Model: opus`)
-.claude/agents/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready to merge, in order; stops at Bob's gates (model: sonnet)
-.claude/agents/requirement-review.md  # reviews one step's requirements before build: conflicts, gaps, untestable criteria, open rulings, out-of-scope Touches (model: sonnet)
-.claude/skills/new-app/SKILL.md            # scaffold apps/<name>/ with README, intent, tier
-.claude/skills/tower-capability/SKILL.md   # tower apps: inventory → protocol → executor → UI → test → gap
-.claude/skills/bugfix/SKILL.md             # failing test first
-.claude/skills/gap-entry/SKILL.md          # gap with evidence + confidence
-.claude/skills/stitch/SKILL.md             # third-party: drives the `stitch` CLI (Stitch designs, DESIGN.md); project bound in .stitch.json
-.claude/skills/scrollytelling/SKILL.md     # third-party: guidance for scroll-driven pages (layout patterns, accessibility, performance)
-.claude/skills/bt-assets/SKILL.md             # Bloodtower: needs, render, pack, import and redo for a story's assets
-.claude/skills/bt-build/SKILL.md              # Bloodtower: start a batch of plan issues with plan-run, Hammer only, cap 2
-.claude/skills/bt-design-session/SKILL.md     # Bloodtower: a game-design session in its own worktree, one question at a time, one card commit per ruling
-.claude/skills/cleanup-worktrees/SKILL.md     # run `pnpm cleanup:worktrees`, show the table, remove the SAFE rows after Bob's OK
-.claude/skills/google-tts/SKILL.md            # text to speech with the Gemini API, for voice lines
+.agents/skills.json             # exposes all shared skills from .agents/skills/ to Antigravity
+.agents/hooks.json              # Antigravity PreToolUse/PostToolUse hooks running the guards in .agents/hooks/
+.agents/hooks/*.mjs, format.sh  # shared guards (incl. pr-body-guard), Antigravity adapters (run-guards, protect-env, format), and guards.test.mjs + hooks.test.mjs run by pnpm check
+.claude/settings.json           # Claude Code hooks (run from .agents/hooks/) + permissions
+.claude/skills, .claude/agents  # relative symlinks to .agents/skills and .agents/roles
+.agents/roles/verifier.md      # fresh context: runs the feature's eval.md and posts the eval table (screenshot EVs side by side, no pixel threshold); no eval.md: checks + Playwright + screenshots; reports, never fixes code or evals (model: haiku)
+.agents/roles/adversary-bugs.md  # optional instructions a Review B reviewer may follow: adversarial PR review, all REVIEW.md passes; fix-check in rounds 2-3 (model: sonnet)
+.agents/roles/adversary-prd.md   # optional extra check when a step claims PRD/AT/SC ids: checks them against the diff (model: haiku)
+.agents/roles/developer.md     # builds one plan step in its own worktree with tests, pushes, opens the PR (model: sonnet; Opus only when the step says `Model: opus`)
+.agents/roles/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready to merge, in order; stops at Bob's gates (model: sonnet)
+.agents/roles/requirement-review.md  # reviews one step's requirements before build: conflicts, gaps, untestable criteria, open rulings, out-of-scope Touches (model: sonnet)
+.agents/skills/new-app/SKILL.md            # scaffold apps/<name>/ with README, intent, tier
+.agents/skills/tower-capability/SKILL.md   # tower apps: inventory → protocol → executor → UI → test → gap
+.agents/skills/bugfix/SKILL.md             # failing test first
+.agents/skills/gap-entry/SKILL.md          # gap with evidence + confidence
+.agents/skills/stitch/SKILL.md             # third-party: drives the `stitch` CLI (Stitch designs, DESIGN.md); project bound in .stitch.json
+.agents/skills/scrollytelling/SKILL.md     # third-party: guidance for scroll-driven pages (layout patterns, accessibility, performance)
+.agents/skills/bt-assets/SKILL.md             # Bloodtower: needs, render, pack, import and redo for a story's assets
+.agents/skills/bt-build/SKILL.md              # Bloodtower: start a batch of plan issues with plan-run, Hammer only, cap 2
+.agents/skills/bt-design-session/SKILL.md     # Bloodtower: a game-design session in its own worktree, one question at a time, one card commit per ruling
+.agents/skills/cleanup-worktrees/SKILL.md     # run `pnpm cleanup:worktrees`, show the table, remove the SAFE rows after Bob's OK
+.agents/skills/google-tts/SKILL.md            # text to speech with the Gemini API, for voice lines
 ```
 
 ## Commands
@@ -164,9 +165,9 @@ An app plan names which of these it uses. Batch evidence (below) is posted for B
 
 ## Who runs the agents
 
-AGENTS.md's "Who does what" is the source: coding agents are Claude Code in T3 threads on Anvil and Hammer, Wright (Grok Bot) writes Review A, a non-author coding agent writes Review B and Low reviews (Claude Sonnet 5.5 in Bloodtower; Grok Bot may write config and skill-text Low reviews; see the Reviewers section of `.claude/skills/bt-build/SKILL.md`), and Gamewright, Loremaster and Illusionist return design, story and art as git bundles. Bloodtower adds:
+AGENTS.md's "Who does what" is the source: coding agents are Claude Code in T3 threads on Anvil and Hammer, Wright (Grok Bot) writes Review A, a non-author coding agent writes Review B and Low reviews (Claude Sonnet 5.5 in Bloodtower; Grok Bot may write config and skill-text Low reviews; see the Reviewers section of `.agents/skills/bt-build/SKILL.md`), and Gamewright, Loremaster and Illusionist return design, story and art as git bundles. Bloodtower adds:
 
-- **The coordinator** for a `Plan:` milestone is the `plan-run` session (`bt-build` sets Bloodtower's defaults). It dispatches children, sends the reviews, and reports a PR ready to Bob. `.claude/agents/coordinator.md` is only for a batch of an older app plan in `apps/<app>/plans/`.
+- **The coordinator** for a `Plan:` milestone is the `plan-run` session (`bt-build` sets Bloodtower's defaults). It dispatches children, sends the reviews, and reports a PR ready to Bob. `.agents/roles/coordinator.md` is only for a batch of an older app plan in `apps/<app>/plans/`.
 - **Tower and hardware work** needs the Bluetooth link, so it runs with Bob present on the machine the tower is paired with. Local step agents there use the `pnpm wt` worktree flow below; plan-run children use their own worktrees.
 - **Claude Desktop sessions** each make their own worktree under `.claude/worktrees/` on a `claude/<name>` branch. They do not use `pnpm wt`, so they have no `.wt.json` and no `worktree-guard`. A session that ends without a PR, or whose PR has merged, removes that worktree and branch (§8).
 
@@ -264,8 +265,8 @@ Approving the plan (G-plan) approves its batches. A step may not start before it
    - **e2e.** A pull request that touches `apps/bloodtower/`, `packages/`, `packs/`, a root config file, `scripts/` or a workflow also runs the Playwright suite. Other apps, `design/`, `docs/`, `.claude/`, `.agents/`, root documents, and Bloodtower's own `plans/`, `docs/` and markdown files do not: nothing the build, the host or the e2e tests read is in them. Pushes to main run it from `e2e-main.yml`, which is not required.
 
    The required status is still the job named `check`. It is now the last job and fails if any job before it failed or was cancelled.
-3. The verifier (`.claude/agents/verifier.md`) is launched in a fresh context, never in the implementer's session. For a feature PR with an `eval.md`, it posts the eval table on each head the reviews read, and after each code-changing fix round.
-4. **Reviews, at most 3 rounds.** Which reviews a PR gets, who writes them, what a round is, and the comment header each review starts with are AGENTS.md's (Agentic SDLC, "Who does what" and "Rules"); `plan-run` runs them for `Plan:` milestone PRs, and `bt-build` puts Review B and Low reviews on Claude Sonnet 5.5 (see the Reviewers section of `.claude/skills/bt-build/SKILL.md`). In short:
+3. The verifier (`.agents/roles/verifier.md`) is launched in a fresh context, never in the implementer's session. For a feature PR with an `eval.md`, it posts the eval table on each head the reviews read, and after each code-changing fix round.
+4. **Reviews, at most 3 rounds.** Which reviews a PR gets, who writes them, what a round is, and the comment header each review starts with are AGENTS.md's (Agentic SDLC, "Who does what" and "Rules"); `plan-run` runs them for `Plan:` milestone PRs, and `bt-build` puts Review B and Low reviews on Claude Sonnet 5.5 (see the Reviewers section of `.agents/skills/bt-build/SKILL.md`). In short:
    - **Review matrix.** Product-behavior code gets Review A (Wright, Grok Bot) and Review B (a non-author coding agent). Build, CI and tooling config (`kind:config`) gets one Low review, by Grok Bot (bt-build) or a non-author coding agent; art gets one by a coding agent. A mixed PR takes the highest gate. Test-only, docs-only, design and story PRs get no review and merge on green.
    - **Verdicts.** Each review is a PR comment whose first line is `Review A (Grok Bot), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Review B (<who>)`, `Low review (<who>)`). GitHub does not let an account approve its own PR and every agent posts as Bob, so these lines, for the PR's current head, are what count.
    - **Round 1** reviews the whole PR. A reviewer may follow `adversary-bugs` (bugs, edge cases, races, security and privacy, tower safety, weak tests, every `REVIEW.md` pass) and, when the step claims PRD, AT or SC ids, `adversary-prd`.
@@ -288,7 +289,7 @@ When a batch has merged, the coordinator posts one summary (as a comment on the 
 
 ### 6. Coordinator
 
-For a `Plan:` milestone the coordinator is the `plan-run` session (`bt-build` for Bloodtower's defaults); this section describes `.claude/agents/coordinator.md`, which runs a batch of an older app plan in `apps/<app>/plans/`. It:
+For a `Plan:` milestone the coordinator is the `plan-run` session (`bt-build` for Bloodtower's defaults); this section describes `.agents/roles/coordinator.md`, which runs a batch of an older app plan in `apps/<app>/plans/`. It:
 
 - reads the approved plan and the next batch whose dependencies are met,
 - runs `pnpm wt` for each step and starts one developer agent per worktree,
@@ -312,7 +313,7 @@ Token use and wall-clock time are the same problem here: on 2026-10-19 the visua
 
 Local worktrees and branches should mirror open work: one branch per open PR, plus anything still being built. Squash merges and `gh pr merge --delete-branch` remove only the remote branch, so the local side drifts unless something removes it.
 
-- **A `Plan:` milestone PR, at `plan:ready`:** the coordinator removes the child's worktree under `.plan-worktrees` and its local branch when it marks the PR ready, before Bob merges, if the worktree is clean and fully pushed and the branch tip is the PR head ([bt-build, Closeout at `plan:ready`](../.claude/skills/bt-build/SKILL.md#closeout-at-planready)). A later fix round recreates the worktree from the remote branch. The merge only re-checks.
+- **A `Plan:` milestone PR, at `plan:ready`:** the coordinator removes the child's worktree under `.plan-worktrees` and its local branch when it marks the PR ready, before Bob merges, if the worktree is clean and fully pushed and the branch tip is the PR head ([bt-build, Closeout at `plan:ready`](../.agents/skills/bt-build/SKILL.md#closeout-at-planready)). A later fix round recreates the worktree from the remote branch. The merge only re-checks.
 - **After Bob merges a coordinator batch PR:** `pnpm wt:rm <branch>` (§4, step 7).
 - **Everything else** (Desktop session worktrees, branches with no worktree, detached review worktrees, a PR merged by hand or by a cloud agent): `pnpm cleanup:worktrees`. It prints SAFE and KEEP rows and changes nothing; `--apply` removes the SAFE rows (`git worktree remove` without `--force`, then `git branch -D`, then `git worktree prune`). A row is SAFE only when it is clean, has no open PR, and its tip is a merged PR's head or inside it, or it holds no commit beyond `origin/main`. It never touches `main`, the main checkout, the worktree it runs in, or the remote.
 - **When:** after each batch (the coordinator includes the report in its summary and does not apply it), and when Bob runs `/cleanup-worktrees`. Bob says OK before anything is removed. A KEEP row with unmerged commits or uncommitted files is Bob's to push, finish or drop.

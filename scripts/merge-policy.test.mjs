@@ -467,7 +467,7 @@ describe("merge-policy bob tier", () => {
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
-    ".claude/skills/plan-run/SKILL.md",
+    ".agents/skills/plan-run/SKILL.md",
     ".agents/hooks.json",
     ".github/workflows/check.yml",
     "scripts/wt.mjs",
