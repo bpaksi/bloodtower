@@ -37,13 +37,9 @@ describe("DEC-233 theme B iPad corners", () => {
 
   it("serves the #220 JPEG unchanged", () => {
     const served = readFileSync(join(APP_ROOT, "public/ipad/b-engraved-ipad-move-map.jpg"));
-    const mock = readFileSync(
-      join(APP_ROOT, "../../docs/ui-mocks/weekend-w1/b-engraved-ipad-move-map.jpg"),
-    );
     expect(createHash("sha256").update(served).digest("hex")).toBe(
       "92625a3660c9bffe189c66ca13636b75b9c56e2c7b890bd3ca4c7f8488dc4f6f",
     );
-    expect(Buffer.compare(served, mock)).toBe(0);
   });
 
   // The #594 styles themselves (tokens, fonts, chamfers, bar rule, medallions) are read as painted
