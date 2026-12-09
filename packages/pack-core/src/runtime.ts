@@ -1,0 +1,30 @@
+import { z } from "zod";
+import { assetMapSchema, runtimeAssetSchema } from "./assets.ts";
+import { runtimeCharacterSchema } from "./character.ts";
+import { idSchema, semverSchema } from "./ids.ts";
+import { boardSchema, questSchema } from "./quest.ts";
+import { checkClosedRefs } from "./refs.ts";
+
+export const PACK_V3_RUNTIME_FORMAT = "pack-v3-runtime" as const;
+
+/**
+ * A Compiled Runtime Pack: base and story already merged, so it is flat and every reference
+ * resolves inside it. Authoring-only text (character profiles, asset prompts, lore) is gone,
+ * and media files are paths relative to the pack folder.
+ */
+export const runtimePackSchema = z
+  .strictObject({
+    format: z.literal(PACK_V3_RUNTIME_FORMAT),
+    id: idSchema,
+    version: semverSchema,
+    name: z.string().min(1),
+    /** The source packs this was compiled from, base first. */
+    compiledFrom: z.array(idSchema).min(1).max(2),
+    board: boardSchema.optional(),
+    characters: z.record(idSchema, runtimeCharacterSchema),
+    assets: assetMapSchema(runtimeAssetSchema),
+    quests: z.record(idSchema, questSchema),
+  })
+  .superRefine(checkClosedRefs);
+
+export type RuntimePack = z.infer<typeof runtimePackSchema>;
