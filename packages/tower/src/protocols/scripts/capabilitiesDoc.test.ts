@@ -6,7 +6,7 @@ import { exclusions, inventory } from "../inventory.ts";
 import { dataVersion, docPath } from "./capabilitiesDocPaths.ts";
 
 describe("capabilities document", () => {
-  it("is what the inventory generates (run `pnpm inventory:doc` in apps/tower-poc if not)", () => {
+  it("is what the inventory generates (run `pnpm --dir packages/tower inventory:doc` if not)", () => {
     expect(readFileSync(docPath, "utf8")).toBe(renderCapabilitiesDoc(dataVersion()));
   });
 
