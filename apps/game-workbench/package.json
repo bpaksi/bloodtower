@@ -2,7 +2,7 @@
   "name": "game-workbench",
   "version": "0.0.0",
   "private": true,
-  "description": "Game workbench: a local, read-only viewer for the Game Design Document in research/game-design.",
+  "description": "Game workbench: a local, read-only viewer for the Game Design Document in design/game-design.",
   "type": "module",
   "scripts": {
     "dev": "pnpm -F game-workbench-web dev",

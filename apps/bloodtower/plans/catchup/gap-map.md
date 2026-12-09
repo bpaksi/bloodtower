@@ -67,7 +67,7 @@ No 1.1 or 1.2 gap map, sizing or planning is kept here. Reference only, from the
 
 ## Playtest findings against main (2026-11-12)
 
-Source: `research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`. Where I could check the code I say so; the rest is the playtest document's reading of the cards and plans, not re-verified in code. The step column is the queue step in README.md.
+Source: `design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md`. Where I could check the code I say so; the rest is the playtest document's reading of the cards and plans, not re-verified in code. The step column is the queue step in README.md.
 
 | Finding | On main today | Gap | Step |
 |---|---|---|---|

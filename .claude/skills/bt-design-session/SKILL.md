@@ -5,7 +5,7 @@ description: Start a Bloodtower game-design session on the saga game. Asks Bob f
 
 # Design session
 
-The game design lives in `research/game-design/`: long documents as sources, and one small idea per file in `cards/` (format in [cards/README.md](../../../research/game-design/cards/README.md)). Bob views the cards in the game-workbench. A session turns his answers into cards.
+The game design lives in `design/game-design/`: long documents as sources, and one small idea per file in `cards/` (format in [cards/README.md](../../../design/game-design/cards/README.md)). Bob views the cards in the game-workbench. A session turns his answers into cards.
 
 ## Running several sessions at once
 
@@ -21,7 +21,7 @@ Keep the shell in the main folder and reach the worktree by its absolute path (`
 
 Not a full design session. Skip the question loop. Use the same worktree, branch and PR as §2 and §5.
 
-Bob edits cards on that branch, in the session's worktree folder (give him the path). Commit those edits on the branch. A new card Bob adds gets its ID from `pnpm card-id`; rename his file if he guessed one. The git diff and the PR are the change record. Do not add version or `as-of` fields. Follow [cards/README.md](../../../research/game-design/cards/README.md).
+Bob edits cards on that branch, in the session's worktree folder (give him the path). Commit those edits on the branch. A new card Bob adds gets its ID from `pnpm card-id`; rename his file if he guessed one. The git diff and the PR are the change record. Do not add version or `as-of` fields. Follow [cards/README.md](../../../design/game-design/cards/README.md).
 
 ## 1. Topic
 
@@ -40,7 +40,7 @@ If Bob passed a topic as the argument, use it. Otherwise ask with one `AskUserQu
 
 Run every command against the worktree.
 
-1. `git -C <wt> log --oneline -6 -- research/game-design` for what the last sessions decided.
+1. `git -C <wt> log --oneline -6 -- design/game-design` for what the last sessions decided.
 2. `pnpm -s --dir <wt> graph find <topic words>`, then `pnpm -s --dir <wt> graph show <ID>` for the area and the open `Q-` cards in it. Follow `needs` and `conflicts` links one step.
 3. Read a source document only at the lines a card cites.
 

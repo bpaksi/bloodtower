@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 17-act-and-wait
 - Kind: test infrastructure (one read-only view field pair, one data attribute, shared spec helpers, a repo check, spec migration). No game rule, screen look or copy changes.
 - Owner: Claude Code (brief, build); Bob approves
-- Related AREA/docs: Bob's question of 2026-11-23 ("does the iPad code need refactoring, or are the tests built wrong?"); finding: the tests. Flakes it closes: #599 (fixed by #601), #590 (f1-04 hangs locally, open), the c3-hints EV-01 and c2-play-again drill-in races (#603). Root-cause notes: the e2e-local-races finding of 2026-11-23. [decision 0003](../../../../../../research/decisions/0003-error-logging.md) (never hide errors).
+- Related AREA/docs: Bob's question of 2026-11-23 ("does the iPad code need refactoring, or are the tests built wrong?"); finding: the tests. Flakes it closes: #599 (fixed by #601), #590 (f1-04 hangs locally, open), the c3-hints EV-01 and c2-play-again drill-in races (#603). Root-cause notes: the e2e-local-races finding of 2026-11-23. [decision 0003](../../../../../../design/decisions/0003-error-logging.md) (never hide errors).
 - Evals: ./eval.md
 - Mockup: none (no screen change)
 - Risk: Med (a protocol field and the host's send path; nothing physical)
@@ -101,7 +101,7 @@ Contract is ./eval.md. List EV IDs; do not restate them.
 
 ## AREA / DEC checklist
 
-- [ ] [decision 0003](../../../../../../research/decisions/0003-error-logging.md): helpers throw with the prompt, action and screen; the check prints the file, rule, count and allowed count. No error is swallowed by a helper.
+- [ ] [decision 0003](../../../../../../design/decisions/0003-error-logging.md): helpers throw with the prompt, action and screen; the check prints the file, rule, count and allowed count. No error is swallowed by a helper.
 - [ ] Tower safety (root `CLAUDE.md`): the UI still reaches the tower only through `command{capabilityId, params}`; `seq` and `acked` are numbers on a view.
 - [ ] Approved e2e evals of other briefs keep passing unedited in meaning: a migrated spec keeps every `EV-` test title and assertion; only the waits change.
 

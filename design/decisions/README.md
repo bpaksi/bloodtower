@@ -1,4 +1,4 @@
-# research/decisions
+# design/decisions
 
 Short records of cross-app decisions: what was decided, why, and what it affects. One file per decision, numbered `NNNN-<slug>.md`.
 

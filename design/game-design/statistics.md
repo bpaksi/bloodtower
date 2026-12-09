@@ -21,7 +21,7 @@ The numbers are for the players first (DEC-105). There are three places:
 - **The event log is the source of truth** (DEC-107). Every roll, move, choice, fight, purchase, hero claim and tower cue is one row, never changed or deleted. Each row carries the game's seed and pack version.
 - **Every stat is computed from the log.** There are no summary tables for now. One can be added later if a screen is slow. A stat thought of later can still be counted for past games.
 - **Bloodtower's existing records become kinds of event:** its timing marks and control presses (spec D6, D29, D31). Active time is computed as it is today: pauses are left out, overlapping pauses count once, and an open pause makes active time unknown, not zero.
-- **Errors are not stats.** They go to the error log (research/decisions/0003-error-logging.md).
+- **Errors are not stats.** They go to the error log (design/decisions/0003-error-logging.md).
 
 ## Data model (design level)
 

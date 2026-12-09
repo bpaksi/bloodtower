@@ -1,7 +1,7 @@
 # R1 — Real app, step 1: thin foundation (build plan)
 
 **Status:** draft for Bob, 2026-10-15. Nothing is built. In review.
-**Source:** `research/game-design/requirements.md` (R-ENG, R-DEV, R-LEN), `story-engine.md` (E15–E20), `story-pack-format.md` (draft 2026-10-15, §0–§15), `setup-wizard-and-summary.md` (R-WIZ-10/11), `apps/burgomaster-funeral-poc/docs/{PRD.md rev 5, poc-v2-flow.md V2-1..V2-9}`, `docs/sdlc.md`, `apps/tower-poc/docs/{final-report.md,reuse-guide.md,capabilities.md}`. The funeral POC is frozen; it is a reference, never an import.
+**Source:** `design/game-design/requirements.md` (R-ENG, R-DEV, R-LEN), `story-engine.md` (E15–E20), `story-pack-format.md` (draft 2026-10-15, §0–§15), `setup-wizard-and-summary.md` (R-WIZ-10/11), `apps/burgomaster-funeral-poc/docs/{PRD.md rev 5, poc-v2-flow.md V2-1..V2-9}`, `docs/sdlc.md`, `apps/tower-poc/docs/{final-report.md,reuse-guide.md,capabilities.md}`. The funeral POC is frozen; it is a reference, never an import.
 **Goal:** a new app with the tower-poc layout that loads a story pack from data, shows a display-only Story board on the Mac/TV, lets iPads join by QR and drive the only controls (first press wins, logged by device), and writes every timing mark to SQLite from day one. It plays no story yet beyond stepping through the loaded pack's moment list.
 **Exit condition:** every acceptance criterion below passes in CI (mock tower) and on Bob's Mac with one iPad, and Bob signs off at G-R1.
 
@@ -195,7 +195,7 @@ Tests sit next to their files; e2e in `src/e2e/tests/`. Game logic is pure TS in
 
 ### R2 flow state (branch `feat/r2-flow-state`)
 
-- A deviation from the frozen contract (spec §3, D20). The R2 requirements (`research/game-design/r2-screen-flow.md`, R2-03 and R2-04) need a server-held flow screen, and the first press wins for each step. Splash, Tower Connect, Pick Story, Party Join and Begin are steps before play. The protocol gains: the `screen` on `storyboardState` and `deviceState`, the `quitPromptId` on `deviceState`, the `quit` control action, `stage: "ended"`, and the `screen` and `nextScreen` on each press.
+- A deviation from the frozen contract (spec §3, D20). The R2 requirements (`design/game-design/r2-screen-flow.md`, R2-03 and R2-04) need a server-held flow screen, and the first press wins for each step. Splash, Tower Connect, Pick Story, Party Join and Begin are steps before play. The protocol gains: the `screen` on `storyboardState` and `deviceState`, the `quitPromptId` on `deviceState`, the `quit` control action, `stage: "ended"`, and the `screen` and `nextScreen` on each press.
 - Pre-play steps are `continue-<screen>` prompts, so the device screen's existing prompt matching works unchanged. Begin keeps the `begin` prompt id. Quit is its own prompt, so a locked step does not block it. Tower connect and calibrate are unchanged and do not depend on the screen.
 - The press log is `control_presses`, with two new columns (migration steps 6 and 7). Presses from before them read as null. The PRD-41 timing kinds are not extended: the funeral POC's rows must still match exactly (AC-8). A flow transition is the winning press row's `nextScreen`.
 - `Quit` ends play: open marks close, and a later press is refused. The R2 Quit confirmation (Save and quit, Abandon, Keep playing; R2-64), Pick Story choices, and the screen strip on the board are not in this change.

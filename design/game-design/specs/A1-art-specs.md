@@ -124,4 +124,4 @@ A1 step 4's manual evidence: Bob renders 3 real Dracula lines with his key, afte
 
 ## Not in G-A1
 
-`place.village`, `place.bazaar`, `place.citadel`, `place.sanctuary` are reused by the A1 6 import and need no repaint. The rest of the Ruined Keep set (C5-05) is specified in its own PR, `research/game-design/specs/C5-05-ruined-keep-art.md`.
+`place.village`, `place.bazaar`, `place.citadel`, `place.sanctuary` are reused by the A1 6 import and need no repaint. The rest of the Ruined Keep set (C5-05) is specified in its own PR, `design/game-design/specs/C5-05-ruined-keep-art.md`.

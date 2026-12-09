@@ -1,4 +1,4 @@
-// `pnpm card-id <PREFIX> [count]`: reserves the next free card IDs (research/game-design/cards)
+// `pnpm card-id <PREFIX> [count]`: reserves the next free card IDs (design/game-design/cards)
 // so that design sessions running at the same time, each in its own worktree, never pick the same
 // one. A reservation is a git ref, `refs/card-ids/<ID>`, made with a create-only `update-ref`:
 // git makes it atomically and every worktree of the repo shares it. The next ID is one above the
@@ -10,7 +10,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const CARDS_DIR = "research/game-design/cards";
+export const CARDS_DIR = "design/game-design/cards";
 export const RESERVED = "refs/card-ids";
 
 const gitIn = (cwd, ...args) =>

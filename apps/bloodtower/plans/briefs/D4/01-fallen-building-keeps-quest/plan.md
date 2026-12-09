@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 01-fallen-building-keeps-quest
 - Kind: fix (engine and one device flag; the ruling is already on main)
 - Owner: Gamewright (brief, evals); Anvil (build, inspect first)
-- Related AREA/docs: issue #504; finding QD-06 and test R05 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); ruling DEC-910 (#509); DEC-942 and DEC-943 (this brief); index [research/game-design/audit-rulings-2026-11-13.md](../../../../../../research/game-design/audit-rulings-2026-11-13.md) section D4
+- Related AREA/docs: issue #504; finding QD-06 and test R05 in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); ruling DEC-910 (#509); DEC-942 and DEC-943 (this brief); index [design/game-design/audit-rulings-2026-11-13.md](../../../../../../design/game-design/audit-rulings-2026-11-13.md) section D4
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: none (no new screen state: the existing Enter button and the existing building menu with two rows, DEC-943)

@@ -39,7 +39,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 ### EV-05 — The real card set loses exactly the 15 parked mechanics
 - Requirement: the 1.0 list is reachable at zero (G-1.0, step 59).
 - Method: unit
-- How: if the workbench package can load `research/game-design/cards/` in a test, assert the 15 ids above are absent from `findGaps` and that every remaining `mechanic-surface` gap has a status other than `parked`. If it cannot, the PR body attaches `pnpm graph gaps` output from main and from the branch.
+- How: if the workbench package can load `design/game-design/cards/` in a test, assert the 15 ids above are absent from `findGaps` and that every remaining `mechanic-surface` gap has a status other than `parked`. If it cannot, the PR body attaches `pnpm graph gaps` output from main and from the branch.
 - Pass evidence: before, 15 gaps for 1.0, all `mechanic-surface`, all those ids; after, none of them, and the 1.0 section lists no gap (or lists only IDs named in the PR with their cause, none parked mechanics).
 - Fails if: the count reaches zero by widening the skip (a gap that is not a parked mechanic disappeared), or a parked mechanic remains.
 
@@ -54,5 +54,5 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 
 ## Assumptions surfaced
 
-- The 15 ids are the parked mechanics in `research/game-design/cards/` on 2026-11-14 (verified by grep) → if the card set changes before the build the test reads the cards, not this list.
+- The 15 ids are the parked mechanics in `design/game-design/cards/` on 2026-11-14 (verified by grep) → if the card set changes before the build the test reads the cards, not this list.
 - Release is ignored for parked mechanics → decided: Bob, 2026-11-14, adopted (DEC-901: parked is closed); EV-03.

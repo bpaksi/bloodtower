@@ -12,7 +12,7 @@
 #
 #   Full CI     any path outside the lite allowlist: `pnpm check`.
 #   Lite CI     (Bob / Warden, 2026-10-25/26) every changed path is on the allowlist:
-#                 research/game-design/**   runs `pnpm check:cards` (the card lint)
+#                 design/game-design/**   runs `pnpm check:cards` (the card lint)
 #                 packs/**                  runs `pnpm check:packs` (pack lint, pack-reading tests)
 #                 docs/**                   (ui-mocks, art-direction, deliveries, this tree)
 #                 assets/stories/**         (story scripts)

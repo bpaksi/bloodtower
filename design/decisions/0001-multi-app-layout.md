@@ -9,7 +9,7 @@ The repo started as a single deliverable (the tower controller POC), with `inten
 - An app may be one package or several parts; the workspace globs cover both. (Amended 2026-10-13: parts live at `apps/<name>/src/<part>/`. See tower-poc spec D19.)
 - Repo-wide process, Claude config, hooks and toolchain live at the root and apply to every app.
 - Shared code moves to `packages/` only once a second app needs it.
-- Research is shared across apps in `research/`. Cross-app decisions go in `research/decisions/`; single-app decisions stay in that app's spec decision log.
+- Design material is shared across apps in `design/` (renamed from `research/`, 2026-12-09). Cross-app decisions go in `design/decisions/`; single-app decisions stay in that app's spec decision log.
 - Initial apps: `tower-poc`, `game-test`, `game`.
 
 ## Consequences

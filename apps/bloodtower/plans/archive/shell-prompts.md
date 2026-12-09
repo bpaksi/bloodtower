@@ -2,8 +2,8 @@
 
 Bob runs these 8 prompts in Claude Code on the Mac, one per branch. Wright tracks progress here: update the status and PR # when a step opens or merges.
 
-Sources: `research/game-design/playthrough-ui-notes-2026-10-17.md` (R3-UI ids), `research/game-design/setup-wizard-and-summary.md` (R-WIZ), `packs/test/README.md` (Proving Ground spec, §6a), `docs/deliveries/2026-10-17-shell-audio-and-covers.md` (audio and covers).
-Visual target: `research/game-design/mockups/2026-10-17/v2-mac.png`, `v2-ipad.png`, `v2-iphone.png`, `frames-mac-0-sound.png` (Illusionist, Oct 17). They show flow only. The look is not final.
+Sources: `design/game-design/playthrough-ui-notes-2026-10-17.md` (R3-UI ids), `design/game-design/setup-wizard-and-summary.md` (R-WIZ), `packs/test/README.md` (Proving Ground spec, §6a), `docs/deliveries/2026-10-17-shell-audio-and-covers.md` (audio and covers).
+Visual target: `design/game-design/mockups/2026-10-17/v2-mac.png`, `v2-ipad.png`, `v2-iphone.png`, `frames-mac-0-sound.png` (Illusionist, Oct 17). They show flow only. The look is not final.
 
 ## Status
 
@@ -32,7 +32,7 @@ Visual target: `research/game-design/mockups/2026-10-17/v2-mac.png`, `v2-ipad.pn
 Branch: feat/shell-01-vellmoor-stub
 Depends on: none. Can run with step 8 (do not touch src/server/pack/serve.test.ts).
 
-Read CLAUDE.md, docs/sdlc.md, apps/bloodtower/README.md, packs/test/README.md and research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-20..25, §2.10). Code: apps/bloodtower/src/protocols/pack.ts (packSchema), apps/bloodtower/src/server/pack/load.ts (loadPackDir, loadStories), assets.ts.
+Read CLAUDE.md, docs/sdlc.md, apps/bloodtower/README.md, packs/test/README.md and design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-20..25, §2.10). Code: apps/bloodtower/src/protocols/pack.ts (packSchema), apps/bloodtower/src/server/pack/load.ts (loadPackDir, loadStories), assets.ts.
 
 Goal: a second pack on disk, "The Count of Vellmoor", that the loader lists, plus the manifest fields the shell needs.
 
@@ -59,7 +59,7 @@ Run pnpm check and the tests, then open a PR.
 Branch: feat/shell-02-landing-carousel
 Depends on: step 1 (manifest fields tagline, cover, playable; loader lists dracula and test). Can run with step 6. Do not edit LiveBoard.tsx (step 6 mounts its Sound dialog there).
 
-Read CLAUDE.md, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-03, R3-UI-10, R3-UI-11, R3-UI-20, R3-UI-24, R3-UI-51, §2.9). Visual target: research/game-design/mockups/2026-10-17/v2-mac.png, v2-ipad.png, v2-iphone.png. Code: src/web/components/title/TitleScreen.tsx, src/web/components/board/StoryBoard.tsx, src/web/components/device/DeviceScreen.tsx, src/web/lib/screens.ts (focusedStory, neighborStory), src/server/session/engine.ts (pick-story, focusStory), src/protocols/messages.ts (storyCardSchema), src/protocols/control.ts.
+Read CLAUDE.md, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-01, R3-UI-03, R3-UI-10, R3-UI-11, R3-UI-20, R3-UI-24, R3-UI-51, §2.9). Visual target: design/game-design/mockups/2026-10-17/v2-mac.png, v2-ipad.png, v2-iphone.png. Code: src/web/components/title/TitleScreen.tsx, src/web/components/board/StoryBoard.tsx, src/web/components/device/DeviceScreen.tsx, src/web/lib/screens.ts (focusedStory, neighborStory), src/server/session/engine.ts (pick-story, focusStory), src/protocols/messages.ts (storyCardSchema), src/protocols/control.ts.
 
 Goal: the landing painting (apps/bloodtower/public/landing/hero.webp) is the board's permanent background, and Pick Game is a carousel dialog over it.
 
@@ -80,7 +80,7 @@ Run pnpm check and the tests, then open a PR.
 Branch: feat/shell-03-game-settings
 Depends on: step 2 (carousel, "back" action, not-playable stop). Run alone (it edits the same flow table as steps 2 and 4).
 
-Read CLAUDE.md, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-22, R3-UI-37, §2.9: settings default Standard), research/game-design/setup-wizard-and-summary.md (R-WIZ-12). Code: src/protocols/pack.ts (`settings` from step 1), src/protocols/control.ts (FLOW_SCREENS), src/server/session/engine.ts (NEXT_BEFORE_PLAY), StoryBoard.tsx, DeviceScreen.tsx.
+Read CLAUDE.md, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-22, R3-UI-37, §2.9: settings default Standard), design/game-design/setup-wizard-and-summary.md (R-WIZ-12). Code: src/protocols/pack.ts (`settings` from step 1), src/protocols/control.ts (FLOW_SCREENS), src/server/session/engine.ts (NEXT_BEFORE_PLAY), StoryBoard.tsx, DeviceScreen.tsx.
 
 Goal: a "Game settings" dialog right after Pick Game, built only from the chosen pack's manifest `settings`.
 
@@ -102,7 +102,7 @@ Depends on: step 3 (Game settings screen). Run alone.
 
 LOCAL ONLY, CAREFUL: this step moves when the real tower is connected and calibrated. Test it on the Mac with the real tower through tower-poc (TOWER_URL=ws://127.0.0.1:4747/ws), not only with the mock. Follow CLAUDE.md "Tower safety": the UI reaches the tower only through command{capabilityId, params}; nothing physical happens on its own (no auto-connect, no auto-calibrate, no retry); unknown values show as unavailable.
 
-Read CLAUDE.md, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-23, R3-UI-62, R3-UI-63), research/game-design/setup-wizard-and-summary.md (R-WIZ-9). Code: src/protocols/control.ts (FLOW_SCREENS: today splash -> tower-connect -> pick-story), src/server/session/engine.ts (NEXT_BEFORE_PLAY, tower locks), src/server/tower/port.ts, src/web/lib/screens.ts (towerReady, towerStripState), DeviceScreen.tsx ("Play without tower"), StoryBoard.tsx.
+Read CLAUDE.md, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-23, R3-UI-62, R3-UI-63), design/game-design/setup-wizard-and-summary.md (R-WIZ-9). Code: src/protocols/control.ts (FLOW_SCREENS: today splash -> tower-connect -> pick-story), src/server/session/engine.ts (NEXT_BEFORE_PLAY, tower locks), src/server/tower/port.ts, src/web/lib/screens.ts (towerReady, towerStripState), DeviceScreen.tsx ("Play without tower"), StoryBoard.tsx.
 
 Goal: Connect Tower comes after Game settings, and the pack's `tower` field decides the path.
 
@@ -124,7 +124,7 @@ Run pnpm check and the tests, then open a PR.
 Branch: feat/shell-05-claim-and-setup
 Depends on: step 4 (Connect Tower after Game settings). Can run with step 7. Both add a flow screen, so the second to merge rebases FLOW_SCREENS, NEXT_BEFORE_PLAY and SCREEN_TITLE.
 
-Read CLAUDE.md, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-20, R3-UI-21, R3-UI-22, R3-UI-25, R3-UI-53, §2.9, §2.10), research/game-design/setup-wizard-and-summary.md (R-WIZ-5, R-WIZ-6, R-WIZ-11), research/game-design/r2-screen-flow.md (R2-30, R2-31, R2-50..52). Visual target: research/game-design/mockups/2026-10-17/v2-mac.png and v2-ipad.png (the setup frame uses "Lay out the board and orient the kingdoms"). Code: party-join and begin in engine.ts, StoryBoard.tsx, DeviceScreen.tsx, src/web/lib/screens.ts (partyJoinNextReason), packs/test/pack.yaml (`setup: [join]`).
+Read CLAUDE.md, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-20, R3-UI-21, R3-UI-22, R3-UI-25, R3-UI-53, §2.9, §2.10), design/game-design/setup-wizard-and-summary.md (R-WIZ-5, R-WIZ-6, R-WIZ-11), design/game-design/r2-screen-flow.md (R2-30, R2-31, R2-50..52). Visual target: design/game-design/mockups/2026-10-17/v2-mac.png and v2-ipad.png (the setup frame uses "Lay out the board and orient the kingdoms"). Code: party-join and begin in engine.ts, StoryBoard.tsx, DeviceScreen.tsx, src/web/lib/screens.ts (partyJoinNextReason), packs/test/pack.yaml (`setup: [join]`).
 
 Goal: the rest of start-up. The order is Pick Game, Game settings, Connect Tower, Claim Hunters, setup step dialogs, Begin.
 
@@ -145,7 +145,7 @@ Run pnpm check and the tests, then open a PR.
 Branch: feat/shell-06-sound
 Depends on: step 1 (pack loader). Can run with step 2. Step 6 owns new files (src/web/lib/audio/, src/web/components/board/SoundDialog.tsx, src/server/pack/audio.ts) and the /audio/ line in src/server/server.ts. Under pnpm dev the board fetches audio from the session host on another port, so step 6 also adds one dev-only CORS call for the audio routes in src/server/hub/host.ts (review round 1). It mounts the dialog in LiveBoard.tsx and adds only one hook line in load.ts. Do not edit TitleScreen.tsx, StoryBoard.tsx or DeviceScreen.tsx (step 2 owns them).
 
-Read CLAUDE.md, research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-03, R3-UI-51, R3-UI-60, R3-UI-61, R3-UI-64), docs/deliveries/2026-10-17-shell-audio-and-covers.md. Visual target: research/game-design/mockups/2026-10-17/frames-mac-0-sound.png.
+Read CLAUDE.md, design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-03, R3-UI-51, R3-UI-60, R3-UI-61, R3-UI-64), docs/deliveries/2026-10-17-shell-audio-and-covers.md. Visual target: design/game-design/mockups/2026-10-17/frames-mac-0-sound.png.
 
 Audio files (already in the repo; .m4a only, WAV masters stay out of the repo):
 - Blood Tower signature (app-level): apps/bloodtower/public/audio/signature/signature-bed.m4a, motif-sting.m4a, motif-soft.m4a. src/server/server.ts serves apps/bloodtower/public only under /avatars/ and /landing/. Add /audio/ there (pnpm dev and pnpm start).
@@ -186,7 +186,7 @@ Depends on: step 4 (Connect Tower) and step 6 (audio engine, startup-ambient bed
 
 LOCAL ONLY, CAREFUL: this is the first step that makes the tower play a sound. Test it on the Mac with the real tower through tower-poc (TOWER_URL=ws://127.0.0.1:4747/ws). CLAUDE.md "Tower safety": the UI reaches the tower only through command{capabilityId, params}, no message carries raw bytes, nothing physical happens on its own, and there is no automatic retry. Apps never import from another app's folder.
 
-Read packs/test/README.md §6a (follow its text exactly), §6 (engine rules: one command at a time, 250 ms after each write, never wait for a sound end), §14 (stat tower-volume-test), research/tower/api-surface-7.1.2.md §4 (playSoundStateful(soundIndex, loop?, volume?); VOLUME_DESCRIPTIONS 0 Loud, 1 Medium, 2 Quiet, 3 Mute; GAP-HW-003), research/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-60, R3-UI-63). Code: src/server/tower/port.ts (today only connect and calibrate; "There is no cue method"), src/server/tower/sidecar.ts, mock.ts, apps/tower-poc capability list.
+Read packs/test/README.md §6a (follow its text exactly), §6 (engine rules: one command at a time, 250 ms after each write, never wait for a sound end), §14 (stat tower-volume-test), research/tower/api-surface-7.1.2.md §4 (playSoundStateful(soundIndex, loop?, volume?); VOLUME_DESCRIPTIONS 0 Loud, 1 Medium, 2 Quiet, 3 Mute; GAP-HW-003), design/game-design/playthrough-ui-notes-2026-10-17.md (R3-UI-60, R3-UI-63). Code: src/server/tower/port.ts (today only connect and calibrate; "There is no cue method"), src/server/tower/sidecar.ts, mock.ts, apps/tower-poc capability list.
 
 Runs right after Connect Tower.
 

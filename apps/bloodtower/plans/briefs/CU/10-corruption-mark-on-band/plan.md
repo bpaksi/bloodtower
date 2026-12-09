@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 10-corruption-mark-on-band
 - Kind: screen
 - Owner: Gamewright (brief, evals); a Wright developer (build); Illusionist replaces the mockup
-- Related AREA/docs: PT-17 in [the playtest](../../../../../../research/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md); [design-freeze.md](../../../catchup/design-freeze.md) section H; UI-028, UI-030, DEC-043, DEC-676 (AREA-043, AREA-096); C3 11 (merged)
+- Related AREA/docs: PT-17 in [the playtest](../../../../../../design/game-design/playtests/2026-11-12-paper-playtest-v1-v1.2.md); [design-freeze.md](../../../catchup/design-freeze.md) section H; UI-028, UI-030, DEC-043, DEC-676 (AREA-043, AREA-096); C3 11 (merged)
 - Evals: ./eval.md
 - Screen spec: ./screen-spec.md
 - Mockup: ./mockup.html (a Gamewright draft for the Illusionist to replace)

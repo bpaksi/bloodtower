@@ -1,6 +1,6 @@
 # Cards
 
-One small idea per file. The game-workbench shows them as a graph: one card in the centre, its links around it. Long documents in `research/game-design/` stay as sources; cards point into them.
+One small idea per file. The game-workbench shows them as a graph: one card in the centre, its links around it. Long documents in `design/game-design/` stay as sources; cards point into them.
 
 ## File
 

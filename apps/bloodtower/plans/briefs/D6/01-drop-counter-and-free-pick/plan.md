@@ -8,7 +8,7 @@ Keep this a checklist; do not write a second design doc.
 - Feature: 01-drop-counter-and-free-pick
 - Kind: fix (engine; no new screen state, no new copy)
 - Owner: Gamewright (brief, evals); Anvil (build, inspect first)
-- Related AREA/docs: issue #503; findings LC-03 and BE-02, fix groups F2 and F3, tests R02 and R03 (schedule part) in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); rulings DEC-912, DEC-913 (#509); DEC-945, DEC-946, DEC-947 (this brief); index [research/game-design/audit-rulings-2026-11-13.md](../../../../../../research/game-design/audit-rulings-2026-11-13.md) section D6
+- Related AREA/docs: issue #503; findings LC-03 and BE-02, fix groups F2 and F3, tests R02 and R03 (schedule part) in [docs/audits/2026-11-12-dark-tower-consolidated-audit.md](../../../../../../docs/audits/2026-11-12-dark-tower-consolidated-audit.md); rulings DEC-912, DEC-913 (#509); DEC-945, DEC-946, DEC-947 (this brief); index [design/game-design/audit-rulings-2026-11-13.md](../../../../../../design/game-design/audit-rulings-2026-11-13.md) section D6
 - Evals: ./eval.md
 - Screen spec: none
 - Mockup: none (no new screen state: the cost line's existing "N moves" words with N = 0, the existing greyed row and its fallback line)

@@ -2,7 +2,7 @@
 
 A new game built around the *Return to Dark Tower* tower. Unofficial and fan-made; *Return to Dark Tower* is © Restoration Games.
 
-The game is [apps/bloodtower](apps/bloodtower/). Its design lives in [research/game-design](research/game-design/) as cards, and its stories ship as packs in [packs](packs/). The other apps are tools and proofs of concept made on the way. How work is planned, built, reviewed and merged is in [docs/sdlc.md](docs/sdlc.md); the short rules for agents are in [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md).
+The game is [apps/bloodtower](apps/bloodtower/). Its design lives in [design/game-design](design/game-design/) as cards, and its stories ship as packs in [packs](packs/). The other apps are tools and proofs of concept made on the way. How work is planned, built, reviewed and merged is in [docs/sdlc.md](docs/sdlc.md); the short rules for agents are in [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md).
 
 ## Apps
 
@@ -30,7 +30,7 @@ Each app's own README holds its current status. This table says only what the ap
 ├── packages/              # shared code, only once a second app needs it: rng, tower, workbench
 ├── packs/                 # story packs the game loads: base (board, heroes, tuning), test, dracula
 ├── assets/                # app icons and story scripts
-├── research/              # notes and findings, no code
+├── design/                # game design cards and docs, decisions; no code
 │   ├── game-design/       # the game's design: cards/ is the truth, the documents are sources
 │   ├── stories/           # story notes: dracula, fellowship, ruined-keep
 │   ├── decisions/         # cross-app decision records (NNNN-*.md)
@@ -53,7 +53,7 @@ Each app's own README holds its current status. This table says only what the ap
 | You want to | Read |
 |---|---|
 | Change the game's code | [apps/bloodtower/README.md](apps/bloodtower/README.md), then the milestone plan it names |
-| Know a rule of the game | `pnpm graph find <words>` and `pnpm graph show <ID>`, or [research/game-design/README.md](research/game-design/README.md) |
+| Know a rule of the game | `pnpm graph find <words>` and `pnpm graph show <ID>`, or [design/game-design/README.md](design/game-design/README.md) |
 | See what 1.0 still needs | [apps/bloodtower/plans/1.0-milestones.md](apps/bloodtower/plans/1.0-milestones.md) and `pnpm graph gaps` |
 | Add or change a tower capability | The `tower-capability` skill and [research/tower](research/tower/) |
 | Know what an ID such as `DEC-143`, `D36` or `EV-19` refers to | [docs/sdlc.md](docs/sdlc.md#where-ids-live) |
