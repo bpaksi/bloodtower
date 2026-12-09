@@ -1,5 +1,6 @@
 import { campaignTowerUnlockIssues } from "../campaign.ts";
 import { flagCoverageIssues, type LintStory, type PackIssue, questShapeIssues } from "../lint.ts";
+import type { Quest } from "../quest.ts";
 import { sceneDataIssues } from "../scenes.ts";
 import { assetCycles } from "./cycles.ts";
 import { type CompileIssue, issue } from "./issues.ts";
@@ -9,22 +10,37 @@ export type CompileMode = "release" | "dev";
 
 /**
  * The story shape the P2 lints read. The pack's own chapters come first, then one more chapter
- * holding the top-level pack-v3 quests that no chapter lists (a chapter quest with the same id is
- * that quest, so it is not linted twice).
+ * holding the top-level pack-v3 quests that no chapter lists. A chapter quest with a top-level
+ * quest's id is that quest: it is linted once, in its chapter, with the top-level quest's type,
+ * scene and place filling any field the chapter entry leaves out.
  */
 function lintStoryOf(pack: MergedPack) {
-  const chapters = pack.chapters ?? [];
-  const listed = new Set(chapters.flatMap((chapter) => chapter.quests.map((quest) => quest.id)));
   const plainScenes = new Set((pack.scenes ?? []).map((scene) => scene.id));
-  const topLevel = Object.entries(pack.quests).filter(([id]) => !listed.has(id));
-  const questIds = topLevel.map(([id]) => id);
-  const quests = topLevel.map(([id, quest]) => ({
+  const lintQuest = (id: string, quest: Quest) => ({
     id,
     quest_type: quest.type,
     // A quest's `scene` is a presentation asset; it is also a plain scene when one has that id.
     scene: quest.scene !== undefined && plainScenes.has(quest.scene) ? quest.scene : undefined,
     place: quest.place.space === "random" ? undefined : { space: quest.place.space },
+  });
+  const chapters = (pack.chapters ?? []).map((chapter) => ({
+    ...chapter,
+    quests: chapter.quests.map((entry) => {
+      const topLevel = Object.hasOwn(pack.quests, entry.id) ? pack.quests[entry.id] : undefined;
+      if (topLevel === undefined) return entry;
+      const resolved = lintQuest(entry.id, topLevel);
+      return {
+        ...entry,
+        quest_type: entry.quest_type ?? resolved.quest_type,
+        scene: entry.scene ?? resolved.scene,
+        place: entry.place ?? resolved.place,
+      };
+    }),
   }));
+  const listed = new Set(chapters.flatMap((chapter) => chapter.quests.map((quest) => quest.id)));
+  const topLevel = Object.entries(pack.quests).filter(([id]) => !listed.has(id));
+  const questIds = topLevel.map(([id]) => id);
+  const quests = topLevel.map(([id, quest]) => lintQuest(id, quest));
   const story: LintStory = {
     game: pack.game ?? {},
     chapters: [...chapters, { timed_beats: [], quests }],

@@ -232,4 +232,32 @@ describe("compiling campaign data, board extras and beats", () => {
       expect.objectContaining({ rule: "P2-1", path: "quests.q-raid.place.space" }),
     );
   });
+
+  it("lints a chapter quest that names a top-level quest as that quest", async () => {
+    const raid = { name: "Raid", type: "fortress", place: { kingdom: "N", space: "N-ford" } };
+    const chapter = { id: "ch-one", index: 1, kingdoms: ["N"], quests: [{ id: "q-raid" }] };
+    writePack("src/story", { ...storyPack(), chapters: [chapter], quests: { "q-raid": raid } });
+    const ok = await compilePack(storyOpts());
+    expect(ok.errors).toEqual([]);
+    expect(manifestOf("ruined-keep").chapters?.[0]?.quests).toEqual([{ id: "q-raid" }]);
+  });
+
+  it("rejects two chapter-listed top-level quests on one space (P2-1)", async () => {
+    const at = (space: string) => ({ name: "Q", type: "cave", place: { kingdom: "N", space } });
+    const chapter = (id: string, index: number, quest: string) => ({
+      id,
+      index,
+      kingdoms: ["N"],
+      quests: [{ id: quest }],
+    });
+    writePack("src/story", {
+      ...storyPack(),
+      chapters: [chapter("ch-one", 1, "q-a"), chapter("ch-two", 2, "q-b")],
+      quests: { "q-a": at("N-ford"), "q-b": at("N-ford") },
+    });
+    const result = await compilePack(storyOpts());
+    expect(result.errors).toEqual([
+      expect.objectContaining({ rule: "P2-1", path: "chapters.1.quests.0.place.space" }),
+    ]);
+  });
 });
