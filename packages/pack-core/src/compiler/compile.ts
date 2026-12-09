@@ -118,6 +118,21 @@ function runtimeOf(pack: MergedPack): unknown {
     scenes: pack.scenes,
     items: pack.items,
     endings: pack.endings,
+    playable: pack.playable,
+    tagline: pack.tagline,
+    engine_min: pack.engine_min,
+    players: pack.players,
+    day: pack.day,
+    start: pack.start,
+    setup: pack.setup,
+    game: pack.game,
+    chapters: pack.chapters,
+    seals: pack.seals,
+    // Authoring notes on a binding stay in the source pack.
+    beats: {
+      story: pack.beats.story.map(({ notes: _notes, ...kept }) => kept),
+      base: pack.beats.base.map(({ notes: _notes, ...kept }) => kept),
+    },
   };
 }
 

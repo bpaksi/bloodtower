@@ -14,7 +14,22 @@ interface Closed {
     }
   >;
   quests: Record<string, { boss?: string | undefined; scene?: string | undefined }>;
-  heroes?: Array<{ portrait: string; voice?: string | undefined }> | undefined;
+  heroes?: Array<{ id: string; portrait: string; voice?: string | undefined }> | undefined;
+  board?: { spaces: Record<string, unknown> } | undefined;
+  chapters?:
+    | Array<{ id: string; quests: Array<{ id: string; boss?: string | undefined }> }>
+    | undefined;
+  start?: { assignments: Array<{ hero: string }> } | undefined;
+  seals?: Array<{ id: string; voice?: string | undefined }> | undefined;
+  /** A base pack has one layer; a runtime pack keeps story and base apart. */
+  beats?: ClosedBinding[] | { story: ClosedBinding[]; base: ClosedBinding[] } | undefined;
+}
+
+interface ClosedBinding {
+  id: string;
+  scope: Partial<Record<"space" | "quest" | "character" | "boss", string | undefined>>;
+  guard?: { chapter?: string | undefined } | undefined;
+  pool: { refs: string[] };
 }
 
 /** Dangling references in a pack that has to resolve on its own (a base pack or a runtime pack). */
@@ -61,6 +76,81 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
         for (const ref of pool.refs) {
           if (!hasAsset(ref)) missing(["characters", id], "asset", ref);
         }
+      }
+    }
+  }
+  const chapterQuestIds = new Set<string>();
+  for (const [ci, chapter] of (pack.chapters ?? []).entries()) {
+    for (const [qi, quest] of chapter.quests.entries()) {
+      chapterQuestIds.add(quest.id);
+      if (quest.boss !== undefined && !hasCharacter(quest.boss)) {
+        missing(["chapters", ci, "quests", qi, "boss"], "character", quest.boss);
+      }
+    }
+  }
+  if (pack.start !== undefined && pack.heroes !== undefined) {
+    const heroIds = new Set(pack.heroes.map((hero) => hero.id));
+    for (const [index, assignment] of pack.start.assignments.entries()) {
+      if (!heroIds.has(assignment.hero)) {
+        missing(["start", "assignments", index, "hero"], "hero", assignment.hero);
+      }
+    }
+  }
+  for (const [index, seal] of (pack.seals ?? []).entries()) {
+    if (seal.voice === undefined) continue;
+    const voice = hasAsset(seal.voice) ? pack.assets[seal.voice] : undefined;
+    if (voice === undefined) {
+      missing(["seals", index, "voice"], "asset", seal.voice);
+    } else if (voice.type === "atomic" && voice.kind !== "voice") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["seals", index, "voice"],
+        message: `P2-2: seal ${seal.id} voice "${seal.voice}" is a ${voice.kind}, not a voice line.`,
+      });
+    }
+  }
+  const layers: Array<[(string | number)[], ClosedBinding[]]> =
+    pack.beats === undefined
+      ? []
+      : Array.isArray(pack.beats)
+        ? [[["beats"], pack.beats]]
+        : [
+            [["beats", "story"], pack.beats.story],
+            [["beats", "base"], pack.beats.base],
+          ];
+  const chapterIds =
+    pack.chapters === undefined ? undefined : new Set(pack.chapters.map((c) => c.id));
+  for (const [prefix, bindings] of layers) {
+    for (const [index, binding] of bindings.entries()) {
+      const at = (...rest: (string | number)[]) => [...prefix, index, ...rest];
+      for (const [ri, ref] of binding.pool.refs.entries()) {
+        if (!hasAsset(ref)) missing(at("pool", "refs", ri), "asset", ref);
+      }
+      const { space, quest, character, boss } = binding.scope;
+      for (const [key, ref] of [
+        ["character", character],
+        ["boss", boss],
+      ] as const) {
+        if (ref !== undefined && !hasCharacter(ref)) missing(at("scope", key), "character", ref);
+      }
+      if (
+        quest !== undefined &&
+        !Object.hasOwn(pack.quests, quest) &&
+        !chapterQuestIds.has(quest)
+      ) {
+        missing(at("scope", "quest"), "quest", quest);
+      }
+      if (
+        space !== undefined &&
+        pack.board !== undefined &&
+        !Object.hasOwn(pack.board.spaces, space)
+      ) {
+        missing(at("scope", "space"), "space", space);
+      }
+      // A base binding may name a chapter of any story, so only the story layer's are checked.
+      const chapter = prefix[1] === "base" ? undefined : binding.guard?.chapter;
+      if (chapter !== undefined && chapterIds !== undefined && !chapterIds.has(chapter)) {
+        missing(at("guard", "chapter"), "chapter", chapter);
       }
     }
   }
