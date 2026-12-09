@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { CAPTION_MAX, CAPTION_RULE } from "./assets.ts";
+import { CAPTION_RULE, captionCapMessage } from "./assets.ts";
 import { flagReadsInCondition, type PackCondition } from "./conditions.ts";
 
 /** One lint finding: the rule (`P2-1`, `P2-3`, `A1-13`), a dotted path into the pack, and text. */
@@ -144,18 +144,17 @@ export interface CaptionAsset {
   [field: string]: unknown;
 }
 
-/** A1-13 (DEC-576): a caption shows at most `CAPTION_MAX` code points. Longer lines are split. */
+/**
+ * A1-13 (DEC-576): a caption shows at most `CAPTION_MAX` code points once `[pause N]` markup is
+ * removed (#962). Longer lines are split; malformed pause markup is an A1-13 issue too.
+ */
 export function captionIssues(assets: Record<string, CaptionAsset>): PackIssue[] {
   const issues: PackIssue[] = [];
   for (const [id, asset] of Object.entries(assets)) {
     if (asset.type !== "atomic" || asset.kind !== "caption" || asset.text === undefined) continue;
-    const length = [...asset.text].length;
-    if (length > CAPTION_MAX) {
-      issues.push({
-        rule: CAPTION_RULE,
-        path: `assets.${id}`,
-        message: `${CAPTION_RULE}: caption ${id} is ${length} characters; at most ${CAPTION_MAX} (DEC-576). Split the line.`,
-      });
+    const message = captionCapMessage(asset.text, `caption ${id}`);
+    if (message !== undefined) {
+      issues.push({ rule: CAPTION_RULE, path: `assets.${id}`, message });
     }
   }
   return issues;

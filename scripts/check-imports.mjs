@@ -1,5 +1,6 @@
 // Fails when code in one app imports from another app's folder, or when a shared package imports
-// from an app. Shared code goes through packages/ (docs/sdlc.md). Part of `pnpm check`.
+// from an app. Shared code goes through packages/ (docs/sdlc.md). Also keeps the engine and
+// pack-core pure (no Node imports where a browser loads them). Part of `pnpm check`.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,6 +108,48 @@ export const checkD38Names = (root) => {
   return errors;
 };
 
+const PACK_CORE_COMPILER = /^@dark-tower\/pack-core\/compiler(?:\/|$)/;
+const PACK_CORE_NODE_DIRS = ["compiler", "studio"];
+const COMPILER_BANNED_DIRS = [
+  "apps/bloodtower/src/engine",
+  "apps/bloodtower/src/web",
+  "packages/stage-player",
+];
+
+/**
+ * pack-core stays browser-safe (issue #948): no `node:*` import outside `src/compiler/` and
+ * `src/studio/`, and the Node-only compiler subpath never reaches engine, web or stage-player code.
+ */
+export const checkPackCorePurity = (root) => {
+  const errors = [];
+  const srcDir = join(root, "packages/pack-core/src");
+  const nodeDirs = PACK_CORE_NODE_DIRS.map((dir) => join(srcDir, dir) + sep);
+  for (const file of walk(srcDir, (name) => SOURCE.test(name))) {
+    if (nodeDirs.some((dir) => file.startsWith(dir))) continue;
+    const text = readFileSync(file, "utf8");
+    for (const [, , specifier] of text.matchAll(IMPORT)) {
+      if (specifier.startsWith("node:")) {
+        errors.push(
+          `${relative(root, file)}: pure pack-core code must not import "${specifier}"; Node code goes in src/compiler/ or src/studio/.`,
+        );
+      }
+    }
+  }
+  for (const dir of COMPILER_BANNED_DIRS) {
+    for (const file of walk(join(root, dir), (name) => SOURCE.test(name))) {
+      const text = readFileSync(file, "utf8");
+      for (const [, , specifier] of text.matchAll(IMPORT)) {
+        if (PACK_CORE_COMPILER.test(specifier)) {
+          errors.push(
+            `${relative(root, file)}: must not import the Node-only "${specifier}"; engine, web and stage-player read compiled packs only.`,
+          );
+        }
+      }
+    }
+  }
+  return errors;
+};
+
 /** Returns one message per violation. An empty list means there are none. */
 export const checkImports = (root) => {
   const appsDir = join(root, "apps");
@@ -143,7 +186,12 @@ export const checkImports = (root) => {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const errors = [...checkImports(root), ...checkEngineConstraints(root), ...checkD38Names(root)];
+  const errors = [
+    ...checkImports(root),
+    ...checkEngineConstraints(root),
+    ...checkD38Names(root),
+    ...checkPackCorePurity(root),
+  ];
   for (const error of errors) console.error(error);
   if (errors.length > 0) {
     console.error(

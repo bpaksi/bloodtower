@@ -5,10 +5,11 @@
   "description": "The pack-v3 contract: Zod schemas and types for Source Packs (authoring) and Compiled Runtime Packs (fast-load).",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./compiler": "./src/compiler/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.compiler.json",
     "test": "vitest run"
   },
   "dependencies": {

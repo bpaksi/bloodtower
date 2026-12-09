@@ -20,6 +20,45 @@ export const CAPTION_MAX = 120;
 /** The A1 lint rule for a caption over `CAPTION_MAX`. */
 export const CAPTION_RULE = "A1-13";
 
+const PAUSE_MARKER = /\[pause[^\]]*\]?/gi;
+const VALID_PAUSE = /^\[pause\s+[0-9]+(?:\.[0-9]+)?\]$/i;
+
+export type CaptionText = { ok: true; text: string } | { ok: false; error: string };
+
+/**
+ * The text a caption shows: `[pause N]` markers removed and the spoken parts joined by one space,
+ * as v2's `dialogFileText` does. A malformed or unclosed marker is an error, not text (#962).
+ */
+export function captionShownText(text: string): CaptionText {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(PAUSE_MARKER)) {
+    const raw = match[0];
+    const index = match.index;
+    const speech = text.slice(cursor, index).trim();
+    if (speech.length > 0) parts.push(speech);
+    if (!VALID_PAUSE.test(raw)) {
+      return {
+        ok: false,
+        error: raw.endsWith("]") ? `invalid pause marker ${raw}` : "unclosed pause marker",
+      };
+    }
+    cursor = index + raw.length;
+  }
+  const tail = text.slice(cursor).trim();
+  if (tail.length > 0) parts.push(tail);
+  return { ok: true, text: parts.join(" ") };
+}
+
+/** The A1-13 message for a caption's text, or `undefined` when it fits the cap. */
+export function captionCapMessage(text: string, label = "a caption"): string | undefined {
+  const shown = captionShownText(text);
+  if (!shown.ok) return `${CAPTION_RULE}: ${label} has bad pause markup: ${shown.error}.`;
+  const length = [...shown.text].length;
+  if (length <= CAPTION_MAX) return undefined;
+  return `${CAPTION_RULE}: ${label} is ${length} characters; at most ${CAPTION_MAX} (DEC-576). Split the line.`;
+}
+
 /** Which payload a kind carries: a media file, caption text, or a tower cue name. */
 function payloadOf(kind: AtomicKind): "file" | "text" | "cue" {
   if (kind === "caption") return "text";
@@ -36,12 +75,10 @@ function checkPayload(
   if (needs === "text" && value.text === undefined) {
     ctx.addIssue({ code: "custom", path: ["text"], message: "a caption needs `text`." });
   }
-  if (needs === "text" && value.text !== undefined && [...value.text].length > CAPTION_MAX) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["text"],
-      message: `${CAPTION_RULE}: a caption is at most ${CAPTION_MAX} characters (DEC-576). Split the line.`,
-    });
+  const capMessage =
+    needs === "text" && value.text !== undefined ? captionCapMessage(value.text) : undefined;
+  if (capMessage !== undefined) {
+    ctx.addIssue({ code: "custom", path: ["text"], message: capMessage });
   }
   if (needs === "cue" && value.cue === undefined) {
     ctx.addIssue({ code: "custom", path: ["cue"], message: "a tower_cue needs `cue`." });
@@ -58,7 +95,14 @@ function checkPayload(
   }
 }
 
-/** Source atomic: authoring fields (`prompt`, `lore`) allowed; the file may not exist yet. */
+/** An asset's review state (R-AST-ORG-7). A missing status is `final`. */
+export const assetStatusSchema = z.enum(["draft", "final"]);
+export type AssetStatus = z.infer<typeof assetStatusSchema>;
+
+/**
+ * Source atomic: authoring fields (`prompt`, `lore`, `status`, `redo` notes and rejected draft
+ * files) allowed; the file may not exist yet. The compiler strips every authoring field.
+ */
 export const sourceAtomicSchema = z
   .strictObject({
     type: z.literal("atomic"),
@@ -68,6 +112,9 @@ export const sourceAtomicSchema = z
     cue: z.string().min(1).optional(),
     prompt: z.string().optional(),
     lore: z.string().optional(),
+    status: assetStatusSchema.optional(),
+    redo: z.string().optional(),
+    rejects: z.array(relativeFileSchema).optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, false));
 
