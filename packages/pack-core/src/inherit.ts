@@ -26,13 +26,18 @@ export type Override<Full, Partial> =
   | { op: "extend"; value: Partial }
   | { op: "suppress" };
 
-/** Apply an override to the base entry it names. `undefined` means the entry is suppressed. */
+/**
+ * Apply an override to the base entry it names. `undefined` means the entry is suppressed.
+ * An `extend` of an entry the base does not have is an error: a partial value is not an entry.
+ */
 export function applyOverride<Full extends object>(
   baseEntry: Full | undefined,
   override: Override<Full, Partial<Full>>,
 ): Full | undefined {
   if (override.op === "suppress") return undefined;
   if (override.op === "replace") return override.value;
-  if (baseEntry === undefined) return override.value as Full;
+  if (baseEntry === undefined) {
+    throw new Error("An `extend` override names an entry that has no base entry to extend.");
+  }
   return { ...baseEntry, ...override.value };
 }

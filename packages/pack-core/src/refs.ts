@@ -14,6 +14,7 @@ interface Closed {
     }
   >;
   quests: Record<string, { boss?: string | undefined; scene?: string | undefined }>;
+  heroes?: Array<{ portrait: string; voice?: string | undefined }> | undefined;
 }
 
 /** Dangling references in a pack that has to resolve on its own (a base pack or a runtime pack). */
@@ -27,7 +28,24 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
     }
     if (node.type === "composite" && node.layers.speaker) {
       const { character } = node.layers.speaker;
-      if (!(character in pack.characters)) missing(["assets", id], "character", character);
+      const known = pack.characters[character];
+      if (!known) {
+        missing(["assets", id], "character", character);
+      } else {
+        const { mood } = node.layers.speaker;
+        if (mood !== undefined && !(mood in known.presentation.moods)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["assets", id],
+            message: `mood "${mood}" does not exist on character "${character}".`,
+          });
+        }
+      }
+    }
+  }
+  for (const [index, hero] of (pack.heroes ?? []).entries()) {
+    for (const ref of [hero.portrait, hero.voice]) {
+      if (ref !== undefined && !(ref in pack.assets)) missing(["heroes", index], "asset", ref);
     }
   }
   for (const [id, character] of Object.entries(pack.characters)) {

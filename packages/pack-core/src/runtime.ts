@@ -4,6 +4,7 @@ import { runtimeCharacterSchema } from "./character.ts";
 import { idSchema, semverSchema } from "./ids.ts";
 import { boardSchema, questSchema } from "./quest.ts";
 import { checkClosedRefs } from "./refs.ts";
+import { baseGameplayFields, storyGameplayFields } from "./source.ts";
 
 export const PACK_V3_RUNTIME_FORMAT = "pack-v3-runtime" as const;
 
@@ -24,6 +25,8 @@ export const runtimePackSchema = z
     characters: z.record(idSchema, runtimeCharacterSchema),
     assets: assetMapSchema(runtimeAssetSchema),
     quests: z.record(idSchema, questSchema),
+    ...baseGameplayFields,
+    ...storyGameplayFields,
   })
   .superRefine(checkClosedRefs);
 

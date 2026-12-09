@@ -50,7 +50,25 @@ export const sourceCharacterSchema = z.strictObject({
   voice: characterVoiceSchema,
   presentation: presentationSchema,
 });
-export const partialSourceCharacterSchema = sourceCharacterSchema.partial();
+
+/**
+ * An `extend` override names only the fields it changes. It is built from default-free shapes,
+ * because a default would add `profile: {}` or empty `moods` to a parsed override and, merged
+ * over the base entry, wipe what the base has.
+ */
+export const partialSourceCharacterSchema = z
+  .strictObject({
+    name: z.string().min(1),
+    profile: characterProfileSchema,
+    voice: characterVoiceSchema.omit({ moods: true }).extend({
+      moods: z.record(idSchema, moodDeliverySchema),
+    }),
+    presentation: z.strictObject({
+      default: presentationSlotsSchema,
+      moods: z.record(idSchema, partialPresentationSlotsSchema),
+    }),
+  })
+  .partial();
 
 /** Runtime characters drop the authoring profile. */
 export const runtimeCharacterSchema = z.strictObject({
