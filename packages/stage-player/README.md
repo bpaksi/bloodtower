@@ -27,7 +27,7 @@ import "@dark-tower/stage-player/styles/stage-player.css";
 - **Transitions.** `cut` swaps at once; `crossfade` keeps the outgoing layer until `TRANSITION_MS`; `fade` goes through black; `hold` keeps the previous speaker, portrait and caption up and lays the new step over them (one-shot audio never replays).
 - **Ducking.** `ambient` and `music` drop to `DUCK_GAIN` while a voice line plays and ramp back over `BED_FADE_MS` when it ends.
 - **Lip-sync.** The mouth set is a horizontal sprite of `MOUTH_FRAMES` full-portrait frames, shown through the anchor image as a CSS mask. While a voice plays the mouth runs a talking cycle (`mouthFrame` also takes a 0..1 voice level for a future analyser).
-- **Errors.** Every issue (missing asset, unknown character, a voice with no file, media that will not play, including a blocked autoplay) goes to `onError`, or `console.error` when none is given. A voice that fails ends its step so the chain does not hang.
+- **Errors.** Every issue goes to `onError(message, code)`, or to `console.error` when no handler is given. The codes (`StageErrorCode`) cover a missing or bad asset (`STAGE_ASSET`), an unknown character (`STAGE_CHARACTER`), a voice with no file (`STAGE_VOICE_NO_FILE`), a rejected `play()` such as a blocked autoplay (`STAGE_MEDIA_PLAY`), and a media `error` event on a voice, bed or sfx (`STAGE_MEDIA_ABORTED`, `_NETWORK`, `_DECODE`, `_SRC`, `_UNKNOWN`). A voice that fails ends its line: the beds come back up, the mouth closes and the chain moves on.
 - **Tower.** Steps with a `tower_cue` call `onTowerCue`; the player never drives the tower itself.
 
 ## Preview props

@@ -61,6 +61,16 @@ const assets: Record<string, RuntimeAsset> = {
       { ref: "crypt-img", transition: "crossfade", durationMs: 500 },
     ],
   },
+  // Steps shorter than TRANSITION_MS, so a second crossfade starts inside the first one's window.
+  quick: {
+    type: "chain",
+    steps: [
+      { ref: "hall-img", transition: "cut", durationMs: 300 },
+      { ref: "crypt-img", transition: "crossfade", durationMs: 300 },
+      { ref: "hall-img", transition: "crossfade", durationMs: 300 },
+    ],
+  },
+  "door-sfx": { type: "atomic", kind: "sfx", file: "sfx/door.ogg" },
 };
 
 const library = {
@@ -278,7 +288,94 @@ describe("StagePlayer", () => {
   it("reports a missing asset through onError", () => {
     const onError = vi.fn();
     render(<StagePlayer library={library} beat={{ id: "b", ref: "nope" }} onError={onError} />);
-    expect(onError).toHaveBeenCalledWith("stage-player: asset `nope` is not in the pack.");
+    expect(onError).toHaveBeenCalledWith(
+      "stage-player: asset `nope` is not in the pack.",
+      "STAGE_ASSET",
+    );
+  });
+
+  it("reports a voice that fails mid-play and ends its line: beds restore, mouth closes, chain advances", () => {
+    const onError = vi.fn();
+    render(
+      <StagePlayer
+        library={library}
+        beat={{ id: "building.enter", ref: "arrival" }}
+        onError={onError}
+      />,
+    );
+    flush(VISUAL_STEP_MS);
+    flush(BED_FADE_MS);
+    expect(audio("ambient")?.volume).toBeCloseTo(DUCK_GAIN, 2);
+    const voice = audio("voice");
+    if (voice === null) throw new Error("no voice element");
+    Object.defineProperty(voice, "error", { value: { code: 3, message: "bad frame" } });
+    fireEvent.error(voice);
+    expect(onError).toHaveBeenCalledWith(
+      "stage-player: voice `mara-hello` failed (STAGE_MEDIA_DECODE): bad frame",
+      "STAGE_MEDIA_DECODE",
+    );
+    flush(BED_FADE_MS);
+    expect(audio("ambient")?.volume).toBeCloseTo(1, 2);
+    expect(screen.getByText("Welcome, travellers.")).toBeTruthy();
+    expect(document.querySelector("[data-mouth-frame]")?.getAttribute("data-mouth-frame")).toBe(
+      "0",
+    );
+  });
+
+  it("reports a bed that fails, and stops listening once unmounted", () => {
+    const onError = vi.fn();
+    const { unmount } = render(
+      <StagePlayer
+        library={library}
+        beat={{ id: "b", ref: "arrival" }}
+        onError={onError}
+        autoAdvance={false}
+      />,
+    );
+    const ambient = audio("ambient");
+    if (ambient === null) throw new Error("no ambient element");
+    fireEvent.error(ambient);
+    expect(onError).toHaveBeenCalledWith(
+      "stage-player: ambient `hall-amb` failed (STAGE_MEDIA_UNKNOWN)",
+      "STAGE_MEDIA_UNKNOWN",
+    );
+    unmount();
+    fireEvent.error(ambient);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports an sfx that fails", () => {
+    const onError = vi.fn();
+    render(
+      <StagePlayer
+        library={library}
+        beat={{ id: "b", ref: "door-sfx" }}
+        onError={onError}
+        autoAdvance={false}
+      />,
+    );
+    const sfx = audio("sfx");
+    if (sfx === null) throw new Error("no sfx element");
+    Object.defineProperty(sfx, "error", { value: { code: 2 } });
+    fireEvent.error(sfx);
+    expect(onError).toHaveBeenCalledWith(
+      "stage-player: sfx `door-sfx` failed (STAGE_MEDIA_NETWORK)",
+      "STAGE_MEDIA_NETWORK",
+    );
+  });
+
+  it("gives a crossfade that starts inside another's window its full window", () => {
+    render(<StagePlayer library={library} beat={{ id: "x", ref: "quick" }} />);
+    const leaving = () =>
+      document.querySelector('[data-channel="backdrop"] img[data-leaving]')?.getAttribute("src");
+    flush(300);
+    expect(leaving()).toBe("/packs/test/img/hall.png");
+    flush(300);
+    // The second crossfade began at 600ms; the first one's timer (due at 700ms) must not end it.
+    flush(150);
+    expect(leaving()).toBe("/packs/test/img/crypt.png");
+    flush(TRANSITION_MS);
+    expect(leaving()).toBeUndefined();
   });
 
   it("reports a media element that will not play", async () => {
@@ -297,6 +394,9 @@ describe("StagePlayer", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(onError).toHaveBeenCalledWith(expect.stringContaining("NotAllowedError"));
+    expect(onError).toHaveBeenCalledWith(
+      expect.stringContaining("NotAllowedError"),
+      "STAGE_MEDIA_PLAY",
+    );
   });
 });

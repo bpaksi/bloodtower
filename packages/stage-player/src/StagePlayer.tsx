@@ -62,9 +62,25 @@ export type StagePlayerProps = {
   readonly onBeatEnd?: ((beatId: string) => void) | undefined;
   /** A step asks for a tower cue. The player never drives the tower itself. */
   readonly onTowerCue?: ((cue: string) => void) | undefined;
-  /** Every problem the player meets. Defaults to `console.error`. */
-  readonly onError?: ((message: string) => void) | undefined;
+  /** Every problem the player meets, with its error code. Defaults to `console.error`. */
+  readonly onError?: ((message: string, code: StageErrorCode) => void) | undefined;
 };
+
+/** Error codes `onError` reports. */
+export type StageErrorCode =
+  /** An asset ref the plan could not play (missing, a cycle, wrong kind). */
+  | "STAGE_ASSET"
+  /** A speaker's character or presentation slot could not be resolved. */
+  | "STAGE_CHARACTER"
+  /** A voice step has no file, so it can never end. */
+  | "STAGE_VOICE_NO_FILE"
+  /** `play()` was rejected (for example a blocked autoplay). */
+  | "STAGE_MEDIA_PLAY"
+  | "STAGE_MEDIA_ABORTED"
+  | "STAGE_MEDIA_NETWORK"
+  | "STAGE_MEDIA_DECODE"
+  | "STAGE_MEDIA_SRC"
+  | "STAGE_MEDIA_UNKNOWN";
 
 type PlayerState = { readonly stage: StageState; readonly playId: number };
 
@@ -142,8 +158,28 @@ type StageAudioProps = {
   readonly muted: boolean;
   readonly status?: BedState["status"] | undefined;
   readonly onEnded?: (() => void) | undefined;
-  readonly onPlayError: (message: string) => void;
+  /** Called once for a `play()` rejection and for every media `error` event. */
+  readonly onPlayError: (message: string, code: StageErrorCode) => void;
 };
+
+/** The `MediaError.code` values, by name (1 aborted, 2 network, 3 decode, 4 source). */
+const MEDIA_ERROR_CODES: Readonly<Record<number, StageErrorCode>> = {
+  1: "STAGE_MEDIA_ABORTED",
+  2: "STAGE_MEDIA_NETWORK",
+  3: "STAGE_MEDIA_DECODE",
+  4: "STAGE_MEDIA_SRC",
+};
+
+/** The code and message for a media element's `error` event. */
+export function mediaErrorOf(
+  channel: string,
+  id: string,
+  error: { readonly code: number; readonly message?: string } | null | undefined,
+): { code: StageErrorCode; message: string } {
+  const code = (error != null ? MEDIA_ERROR_CODES[error.code] : undefined) ?? "STAGE_MEDIA_UNKNOWN";
+  const detail = error?.message ? `: ${error.message}` : "";
+  return { code, message: `stage-player: ${channel} \`${id}\` failed (${code})${detail}` };
+}
 
 function StageAudio(props: StageAudioProps) {
   const ref = useRef<HTMLAudioElement>(null);
@@ -154,16 +190,30 @@ function StageAudio(props: StageAudioProps) {
     const { channel, media, startVolume, muted, onPlayError } = latest.current;
     el.volume = startVolume;
     el.muted = muted;
+    const failed = (err: unknown) =>
+      onPlayError(
+        `stage-player: ${channel} \`${media.id}\` could not play (STAGE_MEDIA_PLAY): ${errorText(err)}`,
+        "STAGE_MEDIA_PLAY",
+      );
     try {
-      const playing = el.play();
       // Browsers block autoplay until a gesture; that rejection is a real error to show.
-      playing?.catch((err: unknown) => {
-        onPlayError(`stage-player: ${channel} \`${media.id}\` could not play: ${errorText(err)}`);
-      });
+      el.play()?.catch(failed);
     } catch (err) {
-      onPlayError(`stage-player: ${channel} \`${media.id}\` could not play: ${errorText(err)}`);
+      failed(err);
     }
     return () => el.pause();
+  }, [latest]);
+  // A file that fails to load or decode mid-play fires `error`, never `ended`.
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    const onError = () => {
+      const { channel, media, onPlayError } = latest.current;
+      const { code, message } = mediaErrorOf(channel, media.id, el.error);
+      onPlayError(message, code);
+    };
+    el.addEventListener("error", onError);
+    return () => el.removeEventListener("error", onError);
   }, [latest]);
   useEffect(() => {
     if (ref.current !== null) ref.current.muted = props.muted;
@@ -200,9 +250,9 @@ export function StagePlayer(props: StagePlayerProps) {
   useEffect(() => setVariant(props.variant ?? 0), [props.variant]);
   useEffect(() => setMood(props.mood), [props.mood]);
 
-  const report = useLatest((message: string) => {
-    if (props.onError !== undefined) props.onError(message);
-    else console.error(message);
+  const report = useLatest((message: string, code: StageErrorCode) => {
+    if (props.onError !== undefined) props.onError(message, code);
+    else console.error(`[${code}] ${message}`);
   });
   const onBeatEnd = useLatest(props.onBeatEnd);
   const onTowerCue = useLatest(props.onTowerCue);
@@ -222,7 +272,7 @@ export function StagePlayer(props: StagePlayerProps) {
       beatRef === undefined
         ? { steps: [], issues: [] }
         : planAsset(library, beatRef, { seed, variant });
-    for (const issue of plan.issues) report.current(issue);
+    for (const issue of plan.issues) report.current(issue, "STAGE_ASSET");
     dispatch({ type: "start", beatId, exits: beatExits, steps: plan.steps });
   }, [library, beatId, beatRef, beatExits, beatKey, seed, variant, replay, report]);
 
@@ -256,18 +306,27 @@ export function StagePlayer(props: StagePlayerProps) {
     if (cue !== undefined) onTowerCue.current?.(cue);
   }, [step, onTowerCue]);
 
-  const visualMoving = hasVisualTransition(stage);
+  // Each transition gets its full window: a newer one (a new backdrop, frame or bed object)
+  // clears the older timer and starts its own, so it is never settled early.
+  const backdropLayer = stage.backdrop;
+  const stageLayer = stage.stage;
   useEffect(() => {
-    if (!visualMoving) return;
+    if (
+      !hasVisualTransition({ ...initialStageState(), backdrop: backdropLayer, stage: stageLayer })
+    ) {
+      return;
+    }
     const timer = setTimeout(() => dispatch({ type: "settle", part: "visual" }), TRANSITION_MS);
     return () => clearTimeout(timer);
-  }, [visualMoving]);
-  const audioMoving = hasAudioTransition(stage);
+  }, [backdropLayer, stageLayer]);
+  const ambientBed = stage.ambient;
+  const musicBed = stage.music;
   useEffect(() => {
-    if (!audioMoving) return;
+    if (!hasAudioTransition({ ...initialStageState(), ambient: ambientBed, music: musicBed }))
+      return;
     const timer = setTimeout(() => dispatch({ type: "settle", part: "audio" }), BED_FADE_MS);
     return () => clearTimeout(timer);
-  }, [audioMoving]);
+  }, [ambientBed, musicBed]);
 
   // The speaker: mood-aware portrait plus the mouth set laid on its anchor.
   const frame = stage.stage;
@@ -282,7 +341,7 @@ export function StagePlayer(props: StagePlayerProps) {
     );
   }, [library, authored, mood, seed, variant]);
   useEffect(() => {
-    for (const issue of resolved?.issues ?? []) report.current(issue);
+    for (const issue of resolved?.issues ?? []) report.current(issue, "STAGE_CHARACTER");
   }, [resolved, report]);
   const speaker = resolved?.speaker;
 
@@ -301,7 +360,10 @@ export function StagePlayer(props: StagePlayerProps) {
   const voiceUrl = url(voice);
   useEffect(() => {
     if (voice !== undefined && voiceUrl === undefined && stage.voicePlaying) {
-      report.current(`stage-player: voice \`${voice.id}\` has no file to play.`);
+      report.current(
+        `stage-player: voice \`${voice.id}\` has no file to play.`,
+        "STAGE_VOICE_NO_FILE",
+      );
       dispatch({ type: "voice-ended" });
     }
   }, [voice, voiceUrl, stage.voicePlaying, report]);
@@ -333,7 +395,7 @@ export function StagePlayer(props: StagePlayerProps) {
             : { maskImage: cssUrl(anchorUrl), WebkitMaskImage: cssUrl(anchorUrl) }),
         };
 
-  const onPlayError = (message: string) => report.current(message);
+  const onPlayError = (message: string, code: StageErrorCode) => report.current(message, code);
   const bed = (channel: BedChannel) => {
     const state = stage[channel];
     if (state === undefined) return null;
@@ -450,8 +512,10 @@ export function StagePlayer(props: StagePlayerProps) {
           gain={1}
           muted={muted}
           onEnded={() => dispatch({ type: "voice-ended" })}
-          onPlayError={(message) => {
-            report.current(message);
+          onPlayError={(message, code) => {
+            // A voice that fails ends its line: beds come back up, the mouth closes and the
+            // chain moves on, the same as `ended`.
+            report.current(message, code);
             dispatch({ type: "voice-ended" });
           }}
         />
