@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { checkD38Names, checkEngineConstraints, checkImports } from "./check-imports.mjs";
+import {
+  checkD38Names,
+  checkEngineConstraints,
+  checkImports,
+  checkPackCorePurity,
+} from "./check-imports.mjs";
 import { checkPins } from "./check-pins.mjs";
 
 let root;
@@ -230,5 +235,58 @@ describe("checkD38Names", () => {
     fresh("d38-beast-hunter");
     write("packs/base/pack.yaml", "heroes:\n  - ability: Beast Hunter, Pathfinder\n");
     assert.deepEqual(checkD38Names(root), []);
+  });
+});
+
+describe("checkPackCorePurity", () => {
+  const fresh = (name) => {
+    root = mkdtempSync(join(tmpdir(), `dark-tower-${name}-`));
+  };
+
+  it("allows node:* in the compiler and studio folders, and pure imports elsewhere", () => {
+    fresh("purity-ok");
+    write(
+      "packages/pack-core/src/compiler/compile.ts",
+      'import { readFile } from "node:fs/promises";\n',
+    );
+    write("packages/pack-core/src/studio/io.ts", 'import { join } from "node:path";\n');
+    write("packages/pack-core/src/assets.ts", 'import { z } from "zod";\n');
+    write(
+      "apps/bloodtower/src/server/pack.ts",
+      'import { compilePack } from "@dark-tower/pack-core/compiler";\n',
+    );
+    write(
+      "apps/bloodtower/src/engine/ok.ts",
+      'import { listBeats } from "@dark-tower/pack-core";\n',
+    );
+    assert.deepEqual(checkPackCorePurity(root), []);
+  });
+
+  it("fails on node:* in pure pack-core code, in every import form", () => {
+    fresh("purity-node");
+    write(
+      "packages/pack-core/src/lint.ts",
+      ['import { readFileSync } from "node:fs";', 'const p = await import("node:path");'].join(
+        "\n",
+      ),
+    );
+    write("packages/pack-core/src/beats/registry.ts", 'export * from "node:util";\n');
+    const errors = checkPackCorePurity(root);
+    assert.equal(errors.length, 3);
+    assert.match(errors.join("\n"), /lint\.ts.*node:fs/);
+    assert.match(errors.join("\n"), /registry\.ts.*node:util/);
+  });
+
+  it("fails on the compiler subpath from engine, web and stage-player code", () => {
+    fresh("purity-compiler");
+    const bad = 'import { compilePack } from "@dark-tower/pack-core/compiler";\n';
+    write("apps/bloodtower/src/engine/a.ts", bad);
+    write("apps/bloodtower/src/web/b.tsx", bad);
+    write("packages/stage-player/src/c.ts", bad);
+    const errors = checkPackCorePurity(root);
+    assert.equal(errors.length, 3);
+    assert.match(errors.join("\n"), /engine\/a\.ts/);
+    assert.match(errors.join("\n"), /web\/b\.tsx/);
+    assert.match(errors.join("\n"), /stage-player\/src\/c\.ts/);
   });
 });
