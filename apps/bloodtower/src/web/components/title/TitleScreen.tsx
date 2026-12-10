@@ -11,6 +11,7 @@ import "../../styles/title-screen.css";
 import { BLOOD_TOWER_BANNER_SRC } from "./banner.ts";
 import { InkBats } from "./InkBats.tsx";
 import { INTRO_CAPTIONS_URL, INTRO_MOVIE_URL, WINDOW_SILHOUETTE_URL } from "./introMovie.ts";
+import { TitleMist } from "./TitleMist.tsx";
 
 type IntroState = "idle" | "playing" | "paused" | "ended" | "error";
 
@@ -214,6 +215,7 @@ export function TitleScreen() {
       data-screen="title"
     >
       <div className="bt-title-backdrop" aria-hidden="true">
+        <TitleMist />
         <img
           className="bt-title-window-silhouette"
           src={WINDOW_SILHOUETTE_URL}
