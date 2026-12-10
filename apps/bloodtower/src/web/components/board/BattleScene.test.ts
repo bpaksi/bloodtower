@@ -383,7 +383,7 @@ describe("C4/11 the fall result's cost and the heroes' gold (DEC-177)", () => {
 
 describe("Q-C4-15 the foe painting is the pack's still for the foe's level", () => {
   it("levels 1 to 4 name a file the test pack holds; another level has none", () => {
-    const assets = join(import.meta.dirname, "../../../../../../packs/test/assets");
+    const assets = join(import.meta.dirname, "../../../../../../packs/fixture/story/assets");
     for (const level of [1, 2, 3, 4]) {
       const file = foePaintingFile(level);
       expect(file).toBe(`foe.level-${level}.webp`);
@@ -512,7 +512,7 @@ describe("C5/08 EV-01 The Warden's painting is the one of his phase", () => {
       /<audio[^>]*data-boss-cue="snd\.warden-phase"[^>]*src="[^"]*\/packs\/test\/by-id\/snd\.warden-phase"/,
     );
     expect(markup).not.toContain("snd.battle_start");
-    const assets = join(import.meta.dirname, "../../../../../../packs/test/assets");
+    const assets = join(import.meta.dirname, "../../../../../../packs/fixture/story/assets");
     expect(existsSync(join(assets, "snd.warden-phase.m4a"))).toBe(true);
   });
   it("#463 EV-09, EV-11: a beat with a packed line plays it; one with a test seed's line does not", () => {
@@ -537,7 +537,7 @@ describe("C5/08 EV-01 The Warden's painting is the one of his phase", () => {
     expect(text(voiced("victory", "board.falls~vo-01", true))).toContain("The Warden falls.");
   });
   it("the packed phase paintings exist in the test pack", () => {
-    const assets = join(import.meta.dirname, "../../../../../../packs/test/assets");
+    const assets = join(import.meta.dirname, "../../../../../../packs/fixture/story/assets");
     for (const phase of [1, 2, 3]) {
       expect(existsSync(join(assets, `foe.warden~phase-${phase}.webp`))).toBe(true);
     }

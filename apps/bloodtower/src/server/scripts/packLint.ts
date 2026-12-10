@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   type CompileIssue,
@@ -103,7 +103,7 @@ export const lintPath = async (
 ): Promise<LintReport> => {
   const resolved = dir ? resolveLintDir(dir, cwd) : join(FIXTURE_SOURCE_DIR, "story");
   if (existsSync(join(resolved, MANIFEST_FILE))) {
-    const { pack, issues } = readCompiledPack(resolved, resolved);
+    const { pack, issues } = readCompiledPack(resolved, basename(resolved));
     if (!pack || issues.length > 0) {
       return { exitCode: 1, lines: formatPackIssues(issues) };
     }
