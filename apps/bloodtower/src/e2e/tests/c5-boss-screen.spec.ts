@@ -1,6 +1,3 @@
-import { cpSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { type Browser, expect, type TestInfo, test } from "@playwright/test";
 import {
   attackAll,
