@@ -4,14 +4,17 @@ import type { ApiError } from "../lib/errors.ts";
 export type Notice = { code: string; message: string };
 
 /** Call an API route. Resolves to the JSON body, or throws a Notice with the error code. */
-export async function call<T>(url: string, method: string, body: unknown): Promise<T> {
+export async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, {
-      method,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    response = await fetch(
+      url,
+      body === undefined
+        ? { method }
+        : body instanceof FormData
+          ? { method, body }
+          : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+    );
   } catch (error) {
     throw { code: "GF_NETWORK", message: String(error) } satisfies Notice;
   }

@@ -1,5 +1,5 @@
 // Edits that touch the open pack's `gamefoundry.json` sidecar (and, for a prompt or a variant
-// switch, its pack.json too). Server-only. The same read-only base rule as `saveEntry` applies:
+// switch, its pack.json too; beat bindings go to pack.json's `beats` since #969). Server-only. The same read-only base rule as `saveEntry` applies:
 // story mode writes only the story pack's files, and only for rows the story owns.
 import { randomUUID } from "node:crypto";
 import { rename, rm, writeFile } from "node:fs/promises";
@@ -10,8 +10,10 @@ import {
   type AuthoringOp,
   bindingIssues,
   own,
+  type PackBinding,
   parseAuthoring,
   type StoredBinding,
+  toPackBinding,
 } from "../authoring.ts";
 import { editableEntry, storedValueFor } from "../edit-target.ts";
 import { errorText, GfError } from "../errors.ts";
@@ -60,16 +62,21 @@ export function parseOp(body: Record<string, unknown>): AuthoringOp {
       return { op: "binding.put", binding: body.binding as StoredBinding };
     case "binding.delete":
       return { op: "binding.delete", id: str("id") };
+    case "art":
+      if (typeof body.text !== "string") {
+        throw new GfError("GF_BAD_REQUEST", '"text" must be a string.');
+      }
+      return { op: "art", text: body.text };
     default:
       throw new GfError(
         "GF_BAD_REQUEST",
-        '"op" must be anchor, prompt, variant, binding.put or binding.delete.',
+        '"op" must be anchor, prompt, variant, binding.put, binding.delete or art.',
       );
   }
 }
 
 /** The row, refused if story mode inherits it from base or it is otherwise read-only. */
-function editableRow(ws: Workspace, key: string): Row {
+export function editableRow(ws: Workspace, key: string): Row {
   const row = rowOf(ws, key);
   if (row.readOnly && ws.mode === "story" && row.section !== "beats") {
     throw new GfError(
@@ -84,7 +91,7 @@ function editableRow(ws: Workspace, key: string): Row {
 }
 
 /** An atomic or pool asset row and the asset it edits. */
-function assetOf(row: Row, type: "atomic" | "pool"): Record<string, unknown> {
+export function assetOf(row: Row, type: "atomic" | "pool"): Record<string, unknown> {
   const entry = editableEntry(row);
   if (row.section !== "assets" || !isObject(entry) || entry.type !== type) {
     throw new GfError("GF_NOT_EDITABLE", `${row.key} is not an editable ${type} asset.`);
@@ -92,7 +99,11 @@ function assetOf(row: Row, type: "atomic" | "pool"): Record<string, unknown> {
   return structuredClone(entry);
 }
 
-async function writeAuthoring(ws: Workspace, next: Authoring): Promise<void> {
+/** The raw pack's `beats` list (pack.json has been validated, so the entries are bindings). */
+const packBeats = (raw: Record<string, unknown>): PackBinding[] =>
+  Array.isArray(raw.beats) ? (raw.beats as PackBinding[]) : [];
+
+export async function writeAuthoring(ws: Workspace, next: Authoring): Promise<void> {
   if (ws.mode === "story" && ws.active.dir === ws.base.dir) {
     throw new GfError("GF_BASE_READONLY", "story mode never writes the base pack.");
   }
@@ -116,7 +127,7 @@ async function writeAuthoring(ws: Workspace, next: Authoring): Promise<void> {
 }
 
 /** Write a row's edited asset into the pack (validated), keeping the row's storage shape. */
-async function saveAsset(ws: Workspace, row: Row, asset: unknown): Promise<void> {
+export async function saveAsset(ws: Workspace, row: Row, asset: unknown): Promise<void> {
   const next = rawOf(ws);
   if (row.editPath === undefined) throw new GfError("GF_READONLY", `${row.key} is read-only.`);
   setIn(next, row.editPath, storedValueFor(row, asset));
@@ -188,6 +199,13 @@ export async function applyAuthoring(
       await writeAuthoring(ws, next);
       return;
     }
+    case "art": {
+      const text = op.text.trim();
+      if (text === "") delete next.artDirection;
+      else next.artDirection = text;
+      await writeAuthoring(ws, next);
+      return;
+    }
     case "binding.put": {
       const assetIds = new Set(
         ws.rows.filter((r) => r.section === "assets" && !r.suppressed).map((r) => r.id),
@@ -196,19 +214,27 @@ export async function applyAuthoring(
       if (issues.length > 0) {
         throw new GfError("GF_BINDING_INVALID", `not saved: ${issues.join(" ")}`);
       }
-      const others = next.bindings.filter((binding) => binding.id !== op.binding.id);
-      const index = next.bindings.findIndex((binding) => binding.id === op.binding.id);
-      next.bindings =
-        index < 0
-          ? [...others, op.binding]
-          : next.bindings.map((binding, i) => (i === index ? op.binding : binding));
-      await writeAuthoring(ws, next);
+      // pack.json's `beats` holds bindings since #969, so a compiled pack carries them.
+      const raw = rawOf(ws);
+      const beats = packBeats(raw);
+      const index = beats.findIndex((entry) => entry.id === op.binding.id);
+      const entry = toPackBinding(op.binding, index < 0 ? undefined : beats[index]);
+      raw.beats = index < 0 ? [...beats, entry] : beats.map((b, i) => (i === index ? entry : b));
+      await writePack(ws, raw);
+      // A legacy sidecar binding with this id has moved to pack.json.
+      if (next.bindings.some((binding) => binding.id === op.binding.id)) {
+        next.bindings = next.bindings.filter((binding) => binding.id !== op.binding.id);
+        await writeAuthoring(ws, next);
+      }
       return;
     }
     case "binding.delete": {
-      if (!next.bindings.some((binding) => binding.id === op.id)) {
-        const inBase =
-          ws.mode === "story" && ws.base.authoring.bindings.some((b) => b.id === op.id);
+      const raw = rawOf(ws);
+      const beats = packBeats(raw);
+      const inPack = beats.some((entry) => entry.id === op.id);
+      const inSidecar = next.bindings.some((binding) => binding.id === op.id);
+      if (!inPack && !inSidecar) {
+        const inBase = ws.mode === "story" && ws.base.bindings.some((b) => b.id === op.id);
         throw new GfError(
           inBase ? "GF_BASE_READONLY" : "GF_BAD_REQUEST",
           inBase
@@ -216,8 +242,14 @@ export async function applyAuthoring(
             : `no binding "${op.id}" in ${ws.active.id}.`,
         );
       }
-      next.bindings = next.bindings.filter((binding) => binding.id !== op.id);
-      await writeAuthoring(ws, next);
+      if (inPack) {
+        raw.beats = beats.filter((entry) => entry.id !== op.id);
+        await writePack(ws, raw);
+      }
+      if (inSidecar) {
+        next.bindings = next.bindings.filter((binding) => binding.id !== op.id);
+        await writeAuthoring(ws, next);
+      }
       return;
     }
   }

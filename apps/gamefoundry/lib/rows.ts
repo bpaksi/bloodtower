@@ -55,7 +55,7 @@ export type Row = {
   baseValue?: unknown;
 };
 
-/** Beat bindings from each layer's `gamefoundry.json`. */
+/** Each layer's beat bindings (`pack.json` `beats`, then legacy `gamefoundry.json` ones). */
 export type BindingLayers = { story: readonly StoredBinding[]; base: readonly StoredBinding[] };
 
 export type RowInput = (
@@ -299,7 +299,7 @@ function questRows(input: RowInput): Row[] {
 
 /**
  * Beats come from the Engine Beat Registry (code, not pack data). Their bindings live in each
- * layer's `gamefoundry.json` and are edited through the beat focus editor, never as a row value,
+ * layer's `pack.json` `beats` and are edited through the beat focus editor, never as a row value,
  * so a beat row is read-only. Variants count the bindings; origin is `story` when the story binds it.
  */
 function beatRows(input: RowInput): Row[] {

@@ -1,6 +1,8 @@
 // Gamefoundry's authoring sidecar, `gamefoundry.json`, next to a pack's `pack.json`. It holds what
-// pack-v3 has no field for yet: mouth-anchor points, prompt/seed history, disabled pool variants and
-// beat bindings. The compiler never reads it. Pure: client components use the types and validator.
+// pack-v3 has no field for: mouth-anchor points, prompt/seed history, disabled pool variants, the
+// pack's art direction and drop-in tags. Beat bindings now live in `pack.json`'s `beats` (#969); a
+// sidecar's legacy `bindings` are still read as a fallback. The compiler never reads the sidecar.
+// Pure: client components use the types and validator.
 import {
   type BeatBinding,
   type BeatCandidate,
@@ -47,6 +49,14 @@ export type StoredBinding = {
   mode?: "shuffle-bag" | "random" | undefined;
 };
 
+/** Drop-in identification tags for an asset (pack-v3 has no tag field). */
+export type AssetTags = {
+  character?: string | undefined;
+  mood?: string | undefined;
+  tags: string[];
+  caption?: string | undefined;
+};
+
 export type Authoring = {
   version: 1;
   /** Portrait asset id → its mouth anchor. */
@@ -55,7 +65,15 @@ export type Authoring = {
   history: Record<string, HistoryEntry[]>;
   /** Pool asset id → refs switched off (taken out of `refs`, kept here to switch back on). */
   disabled: Record<string, string[]>;
+  /**
+   * Legacy beat bindings written before #969. Read as a fallback only: new and edited bindings go
+   * to `pack.json`'s `beats`, and an edit moves the legacy binding there.
+   */
   bindings: StoredBinding[];
+  /** The pack's art direction, fed to the AI helper's prompt drafts. */
+  artDirection?: string | undefined;
+  /** Asset id → its drop-in tags. */
+  tags?: Record<string, AssetTags> | undefined;
 };
 
 /** One edit of a `gamefoundry.json` (POST /api/authoring). `row` is a row key. */
@@ -64,7 +82,8 @@ export type AuthoringOp =
   | { op: "prompt"; row: string; prompt: string; seed?: string | undefined }
   | { op: "variant"; row: string; ref: string; enabled: boolean }
   | { op: "binding.put"; binding: StoredBinding }
-  | { op: "binding.delete"; id: string };
+  | { op: "binding.delete"; id: string }
+  | { op: "art"; text: string };
 
 export const emptyAuthoring = (): Authoring => ({
   version: 1,
@@ -166,7 +185,11 @@ export function parseAuthoring(
   const issues: string[] = [];
   if (raw.version !== 1) issues.push("version: must be 1.");
   for (const key of Object.keys(raw)) {
-    if (!["version", "anchors", "history", "disabled", "bindings"].includes(key)) {
+    if (
+      !["version", "anchors", "history", "disabled", "bindings", "artDirection", "tags"].includes(
+        key,
+      )
+    ) {
       issues.push(`${key}: unknown field.`);
     }
   }
@@ -223,6 +246,28 @@ export function parseAuthoring(
       }
     });
   }
+  if (raw.artDirection !== undefined && typeof raw.artDirection !== "string") {
+    issues.push("artDirection: must be text.");
+  }
+  const tags = raw.tags;
+  if (tags !== undefined) {
+    if (!isObject(tags)) issues.push("tags: must be an object.");
+    else {
+      for (const [id, entry] of Object.entries(tags)) {
+        const text = (value: unknown) => value === undefined || typeof value === "string";
+        if (
+          !isObject(entry) ||
+          !Array.isArray(entry.tags) ||
+          entry.tags.some((tag) => typeof tag !== "string") ||
+          !text(entry.character) ||
+          !text(entry.mood) ||
+          !text(entry.caption)
+        ) {
+          issues.push(`tags.${id}: needs a \`tags\` text list, optional character, mood, caption.`);
+        }
+      }
+    }
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -232,6 +277,8 @@ export function parseAuthoring(
       history: history as Authoring["history"],
       disabled: disabled as Authoring["disabled"],
       bindings: bindings as StoredBinding[],
+      ...(typeof raw.artDirection === "string" ? { artDirection: raw.artDirection } : {}),
+      ...(isObject(tags) ? { tags: tags as Record<string, AssetTags> } : {}),
     },
   };
 }
@@ -275,3 +322,69 @@ export function fallbackChain(
 /** Bindings for one beat in a layer. */
 export const bindingsFor = (bindings: readonly StoredBinding[], beatId: string): StoredBinding[] =>
   bindings.filter((binding) => binding.beat === beatId);
+
+/** A pack.json `beats` entry, loosely typed: the pack schema has already checked it. */
+export type PackBinding = {
+  id: string;
+  beat: string;
+  scope?: Record<string, unknown> | undefined;
+  guard?: Record<string, unknown> | undefined;
+  pool: { refs: string[]; mode?: "shuffle-bag" | "random" | undefined; weights?: number[] };
+  notes?: string | undefined;
+};
+
+/** A pack.json binding as the editor's stored shape. */
+export function fromPackBinding(binding: PackBinding): StoredBinding {
+  const guard: NonNullable<StoredBinding["guard"]> = {};
+  if (typeof binding.guard?.first_visit === "boolean")
+    guard.first_visit = binding.guard.first_visit;
+  if (typeof binding.guard?.chapter === "string") guard.chapter = binding.guard.chapter;
+  return {
+    id: binding.id,
+    beat: binding.beat,
+    scope: { ...(binding.scope ?? {}) } as StoredBinding["scope"],
+    ...(Object.keys(guard).length > 0 ? { guard } : {}),
+    refs: [...binding.pool.refs],
+    ...(binding.pool.mode === undefined ? {} : { mode: binding.pool.mode }),
+  };
+}
+
+/**
+ * The editor's binding as a pack.json `beats` entry. Fields the editor does not show (`notes`, a
+ * `flag` guard, weights for the same refs) are kept from the entry it replaces.
+ */
+export function toPackBinding(stored: StoredBinding, previous?: PackBinding): PackBinding {
+  const guard: Record<string, unknown> = {};
+  if (typeof previous?.guard?.flag === "string") guard.flag = previous.guard.flag;
+  if (stored.guard?.first_visit !== undefined) guard.first_visit = stored.guard.first_visit;
+  if (stored.guard?.chapter !== undefined) guard.chapter = stored.guard.chapter;
+  const sameRefs =
+    previous !== undefined &&
+    previous.pool.refs.length === stored.refs.length &&
+    previous.pool.refs.every((ref, i) => ref === stored.refs[i]);
+  const weights = sameRefs ? previous?.pool.weights : undefined;
+  return {
+    id: stored.id,
+    beat: stored.beat,
+    scope: { ...stored.scope },
+    ...(Object.keys(guard).length > 0 ? { guard } : {}),
+    pool: {
+      refs: [...stored.refs],
+      mode: stored.mode ?? "shuffle-bag",
+      ...(weights === undefined ? {} : { weights: [...weights] }),
+    },
+    ...(previous?.notes === undefined ? {} : { notes: previous.notes }),
+  };
+}
+
+/**
+ * A layer's effective bindings: pack.json's `beats` first, then any legacy sidecar binding whose
+ * id pack.json does not have (the read fallback for packs authored before #969).
+ */
+export function mergeBindings(
+  pack: readonly StoredBinding[],
+  legacy: readonly StoredBinding[],
+): StoredBinding[] {
+  const ids = new Set(pack.map((binding) => binding.id));
+  return [...pack, ...legacy.filter((binding) => !ids.has(binding.id))];
+}
