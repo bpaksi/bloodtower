@@ -94,7 +94,6 @@ export const checkD38Names = (root) => {
     for (const file of walk(base, (name) => textExtensions.test(name))) {
       const rel = relative(root, file);
       if (rel.includes("node_modules")) continue;
-      if (rel.startsWith("packs/dracula/")) continue;
       const text = readFileSync(file, "utf8");
       for (const pattern of D38_BANNED) {
         if (pattern.test(text)) {

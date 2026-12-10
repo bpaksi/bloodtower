@@ -171,8 +171,11 @@ const isTest = (path) =>
 
 /** Design and story records of Bob's rulings, and the pack text he accepted. */
 const isDesign = (path) => under(path, "design/game-design");
-const isPackText = (path) => /^packs\/[^/]+\/(pack|script|cast)\.ya?ml$/.test(path);
-const isArt = (path) => /^packs\/[^/]+\/assets\//.test(path);
+const isPackText = (path) =>
+  /^packs\/[^/]+\/(pack|script|cast)\.ya?ml$/.test(path) ||
+  /^packs\/fixture\/[^/]+\/pack\.json$/.test(path);
+const isArt = (path) =>
+  /^packs\/[^/]+\/assets\//.test(path) || /^packs\/fixture\/[^/]+\/(assets|audio)\//.test(path);
 
 /**
  * Briefs, plans, the inventory, and (Bob, issue #721) a pack's top-level copy notes and an

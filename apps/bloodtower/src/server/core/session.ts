@@ -42,6 +42,7 @@ import { projectGameStats } from "../events/gameStats.ts";
 import { type PressKind, parseHostPayload } from "../events/kinds.ts";
 import type { EventStore } from "../events/store.ts";
 import type { HostLogger } from "../log/hostLog.ts";
+import { resolvePackId } from "../pack/aliases.ts";
 import type { CompiledPack } from "../pack/runtime.ts";
 import type { Clock } from "../timing/clock.ts";
 import type { BloodtowerTower } from "../tower/host.ts";
@@ -182,6 +183,27 @@ const gameIdOf = (state: ShellState) => {
     state.resumedFromAutosave;
   if (inSavedGame && state.autosave) return state.autosave.gameId;
   return state.activeGameId;
+};
+
+const migrateSavedPackIds = (saved: ShellState, liveStories: readonly ShellStory[]): ShellState => {
+  const known = new Set(liveStories.map((story) => story.card.id));
+  const mapId = (id: string) => resolvePackId(id, known);
+  const boundStoryId = mapId(saved.boundStoryId);
+  const focusStoryId = mapId(saved.focusStoryId);
+  const chosenStoryId = saved.chosenStoryId ? mapId(saved.chosenStoryId) : null;
+  const autosave = saved.autosave
+    ? { ...saved.autosave, packId: mapId(saved.autosave.packId) }
+    : null;
+  const games = saved.games.map((game) => ({ ...game, storyId: mapId(game.storyId) }));
+  return {
+    ...saved,
+    stories: liveStories.length > 0 ? [...liveStories] : saved.stories,
+    boundStoryId,
+    focusStoryId,
+    chosenStoryId,
+    autosave,
+    games,
+  };
 };
 
 export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
@@ -519,7 +541,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       }
       if (resumed) {
         state = {
-          ...resumed.state,
+          ...migrateSavedPackIds(resumed.state, live.stories),
           tower: options.tower.snapshot(),
         };
         // A game that went on without the tower stays without it, tower or not (DEC-301).
@@ -1265,17 +1287,20 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
             }
           }
         }
-        const lobby = LOBBY_RESUME.has(resumed.screen) && !resumed.autosave && !state.autosave;
+        const migratedResumed = migrateSavedPackIds(resumed, state.stories);
+        const lobby =
+          LOBBY_RESUME.has(migratedResumed.screen) && !migratedResumed.autosave && !state.autosave;
         if (midCheck && savedRow && midCheck.pieceCheck) {
+          const migratedCheck = migrateSavedPackIds(midCheck, state.stories);
           const playWithout =
-            midCheck.towerWithout ||
+            migratedCheck.towerWithout ||
             midCheck.pieceCheck.towerInPlay === false ||
-            resumed.towerChoice === "without";
+            migratedResumed.towerChoice === "without";
           const candidate: ShellState = {
-            ...midCheck,
+            ...migratedCheck,
             devices: new Set(state.devices),
             stories: state.stories,
-            playContent: state.playContent ?? midCheck.playContent,
+            playContent: state.playContent ?? migratedCheck.playContent,
             sessionId: state.sessionId,
             tower: options.tower.snapshot(),
             enter: null,
@@ -1287,10 +1312,12 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
             pause: null,
             screen: "piece-check",
             stage: "playing",
-            towerLinked: playWithout ? false : midCheck.towerLinked,
-            towerWithout: playWithout ? midCheck.towerWithout || midCheck.towerLinked : false,
-            towerChoice: playWithout ? "without" : resumed.towerChoice,
-            games: resumed.games,
+            towerLinked: playWithout ? false : migratedCheck.towerLinked,
+            towerWithout: playWithout
+              ? migratedCheck.towerWithout || migratedCheck.towerLinked
+              : false,
+            towerChoice: playWithout ? "without" : migratedResumed.towerChoice,
+            games: migratedResumed.games,
             pieceCheck: {
               ...midCheck.pieceCheck,
               steps: [...midCheck.pieceCheck.steps],
@@ -1303,7 +1330,10 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
             },
             autosave: {
               gameId: savedRow.gameId,
-              packId: savedRow.packId,
+              packId: resolvePackId(
+                savedRow.packId,
+                new Set(state.stories.map((story) => story.card.id)),
+              ),
               seed: midCheck.seed,
               day: midCheck.play?.dayNumber ?? 1,
             },
@@ -1323,7 +1353,11 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
           }
         }
         if (lobby) {
-          state = { ...adoptLobby(resumed, state), devices: new Set(), towerLinked: false };
+          state = {
+            ...adoptLobby(migratedResumed, state),
+            devices: new Set(),
+            towerLinked: false,
+          };
           for (const frame of state.loops.stack) {
             if (frame.loopId !== "game") continue;
             const local = frame.local as GameLocal;
@@ -1341,12 +1375,14 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
           state = {
             ...state,
             enter: null,
-            towerChoice: resumed.towerChoice,
-            games: resumed.games,
+            towerChoice: migratedResumed.towerChoice,
+            games: migratedResumed.games,
             screen: landSession ? "session" : "pick-story",
             // The focused door comes back if that story is still loaded, else the default.
-            focusStoryId: state.stories.some((story) => story.card.id === resumed.focusStoryId)
-              ? resumed.focusStoryId
+            focusStoryId: state.stories.some(
+              (story) => story.card.id === migratedResumed.focusStoryId,
+            )
+              ? migratedResumed.focusStoryId
               : state.focusStoryId,
           };
         }
@@ -1366,11 +1402,12 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       enqueue({ kind: "tower-snapshot", v: 1, tower: options.tower.snapshot() }, null);
     },
     rememberAutosave: (row) => {
+      const known = new Set(state.stories.map((story) => story.card.id));
       state = {
         ...state,
         autosave: {
           gameId: row.gameId,
-          packId: row.packId,
+          packId: resolvePackId(row.packId, known),
           // The game's own seed: Play again gives a game one that differs from the session's.
           seed: options.store.lastCheckpoint(row.gameId)?.seed ?? options.seed,
           day: row.day,
@@ -1391,7 +1428,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
           atWall: options.clock.wall(),
           log: options.log,
         });
-        state = seatOnContinue(resumed.state, state);
+        state = seatOnContinue(migrateSavedPackIds(resumed.state, state.stories), state);
         options.onChange();
         return true;
       } catch (error) {
