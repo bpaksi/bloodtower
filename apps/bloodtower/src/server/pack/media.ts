@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { contentTypeFor, parseByteRange, requestPath } from "../server.ts";
+import { resolvePackId } from "./aliases.ts";
 import type { CompiledPack } from "./runtime.ts";
 
 /*
@@ -127,7 +128,9 @@ export const tryServePackMedia = async (
   const parts = pathname.split("/").slice(2);
   const packId = decode(parts[0] ?? "");
   if (!packId) return notFound(res, log, pathname, "no pack id");
-  const pack = packs().find((item) => item.id === packId);
+  const list = packs();
+  const resolvedId = resolvePackId(packId, new Set(list.map((item) => item.id)));
+  const pack = list.find((item) => item.id === resolvedId);
   if (!pack) return notFound(res, log, pathname, `no pack ${packId}`);
   const route = parts[1];
   const rest = parts.slice(2).map(decode);

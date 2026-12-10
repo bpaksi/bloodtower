@@ -9,17 +9,21 @@ describe("placeStillFile", () => {
     expect(placeStillFile("place.sanctuary")).toBe("place-sanctuary.jpg");
   });
 
-  it("lands on the file packs/test declares for each place still", () => {
-    const packRoot = join(import.meta.dirname, "../../../../../packs/test");
-    const manifest = readFileSync(join(packRoot, "pack.yaml"), "utf8");
-    const rows = [...manifest.matchAll(/\{id: (place\.[a-z]+),[^}]*path: assets\/([^,}\s]+)/g)];
-    expect(rows.map((row) => row[1]).sort()).toEqual([
+  it("lands on the file packs/fixture/story declares for each place still", () => {
+    const packRoot = join(import.meta.dirname, "../../../../../packs/fixture/story");
+    const manifest = JSON.parse(readFileSync(join(packRoot, "pack.json"), "utf8")) as {
+      assets: Record<string, { file?: string }>;
+    };
+    const rows = Object.entries(manifest.assets)
+      .filter(([id]) => /^place\.[a-z]+$/.test(id))
+      .map(([id, asset]) => [id, (asset.file ?? "").replace(/^assets\//, "")] as const);
+    expect(rows.map(([id]) => id).sort()).toEqual([
       "place.bazaar",
       "place.citadel",
       "place.sanctuary",
       "place.village",
     ]);
-    for (const [, id = "", file = ""] of rows) {
+    for (const [id, file] of rows) {
       expect(placeStillFile(id), id).toBe(file);
       readFileSync(join(packRoot, "assets", file));
     }
