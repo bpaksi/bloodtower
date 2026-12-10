@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { ControlPress } from "bloodtower-protocols";
 import { holdBattleSilence, openBattleSilence } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
-import type { PlayContent } from "../../engine/loops/chapter/playState.ts";
+import type { PlayContent, PlayState } from "../../engine/loops/chapter/playState.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
 import { type GameLocal, isOnOutcome, openOutcomeWait } from "../../engine/loops/game/loop.ts";
 import { seatOnContinue } from "../../engine/loops/session/continueSeats.ts";
@@ -30,12 +30,19 @@ import { projectShellView } from "../../engine/loops/session/view.ts";
 import { holdVoteSilence, openVoteSilence } from "../../engine/loops/tower/loop.ts";
 import { project } from "../../engine/views/project.ts";
 import type { GameStatsInput } from "../../engine/views/stats.ts";
-import type { BoardView, DeviceView, ErrorCode, PackedLine } from "../../protocols/v2/index.ts";
+import type {
+  BoardView,
+  DeviceView,
+  ErrorCode,
+  PackedLine,
+  StageBeatView,
+} from "../../protocols/v2/index.ts";
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
 import { projectGameStats } from "../events/gameStats.ts";
 import { type PressKind, parseHostPayload } from "../events/kinds.ts";
 import type { EventStore } from "../events/store.ts";
 import type { HostLogger } from "../log/hostLog.ts";
+import type { CompiledPack } from "../pack/runtime.ts";
 import type { Clock } from "../timing/clock.ts";
 import type { BloodtowerTower } from "../tower/host.ts";
 import {
@@ -57,6 +64,7 @@ import {
   readSessionResume,
   SaveUnreadableError,
 } from "./shellContinue.ts";
+import { createBeatResolver } from "./stageBeat.ts";
 
 export const GRACE_MS = 60_000;
 
@@ -99,6 +107,11 @@ export type CoreSessionOptions = {
    * and no protocol message reaches it.
    */
   allowTestSeed?: boolean;
+  /**
+   * The compiled packs (#952): the bound story's runtime pack resolves the engine's beats for the
+   * Story board's StagePlayer. Omitted (a test with a built-in story): no beat is resolved.
+   */
+  packs?: () => readonly CompiledPack[];
 };
 
 export type CoreSession = {
@@ -134,6 +147,11 @@ export type CoreSession = {
   /** DEC-208: keep the autosave row visible for Continue without resuming play yet. */
   rememberAutosave: (row: { gameId: string; packId: string; day: number }) => void;
   syncTowerSnapshot: () => void;
+  /**
+   * A rescan of PACKS_DIR found other stories (#952): they replace the list, but only while no
+   * game is under way (Pick story and before). Returns whether they were taken.
+   */
+  replaceStories: (stories: ShellStory[], playContent: PlayContent | null) => boolean;
   /**
    * The board says the narration line `lineId` ended. It ends the effects wait only when that line
    * is the wait's own; any other id is ignored with a debug line.
@@ -195,6 +213,48 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     demoLineId = fromEnv.lineId;
   }
   let packedLine: PackedLine | null = null;
+  // The Story board's StagePlayer beat (#952), resolved from the engine's `beat` effects.
+  let stageBeat: StageBeatView | null = null;
+  let beatResolver = createBeatResolver(options.seed);
+  let unplacedLogged: PlayState | null = null;
+  const resolveBeats = (effects: readonly ShellEffect[]) => {
+    const manifest = options.packs?.().find((pack) => pack.id === state.boundStoryId)?.manifest;
+    for (const effect of effects) {
+      if (effect.kind !== "beat") continue;
+      if (!manifest) {
+        options.log.debug(
+          "stage-beat",
+          `${effect.beat}: story ${state.boundStoryId} has no compiled pack.`,
+        );
+        continue;
+      }
+      try {
+        const { view, issues } = beatResolver.resolve(manifest, {
+          beat: effect.beat,
+          context: effect.context,
+        });
+        stageBeat = view;
+        for (const issue of issues) {
+          options.log.error(
+            "stage-beat-asset",
+            `${effect.beat} (${view.binding ?? "no binding"}): ${issue}`,
+          );
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        options.log.error("stage-beat", `${effect.beat}: ${message}`);
+      }
+    }
+    // A randomly placed quest that found no space is a pack problem: say so once a game.
+    const play = state.play;
+    if (play?.unplaced && play.unplaced.length > 0 && unplacedLogged !== play) {
+      unplacedLogged = play;
+      options.log.error(
+        "quest-unplaced",
+        `No free space fits quest ${play.unplaced.join(", ")}: check its place kingdom and terrain.`,
+      );
+    }
+  };
   let demoPlays = 0;
 
   const meta = {
@@ -603,6 +663,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       const parsed = shellEffectSchema.safeParse(effect);
       if (parsed.success) shellEffects.push(parsed.data);
     }
+    resolveBeats(shellEffects);
     if (continued && (state.screen === "play" || state.screen === "pause")) {
       for (const effect of refreshOffersAfterRestore(state)) {
         const parsed = shellEffectSchema.safeParse(effect);
@@ -1103,6 +1164,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
         ...board,
         ...(board.gear ? { gear: { ...board.gear, joinUrl: join.url } } : {}),
         ...(packedLine ? { packedLine } : {}),
+        ...(stageBeat ? { stage: stageBeat } : {}),
         levels: [
           {
             id: "join",
@@ -1123,6 +1185,30 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
         formFactor: device.formFactor,
       })),
     }),
+    replaceStories: (stories, playContent) => {
+      const game = state.loops.stack.find((frame) => frame.loopId === "game")?.local as
+        | { phase?: string }
+        | undefined;
+      const choosing = state.play === null && (game === undefined || game.phase === "pick-story");
+      if (!choosing) return false;
+      const bound = stories.find((story) => story.card.playable) ?? stories[0];
+      const boundId = stories.some((story) => story.card.id === state.boundStoryId)
+        ? state.boundStoryId
+        : (bound?.card.id ?? state.boundStoryId);
+      state = {
+        ...state,
+        stories,
+        playContent: playContent ?? state.playContent,
+        boundStoryId: boundId,
+        focusStoryId: stories.some((story) => story.card.id === state.focusStoryId)
+          ? state.focusStoryId
+          : boundId,
+      };
+      beatResolver = createBeatResolver(options.seed);
+      stageBeat = null;
+      options.onChange();
+      return true;
+    },
     restoreDevices: (rows) => {
       for (const row of rows) {
         devices.set(row.deviceId, {

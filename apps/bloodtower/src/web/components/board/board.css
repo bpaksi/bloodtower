@@ -4130,3 +4130,11 @@
   font-style: italic;
   font-size: 2rem;
 }
+
+/* The StagePlayer (#956): behind the Story board, full screen, never in the way of a press. */
+.bt-stage-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}

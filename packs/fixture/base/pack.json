@@ -1,0 +1,2682 @@
+{
+  "format": "pack-v3",
+  "id": "base",
+  "version": "0.1.0",
+  "kind": "base",
+  "name": "Return to Dark Tower base content",
+  "board": {
+    "spaces": {
+      "N-egans-end": {
+        "kingdom": "N",
+        "terrain": "grasslands",
+        "name": "Egan’s End",
+        "neighbours": [
+          {
+            "to": "N-rimeweald",
+            "slot": "N"
+          },
+          {
+            "to": "N-the-tundra",
+            "slot": "E"
+          },
+          {
+            "to": "E-outer-kinghills",
+            "slot": "W"
+          }
+        ]
+      },
+      "N-the-tundra": {
+        "kingdom": "N",
+        "terrain": "desert",
+        "name": "The Tundra",
+        "neighbours": [
+          {
+            "to": "N-lower-ice-fangs",
+            "slot": "N"
+          },
+          {
+            "to": "N-dayside",
+            "slot": "E"
+          },
+          {
+            "to": "N-egans-end",
+            "slot": "W"
+          },
+          {
+            "to": "N-rimeweald",
+            "slot": "NW"
+          }
+        ]
+      },
+      "N-dayside": {
+        "kingdom": "N",
+        "terrain": "lake",
+        "name": "Dayside",
+        "region": "REG-03",
+        "neighbours": [
+          {
+            "to": "N-fivepint",
+            "slot": "E"
+          },
+          {
+            "to": "N-greenbridge",
+            "slot": "S"
+          },
+          {
+            "to": "N-the-tundra",
+            "slot": "W"
+          },
+          {
+            "to": "N-lower-ice-fangs",
+            "slot": "NW"
+          }
+        ]
+      },
+      "N-fivepint": {
+        "kingdom": "N",
+        "terrain": "lake",
+        "name": "Fivepint",
+        "region": "REG-03",
+        "neighbours": [
+          {
+            "to": "N-greenbridge",
+            "slot": "N"
+          },
+          {
+            "to": "N-radiant-mountains",
+            "slot": "NE"
+          },
+          {
+            "to": "N-pearl-of-the-north",
+            "slot": "E"
+          },
+          {
+            "to": "N-dayside",
+            "slot": "W"
+          },
+          {
+            "to": "N-lodestone-mountains",
+            "slot": null
+          }
+        ]
+      },
+      "N-rimeweald": {
+        "kingdom": "N",
+        "terrain": "forest",
+        "name": "Rimeweald",
+        "neighbours": [
+          {
+            "to": "N-peaks-of-the-djinn",
+            "slot": "N"
+          },
+          {
+            "to": "N-lower-ice-fangs",
+            "slot": "NE"
+          },
+          {
+            "to": "N-the-tundra",
+            "slot": "SE"
+          },
+          {
+            "to": "N-egans-end",
+            "slot": "S"
+          },
+          {
+            "to": "E-outer-kinghills",
+            "slot": "SW"
+          },
+          {
+            "to": "E-inner-kinghills",
+            "slot": "W"
+          }
+        ]
+      },
+      "N-lower-ice-fangs": {
+        "kingdom": "N",
+        "terrain": "mountains",
+        "name": "Lower Ice Fangs",
+        "neighbours": [
+          {
+            "to": "N-upper-ice-fangs",
+            "slot": "N"
+          },
+          {
+            "to": "N-greenbridge",
+            "slot": "E"
+          },
+          {
+            "to": "N-dayside",
+            "slot": "SE"
+          },
+          {
+            "to": "N-the-tundra",
+            "slot": "S"
+          },
+          {
+            "to": "N-rimeweald",
+            "slot": "SW"
+          },
+          {
+            "to": "N-peaks-of-the-djinn",
+            "slot": "W"
+          },
+          {
+            "to": "N-pearl-of-the-north",
+            "slot": null
+          }
+        ]
+      },
+      "N-upper-ice-fangs": {
+        "kingdom": "N",
+        "terrain": "mountains",
+        "name": "Upper Ice Fangs",
+        "neighbours": [
+          {
+            "to": "N-tower-scar-desert",
+            "slot": "NE"
+          },
+          {
+            "to": "N-muted-forest",
+            "slot": "E"
+          },
+          {
+            "to": "N-greenbridge",
+            "slot": "SE"
+          },
+          {
+            "to": "N-lower-ice-fangs",
+            "slot": "S"
+          },
+          {
+            "to": "N-peaks-of-the-djinn",
+            "slot": "SW"
+          },
+          {
+            "to": "E-bleak-wastes",
+            "slot": "W"
+          }
+        ]
+      },
+      "N-peaks-of-the-djinn": {
+        "kingdom": "N",
+        "terrain": "mountains",
+        "name": "Peaks of the Djinn",
+        "neighbours": [
+          {
+            "to": "N-upper-ice-fangs",
+            "slot": "NE"
+          },
+          {
+            "to": "N-lower-ice-fangs",
+            "slot": "E"
+          },
+          {
+            "to": "N-rimeweald",
+            "slot": "S"
+          },
+          {
+            "to": "E-inner-kinghills",
+            "slot": "SW"
+          },
+          {
+            "to": "E-dragontooth-lake",
+            "slot": "W"
+          },
+          {
+            "to": "E-bleak-wastes",
+            "slot": "NW"
+          }
+        ]
+      },
+      "N-greenbridge": {
+        "kingdom": "N",
+        "terrain": "grasslands",
+        "name": "Greenbridge",
+        "neighbours": [
+          {
+            "to": "N-dayside",
+            "slot": "N"
+          },
+          {
+            "to": "N-muted-forest",
+            "slot": "NE"
+          },
+          {
+            "to": "N-radiant-mountains",
+            "slot": "E"
+          },
+          {
+            "to": "N-fivepint",
+            "slot": "S"
+          },
+          {
+            "to": "N-lower-ice-fangs",
+            "slot": "W"
+          },
+          {
+            "to": "N-upper-ice-fangs",
+            "slot": "NW"
+          }
+        ]
+      },
+      "N-muted-forest": {
+        "kingdom": "N",
+        "terrain": "forest",
+        "name": "Muted Forest",
+        "neighbours": [
+          {
+            "to": "N-tower-scar-desert",
+            "slot": "N"
+          },
+          {
+            "to": "W-ash-hills",
+            "slot": "E"
+          },
+          {
+            "to": "N-broken-lands",
+            "slot": "SE"
+          },
+          {
+            "to": "N-radiant-mountains",
+            "slot": "S"
+          },
+          {
+            "to": "N-greenbridge",
+            "slot": "SW"
+          },
+          {
+            "to": "N-upper-ice-fangs",
+            "slot": "W"
+          }
+        ]
+      },
+      "N-tower-scar-desert": {
+        "kingdom": "N",
+        "terrain": "desert",
+        "name": "Tower Scar Desert",
+        "neighbours": [
+          {
+            "to": "W-the-grass-sea",
+            "slot": "SE"
+          },
+          {
+            "to": "N-muted-forest",
+            "slot": "S"
+          },
+          {
+            "to": "E-bleak-wastes",
+            "slot": "SW"
+          },
+          {
+            "to": "N-upper-ice-fangs",
+            "slot": null
+          },
+          {
+            "to": "W-ash-hills",
+            "slot": null
+          }
+        ]
+      },
+      "N-radiant-mountains": {
+        "kingdom": "N",
+        "terrain": "mountains",
+        "name": "Radiant Mountains",
+        "neighbours": [
+          {
+            "to": "N-muted-forest",
+            "slot": "N"
+          },
+          {
+            "to": "N-broken-lands",
+            "slot": "E"
+          },
+          {
+            "to": "N-lodestone-mountains",
+            "slot": "SE"
+          },
+          {
+            "to": "N-pearl-of-the-north",
+            "slot": "S"
+          },
+          {
+            "to": "N-fivepint",
+            "slot": "SW"
+          },
+          {
+            "to": "N-greenbridge",
+            "slot": "W"
+          }
+        ]
+      },
+      "N-lodestone-mountains": {
+        "kingdom": "N",
+        "terrain": "mountains",
+        "name": "Lodestone Mountains",
+        "neighbours": [
+          {
+            "to": "N-broken-lands",
+            "slot": "N"
+          },
+          {
+            "to": "W-plains-of-plovo",
+            "slot": "E"
+          },
+          {
+            "to": "N-pearl-of-the-north",
+            "slot": "W"
+          },
+          {
+            "to": "N-radiant-mountains",
+            "slot": "NW"
+          },
+          {
+            "to": "N-fivepint",
+            "slot": null
+          }
+        ]
+      },
+      "N-pearl-of-the-north": {
+        "kingdom": "N",
+        "terrain": "grasslands",
+        "name": "Pearl of the North",
+        "neighbours": [
+          {
+            "to": "N-radiant-mountains",
+            "slot": "N"
+          },
+          {
+            "to": "N-lodestone-mountains",
+            "slot": "E"
+          },
+          {
+            "to": "N-fivepint",
+            "slot": "W"
+          },
+          {
+            "to": "N-lower-ice-fangs",
+            "slot": null
+          }
+        ]
+      },
+      "N-broken-lands": {
+        "kingdom": "N",
+        "terrain": "hills",
+        "name": "Broken Lands",
+        "neighbours": [
+          {
+            "to": "W-ash-hills",
+            "slot": "NE"
+          },
+          {
+            "to": "W-cloudhold",
+            "slot": "E"
+          },
+          {
+            "to": "W-plains-of-plovo",
+            "slot": "SE"
+          },
+          {
+            "to": "N-lodestone-mountains",
+            "slot": "S"
+          },
+          {
+            "to": "N-radiant-mountains",
+            "slot": "W"
+          },
+          {
+            "to": "N-muted-forest",
+            "slot": "NW"
+          },
+          {
+            "to": "W-lonelight-hills",
+            "slot": null
+          }
+        ]
+      },
+      "E-three-rivers": {
+        "kingdom": "E",
+        "terrain": "grasslands",
+        "name": "Three Rivers",
+        "neighbours": [
+          {
+            "to": "E-lesser-tombstones",
+            "slot": "NE"
+          },
+          {
+            "to": "E-lake-of-songs",
+            "slot": "E"
+          },
+          {
+            "to": "S-pine-barrens",
+            "slot": "W"
+          },
+          {
+            "to": "S-middle-sister",
+            "slot": "NW"
+          }
+        ]
+      },
+      "E-lake-of-songs": {
+        "kingdom": "E",
+        "terrain": "lake",
+        "name": "Lake of Songs",
+        "neighbours": [
+          {
+            "to": "E-lesser-tombstones",
+            "slot": "N"
+          },
+          {
+            "to": "E-utars-barrows",
+            "slot": "NE"
+          },
+          {
+            "to": "E-duwani",
+            "slot": "E"
+          },
+          {
+            "to": "E-three-rivers",
+            "slot": "W"
+          }
+        ]
+      },
+      "E-duwani": {
+        "kingdom": "E",
+        "terrain": "grasslands",
+        "name": "Duwani",
+        "neighbours": [
+          {
+            "to": "E-utars-barrows",
+            "slot": "N"
+          },
+          {
+            "to": "E-jewel-hills",
+            "slot": "E"
+          },
+          {
+            "to": "E-lake-of-songs",
+            "slot": "W"
+          },
+          {
+            "to": "E-lesser-tombstones",
+            "slot": null
+          }
+        ]
+      },
+      "E-jewel-hills": {
+        "kingdom": "E",
+        "terrain": "hills",
+        "name": "Jewel Hills",
+        "neighbours": [
+          {
+            "to": "E-the-decaying-wilds",
+            "slot": "N"
+          },
+          {
+            "to": "E-copper-grove",
+            "slot": "E"
+          },
+          {
+            "to": "E-duwani",
+            "slot": "W"
+          },
+          {
+            "to": "E-utars-barrows",
+            "slot": "NW"
+          }
+        ]
+      },
+      "E-copper-grove": {
+        "kingdom": "E",
+        "terrain": "forest",
+        "name": "Copper Grove",
+        "neighbours": [
+          {
+            "to": "E-inner-kinghills",
+            "slot": "NE"
+          },
+          {
+            "to": "E-outer-kinghills",
+            "slot": "E"
+          },
+          {
+            "to": "E-jewel-hills",
+            "slot": "W"
+          },
+          {
+            "to": "E-the-decaying-wilds",
+            "slot": "NW"
+          }
+        ]
+      },
+      "E-outer-kinghills": {
+        "kingdom": "E",
+        "terrain": "hills",
+        "name": "Outer Kinghills",
+        "neighbours": [
+          {
+            "to": "E-inner-kinghills",
+            "slot": "N"
+          },
+          {
+            "to": "N-rimeweald",
+            "slot": "NE"
+          },
+          {
+            "to": "N-egans-end",
+            "slot": "E"
+          },
+          {
+            "to": "E-copper-grove",
+            "slot": "W"
+          },
+          {
+            "to": "S-mountains-of-the-watchers",
+            "slot": null
+          }
+        ]
+      },
+      "E-lesser-tombstones": {
+        "kingdom": "E",
+        "terrain": "hills",
+        "name": "Lesser Tombstones",
+        "neighbours": [
+          {
+            "to": "E-big-sister",
+            "slot": "N"
+          },
+          {
+            "to": "E-greater-tombstones",
+            "slot": "NE"
+          },
+          {
+            "to": "E-utars-barrows",
+            "slot": "E"
+          },
+          {
+            "to": "E-lake-of-songs",
+            "slot": "S"
+          },
+          {
+            "to": "E-three-rivers",
+            "slot": "SW"
+          },
+          {
+            "to": "S-middle-sister",
+            "slot": "W"
+          },
+          {
+            "to": "E-duwani",
+            "slot": null
+          }
+        ]
+      },
+      "E-utars-barrows": {
+        "kingdom": "E",
+        "terrain": "desert",
+        "name": "Utar’s Barrows",
+        "neighbours": [
+          {
+            "to": "E-greater-tombstones",
+            "slot": "N"
+          },
+          {
+            "to": "E-the-decaying-wilds",
+            "slot": "E"
+          },
+          {
+            "to": "E-jewel-hills",
+            "slot": "SE"
+          },
+          {
+            "to": "E-duwani",
+            "slot": "S"
+          },
+          {
+            "to": "E-lake-of-songs",
+            "slot": "SW"
+          },
+          {
+            "to": "E-lesser-tombstones",
+            "slot": "W"
+          }
+        ]
+      },
+      "E-the-decaying-wilds": {
+        "kingdom": "E",
+        "terrain": "grasslands",
+        "name": "The Decaying Wilds",
+        "neighbours": [
+          {
+            "to": "E-dragontooth-lake",
+            "slot": "N"
+          },
+          {
+            "to": "E-inner-kinghills",
+            "slot": "E"
+          },
+          {
+            "to": "E-copper-grove",
+            "slot": "SE"
+          },
+          {
+            "to": "E-jewel-hills",
+            "slot": "S"
+          },
+          {
+            "to": "E-utars-barrows",
+            "slot": "W"
+          },
+          {
+            "to": "E-greater-tombstones",
+            "slot": "NW"
+          }
+        ]
+      },
+      "E-inner-kinghills": {
+        "kingdom": "E",
+        "terrain": "hills",
+        "name": "Inner Kinghills",
+        "neighbours": [
+          {
+            "to": "E-dragontooth-lake",
+            "slot": "N"
+          },
+          {
+            "to": "N-peaks-of-the-djinn",
+            "slot": "NE"
+          },
+          {
+            "to": "N-rimeweald",
+            "slot": "E"
+          },
+          {
+            "to": "E-outer-kinghills",
+            "slot": "S"
+          },
+          {
+            "to": "E-copper-grove",
+            "slot": "SW"
+          },
+          {
+            "to": "E-the-decaying-wilds",
+            "slot": "W"
+          }
+        ]
+      },
+      "E-big-sister": {
+        "kingdom": "E",
+        "terrain": "mountains",
+        "name": "Big Sister",
+        "neighbours": [
+          {
+            "to": "E-forest-of-shades",
+            "slot": "NE"
+          },
+          {
+            "to": "E-greater-tombstones",
+            "slot": "E"
+          },
+          {
+            "to": "E-lesser-tombstones",
+            "slot": "S"
+          },
+          {
+            "to": "S-middle-sister",
+            "slot": "SW"
+          },
+          {
+            "to": "S-sands-of-madness",
+            "slot": "W"
+          },
+          {
+            "to": "S-the-throne",
+            "slot": "NW"
+          }
+        ]
+      },
+      "E-greater-tombstones": {
+        "kingdom": "E",
+        "terrain": "hills",
+        "name": "Greater Tombstones",
+        "neighbours": [
+          {
+            "to": "E-forest-of-shades",
+            "slot": "N"
+          },
+          {
+            "to": "E-dragontooth-lake",
+            "slot": "E"
+          },
+          {
+            "to": "E-the-decaying-wilds",
+            "slot": "SE"
+          },
+          {
+            "to": "E-utars-barrows",
+            "slot": "S"
+          },
+          {
+            "to": "E-lesser-tombstones",
+            "slot": "SW"
+          },
+          {
+            "to": "E-big-sister",
+            "slot": "W"
+          }
+        ]
+      },
+      "E-forest-of-shades": {
+        "kingdom": "E",
+        "terrain": "forest",
+        "name": "Forest of Shades",
+        "neighbours": [
+          {
+            "to": "E-bleak-wastes",
+            "slot": "E"
+          },
+          {
+            "to": "E-dragontooth-lake",
+            "slot": "SE"
+          },
+          {
+            "to": "E-greater-tombstones",
+            "slot": "S"
+          },
+          {
+            "to": "E-big-sister",
+            "slot": "SW"
+          },
+          {
+            "to": "S-the-throne",
+            "slot": "W"
+          },
+          {
+            "to": "S-sands-of-madness",
+            "slot": null
+          }
+        ]
+      },
+      "E-dragontooth-lake": {
+        "kingdom": "E",
+        "terrain": "lake",
+        "name": "Dragontooth Lake",
+        "neighbours": [
+          {
+            "to": "E-bleak-wastes",
+            "slot": "N"
+          },
+          {
+            "to": "N-peaks-of-the-djinn",
+            "slot": "E"
+          },
+          {
+            "to": "E-inner-kinghills",
+            "slot": "S"
+          },
+          {
+            "to": "E-the-decaying-wilds",
+            "slot": "SW"
+          },
+          {
+            "to": "E-greater-tombstones",
+            "slot": "W"
+          },
+          {
+            "to": "E-forest-of-shades",
+            "slot": "NW"
+          }
+        ]
+      },
+      "E-bleak-wastes": {
+        "kingdom": "E",
+        "terrain": "desert",
+        "name": "Bleak Wastes",
+        "neighbours": [
+          {
+            "to": "N-tower-scar-desert",
+            "slot": "NE"
+          },
+          {
+            "to": "N-upper-ice-fangs",
+            "slot": "E"
+          },
+          {
+            "to": "N-peaks-of-the-djinn",
+            "slot": "SE"
+          },
+          {
+            "to": "E-dragontooth-lake",
+            "slot": "S"
+          },
+          {
+            "to": "E-forest-of-shades",
+            "slot": "W"
+          }
+        ]
+      },
+      "S-southern-wastes": {
+        "kingdom": "S",
+        "terrain": "desert",
+        "name": "Southern Wastes",
+        "neighbours": [
+          {
+            "to": "S-little-sister",
+            "slot": "NE"
+          },
+          {
+            "to": "S-ulamels-hollow",
+            "slot": "E"
+          },
+          {
+            "to": "S-bone-hills",
+            "slot": "W"
+          },
+          {
+            "to": "S-archmont",
+            "slot": "NW"
+          },
+          {
+            "to": "S-azkols-bane",
+            "slot": null
+          },
+          {
+            "to": "S-pine-barrens",
+            "slot": null
+          }
+        ]
+      },
+      "S-pine-barrens": {
+        "kingdom": "S",
+        "terrain": "forest",
+        "name": "Pine Barrens",
+        "neighbours": [
+          {
+            "to": "S-middle-sister",
+            "slot": "N"
+          },
+          {
+            "to": "E-three-rivers",
+            "slot": "E"
+          },
+          {
+            "to": "S-ulamels-hollow",
+            "slot": "W"
+          },
+          {
+            "to": "S-little-sister",
+            "slot": null
+          },
+          {
+            "to": "S-southern-wastes",
+            "slot": null
+          }
+        ]
+      },
+      "S-ulamels-hollow": {
+        "kingdom": "S",
+        "terrain": "grasslands",
+        "name": "Ulamel’s Hollow",
+        "neighbours": [
+          {
+            "to": "S-little-sister",
+            "slot": "N"
+          },
+          {
+            "to": "S-middle-sister",
+            "slot": "NE"
+          },
+          {
+            "to": "S-pine-barrens",
+            "slot": "E"
+          },
+          {
+            "to": "S-southern-wastes",
+            "slot": "W"
+          }
+        ]
+      },
+      "S-little-sister": {
+        "kingdom": "S",
+        "terrain": "mountains",
+        "name": "Little Sister",
+        "neighbours": [
+          {
+            "to": "S-sands-of-madness",
+            "slot": "N"
+          },
+          {
+            "to": "S-middle-sister",
+            "slot": "E"
+          },
+          {
+            "to": "S-ulamels-hollow",
+            "slot": "S"
+          },
+          {
+            "to": "S-southern-wastes",
+            "slot": "SW"
+          },
+          {
+            "to": "S-archmont",
+            "slot": "W"
+          },
+          {
+            "to": "S-pine-barrens",
+            "slot": null
+          }
+        ]
+      },
+      "S-middle-sister": {
+        "kingdom": "S",
+        "terrain": "mountains",
+        "name": "Middle Sister",
+        "neighbours": [
+          {
+            "to": "S-sands-of-madness",
+            "slot": "N"
+          },
+          {
+            "to": "E-big-sister",
+            "slot": "NE"
+          },
+          {
+            "to": "E-lesser-tombstones",
+            "slot": "E"
+          },
+          {
+            "to": "E-three-rivers",
+            "slot": "SE"
+          },
+          {
+            "to": "S-pine-barrens",
+            "slot": "S"
+          },
+          {
+            "to": "S-ulamels-hollow",
+            "slot": "SW"
+          },
+          {
+            "to": "S-little-sister",
+            "slot": "W"
+          }
+        ]
+      },
+      "S-bone-hills": {
+        "kingdom": "S",
+        "terrain": "hills",
+        "name": "Bone Hills",
+        "neighbours": [
+          {
+            "to": "S-azkols-bane",
+            "slot": "N"
+          },
+          {
+            "to": "S-archmont",
+            "slot": "NE"
+          },
+          {
+            "to": "S-southern-wastes",
+            "slot": "E"
+          },
+          {
+            "to": "S-the-emerald-expanse",
+            "slot": "W"
+          }
+        ]
+      },
+      "S-howling-desert": {
+        "kingdom": "S",
+        "terrain": "desert",
+        "name": "Howling Desert",
+        "neighbours": [
+          {
+            "to": "S-irontops",
+            "slot": "N"
+          },
+          {
+            "to": "S-the-cloister",
+            "slot": "NE"
+          },
+          {
+            "to": "S-azkols-bane",
+            "slot": "E"
+          },
+          {
+            "to": "S-the-emerald-expanse",
+            "slot": "S"
+          },
+          {
+            "to": "W-idran-forest",
+            "slot": "W"
+          },
+          {
+            "to": "W-lonelight-hills",
+            "slot": "NW"
+          },
+          {
+            "to": "S-mountains-of-the-watchers",
+            "slot": null
+          }
+        ]
+      },
+      "S-mountains-of-the-watchers": {
+        "kingdom": "S",
+        "terrain": "mountains",
+        "name": "Mountains of the Watchers",
+        "neighbours": [
+          {
+            "to": "S-howling-desert",
+            "slot": "N"
+          },
+          {
+            "to": "S-the-emerald-expanse",
+            "slot": "SE"
+          },
+          {
+            "to": "W-lost-lands",
+            "slot": "SW"
+          },
+          {
+            "to": "W-plains-of-woldra",
+            "slot": "W"
+          },
+          {
+            "to": "W-idran-forest",
+            "slot": "NW"
+          },
+          {
+            "to": "E-outer-kinghills",
+            "slot": null
+          },
+          {
+            "to": "W-lonelight-hills",
+            "slot": null
+          }
+        ]
+      },
+      "S-the-emerald-expanse": {
+        "kingdom": "S",
+        "terrain": "grasslands",
+        "name": "The Emerald Expanse",
+        "neighbours": [
+          {
+            "to": "S-howling-desert",
+            "slot": "N"
+          },
+          {
+            "to": "S-azkols-bane",
+            "slot": "NE"
+          },
+          {
+            "to": "S-bone-hills",
+            "slot": "E"
+          },
+          {
+            "to": "W-lost-lands",
+            "slot": "W"
+          },
+          {
+            "to": "S-mountains-of-the-watchers",
+            "slot": "NW"
+          }
+        ]
+      },
+      "S-azkols-bane": {
+        "kingdom": "S",
+        "terrain": "desert",
+        "name": "Azkol’s Bane",
+        "neighbours": [
+          {
+            "to": "S-the-cloister",
+            "slot": "N"
+          },
+          {
+            "to": "S-archmont",
+            "slot": "E"
+          },
+          {
+            "to": "S-bone-hills",
+            "slot": "S"
+          },
+          {
+            "to": "S-the-emerald-expanse",
+            "slot": "SW"
+          },
+          {
+            "to": "S-howling-desert",
+            "slot": "NW"
+          },
+          {
+            "to": "S-southern-wastes",
+            "slot": null
+          }
+        ]
+      },
+      "S-archmont": {
+        "kingdom": "S",
+        "terrain": "grasslands",
+        "name": "Archmont",
+        "region": "REG-02",
+        "neighbours": [
+          {
+            "to": "S-sands-of-madness",
+            "slot": "NE"
+          },
+          {
+            "to": "S-little-sister",
+            "slot": "E"
+          },
+          {
+            "to": "S-southern-wastes",
+            "slot": "SE"
+          },
+          {
+            "to": "S-bone-hills",
+            "slot": "SW"
+          },
+          {
+            "to": "S-azkols-bane",
+            "slot": "W"
+          },
+          {
+            "to": "S-the-cloister",
+            "slot": "NW"
+          }
+        ]
+      },
+      "S-sands-of-madness": {
+        "kingdom": "S",
+        "terrain": "desert",
+        "name": "Sands of Madness",
+        "neighbours": [
+          {
+            "to": "S-the-throne",
+            "slot": "N"
+          },
+          {
+            "to": "E-big-sister",
+            "slot": "E"
+          },
+          {
+            "to": "S-middle-sister",
+            "slot": "S"
+          },
+          {
+            "to": "S-archmont",
+            "slot": "W"
+          },
+          {
+            "to": "S-the-cloister",
+            "slot": "NW"
+          },
+          {
+            "to": "E-forest-of-shades",
+            "slot": null
+          },
+          {
+            "to": "S-little-sister",
+            "slot": null
+          }
+        ]
+      },
+      "S-the-cloister": {
+        "kingdom": "S",
+        "terrain": "grasslands",
+        "name": "The Cloister",
+        "region": "REG-02",
+        "neighbours": [
+          {
+            "to": "S-irontops",
+            "slot": "N"
+          },
+          {
+            "to": "S-the-throne",
+            "slot": "NE"
+          },
+          {
+            "to": "S-sands-of-madness",
+            "slot": "E"
+          },
+          {
+            "to": "S-archmont",
+            "slot": "SE"
+          },
+          {
+            "to": "S-azkols-bane",
+            "slot": "S"
+          },
+          {
+            "to": "S-howling-desert",
+            "slot": "W"
+          }
+        ]
+      },
+      "S-irontops": {
+        "kingdom": "S",
+        "terrain": "mountains",
+        "name": "Irontops",
+        "neighbours": [
+          {
+            "to": "S-the-throne",
+            "slot": "E"
+          },
+          {
+            "to": "S-the-cloister",
+            "slot": "S"
+          },
+          {
+            "to": "S-howling-desert",
+            "slot": "SW"
+          },
+          {
+            "to": "W-lonelight-hills",
+            "slot": "W"
+          },
+          {
+            "to": "W-the-grass-sea",
+            "slot": "NW"
+          }
+        ]
+      },
+      "S-the-throne": {
+        "kingdom": "S",
+        "terrain": "grasslands",
+        "name": "The Throne",
+        "region": "REG-02",
+        "neighbours": [
+          {
+            "to": "E-forest-of-shades",
+            "slot": "E"
+          },
+          {
+            "to": "E-big-sister",
+            "slot": "SE"
+          },
+          {
+            "to": "S-sands-of-madness",
+            "slot": "S"
+          },
+          {
+            "to": "S-the-cloister",
+            "slot": "SW"
+          },
+          {
+            "to": "S-irontops",
+            "slot": "W"
+          }
+        ]
+      },
+      "W-lost-lands": {
+        "kingdom": "W",
+        "terrain": "desert",
+        "name": "Lost Lands",
+        "neighbours": [
+          {
+            "to": "W-plains-of-woldra",
+            "slot": "N"
+          },
+          {
+            "to": "S-mountains-of-the-watchers",
+            "slot": "NE"
+          },
+          {
+            "to": "S-the-emerald-expanse",
+            "slot": "E"
+          },
+          {
+            "to": "W-idran-forest",
+            "slot": null
+          }
+        ]
+      },
+      "W-plains-of-woldra": {
+        "kingdom": "W",
+        "terrain": "grasslands",
+        "name": "Plains of Woldra",
+        "neighbours": [
+          {
+            "to": "W-idran-forest",
+            "slot": "N"
+          },
+          {
+            "to": "S-mountains-of-the-watchers",
+            "slot": "E"
+          },
+          {
+            "to": "W-lost-lands",
+            "slot": "S"
+          },
+          {
+            "to": "W-anza",
+            "slot": "W"
+          },
+          {
+            "to": "W-weeping-waters",
+            "slot": null
+          }
+        ]
+      },
+      "W-anza": {
+        "kingdom": "W",
+        "terrain": "grasslands",
+        "name": "Anza",
+        "neighbours": [
+          {
+            "to": "W-weeping-waters",
+            "slot": "N"
+          },
+          {
+            "to": "W-idran-forest",
+            "slot": "NE"
+          },
+          {
+            "to": "W-plains-of-woldra",
+            "slot": "E"
+          },
+          {
+            "to": "W-yellowpike",
+            "slot": "W"
+          },
+          {
+            "to": "W-akartus",
+            "slot": null
+          }
+        ]
+      },
+      "W-yellowpike": {
+        "kingdom": "W",
+        "terrain": "forest",
+        "name": "Yellowpike",
+        "region": "REG-01",
+        "neighbours": [
+          {
+            "to": "W-weeping-waters",
+            "slot": "NE"
+          },
+          {
+            "to": "W-anza",
+            "slot": "E"
+          },
+          {
+            "to": "W-akartus",
+            "slot": "W"
+          },
+          {
+            "to": "W-the-empty-glade",
+            "slot": "NW"
+          }
+        ]
+      },
+      "W-akartus": {
+        "kingdom": "W",
+        "terrain": "forest",
+        "name": "Akartus",
+        "region": "REG-01",
+        "neighbours": [
+          {
+            "to": "W-the-empty-glade",
+            "slot": "N"
+          },
+          {
+            "to": "W-yellowpike",
+            "slot": "E"
+          },
+          {
+            "to": "W-delmsmire",
+            "slot": "W"
+          },
+          {
+            "to": "W-anza",
+            "slot": null
+          }
+        ]
+      },
+      "W-delmsmire": {
+        "kingdom": "W",
+        "terrain": "forest",
+        "name": "Delmsmire",
+        "region": "REG-01",
+        "neighbours": [
+          {
+            "to": "W-the-empty-glade",
+            "slot": "NE"
+          },
+          {
+            "to": "W-akartus",
+            "slot": "E"
+          },
+          {
+            "to": "W-plains-of-plovo",
+            "slot": "W"
+          },
+          {
+            "to": "W-cloudhold",
+            "slot": "NW"
+          }
+        ]
+      },
+      "W-plains-of-plovo": {
+        "kingdom": "W",
+        "terrain": "grasslands",
+        "name": "Plains of Plovo",
+        "neighbours": [
+          {
+            "to": "W-cloudhold",
+            "slot": "N"
+          },
+          {
+            "to": "W-delmsmire",
+            "slot": "E"
+          },
+          {
+            "to": "N-lodestone-mountains",
+            "slot": "W"
+          },
+          {
+            "to": "N-broken-lands",
+            "slot": "NW"
+          },
+          {
+            "to": "W-ash-hills",
+            "slot": null
+          }
+        ]
+      },
+      "W-idran-forest": {
+        "kingdom": "W",
+        "terrain": "forest",
+        "name": "Idran Forest",
+        "neighbours": [
+          {
+            "to": "W-lonelight-hills",
+            "slot": "N"
+          },
+          {
+            "to": "S-howling-desert",
+            "slot": "E"
+          },
+          {
+            "to": "S-mountains-of-the-watchers",
+            "slot": "SE"
+          },
+          {
+            "to": "W-plains-of-woldra",
+            "slot": "S"
+          },
+          {
+            "to": "W-anza",
+            "slot": "SW"
+          },
+          {
+            "to": "W-weeping-waters",
+            "slot": "W"
+          },
+          {
+            "to": "W-lost-lands",
+            "slot": null
+          }
+        ]
+      },
+      "W-weeping-waters": {
+        "kingdom": "W",
+        "terrain": "lake",
+        "name": "Weeping Waters",
+        "neighbours": [
+          {
+            "to": "W-lonelight-hills",
+            "slot": "NE"
+          },
+          {
+            "to": "W-idran-forest",
+            "slot": "E"
+          },
+          {
+            "to": "W-anza",
+            "slot": "S"
+          },
+          {
+            "to": "W-yellowpike",
+            "slot": "SW"
+          },
+          {
+            "to": "W-the-empty-glade",
+            "slot": "W"
+          },
+          {
+            "to": "W-hissing-groves",
+            "slot": "NW"
+          },
+          {
+            "to": "W-plains-of-woldra",
+            "slot": null
+          }
+        ]
+      },
+      "W-lonelight-hills": {
+        "kingdom": "W",
+        "terrain": "hills",
+        "name": "Lonelight Hills",
+        "neighbours": [
+          {
+            "to": "W-the-grass-sea",
+            "slot": "N"
+          },
+          {
+            "to": "S-irontops",
+            "slot": "E"
+          },
+          {
+            "to": "S-howling-desert",
+            "slot": "SE"
+          },
+          {
+            "to": "W-idran-forest",
+            "slot": "S"
+          },
+          {
+            "to": "W-weeping-waters",
+            "slot": "SW"
+          },
+          {
+            "to": "W-hissing-groves",
+            "slot": "W"
+          },
+          {
+            "to": "N-broken-lands",
+            "slot": null
+          },
+          {
+            "to": "S-mountains-of-the-watchers",
+            "slot": null
+          }
+        ]
+      },
+      "W-the-empty-glade": {
+        "kingdom": "W",
+        "terrain": "grasslands",
+        "name": "The Empty Glade",
+        "neighbours": [
+          {
+            "to": "W-hissing-groves",
+            "slot": "N"
+          },
+          {
+            "to": "W-weeping-waters",
+            "slot": "E"
+          },
+          {
+            "to": "W-yellowpike",
+            "slot": "SE"
+          },
+          {
+            "to": "W-akartus",
+            "slot": "S"
+          },
+          {
+            "to": "W-delmsmire",
+            "slot": "SW"
+          },
+          {
+            "to": "W-cloudhold",
+            "slot": "W"
+          },
+          {
+            "to": "W-ash-hills",
+            "slot": null
+          }
+        ]
+      },
+      "W-cloudhold": {
+        "kingdom": "W",
+        "terrain": "mountains",
+        "name": "Cloudhold",
+        "neighbours": [
+          {
+            "to": "W-ash-hills",
+            "slot": "N"
+          },
+          {
+            "to": "W-hissing-groves",
+            "slot": "NE"
+          },
+          {
+            "to": "W-the-empty-glade",
+            "slot": "E"
+          },
+          {
+            "to": "W-delmsmire",
+            "slot": "SE"
+          },
+          {
+            "to": "W-plains-of-plovo",
+            "slot": "S"
+          },
+          {
+            "to": "N-broken-lands",
+            "slot": "W"
+          }
+        ]
+      },
+      "W-hissing-groves": {
+        "kingdom": "W",
+        "terrain": "forest",
+        "name": "Hissing Groves",
+        "neighbours": [
+          {
+            "to": "W-the-grass-sea",
+            "slot": "NE"
+          },
+          {
+            "to": "W-lonelight-hills",
+            "slot": "E"
+          },
+          {
+            "to": "W-weeping-waters",
+            "slot": "SE"
+          },
+          {
+            "to": "W-the-empty-glade",
+            "slot": "S"
+          },
+          {
+            "to": "W-cloudhold",
+            "slot": "SW"
+          },
+          {
+            "to": "W-ash-hills",
+            "slot": "NW"
+          }
+        ]
+      },
+      "W-the-grass-sea": {
+        "kingdom": "W",
+        "terrain": "grasslands",
+        "name": "The Grass Sea",
+        "neighbours": [
+          {
+            "to": "S-irontops",
+            "slot": "SE"
+          },
+          {
+            "to": "W-hissing-groves",
+            "slot": "SW"
+          },
+          {
+            "to": "W-ash-hills",
+            "slot": "W"
+          },
+          {
+            "to": "N-tower-scar-desert",
+            "slot": "NW"
+          },
+          {
+            "to": "W-lonelight-hills",
+            "slot": null
+          }
+        ]
+      },
+      "W-ash-hills": {
+        "kingdom": "W",
+        "terrain": "hills",
+        "name": "Ash Hills",
+        "neighbours": [
+          {
+            "to": "W-the-grass-sea",
+            "slot": "E"
+          },
+          {
+            "to": "W-hissing-groves",
+            "slot": "SE"
+          },
+          {
+            "to": "W-cloudhold",
+            "slot": "S"
+          },
+          {
+            "to": "N-broken-lands",
+            "slot": "SW"
+          },
+          {
+            "to": "N-muted-forest",
+            "slot": "W"
+          },
+          {
+            "to": "N-tower-scar-desert",
+            "slot": "NW"
+          },
+          {
+            "to": "W-plains-of-plovo",
+            "slot": null
+          },
+          {
+            "to": "W-the-empty-glade",
+            "slot": null
+          }
+        ]
+      }
+    },
+    "region_labels": [
+      {
+        "id": "REG-01",
+        "name": "The Great Woods"
+      },
+      {
+        "id": "REG-02",
+        "name": "Regal Run"
+      },
+      {
+        "id": "REG-03",
+        "name": "Long Water"
+      }
+    ],
+    "river_crossings": []
+  },
+  "characters": {
+    "narrator": {
+      "name": "The Loremaster",
+      "voice": {
+        "voice": "Charon",
+        "style": "slow, low storyteller",
+        "moods": {
+          "grim": {
+            "style": "grave",
+            "pace": 0.9
+          }
+        }
+      },
+      "presentation": {
+        "default": {
+          "portrait": {
+            "type": "pool",
+            "refs": ["por.narrator"]
+          },
+          "mouths": {
+            "type": "pool",
+            "refs": ["mouth.narrator"]
+          },
+          "anchor": {
+            "type": "pool",
+            "refs": ["anchor.narrator"]
+          }
+        },
+        "moods": {
+          "grim": {
+            "portrait": {
+              "type": "pool",
+              "refs": ["por.narrator~grim"]
+            }
+          }
+        }
+      }
+    }
+  },
+  "assets": {
+    "portrait.hero-a": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/portrait.hero-a.webp"
+    },
+    "portrait.hero-b": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/portrait.hero-b.webp"
+    },
+    "portrait.hero-c": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/portrait.hero-c.webp"
+    },
+    "portrait.hero-d": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/portrait.hero-d.webp"
+    },
+    "portrait.hero-e": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/portrait.hero-e.webp"
+    },
+    "portrait.hero-f": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/portrait.hero-f.webp"
+    },
+    "snd.listen-nothing": {
+      "type": "atomic",
+      "kind": "sfx",
+      "file": "assets/snd.listen-nothing.m4a"
+    },
+    "snd.listen-trap": {
+      "type": "atomic",
+      "kind": "sfx",
+      "file": "assets/snd.listen-trap.m4a"
+    },
+    "snd.listen-battle": {
+      "type": "atomic",
+      "kind": "sfx",
+      "file": "assets/snd.listen-battle.m4a"
+    },
+    "snd.battle_start": {
+      "type": "atomic",
+      "kind": "sfx",
+      "file": "assets/snd.battle_start.m4a"
+    },
+    "vo.narrator.battle-round-won": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/vo.narrator.battle-round-won.m4a"
+    },
+    "vo.narrator.battle-round-lost": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/vo.narrator.battle-round-lost.m4a"
+    },
+    "vo.narrator.battle-victory": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/vo.narrator.battle-victory.m4a"
+    },
+    "vo.narrator.battle-reward": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/vo.narrator.battle-reward.m4a"
+    },
+    "vo.narrator.battle-retreat": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/vo.narrator.battle-retreat.m4a"
+    },
+    "vo.narrator.battle-fall": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/vo.narrator.battle-fall.m4a"
+    },
+    "glyph-road": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/glyph-road.webp"
+    },
+    "glyph-keep": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/glyph-keep.webp"
+    },
+    "glyph-warden": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/glyph-warden.webp"
+    },
+    "finale-loss.tower~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/finale-loss.tower~vo-01.m4a"
+    },
+    "por.narrator": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/por.narrator.png"
+    },
+    "por.narrator~grim": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/por.narrator~grim.png"
+    },
+    "mouth.narrator": {
+      "type": "atomic",
+      "kind": "mouth_set",
+      "file": "assets/mouth.narrator.png"
+    },
+    "anchor.narrator": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/anchor.narrator.png"
+    },
+    "amb.wild": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/amb.wild.m4a"
+    },
+    "amb.forest": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/amb.forest.m4a"
+    },
+    "amb.mountains": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/amb.mountains.m4a"
+    },
+    "mus.battle": {
+      "type": "atomic",
+      "kind": "music",
+      "file": "audio/mus.battle.m4a"
+    },
+    "mus.dawn": {
+      "type": "atomic",
+      "kind": "music",
+      "file": "audio/mus.dawn.m4a"
+    },
+    "bd.wild": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.wild.webp"
+    },
+    "bd.forest": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.forest.webp"
+    },
+    "bd.mountains": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.mountains.webp"
+    },
+    "bd.north": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.north.webp"
+    },
+    "bd.village": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.village.webp"
+    },
+    "bd.citadel": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.citadel.webp"
+    },
+    "bd.dungeon": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.dungeon.webp"
+    },
+    "bd.dawn": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.dawn.webp"
+    },
+    "cue.flash": {
+      "type": "atomic",
+      "kind": "tower_cue",
+      "cue": "battle-flash"
+    },
+    "pool.silence": {
+      "type": "pool",
+      "refs": []
+    },
+    "pool.listen": {
+      "type": "pool",
+      "refs": ["snd.listen-nothing"]
+    },
+    "pool.battle-lines": {
+      "type": "pool",
+      "refs": [
+        "vo.narrator.battle-round-won",
+        "vo.narrator.battle-round-lost",
+        "vo.narrator.battle-victory"
+      ]
+    },
+    "seq.battle-start": {
+      "type": "chain",
+      "music": "mus.battle",
+      "steps": [
+        {
+          "ref": "snd.battle_start",
+          "transition": "cut"
+        },
+        {
+          "ref": "cue.flash",
+          "transition": "cut"
+        }
+      ]
+    },
+    "seq.dawn": {
+      "type": "chain",
+      "music": "mus.dawn",
+      "steps": [
+        {
+          "ref": "bd.dawn",
+          "transition": "fade"
+        }
+      ]
+    },
+    "seq.dungeon": {
+      "type": "chain",
+      "ambient": "amb.wild",
+      "steps": [
+        {
+          "ref": "bd.dungeon",
+          "transition": "crossfade"
+        }
+      ]
+    },
+    "seq.arrive.wild": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "bd.wild",
+          "transition": "crossfade"
+        }
+      ],
+      "ambient": "amb.wild"
+    },
+    "seq.arrive.forest": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "bd.forest",
+          "transition": "crossfade"
+        }
+      ],
+      "ambient": "amb.forest"
+    },
+    "seq.arrive.mountains": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "bd.mountains",
+          "transition": "crossfade"
+        }
+      ],
+      "ambient": "amb.mountains"
+    },
+    "seq.arrive.north": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "bd.north",
+          "transition": "crossfade"
+        }
+      ],
+      "ambient": "amb.wild"
+    },
+    "seq.enter.village": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "bd.village",
+          "transition": "crossfade"
+        }
+      ]
+    },
+    "seq.enter.citadel": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "bd.citadel",
+          "transition": "crossfade"
+        }
+      ]
+    },
+    "seq.enter.building": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "bd.citadel",
+          "transition": "crossfade"
+        }
+      ]
+    },
+    "seq.leave": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "bd.wild",
+          "transition": "crossfade"
+        }
+      ],
+      "ambient": "amb.wild"
+    }
+  },
+  "building_types": [
+    {
+      "id": "citadel",
+      "name": "Citadel"
+    },
+    {
+      "id": "sanctuary",
+      "name": "Sanctuary"
+    },
+    {
+      "id": "village",
+      "name": "Village"
+    },
+    {
+      "id": "bazaar",
+      "name": "Bazaar"
+    }
+  ],
+  "quest_types": [
+    {
+      "id": "tomb",
+      "name": "Tomb"
+    },
+    {
+      "id": "cave",
+      "name": "Cave"
+    },
+    {
+      "id": "encampment",
+      "name": "Encampment"
+    },
+    {
+      "id": "fortress",
+      "name": "Fortress"
+    },
+    {
+      "id": "ruins",
+      "name": "Ruins"
+    },
+    {
+      "id": "shrine",
+      "name": "Shrine"
+    }
+  ],
+  "heroes": [
+    {
+      "id": "hero-a",
+      "name": "Halden",
+      "role": "fighter",
+      "might": 5,
+      "stealth": 2,
+      "magic": 1,
+      "wits": 2,
+      "ability": "Shield Wall, Weapon Master",
+      "portrait": "portrait.hero-a"
+    },
+    {
+      "id": "hero-b",
+      "name": "Tilda",
+      "role": "healer",
+      "might": 2,
+      "stealth": 2,
+      "magic": 3,
+      "wits": 3,
+      "ability": "Lightning, Mend",
+      "portrait": "portrait.hero-b"
+    },
+    {
+      "id": "hero-c",
+      "name": "Silas",
+      "role": "magic-user",
+      "might": 1,
+      "stealth": 2,
+      "magic": 5,
+      "wits": 3,
+      "ability": "Magic Missile, Fireball",
+      "portrait": "portrait.hero-c"
+    },
+    {
+      "id": "hero-d",
+      "name": "Fenn",
+      "role": "scout",
+      "might": 2,
+      "stealth": 5,
+      "magic": 1,
+      "wits": 3,
+      "ability": "Shadow, Slip Past",
+      "portrait": "portrait.hero-d"
+    },
+    {
+      "id": "hero-e",
+      "name": "Calder",
+      "role": "ranger",
+      "might": 3,
+      "stealth": 3,
+      "magic": 1,
+      "wits": 5,
+      "ability": "Beast Hunter, Pathfinder",
+      "portrait": "portrait.hero-e"
+    },
+    {
+      "id": "hero-f",
+      "name": "Rhian",
+      "role": "bard",
+      "might": 1,
+      "stealth": 2,
+      "magic": 3,
+      "wits": 5,
+      "ability": "Silver Tongue, Rally",
+      "portrait": "portrait.hero-f"
+    }
+  ],
+  "tuning": {
+    "fight_enabled": true,
+    "game_length_targets": {
+      "short": 90,
+      "standard": 120
+    },
+    "setup": {
+      "purse_wheel": {
+        "sides": [10, 20, 30, 40],
+        "floor": 10
+      },
+      "difficulty": {
+        "easy": {
+          "foe_level": -1,
+          "purse_percent": 50,
+          "full_hit_points": 2
+        },
+        "hard": {
+          "foe_level": 1,
+          "purse_percent": -25,
+          "purse_round": "down"
+        }
+      },
+      "foe_level_by_chapter": {
+        "chapter_1": 1,
+        "per_chapter": 1
+      },
+      "skull_supply": 24
+    },
+    "day": {
+      "move_roll": {
+        "dice": "2d3",
+        "floor": 2
+      },
+      "shifts": {
+        "per_helping_virtue": 1,
+        "per_corruption": -1,
+        "per_split_group": -1
+      },
+      "event_chance": {
+        "short": 30,
+        "standard": 40
+      },
+      "event_weights": {
+        "quiet": 30,
+        "windfall": 15,
+        "hazard": 20,
+        "foes": 20,
+        "disaster": 5,
+        "people": 10
+      },
+      "hazard": {
+        "hit_points": -2
+      },
+      "windfall": {
+        "gold": 5
+      },
+      "go_around": {
+        "hit_points": -2,
+        "minimum": 1
+      }
+    },
+    "skulls": {
+      "supply": 24,
+      "drops_a_night": {
+        "heroes_1_to_2": 1,
+        "heroes_3_to_4": {
+          "each_night": 1,
+          "every_other_night": 2
+        }
+      },
+      "quest_won_suppresses_drop": true,
+      "simulated_drop": {
+        "skulls": 1,
+        "kingdom_die": "d4"
+      },
+      "tower_drop": [
+        {
+          "count": 0,
+          "percent": 30
+        },
+        {
+          "count": 1,
+          "percent": 50
+        },
+        {
+          "count": 2,
+          "percent": 20
+        }
+      ],
+      "seal_break": {
+        "min": 0,
+        "max": "held"
+      }
+    },
+    "battle": {
+      "foe_count": {
+        "per_level": 4,
+        "per_extra_hero": 1
+      },
+      "round_odds": {
+        "min_percent": 10,
+        "max_percent": 90,
+        "heroes_divisor": 2
+      },
+      "won_round": {
+        "fraction": "half",
+        "round": "up",
+        "minimum": 2
+      },
+      "lost_round": {
+        "heroes": 1,
+        "hit_points": "foe_level"
+      },
+      "trait_extra_hit_points": 1,
+      "step_up": {
+        "chance": {
+          "n": 1,
+          "d": 3
+        },
+        "level": 1
+      },
+      "hex": {
+        "target": "random_attacking_hero",
+        "min_group": 3
+      },
+      "shield_wall": {
+        "cut_less": 1,
+        "small_group_max_heroes": 2,
+        "small_group_minimum_cut": 2
+      },
+      "automatic_advantage": {
+        "per_match": 1,
+        "max": 10
+      },
+      "potion_hit_points": 4,
+      "silent_seat_seconds": 30
+    },
+    "heroes": {
+      "fighter": {
+        "fight": 3,
+        "hit_points": 12
+      },
+      "ranger": {
+        "fight": 2,
+        "hit_points": 10
+      },
+      "scout": {
+        "fight": 2,
+        "hit_points": 9
+      },
+      "healer": {
+        "fight": 1,
+        "hit_points": 9
+      },
+      "magic_user": {
+        "fight": 1,
+        "hit_points": 8
+      },
+      "bard": {
+        "fight": 1,
+        "hit_points": 8
+      },
+      "solo": {
+        "fight": 1,
+        "hit_points": 2
+      }
+    },
+    "spells": {
+      "magic_missile": -2,
+      "lightning": -4,
+      "fireball": -4,
+      "mend": 3,
+      "silver_tongue": {
+        "off": "quarter"
+      }
+    },
+    "gold": {
+      "won_battle": {
+        "per_level": 2,
+        "disaster": "double"
+      },
+      "won_quest": 10,
+      "lost_on_fall": {
+        "per_level": 2,
+        "split": true,
+        "capped": true
+      },
+      "citadel_rally": {
+        "gold": 5,
+        "moves": 1,
+        "heal": "full"
+      },
+      "sanctuary_cure": {
+        "gold": 10,
+        "moves": 1,
+        "corruption": 1,
+        "first_each_chapter": "free"
+      },
+      "tavern_rest": {
+        "hit_points": 3
+      },
+      "virtue_draw": 10,
+      "corruption": {
+        "cruel_loss": 2,
+        "greedy_loss": 2,
+        "feral_loss": 2,
+        "lost_loss": 1,
+        "tempted_buy_extra": 2
+      }
+    },
+    "tomb": {
+      "rooms": {
+        "short": {
+          "min": 4,
+          "max": 5
+        },
+        "standard": {
+          "min": 6,
+          "max": 7
+        },
+        "guardian_included": true
+      },
+      "deal": {
+        "nothing": 40,
+        "battle": 30,
+        "trap": 30,
+        "at_least_battle": 1,
+        "at_least_trap": 1
+      },
+      "guardian": {
+        "level_up": 1
+      },
+      "listen_wrong": {
+        "n": 1,
+        "d": 5
+      }
+    },
+    "tower": {
+      "rooms": {
+        "kinds": ["guard", "trap", "shrine"],
+        "each": {
+          "n": 1,
+          "d": 3
+        },
+        "third": "stair_guard"
+      },
+      "guard": {
+        "level_offset": -2
+      },
+      "shrine": {
+        "hit_points": 2,
+        "once": true
+      },
+      "trap": {
+        "hit_points": -2
+      },
+      "warden": {
+        "level": 5,
+        "counts_as": "any_foe",
+        "phase_lines": [
+          {
+            "n": 2,
+            "d": 3
+          },
+          {
+            "n": 1,
+            "d": 3
+          }
+        ],
+        "crushing_blow": {
+          "hit_points": 1,
+          "per_phase": 1
+        },
+        "howl_regrow": 2
+      }
+    }
+  },
+  "seal_boons": [
+    {
+      "glyph": "glyph-road",
+      "text": "the long road gives a little: your next roll gets +1 move",
+      "move": 1,
+      "status": "final"
+    },
+    {
+      "glyph": "glyph-keep",
+      "text": "the old stone holds you steady: your next roll gets +1 move",
+      "move": 1,
+      "status": "final"
+    },
+    {
+      "glyph": "glyph-warden",
+      "text": "the Warden's mark drives you on: your next roll gets +1 move",
+      "move": 1,
+      "status": "final"
+    }
+  ],
+  "beats": [
+    {
+      "id": "arrive-any",
+      "beat": "space.arrive",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.arrive.wild"]
+      }
+    },
+    {
+      "id": "arrive-forest",
+      "beat": "space.arrive",
+      "scope": {
+        "terrain": "forest"
+      },
+      "pool": {
+        "refs": ["seq.arrive.forest"]
+      }
+    },
+    {
+      "id": "arrive-mountains",
+      "beat": "space.arrive",
+      "scope": {
+        "terrain": "mountains"
+      },
+      "pool": {
+        "refs": ["seq.arrive.mountains"]
+      }
+    },
+    {
+      "id": "arrive-north",
+      "beat": "space.arrive",
+      "scope": {
+        "kingdom": "N"
+      },
+      "pool": {
+        "refs": ["seq.arrive.north"]
+      }
+    },
+    {
+      "id": "enter-any",
+      "beat": "building.enter",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.enter.building"]
+      }
+    },
+    {
+      "id": "enter-village",
+      "beat": "building.enter",
+      "scope": {
+        "building_type": "village"
+      },
+      "pool": {
+        "refs": ["seq.enter.village"]
+      }
+    },
+    {
+      "id": "enter-citadel",
+      "beat": "building.enter",
+      "scope": {
+        "building_type": "citadel"
+      },
+      "pool": {
+        "refs": ["seq.enter.citadel"]
+      }
+    },
+    {
+      "id": "leave-any",
+      "beat": "building.leave",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.leave"]
+      }
+    },
+    {
+      "id": "dawn",
+      "beat": "day.dawn",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.dawn"]
+      }
+    },
+    {
+      "id": "dungeon-enter",
+      "beat": "dungeon.enter",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.dungeon"]
+      }
+    },
+    {
+      "id": "listen-quiet",
+      "beat": "dungeon.listen.quiet",
+      "scope": {},
+      "pool": {
+        "refs": ["pool.listen"]
+      }
+    },
+    {
+      "id": "listen-danger",
+      "beat": "dungeon.listen.danger",
+      "scope": {},
+      "pool": {
+        "refs": ["snd.listen-battle"]
+      }
+    },
+    {
+      "id": "battle-start",
+      "beat": "battle.start",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.battle-start"]
+      }
+    },
+    {
+      "id": "battle-hit",
+      "beat": "battle.hit",
+      "scope": {},
+      "pool": {
+        "refs": ["pool.silence"]
+      }
+    },
+    {
+      "id": "battle-victory",
+      "beat": "battle.victory",
+      "scope": {},
+      "pool": {
+        "refs": ["pool.battle-lines"]
+      }
+    },
+    {
+      "id": "battle-defeat",
+      "beat": "battle.defeat",
+      "scope": {},
+      "pool": {
+        "refs": ["vo.narrator.battle-fall"]
+      }
+    }
+  ]
+}

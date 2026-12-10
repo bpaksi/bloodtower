@@ -27,37 +27,6 @@ importers:
         specifier: 10.0.6
         version: 10.0.6
 
-  apps/bloodtower/src/assets:
-    dependencies:
-      '@asset-studio/cli':
-        specifier: 0.5.0
-        version: 0.5.0(@types/node@22.20.5)
-      '@asset-studio/formats':
-        specifier: 0.5.0
-        version: 0.5.0
-      '@asset-studio/player':
-        specifier: 0.5.0
-        version: 0.5.0(react@19.3.0)
-      '@asset-studio/studio':
-        specifier: 0.5.0
-        version: 0.5.0(@types/node@22.20.5)
-      sharp:
-        specifier: 0.35.5
-        version: 0.35.5(@types/node@22.20.5)
-      tsx:
-        specifier: 4.23.15
-        version: 4.23.15
-      yaml:
-        specifier: 2.9.1
-        version: 2.9.1
-    devDependencies:
-      '@types/node':
-        specifier: 22.20.5
-        version: 22.20.5
-      vitest:
-        specifier: 5.0.4
-        version: 5.0.4(@types/node@22.20.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
   apps/bloodtower/src/e2e:
     devDependencies:
       '@playwright/test':
@@ -72,6 +41,9 @@ importers:
 
   apps/bloodtower/src/engine:
     dependencies:
+      '@dark-tower/pack-core':
+        specifier: workspace:*
+        version: link:../../../../packages/pack-core
       '@dark-tower/rng':
         specifier: workspace:*
         version: link:../../../../packages/rng
@@ -88,6 +60,9 @@ importers:
 
   apps/bloodtower/src/protocols:
     dependencies:
+      '@dark-tower/pack-core':
+        specifier: workspace:*
+        version: link:../../../../packages/pack-core
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -101,6 +76,9 @@ importers:
 
   apps/bloodtower/src/server:
     dependencies:
+      '@dark-tower/pack-core':
+        specifier: workspace:*
+        version: link:../../../../packages/pack-core
       '@dark-tower/tower':
         specifier: workspace:*
         version: link:../../../../packages/tower
@@ -165,6 +143,12 @@ importers:
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@dark-tower/pack-core':
+        specifier: workspace:*
+        version: link:../../../../packages/pack-core
+      '@dark-tower/stage-player':
+        specifier: workspace:*
+        version: link:../../../../packages/stage-player
       bloodtower-protocols:
         specifier: workspace:*
         version: link:../protocols
@@ -451,11 +435,6 @@ packages:
   '@asamuzakjp/nwsapi@2.3.9':
     resolution: {integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==}
 
-  '@asset-studio/cli@0.5.0':
-    resolution: {integrity: sha512-l2+43klscB9HmYC2wq5zQoVWSjvR+EK1V83f0Sb+Sz6ktpH7EYAFcSTcnM04WHUaIF/TiRz6zfJAopDaf6ZrzA==}
-    engines: {node: '>=22'}
-    hasBin: true
-
   '@asset-studio/formats@0.5.0':
     resolution: {integrity: sha512-Q1JbhUoDbVIqvP+e6bPWvL3nJSaQLWl3Argr4OjjsPjPhmhvXBVGYnF7W7QzW8H9xjmt9270D3LXA3QylfVLsw==}
     engines: {node: '>=22'}
@@ -465,10 +444,6 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
-
-  '@asset-studio/studio@0.5.0':
-    resolution: {integrity: sha512-cLJFEnK9tV30Qr7mlV+3eMFeOKQvQaShu3gAizeNZrCYJjv58dGEZ44d4YZDqRKlCKSMf5+XYxuLbg8NdGI+0Q==}
-    engines: {node: '>=22'}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -3607,13 +3582,6 @@ snapshots:
 
   '@asamuzakjp/nwsapi@2.3.9': {}
 
-  '@asset-studio/cli@0.5.0(@types/node@22.20.5)':
-    dependencies:
-      '@asset-studio/formats': 0.5.0
-      sharp: 0.35.5(@types/node@22.20.5)
-    transitivePeerDependencies:
-      - '@types/node'
-
   '@asset-studio/formats@0.5.0':
     dependencies:
       zod: 4.6.7
@@ -3622,13 +3590,6 @@ snapshots:
     dependencies:
       '@asset-studio/formats': 0.5.0
       react: 19.3.0
-
-  '@asset-studio/studio@0.5.0(@types/node@22.20.5)':
-    dependencies:
-      '@asset-studio/cli': 0.5.0(@types/node@22.20.5)
-      '@asset-studio/formats': 0.5.0
-    transitivePeerDependencies:
-      - '@types/node'
 
   '@babel/code-frame@7.29.7':
     dependencies:
@@ -4033,7 +3994,8 @@ snapshots:
     dependencies:
       hono: 4.13.13
 
-  '@img/colour@1.1.0': {}
+  '@img/colour@1.1.0':
+    optional: true
 
   '@img/sharp-darwin-arm64@0.35.5':
     optionalDependencies:
@@ -5970,6 +5932,7 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
       '@types/node': 22.20.5
+    optional: true
 
   shebang-command@2.0.0:
     dependencies:

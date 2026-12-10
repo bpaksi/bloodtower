@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -11,6 +11,7 @@ import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -24,7 +25,7 @@ import { type CoreSession, createCoreSession } from "./session.ts";
  * needs the end plays the `~test-finale` seed, which makes the running chapter the won finale.
  */
 
-const repoPacksDir = join(import.meta.dirname, "../../../../../packs");
+const repoPacksDir = FIXTURE_PACKS_DIR;
 const copyPacks = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "chapter-card-packs-"));
   for (const id of ["base", "test", "dracula"]) {

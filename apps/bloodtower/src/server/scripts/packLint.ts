@@ -1,136 +1,147 @@
-import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { lintPackAssets } from "../../assets/lint/index.ts";
-import { formatIssues } from "../../assets/needs/issues.ts";
-import { loadConfig } from "../config.ts";
+import {
+  type CompileIssue,
+  compilePack,
+  MANIFEST_FILE,
+  SOURCE_FILE,
+} from "@dark-tower/pack-core/compiler";
+import {
+  compileFixturePacks,
+  FIXTURE_PACKS,
+  FIXTURE_SOURCE_DIR,
+  FixtureCompileError,
+} from "../pack/fixture.ts";
+import { formatPackIssues, readCompiledPack } from "../pack/runtime.ts";
+
+/*
+ * The pack lint (#956). Packs are pack-v3 now: a Source Pack (`pack.json`) is checked by compiling
+ * it with `@dark-tower/pack-core/compiler` into a throwaway folder, and a runtime pack (a compiled
+ * folder with `manifest.json`) by reading it the way the host does. `--all` compiles the synthetic
+ * fixture in `packs/fixture`, the pack set the tests and e2e play.
+ */
 
 /** Repo root from `src/server/scripts` (same layout as `config.ts`). */
 const REPO_ROOT = resolve(import.meta.dirname, "../../../../..");
-
-const resolveLintDir = (dir: string, cwd: string): string => {
-  if (isAbsolute(dir)) return dir;
-  if (dir === "packs" || dir.startsWith("packs/")) return resolve(REPO_ROOT, dir);
-  if (dir === "packs-v2" || dir.startsWith("packs-v2/")) return resolve(REPO_ROOT, dir);
-  return resolve(cwd, dir);
-};
-
-import { formatPackV2Issues, loadPackV2Dir, type PackV2LoadResult } from "../pack/v2/load.ts";
 
 export interface LintReport {
   exitCode: number;
   lines: string[];
 }
 
-const formatWarning = (warning: { file: string; path: string; rule: string; message: string }) =>
-  `file=${warning.file} path=${warning.path} rule=${warning.rule} message=${warning.message}`;
+const resolveLintDir = (dir: string, cwd: string): string => {
+  if (isAbsolute(dir)) return dir;
+  if (dir === "packs" || dir.startsWith("packs/")) return resolve(REPO_ROOT, dir);
+  return resolve(cwd, dir);
+};
 
-/** Lints one folder. With no folder, lints the test pack under the configured `packsDir`. */
-export const lintPath = (dir: string | undefined, cwd: string): LintReport => {
-  const resolved = resolveLintDir(dir ?? join(loadConfig().packsDir, "test"), cwd);
-  let packsRoot = resolved;
-  while (basename(packsRoot) !== "packs" && basename(packsRoot) !== "packs-v2") {
-    const parent = dirname(packsRoot);
-    if (parent === packsRoot) break;
-    packsRoot = parent;
+const formatCompileIssue = (item: CompileIssue) =>
+  `file=${item.pack} path=${item.path} rule=${item.rule} message=${item.message}`;
+
+/** The base folder a source pack extends: its sibling named after `extends`, else `base`. */
+const baseDirFor = (dir: string): string | undefined => {
+  let extendsId: unknown;
+  try {
+    extendsId = (
+      JSON.parse(readFileSync(join(dir, SOURCE_FILE), "utf8")) as Record<string, unknown>
+    ).extends;
+  } catch {
+    // An unreadable or broken pack.json: the compiler reports it with its own rule and path.
+    return undefined;
   }
-  const rootName = basename(packsRoot);
-  const result: PackV2LoadResult = loadPackV2Dir(
-    resolved,
-    rootName === "packs" || rootName === "packs-v2" ? packsRoot : undefined,
-  );
-  if (result.ok) {
-    const lines = [
-      result.kind === "metadata"
-        ? `OK ${result.pack.pack_id} ${result.pack.version} (metadata only)`
-        : `OK ${result.pack.pack_id} ${result.pack.version} (format v2)`,
-    ];
-    for (const warning of result.warnings) lines.push(formatWarning(warning));
-    return { exitCode: 0, lines };
+  if (typeof extendsId !== "string" || extendsId === "") return undefined;
+  for (const name of [extendsId, "base"]) {
+    const candidate = join(dirname(dir), name);
+    if (existsSync(join(candidate, SOURCE_FILE))) return candidate;
   }
-  return { exitCode: 1, lines: formatPackV2Issues(result.issues) };
+  return undefined;
+};
+
+const lintSource = async (dir: string, release: boolean): Promise<LintReport> => {
+  const outDir = mkdtempSync(join(tmpdir(), "bloodtower-pack-lint-"));
+  try {
+    const baseDir = baseDirFor(dir);
+    if (baseDir) {
+      // A story compiles against its compiled base, so the base compiles first.
+      const base = await compilePack({ sourceDir: baseDir, outDir, mode: "dev" });
+      if (!base.ok) return { exitCode: 1, lines: base.errors.map(formatCompileIssue) };
+    }
+    const result = await compilePack({
+      sourceDir: dir,
+      baseDir,
+      outDir,
+      mode: release ? "release" : "dev",
+    });
+    if (!result.ok) {
+      return {
+        exitCode: 1,
+        lines: [...result.errors, ...result.warnings].map(formatCompileIssue),
+      };
+    }
+    return {
+      exitCode: 0,
+      lines: [
+        `OK ${result.packId ?? dir} (pack-v3 source, ${release ? "release" : "dev"})`,
+        ...result.warnings.map(formatCompileIssue),
+      ],
+    };
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
 };
 
 /**
- * `lintPath`, then the pack's `assets/index.json` when it has one (A1 step 3). A pack without an
- * index lints exactly as `lintPath` does. `release` also rejects any draft in the index.
+ * Lints one folder: a Source Pack is compiled, a runtime pack is read. With no folder, the
+ * fixture story. `release` compiles a source in release mode (no drafts, every file present).
  */
-export const lintPathWithIndex = async (
+export const lintPath = async (
   dir: string | undefined,
   cwd: string,
   release = false,
 ): Promise<LintReport> => {
-  const report = lintPath(dir, cwd);
-  const resolved = resolveLintDir(dir ?? join(loadConfig().packsDir, "test"), cwd);
-  const found = await lintPackAssets(resolved, release);
-  if (found === undefined) return report;
-  if (found.errors.length === 0 && found.warnings.length === 0) return report;
-  return {
-    exitCode: found.errors.length > 0 ? 1 : report.exitCode,
-    lines: [...report.lines, ...formatIssues(found.errors), ...formatIssues(found.warnings)],
-  };
+  const resolved = dir ? resolveLintDir(dir, cwd) : join(FIXTURE_SOURCE_DIR, "story");
+  if (existsSync(join(resolved, MANIFEST_FILE))) {
+    const { pack, issues } = readCompiledPack(resolved, resolved);
+    if (!pack || issues.length > 0) {
+      return { exitCode: 1, lines: formatPackIssues(issues) };
+    }
+    return { exitCode: 0, lines: [`OK ${pack.id} (compiled ${pack.kind} pack)`] };
+  }
+  if (existsSync(join(resolved, SOURCE_FILE))) return lintSource(resolved, release);
+  if (existsSync(join(resolved, "pack.yaml"))) {
+    return {
+      exitCode: 1,
+      lines: [
+        `${resolved}: a pack-v2 pack.yaml. Bloodtower loads only compiled pack-v3 packs; port it in Gamefoundry.`,
+      ],
+    };
+  }
+  return { exitCode: 1, lines: [`${resolved}: no ${SOURCE_FILE} or ${MANIFEST_FILE} here.`] };
 };
 
-/** Immediate child folders of a packs root. Hidden names are not doors. */
-export const listPackDoors = (
-  packsDir: string,
-): { ok: true; ids: string[] } | { ok: false; message: string } => {
+/** `pack:lint --all`: compiles the `packs/fixture` set (base, then the story) in release mode. */
+export const lintBuildSet = async (): Promise<LintReport> => {
+  const outDir = mkdtempSync(join(tmpdir(), "bloodtower-pack-lint-"));
   try {
-    const ids = readdirSync(packsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-      .map((entry) => entry.name)
-      .sort();
-    return { ok: true, ids };
+    const warnings = await compileFixturePacks(outDir);
+    return {
+      exitCode: 0,
+      lines: [
+        `OK packs/fixture (${FIXTURE_PACKS.map((pack) => pack.id).join(", ")}) compiled in release mode`,
+        ...warnings.map(formatCompileIssue),
+      ],
+    };
   } catch (error) {
+    if (error instanceof FixtureCompileError) {
+      return { exitCode: 1, lines: error.issues.map(formatCompileIssue) };
+    }
     const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, message };
+    return { exitCode: 1, lines: [`pack-lint: ${message}`] };
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
   }
-};
-
-/** Lints every immediate child of one packs root. One failure fails the report. */
-export const lintPackRoot = (packsDir: string, cwd: string): LintReport => {
-  const doors = listPackDoors(packsDir);
-  if (!doors.ok) return { exitCode: 1, lines: [doors.message] };
-  if (doors.ids.length === 0) {
-    return { exitCode: 1, lines: [`No story pack under ${packsDir}.`] };
-  }
-  const lines: string[] = [];
-  let exitCode = 0;
-  for (const id of doors.ids) {
-    const report = lintPath(join(packsDir, id), cwd);
-    lines.push(...report.lines);
-    if (report.exitCode !== 0) exitCode = 1;
-  }
-  return { exitCode, lines };
-};
-
-const sameDir = (left: string, right: string) => {
-  try {
-    return realpathSync(left) === realpathSync(right);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`pack-lint: ${message}`);
-    return false;
-  }
-};
-
-/**
- * Every door the host can load: the configured `packsDir` (`.wt.json`, then `PACKS_DIR`,
- * default `packs/`). When `packs-v2/` is still a separate tree, it is walked the same way.
- */
-export const lintBuildSet = (cwd: string): LintReport => {
-  const packsDir = loadConfig().packsDir;
-  const roots = [packsDir];
-  const legacy = join(REPO_ROOT, "packs-v2");
-  if (existsSync(legacy) && !sameDir(legacy, packsDir)) roots.push(legacy);
-  const lines: string[] = [];
-  let exitCode = 0;
-  for (const root of roots) {
-    const report = lintPackRoot(root, cwd);
-    lines.push(...report.lines);
-    if (report.exitCode !== 0) exitCode = 1;
-  }
-  return { exitCode, lines };
 };
 
 const entry = process.argv[1];
@@ -138,14 +149,12 @@ if (entry && import.meta.url === pathToFileURL(resolve(entry)).href) {
   const args = process.argv.slice(2).filter((arg) => arg !== "--");
   const all = args.includes("--all");
   const release = args.includes("--release");
-  const rest = args.filter((arg) => arg !== "--release");
-  if ((all && (rest.length !== 1 || release)) || (!all && rest.length > 1)) {
+  const rest = args.filter((arg) => arg !== "--release" && arg !== "--all");
+  if ((all && (rest.length > 0 || release)) || (!all && rest.length > 1)) {
     console.error("Usage: pack:lint [dir] [--release] | pack:lint --all");
     process.exit(2);
   }
-  const report = all
-    ? lintBuildSet(process.cwd())
-    : await lintPathWithIndex(rest[0], process.cwd(), release);
+  const report = all ? await lintBuildSet() : await lintPath(rest[0], process.cwd(), release);
   const write = report.exitCode === 0 ? console.log : console.error;
   for (const line of report.lines) write(line);
   process.exit(report.exitCode);

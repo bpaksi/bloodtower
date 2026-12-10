@@ -1,4 +1,4 @@
-import { tuningSchema } from "../../../protocols/pack-v2/base.ts";
+import { tuningSchema } from "@dark-tower/pack-core";
 import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { ensureQuests, type TombDef } from "../quest/store.ts";

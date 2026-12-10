@@ -1,4 +1,4 @@
-import type { PackTowerUnlock } from "../../../protocols/pack-v2/story.ts";
+import type { PackTowerUnlock } from "@dark-tower/pack-core";
 import { type ChapterStore, chapterDef, tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { ensureQuests } from "../quest/store.ts";

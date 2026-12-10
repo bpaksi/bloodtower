@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -20,6 +20,7 @@ import { createSessionStore } from "../db/store.ts";
 import { projectGameRecords } from "../events/gameStats.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -28,7 +29,7 @@ import { deserializeShellState, type SerializedShellState } from "./serialize.ts
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { shellCheckpointFromState } from "./shellCheckpoint.ts";
 
-const repoPacksDir = join(import.meta.dirname, "../../../../../packs");
+const repoPacksDir = FIXTURE_PACKS_DIR;
 
 /**
  * Chapter 1 won opens chapter 2 and the game goes on: only the Tower won ends a game (C5/04). The

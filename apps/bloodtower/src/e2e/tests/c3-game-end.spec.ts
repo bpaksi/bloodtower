@@ -25,9 +25,9 @@ const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-st
 
 type Space = { id: string; kingdom: string; building: string | null };
 const east = (
-  JSON.parse(
-    readFileSync(join(import.meta.dirname, "../../../../../packs/base/board/spaces.json"), "utf8"),
-  ) as { spaces: Space[] }
+  JSON.parse(readFileSync(join(import.meta.dirname, "../../engine/board/spaces.json"), "utf8")) as {
+    spaces: Space[];
+  }
 ).spaces.filter((space) => space.kingdom === "E" && space.building);
 if (east.length < 4) throw new Error("The base board needs four buildings in E.");
 const SKULLS = east

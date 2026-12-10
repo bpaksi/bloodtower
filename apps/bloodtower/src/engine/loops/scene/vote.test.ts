@@ -1,5 +1,5 @@
+import type { PackPlainScene } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
-import type { PackPlainScene } from "../../../protocols/pack-v2/scenes.ts";
 import {
   castVote,
   lastChoiceLabel,

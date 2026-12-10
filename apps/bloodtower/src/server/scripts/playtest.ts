@@ -546,8 +546,8 @@ const runCommand = (name: string, command: string, args: string[]): PreflightRes
   return { name, ok, detail: output.slice(-40) };
 };
 
-const lintPack = (name: string, dir: string): PreflightResult => {
-  const report = lintPath(dir, REPO_ROOT);
+const lintPack = async (name: string, dir: string): Promise<PreflightResult> => {
+  const report = await lintPath(dir, REPO_ROOT, true);
   console.log(`  pack:lint ${name}: ${report.exitCode === 0 ? "pass" : "FAIL"}`);
   return { name: `pack:lint ${name}`, ok: report.exitCode === 0, detail: report.lines };
 };
@@ -624,8 +624,8 @@ const main = async (args: Args) => {
 
   if (!args.resume) {
     console.log("Automated checks");
-    results.preflight.push(lintPack("packs/test", "packs/test"));
-    results.preflight.push(lintPack("packs/dracula", "packs/dracula"));
+    results.preflight.push(await lintPack("packs/fixture/base", "packs/fixture/base"));
+    results.preflight.push(await lintPack("packs/fixture/story", "packs/fixture/story"));
     if (args.check) results.preflight.push(runCommand("pnpm check", "pnpm", ["check"]));
     if (args.e2e) {
       results.preflight.push(runCommand("e2e", "pnpm", ["--dir", "apps/bloodtower", "e2e"]));

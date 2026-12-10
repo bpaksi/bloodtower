@@ -2,9 +2,10 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 
-const packsDir = join(import.meta.dirname, "../../../../../packs");
+const packsDir = FIXTURE_PACKS_DIR;
 
 const storyOf = (catalog: ReturnType<typeof loadStoryCatalog>, id: string) =>
   catalog.stories.find((story) => story.card.id === id);
@@ -18,7 +19,7 @@ const copyPacks = (): string => {
 };
 
 describe("the loader gives a story its quests and chapter plan (F1/03)", () => {
-  it("EV-01: The Ruined Keep has its quests, scenes and chapter plan; the Dracula door has none", () => {
+  it("EV-01: The Ruined Keep has its quests, scenes and chapter plan; the unready Dracula door has none", () => {
     const catalog = loadStoryCatalog(packsDir);
     expect(catalog.issues).toEqual([]);
     const play = storyOf(catalog, "test")?.play;
@@ -123,17 +124,22 @@ describe("the loader gives a story its quests and chapter plan (F1/03)", () => {
     expect(storyOf(catalog, "dracula")?.play).toBeUndefined();
   });
 
-  it("EV-02: an unplaced quest is not in its chapter's goal, and the plan reads tuning.yaml", () => {
+  it("EV-02: an unplaced quest is not in its chapter's goal, and the plan reads the tuning", () => {
+    const editManifest = (root: string, edit: (manifest: Record<string, any>) => void) => {
+      const file = join(root, "test", "manifest.json");
+      const manifest = JSON.parse(readFileSync(file, "utf8"));
+      edit(manifest);
+      writeFileSync(file, JSON.stringify(manifest));
+    };
     const root = copyPacks();
     try {
-      const manifest = join(root, "test", "pack.yaml");
-      const original = readFileSync(manifest, "utf8");
-      const edited = original.replace(
-        "{id: ambush, scene: ambush, place: {space: N-muted-forest, type: wild}}",
-        "{id: ambush, scene: ambush}",
-      );
-      expect(edited).not.toBe(original);
-      writeFileSync(manifest, edited);
+      editManifest(root, (manifest) => {
+        const ambush = manifest.chapters[0].quests.find(
+          (quest: { id: string }) => quest.id === "ambush",
+        );
+        expect(ambush?.place).toBeDefined();
+        delete ambush.place;
+      });
       const catalog = loadStoryCatalog(root);
       expect(catalog.issues).toEqual([]);
       const play = storyOf(catalog, "test")?.play;
@@ -150,11 +156,10 @@ describe("the loader gives a story its quests and chapter plan (F1/03)", () => {
 
     const tuned = copyPacks();
     try {
-      const tuning = join(tuned, "base", "tuning.yaml");
-      const original = readFileSync(tuning, "utf8");
-      const edited = original.replace("chapter_1: 1", "chapter_1: 2");
-      expect(edited).not.toBe(original);
-      writeFileSync(tuning, edited);
+      editManifest(tuned, (manifest) => {
+        expect(manifest.tuning.setup.foe_level_by_chapter.chapter_1).toBe(1);
+        manifest.tuning.setup.foe_level_by_chapter.chapter_1 = 2;
+      });
       const catalog = loadStoryCatalog(tuned);
       const plan = storyOf(catalog, "test")?.play?.chapters;
       expect(plan?.foeLevel.chapter1).toBe(2);

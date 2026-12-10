@@ -1,12 +1,4 @@
-import {
-  cpSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -18,9 +10,6 @@ import {
   type TestInfo,
   test,
 } from "@playwright/test";
-import { runPack } from "../../assets/pack/index.ts";
-import { runRender } from "../../assets/render/cli.ts";
-import { loadConfig } from "../../server/config.ts";
 import { DEMO_LINE_ENV, DEMO_PROMPT_ID } from "../../server/core/demoLine.ts";
 import { type SessionHost, startSessionHost } from "../../server/hub/host.ts";
 import { createMockTower } from "../../server/tower/mock.ts";
@@ -28,13 +17,14 @@ import { bloodtowerTowerFromMock } from "../../server/tower/testAdapter.ts";
 import { installSessionSocketHook, waitForBoardAnimationsSettled } from "./support/acceptance.ts";
 import { holdsFor } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
+import { e2ePacksDir, editedPacks, unvoiceStoryLines } from "./support/packs.ts";
 
 /**
- * A1-8b-2 (CU/02, eval.md EV-01, EV-02, EV-05, EV-06, EV-11). A temp copy of `packs/test` is
- * rendered with asset-studio's fake providers and packed with `--drafts`; a host runs on it with
+ * A1-8b-2 (CU/02, eval.md EV-01, EV-02, EV-05, EV-06, EV-11). The compiled pack-v3 fixture
+ * (#956) carries the line, the cover and its glow; a host runs on it with
  * the mock tower never connected, and the controlled demo entry (a device `act` on the hidden
  * `demo-line` prompt, on only with BLOODTOWER_DEMO_LINE) plays the line on the Story board.
- * Nothing is written under the repo's `packs/test/assets/`. Mac (desktop) project only.
+ * Nothing is written under the repo's `packs/`. Mac (desktop) project only.
  */
 
 const LINE_ID = "seal-break.01~vo-01";
@@ -56,90 +46,29 @@ let noAudio = "";
 const tempDir = (label: string) =>
   realpathSync(mkdtempSync(join(tmpdir(), `bt-a1-demo-${label}-`)));
 
-/** A copy of the packed packs folder; `drop` removes packed files named by the index. */
-const variant = (label: string, drop: string[]) => {
-  const root = tempDir(label);
-  cpSync(packed, root, { recursive: true });
-  const indexPath = join(root, "test/assets/index.json");
-  const index = JSON.parse(readFileSync(indexPath, "utf8")) as {
-    assets: Record<string, { file: string }>;
-  };
-  let indexChanged = false;
-  for (const id of drop) {
-    const entry = index.assets[id];
-    const file = entry?.file;
-    if (!entry || !file) throw new Error(`${id} is not packed`);
-    const shared = Object.entries(index.assets).some(
-      ([otherId, other]) => otherId !== id && other.file === file,
-    );
-    if (shared) {
-      // Fake providers deduplicate identical takes to one hash; point only this id at a missing file
-      // so other `status: draft` rows in pack.yaml keep their file on disk.
-      entry.file = `missing-${file}`;
-      indexChanged = true;
-    } else {
-      unlinkSync(join(root, "test/assets", file));
-    }
-    if (id === LINE_ID) {
-      // The repo pack declares this line as final with a file. Keep this missing-file fixture
-      // loadable by setting the temp pack.yaml row back to placeholder and dropping its m4a.
-      const packYaml = join(root, "test/pack.yaml");
-      const yaml = readFileSync(packYaml, "utf8");
-      const next = yaml.replace(
-        /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
-        '{id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "$1"}',
-      );
-      if (next === yaml)
-        throw new Error("failed to mark seal-break.01~vo-01 as a missing placeholder");
-      writeFileSync(packYaml, next);
-      rmSync(join(root, "test/assets", `${LINE_ID}.m4a`), { force: true });
-    }
-  }
-  if (indexChanged) writeFileSync(indexPath, JSON.stringify(index, null, 2));
-  return root;
-};
+const removers: (() => void)[] = [];
 
-test.beforeAll(async ({ browser: _browser }) => {
-  // The render draws the cover (painting.cover, glow.cover) and the line at 3840x2160. The temp copy
-  // drops the 31 draft `still` rows first: rendering them took about 180 s (as in demoPack.test.ts),
-  // ended this hook inside the old 240 s with little to spare on main's CI shard 4, and timed out on
-  // PR #667 (#590). No test here reads one. The repo's pack is not changed.
+test.beforeAll(async () => {
+  // The compiled fixture is the full pack: the line voiced, the cover and its glow. Each variant
+  // is the fixture compiled again with one thing left out, so it loads with no pack issue.
   test.setTimeout(120_000);
   work = tempDir("work");
-  packed = tempDir("packs");
-  const repoPacks = loadConfig({ env: {} }).packsDir;
-  cpSync(join(repoPacks, "test"), join(packed, "test"), { recursive: true });
-  cpSync(join(repoPacks, "base"), join(packed, "base"), { recursive: true });
-  const manifestFile = join(packed, "test/pack.yaml");
-  const rows = readFileSync(manifestFile, "utf8").split("\n");
-  const withoutPictures = rows.filter((row) => !/^ {2}- \{id: .*type: still,/u.test(row));
-  expect(withoutPictures.length).toBeLessThan(rows.length);
-  writeFileSync(manifestFile, withoutPictures.join("\n"));
-  let err = "";
-  const io = () => ({
-    env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      ASSET_STUDIO_FAKE_PROVIDERS: "1",
-      ASSET_STUDIO_CONFIG_DIR: join(work, "config"),
-    },
-    cwd: work,
-    out: () => {},
-    err: (text: string) => {
-      err += text;
-    },
+  packed = e2ePacksDir();
+  const glowless = await editedPacks(({ test: story }) => {
+    const assets = story.assets as Record<string, unknown>;
+    if (!Object.hasOwn(assets, "glow.cover")) throw new Error("the fixture has no glow.cover");
+    delete assets["glow.cover"];
   });
-  const common = ["test", "--packs-dir", packed, "--work-folder", join(work, "studio")];
-  expect(await runRender([...common, "--ai"], io()), err).toBe(0);
-  expect(await runPack([...common, "--drafts"], io()), err).toBe(0);
-  noGlow = variant("no-glow", ["glow.cover"]);
-  noAudio = variant("no-audio", [LINE_ID]);
+  removers.push(glowless.remove);
+  noGlow = glowless.packsDir;
+  const silent = await editedPacks(({ test: story }) => unvoiceStoryLines(story, [LINE_ID]));
+  removers.push(silent.remove);
+  noAudio = silent.packsDir;
 });
 
 test.afterAll(() => {
-  for (const dir of [work, packed, noGlow, noAudio]) {
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
+  for (const remove of removers.splice(0)) remove();
+  if (work) rmSync(work, { recursive: true, force: true });
 });
 
 /** A host on `packsDir` with the demo entry on and the mock tower never connected. */

@@ -1,5 +1,5 @@
+import { type Tuning, tuningSchema } from "@dark-tower/pack-core";
 import { eventRng } from "@dark-tower/rng";
-import { type Tuning, tuningSchema } from "../protocols/pack-v2/base.ts";
 import type { LoopRuntimeState } from "./loop/runtime.ts";
 import { emptyLoopRuntime } from "./loop/runtime.ts";
 import type { LoopRegistry } from "./loop/types.ts";

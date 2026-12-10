@@ -5,8 +5,8 @@ import { PROTOCOL_VERSION, type ServerMessage, serverMessageSchema } from "blood
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { skullNoBuildingEffect } from "../../engine/loops/session/effects.ts";
-import { loadConfig } from "../config.ts";
 import { createHostLogger } from "../log/hostLog.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { type SessionHost, startSessionHost } from "./host.ts";
@@ -36,7 +36,7 @@ describe("CU/03 EV-15 the skull-no-building error reaches the Story board", () =
       port: 0,
       host: "127.0.0.1",
       webRoot: root,
-      packsDir: loadConfig().packsDir,
+      packsDir: FIXTURE_PACKS_DIR,
       databasePath: join(tempDir(), "session.sqlite"),
       tower: bloodtowerTowerFromMock(createMockTower()),
       towerWatchMs: 0,

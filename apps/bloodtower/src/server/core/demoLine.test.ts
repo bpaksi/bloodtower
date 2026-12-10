@@ -1,12 +1,12 @@
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { boardViewMessageSchema } from "../../protocols/v2/index.ts";
-import { loadConfig } from "../config.ts";
 import { openDatabase } from "../db/client.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger, type LogEntry } from "../log/hostLog.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -33,52 +33,29 @@ const temp = (label: string) => {
   return dir;
 };
 
-const hashName = (seed: string, ext: string) => `${seed.repeat(64).slice(0, 64)}.${ext}`;
-
-/** The repo pack now declares this line as final with a file. A missing-file fixture has to
- *  drop that file and set the temp pack.yaml row back to placeholder, or the pack fails to load. */
-const markDemoLineMissing = (root: string) => {
-  const packYaml = join(root, "test", "pack.yaml");
-  const yaml = readFileSync(packYaml, "utf8");
-  const next = yaml.replace(
-    /\{id: "seal-break\.01~vo-01", type: line, target: storyboard, status: final, speaker: narrator, text: "([^"]*)", path: assets\/seal-break\.01~vo-01\.m4a\}/u,
-    '{id: "seal-break.01~vo-01", type: line, target: storyboard, status: placeholder, speaker: narrator, text: "$1"}',
-  );
-  if (next === yaml) throw new Error("failed to mark seal-break.01~vo-01 as a missing placeholder");
-  writeFileSync(packYaml, next);
-  rmSync(join(root, "test", "assets", `${LINE_ID}.m4a`), { force: true });
-};
-
 type Packed = { line?: "on-disk" | "missing" | "absent"; painting?: boolean; glow?: boolean };
 
-/** A copy of `packs/test` with an `assets/index.json` as `assets:pack --drafts` writes it. */
+/**
+ * A copy of the compiled fixture (base and test, #952) with the files `packed` leaves out removed
+ * from `media/`: the pack still loads (a missing file is a logged A1-19 issue), and the line keeps
+ * its caption. `null` removes the line's voice, the cover and its glow.
+ */
 const packsWith = (packed: Packed | null): string => {
-  const repoPacks = loadConfig().packsDir;
   const root = temp("packs");
-  cpSync(join(repoPacks, "base"), join(root, "base"), { recursive: true });
-  cpSync(join(repoPacks, "test"), join(root, "test"), { recursive: true });
-  if (!packed) return root;
-  const assets = join(root, "test", "assets");
-  const entries: Record<string, unknown> = {};
-  const add = (id: string, kind: string, file: string, size: object, captions: string[] = []) => {
-    entries[id] = { kind, file, size, captions, status: "draft" };
+  cpSync(join(FIXTURE_PACKS_DIR, "base"), join(root, "base"), { recursive: true });
+  cpSync(join(FIXTURE_PACKS_DIR, "test"), join(root, "test"), { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(root, "test", "manifest.json"), "utf8")) as {
+    assets: Record<string, { file?: string }>;
   };
-  const line = packed.line ?? "on-disk";
-  if (line !== "absent") {
-    const file = hashName("a", "m4a");
-    if (line === "on-disk") writeFileSync(join(assets, file), "line");
-    if (line === "missing") markDemoLineMissing(root);
-    add(LINE_ID, "line", file, { seconds: 5 }, [CAPTION]);
-  }
-  if (packed.painting ?? true) {
-    writeFileSync(join(assets, hashName("b", "webp")), "painting");
-    add("painting.cover", "painting", hashName("b", "webp"), { width: 1280, height: 720 });
-  }
-  if (packed.glow ?? true) {
-    writeFileSync(join(assets, hashName("c", "webp")), "glow");
-    add("glow.cover", "glow", hashName("c", "webp"), { width: 1280, height: 720 });
-  }
-  writeFileSync(join(assets, "index.json"), JSON.stringify({ assets: entries }));
+  const drop = (id: string) => {
+    const file = Object.hasOwn(manifest.assets, id) ? manifest.assets[id]?.file : undefined;
+    if (!file) throw new Error(`The compiled fixture has no file for ${id}.`);
+    rmSync(join(root, "test", file));
+  };
+  const line = packed === null ? "absent" : (packed.line ?? "on-disk");
+  if (line !== "on-disk") drop(LINE_ID);
+  if (packed === null || packed.painting === false) drop("painting.cover");
+  if (packed === null || packed.glow === false) drop("glow.cover");
   return root;
 };
 

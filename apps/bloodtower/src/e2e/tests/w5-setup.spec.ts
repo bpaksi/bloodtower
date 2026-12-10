@@ -24,7 +24,7 @@ const LABELS: Record<(typeof SETUP_IDS)[number], string> = {
   "starting-purse": "Starting purse",
 };
 
-const PACK_ROOT = join(import.meta.dirname, "../../../../../packs/test");
+const PACK_ROOT = join(import.meta.dirname, "../../../../../packs/fixture/story");
 const STAND_IN = /hero\.webp|dialog-frame|place\.(village|bazaar|citadel|sanctuary)/;
 
 const boardMain = (page: Page) => page.locator("main.bt-board");

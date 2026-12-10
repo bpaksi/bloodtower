@@ -1,5 +1,5 @@
+import type { Tuning } from "@dark-tower/pack-core";
 import { createRng, type Rng } from "@dark-tower/rng";
-import type { Tuning } from "../../../protocols/pack-v2/base.ts";
 import type { TrapKind } from "../../rules/trap/index.ts";
 
 /*

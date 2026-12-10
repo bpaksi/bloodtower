@@ -1,6 +1,6 @@
 /** Plain-scene type (MEC-037) and its one step (MEC-077). Data only plus the lint. */
 
-import type { PackPlainScene } from "../../../protocols/pack-v2/scenes.ts";
+import type { PackPlainScene } from "@dark-tower/pack-core";
 
 export type SceneCost =
   | { kind: "gold"; amount: number }

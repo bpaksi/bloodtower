@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 import { e2eDataDir, loadConfig } from "../server/config.ts";
@@ -12,6 +14,18 @@ rmSync(dataDir, { recursive: true, force: true });
 mkdirSync(dataDir, { recursive: true });
 const baseURL = `http://127.0.0.1:${port}`;
 const repoRoot = join(import.meta.dirname, "../../../..");
+// The compiled pack-v3 fixture (#956): `packs/fixture` compiled once per run, in the runner. A
+// worker loads this file again and finds the folder already in its environment.
+if (!process.env.BT_E2E_PACKS_DIR) {
+  const packsDir = join(tmpdir(), `bloodtower-e2e-packs-${port}`);
+  rmSync(packsDir, { recursive: true, force: true });
+  execFileSync("pnpm", ["-F", "bloodtower-server", "fixture:compile", packsDir], {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
+  process.env.BT_E2E_PACKS_DIR = packsDir;
+}
+const packsDir = process.env.BT_E2E_PACKS_DIR;
 // Local watching only: E2E_SLOWMO=<ms> pauses after every browser action. Unset in CI.
 const slowMo = Number(process.env.E2E_SLOWMO ?? 0) || 0;
 
@@ -124,6 +138,7 @@ export default defineConfig({
       PORT: String(port),
       HOST: "127.0.0.1",
       DATA_DIR: dataDir,
+      PACKS_DIR: packsDir,
       MOCK: "1",
     },
     reuseExistingServer: false,
