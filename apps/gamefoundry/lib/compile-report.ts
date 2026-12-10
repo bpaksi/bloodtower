@@ -19,3 +19,16 @@ export type CompileReport = {
   copied: number;
   removed: number;
 };
+
+/**
+ * What the compile-on-save did after a write: `off` when auto-compile is switched off, the report
+ * when the compiler ran (`failed` when it found errors and wrote nothing), or the error that kept
+ * it from running.
+ */
+export type AutoCompile =
+  | { status: "off" }
+  | { status: "ok" | "failed"; report: CompileReport }
+  | { status: "error"; error: { code: string; message: string } };
+
+/** The body every write route returns. */
+export type WriteResult = { ok: true; compile: AutoCompile };

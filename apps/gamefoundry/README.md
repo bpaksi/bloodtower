@@ -19,7 +19,7 @@ Pick the pack with the switcher, or `?pack=<id>` in the URL.
 
 One dense table across Characters, Assets, Beats and Quests: inline thumbnail or audio player, kind (`atomic` / `pool` / `composite` / `chain`, or `character` / `beat` / `quest`), character and mood, variant count (`0` / `1` / `N`), origin (`base`, `extended`, `overridden`, `story`) and status (`missing`, `draft`, `final`). Filter by section, origin, status and kind; search; group by section, origin, status, kind or character.
 
-Beats come from the Engine Beat Registry in `@dark-tower/pack-core`. A beat row counts its bindings (see `gamefoundry.json` below); its origin is `story` when the open story binds it.
+Beats come from the Engine Beat Registry in `@dark-tower/pack-core`. A beat row counts its bindings (from each layer's `pack.json` `beats`, see below); its origin is `story` when the open story binds it.
 
 ## Focus editors
 
@@ -34,13 +34,39 @@ Clicking a row opens its focus editor (issue #953). Every editor saves through t
 | Composite / chain | Timeline lanes (Visuals, Voice, SFX, Ambient/music beds, Tower cues, Transitions), the layer form or step list (ref, transition, duration, order) and beds. |
 | Beat | The Beat Registry template (`when`, pacing, channels, expected kinds, base default), bindings per layer, a binding form limited to the beat's modifiers among `space`, `building_type`, `kingdom`, `terrain`, `first_visit`, `chapter` (no `venue`), and the resolved fallback chain (story → base, most specific first) for a test context. |
 
+### Beat bindings
+
+Beat bindings live in each pack's `pack.json` `beats` (#969), so a compile carries them into the runtime pack's `beats.story` / `beats.base`. Saving a binding writes `pack.json` (validated against the pack-v3 schema); fields the editor does not show (`notes`, a `flag` guard, weights for unchanged refs) are kept. Packs authored before #969 may still hold bindings in `gamefoundry.json`: they are read as a fallback (a `pack.json` binding with the same id wins), and editing one moves it to `pack.json`.
+
 ### `gamefoundry.json`
 
-Pack-v3 has no field yet for mouth-anchor points, prompt/seed history, disabled pool variants or beat bindings, so Gamefoundry keeps them in a sidecar next to each pack's `pack.json`. It is validated on open and before every atomic write (`GF_AUTHORING_INVALID`), story mode writes only the story's sidecar, and the compiler does not read it. Disabling a variant takes it out of the pool's `refs` in `pack.json` and remembers it in the sidecar.
+Pack-v3 has no field for mouth-anchor points, prompt/seed history, disabled pool variants, the pack's art direction or drop-in tags, so Gamefoundry keeps them in a sidecar next to each pack's `pack.json`. It is validated on open and before every atomic write (`GF_AUTHORING_INVALID`), story mode writes only the story's sidecar, and the compiler does not read it. Disabling a variant takes it out of the pool's `refs` in `pack.json` and remembers it in the sidecar.
 
 ## Compile
 
 **Compile** runs `@dark-tower/pack-core/compiler` on the server (dev mode) and writes the open pack to `<PACKS_DIR>/<pack id>/`. Errors block the write and warnings do not; both show inline with their rule and code.
+
+**Compile on save**: every save (row, sidecar, story action, approve, redo, render, drop-in) then compiles the open pack the same way. The compiler is incremental: it copies only changed media. The Studio bar shows the last result; compile errors show as the compile report, and a compiler that cannot run shows its error code. It never undoes the save. `GAMEFOUNDRY_AUTO_COMPILE=0` switches it off.
+
+## Studio
+
+The **Studio** panel under the top bar runs `@dark-tower/pack-core/studio` on the server:
+
+- **Needs**: what the open pack still lacks (a story reports only its own assets).
+- **Render** (all / voice / picture, optional dry run): renders missing media with `PACK_STUDIO_RENDERER`. Every new take is a **draft**.
+- **Redo** (in the row's Studio section): a note; the current take moves to `rejects` and the asset becomes a draft. A final asset needs **Redo a final asset** ticked.
+- **Approve to final** (in the row's Studio section): DEC-384. Only the author approves, with a confirm dialog; the route (`/api/studio/approve`) refuses anything without `confirm: "final"`. Render, redo, drop-in and the AI helper only ever make drafts, and none of their modules imports the approve module (`lib/server/guardrail.test.ts`).
+- **Drop in**: drop images or audio (or pick files). Each file gets a suggested id and kind (from the AI helper when it is on, else the file name); review id, kind, character, mood, tags and caption, then **Add as draft**. Tags go in `gamefoundry.json`.
+
+In story mode the studio writes only the story pack: redoing, approving or adding to a base row is refused (`GF_BASE_READONLY`).
+
+## Local AI helper (optional)
+
+Gamefoundry can ask a local OpenAI-compatible server (Ollama, an MLX server, llama.cpp) at `GAMEFOUNDRY_AI_URL`. When none is running the helper is off: the Studio bar says so, its buttons stay hidden, and nothing is logged as an error. It only suggests; the author saves what they keep, as a prompt or as draft assets.
+
+- **Draft prompt** (atomic picture or sound rows): combines the character's profile and voice, the pack's art direction (Studio panel), the `when` of every beat that can play the asset, and the target mood into an image prompt, TTS delivery style or sound prompt. **Use as prompt** saves it through the prompt history.
+- **Drop-in identification**: suggests id, kind, character, mood, tags and caption for a dropped file (small images go to the model as a data URL for vision models).
+- **Suggest variants** (pool rows): new dialogue, SFX or ambient variants in the pool's tone; **Add as draft** adds one to the pool.
 
 ## Configuration
 
@@ -50,17 +76,23 @@ Pack-v3 has no field yet for mouth-anchor points, prompt/seed history, disabled 
 | `GAMEFOUNDRY_BASE_DIR` | (none) | The base pack folder, when it lives outside the packs root |
 | `GAMEFOUNDRY_PACK` | `base` | The pack opened when the URL names none |
 | `PACKS_DIR` | `~/BloodTower/packs` | Where Compile writes runtime packs |
+| `GAMEFOUNDRY_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
+| `PACK_STUDIO_RENDERER` | (none) | The program Render runs once per asset (`<program> <request.json>`) |
+| `GAMEFOUNDRY_AI_URL` | `http://localhost:11434/v1` | The local OpenAI-compatible AI server |
+| `GAMEFOUNDRY_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
+| `GAMEFOUNDRY_AI_TIMEOUT_MS` | `60000` | How long one AI answer may take |
 
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `app/page.tsx` | Server page: opens the pack and builds the rows |
-| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits), `media` |
+| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs/render/redo), `studio/approve`, `studio/draft` (drop-in), `ai` |
 | `components/Foundry.tsx` | Client UI: switcher, Compile, filters, list |
+| `components/StudioPanel.tsx`, `components/RowStudio.tsx` | Studio panel (needs, render, AI status, art direction, drop zone) and the selected row's redo, Approve and AI controls |
 | `components/editors/` | The focus editors and the `<StagePlayer />` preview |
 | `lib/rows.ts`, `lib/view.ts` | Pure row model, filtering and grouping (client-safe) |
 | `lib/authoring.ts`, `lib/character.ts`, `lib/edit-target.ts`, `lib/timeline.ts`, `lib/audio.ts`, `lib/stage.ts` | Pure editor models: sidecar and binding validation, mood matrix, override shapes, lanes, loudness, the stage library |
-| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call |
+| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, the AI client |
 
-Client components import only the root of `@dark-tower/pack-core` and pure `lib/` modules; the compiler subpath is imported in `lib/server/compile.ts` only.
+Client components import only the root of `@dark-tower/pack-core` and pure `lib/` modules; the compiler and studio subpaths are imported in `lib/server/` only.

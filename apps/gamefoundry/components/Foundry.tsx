@@ -3,9 +3,10 @@
 // The authoring screen: pack switcher, Compile, and the dense list with its inspector.
 // Client code: imports only pure modules (never lib/server/ or the pack-core compiler).
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { AiStatus } from "../lib/ai-types.ts";
 import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
-import type { CompileReport, ReportIssue } from "../lib/compile-report.ts";
+import type { AutoCompile, CompileReport, ReportIssue } from "../lib/compile-report.ts";
 import { storedValueFor } from "../lib/edit-target.ts";
 import { ERROR_CODES, type ErrorCode } from "../lib/errors.ts";
 import { type Mode, ORIGINS, type Row, SECTIONS, STATUSES } from "../lib/rows.ts";
@@ -21,6 +22,9 @@ import {
 import { asNotice, call, type Notice } from "./api.ts";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
+import { RowStudio } from "./RowStudio.tsx";
+import { StudioPanel } from "./StudioPanel.tsx";
+import type { StudioContext } from "./studio-context.ts";
 
 export type PackOption = {
   id: string | null;
@@ -42,7 +46,13 @@ type Props = {
   /** The open pack's gamefoundry.json, and the base's (read-only in story mode). */
   authoring: Authoring;
   baseAuthoring: Authoring;
+  /** Saves compile the open pack into PACKS_DIR (GAMEFOUNDRY_AUTO_COMPILE). */
+  autoCompile: boolean;
+  /** PACK_STUDIO_RENDERER is set, so Render can run. */
+  rendererSet: boolean;
 };
+
+type WriteBody = { compile?: AutoCompile | undefined };
 
 const variantLabel = (count: number): string => (count > 1 ? `N (${count})` : String(count));
 
@@ -85,6 +95,9 @@ export function Foundry(props: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [report, setReport] = useState<CompileReport | null>(null);
+  const [lastCompile, setLastCompile] = useState<AutoCompile | null>(null);
+  const [ai, setAi] = useState<AiStatus | null>(null);
+  const [aiModel, setAiModel] = useState("");
 
   const kinds = useMemo(() => kindsOf(props.rows), [props.rows]);
   const visible = useMemo(() => filterRows(props.rows, filter), [props.rows, filter]);
@@ -97,17 +110,54 @@ export function Foundry(props: Props) {
     setNotice(found);
   };
 
-  const run = async (where: string, job: () => Promise<void>) => {
+  const run = async (where: string, job: () => Promise<void>): Promise<boolean> => {
     setBusy(true);
     setNotice(null);
     try {
       await job();
+      return true;
     } catch (error) {
       fail(where, error);
+      return false;
     } finally {
       setBusy(false);
     }
   };
+
+  /** Show what the compile-on-save did: its report, or the error that kept it from running. */
+  const showCompile = (compile: AutoCompile | undefined) => {
+    if (compile === undefined || compile.status === "off") return;
+    setLastCompile(compile);
+    if (compile.status === "error") {
+      console.error(`[${compile.error.code}] compile on save: ${compile.error.message}`);
+      setNotice(compile.error);
+    } else if (compile.status === "failed" || compile.report.warnings.length > 0) {
+      setReport(compile.report);
+    } else {
+      setReport(null);
+    }
+  };
+
+  const afterWrite = (result: { compile?: AutoCompile | undefined }) => {
+    showCompile(result.compile);
+    router.refresh();
+  };
+
+  const checkAi = useCallback(async (model: string) => {
+    try {
+      const query = model ? `?model=${encodeURIComponent(model)}` : "";
+      setAi(await call<AiStatus>(`/api/ai${query}`, "GET"));
+    } catch (error) {
+      const found = asNotice(error);
+      console.error(`[${found.code}] AI status: ${found.message}`);
+      setNotice(found);
+      setAi({ available: false, url: "", reason: `${found.code}: ${found.message}` });
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkAi("");
+  }, [checkAi]);
 
   const compile = () =>
     run("compile", async () => {
@@ -116,24 +166,24 @@ export function Foundry(props: Props) {
 
   const storyAction = (target: Row, action: "extend" | "override") =>
     run(action, async () => {
-      await call("/api/story-action", "POST", { pack: props.packId, row: target.key, action });
-      router.refresh();
+      afterWrite(
+        await call<WriteBody>("/api/story-action", "POST", {
+          pack: props.packId,
+          row: target.key,
+          action,
+        }),
+      );
     });
 
   /** Run a write; resolves true when it succeeded (the page then reloads the pack). */
-  const write = async (where: string, job: () => Promise<void>): Promise<boolean> => {
-    let ok = false;
-    await run(where, async () => {
-      await job();
-      ok = true;
-      router.refresh();
+  const write = (where: string, job: () => Promise<WriteBody>): Promise<boolean> =>
+    run(where, async () => {
+      afterWrite(await job());
     });
-    return ok;
-  };
 
   const saveStored = (target: Row, stored: unknown) =>
     write("save", () =>
-      call("/api/entry", "PUT", { pack: props.packId, row: target.key, value: stored }),
+      call<WriteBody>("/api/entry", "PUT", { pack: props.packId, row: target.key, value: stored }),
     );
 
   const saveEntry = (target: Row, next: unknown, touched: readonly string[] = []) =>
@@ -144,11 +194,30 @@ export function Foundry(props: Props) {
       } catch (error) {
         throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
       }
-      await call("/api/entry", "PUT", { pack: props.packId, row: target.key, value: stored });
+      return call<WriteBody>("/api/entry", "PUT", {
+        pack: props.packId,
+        row: target.key,
+        value: stored,
+      });
     });
 
   const authoringOp = (op: AuthoringOp) =>
-    write(op.op, () => call("/api/authoring", "POST", { pack: props.packId, ...op }));
+    write(op.op, () => call<WriteBody>("/api/authoring", "POST", { pack: props.packId, ...op }));
+
+  const studio: StudioContext = {
+    packId: props.packId,
+    mode: props.mode,
+    busy,
+    rows: props.rows,
+    ai,
+    aiModel,
+    run,
+    afterWrite,
+    notify: (found) => {
+      console.error(`[${found.code}] ${found.message}`);
+      setNotice(found);
+    },
+  };
 
   const set = <K extends keyof ViewFilter>(key: K, value: ViewFilter[K]) =>
     setFilter((current) => ({ ...current, [key]: value }));
@@ -185,6 +254,21 @@ export function Foundry(props: Props) {
           → {props.packsDir}
         </span>
       </header>
+
+      <StudioPanel
+        key={props.packId}
+        ctx={studio}
+        rendererSet={props.rendererSet}
+        autoCompile={props.autoCompile}
+        lastCompile={lastCompile}
+        artDirection={props.authoring.artDirection ?? ""}
+        authoringOp={authoringOp}
+        onModel={(model) => {
+          setAiModel(model);
+          void checkAi(model);
+        }}
+        onRecheckAi={() => void checkAi(aiModel)}
+      />
 
       {props.packs.some((pack) => pack.error) && (
         <div className="alert" role="alert">
@@ -340,29 +424,38 @@ export function Foundry(props: Props) {
           ))}
         </table>
         {row && (
-          <FocusEditor
-            key={`${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify(props.authoring)}`}
-            ctx={{
-              row,
-              rows: props.rows,
-              mode: props.mode,
-              packId: props.packId,
-              baseId: props.baseId,
-              busy,
-              editable: !row.readOnly && row.editPath !== undefined,
-              authoring: props.authoring,
-              baseAuthoring: props.baseAuthoring,
-              save: (next, touched) => saveEntry(row, next, touched),
-              saveStored: (stored) => saveStored(row, stored),
-              authoringOp,
-              notify: (found) => {
-                console.error(`[${found.code}] ${found.message}`);
-                setNotice(found);
-              },
-            }}
-            onClose={() => setSelected(null)}
-            onAction={(action) => storyAction(row, action)}
-          />
+          <div className="inspector-col">
+            <FocusEditor
+              key={`${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify(props.authoring)}`}
+              ctx={{
+                row,
+                rows: props.rows,
+                mode: props.mode,
+                packId: props.packId,
+                baseId: props.baseId,
+                busy,
+                editable: !row.readOnly && row.editPath !== undefined,
+                authoring: props.authoring,
+                baseAuthoring: props.baseAuthoring,
+                save: (next, touched) => saveEntry(row, next, touched),
+                saveStored: (stored) => saveStored(row, stored),
+                authoringOp,
+                notify: (found) => {
+                  console.error(`[${found.code}] ${found.message}`);
+                  setNotice(found);
+                },
+              }}
+              onClose={() => setSelected(null)}
+              onAction={(action) => storyAction(row, action)}
+            />
+            <RowStudio
+              key={`studio:${row.key}:${JSON.stringify(row.value)}`}
+              ctx={studio}
+              row={row}
+              editable={!row.readOnly && row.editPath !== undefined}
+              authoringOp={authoringOp}
+            />
+          </div>
         )}
       </div>
     </div>

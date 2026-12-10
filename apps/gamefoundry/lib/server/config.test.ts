@@ -9,6 +9,8 @@ describe("loadConfig", () => {
       packsRoot: "/home/author/Development/Personal/BloodTower-Packs",
       packsDir: "/home/author/BloodTower/packs",
       defaultPack: "base",
+      autoCompile: true,
+      ai: { url: "http://localhost:11434/v1", healthTimeoutMs: 1500, timeoutMs: 60_000 },
     });
   });
 
@@ -23,11 +25,33 @@ describe("loadConfig", () => {
       home,
       cwd: "/repo",
     });
-    expect(config).toEqual({
+    expect(config).toMatchObject({
       packsRoot: "/home/author/packs-src",
       packsDir: "/repo/out/packs",
       baseDir: "/abs/base",
       defaultPack: "ruined-keep",
+    });
+  });
+
+  it("reads the auto-compile switch, the renderer and the AI helper settings", () => {
+    const config = loadConfig({
+      env: {
+        GAMEFOUNDRY_AUTO_COMPILE: "off",
+        PACK_STUDIO_RENDERER: "/bin/render",
+        GAMEFOUNDRY_AI_URL: "http://127.0.0.1:8080/v1/",
+        GAMEFOUNDRY_AI_MODEL: "qwen3",
+        GAMEFOUNDRY_AI_TIMEOUT_MS: "5000",
+      },
+      home,
+      cwd: "/",
+    });
+    expect(config.autoCompile).toBe(false);
+    expect(config.renderer).toBe("/bin/render");
+    expect(config.ai).toEqual({
+      url: "http://127.0.0.1:8080/v1",
+      model: "qwen3",
+      healthTimeoutMs: 1500,
+      timeoutMs: 5000,
     });
   });
 

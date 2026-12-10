@@ -39,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   logged.mockRestore();
 });
 
@@ -82,6 +83,13 @@ function setup(
 
 describe("row → focus editor", () => {
   it("opens the dedicated editor for a character, an asset and a beat row", () => {
+    // The AI status check on mount: no local server.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ available: false, url: "http://localhost:11434/v1", reason: "off" }),
+      ),
+    );
     const rows = buildRows({ mode: "base", base });
     render(
       <Foundry
@@ -95,6 +103,8 @@ describe("row → focus editor", () => {
         initialRow={null}
         authoring={emptyAuthoring()}
         baseAuthoring={emptyAuthoring()}
+        autoCompile={false}
+        rendererSet={false}
       />,
     );
     const open = (id: string) => {
