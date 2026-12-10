@@ -122,3 +122,34 @@ describe("story to base resolution (#952)", () => {
     expect(run("same")).toEqual(run("same"));
   });
 });
+
+describe("the host's draws on the payload (Review B round 1, ADR 0005)", () => {
+  const fileOf = (id: string | null | undefined) => {
+    const asset = id && Object.hasOwn(story.assets, id) ? story.assets[id] : undefined;
+    return asset?.type === "atomic" ? asset.file : undefined;
+  };
+
+  it("names each pool's variant, and it is the one the payload's media show", () => {
+    const resolver = createBeatResolver("picks-seed");
+    const drawn = [0, 1, 2, 3].map(() => {
+      const { view } = resolver.resolve(story, { beat: "dungeon.listen.quiet", context: {} });
+      const pick = view.picks.assets["pool.listen"];
+      expect(pick).toBeDefined();
+      expect(view.stage.sfx?.endsWith(fileOf(pick) as string)).toBe(true);
+      return pick;
+    });
+    // A shuffle bag of two: each pair of beats plays both before either repeats.
+    expect(new Set(drawn.slice(0, 2)).size).toBe(2);
+    expect(new Set(drawn.slice(2, 4)).size).toBe(2);
+  });
+
+  it("names the speaker's portrait, mouth set and anchor, matching the payload's URLs", () => {
+    const { view } = resolve("boss.reveal", { boss: "warden", first_visit: true });
+    const chosen = view.picks.characters.warden;
+    expect(chosen).toBeDefined();
+    expect(view.stage.speaker?.portrait?.endsWith(fileOf(chosen?.portrait) as string)).toBe(true);
+    expect(view.stage.speaker?.mouths?.endsWith(fileOf(chosen?.mouths) as string)).toBe(true);
+    expect(view.stage.speaker?.anchor?.endsWith(fileOf(chosen?.anchor) as string)).toBe(true);
+    expect(stageBeatSchema.safeParse(view).success).toBe(true);
+  });
+});

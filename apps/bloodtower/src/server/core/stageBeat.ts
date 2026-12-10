@@ -37,6 +37,8 @@ type Flat = {
   towerCue: string | null;
   portrait: string | null;
   speaker: { character: string; mood?: string } | null;
+  /** Every speaker in play order, one per character (the last mood wins). */
+  speakers: { character: string; mood?: string }[];
   captions: string[];
   transitions: StageTransition[];
   issues: string[];
@@ -66,8 +68,27 @@ const flatten = (
     out.issues.push(`asset ${ref} is not in the pack`);
     return;
   }
+  /** A layer's atomic: pools on the way are drawn (and so recorded), like the StagePlayer does. */
+  const atomicOf = (id: string): string | null => {
+    let current = id;
+    for (let hop = 0; hop <= MAX_DEPTH; hop += 1) {
+      const target = Object.hasOwn(manifest.assets, current) ? manifest.assets[current] : undefined;
+      if (!target) {
+        out.issues.push(`asset ${current} is not in the pack`);
+        return null;
+      }
+      if (target.type !== "pool") return current;
+      const picked = draw(`asset:${current}`, target.refs, target.mode);
+      if (!picked) return null;
+      current = picked;
+    }
+    out.issues.push(`asset ${id} nests too deep or loops`);
+    return null;
+  };
   const url = (id: string) => {
-    const target = Object.hasOwn(manifest.assets, id) ? manifest.assets[id] : undefined;
+    const atomic = atomicOf(id);
+    const target =
+      atomic && Object.hasOwn(manifest.assets, atomic) ? manifest.assets[atomic] : undefined;
     return target?.type === "atomic" && target.file ? mediaUrl(manifest.id, target.file) : null;
   };
   const next = [...seen, ref];
@@ -91,13 +112,22 @@ const flatten = (
         out.speaker = speaker.mood
           ? { character: speaker.character, mood: speaker.mood }
           : { character: speaker.character };
+        out.speakers = [
+          ...out.speakers.filter((row) => row.character !== speaker.character),
+          out.speaker,
+        ];
       }
       if (voice) {
-        out.voice = url(voice);
+        const line = atomicOf(voice);
+        const target =
+          line && Object.hasOwn(manifest.assets, line) ? manifest.assets[line] : undefined;
+        out.voice =
+          target?.type === "atomic" && target.file ? mediaUrl(manifest.id, target.file) : null;
         // A voice's caption rides beside it (`<id>.caption`).
-        const caption = Object.hasOwn(manifest.assets, `${voice}.caption`)
-          ? manifest.assets[`${voice}.caption`]
-          : undefined;
+        const caption =
+          line && Object.hasOwn(manifest.assets, `${line}.caption`)
+            ? manifest.assets[`${line}.caption`]
+            : undefined;
         if (caption?.type === "atomic" && caption.kind === "caption" && caption.text) {
           out.captions.push(caption.text);
         }
@@ -133,7 +163,10 @@ const speakerView = (
     mode?: "shuffle-bag" | "random",
   ) => string | undefined,
   issues: string[],
-): StageBeatView["stage"]["speaker"] => {
+): {
+  view: NonNullable<StageBeatView["stage"]["speaker"]>;
+  refs: { portrait: string | null; mouths: string | null; anchor: string | null };
+} | null => {
   const character = Object.hasOwn(manifest.characters, speaker.character)
     ? manifest.characters[speaker.character]
     : undefined;
@@ -149,20 +182,26 @@ const speakerView = (
     issues.push(`character ${speaker.character} has no portrait, mouths or anchor`);
     return null;
   }
-  const slot = (name: "portrait" | "mouths" | "anchor") => {
+  const pick = (name: "portrait" | "mouths" | "anchor") => {
     const pool = presentation.slots[name];
-    const id = draw(`character:${speaker.character}:${name}`, pool.refs, pool.mode);
+    return draw(`character:${speaker.character}:${name}`, pool.refs, pool.mode) ?? null;
+  };
+  const refs = { portrait: pick("portrait"), mouths: pick("mouths"), anchor: pick("anchor") };
+  const url = (id: string | null) => {
     if (!id) return null;
     const asset = Object.hasOwn(manifest.assets, id) ? manifest.assets[id] : undefined;
     return asset?.type === "atomic" && asset.file ? mediaUrl(manifest.id, asset.file) : null;
   };
   return {
-    character: speaker.character,
-    name: character.name,
-    mood: speaker.mood ?? null,
-    portrait: slot("portrait"),
-    mouths: slot("mouths"),
-    anchor: slot("anchor"),
+    view: {
+      character: speaker.character,
+      name: character.name,
+      mood: speaker.mood ?? null,
+      portrait: url(refs.portrait),
+      mouths: url(refs.mouths),
+      anchor: url(refs.anchor),
+    },
+    refs,
   };
 };
 
@@ -201,6 +240,13 @@ export const createBeatResolver = (seed: string) => {
         drawCount: draws.get(bindingKey) ?? 0,
       });
       draws.set(bindingKey, (draws.get(bindingKey) ?? 0) + 1);
+      // One draw per pool per beat, recorded: the board pins these picks so the StagePlayer plays
+      // exactly what was drawn here, and never draws again from a fresh bag (ADR 0005).
+      const drawn = new Map<string, string | undefined>();
+      const draw = (poolId: string, refs: readonly string[], mode?: "shuffle-bag" | "random") => {
+        if (!drawn.has(poolId)) drawn.set(poolId, drawFrom(poolId, refs, mode));
+        return drawn.get(poolId);
+      };
       const flat: Flat = {
         backdrop: null,
         ambient: null,
@@ -210,14 +256,24 @@ export const createBeatResolver = (seed: string) => {
         towerCue: null,
         portrait: null,
         speaker: null,
+        speakers: [],
         captions: [],
         transitions: [],
         issues: [],
       };
-      if (resolution?.ref) flatten(manifest, resolution.ref, drawFrom, flat);
-      const speaker = flat.speaker
-        ? speakerView(manifest, flat.speaker, drawFrom, flat.issues)
-        : null;
+      if (resolution?.ref) flatten(manifest, resolution.ref, draw, flat);
+      const characters: StageBeatView["picks"]["characters"] = {};
+      let speaker: StageBeatView["stage"]["speaker"] = null;
+      for (const row of flat.speakers) {
+        const seen = speakerView(manifest, row, draw, flat.issues);
+        if (!seen) continue;
+        characters[row.character] = { mood: row.mood ?? null, ...seen.refs };
+        if (row.character === flat.speaker?.character) speaker = seen.view;
+      }
+      const assets: Record<string, string> = {};
+      for (const [poolId, ref] of drawn) {
+        if (ref && poolId.startsWith("asset:")) assets[poolId.slice("asset:".length)] = ref;
+      }
       return {
         view: {
           seq: serial,
@@ -239,6 +295,7 @@ export const createBeatResolver = (seed: string) => {
             towerCue: flat.towerCue,
           },
           transitions: flat.transitions.slice(0, 16),
+          picks: { assets, characters },
         },
         issues: flat.issues,
       };
