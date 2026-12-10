@@ -54,11 +54,13 @@ describe("#825 the quest scene's pictures", () => {
 });
 
 describe("#842 every Ruined Keep quest has its title and the script's lines", () => {
-  const pack = readFileSync(
-    new URL("../../../../../../packs/test/pack.yaml", import.meta.url),
-    "utf8",
-  );
-  const ids = [...pack.matchAll(/- \{id: ([a-z-]+), (?:scene|quest_type): /g)].map((m) => m[1]);
+  const pack = JSON.parse(
+    readFileSync(
+      new URL("../../../../../../packs/fixture/story/pack.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { chapters: Array<{ quests: Array<{ id: string }> }> };
+  const ids = pack.chapters.flatMap((chapter) => chapter.quests.map((quest) => quest.id));
 
   it("no quest of the pack shows its id as the title", () => {
     expect(ids).toEqual(["herald", "ambush", "barrow", "shrine", "lock", "last-stand"]);

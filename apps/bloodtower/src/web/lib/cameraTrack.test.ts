@@ -13,7 +13,7 @@ import {
   visibleRegion,
 } from "./cameraTrack.ts";
 
-const packCameraDir = new URL("../../../../../packs/test/camera/", import.meta.url);
+const packCameraDir = new URL("../../../../../packs/fixture/story/camera/", import.meta.url);
 const packCameraPath = fileURLToPath(packCameraDir);
 
 /** Every cue frame in the test pack's camera sidecars, labelled for failure messages. */
