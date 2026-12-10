@@ -22,6 +22,7 @@ import {
   pressBetween,
 } from "./support/device.ts";
 import { measureMockup } from "./support/mockupDiff.ts";
+import { editedPacks } from "./support/packs.ts";
 
 /**
  * C4/13 (the seal break live), with C4/07 EV-08 and C4/08 EV-05 and EV-07, on the iPad (768×1024)
@@ -45,7 +46,6 @@ const SEAL_LINES = [
 ];
 const KINGDOMS = ["Arisilon (N)", "Brynthia (E)", "Durnin (S)", "Zenon (W)"];
 const BUILDINGS = ["Citadel", "Sanctuary", "Village", "Bazaar", "Tavern"];
-const PACKS = join(import.meta.dirname, "../../../../../packs");
 
 type Host = Awaited<ReturnType<typeof startAcceptanceHost>>;
 type Table = {
@@ -57,28 +57,27 @@ type Table = {
   close: () => Promise<void>;
 };
 
-/** A copy of the packs with one file edited. */
-const editedPacks = (path: string, from: RegExp, to: string): string => {
-  const root = mkdtempSync(join(tmpdir(), "c4-seal-packs-"));
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(PACKS, id), join(root, id), { recursive: true });
-  }
-  const file = join(root, path);
-  const text = readFileSync(file, "utf8");
-  const edited = text.replace(from, to);
-  if (edited === text) throw new Error(`Nothing to edit in ${path}.`);
-  writeFileSync(file, edited);
-  return root;
-};
+type Packs = Awaited<ReturnType<typeof editedPacks>>;
 
 /** The "audio off" run (EV-09): the seals have no voiced line. */
-const silentPacks = () => editedPacks("test/pack.yaml", /, voice: "seal-break\.0\d~vo-01"/g, "");
+const silentPacks = () =>
+  editedPacks(({ test: story }) => {
+    for (const seal of story.seals as { voice?: string }[]) {
+      if (!seal.voice) throw new Error("A fixture seal has no voice to take away.");
+      delete seal.voice;
+    }
+  });
 
 /**
  * A break frees at least two of the held skulls, so two held skulls free exactly two (EV-03,
  * EV-17). The base tuning's floor is 0, which frees a seeded number from none to all.
  */
-const twoFreedPacks = () => editedPacks("base/tuning.yaml", /(seal_break:\r?\n\s+min:) 0/, "$1 2");
+const twoFreedPacks = () =>
+  editedPacks(({ base }) => {
+    const skulls = (base.tuning as { skulls: { seal_break: { min: number } } }).skulls;
+    if (skulls.seal_break.min !== 0) throw new Error("The base seal_break floor is not 0.");
+    skulls.seal_break.min = 2;
+  });
 
 const openPages = async (browser: Browser, host: Host) => {
   const clock = host.waitClock;
@@ -120,9 +119,10 @@ const openPages = async (browser: Browser, host: Host) => {
 const openTable = async (
   browser: Browser,
   testInfo: TestInfo,
-  options: { seed?: string; packsDir?: string; twoFreed?: boolean } = {},
+  options: { seed?: string; packs?: Packs; twoFreed?: boolean } = {},
 ): Promise<Table> => {
-  const packsDir = options.twoFreed ? twoFreedPacks() : options.packsDir;
+  const packs = options.twoFreed ? await twoFreedPacks() : options.packs;
+  const packsDir = packs?.packsDir;
   const host = await startAcceptanceHost(testInfo, {
     seed: options.seed ?? SEED,
     fakeWait: true,
@@ -133,7 +133,7 @@ const openTable = async (
     ...opened,
     close: async () => {
       await opened.close();
-      if (packsDir) rmSync(packsDir, { recursive: true, force: true });
+      packs?.remove();
     },
   };
   const { pad } = table;
@@ -667,9 +667,9 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
     browser,
   }, testInfo) => {
     test.setTimeout(240_000);
-    const packsDir = silentPacks();
-    // openTable's close removes the copied packs.
-    const table = await openTable(browser, testInfo, { packsDir });
+    const packs = await silentPacks();
+    // openTable's close removes the compiled copy.
+    const table = await openTable(browser, testInfo, { packs });
     try {
       await chapterOneToClose(table);
       await expectNoNext(table.pad);

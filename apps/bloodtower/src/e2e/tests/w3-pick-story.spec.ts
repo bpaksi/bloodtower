@@ -26,7 +26,7 @@ const BOARD_SIZES = [
 // The card shows the pack's `cover:` file (#650 item 5, Gamewright ruling 9).
 const TEST_COVER = join(
   import.meta.dirname,
-  "../../../../../packs/test/assets/painting.cover.webp",
+  "../../../../../packs/fixture/story/assets/painting.cover.webp",
 );
 const DAY_SLICE = "Raiders have closed the roads around Greyford. The herald asks for help.";
 const COUNT_LINE = "The Count has taken Lenka. Bring her home before she's his.";

@@ -1,5 +1,5 @@
+import { tuningSchema } from "@dark-tower/pack-core";
 import { createRng } from "@dark-tower/rng";
-import { tuningSchema } from "../../../protocols/pack-v2/base.ts";
 
 /*
  * MEC-076 .4 (DEC-566, DEC-702): the Tower's three levels of three rooms, dealt from the game's seed

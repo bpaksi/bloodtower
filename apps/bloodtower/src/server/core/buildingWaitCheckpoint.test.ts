@@ -12,6 +12,7 @@ import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -25,7 +26,7 @@ import { parseShellCheckpoint } from "./shellCheckpoint.ts";
  * with no quit resumes on that step, and the payment made at the pick is not made twice.
  */
 
-const repoPacksDir = join(import.meta.dirname, "../../../../../packs");
+const repoPacksDir = FIXTURE_PACKS_DIR;
 const packsDir = mkdtempSync(join(tmpdir(), "building-wait-packs-"));
 for (const id of ["base", "test", "dracula"]) {
   cpSync(join(repoPacksDir, id), join(packsDir, id), { recursive: true });

@@ -1,0 +1,36 @@
+{
+  "format": "pack-v3",
+  "id": "dracula",
+  "version": "0.1.0",
+  "kind": "story",
+  "extends": "base",
+  "name": "The Count of Vellmoor",
+  "cover": "assets/cover.png",
+  "tagline": "The Count has taken Lenka. Bring her home before she's his.",
+  "engine_min": "0.1.0",
+  "playable": false,
+  "settings": [
+    {
+      "id": "length",
+      "label": "Length",
+      "options": [
+        {
+          "id": "short",
+          "label": "Short"
+        },
+        {
+          "id": "standard",
+          "label": "Standard"
+        }
+      ],
+      "default": "standard"
+    }
+  ],
+  "assets": {
+    "painting.cover": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/cover.png"
+    }
+  }
+}

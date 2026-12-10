@@ -96,6 +96,17 @@ export type PlayState = {
   /** The day whose start applied a queued change, so the board shows the groups card (Q4.1). */
   regroupCardDay?: number | null;
   booted: boolean;
+  /** Quest id → the space drawn for a randomly placed quest (pack-v3, ADR 0005). Absent: none. */
+  placed?: Record<string, string>;
+  /** Randomly placed quests no free space fitted; the host logs them. Absent: none. */
+  unplaced?: string[];
+  /** Quest id → the character named as that quest's boss (pack-v3). Absent: none. */
+  bosses?: Record<string, string>;
+  /**
+   * Places the party has been, for the Beat Registry's `first_visit` (`space:<id>`,
+   * `building:<id>`, `dungeon:<quest>`, `boss:<id>`). Absent in a save from before it: all new.
+   */
+  visited?: string[];
   /** Input for the next child loop (group turn or encounter). */
   childInput:
     | { kind: "group-turn"; groupId: string; moves: number }

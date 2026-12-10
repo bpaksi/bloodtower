@@ -554,7 +554,7 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       );
       await expect(board.locator("[data-undead-advantage]")).toHaveText("Undead Advantage: 3.");
       await expect(board.locator("[data-exit]")).toBeVisible();
-      await expect(board.locator("[data-current]")).toHaveCount(1);
+      await expect(board.locator("[data-tomb-map] [data-current]")).toHaveCount(1);
 
       // EV-03, C4/06 EV-17(a): Bold into a count-1 foe is won at once, in the view half.
       await go(pad, found.second, "bold");
@@ -738,7 +738,10 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await holdsFor(500, () => expect(tombState(board, "trap")).toBeVisible());
       game.session.waitClock?.advance(400);
       await expect(tombState(board, "corridors")).toBeVisible({ timeout: 20_000 });
-      await expect(board.locator("[data-current]")).toHaveAttribute("data-room", "2");
+      await expect(board.locator("[data-tomb-map] [data-current]")).toHaveAttribute(
+        "data-room",
+        "2",
+      );
     } finally {
       await closeAll(game);
     }

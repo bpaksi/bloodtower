@@ -16,6 +16,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { act, deviceMain } from "./support/device.ts";
+import { e2ePacksDir } from "./support/packs.ts";
 
 /**
  * C4 / 01-tuning-switches, the survival evals.
@@ -46,22 +47,21 @@ const closeAll = async (contexts: BrowserContext[]) => {
   for (const context of contexts) await context.close();
 };
 
-/** A copy of the repo's packs, so a test can edit the base tuning without touching the repo. */
+/** A copy of the compiled fixture, so a test can edit the story's tuning between hosts. */
 const copyPacks = (): string => {
   const root = mkdtempSync(join(tmpdir(), "c4-01-packs-"));
-  const source = join(import.meta.dirname, "../../../../../packs");
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(source, id), join(root, id), { recursive: true });
-  }
+  cpSync(e2ePacksDir(), root, { recursive: true });
   return root;
 };
 
-const editTuning = (packsDir: string, edit: (text: string) => string) => {
-  const file = join(packsDir, "base", "tuning.yaml");
-  const before = readFileSync(file, "utf8");
-  const after = edit(before);
-  expect(after).not.toBe(before);
-  writeFileSync(file, after);
+/** Edits the tuning the story's compiled manifest carries (pack-v3 resolves base into it). */
+const editTuning = (packsDir: string, edit: (tuning: Record<string, any>) => void) => {
+  const file = join(packsDir, "test", "manifest.json");
+  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  const before = JSON.stringify(manifest.tuning);
+  edit(manifest.tuning);
+  expect(JSON.stringify(manifest.tuning)).not.toBe(before);
+  writeFileSync(file, JSON.stringify(manifest));
 };
 
 /** A host logger that keeps every warning it is given. */
@@ -163,7 +163,9 @@ test("EV-05: the tuning read at Begin survives Continue, whatever the file says 
   }
 
   // Edit the tuning file between Begin and Continue. A number in the plan moves, so a re-read shows.
-  editTuning(packsDir, (text) => text.replace("chapter_1: 1", "chapter_1: 2"));
+  editTuning(packsDir, (tuning) => {
+    tuning.setup.foe_level_by_chapter.chapter_1 = 2;
+  });
 
   const second = await startAcceptanceHost(testInfo, { databasePath, seed, packsDir });
   const next: BrowserContext[] = [];

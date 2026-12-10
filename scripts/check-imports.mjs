@@ -85,7 +85,6 @@ export const checkD38Names = (root) => {
   const targets = [
     join(root, "apps/bloodtower/src/engine"),
     join(root, "apps/bloodtower/src/protocols/v2"),
-    join(root, "apps/bloodtower/src/protocols/pack-v2"),
     join(root, "packs"),
   ];
   const errors = [];

@@ -1,5 +1,5 @@
+import { assetIdSchema, type PackEffect } from "@dark-tower/pack-core";
 import type { ShellStory } from "../../engine/loops/session/pack.ts";
-import { assetIdSchema, type PackEffect } from "../../protocols/pack-v2/index.ts";
 
 /**
  * The controlled once-only demo entry (A1-8b-2, G-A1-04, D49). It is off unless the host was

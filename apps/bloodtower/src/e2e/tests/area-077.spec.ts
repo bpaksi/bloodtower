@@ -36,7 +36,7 @@ const CAPTION: Record<(typeof PLACE_TYPES)[number], string> = {
 type Space = { id: string; name: string; building?: string; adjacent: string[] };
 
 const spaces = JSON.parse(
-  readFileSync(join(import.meta.dirname, "../../../../../packs/base/board/spaces.json"), "utf8"),
+  readFileSync(join(import.meta.dirname, "../../engine/board/spaces.json"), "utf8"),
 ) as { spaces: Space[] };
 
 const spaceById = new Map(spaces.spaces.map((space) => [space.id, space]));

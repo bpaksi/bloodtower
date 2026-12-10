@@ -1,4 +1,4 @@
-import type { PackTowerUnlock } from "../../../protocols/pack-v2/story.ts";
+import type { PackTowerUnlock } from "@dark-tower/pack-core";
 import type { TowerRecord } from "../tower/record.ts";
 import type { KingdomId } from "./board.ts";
 import type { PlayState } from "./playState.ts";

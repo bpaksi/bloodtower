@@ -14,6 +14,8 @@
     "@asset-studio/formats": "0.5.0",
     "@asset-studio/player": "0.5.0",
     "@base-ui/react": "1.9.0",
+    "@dark-tower/pack-core": "workspace:*",
+    "@dark-tower/stage-player": "workspace:*",
     "bloodtower-protocols": "workspace:*",
     "class-variance-authority": "0.7.1",
     "cn": "0.4.0",

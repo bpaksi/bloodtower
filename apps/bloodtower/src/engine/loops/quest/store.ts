@@ -1,4 +1,4 @@
-import type { PackItemBonus, PackPlainScene } from "../../../protocols/pack-v2/scenes.ts";
+import type { PackItemBonus, PackPlainScene } from "@dark-tower/pack-core";
 import type { PlayState } from "../chapter/playState.ts";
 import { type PlainScene, sceneFromPack } from "../scene/scene.ts";
 import { towerEndSceneFrom } from "../scene/vote.ts";

@@ -1,111 +1,5 @@
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { loadConfig } from "../config.ts";
-import { indexPackAssets } from "./assets.ts";
-import { devAudioAllowOrigin, indexPackAudio, isAudioPath, validateAudioFolder } from "./audio.ts";
-import { tryServePackAssets } from "./serve.ts";
-import { loadPackV2Dir, type PackV2LoadIssue } from "./v2/load.ts";
-
-const packsDir = () => loadConfig().packsDir;
-
-const temps: string[] = [];
-const copyPack = (id: string) => {
-  // The loader passes a real path (macOS tmp is a symlink), so the copy is resolved the same way.
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "bloodtower-audio-")));
-  temps.push(dir);
-  cpSync(join(packsDir(), id), dir, { recursive: true });
-  return dir;
-};
-
-let server: Server | undefined;
-afterEach(async () => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
-  if (server) {
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server?.close(() => resolve()));
-    server = undefined;
-  }
-});
-
-const issuesFor = (dir: string): PackV2LoadIssue[] => {
-  const issues: PackV2LoadIssue[] = [];
-  validateAudioFolder(dir, (item) => issues.push(item));
-  return issues;
-};
-
-describe("pack audio folder", () => {
-  it("accepts flat .m4a files only", () => {
-    const dir = copyPack("test");
-    mkdirSync(join(dir, "audio"), { recursive: true });
-    writeFileSync(join(dir, "audio", "extra.m4a"), "x");
-    expect(issuesFor(dir)).toEqual([]);
-  });
-
-  it("refuses a WAV master, a subfolder, and a file that is not audio", () => {
-    const dir = copyPack("test");
-    mkdirSync(join(dir, "audio"), { recursive: true });
-    writeFileSync(join(dir, "audio", "master.wav"), "x");
-    mkdirSync(join(dir, "audio", "nested"));
-    const messages = issuesFor(dir).map((item) => `${item.file}: ${item.message}`);
-    expect(messages).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining("audio/master.wav: V-1: An audio file must be an .m4a file."),
-        expect.stringContaining("audio/nested: V-1: The audio folder has no subfolders."),
-      ]),
-    );
-  });
-
-  it("ignores the audio folder in a metadata-only pack (playable: false)", () => {
-    const dir = copyPack("dracula");
-    mkdirSync(join(dir, "audio"), { recursive: true });
-    writeFileSync(join(dir, "audio", "master.wav"), "x");
-    const result = loadPackV2Dir(dir);
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.kind).toBe("metadata");
-  });
-
-  it("indexes nothing when the pack has no audio folder", () => {
-    const dir = copyPack("dracula");
-    expect(indexPackAudio(dir).byFile.size).toBe(0);
-  });
-
-  it("serves a declared loop at /packs/<id>/audio/<file> and refuses everything else", async () => {
-    const dir = copyPack("test");
-    mkdirSync(join(dir, "audio"), { recursive: true });
-    writeFileSync(join(dir, "audio", "startup-ambient.m4a"), "x");
-    writeFileSync(join(dir, "audio", "pg-music.m4a"), "x");
-    const catalogs = [indexPackAssets(dir, { pack_id: "test", assets: [] })];
-    server = createServer((req, res) => {
-      void tryServePackAssets(catalogs, req, res).then((handled) => {
-        if (!handled) res.writeHead(418).end();
-      });
-    });
-    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", () => resolve()));
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("no port");
-    const base = `http://127.0.0.1:${address.port}`;
-
-    const ok = await fetch(`${base}/packs/test/audio/startup-ambient.m4a`);
-    expect(ok.status).toBe(200);
-    expect(ok.headers.get("content-type")).toBe("audio/mp4");
-    await ok.arrayBuffer();
-
-    for (const path of [
-      "/packs/test/audio/missing.m4a",
-      "/packs/test/audio/..%2Fpack.yaml",
-      "/packs/test/audio/nested%2Fpg-music.m4a",
-      "/packs/test/audio/pg-music.wav",
-      "/packs/nope/audio/pg-music.m4a",
-    ]) {
-      const response = await fetch(`${base}${path}`);
-      expect(response.status, path).toBe(404);
-      await response.arrayBuffer();
-    }
-  });
-});
+import { describe, expect, it } from "vitest";
+import { devAudioAllowOrigin, isAudioPath } from "./audio.ts";
 
 describe("devAudioAllowOrigin (pnpm dev board on another port)", () => {
   const dev = ["http://localhost:3000"];
@@ -113,6 +7,7 @@ describe("devAudioAllowOrigin (pnpm dev board on another port)", () => {
   it("matches only the audio routes", () => {
     expect(isAudioPath("/audio/signature/signature-bed.m4a")).toBe(true);
     expect(isAudioPath("/packs/test/audio/pg-music.m4a")).toBe(true);
+    expect(isAudioPath("/packs/test/media/base/assets/x.m4a")).toBe(true);
     expect(isAudioPath("/packs/test/assets/cover.png")).toBe(false);
     expect(isAudioPath("/landing/window.png")).toBe(false);
   });
