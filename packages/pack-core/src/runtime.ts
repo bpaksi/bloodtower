@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { assetMapSchema, runtimeAssetSchema } from "./assets.ts";
+import { runtimeBeatLayersSchema } from "./beats/binding.ts";
 import { runtimeCharacterSchema } from "./character.ts";
 import { idSchema, semverSchema } from "./ids.ts";
 import { boardSchema, questSchema } from "./quest.ts";
@@ -27,6 +28,8 @@ export const runtimePackSchema = z
     quests: z.record(idSchema, questSchema),
     ...baseGameplayFields,
     ...storyGameplayFields,
+    /** Beat bindings by layer: pass `beats` straight to `resolveBeat` (story before base). */
+    beats: runtimeBeatLayersSchema,
   })
   .superRefine(checkClosedRefs);
 

@@ -1,5 +1,6 @@
 export * from "./assets.ts";
 export * from "./beats/index.ts";
+export * from "./campaign.ts";
 export * from "./catalog.ts";
 export * from "./character.ts";
 export * from "./conditions.ts";

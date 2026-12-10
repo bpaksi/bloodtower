@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { assetMapSchema, sourceAssetSchema } from "./assets.ts";
+import { beatBindingsSchema } from "./beats/binding.ts";
+import { campaignFields } from "./campaign.ts";
 import { buildingTypesSchema, questTypesSchema } from "./catalog.ts";
 import { partialSourceCharacterSchema, sourceCharacterSchema } from "./character.ts";
 import { heroesSchema, sealBoonsSchema } from "./heroes.ts";
 import { assetIdSchema, idSchema, semverSchema } from "./ids.ts";
 import { overrideSchema } from "./inherit.ts";
 import { coverSchema, settingsSchema } from "./metadata.ts";
-import { boardSchema, partialQuestSchema, questSchema } from "./quest.ts";
+import { boardSchema, partialQuestSchema, questSchema, storyBoardSchema } from "./quest.ts";
 import { checkClosedRefs } from "./refs.ts";
 import { endingsSchema, plainSceneSchema, sceneItemSchema } from "./scenes.ts";
 import { towerSchema } from "./tower.ts";
@@ -30,8 +32,12 @@ export const baseGameplayFields = {
   seal_boons: sealBoonsSchema.optional(),
 };
 
-/** Story-pack gameplay data (C3-18): plain scenes, the items they give, and the endings. */
+/**
+ * Story-pack gameplay data: plain scenes, the items they give and the endings (C3-18), plus the
+ * campaign and session structure (chapters, seals, setup, players, start).
+ */
 export const storyGameplayFields = {
+  ...campaignFields,
   cover: coverSchema.optional(),
   settings: settingsSchema.optional(),
   tower: towerSchema.optional(),
@@ -55,6 +61,8 @@ export const sourceBasePackSchema = z
     board: boardSchema.optional(),
     ...collections,
     ...baseGameplayFields,
+    /** Beat Registry bindings: the base layer. */
+    beats: beatBindingsSchema.default([]),
   })
   .superRefine(checkClosedRefs);
 
@@ -69,9 +77,11 @@ export const sourceStoryPackSchema = z.strictObject({
   ...common,
   kind: z.literal("story"),
   extends: idSchema,
-  board: boardSchema.optional(),
+  board: storyBoardSchema.optional(),
   ...collections,
   ...storyGameplayFields,
+  /** Beat Registry bindings: the story layer, tried before the base layer. */
+  beats: beatBindingsSchema.default([]),
   overrides: z
     .strictObject({
       characters: z
