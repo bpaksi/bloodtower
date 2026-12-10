@@ -6,6 +6,7 @@ import { playCoinCue } from "../../lib/audio/coinCue.ts";
 import { joinWarning } from "../../lib/boardView";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { setupProgress } from "../../lib/startupBoard";
+import { BoardBackdrop } from "./BoardBackdrop.tsx";
 import { DialogFrame } from "./DialogFrame";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 
@@ -62,7 +63,7 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
     >
-      <div className="bt-board-backdrop" aria-hidden="true" />
+      <BoardBackdrop towerConnected={Boolean(view.gear?.towerConnected)} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">

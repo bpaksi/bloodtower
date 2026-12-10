@@ -1108,6 +1108,35 @@
   animation-name: bt-window-flicker;
   animation-timing-function: steps(1, end);
   animation-iteration-count: infinite;
+  transition:
+    opacity 350ms ease-out,
+    filter 350ms ease-out;
+}
+
+/* #878: hold dim while the Dark Tower is disconnected, flare once on connect, then flicker. */
+.bt-board > .bt-board-backdrop[data-tower-glow="dim"] .bt-window-glow {
+  animation: none;
+  opacity: 0.22;
+  filter: brightness(0.75);
+}
+
+.bt-board > .bt-board-backdrop[data-tower-glow="flare"] .bt-window-glow {
+  animation: bt-window-flare 1.2s ease-out 1 both;
+}
+
+@keyframes bt-window-flare {
+  0% {
+    opacity: 0.22;
+    filter: brightness(0.75);
+  }
+  35% {
+    opacity: 1;
+    filter: brightness(1.35) saturate(1.2);
+  }
+  100% {
+    opacity: 0.92;
+    filter: brightness(1);
+  }
 }
 
 /* Stepped and uneven, never a sine (game-look section 5). */
@@ -1138,6 +1167,20 @@
 @media (prefers-reduced-motion: reduce) {
   .bt-board .bt-window-glow {
     animation: none;
+    transition: none;
+    filter: none;
+    opacity: 0.9;
+  }
+
+  .bt-board > .bt-board-backdrop[data-tower-glow="dim"] .bt-window-glow {
+    animation: none;
+    filter: none;
+    opacity: 0.22;
+  }
+
+  .bt-board > .bt-board-backdrop[data-tower-glow="flare"] .bt-window-glow {
+    animation: none;
+    filter: none;
     opacity: 0.9;
   }
 }
