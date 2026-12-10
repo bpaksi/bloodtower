@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -27,13 +27,13 @@ afterEach(() => {
 });
 
 describe("loadConfig", () => {
-  it("uses 4787, 4788, the app data folder and the repo packs folder", () => {
+  it("uses 4787, 4788, the app data folder and ~/BloodTower/packs", () => {
     const config = loadConfig({ startDir: makeDir(), env: {} });
     expect(config.ports).toEqual({ dev: DEFAULT_DEV_PORT, e2e: DEFAULT_E2E_PORT });
     expect(config.port).toBe(4787);
     expect(config.dataDir).toBe(DEFAULT_DATA_DIR);
     expect(config.packsDir).toBe(DEFAULT_PACKS_DIR);
-    expect(config.packsDir.endsWith(`${join("packs")}`)).toBe(true);
+    expect(config.packsDir).toBe(join(homedir(), "BloodTower", "packs"));
     expect(config.wtFile).toBeUndefined();
     expect(DEFAULT_DEV_PORT).not.toBe(4747);
     expect(DEFAULT_DEV_PORT).not.toBe(4767);

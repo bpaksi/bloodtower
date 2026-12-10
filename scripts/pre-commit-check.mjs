@@ -30,11 +30,10 @@ export const ROOT_CONFIG = new Set([
 ]);
 
 /**
- * Suites too slow for every commit. bloodtower-assets takes about 20 s, more than every other
- * Bloodtower part together (measured 2026-11-12, after its pack tests stopped rendering through
- * the real asset-studio bin in each test; before that it was 88 s).
+ * Suites too slow for every commit. Empty since the pack-v2 asset tooling (bloodtower-assets, about
+ * 20 s) was removed with the pack-v3 cutover (#956); a slow suite added later goes here.
  */
-export const TOUCHED_ONLY = new Set(["bloodtower-assets"]);
+export const TOUCHED_ONLY = new Set([]);
 
 const under = (path, dir) => path === dir || path.startsWith(`${dir}/`);
 

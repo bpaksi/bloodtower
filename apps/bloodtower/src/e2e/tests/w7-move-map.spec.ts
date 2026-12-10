@@ -30,7 +30,7 @@ const REACHABLE_JOIN = () => "192.0.2.10";
 type Space = { id: string; name: string; building?: string; adjacent: string[] };
 
 const spaces = JSON.parse(
-  readFileSync(join(import.meta.dirname, "../../../../../packs/base/board/spaces.json"), "utf8"),
+  readFileSync(join(import.meta.dirname, "../../engine/board/spaces.json"), "utf8"),
 ) as { spaces: Space[] };
 
 const spaceById = new Map(spaces.spaces.map((space) => [space.id, space]));
@@ -301,8 +301,8 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
       }),
     );
     expect(marked).toBe(false);
-    const packRoot = join(import.meta.dirname, "../../../../../packs/test");
-    const packText = [readFileSync(join(packRoot, "pack.yaml"), "utf8"), ...packFiles(packRoot)]
+    const packRoot = join(import.meta.dirname, "../../../../../packs/fixture/story");
+    const packText = [readFileSync(join(packRoot, "pack.json"), "utf8"), ...packFiles(packRoot)]
       .join("\n")
       .toLowerCase();
     expect(packText).not.toContain("board.wash");

@@ -16,7 +16,7 @@ import { createSessionStore } from "../db/store.ts";
 import { projectGameRecords } from "../events/gameStats.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
-import { unvoiceOutcomeLines } from "../pack/unvoiceOutcome.ts";
+import { compileEditedFixture, FIXTURE_PACKS_DIR, unvoiceStoryLines } from "../pack/fixture.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -28,45 +28,37 @@ import { type CoreSession, createCoreSession } from "./session.ts";
  * and its one-line summary on a real host with the Ruined Keep pack, running on a manual wait clock.
  */
 
-const repoPacksDir = join(import.meta.dirname, "../../../../../packs");
-const copyPacks = (options: { voiced?: boolean } = {}): string => {
-  const dir = mkdtempSync(join(tmpdir(), "outcome-scene-packs-"));
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(repoPacksDir, id), join(dir, id), { recursive: true });
-  }
-  if (!options.voiced) unvoiceOutcomeLines(dir);
-  return dir;
-};
-const c4Dir = copyPacks();
-/** A pack whose skulls loss line has its clip packed, as `assets:pack` leaves it (#684). */
+/** The story's outcome narrator lines (chapter wins, finale wins and losses). */
+const OUTCOME_LINES = [
+  "chapter-win.01~vo-01",
+  "chapter-win.03~vo-01",
+  "finale-win.shattered~vo-01",
+  "finale-win.oath~vo-01",
+  "finale-loss.skulls~vo-01",
+  "finale-loss.corruption~vo-01",
+  "finale-loss.fallen-buildings~vo-01",
+];
+/** A pack whose skulls loss line keeps its clip (#684); the other outcome lines have none. */
 const SKULLS_LINE = "finale-loss.skulls~vo-01";
-const clipDir = copyPacks();
-writeFileSync(join(clipDir, "test", "assets", "skulls-line.m4a"), "clip");
-writeFileSync(
-  join(clipDir, "test", "assets", "index.json"),
-  JSON.stringify({
-    assets: {
-      [SKULLS_LINE]: {
-        kind: "line",
-        file: "skulls-line.m4a",
-        size: { seconds: 6 },
-        captions: [OUTCOME_COPY.lossSkulls],
-        status: "final",
-      },
-    },
-  }),
+const unvoiced = await compileEditedFixture(({ test }) => unvoiceStoryLines(test, OUTCOME_LINES));
+const clip = await compileEditedFixture(({ test }) =>
+  unvoiceStoryLines(
+    test,
+    OUTCOME_LINES.filter((id) => id !== SKULLS_LINE),
+  ),
 );
-/** The test pack as it is in the repo: its draft narrator clips are declared in pack.yaml. */
-const draftDir = copyPacks({ voiced: true });
+const c4Dir = unvoiced.packsDir;
+const clipDir = clip.packsDir;
+/** The fixture story as it compiles: every narrator line has its clip. */
+const draftDir = FIXTURE_PACKS_DIR;
 const catalogs = {
   next: loadStoryCatalog(c4Dir),
   clip: loadStoryCatalog(clipDir),
   draft: loadStoryCatalog(draftDir),
 };
 afterAll(() => {
-  for (const dir of [c4Dir, clipDir, draftDir]) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  unvoiced.remove();
+  clip.remove();
 });
 
 const dirs: string[] = [];

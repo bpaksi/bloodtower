@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import { dirname } from "node:path";
 import {
@@ -33,8 +33,8 @@ import {
   type LogEntry,
 } from "../log/hostLog.ts";
 import { devAudioAllowOrigin } from "../pack/audio.ts";
-import { tryServePackAssets } from "../pack/serve.ts";
-import { formatPackV2Issues } from "../pack/v2/load.ts";
+import { tryServePackMedia } from "../pack/media.ts";
+import { formatPackIssues } from "../pack/runtime.ts";
 import { requestPath, serveStatic } from "../server.ts";
 import { type Clock, systemClock } from "../timing/clock.ts";
 import { type BloodtowerTower, createBloodtowerTower } from "../tower/host.ts";
@@ -115,19 +115,47 @@ interface ClientState {
  */
 export const startSessionHost = async (options: SessionHostOptions): Promise<SessionHost> => {
   const log = options.log ?? createHostLogger({ dataDir: dirname(options.databasePath) });
-  const catalog = loadStoryCatalog(options.packsDir);
+  // Compiled pack-v3 packs from PACKS_DIR (#952). Read now, and again when the table opens Pick
+  // story, so a pack compiled while the host runs is picked up without a restart.
+  let catalog = loadStoryCatalog(options.packsDir);
   if (catalog.stories.length === 0) {
-    throw new Error(`No story pack loaded.\n${formatPackV2Issues(catalog.issues).join("\n")}`);
+    throw new Error(
+      `No story pack loaded from ${options.packsDir}. Bloodtower reads compiled pack-v3 packs: compile one into PACKS_DIR with Gamefoundry (or \`pnpm --dir apps/bloodtower fixture:compile <dir>\` for the test fixture) and set PACKS_DIR.\n${formatPackIssues(catalog.issues).join("\n")}`,
+    );
   }
   for (const issue of catalog.issues) {
-    log.error("pack-load", formatPackV2Issues([issue]).join("\n"));
+    log.error("pack-load", formatPackIssues([issue]).join("\n"));
   }
-  const packAssetCatalogs = catalog.assetIndexes;
-  for (const index of packAssetCatalogs) {
-    for (const warning of index.warnings) {
-      log.error("pack-asset", `${index.packId}: ${warning.message}`);
+  const catalogSignature = (from: typeof catalog) =>
+    createHash("sha1")
+      .update(JSON.stringify(from.packs.map((pack) => [pack.id, pack.dir, pack.manifest])))
+      .digest("hex");
+  let catalogSeen = catalogSignature(catalog);
+  /** Pick story (#952): reads PACKS_DIR again and, when the packs changed, swaps the stories. */
+  const rescanPacks = () => {
+    const next = loadStoryCatalog(options.packsDir);
+    const signature = catalogSignature(next);
+    if (signature === catalogSeen) return;
+    for (const issue of next.issues) {
+      log.error("pack-load", formatPackIssues([issue]).join("\n"));
     }
-  }
+    if (next.stories.length === 0) {
+      log.error(
+        "pack-load",
+        `Rescan of ${options.packsDir} found no story; the stories already loaded stay.`,
+      );
+      return;
+    }
+    if (!engine.replaceStories(next.stories, next.defaultPlay)) return;
+    catalog = next;
+    catalogSeen = signature;
+    log.info(
+      "pack-load",
+      `Packs reloaded from ${options.packsDir}: ${next.packs.map((pack) => pack.id).join(", ")}.`,
+    );
+  };
+  let lastScreen: string | null = null;
+  let engineReady = false;
   const joinCode =
     options.joinCode ?? String(randomBytes(3).readUIntBE(0, 3) % 1_000_000).padStart(6, "0");
   const clock = options.clock ?? systemClock();
@@ -185,6 +213,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       seed,
       stories: catalog.stories,
       playContent: catalog.defaultPlay,
+      packs: () => catalog.packs,
       packVersion,
       store: eventStore,
       graceMs: options.graceMs,
@@ -202,6 +231,11 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       clock,
       log,
       onChange: () => {
+        // `engine` is still unset while the session builds; the first rescan waits for it.
+        const screen = engineReady ? engine.state().screen : null;
+        const entered = screen === "pick-story" && lastScreen !== "pick-story";
+        lastScreen = screen;
+        if (entered) rescanPacks();
         broadcastImpl();
         persistRoster();
       },
@@ -209,6 +243,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
         sendDeviceViewImpl(deviceId);
       },
     });
+    engineReady = true;
     engine.restoreDevices(store.listDevices());
   } catch (error) {
     opened.close();
@@ -723,7 +758,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
         await handleLogIngest(req, res, log);
         return;
       }
-      if (await tryServePackAssets(packAssetCatalogs, req, res)) return;
+      if (await tryServePackMedia(() => catalog.packs, req, res, log)) return;
       return serveStatic(options.webRoot, req, res);
     })().catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);

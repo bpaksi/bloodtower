@@ -8,6 +8,7 @@ import type { HostLogger } from "../../../server/log/hostLog.ts";
 import { createMockTower, type MockTower } from "../../../server/tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../../../server/tower/testAdapter.ts";
 import { act, actOn, readStatus } from "./device.ts";
+import { e2ePacksDir } from "./packs.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../../web/out");
 
@@ -115,7 +116,7 @@ export const startAcceptanceHost = async (
     port: 0,
     host: "127.0.0.1",
     webRoot: WEB_ROOT,
-    packsDir: options?.packsDir ?? config.packsDir,
+    packsDir: options?.packsDir ?? e2ePacksDir(),
     ...(options?.log ? { log: options.log } : {}),
     databasePath,
     tower: gated,

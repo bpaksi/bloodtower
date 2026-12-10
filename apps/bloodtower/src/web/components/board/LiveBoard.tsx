@@ -19,6 +19,7 @@ import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import { openSession, type SessionClient, sessionUrl, storyboardHello } from "../../lib/session";
 import { CoreStoryBoard } from "./CoreStoryBoard";
 import { PackedLineScene } from "./PackedLineScene.tsx";
+import { StageLayer } from "./StageLayer.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
 
 /** The story board for a live session. Display only (protocol v2 `boardView`). */
@@ -115,6 +116,7 @@ export function LiveBoard() {
 
   return (
     <>
+      <StageLayer stage={state.stage ?? null} muted={audio.levels.voice === 0} />
       <StoryToasts toasts={toasts} />
       {notice ? (
         <p className="bt-board-notice" role="status">

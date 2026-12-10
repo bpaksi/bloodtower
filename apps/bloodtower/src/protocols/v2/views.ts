@@ -1,5 +1,5 @@
+import { assetIdSchema } from "@dark-tower/pack-core";
 import { z } from "zod";
-import { assetIdSchema } from "../pack-v2/ids.ts";
 import {
   deviceIdSchema,
   heroIdSchema,
@@ -38,6 +38,63 @@ export const packedLineSchema = z.strictObject({
   play: z.number().int().min(1).max(1_000_000),
 });
 export type PackedLine = z.infer<typeof packedLineSchema>;
+
+/** A served pack media URL: `/packs/<id>/media/<path>` (#952). */
+const packMediaUrlSchema = z
+  .string()
+  .max(600)
+  .regex(/^\/packs\/[a-z][a-z0-9-]*\/media\/[^?#]+$/);
+
+/**
+ * The beat the Story board plays now (#952): an Engine Beat Registry moment resolved against the
+ * story's bindings (story first, then base) and flattened onto the StagePlayer channels. `ref` is
+ * the asset the binding drew; null when no binding matched, and the board then keeps what it
+ * shows. `seq` goes up by one per beat, so a board plays each once. Media are URLs on the host.
+ */
+export const stageBeatSchema = z.strictObject({
+  seq: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  packId: z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),
+  beat: z.string().min(1).max(64),
+  ref: assetIdSchema.nullable(),
+  layer: z.enum(["story", "base"]).nullable(),
+  binding: z.string().min(1).max(80).nullable(),
+  context: z.strictObject({
+    space: z.string().max(80).optional(),
+    building_type: z.string().max(40).optional(),
+    kingdom: z.string().max(4).optional(),
+    terrain: z.string().max(40).optional(),
+    quest: z.string().max(80).optional(),
+    quest_type: z.string().max(40).optional(),
+    character: z.string().max(80).optional(),
+    boss: z.string().max(80).optional(),
+    mood: z.string().max(80).optional(),
+    phase: z.string().max(64).optional(),
+    chapter: z.string().max(80).optional(),
+    first_visit: z.boolean().optional(),
+  }),
+  backdrop: packMediaUrlSchema.nullable(),
+  ambient: packMediaUrlSchema.nullable(),
+  music: packMediaUrlSchema.nullable(),
+  stage: z.strictObject({
+    speaker: z
+      .strictObject({
+        character: z.string().min(1).max(80),
+        name: z.string().min(1).max(120),
+        mood: z.string().min(1).max(80).nullable(),
+        portrait: packMediaUrlSchema.nullable(),
+        mouths: packMediaUrlSchema.nullable(),
+        anchor: packMediaUrlSchema.nullable(),
+      })
+      .nullable(),
+    portrait: packMediaUrlSchema.nullable(),
+    voice: packMediaUrlSchema.nullable(),
+    sfx: packMediaUrlSchema.nullable(),
+    captions: z.array(z.string().min(1).max(500)).max(8),
+    towerCue: z.string().min(1).max(80).nullable(),
+  }),
+  transitions: z.array(z.enum(["cut", "fade", "crossfade", "wait"])).max(16),
+});
+export type StageBeatView = z.infer<typeof stageBeatSchema>;
 
 const placeStillSchema = z.strictObject({
   building: z.enum(["village", "bazaar", "citadel", "sanctuary"]),
@@ -1235,6 +1292,8 @@ export const boardViewPayloadSchema = z
     pieceCheck: pieceCheckViewSchema.nullable().optional(),
     /** The demo's packed line (A1-8b-2, D49). Omitted until the demo entry plays one. */
     packedLine: packedLineSchema.nullable().optional(),
+    /** The Beat Registry beat on the StagePlayer now (#952). Omitted until the first beat. */
+    stage: stageBeatSchema.nullable().optional(),
   })
   .superRefine((value, ctx) => {
     refuseBoardContent(value, ctx);

@@ -1,8 +1,9 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, onTestFinished } from "vitest";
-import { parse as parseYaml } from "yaml";
+import { packIssues, type Tuning, tuningSchema } from "@dark-tower/pack-core";
+import { afterAll, describe, expect, it, onTestFinished } from "vitest";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { dayTuningFrom } from "../../engine/loops/day/rules.ts";
 import { eventTuningFrom } from "../../engine/loops/event/rules.ts";
 import { battleTuningFrom } from "../../engine/rules/battle/index.ts";
@@ -16,11 +17,41 @@ import {
   supplyTotal,
   winQuest,
 } from "../../engine/state.ts";
-import type { Tuning } from "../../protocols/pack-v2/base.ts";
-import { loadPackV2Dir, type PackV2LoadResult } from "./v2/load.ts";
+import { FIXTURE_SOURCE_DIR } from "./fixture.ts";
 
-const repoRoot = join(import.meta.dirname, "../../../../../");
-const basePack = join(repoRoot, "packs", "base");
+/*
+ * The base tuning is the pack-v3 fixture's (`packs/fixture/base/pack.json`, #952), written out as
+ * a `tuning.yaml` so these tests keep editing it as text, and checked with pack-core's strict
+ * `tuningSchema` the way the compiler checks it.
+ */
+const writeBaseTuning = (dir: string) => {
+  const pack = JSON.parse(readFileSync(join(FIXTURE_SOURCE_DIR, "base", "pack.json"), "utf8"));
+  writeFileSync(
+    join(dir, "tuning.yaml"),
+    `# Base tuning, from packs/fixture\n${stringifyYaml(pack.tuning)}`,
+  );
+};
+const basePack = mkdtempSync(join(tmpdir(), "bt-base-tuning-"));
+writeBaseTuning(basePack);
+afterAll(() => rmSync(basePack, { recursive: true, force: true }));
+
+type TuningIssue = { file: string; path: string; message: string };
+type TuningLoad =
+  | { ok: true; kind: "base-content"; pack: { tuning: Tuning } }
+  | { ok: false; issues: TuningIssue[] };
+
+const loadTuningDir = (dir: string): TuningLoad => {
+  const parsed = tuningSchema.safeParse(parseYaml(readFileSync(join(dir, "tuning.yaml"), "utf8")));
+  if (parsed.success) return { ok: true, kind: "base-content", pack: { tuning: parsed.data } };
+  return {
+    ok: false,
+    issues: packIssues(parsed.error).map((item) => ({
+      file: "tuning.yaml",
+      path: item.path,
+      message: item.message,
+    })),
+  };
+};
 
 /** Fixture copied from DEC-703's rows: setup, day and moves, skulls, battle, heroes, gold, Tomb and Tower. */
 const DEC_703 = {
@@ -138,7 +169,7 @@ const DEC_703 = {
 } satisfies Tuning;
 
 const tuningOf = (dir: string): Tuning => {
-  const result: PackV2LoadResult = loadPackV2Dir(dir);
+  const result = loadTuningDir(dir);
   expect(result.ok).toBe(true);
   if (!result.ok || result.kind !== "base-content" || !result.pack.tuning) {
     throw new Error("The base pack did not load its tuning.");
@@ -151,20 +182,21 @@ const tuningOf = (dir: string): Tuning => {
 const copyBase = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "bt-tuning-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(basePack, dir, { recursive: true });
+  mkdirSync(dir, { recursive: true });
+  writeBaseTuning(dir);
   return dir;
 };
 
-const withTuning = (edit: (text: string) => string): { dir: string; result: PackV2LoadResult } => {
+const withTuning = (edit: (text: string) => string): { dir: string; result: TuningLoad } => {
   const dir = copyBase();
   const file = join(dir, "tuning.yaml");
   const next = edit(readFileSync(file, "utf8"));
   expect(next).not.toBe(readFileSync(file, "utf8"));
   writeFileSync(file, next);
-  return { dir, result: loadPackV2Dir(dir) };
+  return { dir, result: loadTuningDir(dir) };
 };
 
-const expectLint = (result: PackV2LoadResult, key: string) => {
+const expectLint = (result: TuningLoad, key: string) => {
   expect(result.ok).toBe(false);
   if (result.ok) return;
   expect(
@@ -173,7 +205,7 @@ const expectLint = (result: PackV2LoadResult, key: string) => {
 };
 
 /** The strict schema refuses a key it does not know and names it in the message. */
-const expectUnknownField = (result: PackV2LoadResult, key: string) => {
+const expectUnknownField = (result: TuningLoad, key: string) => {
   expect(result.ok).toBe(false);
   if (result.ok) return;
   expect(

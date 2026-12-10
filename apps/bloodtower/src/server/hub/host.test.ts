@@ -5,12 +5,12 @@ import { PROTOCOL_VERSION, type ServerMessage, serverMessageSchema } from "blood
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
-import { loadConfig } from "../config.ts";
 import { openDatabase } from "../db/client.ts";
 import { autosave } from "../db/schema.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger, type HostLogger } from "../log/hostLog.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import type { BloodtowerTower } from "../tower/host.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -63,7 +63,7 @@ const start = async (extra?: { devOrigins?: string[]; packsDir?: string; log?: H
     port: 0,
     host: "127.0.0.1",
     webRoot: root,
-    packsDir: extra?.packsDir ?? loadConfig().packsDir,
+    packsDir: extra?.packsDir ?? FIXTURE_PACKS_DIR,
     databasePath: join(tempDir(), "session.sqlite"),
     tower: bloodtowerTowerFromMock(createMockTower()),
     towerWatchMs: 0,
@@ -331,7 +331,7 @@ const startAt = async (databasePath: string, log: HostLogger) => {
     port: 0,
     host: "127.0.0.1",
     webRoot: root,
-    packsDir: loadConfig().packsDir,
+    packsDir: FIXTURE_PACKS_DIR,
     databasePath,
     tower: bloodtowerTowerFromMock(createMockTower()),
     towerWatchMs: 0,
@@ -590,7 +590,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       port: 0,
       host: "127.0.0.1",
       webRoot: root,
-      packsDir: loadConfig().packsDir,
+      packsDir: FIXTURE_PACKS_DIR,
       databasePath: join(tempDir(), "session.sqlite"),
       tower,
       towerWatchMs: 25,
@@ -659,7 +659,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       port: 0,
       host: "127.0.0.1",
       webRoot: root,
-      packsDir: loadConfig().packsDir,
+      packsDir: FIXTURE_PACKS_DIR,
       databasePath: join(tempDir(), "session.sqlite"),
       tower: bloodtowerTowerFromMock(mock),
       towerWatchMs: 25,
@@ -830,7 +830,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       port: 0,
       host: "127.0.0.1",
       webRoot: root,
-      packsDir: loadConfig().packsDir,
+      packsDir: FIXTURE_PACKS_DIR,
       databasePath: join(tempDir(), "session.sqlite"),
       tower: bloodtowerTowerFromMock(createMockTower({ log })),
       towerWatchMs: 0,
@@ -1038,7 +1038,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       port: 0,
       host: "127.0.0.1",
       webRoot: root,
-      packsDir: loadConfig().packsDir,
+      packsDir: FIXTURE_PACKS_DIR,
       databasePath: join(tempDir(), "session.sqlite"),
       tower: bloodtowerTowerFromMock(mock),
       towerWatchMs: 0,

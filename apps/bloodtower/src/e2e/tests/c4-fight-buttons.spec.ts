@@ -19,6 +19,7 @@ import {
   WAIT_MS,
 } from "./support/battle.ts";
 import { actByAction, actOn, deviceMain } from "./support/device.ts";
+import { editedPacks } from "./support/packs.ts";
 
 /**
  * C4/14 (UI-041, UI-042, DEC-023, DEC-028) and the Playwright half of C4/04: Fight on the foes and
@@ -286,15 +287,12 @@ test.describe("C4/14 Fight on events and scenes", { tag: "@ipad-only" }, () => {
     browser,
   }, testInfo) => {
     test.setTimeout(600_000);
-    const packsDir = mkdtempSync(join(tmpdir(), "c4-14-packs-"));
-    const source = join(import.meta.dirname, "../../../../../packs");
-    for (const id of ["base", "test", "dracula"]) {
-      cpSync(join(source, id), join(packsDir, id), { recursive: true });
-    }
-    const tuning = join(packsDir, "base", "tuning.yaml");
-    const off = readFileSync(tuning, "utf8").replace("fight_enabled: true", "fight_enabled: false");
-    expect(off).toContain("fight_enabled: false");
-    writeFileSync(tuning, off);
+    const packs = await editedPacks(({ base }) => {
+      const tuning = base.tuning as { fight_enabled: boolean };
+      expect(tuning.fight_enabled).toBe(true);
+      tuning.fight_enabled = false;
+    });
+    const packsDir = packs.packsDir;
     try {
       const event = await atEvent(browser, testInfo, eventSeed("off", "foes"), packsDir);
       try {
@@ -314,7 +312,7 @@ test.describe("C4/14 Fight on events and scenes", { tag: "@ipad-only" }, () => {
         await closeAll(quest);
       }
     } finally {
-      rmSync(packsDir, { recursive: true, force: true });
+      packs.remove();
     }
   });
 });

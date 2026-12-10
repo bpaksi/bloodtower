@@ -1,0 +1,1485 @@
+{
+  "format": "pack-v3",
+  "id": "test",
+  "version": "0.1.0",
+  "kind": "story",
+  "extends": "base",
+  "name": "The Ruined Keep",
+  "characters": {
+    "warden": {
+      "name": "The Warden",
+      "voice": {
+        "voice": "Charon",
+        "moods": {
+          "enraged": {
+            "style": "furious",
+            "pitch": -2
+          }
+        }
+      },
+      "presentation": {
+        "default": {
+          "portrait": {
+            "type": "pool",
+            "refs": ["por.warden"]
+          },
+          "mouths": {
+            "type": "pool",
+            "refs": ["mouth.warden"]
+          },
+          "anchor": {
+            "type": "pool",
+            "refs": ["anchor.warden"]
+          }
+        },
+        "moods": {
+          "enraged": {
+            "portrait": {
+              "type": "pool",
+              "refs": ["por.warden~enraged"]
+            },
+            "mouths": {
+              "type": "pool",
+              "refs": ["mouth.warden~enraged"]
+            }
+          }
+        }
+      }
+    }
+  },
+  "assets": {
+    "place.village": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/place-village.jpg"
+    },
+    "place.bazaar": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/place-bazaar.jpg"
+    },
+    "place.citadel": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/place-citadel.jpg"
+    },
+    "place.sanctuary": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/place-sanctuary.jpg"
+    },
+    "painting.cover": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.cover.webp"
+    },
+    "glow.cover": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/glow.cover.webp"
+    },
+    "painting.ch1-the-roads": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.ch1-the-roads.webp"
+    },
+    "painting.ch2-the-keep": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.ch2-the-keep.webp"
+    },
+    "painting.ch3-the-tower": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.ch3-the-tower.webp"
+    },
+    "painting.keep-sealed-door": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.keep-sealed-door.webp"
+    },
+    "painting.finale-win": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.finale-win.webp"
+    },
+    "painting.finale-loss": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.finale-loss.webp"
+    },
+    "painting.seal-break-final": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.seal-break-final.webp"
+    },
+    "painting.quest-herald": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.quest-herald.webp"
+    },
+    "painting.quest-ambush": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.quest-ambush.webp"
+    },
+    "painting.quest-shrine": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.quest-shrine.webp"
+    },
+    "painting.quest-last-stand": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.quest-last-stand.webp"
+    },
+    "item.tomas-map": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/item.tomas-map.webp"
+    },
+    "item.signet": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/item.signet.webp"
+    },
+    "item.oath-blade": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/item.oath-blade.webp"
+    },
+    "foe.level-1": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/foe.level-1.webp"
+    },
+    "foe.level-2": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/foe.level-2.webp"
+    },
+    "foe.level-3": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/foe.level-3.webp"
+    },
+    "foe.level-4": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/foe.level-4.webp"
+    },
+    "foe.warden~phase-1": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/foe.warden~phase-1.webp"
+    },
+    "foe.warden~phase-2": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/foe.warden~phase-2.webp"
+    },
+    "foe.warden~phase-3": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/foe.warden~phase-3.webp"
+    },
+    "foe.keep-garrison": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/foe.keep-garrison.webp"
+    },
+    "painting.keep-crypt~left-corridor": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.keep-crypt~left-corridor.webp"
+    },
+    "painting.keep-crypt~left-wall": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.keep-crypt~left-wall.webp"
+    },
+    "painting.keep-crypt~ahead-corridor": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.keep-crypt~ahead-corridor.webp"
+    },
+    "painting.keep-crypt~ahead-wall": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.keep-crypt~ahead-wall.webp"
+    },
+    "painting.keep-crypt~right-corridor": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.keep-crypt~right-corridor.webp"
+    },
+    "painting.keep-crypt~right-wall": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.keep-crypt~right-wall.webp"
+    },
+    "painting.trap-pit": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.trap-pit.webp"
+    },
+    "painting.trap-falling-rocks": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.trap-falling-rocks.webp"
+    },
+    "painting.tower-basement-map": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.tower-basement-map.webp"
+    },
+    "painting.tower-main-map": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.tower-main-map.webp"
+    },
+    "painting.tower-top-map": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.tower-top-map.webp"
+    },
+    "seal-break.01~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/seal-break.01~vo-01.m4a"
+    },
+    "seal-break.01~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The roads are clear, and a seal breaks like an old oath giving way. Ahead stands the Ruined Keep."
+    },
+    "seal-break.01~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "seal-break.01~vo-01"
+      }
+    },
+    "chapter-card.01~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/chapter-card.01~vo-01.m4a"
+    },
+    "chapter-card.01~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "Hear the herald in Greyford. Then open the forest road."
+    },
+    "chapter-card.01~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "chapter-card.01~vo-01"
+      }
+    },
+    "chapter-card.02~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/chapter-card.02~vo-01.m4a"
+    },
+    "chapter-card.02~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "Go down into the barrow under the old keep. Find the shrine on the road beside it."
+    },
+    "chapter-card.02~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "chapter-card.02~vo-01"
+      }
+    },
+    "chapter-card.03~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/chapter-card.03~vo-01.m4a"
+    },
+    "chapter-card.03~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "Open the sealed gate on the Tower road. Break his guard on the Grass Sea. Then climb."
+    },
+    "chapter-card.03~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "chapter-card.03~vo-01"
+      }
+    },
+    "chapter-win.01~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/chapter-win.01~vo-01.m4a"
+    },
+    "chapter-win.01~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The roads are open. On the far hill, a fire burns in the old keep, where no one has lived for forty years."
+    },
+    "chapter-win.01~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "chapter-win.01~vo-01"
+      }
+    },
+    "chapter-win.03~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/chapter-win.03~vo-01.m4a"
+    },
+    "chapter-win.03~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The gate is open and the last stand held. The Warden's door is open, for now."
+    },
+    "chapter-win.03~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "chapter-win.03~vo-01"
+      }
+    },
+    "seal-break.02~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/seal-break.02~vo-01.m4a"
+    },
+    "seal-break.02~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The Keep gives up its dead, and a second seal cracks. The Tower waits."
+    },
+    "seal-break.02~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "seal-break.02~vo-01"
+      }
+    },
+    "seal-break.03~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/seal-break.03~vo-01.m4a"
+    },
+    "seal-break.03~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The last stand holds, and the third seal breaks. Only the Warden remains."
+    },
+    "seal-break.03~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "seal-break.03~vo-01"
+      }
+    },
+    "finale-win.shattered~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/finale-win.shattered~vo-01.m4a"
+    },
+    "finale-win.shattered~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The shard shatters. The Tower's call goes quiet, and the roads are yours."
+    },
+    "finale-win.shattered~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "finale-win.shattered~vo-01"
+      }
+    },
+    "finale-win.oath~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/finale-win.oath~vo-01.m4a"
+    },
+    "finale-win.oath~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "You swear his oath and take up his watch. The Tower called to him once. It will call to you."
+    },
+    "finale-win.oath~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "finale-win.oath~vo-01"
+      }
+    },
+    "finale-loss.skulls~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/finale-loss.skulls~vo-01.m4a"
+    },
+    "finale-loss.skulls~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The last skull falls. The Tower's shadow covers the land, and the roads are his for good."
+    },
+    "finale-loss.skulls~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "finale-loss.skulls~vo-01"
+      }
+    },
+    "finale-loss.corruption~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/finale-loss.corruption~vo-01.m4a"
+    },
+    "finale-loss.corruption~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "One of you hears the Tower call, and goes to it. Without them, the hunt is over."
+    },
+    "finale-loss.corruption~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "finale-loss.corruption~vo-01"
+      }
+    },
+    "finale-loss.fallen-buildings~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/finale-loss.fallen-buildings~vo-01.m4a"
+    },
+    "finale-loss.fallen-buildings~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land."
+    },
+    "finale-loss.fallen-buildings~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "finale-loss.fallen-buildings~vo-01"
+      }
+    },
+    "lock.opening~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/lock.opening~vo-01.m4a"
+    },
+    "lock.opening~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The gate on the Tower road is sealed with iron and the Warden's crest. In the middle is a hollow the size of a ring."
+    },
+    "lock.opening~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "lock.opening~vo-01"
+      }
+    },
+    "lock.walked-away~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/lock.walked-away~vo-01.m4a"
+    },
+    "lock.walked-away~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The gate stays shut. Whatever fits that hollow, you don't have it yet."
+    },
+    "lock.walked-away~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "lock.walked-away~vo-01"
+      }
+    },
+    "last-stand.opening~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/last-stand.opening~vo-01.m4a"
+    },
+    "last-stand.opening~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "On the Grass Sea, his sworn guard waits in a line, shields locked. They wear his crest openly now."
+    },
+    "last-stand.opening~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "last-stand.opening~vo-01"
+      }
+    },
+    "last-stand.fight-won~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/last-stand.fight-won~vo-01.m4a"
+    },
+    "last-stand.fight-won~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The last of his guard goes down in the grass. Nothing stands between you and the Tower."
+    },
+    "last-stand.fight-won~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "last-stand.fight-won~vo-01"
+      }
+    },
+    "ambush.fight-won~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/ambush.fight-won~vo-01.m4a"
+    },
+    "ambush.fight-won~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The last raider runs. Every scratched crest on their shields was the same shape."
+    },
+    "ambush.fight-won~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "ambush.fight-won~vo-01"
+      }
+    },
+    "boss.opening~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/boss.opening~vo-01.m4a"
+    },
+    "boss.opening~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The Warden waits at the top, in what is left of his armour. \"I kept it forty years,\" he says. \"Then it spoke.\""
+    },
+    "boss.opening~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "boss.opening~vo-01"
+      }
+    },
+    "board.phase~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/board.phase~vo-01.m4a"
+    },
+    "board.phase~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The Warden changes."
+    },
+    "board.phase~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "board.phase~vo-01"
+      }
+    },
+    "board.falls~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/board.falls~vo-01.m4a"
+    },
+    "board.falls~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The Warden falls."
+    },
+    "board.falls~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "board.falls~vo-01"
+      }
+    },
+    "finale-tie.again~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/finale-tie.again~vo-01.m4a"
+    },
+    "finale-tie.again~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "Tied again. The draw decides."
+    },
+    "finale-tie.again~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "finale-tie.again~vo-01"
+      }
+    },
+    "last-choice.line~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/last-choice.line~vo-01.m4a"
+    },
+    "last-choice.line~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The Warden falls. Beneath the keep lies the shard he swore to guard."
+    },
+    "last-choice.line~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "last-choice.line~vo-01"
+      }
+    },
+    "tie.line~vo-01": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/tie.line~vo-01.m4a"
+    },
+    "tie.line~vo-01.caption": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "A tie. Vote once more."
+    },
+    "tie.line~vo-01.say": {
+      "type": "composite",
+      "layers": {
+        "speaker": {
+          "character": "narrator"
+        },
+        "voice": "tie.line~vo-01"
+      }
+    },
+    "snd.warden-phase": {
+      "type": "atomic",
+      "kind": "sfx",
+      "file": "assets/snd.warden-phase.m4a"
+    },
+    "amb.night1-ambient": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/night1-ambient.m4a"
+    },
+    "amb.night2-ambient": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/night2-ambient.m4a"
+    },
+    "amb.startup-ambient": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/startup-ambient.m4a"
+    },
+    "mus.pg": {
+      "type": "atomic",
+      "kind": "music",
+      "file": "audio/pg-music.m4a"
+    },
+    "por.warden": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/por.warden.png"
+    },
+    "por.warden~enraged": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/por.warden~enraged.png"
+    },
+    "mouth.warden": {
+      "type": "atomic",
+      "kind": "mouth_set",
+      "file": "assets/mouth.warden.png"
+    },
+    "mouth.warden~enraged": {
+      "type": "atomic",
+      "kind": "mouth_set",
+      "file": "assets/mouth.warden~enraged.png"
+    },
+    "anchor.warden": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/anchor.warden.png"
+    },
+    "pool.listen": {
+      "type": "pool",
+      "refs": ["snd.listen-trap"]
+    },
+    "bd.egans-end": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bd.egans-end.webp"
+    },
+    "seq.egans-end.first": {
+      "type": "chain",
+      "ambient": "amb.startup-ambient",
+      "steps": [
+        {
+          "ref": "bd.egans-end",
+          "transition": "fade"
+        },
+        {
+          "ref": "chapter-card.01~vo-01.say",
+          "transition": "wait"
+        }
+      ]
+    },
+    "seq.herald-village": {
+      "type": "chain",
+      "music": "mus.pg",
+      "steps": [
+        {
+          "ref": "painting.quest-herald",
+          "transition": "crossfade"
+        },
+        {
+          "ref": "chapter-card.01~vo-01.caption",
+          "transition": "wait"
+        }
+      ]
+    },
+    "say.warden.reveal": {
+      "type": "composite",
+      "layers": {
+        "backdrop": "foe.warden~phase-1",
+        "speaker": {
+          "character": "warden"
+        },
+        "voice": "boss.opening~vo-01"
+      }
+    },
+    "say.warden.phase": {
+      "type": "composite",
+      "layers": {
+        "backdrop": "foe.warden~phase-2",
+        "speaker": {
+          "character": "warden",
+          "mood": "enraged"
+        },
+        "voice": "board.phase~vo-01",
+        "sfx": "snd.warden-phase"
+      }
+    },
+    "say.warden.falls": {
+      "type": "composite",
+      "layers": {
+        "backdrop": "foe.warden~phase-3",
+        "voice": "board.falls~vo-01"
+      }
+    },
+    "seq.chapter-1": {
+      "type": "chain",
+      "ambient": "amb.night1-ambient",
+      "steps": [
+        {
+          "ref": "painting.ch1-the-roads",
+          "transition": "fade"
+        },
+        {
+          "ref": "chapter-card.01~vo-01.say",
+          "transition": "cut"
+        }
+      ]
+    },
+    "seq.chapter-2": {
+      "type": "chain",
+      "ambient": "amb.night2-ambient",
+      "steps": [
+        {
+          "ref": "painting.ch2-the-keep",
+          "transition": "fade"
+        },
+        {
+          "ref": "chapter-card.02~vo-01.say",
+          "transition": "cut"
+        }
+      ]
+    },
+    "seq.chapter-3": {
+      "type": "chain",
+      "ambient": "amb.night2-ambient",
+      "steps": [
+        {
+          "ref": "painting.ch3-the-tower",
+          "transition": "fade"
+        },
+        {
+          "ref": "chapter-card.03~vo-01.say",
+          "transition": "cut"
+        }
+      ]
+    },
+    "seq.seal": {
+      "type": "chain",
+      "steps": [
+        {
+          "ref": "painting.seal-break-final",
+          "transition": "crossfade"
+        }
+      ]
+    }
+  },
+  "quests": {
+    "lost-cairn": {
+      "name": "The Lost Cairn",
+      "type": "cave",
+      "place": {
+        "kingdom": "N",
+        "space": "random",
+        "terrain": "mountains"
+      },
+      "boss": "warden"
+    }
+  },
+  "cover": "assets/painting.cover.webp",
+  "tagline": "Raiders have closed the roads around Greyford. The herald asks for help.",
+  "engine_min": "0.1.0",
+  "playable": true,
+  "players": {
+    "min": 1,
+    "max": 4
+  },
+  "settings": [
+    {
+      "id": "party-size",
+      "label": "Party size",
+      "options": [
+        {
+          "id": "n-1",
+          "label": "1"
+        },
+        {
+          "id": "n-2",
+          "label": "2"
+        },
+        {
+          "id": "n-3",
+          "label": "3"
+        },
+        {
+          "id": "n-4",
+          "label": "4"
+        }
+      ],
+      "default": "n-4"
+    }
+  ],
+  "day": {
+    "move_roll": {
+      "dice": "2d4",
+      "floor": 2,
+      "modifiers": false
+    }
+  },
+  "start": {
+    "mode": "one-per-kingdom-citadel",
+    "assignments": [
+      {
+        "hero": "hero-a",
+        "kingdom": "N"
+      },
+      {
+        "hero": "hero-b",
+        "kingdom": "E"
+      },
+      {
+        "hero": "hero-c",
+        "kingdom": "S"
+      },
+      {
+        "hero": "hero-d",
+        "kingdom": "W"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "id": "place-heroes",
+      "label": "Stand each hero on their start building."
+    }
+  ],
+  "game": {
+    "start": {
+      "effects": [
+        {
+          "kind": "set-flag",
+          "flag": "proving-grounds-open"
+        }
+      ]
+    }
+  },
+  "chapters": [
+    {
+      "id": "the-roads",
+      "index": 1,
+      "kingdoms": ["N"],
+      "timed_beats": [],
+      "start": {
+        "effects": [
+          {
+            "kind": "narrate",
+            "target": "storyboard",
+            "lines": [
+              {
+                "speaker": "narrator",
+                "text": "The roads out of Greyford are closed. Raiders have taken every cart for a month, and the lord's men are not coming."
+              }
+            ]
+          }
+        ]
+      },
+      "end": {
+        "when": {
+          "type": "flag",
+          "flag": "proving-grounds-open"
+        },
+        "effects": [
+          {
+            "kind": "narrate",
+            "target": "storyboard",
+            "lines": [
+              {
+                "speaker": "narrator",
+                "text": "The roads are open. On the far hill, a fire burns in the old keep, where no one has lived for forty years."
+              }
+            ]
+          }
+        ]
+      },
+      "quests": [
+        {
+          "id": "herald",
+          "scene": "herald",
+          "place": {
+            "space": "N-egans-end",
+            "type": "village"
+          }
+        },
+        {
+          "id": "ambush",
+          "scene": "ambush",
+          "place": {
+            "space": "N-muted-forest",
+            "type": "wild"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-keep",
+      "index": 2,
+      "kingdoms": ["N", "E"],
+      "timed_beats": [],
+      "start": {
+        "effects": [
+          {
+            "kind": "narrate",
+            "target": "storyboard",
+            "lines": [
+              {
+                "speaker": "narrator",
+                "text": "The east road is open. The ruined keep stands close, and a fire still burns in it."
+              }
+            ]
+          }
+        ]
+      },
+      "quests": [
+        {
+          "id": "barrow",
+          "quest_type": "tomb",
+          "place": {
+            "space": "E-utars-barrows",
+            "type": "wild"
+          }
+        },
+        {
+          "id": "shrine",
+          "scene": "shrine",
+          "place": {
+            "space": "E-greater-tombstones",
+            "type": "village"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-tower",
+      "index": 3,
+      "kingdoms": ["N", "E", "S", "W"],
+      "timed_beats": [],
+      "start": {
+        "effects": [
+          {
+            "kind": "narrate",
+            "target": "storyboard",
+            "lines": [
+              {
+                "speaker": "narrator",
+                "text": "Every road is open. The Tower stands ahead, and the gate on its road is still sealed."
+              }
+            ]
+          }
+        ]
+      },
+      "end": {
+        "effects": [
+          {
+            "kind": "narrate",
+            "target": "storyboard",
+            "lines": [
+              {
+                "speaker": "narrator",
+                "text": "The Warden falls. Beneath the keep lies the shard he swore to guard."
+              },
+              {
+                "speaker": "narrator",
+                "text": "Shatter it for good, or swear his oath and guard it in his place."
+              }
+            ]
+          }
+        ]
+      },
+      "quests": [
+        {
+          "id": "lock",
+          "scene": "lock",
+          "place": {
+            "space": "S-howling-desert",
+            "type": "wild"
+          }
+        },
+        {
+          "id": "last-stand",
+          "scene": "last-stand",
+          "place": {
+            "space": "W-the-grass-sea",
+            "type": "wild"
+          }
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "herald",
+      "options": [
+        {
+          "id": "take-the-job",
+          "label": "Take the job",
+          "effects": [
+            {
+              "kind": "item",
+              "item": "tomas-map"
+            }
+          ]
+        },
+        {
+          "id": "ask-pay-first",
+          "label": "Ask for pay first",
+          "effects": [
+            {
+              "kind": "gold",
+              "amount": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ambush",
+      "options": [
+        {
+          "id": "fight",
+          "label": "Fight",
+          "effects": [
+            {
+              "kind": "battle"
+            }
+          ]
+        },
+        {
+          "id": "pay-the-toll",
+          "label": "Pay the toll (10 gold)",
+          "cost": {
+            "kind": "toll"
+          },
+          "effects": [
+            {
+              "kind": "flag",
+              "flag": "ambush-toll-paid"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shrine",
+      "options": [
+        {
+          "id": "pray-at-the-altar",
+          "label": "Pray at the altar",
+          "effects": [
+            {
+              "kind": "item",
+              "item": "oath-blade"
+            }
+          ]
+        },
+        {
+          "id": "leave-the-shrine",
+          "label": "Rest at the altar",
+          "effects": [
+            {
+              "kind": "flag",
+              "flag": "shrine-left"
+            },
+            {
+              "kind": "heal-full"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lock",
+      "options": [
+        {
+          "id": "turn-the-signet",
+          "label": "Turn the Signet",
+          "needs_item": "signet",
+          "effects": [
+            {
+              "kind": "flag",
+              "flag": "lock-opened"
+            }
+          ]
+        },
+        {
+          "id": "walk-away",
+          "label": "Walk away",
+          "effects": [
+            {
+              "kind": "leave"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "last-stand",
+      "options": [
+        {
+          "id": "hold-the-gate",
+          "label": "Hold the line",
+          "effects": [
+            {
+              "kind": "battle"
+            }
+          ]
+        },
+        {
+          "id": "rally-the-guard",
+          "label": "Fall back",
+          "effects": [
+            {
+              "kind": "leave"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tower-end",
+      "options": [
+        {
+          "id": "break-the-seal",
+          "label": "Shatter the shard",
+          "effects": [
+            {
+              "kind": "flag",
+              "flag": "seal-broken"
+            }
+          ]
+        },
+        {
+          "id": "swear-the-oath",
+          "label": "Swear the oath",
+          "effects": [
+            {
+              "kind": "flag",
+              "flag": "oath-sworn"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "tomas-map",
+      "label": "Tomas's Map",
+      "from": {
+        "quest": "herald",
+        "option": "take-the-job"
+      },
+      "bonus": {
+        "use": "spend",
+        "wild": 5
+      }
+    },
+    {
+      "id": "signet",
+      "label": "The Warden's Signet",
+      "from": {
+        "quest": "barrow"
+      }
+    },
+    {
+      "id": "oath-blade",
+      "label": "The oath-blade",
+      "from": {
+        "quest": "shrine",
+        "option": "pray-at-the-altar"
+      },
+      "bonus": {
+        "use": "passive",
+        "wild": 3,
+        "against": "warden"
+      }
+    }
+  ],
+  "endings": {
+    "win": [
+      {
+        "id": "win-break",
+        "when": {
+          "type": "flag",
+          "flag": "seal-broken"
+        },
+        "text": "The shard shatters. The Tower's call goes quiet, and the roads are yours."
+      },
+      {
+        "id": "win-oath",
+        "when": {
+          "type": "flag",
+          "flag": "oath-sworn"
+        },
+        "text": "You swear his oath and take up his watch. The Tower called to him once. It will call to you."
+      }
+    ],
+    "loss": [
+      {
+        "way": "corruption",
+        "text": "One of you hears the Tower call, and goes to it. Without them, the hunt is over."
+      },
+      {
+        "way": "skulls",
+        "text": "The last skull falls. The Tower's shadow covers the land, and the roads are his for good."
+      },
+      {
+        "way": "buildings",
+        "text": "Four strongholds have fallen. There is nowhere left to hold, and his raiders own the land."
+      }
+    ]
+  },
+  "seals": [
+    {
+      "id": "road-seal",
+      "name": "The Road Seal",
+      "voice": "seal-break.01~vo-01"
+    },
+    {
+      "id": "keep-seal",
+      "name": "The Keep Seal",
+      "voice": "seal-break.02~vo-01"
+    },
+    {
+      "id": "warden-seal",
+      "name": "The Warden's Seal",
+      "voice": "seal-break.03~vo-01"
+    }
+  ],
+  "tower": {
+    "unlock": {
+      "chapter_quests_done": 3
+    }
+  },
+  "beats": [
+    {
+      "id": "egans-end-first",
+      "beat": "space.arrive",
+      "scope": {
+        "space": "N-egans-end"
+      },
+      "pool": {
+        "refs": ["seq.egans-end.first"]
+      },
+      "guard": {
+        "first_visit": true
+      }
+    },
+    {
+      "id": "herald-village",
+      "beat": "building.enter",
+      "scope": {
+        "building_type": "village",
+        "kingdom": "N"
+      },
+      "pool": {
+        "refs": ["seq.herald-village"]
+      },
+      "guard": {
+        "first_visit": true
+      }
+    },
+    {
+      "id": "warden-reveal",
+      "beat": "boss.reveal",
+      "scope": {
+        "boss": "warden"
+      },
+      "pool": {
+        "refs": ["say.warden.reveal"]
+      }
+    },
+    {
+      "id": "warden-phase",
+      "beat": "boss.phase_change",
+      "scope": {
+        "boss": "warden"
+      },
+      "pool": {
+        "refs": ["say.warden.phase"]
+      }
+    },
+    {
+      "id": "warden-defeat",
+      "beat": "boss.defeat",
+      "scope": {
+        "boss": "warden"
+      },
+      "pool": {
+        "refs": ["say.warden.falls"]
+      }
+    },
+    {
+      "id": "chapter-1",
+      "beat": "chapter.start",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.chapter-1"]
+      },
+      "guard": {
+        "chapter": "the-roads"
+      }
+    },
+    {
+      "id": "chapter-2",
+      "beat": "chapter.start",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.chapter-2"]
+      },
+      "guard": {
+        "chapter": "the-keep"
+      }
+    },
+    {
+      "id": "chapter-3",
+      "beat": "chapter.start",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.chapter-3"]
+      },
+      "guard": {
+        "chapter": "the-tower"
+      }
+    },
+    {
+      "id": "seal-break",
+      "beat": "seal.break",
+      "scope": {},
+      "pool": {
+        "refs": ["seq.seal"]
+      }
+    },
+    {
+      "id": "finale-ending",
+      "beat": "finale.ending",
+      "scope": {},
+      "pool": {
+        "refs": ["painting.finale-win", "painting.finale-loss"],
+        "mode": "random"
+      }
+    }
+  ],
+  "overrides": {
+    "assets": {
+      "snd.battle_start": {
+        "op": "replace",
+        "value": {
+          "type": "atomic",
+          "kind": "sfx",
+          "file": "assets/snd.battle_start.m4a"
+        }
+      }
+    },
+    "characters": {
+      "narrator": {
+        "op": "extend",
+        "value": {
+          "name": "The Narrator"
+        }
+      }
+    }
+  }
+}

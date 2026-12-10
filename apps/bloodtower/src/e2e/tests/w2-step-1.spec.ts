@@ -1,6 +1,5 @@
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { loadConfig } from "../../server/config.ts";
 import { startSessionHost } from "../../server/hub/host.ts";
 import { createMockTower } from "../../server/tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../../server/tower/testAdapter.ts";
@@ -11,6 +10,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { act, untilScreen } from "./support/device.ts";
+import { e2ePacksDir } from "./support/packs.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
 const STORY_ID = "test";
@@ -246,7 +246,7 @@ test(
         port,
         host: "127.0.0.1",
         webRoot: WEB_ROOT,
-        packsDir: loadConfig({ env: {} }).packsDir,
+        packsDir: e2ePacksDir(),
         databasePath: session.databasePath,
         tower: bloodtowerTowerFromMock(tower),
         towerWatchMs: 50,

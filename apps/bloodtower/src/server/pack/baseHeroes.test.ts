@@ -1,13 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { heroRoleSchema, heroSchema } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
-import { parse as parseYaml } from "yaml";
 import { BASE_HERO_ROLES } from "../../engine/loops/encounter/picks.ts";
-import { heroRoleSchema } from "../../protocols/pack-v2/ids.ts";
-import { loadPackV2Dir } from "./v2/load.ts";
+import { FIXTURE_SOURCE_DIR } from "./fixture.ts";
 
-const repoRoot = join(import.meta.dirname, "../../../../../");
-const basePack = join(repoRoot, "packs", "base");
+/** The base heroes as the pack-v3 fixture carries them (#952): a port of `packs/base`. */
+const basePack = join(FIXTURE_SOURCE_DIR, "base");
 
 /** DEC-936 / DEC-380: each class's two intrinsic virtues, in the DEC-380 table's order. */
 const CLASS_VIRTUES: Record<string, string> = {
@@ -20,7 +19,7 @@ const CLASS_VIRTUES: Record<string, string> = {
 };
 
 describe("base pack heroes (#609, DEC-936, DEC-378)", () => {
-  const raw = parseYaml(readFileSync(join(basePack, "pack.yaml"), "utf8")) as {
+  const raw = JSON.parse(readFileSync(join(basePack, "pack.json"), "utf8")) as {
     heroes: { id: string; role: string; ability: string }[];
   };
 
@@ -40,7 +39,6 @@ describe("base pack heroes (#609, DEC-936, DEC-378)", () => {
   });
 
   it("EV-03: the pack still loads with the new values", () => {
-    const loaded = loadPackV2Dir(basePack);
-    expect(loaded.ok).toBe(true);
+    for (const hero of raw.heroes) expect(heroSchema.safeParse(hero).success).toBe(true);
   });
 });

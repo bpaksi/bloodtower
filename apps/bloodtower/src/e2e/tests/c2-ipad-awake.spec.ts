@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { loadConfig } from "../../server/config.ts";
 import { startSessionHost } from "../../server/hub/host.ts";
 import { createMockTower } from "../../server/tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../../server/tower/testAdapter.ts";
@@ -14,6 +13,7 @@ import {
 } from "./support/acceptance.ts";
 import { act, deviceMain, holdsFor } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
+import { e2ePacksDir } from "./support/packs.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
 const STORY_ID = "test";
@@ -434,7 +434,7 @@ test(
         port,
         host: "127.0.0.1",
         webRoot: WEB_ROOT,
-        packsDir: loadConfig({ env: {} }).packsDir,
+        packsDir: e2ePacksDir(),
         databasePath,
         tower: bloodtowerTowerFromMock(tower),
         towerWatchMs: 50,
