@@ -1,6 +1,6 @@
 import { applyAuthoring, parseOp } from "../../../lib/server/authoring.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
-import { errorResponse, jsonBody, stringField } from "../../../lib/server/http.ts";
+import { errorResponse, jsonBody, saved, stringField } from "../../../lib/server/http.ts";
 
 /**
  * POST { pack, op, ... }: an edit of the open pack's gamefoundry.json (mouth anchor, prompt and
@@ -9,8 +9,10 @@ import { errorResponse, jsonBody, stringField } from "../../../lib/server/http.t
 export async function POST(request: Request): Promise<Response> {
   try {
     const body = await jsonBody(request);
-    await applyAuthoring(loadConfig(), stringField(body, "pack"), parseOp(body));
-    return Response.json({ ok: true });
+    const config = loadConfig();
+    const pack = stringField(body, "pack");
+    await applyAuthoring(config, pack, parseOp(body));
+    return Response.json(await saved(config, pack));
   } catch (error) {
     return errorResponse(error, "authoring");
   }

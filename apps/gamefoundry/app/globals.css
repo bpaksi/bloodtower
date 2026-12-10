@@ -586,3 +586,99 @@ table.matrix td.selected {
 .raw-json {
   margin-top: 12px;
 }
+
+/* Studio panel and row studio (issue #955) */
+.studio {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 12px;
+}
+
+.studio > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.studio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.studio h3,
+.row-studio h3 {
+  font-size: 13px;
+  margin: 4px 0;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.needs {
+  max-height: 220px;
+  overflow: auto;
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+.dropzone {
+  border: 2px dashed var(--line);
+  border-radius: 6px;
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.dropzone.hover {
+  border-style: solid;
+}
+
+.dropzone .link {
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.drop-item {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.inspector-col {
+  min-width: 0;
+}
+
+.row-studio {
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  padding: 8px 12px;
+}
+
+.row-studio .redo,
+.row-studio .ai-prompt,
+.row-studio .ai-variants {
+  margin-top: 8px;
+}
+
+.ideas {
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+.idea-add {
+  margin-left: 6px;
+}
+
+.compile-failed,
+.compile-error {
+  color: #c0392b;
+}
+
+.compile-ok {
+  color: #2e7d32;
+}

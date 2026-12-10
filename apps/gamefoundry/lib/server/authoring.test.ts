@@ -10,6 +10,7 @@ import { storedValueFor } from "../edit-target.ts";
 import { GfError } from "../errors.ts";
 import { basePackJson } from "../fixtures.ts";
 import { applyAuthoring, parseOp } from "./authoring.ts";
+import { compileOpenPack } from "./compile.ts";
 import { saveEntry } from "./edit.ts";
 import { openWorkspace } from "./packs.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
@@ -42,7 +43,7 @@ const codeOf = async (run: () => Promise<unknown>): Promise<string | undefined> 
 const binding = (patch: Partial<StoredBinding> = {}): StoredBinding => ({
   id: "arrive-north",
   beat: "space.arrive",
-  scope: { kingdom: "north" },
+  scope: { kingdom: "N" },
   refs: ["keep-bg"],
   ...patch,
 });
@@ -228,14 +229,25 @@ describe("asset editor saves", () => {
   });
 });
 
+/** A stored binding as pack.json's `beats` holds it. */
+const packBinding = (stored: StoredBinding) => ({
+  id: stored.id,
+  beat: stored.beat,
+  scope: stored.scope,
+  ...(stored.guard ? { guard: stored.guard } : {}),
+  pool: { refs: stored.refs, mode: stored.mode ?? "shuffle-bag" },
+});
+
 describe("beat binding saves", () => {
-  it("binds a beat in the story's sidecar and shows it on the beat row", async () => {
+  it("binds a beat in the story's pack.json beats and shows it on the beat row", async () => {
     await applyAuthoring(
       packs.config,
       "ruined-keep",
       parseOp({ op: "binding.put", binding: binding() }),
     );
-    expect(sidecar(packs.storyDir).bindings).toEqual([binding()]);
+    expect(json(packs.storyDir).beats).toEqual([packBinding(binding())]);
+    // The binding lives in pack.json now: no sidecar is written for it.
+    expect(existsSync(join(packs.storyDir, AUTHORING_FILE))).toBe(false);
     baseUnchanged();
     const ws = await openWorkspace(packs.config, "ruined-keep");
     expect(ws.rows.find((r) => r.key === "beats:space.arrive")).toMatchObject({
@@ -245,9 +257,80 @@ describe("beat binding saves", () => {
     // Putting the same id again replaces it.
     await applyAuthoring(packs.config, "ruined-keep", {
       op: "binding.put",
-      binding: binding({ scope: { terrain: "marsh" } }),
+      binding: binding({ scope: { terrain: "forest" } }),
     });
-    expect(sidecar(packs.storyDir).bindings).toEqual([binding({ scope: { terrain: "marsh" } })]);
+    expect(json(packs.storyDir).beats).toEqual([
+      packBinding(binding({ scope: { terrain: "forest" } })),
+    ]);
+  });
+
+  it("keeps a binding's notes, flag guard and weights the editor does not show", async () => {
+    const raw = json(packs.storyDir);
+    raw.beats = [
+      {
+        id: "arrive-north",
+        beat: "space.arrive",
+        scope: { kingdom: "N" },
+        guard: { flag: "met-sage" },
+        pool: { refs: ["keep-bg"], mode: "random", weights: [2] },
+        notes: "keep this",
+      },
+    ];
+    packs.write("src/bloodtower-pack-ruined-keep/pack.json", JSON.stringify(raw));
+    const ws = await openWorkspace(packs.config, "ruined-keep");
+    expect(ws.active.bindings).toEqual([binding({ mode: "random" })]);
+    await applyAuthoring(packs.config, "ruined-keep", {
+      op: "binding.put",
+      binding: binding({ mode: "random", guard: { first_visit: true } }),
+    });
+    expect(json(packs.storyDir).beats).toEqual([
+      {
+        id: "arrive-north",
+        beat: "space.arrive",
+        scope: { kingdom: "N" },
+        guard: { flag: "met-sage", first_visit: true },
+        pool: { refs: ["keep-bg"], mode: "random", weights: [2] },
+        notes: "keep this",
+      },
+    ]);
+  });
+
+  it("reads legacy gamefoundry.json bindings and moves one to pack.json when it is edited", async () => {
+    packs.write(
+      "src/bloodtower-pack-ruined-keep/gamefoundry.json",
+      JSON.stringify({ version: 1, bindings: [binding(), binding({ id: "old-two" })] }),
+    );
+    const ws = await openWorkspace(packs.config, "ruined-keep");
+    expect(ws.active.bindings.map((b) => b.id)).toEqual(["arrive-north", "old-two"]);
+    expect(ws.rows.find((r) => r.key === "beats:space.arrive")?.variants).toBe(2);
+    // pack.json wins over a legacy binding with the same id.
+    await applyAuthoring(packs.config, "ruined-keep", {
+      op: "binding.put",
+      binding: binding({ scope: { terrain: "lake" } }),
+    });
+    expect(json(packs.storyDir).beats).toEqual([
+      packBinding(binding({ scope: { terrain: "lake" } })),
+    ]);
+    expect(sidecar(packs.storyDir).bindings).toEqual([binding({ id: "old-two" })]);
+    // Deleting a legacy-only binding removes it from the sidecar.
+    await applyAuthoring(packs.config, "ruined-keep", { op: "binding.delete", id: "old-two" });
+    expect(sidecar(packs.storyDir).bindings).toEqual([]);
+    const after = await openWorkspace(packs.config, "ruined-keep");
+    expect(after.active.bindings).toEqual([
+      binding({ scope: { terrain: "lake" }, mode: "shuffle-bag" }),
+    ]);
+  });
+
+  it("compiles Gamefoundry-authored bindings into the runtime pack", async () => {
+    await applyAuthoring(packs.config, "ruined-keep", { op: "binding.put", binding: binding() });
+    const report = await compileOpenPack(packs.config, "ruined-keep");
+    expect(report.ok).toBe(true);
+    const runtime = JSON.parse(
+      readFileSync(join(packs.config.packsDir, "ruined-keep", "manifest.json"), "utf8"),
+    );
+    expect(runtime.beats.story).toEqual([
+      expect.objectContaining({ id: "arrive-north", beat: "space.arrive" }),
+    ]);
   });
 
   it("refuses venue, modifiers the beat does not take and refs that are not assets", async () => {
@@ -270,15 +353,15 @@ describe("beat binding saves", () => {
       op: "binding.put",
       binding: binding({ id: "base-arrive", refs: ["hall-line"] }),
     });
-    const baseSidecar = readFileSync(join(packs.baseDir, AUTHORING_FILE), "utf8");
+    const basePack = readFileSync(join(packs.baseDir, "pack.json"), "utf8");
     expect(
       await codeOf(() =>
         applyAuthoring(packs.config, "ruined-keep", { op: "binding.delete", id: "base-arrive" }),
       ),
     ).toBe("GF_BASE_READONLY");
-    expect(readFileSync(join(packs.baseDir, AUTHORING_FILE), "utf8")).toBe(baseSidecar);
+    expect(readFileSync(join(packs.baseDir, "pack.json"), "utf8")).toBe(basePack);
     await applyAuthoring(packs.config, "base", { op: "binding.delete", id: "base-arrive" });
-    expect(sidecar(packs.baseDir).bindings).toEqual([]);
+    expect(json(packs.baseDir).beats).toEqual([]);
   });
 
   it("refuses to open a pack whose sidecar is invalid, with its code", async () => {

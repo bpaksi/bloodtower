@@ -1,5 +1,8 @@
 // Shared helpers for the API route handlers. Server-only.
+import type { WriteResult } from "../compile-report.ts";
 import { type ApiError, type ErrorCode, errorText, GfError } from "../errors.ts";
+import { autoCompile } from "./auto-compile.ts";
+import type { Config } from "./config.ts";
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
   GF_BAD_REQUEST: 400,
@@ -16,6 +19,13 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   GF_AUTHORING_INVALID: 422,
   GF_BINDING_INVALID: 422,
   GF_NOT_EDITABLE: 409,
+  GF_STUDIO: 422,
+  GF_RENDERER_MISSING: 409,
+  GF_APPROVE_CONFIRM: 403,
+  GF_ASSET_EXISTS: 409,
+  GF_DROP_INVALID: 422,
+  GF_AI_OFFLINE: 503,
+  GF_AI_RESPONSE: 502,
 };
 
 /** Log the error with its code and turn it into `{ error: { code, message } }`. */
@@ -48,4 +58,9 @@ export function stringField(body: Record<string, unknown>, name: string): string
     throw new GfError("GF_BAD_REQUEST", `"${name}" must be a non-empty string.`);
   }
   return value;
+}
+
+/** A write's answer: ok, plus what the compile-on-save did (never fails the write). */
+export async function saved(config: Config, packId: string): Promise<WriteResult> {
+  return { ok: true, compile: await autoCompile(config, packId) };
 }

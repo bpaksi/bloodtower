@@ -7,7 +7,16 @@ import {
   type SourceStoryPack,
   sourcePackSchema,
 } from "@dark-tower/pack-core";
-import { AUTHORING_FILE, type Authoring, emptyAuthoring, parseAuthoring } from "../authoring.ts";
+import {
+  AUTHORING_FILE,
+  type Authoring,
+  emptyAuthoring,
+  fromPackBinding,
+  mergeBindings,
+  type PackBinding,
+  parseAuthoring,
+  type StoredBinding,
+} from "../authoring.ts";
 import { errorText, GfError } from "../errors.ts";
 import { buildRows, type Mode, type Row } from "../rows.ts";
 import type { Config } from "./config.ts";
@@ -32,6 +41,11 @@ type Loaded<T extends SourcePack> = {
   raw: unknown;
   /** The pack's `gamefoundry.json` (empty when the file does not exist). */
   authoring: Authoring;
+  /**
+   * The layer's beat bindings: `pack.json`'s `beats`, then legacy `gamefoundry.json` bindings
+   * whose ids pack.json does not have.
+   */
+  bindings: StoredBinding[];
 };
 
 export type Workspace = {
@@ -149,7 +163,16 @@ async function load(dir: string): Promise<Loaded<SourcePack>> {
       .join("; ");
     throw new GfError("GF_PACK_INVALID", `${join(dir, PACK_FILE)}: ${issues}`);
   }
-  return { id: parsed.data.id, dir, pack: parsed.data, raw, authoring: await readAuthoring(dir) };
+  const authoring = await readAuthoring(dir);
+  const packBindings = (parsed.data.beats as PackBinding[]).map(fromPackBinding);
+  return {
+    id: parsed.data.id,
+    dir,
+    pack: parsed.data,
+    raw,
+    authoring,
+    bindings: mergeBindings(packBindings, authoring.bindings),
+  };
 }
 
 /** Open a pack by id: `base` mode for a base pack, `story` mode (base underneath) for a story. */
@@ -173,7 +196,7 @@ export async function openWorkspace(
       rows: buildRows({
         mode: "base",
         base: base.pack,
-        bindings: { story: [], base: base.authoring.bindings },
+        bindings: { story: [], base: base.bindings },
       }),
     };
   }
@@ -197,7 +220,7 @@ export async function openWorkspace(
       mode: "story",
       base: base.pack,
       story,
-      bindings: { story: active.authoring.bindings, base: base.authoring.bindings },
+      bindings: { story: active.bindings, base: base.bindings },
     }),
   };
 }
