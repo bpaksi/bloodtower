@@ -1,7 +1,8 @@
 import type { Pool, SourceAsset } from "../assets.ts";
+import type { SourceBeatBinding } from "../beats/binding.ts";
 import type { SourceCharacter } from "../character.ts";
 import { applyOverride, type Override } from "../inherit.ts";
-import type { Quest } from "../quest.ts";
+import type { Board, Quest } from "../quest.ts";
 import type { SourceBasePack, SourceStoryPack } from "../source.ts";
 import { type CompileIssue, issue } from "./issues.ts";
 
@@ -9,7 +10,24 @@ type BaseGameplay = Pick<
   SourceBasePack,
   "board" | "cover" | "building_types" | "quest_types" | "heroes" | "tuning" | "seal_boons"
 >;
-type StoryGameplay = Pick<SourceStoryPack, "settings" | "tower" | "scenes" | "items" | "endings">;
+type StoryGameplay = Pick<
+  SourceStoryPack,
+  | "settings"
+  | "tower"
+  | "scenes"
+  | "items"
+  | "endings"
+  | "playable"
+  | "tagline"
+  | "engine_min"
+  | "players"
+  | "day"
+  | "start"
+  | "setup"
+  | "game"
+  | "chapters"
+  | "seals"
+>;
 
 /** Base and story merged into one flat source-shaped pack, not yet stripped or validated. */
 export interface MergedPack extends BaseGameplay, StoryGameplay {
@@ -26,6 +44,8 @@ export interface MergedPack extends BaseGameplay, StoryGameplay {
   assetOwner: Record<string, string>;
   /** The source pack whose folder the cover is read from. */
   coverOwner?: string | undefined;
+  /** Beat bindings by layer, still with their authoring notes. */
+  beats: { story: SourceBeatBinding[]; base: SourceBeatBinding[] };
 }
 
 const OVERRIDE_ERROR = "pack-override-no-base";
@@ -138,6 +158,29 @@ function mergePool(
   return merged;
 }
 
+/**
+ * A story board over its base board: story spaces add or replace base spaces by id, a story region
+ * label replaces the base label with the same id, river crossings add, and the story's draft note
+ * wins.
+ */
+function mergeBoard(base: Board | undefined, story: Board | undefined): Board | undefined {
+  if (!base) return story;
+  if (!story) return base;
+  const storyRegions = new Set(story.region_labels.flatMap((label) => label.id ?? []));
+  const draftNote = story.draft_note ?? base.draft_note;
+  return {
+    spaces: { ...base.spaces, ...story.spaces },
+    region_labels: [
+      ...base.region_labels.filter(
+        (label) => label.id === undefined || !storyRegions.has(label.id),
+      ),
+      ...story.region_labels,
+    ],
+    river_crossings: [...base.river_crossings, ...story.river_crossings],
+    ...(draftNote === undefined ? {} : { draft_note: draftNote }),
+  };
+}
+
 /** Merge a base pack and, optionally, a story pack that extends it. */
 export function mergePacks(
   base: SourceBasePack,
@@ -170,6 +213,7 @@ export function mergePacks(
         ...shared,
         assetOwner,
         coverOwner: base.cover === undefined ? undefined : base.id,
+        beats: { story: [], base: base.beats },
       },
       issues,
     };
@@ -239,10 +283,7 @@ export function mergePacks(
     if (!Object.hasOwn(assets, id)) delete assetOwner[id];
   }
 
-  const board =
-    base.board || story.board
-      ? { spaces: { ...base.board?.spaces, ...story.board?.spaces } }
-      : undefined;
+  const board = mergeBoard(base.board, story.board);
   return {
     pack: {
       id: story.id,
@@ -261,6 +302,17 @@ export function mergePacks(
       scenes: story.scenes,
       items: story.items,
       endings: story.endings,
+      playable: story.playable,
+      tagline: story.tagline,
+      engine_min: story.engine_min,
+      players: story.players,
+      day: story.day,
+      start: story.start,
+      setup: story.setup,
+      game: story.game,
+      chapters: story.chapters,
+      seals: story.seals,
+      beats: { story: story.beats, base: base.beats },
       assetOwner,
       coverOwner:
         story.cover !== undefined ? story.id : base.cover !== undefined ? base.id : undefined,

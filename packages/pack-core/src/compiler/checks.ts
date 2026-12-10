@@ -1,6 +1,7 @@
+import { campaignTowerUnlockIssues } from "../campaign.ts";
 import { flagCoverageIssues, type LintStory, type PackIssue, questShapeIssues } from "../lint.ts";
+import type { Quest } from "../quest.ts";
 import { sceneDataIssues } from "../scenes.ts";
-import { towerUnlockIssues } from "../tower.ts";
 import { assetCycles } from "./cycles.ts";
 import { type CompileIssue, issue } from "./issues.ts";
 import type { MergedPack } from "./merge.ts";
@@ -8,69 +9,90 @@ import type { MergedPack } from "./merge.ts";
 export type CompileMode = "release" | "dev";
 
 /**
- * The story shape the P2 lints read. A pack-v3 pack has no chapter list yet, so its quests sit in
- * one chapter. Index 0 is never a real chapter number (they start at 1), so a Tower unlock that
- * names a chapter is reported as undeclared.
+ * The story shape the P2 lints read. The pack's own chapters come first, then one more chapter
+ * holding the top-level pack-v3 quests that no chapter lists. A chapter quest with a top-level
+ * quest's id is that quest: it is linted once, in its chapter, with the top-level quest's type,
+ * scene and place filling any field the chapter entry leaves out.
  */
 function lintStoryOf(pack: MergedPack) {
-  const questIds = Object.keys(pack.quests);
   const plainScenes = new Set((pack.scenes ?? []).map((scene) => scene.id));
-  const quests = Object.entries(pack.quests).map(([id, quest]) => ({
+  const lintQuest = (id: string, quest: Quest) => ({
     id,
     quest_type: quest.type,
     // A quest's `scene` is a presentation asset; it is also a plain scene when one has that id.
     scene: quest.scene !== undefined && plainScenes.has(quest.scene) ? quest.scene : undefined,
     place: quest.place.space === "random" ? undefined : { space: quest.place.space },
+  });
+  const chapters = (pack.chapters ?? []).map((chapter) => ({
+    ...chapter,
+    quests: chapter.quests.map((entry) => {
+      const topLevel = Object.hasOwn(pack.quests, entry.id) ? pack.quests[entry.id] : undefined;
+      if (topLevel === undefined) return entry;
+      const resolved = lintQuest(entry.id, topLevel);
+      return {
+        ...entry,
+        quest_type: entry.quest_type ?? resolved.quest_type,
+        scene: entry.scene ?? resolved.scene,
+        place: entry.place ?? resolved.place,
+      };
+    }),
   }));
+  const listed = new Set(chapters.flatMap((chapter) => chapter.quests.map((quest) => quest.id)));
+  const topLevel = Object.entries(pack.quests).filter(([id]) => !listed.has(id));
+  const questIds = topLevel.map(([id]) => id);
+  const quests = topLevel.map(([id, quest]) => lintQuest(id, quest));
   const story: LintStory = {
-    game: {},
-    chapters: [{ timed_beats: [], quests }],
+    game: pack.game ?? {},
+    chapters: [...chapters, { timed_beats: [], quests }],
     scenes: pack.scenes,
     endings: pack.endings,
   };
-  return { story, quests, questIds };
+  return { story, topLevelChapter: chapters.length, questIds };
 }
 
-/** `chapters.0.quests.3` reads as `quests.<id>` in a pack-v3 pack. */
-const questPath = (path: string, questIds: string[]): string =>
-  path.replace(/^chapters\.0\.quests\.(\d+)/, (whole, index: string) => {
-    const id = questIds[Number(index)];
-    return id === undefined ? whole : `quests.${id}`;
-  });
-
-const asErrors = (found: PackIssue[], pack: string, code: string, questIds: string[]) =>
-  found.map((item) =>
-    issue("error", item.rule, code, pack, questPath(item.path, questIds), item.message),
+/** `chapters.<n>.quests.3`, in the top-level quests' chapter, reads as `quests.<id>`. */
+const questPath = (path: string, topLevelChapter: number, questIds: string[]): string =>
+  path.replace(
+    new RegExp(`^chapters\\.${topLevelChapter}\\.quests\\.(\\d+)`),
+    (whole, index: string) => {
+      const id = questIds[Number(index)];
+      return id === undefined ? whole : `quests.${id}`;
+    },
   );
 
 /** P2-1 quest shape, P2-3 flag coverage, the DEC-645 Tower unlock and scene data cross-refs. */
 export function storyIssues(pack: MergedPack): CompileIssue[] {
-  const { story, quests, questIds } = lintStoryOf(pack);
-  if (pack.kind === "base")
-    return asErrors(questShapeIssues(story), pack.id, "pack-lint", questIds);
+  const { story, topLevelChapter, questIds } = lintStoryOf(pack);
+  const asErrors = (found: PackIssue[]) =>
+    found.map((item) =>
+      issue(
+        "error",
+        item.rule,
+        "pack-lint",
+        pack.id,
+        questPath(item.path, topLevelChapter, questIds),
+        item.message,
+      ),
+    );
+  if (pack.kind === "base") return asErrors(questShapeIssues(story));
   return [
-    ...asErrors(flagCoverageIssues(story), pack.id, "pack-lint", questIds),
+    ...asErrors(flagCoverageIssues(story)),
     ...asErrors(
-      towerUnlockIssues({
-        playable: true,
+      campaignTowerUnlockIssues({
+        playable: pack.playable,
         tower: pack.tower,
-        chapters: [{ index: 0, quests }],
+        chapters: pack.chapters,
+        quests: pack.quests,
         items: pack.items,
       }),
-      pack.id,
-      "pack-lint",
-      questIds,
     ),
     ...asErrors(
       sceneDataIssues({
-        chapters: [{ quests }],
+        chapters: story.chapters,
         scenes: pack.scenes,
         items: pack.items,
         endings: pack.endings,
       }),
-      pack.id,
-      "pack-lint",
-      questIds,
     ),
   ];
 }
