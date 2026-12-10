@@ -1,4 +1,6 @@
-import boardJson from "../../../../../../packs/base/board/spaces.json" with { type: "json" };
+// The physical Return to Dark Tower board: spaces, buildings, terrain and neighbours. It is the
+// same for every story, so the engine owns it (a runtime pack names spaces, never moves them).
+import boardJson from "../../board/spaces.json" with { type: "json" };
 import type { KingdomId } from "../chapter/board.ts";
 import { type BoardGraph, type BoardSpaceInput, buildBoardGraph } from "../chapter/board.ts";
 import type { PlayContent } from "../chapter/playState.ts";

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 /** Main-checkout ports. A worktree's `.wt.json` replaces them. They stay off tower-poc and the funeral POC. */
@@ -6,10 +7,12 @@ export const DEFAULT_DEV_PORT = 4787;
 export const DEFAULT_E2E_PORT = 4788;
 
 const APP_ROOT = resolve(import.meta.dirname, "../..");
-const REPO_ROOT = resolve(APP_ROOT, "../..");
 export const DEFAULT_DATA_DIR = join(APP_ROOT, "data");
-/** Top-level `packs/`. `.wt.json` `packsDir` replaces it. `PACKS_DIR` replaces both. */
-export const DEFAULT_PACKS_DIR = join(REPO_ROOT, "packs");
+/**
+ * Where Gamefoundry compiles runtime packs (pack-v3, #952): `~/BloodTower/packs/`. `.wt.json`
+ * `packsDir` replaces it. `PACKS_DIR` replaces both.
+ */
+export const DEFAULT_PACKS_DIR = join(homedir(), "BloodTower", "packs");
 
 /** Playwright's SQLite folder: under the checkout's data dir, never a shared temp path. */
 export const e2eDataDir = (dataDir: string): string => join(dataDir, "e2e");

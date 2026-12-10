@@ -1,8 +1,4 @@
-import { cpSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { type Browser, expect, type TestInfo, test } from "@playwright/test";
-import { unvoiceLines } from "../../server/pack/unvoiceLines.ts";
 import {
   attackAll,
   checkHelp,
@@ -21,6 +17,7 @@ import {
 } from "./support/battle.ts";
 import { actOn, deviceMain, holdsFor } from "./support/device.ts";
 import { measureMockup } from "./support/mockupDiff.ts";
+import { editedPacks, unvoiceStoryLines } from "./support/packs.ts";
 import { savedBattleKinds, savedClockEvents } from "./support/tower.ts";
 
 /**
@@ -42,15 +39,16 @@ type Seats = Pick<Game, "board" | "pad" | "session">;
 /** His three voiced lines in the test pack (#463). */
 const WARDEN_LINES = ["boss.opening~vo-01", "board.phase~vo-01", "board.falls~vo-01"] as const;
 
-/** A copy of the packs with his lines unvoiced: the audio-off run, on the host's 4 s timer. */
-const silentPacks = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "c5-boss-screen-silent-"));
-  const source = join(import.meta.dirname, "../../../../../packs");
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(source, id), join(root, id), { recursive: true });
-  }
-  unvoiceLines(root, WARDEN_LINES);
-  return root;
+const removers: (() => void)[] = [];
+test.afterAll(() => {
+  for (const remove of removers.splice(0)) remove();
+});
+
+/** The fixture with his lines unvoiced: the audio-off run, on the host's 4 s timer. */
+const silentPacks = async (): Promise<string> => {
+  const packs = await editedPacks(({ test: story }) => unvoiceStoryLines(story, WARDEN_LINES));
+  removers.push(packs.remove);
+  return packs.packsDir;
 };
 
 /** The board played this line: the browser played it, not only asked to. */
@@ -182,7 +180,7 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     // EV-08's audio-off run: his lines have no file, so each beat ends at 4 s.
     const game = await startGame(browser, testInfo, {
       seed: seedOf("fall", 2),
-      packsDir: silentPacks(),
+      packsDir: await silentPacks(),
     });
     try {
       await meetTheWarden(game);

@@ -1,4 +1,4 @@
-import type { PackCondition } from "../../../protocols/pack-v2/conditions.ts";
+import type { PackCondition } from "@dark-tower/pack-core";
 import type { ChapterResult } from "../chapter/loop.ts";
 
 /*

@@ -1,0 +1,23 @@
+import {
+  compileEditedFixture,
+  type SourceJson,
+  unvoiceStoryLines,
+} from "../../../server/pack/fixture.ts";
+
+/*
+ * The compiled pack-v3 fixture the e2e host plays (#956). `playwright.config.ts` compiles
+ * `packs/fixture` once per run and names the folder in `BT_E2E_PACKS_DIR`; a spec that needs an
+ * edited pack compiles its own copy with `editedPacks` and removes it when done.
+ */
+export const e2ePacksDir = (): string => {
+  const dir = process.env.BT_E2E_PACKS_DIR;
+  if (!dir)
+    throw new Error("BT_E2E_PACKS_DIR is not set: run the specs through playwright.config.ts.");
+  return dir;
+};
+
+export const editedPacks = (edit: (packs: { base: SourceJson; test: SourceJson }) => void) =>
+  compileEditedFixture(edit);
+
+export type { SourceJson };
+export { unvoiceStoryLines };

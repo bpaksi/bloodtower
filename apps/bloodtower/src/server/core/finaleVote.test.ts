@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
@@ -11,6 +10,7 @@ import { projectShellView } from "../../engine/loops/session/view.ts";
 import { openVoteSilence } from "../../engine/loops/tower/loop.ts";
 import { project } from "../../engine/views/project.ts";
 import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import { deserializeShellState, serializeShellState } from "./serialize.ts";
 
@@ -19,7 +19,7 @@ import { deserializeShellState, serializeShellState } from "./serialize.ts";
  * order of the two endings, through the session step shell on the real packs.
  */
 
-const catalog = loadStoryCatalog(join(import.meta.dirname, "../../../../../packs"));
+const catalog = loadStoryCatalog(FIXTURE_PACKS_DIR);
 
 type Event = Parameters<typeof stepShell>[1];
 

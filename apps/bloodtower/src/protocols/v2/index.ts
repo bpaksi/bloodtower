@@ -84,6 +84,8 @@ export {
   type PieceCheckView,
   packedLineSchema,
   pieceCheckViewSchema,
+  type StageBeatView,
+  stageBeatSchema,
   TOMB_DIRECTIONS,
   TOMB_SIDES,
   TOMB_VIEWS,

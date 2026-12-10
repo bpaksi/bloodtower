@@ -49,6 +49,7 @@ import {
   takeTowerRefusal,
 } from "../tower/loop.ts";
 import { applyTowerTestSeed } from "../tower/testSeed.ts";
+import { beatsBetween, snapshotBeats } from "./beats.ts";
 import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
   applyTowerResult,
@@ -1011,7 +1012,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           isPurseAmount(next.startingPurse) ? next.startingPurse : null,
         );
         // F1/03 (DEC-949): the pack's quests and chapter plan, before the test marker below.
-        configureStoryPlay(next.play, story?.play);
+        configureStoryPlay(next.play, story?.play, next.seed);
         // TEST ONLY (F1/02): `~test-quest:` opens a fixture quest at a space; no marker, no change.
         applyQuestTestSeed(next.play, next.seed);
         // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
@@ -1213,9 +1214,12 @@ export const stepShell = (state: ShellState, event: ShellEvent): ShellStepResult
   const held: HintHold | null = mayStartHint(state) ? captureHintHold(state) : null;
   // Key moments (Q-C3-18): the play state is changed in place, so read it before the step.
   const momentsBefore = snapshotMoments(state);
+  const beatsBefore = snapshotBeats(state);
   const result = stepShellCore(state, event);
   const { state: kept, extra } = applyHints(result.state, result.effects);
   extra.push(...momentsBetween(kept, momentsBefore, snapshotMoments(kept)));
+  // The Engine Beat Registry (#954): the beats this step made, with their runtime context.
+  extra.push(...beatsBetween(kept, beatsBefore, snapshotBeats(kept)));
   let next = kept;
   // A hint is the loop's first beat: the iPads keep the screen they had before the step, greyed,
   // until the hint ends. The Story board shows the hint; it is never held back.

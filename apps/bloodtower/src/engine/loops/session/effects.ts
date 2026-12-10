@@ -170,7 +170,36 @@ export const skullNoBuildingEffect = (night: number) => ({
   message: `Night ${night}: a skull found no standing building in two kingdoms, so none fell.`,
 });
 
+/**
+ * One Engine Beat Registry event (#954): the moment and its runtime context, never an asset id.
+ * `seq` is the event that made it and `index` its place among that event's beats. The host
+ * resolves it against the story's bindings and puts the result on the Story board.
+ */
+export const beatEffectV1 = z.object({
+  kind: z.literal("beat"),
+  v: z.literal(1),
+  seq: z.number().int().min(0),
+  index: z.number().int().min(0),
+  beat: z.string().min(1).max(64),
+  context: z.object({
+    space: z.string().optional(),
+    building_type: z.string().optional(),
+    kingdom: z.string().optional(),
+    terrain: z.string().optional(),
+    quest: z.string().optional(),
+    quest_type: z.string().optional(),
+    character: z.string().optional(),
+    boss: z.string().optional(),
+    mood: z.string().optional(),
+    phase: z.string().optional(),
+    chapter: z.string().optional(),
+    first_visit: z.boolean().optional(),
+    flags: z.array(z.string()).readonly().optional(),
+  }),
+});
+
 export const shellEffectSchema = z.discriminatedUnion("kind", [
+  beatEffectV1,
   viewRefreshEffectV1,
   autosaveWriteEffectV1,
   gameRecordEffectV1,

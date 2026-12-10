@@ -1,11 +1,9 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import { openDatabase } from "../../server/db/client.ts";
 import { projectGameRecords } from "../../server/events/gameStats.ts";
 import { createEventStore } from "../../server/events/store.ts";
-import { unvoiceOutcomeLines } from "../../server/pack/unvoiceOutcome.ts";
 import {
   enterWithoutTower,
   enterWithTower,
@@ -18,6 +16,7 @@ import {
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
 import { act, betweenTurnButtons, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
+import { editedPacks, unvoiceStoryLines } from "./support/packs.ts";
 
 /**
  * C3/16 (SCR-018, UI-046): the outcome scene on the Story board (1920×1080) and iPad portrait
@@ -50,44 +49,43 @@ const SUMMARY_RE = /^\d+ days\. \d+ quests done\. \d+ skulls on the board\.$/;
 
 type Space = { id: string; kingdom: string; building: string | null };
 const EAST_BUILDINGS = (
-  JSON.parse(
-    readFileSync(join(import.meta.dirname, "../../../../../packs/base/board/spaces.json"), "utf8"),
-  ) as { spaces: Space[] }
+  JSON.parse(readFileSync(join(import.meta.dirname, "../../engine/board/spaces.json"), "utf8")) as {
+    spaces: Space[];
+  }
 ).spaces.filter((space) => space.kingdom === "E" && space.building);
 if (EAST_BUILDINGS.length < 4) throw new Error("The base board needs four buildings in E.");
 
 const boardMain = (page: Page) => page.locator("main.bt-board");
 
-const copyPacks = (prefix: string): string => {
-  const root = mkdtempSync(join(tmpdir(), prefix));
-  const source = join(import.meta.dirname, "../../../../../packs");
-  for (const id of ["base", "test", "dracula"]) {
-    cpSync(join(source, id), join(root, id), { recursive: true });
-  }
-  return root;
-};
+/** The outcome narrator lines of the fixture story (#684). */
+const OUTCOME_LINES = [
+  "chapter-win.01~vo-01",
+  "chapter-win.03~vo-01",
+  "finale-win.shattered~vo-01",
+  "finale-win.oath~vo-01",
+  "finale-loss.skulls~vo-01",
+  "finale-loss.corruption~vo-01",
+  "finale-loss.fallen-buildings~vo-01",
+];
+
+type Packs = Awaited<ReturnType<typeof editedPacks>>;
 
 /** The packs with no outcome narration clip, so each outcome beat runs on the host's 4 s timer. */
-const silentPacks = (): string => {
-  const root = copyPacks("c3-outcome-silent-");
-  unvoiceOutcomeLines(root);
-  return root;
-};
+const silentPacks = () => editedPacks(({ test: story }) => unvoiceStoryLines(story, OUTCOME_LINES));
 
-/** The packs with a clip listed for the skulls loss line that no browser can play (#684). */
-const brokenClipPacks = (lineId: string): string => {
-  const root = copyPacks("c3-outcome-clip-");
-  const assets = join(root, "test", "assets");
-  writeFileSync(join(assets, "broken-line.m4a"), "not audio");
-  const entry = {
-    kind: "line",
-    file: "broken-line.m4a",
-    size: { seconds: 6 },
-    captions: [COPY.lossSkulls],
-    status: "final",
-  };
-  writeFileSync(join(assets, "index.json"), JSON.stringify({ assets: { [lineId]: entry } }));
-  return root;
+/** The packs with a clip for one loss line that no browser can play (#684); the rest have none. */
+const brokenClipPacks = async (lineId: string): Promise<Packs> => {
+  const packs = await editedPacks(({ test: story }) =>
+    unvoiceStoryLines(
+      story,
+      OUTCOME_LINES.filter((id) => id !== lineId),
+    ),
+  );
+  const manifest = JSON.parse(readFileSync(join(packs.packsDir, "test", "manifest.json"), "utf8"));
+  const file = manifest.assets[lineId]?.file;
+  if (typeof file !== "string") throw new Error(`The fixture story has no clip for ${lineId}.`);
+  writeFileSync(join(packs.packsDir, "test", file), "not audio");
+  return packs;
 };
 
 const installSendCounter = async (page: Page) => {
@@ -149,15 +147,16 @@ const openTable = async (
   browser: Browser,
   testInfo: TestInfo,
   options: {
-    packsDir?: string;
-    /** The repo's packs as they are, draft narrator clips and all. */
+    packs?: Packs;
+    /** The fixture as it compiles, every narrator clip and all. */
     voiced?: boolean;
     tower?: boolean;
     seed?: string;
     hints?: "on" | "off";
   } = {},
 ): Promise<Table> => {
-  const packsDir = options.packsDir ?? (options.voiced ? undefined : silentPacks());
+  const packs = options.packs ?? (options.voiced ? undefined : await silentPacks());
+  const packsDir = packs?.packsDir;
   const host = await startAcceptanceHost(testInfo, {
     seed: options.seed ?? BASE_SEED,
     fakeWait: true,
@@ -210,7 +209,7 @@ const openTable = async (
       await padContext.close();
       await boardContext.close();
       await host.host.close();
-      if (packsDir) rmSync(packsDir, { recursive: true, force: true });
+      packs?.remove();
     },
   };
 };
@@ -671,7 +670,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     const lineId = "finale-loss.skulls~vo-01";
     const table = await openTable(browser, testInfo, {
       seed: `${BASE_SEED}~test-supply:1~test-kingdom:E`,
-      packsDir: brokenClipPacks(lineId),
+      packs: await brokenClipPacks(lineId),
     });
     try {
       await playUntilOutcome(table);

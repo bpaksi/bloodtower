@@ -1,5 +1,5 @@
+import type { PackPlainScene } from "@dark-tower/pack-core";
 import { eventRng } from "@dark-tower/rng";
-import type { PackPlainScene } from "../../../protocols/pack-v2/scenes.ts";
 import { type PlainScene, type SceneOption, sceneFromPack } from "./scene.ts";
 
 /*

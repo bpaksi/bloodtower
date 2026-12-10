@@ -9,7 +9,6 @@ import { plan, ROOT_CONFIG, readPackages, TOUCHED_ONLY } from "./pre-commit-chec
 // A cut-down copy of the real workspace: two apps with parts, one single-package app, two shared packages.
 const PACKAGES = [
   { name: "bloodtower", dir: "apps/bloodtower", deps: [] },
-  { name: "bloodtower-assets", dir: "apps/bloodtower/src/assets", deps: [] },
   { name: "bloodtower-e2e", dir: "apps/bloodtower/src/e2e", deps: [] },
   { name: "bloodtower-engine", dir: "apps/bloodtower/src/engine", deps: ["@dark-tower/rng"] },
   { name: "bloodtower-protocols", dir: "apps/bloodtower/src/protocols", deps: [] },
@@ -66,19 +65,14 @@ describe("pre-commit plan", () => {
     assert.equal(todo.hookTests, false);
   });
 
-  it("leaves the slow suite out unless a staged file is inside it, and says so", () => {
-    assert.ok(TOUCHED_ONLY.has("bloodtower-assets"));
-    const engine = plan(["apps/bloodtower/src/engine/step.ts"], PACKAGES);
-    assert.deepEqual(engine.skipped, ["bloodtower-assets"]);
-
-    const assets = plan(["apps/bloodtower/src/assets/pack/cli.ts"], PACKAGES);
-    assert.deepEqual(assets.packages, ["bloodtower-assets", ...BLOODTOWER_FAST].sort());
-    assert.deepEqual(assets.skipped, []);
+  it("has no slow suite since the pack-v2 asset tooling went (#956)", () => {
+    assert.equal(TOUCHED_ONLY.size, 0);
+    assert.deepEqual(plan(["apps/bloodtower/src/engine/step.ts"], PACKAGES).skipped, []);
   });
 
-  it("runs every Bloodtower part, the slow suite included, and the pack lint for a pack", () => {
+  it("runs every Bloodtower part and the pack lint for a pack", () => {
     const todo = plan(["packs/dracula/cast.yaml"], PACKAGES);
-    assert.deepEqual(todo.packages, ["bloodtower-assets", ...BLOODTOWER_FAST].sort());
+    assert.deepEqual(todo.packages, BLOODTOWER_FAST);
     assert.deepEqual(todo.skipped, []);
     assert.equal(todo.packLint, true);
   });
@@ -92,7 +86,7 @@ describe("pre-commit plan", () => {
       "tower-poc",
       "tower-poc-server",
     ]);
-    assert.deepEqual(todo.skipped, ["bloodtower-assets"]);
+    assert.deepEqual(todo.skipped, []);
   });
 
   it("follows a dependency two steps: rng to the engine to the server", () => {
@@ -197,7 +191,6 @@ describe("readPackages", () => {
     for (const name of [
       "bloodtower-engine",
       "bloodtower-server",
-      "bloodtower-assets",
       "game-workbench-web",
       "@dark-tower/tower",
     ]) {

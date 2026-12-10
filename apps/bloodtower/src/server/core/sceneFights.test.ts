@@ -11,6 +11,7 @@ import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -19,7 +20,7 @@ import { type CoreSession, createCoreSession } from "./session.ts";
 
 /** C4 / 04 EV-04, EV-05: the test pack's Ambush and Last Stand, played in a hosted game. */
 
-const catalog = loadStoryCatalog(join(import.meta.dirname, "../../../../../packs"));
+const catalog = loadStoryCatalog(FIXTURE_PACKS_DIR);
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d"];
 
 const dirs: string[] = [];

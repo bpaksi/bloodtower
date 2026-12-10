@@ -47,7 +47,7 @@ const LEAVE = "--qleave";
 
 type Space = { id: string; adjacent: string[] };
 const spaces = JSON.parse(
-  readFileSync(join(import.meta.dirname, "../../../../../packs/base/board/spaces.json"), "utf8"),
+  readFileSync(join(import.meta.dirname, "../../engine/board/spaces.json"), "utf8"),
 ) as { spaces: Space[] };
 
 /** The shortest path of space ids from `from` to `to`, `from` left out. */

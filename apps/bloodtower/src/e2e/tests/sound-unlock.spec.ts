@@ -13,6 +13,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { act } from "./support/device.ts";
+import { e2ePacksDir } from "./support/packs.ts";
 
 declare global {
   interface Window {
@@ -82,7 +83,7 @@ const restartHost = async (port: number): Promise<SessionHost> => {
         port,
         host: "127.0.0.1",
         webRoot: WEB_ROOT,
-        packsDir: config.packsDir,
+        packsDir: e2ePacksDir(),
         databasePath,
         tower: bloodtowerTowerFromMock(tower),
         towerWatchMs: 50,

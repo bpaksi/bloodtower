@@ -1,6 +1,5 @@
 import { resolve } from "node:path";
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { loadConfig } from "../../server/config.ts";
 import { startSessionHost } from "../../server/hub/host.ts";
 import { createMockTower, type MockTower } from "../../server/tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../../server/tower/testAdapter.ts";
@@ -13,6 +12,7 @@ import {
 } from "./support/acceptance.ts";
 import { actOn, deviceMain, holdsFor, readStatus, untilScreen } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
+import { e2ePacksDir } from "./support/packs.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
 const BOARD = { width: 1920, height: 1080 } as const;
@@ -242,7 +242,7 @@ const restartHost = async (
     port,
     host: "127.0.0.1",
     webRoot: WEB_ROOT,
-    packsDir: loadConfig({ env: {} }).packsDir,
+    packsDir: e2ePacksDir(),
     databasePath: session.databasePath,
     tower: bloodtowerTowerFromMock(tower),
     towerWatchMs: 50,
