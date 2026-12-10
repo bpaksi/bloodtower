@@ -1,0 +1,4100 @@
+{
+  "about": "v2 reference replay of The Ruined Keep (packs/test over packs/base), recorded before pack-v2 was removed (#956). Replay `events` in order through stepShell from initialShellState({ sessionId: \"replay\", seed }) with the story catalog's stories and default play content; each checkpoint's `play` (PlayState without its board content) and `playDigest` (sha256 of that JSON) must match. #957 asserts the v3 replay against it.",
+  "recordedAt": "44ef64ff7d8e075dc07f6c1f24fad463585896cb",
+  "seed": "ruined-keep-v2-reference",
+  "storyId": "test",
+  "basePack": "base",
+  "autoplay": "engine/sim/autoplay.ts pickPress with createRng(seed), (menu, gear and pause prompts left out) until day 5 begins; every open engine wait (day, chapter, outcome, building, battle, tomb) is ended first with a timeout wait-end, as the host timer does",
+  "eventCount": 117,
+  "events": [
+    {
+      "kind": "start-session",
+      "v": 1,
+      "sessionId": "replay",
+      "seed": "ruined-keep-v2-reference"
+    },
+    {
+      "kind": "device-join",
+      "v": 1,
+      "deviceId": "replay-pad"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "base-board-done",
+      "actionId": "board-set-up"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "tower-connect",
+      "actionId": "tower-connect"
+    },
+    {
+      "kind": "tower-result",
+      "v": 1,
+      "capabilityId": "tower.connect",
+      "ok": true
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "tower-calibrate",
+      "actionId": "tower-calibrate"
+    },
+    {
+      "kind": "tower-result",
+      "v": 1,
+      "capabilityId": "tower.calibrate",
+      "ok": true
+    },
+    {
+      "kind": "tower-snapshot",
+      "v": 1,
+      "tower": {
+        "connection": "connected",
+        "calibrated": {
+          "state": "known",
+          "calibrated": true
+        }
+      }
+    },
+    {
+      "kind": "focus-story",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "storyId": "test"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-pick-story-test",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-game-settings",
+      "actionId": "continue"
+    },
+    {
+      "kind": "hero-hold",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "heroId": "hero-a",
+      "action": "take"
+    },
+    {
+      "kind": "hero-hold",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "heroId": "hero-b",
+      "action": "take"
+    },
+    {
+      "kind": "hero-hold",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "heroId": "hero-c",
+      "action": "take"
+    },
+    {
+      "kind": "hero-hold",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "heroId": "hero-d",
+      "action": "take"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-claim-heroes",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-setup-seals-and-skulls",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-setup-place-heroes",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "spin-setup-starting-purse",
+      "actionId": "spin"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-setup-starting-purse",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-begin",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-opening-grey-stair-01",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-opening-grey-stair-02",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-opening-grey-stair-03",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "continue-opening-grey-stair-04",
+      "actionId": "continue"
+    },
+    {
+      "kind": "wait-end",
+      "v": 1,
+      "waitId": "chapter-card-1",
+      "cause": "timeout"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "day-1-roll-done",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-the-decaying-wilds",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-jewel-hills",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-b",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-dragontooth-lake",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-b",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-utars-barrows",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-b",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-a--N-broken-lands",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-a",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-a--N-lodestone-mountains",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-a",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--S-the-cloister",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--S-sands-of-madness",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-c",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-d--W-the-grass-sea",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-d--N-tower-scar-desert",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-d",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-drop-day-1",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-record--1--E-inner-kinghills",
+      "actionId": "record"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "day-2-roll-done",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-lesser-tombstones",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-greater-tombstones",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "enter--hero-b--E-greater-tombstones",
+      "actionId": "enter"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "leave--hero-b",
+      "actionId": "leave"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-a--N-fivepint",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-a",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--E-forest-of-shades",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--E-bleak-wastes",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-upper-ice-fangs",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-greenbridge",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-c",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "enter--hero-c--N-upper-ice-fangs",
+      "actionId": "enter"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "leave--hero-c",
+      "actionId": "leave"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-peaks-of-the-djinn",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-c",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-peaks-of-the-djinn",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-c",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--E-bleak-wastes",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-c",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-greenbridge",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-c",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "enter--hero-c--N-upper-ice-fangs",
+      "actionId": "enter"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "leave--hero-c",
+      "actionId": "leave"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "enter--hero-c--N-upper-ice-fangs",
+      "actionId": "enter"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "leave--hero-c",
+      "actionId": "leave"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-lower-ice-fangs",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-c",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-d--N-upper-ice-fangs",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-d",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-drop-day-2",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-record--2--N-upper-ice-fangs",
+      "actionId": "record"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-record--2--W-anza",
+      "actionId": "record"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "day-3-roll-done",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-utars-barrows",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-b",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-b",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-a--N-pearl-of-the-north",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-a",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-a",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "event-choice--hero-a--lose-turn",
+      "actionId": "choose"
+    },
+    {
+      "kind": "wait-end",
+      "v": 1,
+      "waitId": "event-day-3-hero-a",
+      "cause": "timeout"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-dayside",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-lower-ice-fangs",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-c",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-d--N-lower-ice-fangs",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-d",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "wait-end",
+      "v": 1,
+      "waitId": "event-day-3-hero-d",
+      "cause": "timeout"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-drop-day-3",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-record--3--N-upper-ice-fangs",
+      "actionId": "record"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "day-4-roll-done",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-big-sister",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-b",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-the-decaying-wilds",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-b",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--E-lesser-tombstones",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-b--S-middle-sister",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-b",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "wait-end",
+      "v": 1,
+      "waitId": "event-day-4-hero-b",
+      "cause": "timeout"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-pearl-of-the-north",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-lodestone-mountains",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-radiant-mountains",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-c--N-broken-lands",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "back--hero-c",
+      "actionId": "back"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-c",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-d--N-the-tundra",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "walk--hero-d--N-rimeweald",
+      "actionId": "walk"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "end-turn--hero-d",
+      "actionId": "end-turn"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-drop-day-4",
+      "actionId": "continue"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-record--4--E-duwani",
+      "actionId": "record"
+    },
+    {
+      "kind": "press",
+      "v": 1,
+      "deviceId": "replay-pad",
+      "promptId": "skull-record--4--S-howling-desert",
+      "actionId": "record"
+    }
+  ],
+  "checkpoints": [
+    {
+      "afterEvent": 21,
+      "day": 1,
+      "play": null,
+      "playDigest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "afterEvent": 22,
+      "day": 1,
+      "play": null,
+      "playDigest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "afterEvent": 23,
+      "day": 1,
+      "play": null,
+      "playDigest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "afterEvent": 24,
+      "day": 1,
+      "play": null,
+      "playDigest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "afterEvent": 25,
+      "day": 0,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 0,
+        "rngSeq": 1,
+        "dayRolls": {},
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "826a1c3421b43d1c425440f495cbe3d90292f8143ebe5c1eea96b3b2c4d0abb3"
+    },
+    {
+      "afterEvent": 26,
+      "day": 0,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "5d006777ead949af2d9e3785425b99e966a58555f5c946c5b4c9e2f8e7598523"
+    },
+    {
+      "afterEvent": 28,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "9f35f571e2a34932fc3dbe8dd49ca921b75db3737d787b7a8511b7e536b57893"
+    },
+    {
+      "afterEvent": 29,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "bfb4c010fb366f456896c3a8e13f4619e7026631bd0401266bb11f02add6c4c7"
+    },
+    {
+      "afterEvent": 31,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "e1efc8243885c2cdd6fcf84966a3a12efebfe2fc2a6c55e219146bb037619150"
+    },
+    {
+      "afterEvent": 33,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "926545f122a2061cfcdc68045445017aa537282051edfc962f32adcd2a03bcd2"
+    },
+    {
+      "afterEvent": 35,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "d500420d01683b1ba1ff0f23bbc4f0e64a0025d8a4141ae34ba28e489ad79ec1"
+    },
+    {
+      "afterEvent": 37,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "0621daeb089c7318eece5b806167c3cb62f4f5e47dfbb2b83bc39278a727e93e"
+    },
+    {
+      "afterEvent": 39,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "726324012248a7284eb9358aa2fc0c98ed5e25f6f564a9aa3efe1ef538c71c16"
+    },
+    {
+      "afterEvent": 40,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "5464298a5b8081bb29b4554d45b9b4f01615ef8d2a66dfeac2ce868345099bbd"
+    },
+    {
+      "afterEvent": 42,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "4d7447a49c371b80580996beb18303ca05dc5a22448d62620c3e177a4d19295d"
+    },
+    {
+      "afterEvent": 43,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 1,
+        "rngSeq": 5,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 3,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": null,
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "33ecf7e4091af38a3f4f92cc996f99aaea8541fce77135ee925e1f86e665c705"
+    },
+    {
+      "afterEvent": 46,
+      "day": 1,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "3ad0b5ccb920268a69567355ff1240824b10fee757f27376d52652eae33c21b3"
+    },
+    {
+      "afterEvent": 48,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "edcaa2124c12df2fb56e2fe07a6c86c7b2c4fa6d175b2bba50a200d04184e8a1"
+    },
+    {
+      "afterEvent": 49,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "627ac30522187ed1ab00975bd07f8812b58e3794dfcf4b1b20d5cd001bc3d891"
+    },
+    {
+      "afterEvent": 50,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "8482dd201ca5b75c0674233c96ee5327569e2f44ee3d0ce0f9fa0a017e865ab3"
+    },
+    {
+      "afterEvent": 51,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "627ac30522187ed1ab00975bd07f8812b58e3794dfcf4b1b20d5cd001bc3d891"
+    },
+    {
+      "afterEvent": 52,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "7c69b397466d176997d3cde1a58a0e1ede98d2d4dc43943453dc233ff8a738cc"
+    },
+    {
+      "afterEvent": 54,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "4f6d3e4310626d46a72f54cc647eaf1d5ca1ecc6ddcd35c18f3127a9b361f814"
+    },
+    {
+      "afterEvent": 55,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "c1a093a6973ca29f617942781fb32de3e3deda13778ac574fd5f0a8ac4c9e962"
+    },
+    {
+      "afterEvent": 56,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "eac0ed4bd3bdc64fbe71cc139b4e14099e02ae297caf99bd09eeb9f855c10393"
+    },
+    {
+      "afterEvent": 57,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "8ab1861c65cc74f82d88ded63f9103746ca460f69bc69b852fa2c1adfc4fb2b7"
+    },
+    {
+      "afterEvent": 59,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "eacfeec6af2c20d771e7ae4b6efd0fd86b60e33dcc2020ac1a7cc86fad0f5834"
+    },
+    {
+      "afterEvent": 60,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "eac0ed4bd3bdc64fbe71cc139b4e14099e02ae297caf99bd09eeb9f855c10393"
+    },
+    {
+      "afterEvent": 61,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "b6e2344886161561a3ab1eee0f1622bb446fb61fbf89bd6dac934a5142a86da4"
+    },
+    {
+      "afterEvent": 63,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "b6e2344886161561a3ab1eee0f1622bb446fb61fbf89bd6dac934a5142a86da4"
+    },
+    {
+      "afterEvent": 65,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "3bf94b842efb949f4b11c3d71aa04f35d956c366f96e1db88f9440276a232741"
+    },
+    {
+      "afterEvent": 67,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "8ab1861c65cc74f82d88ded63f9103746ca460f69bc69b852fa2c1adfc4fb2b7"
+    },
+    {
+      "afterEvent": 69,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "eacfeec6af2c20d771e7ae4b6efd0fd86b60e33dcc2020ac1a7cc86fad0f5834"
+    },
+    {
+      "afterEvent": 70,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "eac0ed4bd3bdc64fbe71cc139b4e14099e02ae297caf99bd09eeb9f855c10393"
+    },
+    {
+      "afterEvent": 71,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "eacfeec6af2c20d771e7ae4b6efd0fd86b60e33dcc2020ac1a7cc86fad0f5834"
+    },
+    {
+      "afterEvent": 72,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "eac0ed4bd3bdc64fbe71cc139b4e14099e02ae297caf99bd09eeb9f855c10393"
+    },
+    {
+      "afterEvent": 73,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "dc3c876be2021c487b64db992c5a1d5e516544b40c8bea5407afaa44379d5643"
+    },
+    {
+      "afterEvent": 75,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 2,
+        "rngSeq": 9,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 4,
+          "hero-d": 4
+        },
+        "lastSkull": {
+          "kingdom": "E",
+          "spaceId": "E-inner-kinghills",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "7a603fc88d1bedbba9f5ce229c4fc1c7cc199bf1445c3d2ae1555ee91826774f"
+    },
+    {
+      "afterEvent": 79,
+      "day": 2,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 3,
+        "rngSeq": 13,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "W",
+          "spaceId": "W-anza",
+          "building": "village"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "9a8dab4c4448b752998f98a21b9a9b1800536b4172c58c74fd1fb33746474b7f"
+    },
+    {
+      "afterEvent": 81,
+      "day": 3,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 3,
+        "rngSeq": 13,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "W",
+          "spaceId": "W-anza",
+          "building": "village"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "c6e4c97b2f6515b9373a1a27ccf6484aa0797730e6f7ce1887e75707d92dbcb2"
+    },
+    {
+      "afterEvent": 84,
+      "day": 3,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 3,
+        "rngSeq": 13,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "W",
+          "spaceId": "W-anza",
+          "building": "village"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "55c49f28439e8f10e0af9a1c85a6b539a2056a0a996761e970cea341fa6ff2d4"
+    },
+    {
+      "afterEvent": 87,
+      "day": 3,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 3,
+        "rngSeq": 13,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "W",
+          "spaceId": "W-anza",
+          "building": "village"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "9a8dab4c4448b752998f98a21b9a9b1800536b4172c58c74fd1fb33746474b7f"
+    },
+    {
+      "afterEvent": 89,
+      "day": 3,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 3,
+        "rngSeq": 13,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "W",
+          "spaceId": "W-anza",
+          "building": "village"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "b1591d34d29ebbc98e7acbe899250891f4f8fe73747dd13847ef338c7a27b343"
+    },
+    {
+      "afterEvent": 90,
+      "day": 3,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 3,
+        "rngSeq": 13,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "W",
+          "spaceId": "W-anza",
+          "building": "village"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "2785dabc8a19e1b1324c5b1567a63f9b1ae9c90ce2fe55f286567c236354f600"
+    },
+    {
+      "afterEvent": 92,
+      "day": 3,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 3,
+        "rngSeq": 13,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "W",
+          "spaceId": "W-anza",
+          "building": "village"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "4ea4ac092b814de36179d45c8a0f3f849054f133a09bd1f1ffd62d4cc2155360"
+    },
+    {
+      "afterEvent": 93,
+      "day": 3,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 3,
+        "rngSeq": 13,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "W",
+          "spaceId": "W-anza",
+          "building": "village"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "4ea4ac092b814de36179d45c8a0f3f849054f133a09bd1f1ffd62d4cc2155360"
+    },
+    {
+      "afterEvent": 96,
+      "day": 3,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "da1392d52aa82770ff16359548583a2d403f3fcc656edee5a6e21ed5d0f3213e"
+    },
+    {
+      "afterEvent": 98,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "44ec3e59e40c37f504091a3eb71ef4df2198009a6f59e9a905e0fb44c0a13a63"
+    },
+    {
+      "afterEvent": 100,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "3cd6987c5acaa2f4b0184bf8f9bd3465b1ca63d6c9e3e1869337ec9e19c61061"
+    },
+    {
+      "afterEvent": 102,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "7b008b475fbcc362439bda24c88b580a6039050beafdea670abd92a1d9f2b30d"
+    },
+    {
+      "afterEvent": 103,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "27afeda9c00dff603c49334a22cad9cffaffb15500a3e275e8d1f0aff45ea8fd"
+    },
+    {
+      "afterEvent": 104,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "27afeda9c00dff603c49334a22cad9cffaffb15500a3e275e8d1f0aff45ea8fd"
+    },
+    {
+      "afterEvent": 106,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "2e350ae06f296b886b9ffd9c8ba0eca33bce386ea9626cb3608f4217109f9504"
+    },
+    {
+      "afterEvent": 107,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "9fe14a4b6db525bd60accb0272edf74dafc2d9564b5e3071db236a4b64b29157"
+    },
+    {
+      "afterEvent": 108,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "1d19285918eb4b1cdae465747e2ff25cff39be416a48a25c96056df9367aab7f"
+    },
+    {
+      "afterEvent": 109,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "23f430270dd16ee8737d74c36d9113a80c5a3f03aa49d92b82f5607c8ee03ef6"
+    },
+    {
+      "afterEvent": 112,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "695e880a3081e9993f5f2a27ef8018ed9d2d3717a4b692e2b39626f7dac2fd3e"
+    },
+    {
+      "afterEvent": 113,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 4,
+        "rngSeq": 17,
+        "dayRolls": {
+          "hero-b": 2,
+          "hero-a": 5,
+          "hero-c": 4,
+          "hero-d": 2
+        },
+        "lastSkull": {
+          "kingdom": "N",
+          "spaceId": "N-upper-ice-fangs",
+          "building": "sanctuary"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "fe74d640d9346f7d2281dffb55472ad80fb4fe81622a9a6bf51884d19dac331d"
+    },
+    {
+      "afterEvent": 117,
+      "day": 4,
+      "play": {
+        "groups": [
+          {
+            "id": "hero-a",
+            "heroIds": ["hero-a"],
+            "spaceId": "N-fivepint",
+            "insideBuilding": false,
+            "order": 1,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-b",
+            "heroIds": ["hero-b"],
+            "spaceId": "S-middle-sister",
+            "insideBuilding": false,
+            "order": 0,
+            "cameFrom": "E-lesser-tombstones"
+          },
+          {
+            "id": "hero-c",
+            "heroIds": ["hero-c"],
+            "spaceId": "N-radiant-mountains",
+            "insideBuilding": false,
+            "order": 2,
+            "cameFrom": "N-lodestone-mountains"
+          },
+          {
+            "id": "hero-d",
+            "heroIds": ["hero-d"],
+            "spaceId": "N-rimeweald",
+            "insideBuilding": false,
+            "order": 3,
+            "cameFrom": "N-the-tundra"
+          }
+        ],
+        "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+        "dayNumber": 5,
+        "rngSeq": 21,
+        "dayRolls": {
+          "hero-b": 4,
+          "hero-a": 2,
+          "hero-c": 2,
+          "hero-d": 3
+        },
+        "lastSkull": {
+          "kingdom": "S",
+          "spaceId": "S-howling-desert",
+          "building": "citadel"
+        },
+        "regroupQueue": [],
+        "regroupCardDay": null,
+        "booted": true,
+        "childInput": null
+      },
+      "playDigest": "bd2df6049de197fdd56e2bb02d6143ed318fb20bb235dd47c819bd39c0dc9519"
+    }
+  ],
+  "final": {
+    "offered": ["day-5-roll-done/continue", "menu-quit/quit-story"],
+    "play": {
+      "groups": [
+        {
+          "id": "hero-a",
+          "heroIds": ["hero-a"],
+          "spaceId": "N-fivepint",
+          "insideBuilding": false,
+          "order": 1,
+          "cameFrom": "N-lodestone-mountains"
+        },
+        {
+          "id": "hero-b",
+          "heroIds": ["hero-b"],
+          "spaceId": "S-middle-sister",
+          "insideBuilding": false,
+          "order": 0,
+          "cameFrom": "E-lesser-tombstones"
+        },
+        {
+          "id": "hero-c",
+          "heroIds": ["hero-c"],
+          "spaceId": "N-radiant-mountains",
+          "insideBuilding": false,
+          "order": 2,
+          "cameFrom": "N-lodestone-mountains"
+        },
+        {
+          "id": "hero-d",
+          "heroIds": ["hero-d"],
+          "spaceId": "N-rimeweald",
+          "insideBuilding": false,
+          "order": 3,
+          "cameFrom": "N-the-tundra"
+        }
+      ],
+      "turnOrder": ["hero-b", "hero-a", "hero-c", "hero-d"],
+      "dayNumber": 5,
+      "rngSeq": 21,
+      "dayRolls": {
+        "hero-b": 4,
+        "hero-a": 2,
+        "hero-c": 2,
+        "hero-d": 3
+      },
+      "lastSkull": {
+        "kingdom": "S",
+        "spaceId": "S-howling-desert",
+        "building": "citadel"
+      },
+      "regroupQueue": [],
+      "regroupCardDay": null,
+      "booted": true,
+      "childInput": null
+    },
+    "playDigest": "bd2df6049de197fdd56e2bb02d6143ed318fb20bb235dd47c819bd39c0dc9519"
+  }
+}
