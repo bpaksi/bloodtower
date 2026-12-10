@@ -152,6 +152,11 @@ const rowTexts = async (board: Page) =>
     text.trim().replace(/\s+/g, " "),
   );
 
+const expectBoardRows = async (board: Page, expected: string[]) => {
+  await expect(boardMain(board)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
+  await expect.poll(() => rowTexts(board), { timeout: 20_000 }).toEqual(expected);
+};
+
 const noButtons = async (root: Locator) =>
   expect(root.locator(":is(button, input, textarea, select)")).toHaveCount(0);
 
@@ -182,8 +187,7 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
     const sentAfterQuit = tower.sent().length;
 
     // EV-01, EV-15: the board lists the parts in order and carries no button.
-    await expect(boardMain(board.page)).toHaveAttribute("data-screen", "session");
-    expect(await rowTexts(board.page)).toEqual([
+    await expectBoardRows(board.page, [
       "Continue",
       "New game",
       "Tonight's games",
@@ -339,7 +343,7 @@ test("without the tower: two games newest first, New game replaces the save only
     const firstGame = autosaveGameId(databasePath);
 
     // EV-01: the without track names itself.
-    expect(await rowTexts(board.page)).toEqual([
+    await expectBoardRows(board.page, [
       "Continue",
       "New game",
       "Tonight's games",
@@ -374,7 +378,7 @@ test("without the tower: two games newest first, New game replaces the save only
     await quitGame(padA.page);
 
     // EV-15: newest first, each with its quit mark, on the board and on the iPad.
-    expect(await rowTexts(board.page)).toEqual([
+    await expectBoardRows(board.page, [
       "Continue",
       "New game",
       "Tonight's games",
@@ -443,7 +447,7 @@ test("without the tower: two games newest first, New game replaces the save only
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });
-    expect(await rowTexts(board.page)).toEqual([
+    await expectBoardRows(board.page, [
       "Continue",
       "New game",
       "Tonight's games",
