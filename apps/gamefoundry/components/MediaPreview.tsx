@@ -4,11 +4,11 @@
 // reported with its error code (decision 0003), never left as a broken image or a silent player.
 import { useState } from "react";
 import type { Media } from "../lib/rows.ts";
+import { packMediaUrl } from "../lib/stage.ts";
 
 export type MediaError = { code: "GF_MEDIA_LOAD"; message: string };
 
-export const mediaUrl = (media: Media): string =>
-  `/api/media?pack=${encodeURIComponent(media.pack)}&file=${encodeURIComponent(media.file)}`;
+export const mediaUrl = (media: Media): string => packMediaUrl(media.pack, media.file);
 
 export function MediaPreview({
   media,
