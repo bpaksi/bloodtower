@@ -93,6 +93,27 @@ export const stageBeatSchema = z.strictObject({
     towerCue: z.string().min(1).max(80).nullable(),
   }),
   transitions: z.array(z.enum(["cut", "fade", "crossfade", "wait"])).max(16),
+  /**
+   * The host's draws for this beat (ADR 0005): the variant each pool gave, by pool asset id, and
+   * each speaker's portrait, mouth set and anchor. The board pins them, so its StagePlayer plays
+   * exactly these and never draws again.
+   */
+  picks: z.strictObject({
+    assets: z
+      .record(assetIdSchema, assetIdSchema)
+      .refine((value) => Object.keys(value).length <= 64, "at most 64 pool picks"),
+    characters: z
+      .record(
+        z.string().min(1).max(80),
+        z.strictObject({
+          mood: z.string().min(1).max(80).nullable(),
+          portrait: assetIdSchema.nullable(),
+          mouths: assetIdSchema.nullable(),
+          anchor: assetIdSchema.nullable(),
+        }),
+      )
+      .refine((value) => Object.keys(value).length <= 8, "at most 8 speakers"),
+  }),
 });
 export type StageBeatView = z.infer<typeof stageBeatSchema>;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import type { RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
+import type { Pool, Presentation, RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
 import { type StageErrorCode, type StageLibrary, StagePlayer } from "@dark-tower/stage-player";
 import type { StageBeatView } from "bloodtower-protocols";
 import { useEffect, useMemo, useState } from "react";
@@ -50,6 +50,57 @@ export const stageLibraryFor = (
       .join("/")}`,
 });
 
+/** A pool that can only give `ref` (or nothing, for an empty draw). */
+const onlyPool = (ref: string | null, base?: Pool): Pool => ({
+  type: "pool",
+  refs: ref ? [ref] : [],
+  mode: base?.mode ?? "shuffle-bag",
+  replace: base?.replace ?? false,
+});
+
+/**
+ * The library with the host's draws pinned (ADR 0005): each pool the host drew for this beat
+ * holds only the variant it gave, and each speaker's portrait, mouth set and anchor only the ones
+ * it chose for their mood. The StagePlayer then plays exactly the host's picks; it never draws
+ * from a fresh bag, so a pool cycles on screen as it does on the host.
+ */
+export const pinnedStageLibrary = (
+  library: StageLibrary,
+  picks: StageBeatView["picks"],
+): StageLibrary => {
+  const assets: Record<string, RuntimeAsset> = { ...library.assets };
+  for (const [poolId, ref] of Object.entries(picks.assets)) {
+    const pool = Object.hasOwn(assets, poolId) ? assets[poolId] : undefined;
+    if (pool?.type === "pool") assets[poolId] = onlyPool(ref, pool);
+  }
+  const characters: Record<string, { presentation: Presentation }> = {
+    ...(library.characters ?? {}),
+  };
+  for (const [id, chosen] of Object.entries(picks.characters)) {
+    const character = Object.hasOwn(characters, id) ? characters[id] : undefined;
+    if (!character) continue;
+    const original = character.presentation;
+    const slots = {
+      portrait: onlyPool(chosen.portrait, original.default.portrait),
+      mouths: onlyPool(chosen.mouths, original.default.mouths),
+      anchor: onlyPool(chosen.anchor, original.default.anchor),
+    };
+    // A mood with its own portrait stays a mood (so the player does not mark it fallen back).
+    const ownMood =
+      chosen.mood !== null &&
+      Object.hasOwn(original.moods, chosen.mood) &&
+      original.moods[chosen.mood]?.portrait !== undefined;
+    characters[id] = {
+      ...character,
+      presentation: {
+        default: slots,
+        moods: ownMood && chosen.mood !== null ? { [chosen.mood]: slots } : {},
+      },
+    };
+  }
+  return { ...library, assets, characters };
+};
+
 const logStageError = (message: string, code: StageErrorCode | typeof STAGE_MANIFEST_LOAD) => {
   // The next beat took a sound off the stage before it started: the player already moved on, so
   // nothing is lost (decision 0003: an expected, fully recovered outcome is a debug line).
@@ -98,13 +149,23 @@ export function StageLayer({ stage, muted }: { stage: StageBeatView | null; mute
     [loaded],
   );
 
-  if (!stage || !library || loaded?.packId !== stage.packId) return null;
+  // One library per beat, stable while that beat shows (a new library replays the beat).
+  const seq = stage?.seq ?? null;
+  const picks = stage?.picks ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `seq` names the beat; `picks` is its data.
+  const pinned = useMemo(
+    () => (library && picks ? pinnedStageLibrary(library, picks) : null),
+    [library, seq],
+  );
+
+  if (!stage || !pinned || loaded?.packId !== stage.packId) return null;
   return (
     <div className="bt-stage-layer" data-beat={stage.beat} data-binding={stage.binding ?? ""}>
       <StagePlayer
-        library={library}
+        library={pinned}
         beat={{ id: stage.beat, ref: stage.ref ?? undefined, key: stage.seq }}
         seed={`${stage.packId}:${stage.seq}`}
+        variant={0}
         muted={muted}
         onError={logStageError}
         onTowerCue={(cue) => {
