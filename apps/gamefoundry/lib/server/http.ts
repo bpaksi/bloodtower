@@ -13,6 +13,9 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   GF_ROW_UNKNOWN: 404,
   GF_MEDIA_READ: 404,
   GF_PACK_INVALID: 422,
+  GF_AUTHORING_INVALID: 422,
+  GF_BINDING_INVALID: 422,
+  GF_NOT_EDITABLE: 409,
 };
 
 /** Log the error with its code and turn it into `{ error: { code, message } }`. */

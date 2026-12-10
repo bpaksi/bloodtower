@@ -9,13 +9,13 @@ import type { Row } from "../rows.ts";
 import type { Config } from "./config.ts";
 import { openWorkspace, PACK_FILE, type Workspace } from "./packs.ts";
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
-const isObject = (value: unknown): value is Json =>
+export const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Set `value` at `path`, making any missing objects on the way. Mutates `target`. */
-function setIn(target: Json, path: readonly string[], value: unknown): void {
+export function setIn(target: Json, path: readonly string[], value: unknown): void {
   let node = target;
   for (const key of path.slice(0, -1)) {
     const next = Object.hasOwn(node, key) ? node[key] : undefined;
@@ -31,14 +31,14 @@ function setIn(target: Json, path: readonly string[], value: unknown): void {
   if (last !== undefined) node[last] = value;
 }
 
-function rowOf(ws: Workspace, key: string): Row {
+export function rowOf(ws: Workspace, key: string): Row {
   const row = ws.rows.find((item) => item.key === key);
   if (row === undefined) throw new GfError("GF_ROW_UNKNOWN", `no row "${key}" in ${ws.active.id}.`);
   return row;
 }
 
 /** Validate and write the open pack. The base pack is never the target in story mode. */
-async function writePack(ws: Workspace, next: Json): Promise<void> {
+export async function writePack(ws: Workspace, next: Json): Promise<void> {
   if (ws.mode === "story" && ws.active.dir === ws.base.dir) {
     throw new GfError("GF_BASE_READONLY", "story mode never writes the base pack.");
   }
@@ -67,7 +67,7 @@ async function writePack(ws: Workspace, next: Json): Promise<void> {
   }
 }
 
-const rawOf = (ws: Workspace): Json => {
+export const rawOf = (ws: Workspace): Json => {
   const raw = structuredClone(ws.active.raw);
   if (!isObject(raw)) throw new GfError("GF_PACK_INVALID", `${ws.active.id} is not an object.`);
   return raw;

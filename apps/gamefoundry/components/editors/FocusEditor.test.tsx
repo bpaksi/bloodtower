@@ -1,0 +1,427 @@
+// @vitest-environment jsdom
+import {
+  type SourceBasePack,
+  type SourceStoryPack,
+  sourceBasePackSchema,
+  sourceStoryPackSchema,
+} from "@dark-tower/pack-core";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Authoring, emptyAuthoring, type StoredBinding } from "../../lib/authoring.ts";
+import { basePackJson, storyPackJson } from "../../lib/fixtures.ts";
+import { buildRows, type Mode, type Row } from "../../lib/rows.ts";
+import { Foundry } from "../Foundry.tsx";
+import { FocusEditor } from "./FocusEditor.tsx";
+import type { EditorContext } from "./parts.tsx";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+
+const basePack = sourceBasePackSchema.parse(basePackJson()) as SourceBasePack;
+const base = basePack;
+const story = sourceStoryPackSchema.parse(storyPackJson()) as SourceStoryPack;
+
+const binding = (patch: Partial<StoredBinding> = {}): StoredBinding => ({
+  id: "arrive",
+  beat: "space.arrive",
+  scope: {},
+  refs: ["hall-line"],
+  ...patch,
+});
+
+let logged: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  logged.mockRestore();
+});
+
+function setup(
+  mode: Mode,
+  key: string,
+  opts: { authoring?: Authoring; baseAuthoring?: Authoring; base?: SourceBasePack } = {},
+) {
+  const base = opts.base ?? basePack;
+  const authoring = opts.authoring ?? emptyAuthoring();
+  const baseAuthoring = opts.baseAuthoring ?? emptyAuthoring();
+  const rows =
+    mode === "base"
+      ? buildRows({ mode, base, bindings: { story: [], base: authoring.bindings } })
+      : buildRows({
+          mode,
+          base,
+          story,
+          bindings: { story: authoring.bindings, base: baseAuthoring.bindings },
+        });
+  const row = rows.find((item) => item.key === key) as Row;
+  const ctx: EditorContext = {
+    row,
+    rows,
+    mode,
+    packId: mode === "base" ? "base" : "ruined-keep",
+    baseId: "base",
+    busy: false,
+    editable: !row.readOnly && row.editPath !== undefined,
+    authoring,
+    baseAuthoring,
+    save: vi.fn(async () => true),
+    saveStored: vi.fn(async () => true),
+    authoringOp: vi.fn(async () => true),
+    notify: vi.fn(),
+  };
+  const onAction = vi.fn();
+  render(<FocusEditor ctx={ctx} onClose={() => {}} onAction={onAction} />);
+  return { ctx, onAction };
+}
+
+describe("row → focus editor", () => {
+  it("opens the dedicated editor for a character, an asset and a beat row", () => {
+    const rows = buildRows({ mode: "base", base });
+    render(
+      <Foundry
+        packs={[]}
+        mode="base"
+        packId="base"
+        packName="Base"
+        baseId="base"
+        rows={rows}
+        packsDir="/tmp/out"
+        initialRow={null}
+        authoring={emptyAuthoring()}
+        baseAuthoring={emptyAuthoring()}
+      />,
+    );
+    const open = (id: string) => {
+      const cell = screen.getAllByText(id).find((el) => el.closest("tr"));
+      fireEvent.click(cell?.closest("tr") as HTMLElement);
+    };
+    open("sage");
+    expect(screen.getByLabelText("Mood matrix")).toBeTruthy();
+    open("hall-chain");
+    expect(screen.getByLabelText("Timeline")).toBeTruthy();
+    open("space.arrive");
+    expect(screen.getByLabelText("Fallback chain")).toBeTruthy();
+    open("sage-portrait");
+    expect(screen.getByRole("slider", { name: "Mouth anchor" })).toBeTruthy();
+    open("hall-voice");
+    expect(screen.getByText(/Waveform and LUFS unavailable/)).toBeTruthy();
+    open("greetings");
+    expect(screen.getByLabelText("Variants")).toBeTruthy();
+    // Every editor carries the live stage preview.
+    expect(document.querySelector("[data-stage-player]")).toBeTruthy();
+  });
+});
+
+describe("character editor", () => {
+  it("saves profile edits with the fields it touched", () => {
+    const { ctx } = setup("base", "characters:sage");
+    fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save character" }));
+    expect(ctx.save).toHaveBeenCalledWith(expect.objectContaining({ profile: { race: "elf" } }), [
+      "profile",
+    ]);
+  });
+
+  it("overrides a mood cell and shows it as its own", () => {
+    const { ctx } = setup("base", "characters:sage");
+    const mouths = screen.getByTestId("cell-angry-mouths");
+    expect(mouths.className).toContain("fallback");
+    fireEvent.click(within(mouths).getByRole("button"));
+    const form = screen.getByRole("form", { name: "angry mouths" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "sage-portrait" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Set" }));
+    expect(screen.getByTestId("cell-angry-mouths").className).toContain("own");
+    fireEvent.click(screen.getByRole("button", { name: "Save character" }));
+    const [saved, touched] = (ctx.save as ReturnType<typeof vi.fn>).mock.calls[0] ?? [];
+    expect(saved.presentation.moods.angry.mouths.refs).toEqual(["sage-portrait"]);
+    expect(touched).toEqual(["presentation"]);
+  });
+
+  it("marks story-changed and inherited cells for an extended base character", () => {
+    setup("story", "characters:sage");
+    expect(screen.getByTestId("cell-angry-portrait").getAttribute("data-layer")).toBe("inherited");
+    fireEvent.click(within(screen.getByTestId("cell-angry-delivery")).getByRole("button"));
+    const form = screen.getByRole("form", { name: "angry delivery" });
+    fireEvent.change(within(form).getByLabelText("Pace"), { target: { value: "1.5" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Set" }));
+    expect(screen.getByTestId("cell-angry-delivery").getAttribute("data-layer")).toBe("story");
+  });
+
+  it("keeps an inherited base character read-only in story mode with Extend and Override", () => {
+    const { onAction } = setup("story", "characters:guard");
+    expect((screen.getByLabelText("race") as HTMLInputElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Save character" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Extend in this story" }));
+    expect(onAction).toHaveBeenCalledWith("extend");
+    expect(screen.getByRole("link", { name: /Switch to/ }).getAttribute("href")).toContain(
+      "pack=base",
+    );
+  });
+});
+
+describe("image editor", () => {
+  it("drags the mouth anchor and saves normalized coordinates", () => {
+    const { ctx } = setup("base", "assets:sage-portrait");
+    const box = screen.getByRole("slider", { name: "Mouth anchor" });
+    box.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 100,
+      right: 200,
+      bottom: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.pointerDown(box, { clientX: 50, clientY: 50, pointerId: 1 });
+    fireEvent.pointerMove(box, { clientX: 100, clientY: 75, pointerId: 1 });
+    fireEvent.pointerUp(box, { clientX: 100, clientY: 75, pointerId: 1 });
+    expect(ctx.authoringOp).toHaveBeenCalledWith({
+      op: "anchor",
+      row: "assets:sage-portrait",
+      x: 0.5,
+      y: 0.75,
+    });
+    expect(screen.getByText(/x 0.500, y 0.750/)).toBeTruthy();
+  });
+
+  it("approves a draft only when the author presses Approve (DEC-384)", () => {
+    const { ctx } = setup("base", "assets:sage-mouth");
+    expect(ctx.save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(ctx.save).toHaveBeenCalledWith(expect.objectContaining({ status: "final" }));
+  });
+
+  it("adds a take: the new file is a draft and the old one is kept as a reject", () => {
+    const { ctx } = setup("base", "assets:sage-portrait");
+    fireEvent.change(screen.getByLabelText("New take file"), {
+      target: { value: "img/sage-2.png" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add take" }));
+    expect(ctx.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        file: "img/sage-2.png",
+        rejects: ["img/sage.png"],
+        status: "draft",
+      }),
+    );
+  });
+
+  it("saves a prompt with its seed and lists the history", () => {
+    const authoring = emptyAuthoring();
+    authoring.history["sage-portrait"] = [
+      { at: "2026-12-01T00:00:00Z", prompt: "old sage, oils", seed: "7" },
+    ];
+    const { ctx } = setup("base", "assets:sage-portrait", { authoring });
+    expect(screen.getByText("old sage, oils")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Seed"), { target: { value: "99" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save prompt" }));
+    expect(ctx.authoringOp).toHaveBeenCalledWith({
+      op: "prompt",
+      row: "assets:sage-portrait",
+      prompt: "",
+      seed: "99",
+    });
+  });
+});
+
+describe("audio editor", () => {
+  it("shows LUFS as unavailable (never 0) and reports an audition that fails to load", () => {
+    const { ctx } = setup("base", "assets:hall-voice");
+    expect(screen.queryByText(/0(\.0)? LUFS/)).toBeNull();
+    const audio = document.querySelector(".audio-editor > .audition audio") as HTMLAudioElement;
+    fireEvent.error(audio);
+    expect(ctx.notify).toHaveBeenCalledWith(expect.objectContaining({ code: "GF_MEDIA_LOAD" }));
+  });
+
+  it("saves the spoken text", () => {
+    const { ctx } = setup("base", "assets:hall-voice");
+    fireEvent.change(screen.getByLabelText("Spoken text"), {
+      target: { value: "Who goes there?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save text" }));
+    expect(ctx.save).toHaveBeenCalledWith(expect.objectContaining({ text: "Who goes there?" }));
+  });
+
+  it("reports a blocked audition with GF_MEDIA_PLAY", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() =>
+      Promise.reject(new Error("NotAllowedError")),
+    );
+    const { ctx } = setup("base", "assets:hall-voice");
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: "Audition" })[0] as HTMLElement);
+    });
+    expect(ctx.notify).toHaveBeenCalledWith(expect.objectContaining({ code: "GF_MEDIA_PLAY" }));
+  });
+});
+
+describe("pool editor", () => {
+  it("disables and re-enables variants through the sidecar", () => {
+    const authoring = emptyAuthoring();
+    authoring.disabled.greetings = ["keep-out"];
+    const { ctx } = setup("base", "assets:greetings", { authoring });
+    fireEvent.click(screen.getAllByRole("button", { name: "Disable" })[0] as HTMLElement);
+    expect(ctx.authoringOp).toHaveBeenCalledWith({
+      op: "variant",
+      row: "assets:greetings",
+      ref: "hall-scene",
+      enabled: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enable" }));
+    expect(ctx.authoringOp).toHaveBeenCalledWith({
+      op: "variant",
+      row: "assets:greetings",
+      ref: "keep-out",
+      enabled: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Move hall-line up" }));
+    expect(ctx.save).toHaveBeenCalledWith(
+      expect.objectContaining({ refs: ["hall-line", "hall-scene"] }),
+    );
+  });
+});
+
+describe("chain editor", () => {
+  it("draws the lanes, edits steps and saves the chain", () => {
+    const { ctx } = setup("base", "assets:hall-chain");
+    const timeline = screen.getByLabelText("Timeline");
+    expect(timeline.querySelectorAll(".lane")).toHaveLength(6);
+    expect(
+      within(timeline.querySelector('[data-lane="voice"]') as HTMLElement).getByText("hall-voice"),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Add step"), { target: { value: "hall-line" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add step" }));
+    fireEvent.change(screen.getByLabelText("Step 2 transition"), {
+      target: { value: "crossfade" },
+    });
+    expect(screen.getByText(/the preview plays the draft/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save chain" }));
+    expect(ctx.save).toHaveBeenCalledWith({
+      type: "chain",
+      steps: [
+        { ref: "hall-scene", transition: "cut" },
+        { ref: "hall-line", transition: "crossfade" },
+      ],
+    });
+  });
+});
+
+describe("beat editor", () => {
+  it("shows the when context and only the beat's modifiers, never venue", () => {
+    setup("story", "beats:space.arrive");
+    expect(screen.getByText(/A party token lands on a board space/)).toBeTruthy();
+    const form = screen.getByRole("form", { name: "Bind beat" });
+    for (const key of ["space", "building_type", "kingdom", "terrain", "chapter", "first_visit"]) {
+      expect(within(form).getByLabelText(key)).toBeTruthy();
+    }
+    expect(within(form).queryByLabelText("venue")).toBeNull();
+  });
+
+  it("validates a binding before saving it to the story layer", () => {
+    const { ctx } = setup("story", "beats:space.arrive");
+    const form = screen.getByRole("form", { name: "Bind beat" });
+    expect(within(form).getByText(/at least one asset/)).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText("Assets (comma-separated)"), {
+      target: { value: "ghost" },
+    });
+    expect(within(form).getByText(/"ghost" is not an asset/)).toBeTruthy();
+    expect(
+      (within(form).getByRole("button", { name: "Save binding" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.change(within(form).getByLabelText("Assets (comma-separated)"), {
+      target: { value: "keep-bg" },
+    });
+    fireEvent.change(within(form).getByLabelText("kingdom"), { target: { value: "north" } });
+    fireEvent.change(within(form).getByLabelText("first_visit"), { target: { value: "true" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save binding" }));
+    expect(ctx.authoringOp).toHaveBeenCalledWith({
+      op: "binding.put",
+      binding: {
+        id: "space-arrive-1",
+        beat: "space.arrive",
+        scope: { kingdom: "north" },
+        guard: { first_visit: true },
+        refs: ["keep-bg"],
+      },
+    });
+  });
+
+  it("shows the story -> base fallback chain and cycles the winner's variants", () => {
+    setup("story", "beats:space.arrive", {
+      authoring: {
+        ...emptyAuthoring(),
+        bindings: [
+          binding({ id: "s-north", scope: { kingdom: "north" }, refs: ["keep-bg", "hall-line"] }),
+        ],
+      },
+      baseAuthoring: { ...emptyAuthoring(), bindings: [binding({ id: "b-global" })] },
+    });
+    const chain = screen.getByLabelText("Fallback chain");
+    // No context yet: only the global base binding matches.
+    expect(
+      within(chain)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([expect.stringContaining("b-global")]);
+    fireEvent.change(within(chain).getByLabelText("ctx kingdom"), { target: { value: "north" } });
+    const items = within(chain)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent ?? "");
+    expect(items[0]).toMatch(/story.*s-north.*wins/);
+    expect(items[1]).toMatch(/base.*b-global.*fallback/);
+    // The base binding is read-only in story mode.
+    expect(
+      within(screen.getByLabelText("base bindings")).queryByRole("button", { name: "Delete" }),
+    ).toBeNull();
+    const bar = screen.getByRole("toolbar", { name: "Preview controls" });
+    const first = within(bar).getByText(/keep-bg|hall-line/).textContent;
+    fireEvent.click(within(bar).getByRole("button", { name: "Cycle variant" }));
+    expect(within(bar).getByText("draw 1")).toBeTruthy();
+    expect(within(bar).getByText(/keep-bg|hall-line/).textContent).not.toBe(first);
+    fireEvent.change(within(bar).getByLabelText("Test mood"), { target: { value: "angry" } });
+    expect((within(bar).getByLabelText("Test mood") as HTMLSelectElement).value).toBe("angry");
+  });
+});
+
+describe("prototype-named asset ids", () => {
+  const packWith = (asset: object): SourceBasePack => {
+    const json = basePackJson() as { assets: Record<string, unknown> };
+    json.assets = { ...json.assets, constructor: asset };
+    return sourceBasePackSchema.parse(json) as SourceBasePack;
+  };
+
+  it("opens the image editor for a portrait called constructor with no history or anchor", () => {
+    setup("base", "assets:constructor", {
+      base: packWith({ type: "atomic", kind: "portrait", file: "img/sage.png" }),
+    });
+    expect(screen.getByText("No prompt history yet.")).toBeTruthy();
+    expect(screen.getByText(/Mouth anchor: not set/)).toBeTruthy();
+  });
+
+  it("opens the pool editor for a pool called constructor with nothing disabled", () => {
+    setup("base", "assets:constructor", { base: packWith({ type: "pool", refs: ["hall-line"] }) });
+    expect(screen.getByLabelText("Variants")).toBeTruthy();
+    expect(screen.queryByText("Disabled")).toBeNull();
+  });
+
+  it("builds the mood matrix for a mood called constructor", () => {
+    const json = basePackJson() as {
+      characters: { sage: { voice: { moods: Record<string, unknown> } } };
+    };
+    json.characters.sage.voice.moods = {
+      ...json.characters.sage.voice.moods,
+      constructor: { pace: 0.8 },
+    };
+    setup("base", "characters:sage", { base: sourceBasePackSchema.parse(json) as SourceBasePack });
+    expect(screen.getByTestId("cell-constructor-portrait").className).toContain("fallback");
+  });
+});

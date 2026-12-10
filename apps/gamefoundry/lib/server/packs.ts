@@ -7,6 +7,7 @@ import {
   type SourceStoryPack,
   sourcePackSchema,
 } from "@dark-tower/pack-core";
+import { AUTHORING_FILE, type Authoring, emptyAuthoring, parseAuthoring } from "../authoring.ts";
 import { errorText, GfError } from "../errors.ts";
 import { buildRows, type Mode, type Row } from "../rows.ts";
 import type { Config } from "./config.ts";
@@ -24,7 +25,14 @@ export type PackSummary = {
   error?: string | undefined;
 };
 
-type Loaded<T extends SourcePack> = { id: string; dir: string; pack: T; raw: unknown };
+type Loaded<T extends SourcePack> = {
+  id: string;
+  dir: string;
+  pack: T;
+  raw: unknown;
+  /** The pack's `gamefoundry.json` (empty when the file does not exist). */
+  authoring: Authoring;
+};
 
 export type Workspace = {
   mode: Mode;
@@ -105,6 +113,33 @@ export async function listPacks(config: Config): Promise<PackSummary[]> {
   return unique.sort((a, b) => rank(a) - rank(b));
 }
 
+/** Read a pack folder's `gamefoundry.json`. No file is an empty sidecar; a bad one is an error. */
+export async function readAuthoring(dir: string): Promise<Authoring> {
+  const file = join(dir, AUTHORING_FILE);
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyAuthoring();
+    throw new GfError("GF_AUTHORING_READ", `cannot read ${file}: ${errorText(error)}`, {
+      cause: error,
+    });
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw new GfError("GF_AUTHORING_INVALID", `${file} is not JSON: ${errorText(error)}`, {
+      cause: error,
+    });
+  }
+  const parsed = parseAuthoring(raw);
+  if (!parsed.ok) {
+    throw new GfError("GF_AUTHORING_INVALID", `${file}: ${parsed.issues.join("; ")}`);
+  }
+  return parsed.value;
+}
+
 async function load(dir: string): Promise<Loaded<SourcePack>> {
   const raw = await readRaw(dir);
   const parsed = sourcePackSchema.safeParse(raw);
@@ -114,7 +149,7 @@ async function load(dir: string): Promise<Loaded<SourcePack>> {
       .join("; ");
     throw new GfError("GF_PACK_INVALID", `${join(dir, PACK_FILE)}: ${issues}`);
   }
-  return { id: parsed.data.id, dir, pack: parsed.data, raw };
+  return { id: parsed.data.id, dir, pack: parsed.data, raw, authoring: await readAuthoring(dir) };
 }
 
 /** Open a pack by id: `base` mode for a base pack, `story` mode (base underneath) for a story. */
@@ -131,7 +166,16 @@ export async function openWorkspace(
   const active = await load(summary.dir);
   if (active.pack.kind === "base") {
     const base = active as Loaded<SourceBasePack>;
-    return { mode: "base", active, base, rows: buildRows({ mode: "base", base: base.pack }) };
+    return {
+      mode: "base",
+      active,
+      base,
+      rows: buildRows({
+        mode: "base",
+        base: base.pack,
+        bindings: { story: [], base: base.authoring.bindings },
+      }),
+    };
   }
   const story = active.pack as SourceStoryPack;
   const baseSummary = packs.find((pack) => pack.kind === "base" && pack.id === story.extends);
@@ -149,7 +193,12 @@ export async function openWorkspace(
     mode: "story",
     active,
     base: base as Loaded<SourceBasePack>,
-    rows: buildRows({ mode: "story", base: base.pack, story }),
+    rows: buildRows({
+      mode: "story",
+      base: base.pack,
+      story,
+      bindings: { story: active.authoring.bindings, base: base.authoring.bindings },
+    }),
   };
 }
 

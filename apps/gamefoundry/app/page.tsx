@@ -36,6 +36,8 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         rows={ws.rows}
         packsDir={config.packsDir}
         initialRow={one(params.row) ?? null}
+        authoring={ws.active.authoring}
+        baseAuthoring={ws.base.authoring}
       />
     );
   } catch (error) {
