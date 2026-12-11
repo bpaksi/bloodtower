@@ -101,12 +101,89 @@ const ghWords = (args) => {
   return words;
 };
 
+// `gh api` options that take the next word as their value, and those that put a body on the call.
+const API_OPTIONS_WITH_VALUE = new Set([
+  "-H",
+  "--header",
+  "-q",
+  "--jq",
+  "-t",
+  "--template",
+  "--cache",
+  "-p",
+  "--preview",
+]);
+const API_METHOD_OPTIONS = new Set(["-X", "--method"]);
+const API_FIELD_OPTIONS = new Set(["-f", "-F", "--raw-field", "--field"]);
+const API_WRITE_METHODS = new Set(["PATCH", "POST", "PUT", "DELETE"]);
+const MAIN_REFS_PATH = /^(?:repos\/[^/]+\/[^/]+\/)?git\/refs\/heads\/main(?:\/.*)?$/;
+const REFS_PATH = /^(?:repos\/[^/]+\/[^/]+\/)?git\/refs$/;
+
+/** Splits `--name=value` and `-Xvalue` / `-fvalue` into the option and its value. */
+const splitOption = (word) => {
+  if (word.startsWith("--")) {
+    const at = word.indexOf("=");
+    return at < 0 ? [word, undefined] : [word.slice(0, at), word.slice(at + 1)];
+  }
+  const short = word.slice(0, 2);
+  const attached = API_METHOD_OPTIONS.has(short) || API_FIELD_OPTIONS.has(short);
+  return attached && word.length > 2 ? [short, word.slice(2)] : [word, undefined];
+};
+
+/** Why this `gh api` call (its words after `api`) writes to main's git refs, or undefined. */
+const apiWritesMainRef = (tokens) => {
+  let method;
+  let endpoint;
+  let hasBody = false;
+  let hasInput = false;
+  const fields = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const word = tokens[i];
+    if (!word.startsWith("-")) {
+      endpoint ??= word;
+      continue;
+    }
+    const [option, attached] = splitOption(word);
+    const takesValue =
+      API_METHOD_OPTIONS.has(option) ||
+      API_FIELD_OPTIONS.has(option) ||
+      API_OPTIONS_WITH_VALUE.has(option) ||
+      option === "--input";
+    const value = attached ?? (takesValue ? tokens[++i] : undefined);
+    if (API_METHOD_OPTIONS.has(option)) method = (value ?? "").toUpperCase();
+    else if (API_FIELD_OPTIONS.has(option)) {
+      hasBody = true;
+      fields.push(value ?? "");
+    } else if (option === "--input") {
+      hasBody = true;
+      hasInput = true;
+    }
+  }
+  // gh sends POST when it has a body and no explicit method.
+  const effective = method ?? (hasBody ? "POST" : "GET");
+  if (!API_WRITE_METHODS.has(effective) || endpoint === undefined) return undefined;
+  const path = endpoint.split("?")[0].replace(/^\/+|\/+$/g, "");
+  if (MAIN_REFS_PATH.test(path)) return `gh api ${effective} ${endpoint} moves main`;
+  if (!REFS_PATH.test(path)) return undefined;
+  // A body from a file (`--input`) cannot be read here, so it counts as naming main.
+  const namesMain = fields.some((field) => {
+    const [name, ...rest] = field.split("=");
+    return name === "ref" && isMain(rest.join("=").replace(/^refs\//, ""));
+  });
+  if (namesMain || hasInput) {
+    return `gh api ${effective} ${endpoint} creates or moves main`;
+  }
+  return undefined;
+};
+
 /** Why this `gh` call merges, or undefined. */
 const ghMerges = (args) => {
   const [group, action, ...rest] = ghWords(args);
   if (group === "pr" && action === "merge") return "gh pr merge merges a pull request";
   if (group !== "api") return undefined;
   // The endpoint may sit after options such as `-X PUT`, so every word that is not a flag is read.
+  const refsWrite = apiWritesMainRef([action, ...rest].filter(Boolean));
+  if (refsWrite) return refsWrite;
   const words = [action, ...rest].filter((word) => word && !word.startsWith("-"));
   const path = (word) => word.split("?")[0].replace(/\/+$/, "");
   const endpoint = words.find((word) => /\/merges?$/.test(path(word)));

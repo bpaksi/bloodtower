@@ -98,6 +98,57 @@ describe("no-agent-merge in an agent session", () => {
     ]);
   });
 
+  describe("gh api writes to main's git refs (issue #1020)", () => {
+    expectAll(BLOCKED, [
+      "gh api -X PATCH repos/o/r/git/refs/heads/main",
+      "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc123 -F force=true",
+      "gh api -X PATCH /repos/o/r/git/refs/heads/main -f sha=abc123",
+      "gh api --method PATCH repos/o/r/git/refs/heads/main",
+      "gh api --method=PATCH repos/o/r/git/refs/heads/main",
+      "gh api -XPATCH repos/o/r/git/refs/heads/main",
+      "gh api -X patch repos/o/r/git/refs/heads/main",
+      "gh api repos/o/r/git/refs/heads/main -X PATCH",
+      "gh api -X DELETE repos/o/r/git/refs/heads/main",
+      "gh api -X PUT repos/o/r/git/refs/heads/main",
+      "gh api -X POST repos/o/r/git/refs/heads/main",
+      "gh api repos/o/r/git/refs/heads/main -f sha=abc123",
+      "gh api repos/o/r/git/refs/heads/main -F force=true",
+      "gh api repos/o/r/git/refs/heads/main --raw-field sha=abc123",
+      "gh api repos/o/r/git/refs/heads/main --field=force=true",
+      "gh api repos/o/r/git/refs/heads/main --input body.json",
+      "gh api repos/o/r/git/refs/heads/main/ -X DELETE",
+      "gh api 'repos/o/r/git/refs/heads/main?x=1' -X DELETE",
+      "gh api -H 'Accept: application/json' -X PATCH repos/o/r/git/refs/heads/main",
+      "gh api --hostname github.com -X PATCH repos/o/r/git/refs/heads/main",
+      "gh api -X PATCH repos/o/r/git/refs/heads/main/sub -f sha=abc123",
+      "gh api -X POST repos/o/r/git/refs -f ref=refs/heads/main -f sha=abc123",
+      "gh api repos/o/r/git/refs -f ref=refs/heads/main -f sha=abc123",
+      "gh api repos/o/r/git/refs -f ref=heads/main -f sha=abc123",
+      "gh api repos/o/r/git/refs -fref=refs/heads/main -f sha=abc123",
+      "gh api repos/o/r/git/refs --field ref=refs/heads/main",
+      "gh api repos/o/r/git/refs --input body.json",
+      "gh api -X PATCH git/refs/heads/main",
+      "timeout 60 gh api -X PATCH repos/o/r/git/refs/heads/main",
+      `bash -c "gh api -X PATCH repos/o/r/git/refs/heads/main"`,
+    ]);
+
+    expectAll(ALLOWED, [
+      "gh api repos/o/r/git/refs/heads/main",
+      "gh api -X GET repos/o/r/git/refs/heads/main",
+      "gh api -X GET repos/o/r/git/refs/heads/main -f per_page=1",
+      "gh api repos/o/r/git/refs/heads/main --jq .object.sha",
+      "gh api repos/o/r/git/refs",
+      "gh api -X PATCH repos/o/r/git/refs/heads/plan/12-example -f sha=abc123",
+      "gh api -X PATCH repos/o/r/git/refs/heads/plan/12-example -F force=true",
+      "gh api -X DELETE repos/o/r/git/refs/heads/plan/12-example",
+      "gh api -X PATCH repos/o/r/git/refs/heads/main-menu -f sha=abc123",
+      "gh api -X POST repos/o/r/git/refs -f ref=refs/heads/plan/12-example -f sha=abc123",
+      "gh api -X POST repos/o/r/git/refs -f ref=refs/heads/main-menu -f sha=abc123",
+      'git commit -m "fix: block gh api -X PATCH repos/o/r/git/refs/heads/main"',
+      'echo "gh api -X PATCH repos/o/r/git/refs/heads/main"',
+    ]);
+  });
+
   describe("forced pushes and pushes to main", () => {
     expectAll(BLOCKED, [
       "git push --force origin plan/12-example",
