@@ -72,15 +72,34 @@ Gamefoundry can ask a local OpenAI-compatible server (Ollama, an MLX server, lla
 
 | Env | Default | What |
 | --- | --- | --- |
-| `GAMEFOUNDRY_PACKS_ROOT` | `~/Development/Personal/BloodTower-Packs` | Source packs, one `bloodtower-pack-*` folder with a `pack.json` each |
+| `BLOODTOWER_HOME` | (none) | One root for every local folder (below). When set, it moves the two defaults that follow |
+| `GAMEFOUNDRY_PACKS_ROOT` | `$BLOODTOWER_HOME/packs-src`, else `~/Development/Personal/BloodTower-Packs` | Source packs, one `bloodtower-pack-*` folder with a `pack.json` each |
 | `GAMEFOUNDRY_BASE_DIR` | (none) | The base pack folder, when it lives outside the packs root |
 | `GAMEFOUNDRY_PACK` | `base` | The pack opened when the URL names none |
-| `PACKS_DIR` | `~/BloodTower/packs` | Where Compile writes runtime packs |
+| `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `GAMEFOUNDRY_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
 | `PACK_STUDIO_RENDERER` | (none) | The program Render runs once per asset (`<program> <request.json>`) |
 | `GAMEFOUNDRY_AI_URL` | `http://localhost:11434/v1` | The local OpenAI-compatible AI server |
 | `GAMEFOUNDRY_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
 | `GAMEFOUNDRY_AI_TIMEOUT_MS` | `60000` | How long one AI answer may take |
+
+An explicit env var always wins over `BLOODTOWER_HOME`. A blank value counts as unset; a leading `~` is expanded and a relative path is read from the current folder. Nothing creates these folders for you.
+
+### `BLOODTOWER_HOME` layout
+
+With `BLOODTOWER_HOME` set (Bob's Anvil: `~/Development/Personal/BloodTower`), every local default comes from it (#994). Unset, as on Hammer, every default stays as in the table above.
+
+```
+$BLOODTOWER_HOME/
+  bloodtower/                main checkout (layout only; nothing reads this path)
+  work/                      pnpm wt worktrees: $BLOODTOWER_HOME/work/<branch>
+  packs-src/                 bloodtower-pack-base, -ruined-keep, -dracula (Gamefoundry's packs root)
+  packs/                     compiled runtime packs (Gamefoundry PACKS_DIR, Bloodtower's default packs folder)
+  asset-studio/  asset-studio-work/   asset-studio and its work folder (layout only; pass --work-folder)
+  data/                      the main checkout's SQLite folder for Bloodtower
+```
+
+Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json` `packsDir` > `$BLOODTOWER_HOME/packs`, and its SQLite folder is `DATA_DIR` > `.wt.json` `dataDir` > `$BLOODTOWER_HOME/data` (a worktree keeps its own `.wt-data`).
 
 ## Layout
 

@@ -1,12 +1,14 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  bloodtowerHome,
   DEFAULT_DATA_DIR,
   DEFAULT_DEV_PORT,
   DEFAULT_E2E_PORT,
   DEFAULT_PACKS_DIR,
+  defaultPacksDir,
   e2eDataDir,
   findWtFile,
   loadConfig,
@@ -120,6 +122,60 @@ describe("loadConfig", () => {
     const root = makeDir();
     writeFileSync(join(root, ".wt.json"), "[]");
     expect(() => loadConfig({ startDir: root, env: {} })).toThrow(/JSON object/);
+  });
+
+  it("takes the packs and data folders from BLOODTOWER_HOME when it is set", () => {
+    const home = makeDir();
+    const config = loadConfig({ startDir: makeDir(), env: { BLOODTOWER_HOME: home } });
+    expect(config.packsDir).toBe(join(home, "packs"));
+    expect(config.dataDir).toBe(join(home, "data"));
+    expect(defaultPacksDir({ BLOODTOWER_HOME: home })).toBe(join(home, "packs"));
+  });
+
+  it("keeps today's defaults when BLOODTOWER_HOME is unset or blank", () => {
+    for (const env of [{}, { BLOODTOWER_HOME: "" }]) {
+      const config = loadConfig({ startDir: makeDir(), env });
+      expect(config.packsDir).toBe(join(homedir(), "BloodTower", "packs"));
+      expect(config.dataDir).toBe(DEFAULT_DATA_DIR);
+      expect(defaultPacksDir(env)).toBe(DEFAULT_PACKS_DIR);
+    }
+  });
+
+  it("lets .wt.json, then PACKS_DIR and DATA_DIR, win over BLOODTOWER_HOME", () => {
+    const home = makeDir();
+    const root = makeDir();
+    writeFileSync(
+      join(root, ".wt.json"),
+      JSON.stringify({ dataDir: join(root, ".wt-data"), packsDir: join(root, "packs") }),
+    );
+    const fromWt = loadConfig({ startDir: root, env: { BLOODTOWER_HOME: home } });
+    expect(fromWt.dataDir).toBe(join(root, ".wt-data"));
+    expect(fromWt.packsDir).toBe(join(root, "packs"));
+    const fromEnv = loadConfig({
+      startDir: root,
+      cwd: root,
+      env: { BLOODTOWER_HOME: home, DATA_DIR: "db", PACKS_DIR: "p" },
+    });
+    expect(fromEnv.dataDir).toBe(join(root, "db"));
+    expect(fromEnv.packsDir).toBe(join(root, "p"));
+  });
+
+  it("expands ~, resolves a relative BLOODTOWER_HOME and drops a trailing slash", () => {
+    expect(bloodtowerHome({ BLOODTOWER_HOME: "~/BT/" }, { home: "/h", cwd: "/c" })).toBe("/h/BT");
+    expect(bloodtowerHome({ BLOODTOWER_HOME: "~" }, { home: "/h", cwd: "/c" })).toBe("/h");
+    expect(bloodtowerHome({ BLOODTOWER_HOME: "bt" }, { home: "/h", cwd: "/c" })).toBe("/c/bt");
+    expect(bloodtowerHome({ BLOODTOWER_HOME: "/abs/bt/" }, { home: "/h", cwd: "/c" })).toBe(
+      "/abs/bt",
+    );
+    expect(bloodtowerHome({ BLOODTOWER_HOME: "" })).toBeUndefined();
+    expect(bloodtowerHome({ BLOODTOWER_HOME: "  " })).toBeUndefined();
+    expect(bloodtowerHome({})).toBeUndefined();
+  });
+
+  it("does not create the BLOODTOWER_HOME folders", () => {
+    const home = join(makeDir(), "not-there");
+    loadConfig({ startDir: makeDir(), env: { BLOODTOWER_HOME: home } });
+    expect(existsSync(home)).toBe(false);
   });
 
   it("puts the e2e database under the configured data dir", () => {

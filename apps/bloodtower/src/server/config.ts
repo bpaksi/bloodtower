@@ -9,10 +9,39 @@ export const DEFAULT_E2E_PORT = 4788;
 const APP_ROOT = resolve(import.meta.dirname, "../..");
 export const DEFAULT_DATA_DIR = join(APP_ROOT, "data");
 /**
- * Where Gamefoundry compiles runtime packs (pack-v3, #952): `~/BloodTower/packs/`. `.wt.json`
- * `packsDir` replaces it. `PACKS_DIR` replaces both.
+ * Where Gamefoundry compiles runtime packs (pack-v3, #952): `~/BloodTower/packs/`, or
+ * `$BLOODTOWER_HOME/packs` when that is set. `.wt.json` `packsDir` replaces it. `PACKS_DIR`
+ * replaces both.
  */
 export const DEFAULT_PACKS_DIR = join(homedir(), "BloodTower", "packs");
+
+/**
+ * `BLOODTOWER_HOME`, the one root of every local folder (#994), as an absolute path: a leading
+ * `~` expanded, a relative path resolved from `cwd`, no trailing slash. Unset, blank or only
+ * whitespace is undefined, and every default stays as it was. Nothing here creates a folder.
+ */
+export const bloodtowerHome = (
+  env: NodeJS.ProcessEnv,
+  { home = homedir(), cwd = process.cwd() }: { home?: string; cwd?: string } = {},
+): string | undefined => {
+  const value = env.BLOODTOWER_HOME;
+  if (value === undefined || value.trim() === "") return undefined;
+  if (value === "~") return resolve(home);
+  if (value.startsWith("~/")) return resolve(home, value.slice(2));
+  return resolve(cwd, value);
+};
+
+/** Compiled runtime packs: `$BLOODTOWER_HOME/packs` when it is set, else `DEFAULT_PACKS_DIR`. */
+export const defaultPacksDir = (env: NodeJS.ProcessEnv, cwd?: string): string => {
+  const home = bloodtowerHome(env, cwd === undefined ? {} : { cwd });
+  return home === undefined ? DEFAULT_PACKS_DIR : join(home, "packs");
+};
+
+/** The main checkout's SQLite folder: `$BLOODTOWER_HOME/data` when it is set, else `DEFAULT_DATA_DIR`. */
+export const defaultDataDir = (env: NodeJS.ProcessEnv, cwd?: string): string => {
+  const home = bloodtowerHome(env, cwd === undefined ? {} : { cwd });
+  return home === undefined ? DEFAULT_DATA_DIR : join(home, "data");
+};
 
 /** Playwright's SQLite folder: under the checkout's data dir, never a shared temp path. */
 export const e2eDataDir = (dataDir: string): string => join(dataDir, "e2e");
@@ -82,7 +111,10 @@ const resolveDir = (value: unknown, label: string, base: string) => {
   return isAbsolute(value) ? resolve(value) : resolve(base, value);
 };
 
-/** Ports, the SQLite folder and the packs folder. Env vars win over `.wt.json`, which wins over the defaults. */
+/**
+ * Ports, the SQLite folder and the packs folder. Env vars win over `.wt.json`, which wins over
+ * the defaults (under `BLOODTOWER_HOME` when it is set).
+ */
 export const loadConfig = (options: LoadConfigOptions = {}): AppConfig => {
   const env = options.env ?? process.env;
   const startDir = options.startDir ?? import.meta.dirname;
@@ -99,10 +131,10 @@ export const loadConfig = (options: LoadConfigOptions = {}): AppConfig => {
     if (wt.ports.e2e !== undefined) e2e = parsePort(wt.ports.e2e, `${wtFile} ports.e2e`);
   }
 
-  let dataDir = DEFAULT_DATA_DIR;
+  let dataDir = defaultDataDir(env, cwd);
   if (wt && wt.dataDir !== undefined) dataDir = resolveDir(wt.dataDir, `${wtFile} dataDir`, wtDir);
 
-  let packsDir = DEFAULT_PACKS_DIR;
+  let packsDir = defaultPacksDir(env, cwd);
   if (wt && wt.packsDir !== undefined) {
     packsDir = resolveDir(wt.packsDir, `${wtFile} packsDir`, wtDir);
   }
