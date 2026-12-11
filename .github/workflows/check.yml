@@ -25,6 +25,8 @@
 #               The app's own plans/, docs/ and markdown cannot, so they skip it.
 #               The suite is split into four parallel shards over one build per shard.
 #               Pushes to main run it from e2e-main.yml.
+#   gamefoundry-e2e  pull requests only, when full CI or the pack checks run: Gamefoundry's
+#               Playwright suite (apps/gamefoundry/e2e) on a temp copy of packs/fixture.
 #
 # Anything under apps/, including app docs and app asset folders, is full CI. A range that
 # cannot be diffed runs everything.
@@ -289,10 +291,50 @@ jobs:
             apps/bloodtower/src/e2e/test-results
           retention-days: 7
 
+  # Gamefoundry's Playwright suite (#997): one server on a temp copy of packs/fixture, one worker.
+  # It runs on pull requests that need full CI or touch packs (Gamefoundry reads packages/,
+  # apps/gamefoundry and packs/fixture, and scripts/ci-scope.mjs has no Gamefoundry flag yet).
+  # Same Playwright image as `e2e`; the suite builds the app itself (playwright.config.ts).
+  gamefoundry-e2e:
+    needs: scope
+    if: >-
+      github.event_name == 'pull_request' &&
+      (needs.scope.outputs.needs_full_ci == 'true' || needs.scope.outputs.needs_packs == 'true')
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.0-noble
+      options: --ipc=host
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # See the `e2e` job: the container runs as root and the workspace belongs to the runner's user.
+      - name: git safe directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: pnpm setup
+        uses: pnpm/action-setup@v4
+      - name: node setup
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+      - name: gamefoundry e2e
+        run: pnpm --dir apps/gamefoundry e2e
+      - name: upload report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamefoundry-playwright-report
+          path: |
+            apps/gamefoundry/e2e/playwright-report
+            apps/gamefoundry/e2e/test-results
+          retention-days: 7
+
   # The required status. `always()` matters: a skipped job counts as a pass for branch
   # protection, so this job must run and fail when an earlier job failed or was cancelled.
   check:
-    needs: [scope, suite, e2e-build, e2e]
+    needs: [scope, suite, e2e-build, e2e, gamefoundry-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -303,18 +345,20 @@ jobs:
           SUITE_RESULT: ${{ needs.suite.result }}
           E2E_BUILD_RESULT: ${{ needs.e2e-build.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          GF_E2E_RESULT: ${{ needs.gamefoundry-e2e.result }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT}"
+          echo "scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT} gamefoundry_e2e=${GF_E2E_RESULT}"
           ok=true
-          # `suite`, `e2e-build` and `e2e` are skipped when scope says they are not needed. They are
-          # also skipped when scope failed, which the first test catches.
+          # `suite`, `e2e-build`, `e2e` and `gamefoundry-e2e` are skipped when scope says they are not
+          # needed. They are also skipped when scope failed, which the first test catches.
           [ "$SCOPE_RESULT" = "success" ] || ok=false
           case "$SUITE_RESULT" in success | skipped) ;; *) ok=false ;; esac
           case "$E2E_BUILD_RESULT" in success | skipped) ;; *) ok=false ;; esac
           case "$E2E_RESULT" in success | skipped) ;; *) ok=false ;; esac
+          case "$GF_E2E_RESULT" in success | skipped) ;; *) ok=false ;; esac
           if [ "$ok" != true ]; then
-            echo "::error::check failed: scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT}"
+            echo "::error::check failed: scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT} gamefoundry_e2e=${GF_E2E_RESULT}"
             exit 1
           fi
