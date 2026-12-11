@@ -1,6 +1,6 @@
 // Merge-policy classifier (issue #702). Labels every PR `merge:auto`, `merge:trial` or
 // `merge:bob`. Nothing here merges: .github/workflows/merge-policy.yml turns GitHub auto-merge
-// on for merge:auto PRs (#704), and for merge:trial PRs while the trial is on (#705).
+// on for merge:auto PRs (#704) and merge:trial PRs (#705; a standing tier since #992).
 //
 // Tiers (Bob, 2026-11-30):
 //   auto   every path is game-design, a brief or plan, the asset inventory, accepted pack
@@ -9,7 +9,7 @@
 //   trial  `kind:code`, at most 300 changed lines, every path inside the issue's Touches, no
 //          tower-safety, protocol, schema, migration or dependency file, not a gate step,
 //          code the e2e suite runs for (#705), and Review A and Review B both APPROVE on the
-//          head. Once the trial has ended (MERGE_TRIAL_END, below) these are bob.
+//          head. They auto-merge like auto, with no end date (Bob, 2026-12-11, #992).
 //   Required reviews (AGENTS.md's matrix, highest gate wins across every linked issue's and the
 //   PR's kind labels): kind:code needs Review A and Review B, else kind:config or kind:art needs a
 //   Low review. auto and trial wait (bob) until each has posted APPROVE on the head, and any
@@ -19,29 +19,20 @@
 //          touching this policy, and any path in BOB_AFTER_REVERT. Paths are an allowlist: an
 //          unknown path is bob.
 //
-// The trial (issue #705): MERGE_TRIAL_END, set in merge-policy.yml's top-level `env:`, is the
-// trial's last day (YYYY-MM-DD, UTC). Empty: the trial is off, merge:trial PRs are labelled but
-// Bob merges them. Set and not past: merge:trial PRs auto-merge. Past: they are labelled bob.
-//
 // Usage:
 //   node scripts/merge-policy.mjs --dry-run <pr> [<pr> ...]   prints a tier table, writes nothing
 //   node scripts/merge-policy.mjs --apply <pr>                sets the PR's merge:* label
 //   node scripts/merge-policy.mjs --parse-result <pr>         reads the --apply output on stdin,
 //                                                             prints `<tier> <head>`
 //   node scripts/merge-policy.mjs --auto-merges <label>       prints yes or no: does that tier
-//                                                             auto-merge today
+//                                                             auto-merge
 //   node scripts/merge-policy.mjs --digest <issue>            comments yesterday's auto and trial
 //                                                             merges on the Auto-merge log issue
-//   node scripts/merge-policy.mjs --disarm-list               after the trial: prints the armed
-//                                                             open PRs that aren't merge:auto
 //   node scripts/merge-policy.mjs --stray-hint <pr> <json>    prints the hint for merge:* labels
 //                                                             that aren't tiers, or nothing
 //   node scripts/merge-policy.mjs --log-safe <text>           prints the text through logSafe
 //
 // Anything printed from PR data goes through logSafe, so it can't write workflow commands.
-//
-// The trial state is read from the MERGE_TRIAL_END environment variable, so a local --dry-run
-// without it treats the trial as off.
 //
 // Both read PRs with `gh pr view`, `gh pr diff` and `gh issue view`, never `gh api` (Hammer's
 // allowlist denies it). `--apply` runs only in .github/workflows/merge-policy.yml, from main's
@@ -61,31 +52,8 @@ export const TIER_LABELS = ["merge:auto", "merge:trial", "merge:bob"];
  */
 export const BOB_AFTER_REVERT = [];
 
-const TRIAL_END_FORMAT = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/**
- * The trial's state on `now`: "off" with no end date, "on" through the end date (UTC),
- * "expired" after it. Throws on a malformed date, so the workflow fails and auto-merge goes off.
- */
-export const trialState = (end, now = new Date()) => {
-  const text = (end ?? "").trim();
-  if (text === "") return "off";
-  const match = TRIAL_END_FORMAT.exec(text);
-  const date = match ? new Date(`${text}T00:00:00Z`) : null;
-  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) {
-    throw new Error(`MERGE_TRIAL_END must be empty or a YYYY-MM-DD date, got: ${text}`);
-  }
-  return now.toISOString().slice(0, 10) <= text ? "on" : "expired";
-};
-
-/** Whether a PR with tier label `label` auto-merges in trial state `state`. */
-export const autoMerges = (label, state) => {
-  if (!["off", "on", "expired"].includes(state)) throw new Error(`unknown trial state: ${state}`);
-  if (label === "merge:auto") return true;
-  return label === "merge:trial" && state === "on";
-};
-
-const envTrialState = () => trialState(process.env.MERGE_TRIAL_END);
+/** Whether a PR with tier label `label` auto-merges: merge:auto and merge:trial do (#992). */
+export const autoMerges = (label) => label === "merge:auto" || label === "merge:trial";
 
 const LABEL_STYLE = {
   "merge:auto": {
@@ -369,14 +337,9 @@ export const parseTouches = (body) => {
  *
  * Every check fails toward bob: a diff, rename source or issue that can't be read is bob.
  *
- * `options.trial` is the trial state ("off", "on" or "expired"; default from MERGE_TRIAL_END)
- * and `options.bobAfterRevert` the reverted path globs (default BOB_AFTER_REVERT).
+ * `options.bobAfterRevert` is the reverted path globs (default BOB_AFTER_REVERT).
  */
 export const classify = (pr, options = {}) => {
-  const trialNow = options.trial ?? envTrialState();
-  if (!["off", "on", "expired"].includes(trialNow)) {
-    throw new Error(`unknown trial state: ${trialNow}`);
-  }
   const bobAfterRevert = options.bobAfterRevert ?? BOB_AFTER_REVERT;
   const files = pr.files ?? [];
   if (files.length === 0) return result("bob", ["no changed files listed"]);
@@ -501,7 +464,6 @@ export const classify = (pr, options = {}) => {
   if (!ciScope(paths).needs_e2e) trial.push("code the e2e suite doesn't run for");
   trial.push(...reviewBlocks([...new Set(["Review A", "Review B", ...required])], verdicts));
   if (trial.length > 0) return result("bob", trial);
-  if (trialNow === "expired") return result("bob", ["the auto-merge trial has ended (#705)"]);
   return result("trial", [
     `kind:code, ${lines} changed lines, inside Touches, Review A and B approve the head`,
   ]);
@@ -735,7 +697,7 @@ export const runDigest = (issue, gh, now = new Date()) => {
     return null;
   }
   const body = [
-    `**${window.day} (UTC)**: ${rows.length} merged PR${rows.length === 1 ? "" : "s"} labelled merge:auto or merge:trial (issue #705). Picked by tier label, not by who merged: while the trial is off, Bob merges merge:trial PRs by hand and they are listed too.`,
+    `**${window.day} (UTC)**: ${rows.length} merged PR${rows.length === 1 ? "" : "s"} labelled merge:auto or merge:trial (issues #705, #992). Picked by tier label, not by who merged.`,
     "",
     "| PR | Tier | Changed lines | Reviews on the merged head |",
     "| --- | --- | --- | --- |",
@@ -824,56 +786,6 @@ export const strayLabelHint = (number, names) => {
   );
 };
 
-/**
- * The most open PRs `toDisarm` reads (#786). `gh pr list` pages through them 100 at a time up
- * to this cap, so it reads every open PR the repo is likely to have; the old cap of 200 would
- * have failed the job on every run once the repo reached it.
- */
-export const DISARM_LIMIT = 5000;
-
-/**
- * Once the trial has ended (#768), the open PRs whose auto-merge is still on but which aren't
- * merge:auto: an armed trial PR would otherwise merge if a re-run made its `check` green, since
- * that starts no merge-policy run. This includes a merge:bob PR Bob armed by hand (#786): while
- * MERGE_TRIAL_END holds a past date, his auto-merge stays on only until the next disarm run.
- * Reads nothing while the trial is off or on. Any gh failure, a list that may be cut off, or a
- * number that isn't a positive integer throws (decision 0003).
- */
-export const toDisarm = (gh, state) => {
-  if (!["off", "on", "expired"].includes(state)) throw new Error(`unknown trial state: ${state}`);
-  if (state !== "expired") return [];
-  const open = JSON.parse(
-    gh([
-      "pr",
-      "list",
-      "--state",
-      "open",
-      "--limit",
-      String(DISARM_LIMIT),
-      "--json",
-      "number,labels,autoMergeRequest",
-    ]),
-  );
-  if (open.length >= DISARM_LIMIT) {
-    throw new Error(
-      `gh listed ${open.length} open PRs, the most this job reads (DISARM_LIMIT in scripts/merge-policy.mjs): the list may be cut off, so no PR was disarmed. Close stale PRs or raise DISARM_LIMIT`,
-    );
-  }
-  const numbers = [];
-  for (const { number, labels, autoMergeRequest } of open) {
-    if (!Number.isInteger(number) || number <= 0) {
-      throw new Error(`gh gave an open PR with a bad number: ${number}`);
-    }
-    if (autoMergeRequest == null) continue;
-    const tiers = (labels ?? [])
-      .map(({ name }) => name)
-      .filter((name) => name.startsWith("merge:"));
-    if (tiers.length === 1 && tiers[0] === "merge:auto") continue;
-    numbers.push(number);
-  }
-  return numbers.sort((a, b) => a - b);
-};
-
 const realGh = (args) =>
   execFileSync("gh", args, {
     encoding: "utf8",
@@ -911,15 +823,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (mode === "--auto-merges") {
       // stdout is exactly `yes` or `no`: the workflow reads it.
       if (rest.length !== 1) throw new Error("usage: merge-policy.mjs --auto-merges <label>");
-      console.log(autoMerges(rest[0], envTrialState()) ? "yes" : "no");
+      console.log(autoMerges(rest[0]) ? "yes" : "no");
     } else if (mode === "--digest") {
       const [issue] = prNumbers(rest);
       runDigest(issue, realGh);
-    } else if (mode === "--disarm-list") {
-      // stdout is exactly one line of space-separated PR numbers, empty for none: the workflow
-      // reads it.
-      if (rest.length !== 0) throw new Error("usage: merge-policy.mjs --disarm-list");
-      console.log(toDisarm(realGh, envTrialState()).join(" "));
     } else if (mode === "--stray-hint") {
       // stdout is one log-safe line, empty when every merge:* label is a tier: the workflow
       // reads it. The names are the PR's merge:* labels as a JSON array of strings.
@@ -937,7 +844,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(logSafe(rest[0]));
     } else {
       throw new Error(
-        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --parse-result <pr> | --auto-merges <label> | --digest <issue> | --disarm-list | --stray-hint <pr> <json> | --log-safe <text>",
+        "usage: merge-policy.mjs --dry-run <pr>... | --apply <pr> | --parse-result <pr> | --auto-merges <label> | --digest <issue> | --stray-hint <pr> <json> | --log-safe <text>",
       );
     }
   } catch (error) {

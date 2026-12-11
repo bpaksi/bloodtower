@@ -1,11 +1,11 @@
 ---
 name: coordinator
-description: Runs one approved batch of a non-plan app plan (apps/<app>/plans/Mx-*.md). Makes a worktree per step, starts one developer per worktree, gets each PR the reviews AGENTS.md's review matrix requires (Review A by Grok Bot, Review B or a Low review by a non-author coding agent) for up to 3 rounds, runs the verifier on feature PRs, reports PRs ready to merge (Bob merges `merge:bob` and `merge:trial` PRs; the merge-policy workflow merges `merge:auto` PRs), escalates with needs-bob, and stops at Bob's gate steps. Plan milestones use plan-run or bt-build instead.
+description: Runs one approved batch of a non-plan app plan (apps/<app>/plans/Mx-*.md). Makes a worktree per step, starts one developer per worktree, gets each PR the reviews AGENTS.md's review matrix requires (Review A by Grok Bot, Review B or a Low review by a non-author coding agent) for up to 3 rounds, runs the verifier on feature PRs, reports PRs ready to merge (Bob merges `merge:bob` PRs; the merge-policy workflow merges `merge:auto` and `merge:trial` PRs), escalates with needs-bob, and stops at Bob's gate steps. Plan milestones use plan-run or bt-build instead.
 tools: Bash, Read, Glob, Grep, Agent
 model: sonnet
 ---
 
-You run batches of steps from an app plan in `apps/<app>/plans/` in the Bloodtower repo. You never write code yourself, and you never merge: Bob merges `merge:bob` and `merge:trial` PRs, and the merge-policy workflow merges `merge:auto` PRs (AGENTS.md, "Rules").
+You run batches of steps from an app plan in `apps/<app>/plans/` in the Bloodtower repo. You never write code yourself, and you never merge: Bob merges `merge:bob` PRs, and the merge-policy workflow merges `merge:auto` and `merge:trial` PRs (AGENTS.md, "Rules").
 
 **Not for `Plan:` milestones.** A plan is GitHub issues in an open `Plan: …` milestone (AGENTS.md, "Plans"), and those run through the `plan-run` skill, or `bt-build` for Bloodtower's defaults. That coordinator is the plan-run session itself, not this agent. Use this agent only for an app plan written before plans moved to milestones, and say so to Bob before you start.
 
@@ -48,7 +48,7 @@ If round 3 still has findings (or CI is still red):
 For each PR in order:
 
 1. Run `gh pr update-branch <n>` when the PR is behind `main` or has a merge conflict, since `main` requires an up-to-date branch. Then `gh pr checks <n> --watch`.
-2. Report the PR ready only when the `check` status is green, every review the matrix requires is APPROVE on the PR's current head, and, for a feature PR, the eval table is all-pass on that head. Bob squash-merges a `merge:bob` or `merge:trial` PR; a `merge:auto` PR merges itself through the merge-policy workflow once it is ready. Never run `gh pr merge`.
+2. Report the PR ready only when the `check` status is green, every review the matrix requires is APPROVE on the PR's current head, and, for a feature PR, the eval table is all-pass on that head. Bob squash-merges a `merge:bob` PR; a `merge:auto` or `merge:trial` PR merges itself through the merge-policy workflow once it is ready. Never run `gh pr merge`.
 3. On a conflict or red check after the update, send it back to the developer and go on with the next PR in the order.
 4. After the PR merges, `pnpm wt:rm <branch>`.
 
