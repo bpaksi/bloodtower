@@ -10,7 +10,7 @@
 // Agent sessions are detected the way scripts/land.mjs detects them, by environment variable. A
 // person pushing from their own terminal is not checked.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const AGENT_ENV_VARS = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"];
@@ -23,12 +23,22 @@ const WHY =
 export const isAgentSession = (env = process.env) =>
   AGENT_ENV_VARS.some((name) => Boolean(env[name]));
 
-/** True when `remoteSha` is an ancestor of `localSha` in the repo at `cwd`. Unknown counts as no. */
-const fastForward = (cwd, remoteSha, localSha) =>
-  spawnSync("git", ["merge-base", "--is-ancestor", remoteSha, localSha], {
+/**
+ * Whether `remoteSha` is an ancestor of `localSha` in the repo at `cwd`: `{ ok: true }`,
+ * `{ ok: false }`, or `{ ok: false, error }` with git's own message when git could not tell.
+ */
+const fastForward = (cwd, remoteSha, localSha) => {
+  const result = spawnSync("git", ["merge-base", "--is-ancestor", remoteSha, localSha], {
     cwd,
-    stdio: "ignore",
-  }).status === 0;
+    encoding: "utf8",
+  });
+  if (result.error) return { ok: false, error: result.error.message };
+  if (result.status === 0) return { ok: true };
+  if (result.status === 1) return { ok: false };
+  const message =
+    (result.stderr || "").trim() || `git exited with ${result.status ?? result.signal}`;
+  return { ok: false, error: message };
+};
 
 /** The reasons to refuse the ref updates git passes on stdin; empty when the push may go. */
 export const problems = (stdin, cwd) => {
@@ -41,7 +51,12 @@ export const problems = (stdin, cwd) => {
     } else if (remoteRef === MAIN) {
       found.push(`${remoteRef}: agents never push to main`);
     } else if (!ZERO.test(localSha) && !ZERO.test(remoteSha)) {
-      if (!fastForward(cwd, remoteSha, localSha)) {
+      const { ok, error } = fastForward(cwd, remoteSha, localSha);
+      if (error) {
+        found.push(
+          `${remoteRef}: could not check that this is a fast-forward of ${remoteSha} (git: ${error}). Run git fetch and push again.`,
+        );
+      } else if (!ok) {
         found.push(`${remoteRef}: not a fast-forward of the remote, so it would overwrite commits`);
       }
     }
@@ -49,7 +64,17 @@ export const problems = (stdin, cwd) => {
   return found;
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** True when this file is the script node was asked to run, even through a symlink. */
+const isMain = () => {
+  try {
+    return realpathSync(process.argv[1] ?? "") === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    // No such path: this file was imported, not run.
+    return false;
+  }
+};
+
+if (isMain()) {
   if (isAgentSession()) {
     try {
       const found = problems(readFileSync(0, "utf8"), process.cwd());

@@ -81,6 +81,20 @@ describe("no-agent-merge in an agent session", () => {
       "pnpm check && gh pr merge 12",
       `bash -c "gh pr merge 12"`,
       "/usr/bin/gh pr merge 12",
+      // Review round 1: flags between `pr` and `merge`, and wrappers with flags of their own.
+      "gh pr --repo bpaksi/bloodtower merge 12",
+      "gh pr -R bpaksi/bloodtower merge 12",
+      "gh pr --repo=bpaksi/bloodtower merge 12",
+      "timeout 60 gh pr merge 12",
+      "timeout -k 5 60 gh pr merge 12",
+      "env -i gh pr merge 12",
+      "env -u HOME GH_TOKEN=x gh pr merge 12",
+      "echo 12 | xargs gh pr merge",
+      "xargs -n 1 gh pr merge < prs.txt",
+      "nice -n 5 gh pr merge 12",
+      "sudo -u bob gh pr merge 12",
+      `env bash -c "gh pr merge 12"`,
+      "nohup gh api -X PUT repos/o/r/pulls/12/merge",
     ]);
   });
 
@@ -103,6 +117,20 @@ describe("no-agent-merge in an agent session", () => {
       "git push origin --delete main",
       "git -C . push origin main",
       `sh -c "git push --force origin plan/12-example"`,
+      // Review round 1: destinations git resolves to main, and long-option prefixes.
+      "git push origin HEAD:heads/main",
+      "git push origin +HEAD:heads/main",
+      "git push origin heads/main",
+      "git push origin :heads/main",
+      "git push --force-w origin plan/12-example",
+      "git push --force-with origin plan/12-example",
+      "git push --force-w=plan/12-example:abc123 origin plan/12-example",
+      "git push --forc origin plan/12-example",
+      "git push --force-i origin plan/12-example",
+      "git push --mirr origin",
+      "git push --al origin",
+      "timeout 60 git push --force origin plan/12-example",
+      "env -i git push origin main",
     ]);
 
     it("blocks a bare git push from a checkout on main", () => {
@@ -144,6 +172,17 @@ describe("no-agent-merge in an agent session", () => {
       "git fetch origin main",
       "git pull origin main",
       "grep -rn 'gh pr merge' docs",
+      "git merge origin/main",
+      "git push --atomic origin plan/12-example",
+      "git push --follow-tags origin plan/12-example",
+      "git push --dry-run origin plan/12-example",
+      "git push origin plan/12-example:heads/plan/12-example",
+      "git push origin HEAD:refs/heads/plan/main-menu",
+      "gh pr --repo bpaksi/bloodtower view 12",
+      "gh pr -R bpaksi/bloodtower checks 12",
+      "timeout 60 gh pr checks 12",
+      "env -i gh pr view 12",
+      "timeout 120 git push -u origin plan/12-example",
     ]);
   });
 });
