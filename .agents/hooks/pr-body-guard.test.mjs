@@ -1,0 +1,111 @@
+// pr-body-guard cases from issue #976: `gh pr new`, and backticks inside single quotes.
+// The guard's earlier cases live in guards.test.mjs.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+// The pre-commit hook runs these tests with GIT_DIR set; the guard's git calls must not follow it.
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith("GIT_")) delete process.env[name];
+}
+
+const HOOKS = dirname(fileURLToPath(import.meta.url));
+const REPO = resolve(HOOKS, "../..");
+const BLOCKED = 2;
+const ALLOWED = 0;
+
+const guard = (command) =>
+  spawnSync("node", [join(HOOKS, "pr-body-guard.mjs")], {
+    input: JSON.stringify({ tool_name: "Bash", cwd: REPO, tool_input: { command } }),
+    encoding: "utf8",
+  });
+const status = (command) => guard(command).status;
+
+const FILLED_FOR_BOB = [
+  "## For Bob",
+  "Decision asked: merge",
+  "Time needed: ~5 min",
+  "Already proven by CI (skip these): unit tests",
+  "Try it: run `pnpm check`",
+  "Look closely at: the quoting in `pr-body-guard.mjs`",
+  "Screenshots: none (no UI)",
+].join("\n");
+const body = (forBob = FILLED_FOR_BOB) =>
+  `Closes #1\n\n## Summary\nx\n\n${forBob}\n\n## Risks\nnone\n`;
+const NO_SECTION = "Closes #1\n\n## Summary\nx\n";
+// Single-quotes text the way a shell command would carry it: a `'` becomes `'\''`.
+const sq = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+
+describe("pr-body-guard: gh pr new", () => {
+  it("blocks gh pr new whose body has no For Bob section", () => {
+    assert.equal(status(`gh pr new --title x --body ${sq(NO_SECTION)}`), BLOCKED);
+    assert.equal(status("gh pr new --fill"), BLOCKED);
+    assert.equal(status("gh pr new"), BLOCKED);
+  });
+
+  it("allows gh pr new whose body has a filled For Bob section", () => {
+    assert.equal(status(`gh pr new --title x --body ${sq(body())}`), ALLOWED);
+  });
+
+  it("names gh pr new in what it tells the agent", () => {
+    const res = guard(`gh pr new --title x --body ${sq(NO_SECTION)}`);
+    assert.equal(res.status, BLOCKED);
+    assert.match(res.stderr, /gh pr new/);
+    assert.match(res.stderr, /For Bob/);
+  });
+
+  it("finds gh pr new inside bash -c", () => {
+    assert.equal(status(`bash -c "gh pr new --title x --fill"`), BLOCKED);
+  });
+});
+
+describe("pr-body-guard: backticks and $ in the body", () => {
+  it("allows backticks and $ inside single quotes", () => {
+    assert.equal(status(`gh pr create --title x --body ${sq(body())}`), ALLOWED);
+    assert.equal(
+      status(`gh pr create --title x -b ${sq(`${body()}Costs $5, see $(nothing)\n`)}`),
+      ALLOWED,
+    );
+    assert.equal(status(`gh pr create --title x --body=${sq(body())}`), ALLOWED);
+  });
+
+  it("still checks the For Bob section of a single-quoted body with backticks", () => {
+    const res = guard(`gh pr create --title x --body ${sq(`${NO_SECTION}Run \`pnpm check\`\n`)}`);
+    assert.equal(res.status, BLOCKED);
+    assert.match(res.stderr, /For Bob/);
+  });
+
+  it("blocks a backtick outside single quotes, naming the substitution", () => {
+    for (const command of [
+      `gh pr create --title x --body "${body().replaceAll("`", "")}\`date\`"`,
+      "gh pr create --title x --body `cat body.md`",
+    ]) {
+      const res = guard(command);
+      assert.equal(res.status, BLOCKED, command);
+      assert.match(res.stderr, /substitution/, command);
+      assert.match(res.stderr, /single quotes|--body-file/, command);
+    }
+  });
+
+  it("blocks $(...) and $VAR outside single quotes", () => {
+    for (const command of [
+      `gh pr create --title x --body "$(./make-body.sh)"`,
+      `gh pr create --title x --body "$BODY"`,
+      `gh pr create --title x --body ${sq("Closes #1\n")}"$(./rest.sh)"`,
+    ]) {
+      const res = guard(command);
+      assert.equal(res.status, BLOCKED, command);
+      assert.match(res.stderr, /substitution/, command);
+    }
+  });
+
+  it("reads the quoting of the script inside bash -c on its own", () => {
+    // The outer single quotes hide nothing: inside the script the backtick is unquoted.
+    const script = `gh pr create --title x --body "${body().replaceAll("`", "")}\`date\`"`;
+    assert.equal(status(`bash -c ${sq(script)}`), BLOCKED);
+    // A single-quoted body inside the script stays literal.
+    assert.equal(status(`bash -c ${sq(`gh pr create --title x --body ${sq(body())}`)}`), ALLOWED);
+  });
+});
