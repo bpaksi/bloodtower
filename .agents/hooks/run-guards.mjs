@@ -1,14 +1,20 @@
-// PreToolUse adapter for Antigravity (.agents/hooks.json).
-// Translates Antigravity's camelCase `toolCall` payload into the Claude hook schema expected by
-// `.agents/hooks/*.mjs` (the guards Claude Code runs too), runs each requested guard in order,
-// and emits Antigravity's JSON decision (`{"decision":"allow"}` or `{"decision":"deny","reason":"..."}`).
-// Fails closed on any error or non-zero guard exit.
+// PreToolUse runner for both Claude Code (.claude/settings.json) and Antigravity (.agents/hooks.json).
 //
-// Launch: `.agents/hooks.json` runs this as `node "$(git rev-parse --show-toplevel)/.agents/hooks/run-guards.mjs" <guards…>`
-// because Antigravity does not document which folder a workspace hook starts in. That form needs a
-// shell (for the `$(...)` substitution) and a folder inside the repo; hooks.test.mjs launches every
-// configured command from the repo root, `.agents/` and `apps/`. A missing guard file is reported
-// as a JSON deny below, not a stack trace.
+//   run-guards.mjs <class> [--claude]   runs every guard guards.json lists for the tool class
+//                                       (read, write or shell), in the listed order
+//   run-guards.mjs <guard…> [--claude]  runs the named guards (tests only; configs pass a class)
+//
+// Antigravity (default): translates its camelCase `toolCall` payload into the Claude hook schema
+// the guards read and prints its JSON decision (`{"decision":"allow"}` or
+// `{"decision":"deny","reason":"..."}`), always exiting 0.
+// Claude (`--claude`): passes Claude's payload through unchanged; a deny writes the reason to stderr
+// and exits 2, an allow exits 0 with no output.
+// Both fail closed: a missing guards.json or guard file, a guard that crashes or exits non-zero,
+// or bad input denies the call.
+//
+// Launch: both configs run `node "<repo>/.agents/hooks/run-guards.mjs" <class>` with the repo root
+// from `git rev-parse --show-toplevel`, because neither vendor promises which folder a hook starts
+// in; hooks.test.mjs launches every configured command from the repo root, `.agents/` and `apps/`.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
@@ -16,18 +22,53 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../..");
+const GUARDS_FILE = resolve(HERE, "guards.json");
 
-const respond = (payload) => {
-  process.stdout.write(`${JSON.stringify(payload)}\n`);
+/** The tool classes guards.json may name. */
+export const TOOL_CLASSES = ["read", "write", "shell"];
+
+/** The guards guards.json lists for a tool class, in their listed order. Throws on a bad list. */
+export const guardsForClass = (toolClass, file = GUARDS_FILE) => {
+  if (!TOOL_CLASSES.includes(toolClass)) {
+    throw new Error(`unknown tool class "${toolClass}" (expected ${TOOL_CLASSES.join(", ")})`);
+  }
+  const list = JSON.parse(readFileSync(file, "utf8")).guards;
+  if (!list || typeof list !== "object") throw new Error("guards.json has no guards object");
+  const names = [];
+  for (const [name, classes] of Object.entries(list)) {
+    if (!Array.isArray(classes)) throw new Error(`guards.json: ${name} has no class list`);
+    if (classes.includes(toolClass)) names.push(name);
+  }
+  return names;
+};
+
+let claudeMode = false;
+
+const deny = (reason) => {
+  if (claudeMode) {
+    process.stderr.write(`${reason}\n`);
+    process.exit(2);
+  }
+  process.stdout.write(`${JSON.stringify({ decision: "deny", reason })}\n`);
   process.exit(0);
 };
 
-const deny = (reason) => respond({ decision: "deny", reason });
-const allow = () => respond({ decision: "allow" });
+const allow = () => {
+  if (!claudeMode) process.stdout.write(`${JSON.stringify({ decision: "allow" })}\n`);
+  process.exit(0);
+};
 
 const resolveGuard = (name) => {
   const local = resolve(HERE, `${name}.mjs`);
   return existsSync(local) ? local : undefined;
+};
+
+/** Claude's payload is already in the guards' shape; check it enough to fail closed on garbage. */
+const claudePayload = (input) => {
+  if (!input || typeof input.tool_name !== "string") {
+    throw new Error("missing tool_name in PreToolUse payload");
+  }
+  return input;
 };
 
 /** Translates an Antigravity PreToolUse payload into the Claude hook stdin shape. */
@@ -111,14 +152,20 @@ export const translatePayload = (input) => {
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const guards = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  claudeMode = args.includes("--claude");
+  const names = args.filter((arg) => arg !== "--claude");
   try {
-    if (guards.length === 0) {
-      deny("run-guards was invoked with no guard names. Tell Bob; do not work around it.");
+    if (names.length === 0) {
+      deny(
+        "run-guards was invoked with no tool class or guard names. Tell Bob; do not work around it.",
+      );
     }
+    const guards =
+      names.length === 1 && TOOL_CLASSES.includes(names[0]) ? guardsForClass(names[0]) : names;
     const raw = readFileSync(0, "utf8");
     const input = JSON.parse(raw || "{}");
-    const translated = JSON.stringify(translatePayload(input));
+    const translated = JSON.stringify(claudeMode ? claudePayload(input) : translatePayload(input));
 
     for (const name of guards) {
       const script = resolveGuard(name);

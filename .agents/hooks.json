@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/run-guards.mjs\" protect-env",
+            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/run-guards.mjs\" read",
             "timeout": 10
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/run-guards.mjs\" protect-env worktree-guard protect-intent pin-guard test-lock",
+            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/run-guards.mjs\" write",
             "timeout": 15
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/run-guards.mjs\" protect-env worktree-guard no-main-commit protect-intent pin-guard test-lock pr-body-guard",
+            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/run-guards.mjs\" shell",
             "timeout": 15
           }
         ]

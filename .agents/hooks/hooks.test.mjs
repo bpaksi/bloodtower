@@ -1,12 +1,21 @@
-// Tests the Antigravity hook adapters (.agents/hooks.json -> run-guards.mjs, protect-env.mjs, format.mjs).
+// Tests the hook configs (.claude/settings.json and .agents/hooks.json), the guard list they share
+// (guards.json), the run-guards.mjs adapter, protect-env.mjs and format.mjs.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { translatePayload } from "./run-guards.mjs";
+import { guardsForClass, translatePayload } from "./run-guards.mjs";
 
 // Git sets GIT_DIR and GIT_INDEX_FILE when it runs a hook; clear them so temp repos work in pre-commit.
 for (const name of Object.keys(process.env)) {
@@ -70,6 +79,224 @@ before(() => {
 });
 
 after(() => rmSync(tmp, { recursive: true, force: true }));
+
+// Tool classes, and the tools of each vendor that fall in each class.
+const CLASSES = ["read", "write", "shell"];
+const CLAUDE_TOOLS = {
+  read: ["Read"],
+  write: ["Edit", "Write", "MultiEdit", "NotebookEdit"],
+  shell: ["Bash"],
+};
+const AGY_TOOLS = {
+  read: ["read_file", "view_file"],
+  write: [
+    "write_file",
+    "edit_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+  ],
+  shell: ["run_command"],
+};
+const GUARD_NAMES = Object.keys(
+  JSON.parse(readFileSync(join(HOOKS, "guards.json"), "utf8")).guards,
+);
+
+const claudePre = () =>
+  JSON.parse(readFileSync(join(REPO, ".claude/settings.json"), "utf8")).hooks.PreToolUse;
+const agyPre = () =>
+  JSON.parse(readFileSync(join(REPO, ".agents/hooks.json"), "utf8"))["bloodtower-guards"]
+    .PreToolUse;
+
+/** The commands a config runs before `tool`. */
+const commandsFor = (groups, tool) =>
+  groups
+    .filter((group) => group.matcher.split("|").includes(tool))
+    .flatMap((group) => group.hooks.map((hook) => hook.command));
+
+const CLASS_ARG = /run-guards\.mjs"\s+([a-z]+)/;
+
+/** The guards a config runs before `tool`, read through the class each command passes. */
+const guardSetFor = (groups, tool) => {
+  const guards = new Set();
+  for (const command of commandsFor(groups, tool)) {
+    const match = command.match(CLASS_ARG);
+    assert.ok(match, `${tool}: ${command} does not call run-guards.mjs with a class`);
+    for (const guard of guardsForClass(match[1])) guards.add(guard);
+  }
+  return guards;
+};
+
+/** Runs a config command through a shell in `cwd`, feeding it `payload`. */
+const runCommand = (command, payload, cwd) =>
+  spawnSync("sh", ["-c", command], { cwd, input: JSON.stringify(payload), encoding: "utf8" });
+
+const claudeDecision = (command, payload, cwd) => {
+  const res = runCommand(command, payload, cwd);
+  if (res.status === 0) return "allow";
+  if (res.status === 2) return "deny";
+  assert.fail(`claude hook exited ${res.status}, stderr: ${res.stderr}`);
+};
+
+const agyDecision = (command, payload, cwd) => {
+  const res = runCommand(command, payload, cwd);
+  assert.equal(res.status, 0, `antigravity hook exited ${res.status}, stderr: ${res.stderr}`);
+  return JSON.parse(res.stdout).decision;
+};
+
+const claudeSample = {
+  read: { tool_name: "Read", tool_input: { file_path: "README.md" } },
+  write: { tool_name: "Write", tool_input: { file_path: "notes.md", content: "x" } },
+  shell: { tool_name: "Bash", tool_input: { command: "ls" } },
+};
+const agySample = {
+  read: ["read_file", { Path: "README.md" }],
+  write: ["write_file", { Path: "notes.md", Content: "x" }],
+  shell: ["run_command", { CommandLine: "ls" }],
+};
+
+describe("guards.json and the two hook configs", () => {
+  it("both configs call run-guards.mjs with a tool class and name no guard", () => {
+    const commands = [...claudePre(), ...agyPre()].flatMap((group) =>
+      group.hooks.map((hook) => hook.command),
+    );
+    assert.ok(commands.length >= 6);
+    for (const command of commands) {
+      const match = command.match(CLASS_ARG);
+      assert.ok(match, `${command} does not call run-guards.mjs with a class`);
+      assert.ok(CLASSES.includes(match[1]), `${command} passes an unknown class`);
+      for (const guard of GUARD_NAMES) {
+        assert.ok(!command.includes(guard), `${command} names the guard ${guard}`);
+      }
+    }
+  });
+
+  it("runs the same guards through settings.json and hooks.json for every tool class", () => {
+    for (const cls of CLASSES) {
+      const expected = new Set(guardsForClass(cls));
+      assert.ok(expected.size > 0, `${cls} has no guards`);
+      for (const tool of CLAUDE_TOOLS[cls]) {
+        assert.deepEqual(guardSetFor(claudePre(), tool), expected, `Claude ${tool} (${cls})`);
+      }
+      for (const tool of AGY_TOOLS[cls]) {
+        assert.deepEqual(guardSetFor(agyPre(), tool), expected, `Antigravity ${tool} (${cls})`);
+      }
+    }
+  });
+
+  it("registers protect-env for Claude Read, Edit, Write and Bash", () => {
+    for (const tool of ["Read", "Edit", "Write", "Bash"]) {
+      assert.ok(guardSetFor(claudePre(), tool).has("protect-env"), tool);
+    }
+  });
+
+  it("refuses an unknown class", () => {
+    assert.throws(() => guardsForClass("network"), /network/);
+  });
+});
+
+describe("the Claude config (.claude/settings.json)", () => {
+  const command = (tool) => {
+    const [first] = commandsFor(claudePre(), tool);
+    assert.ok(first, `no Claude hook for ${tool}`);
+    return first;
+  };
+
+  it("blocks a Bash call that appends to .env", () => {
+    const res = runCommand(
+      command("Bash"),
+      {
+        hook_event_name: "PreToolUse",
+        tool_name: "Bash",
+        cwd: tmp,
+        tool_input: { command: "echo X >> .env" },
+      },
+      REPO,
+    );
+    assert.equal(res.status, 2, `stderr: ${res.stderr}`);
+    assert.match(res.stderr, /\.env/);
+  });
+
+  it("blocks reading and writing .env files", () => {
+    const read = { tool_name: "Read", cwd: tmp, tool_input: { file_path: join(tmp, ".env") } };
+    const write = {
+      tool_name: "Write",
+      cwd: tmp,
+      tool_input: { file_path: join(tmp, ".env.local"), content: "KEY=1" },
+    };
+    assert.equal(claudeDecision(command("Read"), read, REPO), "deny");
+    assert.equal(claudeDecision(command("Write"), write, REPO), "deny");
+  });
+
+  it("allows ordinary calls", () => {
+    const bash = { tool_name: "Bash", cwd: onFeature, tool_input: { command: "git status" } };
+    const read = { tool_name: "Read", cwd: onFeature, tool_input: { file_path: "notes.txt" } };
+    assert.equal(claudeDecision(command("Bash"), bash, REPO), "allow");
+    assert.equal(claudeDecision(command("Read"), read, REPO), "allow");
+  });
+});
+
+// A throwaway checkout holding this run-guards.mjs and guards.json, plus stub guard files.
+describe("a guard that is missing or crashes, under both configs", () => {
+  const stubRepo = (name, stubs, { runGuards = true, guardList = true } = {}) => {
+    const dir = makeRepo(name, "feat/app-thing");
+    const hooks = join(dir, ".agents/hooks");
+    mkdirSync(hooks, { recursive: true });
+    if (runGuards) copyFileSync(RUN_GUARDS, join(hooks, "run-guards.mjs"));
+    if (guardList) copyFileSync(join(HOOKS, "guards.json"), join(hooks, "guards.json"));
+    for (const [guard, source] of Object.entries(stubs)) {
+      writeFileSync(join(hooks, `${guard}.mjs`), source);
+    }
+    return dir;
+  };
+  const allStubs = (source) => Object.fromEntries(GUARD_NAMES.map((guard) => [guard, source]));
+
+  const decisions = (dir) => {
+    const out = [];
+    for (const cls of CLASSES) {
+      const [claudeCommand] = commandsFor(claudePre(), CLAUDE_TOOLS[cls][0]);
+      out.push(claudeDecision(claudeCommand, { ...claudeSample[cls], cwd: dir }, dir));
+      const [agyCommand] = commandsFor(agyPre(), AGY_TOOLS[cls][0]);
+      out.push(agyDecision(agyCommand, call(...agySample[cls], dir), dir));
+    }
+    return new Set(out);
+  };
+
+  it("allows when every guard allows", () => {
+    assert.deepEqual(decisions(stubRepo("stub-ok", allStubs(""))), new Set(["allow"]));
+  });
+
+  it("denies when a listed guard file is missing", () => {
+    const stubs = allStubs("");
+    delete stubs["protect-env"];
+    assert.deepEqual(decisions(stubRepo("stub-missing", stubs)), new Set(["deny"]));
+  });
+
+  it("denies when a guard crashes, cannot load, or exits non-zero", () => {
+    for (const [name, source] of [
+      ["stub-throw", 'throw new Error("boom");'],
+      ["stub-syntax", "this is not javascript"],
+      ["stub-import", 'import "./missing-lib.mjs";'],
+      ["stub-exit", "process.exit(1);"],
+    ]) {
+      const stubs = { ...allStubs(""), "protect-env": source };
+      assert.deepEqual(decisions(stubRepo(name, stubs)), new Set(["deny"]), name);
+    }
+  });
+
+  it("denies when guards.json is missing", () => {
+    const dir = stubRepo("stub-no-list", allStubs(""), { guardList: false });
+    assert.deepEqual(decisions(dir), new Set(["deny"]));
+  });
+
+  it("blocks Claude calls in a checkout that has no run-guards.mjs", () => {
+    const dir = stubRepo("stub-no-adapter", allStubs(""), { runGuards: false });
+    for (const cls of CLASSES) {
+      const [command] = commandsFor(claudePre(), CLAUDE_TOOLS[cls][0]);
+      assert.equal(claudeDecision(command, { ...claudeSample[cls], cwd: dir }, dir), "deny", cls);
+    }
+  });
+});
 
 describe("Antigravity hooks.json config", () => {
   it("parses as valid JSON and registers PreToolUse and PostToolUse handlers", () => {
@@ -261,15 +488,8 @@ describe("shared guards via run-guards.mjs", () => {
   });
 
   it("registers pr-body-guard on run_command in hooks.json and on Bash in settings.json", () => {
-    const config = JSON.parse(readFileSync(join(REPO, ".agents/hooks.json"), "utf8"));
-    const runCommand = config["bloodtower-guards"].PreToolUse.find((group) =>
-      group.matcher.split("|").includes("run_command"),
-    );
-    assert.match(runCommand.hooks[0].command, /\bpr-body-guard\b/);
-
-    const settings = JSON.parse(readFileSync(join(REPO, ".claude/settings.json"), "utf8"));
-    const bash = settings.hooks.PreToolUse.find((group) => group.matcher === "Bash");
-    assert.ok(bash.hooks.some((hook) => hook.command.includes("/.agents/hooks/pr-body-guard.mjs")));
+    assert.ok(guardSetFor(agyPre(), "run_command").has("pr-body-guard"));
+    assert.ok(guardSetFor(claudePre(), "Bash").has("pr-body-guard"));
   });
 
   it("enforces pin-guard on edit_file, write_file (including Append), and run_command", () => {
@@ -406,5 +626,30 @@ describe("PostToolUse format.mjs", () => {
     });
     assert.equal(missing.status, 0);
     assert.deepEqual(JSON.parse(missing.stdout), {});
+  });
+
+  it("is the only formatter: format.sh is gone and the Claude config runs format.mjs", () => {
+    assert.ok(!existsSync(join(HOOKS, "format.sh")), "format.sh still exists");
+    const settings = JSON.parse(readFileSync(join(REPO, ".claude/settings.json"), "utf8"));
+    const commands = settings.hooks.PostToolUse.flatMap((group) =>
+      group.hooks.map((hook) => hook.command),
+    );
+    assert.ok(commands.length > 0);
+    for (const command of commands) assert.match(command, /\/\.agents\/hooks\/format\.mjs"/);
+
+    const file = join(tmp, "claude-format.json");
+    writeFileSync(file, '{"a":1}\n');
+    const res = runCommand(
+      commands[0],
+      {
+        hook_event_name: "PostToolUse",
+        tool_name: "Write",
+        cwd: REPO,
+        tool_input: { file_path: file },
+      },
+      REPO,
+    );
+    assert.equal(res.status, 0, `stderr: ${res.stderr}`);
+    assert.deepEqual(JSON.parse(res.stdout), {});
   });
 });
