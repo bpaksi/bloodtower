@@ -1,0 +1,143 @@
+# Reusable pack check (#1001), for pack repos. A pack repo calls it on every pull request:
+#
+#   on:
+#     pull_request:
+#   permissions:
+#     contents: read
+#     pull-requests: read
+#   jobs:
+#     pack-check:
+#       uses: bpaksi/bloodtower/.github/workflows/pack-check.yml@<bloodtower commit sha>
+#       with:
+#         bloodtower-ref: <the same bloodtower commit sha>
+#         # A story pack also names the base pack repo it extends:
+#         base-repository: bpaksi/<base pack repo>
+#         base-ref: <base pack commit sha>
+#
+# It runs two checks:
+#   1. Gitleaks 8.30.1 over the pull request's commits, with bloodtower's own rules
+#      (`.gitleaks.toml` at `bloodtower-ref`), as bloodtower's check.yml runs it.
+#   2. `pnpm pack:check` (scripts/pack-check.mjs) from bloodtower at `bloodtower-ref`: the pack-core
+#      compiler in release mode plus the pack lint on the pack, against the base pack for a story.
+#      Any compile error fails the job; warnings are listed in the job summary.
+#
+# Refs are full commit SHAs, never branches, so a pack's check does not change under it when
+# bloodtower or the base pack moves. The job checks that and fails on anything else.
+name: pack-check
+
+on:
+  workflow_call:
+    inputs:
+      bloodtower-ref:
+        description: The bloodtower commit (full SHA) whose compiler and lint check the pack.
+        required: true
+        type: string
+      pack-path:
+        description: The pack folder in the calling repo (or a folder of packs), relative to its root.
+        required: false
+        type: string
+        default: "."
+      base-repository:
+        description: For a story pack, the base pack repo it extends (owner/name). Empty for a base pack.
+        required: false
+        type: string
+        default: ""
+      base-ref:
+        description: The base pack repo commit (full SHA). Needed with base-repository.
+        required: false
+        type: string
+        default: ""
+      base-path:
+        description: The base pack folder inside base-repository, relative to its root.
+        required: false
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+  # gitleaks-action lists the pull request's commits. Comments stay off (see the step).
+  pull-requests: read
+
+jobs:
+  pack-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: pinned refs
+        env:
+          BLOODTOWER_REF: ${{ inputs.bloodtower-ref }}
+          BASE_REPOSITORY: ${{ inputs.base-repository }}
+          BASE_REF: ${{ inputs.base-ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha='^[0-9a-f]{40}$'
+          if ! [[ "$BLOODTOWER_REF" =~ $sha ]]; then
+            echo "::error::bloodtower-ref must be a full commit SHA, not '${BLOODTOWER_REF}'."
+            exit 1
+          fi
+          if [ -n "$BASE_REPOSITORY" ] && ! [[ "$BASE_REF" =~ $sha ]]; then
+            echo "::error::base-ref must be a full commit SHA when base-repository is set, not '${BASE_REF}'."
+            exit 1
+          fi
+          if [ -z "$BASE_REPOSITORY" ] && [ -n "$BASE_REF" ]; then
+            echo "::error::base-ref is set but base-repository is empty."
+            exit 1
+          fi
+      # The pack repo at the workspace root, so gitleaks reads its history.
+      - name: checkout pack
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: checkout bloodtower
+        uses: actions/checkout@v4
+        with:
+          repository: bpaksi/bloodtower
+          ref: ${{ inputs.bloodtower-ref }}
+          path: .pack-check/bloodtower
+          persist-credentials: false
+      - name: checkout base pack
+        if: inputs.base-repository != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.base-repository }}
+          ref: ${{ inputs.base-ref }}
+          path: .pack-check/base
+          persist-credentials: false
+      - name: gitleaks
+        # v3.0.0, as in check.yml. GITLEAKS_VERSION matches scripts/gitleaks-protect.mjs.
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_CONFIG: .pack-check/bloodtower/.gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+      - name: pnpm setup
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: .pack-check/bloodtower/package.json
+      - name: node setup
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .pack-check/bloodtower/.nvmrc
+          cache: pnpm
+          cache-dependency-path: .pack-check/bloodtower/pnpm-lock.yaml
+      # No bluetooth headers: pnpm runs install scripts only for esbuild and lefthook
+      # (pnpm-workspace.yaml), so nothing compiles the native tower library.
+      - name: pnpm install
+        working-directory: .pack-check/bloodtower
+        run: pnpm install --frozen-lockfile
+      - name: pack check
+        working-directory: .pack-check/bloodtower
+        env:
+          PACK_DIR: ${{ github.workspace }}/${{ inputs.pack-path }}
+          BASE_DIR: ${{ inputs.base-repository != '' && format('{0}/.pack-check/base/{1}', github.workspace, inputs.base-path) || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$BASE_DIR" ]; then
+            pnpm pack:check "$PACK_DIR" --base "$BASE_DIR"
+          else
+            pnpm pack:check "$PACK_DIR"
+          fi
