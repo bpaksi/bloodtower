@@ -85,10 +85,12 @@ jobs:
             exit 1
           fi
       # The pack repo at the workspace root, so gitleaks reads its history.
+      # Pack images live in Git LFS: without `lfs: true` the compiler reads pointer files (#1012).
       - name: checkout pack
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          lfs: true
       - name: checkout bloodtower
         uses: actions/checkout@v4
         with:
@@ -104,6 +106,7 @@ jobs:
           ref: ${{ inputs.base-ref }}
           path: .pack-check/base
           persist-credentials: false
+          lfs: true
       - name: gitleaks
         # v3.0.0, as in check.yml. GITLEAKS_VERSION matches scripts/gitleaks-protect.mjs.
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
