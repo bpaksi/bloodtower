@@ -84,7 +84,7 @@ const isPathSpan = (span) => PATH_START.test(span) && !/[\s<>*{}$]|\.\.\./.test(
 const referencesIn = (text) => {
   const prose = withoutFences(text);
   const spans = [];
-  const noCode = prose.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_all, _ticks, body) => {
+  const noCode = prose.replace(/(`+)([^\n]*?[^`\n])\1(?!`)/g, (_all, _ticks, body) => {
     spans.push(body.trim());
     return " ";
   });
@@ -187,19 +187,27 @@ export const KNOWN_EXCEPTIONS = [
 
 /** Runs every check against the repo at `root`. Returns { ok, problems }. */
 export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) => {
-  const found = [];
-  const problems = found;
+  const problems = [];
+  const found = problems;
   const posix = (path) => relative(root, path).split(sep).join("/");
 
   const skillsDir = join(root, ".agents/skills");
-  const skills = existsSync(skillsDir)
+  const skillFiles = existsSync(skillsDir)
     ? readdirSync(skillsDir, { withFileTypes: true })
         .filter((e) => e.isDirectory() || e.isSymbolicLink())
         .map((e) => `.agents/skills/${e.name}/SKILL.md`)
-        .filter((rel) => existsSync(join(root, rel)))
     : [];
+  const skills = [];
+  for (const rel of skillFiles) {
+    if (existsSync(join(root, rel))) skills.push(rel);
+    else problems.push(`${rel}: missing (a skill folder needs a SKILL.md)`);
+  }
 
-  for (const rel of [...DOC_FILES.filter((f) => existsSync(join(root, f))), ...skills]) {
+  for (const rel of [...DOC_FILES, ...skills]) {
+    if (!existsSync(join(root, rel))) {
+      if (DOC_FILES.includes(rel)) problems.push(`${rel}: listed instruction file is missing`);
+      continue;
+    }
     checkDoc(root, rel, problems);
   }
 
@@ -228,8 +236,19 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
     problems.push(`git ls-files failed: ${(listed.stderr || listed.error?.message || "").trim()}`);
   } else {
     for (const file of listed.stdout.split("\0")) {
-      if (/^packs\/[^/]+\/assets\/index\.json$/.test(file)) {
-        problems.push(`${file}: tracked, but packs/*/assets/index.json is never committed (R2)`);
+      if (/^packs\/(?:.+\/)?assets\/index\.json$/.test(file)) {
+        problems.push(`${file}: tracked, but packs/**/assets/index.json is never committed (R2)`);
+      }
+    }
+  }
+
+  // .gitignore must not name an apps/<x>/ folder that is gone (wildcard names are fine).
+  const ignoreFile = join(root, ".gitignore");
+  if (existsSync(ignoreFile)) {
+    for (const line of readFileSync(ignoreFile, "utf8").split("\n")) {
+      const named = /^\/?apps\/([^/*?[\]\s]+)\//.exec(line.trim());
+      if (named && !existsSync(join(root, "apps", named[1]))) {
+        problems.push(`.gitignore: names apps/${named[1]}/, which does not exist`);
       }
     }
   }

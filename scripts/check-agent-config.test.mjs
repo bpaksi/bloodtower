@@ -32,6 +32,14 @@ const fixture = (files = {}) => {
   git(dir, "init", "-q");
   const base = {
     "AGENTS.md": "# Agents\n\n## Rules\n\nSee [docs](docs/sdlc.md#process) and [rules](#rules).\n",
+    "CLAUDE.md": "# Claude\n",
+    "GEMINI.md": "# Gemini\n",
+    "README.md": "# Readme\n",
+    "REVIEW.md": "# Review\n",
+    "docs/review-a.md": "# Review A\n",
+    ".gitignore":
+      "node_modules/\napps/*/assets/inbox/\napps/real/data/\npacks/**/assets/index.json\n",
+    "apps/real/README.md": "# Real\n",
     "docs/sdlc.md": "# SDLC\n\n## Process\n\nText.\n",
     ".agents/skills/demo/SKILL.md": "# Demo\n\nSee `docs/sdlc.md`.\n",
   };
@@ -101,8 +109,39 @@ describe("check-agent-config on fixtures", () => {
 
   it("fails on a tracked packs/*/assets/index.json", () => {
     const dir = fixture({ "packs/base/assets/index.json": "{}" });
-    git(dir, "add", "packs/base/assets/index.json");
+    git(dir, "add", "-f", "packs/base/assets/index.json");
     assert.match(problemsOf(dir), /packs\/base\/assets\/index\.json.*tracked/);
+  });
+
+  it("fails on a tracked index.json at any depth under packs/", () => {
+    const dir = fixture({ "packs/fixture/story/assets/index.json": "{}" });
+    git(dir, "add", "-f", "packs/fixture/story/assets/index.json");
+    assert.match(problemsOf(dir), /packs\/fixture\/story\/assets\/index\.json.*tracked/);
+  });
+
+  it("fails when .gitignore names an apps/<x>/ folder that does not exist", () => {
+    const dir = fixture({
+      ".gitignore": "apps/*/assets/inbox/\napps/real/data/\napps/gone/data/\n",
+    });
+    const problems = problemsOf(dir);
+    assert.match(problems, /\.gitignore.*apps\/gone\//);
+    assert.doesNotMatch(problems, /apps\/real|apps\/\*/);
+  });
+
+  it("fails when a stray backtick would hide a bad link on a later line", () => {
+    const dir = fixture({
+      "AGENTS.md": "# A\n\nOne stray ` tick.\n\n[gone](docs/missing.md)\n\nAnother ` tick.\n",
+    });
+    assert.match(problemsOf(dir), /docs\/missing\.md/);
+  });
+
+  it("fails when a listed doc or a skill's SKILL.md is missing", () => {
+    const doc = fixture();
+    rmSync(join(doc, "REVIEW.md"));
+    assert.match(problemsOf(doc), /REVIEW\.md.*missing/);
+    const skill = fixture();
+    mkdirSync(join(skill, ".agents/skills/empty"), { recursive: true });
+    assert.match(problemsOf(skill), /skills\/empty\/SKILL\.md.*missing/);
   });
 
   it("ignores an untracked index.json", () => {
