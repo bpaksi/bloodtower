@@ -1,7 +1,7 @@
 // Feeds each guard hook the JSON a tool call would send and checks whether it blocks (exit 2).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -776,53 +776,7 @@ describe("pr-body-guard", () => {
   });
 });
 
-describe("the hook commands in settings.json", () => {
-  const settings = JSON.parse(readFileSync(join(REPO, ".claude/settings.json"), "utf8"));
-  const guards = settings.hooks.PreToolUse.flatMap((group) => group.hooks).map(
-    (hook) => hook.command,
-  );
-  const input = JSON.stringify({ tool_name: "Bash", cwd: ".", tool_input: { command: "ls" } });
-  // Runs each settings command in a throwaway repo whose hook files hold `source`.
-  const runIn = (name, source) => {
-    const dir = makeRepo(name, "feat/app-thing");
-    if (source !== undefined) {
-      mkdirSync(join(dir, ".agents/hooks"), { recursive: true });
-      for (const hook of [
-        "worktree-guard",
-        "protect-intent",
-        "no-main-commit",
-        "pin-guard",
-        "test-lock",
-        "pr-body-guard",
-      ]) {
-        writeFileSync(join(dir, `.agents/hooks/${hook}.mjs`), source);
-      }
-    }
-    return guards.map((command) => spawnSync("sh", ["-c", command], { cwd: dir, input }).status);
-  };
-
-  it("covers every guard entry: four on edits, six on shell commands", () => {
-    assert.equal(guards.length, 10);
-  });
-
-  it("runs every guard from the shared .agents/hooks folder", () => {
-    for (const command of guards) assert.match(command, /\$d\/\.agents\/hooks\/[a-z-]+\.mjs/);
-  });
-
-  it("blocks when a guard cannot load or crashes before it decides", () => {
-    assert.deepEqual(new Set(runIn("hook-syntax", "this is not javascript")), new Set([BLOCKED]));
-    assert.deepEqual(
-      new Set(runIn("hook-import", 'import "./missing-lib.mjs";')),
-      new Set([BLOCKED]),
-    );
-    assert.deepEqual(new Set(runIn("hook-exit", "process.exit(1);")), new Set([BLOCKED]));
-  });
-
-  it("allows when the guard allows, and in a checkout that has no hooks at all", () => {
-    assert.deepEqual(new Set(runIn("hook-ok", "")), new Set([ALLOWED]));
-    assert.deepEqual(new Set(runIn("hook-none", undefined)), new Set([ALLOWED]));
-  });
-});
+// The settings.json hook commands are tested in hooks.test.mjs, beside hooks.json and guards.json.
 
 // A main checkout plus two step worktrees made the way `pnpm wt` makes them (.wt.json at the root).
 describe("worktree-guard and hooks inside a step worktree", () => {
