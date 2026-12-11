@@ -62,6 +62,6 @@ Then give Bob a short brief: the topic, what is already decided (by ID), the ope
 
 When Bob says the session is done:
 
-1. Push the branch and open one PR titled `docs(game-design): design session <date>, <topics>`, listing the new IDs by kind. Leave it open. Gamewright reviews and squash-merges it. Bob does not merge. Wright stays off design merges.
+1. Push the branch and open one PR titled `docs(game-design): design session <date>, <topics>`, listing the new IDs by kind. Leave it open. Design PRs need no review: the merge-policy workflow labels it `merge:auto` and squash-merges it once CI is green. No agent merges it.
 2. Update the `game-design-roadmap` memory (when running in Claude) with what progressed and where the next session starts. Another session may have changed it since you read it: read it again just before, and edit only the lines about your topic.
 3. After the merge, stop the workbench you started (by its PID, never `pkill`) and remove the worktree from the main folder with `pnpm wt:rm <branch>`. Until then the worktree's workbench keeps showing the session's cards.
