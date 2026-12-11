@@ -1,8 +1,8 @@
 {
-  "name": "gamefoundry",
+  "name": "artdesign",
   "version": "0.0.0",
   "private": true,
-  "description": "Gamefoundry: the pack, character, story and asset authoring app. Opens the base pack (read/write) or a story pack over a read-only base, and compiles into PACKS_DIR.",
+  "description": "artdesign: the pack, character, story, beat and asset authoring app. Opens the base pack (read/write) or a story pack over a read-only base, and compiles into PACKS_DIR.",
   "type": "module",
   "scripts": {
     "dev": "next dev -p 4799",
