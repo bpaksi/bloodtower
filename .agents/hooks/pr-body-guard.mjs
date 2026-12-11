@@ -140,7 +140,7 @@ const readBody = (source, cwd) => {
   const heredoc = HEREDOC.exec(text);
   // A heredoc whose delimiter is quoted (`<<'EOF'`) keeps its text as it is; an unquoted one
   // expands it, so it is checked like any other text.
-  if (heredoc && heredoc[1]) return { text: restoreLiterals(heredoc[3]) };
+  if (heredoc?.[1]) return { text: restoreLiterals(heredoc[3]) };
   const literal = heredoc ? heredoc[3] : text;
   // Only a backtick or `$` outside single quotes is still here as itself.
   if (SUBSTITUTION.test(literal)) {
