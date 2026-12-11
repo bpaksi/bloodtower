@@ -1,9 +1,8 @@
-# Daily digest of the auto-merge tiers (issue #705). Each morning it comments on the
+# Daily digest of the auto-merge tiers (issues #705, #992). Each morning it comments on the
 # "Auto-merge log" issue (#764) with every merge:auto and merge:trial PR merged on the previous
 # UTC day: tier, changed lines, the review lines on the merged head, and a link. It picks PRs by
-# tier label, not by who merged (#768): while the trial is off, Bob merges merge:trial PRs by
-# hand and they are listed too; the comment's header line says so. A day with none gets no
-# comment. scripts/merge-policy.mjs --digest does the work.
+# tier label, not by who merged (#768), so a tier PR Bob merged by hand is listed too. A day
+# with none gets no comment. scripts/merge-policy.mjs --digest does the work.
 #
 # Safety: scheduled and manual runs only, from main's copy of this file. The job checks out
 # main and runs main's script, which reads PRs through `gh` and copies no PR title or body.

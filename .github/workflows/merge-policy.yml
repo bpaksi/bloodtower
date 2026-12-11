@@ -1,7 +1,7 @@
 # Labels each PR merge:auto, merge:trial or merge:bob (issue #702), and turns GitHub auto-merge
-# on for merge:auto PRs (issue #704) and, during the two-week trial only, merge:trial PRs
-# (issue #705). Bob merges merge:bob PRs, and merge:trial PRs outside the trial. Agents
-# still never merge. When a PR merges, the after-merge job writes its plan records.
+# on for merge:auto PRs (issue #704) and merge:trial PRs (issue #705; a standing tier since
+# Bob's ruling of 2026-12-11, issue #992). Bob merges merge:bob PRs. Agents still never merge.
+# When a PR merges, the after-merge job writes its plan records.
 #
 # Safety: `pull_request_target` and `issue_comment` both run with main's copy of this file,
 # and the job checks out main (never the PR head) and runs main's scripts/merge-policy.mjs.
@@ -13,10 +13,7 @@
 # Triggers: a new or updated PR, a label change (needs-owner, plan:hitl, or someone setting a
 # merge:* label by hand, which this run puts back), and a PR comment (a review line such as
 # `Review B (...), head <sha>, verdict APPROVE` can move a PR to trial). Label writes made
-# with GITHUB_TOKEN don't start new workflow runs, so this can't loop. A schedule (and a manual
-# run) starts only the disarm job, which turns auto-merge off once the trial has ended. The
-# disarm job also runs on every PR event and PR comment (issues #786, #801), so the first such
-# event after the end date closes the gap before the hourly run.
+# with GITHUB_TOKEN don't start new workflow runs, so this can't loop.
 #
 # The script creates any missing merge:* label before it labels. The for-bob job checks
 # the PR body's For Bob section against the PR's tier (scripts/check-for-bob.mjs, issue #703).
@@ -27,10 +24,6 @@ on:
     types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled, closed]
   issue_comment:
     types: [created, edited, deleted]
-  # The disarm job only (issue #768): hourly, off the top of the hour, and by hand.
-  schedule:
-    - cron: "41 * * * *"
-  workflow_dispatch:
 
 permissions:
   # Checkout of main's scripts.
@@ -39,18 +32,6 @@ permissions:
   issues: read
   # Labels on the PR.
   pull-requests: write
-
-# The auto-merge trial (issue #705): the trial's last day, YYYY-MM-DD in UTC. Also in
-# AGENTS.md's local block; change both together.
-#   ""     the trial is off: merge:trial PRs are labelled, and Bob merges them.
-#   a date merge:trial PRs auto-merge through that day.
-#   past   scripts/merge-policy.mjs labels would-be trial PRs merge:bob, until #706 decides,
-#          and the hourly disarm job turns auto-merge off on any still armed (#768).
-# At workflow level so all three jobs (label, for-bob and disarm) read the same value.
-# The end date is 14 days after the first trial merge (#715, 2026-12-02). Change it only in a
-# merge:bob PR. A malformed value fails every job that reads it.
-env:
-  MERGE_TRIAL_END: "2026-12-16"
 
 # Concurrency is per job, not per workflow: `label` keeps one group for both events (one label
 # writer per PR at a time), and `for-bob` has its own, so a comment's run can't cancel the
@@ -121,8 +102,8 @@ jobs:
       # merge:* label, equal to one of the three fixed names, or the job fails. The script only
       # removes the three tier names, so an unknown merge:* label (a typo such as merge:foo)
       # stays until a person removes it; the error says how, and the removal re-runs this job.
-      # Then main's script decides from the tier and MERGE_TRIAL_END whether it auto-merges
-      # today (`yes` or `no`, nothing else). This step holds GITHUB_TOKEN, not MERGE_TOKEN.
+      # Then main's script decides from the tier whether it auto-merges (`yes` or `no`, nothing
+      # else). This step holds GITHUB_TOKEN, not MERGE_TOKEN.
       # It prints raw label names only through the script (`--log-safe`, `--stray-hint`, issue
       # #794), so a label name can't write a workflow command; after the read-back matches,
       # `$tiers` is one of the three fixed names.
@@ -179,14 +160,14 @@ jobs:
               exit 1
               ;;
           esac
-          echo "#$PR_NUMBER: tier $tiers, trial end [${MERGE_TRIAL_END}], auto-merges: $auto"
+          echo "#$PR_NUMBER: tier $tiers, auto-merges: $auto"
           echo "tier=$tiers" >> "$GITHUB_OUTPUT"
           echo "auto=$auto" >> "$GITHUB_OUTPUT"
-      # Issue #704 (Bob, 2026-12-01): "Bob merges merge:bob and merge:trial PRs; the
-      # merge-policy workflow merges merge:auto PRs. Agents still never merge." Issue #705 adds
-      # merge:trial PRs while the trial is on (MERGE_TRIAL_END above).
-      # Auto-merge is on only while the step above said `yes` (merge:auto, or merge:trial during
-      # the trial) and the PR is open, not a draft and not from a fork; GitHub then merges when
+      # Issue #704 (Bob, 2026-12-01): "the merge-policy workflow merges merge:auto PRs. Agents
+      # still never merge." Issue #705 added merge:trial PRs for a trial, and issue #992 (Bob,
+      # 2026-12-11) made that standing.
+      # Auto-merge is on only while the step above said `yes` (merge:auto or merge:trial) and the
+      # PR is open, not a draft and not from a fork; GitHub then merges when
       # `check` is green and the branch is up to date. A trial PR's `check` includes the full
       # e2e suite: the classifier makes trial only code the e2e suite runs for.
       # Every other run turns it off, so a PR that leaves those tiers stops merging by itself.
@@ -195,7 +176,7 @@ jobs:
       # to main starts no event on the open PRs, and an update from this job would need a new
       # MERGE_TOKEN step. The coordinator's update round does it instead: after each merge it
       # runs `gh pr update-branch <n>` (a merge commit, never a rebase or force-push) on each open
-      # merge:auto PR that is behind, and on merge:trial PRs while the trial is on. That push is
+      # merge:auto or merge:trial PR that is behind. That push is
       # a `synchronize` event: this job re-classifies the new head, auto-merge stays on only if
       # the tier still says so, and GitHub merges once `check` is green on the updated head.
       # The head is pinned (issue #768): auto-merge goes on only while the PR's head is still the
@@ -203,13 +184,12 @@ jobs:
       # push lands in between. A head that moved since classifying turns auto-merge off here; the
       # push's own run classifies the new head. A refused enable fails the job, and the failure
       # step turns auto-merge off.
-      # Safety: MERGE_TOKEN is in this step's env, the failure step's and the disarm job's
-      # `gh pr merge --disable-auto` step only. Nothing from the PR runs here: this is main's
+      # Safety: MERGE_TOKEN is in this step's env and the failure step's only. Nothing from the PR runs here: this is main's
       # checkout, the PR number comes from the event, and the values read back from `gh` are
       # enums, booleans and a 40-hex SHA, checked before use.
       # The token is a fine-grained one, not GITHUB_TOKEN, because a merge made with
       # GITHUB_TOKEN starts no workflow, and e2e-main.yml must run on the merge commit.
-      - name: auto-merge (merge:auto, and merge:trial during the trial)
+      - name: auto-merge (merge:auto and merge:trial)
         env:
           GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -337,113 +317,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: node scripts/check-for-bob.mjs "$PR_NUMBER"
-
-  # Issue #768: after the trial's end date, no PR but a merge:auto one may stay armed. A trial
-  # PR armed before the end date would otherwise still merge if a failed `check` were re-run
-  # and went green, since a re-run starts no `label` run. Once MERGE_TRIAL_END has passed, this
-  # turns auto-merge off on every open PR whose auto-merge is on and whose only merge:* label
-  # isn't merge:auto. With the trial off or on, the script reads nothing and prints an empty
-  # line, and the MERGE_TOKEN step is skipped.
-  # When it runs (issue #786): hourly at :41, by hand, on every PR event, and on every comment
-  # on a PR, open or closed (issue #801). Scheduled runs can start late, so the hourly run alone
-  # left an armed trial PR armed for 41 minutes or more after the end date; the first PR event
-  # or PR comment after the date now disarms every such PR, not just its own. With no event in
-  # that window the gap stays until the hourly run. A comment on a plain issue doesn't run it:
-  # a plain issue can't be armed or merge, so those runs only re-listed every open PR. Every
-  # event on a PR, armed or not, is still a PR event or PR comment, so the `if` below leaves no
-  # new gap. The `if` only picks which events run the job; once it runs, any error still fails
-  # it (fails closed). Runs for one PR share a group, and a newer event replaces an older one;
-  # the hourly and manual runs share another and never cancel.
-  # The check (issue #801): `merge-policy / disarm` shows on every PR. Before the end date it
-  # passes with an empty list and its MERGE_TOKEN step shows as skipped; a run replaced by a
-  # newer event on the same PR shows as cancelled. Both are normal, not a problem. Don't make
-  # it a required check in branch protection: a cancelled run would then block the merge. (A
-  # job skipped by a job-level `if` counts as a success there, so only cancelled runs block.)
-  # A narrow race, which fails safe (issue #801): if this lists a PR while it is armed under a
-  # non-auto tier, and the label job re-labels it merge:auto and keeps it armed before this
-  # disarms it, the PR ends up merge:auto with auto-merge off. It can't merge by itself then,
-  # so nothing merges early; the next event on that PR re-arms it through the label job. The
-  # hourly run doesn't re-arm (it holds no classifier), so a PR with no further event waits.
-  # Bob's own auto-merge (issue #786): after the end date, this also turns off auto-merge Bob
-  # set by hand on a merge:bob PR, within the hour or at the next event, for as long as
-  # MERGE_TRIAL_END holds a past date. That is on purpose: a trial PR the classifier moved to
-  # merge:bob whose disarm failed looks the same, and leaving it armed would not fail closed.
-  # (The label job already turns it off at any event on that PR.) Clear MERGE_TRIAL_END to
-  # stop this once #706 decides.
-  # Safety: main's checkout and script; no PR code runs and no PR text reaches a `run:` line
-  # (the list is PR numbers, checked against a digits-only pattern twice). The listing step
-  # holds GITHUB_TOKEN with read access only. MERGE_TOKEN is in the second step's env, which runs
-  # `gh pr merge <n> --disable-auto` and, when that fails, reads back one boolean (is the PR
-  # open with auto-merge on) and nothing else. Any error fails the job (decision 0003).
-  disarm:
-    # PR comments only (issue #801); every other event (PR events, schedule, manual) runs it.
-    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
-    concurrency:
-      group: merge-policy-disarm-${{ github.event.pull_request.number || github.event.issue.number || 'hourly' }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request_target' || github.event_name == 'issue_comment' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      # Checkout of main's scripts.
-      contents: read
-      # The open PRs' labels and auto-merge state.
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-      - name: list armed PRs after the trial
-        id: list
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          out="$(node scripts/merge-policy.mjs --disarm-list)"
-          if [[ ! "$out" =~ ^([0-9]+( [0-9]+)*)?$ ]]; then
-            echo "::error::merge-policy: unexpected disarm list: [$out]"
-            exit 1
-          fi
-          echo "trial end [${MERGE_TRIAL_END}], PRs to disarm: [${out}]"
-          echo "numbers=$out" >> "$GITHUB_OUTPUT"
-      - name: turn auto-merge off after the trial
-        if: steps.list.outputs.numbers != ''
-        env:
-          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          NUMBERS: ${{ steps.list.outputs.numbers }}
-        shell: bash
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::merge-policy: the MERGE_TOKEN secret is not set"
-            exit 1
-          fi
-          if [[ ! "$NUMBERS" =~ ^[0-9]+( [0-9]+)*$ ]]; then
-            echo "::error::merge-policy: unexpected disarm list: [$NUMBERS]"
-            exit 1
-          fi
-          failed=""
-          read -r -a list <<< "$NUMBERS"
-          for n in "${list[@]}"; do
-            if gh pr merge "$n" --disable-auto; then
-              echo "#$n: the trial has ended, auto-merge turned off"
-              continue
-            fi
-            # Another run (the label job, or a disarm run for another event) can turn it off
-            # between the listing and here, or the PR can close: an expected race, fully
-            # recovered when a clean `false` says it is no longer armed. Anything else is an error.
-            if armed="$(gh pr view "$n" --json state,autoMergeRequest \
-              --jq '(.state == "OPEN") and (.autoMergeRequest != null)')" && [ "$armed" = "false" ]; then
-              echo "merge-policy: debug: #$n: auto-merge was already off, or the PR closed"
-            else
-              echo "::error::merge-policy: #$n: turning auto-merge off failed; turn it off by hand: gh pr merge $n --disable-auto"
-              failed="${failed:+$failed }$n"
-            fi
-          done
-          if [ -n "$failed" ]; then
-            exit 1
-          fi
 
   # Milestone 2 retrospective: the merge writes the plan's after-merge records itself, so no
   # coordinator task does. scripts/after-merge.mjs says what it posts. Same safety as `label`:
