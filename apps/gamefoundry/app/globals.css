@@ -291,14 +291,11 @@ table.list {
   border-color: var(--ok);
 }
 
+/* Not sticky itself: the column holding it and the Row studio is (issue #1013), so the studio
+   scrolls up under the editor instead of being covered by it. */
 .inspector {
   border-left: 1px solid var(--line);
   padding: 8px 12px;
-  position: sticky;
-  top: 0;
-  align-self: start;
-  max-height: 100vh;
-  overflow: auto;
 }
 
 .inspector header {
@@ -649,8 +646,15 @@ table.matrix td.selected {
   border-radius: 6px;
 }
 
+/* The focus editor and the Row studio stick together as one column that scrolls on its own, so
+   every studio control can be scrolled to and clicked with any editor open (issue #1013). */
 .inspector-col {
   min-width: 0;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow: auto;
 }
 
 .row-studio {
