@@ -11,7 +11,7 @@ You run once, in round 1, and only when the PR claims PRD, AT or SC ids (docs/sd
 
 ## Steps
 
-1. Read the PR body: the plan step id and the requirement IDs it claims. Read that step in `apps/<app>/plans/`, the app's `spec.md` and `docs/PRD.md` (for the funeral POC: `apps/burgomaster-funeral-poc/docs/PRD.md`, including "Decisions after review").
+1. Read the PR body: the plan step id and the requirement IDs it claims. Read that step in `apps/<app>/plans/`, the app's `spec.md` and its `docs/PRD.md` if it has one (the funeral POC's PRD was archived in #943).
 2. For every PRD-n, AT-n and SC-n the step covers, find the code and the test that prove it. Write down, for each: met / not met / not proven (no test) / partly met, with the file and line.
 3. Then try to break them:
    - Build the concrete scenario the acceptance test describes (presence sets, holdings, items, seeds) and trace it through the code or run the tests that cover it. Try the alternate presence set (AT-12b) and the edge rules: absent carriers, the instant-loss guard, the skull cap and supply conversion, sole holder disconnecting, a hunter held by two devices, one device holding all four.

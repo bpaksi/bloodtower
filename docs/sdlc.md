@@ -32,7 +32,7 @@ Every app README states its tier. Explore-phase experiments shouldn't carry the 
 
 | | Experiment | Full |
 |---|---|---|
-| Use for | Throwaway prototypes, quick mechanic tests | Anything touching hardware, reused later, or shipping (`game`). Bob can place a hardware app on Experiment, as he did `tower-poc` on 2026-10-21. It keeps its existing spec and milestone plans, and the tower safety rules hold on either tier |
+| Use for | Throwaway prototypes, quick mechanic tests | Anything touching hardware, reused later, or shipping (`game`). Bob can place a hardware app on Experiment, as he did the now-archived `tower-poc` on 2026-10-21. It keeps its existing spec and milestone plans, and the tower safety rules hold on either tier |
 | Intent | One short `intent/0001-*.md` | Yes, one per change |
 | Spec | Optional; README is enough | Required, with decision log |
 | Plans | Optional single `plans/plan.md` | One per milestone |
@@ -47,10 +47,10 @@ Promoting an Experiment to Full: write a spec from what was learned, then contin
 | Thing | Convention |
 |---|---|
 | App folder | `apps/<kebab-name>/` |
-| App package | `<app>` (single package) or `<app>-<part>` (e.g. `tower-poc-server`) |
+| App package | `<app>` (single package) or `<app>-<part>` (e.g. `bloodtower-server`) |
 | Shared package | `packages/<name>/`, package `@dark-tower/<name>` |
-| Branches | `<type>/<app>-<slug>` (e.g. `feat/tower-poc-lights`); repo-wide work uses `chore/<slug>` |
-| Commits | Conventional commits with the app as scope: `feat(tower-poc): …` |
+| Branches | `<type>/<app>-<slug>` (e.g. `feat/bloodtower-lights`); repo-wide work uses `chore/<slug>` |
+| Commits | Conventional commits with the app as scope: `feat(bloodtower): …` |
 
 ## Where IDs live
 
@@ -68,7 +68,7 @@ Documents, commits and code comments cite IDs. Each kind has one home.
 | `P-006` | A probe: a scripted game played from the cards | `design/game-design/probes/` |
 | `RV-C1`, `RV-P3` | A row of the RtDT review check | `design/game-design/design-check-rtdt-review.md` |
 | `R-ENG-7`, `R-SES-17`, `R3-UI-22` | An early requirement. History: a card wins where they differ (DEC-610) | `design/game-design/requirements.md` and the other pre-card documents |
-| `PRD-12`, `AT-12b`, `SC-2` | The funeral POC's requirements, acceptance tests and success criteria | `apps/burgomaster-funeral-poc/docs/PRD.md` |
+| `PRD-12`, `AT-12b`, `SC-2` | The funeral POC's requirements, acceptance tests and success criteria | No file now: the funeral POC and its PRD were archived in #943 |
 
 ## Guardrails (skills are advisory, hooks and checks enforce)
 
@@ -91,7 +91,7 @@ Reading a shell command is a guess about where it runs. When a `cd` or `git -C` 
 | A PR body follows the PR template | `pr-body-guard` (`.agents/hooks/pr-body-guard.mjs`, in both `.claude/settings.json` and `.agents/hooks.json`) blocks `gh pr create` when the body lacks the `## For Bob` section of `.github/pull_request_template.md`, leaves a field empty, or leaves a `<...>` placeholder in it. It reuses the rules of `scripts/check-for-bob.mjs`, as for a `merge:bob` PR. |
 | Secrets | `.env*` denied in `.claude/settings.json` permissions and `.agents/hooks/protect-env.mjs` |
 
-## Agent config (root, created in tower-poc M0, used by every app)
+## Agent config (root, used by every app)
 
 `AGENTS.md` is the single source of truth for SDLC rules, repo conventions, commands, safety rules, and hooks. `CLAUDE.md` imports `@AGENTS.md`; `GEMINI.md` points Antigravity (via T3 Code) to `AGENTS.md` and maps Claude tool/model names. `.agents/` is the vendor-neutral home of the shared hooks, skills and role playbooks, and `.claude/` only points into it (`.claude/settings.json` runs the hooks from `.agents/hooks/`; `.claude/skills` and `.claude/agents` are relative symlinks to `.agents/skills` and `.agents/roles`), so Claude Code and Antigravity run the same files with no duplicated logic.
 
@@ -100,7 +100,7 @@ AGENTS.md                       # Agentic SDLC + repo map, commands, conventions
 CLAUDE.md                       # thin Claude Code entry point importing @AGENTS.md
 GEMINI.md                       # thin Antigravity (T3 Code) entry point referencing AGENTS.md + tool/model mapping
 REVIEW.md                       # review passes: bugs, physical-action safety, spec/plan compliance; what blocks (as §4); nit cap 5
-.agents/skills.json             # exposes all shared skills from .agents/skills/ to Antigravity
+.agents/skills.json             # Antigravity's list of the shared skills in .agents/skills/
 .agents/hooks.json              # Antigravity PreToolUse/PostToolUse hooks running the guards in .agents/hooks/
 .agents/hooks/*.mjs, format.sh  # shared guards (incl. pr-body-guard), Antigravity adapters (run-guards, protect-env, format), and guards.test.mjs + hooks.test.mjs run by pnpm check
 .claude/settings.json           # Claude Code hooks (run from .agents/hooks/) + permissions
@@ -112,9 +112,9 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .agents/roles/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready to merge, in order; stops at Bob's gates (model: sonnet)
 .agents/roles/requirement-review.md  # reviews one step's requirements before build: conflicts, gaps, untestable criteria, open rulings, out-of-scope Touches (model: sonnet)
 .agents/skills/new-app/SKILL.md            # scaffold apps/<name>/ with README, intent, tier
-.agents/skills/tower-capability/SKILL.md   # tower apps: inventory → protocol → executor → UI → test → gap
 .agents/skills/bugfix/SKILL.md             # failing test first
-.agents/skills/gap-entry/SKILL.md          # gap with evidence + confidence
+.agents/skills/plan-write/SKILL.md         # forgekit: turn an idea or spec into a `Plan:` milestone of issues
+.agents/skills/plan-run/SKILL.md           # forgekit: work the latest `Plan:` milestone in parallel through T3 (PLAN-FORMAT.md beside it)
 .agents/skills/stitch/SKILL.md             # third-party: drives the `stitch` CLI (Stitch designs, DESIGN.md); project bound in .stitch.json
 .agents/skills/scrollytelling/SKILL.md     # third-party: guidance for scroll-driven pages (layout patterns, accessibility, performance)
 .agents/skills/bt-assets/SKILL.md             # Bloodtower: needs, render, pack, import and redo for a story's assets
@@ -165,11 +165,11 @@ An app plan names which of these it uses. Batch evidence (below) is posted for B
 
 ## Who runs the agents
 
-AGENTS.md's "Who does what" is the source: coding agents are Claude Code in T3 threads on Anvil and Hammer, Wright (Grok Bot) writes Review A, a non-author coding agent writes Review B and Low reviews (Claude Sonnet 5.5 in Bloodtower; Grok Bot may write config and skill-text Low reviews; see the Reviewers section of `.agents/skills/bt-build/SKILL.md`), and Gamewright, Loremaster and Illusionist return design, story and art as git bundles. Bloodtower adds:
+AGENTS.md's "Who does what" is the source: coding agents are Claude Code in T3 threads on Anvil and Hammer, Wright (Grok Bot) writes Review A, a non-author coding agent writes Review B and Low reviews (in Bloodtower, Review B on Claude Sonnet 5.5 and Low reviews on Claude Haiku 5.5, as bt-build's Models table dispatches them; Grok Bot may write config and skill-text Low reviews; see the Reviewers section of `.agents/skills/bt-build/SKILL.md`), and Gamewright, Loremaster and Illusionist return design, story and art as git bundles. Bloodtower adds:
 
 - **The coordinator** for a `Plan:` milestone is the `plan-run` session (`bt-build` sets Bloodtower's defaults). It dispatches children, sends the reviews, and reports a PR ready to Bob. `.agents/roles/coordinator.md` is only for a batch of an older app plan in `apps/<app>/plans/`.
 - **Tower and hardware work** needs the Bluetooth link, so it runs with Bob present on the machine the tower is paired with. Local step agents there use the `pnpm wt` worktree flow below; plan-run children use their own worktrees.
-- **Claude Desktop sessions** each make their own worktree under `.claude/worktrees/` on a `claude/<name>` branch. They do not use `pnpm wt`, so they have no `.wt.json` and no `worktree-guard`. A session that ends without a PR, or whose PR has merged, removes that worktree and branch (§8).
+- **Worktrees.** `plan-run` children on the coordinator's machine get worktrees T3 makes for them; on a linked machine, plan-run makes `<home>/.plan-worktrees/<repo>/<name>` ("Work on a linked machine" in `.agents/skills/plan-run/SKILL.md`). Only `pnpm wt` makes `../BloodTower-work/<branch>` with the `.wt.json` that `worktree-guard` needs; the other worktrees have no `.wt.json` and no `worktree-guard`. A session that ends without a PR, or whose PR has merged, removes its worktree and branch (§8).
 
 ## Named roles
 
@@ -182,7 +182,7 @@ The plans, briefs and cards name these roles. This table records how the documen
 | Gamewright | Game design and planning. Writes each feature's `plan.md` and `eval.md`, makes design proposals for Bob to accept, checks requirements before build, and reviews design-session PRs | `apps/bloodtower/plans/briefs/README.md`; "Requirement review before build" below; the `bt-design-session` skill |
 | Warden | Review and the rules of the process. Reviews briefs for completeness, may record Bob's approval in `approval.md`, and set the lite CI rule with Bob | `apps/bloodtower/plans/briefs/README.md`; the lite CI rows in this file |
 | Illusionist | The look, art, voices and sound. Draws each screen feature's `mockup.html` and owns the render pipeline | `apps/bloodtower/plans/briefs/README.md`; `design/game-design/asset-organization.md` |
-| Loremaster | Story scripts and lines. Also the name of the in-game narrator in the packs, so read it in context | `research/stories/dracula/dracula-asset-map.md`; `apps/bloodtower/plans/A1-asset-adapter.md` |
+| Loremaster | Story scripts and lines. Also the name of the in-game narrator in the packs, so read it in context | `apps/bloodtower/plans/A1-asset-adapter.md` |
 | Claude Code | The coding agents, in T3 threads on Anvil and Hammer: build plan issues, write plans and feature folders, run design sessions, fix review findings, write Review B or Low reviews when it didn't write the PR, and do tower and hardware work with Bob. Opens PRs and never merges them | `AGENTS.md` "Who does what"; "Who runs the agents" above |
 
 ## Local mode (retired)

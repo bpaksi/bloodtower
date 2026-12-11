@@ -12,14 +12,9 @@ Each app's own README holds its current status. This table says only what the ap
 |---|---|---|---|---|
 | **Bloodtower** | [apps/bloodtower](apps/bloodtower/) | The game: a host on the Mac, the Story board on the TV, heroes on iPads, the tower over Bluetooth | Build | Full |
 | Game workbench | [apps/game-workbench](apps/game-workbench/) | Read-only site that shows the design cards as a graph. Also holds the card lint and the `pnpm graph` CLI | Design | Experiment |
-| Tower controller POC | [apps/tower-poc](apps/tower-poc/) | Controller and investigation tool for every tower capability, with the gap register | Explore | Experiment |
-| Sound review tool | [apps/sound-review-tool](apps/sound-review-tool/) | Plays each tower sound so Bob can describe it; the saved file feeds the sound cards | Build | Experiment |
-| Board map entry tool | [apps/board-map-tool](apps/board-map-tool/) | Enters each board space's neighbours, terrain and region as the board map JSON | Build | Experiment |
-| Prototypes | [apps/prototypes](apps/prototypes/) | Throwaway prototypes that test the design before Bloodtower builds it | Explore | Experiment |
-| Funeral POC | [apps/burgomaster-funeral-poc](apps/burgomaster-funeral-poc/) | Proof of concept: one Dracula scene, the Burgomaster's funeral, played end to end | Build | Full |
-| TV display POC | [apps/tv-display-poc](apps/tv-display-poc/) | Test page for how a browser game looks and sounds on the TV | Explore | Experiment |
-| Story workbench | [apps/story-workbench](apps/story-workbench/) | Planned viewer for several stories at once. Awaiting intent | Design | Experiment |
-| TTS explorer | [apps/Visuals/src/tts-explorer](apps/Visuals/src/tts-explorer/) | Auditions text-to-speech voices for narrator and character lines | Explore | Not stated |
+| Gamefoundry | [apps/gamefoundry](apps/gamefoundry/) | Pack, character, story and asset authoring app; replaces the story workbench | Build | Not stated |
+
+The tower controller POC (`apps/tower-poc`), the funeral POC (`apps/burgomaster-funeral-poc`) and `research/` were archived in #943.
 
 ## Layout
 
@@ -55,7 +50,6 @@ Each app's own README holds its current status. This table says only what the ap
 | Change the game's code | [apps/bloodtower/README.md](apps/bloodtower/README.md), then the milestone plan it names |
 | Know a rule of the game | `pnpm graph find <words>` and `pnpm graph show <ID>`, or [design/game-design/README.md](design/game-design/README.md) |
 | See what 1.0 still needs | [apps/bloodtower/plans/1.0-milestones.md](apps/bloodtower/plans/1.0-milestones.md) and `pnpm graph gaps` |
-| Add or change a tower capability | The `tower-capability` skill and [research/tower](research/tower/) |
 | Know what an ID such as `DEC-143`, `D36` or `EV-19` refers to | [docs/sdlc.md](docs/sdlc.md#where-ids-live) |
 | Know who Wright, Gamewright or Warden is | [docs/sdlc.md](docs/sdlc.md#named-roles) |
 
@@ -77,10 +71,10 @@ Use the `new-app` skill, or by hand:
 | root | `pnpm build` | builds every app |
 | root | `pnpm -F <app> dev` | runs one app in dev (same as `pnpm dev` inside its folder) |
 
-The full list, with the worktree, card-ID and asset commands, is in [CLAUDE.md](CLAUDE.md#commands).
+The full list, with the worktree, card-ID and asset commands, is in [AGENTS.md](AGENTS.md#commands).
 
 ## Secrets
 
-Pre-commit uses Gitleaks **8.30.1** with its default rules. `.gitleaks.toml` extends those rules and allowlists one proven false positive: the RFC 6455 sample WebSocket nonce in `apps/tower-poc/src/server/server.test.ts`. The hook (`scripts/gitleaks-protect.mjs`) uses `gitleaks` on `PATH` when that exact version is already installed, and otherwise downloads the official release into `~/.cache/bloodtower/gitleaks/`. On a Mac, `brew install gitleaks` is enough when Homebrew's version is 8.30.1.
+Pre-commit uses Gitleaks **8.30.1** with its default rules. `.gitleaks.toml` extends those rules and allowlists one proven false positive: the RFC 6455 sample WebSocket nonce, from a handshake test in the archived tower controller POC. The hook (`scripts/gitleaks-protect.mjs`) uses `gitleaks` on `PATH` when that exact version is already installed, and otherwise downloads the official release into `~/.cache/bloodtower/gitleaks/`. On a Mac, `brew install gitleaks` is enough when Homebrew's version is 8.30.1.
 
 `pnpm install` turns the hook on, including in a step worktree. It installs lefthook into `.git/hooks`. A checkout that already sets `core.hooksPath` keeps that path; the hooks still land in `.git/hooks` so an outer dispatcher runs them. CI fails the `check` job when a pull request's commits contain a secret. That job scans the pull request range, not the repository history.
