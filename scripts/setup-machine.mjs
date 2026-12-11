@@ -7,13 +7,15 @@
 // `data/` and `asset-studio-work/`, release-compiles every pack into `packs/<pack id>/`, writes
 // `bloodtower.env.example` when it is missing, and checks the table.
 //
-// It never resets, checks out, merges or deletes. A repo folder with uncommitted or untracked
-// changes, unpushed commits, no upstream, a detached HEAD or a diverged branch, a folder that is
-// not the expected repo, and the checkout the command runs from are reported and skipped. A clean
-// repo that is behind is fetched and fast-forwarded only.
+// It never resets, checks out or merges, and deletes only a folder its own failed clone just made.
+// A repo folder with uncommitted or untracked changes, unpushed commits, no upstream, a detached
+// HEAD or a diverged branch, a folder that is not the expected repo, and the checkout the command
+// runs from are reported and skipped, and a skipped pack repo is not compiled. A clean repo that
+// is behind is fetched and fast-forwarded only. The dry run applies the same skip rules.
 //
-// Exit 1 for no root, missing Node, pnpm or git-lfs, a failed clone, fetch, install or release
-// compile. A busy port, an old Node and a missing Bloodtower build are warnings only.
+// Exit 1 for no root, a missing or broken Node, pnpm or git-lfs, a failed clone, fetch, git query,
+// `git lfs pull`, install or release compile. A busy port, an old Node and a missing Bloodtower
+// build are warnings only.
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -21,6 +23,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -69,8 +72,15 @@ export function parseArgs(argv) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--dry-run") dryRun = true;
-    else if (arg === "--root" && i + 1 < args.length && root === undefined) root = args[++i];
-    else return { error: USAGE };
+    else if (arg === "--root" && root === undefined) {
+      const value = args[i + 1];
+      // `--root --dry-run` (the folder forgotten) must not become a real run into ./--dry-run.
+      if (value === undefined || value.startsWith("-")) {
+        return { error: `--root needs a folder, got ${value ?? "nothing"}.\n${USAGE}` };
+      }
+      root = value;
+      i++;
+    } else return { error: USAGE };
   }
   return { root, dryRun };
 }
@@ -85,16 +95,19 @@ export function resolveRoot({ root, env = process.env, home = homedir(), cwd = p
   );
 }
 
+/** A value in single quotes, safe to paste into a POSIX shell profile (spaces, `$`, quotes). */
+const shellQuote = (value) => `'${value.replaceAll("'", `'\\''`)}'`;
+
 /** The env template's text: paths under the root, no secrets. */
 export function envTemplate(root) {
   return [
     "# Bloodtower machine env, written by pnpm setup:machine (docs/machine-setup.md).",
     "# Copy the lines you want into your shell profile. Paths only: never put a secret here.",
-    `BLOODTOWER_HOME=${root}`,
-    `PACKS_DIR=${join(root, "packs")}`,
-    `GAMEFOUNDRY_PACKS_ROOT=${join(root, "packs-src")}`,
+    `BLOODTOWER_HOME=${shellQuote(root)}`,
+    `PACKS_DIR=${shellQuote(join(root, "packs"))}`,
+    `GAMEFOUNDRY_PACKS_ROOT=${shellQuote(join(root, "packs-src"))}`,
     "# asset-studio's folder; point it at asset-studio's one-asset render program.",
-    `PACK_STUDIO_RENDERER=${join(root, "asset-studio")}`,
+    `PACK_STUDIO_RENDERER=${shellQuote(join(root, "asset-studio"))}`,
     "",
   ].join("\n");
 }
@@ -168,26 +181,43 @@ const aheadBehind = (dir) => {
 
 const defaultExec = (command, args, cwd) => execFileSync(command, args, { cwd, stdio: "inherit" });
 
-const defaultProbe = (tool) => {
+/**
+ * A tool's version line, or undefined when it is not installed: the program is not found
+ * (ENOENT), or for git-lfs, git has no `lfs` command. Any other failure (a broken shim, say)
+ * throws with the tool's own error text, so it is never reported as "missing".
+ */
+export const probeTool = (tool, run = execFileSync) => {
   if (tool === "node") return process.version;
   const [command, args] = tool === "git-lfs" ? ["git", ["lfs", "version"]] : [tool, ["--version"]];
   try {
-    return execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+    return run(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
       .trim()
       .split("\n")[0];
-  } catch {
-    // Not installed, or it cannot run: the caller reports it as missing.
-    return undefined;
+  } catch (error) {
+    if (error?.code === "ENOENT") return undefined;
+    if (tool === "git-lfs" && /'lfs' is not a git command/.test(String(error?.stderr ?? ""))) {
+      return undefined;
+    }
+    throw new Error(`${command} ${args.join(" ")} failed: ${errorText(error)}`);
   }
 };
+const defaultProbe = (tool) => probeTool(tool);
 
-const defaultPortFree = (port) =>
+/**
+ * Whether a port is free: `{ free: true }` when it can listen, `{ free: false }` only on
+ * EADDRINUSE, and `{ error }` with the code and message for any other listen error (EACCES, say).
+ */
+export const probePort = (port, makeServer = createServer) =>
   new Promise((done) => {
-    const server = createServer();
-    server.once("error", () => done(false));
-    server.once("listening", () => server.close(() => done(true)));
+    const server = makeServer();
+    server.once("error", (error) => {
+      if (error?.code === "EADDRINUSE") done({ free: false });
+      else done({ error: `${error?.code ?? "error"}: ${errorText(error)}` });
+    });
+    server.once("listening", () => server.close(() => done({ free: true })));
     server.listen({ port, host: "0.0.0.0" });
   });
+const defaultPortFree = (port) => probePort(port);
 
 const nodeTooOld = (version) => {
   const [major, minor] = version.replace(/^v/, "").split(".").map(Number);
@@ -238,7 +268,14 @@ export async function setupMachine({
   // 1. Tools. Without them nothing below can work, so stop before changing anything.
   log("\n1. Tools");
   for (const tool of ["node", "pnpm", "git-lfs"]) {
-    const version = probe(tool);
+    let version;
+    try {
+      version = probe(tool);
+    } catch (error) {
+      // Installed but cannot run: show the real error, never "missing".
+      fail(`${tool} is there but could not run: ${errorText(error)}`);
+      continue;
+    }
     if (version === undefined) fail(`${tool} is missing; install it and run again.`);
     else log(`  ${tool} ${version}`);
     if (tool === "node" && version !== undefined && nodeTooOld(version)) {
@@ -265,60 +302,82 @@ export async function setupMachine({
   // 3. Repos: clone, or fetch and fast-forward, or skip.
   log("\n3. Repos");
   const ready = new Set();
+  /** Skipped repos and why; they are listed again at the end. */
+  const skipped = new Map();
+  const skip = (repo, reason) => {
+    skipped.set(repo, reason);
+    log(`  skip ${repo.dir}: ${reason}. Left as it is.`);
+  };
   for (const repo of REPOS) {
     const dir = join(root, repo.dir);
     const url = remote(repo.name);
-    if (!existsSync(dir)) {
-      log(`  ${would}clone ${url} into ${repo.dir}`);
-      if (repo.pack) log(`  ${would}git lfs pull in ${repo.dir}`);
-      if (dryRun) continue;
-      try {
-        gitIn(root, "clone", "--quiet", url, dir);
-        changed = true;
-        ready.add(repo);
-      } catch (error) {
-        fail(`clone of ${repo.name} failed: ${errorText(error)}`);
-        continue;
-      }
-    } else {
-      const state = inspect(dir, url, selfRepo);
-      if (state.skip) {
-        log(`  skip ${repo.dir}: ${state.skip}. Left as it is.`);
-        continue;
-      }
-      if (dryRun) {
-        log(`  ${would}fetch ${repo.dir} and fast-forward it when it is behind`);
+    try {
+      if (!existsSync(dir)) {
+        log(`  ${would}clone ${url} into ${repo.dir}`);
         if (repo.pack) log(`  ${would}git lfs pull in ${repo.dir}`);
-        continue;
-      }
-      try {
-        gitIn(dir, "fetch", "--quiet", "origin");
-      } catch (error) {
-        fail(`fetch of ${repo.dir} failed: ${errorText(error)}`);
-        continue;
-      }
-      const { ahead, behind } = aheadBehind(dir);
-      if (ahead > 0 && behind > 0) {
-        log(`  skip ${repo.dir}: diverged from its upstream. Left as it is.`);
-        continue;
-      }
-      if (ahead > 0) {
-        log(`  skip ${repo.dir}: ${ahead} unpushed commit(s). Left as it is.`);
-        continue;
-      }
-      if (behind > 0) {
+        if (dryRun) continue;
         try {
-          gitIn(dir, "merge", "--ff-only", "--quiet", "@{u}");
-          log(`  ${repo.dir}: fast-forwarded ${behind} commit(s)`);
+          gitIn(root, "clone", "--quiet", url, dir);
           changed = true;
+          ready.add(repo);
         } catch (error) {
-          fail(`fast-forward of ${repo.dir} failed: ${errorText(error)}`);
+          let line = `clone of ${repo.name} failed: ${errorText(error)}`;
+          // The folder did not exist before this clone, so whatever is in it is the clone's own.
+          if (existsSync(dir)) {
+            rmSync(dir, { recursive: true, force: true });
+            line += `; removed the partial clone at ${repo.dir}`;
+          }
+          fail(line);
           continue;
         }
       } else {
-        log(`  ${repo.dir} is up to date`);
+        const state = inspect(dir, url, selfRepo);
+        if (state.skip) {
+          skip(repo, state.skip);
+          continue;
+        }
+        if (!dryRun) {
+          try {
+            gitIn(dir, "fetch", "--quiet", "origin");
+          } catch (error) {
+            fail(`fetch of ${repo.dir} failed: ${errorText(error)}`);
+            continue;
+          }
+        }
+        // The dry run reads the upstream as last fetched, so it skips what the real run skips.
+        const { ahead, behind } = aheadBehind(dir);
+        if (ahead > 0 && behind > 0) {
+          skip(repo, "diverged from its upstream");
+          continue;
+        }
+        if (ahead > 0) {
+          skip(repo, `${ahead} unpushed commit(s)`);
+          continue;
+        }
+        if (dryRun) {
+          log(`  ${would}fetch ${repo.dir} and fast-forward it when it is behind`);
+          if (repo.pack) log(`  ${would}git lfs pull in ${repo.dir}`);
+          continue;
+        }
+        if (behind > 0) {
+          try {
+            gitIn(dir, "merge", "--ff-only", "--quiet", "@{u}");
+            log(`  ${repo.dir}: fast-forwarded ${behind} commit(s)`);
+            changed = true;
+          } catch (error) {
+            fail(`fast-forward of ${repo.dir} failed: ${errorText(error)}`);
+            continue;
+          }
+        } else {
+          log(`  ${repo.dir} is up to date`);
+        }
+        ready.add(repo);
       }
-      ready.add(repo);
+    } catch (error) {
+      // An unexpected git failure (a corrupt index, say): report it, leave this repo, go on.
+      fail(`git failed in ${repo.dir}: ${errorText(error)}`);
+      skipped.set(repo, "git failed (see the error above)");
+      continue;
     }
     if (repo.pack) {
       try {
@@ -356,6 +415,17 @@ export async function setupMachine({
   const before = manifests(packsDir);
   for (const repo of PACK_REPOS) {
     const sourceDir = join(root, repo.dir);
+    // A skipped folder may not be the pack at all; never compile it over a good compiled pack.
+    if (skipped.has(repo)) {
+      log(`  no release compile of ${repo.dir}: it was skipped; packs/ left as it is`);
+      continue;
+    }
+    if (repo !== PACK_REPOS[0] && skipped.has(PACK_REPOS[0])) {
+      log(
+        `  no release compile of ${repo.dir}: its base pack repo was skipped; packs/ left as it is`,
+      );
+      continue;
+    }
     if (dryRun) {
       log(`  ${would}release compile ${repo.dir} into packs/<pack id>/`);
       continue;
@@ -411,7 +481,9 @@ export async function setupMachine({
   // 7. Table checks: warnings only.
   log("\n7. Table");
   for (const { port, what } of PORTS) {
-    if (await portFree(port)) log(`  port ${port} (${what}) is free`);
+    const state = await portFree(port);
+    if (state?.error) warn(`could not check port ${port} (${what}): ${state.error}`);
+    else if (state === true || state?.free === true) log(`  port ${port} (${what}) is free`);
     else warn(`port ${port} (${what}) is busy.`);
   }
   const build = join(root, "bloodtower", "apps", "bloodtower", "src", "web", "out", "index.html");
@@ -433,11 +505,18 @@ export async function setupMachine({
     ].join("\n"),
   );
 
+  // The summary repeats what needs a person, so it is not lost above the install output.
+  if (skipped.size > 0) {
+    log(`Skipped, left as they are (${skipped.size}):`);
+    for (const [repo, reason] of skipped) log(`  ${repo.dir}: ${reason}`);
+  }
   if (failures.length > 0) {
+    log(`Errors (${failures.length}):`);
+    for (const line of failures) log(`  ${line}`);
     log(`Finished with ${failures.length} error(s) and ${warnings.length} warning(s).`);
     return { exitCode: 1, changed };
   }
-  if (!dryRun && !changed) log("Nothing changed.");
+  if (!dryRun && !changed && skipped.size === 0) log("Nothing changed.");
   log(`Done${warnings.length > 0 ? ` with ${warnings.length} warning(s)` : ""}.`);
   return { exitCode: 0, changed };
 }
