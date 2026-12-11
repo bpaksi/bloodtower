@@ -114,6 +114,16 @@ describe("pnpm wt", () => {
     assert.deepEqual(usedOffsets(root, {}), [1]);
     assert.equal(add("feat/a").config.offset, 2);
   });
+
+  it("names a broken .wt.json in its error", () => {
+    const elsewhere = join(base, "t3", "wt-broken");
+    git(root, "worktree", "add", "--quiet", "-b", "t3/broken", elsewhere);
+    writeFileSync(join(elsewhere, ".wt.json"), "{ not json");
+    assert.throws(
+      () => add("feat/a"),
+      (error) => error.message.includes(join(elsewhere, ".wt.json")),
+    );
+  });
 });
 
 describe("BLOODTOWER_HOME", () => {
@@ -140,6 +150,7 @@ describe("BLOODTOWER_HOME", () => {
     assert.equal(bloodtowerHome({ BLOODTOWER_HOME: "~" }, at), "/h");
     assert.equal(bloodtowerHome({ BLOODTOWER_HOME: "bt" }, at), "/c/bt");
     assert.equal(bloodtowerHome({ BLOODTOWER_HOME: "" }, at), undefined);
+    assert.equal(bloodtowerHome({ BLOODTOWER_HOME: " \t" }, at), undefined);
     assert.equal(bloodtowerHome({}, at), undefined);
   });
 });

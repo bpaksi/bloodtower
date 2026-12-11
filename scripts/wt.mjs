@@ -21,6 +21,8 @@ import { fileURLToPath } from "node:url";
 
 const MAIN = "main";
 export const WT_FILE = ".wt.json";
+/** The `kind` a T3 worktree's `.wt.json` carries, so the worktree guard leaves it alone. */
+export const T3_KIND = "t3";
 /**
  * The ports a step uses: the base plus 10 × its offset. dev and e2e start at the main checkout's
  * port. The game workbench runs on 4797 in the main checkout; its worktree ports start 100 higher
@@ -50,15 +52,15 @@ export const WORKTREES_FOLDER = "BloodTower-work";
 
 /**
  * `BLOODTOWER_HOME`, the one root of every local folder (#994), as an absolute path: a leading
- * `~` expanded, a relative path resolved from `cwd`, no trailing slash. Unset or blank is
- * undefined. Nothing here creates a folder.
+ * `~` expanded, a relative path resolved from `cwd`, no trailing slash. Unset, blank or only
+ * whitespace is undefined. Nothing here creates a folder.
  */
 export const bloodtowerHome = (
   env = process.env,
   { home = homedir(), cwd = process.cwd() } = {},
 ) => {
   const value = env.BLOODTOWER_HOME;
-  if (value === undefined || value === "") return undefined;
+  if (value === undefined || value.trim() === "") return undefined;
   if (value === "~") return resolve(home);
   if (value.startsWith("~/")) return resolve(home, value.slice(2));
   return resolve(cwd, value);
@@ -73,10 +75,17 @@ export const worktreesHome = (root, env = process.env) => {
   return home === undefined ? join(dirname(root), WORKTREES_FOLDER) : join(home, "work");
 };
 
-/** Reads `.wt.json` in `dir`, or undefined when `dir` is not a step worktree. */
+/** Reads `.wt.json` in `dir`, or undefined when `dir` has none. A broken file throws, naming it. */
 export const readWtConfig = (dir) => {
   const file = join(dir, WT_FILE);
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+  if (!existsSync(file)) return undefined;
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(
+      `Could not read ${file}: ${error instanceof Error ? error.message : error}. Fix or remove it.`,
+    );
+  }
 };
 
 /** The folders under `home` that hold a `.wt.json`, at any depth (branch names can hold slashes). */
@@ -133,8 +142,9 @@ export const nextOffset = (used) => {
 /**
  * Writes `.wt.json` for the worktree at `path` and makes its SQLite folder. Returns the config.
  */
-export const writeWtConfig = ({ path, offset, branch, base }) => {
+export const writeWtConfig = ({ path, offset, branch, base, kind }) => {
   const config = {
+    ...(kind ? { kind } : {}),
     ...(branch ? { branch } : {}),
     ...(base ? { base } : {}),
     offset,

@@ -126,10 +126,13 @@ describe("t3-worktree-settle with the real probes", {
   it("stops the worktree's own server and leaves another on its other port", async () => {
     const outside = join(base, "outside");
     mkdirSync(outside);
-    const [mine, theirs] = [await freePort(), await freePort()];
-    writeConfig({ dev: mine, e2e: theirs });
+    // The second port is picked while the first is held, so the two always differ.
+    const mine = await freePort();
     const own = await listener(mine, join(worktree, "apps"));
+    const theirs = await freePort();
     const other = await listener(theirs, outside);
+    assert.notEqual(mine, theirs);
+    writeConfig({ dev: mine, e2e: theirs });
 
     const result = settleT3Worktree({ dir: worktree, log: () => {} });
     await exited(own);
