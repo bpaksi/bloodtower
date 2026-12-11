@@ -46,7 +46,7 @@ type Props = {
   /** The open pack's gamefoundry.json, and the base's (read-only in story mode). */
   authoring: Authoring;
   baseAuthoring: Authoring;
-  /** Saves compile the open pack into PACKS_DIR (GAMEFOUNDRY_AUTO_COMPILE). */
+  /** Saves compile the open pack into PACKS_DIR (ARTDESIGN_AUTO_COMPILE). */
   autoCompile: boolean;
   /** PACK_STUDIO_RENDERER is set, so Render can run. */
   rendererSet: boolean;
@@ -225,7 +225,7 @@ export function Foundry(props: Props) {
   return (
     <div className="foundry">
       <header className="topbar">
-        <h1>Gamefoundry</h1>
+        <h1>Artdesign</h1>
         <label className="field inline">
           <span>Pack</span>
           <select

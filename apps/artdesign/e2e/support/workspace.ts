@@ -16,7 +16,7 @@ export const STORY_ID = "test";
 
 export type Workspace = {
   root: string;
-  /** GAMEFOUNDRY_PACKS_ROOT: holds `bloodtower-pack-base` and `bloodtower-pack-test`. */
+  /** ARTDESIGN_PACKS_ROOT: holds `bloodtower-pack-base` and `bloodtower-pack-test`. */
   packsRoot: string;
   baseDir: string;
   storyDir: string;
@@ -91,7 +91,7 @@ else {
 
 /** Make a fresh workspace from `packs/fixture` in `repoRoot`. */
 export function makeWorkspace(repoRoot: string): Workspace {
-  const ws = workspaceAt(mkdtempSync(join(tmpdir(), "gamefoundry-e2e-")));
+  const ws = workspaceAt(mkdtempSync(join(tmpdir(), "artdesign-e2e-")));
   const fixture = join(repoRoot, "packs", "fixture");
   cpSync(join(fixture, "base"), ws.baseDir, { recursive: true });
   cpSync(join(fixture, "story"), ws.storyDir, { recursive: true });

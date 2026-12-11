@@ -26,7 +26,7 @@ export const png = (width: number, height: number): Buffer => {
 };
 
 export function makeTestPacks(): TestPacks {
-  const root = mkdtempSync(join(tmpdir(), "gamefoundry-"));
+  const root = mkdtempSync(join(tmpdir(), "artdesign-"));
   const write = (path: string, data: string | Buffer): void => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), data);

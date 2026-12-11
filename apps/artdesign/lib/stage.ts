@@ -5,7 +5,7 @@ import type { StageLibrary } from "@dark-tower/stage-player";
 import type { Row } from "./rows.ts";
 
 /** The asset id the editors use for a synthetic preview asset (a character's speaker line). */
-export const PREVIEW_ID = "gamefoundry-preview";
+export const PREVIEW_ID = "artdesign-preview";
 
 export const packMediaUrl = (pack: string, file: string): string =>
   `/api/media?pack=${encodeURIComponent(pack)}&file=${encodeURIComponent(file)}`;

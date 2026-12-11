@@ -1,6 +1,6 @@
 # `@dark-tower/stage-player`
 
-The shared beat renderer. `<StagePlayer />` dresses one engine beat on four persistent channels — `backdrop`, `ambient`, `music` and `stage` — and is used the same way by Bloodtower's Story board (`/board`) and Gamefoundry's live previewer. It imports only the root of `@dark-tower/pack-core` (no Node APIs) and exports TypeScript source, so Next.js `transpilePackages` and Vitest read it directly.
+The shared beat renderer. `<StagePlayer />` dresses one engine beat on four persistent channels — `backdrop`, `ambient`, `music` and `stage` — and is used the same way by Bloodtower's Story board (`/board`) and Artdesign's live previewer. It imports only the root of `@dark-tower/pack-core` (no Node APIs) and exports TypeScript source, so Next.js `transpilePackages` and Vitest read it directly.
 
 ```tsx
 import { StagePlayer } from "@dark-tower/stage-player";

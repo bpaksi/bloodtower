@@ -133,7 +133,7 @@ export function BeatEditor({ ctx, beat }: { ctx: EditorContext; beat: BeatTempla
     winner === undefined
       ? undefined
       : selectFromPool(winner.binding.pool, {
-          seed: "gamefoundry",
+          seed: "artdesign",
           poolId: `${winner.layer}:${winner.binding.id}`,
           drawCount: variant,
         });
