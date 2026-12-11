@@ -44,7 +44,9 @@ import {
   loadLive,
   type PickKind,
   type PickRefusal,
+  pickPrice,
   presentGold,
+  purseKnown,
   questPickGate,
   spendQuestMove,
 } from "./picks.ts";
@@ -322,7 +324,15 @@ const startPick = (local: EncounterLocal, kind: PickKind): EncounterLocal => {
 
 /** A hero who holds more than one named corruption chooses which goes (Q-C3-20). */
 const afterCureHero = (local: EncounterLocal, heroId: string): EncounterLocal => {
-  const named = heroSheet(ensureClock(playState()), heroId).named ?? [];
+  const play = playState();
+  loadLive(play, local.groupId, movesOf(local));
+  const price = pickPrice(play, local.groupId, "cure", heroId);
+  const purse = ensurePicks(play).purse[local.groupId] ?? 0;
+  // Refuse unaffordable heroes before entering step "corruption", which has no Back (#990).
+  if (price > 0 && (!purseKnown(play, local.groupId) || purse < price)) {
+    return refused(local, REFUSALS["no-gold"]);
+  }
+  const named = heroSheet(ensureClock(play), heroId).named ?? [];
   if (named.length > 1) return toStep(local, { kind: "corruption", heroId });
   return applyLive(local, {
     kind: "cure",
