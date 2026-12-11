@@ -28,7 +28,41 @@ $BLOODTOWER_HOME/
 | Gamefoundry compiled packs | `$BLOODTOWER_HOME/packs` | `~/BloodTower/packs` | `PACKS_DIR` |
 | asset-studio work folder | `$BLOODTOWER_HOME/asset-studio-work` (layout only) | unchanged | pass `--work-folder` to `pnpm assets:*` |
 
-A blank value counts as unset, a leading `~` is expanded, a relative path is read from the current folder, and a trailing slash is dropped. Nothing creates these folders; make the ones you use.
+A blank value counts as unset, a leading `~` is expanded, a relative path is read from the current folder, and a trailing slash is dropped. Only `pnpm setup:machine` (below) creates these folders; otherwise make the ones you use.
+
+## `pnpm setup:machine`
+
+Brings a machine to a ready game-testing table under the layout above (#995). Safe to rerun.
+
+```sh
+pnpm setup:machine --root ~/BloodTower --dry-run   # print every step, change nothing
+pnpm setup:machine --root ~/BloodTower
+pnpm setup:machine                                  # uses $BLOODTOWER_HOME
+```
+
+The root is `--root` when given, else `$BLOODTOWER_HOME`, read with the rules above. With neither, it changes nothing and exits non-zero.
+
+Before you run it: Node 22.13 or newer, pnpm 10, and git-lfs with `git lfs install` run once (so git reads the packs' media as clean).
+
+Steps:
+
+1. **Tools.** Node, pnpm and git-lfs. A missing one stops the run before anything changes. An older Node is a warning.
+2. **Folders.** Makes `work/`, `data/`, `asset-studio-work/`, `packs-src/` and `packs/` when missing; leaves existing ones alone.
+3. **Repos.** Clones `bpaksi/bloodtower` into `bloodtower/`, the three `bpaksi/bloodtower-pack-*` repos into `packs-src/`, and `bpaksi/asset-studio` into `asset-studio/`, then runs `git lfs pull` in each pack repo. A repo already there is fetched and, when clean and only behind, fast-forwarded. It is never reset, checked out or merged. It is skipped and reported when it has uncommitted or untracked changes, unpushed commits, a branch with no upstream, a detached HEAD or a diverged branch, when it is not the expected repo, or when it is the checkout the command runs from.
+4. **Install.** `pnpm install --frozen-lockfile` in `bloodtower/` and `asset-studio/`.
+5. **Packs.** Release-compiles base, ruined-keep and dracula with pack-core's `compilePack` into `packs/<pack id>/`. A pack that fails (a draft asset, missing media) is reported and the others still compile.
+6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR`, `GAMEFOUNDRY_PACKS_ROOT` and `PACK_STUDIO_RENDERER` pointing under the root, only when the file is missing. Paths only; it never holds a secret.
+7. **Table.** Warns when port 4787 (Bloodtower), 3000 (the web page in `pnpm dev`) or 4799 (Gamefoundry) is busy, or when `bloodtower/` has no build yet. Then prints how to start Bloodtower and Gamefoundry, and what the TV (`/board`) and the iPads (`/join`) open.
+
+It exits non-zero for no root, a missing tool, a failed clone, fetch, `git lfs pull`, install or release compile. Skipped repos and warnings do not fail it. A rerun with nothing new upstream ends with "Nothing changed."
+
+### Moving an existing machine into the layout
+
+1. Pick the root and run `pnpm setup:machine --root <root> --dry-run` to see what it would do.
+2. Move each existing clone to its layout folder (`<root>/bloodtower`, `<root>/packs-src/bloodtower-pack-*`, `<root>/asset-studio`) with `mv`, or leave it where it is and let the command clone fresh copies. Commit and push your work first: a moved clone with local work is skipped, never touched. After moving a checkout that has worktrees, run `git worktree repair` in it.
+3. Move compiled packs into `<root>/packs/` or let the command compile them; move the main checkout's SQLite folder (`apps/bloodtower/data`) to `<root>/data` to keep saved games.
+4. Run `pnpm setup:machine --root <root>`, then copy the lines of `<root>/bloodtower.env.example` you want into the shell profile, `BLOODTOWER_HOME` first.
+5. `pnpm wt` worktrees under the old `../BloodTower-work` keep working from there; new ones go to `<root>/work`.
 
 ## T3 project scripts
 
