@@ -1,0 +1,127 @@
+// scripts/pre-push-guard.mjs (issue #977): in an agent session, a push to main and a push that is
+// not a fast-forward are refused. Fixture refs in a throwaway repo; no remote, no network.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+// The commit hook exports GIT_DIR and GIT_INDEX_FILE; left in place, the fixture's git calls would
+// write to the real repo.
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith("GIT_") || name === "BLOODTOWER_HOME") delete process.env[name];
+}
+
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "pre-push-guard.mjs");
+const ZERO = "0".repeat(40);
+const AGENT_VARS = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"];
+
+let repo;
+// base ← ahead (a fast-forward of base); base ← sideways (diverged from ahead).
+let base;
+let ahead;
+let sideways;
+
+const git = (...args) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+    cwd: repo,
+    encoding: "utf8",
+  }).trim();
+
+before(() => {
+  repo = mkdtempSync(join(tmpdir(), "pre-push-guard-"));
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "-m", "base");
+  base = git("rev-parse", "HEAD");
+  git("commit", "-q", "--allow-empty", "-m", "ahead");
+  ahead = git("rev-parse", "HEAD");
+  git("checkout", "-q", "-b", "side", base);
+  git("commit", "-q", "--allow-empty", "-m", "sideways");
+  sideways = git("rev-parse", "HEAD");
+});
+after(() => rmSync(repo, { recursive: true, force: true }));
+
+/** Runs the hook as git would: remote name and URL as arguments, one ref update per stdin line. */
+const prePush = (lines, { agent = "CLAUDECODE" } = {}) => {
+  const env = { ...process.env };
+  for (const name of AGENT_VARS) delete env[name];
+  if (agent) env[agent] = "1";
+  return spawnSync(process.execPath, [SCRIPT, "origin", "git@example.invalid:o/r.git"], {
+    cwd: repo,
+    input: lines.map((line) => `${line}\n`).join(""),
+    encoding: "utf8",
+    env,
+  });
+};
+const update = (localRef, localSha, remoteRef, remoteSha) =>
+  `${localRef} ${localSha} ${remoteRef} ${remoteSha}`;
+
+describe("pre-push-guard in an agent session", () => {
+  it("allows a new plan branch", () => {
+    const res = prePush([update("refs/heads/plan/1-x", ahead, "refs/heads/plan/1-x", ZERO)]);
+    assert.equal(res.status, 0, res.stderr);
+  });
+
+  it("allows a fast-forward of an existing branch", () => {
+    const res = prePush([update("refs/heads/plan/1-x", ahead, "refs/heads/plan/1-x", base)]);
+    assert.equal(res.status, 0, res.stderr);
+  });
+
+  it("allows deleting a branch that is not main, and an empty push", () => {
+    assert.equal(prePush([update("(delete)", ZERO, "refs/heads/plan/old", base)]).status, 0);
+    assert.equal(prePush([]).status, 0);
+  });
+
+  it("rejects a push that is not a fast-forward", () => {
+    const res = prePush([update("refs/heads/side", sideways, "refs/heads/plan/1-x", ahead)]);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /not a fast-forward/);
+    assert.match(res.stderr, /refs\/heads\/plan\/1-x/);
+  });
+
+  it("rejects a push over a remote commit this repo does not have", () => {
+    const unknown = "1234567890abcdef1234567890abcdef12345678";
+    const res = prePush([update("refs/heads/plan/1-x", ahead, "refs/heads/plan/1-x", unknown)]);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /not a fast-forward/);
+  });
+
+  it("rejects a push to main, even a fast-forward or a new main", () => {
+    for (const remoteSha of [base, ZERO]) {
+      const res = prePush([update("refs/heads/main", ahead, "refs/heads/main", remoteSha)]);
+      assert.equal(res.status, 1, remoteSha);
+      assert.match(res.stderr, /main/);
+      assert.match(res.stderr, /AGENTS\.md/);
+    }
+  });
+
+  it("rejects deleting main", () => {
+    const res = prePush([update("(delete)", ZERO, "refs/heads/main", base)]);
+    assert.equal(res.status, 1);
+  });
+
+  it("rejects the whole push when one of its refs breaks a rule", () => {
+    const res = prePush([
+      update("refs/heads/plan/1-x", ahead, "refs/heads/plan/1-x", ZERO),
+      update("refs/heads/main", ahead, "refs/heads/main", base),
+    ]);
+    assert.equal(res.status, 1);
+  });
+
+  it("treats each agent variable as a session", () => {
+    for (const agent of AGENT_VARS) {
+      const res = prePush([update("refs/heads/main", ahead, "refs/heads/main", base)], { agent });
+      assert.equal(res.status, 1, agent);
+    }
+  });
+});
+
+describe("pre-push-guard outside an agent session", () => {
+  it("allows a push to main and a forced push", () => {
+    const toMain = update("refs/heads/main", ahead, "refs/heads/main", base);
+    const forced = update("refs/heads/side", sideways, "refs/heads/plan/1-x", ahead);
+    assert.equal(prePush([toMain, forced], { agent: null }).status, 0);
+  });
+});

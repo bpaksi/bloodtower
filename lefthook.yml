@@ -20,3 +20,14 @@ pre-commit:
         - "design/game-design/*.md"
         - "design/game-design/**/*.md"
       run: pnpm check:cards
+pre-push:
+  commands:
+    no-agent-merge:
+      # In an agent session: refuse a push to main and a push that is not a fast-forward
+      # (scripts/pre-push-guard.mjs). Git passes the refs being pushed on stdin.
+      # Lefthook 2.2.2 skips every pre-push command when `git diff HEAD @{push}` is empty, and no
+      # option turns that off. So this misses a push made while HEAD matches its upstream, such as
+      # `git push origin HEAD:main` right after pushing the branch; the no-agent-merge PreToolUse
+      # guard still blocks that in Claude Code and Antigravity.
+      use_stdin: true
+      run: node scripts/pre-push-guard.mjs
