@@ -1,6 +1,6 @@
 # Default gitleaks rules, plus one proven false positive.
 # dGhlIHNhbXBsZSBub25jZQ== is the RFC 6455 sample WebSocket nonce
-# ("the sample nonce") in apps/tower-poc/src/server/server.test.ts.
+# ("the sample nonce") in scripts/gitleaks-protect.test.mjs, which checks this very rule.
 # The generic-api-key rule matches it. It is not a credential.
 title = "bloodtower"
 
@@ -8,5 +8,5 @@ title = "bloodtower"
 useDefault = true
 
 [allowlist]
-description = "RFC 6455 sample WebSocket nonce in the tower-poc handshake test."
+description = "RFC 6455 sample WebSocket nonce in the gitleaks config test."
 regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
