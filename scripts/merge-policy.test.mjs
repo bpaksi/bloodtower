@@ -8,7 +8,6 @@ import {
   BOB_AFTER_REVERT,
   classify,
   cleanMergeAncestors,
-  DISARM_LIMIT,
   digestWindow,
   dryRun,
   loadPr,
@@ -18,8 +17,6 @@ import {
   resultLine,
   runDigest,
   strayLabelHint,
-  toDisarm,
-  trialState,
 } from "./merge-policy.mjs";
 
 const HEAD = "a".repeat(40);
@@ -1024,59 +1021,21 @@ describe("applyLabels", () => {
   });
 });
 
-// Issue #705: the two-week trial of auto-merging merge:trial PRs.
-describe("trialState", () => {
-  const at = (iso) => new Date(iso);
-
-  it("is off while no end date is set", () => {
-    assert.equal(trialState("", at("2026-12-01T12:00:00Z")), "off");
-    assert.equal(trialState(undefined, at("2026-12-01T12:00:00Z")), "off");
-    assert.equal(trialState("  ", at("2026-12-01T12:00:00Z")), "off");
-  });
-
-  it("is on up to and including the end date (UTC)", () => {
-    assert.equal(trialState("2026-12-15", at("2026-12-01T00:00:00Z")), "on");
-    assert.equal(trialState("2026-12-15", at("2026-12-15T23:59:59Z")), "on");
-  });
-
-  it("is expired from the day after the end date (UTC)", () => {
-    assert.equal(trialState("2026-12-15", at("2026-12-16T00:00:00Z")), "expired");
-    assert.equal(trialState("2026-12-15", at("2027-03-01T08:00:00Z")), "expired");
-  });
-
-  it("throws on an end date that isn't YYYY-MM-DD, so the workflow fails safe", () => {
-    for (const bad of ["2026-12-1", "12/15/2026", "2026-13-01", "2026-02-30", "tomorrow"]) {
-      assert.throws(() => trialState(bad, at("2026-12-01T00:00:00Z")), /MERGE_TRIAL_END/, bad);
-    }
-  });
-});
-
+// Issue #992: merge:trial is a standing auto-merge tier (Bob, 2026-12-11), with no end date.
 describe("autoMerges", () => {
-  it("auto-merges merge:auto whatever the trial state", () => {
-    for (const state of ["off", "on", "expired"])
-      assert.equal(autoMerges("merge:auto", state), true);
-  });
-
-  it("auto-merges merge:trial only while the trial is on", () => {
-    assert.equal(autoMerges("merge:trial", "on"), true);
-    assert.equal(autoMerges("merge:trial", "off"), false);
-    assert.equal(autoMerges("merge:trial", "expired"), false);
+  it("auto-merges merge:auto and merge:trial", () => {
+    assert.equal(autoMerges("merge:auto"), true);
+    assert.equal(autoMerges("merge:trial"), true);
   });
 
   it("never auto-merges merge:bob or an unknown tier", () => {
-    for (const state of ["off", "on", "expired"]) {
-      assert.equal(autoMerges("merge:bob", state), false);
-      assert.equal(autoMerges("merge:other", state), false);
-      assert.equal(autoMerges("", state), false);
-    }
-  });
-
-  it("throws on an unknown trial state", () => {
-    assert.throws(() => autoMerges("merge:trial", "maybe"), /trial state/);
+    assert.equal(autoMerges("merge:bob"), false);
+    assert.equal(autoMerges("merge:other"), false);
+    assert.equal(autoMerges(""), false);
   });
 });
 
-describe("merge-policy trial gate (issue #705)", () => {
+describe("merge-policy trial tier (issues #705, #992)", () => {
   const codePr = (over = {}) =>
     pr({
       files: [file("apps/bloodtower/src/web/app/battle.tsx", 120, 30)],
@@ -1085,35 +1044,33 @@ describe("merge-policy trial gate (issue #705)", () => {
       ...over,
     });
 
-  it("labels trial while the trial is off or on: only the merging differs", () => {
-    assert.equal(classify(codePr(), { trial: "off" }).tier, "trial");
-    assert.equal(classify(codePr(), { trial: "on" }).tier, "trial");
+  it("labels trial and auto-merges it with no end date set", () => {
+    const result = classify(codePr());
+    assert.equal(result.tier, "trial");
+    assert.equal(autoMerges(result.label), true);
   });
 
-  it("labels bob once the trial has ended", () => {
-    const result = classify(codePr(), { trial: "expired" });
-    assert.equal(result.tier, "bob");
-    assert.match(result.reasons.join("\n"), /trial has ended/);
-  });
-
-  it("still needs Review A and Review B both APPROVE on the same head while on", () => {
-    const one = classify(codePr({ comments: [BOTH_APPROVE[0]] }), { trial: "on" });
+  it("needs Review A and Review B both APPROVE on the same head", () => {
+    const one = classify(codePr({ comments: [BOTH_APPROVE[0]] }));
     assert.equal(one.tier, "bob");
+    assert.equal(autoMerges(one.label), false);
     const stale = classify(
       codePr({ comments: [BOTH_APPROVE[0], review("Review B", "APPROVE", OLD)] }),
-      { trial: "on" },
     );
     assert.equal(stale.tier, "bob");
     const changed = classify(
       codePr({ comments: [...BOTH_APPROVE, review("Review B", "REQUEST_CHANGES")] }),
-      { trial: "on" },
     );
     assert.equal(changed.tier, "bob");
   });
 
-  it("still caps the size at 300 changed lines while on", () => {
+  it("caps the size at 300 changed lines", () => {
+    const at = codePr({ files: [file("apps/bloodtower/src/web/app/battle.tsx", 300, 0)] });
+    assert.equal(classify(at).tier, "trial");
     const over = codePr({ files: [file("apps/bloodtower/src/web/app/battle.tsx", 300, 1)] });
-    assert.equal(classify(over, { trial: "on" }).tier, "bob");
+    const result = classify(over);
+    assert.equal(result.tier, "bob");
+    assert.equal(autoMerges(result.label), false);
   });
 
   // check.yml runs the e2e suite only for paths that can reach the Bloodtower build. A trial
@@ -1143,11 +1100,10 @@ describe("revert first: kinds of change moved to bob", () => {
       issue: CODE_ISSUE,
       comments: BOTH_APPROVE,
     });
-    const result = classify(codePr, {
-      trial: "on",
-      bobAfterRevert: ["apps/bloodtower/src/web/**"],
-    });
+    assert.equal(classify(codePr).tier, "trial");
+    const result = classify(codePr, { bobAfterRevert: ["apps/bloodtower/src/web/**"] });
     assert.equal(result.tier, "bob");
+    assert.equal(autoMerges(result.label), false);
     assert.match(result.reasons.join("\n"), /reverted before.*apps\/bloodtower\/src\/web\/\*\*/);
   });
 
@@ -1407,6 +1363,19 @@ describe("merge-policy CLI print modes", () => {
   const script = fileURLToPath(new URL("./merge-policy.mjs", import.meta.url));
   const cli = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
 
+  // Issue #992: the label job's read, with no end date.
+  it("--auto-merges says yes for merge:auto and merge:trial, no otherwise", () => {
+    for (const [label, answer] of [
+      ["merge:auto", "yes"],
+      ["merge:trial", "yes"],
+      ["merge:bob", "no"],
+    ]) {
+      const out = cli("--auto-merges", label);
+      assert.equal(out.status, 0, out.stderr);
+      assert.equal(out.stdout, `${answer}\n`, label);
+    }
+  });
+
   it("--log-safe prints its argument through logSafe on one line", () => {
     const raw = "merge:a\r::error::b,merge:c:::d\n::add-mask::e";
     const out = cli("--log-safe", raw);
@@ -1490,70 +1459,6 @@ describe("strayLabelHint", () => {
     const hint = strayLabelHint(7, ["merge:a\n::error::b"]);
     assert.equal(hint.split("\n").length, 1);
     assert.ok(!hint.includes("::"), hint);
-  });
-});
-
-// Issue #768: once the trial has ended, no trial PR may stay armed.
-describe("toDisarm", () => {
-  const open = (number, labels, armed = true) => ({
-    number,
-    labels: labels.map((name) => ({ name })),
-    autoMergeRequest: armed ? { enabledAt: "2026-12-10T00:00:00Z" } : null,
-  });
-  const listGh = (prs) => {
-    const calls = [];
-    const gh = (args) => {
-      calls.push(args);
-      if (args[0] === "pr" && args[1] === "list") return JSON.stringify(prs);
-      throw new Error(`unexpected gh ${args.join(" ")}`);
-    };
-    return { gh, calls };
-  };
-
-  it("does nothing, and reads nothing, while the trial is off or on", () => {
-    for (const state of ["off", "on"]) {
-      const { gh, calls } = listGh([open(7, ["merge:trial"])]);
-      assert.deepEqual(toDisarm(gh, state), []);
-      assert.equal(calls.length, 0);
-    }
-  });
-
-  it("lists every armed open PR that isn't merge:auto once the trial has ended", () => {
-    const { gh, calls } = listGh([
-      open(9, ["merge:trial", "kind:code"]),
-      open(3, ["merge:auto"]),
-      open(5, ["merge:trial"], false),
-      open(4, ["merge:bob"]),
-      open(8, []),
-      open(6, ["merge:auto", "merge:trial"]),
-    ]);
-    assert.deepEqual(toDisarm(gh, "expired"), [4, 6, 8, 9]);
-    assert.deepEqual(calls[0].slice(0, 4), ["pr", "list", "--state", "open"]);
-    assert.ok(calls.every((args) => args[0] !== "api"));
-  });
-
-  // Issue #786: the old cap of 200 failed the job every hour once the repo reached it.
-  it("asks gh for up to DISARM_LIMIT open PRs, and reads 200 or more", () => {
-    const many = Array.from({ length: 250 }, (_, i) => open(i + 1, ["merge:bob"], i % 2 === 0));
-    const { gh, calls } = listGh(many);
-    assert.equal(toDisarm(gh, "expired").length, 125);
-    const limit = calls[0].indexOf("--limit");
-    assert.equal(calls[0][limit + 1], String(DISARM_LIMIT));
-    assert.ok(DISARM_LIMIT >= 1000);
-  });
-
-  it("throws when the list may be cut off, or gh gives a bad number", () => {
-    const many = Array.from({ length: DISARM_LIMIT }, (_, i) => open(i + 1, ["merge:trial"]));
-    assert.throws(() => toDisarm(listGh(many).gh, "expired"), /cut off.*DISARM_LIMIT/);
-    assert.throws(() => toDisarm(listGh([open("7; x", ["merge:trial"])]).gh, "expired"), /number/);
-  });
-
-  it("throws when gh fails or the trial state is unknown", () => {
-    const gh = () => {
-      throw new Error("HTTP 502");
-    };
-    assert.throws(() => toDisarm(gh, "expired"), /HTTP 502/);
-    assert.throws(() => toDisarm(gh, "maybe"), /trial state/);
   });
 });
 
