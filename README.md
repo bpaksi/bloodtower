@@ -12,7 +12,7 @@ Each app's own README holds its current status. This table says only what the ap
 |---|---|---|---|---|
 | **Bloodtower** | [apps/bloodtower](apps/bloodtower/) | The game: a host on the Mac, the Story board on the TV, heroes on iPads, the tower over Bluetooth | Build | Full |
 | Game workbench | [apps/game-workbench](apps/game-workbench/) | Read-only site that shows the design cards as a graph. Also holds the card lint and the `pnpm graph` CLI | Design | Experiment |
-| Gamefoundry | [apps/gamefoundry](apps/gamefoundry/) | Pack, character, story and asset authoring app; replaces the story workbench | Build | Not stated |
+| artdesign | [apps/artdesign](apps/artdesign/) | Pack, character, story, beat and asset authoring app; replaces the story workbench | Build | Not stated |
 
 The tower controller POC (`apps/tower-poc`), the funeral POC (`apps/burgomaster-funeral-poc`) and `research/` were archived in #943.
 
