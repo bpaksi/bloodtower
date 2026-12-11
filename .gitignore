@@ -5,9 +5,7 @@ dist/
 coverage/
 *.db
 *.db-*
-apps/burgomaster-funeral-poc/data/
 apps/bloodtower/data/
-apps/sound-review-tool/data/
 .env*
 .DS_Store
 playwright-report/
@@ -15,21 +13,21 @@ test-results/
 next-env.d.ts
 *.tsbuildinfo
 .stitch/
-research/tower/spikes/*.local.json
-research/tower/smoke/d23-*.jsonl
 
-# Third-party Dark Tower reference media (copyrighted). It lives in Bob's backup folder
-# (research/return-to-dark-tower/README.md); these lines stop a stray copy being committed.
-research/dark-tower-1981/images/
-research/dark-tower-1981/sounds/
-research/dark-tower-1981/contact-sheet.png
-research/return-to-dark-tower/assets/cards/
-research/return-to-dark-tower/assets/IMG_*
+# Third-party Dark Tower reference media (copyrighted). The folders that held it
+# (research/) were archived in #943; the originals stay in Bob's backup folder. These
+# patterns are not tied to one path, so a stray copy is not committed wherever it lands
+# (design/, docs/, a pack or an app).
+**/dark-tower-1981/images/
+**/dark-tower-1981/sounds/
+**/dark-tower-1981/contact-sheet.png
+**/return-to-dark-tower/assets/cards/
+**/return-to-dark-tower/assets/IMG_*
 apps/*/assets/inbox/
+
+# Generated pack asset index (R2): never committed
+packs/**/assets/index.json
 
 # Step worktree files (pnpm wt)
 .wt.json
 .wt-data/
-
-# tower-poc diagnostics log (DIAG_LOG=data/diag.jsonl), relative to where the server runs
-apps/tower-poc/**/diag*.jsonl
