@@ -1,4 +1,4 @@
-// Gamefoundry's error codes. Every error shown to the author carries one (decision 0003).
+// Artdesign's error codes. Every error shown to the author carries one (decision 0003).
 
 export const ERROR_CODES = {
   GF_PACKS_ROOT: "The packs folder cannot be read.",
@@ -32,7 +32,7 @@ export const ERROR_CODES = {
   GF_ASSET_EXISTS: "An asset or file with that id already exists.",
   GF_DROP_INVALID: "The dropped file or its draft asset is invalid.",
   GF_AI_OFFLINE: "The local AI helper cannot be reached.",
-  GF_AI_RESPONSE: "The local AI helper sent an answer Gamefoundry cannot use.",
+  GF_AI_RESPONSE: "The local AI helper sent an answer Artdesign cannot use.",
   GF_BAD_REQUEST: "The request is malformed.",
   GF_INTERNAL: "An unexpected server error.",
   GF_NETWORK: "The server could not be reached.",

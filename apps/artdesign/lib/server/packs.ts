@@ -93,7 +93,7 @@ async function summarize(dir: string): Promise<PackSummary> {
 }
 
 /**
- * Every pack Gamefoundry can open: the configured base folder (if any), then each
+ * Every pack Artdesign can open: the configured base folder (if any), then each
  * `bloodtower-pack-*` folder in `packsRoot`. Base packs first. A folder that cannot be read is
  * listed with its error, never hidden.
  */
@@ -108,7 +108,7 @@ export async function listPacks(config: Config): Promise<PackSummary[]> {
   } catch (error) {
     throw new GfError(
       "GF_PACKS_ROOT",
-      `cannot read the packs folder ${config.packsRoot}: ${errorText(error)}. Set GAMEFOUNDRY_PACKS_ROOT.`,
+      `cannot read the packs folder ${config.packsRoot}: ${errorText(error)}. Set ARTDESIGN_PACKS_ROOT.`,
       { cause: error },
     );
   }

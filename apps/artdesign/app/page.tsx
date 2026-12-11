@@ -48,7 +48,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
     console.error(`[${code}] open pack: ${errorText(error)}`);
     return (
       <main className="page-error">
-        <h1>Gamefoundry</h1>
+        <h1>Artdesign</h1>
         <div className="alert" role="alert">
           <b>{ERROR_CODES[code]}</b> <span className="code">{code}</span>
           <p className="mono">{errorText(error)}</p>
@@ -71,7 +71,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
           </ul>
         )}
         <p>
-          Packs are read from <code>{config.packsRoot}</code> (<code>GAMEFOUNDRY_PACKS_ROOT</code>
+          Packs are read from <code>{config.packsRoot}</code> (<code>ARTDESIGN_PACKS_ROOT</code>
           ).
         </p>
       </main>

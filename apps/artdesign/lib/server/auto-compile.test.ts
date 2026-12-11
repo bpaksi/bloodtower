@@ -25,14 +25,14 @@ const on = () => ({ ...packs.config, autoCompile: true });
 const manifest = (id: string) => join(packs.config.packsDir, id, "manifest.json");
 
 const useEnv = () => {
-  vi.stubEnv("GAMEFOUNDRY_PACKS_ROOT", packs.config.packsRoot);
+  vi.stubEnv("ARTDESIGN_PACKS_ROOT", packs.config.packsRoot);
   vi.stubEnv("PACKS_DIR", packs.config.packsDir);
-  vi.stubEnv("GAMEFOUNDRY_AUTO_COMPILE", "1");
+  vi.stubEnv("ARTDESIGN_AUTO_COMPILE", "1");
   vi.stubEnv("PACK_STUDIO_RENDERER", "");
 };
 
 const request = (method: string, body: unknown) =>
-  new Request("http://gamefoundry.test/api", {
+  new Request("http://artdesign.test/api", {
     method,
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),

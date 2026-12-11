@@ -1,11 +1,11 @@
-# Gamefoundry
+# Artdesign
 
 The pack, character, story and asset authoring app (issue #951). It replaces `story-workbench`; `apps/game-workbench` stays as it is.
 
 ```sh
-pnpm --dir apps/gamefoundry dev     # http://localhost:4799
-pnpm --dir apps/gamefoundry build && pnpm --dir apps/gamefoundry start
-pnpm --dir apps/gamefoundry test
+pnpm --dir apps/artdesign dev     # http://localhost:4799
+pnpm --dir apps/artdesign build && pnpm --dir apps/artdesign start
+pnpm --dir apps/artdesign test
 ```
 
 ## Modes
@@ -40,13 +40,13 @@ Beat bindings live in each pack's `pack.json` `beats` (#969), so a compile carri
 
 ### `gamefoundry.json`
 
-Pack-v3 has no field for mouth-anchor points, prompt/seed history, disabled pool variants, the pack's art direction or drop-in tags, so Gamefoundry keeps them in a sidecar next to each pack's `pack.json`. It is validated on open and before every atomic write (`GF_AUTHORING_INVALID`), story mode writes only the story's sidecar, and the compiler does not read it. Disabling a variant takes it out of the pool's `refs` in `pack.json` and remembers it in the sidecar.
+Pack-v3 has no field for mouth-anchor points, prompt/seed history, disabled pool variants, the pack's art direction or drop-in tags, so Artdesign keeps them in a sidecar next to each pack's `pack.json`. It is validated on open and before every atomic write (`GF_AUTHORING_INVALID`), story mode writes only the story's sidecar, and the compiler does not read it. Disabling a variant takes it out of the pool's `refs` in `pack.json` and remembers it in the sidecar.
 
 ## Compile
 
 **Compile** runs `@dark-tower/pack-core/compiler` on the server (dev mode) and writes the open pack to `<PACKS_DIR>/<pack id>/`. Errors block the write and warnings do not; both show inline with their rule and code.
 
-**Compile on save**: every save (row, sidecar, story action, approve, redo, render, drop-in) then compiles the open pack the same way. The compiler is incremental: it copies only changed media. The Studio bar shows the last result; compile errors show as the compile report, and a compiler that cannot run shows its error code. It never undoes the save. `GAMEFOUNDRY_AUTO_COMPILE=0` switches it off.
+**Compile on save**: every save (row, sidecar, story action, approve, redo, render, drop-in) then compiles the open pack the same way. The compiler is incremental: it copies only changed media. The Studio bar shows the last result; compile errors show as the compile report, and a compiler that cannot run shows its error code. It never undoes the save. `ARTDESIGN_AUTO_COMPILE=0` switches it off.
 
 ## Studio
 
@@ -62,7 +62,7 @@ In story mode the studio writes only the story pack: redoing, approving or addin
 
 ## Local AI helper (optional)
 
-Gamefoundry can ask a local OpenAI-compatible server (Ollama, an MLX server, llama.cpp) at `GAMEFOUNDRY_AI_URL`. When none is running the helper is off: the Studio bar says so, its buttons stay hidden, and nothing is logged as an error. It only suggests; the author saves what they keep, as a prompt or as draft assets.
+Artdesign can ask a local OpenAI-compatible server (Ollama, an MLX server, llama.cpp) at `ARTDESIGN_AI_URL`. When none is running the helper is off: the Studio bar says so, its buttons stay hidden, and nothing is logged as an error. It only suggests; the author saves what they keep, as a prompt or as draft assets.
 
 - **Draft prompt** (atomic picture or sound rows): combines the character's profile and voice, the pack's art direction (Studio panel), the `when` of every beat that can play the asset, and the target mood into an image prompt, TTS delivery style or sound prompt. **Use as prompt** saves it through the prompt history.
 - **Drop-in identification**: suggests id, kind, character, mood, tags and caption for a dropped file (small images go to the model as a data URL for vision models).
@@ -73,15 +73,15 @@ Gamefoundry can ask a local OpenAI-compatible server (Ollama, an MLX server, lla
 | Env | Default | What |
 | --- | --- | --- |
 | `BLOODTOWER_HOME` | (none) | One root for every local folder (below). When set, it moves the two defaults that follow |
-| `GAMEFOUNDRY_PACKS_ROOT` | `$BLOODTOWER_HOME/packs-src`, else `~/Development/Personal/BloodTower-Packs` | Source packs, one `bloodtower-pack-*` folder with a `pack.json` each |
-| `GAMEFOUNDRY_BASE_DIR` | (none) | The base pack folder, when it lives outside the packs root |
-| `GAMEFOUNDRY_PACK` | `base` | The pack opened when the URL names none |
+| `ARTDESIGN_PACKS_ROOT` | `$BLOODTOWER_HOME/packs-src`, else `~/Development/Personal/BloodTower-Packs` | Source packs, one `bloodtower-pack-*` folder with a `pack.json` each |
+| `ARTDESIGN_BASE_DIR` | (none) | The base pack folder, when it lives outside the packs root |
+| `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
-| `GAMEFOUNDRY_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
+| `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
 | `PACK_STUDIO_RENDERER` | (none) | The program Render runs once per asset (`<program> <request.json>`) |
-| `GAMEFOUNDRY_AI_URL` | `http://localhost:11434/v1` | The local OpenAI-compatible AI server |
-| `GAMEFOUNDRY_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
-| `GAMEFOUNDRY_AI_TIMEOUT_MS` | `60000` | How long one AI answer may take |
+| `ARTDESIGN_AI_URL` | `http://localhost:11434/v1` | The local OpenAI-compatible AI server |
+| `ARTDESIGN_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
+| `ARTDESIGN_AI_TIMEOUT_MS` | `60000` | How long one AI answer may take |
 
 An explicit env var always wins over `BLOODTOWER_HOME`. A blank value counts as unset; a leading `~` is expanded and a relative path is read from the current folder. Nothing creates these folders for you.
 
@@ -93,8 +93,8 @@ With `BLOODTOWER_HOME` set (Bob's Anvil: `~/Development/Personal/BloodTower`), e
 $BLOODTOWER_HOME/
   bloodtower/                main checkout (layout only; nothing reads this path)
   work/                      pnpm wt worktrees: $BLOODTOWER_HOME/work/<branch>
-  packs-src/                 bloodtower-pack-base, -ruined-keep, -dracula (Gamefoundry's packs root)
-  packs/                     compiled runtime packs (Gamefoundry PACKS_DIR, Bloodtower's default packs folder)
+  packs-src/                 bloodtower-pack-base, -ruined-keep, -dracula (Artdesign's packs root)
+  packs/                     compiled runtime packs (Artdesign PACKS_DIR, Bloodtower's default packs folder)
   asset-studio/  asset-studio-work/   asset-studio and its work folder (layout only; pass --work-folder)
   data/                      the main checkout's SQLite folder for Bloodtower
 ```

@@ -14,13 +14,13 @@ describe("loadConfig", () => {
     });
   });
 
-  it("reads GAMEFOUNDRY_PACKS_ROOT, PACKS_DIR, GAMEFOUNDRY_BASE_DIR and GAMEFOUNDRY_PACK", () => {
+  it("reads ARTDESIGN_PACKS_ROOT, PACKS_DIR, ARTDESIGN_BASE_DIR and ARTDESIGN_PACK", () => {
     const config = loadConfig({
       env: {
-        GAMEFOUNDRY_PACKS_ROOT: "~/packs-src",
+        ARTDESIGN_PACKS_ROOT: "~/packs-src",
         PACKS_DIR: "out/packs",
-        GAMEFOUNDRY_BASE_DIR: "/abs/base",
-        GAMEFOUNDRY_PACK: "ruined-keep",
+        ARTDESIGN_BASE_DIR: "/abs/base",
+        ARTDESIGN_PACK: "ruined-keep",
       },
       home,
       cwd: "/repo",
@@ -36,11 +36,11 @@ describe("loadConfig", () => {
   it("reads the auto-compile switch, the renderer and the AI helper settings", () => {
     const config = loadConfig({
       env: {
-        GAMEFOUNDRY_AUTO_COMPILE: "off",
+        ARTDESIGN_AUTO_COMPILE: "off",
         PACK_STUDIO_RENDERER: "/bin/render",
-        GAMEFOUNDRY_AI_URL: "http://127.0.0.1:8080/v1/",
-        GAMEFOUNDRY_AI_MODEL: "qwen3",
-        GAMEFOUNDRY_AI_TIMEOUT_MS: "5000",
+        ARTDESIGN_AI_URL: "http://127.0.0.1:8080/v1/",
+        ARTDESIGN_AI_MODEL: "qwen3",
+        ARTDESIGN_AI_TIMEOUT_MS: "5000",
       },
       home,
       cwd: "/",
@@ -71,9 +71,9 @@ describe("loadConfig", () => {
     }
   });
 
-  it("lets GAMEFOUNDRY_PACKS_ROOT and PACKS_DIR win over BLOODTOWER_HOME", () => {
+  it("lets ARTDESIGN_PACKS_ROOT and PACKS_DIR win over BLOODTOWER_HOME", () => {
     const config = loadConfig({
-      env: { BLOODTOWER_HOME: "/bt", GAMEFOUNDRY_PACKS_ROOT: "/src", PACKS_DIR: "/out" },
+      env: { BLOODTOWER_HOME: "/bt", ARTDESIGN_PACKS_ROOT: "/src", PACKS_DIR: "/out" },
       home,
       cwd: "/repo",
     });
@@ -82,7 +82,7 @@ describe("loadConfig", () => {
   });
 
   it("ignores empty values", () => {
-    const config = loadConfig({ env: { PACKS_DIR: "", GAMEFOUNDRY_PACK: "" }, home, cwd: "/" });
+    const config = loadConfig({ env: { PACKS_DIR: "", ARTDESIGN_PACK: "" }, home, cwd: "/" });
     expect(config.packsDir).toBe("/home/author/BloodTower/packs");
     expect(config.defaultPack).toBe("base");
   });

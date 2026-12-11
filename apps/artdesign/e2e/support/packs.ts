@@ -35,7 +35,7 @@ export type BloodtowerScan = {
 /**
  * Run Bloodtower's runtime pack discovery (`scanPacks` in apps/bloodtower/src/server/pack/runtime.ts)
  * on `packsDir`, in Bloodtower's own server package, and return what it loaded. A child process,
- * not an import: Gamefoundry code never imports another app's folder.
+ * not an import: Artdesign code never imports another app's folder.
  */
 export function scanWithBloodtower(packsDir: string): BloodtowerScan {
   const runtime = pathToFileURL(join(REPO_ROOT, "apps/bloodtower/src/server/pack/runtime.ts")).href;
