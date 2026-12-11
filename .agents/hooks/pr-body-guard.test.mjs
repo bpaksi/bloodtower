@@ -134,6 +134,50 @@ describe("pr-body-guard: backticks and $ in the body", () => {
     assert.equal(status(heredoc("'EOF'", `${body()}Built at \`date\`\n`)), ALLOWED);
   });
 
+  it("blocks a gh pr call after $'...' that the guard's reading would lose", () => {
+    // bash reads $'\'' as one quote character, so the gh call after `;` runs.
+    for (const gh of ["gh pr create", "gh pr new", "gh -R bpaksi/bloodtower pr create"]) {
+      const command = `echo $'\\'' ; ${gh} --title t --body "$(id)"`;
+      const res = guard(command);
+      assert.equal(res.status, BLOCKED, command);
+      assert.match(res.stderr, /\$'/, command);
+    }
+  });
+
+  it("blocks a gh pr call that quoting it cannot be sure of could hide", () => {
+    const hidden = `gh pr create --title t --body "$(id)"`;
+    for (const command of [
+      // A quote inside a comment is not a quote.
+      `echo hi # it's\n${hidden}`,
+      // Nor is one inside a heredoc body.
+      `cat > /tmp/x <<EOF\nit's\nEOF\n${hidden}`,
+      // Quotes nested inside $(...) and \${...} start afresh.
+      `echo "$(echo "'")" ; ${hidden}`,
+      `echo "\${x:-"'"}" ; ${hidden}`,
+      // A backslash-newline joins the lines: gh pr cre\\<newline>ate is gh pr create.
+      `gh pr cre\\\nate --title t --body "$(id)"`,
+    ]) {
+      assert.equal(status(command), BLOCKED, command);
+    }
+  });
+
+  it("reads a quoted heredoc body only up to the first delimiter line, as bash does", () => {
+    // bash ends the heredoc at the first EOF line and runs `id`.
+    const command = `gh pr create --title x --body "$(cat <<'EOF'\n${body()}\nEOF\nid\nEOF\n)"`;
+    assert.equal(status(command), BLOCKED);
+  });
+
+  it("allows a quoted heredoc body with double quotes, and other gh calls", () => {
+    const quoted = `${body()}Say "hi" and C:\\path\n`;
+    assert.equal(
+      status(`gh pr create --title x --body "$(cat <<'EOF'\n${quoted}\nEOF\n)"`),
+      ALLOWED,
+    );
+    assert.equal(status("gh pr view 12 # it's fine"), ALLOWED);
+    assert.equal(status('cd "$(git rev-parse --show-toplevel)" && gh pr view 12'), ALLOWED);
+    assert.equal(status("printf $'\\t' ; ls"), ALLOWED);
+  });
+
   it("reads the quoting of the script inside bash -c on its own", () => {
     // The outer single quotes hide nothing: inside the script the backtick is unquoted.
     const script = `gh pr create --title x --body "${body().replaceAll("`", "")}\`date\`"`;
