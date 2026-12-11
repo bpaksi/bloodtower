@@ -265,4 +265,35 @@ describe("building menu (C3/13)", () => {
     expect(turn.movesLeft).toBe(2);
     expect(state.play!.groups[0]!.insideBuilding).toBe(false);
   });
+
+  it("Cure who step disables unaffordable heroes and refuses entering corruption step (#990)", () => {
+    let state = inside(
+      "sanctuary",
+      "~test-gold:hero-a=0,hero-b=0~test-named:hero-a=feral+greedy,hero-b=lost",
+      3,
+    );
+    const play = state.play;
+    if (!play) throw new Error("no play");
+    const group = play.groups[0];
+    if (!group) throw new Error("no group");
+    // Put hero-a and hero-b in the same group; hero-a already used their free cure this chapter.
+    group.heroIds = ["hero-a", "hero-b"];
+    ensurePicks(play).freeCures.push("1:hero-a");
+    refreshOffersAfterRestore(state);
+
+    const cure = optionFor(state, "Cure");
+    expect(cure?.enabled).toBe(true);
+    state = press(state, cure!.promptId).state;
+    expect(panel(state)?.step).toBe("who");
+
+    const heroA = optionFor(state, "Hero A");
+    const heroB = optionFor(state, "Hero B");
+    expect(heroA?.enabled).toBe(false);
+    expect(heroA?.reason).toBe("Not enough gold.");
+    expect(heroB?.enabled).toBe(true);
+
+    // Even a raw press for unaffordable Hero A must not soft-lock into step "corruption".
+    const tried = press(state, heroA!.promptId).state;
+    expect(panel(tried)?.step).toBe("who");
+  });
 });

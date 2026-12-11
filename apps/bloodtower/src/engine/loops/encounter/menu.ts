@@ -318,24 +318,34 @@ export const buildingModel = (
 
   if (step.kind === "who") {
     const heroes = step.pick === "cure" ? cureTargets(play, group) : healTargets(play, group);
+    if (step.pick === "cure") loadLive(play, group, movesOf(local));
+    const purse = ensurePicks(play).purse[group] ?? 0;
+    const known = purseKnown(play, group);
     return {
       ...base,
       prompt: step.pick === "rest" ? COPY.restPrompt : COPY.curePick,
-      options: heroes.map((heroId) => ({
-        promptId: buildPromptId(group, serial, "who", heroId),
-        actionId: "build" as const,
-        label: nameOf(heroId),
+      options: heroes.map((heroId) => {
+        if (step.pick !== "cure") {
+          return {
+            promptId: buildPromptId(group, serial, "who", heroId),
+            actionId: "build" as const,
+            label: nameOf(heroId),
+            enabled: true,
+          };
+        }
         // Each hero's own price: the first cure of a chapter is free per hero (DEC-700).
-        ...(step.pick === "cure"
-          ? (() => {
-              const price = pickPrice(play, group, "cure", heroId);
-              return {
-                detail: costLine("cure", ensurePicks(play).tuning.cure.moves, price, price === 0),
-              };
-            })()
-          : {}),
-        enabled: true,
-      })),
+        // Disable heroes whose individual cure price exceeds the group purse (#990).
+        const price = pickPrice(play, group, "cure", heroId);
+        const affordable = price === 0 || (known && purse >= price);
+        return {
+          promptId: buildPromptId(group, serial, "who", heroId),
+          actionId: "build" as const,
+          label: nameOf(heroId),
+          detail: costLine("cure", ensurePicks(play).tuning.cure.moves, price, price === 0),
+          enabled: affordable,
+          ...(affordable ? {} : { reason: "Not enough gold." }),
+        };
+      }),
     };
   }
 
