@@ -1,0 +1,12 @@
+{
+  "$comment": "The one list of PreToolUse guards. Each guard names the tool classes it runs for: read (file reads), write (file edits and writes), shell (shell commands). Guards run in this order. .claude/settings.json and .agents/hooks.json both call `run-guards.mjs <class>`, which reads this file.",
+  "guards": {
+    "protect-env": ["read", "write", "shell"],
+    "worktree-guard": ["write", "shell"],
+    "no-main-commit": ["shell"],
+    "protect-intent": ["write", "shell"],
+    "pin-guard": ["write", "shell"],
+    "test-lock": ["write", "shell"],
+    "pr-body-guard": ["shell"]
+  }
+}
