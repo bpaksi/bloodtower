@@ -10,6 +10,7 @@ import { claimCount, isStartupScreen } from "../../lib/startupBoard";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { AssetIdLabel } from "./AssetIdLabel";
 import { BattleHorn, BattleScene } from "./BattleScene";
+import { BoardBackdrop } from "./BoardBackdrop.tsx";
 import { BoardLineCue, boardCueOf } from "./BoardLineCue";
 import { BuildingBoardPanel } from "./BuildingBoardPanel";
 import { ChanceSpin } from "./ChanceSpin";
@@ -183,7 +184,7 @@ export function CoreStoryBoard({
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
     >
-      <div className="bt-board-backdrop" aria-hidden="true" />
+      <BoardBackdrop towerConnected={Boolean(view.gear?.towerConnected)} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">
