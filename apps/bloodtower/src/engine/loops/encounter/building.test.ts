@@ -266,7 +266,7 @@ describe("building menu (C3/13)", () => {
     expect(state.play!.groups[0]!.insideBuilding).toBe(false);
   });
 
-  it.fails("Cure who step disables unaffordable heroes and refuses entering corruption step (#990)", () => {
+  it("Cure who step disables unaffordable heroes and refuses entering corruption step (#990)", () => {
     let state = inside(
       "sanctuary",
       "~test-gold:hero-a=0,hero-b=0~test-named:hero-a=feral+greedy,hero-b=lost",
