@@ -1,4 +1,4 @@
-// Asset-studio actions inside Gamefoundry: needs, render and redo, through the Node-only
+// Asset-studio actions inside Artdesign: needs, render and redo, through the Node-only
 // `@dark-tower/pack-core/studio`. Server-only.
 //
 // DEC-384: nothing in this module approves an asset. Render and redo only ever record drafts (the
@@ -24,7 +24,7 @@ import { errorText, GfError } from "../errors.ts";
 import type { Config } from "./config.ts";
 import { openWorkspace, type Workspace } from "./packs.ts";
 
-/** A studio failure as a Gamefoundry error, keeping the studio's own code in the message. */
+/** A studio failure as a Artdesign error, keeping the studio's own code in the message. */
 export function studioError(error: unknown, where: string): GfError {
   if (error instanceof GfError) return error;
   if (error instanceof StudioError) {

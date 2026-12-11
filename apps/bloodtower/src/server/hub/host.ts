@@ -120,7 +120,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
   let catalog = loadStoryCatalog(options.packsDir);
   if (catalog.stories.length === 0) {
     throw new Error(
-      `No story pack loaded from ${options.packsDir}. Bloodtower reads compiled pack-v3 packs: compile one into PACKS_DIR with Gamefoundry (or \`pnpm --dir apps/bloodtower fixture:compile <dir>\` for the test fixture) and set PACKS_DIR.\n${formatPackIssues(catalog.issues).join("\n")}`,
+      `No story pack loaded from ${options.packsDir}. Bloodtower reads compiled pack-v3 packs: compile one into PACKS_DIR with Artdesign (or \`pnpm --dir apps/bloodtower fixture:compile <dir>\` for the test fixture) and set PACKS_DIR.\n${formatPackIssues(catalog.issues).join("\n")}`,
     );
   }
   for (const issue of catalog.issues) {

@@ -1,10 +1,10 @@
 import { defineConfig } from "@playwright/test";
 import { makeWorkspace, REPO_ROOT, ROOT_ENV, workspace } from "./e2e/support/workspace.ts";
 
-// Gamefoundry's e2e suite (issue #997). One server on a temp copy of `packs/fixture` (see
+// Artdesign's e2e suite (issue #997). One server on a temp copy of `packs/fixture` (see
 // e2e/support/workspace.ts); the specs edit those packs, so they run one at a time in one worker.
-// Port 4798 (dev uses 4799, Bloodtower's e2e 4788); GAMEFOUNDRY_E2E_PORT moves it.
-const port = Number(process.env.GAMEFOUNDRY_E2E_PORT ?? 4798);
+// Port 4798 (dev uses 4799, Bloodtower's e2e 4788); ARTDESIGN_E2E_PORT moves it.
+const port = Number(process.env.ARTDESIGN_E2E_PORT ?? 4798);
 const baseURL = `http://127.0.0.1:${port}`;
 
 // The runner makes the workspace once; each worker loads this file again and finds it in the env.
@@ -41,15 +41,15 @@ export default defineConfig({
     env: {
       // Every config variable is set, so no default under the home folder is used.
       HOME: ws.home,
-      GAMEFOUNDRY_PACKS_ROOT: ws.packsRoot,
-      GAMEFOUNDRY_BASE_DIR: "",
-      GAMEFOUNDRY_PACK: "base",
+      ARTDESIGN_PACKS_ROOT: ws.packsRoot,
+      ARTDESIGN_BASE_DIR: "",
+      ARTDESIGN_PACK: "base",
       PACKS_DIR: ws.packsDir,
-      GAMEFOUNDRY_AUTO_COMPILE: "1",
+      ARTDESIGN_AUTO_COMPILE: "1",
       PACK_STUDIO_RENDERER: ws.renderer,
       // Nothing listens on port 9: the AI helper is off, as it is with no local model running.
-      GAMEFOUNDRY_AI_URL: "http://127.0.0.1:9/v1",
-      GAMEFOUNDRY_AI_MODEL: "",
+      ARTDESIGN_AI_URL: "http://127.0.0.1:9/v1",
+      ARTDESIGN_AI_MODEL: "",
       NEXT_TELEMETRY_DISABLED: "1",
     },
     reuseExistingServer: false,

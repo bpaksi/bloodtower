@@ -321,7 +321,7 @@ describe("beat binding saves", () => {
     ]);
   });
 
-  it("compiles Gamefoundry-authored bindings into the runtime pack", async () => {
+  it("compiles Artdesign-authored bindings into the runtime pack", async () => {
     await applyAuthoring(packs.config, "ruined-keep", { op: "binding.put", binding: binding() });
     const report = await compileOpenPack(packs.config, "ruined-keep");
     expect(report.ok).toBe(true);

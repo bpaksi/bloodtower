@@ -1,5 +1,5 @@
 // The optional local AI helper: a client for an OpenAI-compatible HTTP server (Ollama, an MLX
-// server, llama.cpp) at GAMEFOUNDRY_AI_URL. Server-only.
+// server, llama.cpp) at ARTDESIGN_AI_URL. Server-only.
 //
 // It only suggests. Nothing in this module writes a pack, a sidecar or a status: the author reviews
 // each suggestion and saves it through the normal draft paths, so an AI answer can never approve
@@ -44,7 +44,7 @@ export async function aiStatus(
       .filter((id) => id !== "");
     const model = modelOverride || config.model || models[0];
     if (model === undefined) {
-      const reason = `${config.url} lists no models; pull one or set GAMEFOUNDRY_AI_MODEL.`;
+      const reason = `${config.url} lists no models; pull one or set ARTDESIGN_AI_MODEL.`;
       console.debug(`[GF_AI_OFFLINE] AI helper off: ${reason}`);
       return { available: false, url: config.url, reason };
     }

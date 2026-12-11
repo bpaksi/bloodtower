@@ -8,7 +8,7 @@ import { type CompileIssue, compilePack } from "@dark-tower/pack-core/compiler";
  * The synthetic pack-v3 fixture (`packs/fixture`, #952): a base pack and a playable story over it
  * (The Ruined Keep's chapters, quests and scenes, with tiny media), plus Beat Registry bindings,
  * characters with moods, 0/1/N pools, chains, composites and beds. Tests and e2e compile it into a
- * temp runtime folder, the way Gamefoundry compiles a real pack into `~/BloodTower/packs/`.
+ * temp runtime folder, the way Artdesign compiles a real pack into `~/BloodTower/packs/`.
  */
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../../../..");

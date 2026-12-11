@@ -150,7 +150,7 @@ function rankedMatches(
 
 /**
  * Every binding that applies to this beat, in the order it would be tried: story's matches best
- * first, then base's. Gamefoundry shows this chain; `resolveBeat` takes its first entry.
+ * first, then base's. Artdesign shows this chain; `resolveBeat` takes its first entry.
  */
 export function explainBeat(layers: BeatLayers, beatId: string, ctx: BeatContext): BeatCandidate[] {
   return [

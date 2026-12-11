@@ -1,4 +1,4 @@
-// Asset-studio actions from Gamefoundry (needs, render, redo) and the author's Approve, with the
+// Asset-studio actions from Artdesign (needs, render, redo) and the author's Approve, with the
 // DEC-384 guardrail: render and redo only ever make drafts, and only a confirmed Approve makes
 // an asset final. Story mode never writes the base pack.
 import { readFileSync, writeFileSync } from "node:fs";

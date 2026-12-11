@@ -114,7 +114,7 @@ export const lintPath = async (
     return {
       exitCode: 1,
       lines: [
-        `${resolved}: a pack-v2 pack.yaml. Bloodtower loads only compiled pack-v3 packs; port it in Gamefoundry.`,
+        `${resolved}: a pack-v2 pack.yaml. Bloodtower loads only compiled pack-v3 packs; port it in Artdesign.`,
       ],
     };
   }

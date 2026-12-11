@@ -5,7 +5,7 @@ import { MANIFEST_FILE, SOURCE_FILE } from "@dark-tower/pack-core/compiler";
 
 /*
  * Runtime pack discovery (#952). Bloodtower reads only Compiled Runtime Packs: each folder under
- * `PACKS_DIR` that holds a `manifest.json` written by the pack-v3 compiler (Gamefoundry, or
+ * `PACKS_DIR` that holds a `manifest.json` written by the pack-v3 compiler (Artdesign, or
  * `pnpm --dir apps/bloodtower fixture:compile`). A runtime pack is already merged and flat, so
  * nothing here reads YAML, merges a base, or rebuilds anything: a new compile is picked up by the
  * next scan (host start, and each time the table opens Pick story).
@@ -112,7 +112,7 @@ export const readCompiledPack = (
           "(file)",
           "P2-1",
           source === SOURCE_FILE
-            ? "This is a pack-v3 source folder. Bloodtower reads compiled packs: compile it into PACKS_DIR with Gamefoundry."
+            ? "This is a pack-v3 source folder. Bloodtower reads compiled packs: compile it into PACKS_DIR with Artdesign."
             : "This is a pack-v2 folder. Bloodtower now reads compiled pack-v3 packs only (#956); see #957 for the migration.",
         ),
       );

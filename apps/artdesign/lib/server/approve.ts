@@ -1,6 +1,6 @@
 // Approving a draft to `final`: the author's decision, never a tool's (DEC-384). Server-only.
 //
-// This is the only Gamefoundry module that sets `status: "final"`, and only the Approve route
+// This is the only Artdesign module that sets `status: "final"`, and only the Approve route
 // imports it. The route needs the author's explicit confirmation (`confirm: "final"`, sent by the
 // Approve button after a confirm dialog). The studio actions (render, redo) and the AI helper
 // never import this module; `guardrail.test.ts` checks that.
