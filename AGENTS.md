@@ -56,9 +56,29 @@ Machines and agents follow Foundry plan v2 (`bpaksi/foundry`, `docs/plan-foundry
 - Bob merges `merge:bob` PRs; the merge-policy workflow merges `merge:auto` and `merge:trial` PRs. Agents still never merge. Agents don't enable auto-merge themselves either. Every merge is a squash merge, made when CI is green and every review the matrix requires is APPROVE on the same head.
 
 <!-- forgekit:local:start -->
+**Process card** (one change, start to finish; each step names the file that owns it):
+1. Claim: label the issue `plan:in-progress` and comment `plan-run: claimed by …` — [plan-run](.agents/skills/plan-run/SKILL.md).
+2. Branch: `plan/<issue>-<slug>` from `origin/main`, never `main` — [no-main-commit](.agents/hooks/no-main-commit.mjs).
+3. Worktree: a child's own worktree, never the main checkout — [plan-run](.agents/skills/plan-run/SKILL.md); a `pnpm wt` worktree — [wt.mjs](scripts/wt.mjs).
+4. Check: `pnpm check` before the PR, then push with `plan-push` — [package.json](package.json), [plan-run](.agents/skills/plan-run/SKILL.md).
+5. PR body: every template section, `## For Bob` filled in — [template](.github/pull_request_template.md), [pr-body-guard](.agents/hooks/pr-body-guard.mjs).
+6. Labels: the `merge:*` tier is set by the classifier, not by hand — [merge-policy.mjs](scripts/merge-policy.mjs).
+7. Reviews: the matrix in Rules above, the reviewers and rounds — [reviewers](.agents/skills/bt-build/references/reviewers.md), [Review A](docs/review-a.md), [REVIEW.md](REVIEW.md).
+8. CI: `check`, e2e and Gitleaks, lite diffs on the allowlist — [check.yml](.github/workflows/check.yml), [sdlc](docs/sdlc.md).
+9. For Bob gate: `for-bob` job reads the PR body against the tier — [check-for-bob.mjs](scripts/check-for-bob.mjs).
+10. Merge: Bob for `merge:bob`, the workflow for `merge:auto` and `merge:trial`; agents never — [merge-policy.yml](.github/workflows/merge-policy.yml).
+11. Cleanup: closeout at `plan:ready`, then worktrees and branches — [closeout](.agents/skills/bt-build/references/closeout.md), [cleanup-worktrees.mjs](scripts/cleanup-worktrees.mjs).
+
+**Local overrides** (where this block wins over a synced line above, if a forgekit sync reverts the line):
+- **Antigravity is interactive only** (R3, Bob 2026-12-10): a tool Bob runs by hand, never a worker Hammer dispatches. Where the synced text says Anvil and Hammer are Claude Code only, or lists Antigravity as a worker, read it that way.
+- **Low reviews and Review B** run on what `bt-build` dispatches (R1, Bob 2026-12-10): Review B on Claude Sonnet 5.5, Low reviews (`kind:art`, `kind:config`) on Claude Haiku 5.5 ([reviewers](.agents/skills/bt-build/references/reviewers.md)). This replaces "Claude Sonnet 5.5 until Hammer has an Antigravity allowlist" in the Who does what row and in the Review B note below.
+- **Worktree layout** (R7): a plan child on a linked machine works in `<home>/.plan-worktrees/<repo>/<name>`, and a child on the coordinator's own machine in T3's own worktree. A `pnpm wt` worktree at `../BloodTower-work/<branch>` carries a `.wt.json`, which `worktree-guard` needs.
+- **Overlapping `Touches`** run as one PR, with the issues as checklist items, not one after the other. This replaces the Rules line "run one after the other".
+- **A Grok reviewer** reads, from the base branch, [docs/review-a.md](docs/review-a.md) for Review A, or [REVIEW.md](REVIEW.md) plus [docs/sdlc.md](docs/sdlc.md) section 4 for a Low review.
+
 Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQUEST_CHANGES`, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md). Where it and the Agentic SDLC section above differ, the section above wins.
 
-**Review B and Low reviews** (issue #696; overrides the Who does what Review B row above if a forgekit sync reverts it): in Bloodtower, Review B and Low reviews are run by a non-author coding agent — currently Claude Sonnet 5.5 (`bt-build`, Bob 2026-12-01) until Hammer has an Antigravity allowlist — and `bt-build` may ask Grok Bot for a config or skill-text Low review (with Claude Sonnet as fallback). Preserve this override when syncing the Agentic SDLC block from `bpaksi/forgekit`; details in [bt-build](.agents/skills/bt-build/SKILL.md#reviewers).
+**Review B and Low reviews** (issue #696; overrides the Who does what Review B row above if a forgekit sync reverts it): in Bloodtower, Review B and Low reviews are run by a non-author coding agent — Review B on Claude Sonnet 5.5 (Bob 2026-12-01) and Low reviews on Claude Haiku 5.5 (R1, Bob 2026-12-10), as `bt-build` dispatches them — and `bt-build` may ask Grok Bot for a config or skill-text Low review (with Claude Sonnet as fallback). Preserve this override when syncing the Agentic SDLC block from `bpaksi/forgekit`; details in [bt-build](.agents/skills/bt-build/SKILL.md#reviewers).
 
 **Closeout at `plan:ready`**: when the coordinator marks a plan PR `plan:ready`, it files what the follow-up rule allows, ticks the issue's "Done when" boxes, and removes the child's worktree and local branch then, before Bob merges, and posts `bt-build: closeout ready: …` on the PR. At the merge the workflow writes the records. Details: [bt-build](.agents/skills/bt-build/SKILL.md#closeout-at-planready).
 
@@ -68,24 +88,23 @@ Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQ
 
 **Revert first**: a problem found in a PR that merged without Bob (`merge:auto` or `merge:trial`) gets a revert PR first (a `git revert` of its squash commit, labelled `merge:bob`). The fix comes after, in its own PR. That kind of change then moves to `merge:bob`: the same or a later `merge:bob` PR adds its path glob to `BOB_AFTER_REVERT` in `scripts/merge-policy.mjs`, the list of kinds of change that always need Bob.
 
-**Asset check** (plan-run runs it when it reconciles; read-only, no commands):
-- Read `docs/assets/inventory.md`, the asset inventory. Every row whose state isn't `final` is an asset still to make or to declare. Its section 3 suggests how to group them into issues.
-- Also search `packs/*/pack.yaml` with the Grep tool for `status: placeholder`, which catches any placeholder added since the inventory was written.
-- For each group, check whether an open `kind:art` or `kind:story` issue already covers it. File only the groups no issue covers, by pack and asset type (for example "Base pack hero portraits"), not one issue per asset. Pictures and voiced lines are `kind:art` for Illusionist; a line with no final text is `kind:story` for Loremaster first.
-- Rows blocked on Bob's art hold get `plan:hitl`. Dracula waits for 1.2 (DEC-812), so its rows don't go into the 1.0 plan.
-- Keep the inventory true: a PR that adds, makes or approves an asset updates its row in the same PR. If a PR finds the inventory wrong, it says so under Follow-ups.
+**Asset check** (plan-run runs it when it reconciles; read-only, no commands that write):
+- The packs live in their own repos: `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula`. Read each repo's `pack.json` (with `gh`, read-only) and list the assets whose status isn't `final`. The status is the one Gamefoundry's list shows ([`apps/gamefoundry/lib/rows.ts`](apps/gamefoundry/lib/rows.ts)): `missing` (an atomic asset with no file, an empty pool, a character with no portrait), `draft`, or `final`. Each such asset is still to make or to approve.
+- Group them by pack and asset type (for example "Base pack hero portraits"), not one issue per asset. For each group, check whether an open `kind:art` or `kind:story` issue already covers it, and file only the groups none covers. Pictures and voiced lines are `kind:art` for Illusionist; a line with no final text is `kind:story` for Loremaster first.
+- Assets blocked on Bob's art hold get `plan:hitl`. Dracula waits for 1.2 (DEC-812), so its assets don't go into the 1.0 plan.
+- Only Bob sets an asset to `final` (Gamefoundry's Approve, DEC-384). A PR that adds or makes an asset leaves it `draft` or `missing`.
 - Don't run `pnpm assets:needs`, `assets:render` or `assets:pack` to check: they need an asset-studio work folder and write job files.
 
 ## Bloodtower
 
-Many small apps around the *Return to Dark Tower* tower. Bob owns intent and approvals; coding agents (Claude Code and Antigravity via T3 Code) plan, build and self-verify. Bob merges `merge:bob` PRs; the merge-policy workflow merges `merge:auto` and `merge:trial` PRs (the notes above). Agents still never merge. Each is a squash merge, once CI is green and the required reviews approve the same head. The full process is in [docs/sdlc.md](docs/sdlc.md).
+Many small apps around the *Return to Dark Tower* tower. Bob owns intent and approvals; coding agents (Claude Code via T3 Code; Antigravity only interactively, see Local overrides) plan, build and self-verify. Bob merges `merge:bob` PRs; the merge-policy workflow merges `merge:auto` and `merge:trial` PRs (the notes above). Agents still never merge. Each is a squash merge, once CI is green and the required reviews approve the same head. The full process is in [docs/sdlc.md](docs/sdlc.md).
 
 ### Repo map
 
 | Path | What |
 |---|---|
 | `apps/<app>/` | One app: `intent/` (Bob's words), `spec.md`, `plans/Mx-*.md`, `README.md` |
-| `apps/<app>/src/<part>/` | Code parts, each its own package (`tower-poc`: `web`, `server`, `protocols`, `e2e`) |
+| `apps/<app>/src/<part>/` | Code parts, each its own package (`bloodtower`: `web`, `server`, `protocols`, `engine`, `sim`, `e2e`) |
 | `packages/` | Shared code, only once a second app needs it |
 | `design/` | Game design cards and docs (`design/game-design/`) and cross-app decisions (`design/decisions/`), no code |
 | `.agents/` | Vendor-neutral home of the agent setup shared by Claude Code and Antigravity: `hooks/` (guards, adapters and their tests), `skills/`, `roles/` (role playbooks), plus `skills.json` and `hooks.json` for Antigravity |
@@ -100,7 +119,7 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 | root | `pnpm check` | Biome, repo checks (pins, cross-app imports, e2e waits, hook tests), then typecheck and unit tests in every package. Run it before opening a PR; the commit hook no longer does |
 | root | `pnpm check:cards` / `pnpm check:packs` | The card lint, and the pack lint plus the tests that read packs. Lite CI runs them; a commit that stages a `design/game-design/` file runs the first |
 | root | `pnpm build` | Builds every app |
-| root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | Make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json` |
+| root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | Make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json`, which `worktree-guard` needs (a plan child's worktree is a different layout; see Local overrides) |
 | root | `pnpm card-id <PREFIX> [count]` | Reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
 | root | `pnpm assets:needs <story> [--json] [--verbose] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: reads a story pack, writes its asset-studio job and lists what is missing |
 | root | `pnpm assets:render <story> [--ai] [--only voice\|picture] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: renders the job with asset-studio. Can spend money on a real provider; `--ai` is AI image mode. Non-zero on any failure |
@@ -109,9 +128,8 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 | root | `pnpm assets:redo <story> <id> <note> [--final] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: records a redo note on one asset through asset-studio. Never approves |
 | root | `pnpm cleanup:worktrees [--apply]` | Report the local worktrees and branches already on `origin/main` (merged PR, or nothing beyond it); `--apply` removes the SAFE rows. Bob says OK first (`/cleanup-worktrees`) |
 | root | `pnpm land <branch>` | Optional local recheck for Bob (rebase on `main`, `pnpm check`, fast-forward the local `main`). Not the merge path. Refuses in a Claude or Antigravity session |
-| `apps/tower-poc` | `pnpm dev` | Server (`tsx watch`, port 4747) plus `next dev` |
-| `apps/tower-poc` | `pnpm build && pnpm start` | One process on port 4747 serving the built UI and `/ws` |
-| `apps/tower-poc` | `pnpm e2e` | Builds, then runs Playwright on port 4748 at three viewports |
+| `apps/bloodtower` | `pnpm dev` | The server and the web UI together (`concurrently`) |
+| `apps/bloodtower` | `pnpm build && pnpm start` | Lints the packs and builds the web UI; `pnpm start` then runs the server |
 | `apps/bloodtower` | `pnpm e2e` | Builds, then runs Playwright on port 4788 (or the worktree's `.wt.json` e2e port) at three viewports |
 
 ### How work flows
@@ -126,7 +144,7 @@ Active planning and parallel dispatch follow forgekit: plans live as GitHub issu
 
 ### Conventions
 
-- Conventional commits with the app as scope: `feat(tower-poc): …`.
+- Conventional commits with the app as scope: `feat(bloodtower): …`.
 - Dependencies are exact pins (`.npmrc` sets `save-exact`). `ultimatedarktower` stays at `7.1.2`; `scripts/pinned-versions.json` lists the pins and only Bob changes it.
 - TypeScript is pinned to `6.0.3`. Version 7 was not evaluated; see the M0 plan.
 - Apps never import from another app's folder. Shared code goes through `packages/`. `pnpm check` enforces this.
@@ -150,7 +168,7 @@ Never eat, hide or ignore an error, however small ([decision 0003](design/decisi
 
 ### Hooks that will stop you
 
-Enforced in both Claude Code (`.claude/settings.json`) and Antigravity (`.agents/hooks.json`, wrapping the shared guards in `.agents/hooks/`, which both run):
+Claude Code (`.claude/settings.json`) and Antigravity (`.agents/hooks.json`) both run the same guards: each calls `.agents/hooks/run-guards.mjs <read|write|shell>`, which runs the guards `.agents/hooks/guards.json` lists for that class, in that order. A guard that is missing or crashes blocks the call.
 
 | Hook | Blocks |
 |---|---|
@@ -159,8 +177,10 @@ Enforced in both Claude Code (`.claude/settings.json`) and Antigravity (`.agents
 | `pin-guard` | Changing or removing a pinned version, installing another one, `up --latest` with no package names, or editing `scripts/pinned-versions.json` |
 | `test-lock` | Changing test files on a `fix/*` branch after its first commit, except removing a `.fails` marker |
 | `worktree-guard` | In a `pnpm wt` worktree (one with a `.wt.json`): any edit or shell write outside that worktree. Temp folders stay writable |
-| `pr-body-guard` | `gh pr create` whose body (`--body` or `--body-file`) lacks `.github/pull_request_template.md`'s `## For Bob` section, leaves a field empty or leaves a `<...>` placeholder in it, or can't be read (`--fill`, `--web`, stdin, a command substitution) |
-| `protect-env` / `.claude/settings.json` `permissions.deny` | Reading or editing `.env*` files |
+| `pr-body-guard` | `gh pr create` whose body (`--body` or `--body-file`) lacks `.github/pull_request_template.md`'s `## For Bob` section, leaves a field empty or leaves a `<...>` placeholder in it, or can't be read (`--fill`, `--web`, stdin, a command substitution). It is an early error: the gate is the `for-bob` job in `merge-policy.yml` (`scripts/check-for-bob.mjs`) |
+| `protect-env` | Reading or editing `.env*` files, and shell commands that touch them (all three classes; `.claude/settings.json` `permissions.deny` also denies the Read and Edit tools) |
+| `no-agent-merge` | In an agent session: `gh pr merge`, `gh api` calls to a merge endpoint or mutation, and a `git push` that forces, mirrors, uses `--all` or a `+refspec`, or targets `main` |
+| pre-push check | `lefthook.yml` runs `scripts/pre-push-guard.mjs` in an agent session: a push to `main` or a non-fast-forward push. It backs up `no-agent-merge` for tools with no PreToolUse hook, and lefthook skips it when `HEAD` matches its upstream, so only the guard catches that push |
 
 The hooks also read shell commands, so `sed -i`, `rm`, `mv`, a redirect or a script aimed at a protected file is blocked too. So is a git command that would throw away uncommitted work in an intent file or the pin list, such as `git clean`, `git stash`, `git checkout -- .`, `git restore <folder>` or `git reset --hard`. A hook that crashes blocks the call, and a commit or a discarding command is blocked when git cannot say which branch or folder it applies to; run it from the repo folder or with `git -C <path>`. That reading is best effort: a command the hook does not understand is not permission. The rules above hold either way.
 
@@ -170,4 +190,7 @@ If a hook blocks you, do not work around it. Say what you were trying to do and 
 
 - Stop only the processes you started. `pkill -f "next dev"` also kills Bob's other dev servers; kill by PID or by the port you opened.
 - `pnpm start` does not build. Run `pnpm build` first or the server reports that the web UI is not built.
+- A caption is at most 120 code points (`CAPTION_MAX` in `packages/pack-core/src/assets.ts`, lint rule A1-13, DEC-576). Split a longer line.
+- Only Bob sets an asset to `final`, through Gamefoundry's Approve (DEC-384). Render, redo, drop-in and the AI helper make drafts only.
+- Never commit `packs/*/assets/index.json` (R2, Bob 2026-12-10). It is generated and ignored; #979 adds the ignore and its test.
 <!-- forgekit:local:end -->
