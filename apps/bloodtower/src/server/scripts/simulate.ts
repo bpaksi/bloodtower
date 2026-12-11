@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { formatSimReport } from "../../engine/sim/report.ts";
 import { simulateBatch as runBatch } from "../../engine/sim/runner.ts";
+import { defaultPacksDir } from "../config.ts";
 import { loadStoryCatalog } from "../core/loadStories.ts";
 import { formatTuningReport, runTuningPass } from "../core/tuningPass.ts";
 import { compileFixturePacks, FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
@@ -44,7 +44,7 @@ const parseArgs = () => {
 
 const resolvePacksDir = async (explicit: string | null): Promise<string> => {
   if (explicit) return explicit;
-  const userPacks = join(homedir(), "BloodTower", "packs");
+  const userPacks = defaultPacksDir(process.env);
   if (existsSync(join(userPacks, "test", "manifest.json"))) return userPacks;
   await compileFixturePacks(FIXTURE_PACKS_DIR);
   return FIXTURE_PACKS_DIR;
