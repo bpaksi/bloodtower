@@ -77,6 +77,49 @@ describe("Antigravity hooks.json config", () => {
     assert.ok(Array.isArray(config["bloodtower-guards"].PreToolUse));
     assert.ok(Array.isArray(config["bloodtower-format"].PostToolUse));
   });
+
+  // Antigravity does not document which folder a workspace hook starts in, so every configured
+  // command must work from the repo root, from `.agents/` and from a subfolder. The commands use
+  // `$(git rev-parse --show-toplevel)`, so they need a shell; there is no no-shell variant to run.
+  it("launches every configured command from the repo root, .agents/ and apps/ with a JSON reply", () => {
+    const config = JSON.parse(readFileSync(join(REPO, ".agents/hooks.json"), "utf8"));
+    const sampleArgs = {
+      read_file: { Path: "README.md" },
+      write_file: { Path: "notes-from-hook-test.md", Content: "x" },
+      run_command: { CommandLine: "git status" },
+    };
+    const commands = [];
+    for (const [group, events] of Object.entries(config)) {
+      for (const [event, entries] of Object.entries(events)) {
+        for (const entry of entries) {
+          const tool = entry.matcher.split("|")[0];
+          for (const hook of entry.hooks) {
+            commands.push({ group, event, tool, command: hook.command });
+          }
+        }
+      }
+    }
+    assert.ok(commands.length >= 4, "hooks.json lists the four hook commands");
+
+    for (const folder of [REPO, join(REPO, ".agents"), join(REPO, "apps")]) {
+      for (const { group, event, tool, command } of commands) {
+        const where = `${group} ${event} ${tool} from ${folder}: ${command}`;
+        const res = spawnSync("sh", ["-c", command], {
+          cwd: folder,
+          input: JSON.stringify(call(tool, sampleArgs[tool] ?? {}, folder)),
+          encoding: "utf8",
+        });
+        assert.equal(res.status, 0, `${where} exited ${res.status}, stderr: ${res.stderr}`);
+        assert.ok(res.stdout.trim(), `${where} printed nothing`);
+        const out = JSON.parse(res.stdout);
+        if (event === "PreToolUse") {
+          assert.ok(["allow", "deny"].includes(out.decision), `${where} printed ${res.stdout}`);
+        } else {
+          assert.equal(typeof out, "object", `${where} printed ${res.stdout}`);
+        }
+      }
+    }
+  });
 });
 
 describe("translatePayload", () => {

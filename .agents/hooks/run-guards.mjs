@@ -3,6 +3,12 @@
 // `.agents/hooks/*.mjs` (the guards Claude Code runs too), runs each requested guard in order,
 // and emits Antigravity's JSON decision (`{"decision":"allow"}` or `{"decision":"deny","reason":"..."}`).
 // Fails closed on any error or non-zero guard exit.
+//
+// Launch: `.agents/hooks.json` runs this as `node "$(git rev-parse --show-toplevel)/.agents/hooks/run-guards.mjs" <guards…>`
+// because Antigravity does not document which folder a workspace hook starts in. That form needs a
+// shell (for the `$(...)` substitution) and a folder inside the repo; hooks.test.mjs launches every
+// configured command from the repo root, `.agents/` and `apps/`. A missing guard file is reported
+// as a JSON deny below, not a stack trace.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
