@@ -4,13 +4,25 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { addWorktree, nextOffset, readWtConfig, removeWorktree, worktreesHome } from "./wt.mjs";
+import {
+  addWorktree,
+  bloodtowerHome,
+  MAIN_CHECKOUT_PORTS,
+  nextOffset,
+  portsFor,
+  readWtConfig,
+  removeWorktree,
+  usedOffsets,
+  worktreesHome,
+} from "./wt.mjs";
 
 // Git sets GIT_DIR and GIT_INDEX_FILE when it runs a hook, and the pre-commit hook runs these
 // tests. Left in place they would point every git call below at the real repo.
 for (const name of Object.keys(process.env)) {
   if (name.startsWith("GIT_")) delete process.env[name];
 }
+// A machine with BLOODTOWER_HOME set (Anvil) would move the default worktree folder.
+delete process.env.BLOODTOWER_HOME;
 
 let base;
 let root;
@@ -83,7 +95,63 @@ describe("pnpm wt", () => {
 
   it("caps the slots", () => {
     assert.equal(nextOffset([1, 2, 4]), 3);
-    assert.throws(() => nextOffset([1, 2, 3, 4, 5, 6, 7, 8, 9]), /slots are in use/);
+    assert.throws(() => nextOffset([1, 2, 3, 6, 7, 8, 9]), /slots are in use/);
+  });
+
+  it("skips the offsets whose ports are a main checkout's (Bloodtower 4787/4788, workbench 4797)", () => {
+    assert.equal(nextOffset([1, 2, 3]), 6);
+    for (const offset of [1, 2, 3, 6, 7, 8, 9]) {
+      for (const port of Object.values(portsFor(offset))) {
+        assert.ok(!MAIN_CHECKOUT_PORTS.includes(port), `offset ${offset} port ${port}`);
+      }
+    }
+  });
+
+  it("counts every git worktree's .wt.json, not only those under the pnpm wt folder", () => {
+    const elsewhere = join(base, "t3", "wt-one");
+    git(root, "worktree", "add", "--quiet", "-b", "t3/one", elsewhere);
+    writeFileSync(join(elsewhere, ".wt.json"), JSON.stringify({ offset: 1 }));
+    assert.deepEqual(usedOffsets(root, {}), [1]);
+    assert.equal(add("feat/a").config.offset, 2);
+  });
+
+  it("names a broken .wt.json in its error", () => {
+    const elsewhere = join(base, "t3", "wt-broken");
+    git(root, "worktree", "add", "--quiet", "-b", "t3/broken", elsewhere);
+    writeFileSync(join(elsewhere, ".wt.json"), "{ not json");
+    assert.throws(
+      () => add("feat/a"),
+      (error) => error.message.includes(join(elsewhere, ".wt.json")),
+    );
+  });
+});
+
+describe("BLOODTOWER_HOME", () => {
+  it("puts worktrees in $BLOODTOWER_HOME/work when it is set", () => {
+    const home = join(base, "Home");
+    const env = { BLOODTOWER_HOME: `${home}/` };
+    assert.equal(worktreesHome(root, env), join(home, "work"));
+    const { config } = addWorktree({ root, branch: "feat/a", install, env });
+    assert.equal(config.root, join(home, "work", "feat/a"));
+    assert.equal(git(config.root, "branch", "--show-current"), "feat/a");
+    assert.equal(add("feat/b").config.offset, 2, "both folders share one pool");
+    removeWorktree({ root, branch: "feat/a", env });
+    assert.ok(!existsSync(config.root));
+  });
+
+  it("keeps ../BloodTower-work when it is unset or blank", () => {
+    assert.equal(worktreesHome(root, {}), join(base, "BloodTower-work"));
+    assert.equal(worktreesHome(root, { BLOODTOWER_HOME: "" }), join(base, "BloodTower-work"));
+  });
+
+  it("expands ~, resolves a relative path and drops a trailing slash", () => {
+    const at = { home: "/h", cwd: "/c" };
+    assert.equal(bloodtowerHome({ BLOODTOWER_HOME: "~/BT/" }, at), "/h/BT");
+    assert.equal(bloodtowerHome({ BLOODTOWER_HOME: "~" }, at), "/h");
+    assert.equal(bloodtowerHome({ BLOODTOWER_HOME: "bt" }, at), "/c/bt");
+    assert.equal(bloodtowerHome({ BLOODTOWER_HOME: "" }, at), undefined);
+    assert.equal(bloodtowerHome({ BLOODTOWER_HOME: " \t" }, at), undefined);
+    assert.equal(bloodtowerHome({}, at), undefined);
   });
 });
 

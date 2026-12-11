@@ -31,6 +31,8 @@
     "land": "node scripts/land.mjs",
     "wt": "node scripts/wt.mjs add",
     "wt:rm": "node scripts/wt.mjs rm",
+    "t3:worktree-create": "node scripts/t3-worktree-create.mjs",
+    "t3:worktree-settle": "node scripts/t3-worktree-settle.mjs",
     "cleanup:worktrees": "node scripts/cleanup-worktrees.mjs",
     "merge-policy": "node scripts/merge-policy.mjs",
     "review:score": "node scripts/review-score.mjs",
