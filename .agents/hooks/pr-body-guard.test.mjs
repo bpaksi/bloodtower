@@ -56,6 +56,16 @@ describe("pr-body-guard: gh pr new", () => {
     assert.match(res.stderr, /For Bob/);
   });
 
+  it("finds gh pr create and gh pr new after gh -R <repo>", () => {
+    assert.equal(status("gh -R bpaksi/bloodtower pr create --fill"), BLOCKED);
+    assert.equal(status("gh --repo bpaksi/bloodtower pr new --fill"), BLOCKED);
+    assert.equal(status("gh --repo=bpaksi/bloodtower pr create --fill"), BLOCKED);
+    assert.equal(
+      status(`gh -R bpaksi/bloodtower pr create --title x --body ${sq(body())}`),
+      ALLOWED,
+    );
+  });
+
   it("finds gh pr new inside bash -c", () => {
     assert.equal(status(`bash -c "gh pr new --title x --fill"`), BLOCKED);
   });
@@ -99,6 +109,29 @@ describe("pr-body-guard: backticks and $ in the body", () => {
       assert.equal(res.status, BLOCKED, command);
       assert.match(res.stderr, /substitution/, command);
     }
+  });
+
+  it("blocks $'...' quoting, which it does not read, naming it", () => {
+    // bash reads $'.\'' as `.'`, so the backtick after it is unquoted and runs.
+    for (const command of [
+      `gh pr create --title t --body ${sq(body())}$'.\\''\`id\``,
+      `gh pr create --title t --body $'${body().replaceAll("`", "").replaceAll("\n", "\\n")}'`,
+      `bash -c "gh pr create --title t --body ${sq(body())}$'.\\''\\\`id\\\`"`,
+    ]) {
+      const res = guard(command);
+      assert.equal(res.status, BLOCKED, command);
+      assert.match(res.stderr, /\$'/, command);
+    }
+  });
+
+  it("checks an unquoted heredoc body for substitutions, and allows a quoted one", () => {
+    const heredoc = (delimiter, text) =>
+      `gh pr create --title x --body "$(cat <<${delimiter}\n${text}\nEOF\n)"`;
+    const res = guard(heredoc("EOF", `${body()}Built at \`date\`\n`));
+    assert.equal(res.status, BLOCKED);
+    assert.match(res.stderr, /substitution/);
+    assert.equal(status(heredoc("EOF", body().replaceAll("`", ""))), ALLOWED);
+    assert.equal(status(heredoc("'EOF'", `${body()}Built at \`date\`\n`)), ALLOWED);
   });
 
   it("reads the quoting of the script inside bash -c on its own", () => {
