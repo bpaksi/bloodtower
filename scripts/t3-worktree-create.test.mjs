@@ -69,6 +69,7 @@ describe("t3-worktree-create", () => {
     const { config } = create(path);
     assert.deepEqual(readWtConfig(path), config);
     assert.equal(config.offset, 1);
+    assert.equal(config.kind, "t3", "marked so the worktree guard leaves it alone");
     assert.deepEqual(config.ports, { dev: 4757, e2e: 4758, workbench: 4907 });
     assert.equal(config.branch, "t3/one");
     assert.equal(config.dataDir, join(path, ".wt-data"));

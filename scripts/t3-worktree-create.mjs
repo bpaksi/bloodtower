@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { nextOffset, portsLine, readWtConfig, usedOffsets, writeWtConfig } from "./wt.mjs";
+import { nextOffset, portsLine, readWtConfig, T3_KIND, usedOffsets, writeWtConfig } from "./wt.mjs";
 
 const gitIn = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -32,7 +32,13 @@ export const createT3Worktree = ({ cwd, install, env = process.env }) => {
     };
   }
   const branch = gitIn(top, "branch", "--show-current") || undefined;
-  const config = writeWtConfig({ path: top, offset: nextOffset(usedOffsets(main, env)), branch });
+  // `kind: "t3"` tells the worktree guard this is not a `pnpm wt` step worktree.
+  const config = writeWtConfig({
+    path: top,
+    offset: nextOffset(usedOffsets(main, env)),
+    branch,
+    kind: T3_KIND,
+  });
   install(top);
   return { config, lines: [`Set up the worktree at ${top}.`, portsLine(config)] };
 };

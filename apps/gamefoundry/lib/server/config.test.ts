@@ -63,10 +63,12 @@ describe("loadConfig", () => {
     }
   });
 
-  it("keeps today's defaults when BLOODTOWER_HOME is blank", () => {
-    const config = loadConfig({ env: { BLOODTOWER_HOME: "" }, home, cwd: "/repo" });
-    expect(config.packsRoot).toBe("/home/author/Development/Personal/BloodTower-Packs");
-    expect(config.packsDir).toBe("/home/author/BloodTower/packs");
+  it("keeps today's defaults when BLOODTOWER_HOME is blank or only whitespace", () => {
+    for (const value of ["", "  "]) {
+      const config = loadConfig({ env: { BLOODTOWER_HOME: value }, home, cwd: "/repo" });
+      expect(config.packsRoot).toBe("/home/author/Development/Personal/BloodTower-Packs");
+      expect(config.packsDir).toBe("/home/author/BloodTower/packs");
+    }
   });
 
   it("lets GAMEFOUNDRY_PACKS_ROOT and PACKS_DIR win over BLOODTOWER_HOME", () => {

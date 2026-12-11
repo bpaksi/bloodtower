@@ -168,6 +168,7 @@ describe("loadConfig", () => {
       "/abs/bt",
     );
     expect(bloodtowerHome({ BLOODTOWER_HOME: "" })).toBeUndefined();
+    expect(bloodtowerHome({ BLOODTOWER_HOME: "  " })).toBeUndefined();
     expect(bloodtowerHome({})).toBeUndefined();
   });
 

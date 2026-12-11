@@ -56,7 +56,10 @@ export function loadConfig(options: Options = {}): Config {
   };
   // BLOODTOWER_HOME (#994) is the one root of every local folder; unset, the defaults stay as they were.
   const btHome = set("BLOODTOWER_HOME");
-  const root = btHome === undefined ? undefined : resolve(/*turbopackIgnore: true*/ dir(btHome));
+  const root =
+    btHome === undefined || btHome.trim() === ""
+      ? undefined
+      : resolve(/*turbopackIgnore: true*/ dir(btHome));
   const packsRoot =
     set("GAMEFOUNDRY_PACKS_ROOT") ??
     (root === undefined ? undefined : join(/*turbopackIgnore: true*/ root, "packs-src"));

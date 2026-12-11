@@ -17,15 +17,15 @@ export const DEFAULT_PACKS_DIR = join(homedir(), "BloodTower", "packs");
 
 /**
  * `BLOODTOWER_HOME`, the one root of every local folder (#994), as an absolute path: a leading
- * `~` expanded, a relative path resolved from `cwd`, no trailing slash. Unset or blank is
- * undefined, and every default stays as it was. Nothing here creates a folder.
+ * `~` expanded, a relative path resolved from `cwd`, no trailing slash. Unset, blank or only
+ * whitespace is undefined, and every default stays as it was. Nothing here creates a folder.
  */
 export const bloodtowerHome = (
   env: NodeJS.ProcessEnv,
   { home = homedir(), cwd = process.cwd() }: { home?: string; cwd?: string } = {},
 ): string | undefined => {
   const value = env.BLOODTOWER_HOME;
-  if (value === undefined || value === "") return undefined;
+  if (value === undefined || value.trim() === "") return undefined;
   if (value === "~") return resolve(home);
   if (value.startsWith("~/")) return resolve(home, value.slice(2));
   return resolve(cwd, value);
