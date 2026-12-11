@@ -9,7 +9,7 @@ export const DEFAULT_E2E_PORT = 4788;
 const APP_ROOT = resolve(import.meta.dirname, "../..");
 export const DEFAULT_DATA_DIR = join(APP_ROOT, "data");
 /**
- * Where Gamefoundry compiles runtime packs (pack-v3, #952): `~/BloodTower/packs/`, or
+ * Where Artdesign compiles runtime packs (pack-v3, #952): `~/BloodTower/packs/`, or
  * `$BLOODTOWER_HOME/packs` when that is set. `.wt.json` `packsDir` replaces it. `PACKS_DIR`
  * replaces both.
  */

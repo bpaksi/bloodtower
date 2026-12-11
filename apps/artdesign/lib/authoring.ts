@@ -1,4 +1,4 @@
-// Gamefoundry's authoring sidecar, `gamefoundry.json`, next to a pack's `pack.json`. It holds what
+// Artdesign's authoring sidecar, `gamefoundry.json`, next to a pack's `pack.json`. It holds what
 // pack-v3 has no field for: mouth-anchor points, prompt/seed history, disabled pool variants, the
 // pack's art direction and drop-in tags. Beat bindings now live in `pack.json`'s `beats` (#969); a
 // sidecar's legacy `bindings` are still read as a fallback. The compiler never reads the sidecar.
@@ -24,7 +24,7 @@ export const own = <T>(
   key: string,
 ): T | undefined => (record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined);
 
-/** Scope dimensions a Gamefoundry binding may name. `venue` is dropped (see the Beat Registry). */
+/** Scope dimensions a Artdesign binding may name. `venue` is dropped (see the Beat Registry). */
 export const BINDABLE_SCOPES = ["space", "building_type", "kingdom", "terrain"] as const;
 export type BindableScope = (typeof BINDABLE_SCOPES)[number];
 

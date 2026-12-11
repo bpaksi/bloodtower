@@ -58,7 +58,7 @@ export function StagePreview(props: StagePreviewProps) {
       <StagePlayer
         className="stage"
         library={props.library}
-        beat={{ id: props.beatId ?? "gamefoundry.preview", ref, key: `${replay}:${variant}` }}
+        beat={{ id: props.beatId ?? "artdesign.preview", ref, key: `${replay}:${variant}` }}
         variant={variant}
         mood={mood}
         onError={report}

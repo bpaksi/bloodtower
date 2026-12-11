@@ -1,6 +1,6 @@
 "use client";
 // <StagePlayer />: renders the four presentation channels for the beat it is given. The same
-// component dresses Bloodtower's Story board and auditions beats in Gamefoundry's previewer.
+// component dresses Bloodtower's Story board and auditions beats in Artdesign's previewer.
 import {
   type CSSProperties,
   type RefObject,

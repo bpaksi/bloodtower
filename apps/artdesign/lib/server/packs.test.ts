@@ -69,7 +69,7 @@ describe("openWorkspace", () => {
     expect(ws.active.id).toBe("ruined-keep");
   });
 
-  it("uses GAMEFOUNDRY_BASE_DIR for the base when it is set", async () => {
+  it("uses ARTDESIGN_BASE_DIR for the base when it is set", async () => {
     packs.write("elsewhere/pack.json", JSON.stringify(basePackJson()));
     const config = { ...packs.config, baseDir: join(packs.root, "elsewhere") };
     const story = await openWorkspace(config, "ruined-keep");

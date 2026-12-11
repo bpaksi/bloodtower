@@ -45,7 +45,7 @@ export type StageLibrary = {
 export type PlanOptions = {
   /** Seed for pool draws. */
   readonly seed?: string | undefined;
-  /** Which draw from each pool (Gamefoundry's "next variant"). */
+  /** Which draw from each pool (Artdesign's "next variant"). */
   readonly variant?: number | undefined;
 };
 

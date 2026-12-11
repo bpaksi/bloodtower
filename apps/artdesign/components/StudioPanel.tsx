@@ -271,7 +271,7 @@ export function StudioPanel(props: {
           ) : (
             <p className="muted small">
               Off: {ctx.ai.reason}. Start a local OpenAI-compatible server (Ollama, MLX) or set{" "}
-              <code>GAMEFOUNDRY_AI_URL</code>.
+              <code>ARTDESIGN_AI_URL</code>.
             </p>
           )}
           <button type="button" disabled={ctx.busy} onClick={props.onRecheckAi}>

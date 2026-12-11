@@ -1,4 +1,4 @@
-// Driving the Gamefoundry page: open a pack (and a row's focus editor), and wait for a write to end.
+// Driving the Artdesign page: open a pack (and a row's focus editor), and wait for a write to end.
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Open `pack` with `row`'s focus editor, and wait for that editor. */

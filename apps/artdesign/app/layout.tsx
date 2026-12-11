@@ -4,7 +4,7 @@ import "@dark-tower/stage-player/styles/stage-player.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Gamefoundry",
+  title: "Artdesign",
   description: "Pack, character, story and asset authoring for Bloodtower.",
 };
 

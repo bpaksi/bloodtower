@@ -1,7 +1,7 @@
 # Bloodtower asset inventory (retired for packs)
 
 > **Retired (#957, 2026-12-10):** Manual pack asset tracking in this file is retired.
-> Real game packs now live in their own **pack-v3** Git LFS repositories and are authored, reviewed, and compiled in **Gamefoundry** (`apps/gamefoundry`):
+> Real game packs now live in their own **pack-v3** Git LFS repositories and are authored, reviewed, and compiled in **Artdesign** (`apps/artdesign`):
 >
 > - [`bpaksi/bloodtower-pack-base`](https://github.com/bpaksi/bloodtower-pack-base) (`~/Development/Personal/BloodTower-Packs/bloodtower-pack-base`)
 > - [`bpaksi/bloodtower-pack-ruined-keep`](https://github.com/bpaksi/bloodtower-pack-ruined-keep) (`~/Development/Personal/BloodTower-Packs/bloodtower-pack-ruined-keep`)
@@ -9,7 +9,7 @@
 >
 > Only the minimal synthetic test fixture (`packs/fixture/`) remains in `bpaksi/bloodtower` for CI and Playwright e2e tests.
 >
-> Asset review states (`draft` / `final`), prompts, redo notes, and missing-media checks are now tracked directly inside each pack's `pack.json` and surfaced by Gamefoundry and `@dark-tower/pack-core`.
+> Asset review states (`draft` / `final`), prompts, redo notes, and missing-media checks are now tracked directly inside each pack's `pack.json` and surfaced by Artdesign and `@dark-tower/pack-core`.
 
 ## App-level UI assets (in `bpaksi/bloodtower`)
 
