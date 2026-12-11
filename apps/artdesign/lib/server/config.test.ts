@@ -10,8 +10,20 @@ describe("loadConfig", () => {
       packsDir: "/home/author/BloodTower/packs",
       defaultPack: "base",
       autoCompile: true,
-      ai: { url: "http://localhost:11434/v1", healthTimeoutMs: 1500, timeoutMs: 60_000 },
+      ai: { url: "http://127.0.0.1:8000/v1", healthTimeoutMs: 1500, timeoutMs: 60_000 },
     });
+  });
+
+  it("resolves the AI URL as ARTDESIGN_AI_URL, then GAMEFOUNDRY_URL/v1, then the local default", () => {
+    const url = (env: Record<string, string>) => loadConfig({ env, home, cwd: "/" }).ai?.url;
+    expect(url({})).toBe("http://127.0.0.1:8000/v1");
+    expect(url({ GAMEFOUNDRY_URL: "http://gamefoundry.test:9000/" })).toBe(
+      "http://gamefoundry.test:9000/v1",
+    );
+    expect(
+      url({ GAMEFOUNDRY_URL: "http://gamefoundry.test:9000", ARTDESIGN_AI_URL: "http://x/v1/" }),
+    ).toBe("http://x/v1");
+    expect(url({ GAMEFOUNDRY_URL: "" })).toBe("http://127.0.0.1:8000/v1");
   });
 
   it("reads ARTDESIGN_PACKS_ROOT, PACKS_DIR, ARTDESIGN_BASE_DIR and ARTDESIGN_PACK", () => {

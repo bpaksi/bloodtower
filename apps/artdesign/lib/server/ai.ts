@@ -1,5 +1,6 @@
-// The optional local AI helper: a client for an OpenAI-compatible HTTP server (Ollama, an MLX
-// server, llama.cpp) at ARTDESIGN_AI_URL. Server-only.
+// The optional AI helper: a client for an OpenAI-compatible HTTP server at ARTDESIGN_AI_URL. By
+// default that is the Gamefoundry container's `/v1` model host (GAMEFOUNDRY_URL), which also serves
+// the Concept Lab; a bare Ollama, MLX server or llama.cpp works too. Server-only.
 //
 // It only suggests. Nothing in this module writes a pack, a sidecar or a status: the author reviews
 // each suggestion and saves it through the normal draft paths, so an AI answer can never approve
@@ -22,11 +23,21 @@ type Message = {
   content: string | Array<Record<string, unknown>>;
 };
 
-/** Is the local server up, and which model will answer? Never throws. */
+/** Gamefoundry's game-art model aliases (its `/v1/models` lists them beside the upstream models). */
+export const GAMEART_PROMPT = "gameart-prompt";
+export const GAMEART_VISION = "gameart-vision";
+
+/**
+ * Is the AI server (Gamefoundry's `/v1`, or any OpenAI-compatible server) up, and which model will
+ * answer? The author's pick, then `ARTDESIGN_AI_MODEL`, then the preset alias `preferred` (the game-art
+ * prompt preset unless a caller wants another) when the server lists it, then the first model.
+ * Never throws.
+ */
 export async function aiStatus(
   config: AiConfig,
   fetchImpl: Fetch = fetch,
   modelOverride?: string,
+  preferred: string = GAMEART_PROMPT,
 ): Promise<AiStatus> {
   try {
     const response = await fetchImpl(`${config.url}/models`, {
@@ -42,7 +53,8 @@ export async function aiStatus(
     const models = data
       .map((item: unknown) => (isObject(item) && typeof item.id === "string" ? item.id : ""))
       .filter((id) => id !== "");
-    const model = modelOverride || config.model || models[0];
+    const model =
+      modelOverride || config.model || (models.includes(preferred) ? preferred : models[0]);
     if (model === undefined) {
       const reason = `${config.url} lists no models; pull one or set ARTDESIGN_AI_MODEL.`;
       console.debug(`[GF_AI_OFFLINE] AI helper off: ${reason}`);
@@ -80,10 +92,15 @@ export function parseJsonAnswer(content: string): Record<string, unknown> {
 export async function askJson(
   config: AiConfig,
   messages: Message[],
-  options: { fetch?: Fetch | undefined; model?: string | undefined } = {},
+  options: {
+    fetch?: Fetch | undefined;
+    model?: string | undefined;
+    /** The preset alias to use when the author picked no model. */
+    preferred?: string | undefined;
+  } = {},
 ): Promise<Record<string, unknown>> {
   const fetchImpl = options.fetch ?? fetch;
-  const status = await aiStatus(config, fetchImpl, options.model);
+  const status = await aiStatus(config, fetchImpl, options.model, options.preferred);
   if (!status.available) throw new GfError("GF_AI_OFFLINE", status.reason);
   let response: Response;
   try {
@@ -330,7 +347,8 @@ export async function identifyDrop(
       },
       { role: "user", content: userContent },
     ],
-    options,
+    // A picture goes to the vision preset; the rest of the request is plain text.
+    file.image === undefined ? options : { ...options, preferred: GAMEART_VISION },
   );
   const kind = kinds.find((item) => item === answer.kind) ?? first;
   const characterId = typeof answer.character === "string" ? answer.character : undefined;
