@@ -77,6 +77,93 @@ describe("base mode", () => {
   });
 });
 
+describe("beat rows: bindings and bound assets", () => {
+  const binding = (id: string, beat: string, refs: string[], scope = {}) => ({
+    id,
+    beat,
+    scope,
+    refs,
+  });
+  const baseBindings = [
+    binding("arrive-any", "space.arrive", ["greetings"]),
+    binding("dawn", "day.dawn", ["nowhere"]),
+    binding("enter", "building.enter", ["hall-chain"]),
+  ];
+  const baseRows = byKey(
+    buildRows({ mode: "base", base, bindings: { story: [], base: baseBindings } }),
+  );
+
+  it("lists each bound asset once, through pools and sequences, with its type and status", () => {
+    const facts = baseRows.get("beats:space.arrive")?.beat;
+    expect(facts?.origin).toBe("base");
+    const bound = facts?.bound ?? [];
+    expect(bound.map((a) => a.id).sort()).toEqual(
+      ["greetings", "hall-line", "hall-scene", "hall-voice", "sage"].sort(),
+    );
+    const byId = new Map(bound.map((a) => [a.id, a]));
+    expect(byId.get("greetings")).toMatchObject({ type: "pool", status: "final", direct: true });
+    expect(byId.get("hall-scene")).toMatchObject({ type: "sequence", direct: false });
+    expect(byId.get("hall-voice")).toMatchObject({ type: "audio", key: "assets:hall-voice" });
+    expect(byId.get("hall-line")).toMatchObject({ type: "atomic" });
+    expect(byId.get("sage")).toMatchObject({ type: "character", key: "characters:sage" });
+  });
+
+  it("shows a ref that points at nothing as a missing asset with no row to open", () => {
+    const facts = baseRows.get("beats:day.dawn")?.beat;
+    expect(facts?.bound).toEqual([
+      expect.objectContaining({ id: "nowhere", type: "missing", status: "missing", direct: true }),
+    ]);
+    expect(facts?.bound[0]?.key).toBeUndefined();
+    expect(baseRows.get("beats:day.dawn")?.status).toBe("missing");
+  });
+
+  it("marks a beat with no binding in either layer unbound and missing", () => {
+    expect(baseRows.get("beats:seal.break")?.beat).toMatchObject({
+      origin: "unbound",
+      bound: [],
+      statuses: ["missing"],
+    });
+  });
+
+  it("collects the characters a binding scope or a bound asset names", () => {
+    expect(baseRows.get("beats:space.arrive")?.beat?.characters).toEqual(["sage"]);
+    const scoped = byKey(
+      buildRows({
+        mode: "base",
+        base,
+        bindings: {
+          story: [],
+          base: [binding("x", "day.dawn", ["hall-line"], { character: "guard" })],
+        },
+      }),
+    );
+    expect(scoped.get("beats:day.dawn")?.beat?.characters).toEqual(["guard"]);
+  });
+
+  it("reports story bindings over base ones in story mode", () => {
+    const rows = byKey(
+      buildRows({
+        mode: "story",
+        base,
+        story,
+        bindings: {
+          story: [binding("keep", "space.arrive", ["keep-bg"])],
+          base: baseBindings,
+        },
+      }),
+    );
+    const facts = rows.get("beats:space.arrive")?.beat;
+    expect(facts?.origin).toBe("story");
+    expect(facts?.bindings.map((b) => `${b.layer}:${b.id}`)).toEqual([
+      "story:keep",
+      "base:arrive-any",
+    ]);
+    expect(facts?.bound.map((a) => a.id)).toContain("keep-bg");
+    // A beat only the base binds stays base in story mode.
+    expect(rows.get("beats:building.enter")?.beat?.origin).toBe("base");
+  });
+});
+
 describe("story mode over a read-only base", () => {
   const rows = byKey(buildRows({ mode: "story", base, story }));
 

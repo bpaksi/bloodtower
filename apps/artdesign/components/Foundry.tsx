@@ -9,9 +9,22 @@ import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile, CompileReport, ReportIssue } from "../lib/compile-report.ts";
 import { storedValueFor } from "../lib/edit-target.ts";
 import { ERROR_CODES, type ErrorCode } from "../lib/errors.ts";
-import { type Mode, ORIGINS, type Row, SECTIONS, STATUSES } from "../lib/rows.ts";
+import {
+  BEAT_ORIGINS,
+  type Mode,
+  ORIGINS,
+  type Row,
+  SECTIONS,
+  type Section,
+  STATUSES,
+} from "../lib/rows.ts";
 import {
   ALL,
+  BEAT_CHANNEL_FILTERS,
+  type BeatFilter,
+  beatCharacters,
+  emptyBeatFilter,
+  filterBeats,
   filterRows,
   GROUP_BYS,
   type GroupBy,
@@ -54,6 +67,15 @@ type Props = {
 
 type WriteBody = { compile?: AutoCompile | undefined };
 
+/** The tab a `?row=` key lands on; Beats when there is none. */
+const tabOf = (rowKey: string | null): Section => {
+  const section = rowKey?.split(":")[0];
+  return SECTIONS.find((candidate) => candidate === section) ?? "beats";
+};
+
+/** Beats first: the registry beats are what an author dresses; the rest are one click away. */
+const TABS: readonly Section[] = ["beats", "characters", "assets", "quests"];
+
 const variantLabel = (count: number): string => (count > 1 ? `N (${count})` : String(count));
 
 function IssueList({ title, issues }: { title: string; issues: ReportIssue[] }) {
@@ -83,6 +105,7 @@ function IssueList({ title, issues }: { title: string; issues: ReportIssue[] }) 
 
 export function Foundry(props: Props) {
   const router = useRouter();
+  const [tab, setTab] = useState<Section>(() => tabOf(props.initialRow));
   const [filter, setFilter] = useState<ViewFilter>({
     section: ALL,
     origin: ALL,
@@ -90,8 +113,11 @@ export function Foundry(props: Props) {
     kind: ALL,
     query: "",
   });
-  const [groupBy, setGroupBy] = useState<GroupBy>("section");
+  const [beatFilter, setBeatFilter] = useState<BeatFilter>(emptyBeatFilter);
+  const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const [selected, setSelected] = useState<string | null>(props.initialRow);
+  /** The beat a bound asset was opened from, so "Back to beat" returns to it. */
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [report, setReport] = useState<CompileReport | null>(null);
@@ -100,9 +126,28 @@ export function Foundry(props: Props) {
   const [aiModel, setAiModel] = useState("");
 
   const kinds = useMemo(() => kindsOf(props.rows), [props.rows]);
-  const visible = useMemo(() => filterRows(props.rows, filter), [props.rows, filter]);
+  const visible = useMemo(
+    () => filterRows(props.rows, { ...filter, section: tab }),
+    [props.rows, filter, tab],
+  );
   const groups = useMemo(() => groupRows(visible, groupBy), [visible, groupBy]);
+  const beatRows = useMemo(
+    () => props.rows.filter((item) => item.section === "beats"),
+    [props.rows],
+  );
+  const visibleBeats = useMemo(() => filterBeats(beatRows, beatFilter), [beatRows, beatFilter]);
+  const characters = useMemo(() => beatCharacters(beatRows), [beatRows]);
   const row = props.rows.find((item) => item.key === selected);
+
+  const select = (key: string | null) => {
+    setSelected(key);
+    setReturnTo(null);
+  };
+  /** Open a bound asset from its beat; Back returns to the beat with the filters as they were. */
+  const openBound = (beatKey: string, key: string) => {
+    setSelected(key);
+    setReturnTo(beatKey);
+  };
 
   const fail = (where: string, error: unknown) => {
     const found = asNotice(error);
@@ -219,6 +264,9 @@ export function Foundry(props: Props) {
     },
   };
 
+  const setBeat = <K extends keyof BeatFilter>(key: K, value: BeatFilter[K]) =>
+    setBeatFilter((current) => ({ ...current, [key]: value }));
+
   const set = <K extends keyof ViewFilter>(key: K, value: ViewFilter[K]) =>
     setFilter((current) => ({ ...current, [key]: value }));
 
@@ -315,114 +363,211 @@ export function Foundry(props: Props) {
         </section>
       )}
 
-      <section className="filters" aria-label="Filters">
-        <input
-          type="search"
-          placeholder="Search id, name, kind, character, mood…"
-          value={filter.query}
-          onChange={(event) => set("query", event.target.value)}
-          aria-label="Search"
-        />
-        <Select
-          label="Section"
-          value={filter.section}
-          options={SECTIONS}
-          onChange={(v) => set("section", v as ViewFilter["section"])}
-        />
-        <Select
-          label="Origin"
-          value={filter.origin}
-          options={ORIGINS}
-          onChange={(v) => set("origin", v as ViewFilter["origin"])}
-        />
-        <Select
-          label="Status"
-          value={filter.status}
-          options={STATUSES}
-          onChange={(v) => set("status", v as ViewFilter["status"])}
-        />
-        <Select label="Kind" value={filter.kind} options={kinds} onChange={(v) => set("kind", v)} />
-        <label className="field inline">
-          <span>Group</span>
-          <select value={groupBy} onChange={(event) => setGroupBy(event.target.value as GroupBy)}>
-            {GROUP_BYS.map((by) => (
-              <option key={by} value={by}>
-                {by}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="muted">
-          {visible.length} of {props.rows.length}
-        </span>
-      </section>
+      <div className="filters" role="tablist" aria-label="Views">
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={tab === name}
+            className={tab === name ? "primary" : ""}
+            onClick={() => setTab(name)}
+          >
+            {name === "beats" ? "Beats" : name[0]?.toUpperCase() + name.slice(1)}
+          </button>
+        ))}
+      </div>
+
+      {tab === "beats" ? (
+        <section className="filters" aria-label="Beat filters">
+          <input
+            type="search"
+            placeholder="Search beat, when, binding, asset, character…"
+            value={beatFilter.query}
+            onChange={(event) => setBeat("query", event.target.value)}
+            aria-label="Search beats"
+          />
+          <Select
+            label="Beat status"
+            value={beatFilter.status}
+            options={STATUSES}
+            onChange={(v) => setBeat("status", v as BeatFilter["status"])}
+          />
+          <Select
+            label="Channel"
+            value={beatFilter.channel}
+            options={BEAT_CHANNEL_FILTERS}
+            onChange={(v) => setBeat("channel", v)}
+          />
+          <Select
+            label="Beat character"
+            value={beatFilter.character}
+            options={characters}
+            onChange={(v) => setBeat("character", v)}
+          />
+          <Select
+            label="Beat origin"
+            value={beatFilter.origin}
+            options={BEAT_ORIGINS}
+            onChange={(v) => setBeat("origin", v as BeatFilter["origin"])}
+          />
+          <span className="muted">
+            {visibleBeats.length} of {beatRows.length} beats
+          </span>
+        </section>
+      ) : (
+        <section className="filters" aria-label="Filters">
+          <input
+            type="search"
+            placeholder="Search id, name, kind, character, mood…"
+            value={filter.query}
+            onChange={(event) => set("query", event.target.value)}
+            aria-label="Search"
+          />
+          <Select
+            label="Origin"
+            value={filter.origin}
+            options={ORIGINS}
+            onChange={(v) => set("origin", v as ViewFilter["origin"])}
+          />
+          <Select
+            label="Status"
+            value={filter.status}
+            options={STATUSES}
+            onChange={(v) => set("status", v as ViewFilter["status"])}
+          />
+          <Select
+            label="Kind"
+            value={filter.kind}
+            options={kinds}
+            onChange={(v) => set("kind", v)}
+          />
+          <label className="field inline">
+            <span>Group</span>
+            <select value={groupBy} onChange={(event) => setGroupBy(event.target.value as GroupBy)}>
+              {GROUP_BYS.map((by) => (
+                <option key={by} value={by}>
+                  {by}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="muted">
+            {visible.length} of {props.rows.filter((item) => item.section === tab).length}
+          </span>
+        </section>
+      )}
 
       <div className={`body ${row ? "with-inspector" : ""}`}>
-        <table className="list">
-          <thead>
-            <tr>
-              <th>Preview</th>
-              <th>Id / name</th>
-              <th>Kind</th>
-              <th>Character / mood</th>
-              <th>Variants</th>
-              <th>Origin</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          {groups.map((group) => (
-            <tbody key={group.label}>
-              {groupBy !== "none" && (
-                <tr className="group">
-                  <th colSpan={7}>
-                    {group.label} <span className="muted">({group.rows.length})</span>
-                  </th>
-                </tr>
-              )}
-              {group.rows.map((item) => (
+        {tab === "beats" ? (
+          <table className="list" aria-label="Beats">
+            <thead>
+              <tr>
+                <th>Beat</th>
+                <th>Channels</th>
+                <th>Bound assets</th>
+                <th>Origin</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleBeats.map((item) => (
                 <tr
                   key={item.key}
-                  className={`${item.key === selected ? "selected" : ""} ${item.readOnly ? "ro" : ""} ${item.suppressed ? "suppressed" : ""}`}
-                  onClick={() => setSelected(item.key)}
+                  className={item.key === selected || item.key === returnTo ? "selected" : ""}
+                  onClick={() => select(item.key)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") setSelected(item.key);
+                    if (event.key === "Enter") select(item.key);
                   }}
                   tabIndex={0}
                 >
                   <td>
-                    <MediaPreview
-                      key={item.media ? `${item.media.pack}/${item.media.file}` : "none"}
-                      media={item.media}
-                      onError={setNotice}
-                    />
-                  </td>
-                  <td>
                     <span className="mono">{item.id}</span>
-                    {item.name !== item.id && <div className="muted small">{item.name}</div>}
+                    <div className="muted small">{item.name}</div>
+                  </td>
+                  <td>{item.beat?.channels.join(", ")}</td>
+                  <td className="num">{item.beat?.bound.length ?? 0}</td>
+                  <td>
+                    <span className={`badge origin-${item.beat?.origin}`}>{item.beat?.origin}</span>
                   </td>
                   <td>
-                    {item.kind}
-                    {item.detail && <span className="muted"> · {item.detail}</span>}
-                  </td>
-                  <td>
-                    {item.character ?? ""}
-                    {item.mood && <span className="muted"> · {item.mood}</span>}
-                  </td>
-                  <td className="num">{variantLabel(item.variants)}</td>
-                  <td>
-                    <span className={`badge origin-${item.origin}`}>{item.origin}</span>
-                    {item.readOnly && props.mode === "story" && item.section !== "beats" && (
-                      <span className="muted small"> read-only</span>
-                    )}
-                  </td>
-                  <td>
-                    <span className={`badge status-${item.status}`}>{item.status}</span>
+                    {item.beat?.statuses.map((status) => (
+                      <span key={status} className={`badge status-${status}`}>
+                        {status}
+                      </span>
+                    ))}
                   </td>
                 </tr>
               ))}
             </tbody>
-          ))}
-        </table>
+          </table>
+        ) : (
+          <table className="list">
+            <thead>
+              <tr>
+                <th>Preview</th>
+                <th>Id / name</th>
+                <th>Kind</th>
+                <th>Character / mood</th>
+                <th>Variants</th>
+                <th>Origin</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            {groups.map((group) => (
+              <tbody key={group.label}>
+                {groupBy !== "none" && (
+                  <tr className="group">
+                    <th colSpan={7}>
+                      {group.label} <span className="muted">({group.rows.length})</span>
+                    </th>
+                  </tr>
+                )}
+                {group.rows.map((item) => (
+                  <tr
+                    key={item.key}
+                    className={`${item.key === selected ? "selected" : ""} ${item.readOnly ? "ro" : ""} ${item.suppressed ? "suppressed" : ""}`}
+                    onClick={() => select(item.key)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") select(item.key);
+                    }}
+                    tabIndex={0}
+                  >
+                    <td>
+                      <MediaPreview
+                        key={item.media ? `${item.media.pack}/${item.media.file}` : "none"}
+                        media={item.media}
+                        onError={setNotice}
+                      />
+                    </td>
+                    <td>
+                      <span className="mono">{item.id}</span>
+                      {item.name !== item.id && <div className="muted small">{item.name}</div>}
+                    </td>
+                    <td>
+                      {item.kind}
+                      {item.detail && <span className="muted"> · {item.detail}</span>}
+                    </td>
+                    <td>
+                      {item.character ?? ""}
+                      {item.mood && <span className="muted"> · {item.mood}</span>}
+                    </td>
+                    <td className="num">{variantLabel(item.variants)}</td>
+                    <td>
+                      <span className={`badge origin-${item.origin}`}>{item.origin}</span>
+                      {item.readOnly && props.mode === "story" && item.section !== "beats" && (
+                        <span className="muted small"> read-only</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className={`badge status-${item.status}`}>{item.status}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        )}
         {row && (
           <div className="inspector-col">
             <FocusEditor
@@ -445,8 +590,16 @@ export function Foundry(props: Props) {
                   setNotice(found);
                 },
               }}
-              onClose={() => setSelected(null)}
+              onClose={() => select(null)}
               onAction={(action) => storyAction(row, action)}
+              onBack={
+                returnTo === null
+                  ? undefined
+                  : () => {
+                      select(returnTo);
+                    }
+              }
+              onOpenRow={row.section === "beats" ? (key) => openBound(row.key, key) : undefined}
             />
             <RowStudio
               key={`studio:${row.key}:${JSON.stringify(row.value)}`}
