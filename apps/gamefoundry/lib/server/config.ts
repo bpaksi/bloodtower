@@ -3,9 +3,12 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
 export type Config = {
-  /** Holds the source packs, one `bloodtower-pack-*` folder each. `GAMEFOUNDRY_PACKS_ROOT`. */
+  /**
+   * Holds the source packs, one `bloodtower-pack-*` folder each. `GAMEFOUNDRY_PACKS_ROOT`, else
+   * `$BLOODTOWER_HOME/packs-src`.
+   */
   packsRoot: string;
-  /** Compiled runtime packs go to `<packsDir>/<pack id>/`. `PACKS_DIR`. */
+  /** Compiled runtime packs go to `<packsDir>/<pack id>/`. `PACKS_DIR`, else `$BLOODTOWER_HOME/packs`. */
   packsDir: string;
   /** The base pack folder, when it lives outside `packsRoot`. `GAMEFOUNDRY_BASE_DIR`. */
   baseDir?: string | undefined;
@@ -51,8 +54,15 @@ export function loadConfig(options: Options = {}): Config {
     if (value.startsWith("~/")) return join(/*turbopackIgnore: true*/ home, value.slice(2));
     return isAbsolute(value) ? value : resolve(/*turbopackIgnore: true*/ cwd, value);
   };
-  const packsRoot = set("GAMEFOUNDRY_PACKS_ROOT");
-  const packsDir = set("PACKS_DIR");
+  // BLOODTOWER_HOME (#994) is the one root of every local folder; unset, the defaults stay as they were.
+  const btHome = set("BLOODTOWER_HOME");
+  const root = btHome === undefined ? undefined : resolve(/*turbopackIgnore: true*/ dir(btHome));
+  const packsRoot =
+    set("GAMEFOUNDRY_PACKS_ROOT") ??
+    (root === undefined ? undefined : join(/*turbopackIgnore: true*/ root, "packs-src"));
+  const packsDir =
+    set("PACKS_DIR") ??
+    (root === undefined ? undefined : join(/*turbopackIgnore: true*/ root, "packs"));
   const baseDir = set("GAMEFOUNDRY_BASE_DIR");
   const auto = set("GAMEFOUNDRY_AUTO_COMPILE")?.toLowerCase();
   const renderer = set("PACK_STUDIO_RENDERER");

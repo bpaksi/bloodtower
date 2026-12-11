@@ -55,6 +55,30 @@ describe("loadConfig", () => {
     });
   });
 
+  it("takes the packs root and compiled packs from BLOODTOWER_HOME when it is set", () => {
+    for (const value of ["~/BT", "~/BT/", "BT"]) {
+      const config = loadConfig({ env: { BLOODTOWER_HOME: value }, home, cwd: "/home/author" });
+      expect(config.packsRoot).toBe("/home/author/BT/packs-src");
+      expect(config.packsDir).toBe("/home/author/BT/packs");
+    }
+  });
+
+  it("keeps today's defaults when BLOODTOWER_HOME is blank", () => {
+    const config = loadConfig({ env: { BLOODTOWER_HOME: "" }, home, cwd: "/repo" });
+    expect(config.packsRoot).toBe("/home/author/Development/Personal/BloodTower-Packs");
+    expect(config.packsDir).toBe("/home/author/BloodTower/packs");
+  });
+
+  it("lets GAMEFOUNDRY_PACKS_ROOT and PACKS_DIR win over BLOODTOWER_HOME", () => {
+    const config = loadConfig({
+      env: { BLOODTOWER_HOME: "/bt", GAMEFOUNDRY_PACKS_ROOT: "/src", PACKS_DIR: "/out" },
+      home,
+      cwd: "/repo",
+    });
+    expect(config.packsRoot).toBe("/src");
+    expect(config.packsDir).toBe("/out");
+  });
+
   it("ignores empty values", () => {
     const config = loadConfig({ env: { PACKS_DIR: "", GAMEFOUNDRY_PACK: "" }, home, cwd: "/" });
     expect(config.packsDir).toBe("/home/author/BloodTower/packs");
