@@ -15,10 +15,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { compilePack } from "../packages/pack-core/src/compiler/index.ts";
 import {
   ENV_TEMPLATE,
   PACK_REPOS,
   parseArgs,
+  probePort,
+  probeTool,
   REPOS,
   resolveRoot,
   setupMachine,
@@ -114,7 +117,8 @@ const run = async (root, remotes, options = {}) => {
       options.exec?.(command, args, cwd);
     },
     probe: options.probe ?? okProbe,
-    portFree: options.portFree ?? (async () => true),
+    portFree: options.portFree ?? (async () => ({ free: true })),
+    ...(options.compile ? { compile: options.compile } : {}),
     selfRepo: options.selfRepo ?? repoRoot,
     dryRun: options.dryRun ?? false,
     log: (line) => lines.push(line),
@@ -169,6 +173,95 @@ describe("parseArgs", () => {
     assert.ok(parseArgs(["--root"]).error);
     assert.ok(parseArgs(["--nope"]).error);
   });
+
+  test("refuses a --root whose value looks like a flag", () => {
+    const result = parseArgs(["--root", "--dry-run"]);
+    assert.ok(result.error);
+    assert.match(result.error, /--root needs a folder/);
+    assert.ok(parseArgs(["--root", "-x"]).error);
+  });
+});
+
+describe("probeTool", () => {
+  const enoent = () => {
+    throw Object.assign(new Error("spawn pnpm ENOENT"), { code: "ENOENT" });
+  };
+
+  test("returns the first line of the version", () => {
+    assert.equal(
+      probeTool("pnpm", () => "10.30.1\nmore\n"),
+      "10.30.1",
+    );
+  });
+
+  test("is undefined only when the program is not there (ENOENT)", () => {
+    assert.equal(probeTool("pnpm", enoent), undefined);
+  });
+
+  test("is undefined when git has no lfs command", () => {
+    const run = () => {
+      throw Object.assign(new Error("Command failed: git lfs version"), {
+        status: 1,
+        stderr: "git: 'lfs' is not a git command. See 'git --help'.",
+      });
+    };
+    assert.equal(probeTool("git-lfs", run), undefined);
+  });
+
+  test("throws with the real error text for any other failure", () => {
+    const run = () => {
+      throw Object.assign(new Error("Command failed: pnpm --version"), {
+        status: 1,
+        stderr: "Error: broken shim: cannot find module pnpm.cjs",
+      });
+    };
+    assert.throws(() => probeTool("pnpm", run), /broken shim: cannot find module pnpm\.cjs/);
+  });
+});
+
+describe("probePort", () => {
+  /** A stand-in for `net.createServer()` that fails to listen with `code`, or listens. */
+  const fakeServer = (code) => () => {
+    const handlers = {};
+    return {
+      once: (event, handler) => {
+        handlers[event] = handler;
+      },
+      close: (done) => done(),
+      listen: () =>
+        queueMicrotask(() =>
+          code
+            ? handlers.error(Object.assign(new Error(`listen ${code}: fake`), { code }))
+            : handlers.listening(),
+        ),
+    };
+  };
+
+  test("free when it can listen", async () => {
+    assert.deepEqual(await probePort(4787, fakeServer()), { free: true });
+  });
+
+  test("busy only on EADDRINUSE", async () => {
+    assert.deepEqual(await probePort(4787, fakeServer("EADDRINUSE")), { free: false });
+  });
+
+  test("any other listen error is reported with its code and message", async () => {
+    const result = await probePort(4787, fakeServer("EACCES"));
+    assert.equal(result.free, undefined);
+    assert.match(result.error, /EACCES/);
+    assert.match(result.error, /listen EACCES: fake/);
+  });
+
+  test("a port another process holds is busy", async () => {
+    const { createServer } = await import("node:net");
+    const holder = createServer();
+    await new Promise((done) => holder.listen({ port: 0, host: "0.0.0.0" }, done));
+    try {
+      assert.deepEqual(await probePort(holder.address().port), { free: false });
+    } finally {
+      await new Promise((done) => holder.close(done));
+    }
+  });
 });
 
 describe("resolveRoot", () => {
@@ -206,6 +299,18 @@ describe("the command line", () => {
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /--root/);
     assert.match(result.stderr, /BLOODTOWER_HOME/);
+  });
+
+  test("--root --dry-run is refused and makes no ./--dry-run folder", () => {
+    const cwd = freshDir("cli-flag");
+    const result = spawnSync(process.execPath, [script, "--root", "--dry-run"], {
+      cwd,
+      env: { ...process.env, INIT_CWD: cwd },
+      encoding: "utf8",
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /--root needs a folder/);
+    assert.equal(existsSync(join(cwd, "--dry-run")), false);
   });
 });
 
@@ -293,10 +398,10 @@ describe("setupMachine", () => {
 
     test("writes the env template pointing at the root", () => {
       const text = readFileSync(join(root, ENV_TEMPLATE), "utf8");
-      assert.match(text, new RegExp(`^BLOODTOWER_HOME=${root}$`, "m"));
-      assert.match(text, new RegExp(`^PACKS_DIR=${join(root, "packs")}$`, "m"));
-      assert.match(text, new RegExp(`^GAMEFOUNDRY_PACKS_ROOT=${join(root, "packs-src")}$`, "m"));
-      assert.match(text, new RegExp(`^PACK_STUDIO_RENDERER=${join(root, "asset-studio")}`, "m"));
+      assert.match(text, new RegExp(`^BLOODTOWER_HOME='${root}'$`, "m"));
+      assert.match(text, new RegExp(`^PACKS_DIR='${join(root, "packs")}'$`, "m"));
+      assert.match(text, new RegExp(`^GAMEFOUNDRY_PACKS_ROOT='${join(root, "packs-src")}'$`, "m"));
+      assert.match(text, new RegExp(`^PACK_STUDIO_RENDERER='${join(root, "asset-studio")}'$`, "m"));
     });
 
     test("prints how to start Bloodtower and Gamefoundry and what the iPads and TV open", () => {
@@ -319,27 +424,50 @@ describe("setupMachine", () => {
 
   test("the env template holds no secret values and only path keys", async () => {
     const root = join(freshDir("secret"), "home");
-    process.env.SETUP_MACHINE_TEST_API_KEY = "sk-very-secret-value";
+    // The planted values sit in the very keys the template writes, plus an API key. A template
+    // that copied the machine's current env (the easy way to "fill in" a value) would leak them.
+    const planted = {
+      PACKS_DIR: "sk-planted-packs-dir",
+      GAMEFOUNDRY_PACKS_ROOT: "sk-planted-packs-root",
+      PACK_STUDIO_RENDERER: "sk-planted-renderer",
+      GEMINI_API_KEY: "sk-planted-api-key",
+    };
+    Object.assign(process.env, planted);
     try {
       await run(root, remotes);
     } finally {
-      delete process.env.SETUP_MACHINE_TEST_API_KEY;
+      for (const name of Object.keys(planted)) delete process.env[name];
     }
     const text = readFileSync(join(root, ENV_TEMPLATE), "utf8");
-    assert.doesNotMatch(text, /sk-very-secret-value/);
-    const keys = text
-      .split("\n")
-      .filter((line) => /^[A-Z_]+=/.test(line))
-      .map((line) => line.split("=")[0]);
-    assert.deepEqual(keys.sort(), [
+    for (const value of Object.values(planted)) assert.ok(!text.includes(value), value);
+    const lines = text.split("\n").filter((line) => /^[A-Z_]+=/.test(line));
+    assert.deepEqual(lines.map((line) => line.split("=")[0]).sort(), [
       "BLOODTOWER_HOME",
       "GAMEFOUNDRY_PACKS_ROOT",
       "PACKS_DIR",
       "PACK_STUDIO_RENDERER",
     ]);
-    for (const line of text.split("\n").filter((l) => /^[A-Z_]+=/.test(l))) {
-      assert.ok(line.split("=")[1].startsWith(root), `${line} points under the root`);
+    for (const line of lines) {
+      assert.ok(line.slice(line.indexOf("=") + 1).startsWith(`'${root}`), `${line} under the root`);
     }
+  });
+
+  test("the env template works in a shell when the root has a space and a quote", async () => {
+    const root = join(freshDir("space"), "My Games", "Blood'Tower");
+    const result = await run(root, remotes);
+    assert.equal(result.exitCode, 0, result.text);
+    const shell = spawnSync(
+      "bash",
+      [
+        "-c",
+        'set -a; . "$1"; printf "%s|%s" "$BLOODTOWER_HOME" "$PACKS_DIR"',
+        "_",
+        join(root, ENV_TEMPLATE),
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(shell.status, 0, shell.stderr);
+    assert.equal(shell.stdout, `${root}|${join(root, "packs")}`);
   });
 
   test("an existing env template and existing folders are left as they are", async () => {
@@ -462,8 +590,78 @@ describe("setupMachine", () => {
           false,
           "nothing runs in a skipped repo",
         );
+        // The end of the output lists the skip again, with its reason, and never says nothing changed.
+        const summary = result.text.slice(result.text.lastIndexOf("Skipped"));
+        assert.match(summary, new RegExp(`${REPOS.find((r) => r.name === name).dir}: .*`));
+        assert.match(summary, reason);
+        assert.doesNotMatch(result.text, /Nothing changed/);
       });
     }
+
+    test("the dry run applies the same skip rules", async () => {
+      const own = makeRemotes();
+      const root = join(freshDir("dry-skip"), "home");
+      await run(root, own);
+      const unpushed = repoDir(root, "bloodtower-pack-base");
+      writeFileSync(join(unpushed, "LOCAL.md"), "local\n");
+      git(unpushed, "add", "-A");
+      git(unpushed, "commit", "--quiet", "-m", "local");
+      const diverged = repoDir(root, "asset-studio");
+      pushNewCommit(own, "asset-studio");
+      git(diverged, "fetch", "--quiet", "origin");
+      writeFileSync(join(diverged, "LOCAL.md"), "local\n");
+      git(diverged, "add", "-A");
+      git(diverged, "commit", "--quiet", "-m", "local");
+      const result = await run(root, own, { dryRun: true });
+      assert.match(result.text, /skip packs-src\/bloodtower-pack-base: .*unpushed/);
+      assert.match(result.text, /skip asset-studio: .*diverged/);
+      assert.doesNotMatch(result.text, /would fetch packs-src\/bloodtower-pack-base/);
+      assert.doesNotMatch(result.text, /would fetch asset-studio/);
+      assert.doesNotMatch(result.text, /would release compile packs-src\/bloodtower-pack-base/);
+    });
+
+    test("a skipped pack folder is not compiled over the good compiled pack", async () => {
+      const own = makeRemotes();
+      const root = join(freshDir("skip-compile"), "home");
+      await run(root, own);
+      const stray = repoDir(root, "bloodtower-pack-dracula");
+      const compiledBefore = tree(join(root, "packs"));
+      // A stray folder, not the dracula repo, holding a pack whose id is that of a good compiled pack.
+      rmSync(stray, { recursive: true });
+      cpSync(join(fixturePacks, "story"), stray, { recursive: true });
+      const source = JSON.parse(readFileSync(join(stray, "pack.json"), "utf8"));
+      source.id = "base";
+      source.kind = "base";
+      delete source.extends;
+      writeFileSync(join(stray, "pack.json"), JSON.stringify(source));
+      const compiled = [];
+      const result = await run(root, own, {
+        compile: (options) => {
+          compiled.push(options.sourceDir);
+          return compilePack(options);
+        },
+      });
+      assert.equal(compiled.includes(stray), false, "the stray folder is not compiled");
+      assert.match(result.text, /no release compile of packs-src\/bloodtower-pack-dracula/);
+      assert.deepEqual(tree(join(root, "packs")), compiledBefore);
+    });
+
+    test("a git failure in one repo is reported, that repo is skipped and the run goes on", async () => {
+      const own = makeRemotes();
+      const root = join(freshDir("git-fail"), "home");
+      await run(root, own);
+      rmSync(join(root, ENV_TEMPLATE));
+      writeFileSync(join(repoDir(root, "bloodtower"), ".git", "index"), "not an index");
+      const result = await run(root, own);
+      assert.equal(result.exitCode, 1);
+      assert.match(result.text, /error: .*bloodtower/);
+      assert.match(result.text, /asset-studio is up to date/);
+      assert.ok(existsSync(join(root, ENV_TEMPLATE)), "later steps still run");
+      assert.equal(
+        result.calls.some((call) => call.cwd === repoDir(root, "bloodtower")),
+        false,
+      );
+    });
 
     test("the checkout the command runs from", async () => {
       const own = makeRemotes();
@@ -537,5 +735,65 @@ describe("setupMachine", () => {
     assert.match(result.text, /warning.*4799/i);
     assert.match(result.text, /warning.*Node/i);
     assert.match(result.text, /warning.*build/i);
+  });
+
+  test("a port that cannot be checked is reported with its error, not as busy", async () => {
+    const root = join(freshDir("port-error"), "home");
+    const result = await run(root, remotes, {
+      portFree: async (port) =>
+        port === 3000
+          ? { error: "EACCES: listen EACCES: permission denied 0.0.0.0:3000" }
+          : { free: true },
+    });
+    assert.equal(result.exitCode, 0, result.text);
+    assert.match(
+      result.text,
+      /warning: could not check port 3000 .*EACCES: listen EACCES: permission denied/,
+    );
+    assert.doesNotMatch(result.text, /port 3000 .* is busy/);
+  });
+
+  test("a tool that is there but fails is reported with its real error, not as missing", async () => {
+    const root = join(freshDir("tool-error"), "home");
+    const result = await run(root, remotes, {
+      probe: (name) => {
+        if (name === "pnpm") throw new Error("pnpm --version failed: broken shim");
+        return okProbe(name);
+      },
+    });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.text, /error: .*pnpm.*broken shim/);
+    assert.doesNotMatch(result.text, /pnpm is missing/);
+    assert.equal(existsSync(root), false);
+  });
+
+  test("a clone that fails after making its folder removes that folder and says so", async () => {
+    // Every file of this remote goes through a filter that is required and always fails, so git
+    // makes the folder, fetches, then fails at checkout ("Clone succeeded, but checkout failed").
+    const own = makeRemotes({
+      seed: (name, dir) => {
+        if (name === "asset-studio")
+          writeFileSync(join(dir, ".gitattributes"), "*.md filter=broken\n");
+      },
+    });
+    const root = join(freshDir("partial"), "home");
+    const config = {
+      GIT_CONFIG_COUNT: "2",
+      GIT_CONFIG_KEY_0: "filter.broken.smudge",
+      GIT_CONFIG_VALUE_0: "false",
+      GIT_CONFIG_KEY_1: "filter.broken.required",
+      GIT_CONFIG_VALUE_1: "true",
+    };
+    Object.assign(process.env, config);
+    let result;
+    try {
+      result = await run(root, own);
+    } finally {
+      for (const name of Object.keys(config)) delete process.env[name];
+    }
+    assert.equal(result.exitCode, 1);
+    assert.match(result.text, /clone of asset-studio failed/);
+    assert.match(result.text, /removed the partial clone/);
+    assert.equal(existsSync(join(root, "asset-studio")), false);
   });
 });

@@ -46,15 +46,15 @@ Before you run it: Node 22.13 or newer, pnpm 10, and git-lfs with `git lfs insta
 
 Steps:
 
-1. **Tools.** Node, pnpm and git-lfs. A missing one stops the run before anything changes. An older Node is a warning.
+1. **Tools.** Node, pnpm and git-lfs. A missing one, or one that is there but fails to run (its real error is shown), stops the run before anything changes. An older Node is a warning.
 2. **Folders.** Makes `work/`, `data/`, `asset-studio-work/`, `packs-src/` and `packs/` when missing; leaves existing ones alone.
-3. **Repos.** Clones `bpaksi/bloodtower` into `bloodtower/`, the three `bpaksi/bloodtower-pack-*` repos into `packs-src/`, and `bpaksi/asset-studio` into `asset-studio/`, then runs `git lfs pull` in each pack repo. A repo already there is fetched and, when clean and only behind, fast-forwarded. It is never reset, checked out or merged. It is skipped and reported when it has uncommitted or untracked changes, unpushed commits, a branch with no upstream, a detached HEAD or a diverged branch, when it is not the expected repo, or when it is the checkout the command runs from.
+3. **Repos.** Clones `bpaksi/bloodtower` into `bloodtower/`, the three `bpaksi/bloodtower-pack-*` repos into `packs-src/`, and `bpaksi/asset-studio` into `asset-studio/`, then runs `git lfs pull` in each pack repo. A repo already there is fetched and, when clean and only behind, fast-forwarded. It is never reset, checked out or merged. It is skipped and reported when it has uncommitted or untracked changes, unpushed commits, a branch with no upstream, a detached HEAD or a diverged branch, when it is not the expected repo, or when it is the checkout the command runs from. The dry run applies the same rules against the upstream as last fetched. A git error in one repo is reported and that repo is skipped; the run goes on. A clone that fails after making its folder removes that folder.
 4. **Install.** `pnpm install --frozen-lockfile` in `bloodtower/` and `asset-studio/`.
-5. **Packs.** Release-compiles base, ruined-keep and dracula with pack-core's `compilePack` into `packs/<pack id>/`. A pack that fails (a draft asset, missing media) is reported and the others still compile.
-6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR`, `GAMEFOUNDRY_PACKS_ROOT` and `PACK_STUDIO_RENDERER` pointing under the root, only when the file is missing. Paths only; it never holds a secret.
+5. **Packs.** Release-compiles base, ruined-keep and dracula with pack-core's `compilePack` into `packs/<pack id>/`. A pack that fails (a draft asset, missing media) is reported and the others still compile. A skipped pack repo is not compiled (nor are the stories when the base repo is skipped), so its compiled pack stays as it was.
+6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR`, `GAMEFOUNDRY_PACKS_ROOT` and `PACK_STUDIO_RENDERER` pointing under the root, only when the file is missing. Values are single-quoted, so a root with a space works in a shell profile. Paths only; it never holds a secret.
 7. **Table.** Warns when port 4787 (Bloodtower), 3000 (the web page in `pnpm dev`) or 4799 (Gamefoundry) is busy, or when `bloodtower/` has no build yet. Then prints how to start Bloodtower and Gamefoundry, and what the TV (`/board`) and the iPads (`/join`) open.
 
-It exits non-zero for no root, a missing tool, a failed clone, fetch, `git lfs pull`, install or release compile. Skipped repos and warnings do not fail it. A rerun with nothing new upstream ends with "Nothing changed."
+It exits non-zero for no root, a missing or broken tool, a failed clone, fetch, git query, `git lfs pull`, install or release compile. Skipped repos and warnings do not fail it. The end of the output lists every skipped repo with its reason and every error again. A rerun with nothing new upstream and nothing skipped ends with "Nothing changed." A port that cannot be checked (EACCES, say) is a warning with its error, not "busy". `--root` needs a folder: `--root --dry-run` is refused.
 
 ### Moving an existing machine into the layout
 
