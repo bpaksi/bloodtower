@@ -1,4 +1,4 @@
-// PreToolUse (Bash): `gh pr create` must carry the PR template's `## For Bob` section, filled in.
+// PreToolUse (Bash): `gh pr create` (or its alias `gh pr new`) must carry the PR template's `## For Bob` section, filled in.
 // Both Claude Code (.claude/settings.json) and Antigravity (.agents/hooks.json) run this guard, so
 // the rule is the same in either. It reads the body from `--body`, `-b` or `--body-file`/`-F` and
 // judges it with scripts/check-for-bob.mjs, the check the merge-policy workflow runs, as for a
@@ -24,17 +24,54 @@ const WHY =
   "decision asked, time needed, what CI already proves, how to try it, what to look at, screenshots. " +
   "Pass the whole body with --body or --body-file.";
 
-/** The `gh pr create` argument lists in a shell command, looking inside `bash -c "..."`. */
+// `gh pr new` is an alias of `gh pr create`.
+const CREATE = new Set(["create", "new"]);
+
+// Stand-ins for a backtick and a `$` written inside single quotes, where the shell keeps them as
+// they are. splitCommands drops the quotes, so they are swapped out before it runs and back after.
+const LITERAL = { "`": "", $: "" };
+const RESTORE = { "": "`", "": "$" };
+
+/** The command with each backtick and `$` inside single quotes swapped for its stand-in. */
+const markLiterals = (command) => {
+  let out = "";
+  let inDouble = false;
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i];
+    if (char === "\\" && i + 1 < command.length) {
+      out += char + command[++i];
+    } else if (char === '"') {
+      inDouble = !inDouble;
+      out += char;
+    } else if (char === "'" && !inDouble) {
+      const close = command.indexOf("'", i + 1);
+      const end = close === -1 ? command.length : close;
+      out += `'${command.slice(i + 1, end).replace(/[`$]/g, (c) => LITERAL[c])}`;
+      if (close !== -1) out += "'";
+      i = end;
+    } else {
+      out += char;
+    }
+  }
+  return out;
+};
+const restoreLiterals = (text) => text.replace(/[]/g, (c) => RESTORE[c]);
+
+/**
+ * The `gh pr create` (or `gh pr new`) calls in a shell command, looking inside `bash -c "..."`:
+ * `{ verb, args }`, with backticks and `$` from single quotes still as their stand-ins.
+ */
 const createCalls = (command, depth = 0) => {
   const found = [];
-  for (const { words } of splitCommands(command)) {
+  for (const { words } of splitCommands(markLiterals(command))) {
     const { name, args } = commandOf(words);
-    if (name === "gh" && args[0] === "pr" && args[1] === "create") {
-      found.push(args.slice(2));
+    if (name === "gh" && args[0] === "pr" && CREATE.has(args[1])) {
+      found.push({ verb: args[1], args: args.slice(2) });
     } else if (SHELLS.has(name) && depth < 3) {
       const at = args.indexOf("-c");
       if (at !== -1 && typeof args[at + 1] === "string") {
-        found.push(...createCalls(args[at + 1], depth + 1));
+        // The script has its own quoting: read it afresh.
+        found.push(...createCalls(restoreLiterals(args[at + 1]), depth + 1));
       }
     }
   }
@@ -66,21 +103,25 @@ const readBody = (source, cwd) => {
   if (source.file !== undefined) {
     if (source.file === "-")
       return { none: "--body-file - reads stdin, which the guard cannot see" };
-    const path = resolve(cwd || ".", source.file);
+    const file = restoreLiterals(source.file);
+    const path = resolve(cwd || ".", file);
     if (!existsSync(path)) {
-      return { none: `the body file ${source.file} does not exist yet; write it before this call` };
+      return { none: `the body file ${file} does not exist yet; write it before this call` };
     }
     return { text: readFileSync(path, "utf8") };
   }
   const text = source.text ?? "";
   const heredoc = HEREDOC.exec(text);
-  if (heredoc) return { text: heredoc[3] };
+  if (heredoc) return { text: restoreLiterals(heredoc[3]) };
+  // Only a backtick or `$` outside single quotes is still here as itself.
   if (/\$\(|`|\$\{?\w/.test(text)) {
     return {
-      none: "the body is a shell substitution the guard cannot read; pass literal text or --body-file",
+      none:
+        "the body has a command substitution or variable (`...`, $(...) or $VAR) outside single quotes, " +
+        "which only the shell can expand; put literal text in single quotes or use --body-file",
     };
   }
-  return { text };
+  return { text: restoreLiterals(text) };
 };
 
 const templateText = (cwd) => {
@@ -95,14 +136,14 @@ runGuard("pr-body-guard", (input) => {
   const calls = createCalls(input.tool_input?.command ?? "");
   if (calls.length === 0) return;
 
-  for (const args of calls) {
+  for (const { verb, args } of calls) {
     const body = readBody(bodySource(args), input.cwd);
-    if (body.none) block(`gh pr create is not allowed: ${body.none}. ${WHY}`);
+    if (body.none) block(`gh pr ${verb} is not allowed: ${body.none}. ${WHY}`);
     const { ok, reasons } = checkForBob({
       body: body.text,
       labels: ["merge:bob"],
       template: templateText(input.cwd),
     });
-    if (!ok) block(`gh pr create is not allowed: ${reasons.join("; ")}. ${WHY}`);
+    if (!ok) block(`gh pr ${verb} is not allowed: ${reasons.join("; ")}. ${WHY}`);
   }
 });
