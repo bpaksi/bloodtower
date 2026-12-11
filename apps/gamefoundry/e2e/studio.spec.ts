@@ -21,21 +21,40 @@ async function openStudio(page: Page): Promise<void> {
 
 test.describe.configure({ mode: "serial" });
 
-// The Row studio sits under the focus editor, which is `position: sticky` and up to 100vh tall:
-// at this viewport the editor covers it and a mouse click lands on the editor. Its controls are
-// driven from the keyboard here (Space on the checkbox, Enter on the buttons); the overlap is
-// listed as a follow-up on the PR.
+// Issue #1013: the Row studio sits under the focus editor. Every control in it is driven with the
+// mouse here, at the 1440x900 viewport, with the editor open; the editor stays on screen and usable.
+
+test("the focus editor stays on screen and usable over the Row studio", async ({ page }) => {
+  const before = asset(id);
+  const editor = await openRow(page, BASE_ID, rowKey, id);
+  await expect(editor).toBeInViewport();
+  const take = editor.getByLabel("New take file");
+  await take.click();
+  await expect(take).toBeFocused();
+  await page.keyboard.type("x.webp");
+  await expect(take).toHaveValue("x.webp");
+  await expect(editor.getByRole("button", { name: "Add take" })).toBeEnabled();
+  // Nothing is saved: the typed take is left unsubmitted.
+  expect(asset(id)).toEqual(before);
+});
 
 test("redo of a final asset makes it a draft with no file", async ({ page }) => {
   const editor = await openRow(page, BASE_ID, rowKey, id);
   const studio = page.getByRole("region", { name: "Row studio" });
   await expect(editor).toBeVisible();
-  await studio.getByLabel("Redo note").fill("Too dark; light the face.");
+  const note = studio.getByLabel("Redo note");
+  await note.click();
+  await expect(note).toBeFocused();
+  await page.keyboard.type("Too dark; light the face.");
+  await expect(note).toHaveValue("Too dark; light the face.");
   await expect(studio.getByRole("button", { name: "Redo" })).toBeDisabled();
   const final = studio.getByLabel("Redo a final asset");
-  await final.press("Space");
+  await final.check();
   await expect(final).toBeChecked();
-  await studio.getByRole("button", { name: "Redo" }).press("Enter");
+  await studio.getByRole("button", { name: "Redo" }).click();
+  // The editor can still be scrolled back into view and used after the studio was.
+  await editor.getByLabel("New take file").click();
+  await expect(editor.getByLabel("New take file")).toBeFocused();
   await expect
     .poll(() => asset(id))
     .toEqual({
@@ -112,7 +131,7 @@ test("approve to final needs the confirm dialog", async ({ page }) => {
     messages.push(dialog.message());
     await dialog.dismiss();
   });
-  await approve.press("Enter");
+  await approve.click();
   await expect
     .poll(() => messages)
     .toEqual([`Approve ${id} to final? It ships in the next release.`]);
@@ -122,7 +141,7 @@ test("approve to final needs the confirm dialog", async ({ page }) => {
     messages.push(dialog.message());
     await dialog.accept();
   });
-  await approve.press("Enter");
+  await approve.click();
   await expect.poll(() => asset(id)?.status).toBe("final");
   expect(messages).toHaveLength(2);
   expect(asset(id).redo).toBeUndefined();
