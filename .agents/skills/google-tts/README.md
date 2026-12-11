@@ -11,12 +11,12 @@ mkdir -p ~/.claude/skills
 cp -r google-tts ~/.claude/skills/
 ```
 
-**Project (this repo only):**
+**Project (this repo only):** skills live in `.agents/skills/`, which Claude Code reads through a symlink.
 
 ```bash
-mkdir -p .claude/skills
-cp -r google-tts .claude/skills/
-git add .claude/skills/google-tts
+mkdir -p .agents/skills
+cp -r google-tts .agents/skills/
+git add .agents/skills/google-tts
 ```
 
 Then in Claude Code, run `/google-tts "your text"` or just ask Claude to turn something into speech — the skill auto-triggers from its description.
