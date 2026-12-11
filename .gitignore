@@ -6,7 +6,6 @@ coverage/
 *.db
 *.db-*
 apps/bloodtower/data/
-apps/sound-review-tool/data/
 .env*
 .DS_Store
 playwright-report/
@@ -27,7 +26,7 @@ next-env.d.ts
 apps/*/assets/inbox/
 
 # Generated pack asset index (R2): never committed
-packs/*/assets/index.json
+packs/**/assets/index.json
 
 # Step worktree files (pnpm wt)
 .wt.json
