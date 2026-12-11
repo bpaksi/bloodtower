@@ -2,7 +2,7 @@
 // not a fast-forward are refused. Fixture refs in a throwaway repo; no remote, no network.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -81,11 +81,27 @@ describe("pre-push-guard in an agent session", () => {
     assert.match(res.stderr, /refs\/heads\/plan\/1-x/);
   });
 
-  it("rejects a push over a remote commit this repo does not have", () => {
+  it("rejects a push over a remote commit this repo does not have, and shows git's error", () => {
     const unknown = "1234567890abcdef1234567890abcdef12345678";
     const res = prePush([update("refs/heads/plan/1-x", ahead, "refs/heads/plan/1-x", unknown)]);
     assert.equal(res.status, 1);
-    assert.match(res.stderr, /not a fast-forward/);
+    assert.match(res.stderr, /could not check/);
+    assert.match(res.stderr, /git fetch/);
+    // Git's own message, not a guess (decision 0003).
+    assert.match(res.stderr, /fatal: /);
+  });
+
+  it("still checks when run through a symlink to the script", () => {
+    const link = join(repo, "linked-pre-push.mjs");
+    symlinkSync(SCRIPT, link);
+    const env = { ...process.env, CLAUDECODE: "1" };
+    const res = spawnSync(process.execPath, [link, "origin", "x"], {
+      cwd: repo,
+      input: `${update("refs/heads/main", ahead, "refs/heads/main", base)}\n`,
+      encoding: "utf8",
+      env,
+    });
+    assert.equal(res.status, 1, res.stderr);
   });
 
   it("rejects a push to main, even a fast-forward or a new main", () => {
