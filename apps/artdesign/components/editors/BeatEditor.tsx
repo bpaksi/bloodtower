@@ -10,7 +10,8 @@ import {
   selectFromPool,
   tierOf,
 } from "@dark-tower/pack-core";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   BINDABLE_GUARDS,
   BINDABLE_SCOPES,
@@ -20,7 +21,13 @@ import {
   type StoredBinding,
 } from "../../lib/authoring.ts";
 import { moodsOf } from "../../lib/character.ts";
+import type { AutoCompile } from "../../lib/compile-report.ts";
+import type {
+  GameArtItem,
+  GameArtSearch as GameArtSearchAnswer,
+} from "../../lib/server/gameart.ts";
 import { stageLibraryOf } from "../../lib/stage.ts";
+import { asNotice, call, type Notice } from "../api.ts";
 import { assetIds, type EditorContext } from "./parts.tsx";
 import { StagePreview } from "./StagePreview.tsx";
 
@@ -93,6 +100,308 @@ const describe = (binding: StoredBinding): string => {
   return parts.length > 0 ? parts.join(" · ") : "global";
 };
 
+const KINDS = {
+  image: ["image", "portrait", "mouth_set"],
+  audio: ["sfx", "voice", "ambient", "music"],
+} as const;
+
+type Modality = keyof typeof KINDS;
+
+const slug = (title: string): string =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "gameart";
+
+const freeId = (rows: EditorContext["rows"], stem: string): string => {
+  const taken = new Set(rows.filter((row) => row.section === "assets").map((row) => row.id));
+  let id = stem;
+  for (let n = 2; taken.has(id); n++) id = `${stem}-${n}`;
+  return id;
+};
+
+const previewUrl = (id: number, file: string): string =>
+  `/api/gameart/media?${new URLSearchParams({ id: String(id), file })}`;
+
+/** The writable pools that already hold an asset: where a new sibling of it may go. */
+export const poolsWith = (rows: EditorContext["rows"], id: string): string[] =>
+  rows
+    .filter((row) => {
+      const value = row.value as { type?: unknown; refs?: unknown };
+      return (
+        row.section === "assets" &&
+        !row.readOnly &&
+        value.type === "pool" &&
+        Array.isArray(value.refs) &&
+        value.refs.includes(id)
+      );
+    })
+    .map((row) => row.key);
+
+/** One catalog file with its preview, the id and kind it will get, and "Add as draft". */
+function ArtFile(props: {
+  item: GameArtItem;
+  file: string;
+  modality: Modality;
+  kind: string;
+  defaultId: string;
+  busy: boolean;
+  onAdd: (id: string, kind: string) => void;
+  onError: (notice: Notice) => void;
+}) {
+  const { item, file } = props;
+  // Until the author types one, the id follows the rows, so a taken one is not offered again.
+  const [typed, setId] = useState<string | undefined>(undefined);
+  const id = typed ?? props.defaultId;
+  const [kind, setKind] = useState(props.kind);
+  const [failed, setFailed] = useState(false);
+  const loadError = () => {
+    const message = `cannot load GameArt ${item.id}/${file}; the server log has the reason.`;
+    console.error(`[GF_MEDIA_LOAD] ${message}`);
+    setFailed(true);
+    props.onError({ code: "GF_MEDIA_LOAD", message });
+  };
+  return (
+    <li>
+      {props.modality === "image" ? (
+        // biome-ignore lint/performance/noImgElement: a catalog file, proxied by /api/gameart/media.
+        <img className="thumb" src={previewUrl(item.id, file)} alt={file} onError={loadError} />
+      ) : (
+        // biome-ignore lint/a11y/useMediaCaption: a raw sound file being auditioned.
+        <audio
+          controls
+          preload="none"
+          src={previewUrl(item.id, file)}
+          aria-label={file}
+          onError={loadError}
+        />
+      )}
+      {failed && (
+        <span className="code" role="alert">
+          GF_MEDIA_LOAD
+        </span>
+      )}
+      <span className="mono small">{file}</span>
+      <label className="field inline">
+        <span>New id</span>
+        <input value={id} onChange={(event) => setId(event.target.value)} />
+      </label>
+      <label className="field inline">
+        <span>Kind</span>
+        <select value={kind} onChange={(event) => setKind(event.target.value)}>
+          {KINDS[props.modality].map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={props.busy || id.trim() === ""}
+        onClick={() => props.onAdd(id.trim(), kind)}
+      >
+        Add as draft
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Search Gamefoundry's GameArt catalog from an editor and add a file to the open pack as a draft
+ * (DEC-384). `onAdded` binds the new asset where the editor wants it.
+ */
+export function GameArtSearch(props: {
+  ctx: EditorContext;
+  modalities: readonly Modality[];
+  /** The kind offered first. */
+  kind?: string | undefined;
+  /** Pool rows the new asset may join. */
+  pools?: readonly string[] | undefined;
+  onAdded?: ((id: string) => Promise<unknown>) | undefined;
+  children?: ReactNode;
+}) {
+  const { ctx } = props;
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [modality, setModality] = useState<Modality>(props.modalities[0] ?? "image");
+  const [keyword, setKeyword] = useState("");
+  const [tags, setTags] = useState("");
+  const [pool, setPool] = useState("");
+  const [answer, setAnswer] = useState<GameArtSearchAnswer | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<string | undefined>(undefined);
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)}>
+        Search GameArt
+      </button>
+    );
+  }
+
+  const run = async (job: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await job();
+    } catch (error) {
+      const notice = asNotice(error);
+      console.error(`[${notice.code}] GameArt: ${notice.message}`);
+      ctx.notify(notice);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const search = (offset: number) =>
+    void run(async () => {
+      const params = new URLSearchParams({ modality });
+      if (keyword.trim() !== "") params.set("q", keyword.trim());
+      if (tags.trim() !== "") params.set("tags", tags.trim());
+      if (offset > 0) params.set("offset", String(offset));
+      const found = await call<GameArtSearchAnswer>(`/api/gameart?${params}`, "GET");
+      setAnswer((before) =>
+        offset > 0 && found.available && before?.available
+          ? { ...found, items: [...before.items, ...found.items] }
+          : found,
+      );
+    });
+
+  const add = (item: GameArtItem, file: string, id: string, kind: string) =>
+    void run(async () => {
+      const body = await call<{ compile?: AutoCompile }>("/api/gameart", "POST", {
+        pack: ctx.packId,
+        gameartId: item.id,
+        file,
+        id,
+        kind,
+        ...(pool === "" ? {} : { pool }),
+      });
+      setAdded(id);
+      // The pack changed on disk: reload the rows, or a later pool save drops the new asset.
+      router.refresh();
+      if (body.compile?.status === "error") ctx.notify(body.compile.error);
+      else if (body.compile?.status === "failed") {
+        const first = body.compile.report.errors[0];
+        if (first) ctx.notify({ code: first.code, message: first.message });
+      }
+      await props.onAdded?.(id);
+    });
+
+  return (
+    <section className="gameart" aria-label="GameArt search">
+      <h3>GameArt</h3>
+      <form
+        className="row-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          search(0);
+        }}
+      >
+        <label className="field inline">
+          <span>Keyword</span>
+          <input value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+        </label>
+        <label className="field inline">
+          <span>Tags</span>
+          <input
+            value={tags}
+            placeholder="comma-separated"
+            onChange={(event) => setTags(event.target.value)}
+          />
+        </label>
+        {props.modalities.length > 1 && (
+          <label className="field inline">
+            <span>Type</span>
+            <select
+              value={modality}
+              disabled={busy}
+              onChange={(event) => {
+                setModality(event.target.value as Modality);
+                setAnswer(null);
+              }}
+            >
+              {props.modalities.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button type="submit" disabled={busy}>
+          Search
+        </button>
+      </form>
+      {props.children}
+      {props.pools !== undefined && props.pools.length > 0 && (
+        <label className="field inline">
+          <span>Also add to pool</span>
+          <select value={pool} onChange={(event) => setPool(event.target.value)}>
+            <option value="">none</option>
+            {props.pools.map((key) => (
+              <option key={key} value={key}>
+                {key.replace(/^assets:/, "")}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {added !== undefined && (
+        <p className="small" role="status">
+          Added {added} as a draft.{" "}
+          <a href={`/?${new URLSearchParams({ pack: ctx.packId, row: `assets:${added}` })}`}>
+            Open {added}
+          </a>
+        </p>
+      )}
+      {answer !== null && !answer.available && (
+        <p className="muted small">GameArt is off: {answer.reason}</p>
+      )}
+      {answer?.available && (
+        <>
+          <p className="muted small">{answer.total} found.</p>
+          <ul className="gameart-results">
+            {answer.items.map((item) => (
+              <li key={item.id}>
+                <strong>{item.title}</strong>{" "}
+                <span className="muted small">
+                  {item.author} · {item.licenses.join(", ") || "licence unavailable"}
+                  {item.tags.length > 0 && ` · ${item.tags.join(", ")}`}
+                </span>
+                {item.files.length === 0 ? (
+                  <p className="muted small">No downloaded file; fetch it in Gamefoundry first.</p>
+                ) : (
+                  <ul>
+                    {item.files.map((file) => (
+                      <ArtFile
+                        key={`${modality}:${file.name}`}
+                        item={item}
+                        file={file.name}
+                        modality={modality}
+                        kind={props.kind ?? KINDS[modality][0]}
+                        defaultId={freeId(ctx.rows, slug(item.title))}
+                        busy={busy || ctx.busy}
+                        onAdd={(id, kind) => add(item, file.name, id, kind)}
+                        onError={ctx.notify}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+          {answer.hasMore && (
+            <button type="button" disabled={busy} onClick={() => search(answer.items.length)}>
+              More
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Every asset the beat plays, once each, with its type and status; a click opens its editor. */
 function BoundAssets({
   ctx,
@@ -161,6 +470,10 @@ export function BeatEditor({
   const ids = useMemo(() => new Set(assetIds(ctx.rows)), [ctx.rows]);
   const [form, setForm] = useState<Form>(() => emptyForm(beat, layers[writable]));
   const [context, setContext] = useState<Record<string, string>>({});
+  const [bindAdded, setBindAdded] = useState(true);
+  /** What an import binds with when it finishes: the editor as it is then, not at the click. */
+  const latest = useRef({ ctx, form, layers, bindAdded });
+  latest.current = { ctx, form, layers, bindAdded };
   const draftBinding = bindingOf(beat.id, form);
   const issues = bindingIssues(draftBinding, ids);
 
@@ -263,6 +576,33 @@ export function BeatEditor({
       </section>
 
       <BoundAssets ctx={ctx} onOpenRow={onOpenRow} />
+
+      <GameArtSearch
+        ctx={ctx}
+        modalities={["image", "audio"]}
+        onAdded={async (id) => {
+          const now = latest.current;
+          if (!now.bindAdded) return;
+          // The form's scope and guard, on a new binding that plays only the new asset.
+          await now.ctx.authoringOp({
+            op: "binding.put",
+            binding: bindingOf(beat.id, {
+              ...now.form,
+              id: nextId(beat, now.layers[writable]),
+              refs: id,
+            }),
+          });
+        }}
+      >
+        <label className="field inline">
+          <input
+            type="checkbox"
+            checked={bindAdded}
+            onChange={(event) => setBindAdded(event.target.checked)}
+          />
+          <span>Bind it to this beat, with the scope of the form below</span>
+        </label>
+      </GameArtSearch>
 
       <form
         className="binding-form"

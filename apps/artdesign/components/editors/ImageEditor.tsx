@@ -2,10 +2,16 @@
 
 // Atomic image / portrait / mouth-set editor: mouth-anchor drag overlay, takes, prompt and seed
 // history, review status, and the live stage preview.
-import type { SourceAsset } from "@dark-tower/pack-core";
+import {
+  CAMERA_KEYFRAMES_MAX,
+  type CameraMove,
+  cameraMoveSchema,
+  type SourceAsset,
+} from "@dark-tower/pack-core";
 import { type PointerEvent, useMemo, useRef, useState } from "react";
 import { type Anchor, own } from "../../lib/authoring.ts";
 import { ownerOf, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
+import { GameArtSearch, poolsWith } from "./BeatEditor.tsx";
 import { type EditorContext, PromptHistory, StatusField, TakeStrip } from "./parts.tsx";
 import { StagePreview } from "./StagePreview.tsx";
 
@@ -128,14 +134,143 @@ function AnchorOverlay(props: {
   );
 }
 
+const NEW_MOVE: CameraMove = {
+  durationMs: 8000,
+  keyframes: [
+    { at: 0, x: 0.5, y: 0.5, zoom: 1 },
+    { at: 1, x: 0.5, y: 0.5, zoom: 1.2 },
+  ],
+};
+
+const FIELDS = [
+  { name: "at", min: 0, max: 1, step: 0.05 },
+  { name: "x", min: 0, max: 1, step: 0.05 },
+  { name: "y", min: 0, max: 1, step: 0.05 },
+  { name: "zoom", min: 1, max: 4, step: 0.1 },
+] as const;
+
+/** A painting's pan and zoom: keyframes over the move's time, shown live in the stage preview. */
+function CameraEditor(props: {
+  move: CameraMove | undefined;
+  problem: string | undefined;
+  disabled: boolean;
+  onChange: (move: CameraMove | undefined) => void;
+  onSave: () => void;
+}) {
+  const { move, disabled, onChange } = props;
+  const frames = move?.keyframes ?? [];
+  const addKeyframe = () => {
+    const [from, to] = frames.slice(-2);
+    if (move === undefined || from === undefined || to === undefined) return;
+    const middle = { ...from, at: round((from.at + to.at) / 2) };
+    onChange({ ...move, keyframes: [...frames.slice(0, -1), middle, to] });
+  };
+  return (
+    <fieldset className="camera-move">
+      <legend>Camera move</legend>
+      {move === undefined ? (
+        <button type="button" disabled={disabled} onClick={() => onChange(NEW_MOVE)}>
+          Add camera move
+        </button>
+      ) : (
+        <>
+          <label className="field inline">
+            <span>Move seconds</span>
+            <input
+              type="number"
+              min={1}
+              step={0.5}
+              value={move.durationMs / 1000}
+              disabled={disabled}
+              onChange={(event) =>
+                onChange({ ...move, durationMs: Math.round(Number(event.target.value) * 1000) })
+              }
+            />
+          </label>
+          <p className="muted small">at: 0 start to 1 end. x, y: the point to close in on.</p>
+          {frames.map((frame, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: keyframes have no id; order is identity.
+            <div className="row-actions" key={index}>
+              {FIELDS.map((field) => (
+                <label className="field inline" key={field.name}>
+                  <span>{field.name}</span>
+                  <input
+                    type="number"
+                    aria-label={`Keyframe ${index + 1} ${field.name}`}
+                    min={field.min}
+                    max={field.max}
+                    step={field.step}
+                    value={frame[field.name]}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      onChange({
+                        ...move,
+                        keyframes: frames.map((item, at) =>
+                          at === index
+                            ? { ...item, [field.name]: Number(event.target.value) }
+                            : item,
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              ))}
+              <button
+                type="button"
+                aria-label={`Remove keyframe ${index + 1}`}
+                disabled={disabled || frames.length <= 2}
+                onClick={() =>
+                  onChange({ ...move, keyframes: frames.filter((_, at) => at !== index) })
+                }
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <div className="row-actions">
+            <button
+              type="button"
+              disabled={disabled || frames.length >= CAMERA_KEYFRAMES_MAX}
+              onClick={addKeyframe}
+            >
+              Add keyframe
+            </button>
+            <button type="button" disabled={disabled} onClick={() => onChange(undefined)}>
+              Remove camera move
+            </button>
+          </div>
+        </>
+      )}
+      {props.problem !== undefined && (
+        <p className="small error" role="alert">
+          {props.problem}
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={disabled || props.problem !== undefined}
+        onClick={props.onSave}
+      >
+        Save camera move
+      </button>
+    </fieldset>
+  );
+}
+
 export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic }) {
   const [draft, setDraft] = useState<Atomic>(asset);
   const [lore, setLore] = useState(asset.lore ?? "");
+  const [move, setMove] = useState(asset.camera);
+  const parsed = move === undefined ? undefined : cameraMoveSchema.safeParse(move);
+  const problem = parsed?.success === false ? parsed.error.issues[0]?.message : undefined;
   const owner = draft.file === undefined ? ctx.packId : ownerOf(ctx.rows, ctx.packId, draft.file);
-  const library = useMemo(
-    () => stageLibraryOf(ctx.rows, ctx.packId, { assets: { [ctx.row.id]: draft } }),
-    [ctx.rows, ctx.packId, ctx.row.id, draft],
-  );
+  // The preview plays the move being edited; an unfinished one is left out until it is valid.
+  const library = useMemo(() => {
+    const shown: Atomic = { ...draft };
+    if (move !== undefined && cameraMoveSchema.safeParse(move).success) shown.camera = move;
+    else delete shown.camera;
+    return stageLibraryOf(ctx.rows, ctx.packId, { assets: { [ctx.row.id]: shown } });
+  }, [ctx.rows, ctx.packId, ctx.row.id, draft, move]);
   const loadError = (file: string) => () => {
     const message = `cannot load image ${owner}/${file}; the server log has the GF_MEDIA_READ or GF_MEDIA_PATH reason.`;
     console.error(`[GF_MEDIA_LOAD] ${message}`);
@@ -212,6 +347,26 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
           Save lore
         </button>
       </form>
+      {draft.kind === "image" && (
+        <CameraEditor
+          move={move}
+          problem={problem}
+          disabled={!ctx.editable || ctx.busy}
+          onChange={setMove}
+          onSave={() => {
+            const next: Atomic = { ...draft };
+            if (move === undefined) delete next.camera;
+            else next.camera = move;
+            saveDraft(next);
+          }}
+        />
+      )}
+      <GameArtSearch
+        ctx={ctx}
+        modalities={["image"]}
+        kind={draft.kind}
+        pools={poolsWith(ctx.rows, ctx.row.id)}
+      />
       <StagePreview library={library} refFor={() => ctx.row.id} moods={[]} onError={ctx.notify} />
     </div>
   );

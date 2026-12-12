@@ -61,6 +61,7 @@ export function StagePreview(props: StagePreviewProps) {
         beat={{ id: props.beatId ?? "artdesign.preview", ref, key: `${replay}:${variant}` }}
         variant={variant}
         mood={mood}
+        cameraMoves
         onError={report}
       />
     </section>
