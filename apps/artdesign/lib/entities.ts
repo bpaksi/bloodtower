@@ -1,6 +1,6 @@
 // The game-centric view of a pack (issue #1046): which sidebar bucket a row belongs to, read from
-// the row's section and the id prefix of an asset. Pure, so the client runs it. The pack-v3 schema
-// is unchanged (Bob, 2026-12-12).
+// the row's section, then an asset's id prefix, then its type. Pure, so the client runs it. The
+// pack-v3 schema is unchanged (Bob, 2026-12-12).
 import type { Row } from "./rows.ts";
 
 /** The game buckets, in sidebar order. */
@@ -40,8 +40,22 @@ const PREFIXES = new Map<string, Bucket>(
   } as const),
 );
 
+/**
+ * Where an asset with no listed prefix goes, by its pack-v3 type: an atomic's sub-kind, or
+ * `composite`. Pictures (board art, glyphs, glow) stay in All Assets.
+ */
+const TYPES = new Map<string, Bucket>(
+  Object.entries({
+    voice: "beats",
+    caption: "beats",
+    composite: "beats",
+    mouth_set: "characters",
+    portrait: "characters",
+  } as const),
+);
+
 /** The row's game bucket; undefined when only All Assets lists it. */
-export function bucketOf(row: Pick<Row, "section" | "id">): Bucket | undefined {
+export function bucketOf(row: Pick<Row, "section" | "id" | "kind" | "detail">): Bucket | undefined {
   switch (row.section) {
     case "beats":
     case "quests":
@@ -50,7 +64,9 @@ export function bucketOf(row: Pick<Row, "section" | "id">): Bucket | undefined {
       return "characters";
     case "assets": {
       const dot = row.id.indexOf(".");
-      return dot === -1 ? undefined : PREFIXES.get(row.id.slice(0, dot));
+      const prefix = dot === -1 ? undefined : PREFIXES.get(row.id.slice(0, dot));
+      // A listed prefix wins over the type.
+      return prefix ?? TYPES.get(row.detail ?? row.kind);
     }
   }
 }

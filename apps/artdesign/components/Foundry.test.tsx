@@ -101,7 +101,7 @@ describe("Foundry shell", () => {
   });
 
   it("opens All Assets for a row no game bucket holds", () => {
-    shell("assets:sage-portrait");
+    shell("assets:gate-sfx");
     expect(selectedView()).toBe("All Assets");
   });
 
