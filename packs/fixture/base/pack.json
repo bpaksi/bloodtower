@@ -1996,6 +1996,16 @@
       "kind": "image",
       "file": "assets/bd.dawn.webp"
     },
+    "board.lantern": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/board.lantern.webp"
+    },
+    "board.lantern~extinguished": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/board.lantern~extinguished.webp"
+    },
     "cue.flash": {
       "type": "atomic",
       "kind": "tower_cue",
