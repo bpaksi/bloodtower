@@ -53,11 +53,11 @@ export const REPOS = [
 /** The folders the command makes when they are missing (repo folders aside). */
 const FOLDERS = ["work", "data", "asset-studio-work", "packs-src", "packs"];
 
-/** Bloodtower 4787, the web page 3000 (`pnpm dev`) and Gamefoundry 4799. */
+/** Bloodtower 4787, the web page 3000 (`pnpm dev`) and artdesign 4799. */
 export const PORTS = [
   { port: 4787, what: "Bloodtower" },
   { port: 3000, what: "the Bloodtower web page (pnpm dev)" },
-  { port: 4799, what: "Gamefoundry" },
+  { port: 4799, what: "artdesign" },
 ];
 
 const MIN_NODE = [22, 13];
@@ -105,9 +105,11 @@ export function envTemplate(root) {
     "# Copy the lines you want into your shell profile. Paths only: never put a secret here.",
     `BLOODTOWER_HOME=${shellQuote(root)}`,
     `PACKS_DIR=${shellQuote(join(root, "packs"))}`,
-    `GAMEFOUNDRY_PACKS_ROOT=${shellQuote(join(root, "packs-src"))}`,
+    `ARTDESIGN_PACKS_ROOT=${shellQuote(join(root, "packs-src"))}`,
     "# asset-studio's folder; point it at asset-studio's one-asset render program.",
     `PACK_STUDIO_RENDERER=${shellQuote(join(root, "asset-studio"))}`,
+    "# Optional Gamefoundry Docker service (a sibling checkout outside the root, never started here).",
+    "GAMEFOUNDRY_URL='http://127.0.0.1:8000'",
     "",
   ].join("\n");
 }
@@ -498,7 +500,7 @@ export async function setupMachine({
       `  export BLOODTOWER_HOME=${root}`,
       "  pnpm --dir apps/bloodtower build     (once, and after each pull)",
       "  pnpm --dir apps/bloodtower start     Bloodtower on port 4787",
-      "  pnpm --dir apps/gamefoundry dev      Gamefoundry on http://localhost:4799",
+      "  pnpm --dir apps/artdesign dev        artdesign on http://localhost:4799",
       "  The TV opens http://<this machine>:4787/board (the Story board).",
       "  Each iPad opens http://<this machine>:4787/join (the hero's device; /device after joining).",
       "",

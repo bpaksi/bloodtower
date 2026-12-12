@@ -24,8 +24,8 @@ $BLOODTOWER_HOME/
 | Bloodtower packs | `$BLOODTOWER_HOME/packs` | `~/BloodTower/packs` | `PACKS_DIR`, then `.wt.json` `packsDir` |
 | Bloodtower SQLite (main checkout) | `$BLOODTOWER_HOME/data` | `apps/bloodtower/data` | `DATA_DIR`, then `.wt.json` `dataDir` |
 | `simulate.ts --tuning-pass` packs | `$BLOODTOWER_HOME/packs` if it holds `test/manifest.json` | `~/BloodTower/packs` likewise | `--packs-dir` |
-| Gamefoundry packs root | `$BLOODTOWER_HOME/packs-src` | `~/Development/Personal/BloodTower-Packs` | `GAMEFOUNDRY_PACKS_ROOT` |
-| Gamefoundry compiled packs | `$BLOODTOWER_HOME/packs` | `~/BloodTower/packs` | `PACKS_DIR` |
+| artdesign packs root | `$BLOODTOWER_HOME/packs-src` | `~/Development/Personal/BloodTower-Packs` | `ARTDESIGN_PACKS_ROOT` |
+| artdesign compiled packs | `$BLOODTOWER_HOME/packs` | `~/BloodTower/packs` | `PACKS_DIR` |
 | asset-studio work folder | `$BLOODTOWER_HOME/asset-studio-work` (layout only) | unchanged | pass `--work-folder` to `pnpm assets:*` |
 
 A blank value counts as unset, a leading `~` is expanded, a relative path is read from the current folder, and a trailing slash is dropped. Only `pnpm setup:machine` (below) creates these folders; otherwise make the ones you use.
@@ -51,10 +51,14 @@ Steps:
 3. **Repos.** Clones `bpaksi/bloodtower` into `bloodtower/`, the three `bpaksi/bloodtower-pack-*` repos into `packs-src/`, and `bpaksi/asset-studio` into `asset-studio/`, then runs `git lfs pull` in each pack repo. A repo already there is fetched and, when clean and only behind, fast-forwarded. It is never reset, checked out or merged. It is skipped and reported when it has uncommitted or untracked changes, unpushed commits, a branch with no upstream, a detached HEAD or a diverged branch, when it is not the expected repo, or when it is the checkout the command runs from. The dry run applies the same rules against the upstream as last fetched. A git error in one repo is reported and that repo is skipped; the run goes on. A clone that fails after making its folder removes that folder.
 4. **Install.** `pnpm install --frozen-lockfile` in `bloodtower/` and `asset-studio/`.
 5. **Packs.** Release-compiles base, ruined-keep and dracula with pack-core's `compilePack` into `packs/<pack id>/`. A pack that fails (a draft asset, missing media) is reported and the others still compile. A skipped pack repo is not compiled (nor are the stories when the base repo is skipped), so its compiled pack stays as it was.
-6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR`, `GAMEFOUNDRY_PACKS_ROOT` and `PACK_STUDIO_RENDERER` pointing under the root, only when the file is missing. Values are single-quoted, so a root with a space works in a shell profile. Paths only; it never holds a secret.
-7. **Table.** Warns when port 4787 (Bloodtower), 3000 (the web page in `pnpm dev`) or 4799 (Gamefoundry) is busy, or when `bloodtower/` has no build yet. Then prints how to start Bloodtower and Gamefoundry, and what the TV (`/board`) and the iPads (`/join`) open.
+6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR`, `ARTDESIGN_PACKS_ROOT` and `PACK_STUDIO_RENDERER` pointing under the root, plus `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` (the optional Gamefoundry service, below), only when the file is missing. Values are single-quoted, so a root with a space works in a shell profile. Paths and a local URL only; it never holds a secret. It never overwrites an existing file: on a machine that already has one, rename `GAMEFOUNDRY_PACKS_ROOT` to `ARTDESIGN_PACKS_ROOT` and add `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` by hand.
+7. **Table.** Warns when port 4787 (Bloodtower), 3000 (the web page in `pnpm dev`) or 4799 (artdesign, `apps/artdesign`) is busy, or when `bloodtower/` has no build yet. Then prints how to start Bloodtower and artdesign (`pnpm --dir apps/artdesign dev`), and what the TV (`/board`) and the iPads (`/join`) open.
 
 It exits non-zero for no root, a missing or broken tool, a failed clone, fetch, git query, `git lfs pull`, install or release compile. Skipped repos and warnings do not fail it. The end of the output lists every skipped repo with its reason and every error again. A rerun with nothing new upstream and nothing skipped ends with "Nothing changed." A port that cannot be checked (EACCES, say) is a warning with its error, not "busy". `--root` needs a folder: `--root --dry-run` is refused.
+
+### Gamefoundry (optional Docker service)
+
+Gamefoundry is a separate Docker service, kept as a sibling checkout at `~/Development/Personal/gamefoundry`, outside `$BLOODTOWER_HOME`. `setup:machine` never clones, builds or starts it, and does not check its port (8000). Clone and start it yourself when you want it; `GAMEFOUNDRY_URL` (default `http://127.0.0.1:8000`) tells artdesign where to reach it.
 
 ### Moving an existing machine into the layout
 

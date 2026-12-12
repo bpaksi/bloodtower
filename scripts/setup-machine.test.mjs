@@ -400,13 +400,16 @@ describe("setupMachine", () => {
       const text = readFileSync(join(root, ENV_TEMPLATE), "utf8");
       assert.match(text, new RegExp(`^BLOODTOWER_HOME='${root}'$`, "m"));
       assert.match(text, new RegExp(`^PACKS_DIR='${join(root, "packs")}'$`, "m"));
-      assert.match(text, new RegExp(`^GAMEFOUNDRY_PACKS_ROOT='${join(root, "packs-src")}'$`, "m"));
+      assert.match(text, new RegExp(`^ARTDESIGN_PACKS_ROOT='${join(root, "packs-src")}'$`, "m"));
       assert.match(text, new RegExp(`^PACK_STUDIO_RENDERER='${join(root, "asset-studio")}'$`, "m"));
+      assert.match(text, /^GAMEFOUNDRY_URL='http:\/\/127\.0\.0\.1:8000'$/m);
+      assert.doesNotMatch(text, /GAMEFOUNDRY_PACKS_ROOT/);
     });
 
-    test("prints how to start Bloodtower and Gamefoundry and what the iPads and TV open", () => {
+    test("prints how to start Bloodtower and artdesign and what the iPads and TV open", () => {
       assert.match(result.text, /pnpm --dir apps\/bloodtower start/);
-      assert.match(result.text, /pnpm --dir apps\/gamefoundry dev/);
+      assert.match(result.text, /pnpm --dir apps\/artdesign dev/);
+      assert.doesNotMatch(result.text, /apps\/gamefoundry/);
       assert.match(result.text, /iPad/);
       assert.match(result.text, /TV/);
       assert.match(result.text, /\/board/);
@@ -428,7 +431,8 @@ describe("setupMachine", () => {
     // that copied the machine's current env (the easy way to "fill in" a value) would leak them.
     const planted = {
       PACKS_DIR: "sk-planted-packs-dir",
-      GAMEFOUNDRY_PACKS_ROOT: "sk-planted-packs-root",
+      ARTDESIGN_PACKS_ROOT: "sk-planted-packs-root",
+      GAMEFOUNDRY_URL: "sk-planted-gamefoundry-url",
       PACK_STUDIO_RENDERER: "sk-planted-renderer",
       GEMINI_API_KEY: "sk-planted-api-key",
     };
@@ -442,12 +446,13 @@ describe("setupMachine", () => {
     for (const value of Object.values(planted)) assert.ok(!text.includes(value), value);
     const lines = text.split("\n").filter((line) => /^[A-Z_]+=/.test(line));
     assert.deepEqual(lines.map((line) => line.split("=")[0]).sort(), [
+      "ARTDESIGN_PACKS_ROOT",
       "BLOODTOWER_HOME",
-      "GAMEFOUNDRY_PACKS_ROOT",
+      "GAMEFOUNDRY_URL",
       "PACKS_DIR",
       "PACK_STUDIO_RENDERER",
     ]);
-    for (const line of lines) {
+    for (const line of lines.filter((item) => !item.startsWith("GAMEFOUNDRY_URL="))) {
       assert.ok(line.slice(line.indexOf("=") + 1).startsWith(`'${root}`), `${line} under the root`);
     }
   });
@@ -732,7 +737,8 @@ describe("setupMachine", () => {
       probe: (name) => (name === "node" ? "v20.0.0" : okProbe(name)),
     });
     assert.equal(result.exitCode, 0, result.text);
-    assert.match(result.text, /warning.*4799/i);
+    assert.match(result.text, /warning.*4799 \(artdesign\)/i);
+    assert.doesNotMatch(result.text, /Gamefoundry/);
     assert.match(result.text, /warning.*Node/i);
     assert.match(result.text, /warning.*build/i);
   });
