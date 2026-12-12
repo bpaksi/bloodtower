@@ -30,7 +30,49 @@ const html = (value: LastChoiceScene) =>
 
 const count = (markup: string, part: string) => markup.split(part).length - 1;
 
+const dialogLines = (markup: string): string[] =>
+  Array.from(markup.matchAll(/<p[^>]*data-dialog-line=""[^>]*>([^<]*)<\/p>/g), (m) => m[1] ?? "");
+
+const voteLineText = (markup: string): string => {
+  const match = markup.match(/<div data-vote-line="">([\s\S]*?)<\/div>/);
+  return (match?.[1] ?? "").replace(/<[^>]+>/g, "");
+};
+
 describe("the last choice on the Story board (C5/09, DEC-954)", () => {
+  it("splits last-choice.line into two <= 120-character caption rows preserving the approved wording", () => {
+    const markup = html(choice(["a", "b"], [], ["a"]));
+    const rows = dialogLines(markup);
+    expect(rows).toEqual([
+      "The Warden falls. Beneath the keep lies the shard he swore to guard.",
+      "Shatter it for good, or swear his oath and guard it in his place.",
+      "Choose together.",
+    ]);
+    expect(count(markup, 'data-vote-line=""')).toBe(1);
+    expect(voteLineText(markup)).toBe(
+      "The Warden falls. Beneath the keep lies the shard he swore to guard. Shatter it for good, or swear his oath and guard it in his place.",
+    );
+    for (const row of rows) {
+      expect(row.length).toBeLessThanOrEqual(120);
+    }
+  });
+
+  it("keeps every rendered caption row <= 120 characters across ask, ticks, and tie states", () => {
+    const tie = { ...choice(["a", "b", "c", "d"]), round: 2 } as unknown as LastChoiceScene;
+    const states = [
+      choice(["a"]),
+      choice(["a", "b", "c", "d"]),
+      choice(["a", "b", "c", "d"], ["a", "b", "c"]),
+      tie,
+    ];
+    for (const state of states) {
+      const rows = dialogLines(html(state));
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row.length).toBeLessThanOrEqual(120);
+      }
+    }
+  });
+
   it("puts a one-hero party's offer on the board with both choices", () => {
     const markup = html(choice(["a"]));
     expect(markup).toContain('data-vote-for="a"');
