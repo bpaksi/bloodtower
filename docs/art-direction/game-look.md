@@ -8,7 +8,8 @@ Files in this folder:
 | File | What |
 | --- | --- |
 | `moodboard.png` | Existing art + palette swatches + font samples |
-| `mocks/story-board-1920x1080.png` | Story board mock (Mac browser, full screen on the TV, display only) |
+| `mocks/story-board-v4.1.html` | **Locked Story board reference** (v4.1, §4b): open it in a browser; `?state=`, `?groups=`, `?ids=1` pick what it shows |
+| `mocks/story-board-1920x1080.png` | Earlier Story board mock (before v4.1; layout superseded by §4b) |
 | `mocks/ipad-2048x1536.png` | iPad mock (one hunter tab) |
 | `mocks/story-board.html`, `mocks/ipad.html`, `mocks/moodboard.html` | Static HTML/CSS source of the above (uses the real kit art by relative path) |
 | `mocks/render.py` | Playwright (python) renderer for the three PNGs |
@@ -61,18 +62,86 @@ Art treatment in UI: `filter: sepia(.2–.55) contrast(1.05–1.15)` so AI art s
 
 ## 4. Layouts
 
-- **Story board (1920x1080, TV, display only; V2-1, V2-8, PRD-2)**: no buttons, no hover, no choices, no host controls, nothing to touch. Fixed zones:
-  - **Header**: left = *phase/night* zone (night numeral 64px + phase name); centre = chapter title; right = *skulls* zone (supply and dropped tonight, 64px numerals).
-  - **Left sidebar**: display-only hunter roll (cartouches). Each shows name, *public* status only (`Choosing`, `Locked`, `Sitting out` once public at Continue, `Away` for absent) and *corruption* as a 56px numeral. Never the deed a hunter picked (SC-2, R3-6). The roll follows the hunter currently acting (blood inner rule) or cycles when nobody acts.
-  - **Main story view**: parchment scene page (kicker, title, narration ≥32px, shared still). Below it the *party items* zone (count 52px + item + carrier).
-  - **Next-step prompt** (V2-3): always present, full width under the story, Cormorant SC 60px candle on a blood band, e.g. "Waiting on Wren, Tomas".
-  - **Right**: the acting hunter's *public* view (portrait, corruption and carried-item numerals, carried items). Private content never appears on the Story board.
+- **Story board (1920x1080, TV, display only; V2-1, V2-8, PRD-2)**: no buttons, no hover, no choices, no host controls, nothing to touch. Private content never appears on it, and never the deed a hunter picked (SC-2, R3-6). Its zones are the v4.1 layout in §4b, which replaces the earlier header / roll / story / acting-hunter layout.
   - **Cut scenes play full-screen**: the whole board ink-fades to void (1200 ms), clip plays edge-to-edge with letterbox in `--bt-void`, captions centred bottom in Cormorant Garamond italic 44px bone with candle `<mark>`; the board returns with a page turn.
 - **iPad (2048x1536)**: top ribbon tabs, one per hunter, wax seal when a choice is waiting. Left: parchment "What You Found" page (stamped "For Wren Alone" on privates). Right: "Choose Thy Deed" choice panels (illustrated thumb + verb + italic line), satchel panel, the device half of the next-step prompt (highlighted when it is this hunter's turn), and host/utility controls: Replay last, Story log, Pause (Begin, Continue and Won/Lost appear in the same slot when the step calls for them; V2-2, V2-5, V2-6). All choices and host controls live on iPads/phones only.
 
 ## 4a. TV-distance type rule (Story board)
 
-The Story board is read from the couch on a TV at 1920x1080. Every glyph, including labels, kickers and captions, is **≥ 28 px**; key numbers (night, skulls, corruption, item counts) are **≥ 48 px** (the mock uses 52–64 px); the next-step prompt is ≥ 56 px. Body weight 500, no light weights, high contrast (bone or candle on soot, iron-gall on parchment; never blood text on soot). Check: view the PNG at 25% size; if a word can't be read, it is too small. iPad: body ≥ 28 CSS px too (at the 2048x1536 mock scale that is 56 mock px for body; the current iPad mock is a layout sketch, not a type spec).
+The Story board is read from the couch on a TV at 1920x1080. Every glyph, including labels, kickers and captions, is **≥ 28 px**. In the v4.1 layout (§4b) the ledger and status strip are compact, so their numbers sit at that same floor; elsewhere a key number standing on its own (item counts, rolls) stays **≥ 48 px**. Body weight 500, no light weights, high contrast (bone or candle on soot, iron-gall on parchment; never blood text on soot). Check: view a screenshot at 25% size; if a word can't be read, it is too small. iPad: body ≥ 28 CSS px too (at the 2048x1536 mock scale that is 56 mock px for body; the current iPad mock is a layout sketch, not a type spec).
+
+## 4b. Story board layout v4.1 (locked, #1034)
+
+Bob locked this layout on 2026-12-11 and ruled the open points on 2026-12-12 ([#1034](https://github.com/bpaksi/bloodtower/issues/1034)). The reference is [`mocks/story-board-v4.1.html`](mocks/story-board-v4.1.html); its art, names and numbers are placeholders.
+
+### Geometry
+
+All sizes are for the **1920x1080 reference stage**. On another viewport the stage scales by `min(width / 1920, height / 1080)` and stays centred, with the backdrop filling the rest: 0.75 at 1440x900 (art 984x553.5, lantern 45x96.75), 0.667 at 720p. Frame, rails, lantern and flourish scale; **type scales up with the stage but never below 28 px**. Nothing clips or overflows.
+
+| Zone | Position and size (reference px) |
+| --- | --- |
+| Status strip | x 290, y 14, 1340 x 58 |
+| Frame (dark bronze, 14 px rule) | x 290, y 86, 1340 x 766 outside |
+| Art | **1312 x 738** (16:9, about 68.3% of the width), inside the frame |
+| Caption band | x 290, y 862, 1340 x 120 |
+| Side rails | 262 wide, 14 in from each edge, top at y 86 (level with the frame) |
+| Lantern | **60 x 129**, 24 from the left, 18 from the bottom |
+| Bottom-right flourish | 130 x 90, 20 from the right and bottom |
+
+The art is never overlaid by a caption and never shrunk to make room.
+
+### Backdrop and frame
+
+A faded map with fog, and darker corners. No red circles on the map and no circles on the bottom corners. The center art (`StageLayer`, pack-v3) sits inside the dark-bronze frame.
+
+| Token | Hex | Role |
+| --- | --- | --- |
+| `--bt-bronze` | `#6b4a26` | Frame, rail and strip rules, lantern body |
+| `--bt-bronze-hi` | `#a9814a` | Lit edge of the frame, flourish, pill rule |
+| `--bt-bronze-dark` | `#2b1c0e` | Shadow side of the frame, dividers |
+
+The rest is §2: `--bt-void` behind, `--bt-soot` panel fill, `--bt-bone` text, `--bt-parchment-dark` labels and `unavailable`, `--bt-candle` chapter title and HP, `--bt-flame` corruption, `--bt-blood` the `Out` pill. These three bronze tokens are not in `tokens.css` yet.
+
+### Status strip and side-border ledger
+
+- **Strip** (global only): chapter title, day/clock phase, seals, quest progress and the shared party purse (DEC-911 / DEC-944).
+- **Rails** hold the group stats, top-aligned, so the lantern and flourish stay clear:
+
+| Groups | Left rail | Right rail |
+| --- | --- | --- |
+| 1 | the group | empty |
+| 2 | one group | one group |
+| 3 | the largest (2-hero) group | the two 1-hero groups, stacked |
+| 4 | two groups | two groups |
+
+- Each hero shows name, HP and corruption pips (`✠`; `✠ none` for zero). Long names wrap.
+- **`Out`**: only when `hp === 0`. The slot is dimmed and a small crimson pill with a bronze rule reads `Out` in place of HP. This pill is the one exception to the no-pills rule in §7.
+- **Unknown** HP or corruption reads `unavailable`, never `0`.
+- Items are not in the ledger; they stay in Gear → Current Party.
+
+### Caption band
+
+Captions and hints go in the band below the frame: **2 lines at most**, Cormorant Garamond italic, ≥ 28 px (34 px at 1920x1080). `OutcomeVote`'s `last-choice.line` shows as two rows of ≤ 120 characters each, over the same approved audio clip.
+
+### Lantern and flourish
+
+- The lantern is bottom-left, **lit** with a strong flicker and an idle flare at random times. The flare is not tied to game state.
+- **Extinguished** (dark glass, no glow) on a loss. Lit on `OutcomeVote` and a win.
+- `prefers-reduced-motion: reduce`: a steady warm glow, no flicker and no flare.
+- The art is a Base-pack lantern (lit and extinguished); until it lands, a drawn SVG/CSS lantern stands in.
+- The bottom-right corner keeps a plain flourish.
+
+### Screen shell
+
+| Screens | Shell |
+| --- | --- |
+| Startup | `BoardBackdrop` |
+| Move, place, Battle, Tomb, Tower, ChapterCard, SealBreak, Pause, Gear | v4.1: backdrop, frame, strip, rails, caption band, lantern |
+| `OutcomeVote`, Win, Loss | v4.1 frame, caption band and lantern; **strip and rails hidden** |
+
+Tomb (map + view), Tower (level map + view) and Battle (foe + beats) render inside the 1312x738 art area.
+
+`SHOW_ASSET_IDS=1`: the asset id label sits **top-right**, clear of the lantern. It is debug chrome, outside the 28 px rule.
 
 ## 5. Motion
 
