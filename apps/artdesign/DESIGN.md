@@ -16,7 +16,7 @@ Stitch project [`10481576064631006815`](https://stitch.google.com/projects/10481
 
 The project's fourth item is a generated village painting, not a reference screen.
 
-This file fixes the values listed below. For anything it doesn't give (type sizes, text colours, status colours, spacing), follow the screens.
+The token values below come from #1045 and from the project's design system, **Quiet Studio** (`657c28b6afb140669266bdaa4ec8b003`), as [recorded on #1045](https://github.com/bpaksi/bloodtower/issues/1045#issuecomment-7651791049). Where the two differ, #1045 wins. For layout detail this file doesn't give, follow the screens.
 
 ## Principles
 
@@ -28,24 +28,84 @@ This file fixes the values listed below. For anything it doesn't give (type size
 
 The palette is functional and dark only.
 
+### Surfaces and accent
+
 | Role | Value | Use |
 | --- | --- | --- |
-| Canvas | `#111214` | App background and the Center Stage |
-| Panel | `#17191C` | Top bar, sidebar, inspector, drawer and modals |
-| Hairline | `#272A30`, 1px | Every divider and panel edge |
-| Accent | `#5E6AD2` | Used sparingly: selection, the active tab, the primary action |
-| Status | Semantic tones | Status only, never decoration. Each state reads as a distinct tone plus its word, so colour is never the only signal |
+| Canvas | `#111214` | App background, the Center Stage and input fields |
+| Panel | `#17191C` | Top bar, sidebar, inspector, cards, drawer, menus and modals |
+| Hairline | `#272A30`, 1px | Every divider, panel edge and control border |
+| Hover border | `#3A3E47` | Secondary button on hover |
+| Row hover | `#1F2227` | List and tree rows on hover |
+| Accent | `#5E6AD2` | Used sparingly: selection, the active tab, the primary action, focus rings |
+| Accent hover | `#6E79DC` | Primary action on hover |
+| Accent pressed | `#4E59B8` | Primary action while pressed |
+| Selected row | `rgba(94, 106, 210, 0.14)` | With a 2px accent left indicator or accent text |
+| Active chip | `rgba(94, 106, 210, 0.12)` | With a 1px accent border |
+| Floating shadow | `0 8px 24px rgba(0, 0, 0, 0.45)` | Menus, dropdowns and popovers only |
+
+### Text
+
+| Role | Value | Use |
+| --- | --- | --- |
+| Primary | `#F2F4F8` | Body text, headings, button labels |
+| Secondary | `#9BA1A6` | Secondary labels, ghost and icon buttons |
+| Muted | `#686E76` | Disabled text, inactive icons, axis prefixes (`X`, `Y`) |
+
+### Status
+
+Status tones are for status only, never decoration. Each state reads as its tone plus its word, so colour is never the only signal.
+
+| State | Value | Design system token |
+| --- | --- | --- |
+| `missing`, errors | `#FFB4AB` | `error` |
+| `draft` | `#FFB867` | `tertiary` |
+| `final`, success | `#4CB782` | None: the design system defines no success colour |
 
 ### Typography
 
-| Family | Use |
-| --- | --- |
-| `Inter` | All interface text |
-| `JetBrains Mono` | Machine values: coordinates, keyframe `X` / `Y` / `Zoom`, IDs and readouts |
+`Inter` carries all interface text. `JetBrains Mono` is for coordinates, dimensions, percentages, hex codes and numeric input values, with `font-variant-numeric: tabular-nums` so numbers don't jitter while scrubbing.
 
-### Spacing and fixed dimensions
+| Token | Family | Size / line height | Weight | Letter spacing |
+| --- | --- | --- | --- | --- |
+| `headline-lg` | Inter | 28px / 36px | 600 | -0.02em |
+| `headline-md` | Inter | 22px / 28px | 600 | -0.015em |
+| `headline-sm` | Inter | 18px / 24px | 600 | -0.01em |
+| `title-md` | Inter | 15px / 20px | 600 | -0.005em |
+| `title-sm` | Inter | 13px / 18px | 600 | normal |
+| `body-md` | Inter | 14px / 22px | 400 | normal |
+| `body-sm` | Inter | 13px / 20px | 400 | normal |
+| `label-md` | Inter | 12px / 16px | 500 | 0.01em |
+| `label-sm` | Inter | 11px / 14px | 500 | 0.02em |
+| `mono-md` | JetBrains Mono | 13px / 18px | 400 | normal |
+| `mono-sm` | JetBrains Mono | 11px / 16px | 400 | normal |
+
+### Spacing
 
 Padding and whitespace are generous: give content room instead of packing more onto a screen.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `space-xs` | 4px | A label and its input, toolbar icons |
+| `space-sm` | 8px | Controls within a group, row side padding |
+| `space-md` | 16px | Panel and card padding, button side padding |
+| `space-lg` | 24px | Between property groups |
+| `space-xl` | 32px | The largest step |
+| `gutter` | 16px | Grid gutters in modals, asset browsers and pack settings |
+| `margin` | 24px | Outer margins of those grids |
+
+### Corner radii
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `sm` | 2px | Smallest step |
+| `DEFAULT` | 4px | Buttons, inputs, checkboxes, chips |
+| `md` | 6px | Intermediate step |
+| `lg` | 8px | Cards, inspector groups, floating menus |
+| `xl` | 12px | Modals |
+| `full` | 9999px | Fully round |
+
+### Fixed dimensions
 
 | Part | Size |
 | --- | --- |
@@ -53,6 +113,8 @@ Padding and whitespace are generous: give content room instead of packing more o
 | Left sidebar width | 260px |
 | Right inspector width | 360px |
 | Center Stage | Fluid: the remaining width |
+| List and tree row height | 32px to 36px |
+| Checkbox and radio | 16px |
 | Hairline | 1px |
 
 ## Studio shell
@@ -136,17 +198,29 @@ Each type has its own Center Stage and inspector tabs. A control that means noth
 ### Foes & Bosses
 
 - **Stage:** the visual canvas, with camera and glow.
-- **Tabs:** tailored visual tabs, battle and taunt audio, and `Used in Beats`.
-- Lip-sync appears only when the foe has a speaking character entry.
+- **Tabs:**
+  - `Visual & Motion`: the camera move and glow.
+  - `Battle & Taunt Audio`
+  - `Moods & Lip-Sync`: shown only when the foe has a speaking character entry. Without one there is no lip-sync control.
+  - `Media & Takes`
+  - `Used in Beats`
 
 ### Items & Relics
 
 - **Stage:** the item art preview.
-- **Tabs:** lore and caption, discovery SFX, `Media & Takes`, `Used in Beats`.
+- **Tabs:**
+  - `Lore & Caption`
+  - `Discovery SFX`
+  - `Media & Takes`
+  - `Used in Beats`
 
 ### Audio & Tower
 
-- **Stage:** the waveform with a BS.1770 LUFS loudness readout, inline audition, the pool variant strip and the tower cue preview.
+- **Stage:** the waveform with a BS.1770 LUFS loudness readout and inline audition.
+- **Tabs:**
+  - `Variants`: the pool variant strip, for pools only.
+  - `Tower Cue`: the tower cue preview, for cues only.
+  - `Media & Takes`
 - A loudness that can't be measured shows as unavailable, never as zero.
 
 ### All Assets
