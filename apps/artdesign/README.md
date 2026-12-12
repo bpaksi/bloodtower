@@ -60,9 +60,13 @@ The **Studio** panel under the top bar runs `@dark-tower/pack-core/studio` on th
 
 In story mode the studio writes only the story pack: redoing, approving or adding to a base row is refused (`GF_BASE_READONLY`).
 
-## Local AI helper (optional)
+## AI helper (optional)
 
-Artdesign can ask a local OpenAI-compatible server (Ollama, an MLX server, llama.cpp) at `ARTDESIGN_AI_URL`. When none is running the helper is off: the Studio bar says so, its buttons stay hidden, and nothing is logged as an error. It only suggests; the author saves what they keep, as a prompt or as draft assets.
+Artdesign asks the Gamefoundry Docker service's OpenAI-compatible `/v1` model host (`GAMEFOUNDRY_URL`, default `http://127.0.0.1:8000`); any other OpenAI-compatible server (Ollama, an MLX server, llama.cpp) works through `ARTDESIGN_AI_URL`. When none is running (Gamefoundry stopped) the helper is off: the Studio bar says so, its buttons stay hidden, and only a debug line is logged, never an error. It only suggests, except for the concept import below; the author saves what they keep, as a prompt or as draft assets.
+
+With Gamefoundry's game-art presets listed, text tasks (prompt drafts, variant ideas, drop-in names) use `gameart-prompt` and a dropped picture goes to `gameart-vision`. The author's model pick, or `ARTDESIGN_AI_MODEL`, always wins.
+
+- **Pull concept sample as draft** (atomic picture or sound rows you can edit): paste a Concept Lab session id. Artdesign reads `GET /api/concepts/<id>/sample`, downloads the first pinned reference of a fitting type (or the one named by `reference` in the API) and saves it as a new **draft** take, moving an earlier draft file to `rejects`. A final asset is refused (redo it first), the base pack stays read-only in story mode (`GF_BASE_READONLY`), and nothing is ever approved for you (DEC-384).
 
 - **Draft prompt** (atomic picture or sound rows): combines the character's profile and voice, the pack's art direction (Studio panel), the `when` of every beat that can play the asset, and the target mood into an image prompt, TTS delivery style or sound prompt. **Use as prompt** saves it through the prompt history.
 - **Drop-in identification**: suggests id, kind, character, mood, tags and caption for a dropped file (small images go to the model as a data URL for vision models).
@@ -79,7 +83,8 @@ Artdesign can ask a local OpenAI-compatible server (Ollama, an MLX server, llama
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
 | `PACK_STUDIO_RENDERER` | (none) | The program Render runs once per asset (`<program> <request.json>`) |
-| `ARTDESIGN_AI_URL` | `http://localhost:11434/v1` | The local OpenAI-compatible AI server |
+| `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service; the AI helper uses `${GAMEFOUNDRY_URL}/v1` |
+| `ARTDESIGN_AI_URL` | `${GAMEFOUNDRY_URL}/v1`, else `http://127.0.0.1:8000/v1` | The OpenAI-compatible AI server; wins over `GAMEFOUNDRY_URL` |
 | `ARTDESIGN_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
 | `ARTDESIGN_AI_TIMEOUT_MS` | `60000` | How long one AI answer may take |
 

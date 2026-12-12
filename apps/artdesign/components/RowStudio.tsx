@@ -13,7 +13,6 @@ import { call } from "./api.ts";
 import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
 
 const MEDIA = new Set(["image", "portrait", "mouth_set", "voice", "sfx", "ambient", "music"]);
-
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -48,6 +47,7 @@ export function RowStudio(props: {
   const [draft, setDraft] = useState<PromptDraft | null>(null);
   const [count, setCount] = useState(3);
   const [ideas, setIdeas] = useState<VariantIdea[]>([]);
+  const [session, setSession] = useState("");
 
   if (row.section !== "assets") return null;
   const asset = isObject(row.value) ? row.value : {};
@@ -101,6 +101,18 @@ export function RowStudio(props: {
         count,
       });
       setIdeas(body.variants);
+    });
+
+  /** A new draft take from Gamefoundry's Concept Lab: never final (DEC-384). */
+  const pullConcept = () =>
+    ctx.run("concept sample", async () => {
+      ctx.afterWrite(
+        await askAi<{ compile?: AutoCompile }>(ctx, "concept", {
+          row: row.key,
+          session: session.trim(),
+        }),
+      );
+      setSession("");
     });
 
   const addIdea = (idea: VariantIdea) =>
@@ -160,6 +172,27 @@ export function RowStudio(props: {
               >
                 Redo
               </button>
+            </div>
+          )}
+          {ai && props.editable && (
+            <div className="ai-concept">
+              <label className="field inline">
+                <span>Concept session</span>
+                <input
+                  type="text"
+                  value={session}
+                  placeholder="Concept Lab session id"
+                  onChange={(event) => setSession(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={ctx.busy || session.trim() === ""}
+                onClick={() => void pullConcept()}
+              >
+                Pull concept sample as draft
+              </button>
+              <span className="muted small">Saved as a draft take; you approve it (DEC-384).</span>
             </div>
           )}
           {ai && (
