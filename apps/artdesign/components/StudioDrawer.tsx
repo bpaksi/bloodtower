@@ -3,18 +3,22 @@
 // The slide-over that holds the Studio panel (issue #1046): needs, batch render, art direction and
 // drop-in. It stays mounted while closed, so a render result or dropped files are still there when it
 // opens again. Client code: imports only pure modules.
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 export function StudioDrawer(props: { open: boolean; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const { open, onClose } = props;
 
-  useEffect(() => {
+  // The panel is a disclosure of its own: in the drawer it is already asked for, so show it. After
+  // every render, because a pack change under the open drawer mounts a new, closed one.
+  useLayoutEffect(() => {
     if (!open) return;
-    // The panel is a disclosure of its own: in the drawer it is already asked for, so show it.
     const studio = panel.current?.querySelector("details");
     if (studio) studio.open = true;
-    panel.current?.focus();
+  });
+
+  useEffect(() => {
+    if (open) panel.current?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -41,12 +45,13 @@ export function StudioDrawer(props: { open: boolean; onClose: () => void; childr
         inert={!open}
         tabIndex={-1}
       >
-        <header className="drawer-head">
+        {/* Not a <header>: outside a sectioning element that is a second page banner. */}
+        <div className="drawer-head">
           <h2>Studio</h2>
           <button type="button" className="ghost" onClick={onClose} aria-label="Close Studio">
             ×
           </button>
-        </header>
+        </div>
         <div className="drawer-body">{props.children}</div>
       </div>
     </div>
