@@ -9,11 +9,61 @@
 // PR's head (or inside it) or the branch holds no commit beyond `origin/main`. Everything else is KEEP
 // with the reason. It never touches `main`, the main checkout, the worktree it runs in, or the remote.
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 const MAIN = "main";
 const ORIGIN_MAIN = `origin/${MAIN}`;
+
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+/**
+ * Reads active (unsettled, unarchived, undeleted) T3 threads with a worktree path from T3's
+ * local `statev2.sqlite`. Returns a Map of resolved worktree path -> thread title.
+ * Missing DB returns an empty map; read errors are logged and treated as empty.
+ */
+export const readActiveT3Worktrees = ({
+  dbPath = join(homedir(), ".t3", "userdata", "statev2.sqlite"),
+} = {}) => {
+  const active = new Map();
+  if (!existsSync(dbPath)) return active;
+  let db;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    const rows = db
+      .prepare(
+        "SELECT title, payload_json FROM orchestration_v2_projection_threads WHERE archived_at IS NULL AND deleted_at IS NULL",
+      )
+      .all();
+    for (const row of rows) {
+      if (typeof row.payload_json !== "string") continue;
+      const payload = JSON.parse(row.payload_json);
+      if (
+        !payload?.settledAt &&
+        typeof payload?.worktreePath === "string" &&
+        payload.worktreePath
+      ) {
+        active.set(real(payload.worktreePath), String(row.title || "untitled thread"));
+      }
+    }
+  } catch (error) {
+    console.error(
+      `cleanup-worktrees: could not read active T3 threads from ${dbPath}: ${error instanceof Error ? error.message : error}`,
+    );
+  } finally {
+    db?.close();
+  }
+  return active;
+};
 
 const run = (cmd, cwd, ...args) =>
   execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -42,8 +92,11 @@ export const parseWorktrees = (porcelain) =>
  * `merged` lists the merged PRs for the branch, each with how the tip relates to the PR head:
  * `head` (the same commit), `inside`, `outside`, or `unknown` (the check itself failed).
  */
-export const classify = ({ current, dirtyCount, ahead, openPr, merged }) => {
+export const classify = ({ current, activeT3Thread = null, dirtyCount, ahead, openPr, merged }) => {
   if (current) return { action: "KEEP", reason: "the worktree this command runs in" };
+  if (activeT3Thread) {
+    return { action: "KEEP", reason: `active T3 thread (${activeT3Thread})` };
+  }
   if (dirtyCount > 0) {
     return { action: "KEEP", reason: `${dirtyCount} uncommitted or untracked file(s)` };
   }
@@ -119,7 +172,12 @@ export const readPrs = (root) => {
 };
 
 /** Builds one row per local worktree and per local branch, each with a verdict. */
-export const survey = ({ root, prs, fetchPrHead = fetchPrHeadFromOrigin(root) }) => {
+export const survey = ({
+  root,
+  prs,
+  fetchPrHead = fetchPrHeadFromOrigin(root),
+  activeT3Worktrees = new Map(),
+}) => {
   const worktrees = parseWorktrees(git(root, "worktree", "list", "--porcelain"));
   const mainCheckout = worktrees[0]?.path;
   const here = realpathSync(git(root, "rev-parse", "--show-toplevel"));
@@ -130,12 +188,14 @@ export const survey = ({ root, prs, fetchPrHead = fetchPrHeadFromOrigin(root) })
 
   const dirtyIn = (path) => git(path, "status", "--porcelain").split("\n").filter(Boolean).length;
   const aheadOf = (ref) => Number(git(root, "rev-list", "--count", `${ORIGIN_MAIN}..${ref}`));
+  const activeThreadFor = (path) => (path ? (activeT3Worktrees.get(real(path)) ?? null) : null);
   const rowFor = ({ name, path, tip, ref }) => {
     const mergedForName = prs.merged.filter((pr) => pr.headRefName === name);
     const merged = mergedForName.map((pr) => relateToPr(root, tip, pr, fetchPrHead));
     const openPr = prs.open.find((pr) => pr.headRefName === name)?.number ?? null;
     const evidence = {
       current: path ? realpathSync(path) === here : false,
+      activeT3Thread: activeThreadFor(path),
       dirtyCount: path ? dirtyIn(path) : 0,
       ahead: aheadOf(ref),
       openPr,
@@ -163,6 +223,7 @@ export const survey = ({ root, prs, fetchPrHead = fetchPrHeadFromOrigin(root) })
       .map((pr) => ({ number: pr.number, relation: "head" }));
     const evidence = {
       current: realpathSync(wt.path) === here,
+      activeT3Thread: activeThreadFor(wt.path),
       dirtyCount: dirtyIn(wt.path),
       ahead: aheadOf(wt.head),
       openPr: prs.open.find((pr) => pr.headRefOid === wt.head)?.number ?? null,
@@ -237,7 +298,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     git(root, "fetch", "--prune", "--quiet");
     // `--keep <name>` (repeatable) holds a row back, for example a branch of a Desktop session Bob still uses.
     const held = new Set(args.flatMap((a, i) => (args[i - 1] === "--keep" ? [a] : [])));
-    const rows = survey({ root, prs: readPrs(root) }).map((row) =>
+    const rows = survey({
+      root,
+      prs: readPrs(root),
+      activeT3Worktrees: readActiveT3Worktrees(),
+    }).map((row) =>
       held.has(row.name) && row.action === "SAFE"
         ? { ...row, action: "KEEP", reason: "held back with --keep" }
         : row,
