@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bloodtower Story board v4.1 reference (TV, display only)</title>
+<link rel="stylesheet" href="../tokens.css">
+<!--
+  Locked v4.1 Story board layout (#1034). Geometry is written against a 1920x1080 reference stage;
+  one reference pixel is --u. Spec: ../game-look.md section 4b.
+
+  Open the file and pick what to see with the query string (the board itself has no controls):
+    ?state=play|battle|tomb|tower|vote|win|loss
+    ?groups=1|2|3|4   how the four heroes are split
+    ?ids=1            the SHOW_ASSET_IDS=1 label
+  Keys, for review only: left/right = state, up/down = groups, i = asset id label.
+
+  All art here is a drawn placeholder. Names, numbers and chapter titles are sample data.
+-->
+<style>
+  :root {
+    --u: min(100vw / 1920, 100vh / 1080);
+    /* TV floor: type scales up with the stage but never drops under 28px. */
+    --type: max(28px, 28 * var(--u));
+    --type-title: max(28px, 30 * var(--u));
+    --type-caption: max(28px, 34 * var(--u));
+    --bt-bronze: #6b4a26;
+    --bt-bronze-hi: #a9814a;
+    --bt-bronze-dark: #2b1c0e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: var(--bt-void);
+    color: var(--bt-bone);
+    font-family: var(--bt-font-body);
+    font-size: var(--type);
+    font-weight: 500;
+    line-height: 1.15;
+  }
+
+  /* backdrop: faded map, fog, dark corners */
+  .map, .fog, .corners { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .map { opacity: .34; }
+  .fog {
+    background:
+      radial-gradient(ellipse 45% 22% at 18% 78%, rgb(190 176 150 / .2), transparent 70%),
+      radial-gradient(ellipse 50% 18% at 82% 30%, rgb(190 176 150 / .14), transparent 70%),
+      radial-gradient(ellipse 70% 25% at 55% 102%, rgb(190 176 150 / .22), transparent 70%);
+  }
+  .corners { background: radial-gradient(ellipse at center, transparent 45%, rgb(0 0 0 / .88) 100%); }
+
+  /* the 1920x1080 reference stage, centred in the window */
+  .stage {
+    position: absolute;
+    left: calc(50% - 960 * var(--u));
+    top: calc(50% - 540 * var(--u));
+    width: calc(1920 * var(--u));
+    height: calc(1080 * var(--u));
+  }
+
+  .strip {
+    position: absolute;
+    left: calc(290 * var(--u));
+    top: calc(14 * var(--u));
+    width: calc(1340 * var(--u));
+    height: max(46px, 58 * var(--u));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(10 * var(--u));
+    padding: 0 calc(10 * var(--u));
+    background: rgb(26 19 16 / .92);
+    border: 2px solid var(--bt-bronze);
+    white-space: nowrap;
+    font-family: var(--bt-font-label);
+  }
+  .strip b { font-family: var(--bt-font-title); color: var(--bt-candle); font-size: var(--type-title); }
+  .strip span { color: var(--bt-parchment-dark); }
+
+  /* 1312x738 art inside a 14px dark-bronze rule */
+  .frame {
+    position: absolute;
+    left: calc(290 * var(--u));
+    top: calc(86 * var(--u));
+    width: calc(1340 * var(--u));
+    height: calc(766 * var(--u));
+    border: calc(14 * var(--u)) solid;
+    border-image: linear-gradient(135deg, var(--bt-bronze-hi), var(--bt-bronze-dark) 30%, var(--bt-bronze) 55%, var(--bt-bronze-dark) 80%, var(--bt-bronze)) 1;
+    background: var(--bt-soot);
+  }
+  .art { position: absolute; inset: 0; overflow: hidden; }
+  .art > svg.scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .art::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 calc(90 * var(--u)) rgb(0 0 0 / .75); }
+  .art .over { position: absolute; inset: 0; z-index: 1; display: flex; gap: calc(28 * var(--u)); padding: calc(36 * var(--u)); }
+  .plate { background: rgb(26 19 16 / .9); border: 2px solid var(--bt-bronze-hi); padding: calc(18 * var(--u)); }
+  .plate h2 { margin: 0 0 calc(10 * var(--u)); font-family: var(--bt-font-title); font-size: var(--type-caption); color: var(--bt-candle); }
+  .plate p { margin: 0 0 calc(8 * var(--u)); }
+  .side { width: 36%; align-self: stretch; }
+  .centre { margin: auto; max-width: 80%; text-align: center; }
+  .centre h2 { font-size: max(44px, 72 * var(--u)); }
+  .tomb { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 4px; width: calc(560 * var(--u)); height: calc(560 * var(--u)); margin: auto 0; }
+  .tomb i { display: grid; place-items: center; background: rgb(26 19 16 / .9); border: 2px solid var(--bt-bronze); font-style: normal; color: var(--bt-candle); }
+  .tomb i.dark { background: rgb(11 8 6 / .95); border-color: var(--bt-umber); }
+  .levels { display: flex; flex-direction: column; justify-content: center; gap: calc(14 * var(--u)); width: 42%; }
+  .levels div { padding: calc(20 * var(--u)); text-align: center; background: rgb(26 19 16 / .9); border: 2px solid var(--bt-bronze); }
+  .levels div.here { border-color: var(--bt-candle); color: var(--bt-candle); }
+  .choice { margin-top: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(24 * var(--u)); border: 2px solid var(--bt-candle); }
+
+  /* caption band: below the frame, never over the art, two rows at most */
+  .band {
+    position: absolute;
+    left: calc(290 * var(--u));
+    top: calc(862 * var(--u));
+    width: calc(1340 * var(--u));
+    height: max(84px, 120 * var(--u));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    font-style: italic;
+    font-size: var(--type-caption);
+    line-height: 1.25;
+    overflow: hidden;
+  }
+  .band p { margin: 0; }
+
+  /* group stats in the side margins, top-aligned with the frame */
+  .rail { position: absolute; top: calc(86 * var(--u)); width: calc(262 * var(--u)); display: flex; flex-direction: column; gap: calc(14 * var(--u)); }
+  .rail.left { left: calc(14 * var(--u)); }
+  .rail.right { right: calc(14 * var(--u)); }
+  .group { background: rgb(26 19 16 / .92); border: 2px solid var(--bt-bronze); padding: 2px; display: flex; flex-direction: column; gap: 2px; }
+  .group h3 { margin: 0; text-align: center; font-weight: 400; font-family: var(--bt-font-label); font-size: var(--type); line-height: 1.05; color: var(--bt-parchment-dark); }
+  .hero { border-top: 1px solid var(--bt-bronze-dark); padding: 1px 2px; text-align: center; line-height: 1.05; overflow-wrap: anywhere; }
+  .hero .name { font-family: var(--bt-font-title); font-size: var(--type-title); }
+  .hero .hp { color: var(--bt-candle); }
+  .hero .cor { color: var(--bt-flame); }
+  .hero .unknown { color: var(--bt-parchment-dark); font-style: italic; }
+  .hero.is-out { background: rgb(11 8 6 / .7); }
+  .hero.is-out .name, .hero.is-out .cor { opacity: .5; }
+  .out { display: inline-block; padding: 0 16px; border-radius: 999px; background: var(--bt-blood); border: 2px solid var(--bt-bronze-hi); color: var(--bt-bone); font-family: var(--bt-font-label); }
+
+  /* lantern (60x129) and flourish */
+  .lantern { position: absolute; left: calc(24 * var(--u)); bottom: calc(18 * var(--u)); width: calc(60 * var(--u)); height: calc(129 * var(--u)); overflow: visible; }
+  .lantern .glow { opacity: .85; }
+  .lantern.lit .glow, .lantern.lit .flame { animation: flicker 2.3s steps(1, end) infinite; transform-origin: 30px 88px; }
+  .lantern.lit.flare .glow, .lantern.lit.flare .flame { animation: flare .9s ease-out; }
+  .lantern.off .glow, .lantern.off .flame { display: none; }
+  .flourish { position: absolute; right: calc(20 * var(--u)); bottom: calc(20 * var(--u)); width: calc(130 * var(--u)); height: calc(90 * var(--u)); }
+  @keyframes flicker {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    9% { opacity: .55; transform: scale(.92); }
+    17% { opacity: .95; transform: scale(1.04); }
+    38% { opacity: .65; transform: scale(.95); }
+    52% { opacity: 1; transform: scale(1.02); }
+    71% { opacity: .75; transform: scale(.97); }
+    86% { opacity: .9; transform: scale(1); }
+  }
+  @keyframes flare {
+    0% { opacity: .8; transform: scale(1); }
+    25% { opacity: 1; transform: scale(1.35); }
+    55% { opacity: .6; transform: scale(.9); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lantern .glow, .lantern .flame { animation: none !important; }
+  }
+
+  /* debug chrome, not TV text */
+  .asset-id { position: fixed; top: 4px; right: 4px; max-width: calc(270 * var(--u)); overflow-wrap: anywhere; font: 14px/1.2 ui-monospace, monospace; color: var(--bt-bone); background: rgb(0 0 0 / .7); padding: 2px 6px; text-align: right; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<svg class="map" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <g fill="none" stroke="#c9b182" stroke-width="3">
+    <path d="M-20 260 C 260 180 340 420 620 340 S 980 120 1260 240 S 1680 400 1940 300"/>
+    <path d="M-20 760 C 220 690 420 880 700 800 S 1080 640 1380 780 S 1760 940 1940 820"/>
+    <path d="M300 -20 C 380 200 240 380 330 560 S 200 900 280 1100"/>
+    <path d="M1600 -20 C 1520 220 1720 440 1640 660 S 1780 920 1700 1100"/>
+    <path stroke-dasharray="14 16" d="M90 940 L 300 700 L 160 520 L 260 300 M 1660 190 L 1810 470 L 1700 690 L 1850 900"/>
+  </g>
+  <g fill="none" stroke="#c9b182" stroke-width="2">
+    <path d="M70 140 l34 -52 34 52 M120 160 l28 -42 28 42 M1760 110 l34 -52 34 52 M1810 140 l28 -42 28 42 M120 860 l30 -46 30 46 M1780 800 l30 -46 30 46"/>
+    <path d="M180 640 v-70 h14 v14 h14 v-14 h14 v70 z M1740 380 v-70 h14 v14 h14 v-14 h14 v70 z"/>
+  </g>
+</svg>
+<div class="fog" aria-hidden="true"></div>
+<div class="corners" aria-hidden="true"></div>
+
+<main class="stage">
+  <header class="strip" data-hud>
+    <b>Chapter II · The Sunken Keep</b><span>Day 3 · Dusk</span><span>Seals 2/4</span><span>Quests 1/3</span><span>Purse 14</span>
+  </header>
+
+  <aside class="rail left" data-hud></aside>
+  <aside class="rail right" data-hud></aside>
+
+  <section class="frame">
+    <div class="art">
+      <svg class="scene" viewBox="0 0 1312 738" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <rect width="1312" height="738" fill="#241a12"/>
+        <circle cx="1010" cy="170" r="70" fill="#c9b182" opacity=".55"/>
+        <path d="M0 520 L220 380 L420 500 L600 300 L780 480 L1000 360 L1312 540 V738 H0 Z" fill="#17100b"/>
+        <path d="M580 560 V230 h30 v34 h30 v-34 h34 v34 h30 v-34 h30 V560 Z" fill="#0b0806"/>
+        <path d="M0 640 C 300 590 500 690 800 630 S 1150 600 1312 650 V738 H0 Z" fill="#0b0806"/>
+        <rect x="628" y="360" width="28" height="46" fill="#e8892b"/>
+      </svg>
+      <div class="over"></div>
+    </div>
+  </section>
+
+  <footer class="band"></footer>
+
+  <svg class="lantern lit" viewBox="0 0 60 129" aria-hidden="true">
+    <defs>
+      <radialGradient id="halo"><stop offset="0" stop-color="#f5c451" stop-opacity=".75"/><stop offset=".45" stop-color="#e8892b" stop-opacity=".35"/><stop offset="1" stop-color="#e8892b" stop-opacity="0"/></radialGradient>
+    </defs>
+    <circle class="glow" cx="30" cy="78" r="62" fill="url(#halo)"/>
+    <g fill="none" stroke="#a9814a" stroke-width="3">
+      <circle cx="30" cy="10" r="8"/>
+      <path d="M30 18 V26"/>
+    </g>
+    <path d="M14 42 L30 26 L46 42 Z M8 42 H52 V50 H8 Z M8 112 H52 V121 H8 Z M16 121 H44 V127 H16 Z" fill="#6b4a26" stroke="#a9814a" stroke-width="1.5"/>
+    <rect x="13" y="50" width="34" height="62" fill="#1a1310" fill-opacity=".7" stroke="#6b4a26" stroke-width="3"/>
+    <g class="flame">
+      <path d="M30 62 C 41 78 43 88 38 96 C 34 103 26 103 22 96 C 17 88 21 80 30 62 Z" fill="#e8892b"/>
+      <path d="M30 78 C 36 87 36 93 33 97 C 31 100 28 100 26 97 C 23 92 25 87 30 78 Z" fill="#f5c451"/>
+    </g>
+    <path d="M30 100 V112 M13 50 L47 112 M47 50 L13 112" stroke="#6b4a26" stroke-width="1" opacity=".5"/>
+  </svg>
+
+  <svg class="flourish" viewBox="0 0 130 90" aria-hidden="true">
+    <path d="M128 4 C 124 50 96 82 44 84 C 18 85 6 70 14 60 C 22 50 40 56 34 66 M128 4 C 108 34 80 44 62 34 C 50 27 56 14 68 18 M2 88 H128 M128 88 V30" fill="none" stroke="#a9814a" stroke-width="3" stroke-linecap="round"/>
+  </svg>
+</main>
+
+<div class="asset-id" hidden>board.map<br>board.lantern</div>
+
+<script>
+  const STATES = ["play", "battle", "tomb", "tower", "vote", "win", "loss"];
+  const HEROES = {
+    warlord: { name: "Brutal Warlord", hp: [7, 10], cor: 1 },
+    scion: { name: "Orphaned Scion", hp: [0, 9], cor: 2 },
+    spy: { name: "Spymaster", hp: null, cor: null },
+    hunter: { name: "Relic Hunter", hp: [9, 9], cor: 0 },
+  };
+  // Per group count: what each side rail holds, top to bottom.
+  const SPLITS = {
+    1: [[["warlord", "scion", "spy", "hunter"]], []],
+    2: [[["warlord", "scion"]], [["spy", "hunter"]]],
+    3: [[["warlord", "scion"]], [["spy"], ["hunter"]]],
+    4: [[["warlord"], ["scion"]], [["spy"], ["hunter"]]],
+  };
+
+  const tombRooms = Array.from({ length: 16 }, (_, i) =>
+    i === 5 ? "<i>You</i>" : [1, 4, 6, 9].includes(i) ? "<i></i>" : '<i class="dark"></i>',
+  ).join("");
+
+  const SCENES = {
+    play: {
+      over: "",
+      captions: ["The road to the keep is quiet, and the quiet is the worst of it."],
+    },
+    battle: {
+      over: `<div class="plate side"><h2>Grave Hound</h2><p>Strength 6</p><p>It circles, head low.</p></div>
+        <div class="plate side" style="margin-left:auto"><h2>Beats</h2><p>1. The Warlord strikes.</p><p>2. The hound lunges.</p><p>3. The Scion falls.</p></div>`,
+      captions: ["The hound goes for the smallest of you."],
+    },
+    tomb: {
+      over: `<div class="tomb">${tombRooms}</div>
+        <div class="plate" style="flex:1; align-self:stretch"><h2>The Lower Vault</h2><p>A cold draught from the east.</p><p>One candle still burns.</p></div>`,
+      captions: ["Something in the next chamber has stopped moving."],
+    },
+    tower: {
+      over: `<div class="levels"><div>Level 3 · The Crown</div><div class="here">Level 2 · The Gallery</div><div>Level 1 · The Gate</div></div>
+        <div class="plate" style="flex:1; align-self:stretch"><h2>The Gallery</h2><p>Glyphs crawl across the stone.</p><p>The stair above is barred.</p></div>`,
+      captions: ["The tower turns beneath your feet."],
+    },
+    vote: {
+      over: `<div class="plate centre"><h2>The Last Choice</h2><p>Choose together.</p>
+        <p class="choice">Shatter the shard</p><p class="choice">Swear the oath</p></div>`,
+      captions: [
+        "The Warden falls. Beneath the keep lies the shard he swore to guard.",
+        "Shatter it for good, or swear his oath and guard it in his place.",
+      ],
+    },
+    win: {
+      over: `<div class="plate centre"><h2>Dawn over the Keep</h2><p>The shard is broken.</p></div>`,
+      captions: ["The bells ring, and for once they ring for the living."],
+    },
+    loss: {
+      over: `<div class="plate centre"><h2>The Last Light Fails</h2><p>The keep belongs to the dark.</p></div>`,
+      captions: ["No one comes down from the tower."],
+    },
+  };
+
+  const query = new URLSearchParams(location.search);
+  let state = STATES.includes(query.get("state")) ? query.get("state") : "play";
+  let groups = SPLITS[query.get("groups")] ? Number(query.get("groups")) : 1;
+  let ids = query.get("ids") === "1";
+
+  function heroCard(id) {
+    const hero = HEROES[id];
+    const out = hero.hp !== null && hero.hp[0] === 0;
+    const unknown = (label) => `<div>${label} <span class="unknown">unavailable</span></div>`;
+    let hp = unknown("HP");
+    if (out) hp = '<div><span class="out">Out</span></div>';
+    else if (hero.hp) hp = `<div class="hp">HP ${hero.hp[0]}/${hero.hp[1]}</div>`;
+    let cor = unknown("✠");
+    if (hero.cor !== null) cor = `<div class="cor">${hero.cor === 0 ? "✠ none" : "✠".repeat(hero.cor)}</div>`;
+    return `<div class="hero${out ? " is-out" : ""}"><div class="name">${hero.name}</div>${hp}${cor}</div>`;
+  }
+
+  function render() {
+    const ending = ["vote", "win", "loss"].includes(state);
+    let number = 0;
+    SPLITS[groups].forEach((side, i) => {
+      document.querySelectorAll(".rail")[i].innerHTML = side
+        .map((party) => {
+          number += 1;
+          const title = groups === 1 ? "Party" : `Party ${number}`;
+          return `<div class="group"><h3>${title}</h3>${party.map(heroCard).join("")}</div>`;
+        })
+        .join("");
+    });
+    for (const el of document.querySelectorAll("[data-hud]")) el.hidden = ending;
+    document.querySelector(".over").innerHTML = SCENES[state].over;
+    document.querySelector(".band").innerHTML = SCENES[state].captions.map((line) => `<p>${line}</p>`).join("");
+    const lantern = document.querySelector(".lantern");
+    lantern.classList.toggle("lit", state !== "loss");
+    lantern.classList.toggle("off", state === "loss");
+    document.querySelector(".asset-id").hidden = !ids;
+    document.body.dataset.state = state;
+    document.body.dataset.groups = String(groups);
+  }
+
+  addEventListener("keydown", (event) => {
+    const step = (list, value, by) => list[(list.indexOf(value) + by + list.length) % list.length];
+    if (event.key === "ArrowRight") state = step(STATES, state, 1);
+    else if (event.key === "ArrowLeft") state = step(STATES, state, -1);
+    else if (event.key === "ArrowUp") groups = step([1, 2, 3, 4], groups, 1);
+    else if (event.key === "ArrowDown") groups = step([1, 2, 3, 4], groups, -1);
+    else if (event.key === "i") ids = !ids;
+    else return;
+    render();
+  });
+
+  // The idle flare comes at random and is not tied to game state.
+  const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  function flareLater() {
+    setTimeout(() => {
+      const lantern = document.querySelector(".lantern");
+      if (!stillMotion.matches) lantern.classList.add("flare");
+      setTimeout(() => lantern.classList.remove("flare"), 900);
+      flareLater();
+    }, 4000 + Math.random() * 9000);
+  }
+
+  render();
+  flareLater();
+</script>
+</body>
+</html>
