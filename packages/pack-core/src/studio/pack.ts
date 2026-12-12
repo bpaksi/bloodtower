@@ -40,6 +40,8 @@ export const STUDIO_CODE = {
   tooLarge: "PS-QA-1",
   /** Bad command-line arguments. */
   usage: "PS-USAGE-1",
+  /** A glow mask that is not a PNG of its picture's size. */
+  badGlow: "PS-GLOW-1",
 } as const;
 
 export const errorText = (error: unknown): string =>

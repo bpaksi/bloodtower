@@ -27,10 +27,15 @@ const NEVER_FINAL = [
   "lib/server/draft.ts",
   "lib/server/ai.ts",
   "lib/server/auto-compile.ts",
+  "lib/server/gameart.ts",
   "app/api/studio/route.ts",
   "app/api/studio/draft/route.ts",
+  "app/api/studio/glow/route.ts",
+  "app/api/gameart/route.ts",
+  "app/api/gameart/media/route.ts",
   "app/api/ai/route.ts",
   "components/StudioPanel.tsx",
+  "components/RowStudio.tsx",
   "components/studio-context.ts",
 ];
 

@@ -9,6 +9,7 @@ import type { PromptDraft, VariantIdea } from "../lib/ai-types.ts";
 import type { AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
 import type { Row } from "../lib/rows.ts";
+import { packMediaUrl } from "../lib/stage.ts";
 import { call } from "./api.ts";
 import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
 
@@ -29,6 +30,250 @@ function moodsFor(rows: readonly Row[], row: Row): string[] {
       ...Object.keys(isObject(voice) ? voice : {}),
     ]),
   ];
+}
+
+const PICTURES = new Set(["image", "portrait", "mouth_set"]);
+
+type TakeMode = "studio" | "ai";
+type Failed = { id: string; code: string; message: string };
+
+/** Keep a failed take on screen with its own `AS-*`/`A1-*` code, and tell the author. */
+function useFailure(ctx: StudioContext) {
+  const [failure, setFailure] = useState<Failed | null>(null);
+  return {
+    failure,
+    clear: () => setFailure(null),
+    report: (failed: Failed) => {
+      console.error(`[${failed.code}] ${failed.id}: ${failed.message}`);
+      setFailure(failed);
+      ctx.notify({ code: failed.code, message: `${failed.id}: ${failed.message}` });
+    },
+  };
+}
+
+function Failure({ failure }: { failure: Failed | null }) {
+  if (failure === null) return null;
+  return (
+    <p className="small error" role="alert">
+      <span className="code">{failure.code}</span> {failure.message}
+    </p>
+  );
+}
+
+function ModePicker(props: { label: string; mode: TakeMode; onChange: (mode: TakeMode) => void }) {
+  return (
+    <label className="field inline">
+      <span>{props.label}</span>
+      <select
+        value={props.mode}
+        onChange={(event) => props.onChange(event.target.value as TakeMode)}
+      >
+        <option value="studio">asset-studio</option>
+        <option value="ai">AI image (--ai)</option>
+      </select>
+    </label>
+  );
+}
+
+/** One new take of this asset from the renderer. It costs money at a paid provider, so it asks. */
+function RenderTake(props: {
+  ctx: StudioContext;
+  id: string;
+  picture: boolean;
+  isFinal: boolean;
+  confirm: (message: string) => boolean;
+}) {
+  const { ctx, id } = props;
+  const [mode, setMode] = useState<TakeMode>("studio");
+  const [final, setFinal] = useState(false);
+  const { failure, clear, report } = useFailure(ctx);
+
+  const render = () => {
+    const how = mode === "ai" ? "AI image mode" : "asset-studio";
+    if (
+      !props.confirm(
+        `Render a new take of ${id} with ${how}? A provider render can cost money. The take is saved as a draft.`,
+      )
+    ) {
+      return;
+    }
+    clear();
+    void ctx.run("render", async () => {
+      const body = await call<{ failed?: Failed; compile?: AutoCompile }>("/api/studio", "POST", {
+        pack: ctx.packId,
+        action: "renderAsset",
+        id,
+        mode,
+        confirm: "paid",
+        ...(props.isFinal ? { final } : {}),
+      });
+      if (body.failed) report(body.failed);
+      else ctx.afterWrite(body);
+    });
+  };
+
+  return (
+    <div className="render-take">
+      {props.picture && <ModePicker label="Render mode" mode={mode} onChange={setMode} />}
+      {props.isFinal && (
+        <label className="field inline">
+          <input
+            type="checkbox"
+            checked={final}
+            onChange={(event) => setFinal(event.target.checked)}
+          />
+          <span>Render over a final asset</span>
+        </label>
+      )}
+      <button type="button" disabled={ctx.busy || (props.isFinal && !final)} onClick={render}>
+        Render new take
+      </button>
+      <Failure failure={failure} />
+    </div>
+  );
+}
+
+type Glow = { file: string; pack: string; exists: boolean; status?: "draft" | "final" };
+
+/** The picture's glow mask: look at it, attach your own, or have one rendered. */
+function GlowMask(props: {
+  ctx: StudioContext;
+  id: string;
+  editable: boolean;
+  confirm: (message: string) => boolean;
+}) {
+  const { ctx, id } = props;
+  const [glow, setGlow] = useState<Glow | null>(null);
+  const [mode, setMode] = useState<TakeMode>("studio");
+  const [final, setFinal] = useState(false);
+  const [version, setVersion] = useState(0);
+  const { failure, clear, report } = useFailure(ctx);
+  const isFinal = glow?.status === "final";
+
+  const show = (next: Glow) => {
+    setGlow(next);
+    setVersion((n) => n + 1);
+  };
+  const open = () =>
+    void ctx.run("glow mask", async () => {
+      const body = await call<{ glow: Glow }>("/api/studio", "POST", {
+        pack: ctx.packId,
+        action: "glow",
+        id,
+      });
+      show(body.glow);
+    });
+
+  const attach = (file: File) => {
+    clear();
+    void ctx.run("attach mask", async () => {
+      const form = new FormData();
+      form.set("pack", ctx.packId);
+      form.set("id", id);
+      form.set("file", file);
+      if (final) form.set("final", "true");
+      const body = await call<{ glow: Glow; compile?: AutoCompile }>(
+        "/api/studio/glow",
+        "POST",
+        form,
+      );
+      show(body.glow);
+      ctx.afterWrite(body);
+    });
+  };
+
+  const render = () => {
+    const paid = mode === "ai";
+    if (
+      paid &&
+      !props.confirm(
+        `Render a glow mask for ${id} in AI image mode? A provider render can cost money. The mask is saved as a draft.`,
+      )
+    ) {
+      return;
+    }
+    clear();
+    void ctx.run("glow mask", async () => {
+      const body = await call<{ made?: Glow; failed?: Failed; compile?: AutoCompile }>(
+        "/api/studio",
+        "POST",
+        {
+          pack: ctx.packId,
+          action: "renderGlow",
+          id,
+          mode,
+          ...(paid ? { confirm: "paid" } : {}),
+          ...(isFinal ? { final } : {}),
+        },
+      );
+      if (body.failed) report(body.failed);
+      else if (body.made) {
+        show(body.made);
+        ctx.afterWrite(body);
+      }
+    });
+  };
+
+  if (glow === null) {
+    return (
+      <button type="button" disabled={ctx.busy} onClick={open}>
+        Glow mask
+      </button>
+    );
+  }
+  return (
+    <div className="glow-mask">
+      <h4>Glow mask</h4>
+      {glow.exists ? (
+        <>
+          {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
+          <img
+            className="thumb"
+            src={`${packMediaUrl(glow.pack, glow.file)}&v=${version}`}
+            alt={`Glow mask of ${id}`}
+            onError={() =>
+              ctx.notify({ code: "GF_MEDIA_LOAD", message: `cannot load ${glow.file}` })
+            }
+          />
+          <p className="small">{glow.status ?? "not listed in pack.json yet"}</p>
+        </>
+      ) : (
+        <p className="muted small">No mask yet. asset-studio mode needs one at {glow.file}.</p>
+      )}
+      {props.editable && (
+        <>
+          {isFinal && (
+            <label className="field inline">
+              <input
+                type="checkbox"
+                checked={final}
+                onChange={(event) => setFinal(event.target.checked)}
+              />
+              <span>Replace a final mask</span>
+            </label>
+          )}
+          <label className="field">
+            <span>Attach mask (PNG)</span>
+            <input
+              type="file"
+              accept="image/png"
+              disabled={ctx.busy}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) attach(file);
+              }}
+            />
+          </label>
+          <ModePicker label="Mask mode" mode={mode} onChange={setMode} />
+          <button type="button" disabled={ctx.busy} onClick={render}>
+            {mode === "ai" ? "Render glow mask" : "Use hand-placed mask"}
+          </button>
+        </>
+      )}
+      <Failure failure={failure} />
+    </div>
+  );
 }
 
 export function RowStudio(props: {
@@ -141,6 +386,25 @@ export function RowStudio(props: {
               <span className="muted"> · redo note: {asset.redo}</span>
             )}
           </p>
+          {props.editable && (
+            <RenderTake
+              key={row.key}
+              ctx={ctx}
+              id={row.id}
+              picture={PICTURES.has(String(asset.kind))}
+              isFinal={isFinal}
+              confirm={confirm}
+            />
+          )}
+          {(asset.kind === "image" || asset.kind === "portrait") && !row.id.startsWith("glow.") && (
+            <GlowMask
+              key={`glow:${row.key}`}
+              ctx={ctx}
+              id={row.id}
+              editable={props.editable}
+              confirm={confirm}
+            />
+          )}
           {props.editable && hasFile && isDraft && (
             <div className="row-actions">
               <button type="button" disabled={ctx.busy} onClick={approve}>

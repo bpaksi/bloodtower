@@ -15,9 +15,16 @@ import {
   saveStudioPack,
 } from "./pack.ts";
 
+/** Studio mode builds from the author's own masters; AI mode (`--ai`) paints with a model. */
+export type RenderMode = "studio" | "ai";
+
 /** What a renderer is asked to make: write one file at `out` plus one of `extensions`. */
 export interface RenderRequest {
   item: JobItem;
+  /** Set for a single-asset render. A pack-wide render leaves it to the renderer's default. */
+  mode?: RenderMode | undefined;
+  /** Set when the file to make is a picture's glow mask. */
+  glow?: { painting: string; file?: string | undefined } | undefined;
   /** Absolute path of the new file, without its extension. */
   out: string;
   /** The extensions this kind may use, e.g. `.png`. */
@@ -162,9 +169,13 @@ export interface RendererOutput {
   err: (text: string) => void;
 }
 
+/** An asset-studio or lint code a renderer printed, such as `AS-GLOW-2` or `A1-28`. */
+const RENDERER_CODE = /\b(?:AS-[A-Z]+-\d+|A1-\d+)\b/;
+
 /**
  * A renderer that runs an outside program once per asset: `<command> <request.json>`, where the
- * request is a `RenderRequest`. The program writes the file and exits 0.
+ * request is a `RenderRequest`, plus `--ai` in AI mode. The program writes the file and exits 0.
+ * A failure that prints an `AS-*` or `A1-*` code is raised with that code and its line.
  */
 export function commandRenderer(command: string, io: RendererOutput): Renderer {
   return async (request) => {
@@ -172,17 +183,26 @@ export function commandRenderer(command: string, io: RendererOutput): Renderer {
     const file = join(dir, "request.json");
     try {
       await writeFile(file, `${JSON.stringify(request, null, 2)}\n`);
+      let errors = "";
       const code = await new Promise<number>((resolve, reject) => {
-        const child = spawn(command, [file], {
+        const child = spawn(command, request.mode === "ai" ? [file, "--ai"] : [file], {
           env: io.env as NodeJS.ProcessEnv,
           stdio: ["ignore", "pipe", "pipe"],
         });
         child.stdout.on("data", (chunk: Buffer) => io.out(chunk.toString()));
-        child.stderr.on("data", (chunk: Buffer) => io.err(chunk.toString()));
+        child.stderr.on("data", (chunk: Buffer) => {
+          errors = `${errors}${chunk.toString()}`.slice(-4000);
+          io.err(chunk.toString());
+        });
         child.on("error", reject);
         child.on("close", (exit, signal) => resolve(exit ?? (signal === null ? 1 : 128)));
       });
-      if (code !== 0) throw new Error(`${command} exited ${code} for ${request.item.id}`);
+      if (code !== 0) {
+        const line = errors.split("\n").find((text) => RENDERER_CODE.test(text));
+        const known = line?.match(RENDERER_CODE)?.[0];
+        if (line !== undefined && known !== undefined) throw new StudioError(known, line.trim());
+        throw new Error(`${command} exited ${code} for ${request.item.id}`);
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
