@@ -66,10 +66,11 @@ const png = () => {
   buf.writeUInt32BE(64, 20);
   return buf;
 };
+// Two seconds of silence (8 kHz, 16-bit mono): long enough to watch it lip-sync.
 const wav = () => {
-  const buf = Buffer.alloc(44);
+  const buf = Buffer.alloc(44 + 32000);
   buf.write("RIFF", 0, "latin1");
-  buf.writeUInt32LE(36, 4);
+  buf.writeUInt32LE(36 + 32000, 4);
   buf.write("WAVEfmt ", 8, "latin1");
   buf.writeUInt32LE(16, 16);
   buf.writeUInt16LE(1, 20);
@@ -79,11 +80,24 @@ const wav = () => {
   buf.writeUInt16LE(2, 32);
   buf.writeUInt16LE(16, 34);
   buf.write("data", 36, "latin1");
+  buf.writeUInt32LE(32000, 40);
   return buf;
 };
+// The lip-sync timing a voice render writes where the request asks: one held "AH".
+const timing = () =>
+  JSON.stringify({
+    lineId: request.item.id,
+    text: "Fall.",
+    audio: request.item.id + ".wav",
+    cues: [{ time: 0, shape: "AH" }],
+    words: [],
+    captionTiming: "fallback",
+  });
 if (request.extensions.includes(".png")) writeFileSync(request.out + ".png", png());
-else if (request.extensions.includes(".wav")) writeFileSync(request.out + ".wav", wav());
-else {
+else if (request.extensions.includes(".wav")) {
+  writeFileSync(request.out + ".wav", wav());
+  if (request.timing) writeFileSync(request.timing, timing());
+} else {
   console.error("render-stub: no .png or .wav allowed for " + request.item.id);
   process.exit(1);
 }

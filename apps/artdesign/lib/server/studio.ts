@@ -11,6 +11,8 @@ import {
   type Glow,
   glowId,
   glowOf,
+  type LineJson,
+  lineTimingFile,
   loadStudioPack,
   type MakeResult,
   type Need,
@@ -19,6 +21,7 @@ import {
   ownsAsset,
   type Renderer,
   type RenderMode,
+  readLineJson,
   recordRedo,
   renderAsset,
   renderGlow,
@@ -30,7 +33,7 @@ import {
 } from "@dark-tower/pack-core/studio";
 import { errorText, GfError } from "../errors.ts";
 import type { Config } from "./config.ts";
-import { openWorkspace, type Workspace } from "./packs.ts";
+import { openWorkspace, resolveMediaFile, type Workspace } from "./packs.ts";
 
 /** A studio failure as a Artdesign error, keeping the studio's own code in the message. */
 export function studioError(error: unknown, where: string): GfError {
@@ -204,6 +207,30 @@ export async function studioRenderAsset(
   return oneRender(options.id, log, () =>
     renderAsset(pack, options.id, renderer, { mode: options.mode, final: options.final }),
   );
+}
+
+/**
+ * The lip-sync timing beside a voice take in `packId`'s folder, or `null` when the take has none
+ * (the common case, so not an error). A `line.json` that is there but wrong is an error.
+ */
+export async function studioLineTiming(
+  config: Config,
+  packId: string,
+  audioFile: string,
+): Promise<{ timing: LineJson | null }> {
+  let path: string;
+  try {
+    path = await resolveMediaFile(config, packId, lineTimingFile(audioFile));
+  } catch (error) {
+    const cause = error instanceof GfError ? (error.cause as { code?: unknown } | undefined) : null;
+    if (cause?.code === "ENOENT") return { timing: null };
+    throw error;
+  }
+  try {
+    return { timing: (await readLineJson(path)) ?? null };
+  } catch (error) {
+    throw studioError(error, `lip-sync timing of ${audioFile}`);
+  }
 }
 
 /** A picture's glow mask, and the pack that owns the picture (its folder holds the mask). */

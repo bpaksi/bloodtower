@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { MEDIA_EXTENSIONS } from "../compiler/media.ts";
 import { buildJob, type JobItem, ONLY_KINDS, type Only } from "./job.ts";
+import { lineTimingFile, readLineJson } from "./line.ts";
 import { findNeeds } from "./needs.ts";
 import {
   errorText,
@@ -25,6 +26,8 @@ export interface RenderRequest {
   mode?: RenderMode | undefined;
   /** Set when the file to make is a picture's glow mask. */
   glow?: { painting: string; file?: string | undefined } | undefined;
+  /** Set for a voice line: where to write its lip-sync `line.json`, when the renderer has one. */
+  timing?: string | undefined;
   /** Absolute path of the new file, without its extension. */
   out: string;
   /** The extensions this kind may use, e.g. `.png`. */
@@ -57,6 +60,16 @@ const exists = async (path: string): Promise<boolean> => {
     throw error;
   }
 };
+
+/** Refuse a bad `line.json`, and remove it so no take is left beside it. */
+async function checkTiming(path: string): Promise<void> {
+  try {
+    await readLineJson(path);
+  } catch (error) {
+    await rm(path, { force: true });
+    throw error;
+  }
+}
 
 /** The job items a render or an import would make, filtered by `only`. */
 export async function makeableItems(pack: StudioPack, only?: Only): Promise<JobItem[]> {
@@ -102,12 +115,24 @@ export async function renderPack(
     }
     const extensions = MEDIA_EXTENSIONS[item.kind] ?? [];
     const out = join(pack.dir, item.target);
+    const timing = item.kind === "voice" ? lineTimingFile(`${out}.wav`) : undefined;
     try {
       await mkdir(dirname(out), { recursive: true });
-      await renderer({ item, out, extensions, packDir: pack.dir });
+      // A file left here by an earlier try would time the new audio wrongly.
+      if (timing !== undefined) await rm(timing, { force: true });
+      await renderer({ item, out, extensions, packDir: pack.dir, timing });
       const ext = await writtenFile(out, extensions);
       if (ext === undefined) {
         throw new Error(`the renderer wrote no ${extensions.join("/")} file at ${item.target}`);
+      }
+      if (timing !== undefined) {
+        try {
+          await checkTiming(timing);
+        } catch (error) {
+          // A refused take's audio must not be picked up by a later render.
+          await rm(`${out}${ext}`, { force: true });
+          throw error;
+        }
       }
       const file = `${item.target}${ext}`;
       await recordTake(pack, item, file);
@@ -148,6 +173,12 @@ export async function importMedia(
       }
       const file = `${item.target}${ext}`;
       await mkdir(dirname(join(pack.dir, file)), { recursive: true });
+      if (item.kind === "voice") {
+        const timing = join(pack.dir, lineTimingFile(file));
+        await rm(timing, { force: true });
+        const source = join(from, `${item.id}.line.json`);
+        if ((await readLineJson(source)) !== undefined) await copyFile(source, timing);
+      }
       await copyFile(join(from, `${item.id}${ext}`), join(pack.dir, file));
       await recordTake(pack, item, file);
       result.made.push({ id: item.id, file });

@@ -5,6 +5,7 @@ import { errorResponse, jsonBody, stringField } from "../../../lib/server/http.t
 import {
   isOnly,
   studioGlow,
+  studioLineTiming,
   studioNeeds,
   studioRedo,
   studioRender,
@@ -21,6 +22,7 @@ import {
  * - `glow` { id }: a picture's glow mask.
  * - `renderGlow` { id, mode, confirm?, final? }: take the hand-placed mask (studio), or render one
  *   (AI, needs `confirm: "paid"`).
+ * - `timing` { file }: the lip-sync `line.json` beside a voice take, or `null`.
  * None of them approves anything (DEC-384); what they write compiles on save.
  */
 export async function POST(request: Request): Promise<Response> {
@@ -78,10 +80,12 @@ export async function POST(request: Request): Promise<Response> {
       }
       case "glow":
         return Response.json({ glow: await studioGlow(config, pack, stringField(body, "id")) });
+      case "timing":
+        return Response.json(await studioLineTiming(config, pack, stringField(body, "file")));
       default:
         throw new GfError(
           "GF_BAD_REQUEST",
-          '"action" must be needs, render, redo, renderAsset, glow or renderGlow.',
+          '"action" must be needs, render, redo, renderAsset, glow, renderGlow or timing.',
         );
     }
   } catch (error) {

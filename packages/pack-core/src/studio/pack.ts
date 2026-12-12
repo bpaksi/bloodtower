@@ -42,6 +42,8 @@ export const STUDIO_CODE = {
   usage: "PS-USAGE-1",
   /** A glow mask that is not a PNG of its picture's size. */
   badGlow: "PS-GLOW-1",
+  /** A voice take's `line.json` cannot be read or is not asset-studio's shape. */
+  badTiming: "PS-LINE-1",
 } as const;
 
 export const errorText = (error: unknown): string =>

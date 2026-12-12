@@ -74,6 +74,8 @@ function setup(
     save: vi.fn(async () => true),
     saveStored: vi.fn(async () => true),
     authoringOp: vi.fn(async () => true),
+    run: vi.fn(async () => true),
+    afterWrite: vi.fn(),
     notify: vi.fn(),
   };
   const onAction = vi.fn();

@@ -29,7 +29,7 @@ import type {
 import { stageLibraryOf } from "../../lib/stage.ts";
 import { asNotice, call, type Notice } from "../api.ts";
 import { assetIds, type EditorContext } from "./parts.tsx";
-import { StagePreview } from "./StagePreview.tsx";
+import { StagePreview, useAnchors } from "./StagePreview.tsx";
 
 type Form = {
   id: string;
@@ -485,6 +485,7 @@ export function BeatEditor({
   const winner = chain[0];
 
   const library = useMemo(() => stageLibraryOf(ctx.rows, ctx.packId), [ctx.rows, ctx.packId]);
+  const anchors = useAnchors(ctx);
   const moods = useMemo(
     () => [
       ...new Set(
@@ -745,6 +746,7 @@ export function BeatEditor({
         beatId={beat.id}
         refFor={refFor}
         moods={moods}
+        anchors={anchors}
         onError={ctx.notify}
       />
     </div>
