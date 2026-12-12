@@ -93,14 +93,31 @@ describe("pnpm wt", () => {
     assert.throws(() => addWorktree({ root: path, branch: "feat/b", install }), /main checkout/);
   });
 
-  it("caps the slots", () => {
+  it("supports at least 25 non-overlapping slots and caps the pool cleanly", () => {
     assert.equal(nextOffset([1, 2, 4]), 3);
-    assert.throws(() => nextOffset([1, 2, 3, 6, 7, 8, 9]), /slots are in use/);
+    const allocated = [];
+    const seenPorts = new Set(MAIN_CHECKOUT_PORTS);
+    while (allocated.length < 30) {
+      try {
+        const offset = nextOffset(allocated);
+        allocated.push(offset);
+        for (const port of Object.values(portsFor(offset))) {
+          assert.ok(!seenPorts.has(port), `offset ${offset} collided on port ${port}`);
+          seenPorts.add(port);
+        }
+      } catch (error) {
+        assert.match(error.message, /slots are in use/);
+        break;
+      }
+    }
+    assert.ok(allocated.length >= 25, `expected >= 25 usable slots, got ${allocated.length}`);
+    assert.throws(() => nextOffset(allocated), /slots are in use/);
   });
 
-  it("skips the offsets whose ports are a main checkout's (Bloodtower 4787/4788, workbench 4797)", () => {
+  it("skips the offsets whose ports are a main checkout's (Bloodtower 4787/4788, workbench 4797) or workbench range", () => {
     assert.equal(nextOffset([1, 2, 3]), 6);
-    for (const offset of [1, 2, 3, 6, 7, 8, 9]) {
+    assert.equal(nextOffset([1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14]), 30);
+    for (const offset of [1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 30, 44]) {
       for (const port of Object.values(portsFor(offset))) {
         assert.ok(!MAIN_CHECKOUT_PORTS.includes(port), `offset ${offset} port ${port}`);
       }
