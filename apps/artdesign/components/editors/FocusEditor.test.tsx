@@ -109,24 +109,24 @@ describe("row → focus editor", () => {
         rendererSet={false}
       />,
     );
-    // Each list is its own view; the app opens on Beats.
+    // Each list is its own view; the app opens on Beats & Scenes.
     const open = (id: string, view: string) => {
       fireEvent.click(screen.getByRole("tab", { name: view }));
       const cell = screen.getAllByText(id).find((el) => el.closest("tr"));
       fireEvent.click(cell?.closest("tr") as HTMLElement);
     };
-    open("sage", "Characters");
+    open("sage", "Characters & NPCs");
     expect(screen.getByLabelText("Mood matrix")).toBeTruthy();
-    open("hall-chain", "Assets");
+    open("hall-chain", "All Assets");
     expect(screen.getByLabelText("Timeline")).toBeTruthy();
-    open("space.arrive", "Beats");
+    open("space.arrive", "Beats & Scenes");
     expect(screen.getByLabelText("Fallback chain")).toBeTruthy();
     expect(screen.getByLabelText("Bound assets")).toBeTruthy();
-    open("sage-portrait", "Assets");
+    open("sage-portrait", "All Assets");
     expect(screen.getByRole("slider", { name: "Mouth anchor" })).toBeTruthy();
-    open("hall-voice", "Assets");
+    open("hall-voice", "All Assets");
     expect(screen.getByText(/Waveform and LUFS unavailable/)).toBeTruthy();
-    open("greetings", "Assets");
+    open("greetings", "All Assets");
     expect(screen.getByLabelText("Variants")).toBeTruthy();
     // Every editor carries the live stage preview.
     expect(document.querySelector("[data-stage-player]")).toBeTruthy();

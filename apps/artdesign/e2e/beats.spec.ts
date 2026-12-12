@@ -9,23 +9,25 @@ import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
 const ws = workspace();
 
-test("a pack opens on the Beats view listing every registry beat", async ({ page }) => {
+test("a pack opens on Beats & Scenes listing every registry beat", async ({ page }) => {
   await page.goto(`/?pack=${BASE_ID}`);
-  await expect(page.getByRole("tab", { name: "Beats" })).toHaveAttribute("aria-selected", "true");
+  const beatsView = page.getByRole("tab", { name: "Beats & Scenes" });
+  await expect(beatsView).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: "Beats" }).locator("tbody tr")).toHaveCount(
     listBeats().length,
   );
   // The other views are one click away.
-  await page.getByRole("tab", { name: "Assets" }).click();
-  await expect(page.getByRole("tab", { name: "Assets" })).toHaveAttribute("aria-selected", "true");
+  const all = page.getByRole("tab", { name: "All Assets" });
+  await all.click();
+  await expect(all).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: "Beats" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Beats" }).click();
+  await beatsView.click();
   await expect(page.getByRole("table", { name: "Beats" })).toBeVisible();
 });
 
 test("a row in the URL still opens that row", async ({ page }) => {
   await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent("characters:narrator")}`);
-  await expect(page.getByRole("tab", { name: "Characters" })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "Characters & NPCs" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
