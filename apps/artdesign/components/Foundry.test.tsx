@@ -36,23 +36,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const shell = (initialRow: string | null = null) =>
-  render(
-    <Foundry
-      packs={[{ id: "base", kind: "base", name: "Base", dir: "/packs/base", error: null }]}
-      mode="base"
-      packId="base"
-      packName="Base"
-      baseId="base"
-      rows={rows}
-      packsDir="/packs/out"
-      initialRow={initialRow}
-      authoring={emptyAuthoring()}
-      baseAuthoring={emptyAuthoring()}
-      autoCompile
-      rendererSet={false}
-    />,
-  );
+const foundry = ({ initialRow = null as string | null, packId = "base" } = {}) => (
+  <Foundry
+    packs={[{ id: "base", kind: "base", name: "Base", dir: "/packs/base", error: null }]}
+    mode="base"
+    packId={packId}
+    packName="Base"
+    baseId="base"
+    rows={rows}
+    packsDir="/packs/out"
+    initialRow={initialRow}
+    authoring={emptyAuthoring()}
+    baseAuthoring={emptyAuthoring()}
+    autoCompile
+    rendererSet={false}
+  />
+);
+const shell = (initialRow: string | null = null) => render(foundry({ initialRow }));
 
 const views = () => within(screen.getByRole("tablist", { name: "Views" }));
 const selectedView = () => views().getByRole("tab", { selected: true }).getAttribute("aria-label");
@@ -141,5 +141,67 @@ describe("Foundry shell", () => {
     const bar = within(screen.getByRole("banner"));
     expect(await bar.findByText("Gamefoundry: off")).toBeTruthy();
     expect(bar.getByText("Compile on save: on")).toBeTruthy();
+  });
+});
+
+const report = { ok: true, packId: "base", errors: [], warnings: [], copied: 0, removed: 0 };
+const notBuilt = { error: { code: "GF_COMPILE", message: "no compiler" } };
+
+/** Answer each API path; the AI helper is off unless a test says otherwise. */
+const api = (routes: Record<string, () => Response>) =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      (routes[url] ?? (() => Response.json({ available: false, url: "x", reason: "off" })))(),
+    ),
+  );
+
+const pill = () => within(screen.getByRole("banner")).getByText(/^Compile(:| on save)/).textContent;
+const clickCompile = () => fireEvent.click(screen.getByRole("button", { name: "Compile" }));
+const compiled = () => vi.waitFor(() => expect(pill()).toBe("Compile: compiled"));
+
+describe("Foundry compile status", () => {
+  it("drops the last pack's result when the pack changes", async () => {
+    api({ "/api/compile": () => Response.json(report) });
+    const { rerender } = shell();
+    clickCompile();
+    await compiled();
+    rerender(foundry({ packId: "other" }));
+    expect(pill()).toBe("Compile on save: on");
+    expect(screen.queryByRole("region", { name: "Compile report" })).toBeNull();
+  });
+
+  it("says a Compile that could not run did not, not what the one before did", async () => {
+    let calls = 0;
+    api({
+      "/api/compile": () =>
+        calls++ === 0 ? Response.json(report) : Response.json(notBuilt, { status: 500 }),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    shell();
+    clickCompile();
+    await compiled();
+    clickCompile();
+    await vi.waitFor(() => expect(pill()).toBe("Compile: did not run (GF_COMPILE)"));
+    expect(screen.queryByRole("region", { name: "Compile report" })).toBeNull();
+  });
+
+  it("drops the old report when the compile on save cannot run", async () => {
+    api({
+      "/api/compile": () => Response.json(report),
+      "/api/authoring": () =>
+        Response.json({ ok: true, compile: { status: "error", ...notBuilt } }),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    shell();
+    clickCompile();
+    await compiled();
+    fireEvent.click(screen.getByRole("button", { name: /^Missing/ }));
+    fireEvent.change(screen.getByLabelText("Art direction (feeds prompt drafts)"), {
+      target: { value: "ink" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save art direction" }));
+    await vi.waitFor(() => expect(pill()).toBe("Compile: did not run (GF_COMPILE)"));
+    expect(screen.queryByRole("region", { name: "Compile report" })).toBeNull();
   });
 });

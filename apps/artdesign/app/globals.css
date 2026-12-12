@@ -153,6 +153,19 @@ button.ghost {
   line-height: 16px;
 }
 
+/* Each part keeps its row, so `.notices` leaving the grid (below) moves nothing. */
+.topbar {
+  grid-row: 1;
+}
+
+.notices {
+  grid-row: 2;
+}
+
+.studio-shell {
+  grid-row: 3;
+}
+
 .notices {
   max-height: 40vh;
   overflow: auto;
@@ -278,11 +291,13 @@ button.ghost {
   inset: 0;
   z-index: 20;
   visibility: hidden;
-  transition: visibility 0.15s;
+  transition: visibility 0s linear 0.15s;
 }
 
+/* Visible at once on opening, so the drawer can take the focus; hidden after it slides out. */
 .drawer-layer[data-open="true"] {
   visibility: visible;
+  transition-delay: 0s;
 }
 
 .drawer-backdrop {
@@ -438,12 +453,17 @@ table.list {
   text-overflow: ellipsis;
 }
 
-.list td.preview {
+.list col.preview {
   width: 48px;
 }
 
+/* The beats list has no group header, so its first row's cell sets this width. */
+.list col.marks,
 .list td.marks {
   width: 68px;
+}
+
+.list td.marks {
   text-align: right;
 }
 

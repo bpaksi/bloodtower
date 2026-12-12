@@ -1,6 +1,6 @@
 // Issue #1046: the Quiet Studio shell at the desktop viewport. Read-only: nothing is saved.
 import { expect, type Locator, test } from "@playwright/test";
-import { BASE_ID } from "./support/workspace.ts";
+import { BASE_ID, STORY_ID } from "./support/workspace.ts";
 
 const box = async (locator: Locator) => {
   const found = await locator.boundingBox();
@@ -33,6 +33,40 @@ test("a bucket lists its items, and a picked item is on the stage and in the ins
   await expect(stage.getByRole("heading", { name: "bd.dawn" })).toBeVisible();
   await expect(stage.locator("img")).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
+});
+
+test("grouping the list keeps the thumbnail and status columns narrow", async ({ page }) => {
+  await page.goto(`/?pack=${BASE_ID}`);
+  await page.getByRole("tab", { name: "All Assets" }).click();
+  const list = page.getByRole("table", { name: "All Assets" });
+  await page.getByLabel("Group").selectOption("status");
+  await expect(list.locator("tr.group").first()).toBeVisible();
+  const cells = list.locator("tbody tr:not(.group)").first().locator("td");
+  expect((await box(cells.nth(0))).width).toBeLessThanOrEqual(49);
+  expect((await box(cells.nth(2))).width).toBeLessThanOrEqual(69);
+});
+
+test("opening the drawer leaves the columns in place and takes the focus", async ({ page }) => {
+  await page.goto(`/?pack=${BASE_ID}`);
+  // A short list, so nothing but the grid holds the columns at full height.
+  await page.getByRole("tab", { name: "Items & Relics" }).click();
+  const stage = page.locator("main");
+  const before = await box(stage);
+  await page.getByRole("button", { name: /^Missing \(\d+\)$/ }).click();
+  await expect(page.getByRole("dialog", { name: "Studio" })).toBeFocused();
+  expect(await box(stage)).toEqual(before);
+});
+
+test("the drawer keeps its content when Back changes the pack under it", async ({ page }) => {
+  await page.goto(`/?pack=${BASE_ID}`);
+  await page.getByLabel("Pack").selectOption(STORY_ID);
+  await expect(page.getByText(/^story: /)).toBeVisible();
+  await page.getByRole("button", { name: /^Missing \(\d+\)$/ }).click();
+  const drawer = page.getByRole("dialog", { name: "Studio" });
+  await expect(drawer.getByRole("button", { name: "Needs" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("base: read/write")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Needs" })).toBeVisible();
 });
 
 test("the Studio drawer slides over and closes on Escape", async ({ page }) => {

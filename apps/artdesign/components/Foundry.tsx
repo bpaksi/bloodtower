@@ -79,12 +79,26 @@ const viewOf = (rows: readonly Row[], rowKey: string | null): View => {
 
 const VIEWS: readonly View[] = [...BUCKETS, "all"];
 
+/** What compiling one pack last came to. Another pack's result is never shown. */
+type Compiled = {
+  pack: string;
+  report: CompileReport | null;
+  /** The compile on save. */
+  last: AutoCompile | null;
+  /** The error code of a Compile click that could not run. */
+  thrown: string | null;
+};
+
+const notCompiled = (pack: string): Compiled => ({
+  pack,
+  report: null,
+  last: null,
+  thrown: null,
+});
+
 /** What a save or the Compile button last did, for the quiet top-bar pill. */
-function compileStatus(
-  report: CompileReport | null,
-  last: AutoCompile | null,
-  autoCompile: boolean,
-): string {
+function compileStatus({ report, last, thrown }: Compiled, autoCompile: boolean): string {
+  if (thrown) return `Compile: did not run (${thrown})`;
   if (report) return report.ok ? "Compile: compiled" : "Compile: failed";
   if (last && last.status !== "off") {
     if (last.status === "error") return `Compile: did not run (${last.error.code})`;
@@ -135,8 +149,9 @@ export function Foundry(props: Props) {
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [report, setReport] = useState<CompileReport | null>(null);
-  const [lastCompile, setLastCompile] = useState<AutoCompile | null>(null);
+  const [stored, setCompiled] = useState<Compiled>(() => notCompiled(props.packId));
+  const compiled = stored.pack === props.packId ? stored : notCompiled(props.packId);
+  const { report, last: lastCompile } = compiled;
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [aiModel, setAiModel] = useState("");
   const [studioOpen, setStudioOpen] = useState(false);
@@ -210,16 +225,14 @@ export function Foundry(props: Props) {
   /** Show what the compile-on-save did: its report, or the error that kept it from running. */
   const showCompile = (compile: AutoCompile | undefined) => {
     if (compile === undefined || compile.status === "off") return;
-    setLastCompile(compile);
+    let shown: CompileReport | null = null;
     if (compile.status === "error") {
       console.error(`[${compile.error.code}] compile on save: ${compile.error.message}`);
-      setReport(null);
       setNotice(compile.error);
     } else if (compile.status === "failed" || compile.report.warnings.length > 0) {
-      setReport(compile.report);
-    } else {
-      setReport(null);
+      shown = compile.report;
     }
+    setCompiled({ pack: props.packId, report: shown, last: compile, thrown: null });
   };
 
   const afterWrite = (result: { compile?: AutoCompile | undefined }) => {
@@ -245,7 +258,19 @@ export function Foundry(props: Props) {
 
   const compile = () =>
     run("compile", async () => {
-      setReport(await call<CompileReport>("/api/compile", "POST", { pack: props.packId }));
+      const pack = props.packId;
+      const set = (next: Pick<Compiled, "report" | "thrown">) =>
+        setCompiled((current) => ({
+          ...(current.pack === pack ? current : notCompiled(pack)),
+          ...next,
+        }));
+      try {
+        const found = await call<CompileReport>("/api/compile", "POST", { pack });
+        set({ report: found, thrown: null });
+      } catch (error) {
+        set({ report: null, thrown: asNotice(error).code });
+        throw error; // `run` logs it and shows it.
+      }
     });
 
   const storyAction = (target: Row, action: "extend" | "override") =>
@@ -351,7 +376,7 @@ export function Foundry(props: Props) {
           Gamefoundry: {ai === null ? "checking…" : ai.available ? "on" : "off"}
         </span>
         <span className="pill" title={`PACKS_DIR: ${props.packsDir}`}>
-          {compileStatus(report, lastCompile, props.autoCompile)}
+          {compileStatus(compiled, props.autoCompile)}
         </span>
         <button type="button" disabled={busy} onClick={compile}>
           {busy ? "Working…" : "Compile"}
@@ -689,6 +714,12 @@ function ItemTable(props: {
 }) {
   return (
     <table className="list" aria-label={props.label}>
+      {/* The fixed layout reads these: a group header row spans all three and sets no width. */}
+      <colgroup>
+        <col className="preview" />
+        <col />
+        <col className="marks" />
+      </colgroup>
       {props.groups.map((group) => (
         <tbody key={group.label}>
           {props.grouped && (
