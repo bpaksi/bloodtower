@@ -1,0 +1,207 @@
+// @vitest-environment jsdom
+// The Quiet Studio shell (issue #1046): the top bar, the game-centric sidebar and item list, the
+// Center Stage, the inspector column, and the Studio drawer behind Missing (N).
+import { type SourceBasePack, sourceBasePackSchema } from "@dark-tower/pack-core";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyAuthoring } from "../lib/authoring.ts";
+import { basePackJson } from "../lib/fixtures.ts";
+import { buildRows } from "../lib/rows.ts";
+import { Foundry } from "./Foundry.tsx";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
+const pack = basePackJson();
+const base = sourceBasePackSchema.parse({
+  ...pack,
+  assets: {
+    ...pack.assets,
+    "por.sage": { type: "atomic", kind: "portrait" },
+    "foe.troll": { type: "atomic", kind: "image", file: "img/troll.png" },
+    "item.signet": { type: "atomic", kind: "image", file: "img/signet.png" },
+  },
+}) as SourceBasePack;
+const rows = buildRows({ mode: "base", base });
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ available: false, url: "x", reason: "off" })),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const foundry = ({ initialRow = null as string | null, packId = "base" } = {}) => (
+  <Foundry
+    packs={[{ id: "base", kind: "base", name: "Base", dir: "/packs/base", error: null }]}
+    mode="base"
+    packId={packId}
+    packName="Base"
+    baseId="base"
+    rows={rows}
+    packsDir="/packs/out"
+    initialRow={initialRow}
+    authoring={emptyAuthoring()}
+    baseAuthoring={emptyAuthoring()}
+    autoCompile
+    rendererSet={false}
+  />
+);
+const shell = (initialRow: string | null = null) => render(foundry({ initialRow }));
+
+const views = () => within(screen.getByRole("tablist", { name: "Views" }));
+const selectedView = () => views().getByRole("tab", { selected: true }).getAttribute("aria-label");
+
+describe("Foundry shell", () => {
+  it("lists the game buckets in order, then All Assets", () => {
+    shell();
+    expect(
+      views()
+        .getAllByRole("tab")
+        .map((tab) => tab.getAttribute("aria-label")),
+    ).toEqual([
+      "Beats & Scenes",
+      "Characters & NPCs",
+      "Foes & Bosses",
+      "Locations",
+      "Items & Relics",
+      "Audio & Tower",
+      "All Assets",
+    ]);
+    expect(selectedView()).toBe("Beats & Scenes");
+  });
+
+  it("shows a bucket's items in the sidebar list", () => {
+    shell();
+    fireEvent.click(views().getByRole("tab", { name: "Items & Relics" }));
+    const list = screen.getByRole("table", { name: "Items & Relics" });
+    expect(within(list).getByText("item.signet")).toBeTruthy();
+    expect(within(list).queryByText("foe.troll")).toBeNull();
+    expect(screen.queryByRole("table", { name: "Beats" })).toBeNull();
+  });
+
+  it("lists scenes and quests under the beats", () => {
+    shell();
+    expect(screen.getByRole("table", { name: "Beats" })).toBeTruthy();
+    const scenes = screen.getByRole("table", { name: "Quests & scenes" });
+    expect(within(scenes).getByText("q-tomb")).toBeTruthy();
+  });
+
+  it("opens the bucket of the row in the URL, with its editor and stage", () => {
+    shell("assets:foe.troll");
+    expect(selectedView()).toBe("Foes & Bosses");
+    expect(screen.getByRole("complementary", { name: "Editor: foe.troll" })).toBeTruthy();
+    const stage = screen.getByRole("main", { name: "Center Stage" });
+    expect(within(stage).getByRole("heading", { name: "foe.troll" })).toBeTruthy();
+  });
+
+  it("opens All Assets for a row no game bucket holds", () => {
+    shell("assets:gate-sfx");
+    expect(selectedView()).toBe("All Assets");
+  });
+
+  it("keeps an empty stage and inspector until something is selected", () => {
+    shell();
+    expect(screen.getByRole("main", { name: "Center Stage" }).textContent).toMatch(/Select/);
+    expect(screen.getByRole("region", { name: "Inspector" }).textContent).toMatch(/Nothing/);
+  });
+
+  it("says what the pack is missing and opens the Studio drawer from it", async () => {
+    shell();
+    expect(screen.queryByRole("dialog", { name: "Studio" })).toBeNull();
+    const missing = screen.getByRole("button", { name: /^Missing \(\d+\)$/ });
+    // guard (no portrait), por.sage, gate-sfx, the empty pool and the quest with no scene.
+    expect(missing.textContent).toBe("Missing (5)");
+    fireEvent.click(missing);
+    const drawer = within(screen.getByRole("dialog", { name: "Studio" }));
+    expect(drawer.getByRole("button", { name: "Needs" })).toBeTruthy();
+    expect(drawer.getByRole("button", { name: "Render" })).toBeTruthy();
+    expect(drawer.getByText("Art direction (feeds prompt drafts)")).toBeTruthy();
+    expect(drawer.getByText("Drop in")).toBeTruthy();
+    fireEvent.click(drawer.getByRole("button", { name: "Close Studio" }));
+    expect(screen.queryByRole("dialog", { name: "Studio" })).toBeNull();
+  });
+
+  it("closes the drawer on Escape and gives focus back to Missing", async () => {
+    shell();
+    const missing = screen.getByRole("button", { name: /^Missing/ });
+    fireEvent.click(missing);
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Studio" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Studio" })).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(missing));
+  });
+
+  it("shows quiet Gamefoundry and compile status in the top bar", async () => {
+    shell();
+    const bar = within(screen.getByRole("banner"));
+    expect(await bar.findByText("Gamefoundry: off")).toBeTruthy();
+    expect(bar.getByText("Compile on save: on")).toBeTruthy();
+  });
+});
+
+const report = { ok: true, packId: "base", errors: [], warnings: [], copied: 0, removed: 0 };
+const notBuilt = { error: { code: "GF_COMPILE", message: "no compiler" } };
+
+/** Answer each API path; the AI helper is off unless a test says otherwise. */
+const api = (routes: Record<string, () => Response>) =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      (routes[url] ?? (() => Response.json({ available: false, url: "x", reason: "off" })))(),
+    ),
+  );
+
+const pill = () => within(screen.getByRole("banner")).getByText(/^Compile(:| on save)/).textContent;
+const clickCompile = () => fireEvent.click(screen.getByRole("button", { name: "Compile" }));
+const compiled = () => vi.waitFor(() => expect(pill()).toBe("Compile: compiled"));
+
+describe("Foundry compile status", () => {
+  it("drops the last pack's result when the pack changes", async () => {
+    api({ "/api/compile": () => Response.json(report) });
+    const { rerender } = shell();
+    clickCompile();
+    await compiled();
+    rerender(foundry({ packId: "other" }));
+    expect(pill()).toBe("Compile on save: on");
+    expect(screen.queryByRole("region", { name: "Compile report" })).toBeNull();
+  });
+
+  it("says a Compile that could not run did not, not what the one before did", async () => {
+    let calls = 0;
+    api({
+      "/api/compile": () =>
+        calls++ === 0 ? Response.json(report) : Response.json(notBuilt, { status: 500 }),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    shell();
+    clickCompile();
+    await compiled();
+    clickCompile();
+    await vi.waitFor(() => expect(pill()).toBe("Compile: did not run (GF_COMPILE)"));
+    expect(screen.queryByRole("region", { name: "Compile report" })).toBeNull();
+  });
+
+  it("drops the old report when the compile on save cannot run", async () => {
+    api({
+      "/api/compile": () => Response.json(report),
+      "/api/authoring": () =>
+        Response.json({ ok: true, compile: { status: "error", ...notBuilt } }),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    shell();
+    clickCompile();
+    await compiled();
+    fireEvent.click(screen.getByRole("button", { name: /^Missing/ }));
+    fireEvent.change(screen.getByLabelText("Art direction (feeds prompt drafts)"), {
+      target: { value: "ink" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save art direction" }));
+    await vi.waitFor(() => expect(pill()).toBe("Compile: did not run (GF_COMPILE)"));
+    expect(screen.queryByRole("region", { name: "Compile report" })).toBeNull();
+  });
+});
