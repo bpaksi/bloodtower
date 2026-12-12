@@ -404,6 +404,7 @@ export const resumeGame = async (
   from: {
     databasePath: string;
     seed: string;
+    packsDir?: string;
     onBoard?: (board: Page) => Promise<void>;
     /** The saved game had a tower and this host has none: say so once the heroes are held. */
     goOnWithoutTower?: boolean;
@@ -412,6 +413,7 @@ export const resumeGame = async (
   const session = await startAcceptanceHost(testInfo, {
     databasePath: from.databasePath,
     seed: from.seed,
+    ...(from.packsDir ? { packsDir: from.packsDir } : {}),
     seatTogether: true,
     fakeWait: true,
   });
