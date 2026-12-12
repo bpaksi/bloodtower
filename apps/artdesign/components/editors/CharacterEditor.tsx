@@ -21,6 +21,7 @@ import {
 } from "../../lib/character.ts";
 import { asCharacter } from "../../lib/edit-target.ts";
 import { PREVIEW_ID, stageLibraryOf } from "../../lib/stage.ts";
+import { GameArtSearch } from "./BeatEditor.tsx";
 import { assetIds, type EditorContext } from "./parts.tsx";
 import { StagePreview } from "./StagePreview.tsx";
 
@@ -156,6 +157,8 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Selected | null>(null);
   const [newMood, setNewMood] = useState("");
+  const [artMood, setArtMood] = useState("");
+  const [artSlot, setArtSlot] = useState<Slot | "">("portrait");
   const library = useMemo(
     () =>
       draft === undefined
@@ -186,6 +189,22 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
     ? matrix.flat().find((c) => c.mood === selected.mood && c.column === selected.column)
     : undefined;
   const disabled = !ctx.editable;
+  /** Append a new asset to the chosen slot's own refs and save; never over unsaved edits. */
+  const addToSlot = async (id: string) => {
+    if (disabled || dirty || artSlot === "") return;
+    const mood = artMood === "" ? null : artMood;
+    const pool =
+      mood === null
+        ? draft.presentation.default[artSlot]
+        : draft.presentation.moods?.[mood]?.[artSlot];
+    const next = setMoodSlot(draft, mood, artSlot, [...(pool?.refs ?? []), id]);
+    const saved =
+      mood === null
+        ? next.presentation.default[artSlot]
+        : next.presentation.moods?.[mood]?.[artSlot];
+    if (saved?.weights) saved.weights = [...saved.weights, 1];
+    await ctx.save(next, ["presentation"]);
+  };
   return (
     <div className="editor character-editor">
       <section aria-label="Profile">
@@ -373,6 +392,36 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
           Revert
         </button>
       </div>
+      <GameArtSearch ctx={ctx} modalities={["image"]} kind="portrait" onAdded={addToSlot}>
+        <label className="field inline">
+          <span>Put it in mood</span>
+          <select value={artMood} onChange={(event) => setArtMood(event.target.value)}>
+            <option value="">default</option>
+            {moodsOf(draft).map((mood) => (
+              <option key={mood} value={mood}>
+                {mood}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field inline">
+          <span>Slot</span>
+          <select value={artSlot} onChange={(event) => setArtSlot(event.target.value as Slot | "")}>
+            {SLOTS.map((slot) => (
+              <option key={slot} value={slot}>
+                {slot}
+              </option>
+            ))}
+            <option value="">none</option>
+          </select>
+        </label>
+        {(dirty || disabled) && (
+          <p className="muted small">
+            The asset is added but not put in a slot
+            {dirty ? " while the character has unsaved edits." : ": this character is read-only."}
+          </p>
+        )}
+      </GameArtSearch>
       <StagePreview
         library={library}
         refFor={() => PREVIEW_ID}

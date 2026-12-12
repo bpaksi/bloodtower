@@ -60,6 +60,25 @@ The **Studio** panel under the top bar runs `@dark-tower/pack-core/studio` on th
 
 In story mode the studio writes only the story pack: redoing, approving or adding to a base row is refused (`GF_BASE_READONLY`).
 
+### One asset at a time
+
+The row's Studio section (also reached from a beat's bound asset with **Open**) has:
+
+- **Render new take**: one asset through `PACK_STUDIO_RENDERER`. A picture offers **asset-studio** or **AI image (--ai)** mode. A provider render can cost money, so it asks first, and the server refuses without `confirm: "paid"`. The take is a **draft**, the earlier file moves to `rejects`, and a failure shows the renderer's own `AS-*` / `A1-*` code. A final asset needs **Render over a final asset** ticked.
+- **Glow mask** (picture and portrait rows): the mask `masters/glow.<entry>.png` (a PNG of the picture's size), listed as the draft image asset `glow.<entry>`. Attach your own, or render one in AI mode. asset-studio mode only takes a hand-placed mask and says so when there is none (`AS-GLOW-2`).
+
+The renderer program gets `--ai` after the request file path in AI mode; a glow request carries `glow: { painting, file }`.
+
+### Camera moves
+
+An `image` asset's editor has **Camera move**: 2 to 8 keyframes (`at` 0..1, the point `x`, `y`, `zoom` 1..4) over a duration. The preview plays the move as you edit; **Save camera move** writes `camera` on the asset in `pack.json`, and the compiler carries it into the runtime pack. `<StagePlayer />` plays it on a backdrop, and holds the first keyframe under reduced motion.
+
+## GameArt
+
+**Search GameArt** in the beat, image, audio and character editors searches Gamefoundry's catalog (`GAMEFOUNDRY_URL`, `/api/art/*`) by keyword, type and tags, with picture and sound previews. **Add as draft** copies one downloaded file into the open pack as a **draft** asset (only the story in story mode), and records its catalog id, author, licences, credit line and source URL under `tags.<id>.source` in `gamefoundry.json`. A beat can bind the new asset, a character can put it in a mood slot, and the image and audio editors can add it to a pool that holds the current asset.
+
+The browser only talks to Artdesign: previews go through `/api/gameart/media`, and the server fetches only from the Gamefoundry origin, on paths it builds itself, with redirects refused. When Gamefoundry is stopped the panel says GameArt is off, with no error.
+
 ## AI helper (optional)
 
 Artdesign asks the Gamefoundry Docker service's OpenAI-compatible `/v1` model host (`GAMEFOUNDRY_URL`, default `http://127.0.0.1:8000`); any other OpenAI-compatible server (Ollama, an MLX server, llama.cpp) works through `ARTDESIGN_AI_URL`. When none is running (Gamefoundry stopped) the helper is off: the Studio bar says so, its buttons stay hidden, and only a debug line is logged, never an error. It only suggests, except for the concept import below; the author saves what they keep, as a prompt or as draft assets.
@@ -83,7 +102,7 @@ With Gamefoundry's game-art presets listed, text tasks (prompt drafts, variant i
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
 | `PACK_STUDIO_RENDERER` | (none) | The program Render runs once per asset (`<program> <request.json>`) |
-| `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service; the AI helper uses `${GAMEFOUNDRY_URL}/v1` |
+| `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service; the AI helper uses `${GAMEFOUNDRY_URL}/v1`, GameArt search uses `/api/art` |
 | `ARTDESIGN_AI_URL` | `${GAMEFOUNDRY_URL}/v1`, else `http://127.0.0.1:8000/v1` | The OpenAI-compatible AI server; wins over `GAMEFOUNDRY_URL` |
 | `ARTDESIGN_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
 | `ARTDESIGN_AI_TIMEOUT_MS` | `60000` | How long one AI answer may take |
@@ -111,12 +130,12 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 | Path | What |
 | --- | --- |
 | `app/page.tsx` | Server page: opens the pack and builds the rows |
-| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs/render/redo), `studio/approve`, `studio/draft` (drop-in), `ai` |
+| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `ai` |
 | `components/Foundry.tsx` | Client UI: switcher, Compile, filters, list |
 | `components/StudioPanel.tsx`, `components/RowStudio.tsx` | Studio panel (needs, render, AI status, art direction, drop zone) and the selected row's redo, Approve and AI controls |
 | `components/editors/` | The focus editors and the `<StagePlayer />` preview |
 | `lib/rows.ts`, `lib/view.ts` | Pure row model, filtering and grouping (client-safe) |
 | `lib/authoring.ts`, `lib/character.ts`, `lib/edit-target.ts`, `lib/timeline.ts`, `lib/audio.ts`, `lib/stage.ts` | Pure editor models: sidecar and binding validation, mood matrix, override shapes, lanes, loudness, the stage library |
-| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, the AI client |
+| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, the AI and GameArt clients |
 
 Client components import only the root of `@dark-tower/pack-core` and pure `lib/` modules; the compiler and studio subpaths are imported in `lib/server/` only.

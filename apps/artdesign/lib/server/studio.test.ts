@@ -3,12 +3,20 @@
 // an asset final. Story mode never writes the base pack.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Renderer } from "@dark-tower/pack-core/studio";
+import { type Renderer, StudioError } from "@dark-tower/pack-core/studio";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GfError } from "../errors.ts";
 import { APPROVE_CONFIRM, approveAsset } from "./approve.ts";
-import { studioNeeds, studioRedo, studioRender } from "./studio.ts";
-import { makeTestPacks, type TestPacks } from "./test-packs.ts";
+import {
+  studioAttachGlow,
+  studioGlow,
+  studioNeeds,
+  studioRedo,
+  studioRender,
+  studioRenderAsset,
+  studioRenderGlow,
+} from "./studio.ts";
+import { makeTestPacks, png, type TestPacks } from "./test-packs.ts";
 
 let packs: TestPacks;
 let baseBefore: string;
@@ -133,6 +141,138 @@ describe("studio redo", () => {
         "GF_STUDIO",
       );
     }
+    baseUnchanged();
+  });
+});
+
+describe("single-asset render", () => {
+  const paid = { mode: "studio" as const, confirm: "paid" };
+
+  it("dispatches only the asked asset, in the asked mode, and records a draft", async () => {
+    const asked: [string, string | undefined][] = [];
+    const answer = await studioRenderAsset(
+      packs.config,
+      "base",
+      { id: "gate-sfx", mode: "ai", confirm: "paid" },
+      async (request) => {
+        asked.push([request.item.id, request.mode]);
+        await fakeRenderer(request);
+      },
+    );
+    expect(asked).toEqual([["gate-sfx", "ai"]]);
+    expect(answer).toMatchObject({ made: { id: "gate-sfx" } });
+    expect(asset(packs.baseDir, "gate-sfx").status).toBe("draft");
+    expect(asset(packs.baseDir, "sage-mouth").status).toBe("draft");
+    expect(asset(packs.baseDir, "hall-voice").status).toBeUndefined();
+  });
+
+  it("needs the author's confirmation before a paid render", async () => {
+    for (const confirm of [undefined, true, "yes"]) {
+      expect(
+        await codeOf(() =>
+          studioRenderAsset(
+            packs.config,
+            "base",
+            { id: "gate-sfx", mode: "studio", confirm },
+            fakeRenderer,
+          ),
+        ),
+      ).toBe("GF_BAD_REQUEST");
+    }
+    baseUnchanged();
+  });
+
+  it("answers a renderer failure with its own code, logs it and changes nothing", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const answer = await studioRenderAsset(
+      packs.config,
+      "base",
+      { id: "gate-sfx", ...paid },
+      async () => {
+        throw new StudioError("AS-CONFIG-1", "no work folder");
+      },
+    );
+    expect(answer).toEqual({
+      failed: { id: "gate-sfx", code: "AS-CONFIG-1", message: "no work folder" },
+    });
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("AS-CONFIG-1 gate-sfx"));
+    baseUnchanged();
+  });
+
+  it("refuses a base asset in story mode (GF_BASE_READONLY)", async () => {
+    expect(
+      await codeOf(() =>
+        studioRenderAsset(packs.config, "ruined-keep", { id: "sage-mouth", ...paid }, fakeRenderer),
+      ),
+    ).toBe("GF_BASE_READONLY");
+    baseUnchanged();
+  });
+
+  it("refuses with no renderer set", async () => {
+    expect(
+      await codeOf(() => studioRenderAsset(packs.config, "base", { id: "gate-sfx", ...paid })),
+    ).toBe("GF_RENDERER_MISSING");
+  });
+});
+
+describe("glow masks", () => {
+  beforeEach(() => {
+    const pack = json(packs.baseDir);
+    pack.assets["painting.hall"] = { type: "atomic", kind: "image", file: "img/hall.png" };
+    packs.write("src/bloodtower-pack-base/pack.json", JSON.stringify(pack, null, 2));
+    packs.write("src/bloodtower-pack-base/img/hall.png", png(64, 64));
+    baseBefore = readFileSync(join(packs.baseDir, "pack.json"), "utf8");
+  });
+
+  it("says a hand-placed mask is needed in studio mode (AS-GLOW-2), with no renderer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const answer = await studioRenderGlow(packs.config, "base", {
+      id: "painting.hall",
+      mode: "studio",
+    });
+    expect(answer).toMatchObject({ failed: { code: "AS-GLOW-2" } });
+    baseUnchanged();
+  });
+
+  it("attaches a mask as a draft and then shows it", async () => {
+    await studioAttachGlow(packs.config, "base", "painting.hall", png(64, 64));
+    expect(asset(packs.baseDir, "glow.hall").status).toBe("draft");
+    await expect(studioGlow(packs.config, "base", "painting.hall")).resolves.toMatchObject({
+      file: "masters/glow.hall.png",
+      exists: true,
+      status: "draft",
+      pack: "base",
+    });
+  });
+
+  it("renders an AI mask only with confirmation", async () => {
+    const mask: Renderer = async (request) => {
+      writeFileSync(`${request.out}.png`, png(64, 64));
+    };
+    const options = { id: "painting.hall", mode: "ai" as const };
+    expect(await codeOf(() => studioRenderGlow(packs.config, "base", options, mask))).toBe(
+      "GF_BAD_REQUEST",
+    );
+    const answer = await studioRenderGlow(
+      packs.config,
+      "base",
+      { ...options, confirm: "paid" },
+      mask,
+    );
+    expect(answer).toMatchObject({ made: { id: "glow.hall" } });
+    expect(asset(packs.baseDir, "glow.hall").status).toBe("draft");
+  });
+
+  it("shows a base mask from a story but never writes it", async () => {
+    await expect(studioGlow(packs.config, "ruined-keep", "painting.hall")).resolves.toMatchObject({
+      pack: "base",
+      exists: false,
+    });
+    expect(
+      await codeOf(() =>
+        studioAttachGlow(packs.config, "ruined-keep", "painting.hall", png(64, 64)),
+      ),
+    ).toBe("GF_BASE_READONLY");
     baseUnchanged();
   });
 });

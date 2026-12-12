@@ -67,11 +67,18 @@ function payloadOf(kind: AtomicKind): "file" | "text" | "cue" {
 }
 
 function checkPayload(
-  value: { kind: AtomicKind; file?: string; text?: string; cue?: string },
+  value: { kind: AtomicKind; file?: string; text?: string; cue?: string; camera?: unknown },
   ctx: z.RefinementCtx,
   fileRequired: boolean,
 ): void {
   const needs = payloadOf(value.kind);
+  if (value.camera !== undefined && value.kind !== "image") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["camera"],
+      message: `only an image has a camera move, not a ${value.kind}.`,
+    });
+  }
   if (needs === "text" && value.text === undefined) {
     ctx.addIssue({ code: "custom", path: ["text"], message: "a caption needs `text`." });
   }
@@ -95,6 +102,37 @@ function checkPayload(
   }
 }
 
+/**
+ * One point of a picture's camera move (#1029): at `at` (0 to 1 of the move), the frame is zoomed
+ * `zoom` times toward the point `x`, `y` (0 to 1 of the frame), which stays where it is. A zoom of
+ * 1 is the whole frame; panning is a change of `x` or `y` while zoomed in.
+ */
+export const cameraKeyframeSchema = z.strictObject({
+  at: z.number().min(0).max(1),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  zoom: z.number().min(1).max(4),
+});
+
+export const CAMERA_KEYFRAMES_MAX = 8;
+
+/** A Painting's pan and zoom motion over one `image` asset. */
+export const cameraMoveSchema = z
+  .strictObject({
+    durationMs: z.number().int().positive(),
+    keyframes: z.array(cameraKeyframeSchema).min(2).max(CAMERA_KEYFRAMES_MAX),
+  })
+  .superRefine((move, ctx) => {
+    if (move.keyframes.some((frame, i) => i > 0 && frame.at <= (move.keyframes[i - 1]?.at ?? 0))) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["keyframes"],
+        message: "camera keyframes must be in time order, each `at` later than the one before.",
+      });
+    }
+  });
+export type CameraMove = z.infer<typeof cameraMoveSchema>;
+
 /** An asset's review state (R-AST-ORG-7). A missing status is `final`. */
 export const assetStatusSchema = z.enum(["draft", "final"]);
 export type AssetStatus = z.infer<typeof assetStatusSchema>;
@@ -115,6 +153,7 @@ export const sourceAtomicSchema = z
     status: assetStatusSchema.optional(),
     redo: z.string().optional(),
     rejects: z.array(relativeFileSchema).optional(),
+    camera: cameraMoveSchema.optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, false));
 
@@ -126,6 +165,7 @@ export const runtimeAtomicSchema = z
     file: relativeFileSchema.optional(),
     text: z.string().optional(),
     cue: z.string().min(1).optional(),
+    camera: cameraMoveSchema.optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, true));
 

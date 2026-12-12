@@ -247,6 +247,56 @@ describe("image editor", () => {
   });
 });
 
+describe("painting camera move", () => {
+  const withPainting = (): SourceBasePack => {
+    const json = basePackJson() as { assets: Record<string, unknown> };
+    json.assets = {
+      ...json.assets,
+      "painting.hall": { type: "atomic", kind: "image", file: "img/hall.png" },
+    };
+    return sourceBasePackSchema.parse(json) as SourceBasePack;
+  };
+  const backdrop = () =>
+    document.querySelector("[data-stage-player] img[src*='hall.png']") as HTMLImageElement | null;
+
+  it("edits keyframes, previews them in the stage player and saves them", async () => {
+    const { ctx } = setup("base", "assets:painting.hall", { base: withPainting() });
+    fireEvent.click(screen.getByRole("button", { name: "Add camera move" }));
+    fireEvent.change(screen.getByLabelText("Keyframe 1 zoom"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Keyframe 1 x"), { target: { value: "0" } });
+    await vi.waitFor(() => expect(backdrop()?.style.transform).toBe("translate(50%, 0%) scale(2)"));
+    fireEvent.change(screen.getByLabelText("Move seconds"), { target: { value: "4" } });
+    expect(ctx.save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save camera move" }));
+    expect(ctx.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        camera: {
+          durationMs: 4000,
+          keyframes: [
+            { at: 0, x: 0, y: 0.5, zoom: 2 },
+            { at: 1, x: 0.5, y: 0.5, zoom: 1.2 },
+          ],
+        },
+      }),
+    );
+  });
+
+  it("will not save a move whose keyframes are out of order", () => {
+    setup("base", "assets:painting.hall", { base: withPainting() });
+    fireEvent.click(screen.getByRole("button", { name: "Add camera move" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add keyframe" }));
+    fireEvent.change(screen.getByLabelText("Keyframe 2 at"), { target: { value: "0" } });
+    expect(screen.getByRole("alert").textContent).toContain("in time order");
+    const save = screen.getByRole("button", { name: "Save camera move" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+  });
+
+  it("is offered for paintings only", () => {
+    setup("base", "assets:sage-portrait");
+    expect(screen.queryByRole("button", { name: "Add camera move" })).toBeNull();
+  });
+});
+
 describe("audio editor", () => {
   it("shows LUFS as unavailable (never 0) and reports an audition that fails to load", () => {
     const { ctx } = setup("base", "assets:hall-voice");
@@ -402,6 +452,91 @@ describe("beat editor", () => {
     expect(within(bar).getByText(/keep-bg|hall-line/).textContent).not.toBe(first);
     fireEvent.change(within(bar).getByLabelText("Test mood"), { target: { value: "angry" } });
     expect((within(bar).getByLabelText("Test mood") as HTMLSelectElement).value).toBe("angry");
+  });
+});
+
+describe("GameArt search", () => {
+  const found = (file: string) => ({
+    available: true,
+    total: 1,
+    hasMore: false,
+    items: [
+      {
+        id: 7,
+        title: "Stone Hall!",
+        author: "Ada",
+        licenses: ["CC0"],
+        tags: ["hall"],
+        files: [{ name: file }],
+      },
+    ],
+  });
+  const gameart = (search: object) => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      Response.json(
+        init?.method === "POST" ? { ok: true, compile: { status: "off" } } : (search as object),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+  const search = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Search GameArt" }));
+    fireEvent.change(screen.getByLabelText("Keyword"), { target: { value: "hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  };
+  const posted = (fetchMock: ReturnType<typeof gameart>) =>
+    JSON.parse(String(fetchMock.mock.calls.find((c) => c[1]?.method === "POST")?.[1]?.body));
+
+  it("previews a result, adds it as a draft and binds it to the beat", async () => {
+    const fetchMock = gameart(found("hall.png"));
+    const { ctx } = setup("story", "beats:space.arrive");
+    await search();
+    const image = await screen.findByRole("img", { name: "hall.png" });
+    expect(image.getAttribute("src")).toBe("/api/gameart/media?id=7&file=hall.png");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/gameart?modality=image&q=hall");
+    fireEvent.click(screen.getByRole("button", { name: "Add as draft" }));
+    await vi.waitFor(() => expect(ctx.authoringOp).toHaveBeenCalled());
+    expect(posted(fetchMock)).toEqual({
+      pack: "ruined-keep",
+      gameartId: 7,
+      file: "hall.png",
+      id: "stone-hall",
+      kind: "image",
+    });
+    expect(ctx.authoringOp).toHaveBeenCalledWith({
+      op: "binding.put",
+      binding: { id: "space-arrive-1", beat: "space.arrive", scope: {}, refs: ["stone-hall"] },
+    });
+  });
+
+  it("says when GameArt is off, without an error", async () => {
+    gameart({ available: false, reason: "Gamefoundry is not answering" });
+    const { ctx } = setup("base", "assets:hall-voice");
+    await search();
+    expect(await screen.findByText(/GameArt is off/)).toBeTruthy();
+    expect(ctx.notify).not.toHaveBeenCalled();
+  });
+
+  it("puts a picture in a character's mood slot", async () => {
+    gameart(found("sage.png"));
+    const { ctx } = setup("base", "characters:sage");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    await vi.waitFor(() => expect(ctx.save).toHaveBeenCalled());
+    const [saved, touched] = (ctx.save as ReturnType<typeof vi.fn>).mock.calls[0] ?? [];
+    expect(saved.presentation.default.portrait.refs).toEqual(["sage-portrait", "stone-hall"]);
+    expect(touched).toEqual(["presentation"]);
+  });
+
+  it("adds from the image editor and offers to open the new asset", async () => {
+    const fetchMock = gameart(found("hall.png"));
+    setup("base", "assets:sage-portrait");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    const link = await screen.findByRole("link", { name: "Open stone-hall" });
+    expect(link.getAttribute("href")).toBe("/?pack=base&row=assets%3Astone-hall");
+    expect(posted(fetchMock).kind).toBe("portrait");
   });
 });
 

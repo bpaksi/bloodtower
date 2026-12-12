@@ -1,6 +1,11 @@
 // Flattens one pack asset (atomic, composite, chain or pool) into the ordered steps the stage
 // plays. Pure: no DOM, no timers, no I/O.
-import { type Presentation, type RuntimeAsset, selectFromPool } from "@dark-tower/pack-core";
+import {
+  type CameraMove,
+  type Presentation,
+  type RuntimeAsset,
+  selectFromPool,
+} from "@dark-tower/pack-core";
 
 /** `hold` is the pack's `wait`: the previous frame stays and the new step lays over it. */
 export type StageTransition = "cut" | "fade" | "crossfade" | "hold";
@@ -11,7 +16,12 @@ export function toStageTransition(
   return transition === "wait" ? "hold" : transition;
 }
 
-export type StageMedia = { readonly id: string; readonly file?: string | undefined };
+export type StageMedia = {
+  readonly id: string;
+  readonly file?: string | undefined;
+  /** A picture's pan and zoom, when it has one. Only a backdrop plays it. */
+  readonly camera?: CameraMove | undefined;
+};
 
 export type StageSpeaker = { readonly character: string; readonly mood?: string | undefined };
 
@@ -70,9 +80,11 @@ function addAtomic(
   asset: RuntimeAsset & { type: "atomic" },
 ): void {
   switch (asset.kind) {
-    case "image":
-      step.backdrop = media(id, asset.file);
+    case "image": {
+      const picture = media(id, asset.file);
+      step.backdrop = asset.camera === undefined ? picture : { ...picture, camera: asset.camera };
       return;
+    }
     case "portrait":
       step.portrait = media(id, asset.file);
       return;
