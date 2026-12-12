@@ -40,15 +40,25 @@ type Seats = Pick<Game, "board" | "pad" | "session">;
 const WARDEN_LINES = ["boss.opening~vo-01", "board.phase~vo-01", "board.falls~vo-01"] as const;
 
 const removers: (() => void)[] = [];
+let silentDir: Promise<string> | null = null;
 test.afterAll(() => {
+  silentDir = null;
   for (const remove of removers.splice(0)) remove();
 });
 
-/** The fixture with his lines unvoiced: the audio-off run, on the host's 4 s timer. */
-const silentPacks = async (): Promise<string> => {
-  const packs = await editedPacks(({ test: story }) => unvoiceStoryLines(story, WARDEN_LINES));
-  removers.push(packs.remove);
-  return packs.packsDir;
+/**
+ * The fixture with his lines unvoiced: the audio-off run, on the host's 4 s timer. Every test
+ * driven by `tick` uses this so packed voice clips (#463) cannot end a beat on real wall-clock
+ * time before `tick` or a restart (#1035).
+ */
+const silentPacks = (): Promise<string> => {
+  silentDir ??= editedPacks(({ test: story }) => unvoiceStoryLines(story, WARDEN_LINES)).then(
+    (packs) => {
+      removers.push(packs.remove);
+      return packs.packsDir;
+    },
+  );
+  return silentDir;
 };
 
 /** The board played this line: the browser played it, not only asked to. */
@@ -245,7 +255,11 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     browser,
   }, testInfo) => {
     test.setTimeout(600_000);
-    const game = await startGame(browser, testInfo, { seed: seedOf("tower", 2), tower: true });
+    const game = await startGame(browser, testInfo, {
+      seed: seedOf("tower", 2),
+      tower: true,
+      packsDir: await silentPacks(),
+    });
     const shows = () => towerShows(game);
     const arrival = "wholeTowerBreathing";
     const flare = "flareThenFlicker";
@@ -361,7 +375,8 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
   }, testInfo) => {
     test.setTimeout(900_000);
     const seed = seedOf("restart", 9);
-    const first = await startGame(browser, testInfo, { seed });
+    const packsDir = await silentPacks();
+    const first = await startGame(browser, testInfo, { seed, packsDir });
     const { databasePath } = first.session;
     try {
       await meetTheWarden(first);
@@ -375,7 +390,7 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     const before = cutRows(databasePath);
     expect(before).toEqual({ results: 1, phases: 2 });
 
-    const second = await resumeGame(browser, testInfo, { databasePath, seed });
+    const second = await resumeGame(browser, testInfo, { databasePath, seed, packsDir });
     try {
       // The same beat again; a page that loads in the middle of it plays no sound.
       await expectBeat(second, "boss-phase", 2);
@@ -409,7 +424,7 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     // The phase beats shown again and ended: still one cut and the same two phase rows.
     expect(cutRows(databasePath)).toEqual(before);
 
-    const third = await resumeGame(browser, testInfo, { databasePath, seed });
+    const third = await resumeGame(browser, testInfo, { databasePath, seed, packsDir });
     try {
       await expectPainting(third, 3);
       await expect(third.board.locator("[data-menu], [data-panel]")).toHaveCount(0);
@@ -427,7 +442,8 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     test.setTimeout(600_000);
     // 16 wounds: the won round leaves 12, past his first line only.
     const seed = seedOf("result-restart", 16);
-    const first = await startGame(browser, testInfo, { seed });
+    const packsDir = await silentPacks();
+    const first = await startGame(browser, testInfo, { seed, packsDir });
     const { databasePath } = first.session;
     try {
       await meetTheWarden(first);
@@ -438,7 +454,7 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     }
     expect(cutRows(databasePath)).toEqual({ results: 1, phases: 1 });
 
-    const again = await resumeGame(browser, testInfo, { databasePath, seed });
+    const again = await resumeGame(browser, testInfo, { databasePath, seed, packsDir });
     try {
       await expectBeat(again, "round-won", 1);
       await expect(panel(again).locator("[data-foe-strength]")).toHaveAttribute(
@@ -467,7 +483,11 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     for (const tower of [false, true]) {
       // One line crossed, so he still stands in phase 2 with strength to draw.
       const seed = seedOf(tower ? "shot-tower" : "shot-board", 16);
-      const game = await startGame(browser, testInfo, { seed, tower });
+      const game = await startGame(browser, testInfo, {
+        seed,
+        tower,
+        packsDir: await silentPacks(),
+      });
       try {
         await meetTheWarden(game);
         await fight(game);
@@ -496,7 +516,8 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
   }, testInfo) => {
     test.setTimeout(600_000);
     const seed = seedOf("falls-restart", 2);
-    const first = await startGame(browser, testInfo, { seed });
+    const packsDir = await silentPacks();
+    const first = await startGame(browser, testInfo, { seed, packsDir });
     const { databasePath } = first.session;
     try {
       await meetTheWarden(first);
@@ -514,7 +535,7 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
       await closeAll(first);
     }
 
-    const again = await resumeGame(browser, testInfo, { databasePath, seed });
+    const again = await resumeGame(browser, testInfo, { databasePath, seed, packsDir });
     try {
       await expect(result(again)).toHaveText("The Warden falls.", { timeout: WAIT_MS });
       tick(again, 4_100);
