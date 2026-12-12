@@ -69,6 +69,12 @@ The row's Studio section (also reached from a beat's bound asset with **Open**) 
 
 The renderer program gets `--ai` after the request file path in AI mode; a glow request carries `glow: { painting, file }`.
 
+### Talking avatar
+
+The character editor's **Talking avatar** section renders a mood's portrait and mouth set as draft takes (with the same paid confirmation) and picks a voice line for the preview to speak. The audio editor picks the line's speaker, and the beat editor auditions composites as they are bound.
+
+A voice request carries `timing`, the path where the renderer may write asset-studio's `line.json` (`lineId`, `text`, `audio`, `cues`, `words`, `captionTiming`). It is kept beside the take as `<take>.line.json`; an invalid one fails the render (`PS-LINE-1`). With timing the preview's mouth follows the audio, and without it the mouth runs a talking cycle. The point set on a portrait's mouth-anchor overlay places the mouth when the character has no anchor mask. Both are Artdesign's preview only: the compiler does not copy `line.json` or the point into runtime packs.
+
 ### Camera moves
 
 An `image` asset's editor has **Camera move**: 2 to 8 keyframes (`at` 0..1, the point `x`, `y`, `zoom` 1..4) over a duration. The preview plays the move as you edit; **Save camera move** writes `camera` on the asset in `pack.json`, and the compiler carries it into the runtime pack. `<StagePlayer />` plays it on a backdrop only when the host passes `cameraMoves` (Artdesign's preview does; the Bloodtower board does not yet, DEC-898), and holds the first keyframe under reduced motion.

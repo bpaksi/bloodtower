@@ -6,6 +6,7 @@ import {
   type RuntimeAsset,
   selectFromPool,
 } from "@dark-tower/pack-core";
+import type { LineTiming, MouthPoint } from "./lipsync.ts";
 
 /** `hold` is the pack's `wait`: the previous frame stays and the new step lays over it. */
 export type StageTransition = "cut" | "fade" | "crossfade" | "hold";
@@ -50,6 +51,13 @@ export type StageLibrary = {
     | undefined;
   /** Turns a pack-relative media file into a URL. Defaults to the file as given. */
   readonly resolveUrl?: ((file: string) => string) | undefined;
+  /**
+   * A voice file's lip-sync timing, `undefined` when it has none; reject when it is broken. Left
+   * out (Bloodtower's board), a speaking mouth runs the talking cycle.
+   */
+  readonly loadLineTiming?: ((file: string) => Promise<LineTiming | undefined>) | undefined;
+  /** A portrait's calibrated mouth point, used when the speaker has no anchor mask. */
+  readonly mouthAnchor?: ((portraitId: string) => MouthPoint | undefined) | undefined;
 };
 
 export type PlanOptions = {

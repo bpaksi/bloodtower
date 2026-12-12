@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
 import type { Mode, Row } from "../../lib/rows.ts";
 import type { Notice } from "../api.ts";
+import type { StudioContext } from "../studio-context.ts";
 
 export type EditorContext = {
   row: Row;
@@ -24,6 +25,10 @@ export type EditorContext = {
   /** Save the raw value stored at the row's `editPath` (an override as it is written). */
   saveStored: (stored: unknown) => Promise<boolean>;
   authoringOp: (op: AuthoringOp) => Promise<boolean>;
+  /** Run a server call with the app's busy flag and error notice. */
+  run: StudioContext["run"];
+  /** After a write: show the compile-on-save result and reload the pack. */
+  afterWrite: StudioContext["afterWrite"];
   notify: (notice: Notice) => void;
 };
 

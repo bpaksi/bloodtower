@@ -1,5 +1,6 @@
-// The character editor's model: profile fields, the Mood × Asset matrix and its edits. Pure.
-import type { SourceCharacter } from "@dark-tower/pack-core";
+// The character editor's model: profile fields, the Mood × Asset matrix and its edits, and what
+// its talking avatar shows and says. Pure.
+import type { RuntimeAsset, SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
 import { own as ownOf } from "./authoring.ts";
 
 export const PROFILE_FIELDS = [
@@ -163,6 +164,49 @@ export function removeMood(character: SourceCharacter, mood: string): SourceChar
   delete voices[mood];
   next.voice.moods = voices;
   return next;
+}
+
+/** A slot's refs for a mood (`null`: the default), and whether the mood sets them itself. */
+export function slotRefs(
+  character: SourceCharacter,
+  mood: string | null,
+  slot: Slot,
+): { refs: string[]; own: boolean } {
+  const cell = cellOf(character, mood, slot);
+  return { refs: cell.refs ?? [], own: cell.own };
+}
+
+export type Speaker = { character: string; mood?: string | undefined };
+
+/** Every voice line, with the characters (and moods) the composites have speak it. */
+export function speakersByLine(
+  assets: Readonly<Record<string, SourceAsset | RuntimeAsset>>,
+): Map<string, Speaker[]> {
+  const lines = new Map<string, Speaker[]>();
+  for (const [id, asset] of Object.entries(assets)) {
+    if (asset.type === "atomic" && asset.kind === "voice") lines.set(id, []);
+  }
+  const reach = (id: string, seen: Set<string>): string[] => {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const node = ownOf(assets, id);
+    if (node?.type === "pool") return node.refs.flatMap((ref) => reach(ref, seen));
+    return [id];
+  };
+  for (const asset of Object.values(assets)) {
+    if (asset.type !== "composite") continue;
+    const { speaker, voice } = asset.layers;
+    if (speaker === undefined || voice === undefined) continue;
+    for (const line of reach(voice, new Set())) {
+      const speakers = lines.get(line);
+      if (speakers === undefined) continue;
+      if (speakers.some((s) => s.character === speaker.character && s.mood === speaker.mood)) {
+        continue;
+      }
+      speakers.push(speaker);
+    }
+  }
+  return lines;
 }
 
 /** Set one profile field; an empty value removes it. `age` keeps a number when it parses as one. */

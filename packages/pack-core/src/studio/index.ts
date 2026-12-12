@@ -17,6 +17,14 @@ export {
   targetFor,
   writeJob,
 } from "./job.ts";
+export {
+  type LineJson,
+  lineJsonSchema,
+  lineTimingFile,
+  MOUTH_SHAPES,
+  parseLineJson,
+  readLineJson,
+} from "./line.ts";
 export { findNeeds, type Gap, type Need } from "./needs.ts";
 export {
   loadStudioPack,

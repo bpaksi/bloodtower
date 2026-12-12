@@ -2,14 +2,15 @@
 
 // Atomic voice / sfx / ambient / music editor: waveform, LUFS readout, spoken text and delivery
 // direction, inline audition, takes, prompt and seed history, and the live stage preview.
-import type { SourceAsset } from "@dark-tower/pack-core";
+import type { SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatLufs, integratedLufs, peaks } from "../../lib/audio.ts";
-import { ownerOf, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
+import { moodsOf, speakersByLine } from "../../lib/character.ts";
+import { ownerOf, PREVIEW_ID, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import type { Notice } from "../api.ts";
 import { GameArtSearch, poolsWith } from "./BeatEditor.tsx";
 import { type EditorContext, PromptHistory, StatusField, TakeStrip } from "./parts.tsx";
-import { StagePreview } from "./StagePreview.tsx";
+import { LineTimingNote, StagePreview, useAnchors } from "./StagePreview.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 
@@ -178,10 +179,39 @@ export function Audition(props: { src: string; label: string; onError: (notice: 
 export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic }) {
   const [draft, setDraft] = useState<Atomic>(asset);
   const [text, setText] = useState(asset.text ?? "");
-  const library = useMemo(
-    () => stageLibraryOf(ctx.rows, ctx.packId, { assets: { [ctx.row.id]: draft } }),
-    [ctx.rows, ctx.packId, ctx.row.id, draft],
+  // A voice line auditions as its speaker's talking avatar: the one a composite names, or the
+  // author's pick.
+  const authored = useMemo(
+    () => speakersByLine(stageLibraryOf(ctx.rows, ctx.packId).assets).get(ctx.row.id)?.[0],
+    [ctx.rows, ctx.packId, ctx.row.id],
   );
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const speaker = picked ?? authored?.character ?? "";
+  const mood = speaker === authored?.character ? authored?.mood : undefined;
+  const characters = ctx.rows.filter((row) => row.section === "characters" && !row.suppressed);
+  const voiced = draft.kind === "voice" && speaker !== "";
+  const library = useMemo(
+    () =>
+      stageLibraryOf(ctx.rows, ctx.packId, {
+        assets: {
+          [ctx.row.id]: draft,
+          ...(voiced
+            ? {
+                [PREVIEW_ID]: {
+                  type: "composite" as const,
+                  layers: {
+                    speaker: { character: speaker, ...(mood === undefined ? {} : { mood }) },
+                    voice: ctx.row.id,
+                  },
+                },
+              }
+            : {}),
+        },
+      }),
+    [ctx.rows, ctx.packId, ctx.row.id, draft, voiced, speaker, mood],
+  );
+  const anchors = useAnchors(ctx);
+  const shown = characters.find((row) => row.id === speaker);
   const url = (file: string) => packMediaUrl(ownerOf(ctx.rows, ctx.packId, file), file);
   const saveDraft = (next: Atomic) => {
     setDraft(next);
@@ -251,7 +281,30 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
         kind={draft.kind}
         pools={poolsWith(ctx.rows, ctx.row.id)}
       />
-      <StagePreview library={library} refFor={() => ctx.row.id} moods={[]} onError={ctx.notify} />
+      {draft.kind === "voice" && (
+        <section aria-label="Talking avatar">
+          <h3>Talking avatar</h3>
+          <label className="field inline">
+            <span>Speaker</span>
+            <select value={speaker} onChange={(event) => setPicked(event.target.value)}>
+              <option value="">none</option>
+              {characters.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <LineTimingNote library={library} file={draft.file} onError={ctx.notify} />
+        </section>
+      )}
+      <StagePreview
+        library={library}
+        refFor={() => (voiced ? PREVIEW_ID : ctx.row.id)}
+        moods={voiced && shown ? moodsOf(shown.value as SourceCharacter) : []}
+        anchors={anchors}
+        onError={ctx.notify}
+      />
     </div>
   );
 }

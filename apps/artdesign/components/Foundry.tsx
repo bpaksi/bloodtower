@@ -587,6 +587,8 @@ export function Foundry(props: Props) {
                 save: (next, touched) => saveEntry(row, next, touched),
                 saveStored: (stored) => saveStored(row, stored),
                 authoringOp,
+                run,
+                afterWrite,
                 notify: (found) => {
                   console.error(`[${found.code}] ${found.message}`);
                   setNotice(found);

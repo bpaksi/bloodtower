@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type RefObject,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useReducer,
   useRef,
@@ -27,6 +28,14 @@ import {
   stepDwellMs,
   voiceEnded,
 } from "./controller.ts";
+import {
+  LIPSYNC_TICK_MS,
+  type MouthCue,
+  type MouthShape,
+  mouthFrameOfShape,
+  mouthPointMask,
+  shapeAt,
+} from "./lipsync.ts";
 import { planAsset, type StageLibrary, type StageMedia } from "./plan.ts";
 import { MOUTH_FRAME_MS, MOUTH_FRAMES, mouthFrame, resolveSpeaker } from "./portrait.ts";
 
@@ -79,6 +88,8 @@ export type StageErrorCode =
   | "STAGE_CHARACTER"
   /** A voice step has no file, so it can never end. */
   | "STAGE_VOICE_NO_FILE"
+  /** A voice line's lip-sync timing could not be loaded. The mouth runs the talking cycle. */
+  | "STAGE_VOICE_TIMING"
   /** `play()` was rejected (for example a blocked autoplay). */
   | "STAGE_MEDIA_PLAY"
   | "STAGE_MEDIA_ABORTED"
@@ -153,6 +164,8 @@ function useRampedVolume(
 }
 
 type StageAudioProps = {
+  /** Set to the element, for a host that reads its clock. */
+  readonly audioRef?: RefObject<HTMLAudioElement | null> | undefined;
   readonly channel: string;
   readonly media: StageMedia;
   readonly url: string;
@@ -188,6 +201,11 @@ export function mediaErrorOf(
 
 function StageAudio(props: StageAudioProps) {
   const ref = useRef<HTMLAudioElement>(null);
+  useImperativeHandle<HTMLAudioElement | null, HTMLAudioElement | null>(
+    props.audioRef,
+    () => ref.current,
+    [],
+  );
   const latest = useLatest(props);
   useEffect(() => {
     const el = ref.current;
@@ -386,19 +404,56 @@ export function StagePlayer(props: StagePlayerProps) {
   }, [resolved, report]);
   const speaker = resolved?.speaker;
 
-  const talking = stage.voicePlaying && speaker !== undefined;
-  const [talkMs, setTalkMs] = useState(0);
-  useEffect(() => {
-    setTalkMs(0);
-    if (!talking) return;
-    const timer = setInterval(() => setTalkMs((ms) => ms + MOUTH_FRAME_MS), MOUTH_FRAME_MS);
-    return () => clearInterval(timer);
-  }, [talking]);
-  const mouth = mouthFrame(talkMs, talking);
-
-  // A voice with no file can never end; report it and let the chain go on.
   const voice = frame?.step.voice;
   const voiceUrl = url(voice);
+
+  // The line's lip-sync timing, when the host can load it.
+  const voiceFile = speaker === undefined ? undefined : voice?.file;
+  const loadLineTiming = library.loadLineTiming;
+  const [loaded, setLoaded] = useState<{ file: string; cues: readonly MouthCue[] }>();
+  useEffect(() => {
+    setLoaded(undefined);
+    if (voiceFile === undefined || loadLineTiming === undefined) return;
+    let live = true;
+    loadLineTiming(voiceFile).then(
+      (timing) => {
+        if (live && timing !== undefined) setLoaded({ file: voiceFile, cues: timing.cues });
+      },
+      (err: unknown) => {
+        const message = `stage-player: no lip-sync timing for \`${voiceFile}\`: ${errorText(err)}`;
+        // Logged even when the line or the player is gone, so no error is lost (decision 0003).
+        console.error(`[STAGE_VOICE_TIMING] ${message}`);
+        if (live) report.current(message, "STAGE_VOICE_TIMING");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [voiceFile, loadLineTiming, report]);
+  const cues = loaded?.file === voiceFile && loaded?.cues.length ? loaded.cues : undefined;
+
+  const talking = stage.voicePlaying && speaker !== undefined;
+  const voiceElement = useRef<HTMLAudioElement>(null);
+  const [talkMs, setTalkMs] = useState(0);
+  const [shape, setShape] = useState<MouthShape>("REST");
+  useEffect(() => {
+    setTalkMs(0);
+    setShape("REST");
+    if (!talking) return;
+    const timer =
+      cues === undefined
+        ? setInterval(() => setTalkMs((ms) => ms + MOUTH_FRAME_MS), MOUTH_FRAME_MS)
+        : setInterval(
+            () => setShape(shapeAt(cues, voiceElement.current?.currentTime ?? 0)),
+            LIPSYNC_TICK_MS,
+          );
+    return () => clearInterval(timer);
+  }, [talking, cues]);
+  const shownShape = cues === undefined ? undefined : talking ? shape : "REST";
+  const mouth =
+    shownShape === undefined ? mouthFrame(talkMs, talking) : mouthFrameOfShape(shownShape);
+
+  // A voice with no file can never end; report it and let the chain go on.
   useEffect(() => {
     if (voice !== undefined && voiceUrl === undefined && stage.voicePlaying) {
       report.current(
@@ -424,6 +479,19 @@ export function StagePlayer(props: StagePlayerProps) {
   const sfx = frame?.step.sfx;
   const sfxUrl = url(sfx);
 
+  // The anchor mask wins; without one, the portrait's calibrated point anchors the mouth.
+  const portraitId = speaker?.portrait?.id;
+  const anchorPoint =
+    anchorUrl !== undefined || portraitId === undefined
+      ? undefined
+      : library.mouthAnchor?.(portraitId);
+  const mask =
+    anchorUrl !== undefined
+      ? cssUrl(anchorUrl)
+      : anchorPoint === undefined
+        ? undefined
+        : mouthPointMask(anchorPoint);
+
   const mouthStyle: CSSProperties | undefined =
     mouthsUrl === undefined
       ? undefined
@@ -431,9 +499,7 @@ export function StagePlayer(props: StagePlayerProps) {
           backgroundImage: cssUrl(mouthsUrl),
           backgroundSize: `${MOUTH_FRAMES * 100}% 100%`,
           backgroundPosition: `${(mouth / (MOUTH_FRAMES - 1)) * 100}% 0`,
-          ...(anchorUrl === undefined
-            ? {}
-            : { maskImage: cssUrl(anchorUrl), WebkitMaskImage: cssUrl(anchorUrl) }),
+          ...(mask === undefined ? {} : { maskImage: mask, WebkitMaskImage: mask }),
         };
 
   const onPlayError = (message: string, code: StageErrorCode) => report.current(message, code);
@@ -528,7 +594,10 @@ export function StagePlayer(props: StagePlayerProps) {
                 className="stage-mouth"
                 style={mouthStyle}
                 data-mouth-frame={mouth}
+                data-mouth-shape={shownShape}
+                data-lipsync={cues === undefined ? "cycle" : "timed"}
                 data-anchor={speaker.anchor?.id}
+                data-anchor-point={anchorPoint && `${anchorPoint.x},${anchorPoint.y}`}
               />
             )}
           </figure>
@@ -547,6 +616,7 @@ export function StagePlayer(props: StagePlayerProps) {
       {voice !== undefined && voiceUrl !== undefined && (
         <StageAudio
           key={`voice:${playId}:${stage.index}`}
+          audioRef={voiceElement}
           channel="voice"
           media={voice}
           url={voiceUrl}
