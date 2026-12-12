@@ -2,6 +2,7 @@
 // pack-v3 Source Pack folders, so it is never exported from the package root. Nothing in it
 // approves an asset: every take it records is a draft (DEC-384).
 export { COMMANDS, RENDERER_ENV, runStudio, type StudioIo } from "./cli.ts";
+export { attachGlow, type Glow, glowId, glowOf, renderGlow } from "./glow.ts";
 export {
   buildJob,
   isMakeable,
@@ -34,6 +35,8 @@ export {
   type MakeResult,
   makeableItems,
   type Renderer,
+  type RenderMode,
   type RenderRequest,
   renderPack,
 } from "./render.ts";
+export { renderAsset, type SingleResult } from "./single.ts";

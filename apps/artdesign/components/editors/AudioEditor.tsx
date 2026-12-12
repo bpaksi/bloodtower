@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatLufs, integratedLufs, peaks } from "../../lib/audio.ts";
 import { ownerOf, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import type { Notice } from "../api.ts";
+import { GameArtSearch, poolsWith } from "./BeatEditor.tsx";
 import { type EditorContext, PromptHistory, StatusField, TakeStrip } from "./parts.tsx";
 import { StagePreview } from "./StagePreview.tsx";
 
@@ -243,6 +244,12 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
           else delete next.rejects;
           saveDraft(next);
         }}
+      />
+      <GameArtSearch
+        ctx={ctx}
+        modalities={["audio"]}
+        kind={draft.kind}
+        pools={poolsWith(ctx.rows, ctx.row.id)}
       />
       <StagePreview library={library} refFor={() => ctx.row.id} moods={[]} onError={ctx.notify} />
     </div>
