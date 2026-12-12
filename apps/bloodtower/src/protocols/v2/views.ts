@@ -123,6 +123,21 @@ const placeStillSchema = z.strictObject({
   caption: z.string().min(1).max(500),
 });
 
+const tableHeroSchema = z.strictObject({
+  heroId: heroIdSchema,
+  heroName: z.string().min(1).max(80),
+  /** Null when unknown: shown as unavailable, never zero. */
+  hp: z
+    .strictObject({
+      hp: z.number().int().min(0).max(999),
+      max: z.number().int().min(0).max(999),
+    })
+    .nullable(),
+  /** True only when `hp?.hp === 0` (DEC-119, #1034). */
+  out: z.boolean(),
+  corruptions: z.number().int().min(0).max(99),
+});
+
 const tableGroupSchema = z.strictObject({
   heroId: heroIdSchema,
   heroName: z.string().min(1).max(80),
@@ -135,6 +150,8 @@ const tableGroupSchema = z.strictObject({
   alone: z.boolean(),
   /** The building the group stands on has fallen: no Enter (DEC-093). Absent on older views. */
   fallen: z.boolean().optional(),
+  /** Live per-hero ledger for every hero in this group (#1054). Absent on older views. */
+  heroes: z.array(tableHeroSchema).max(16).optional(),
 });
 
 /** A foe left standing on a space after a retreat or fall: the next battle there fights it again. */
@@ -989,11 +1006,29 @@ const partySchema = z.strictObject({
 
 const tableBandSchema = z.strictObject({
   chapter: z.string().min(1).max(120),
+  /** Full chapter title (e.g. "Chapter 1: The Roads"), or null when no chapter plan is active (#1054). */
+  chapterTitle: z.string().min(1).max(120).nullable().optional(),
   day: z.number().int().min(0).max(99),
   daysLeft: z.number().int().min(0).max(99).nullable().optional(),
   /** The coming night's drop only (Q-C3-19). */
   threat: z.number().int().min(0).max(9).nullable().optional(),
   phase: z.enum(DAY_PHASES).nullable().optional(),
+  /** Broken and total seals in the active chapter plan, or null when seals are not in play (#1054). */
+  seals: z
+    .strictObject({
+      broken: z.number().int().min(0).max(16),
+      total: z.number().int().min(1).max(16),
+    })
+    .nullable()
+    .optional(),
+  /** Completed and total quests in the current chapter, or null when no quests are configured (#1054). */
+  quests: z
+    .strictObject({
+      completed: z.number().int().min(0).max(32),
+      total: z.number().int().min(1).max(32),
+    })
+    .nullable()
+    .optional(),
   rolls: z.array(dayRollSchema).max(8).optional(),
   effects: z.array(z.string().min(1).max(120)).max(16).optional(),
   skull: daySkullSchema.nullable().optional(),
@@ -1046,8 +1081,18 @@ const tableBandSchema = z.strictObject({
     .optional(),
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */
   unconfirmedPieces: z.number().int().min(0).max(16).optional(),
-  health: z.literal("unavailable"),
-  purse: z.literal("unavailable"),
+  /** Party health total when every seated hero's HP is known; null (or legacy "unavailable") when unknown, never 0 (#1054). */
+  health: z
+    .union([
+      z.strictObject({
+        hp: z.number().int().min(0).max(9999),
+        max: z.number().int().min(0).max(9999),
+      }),
+      z.literal("unavailable"),
+    ])
+    .nullable(),
+  /** Shared party purse (DEC-911, DEC-944) when every seated hero's gold is known; null (or legacy "unavailable") when unknown, never 0 (#1054). */
+  purse: z.union([z.number().int().min(0).max(99_999), z.literal("unavailable")]).nullable(),
   actingGroup: z.string().min(1).max(80).nullable(),
   actingHeroId: heroIdSchema.nullable(),
   movesLeft: z.number().int().min(0).max(12).nullable(),
