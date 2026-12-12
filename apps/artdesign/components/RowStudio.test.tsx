@@ -139,6 +139,44 @@ describe("RowStudio", () => {
     expect(screen.getByRole("button", { name: "Draft prompt with AI" })).toBeTruthy();
   });
 
+  it("pulls a Concept Lab sample into the row as a draft, only with a session id", async () => {
+    const ctx = ctxWith(online);
+    render(<RowStudio ctx={ctx} row={rowOf("assets:gate-sfx")} editable authoringOp={vi.fn()} />);
+    const pull = screen.getByRole("button", { name: "Pull concept sample as draft" });
+    expect((pull as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Concept session"), { target: { value: " abc " } });
+    fireEvent.click(pull);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(sent()).toEqual([
+      {
+        url: "/api/ai",
+        body: { pack: "base", task: "concept", row: "assets:gate-sfx", session: "abc" },
+      },
+    ]);
+    await vi.waitFor(() => expect(ctx.afterWrite).toHaveBeenCalled());
+  });
+
+  it("hides the concept import when the helper is off or the row is read-only", () => {
+    const { rerender } = render(
+      <RowStudio
+        ctx={ctxWith(offline)}
+        row={rowOf("assets:gate-sfx")}
+        editable
+        authoringOp={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Pull concept sample as draft" })).toBeNull();
+    rerender(
+      <RowStudio
+        ctx={ctxWith(online)}
+        row={rowOf("assets:gate-sfx")}
+        editable={false}
+        authoringOp={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Pull concept sample as draft" })).toBeNull();
+  });
+
   it("saves a drafted prompt through the prompt op, never as a status change", async () => {
     fetchMock.mockImplementation(async () =>
       Response.json({ target: "image", prompt: "An elf sage.", context: ["Pack: Base (base)."] }),

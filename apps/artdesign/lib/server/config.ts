@@ -26,7 +26,7 @@ export type Config = {
 };
 
 export type AiConfig = {
-  /** Base URL ending in `/v1`. `ARTDESIGN_AI_URL`. */
+  /** Base URL ending in `/v1`: `ARTDESIGN_AI_URL`, else `${GAMEFOUNDRY_URL}/v1`, else `http://127.0.0.1:8000/v1`. */
   url: string;
   /** The model to ask; the server's first model when unset. `ARTDESIGN_AI_MODEL`. */
   model?: string | undefined;
@@ -36,7 +36,17 @@ export type AiConfig = {
   timeoutMs: number;
 };
 
-export const AI_DEFAULT_URL = "http://localhost:11434/v1";
+/** Where the Gamefoundry container listens by default; its model host answers at `/v1`. */
+export const AI_DEFAULT_URL = "http://127.0.0.1:8000/v1";
+
+const trimSlashes = (value: string): string => value.replace(/\/+$/, "");
+
+/** `ARTDESIGN_AI_URL`, else `${GAMEFOUNDRY_URL}/v1`, else the local Gamefoundry default. */
+function aiUrl(explicit: string | undefined, gamefoundry: string | undefined): string {
+  if (explicit !== undefined) return trimSlashes(explicit);
+  if (gamefoundry !== undefined) return `${trimSlashes(gamefoundry)}/v1`;
+  return AI_DEFAULT_URL;
+}
 
 type Options = { env?: Record<string, string | undefined>; home?: string; cwd?: string };
 
@@ -79,7 +89,7 @@ export function loadConfig(options: Options = {}): Config {
     autoCompile: auto === undefined || !["0", "false", "off", "no"].includes(auto),
     ...(renderer === undefined ? {} : { renderer }),
     ai: {
-      url: (set("ARTDESIGN_AI_URL") ?? AI_DEFAULT_URL).replace(/\/+$/, ""),
+      url: aiUrl(set("ARTDESIGN_AI_URL"), set("GAMEFOUNDRY_URL")),
       ...(model === undefined ? {} : { model }),
       healthTimeoutMs: 1500,
       timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 60_000,
