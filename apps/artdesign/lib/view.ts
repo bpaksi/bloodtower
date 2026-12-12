@@ -1,5 +1,7 @@
 // Filtering, searching and grouping for the dense list. Pure, so the client runs it on each keystroke.
+import { BEAT_CHANNELS } from "@dark-tower/pack-core";
 import {
+  type BeatOrigin,
   ORIGINS,
   type Origin,
   type Row,
@@ -46,6 +48,57 @@ export function filterRows(rows: readonly Row[], filter: ViewFilter): Row[] {
     return words.every((word) => text.includes(word));
   });
 }
+
+/** The Beats view's filters: the five registry channels, plus `voice` (a bound voice asset). */
+export const BEAT_CHANNEL_FILTERS = [...BEAT_CHANNELS, "voice"] as const;
+
+export type BeatFilter = {
+  /** Matches when any bound asset has the status; `missing` also matches an unbound beat. */
+  status: Status | Any;
+  channel: string;
+  character: string;
+  origin: BeatOrigin | Any;
+  query: string;
+};
+
+export const emptyBeatFilter = (): BeatFilter => ({
+  status: ALL,
+  channel: ALL,
+  character: ALL,
+  origin: ALL,
+  query: "",
+});
+
+const beatHaystack = (row: Row): string =>
+  [
+    row.id,
+    row.name,
+    ...(row.beat?.bindings.flatMap((binding) => [binding.id, ...binding.refs]) ?? []),
+    ...(row.beat?.bound.map((asset) => asset.id) ?? []),
+    ...(row.beat?.characters ?? []),
+  ]
+    .join("\n")
+    .toLowerCase();
+
+/** The beat rows that pass every filter, in registry order. Rows of other sections are ignored. */
+export function filterBeats(rows: readonly Row[], filter: BeatFilter): Row[] {
+  const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter((row) => {
+    const beat = row.beat;
+    if (row.section !== "beats" || beat === undefined) return false;
+    if (filter.status !== ALL && !beat.statuses.includes(filter.status)) return false;
+    if (filter.channel !== ALL && !beat.channels.includes(filter.channel)) return false;
+    if (filter.character !== ALL && !beat.characters.includes(filter.character)) return false;
+    if (filter.origin !== ALL && beat.origin !== filter.origin) return false;
+    if (words.length === 0) return true;
+    const text = beatHaystack(row);
+    return words.every((word) => text.includes(word));
+  });
+}
+
+/** Every character a beat's binding or bound asset names, for the character filter. */
+export const beatCharacters = (rows: readonly Row[]): string[] =>
+  [...new Set(rows.flatMap((row) => row.beat?.characters ?? []))].sort();
 
 const FIXED_ORDER: Partial<Record<GroupBy, readonly string[]>> = {
   section: SECTIONS,

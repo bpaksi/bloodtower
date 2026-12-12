@@ -93,7 +93,60 @@ const describe = (binding: StoredBinding): string => {
   return parts.length > 0 ? parts.join(" · ") : "global";
 };
 
-export function BeatEditor({ ctx, beat }: { ctx: EditorContext; beat: BeatTemplate }) {
+/** Every asset the beat plays, once each, with its type and status; a click opens its editor. */
+function BoundAssets({
+  ctx,
+  onOpenRow,
+}: {
+  ctx: EditorContext;
+  onOpenRow: ((key: string) => void) | undefined;
+}) {
+  const bound = ctx.row.beat?.bound ?? [];
+  return (
+    <section aria-label="Bound assets">
+      <h3>Bound assets ({bound.length})</h3>
+      {bound.length === 0 ? (
+        <p className="muted small">Nothing is bound: the base default plays.</p>
+      ) : (
+        <ul className="bindings">
+          {bound.map((asset) => {
+            const target =
+              asset.key === undefined ? undefined : ctx.rows.find((r) => r.key === asset.key);
+            return (
+              <li key={asset.key ?? `missing:${asset.id}`}>
+                <span className="mono">{asset.id}</span> <span className="badge">{asset.type}</span>{" "}
+                <span className={`badge status-${asset.status}`}>{asset.status}</span>
+                {!asset.direct && <span className="muted small"> · via a pool or sequence</span>}
+                {target?.readOnly && ctx.mode === "story" && (
+                  <span className="muted small"> · inherited, read-only</span>
+                )}{" "}
+                {asset.key !== undefined && onOpenRow !== undefined && (
+                  <button
+                    type="button"
+                    aria-label={`Open ${asset.id}`}
+                    onClick={() => onOpenRow(asset.key as string)}
+                  >
+                    Open
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function BeatEditor({
+  ctx,
+  beat,
+  onOpenRow,
+}: {
+  ctx: EditorContext;
+  beat: BeatTemplate;
+  onOpenRow?: ((key: string) => void) | undefined;
+}) {
   const layers = useMemo(
     () =>
       ctx.mode === "story"
@@ -208,6 +261,8 @@ export function BeatEditor({ ctx, beat }: { ctx: EditorContext; beat: BeatTempla
         {ctx.mode === "story" && layerList("story")}
         {layerList("base")}
       </section>
+
+      <BoundAssets ctx={ctx} onOpenRow={onOpenRow} />
 
       <form
         className="binding-form"

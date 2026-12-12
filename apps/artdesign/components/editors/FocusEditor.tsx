@@ -41,7 +41,13 @@ export function editorKind(
   }
 }
 
-function NodeEditor({ ctx }: { ctx: EditorContext }) {
+function NodeEditor({
+  ctx,
+  onOpenRow,
+}: {
+  ctx: EditorContext;
+  onOpenRow: ((key: string) => void) | undefined;
+}) {
   const kind = editorKind(ctx.row);
   const asset = asAsset(editableEntry(ctx.row));
   switch (kind) {
@@ -49,7 +55,11 @@ function NodeEditor({ ctx }: { ctx: EditorContext }) {
       return <CharacterEditor ctx={ctx} />;
     case "beat": {
       const beat = getBeat(ctx.row.id) as BeatTemplate | undefined;
-      return beat ? <BeatEditor ctx={ctx} beat={beat} /> : <p className="alert">Unknown beat.</p>;
+      return beat ? (
+        <BeatEditor ctx={ctx} beat={beat} onOpenRow={onOpenRow} />
+      ) : (
+        <p className="alert">Unknown beat.</p>
+      );
     }
     case "image":
       return asset?.type === "atomic" ? <ImageEditor ctx={ctx} asset={asset} /> : null;
@@ -117,6 +127,10 @@ export function FocusEditor(props: {
   ctx: EditorContext;
   onClose: () => void;
   onAction: (action: "extend" | "override") => void;
+  /** Set when the row was opened from a beat: returns to that beat. */
+  onBack?: (() => void) | undefined;
+  /** A beat opens one of its bound assets (a row key) in this inspector. */
+  onOpenRow?: ((key: string) => void) | undefined;
 }) {
   const { ctx } = props;
   const { row, mode } = ctx;
@@ -129,6 +143,11 @@ export function FocusEditor(props: {
       : false);
   return (
     <aside className="inspector focus-editor" aria-label={`Editor: ${row.id}`}>
+      {props.onBack && (
+        <button type="button" className="back" onClick={props.onBack}>
+          Back to beat
+        </button>
+      )}
       <header>
         <h2 className="mono">{row.id}</h2>
         <button type="button" onClick={props.onClose} aria-label="Close editor">
@@ -175,7 +194,7 @@ export function FocusEditor(props: {
           on.
         </p>
       ) : (
-        <NodeEditor ctx={ctx} />
+        <NodeEditor ctx={ctx} onOpenRow={props.onOpenRow} />
       )}
       {row.section !== "beats" && <RawJson ctx={ctx} />}
     </aside>

@@ -53,6 +53,53 @@ export type Row = {
   value: unknown;
   /** In story mode, the base pack's entry for an id the base has (to show what the story changed). */
   baseValue?: unknown;
+  /** A beat row's bindings and the assets they bring in. */
+  beat?: BeatFacts | undefined;
+};
+
+/** Which focus editor a bound asset opens. `missing` has no row to open. */
+export type BoundType =
+  | "image"
+  | "audio"
+  | "atomic"
+  | "pool"
+  | "sequence"
+  | "character"
+  | "missing";
+
+/** One asset a beat plays, listed once however many bindings, pools or sequences reach it. */
+export type BoundAsset = {
+  id: string;
+  /** The row to open (`assets:<id>` or `characters:<id>`); absent when the ref points at nothing. */
+  key?: string | undefined;
+  type: BoundType;
+  /** The atomic sub-kind, or the asset type. */
+  detail: string;
+  status: Status;
+  character?: string | undefined;
+  /** A binding names it itself, not a pool, sequence or composite it sits in. */
+  direct: boolean;
+};
+
+export const BEAT_ORIGINS = ["base", "story", "unbound"] as const;
+export type BeatOrigin = (typeof BEAT_ORIGINS)[number];
+
+export type BeatFacts = {
+  /** `story` when the open story binds it, `base` when only the base does, else `unbound`. */
+  origin: BeatOrigin;
+  /** Story bindings first, then base ones. */
+  bindings: {
+    id: string;
+    layer: "story" | "base";
+    refs: string[];
+    character?: string | undefined;
+  }[];
+  bound: BoundAsset[];
+  /** Every status among the bound assets; `missing` alone for an unbound beat. */
+  statuses: Status[];
+  characters: string[];
+  /** The registry channels, plus `voice` when a bound asset is a voice line. */
+  channels: string[];
 };
 
 /** Each layer's beat bindings (`pack.json` `beats`, then legacy `gamefoundry.json` ones). */
@@ -302,13 +349,14 @@ function questRows(input: RowInput): Row[] {
  * layer's `pack.json` `beats` and are edited through the beat focus editor, never as a row value,
  * so a beat row is read-only. Variants count the bindings; origin is `story` when the story binds it.
  */
-function beatRows(input: RowInput): Row[] {
+function beatRows(input: RowInput, assets: Map<string, Owned<SourceAsset>>): Row[] {
   const story = input.mode === "story" ? (input.bindings?.story ?? []) : [];
   const base = input.bindings?.base ?? [];
   return listBeats().map((beat) => {
     const own = story.filter((binding) => binding.beat === beat.id);
     const inherited = base.filter((binding) => binding.beat === beat.id);
     const count = own.length + inherited.length;
+    const facts = beatFacts(input, assets, beat.channels, own, inherited);
     return {
       key: `beats:${beat.id}`,
       section: "beats",
@@ -318,11 +366,103 @@ function beatRows(input: RowInput): Row[] {
       detail: beat.channels.join(", "),
       variants: count,
       origin: own.length > 0 ? "story" : "base",
-      status: count === 0 ? "missing" : "final",
+      status: STATUSES.find((status) => facts.statuses.includes(status)) ?? "missing",
       readOnly: true,
       value: beat,
+      beat: facts,
     };
   });
+}
+
+const assetType = (asset: SourceAsset): BoundType => {
+  switch (asset.type) {
+    case "atomic":
+      if (IMAGE_KINDS.has(asset.kind)) return "image";
+      return AUDIO_KINDS.has(asset.kind) ? "audio" : "atomic";
+    case "pool":
+      return "pool";
+    case "composite":
+    case "chain":
+      return "sequence";
+  }
+};
+
+/** A beat's bindings and every asset (and speaking character) they reach, each listed once. */
+function beatFacts(
+  input: RowInput,
+  assets: Map<string, Owned<SourceAsset>>,
+  channels: readonly string[],
+  own: readonly StoredBinding[],
+  inherited: readonly StoredBinding[],
+): BeatFacts {
+  const layers = [
+    ...own.map((binding) => ({ binding, layer: "story" as const })),
+    ...inherited.map((binding) => ({ binding, layer: "base" as const })),
+  ];
+  const directIds = new Set(layers.flatMap(({ binding }) => binding.refs));
+  // Keyed by row key: an asset and a character may share an id.
+  const bound = new Map<string, BoundAsset>();
+  const visit = (id: string) => {
+    const key = `assets:${id}`;
+    if (bound.has(key)) return;
+    const direct = directIds.has(id);
+    const entry = assets.get(id);
+    if (entry === undefined) {
+      bound.set(key, { id, type: "missing", detail: "missing", status: "missing", direct });
+      return;
+    }
+    const asset = entry.value;
+    const facts = assetFacts(asset, assets);
+    const speaker = asset.type === "composite" ? asset.layers.speaker?.character : undefined;
+    bound.set(key, {
+      id,
+      key,
+      type: assetType(asset),
+      detail: facts.detail ?? asset.type,
+      status: facts.status,
+      character: speaker,
+      direct,
+    });
+    if (speaker !== undefined && !bound.has(`characters:${speaker}`)) {
+      const character = characterValue(input, speaker);
+      const portraits = character?.presentation.default.portrait.refs ?? [];
+      bound.set(`characters:${speaker}`, {
+        id: speaker,
+        ...(character === undefined ? {} : { key: `characters:${speaker}` }),
+        type: character === undefined ? "missing" : "character",
+        detail: "character",
+        status: portraits.length === 0 ? "missing" : "final",
+        character: speaker,
+        direct: false,
+      });
+    }
+    for (const ref of refsOf(asset)) visit(ref);
+  };
+  for (const id of directIds) visit(id);
+  const list = [...bound.values()];
+  const scoped = layers.flatMap(({ binding }) => {
+    const found = (binding.scope as Record<string, string | undefined>).character;
+    return found === undefined ? [] : [found];
+  });
+  const characters = [
+    ...new Set([...scoped, ...list.flatMap((asset) => asset.character ?? [])]),
+  ].sort();
+  const statuses = STATUSES.filter((status) => list.some((asset) => asset.status === status));
+  return {
+    origin: own.length > 0 ? "story" : inherited.length > 0 ? "base" : "unbound",
+    bindings: layers.map(({ binding, layer }) => ({
+      id: binding.id,
+      layer,
+      refs: [...binding.refs],
+      character: (binding.scope as Record<string, string | undefined>).character,
+    })),
+    bound: list,
+    statuses: statuses.length === 0 ? ["missing"] : statuses,
+    characters,
+    channels: list.some((asset) => asset.detail === "voice")
+      ? [...channels, "voice"]
+      : [...channels],
+  };
 }
 
 /**
@@ -338,7 +478,7 @@ export function buildRows(input: RowInput): Row[] {
   return [
     ...characterRows(input, assets),
     ...assetRows(input, assets),
-    ...beatRows(input),
+    ...beatRows(input, assets),
     ...questRows(input),
   ].map(applySuppress);
 }
