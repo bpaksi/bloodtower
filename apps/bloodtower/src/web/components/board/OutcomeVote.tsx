@@ -8,7 +8,10 @@ import { DialogFrame } from "./DialogFrame";
 
 /** Copy table, C5/09 (Loremaster 2026-10-31). Words in braces are filled in by the app. */
 export const VOTE_COPY = {
-  line: "The Warden falls. Beneath the keep lies the shard he swore to guard. Shatter it for good, or swear his oath and guard it in his place.",
+  line: [
+    "The Warden falls. Beneath the keep lies the shard he swore to guard.",
+    "Shatter it for good, or swear his oath and guard it in his place.",
+  ],
   together: "Choose together.",
   waitingOn: (heroes: string) => `Waiting on: ${heroes}.`,
   hasVoted: (hero: string) => `${hero} has voted.`,
@@ -134,9 +137,14 @@ export function OutcomeVote({ choice }: { choice: LastChoiceScene }) {
         </>
       ) : choice.round === 1 ? (
         <>
-          <p className="bt-last-choice__line" data-dialog-line="" data-vote-line="">
-            {VOTE_COPY.line}
-          </p>
+          <div data-vote-line="">
+            <p className="bt-last-choice__line" data-dialog-line="">
+              {VOTE_COPY.line[0]}
+            </p>{" "}
+            <p className="bt-last-choice__line" data-dialog-line="">
+              {VOTE_COPY.line[1]}
+            </p>
+          </div>
           <p className="bt-last-choice__line" data-dialog-line="" data-vote-together="">
             {VOTE_COPY.together}
           </p>
