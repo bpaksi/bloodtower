@@ -1,19 +1,27 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap");
+
+/* Quiet Studio tokens (DESIGN.md): a functional, dark-only palette. */
 :root {
-  --bg: #15161a;
-  --panel: #1d1f25;
-  --line: #2c2f38;
-  --text: #e4e4e8;
-  --muted: #8b8e99;
-  --accent: #c9a24a;
-  --error: #e0605a;
-  --warn: #d9a440;
-  --ok: #5fb878;
-  --base: #6d8fd6;
-  --extended: #5fb8a8;
-  --overridden: #c97ad6;
-  --story: #d6a35f;
-  font-family: system-ui, sans-serif;
+  --bg: #111214;
+  --panel: #17191c;
+  --line: #272a30;
+  --line-hover: #3a3e47;
+  --row-hover: #1f2227;
+  --selected: rgb(94 106 210 / 14%);
+  --accent: #5e6ad2;
+  --accent-hover: #6e79dc;
+  --accent-pressed: #4e59b8;
+  --accent-soft: rgb(94 106 210 / 22%);
+  --text: #f2f4f8;
+  --secondary: #9ba1a6;
+  --muted: #686e76;
+  --error: #ffb4ab;
+  --warn: #ffb867;
+  --ok: #4cb782;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: Inter, system-ui, sans-serif;
   font-size: 13px;
+  line-height: 20px;
   color-scheme: dark;
 }
 
@@ -30,15 +38,22 @@ body {
 .mono,
 code,
 .json {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--secondary);
 }
 
 .small {
   font-size: 11px;
+  line-height: 16px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 
 button,
@@ -54,10 +69,21 @@ textarea {
   padding: 3px 8px;
 }
 
+select,
+input,
+textarea {
+  background: var(--bg);
+}
+
 button,
 .button {
   cursor: pointer;
   text-decoration: none;
+}
+
+button:hover:not(:disabled),
+.button:hover {
+  border-color: var(--line-hover);
 }
 
 button:disabled {
@@ -67,28 +93,258 @@ button:disabled {
 
 button.primary {
   background: var(--accent);
-  color: #15161a;
   border-color: var(--accent);
   font-weight: 600;
 }
 
-.topbar,
-.filters {
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+button.primary:active:not(:disabled) {
+  background: var(--accent-pressed);
+}
+
+button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--secondary);
+}
+
+/* The studio shell: a 48px top bar, then a 260px sidebar, the fluid Center Stage and a 360px
+   inspector, each scrolling on its own. */
+.foundry {
+  display: grid;
+  grid-template-rows: 48px auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100vh;
+}
+
+.topbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: 12px;
+  padding: 0 16px;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 
 .topbar h1 {
   font-size: 15px;
+  letter-spacing: -0.005em;
   margin: 0 8px 0 0;
 }
 
+.topbar .spacer {
+  flex: 1;
+}
+
+.pill,
+.mode {
+  padding: 2px 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.notices {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+/* Over the open Studio drawer, so an error there is still read and dismissed. */
+.notices.over {
+  position: fixed;
+  top: 56px;
+  left: 16px;
+  right: 448px;
+  z-index: 30;
+}
+
+.studio-shell {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 360px;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.views {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.views .view {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  background: transparent;
+  border: 0;
+  border-left: 2px solid transparent;
+  text-align: left;
+}
+
+.views .view:hover {
+  background: var(--row-hover);
+}
+
+.views .view[aria-selected="true"] {
+  background: var(--selected);
+  border-left-color: var(--accent);
+}
+
+.views .view-all {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  margin-top: 8px;
+}
+
+.views .count {
+  color: var(--secondary);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
 .filters input[type="search"] {
-  min-width: 260px;
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.filters select {
+  width: 100%;
+}
+
+.item-list {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+}
+
+.list-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--secondary);
+  margin: 16px 8px 4px;
+}
+
+.stage-area {
+  min-width: 0;
+  overflow: auto;
+  padding: 24px;
+}
+
+.stage-area h2 {
+  font-size: 18px;
+  line-height: 24px;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.stage-media {
+  margin: 24px 0;
+}
+
+.empty {
+  padding: 16px;
+}
+
+.drawer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  visibility: hidden;
+  transition: visibility 0.15s;
+}
+
+.drawer-layer[data-open="true"] {
+  visibility: visible;
+}
+
+.drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 45%);
+}
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(432px, 100%);
+  overflow: auto;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  transform: translateX(100%);
+  transition: transform 0.15s ease-out;
+}
+
+.drawer-layer[data-open="true"] .drawer {
+  transform: none;
+}
+
+.drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.drawer-head h2 {
+  font-size: 15px;
+  margin: 0;
+}
+
+/* Narrow windows stack the columns and let the page scroll. */
+@media (max-width: 900px) {
+  .foundry {
+    display: block;
+    height: auto;
+  }
+
+  .topbar {
+    height: 48px;
+  }
+
+  .studio-shell {
+    display: block;
+  }
+
+  .sidebar {
+    max-height: 70vh;
+    border-right: 0;
+  }
+
+  .notices.over {
+    right: 16px;
+  }
 }
 
 .field {
@@ -164,46 +420,42 @@ button.primary {
   color: var(--warn);
 }
 
-.body {
-  display: grid;
-  grid-template-columns: 1fr;
-}
-
-.body.with-inspector {
-  grid-template-columns: 1fr minmax(380px, 46%);
-}
-
-@media (max-width: 900px) {
-  .body.with-inspector {
-    grid-template-columns: 1fr;
-  }
-}
-
+/* Fixed layout: the 260px sidebar never scrolls sideways; long text is cut with an ellipsis. */
 table.list {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 
 .list th,
 .list td {
   text-align: left;
-  padding: 2px 8px;
+  padding: 4px 8px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.list thead th {
-  position: sticky;
-  top: 0;
-  background: var(--bg);
-  color: var(--muted);
-  font-weight: 500;
-  z-index: 1;
+.list td.preview {
+  width: 48px;
+}
+
+.list td.marks {
+  width: 68px;
+  text-align: right;
+}
+
+.list td.item div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 14px;
 }
 
 .list tr.group th {
-  background: var(--panel);
+  color: var(--secondary);
+  font-weight: 500;
   text-transform: capitalize;
 }
 
@@ -211,23 +463,22 @@ table.list {
   cursor: pointer;
 }
 
-.list tbody tr:not(.group):hover,
-.list tr.selected {
-  background: #262934;
+.list tbody tr:not(.group):hover {
+  background: var(--row-hover);
+}
+
+.list tbody tr.selected {
+  background: var(--selected);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .list tr.ro td {
-  color: #b8bac2;
+  color: var(--secondary);
 }
 
 .list tr.suppressed td {
   text-decoration: line-through;
   opacity: 0.6;
-}
-
-.list td.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 .thumb {
@@ -248,32 +499,36 @@ table.list {
   width: 160px;
 }
 
+.stage-media .thumb {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 60vh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.stage-media .audio {
+  width: 100%;
+  max-width: 480px;
+  height: 40px;
+}
+
 .badge {
   display: inline-block;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: 4px;
   font-size: 11px;
+  line-height: 14px;
   border: 1px solid var(--line);
 }
 
-.origin-base {
-  border-color: var(--base);
-  color: var(--base);
-}
-
-.origin-extended {
-  border-color: var(--extended);
-  color: var(--extended);
-}
-
-.origin-overridden {
-  border-color: var(--overridden);
-  color: var(--overridden);
-}
-
+/* Origin reads by its word; the status tones are kept for status. */
+.origin-base,
+.origin-extended,
+.origin-overridden,
 .origin-story {
-  border-color: var(--story);
-  color: var(--story);
+  color: var(--secondary);
 }
 
 .status-missing {
@@ -294,8 +549,7 @@ table.list {
 /* Not sticky itself: the column holding it and the Row studio is (issue #1013), so the studio
    scrolls up under the editor instead of being covered by it. */
 .inspector {
-  border-left: 1px solid var(--line);
-  padding: 8px 12px;
+  padding: 8px 16px;
 }
 
 .inspector header {
@@ -310,7 +564,7 @@ table.list {
 }
 
 .readonly-note {
-  border: 1px dashed var(--base);
+  border: 1px dashed var(--line-hover);
   border-radius: 4px;
   padding: 6px 10px;
   margin: 8px 0;
@@ -415,7 +669,7 @@ textarea.json {
   margin: -7px 0 0 -7px;
   border: 2px solid var(--accent);
   border-radius: 50%;
-  background: rgb(201 162 74 / 35%);
+  background: var(--accent-soft);
   pointer-events: none;
 }
 
@@ -499,7 +753,7 @@ textarea.json {
   padding: 1px 4px;
   border: 1px solid var(--accent);
   border-radius: 3px;
-  background: rgb(201 162 74 / 18%);
+  background: var(--accent-soft);
 }
 
 .clip.estimated {
@@ -540,11 +794,11 @@ table.matrix td.fallback button {
 }
 
 table.matrix td.layer-story {
-  box-shadow: inset 3px 0 0 var(--story);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 table.matrix td.layer-inherited {
-  box-shadow: inset 3px 0 0 var(--base);
+  box-shadow: inset 3px 0 0 var(--muted);
 }
 
 table.matrix td.selected {
@@ -646,21 +900,19 @@ table.matrix td.selected {
   border-radius: 6px;
 }
 
-/* The focus editor and the Row studio stick together as one column that scrolls on its own, so
-   every studio control can be scrolled to and clicked with any editor open (issue #1013). */
+/* The inspector: the focus editor and the Row studio as one column that scrolls on its own, so
+   every studio control can be scrolled to and clicked with any editor open (issue #1013). Wide
+   editor tables scroll inside it until the per-type editors replace them. */
 .inspector-col {
   min-width: 0;
-  position: sticky;
-  top: 0;
-  align-self: start;
-  max-height: 100vh;
   overflow: auto;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
 }
 
 .row-studio {
-  border-left: 1px solid var(--line);
   border-top: 1px solid var(--line);
-  padding: 8px 12px;
+  padding: 8px 16px;
 }
 
 .row-studio .redo,
@@ -680,9 +932,21 @@ table.matrix td.selected {
 
 .compile-failed,
 .compile-error {
-  color: #c0392b;
+  color: var(--error);
 }
 
 .compile-ok {
-  color: #2e7d32;
+  color: var(--ok);
+}
+
+/* In the drawer the Studio summary is a status line, not a toggle. */
+.drawer .studio {
+  border: 0;
+  padding: 8px 16px;
+}
+
+.drawer .studio > summary {
+  list-style: none;
+  cursor: default;
+  pointer-events: none;
 }
