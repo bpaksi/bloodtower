@@ -27,6 +27,7 @@ import { isPurseAmount, poolSides, seatOrder } from "../../rules/purse/index.ts"
 import { virtueName } from "../../rules/virtues/index.ts";
 import {
   buildChapterBeat,
+  CHAPTER_COPY,
   CHAPTER_COPY_LINES,
   freedSkullPick,
   freedSkullsLine,
@@ -87,7 +88,7 @@ import {
 } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, virtuePanelOf, virtuePromptId } from "../group-turn/loop.ts";
 import { offeredOptions, openQuestAt } from "../quest/quest.ts";
-import { ensureQuests } from "../quest/store.ts";
+import { ensureQuests, tryQuests } from "../quest/store.ts";
 import {
   LAST_CHOICE_ACTION,
   lastChoiceDevice,
@@ -847,11 +848,90 @@ const buildLastChoice = (state: ShellState): LastChoiceScene | null => {
   };
 };
 
+/** Party HP total across all seated heroes, or null when any hero's HP is unknown (never 0). */
+const partyHealth = (play: NonNullable<ShellState["play"]>): { hp: number; max: number } | null => {
+  const seated = seatOrder(play, [...new Set(play.groups.flatMap((row) => row.heroIds))]);
+  if (seated.length === 0) return null;
+  const clock = ensureClock(play);
+  let hp = 0;
+  let max = 0;
+  for (const heroId of seated) {
+    const sheet = heroSheet(clock, heroId);
+    if (!sheet.hp) return null;
+    hp += sheet.hp.hp;
+    max += sheet.hp.max;
+  }
+  return { hp, max };
+};
+
+/** Shared party purse across all seated heroes (DEC-911, DEC-944), or null when any hero's gold is unknown (never 0). */
+const partyPurse = (play: NonNullable<ShellState["play"]>): number | null => {
+  const seated = seatOrder(play, [...new Set(play.groups.flatMap((row) => row.heroIds))]);
+  if (seated.length === 0) return null;
+  const clock = ensureClock(play);
+  let total = 0;
+  for (const heroId of seated) {
+    const gold = heroSheet(clock, heroId).gold;
+    if (gold === undefined) return null;
+    total += gold;
+  }
+  return total;
+};
+
+/** Full chapter title from the active chapter plan, or null when none is configured. */
+const buildChapterTitle = (play: NonNullable<ShellState["play"]>): string | null => {
+  const store = tryChapters(play);
+  if (!store) return null;
+  const def = store.plan.chapters.find((row) => row.index === store.current);
+  const label = CHAPTER_COPY_LINES.label(store.current);
+  const name = def ? CHAPTER_COPY[def.id]?.name : undefined;
+  return name ? `${label}: ${name}` : label;
+};
+
+/** Broken and total seals from the active chapter plan, or null when seals are not in play. */
+const buildSealsProgress = (
+  play: NonNullable<ShellState["play"]>,
+): { broken: number; total: number } | null => {
+  const store = tryChapters(play);
+  if (!store || store.sealsDroppedOut || store.plan.seals.length === 0) return null;
+  return {
+    broken: store.brokenSeals.length,
+    total: store.plan.seals.length,
+  };
+};
+
+/** Completed and total quests in the current chapter, or null when no quests are configured. */
+const buildQuestProgress = (
+  play: NonNullable<ShellState["play"]>,
+): { completed: number; total: number } | null => {
+  const quests = tryQuests(play);
+  const done = quests?.done ?? [];
+  const chapters = tryChapters(play);
+  if (chapters) {
+    const def = chapters.plan.chapters.find((row) => row.index === chapters.current);
+    if (def && def.quests.length > 0) {
+      return {
+        completed: def.quests.filter((q) => done.includes(q.id)).length,
+        total: def.quests.length,
+      };
+    }
+    return null;
+  }
+  if (!quests) return null;
+  const ids = [...new Set(Object.values(quests.bySpace))];
+  if (ids.length === 0) return null;
+  return {
+    completed: ids.filter((id) => done.includes(id)).length,
+    total: ids.length,
+  };
+};
+
 const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   if (state.screen !== "play" && state.screen !== "pause") return null;
   const play = state.play;
   if (!play) return null;
   const board = play.content.board;
+  const clock = ensureClock(play);
   const outcome = buildOutcome(state);
   // The last choice and the ending's beats are centred cards: no room, battle or waiting box under.
   const lastChoice = outcome ? null : buildLastChoice(state);
@@ -866,8 +946,11 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
 
   return {
     chapter,
+    chapterTitle: buildChapterTitle(play),
     day: play.dayNumber,
     ...dayPanels,
+    seals: buildSealsProgress(play),
+    quests: buildQuestProgress(play),
     virtue: outcome ? null : buildVirtue(state),
     event: outcome ? null : buildEvent(state),
     battle: ending ? null : buildBattle(state),
@@ -904,8 +987,8 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     ...(state.unconfirmedPieces.length > 0
       ? { unconfirmedPieces: state.unconfirmedPieces.length }
       : {}),
-    health: "unavailable",
-    purse: "unavailable",
+    health: partyHealth(play),
+    purse: partyPurse(play),
     actingGroup: actingName,
     actingHeroId,
     // A battle with no group turn left under it (after the move's event, or at the day's close) is
@@ -941,6 +1024,17 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
         ...(space?.building && isFallen(play, group.spaceId) && !openQuestAt(play, group.spaceId)
           ? { fallen: true }
           : {}),
+        heroes: group.heroIds.map((heroId) => {
+          const sheet = heroSheet(clock, heroId);
+          const hp = sheet.hp ? { hp: sheet.hp.hp, max: sheet.hp.max } : null;
+          return {
+            heroId,
+            heroName: heroName(state, heroId),
+            hp,
+            out: hp !== null && hp.hp === 0,
+            corruptions: sheet.corruptions,
+          };
+        }),
       };
     }),
   };

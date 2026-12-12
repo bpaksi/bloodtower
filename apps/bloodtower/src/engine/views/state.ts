@@ -52,6 +52,14 @@ export type PlaceStill = {
   caption: string;
 };
 
+export type TableHero = {
+  heroId: string;
+  heroName: string;
+  hp: { hp: number; max: number } | null;
+  out: boolean;
+  corruptions: number;
+};
+
 export type TableGroup = {
   heroId: string;
   heroName: string;
@@ -63,6 +71,7 @@ export type TableGroup = {
   inside: boolean;
   alone: boolean;
   fallen?: boolean;
+  heroes?: TableHero[];
 };
 
 /** Story-board status band. Health and purse stay unavailable until a pack supplies them. */
@@ -250,12 +259,18 @@ export type StandingFoeView = {
 
 export type TableBand = {
   chapter: string;
+  /** Full chapter title (e.g. "Chapter 1: The Roads"), or null when no chapter plan is active (#1054). */
+  chapterTitle?: string | null;
   day: number;
   /** Nights the supply still covers (DEC-686). Null when not known. */
   daysLeft?: number | null;
   /** The coming night's drop only (Q-C3-19). */
   threat?: number | null;
   phase?: DayPhaseView | null;
+  /** Broken and total seals in the active chapter plan, or null when seals are not in play (#1054). */
+  seals?: { broken: number; total: number } | null;
+  /** Completed and total quests in the current chapter, or null when no quests are configured (#1054). */
+  quests?: { completed: number; total: number } | null;
   rolls?: DayRollView[];
   effects?: string[];
   skull?: DaySkullView | null;
@@ -297,8 +312,10 @@ export type TableBand = {
   outcome?: OutcomeView | null;
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */
   unconfirmedPieces?: number;
-  health: "unavailable";
-  purse: "unavailable";
+  /** Party health total when every seated hero's HP is known; null (or legacy "unavailable") when unknown, never 0 (#1054). */
+  health: { hp: number; max: number } | "unavailable" | null;
+  /** Shared party purse (DEC-911, DEC-944) when every seated hero's gold is known; null (or legacy "unavailable") when unknown, never 0 (#1054). */
+  purse: number | "unavailable" | null;
   actingGroup: string | null;
   actingHeroId: string | null;
   movesLeft: number | null;

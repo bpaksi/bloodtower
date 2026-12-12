@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
+import { configureChapters } from "../chapter/chapters.ts";
+import { ensureClock, setHeroSheet } from "../day/clock.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
+import { configureQuests } from "../quest/store.ts";
 import { enterConnectEvents, enterWithoutEvents } from "./enterKit.ts";
 import type { ShellEvent } from "./events.ts";
 import { towerLine } from "./hub.ts";
@@ -914,8 +917,8 @@ describe("place stills", () => {
     const device = project(view, { kind: "device", deviceId: "ipad-0" });
     expect(JSON.stringify(device)).not.toContain(PLACE_CAPTION.citadel);
     expect(device).not.toHaveProperty("place");
-    expect(view.table?.health).toBe("unavailable");
-    expect(view.table?.purse).toBe("unavailable");
+    expect(view.table?.health).toBeNull();
+    expect(view.table?.purse).toBe(state.startingPurse);
     expect(view.table?.modifier).toBe("none");
     expect(view.table?.chapter).toBe(TEST_STORY.card.title);
     const leave = state.offered.find((offer) => offer.actionId === "leave" && offer.open);
@@ -1259,5 +1262,231 @@ describe("R08 Quit from a nested loop (LC-06, DEC-218, MEC-071)", () => {
     const second = stepShell(first.state, press("ipad-0", "menu-quit", "quit-story"));
     expect(second.effects.filter((effect) => effect.kind === "game-record")).toHaveLength(0);
     expect(second.state.games.map((game) => game.outcome)).toEqual(["quit"]);
+  });
+});
+
+describe("BoardView table live ledger (#1054)", () => {
+  const reachPlayWithFourHeroes = () => {
+    const fourHeroStory: ShellStory = {
+      ...TEST_STORY,
+      heroes: [
+        { id: "hero-a", name: "Hero A" },
+        { id: "hero-b", name: "Hero B" },
+        { id: "hero-c", name: "Hero C" },
+        { id: "hero-d", name: "Hero D" },
+      ],
+    };
+    let state = stepShell(
+      initialShellState({ sessionId: "s", seed: "seed-1054", stories: [fourHeroStory] }),
+      { kind: "start-session", v: 1, seed: "seed-1054", sessionId: "sess-1054" },
+    ).state;
+    state = runPresses(state, [
+      ...enterWithoutEvents(),
+      press("ipad-0", `continue-pick-story-${state.focusStoryId}`, "continue"),
+      press("ipad-0", "continue-game-settings", "continue"),
+    ]);
+    for (const [index, hero] of fourHeroStory.heroes.entries()) {
+      const deviceId = `ipad-${index}`;
+      state = stepShell(state, { kind: "device-join", v: 1, deviceId }).state;
+      state = stepShell(state, {
+        kind: "hero-hold",
+        v: 1,
+        deviceId,
+        heroId: hero.id,
+        action: "take",
+      }).state;
+    }
+    state = runPresses(state, [press("ipad-0", "continue-claim-heroes", "continue")]);
+    for (const step of state.setupSteps) {
+      if (step.id === "starting-purse")
+        state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
+      state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
+    }
+    state = runPresses(state, [press("ipad-0", "continue-begin", "continue")]);
+    for (const momentId of OPENING_MOMENTS) {
+      state = runPresses(state, [press("ipad-0", openingPromptId(momentId), "continue")]);
+    }
+    return state;
+  };
+
+  it("projects per-hero HP, out flag, corruptions, shared purse, chapter title, phase, seals, and quest progress", () => {
+    let state = reachPlayWithFourHeroes();
+    const play = state.play;
+    if (!play) throw new Error("expected play state");
+
+    setHeroSheet(play, "hero-a", {
+      helpingVirtues: 0,
+      corruptions: 1,
+      hp: { hp: 8, max: 10 },
+      gold: 12,
+    });
+    setHeroSheet(play, "hero-b", {
+      helpingVirtues: 0,
+      corruptions: 2,
+      hp: { hp: 0, max: 10 },
+      gold: 8,
+    });
+    setHeroSheet(play, "hero-c", {
+      helpingVirtues: 0,
+      corruptions: 0,
+      hp: { hp: 7, max: 9 },
+      gold: 5,
+    });
+    setHeroSheet(play, "hero-d", {
+      helpingVirtues: 0,
+      corruptions: 0,
+      hp: { hp: 6, max: 8 },
+      gold: 10,
+    });
+
+    const chapters = configureChapters(play, {
+      chapters: [
+        {
+          id: "the-roads",
+          index: 1,
+          kingdoms: ["N"],
+          quests: [
+            { id: "herald", spaceId: "n-citadel" },
+            { id: "forest-road", spaceId: "n-village" },
+          ],
+        },
+      ],
+      seals: [
+        { id: "seal-1", name: "First Seal", glyph: "ash", boon: "+1 move" },
+        { id: "seal-2", name: "Second Seal", glyph: "iron", boon: "+1 fight" },
+      ],
+      sealBreakMin: 1,
+      foeLevel: { chapter1: 1, perChapter: 1 },
+    });
+    chapters.brokenSeals.push("seal-1");
+    const quests = configureQuests(play, {
+      bySpace: { "n-citadel": "herald", "n-village": "forest-road" },
+    });
+    quests.done.push("herald");
+
+    // Before roll-done: phase is "roll".
+    const rollBoard = project(projectShellView(state), { kind: "board" });
+    expect(rollBoard.table?.phase).toBe("roll");
+    expect(rollBoard.table?.chapterTitle).toBe("Chapter 1: The Roads");
+    expect(rollBoard.table?.seals).toEqual({ broken: 1, total: 2 });
+    expect(rollBoard.table?.quests).toEqual({ completed: 1, total: 2 });
+    expect(rollBoard.table?.health).toEqual({ hp: 21, max: 37 });
+    expect(rollBoard.table?.purse).toBe(35);
+
+    // Advance to turn phase.
+    const roll = state.offered.find((offer) => offer.promptId.includes("roll-done"));
+    state = stepShell(state, press("ipad-0", roll?.promptId ?? "", "continue")).state;
+    const turnBoard = project(projectShellView(state), { kind: "board" });
+    expect(turnBoard.table?.phase).toBe("turn");
+    expect(turnBoard.table?.purse).toBe(35);
+
+    const allHeroes = turnBoard.table?.groups.flatMap((g) => g.heroes ?? []) ?? [];
+    expect(allHeroes).toEqual([
+      { heroId: "hero-a", heroName: "Hero A", hp: { hp: 8, max: 10 }, out: false, corruptions: 1 },
+      { heroId: "hero-b", heroName: "Hero B", hp: { hp: 0, max: 10 }, out: true, corruptions: 2 },
+      { heroId: "hero-c", heroName: "Hero C", hp: { hp: 7, max: 9 }, out: false, corruptions: 0 },
+      { heroId: "hero-d", heroName: "Hero D", hp: { hp: 6, max: 8 }, out: false, corruptions: 0 },
+    ]);
+  });
+
+  it("keeps unknown HP, gold, seals, chapterTitle, and quests as null (never 0) and out=false when HP is null", () => {
+    const state = reachPlayWithFourHeroes();
+    const play = state.play;
+    if (!play) throw new Error("expected play state");
+
+    // Clear gold on one hero and leave HP unset on hero-b.
+    const clock = ensureClock(play);
+    clock.heroes = {
+      "hero-a": { helpingVirtues: 0, corruptions: 1, hp: { hp: 9, max: 10 }, gold: 10 },
+      "hero-b": { helpingVirtues: 0, corruptions: 0 },
+      "hero-c": { helpingVirtues: 0, corruptions: 0, hp: { hp: 0, max: 8 }, gold: 5 },
+      "hero-d": { helpingVirtues: 0, corruptions: 0, hp: { hp: 6, max: 8 }, gold: 5 },
+    };
+
+    const board = project(projectShellView(state), { kind: "board" });
+    expect(board.table?.health).toBeNull();
+    expect(board.table?.purse).toBeNull();
+    expect(board.table?.chapterTitle).toBeNull();
+    expect(board.table?.seals).toBeNull();
+    expect(board.table?.quests).toBeNull();
+
+    const heroes = board.table?.groups.flatMap((g) => g.heroes ?? []) ?? [];
+    expect(heroes.find((h) => h.heroId === "hero-b")).toEqual({
+      heroId: "hero-b",
+      heroName: "Hero B",
+      hp: null,
+      out: false,
+      corruptions: 0,
+    });
+    expect(heroes.find((h) => h.heroId === "hero-c")).toEqual({
+      heroId: "hero-c",
+      heroName: "Hero C",
+      hp: { hp: 0, max: 8 },
+      out: true,
+      corruptions: 0,
+    });
+  });
+
+  it("projects per-group hero ledgers and pooled party purse across 1, 2, 3, and 4 split groups", () => {
+    const state = reachPlayWithFourHeroes();
+    const play = state.play;
+    if (!play) throw new Error("expected play state");
+
+    setHeroSheet(play, "hero-a", {
+      helpingVirtues: 0,
+      corruptions: 1,
+      hp: { hp: 10, max: 10 },
+      gold: 5,
+    });
+    setHeroSheet(play, "hero-b", {
+      helpingVirtues: 0,
+      corruptions: 0,
+      hp: { hp: 0, max: 10 },
+      gold: 10,
+    });
+    setHeroSheet(play, "hero-c", {
+      helpingVirtues: 0,
+      corruptions: 2,
+      hp: { hp: 4, max: 8 },
+      gold: 15,
+    });
+    setHeroSheet(play, "hero-d", {
+      helpingVirtues: 0,
+      corruptions: 0,
+      hp: { hp: 8, max: 8 },
+      gold: 20,
+    });
+
+    const spaceId = play.groups[0]?.spaceId ?? "n-citadel";
+    const splits: string[][][] = [
+      [["hero-a", "hero-b", "hero-c", "hero-d"]],
+      [
+        ["hero-a", "hero-b"],
+        ["hero-c", "hero-d"],
+      ],
+      [["hero-a", "hero-b"], ["hero-c"], ["hero-d"]],
+      [["hero-a"], ["hero-b"], ["hero-c"], ["hero-d"]],
+    ];
+
+    for (const partition of splits) {
+      play.groups = partition.map((heroIds, index) => ({
+        id: heroIds[0] ?? "hero-a",
+        heroIds,
+        spaceId,
+        insideBuilding: false,
+        order: index,
+      }));
+      play.turnOrder = play.groups.map((g) => g.id);
+
+      const board = project(projectShellView(state), { kind: "board" });
+      expect(board.table?.groups).toHaveLength(partition.length);
+      expect(board.table?.purse).toBe(50);
+      expect(board.table?.health).toEqual({ hp: 22, max: 36 });
+      expect(board.table?.groups.map((g) => g.heroes?.map((h) => h.heroId))).toEqual(partition);
+      const heroB = board.table?.groups
+        .flatMap((g) => g.heroes ?? [])
+        .find((h) => h.heroId === "hero-b");
+      expect(heroB?.out).toBe(true);
+    }
   });
 });

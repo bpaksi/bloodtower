@@ -59,7 +59,7 @@ describe("day phase", () => {
 });
 
 describe("wire schema", () => {
-  it("accepts the day fields and refuses an unknown one", () => {
+  it("accepts the day and live ledger fields and refuses an unknown one", () => {
     const base = {
       screen: "play",
       levels: [{ id: "play", label: "Play", shows: "Day 1" }],
@@ -69,28 +69,52 @@ describe("wire schema", () => {
     };
     const table = {
       chapter: "Story",
+      chapterTitle: "Chapter 1: The Roads",
       day: 1,
       daysLeft: 23,
       threat: 1,
       phase: "roll",
+      seals: { broken: 1, total: 2 },
+      quests: { completed: 1, total: 2 },
       rolls: [
         { groupId: "g", name: "A", rolled: 4, virtue: 1, terrain: 0, corruption: 0, total: 5 },
       ],
       effects: ["+1 day"],
       skull: null,
       corruptions: [{ heroId: "h", heroName: "Hero", panelHeroId: "h", count: 2 }],
-      health: "unavailable",
-      purse: "unavailable",
+      health: { hp: 8, max: 12 },
+      purse: 25,
       actingGroup: null,
       actingHeroId: null,
       movesLeft: null,
       moveRoll: null,
       modifier: "none",
       waitingFor: null,
-      groups: [],
+      groups: [
+        {
+          heroId: "h",
+          heroName: "Hero",
+          kingdom: "N",
+          kingdomLabel: "North",
+          spaceId: "n-citadel",
+          spaceName: "North Citadel",
+          building: "citadel",
+          inside: false,
+          alone: false,
+          heroes: [
+            { heroId: "h", heroName: "Hero", hp: { hp: 0, max: 6 }, out: true, corruptions: 2 },
+            { heroId: "h2", heroName: "Hero 2", hp: null, out: false, corruptions: 0 },
+          ],
+        },
+      ],
     };
     const parsed = boardViewPayloadSchema.safeParse({ ...base, table });
     expect(parsed.success ? [] : parsed.error.issues).toEqual([]);
+    const unknownParsed = boardViewPayloadSchema.safeParse({
+      ...base,
+      table: { ...table, health: null, purse: null, chapterTitle: null, seals: null, quests: null },
+    });
+    expect(unknownParsed.success ? [] : unknownParsed.error.issues).toEqual([]);
     expect(
       boardViewPayloadSchema.safeParse({ ...base, table: { ...table, extra: 1 } }).success,
     ).toBe(false);
