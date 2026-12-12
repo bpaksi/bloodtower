@@ -39,8 +39,10 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, "animate");
 });
 
-const play = (ref: string) =>
-  render(<StagePlayer library={{ assets }} beat={{ id: "test.enter", ref }} />);
+const play = (ref: string, cameraMoves = true) =>
+  render(
+    <StagePlayer library={{ assets }} beat={{ id: "test.enter", ref }} cameraMoves={cameraMoves} />,
+  );
 
 describe("camera move", () => {
   it("animates the backdrop through its keyframes", () => {
@@ -60,6 +62,12 @@ describe("camera move", () => {
     play("hall");
     expect(animate).not.toHaveBeenCalled();
     expect(backdrop()?.style.transform).toBe("translate(0%, 0%) scale(1)");
+  });
+
+  it("plays no move unless the host asks for it, so the board shows the picture still", () => {
+    play("hall", false);
+    expect(animate).not.toHaveBeenCalled();
+    expect(backdrop()?.style.transform).toBe("");
   });
 
   it("leaves a picture with no move alone", () => {

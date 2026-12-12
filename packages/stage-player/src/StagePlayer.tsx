@@ -57,6 +57,8 @@ export type StagePlayerProps = {
   /** Simulated mood for every speaker: `""` shows the default, `undefined` the authored mood. */
   readonly mood?: string | undefined;
   readonly muted?: boolean | undefined;
+  /** Play pictures' camera moves. Off unless the host asks: the board does not yet (DEC-898). */
+  readonly cameraMoves?: boolean | undefined;
   /** Step through the chain on its own timing (default). Off, it waits for "Step". */
   readonly autoAdvance?: boolean | undefined;
   /** Show the preview controls (mute, step, replay, mood, variant). */
@@ -494,7 +496,7 @@ export function StagePlayer(props: StagePlayerProps) {
         {backdropUrl !== undefined && (
           <BackdropImage
             key={backdrop?.media.id}
-            camera={backdrop?.media.camera}
+            camera={props.cameraMoves === true ? backdrop?.media.camera : undefined}
             playId={playId}
             className="stage-layer"
             src={backdropUrl}

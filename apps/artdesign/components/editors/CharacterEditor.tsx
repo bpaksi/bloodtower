@@ -3,7 +3,7 @@
 // Character & mood editor: profile, base voice, per-mood delivery, the Mood × Asset matrix
 // (inherited vs story-overridden cells), and a live speaker preview with mood switching.
 import type { SourceCharacter } from "@dark-tower/pack-core";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   addMood,
   type Delivery,
@@ -159,6 +159,9 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
   const [newMood, setNewMood] = useState("");
   const [artMood, setArtMood] = useState("");
   const [artSlot, setArtSlot] = useState<Slot | "">("portrait");
+  /** What an import fills the slot from when it finishes: the editor as it is then. */
+  const latest = useRef({ ctx, draft, start, artMood, artSlot });
+  latest.current = { ctx, draft, start, artMood, artSlot };
   const library = useMemo(
     () =>
       draft === undefined
@@ -191,7 +194,9 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
   const disabled = !ctx.editable;
   /** Append a new asset to the chosen slot's own refs and save; never over unsaved edits. */
   const addToSlot = async (id: string) => {
-    if (disabled || dirty || artSlot === "") return;
+    const { ctx, draft, start, artMood, artSlot } = latest.current;
+    if (draft === undefined || !ctx.editable || artSlot === "") return;
+    if (JSON.stringify(draft) !== JSON.stringify(start)) return;
     const mood = artMood === "" ? null : artMood;
     const pool =
       mood === null

@@ -115,9 +115,12 @@ async function record(
     entry = { type: "atomic", kind: "image" };
     fresh.raw.assets = { ...(fresh.raw.assets as object), [glowId(painting)]: entry };
   }
-  if (aside !== undefined) {
+  // Both the file the mask was listed under, when that was another one, and the one moved aside.
+  const other = entry.file === glowFile(painting) ? undefined : entry.file;
+  const dropped = [other, aside].filter((file) => typeof file === "string");
+  if (dropped.length > 0) {
     const rejects = Array.isArray(entry.rejects) ? (entry.rejects as unknown[]) : [];
-    entry.rejects = [...rejects, aside];
+    entry.rejects = [...rejects.filter((old) => !dropped.includes(old as string)), ...dropped];
   }
   entry.file = glowFile(painting);
   markDraft(entry);
@@ -161,8 +164,12 @@ export async function renderGlow(
       );
     }
     await checkMask(pack, painting, await readFile(target));
-    // The mask is already listed: nothing new was made, so an approval stands.
-    if (entry?.file !== file) await record(pack, painting, undefined);
+    // The mask is already listed: nothing new was made, so an approval stands. Pointing a final
+    // mask at another file is replacing it.
+    if (entry?.file !== file) {
+      refuseFinal(glowId(painting), entry ?? {}, options.final);
+      await record(pack, painting, undefined);
+    }
     return glowOf(await reopen(pack), painting);
   }
 

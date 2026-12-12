@@ -214,6 +214,51 @@ describe("glow masks", () => {
     expect(assetsOf(packs.base)["glow.hall"]?.status).toBe("draft");
   });
 
+  const listMask = (status: "draft" | "final") => {
+    const file = join(packs.base, "pack.json");
+    const pack = JSON.parse(readFileSync(file, "utf8"));
+    pack.assets["glow.hall"] = { type: "atomic", kind: "image", file: "img/old-glow.png", status };
+    writeFileSync(file, JSON.stringify(pack));
+    write(join(packs.base, "img/old-glow.png"), png(64, 64));
+    write(mask(), png(64, 64));
+  };
+
+  it("needs `final` to point a final mask at the hand-placed file, and keeps the old one", async () => {
+    listMask("final");
+    const before = text(packs.base);
+    const pack = await loadStudioPack(packs.base);
+    const { renderer } = recorder();
+    await expect(
+      renderGlow(pack, "painting.hall", renderer, { mode: "studio" }),
+    ).rejects.toMatchObject({ code: "PS-REDO-1" });
+    expect(text(packs.base)).toBe(before);
+    await renderGlow(pack, "painting.hall", renderer, { mode: "studio", final: true });
+    expect(assetsOf(packs.base)["glow.hall"]).toMatchObject({
+      file: "masters/glow.hall.png",
+      rejects: ["img/old-glow.png"],
+      status: "draft",
+    });
+  });
+
+  it("keeps a draft mask's other file in rejects when it is repointed", async () => {
+    listMask("draft");
+    const pack = await loadStudioPack(packs.base);
+    await renderGlow(pack, "painting.hall", recorder().renderer, { mode: "studio" });
+    expect(assetsOf(packs.base)["glow.hall"]?.rejects).toEqual(["img/old-glow.png"]);
+  });
+
+  it("is not rendered as an ordinary asset, which would move it out of masters", async () => {
+    listMask("draft");
+    const before = text(packs.base);
+    const pack = await loadStudioPack(packs.base);
+    const { asked, renderer } = recorder();
+    await expect(
+      renderAsset(pack, "glow.hall", renderer, { mode: "studio" }),
+    ).rejects.toMatchObject({ code: "PS-ID-1" });
+    expect(asked).toEqual([]);
+    expect(text(packs.base)).toBe(before);
+  });
+
   it("refuses a sound, and a base picture from a story", async () => {
     const pack = await loadStudioPack(packs.base);
     await expect(glowOf(pack, "hall-voice-2")).rejects.toMatchObject({ code: "PS-ID-1" });

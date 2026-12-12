@@ -386,7 +386,7 @@ export function RowStudio(props: {
               <span className="muted"> · redo note: {asset.redo}</span>
             )}
           </p>
-          {props.editable && (
+          {props.editable && !row.id.startsWith("glow.") && (
             <RenderTake
               key={row.key}
               ctx={ctx}

@@ -14,9 +14,8 @@ import { Foundry } from "../Foundry.tsx";
 import { FocusEditor } from "./FocusEditor.tsx";
 import type { EditorContext } from "./parts.tsx";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
-}));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const basePack = sourceBasePackSchema.parse(basePackJson()) as SourceBasePack;
 const base = basePack;
@@ -32,6 +31,7 @@ const binding = (patch: Partial<StoredBinding> = {}): StoredBinding => ({
 
 let logged: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
+  router.refresh.mockClear();
   logged = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -537,6 +537,120 @@ describe("GameArt search", () => {
     const link = await screen.findByRole("link", { name: "Open stone-hall" });
     expect(link.getAttribute("href")).toBe("/?pack=base&row=assets%3Astone-hall");
     expect(posted(fetchMock).kind).toBe("portrait");
+  });
+
+  it("reloads the rows after an import, so later saves and ids are not stale", async () => {
+    gameart(found("hall.png"));
+    setup("base", "assets:sage-portrait");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    await vi.waitFor(() => expect(router.refresh).toHaveBeenCalled());
+  });
+
+  it("does not reload when the import is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? Response.json({ error: { code: "GF_ASSET_EXISTS", message: "taken" } }, { status: 409 })
+          : Response.json(found("hall.png")),
+      ),
+    );
+    const { ctx } = setup("base", "assets:sage-portrait");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    await vi.waitFor(() => expect(ctx.notify).toHaveBeenCalled());
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the open editor, its edits and the results through that reload", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(
+          url.startsWith("/api/ai")
+            ? { available: false, url: "http://localhost:11434/v1", reason: "off" }
+            : found("sage.png"),
+        ),
+      ),
+    );
+    const rows = buildRows({ mode: "base", base });
+    const foundry = (list: readonly Row[], authoring: Authoring) => (
+      <Foundry
+        packs={[]}
+        mode="base"
+        packId="base"
+        packName="Base"
+        baseId="base"
+        rows={list as Row[]}
+        packsDir="/tmp/out"
+        initialRow="characters:sage"
+        authoring={authoring}
+        baseAuthoring={emptyAuthoring()}
+        autoCompile={false}
+        rendererSet={false}
+      />
+    );
+    const view = render(foundry(rows, emptyAuthoring()));
+    fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
+    await search();
+    await screen.findByRole("button", { name: "Add as draft" });
+    // What the server sends back after an import: a new asset row and its sidecar tags.
+    const json = basePackJson() as { assets: Record<string, unknown> };
+    json.assets["stone-hall"] = { type: "atomic", kind: "portrait", status: "draft" };
+    view.rerender(
+      foundry(
+        buildRows({ mode: "base", base: sourceBasePackSchema.parse(json) as SourceBasePack }),
+        { ...emptyAuthoring(), tags: { "stone-hall": { tags: ["gameart"] } } },
+      ),
+    );
+    expect((screen.getByLabelText("race") as HTMLInputElement).value).toBe("elf");
+    // The id on offer moved off the one now taken.
+    expect((screen.getByLabelText("New id") as HTMLInputElement).value).toBe("stone-hall-2");
+  });
+
+  it("does not overwrite edits typed while the import is in flight", async () => {
+    let finish: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? new Promise<Response>((resolve) => {
+              finish = resolve;
+            })
+          : Response.json(found("sage.png")),
+      ),
+    );
+    const { ctx } = setup("base", "characters:sage");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
+    await act(async () => finish(Response.json({ ok: true, compile: { status: "off" } })));
+    await vi.waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(ctx.save).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("race") as HTMLInputElement).value).toBe("elf");
+  });
+
+  it("reports a preview that will not load, with its code", async () => {
+    gameart(found("hall.png"));
+    const picture = setup("base", "assets:sage-portrait");
+    await search();
+    fireEvent.error(await screen.findByRole("img", { name: "hall.png" }));
+    expect(picture.ctx.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "GF_MEDIA_LOAD" }),
+    );
+    expect(within(screen.getByLabelText("GameArt search")).getByRole("alert").textContent).toBe(
+      "GF_MEDIA_LOAD",
+    );
+    cleanup();
+
+    gameart(found("gate.ogg"));
+    const sound = setup("base", "assets:hall-voice");
+    await search();
+    fireEvent.error(await screen.findByLabelText("gate.ogg"));
+    expect(sound.ctx.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "GF_MEDIA_LOAD" }),
+    );
   });
 });
 

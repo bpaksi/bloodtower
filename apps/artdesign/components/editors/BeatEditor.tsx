@@ -10,7 +10,8 @@ import {
   selectFromPool,
   tierOf,
 } from "@dark-tower/pack-core";
-import { type ReactNode, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   BINDABLE_GUARDS,
   BINDABLE_SCOPES,
@@ -26,7 +27,7 @@ import type {
   GameArtSearch as GameArtSearchAnswer,
 } from "../../lib/server/gameart.ts";
 import { stageLibraryOf } from "../../lib/stage.ts";
-import { asNotice, call } from "../api.ts";
+import { asNotice, call, type Notice } from "../api.ts";
 import { assetIds, type EditorContext } from "./parts.tsx";
 import { StagePreview } from "./StagePreview.tsx";
 
@@ -146,18 +147,39 @@ function ArtFile(props: {
   defaultId: string;
   busy: boolean;
   onAdd: (id: string, kind: string) => void;
+  onError: (notice: Notice) => void;
 }) {
   const { item, file } = props;
-  const [id, setId] = useState(props.defaultId);
+  // Until the author types one, the id follows the rows, so a taken one is not offered again.
+  const [typed, setId] = useState<string | undefined>(undefined);
+  const id = typed ?? props.defaultId;
   const [kind, setKind] = useState(props.kind);
+  const [failed, setFailed] = useState(false);
+  const loadError = () => {
+    const message = `cannot load GameArt ${item.id}/${file}; the server log has the reason.`;
+    console.error(`[GF_MEDIA_LOAD] ${message}`);
+    setFailed(true);
+    props.onError({ code: "GF_MEDIA_LOAD", message });
+  };
   return (
     <li>
       {props.modality === "image" ? (
         // biome-ignore lint/performance/noImgElement: a catalog file, proxied by /api/gameart/media.
-        <img className="thumb" src={previewUrl(item.id, file)} alt={file} />
+        <img className="thumb" src={previewUrl(item.id, file)} alt={file} onError={loadError} />
       ) : (
         // biome-ignore lint/a11y/useMediaCaption: a raw sound file being auditioned.
-        <audio controls preload="none" src={previewUrl(item.id, file)} aria-label={file} />
+        <audio
+          controls
+          preload="none"
+          src={previewUrl(item.id, file)}
+          aria-label={file}
+          onError={loadError}
+        />
+      )}
+      {failed && (
+        <span className="code" role="alert">
+          GF_MEDIA_LOAD
+        </span>
       )}
       <span className="mono small">{file}</span>
       <label className="field inline">
@@ -200,6 +222,7 @@ export function GameArtSearch(props: {
   children?: ReactNode;
 }) {
   const { ctx } = props;
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [modality, setModality] = useState<Modality>(props.modalities[0] ?? "image");
   const [keyword, setKeyword] = useState("");
@@ -255,6 +278,8 @@ export function GameArtSearch(props: {
         ...(pool === "" ? {} : { pool }),
       });
       setAdded(id);
+      // The pack changed on disk: reload the rows, or a later pool save drops the new asset.
+      router.refresh();
       if (body.compile?.status === "error") ctx.notify(body.compile.error);
       else if (body.compile?.status === "failed") {
         const first = body.compile.report.errors[0];
@@ -290,6 +315,7 @@ export function GameArtSearch(props: {
             <span>Type</span>
             <select
               value={modality}
+              disabled={busy}
               onChange={(event) => {
                 setModality(event.target.value as Modality);
                 setAnswer(null);
@@ -357,6 +383,7 @@ export function GameArtSearch(props: {
                         defaultId={freeId(ctx.rows, slug(item.title))}
                         busy={busy || ctx.busy}
                         onAdd={(id, kind) => add(item, file.name, id, kind)}
+                        onError={ctx.notify}
                       />
                     ))}
                   </ul>
@@ -444,6 +471,9 @@ export function BeatEditor({
   const [form, setForm] = useState<Form>(() => emptyForm(beat, layers[writable]));
   const [context, setContext] = useState<Record<string, string>>({});
   const [bindAdded, setBindAdded] = useState(true);
+  /** What an import binds with when it finishes: the editor as it is then, not at the click. */
+  const latest = useRef({ ctx, form, layers, bindAdded });
+  latest.current = { ctx, form, layers, bindAdded };
   const draftBinding = bindingOf(beat.id, form);
   const issues = bindingIssues(draftBinding, ids);
 
@@ -551,11 +581,16 @@ export function BeatEditor({
         ctx={ctx}
         modalities={["image", "audio"]}
         onAdded={async (id) => {
-          if (!bindAdded) return;
+          const now = latest.current;
+          if (!now.bindAdded) return;
           // The form's scope and guard, on a new binding that plays only the new asset.
-          await ctx.authoringOp({
+          await now.ctx.authoringOp({
             op: "binding.put",
-            binding: bindingOf(beat.id, { ...form, id: nextId(beat, layers[writable]), refs: id }),
+            binding: bindingOf(beat.id, {
+              ...now.form,
+              id: nextId(beat, now.layers[writable]),
+              refs: id,
+            }),
           });
         }}
       >

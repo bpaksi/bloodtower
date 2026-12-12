@@ -71,7 +71,7 @@ The renderer program gets `--ai` after the request file path in AI mode; a glow 
 
 ### Camera moves
 
-An `image` asset's editor has **Camera move**: 2 to 8 keyframes (`at` 0..1, the point `x`, `y`, `zoom` 1..4) over a duration. The preview plays the move as you edit; **Save camera move** writes `camera` on the asset in `pack.json`, and the compiler carries it into the runtime pack. `<StagePlayer />` plays it on a backdrop, and holds the first keyframe under reduced motion.
+An `image` asset's editor has **Camera move**: 2 to 8 keyframes (`at` 0..1, the point `x`, `y`, `zoom` 1..4) over a duration. The preview plays the move as you edit; **Save camera move** writes `camera` on the asset in `pack.json`, and the compiler carries it into the runtime pack. `<StagePlayer />` plays it on a backdrop only when the host passes `cameraMoves` (Artdesign's preview does; the Bloodtower board does not yet, DEC-898), and holds the first keyframe under reduced motion.
 
 ## GameArt
 
