@@ -4,6 +4,7 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { MEDIA_EXTENSIONS } from "../compiler/media.ts";
 import { buildJob, type JobItem, targetFor } from "./job.ts";
+import { readLineJson } from "./line.ts";
 import {
   atomicOf,
   errorText,
@@ -22,6 +23,8 @@ export interface SingleResult {
   file: string;
   /** The take this one replaced, now in `rejects`. */
   rejected?: string | undefined;
+  /** A voice take's `line.json`, when the renderer wrote one. */
+  timing?: string | undefined;
 }
 
 export const isFile = async (path: string): Promise<boolean> => {
@@ -71,7 +74,8 @@ async function freeTarget(pack: StudioPack, item: JobItem): Promise<string> {
   const extensions = MEDIA_EXTENSIONS[item.kind] ?? [];
   for (let takes = atomicOf(pack, item.id)?.rejects?.length ?? 0; ; takes++) {
     const target = targetFor(item.id, item.kind, takes);
-    const used = await Promise.all(extensions.map((ext) => isFile(join(pack.dir, target + ext))));
+    const names = item.kind === "voice" ? [...extensions, ".line.json"] : extensions;
+    const used = await Promise.all(names.map((ext) => isFile(join(pack.dir, target + ext))));
     if (!used.includes(true)) return target;
   }
 }
@@ -95,7 +99,9 @@ export async function renderAsset(
   const extensions = MEDIA_EXTENSIONS[item.kind] ?? [];
   const target = await freeTarget(pack, item);
   const out = join(pack.dir, target);
+  const timing = item.kind === "voice" ? `${out}.line.json` : undefined;
   let file: string | undefined;
+  let timed = false;
   try {
     await mkdir(dirname(out), { recursive: true });
     await renderer({
@@ -104,6 +110,7 @@ export async function renderAsset(
       out,
       extensions,
       packDir: pack.dir,
+      timing,
     });
     for (const ext of extensions) {
       if (await isFile(out + ext)) {
@@ -114,9 +121,11 @@ export async function renderAsset(
     if (file === undefined) {
       throw new Error(`the renderer wrote no ${extensions.join("/")} file at ${target}`);
     }
+    if (timing !== undefined) timed = (await readLineJson(timing)) !== undefined;
   } catch (error) {
     // These paths were free before the render, so anything there now is its partial output.
-    await Promise.all(extensions.map((ext) => rm(out + ext, { force: true })));
+    const partial = timing === undefined ? extensions : [...extensions, ".line.json"];
+    await Promise.all(partial.map((ext) => rm(out + ext, { force: true })));
     if (error instanceof StudioError) throw error;
     throw new StudioError(STUDIO_CODE.renderFailed, errorText(error));
   }
@@ -132,5 +141,10 @@ export async function renderAsset(
   entry.file = file;
   markDraft(entry);
   await saveStudioPack(fresh);
-  return { id, file, ...(replaced === undefined ? {} : { rejected: replaced }) };
+  return {
+    id,
+    file,
+    ...(replaced === undefined ? {} : { rejected: replaced }),
+    ...(timed ? { timing: `${target}.line.json` } : {}),
+  };
 }

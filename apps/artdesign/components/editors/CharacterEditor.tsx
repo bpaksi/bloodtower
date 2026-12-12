@@ -23,7 +23,8 @@ import { asCharacter } from "../../lib/edit-target.ts";
 import { PREVIEW_ID, stageLibraryOf } from "../../lib/stage.ts";
 import { GameArtSearch } from "./BeatEditor.tsx";
 import { assetIds, type EditorContext } from "./parts.tsx";
-import { StagePreview } from "./StagePreview.tsx";
+import { StagePreview, useAnchors } from "./StagePreview.tsx";
+import { TalkingAvatar } from "./TalkingAvatar.tsx";
 
 type Selected = { mood: string | null; column: (typeof MATRIX_COLUMNS)[number] };
 
@@ -159,6 +160,11 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
   const [newMood, setNewMood] = useState("");
   const [artMood, setArtMood] = useState("");
   const [artSlot, setArtSlot] = useState<Slot | "">("portrait");
+  const [avatarMood, setAvatarMood] = useState("");
+  const [line, setLine] = useState("");
+  const anchors = useAnchors(ctx);
+  // A mood removed from the matrix is no longer the avatar's.
+  const mood = draft !== undefined && moodsOf(draft).includes(avatarMood) ? avatarMood : "";
   /** What an import fills the slot from when it finishes: the editor as it is then. */
   const latest = useRef({ ctx, draft, start, artMood, artSlot });
   latest.current = { ctx, draft, start, artMood, artSlot };
@@ -169,10 +175,16 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
         : stageLibraryOf(ctx.rows, ctx.packId, {
             characters: { [ctx.row.id]: draft },
             assets: {
-              [PREVIEW_ID]: { type: "composite", layers: { speaker: { character: ctx.row.id } } },
+              [PREVIEW_ID]: {
+                type: "composite",
+                layers: {
+                  speaker: { character: ctx.row.id, ...(mood === "" ? {} : { mood }) },
+                  ...(line === "" ? {} : { voice: line }),
+                },
+              },
             },
           }),
-    [ctx.rows, ctx.packId, ctx.row.id, draft],
+    [ctx.rows, ctx.packId, ctx.row.id, draft, mood, line],
   );
   if (draft === undefined || start === undefined) {
     return <p className="alert">This character has no voice or presentation to edit.</p>;
@@ -427,10 +439,20 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
           </p>
         )}
       </GameArtSearch>
+      <TalkingAvatar
+        ctx={ctx}
+        character={draft}
+        library={library}
+        mood={mood}
+        line={line}
+        onMood={setAvatarMood}
+        onLine={setLine}
+      />
       <StagePreview
         library={library}
         refFor={() => PREVIEW_ID}
         moods={moodsOf(draft)}
+        anchors={anchors}
         onError={ctx.notify}
       />
     </div>

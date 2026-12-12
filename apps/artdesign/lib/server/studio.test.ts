@@ -10,6 +10,7 @@ import { APPROVE_CONFIRM, approveAsset } from "./approve.ts";
 import {
   studioAttachGlow,
   studioGlow,
+  studioLineTiming,
   studioNeeds,
   studioRedo,
   studioRender,
@@ -212,6 +213,56 @@ describe("single-asset render", () => {
     expect(
       await codeOf(() => studioRenderAsset(packs.config, "base", { id: "gate-sfx", ...paid })),
     ).toBe("GF_RENDERER_MISSING");
+  });
+});
+
+describe("voice lines and line.json", () => {
+  const timing = {
+    lineId: "hall-voice",
+    text: "Welcome.",
+    audio: "hall.wav",
+    cues: [{ time: 0, shape: "AH" }],
+    words: [],
+    captionTiming: "fallback",
+  };
+  const speaks: Renderer = async (request) => {
+    writeFileSync(`${request.out}${request.extensions[0]}`, "take");
+    if (request.timing) writeFileSync(request.timing, JSON.stringify(timing));
+  };
+
+  it("records a draft take and serves the timing that came with it", async () => {
+    const answer = await studioRenderAsset(
+      packs.config,
+      "base",
+      { id: "hall-voice", mode: "studio", confirm: "paid", final: true },
+      speaks,
+    );
+    const file = "made" in answer ? answer.made.file : "";
+    expect(asset(packs.baseDir, "hall-voice")).toMatchObject({ file, status: "draft" });
+    await expect(studioLineTiming(packs.config, "base", file)).resolves.toEqual({ timing });
+  });
+
+  it("answers null for a take with no timing", async () => {
+    await expect(studioLineTiming(packs.config, "base", "vo/hall.ogg")).resolves.toEqual({
+      timing: null,
+    });
+  });
+
+  it("fails on a bad line.json, with the studio's code", async () => {
+    packs.write("src/bloodtower-pack-base/vo/hall.line.json", "{}");
+    await expect(studioLineTiming(packs.config, "base", "vo/hall.ogg")).rejects.toMatchObject({
+      code: "GF_STUDIO",
+      message: expect.stringContaining("PS-LINE-1"),
+    });
+  });
+
+  it("refuses a path outside the pack and an unknown pack", async () => {
+    expect(await codeOf(() => studioLineTiming(packs.config, "base", "../x.ogg"))).toBe(
+      "GF_MEDIA_PATH",
+    );
+    expect(await codeOf(() => studioLineTiming(packs.config, "nope", "vo/hall.ogg"))).toBe(
+      "GF_PACK_UNKNOWN",
+    );
   });
 });
 
