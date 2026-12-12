@@ -14,9 +14,8 @@ import { Foundry } from "../Foundry.tsx";
 import { FocusEditor } from "./FocusEditor.tsx";
 import type { EditorContext } from "./parts.tsx";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
-}));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const basePack = sourceBasePackSchema.parse(basePackJson()) as SourceBasePack;
 const base = basePack;
@@ -32,6 +31,7 @@ const binding = (patch: Partial<StoredBinding> = {}): StoredBinding => ({
 
 let logged: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
+  router.refresh.mockClear();
   logged = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -247,6 +247,56 @@ describe("image editor", () => {
   });
 });
 
+describe("painting camera move", () => {
+  const withPainting = (): SourceBasePack => {
+    const json = basePackJson() as { assets: Record<string, unknown> };
+    json.assets = {
+      ...json.assets,
+      "painting.hall": { type: "atomic", kind: "image", file: "img/hall.png" },
+    };
+    return sourceBasePackSchema.parse(json) as SourceBasePack;
+  };
+  const backdrop = () =>
+    document.querySelector("[data-stage-player] img[src*='hall.png']") as HTMLImageElement | null;
+
+  it("edits keyframes, previews them in the stage player and saves them", async () => {
+    const { ctx } = setup("base", "assets:painting.hall", { base: withPainting() });
+    fireEvent.click(screen.getByRole("button", { name: "Add camera move" }));
+    fireEvent.change(screen.getByLabelText("Keyframe 1 zoom"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Keyframe 1 x"), { target: { value: "0" } });
+    await vi.waitFor(() => expect(backdrop()?.style.transform).toBe("translate(50%, 0%) scale(2)"));
+    fireEvent.change(screen.getByLabelText("Move seconds"), { target: { value: "4" } });
+    expect(ctx.save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save camera move" }));
+    expect(ctx.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        camera: {
+          durationMs: 4000,
+          keyframes: [
+            { at: 0, x: 0, y: 0.5, zoom: 2 },
+            { at: 1, x: 0.5, y: 0.5, zoom: 1.2 },
+          ],
+        },
+      }),
+    );
+  });
+
+  it("will not save a move whose keyframes are out of order", () => {
+    setup("base", "assets:painting.hall", { base: withPainting() });
+    fireEvent.click(screen.getByRole("button", { name: "Add camera move" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add keyframe" }));
+    fireEvent.change(screen.getByLabelText("Keyframe 2 at"), { target: { value: "0" } });
+    expect(screen.getByRole("alert").textContent).toContain("in time order");
+    const save = screen.getByRole("button", { name: "Save camera move" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+  });
+
+  it("is offered for paintings only", () => {
+    setup("base", "assets:sage-portrait");
+    expect(screen.queryByRole("button", { name: "Add camera move" })).toBeNull();
+  });
+});
+
 describe("audio editor", () => {
   it("shows LUFS as unavailable (never 0) and reports an audition that fails to load", () => {
     const { ctx } = setup("base", "assets:hall-voice");
@@ -402,6 +452,205 @@ describe("beat editor", () => {
     expect(within(bar).getByText(/keep-bg|hall-line/).textContent).not.toBe(first);
     fireEvent.change(within(bar).getByLabelText("Test mood"), { target: { value: "angry" } });
     expect((within(bar).getByLabelText("Test mood") as HTMLSelectElement).value).toBe("angry");
+  });
+});
+
+describe("GameArt search", () => {
+  const found = (file: string) => ({
+    available: true,
+    total: 1,
+    hasMore: false,
+    items: [
+      {
+        id: 7,
+        title: "Stone Hall!",
+        author: "Ada",
+        licenses: ["CC0"],
+        tags: ["hall"],
+        files: [{ name: file }],
+      },
+    ],
+  });
+  const gameart = (search: object) => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      Response.json(
+        init?.method === "POST" ? { ok: true, compile: { status: "off" } } : (search as object),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+  const search = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Search GameArt" }));
+    fireEvent.change(screen.getByLabelText("Keyword"), { target: { value: "hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  };
+  const posted = (fetchMock: ReturnType<typeof gameart>) =>
+    JSON.parse(String(fetchMock.mock.calls.find((c) => c[1]?.method === "POST")?.[1]?.body));
+
+  it("previews a result, adds it as a draft and binds it to the beat", async () => {
+    const fetchMock = gameart(found("hall.png"));
+    const { ctx } = setup("story", "beats:space.arrive");
+    await search();
+    const image = await screen.findByRole("img", { name: "hall.png" });
+    expect(image.getAttribute("src")).toBe("/api/gameart/media?id=7&file=hall.png");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/gameart?modality=image&q=hall");
+    fireEvent.click(screen.getByRole("button", { name: "Add as draft" }));
+    await vi.waitFor(() => expect(ctx.authoringOp).toHaveBeenCalled());
+    expect(posted(fetchMock)).toEqual({
+      pack: "ruined-keep",
+      gameartId: 7,
+      file: "hall.png",
+      id: "stone-hall",
+      kind: "image",
+    });
+    expect(ctx.authoringOp).toHaveBeenCalledWith({
+      op: "binding.put",
+      binding: { id: "space-arrive-1", beat: "space.arrive", scope: {}, refs: ["stone-hall"] },
+    });
+  });
+
+  it("says when GameArt is off, without an error", async () => {
+    gameart({ available: false, reason: "Gamefoundry is not answering" });
+    const { ctx } = setup("base", "assets:hall-voice");
+    await search();
+    expect(await screen.findByText(/GameArt is off/)).toBeTruthy();
+    expect(ctx.notify).not.toHaveBeenCalled();
+  });
+
+  it("puts a picture in a character's mood slot", async () => {
+    gameart(found("sage.png"));
+    const { ctx } = setup("base", "characters:sage");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    await vi.waitFor(() => expect(ctx.save).toHaveBeenCalled());
+    const [saved, touched] = (ctx.save as ReturnType<typeof vi.fn>).mock.calls[0] ?? [];
+    expect(saved.presentation.default.portrait.refs).toEqual(["sage-portrait", "stone-hall"]);
+    expect(touched).toEqual(["presentation"]);
+  });
+
+  it("adds from the image editor and offers to open the new asset", async () => {
+    const fetchMock = gameart(found("hall.png"));
+    setup("base", "assets:sage-portrait");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    const link = await screen.findByRole("link", { name: "Open stone-hall" });
+    expect(link.getAttribute("href")).toBe("/?pack=base&row=assets%3Astone-hall");
+    expect(posted(fetchMock).kind).toBe("portrait");
+  });
+
+  it("reloads the rows after an import, so later saves and ids are not stale", async () => {
+    gameart(found("hall.png"));
+    setup("base", "assets:sage-portrait");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    await vi.waitFor(() => expect(router.refresh).toHaveBeenCalled());
+  });
+
+  it("does not reload when the import is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? Response.json({ error: { code: "GF_ASSET_EXISTS", message: "taken" } }, { status: 409 })
+          : Response.json(found("hall.png")),
+      ),
+    );
+    const { ctx } = setup("base", "assets:sage-portrait");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    await vi.waitFor(() => expect(ctx.notify).toHaveBeenCalled());
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the open editor, its edits and the results through that reload", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(
+          url.startsWith("/api/ai")
+            ? { available: false, url: "http://localhost:11434/v1", reason: "off" }
+            : found("sage.png"),
+        ),
+      ),
+    );
+    const rows = buildRows({ mode: "base", base });
+    const foundry = (list: readonly Row[], authoring: Authoring) => (
+      <Foundry
+        packs={[]}
+        mode="base"
+        packId="base"
+        packName="Base"
+        baseId="base"
+        rows={list as Row[]}
+        packsDir="/tmp/out"
+        initialRow="characters:sage"
+        authoring={authoring}
+        baseAuthoring={emptyAuthoring()}
+        autoCompile={false}
+        rendererSet={false}
+      />
+    );
+    const view = render(foundry(rows, emptyAuthoring()));
+    fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
+    await search();
+    await screen.findByRole("button", { name: "Add as draft" });
+    // What the server sends back after an import: a new asset row and its sidecar tags.
+    const json = basePackJson() as { assets: Record<string, unknown> };
+    json.assets["stone-hall"] = { type: "atomic", kind: "portrait", status: "draft" };
+    view.rerender(
+      foundry(
+        buildRows({ mode: "base", base: sourceBasePackSchema.parse(json) as SourceBasePack }),
+        { ...emptyAuthoring(), tags: { "stone-hall": { tags: ["gameart"] } } },
+      ),
+    );
+    expect((screen.getByLabelText("race") as HTMLInputElement).value).toBe("elf");
+    // The id on offer moved off the one now taken.
+    expect((screen.getByLabelText("New id") as HTMLInputElement).value).toBe("stone-hall-2");
+  });
+
+  it("does not overwrite edits typed while the import is in flight", async () => {
+    let finish: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? new Promise<Response>((resolve) => {
+              finish = resolve;
+            })
+          : Response.json(found("sage.png")),
+      ),
+    );
+    const { ctx } = setup("base", "characters:sage");
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as draft" }));
+    fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
+    await act(async () => finish(Response.json({ ok: true, compile: { status: "off" } })));
+    await vi.waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(ctx.save).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("race") as HTMLInputElement).value).toBe("elf");
+  });
+
+  it("reports a preview that will not load, with its code", async () => {
+    gameart(found("hall.png"));
+    const picture = setup("base", "assets:sage-portrait");
+    await search();
+    fireEvent.error(await screen.findByRole("img", { name: "hall.png" }));
+    expect(picture.ctx.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "GF_MEDIA_LOAD" }),
+    );
+    expect(within(screen.getByLabelText("GameArt search")).getByRole("alert").textContent).toBe(
+      "GF_MEDIA_LOAD",
+    );
+    cleanup();
+
+    gameart(found("gate.ogg"));
+    const sound = setup("base", "assets:hall-voice");
+    await search();
+    fireEvent.error(await screen.findByLabelText("gate.ogg"));
+    expect(sound.ctx.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "GF_MEDIA_LOAD" }),
+    );
   });
 });
 

@@ -1,0 +1,136 @@
+// Render one asset (#1029). The take is a draft (DEC-384), it never writes over an earlier one, and
+// a failed render leaves the pack as it was.
+import { mkdir, rm, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { MEDIA_EXTENSIONS } from "../compiler/media.ts";
+import { buildJob, type JobItem, targetFor } from "./job.ts";
+import {
+  atomicOf,
+  errorText,
+  loadStudioPack,
+  markDraft,
+  rawAtomic,
+  STUDIO_CODE,
+  StudioError,
+  type StudioPack,
+  saveStudioPack,
+} from "./pack.ts";
+import type { Renderer, RenderMode } from "./render.ts";
+
+export interface SingleResult {
+  id: string;
+  file: string;
+  /** The take this one replaced, now in `rejects`. */
+  rejected?: string | undefined;
+}
+
+export const isFile = async (path: string): Promise<boolean> => {
+  try {
+    return (await stat(path)).isFile();
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "ENOENT") return false;
+    throw error;
+  }
+};
+
+/** Open the same folders again, to see what was saved while a renderer ran. */
+export const reopen = (pack: StudioPack): Promise<StudioPack> =>
+  loadStudioPack(pack.dir, {
+    baseDir: pack.source.kind === "story" ? pack.dirs[pack.source.extends] : undefined,
+  });
+
+/** A final take is the author's decision: replacing it needs `final: true`. */
+export function refuseFinal(
+  id: string,
+  entry: { file?: unknown; status?: unknown },
+  final: boolean | undefined,
+): void {
+  // A missing status is final (R-AST-ORG-7); with no file there is nothing final to lose.
+  if (entry.file === undefined || entry.status === "draft" || final === true) return;
+  throw new StudioError(
+    STUDIO_CODE.isFinal,
+    `${id} is final. Rendering it again replaces it with a draft; to do that anyway, pass --final.`,
+  );
+}
+
+/** The job item for one asset this pack owns, whether or not it already has a file. */
+function jobItem(pack: StudioPack, id: string): JobItem {
+  const item = buildJob(pack, [{ gap: "media-missing", id, path: `assets.${id}`, message: "" }])
+    .items[0];
+  if (item === undefined) {
+    throw new StudioError(
+      STUDIO_CODE.unknownId,
+      `${id} is not an atomic media asset of pack ${pack.source.id}.`,
+    );
+  }
+  return item;
+}
+
+/** Where a new take goes: the first `<kind>/<id>[.n]` that no file of the kind uses. */
+async function freeTarget(pack: StudioPack, item: JobItem): Promise<string> {
+  const extensions = MEDIA_EXTENSIONS[item.kind] ?? [];
+  for (let takes = atomicOf(pack, item.id)?.rejects?.length ?? 0; ; takes++) {
+    const target = targetFor(item.id, item.kind, takes);
+    const used = await Promise.all(extensions.map((ext) => isFile(join(pack.dir, target + ext))));
+    if (!used.includes(true)) return target;
+  }
+}
+
+export async function renderAsset(
+  pack: StudioPack,
+  id: string,
+  renderer: Renderer,
+  options: { mode: RenderMode; final?: boolean | undefined },
+): Promise<SingleResult> {
+  const before = rawAtomic(pack, id);
+  // A mask lives at `masters/glow.<entry>.png` and is made through `renderGlow`.
+  if (id.startsWith("glow.")) {
+    throw new StudioError(
+      STUDIO_CODE.unknownId,
+      `${id} is a glow mask; render it from the picture it masks.`,
+    );
+  }
+  refuseFinal(id, before, options.final);
+  const item = jobItem(pack, id);
+  const extensions = MEDIA_EXTENSIONS[item.kind] ?? [];
+  const target = await freeTarget(pack, item);
+  const out = join(pack.dir, target);
+  let file: string | undefined;
+  try {
+    await mkdir(dirname(out), { recursive: true });
+    await renderer({
+      item: { ...item, target },
+      mode: options.mode,
+      out,
+      extensions,
+      packDir: pack.dir,
+    });
+    for (const ext of extensions) {
+      if (await isFile(out + ext)) {
+        file = target + ext;
+        break;
+      }
+    }
+    if (file === undefined) {
+      throw new Error(`the renderer wrote no ${extensions.join("/")} file at ${target}`);
+    }
+  } catch (error) {
+    // These paths were free before the render, so anything there now is its partial output.
+    await Promise.all(extensions.map((ext) => rm(out + ext, { force: true })));
+    if (error instanceof StudioError) throw error;
+    throw new StudioError(STUDIO_CODE.renderFailed, errorText(error));
+  }
+
+  const fresh = await reopen(pack);
+  const entry = rawAtomic(fresh, id);
+  refuseFinal(id, entry, options.final);
+  const replaced = typeof entry.file === "string" && entry.file !== file ? entry.file : undefined;
+  if (replaced !== undefined) {
+    const rejects = Array.isArray(entry.rejects) ? (entry.rejects as unknown[]) : [];
+    entry.rejects = [...rejects.filter((old) => old !== replaced), replaced];
+  }
+  entry.file = file;
+  markDraft(entry);
+  await saveStudioPack(fresh);
+  return { id, file, ...(replaced === undefined ? {} : { rejected: replaced }) };
+}

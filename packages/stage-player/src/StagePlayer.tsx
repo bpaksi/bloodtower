@@ -1,7 +1,9 @@
 "use client";
 // <StagePlayer />: renders the four presentation channels for the beat it is given. The same
 // component dresses Bloodtower's Story board and auditions beats in Artdesign's previewer.
+import type { CameraMove } from "@dark-tower/pack-core";
 import {
+  type ComponentProps,
   type CSSProperties,
   type RefObject,
   useEffect,
@@ -10,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { cameraFrames, cameraTransform } from "./camera.ts";
 import {
   advance,
   type BedChannel,
@@ -54,6 +57,8 @@ export type StagePlayerProps = {
   /** Simulated mood for every speaker: `""` shows the default, `undefined` the authored mood. */
   readonly mood?: string | undefined;
   readonly muted?: boolean | undefined;
+  /** Play pictures' camera moves. Off unless the host asks: the board does not yet (DEC-898). */
+  readonly cameraMoves?: boolean | undefined;
   /** Step through the chain on its own timing (default). Off, it waits for "Step". */
   readonly autoAdvance?: boolean | undefined;
   /** Show the preview controls (mute, step, replay, mood, variant). */
@@ -235,6 +240,42 @@ function StageAudio(props: StageAudioProps) {
 }
 
 const cssUrl = (url: string): string => `url(${JSON.stringify(url)})`;
+
+const reducedMotion = (): boolean =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+type BackdropImageProps = ComponentProps<"img"> & {
+  readonly camera?: CameraMove | undefined;
+  /** Changes when the beat starts again, so the move starts again. */
+  readonly playId: number;
+};
+
+/** A backdrop picture, playing its camera move. Under reduced motion it holds the first frame. */
+function BackdropImage({ camera, playId, ...img }: BackdropImageProps) {
+  const ref = useRef<HTMLImageElement>(null);
+  const first = camera?.keyframes[0];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: playId restarts the same move.
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null || camera === undefined || reducedMotion()) return;
+    // A browser without Web Animations shows the first frame.
+    const animation = el.animate?.(cameraFrames(camera), {
+      duration: camera.durationMs,
+      easing: "ease-in-out",
+      fill: "forwards",
+    });
+    return () => animation?.cancel();
+  }, [camera, playId]);
+  return (
+    <img
+      ref={ref}
+      {...img}
+      alt=""
+      style={first === undefined ? undefined : { transform: cameraTransform(first) }}
+    />
+  );
+}
 
 export function StagePlayer(props: StagePlayerProps) {
   const { library, beat, seed, autoAdvance = true, controls = false } = props;
@@ -453,11 +494,12 @@ export function StagePlayer(props: StagePlayerProps) {
           />
         )}
         {backdropUrl !== undefined && (
-          <img
+          <BackdropImage
             key={backdrop?.media.id}
+            camera={props.cameraMoves === true ? backdrop?.media.camera : undefined}
+            playId={playId}
             className="stage-layer"
             src={backdropUrl}
-            alt=""
             data-current=""
             data-asset-id={backdrop?.media.id}
             data-transition={backdrop?.transition}

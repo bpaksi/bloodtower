@@ -571,7 +571,9 @@ export function Foundry(props: Props) {
         {row && (
           <div className="inspector-col">
             <FocusEditor
-              key={`${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify(props.authoring)}`}
+              // Not `tags`: no editor shows them, and an import writes them while this one is open
+              // with unsaved edits and search results.
+              key={`${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify({ ...props.authoring, tags: undefined })}`}
               ctx={{
                 row,
                 rows: props.rows,
