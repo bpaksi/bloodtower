@@ -123,4 +123,5 @@ test("a story pack can't render over its read-only base", async ({ page }) => {
     },
   });
   expect(refused.ok()).toBe(false);
+  expect((await refused.json()).error.code).toBe("GF_BASE_READONLY");
 });

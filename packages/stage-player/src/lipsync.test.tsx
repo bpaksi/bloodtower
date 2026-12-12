@@ -140,6 +140,25 @@ describe("<StagePlayer /> lip-sync", () => {
     expect(mouth()?.dataset.lipsync).toBe("cycle");
   });
 
+  it("logs timing that fails after the player is gone", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fail = (_: Error) => {};
+    const onError = await play(
+      library({
+        loadLineTiming: () =>
+          new Promise<LineTiming>((_, reject) => {
+            fail = reject;
+          }),
+      }),
+    );
+    cleanup();
+    fail(new Error("GF_NETWORK: offline"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("GF_NETWORK: offline"));
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("STAGE_VOICE_TIMING"));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("anchors the mouth on the portrait's calibrated point", async () => {
     const mouthAnchor = vi.fn(() => ({ x: 0.5, y: 0.65 }));
     await play(library({ mouthAnchor }));

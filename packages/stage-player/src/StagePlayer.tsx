@@ -420,11 +420,10 @@ export function StagePlayer(props: StagePlayerProps) {
         if (live && timing !== undefined) setLoaded({ file: voiceFile, cues: timing.cues });
       },
       (err: unknown) => {
-        if (!live) return;
-        report.current(
-          `stage-player: no lip-sync timing for \`${voiceFile}\`: ${errorText(err)}`,
-          "STAGE_VOICE_TIMING",
-        );
+        const message = `stage-player: no lip-sync timing for \`${voiceFile}\`: ${errorText(err)}`;
+        // Logged even when the line or the player is gone, so no error is lost (decision 0003).
+        console.error(`[STAGE_VOICE_TIMING] ${message}`);
+        if (live) report.current(message, "STAGE_VOICE_TIMING");
       },
     );
     return () => {

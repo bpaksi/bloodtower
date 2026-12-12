@@ -149,6 +149,10 @@ describe("voice renders and line.json", () => {
       expect.objectContaining({ id: "hall-voice-1", code: "PS-LINE-1" }),
     );
     expect(assetsOf(packs.base)["hall-voice-1"]?.file).toBeUndefined();
+    // No audio is left for a later render to take for its own.
+    expect(existsSync(join(packs.base, "voice/hall-voice-1.ogg"))).toBe(false);
+    const next = await renderPack(pack, async () => {}, { only: "voice" });
+    expect(next.made).toEqual([]);
   });
 
   it("imports the line.json that comes with an imported line", async () => {

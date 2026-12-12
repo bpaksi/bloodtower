@@ -4,11 +4,10 @@
 // takes, and pick the voice line the live preview speaks. Nothing here approves (DEC-384).
 import type { SourceCharacter } from "@dark-tower/pack-core";
 import type { StageLibrary } from "@dark-tower/stage-player";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { moodsOf, slotRefs, speakersByLine } from "../../lib/character.ts";
 import type { AutoCompile } from "../../lib/compile-report.ts";
-import { asNotice, call } from "../api.ts";
+import { call } from "../api.ts";
 import type { EditorContext } from "./parts.tsx";
 import { LineTimingNote } from "./StagePreview.tsx";
 
@@ -29,10 +28,8 @@ export function TalkingAvatar(props: {
   onLine: (line: string) => void;
 }) {
   const { ctx, character, library, mood, line } = props;
-  const router = useRouter();
   const [mode, setMode] = useState<"studio" | "ai">("studio");
   const [overFinal, setOverFinal] = useState(false);
-  const [rendering, setRendering] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
 
   const slots = PICTURES.map(({ slot, label }) => ({
@@ -59,8 +56,8 @@ export function TalkingAvatar(props: {
       return;
     }
     setFailure(null);
-    setRendering(true);
-    try {
+    // The app is busy while the provider works, so no other write or render starts beside it.
+    await ctx.run("render take", async () => {
       const body = await call<{ failed?: Failed; compile?: AutoCompile }>("/api/studio", "POST", {
         pack: ctx.packId,
         action: "renderAsset",
@@ -70,25 +67,12 @@ export function TalkingAvatar(props: {
         ...(isFinal ? { final: overFinal } : {}),
       });
       if (body.failed) {
-        console.error(`[${body.failed.code}] ${body.failed.id}: ${body.failed.message}`);
         setFailure(body.failed);
         ctx.notify({ code: body.failed.code, message: `${id}: ${body.failed.message}` });
         return;
       }
-      // The pack changed on disk: reload the rows so the preview plays the new take.
-      router.refresh();
-      if (body.compile?.status === "error") ctx.notify(body.compile.error);
-      else if (body.compile?.status === "failed") {
-        const first = body.compile.report.errors[0];
-        if (first) ctx.notify({ code: first.code, message: first.message });
-      }
-    } catch (error) {
-      const notice = asNotice(error);
-      console.error(`[${notice.code}] render ${id}: ${notice.message}`);
-      ctx.notify(notice);
-    } finally {
-      setRendering(false);
-    }
+      ctx.afterWrite(body);
+    });
   };
 
   return (
@@ -145,7 +129,7 @@ export function TalkingAvatar(props: {
                   <button
                     type="button"
                     aria-label={`Render ${label} take of ${id}`}
-                    disabled={ctx.busy || rendering || readOnly || (isFinal && !overFinal)}
+                    disabled={ctx.busy || readOnly || (isFinal && !overFinal)}
                     onClick={() => void render(id, isFinal)}
                   >
                     Render take

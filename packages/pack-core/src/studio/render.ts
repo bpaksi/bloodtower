@@ -125,7 +125,15 @@ export async function renderPack(
       if (ext === undefined) {
         throw new Error(`the renderer wrote no ${extensions.join("/")} file at ${item.target}`);
       }
-      if (timing !== undefined) await checkTiming(timing);
+      if (timing !== undefined) {
+        try {
+          await checkTiming(timing);
+        } catch (error) {
+          // A refused take's audio must not be picked up by a later render.
+          await rm(`${out}${ext}`, { force: true });
+          throw error;
+        }
+      }
       const file = `${item.target}${ext}`;
       await recordTake(pack, item, file);
       result.made.push({ id: item.id, file });
