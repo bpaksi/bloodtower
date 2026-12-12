@@ -30,8 +30,13 @@ export const T3_KIND = "t3";
  */
 export const BASE_PORTS = { dev: 4747, e2e: 4748, workbench: 4897 };
 export const PORT_STEP = 10;
-/** The most steps that can run at once; a hard cap so ports stay in a known range. */
-export const MAX_OFFSET = 9;
+/**
+ * The highest offset handed out. Offsets 1..14 (minus main-checkout collisions 4 and 5) and 30..44
+ * give 27 non-overlapping slots; offsets 15..29 are skipped so their dev ports (4897..5037) never
+ * meet offsets 1..14's workbench ports (4907..5037).
+ */
+export const MAX_OFFSET = 44;
+const WORKBENCH_COLLISION_RANGE = { start: 15, end: 29 };
 /**
  * The ports the main checkout's apps use: tower-poc 4747/4748, Bloodtower 4787/4788 and the game
  * workbench 4797/4798. An offset whose ports land on one of them is never handed out.
@@ -124,8 +129,9 @@ export const usedOffsets = (root, env = process.env) => {
   return [...offsets].sort((a, b) => a - b);
 };
 
-/** True when no port of the offset is one a main checkout uses. */
+/** True when no port of the offset collides with a main checkout or another offset's workbench range. */
 const usable = (offset) =>
+  (offset < WORKBENCH_COLLISION_RANGE.start || offset > WORKBENCH_COLLISION_RANGE.end) &&
   Object.values(portsFor(offset)).every((port) => !MAIN_CHECKOUT_PORTS.includes(port));
 
 /** The smallest usable offset from 1 that no live worktree uses. */

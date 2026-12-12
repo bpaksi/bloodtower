@@ -3,12 +3,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   applyCleanup,
   classify,
   formatTable,
   parseWorktrees,
+  readActiveT3Worktrees,
   survey,
 } from "./cleanup-worktrees.mjs";
 
@@ -54,6 +56,12 @@ describe("classify", () => {
       classify({ ...base, merged: [{ number: 5, relation: "inside" }] }).reason,
       /inside/,
     );
+  });
+
+  it("keeps the worktree of an active T3 thread even with 0 commits ahead", () => {
+    const row = classify({ ...base, ahead: 0, activeT3Thread: "Build Coordinator" });
+    assert.equal(row.action, "KEEP");
+    assert.match(row.reason, /active T3 thread \(Build Coordinator\)/);
   });
 
   it("is safe when the branch holds nothing beyond origin/main", () => {
@@ -195,6 +203,49 @@ describe("survey and applyCleanup", () => {
     assert.match(result.message, /worktree remove failed/);
     assert.notEqual(git(root, "branch", "--list", "claude/locked"), "");
     git(root, "worktree", "unlock", path);
+  });
+
+  it("keeps an active T3 thread worktree in survey and reads statev2.sqlite", () => {
+    const activeWt = makeWorktree("t3/active-coord");
+    const settledWt = makeWorktree("t3/settled-thread");
+    const dbPath = join(dir, "statev2.sqlite");
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE orchestration_v2_projection_threads (
+        thread_id TEXT PRIMARY KEY,
+        title TEXT,
+        archived_at TEXT,
+        deleted_at TEXT,
+        payload_json TEXT
+      );
+    `);
+    const insert = db.prepare(
+      "INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?, ?, ?)",
+    );
+    insert.run(
+      "t-active",
+      "Coordinator Thread",
+      null,
+      null,
+      JSON.stringify({ worktreePath: activeWt, settledAt: null }),
+    );
+    insert.run(
+      "t-settled",
+      "Old Thread",
+      null,
+      null,
+      JSON.stringify({ worktreePath: settledWt, settledAt: "2026-12-12T00:00:00Z" }),
+    );
+    db.close();
+
+    const activeMap = readActiveT3Worktrees({ dbPath });
+    assert.equal(activeMap.size, 1);
+    assert.equal(activeMap.get(realpathSync(activeWt)), "Coordinator Thread");
+
+    const rows = survey({ root, prs: noPrs, fetchPrHead: never, activeT3Worktrees: activeMap });
+    assert.equal(rowOf(rows, "t3/active-coord").action, "KEEP");
+    assert.match(rowOf(rows, "t3/active-coord").reason, /active T3 thread/);
+    assert.equal(rowOf(rows, "t3/settled-thread").action, "SAFE");
   });
 
   it("prints SAFE rows first with a count", () => {
