@@ -83,6 +83,13 @@ export async function renderAsset(
   options: { mode: RenderMode; final?: boolean | undefined },
 ): Promise<SingleResult> {
   const before = rawAtomic(pack, id);
+  // A mask lives at `masters/glow.<entry>.png` and is made through `renderGlow`.
+  if (id.startsWith("glow.")) {
+    throw new StudioError(
+      STUDIO_CODE.unknownId,
+      `${id} is a glow mask; render it from the picture it masks.`,
+    );
+  }
   refuseFinal(id, before, options.final);
   const item = jobItem(pack, id);
   const extensions = MEDIA_EXTENSIONS[item.kind] ?? [];

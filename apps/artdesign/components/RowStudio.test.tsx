@@ -217,6 +217,20 @@ describe("RowStudio", () => {
     ]);
   });
 
+  it("offers no ordinary render on a glow mask's own row", () => {
+    const mask = { type: "atomic", kind: "image", file: "masters/glow.hall.png", status: "draft" };
+    render(
+      <RowStudio
+        ctx={ctxWith(offline)}
+        row={{ ...rowOf("assets:sage-portrait"), id: "glow.hall", value: mask }}
+        editable
+        authoringOp={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Redo" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Render new take" })).toBeNull();
+  });
+
   it("offers AI art mode for pictures only", () => {
     studio(ctxWith(offline), "assets:sage-portrait");
     expect(screen.getByLabelText("Render mode")).toBeTruthy();
