@@ -12,11 +12,10 @@ const id = "portrait.hero-c";
 const rowKey = `assets:${id}`;
 const asset = (assetId: string) => readPack(ws.baseDir).assets[assetId];
 
-/** Open the Studio panel under the top bar. */
+/** Open the Studio drawer from the top bar. */
 async function openStudio(page: Page): Promise<void> {
-  const panel = page.getByRole("group", { name: "Studio" });
-  await panel.locator("summary").click();
-  await expect(panel).toHaveAttribute("open", "");
+  await page.getByRole("button", { name: /^Missing \(\d+\)$/ }).click();
+  await expect(page.getByRole("dialog", { name: "Studio" })).toBeVisible();
 }
 
 test.describe.configure({ mode: "serial" });
