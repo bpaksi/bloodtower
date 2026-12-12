@@ -132,6 +132,9 @@ function reducer(state: PlayerState, action: Action): PlayerState {
 }
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+/** The rejection a `pause()`, a removal or a new load gives a `play()` still pending. */
+const isAbort = (err: unknown): boolean =>
+  (err as { name?: unknown } | null)?.name === "AbortError";
 
 /** Keeps a callback's latest value without re-running effects that use it. */
 function useLatest<T>(value: T): RefObject<T> {
@@ -213,18 +216,30 @@ function StageAudio(props: StageAudioProps) {
     const { channel, media, startVolume, muted, onPlayError } = latest.current;
     el.volume = startVolume;
     el.muted = muted;
-    const failed = (err: unknown) =>
+    let tornDown = false;
+    const failed = (err: unknown) => {
+      // The player took this sound off the stage before it started (unmount, another beat, a
+      // StrictMode re-run). Nothing is lost, so it is a debug line (decision 0003).
+      // The browser may reject before the teardown below has run, once the element is gone.
+      if (isAbort(err) && (tornDown || !el.isConnected)) {
+        console.debug(`stage-player: ${channel} \`${media.id}\` play() was interrupted`);
+        return;
+      }
       onPlayError(
         `stage-player: ${channel} \`${media.id}\` could not play (STAGE_MEDIA_PLAY): ${errorText(err)}`,
         "STAGE_MEDIA_PLAY",
       );
+    };
     try {
       // Browsers block autoplay until a gesture; that rejection is a real error to show.
       el.play()?.catch(failed);
     } catch (err) {
       failed(err);
     }
-    return () => el.pause();
+    return () => {
+      tornDown = true;
+      el.pause();
+    };
   }, [latest]);
   // A file that fails to load or decode mid-play fires `error`, never `ended`.
   useEffect(() => {
