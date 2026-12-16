@@ -1,6 +1,6 @@
 # Start-flow rulings, 2026-12-15
 
-**Draft.** Source: Bob's playtest of 2026-12-14, issue #1091 ("Ruined Keep: design the game start → setup → story introduction → play on the Board flow"). Rulings: Bob, 2026-12-15, via Warden. Design only. The three rulings are Bob's. The four-beat table, the variants and the 1.0 or 1.1 split are Gamewright's draft and wait for Bob.
+**Draft.** Source: Bob's playtest of 2026-12-14, issue #1091 ("Ruined Keep: design the game start → setup → story introduction → play on the Board flow"). Rulings: Bob, 2026-12-15 (his defaults for #1091, given through the foundry#92 coordinator). Design only. The three rulings are Bob's. The four-beat table, the variants and the 1.0 or 1.1 split are Gamewright's draft and wait for Bob.
 
 Bob's finding: after setup the players do not know what to do. On the Begin screen, "The players are left feeling not knowing what to do."
 
@@ -27,7 +27,7 @@ The words on screen are Loremaster's. This note names slots only. They are in [t
 |---|---|---|---|---|
 | 1. Game start | The setup header from #1098: the game title and the selected players. No map. | Join and hero pick as built (SCR-010). Then the first setup step, with Done. | Nothing new. Tower connect already ran. No game-start cue yet. | "Set up the Board." The header and the first step's own line say so. |
 | 2. Setup, ending in Begin | One setup step at a time (SCR-011). Last, the Begin panel (UI-068): `begin.title`, `begin.now`, `begin.after`. | Only Done for each step (#1098). On the Begin step, a Begin button and `ipad.begin.hint`. First press wins (SCR-012). | Nothing. | Each step's one line. At Begin: what Begin starts and what to do after. |
-| 3. Story introduction | The cover painting (`painting.cover`) and `intro.lines`, one line at a time, narrated. A small skip hint. | A quiet card with the story title and one Skip button (`intro.skip`). No hero intros. | CUE-001 plays once as the introduction starts. A story may swap it (DEC-279). | Nothing to do. Listen, or press Skip on any iPad. |
+| 3. Story introduction | The cover painting (`painting.cover`) and `intro.lines`, one line at a time, narrated. A small skip hint. | A quiet card with the story title, `ipad.intro` and one Skip button (`intro.skip`). No hero intros. | CUE-001 plays once as the introduction starts. A story may swap it (DEC-279). | Nothing to do. Listen, or press Skip on any iPad. |
 | 4. Play on the Board | Turn 1 starts. Chapter 1's start narration, then the roll (DEC-108) and the `first_move.line` banner. Names the acting group. No map. | The acting group's iPad shows `first_move.ipad` above its move controls. Other iPads show the usual waiting card. | DEC-108's one short roll cue. Nothing added. | The fixed line: Ruined Keep sends the heroes to the herald at Egan's End. Move on the Board. |
 
 Notes on the table:
@@ -42,8 +42,8 @@ Notes on the table:
 
 | Case | What changes |
 |---|---|
-| Solo (1 hero) | Nothing in the flow. The one hero is the acting group. Ruined Keep starts hero-a in kingdom N, where chapter 1 is. The line is still the same line. |
-| 2 to 4 heroes | Same flow. Ruined Keep starts one hero per kingdom (N, E, S, W). The line must be true from every start, so it names Egan's End and no direction. Heroes in E, S and W walk there. The first group is the first in the seeded order. |
+| Solo (1 hero) | Nothing in the flow. The one hero is the acting group. Ruined Keep starts hero-a in kingdom N, where chapter 1 is. The line is the same, in its one-hero wording (`first_move.solo`). |
+| 2 to 4 heroes | Same flow. Ruined Keep starts one hero per kingdom (N, E, S, W). The line must be true from every start, so it names Egan's End and its kingdom ("in the north"), never a direction from where a hero stands. Heroes in E, S and W walk there. The first group is the first in the seeded order. |
 | No Tower | Beat 3 has no cue (DEC-305). Beat 4 has no roll cue. Nothing else changes. `begin.now` and `begin.after` must not mention a Tower sound. |
 | Continue | A restored game skips the introduction and the first-move line (MEC-032 .38). It gets the restore checklist (R-WIZ-7), not Begin. |
 | Play again | Setup runs again (DEC-708) and so does Begin, the introduction and the line. The introduction is skippable. |
@@ -67,7 +67,7 @@ Notes on the table:
 
 ## Follow-ups to file
 
-One issue per area. Gamewright files none of them yet. These are for Warden to file once Bob has the draft.
+One issue per area. None is filed yet: they are filed at the #1091 PR's closeout, once Bob has accepted the draft rows.
 
 | Title | Kind | What |
 |---|---|---|

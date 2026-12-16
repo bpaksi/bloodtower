@@ -51,7 +51,7 @@ Every line is draft and placeholder. Speaker is the narrator unless noted. "Wher
 | intro.skip | iPad button | Skip story | Button label. Any joined iPad can press it. Skipping ends the intro only; the chapter 1 card, the opening narration and the first-move line still follow (10 chars) |
 | ipad.intro | iPad, while the intro plays | The story is on the TV. Listen, or press Skip story. | Text next to the Skip button. The iPad never shows the story itself (DEC-201) (52 chars) |
 | first_move.line | TV, after the intro | The herald waits at the well in Egan's End, in the north. Heroes, move there. | Fixed for the story: one line, not a pool. Panel text on the TV; could be voiced later (77 chars) |
-| first_move.ipad | iPad, at the first move | Your roll is on the TV. Move your figures on the Board toward Egan's End, in the north. | The TV rolls and shows each group's moves; groups move their figures on the Board, oldest group first (87 chars) |
+| first_move.ipad | iPad, at the first move | Your roll is on the TV. Move your figures on the Board toward Egan's End, in the north. | Acting group's iPad only (UI-069). The TV rolls and shows each group's moves; turn 1 goes in the seeded starting order, oldest group first after that (DEC-148) (87 chars) |
 | first_move.solo | TV, one hero | The herald waits at the well in Egan's End, in the north. Move your hero there. | Own wording only because "Heroes" is plural. Used when one hero is in play. Does not count or name the hero (79 chars) |
 
 Total intro on the TV: three lines, about 14 to 16 seconds spoken, with the pause.
@@ -64,8 +64,8 @@ Total intro on the TV: three lines, about 14 to 16 seconds spoken, with the paus
 2. **An iPad presses Begin.** The **Tower plays the game-start sound as the intro begins.** The TV goes to `painting.cover`. The iPads show "The story is on the TV. Listen, or press Skip story." and a "Skip story" button.
 3. **TV, narrator over the cover.** "A storm gathers over the old keep on its hill." Then "Below it, Greyford has barred its doors and lit what lamps it has." Then "Tomas the herald waits at the well. He is asking for help." (a one second pause before the ask).
 4. **Chapter 1 starts (locked text).** The chapter card (UI-020): "The Roads", "Hear the herald in Greyford. Then open the forest road." Then the opening narration: "The roads out of Greyford are closed. Raiders have taken every cart for a month, and the lord's men are not coming."
-5. **TV, first move.** "The herald waits at the well in Egan's End, in the north. Heroes, move there." (one hero: "The herald waits at the well in Egan's End, in the north. Move your hero there."). The iPads show "Your roll is on the TV. Move your figures on the Board toward Egan's End, in the north.".
-6. **Play.** The app rolls each group's moves and shows them on the TV. Groups move their figures on the Board, oldest group first. When a hero reaches Egan's End, the Herald scene opens: "Tomas the herald meets you at the well. ..." (locked).
+5. **TV, first move.** "The herald waits at the well in Egan's End, in the north. Heroes, move there." (one hero: "The herald waits at the well in Egan's End, in the north. Move your hero there."). The acting group's iPad shows "Your roll is on the TV. Move your figures on the Board toward Egan's End, in the north.".
+6. **Play.** The app rolls each group's moves and shows them on the TV. Groups move their figures on the Board, in the seeded starting order on turn 1 and oldest group first after that (DEC-148). When a hero reaches Egan's End, the Herald scene opens: "Tomas the herald meets you at the well. ..." (locked).
 
 ### Without the Tower
 
