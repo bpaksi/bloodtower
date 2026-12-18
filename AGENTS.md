@@ -114,6 +114,7 @@ roles below, it fills in this section; it never weakens it.
 **Plans in Bloodtower:**
 - When a PR merges, the merge-policy workflow writes the records on the PR and its issues. The coordinator closed out at `plan:ready`, and each session starts by reconciling anything left.
 - Placeholder art, voice or dialogue becomes a `kind:art` or `kind:story` follow-up issue; the asset check below finds missing assets.
+- **No playtesting issues** (Bob, 2026-12-18): never create GitHub issues or `plan:hitl` milestones/tasks for playtesting specific features. Bob playtests by starting from the beginning and recording issues as they present themselves (sessions may have a focus area, e.g. The Village).
 - Models: the coordinator, builds, fix rounds, tests and docs run on Claude Sonnet. Opus is for planning and for new workflows or scripts over 200 lines. Each plan phase gets a fresh or compacted coordinator context.
 
 **Process card** (one change, start to finish; each step names the file that owns it):
