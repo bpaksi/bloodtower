@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { storyPackJson } from "../fixtures.ts";
 import { creativeContext, scope } from "./context.ts";
-import { connection, createLink, pinAsset } from "./pair.ts";
+import { connection, createLink, pinAsset, visiblePin } from "./pair.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
 
 let ws: TestPacks;
@@ -55,6 +55,8 @@ it("isolates simultaneous conversations and reads only the pinned pack's saved c
     expect.objectContaining({ row: herald.row, readOnly: true }),
   );
   expect(await read("b")).toMatchObject({ ...herald, story: null, readOnly: false });
+  expect(await visiblePin(ws.root, "b", "other")).toBeNull();
+  expect(await visiblePin(ws.root, "b", scope(ws.config))).toEqual(herald);
   await expect(creativeContext(ws.root, "b", { ...ws.config, packsRoot: "other" })).rejects.toThrow(
     /same packs/,
   );

@@ -84,7 +84,7 @@ export function Gallery({
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
-          step(e.key === "ArrowLeft" ? 1 : -1);
+          step(e.key === "ArrowLeft" ? -1 : 1);
         }
       }}
     >

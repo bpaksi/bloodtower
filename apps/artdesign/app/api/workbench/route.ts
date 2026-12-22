@@ -9,7 +9,7 @@ import {
   connection,
   digest,
   pinAsset,
-  pinned,
+  visiblePin,
   workRoot,
 } from "../../../lib/server/pair.ts";
 import { capability } from "../../../lib/server/providers.ts";
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     const session = async (action: "pair" | "resume" | "disconnect", pack = "", row = "") => {
       const tab = await connection(root, action, stringField(body, "key"), origin, pack, row);
       return Response.json(
-        tab ? { ...tab, pin: await pinned(root, tab.thread, scope(config)) } : null,
+        tab ? { ...tab, pin: await visiblePin(root, tab.thread, scope(config)) } : null,
       );
     };
     if (action === "resume" || action === "disconnect") return await session(action);

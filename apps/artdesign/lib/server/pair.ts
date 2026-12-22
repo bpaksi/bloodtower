@@ -104,6 +104,16 @@ async function activePin(root: string, thread: string): Promise<StoredPin | null
     throw error;
   }
 }
+/** A tab may reconnect in another workspace without inheriting its pin.
+ * The CLI still requires an exact workspace match before returning context. */
+export async function visiblePin(
+  root: string,
+  thread: string,
+  workspace: string,
+): Promise<Pin | null> {
+  const pin = await activePin(root, thread);
+  return pin?.workspace === workspace ? { pack: pin.pack, row: pin.row } : null;
+}
 export async function pinned(root: string, thread: string, workspace: string): Promise<Pin | null> {
   const pin = await activePin(root, thread);
   if (!pin) return null;

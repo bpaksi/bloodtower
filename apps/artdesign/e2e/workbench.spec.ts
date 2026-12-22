@@ -112,6 +112,11 @@ test("compare two older images at equal scale and return to latest with an unsav
   page.on("request", (r) => {
     if (r.method() !== "GET") writes.push(r.url());
   });
+  // The newest image is leftmost. Arrow keys follow the visible strip.
+  await page.keyboard.press("ArrowRight");
+  await expect(gallery.getByRole("img", { name: "two.png" })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(gallery.getByRole("img", { name: "three.png" })).toBeVisible();
   await gallery.getByRole("button", { name: /View one.png/ }).press("Enter");
   await gallery.getByRole("button", { name: "Compare" }).click();
   await gallery.getByRole("button", { name: /View two.png/ }).click();
