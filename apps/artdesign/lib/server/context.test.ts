@@ -32,6 +32,12 @@ it("isolates simultaneous conversations and reads only the pinned pack's saved c
       ...story,
       assets: {
         ...story.assets,
+        "pool-line": { type: "atomic", kind: "voice", text: "Mind the gate." },
+        "gate-lines": { type: "pool", refs: ["pool-line"] },
+        "gate-call": {
+          type: "composite",
+          layers: { speaker: { character: "guard" }, voice: "gate-lines" },
+        },
         greeting: {
           type: "composite",
           layers: { speaker: { character: "sage" }, voice: "hall-line" },
@@ -56,6 +62,9 @@ it("isolates simultaneous conversations and reads only the pinned pack's saved c
   expect(result.missing).toContain(watching.row);
   expect(result.dialogue).toContainEqual(
     expect.objectContaining({ text: "Begone.", character: "sage" }),
+  );
+  expect(result.dialogue).toContainEqual(
+    expect.objectContaining({ text: "Mind the gate.", character: "guard", speakers: ["guard"] }),
   );
   expect(result.characters).toContainEqual(expect.objectContaining({ id: "sage" }));
   expect(result.references).toContainEqual(

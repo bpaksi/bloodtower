@@ -1,4 +1,6 @@
 import { stat } from "node:fs/promises";
+import type { SourceAsset } from "@dark-tower/pack-core";
+import { speakersByLine } from "../character.ts";
 import { GfError } from "../errors.ts";
 import type { Row } from "../rows.ts";
 import type { Config } from "./config.ts";
@@ -29,18 +31,13 @@ export async function creativeContext(root: string, thread: string, config: Conf
   const pack = ws.active.pack;
   const assets = ws.rows.filter((r) => r.section === "assets" && !r.suppressed);
   // A line can be shared by several scenes. Only name a speaker when unambiguous.
-  const speakers = new Map<string, Set<string>>();
-  for (const asset of assets) {
-    if (asset.kind !== "composite" || !asset.character) continue;
-    const voice = (asset.value as { layers: { voice?: string } }).layers.voice;
-    if (!voice) continue;
-    const cast = speakers.get(voice) ?? new Set<string>();
-    cast.add(asset.character);
-    speakers.set(voice, cast);
-  }
+  const speakers = speakersByLine(
+    Object.fromEntries(assets.map((asset) => [asset.id, asset.value as SourceAsset])),
+    { includeCaptions: true },
+  );
   const dialogue = assets.flatMap((r) => {
     const text = (r.value as { text?: string })?.text;
-    const cast = Array.from(speakers.get(r.id) ?? []);
+    const cast = [...new Set(speakers.get(r.id)?.map((speaker) => speaker.character))];
     return text
       ? [{ id: r.id, character: cast.length === 1 ? cast[0] : undefined, speakers: cast, text }]
       : [];
