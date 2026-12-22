@@ -172,7 +172,7 @@ export function Audition(props: { src: string; label: string; onError: (notice: 
 function TakePlayer(props: { src: string; label: string; onError: (notice: Notice) => void }) {
   const audio = useRef<HTMLAudioElement>(null);
   const attempt = useRef(0);
-  const reported = useRef(false);
+  const reported = useRef<Notice | null>(null);
   const [failed, setFailed] = useState<Notice>();
   const report = (el: HTMLAudioElement, rejection?: unknown) => {
     if (el !== audio.current) return;
@@ -189,12 +189,15 @@ function TakePlayer(props: { src: string; label: string; onError: (notice: Notic
       inline: true,
     };
     if (reported.current) {
-      setFailed((previous) =>
-        previous ? { ...problem, message: `${previous.message} · ${problem.message}` } : problem,
-      );
+      const first = reported.current;
+      if (first.code === "GF_MEDIA_PLAY" && problem.code === "GF_MEDIA_LOAD") {
+        console.error(`[${problem.code}] ${problem.message}`);
+        reported.current = problem;
+        setFailed({ ...problem, message: `${problem.message} · ${first.message}` });
+      }
       return;
     }
-    reported.current = true;
+    reported.current = problem;
     setFailed(problem);
     props.onError(problem);
   };
@@ -202,7 +205,7 @@ function TakePlayer(props: { src: string; label: string; onError: (notice: Notic
     const el = audio.current;
     if (!el) return;
     const token = ++attempt.current;
-    reported.current = false;
+    reported.current = null;
     if (failed) el.load();
     el.currentTime = 0;
     el.play().catch((error: unknown) => {
@@ -220,8 +223,11 @@ function TakePlayer(props: { src: string; label: string; onError: (notice: Notic
         controls
         preload="none"
         src={props.src}
+        onPlay={() => {
+          reported.current = null;
+        }}
         onPlaying={() => {
-          reported.current = false;
+          reported.current = null;
           setFailed(undefined);
         }}
         onError={(e) => report(e.currentTarget)}

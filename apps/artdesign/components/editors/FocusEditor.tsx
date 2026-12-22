@@ -17,7 +17,6 @@ import { CharacterEditor } from "./CharacterEditor.tsx";
 import { ImageEditor } from "./ImageEditor.tsx";
 import { LocationEditor, type LocationVariant } from "./LocationEditor.tsx";
 import {
-  forget,
   recall,
   remember,
   type Shell,
@@ -206,6 +205,8 @@ export function FocusEditor(props: {
   const [waiting, setWaiting] = useState(false);
   const [nestedKey, setNestedKey] = useState(() => recall<string | null>(owner, "nested", null));
   const openRow = (key: string) => {
+    if (nestedKey && dirty && !window.confirm("Discard unsaved changes and leave this editor?"))
+      return;
     const next = key === row.key ? null : key;
     remember(owner, "nested", next);
     setNestedKey(next);
@@ -257,7 +258,6 @@ export function FocusEditor(props: {
         <button
           type="button"
           onClick={() => {
-            forget(owner);
             props.onClose();
           }}
           aria-label="Close editor"

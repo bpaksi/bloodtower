@@ -28,6 +28,9 @@ it("combines a decoder failure and play rejection, retries and clears on take ch
   fireEvent.playing(audio);
   expect(screen.queryByText("Retry")).toBeNull();
   fireEvent.error(audio);
+  fireEvent.play(audio);
+  fireEvent.error(audio);
+  expect(notify).toHaveBeenCalledTimes(3);
   rerender(take("two.m4a"));
   expect(screen.queryByText("Retry")).toBeNull();
   vi.restoreAllMocks();

@@ -36,6 +36,17 @@ test("review two inherited lanterns by keyboard and return without changing eith
     await page.keyboard.press("ArrowRight");
     await expect(modal.locator("img")).toHaveAttribute("alt", "board.lantern~extinguished");
     expect(await modal.locator("img").boundingBox()).toEqual(size);
+    // Replace the reviewed bytes on disk after the image loaded.
+    await expect(modal.getByRole("button", { name: "Approve to final" })).toBeEnabled();
+    writeFileSync(join(baseDir, "board.lantern~extinguished.png"), "a different take");
+    page.once("dialog", (dialog) => dialog.accept());
+    await modal.getByRole("button", { name: "Approve to final" }).click();
+    await expect(modal.getByRole("alert")).toContainText("GF_APPROVE_CONFIRM");
+    await expect(modal.getByRole("alert")).toContainText("take changed");
+    await expect(modal.locator("img")).toBeVisible();
+    await expect(modal.getByRole("button", { name: "Approve to final" })).toBeDisabled();
+    await page.keyboard.press("ArrowLeft");
+    await expect(modal.getByRole("alert")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("combobox", { name: "Pack", exact: true })).toHaveValue(STORY_ID);
     expect(readFileSync(file, "utf8")).toBe(source);
@@ -55,6 +66,9 @@ test("resume a deep link by keyboard without probing Gamefoundry", async ({ page
   await page.goto(`/?pack=${BASE_ID}`);
   await page.getByRole("button", { name: /Resume · bd.dawn/ }).press("Enter");
   await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
+  const width = async (role: "main" | "region", name: string) =>
+    page.getByRole(role, { name, exact: true }).evaluate((el) => el.clientWidth);
+  expect(await width("main", "Center Stage")).toBeGreaterThan(await width("region", "Inspector"));
   expect(requests).toEqual([]);
 });
 
@@ -65,4 +79,20 @@ test("cancel leaving a voice to keep the unsaved line", async ({ page }) => {
   page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByRole("button", { name: "Close editor" }).click();
   await expect(text).toHaveValue("A local edit");
+});
+
+test("first visit and removed resume targets still allow keyboard browsing", async ({ page }) => {
+  for (const removed of [false, true]) {
+    await page.goto(`/?pack=${BASE_ID}`);
+    if (removed) {
+      await page.evaluate(
+        (pack) => localStorage.setItem(`artdesign.resume.${pack}`, "assets:removed"),
+        BASE_ID,
+      );
+      await page.reload();
+    }
+    await page.getByRole("button", { name: "Browse all assets" }).press("Enter");
+    await expect(page.getByRole("tab", { name: "All Assets" })).toBeFocused();
+    await expect(page.getByRole("button", { name: /Resume ·/ })).toHaveCount(0);
+  }
 });

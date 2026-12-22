@@ -743,6 +743,9 @@ describe("partial saves and editors opened in place", () => {
     fireEvent.click(within(nested).getByRole("button", { name: "Delete" }));
     expect(screen.getByRole("alert").textContent).toContain("Save or discard sage first");
     expect(saveButton().disabled).toBe(true);
+    vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(within(nested).getByRole("button", { name: "← Back to sage" }));
+    expect(screen.getByRole("region", { name: "Editing space.arrive" })).toBeTruthy();
     // Back on the character, its edit is still there to save.
     fireEvent.click(within(nested).getByRole("button", { name: "← Back to sage" }));
     expect(saveButton().disabled).toBe(false);
@@ -937,11 +940,24 @@ describe("Browse GameArt", () => {
       "fetch",
       vi.fn(() => pending),
     );
-    setup("base", "assets:hall-voice");
+    const { ctx } = setup("base", "assets:hall-voice");
     await search();
     cleanup();
+    gameart({
+      ...found("new.png"),
+      items: [{ ...found("new.png").items[0], title: "New result" }],
+    });
     setup("base", "assets:sage-portrait");
-    await act(async () => resolveSearch(Response.json(found("old.ogg"))));
+    openTab("Media & Takes");
+    await search();
+    expect(await screen.findByText("New result")).toBeTruthy();
+    await act(async () =>
+      resolveSearch(
+        Response.json({ error: { code: "GF_NETWORK", message: "old request" } }, { status: 503 }),
+      ),
+    );
+    expect(ctx.notify).not.toHaveBeenCalled();
+    expect(screen.getByText("New result")).toBeTruthy();
     expect(screen.queryByText("Stone Hall!")).toBeNull();
   });
   it("previews a result, adds it as a draft and puts it in the binding form", async () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AutoCompile, ReportIssue } from "../lib/compile-report.ts";
 import type { Row } from "../lib/rows.ts";
 import { packMediaUrl } from "../lib/stage.ts";
-import { call } from "./api.ts";
+import { asNotice, call, type Notice } from "./api.ts";
 import type { StudioContext } from "./studio-context.ts";
 
 export type Snapshot = {
@@ -13,10 +13,12 @@ export type Snapshot = {
 };
 export function Release({
   snapshot,
+  rows,
   open,
   recheck,
 }: {
   snapshot: Snapshot;
+  rows: readonly Row[];
   open: (pack: string, key: string, review: boolean) => void;
   recheck: () => void;
 }) {
@@ -42,12 +44,19 @@ export function Release({
           {issues
             .filter((i) => i.pack === pack)
             .map((i) => {
-              const key = i.path
-                .replace(/\.(file|status)$/, "")
-                .replace(/^(assets|characters|quests|beats)\./, "$1:");
+              // IDs can contain dots. Prefer an exact match, then the longest row prefix.
+              const path = i.path.replace(/^(assets|characters|quests|beats)\./, "$1:");
+              const key = rows
+                .filter(
+                  (row) =>
+                    path === row.key ||
+                    path.startsWith(`${row.key}.`) ||
+                    path.startsWith(`${row.key}[`),
+                )
+                .sort((a, b) => b.key.length - a.key.length)[0]?.key;
               return (
                 <div key={JSON.stringify(i)} className="blocker">
-                  {key !== i.path ? (
+                  {key ? (
                     <button type="button" onClick={() => open(pack, key, i.code === "asset-draft")}>
                       {i.path}
                     </button>
@@ -77,10 +86,16 @@ export function Review({
   const [key, setKey] = useState(initial);
   const [light, setLight] = useState(false);
   const [loaded, setLoaded] = useState("");
+  const [approvalError, setApprovalError] = useState<Notice>();
+  const [approved, setApproved] = useState<string[]>([]);
   const [error, setError] = useState("");
   const drafts = ctx.rows.filter(
     (r) =>
-      r.section === "assets" && r.media?.pack === ctx.packId && r.status === "draft" && !r.readOnly,
+      !approved.includes(r.key) &&
+      r.section === "assets" &&
+      r.media?.pack === ctx.packId &&
+      r.status === "draft" &&
+      !r.readOnly,
   );
   const row = drafts.find((r) => r.key === key);
   const revision = ctx.revisions?.[key];
@@ -94,6 +109,7 @@ export function Review({
     if (next) {
       setLoaded("");
       setError("");
+      setApprovalError(undefined);
       setKey(next.key);
     }
   };
@@ -111,25 +127,28 @@ export function Review({
       !window.confirm(`Approve ${row.id} to final? It ships in the next release.`)
     )
       return;
-    void ctx
-      .run("approve", async () => {
-        const body = await call<{ compile: AutoCompile }>("/api/studio/approve", "POST", {
+    // The approval button becomes disabled during the write. Keep arrow keys inside the dialog.
+    dialog.current?.focus();
+    setApprovalError(undefined);
+    void ctx.run("approve", async () => {
+      let body: { compile: AutoCompile };
+      try {
+        body = await call<{ compile: AutoCompile }>("/api/studio/approve", "POST", {
           pack: ctx.packId,
           row: key,
           confirm: "final",
           revision,
         });
-        ctx.afterWrite(body);
-        setLoaded("");
-        if (drafts.length > 1) change(1);
-        else close();
-      })
-      .then((ok) => {
-        if (!ok) {
-          setError(url);
-          setLoaded("");
-        }
-      });
+      } catch (error) {
+        const notice = asNotice(error);
+        setApprovalError(notice);
+        throw { ...notice, inline: true };
+      }
+      ctx.afterWrite(body);
+      setApproved((previous) => [...previous, key]);
+      if (drafts.length > 1) change(1);
+      else close();
+    });
   };
   return (
     <dialog
@@ -190,6 +209,11 @@ export function Review({
           <p role="alert">GF_MEDIA_LOAD · Reload to check this take. Approval is unavailable.</p>
         )}
       </div>
+      {approvalError && (
+        <p role="alert">
+          <strong>{approvalError.code}</strong> · {approvalError.message}
+        </p>
+      )}
       <footer>
         <button type="button" disabled={ctx.busy || drafts.length < 2} onClick={() => change(-1)}>
           Previous
@@ -204,7 +228,13 @@ export function Review({
         <button
           type="button"
           className="primary"
-          disabled={ctx.busy || !url || loaded !== url || error === url}
+          disabled={
+            approvalError?.code === "GF_APPROVE_CONFIRM" ||
+            ctx.busy ||
+            !url ||
+            loaded !== url ||
+            error === url
+          }
           onClick={approve}
         >
           Approve to final

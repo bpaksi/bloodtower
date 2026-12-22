@@ -276,7 +276,7 @@ export function Foundry(props: Props) {
   const fail = (where: string, error: unknown) => {
     const found = asNotice(error);
     console.error(`[${found.code}] ${where}: ${found.message}`);
-    setNotice(found);
+    if (!found.inline) setNotice(found);
   };
 
   const run = async (where: string, job: () => Promise<void>): Promise<boolean> => {
@@ -809,7 +809,12 @@ export function Foundry(props: Props) {
               />
             </>
           ) : props.snapshot ? (
-            <Release snapshot={props.snapshot} open={open} recheck={() => router.refresh()} />
+            <Release
+              rows={props.rows}
+              snapshot={props.snapshot}
+              open={open}
+              recheck={() => router.refresh()}
+            />
           ) : (
             <p className="muted">Release check unavailable.</p>
           )}

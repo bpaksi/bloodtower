@@ -38,7 +38,7 @@ export async function checkoutNote(dir: string) {
     );
     const [ahead, behind] = stdout.trim().split(/\s+/).map(Number);
     if (behind)
-      return `${behind} commit${behind === 1 ? "" : "s"} behind origin/main. Update before review.`;
+      return `${ahead ? `${ahead} ahead and ` : ""}${behind} commit${behind === 1 ? "" : "s"} behind origin/main. Update before review.`;
     if (ahead) return `${ahead} local commit${ahead === 1 ? "" : "s"} outside origin/main.`;
     return "HEAD matches last fetched origin/main";
   } catch (error) {
