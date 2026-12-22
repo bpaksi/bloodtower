@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { Audition } from "./AudioEditor.tsx";
 
-it.fails("combines a decoder failure and play rejection, retries and clears on take change", async () => {
+it("combines a decoder failure and play rejection, retries and clears on take change", async () => {
   const notify = vi.fn();
   const play = vi
     .spyOn(HTMLMediaElement.prototype, "play")

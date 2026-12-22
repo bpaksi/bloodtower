@@ -44,6 +44,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await page.getByLabel("Search beats").fill("battle.defeat");
   await expect(rowOf("battle.defeat")).toBeVisible();
   await expect(rowOf("battle.start")).toHaveCount(0);
+  await page.locator(".filter-options summary").click();
   await page.getByLabel("Beat origin").selectOption("unbound");
   await expect(rowOf("battle.defeat")).toHaveCount(0);
   await page.getByLabel("Beat origin").selectOption("base");

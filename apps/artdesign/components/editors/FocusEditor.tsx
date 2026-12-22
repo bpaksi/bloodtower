@@ -241,6 +241,7 @@ export function FocusEditor(props: {
       aria-label={`Editor: ${row.id}`}
       data-tab={tab}
       data-dirty={dirty}
+      data-waiting={waiting}
       data-nested={nested === undefined ? undefined : true}
     >
       <style href="artdesign-inspector" precedence="medium">
