@@ -60,13 +60,16 @@ import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
   applyTowerResult,
   BOARD_SET_UP_PROMPT,
+  failFacing,
   finishEnter,
+  finishFacing,
   firstDeviceJoined,
   PLAY_WITHOUT_TOWER_PROMPT,
   TOWER_CALIBRATE_PROMPT,
   TOWER_CONNECT_PROMPT,
 } from "./enter.ts";
 import { type ShellEvent, shellEventSchema } from "./events.ts";
+import { facingLost, forgetFacing, pressFacing, putOutFacingLight } from "./facing.ts";
 import {
   applyFixPosition,
   applyGear,
@@ -124,7 +127,7 @@ import {
 } from "./shellRef.ts";
 import { answerVolume, applyVolumeResult, pressVolume, VOLUME_TEST_SOUND } from "./sound.ts";
 import { type HintHold, initialShellState, type ShellState } from "./state.ts";
-import { configureStoryPlay } from "./storyPlay.ts";
+import { configureStoryPlay, startTuningFor, storyAsStarted } from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
 import { captureHintHold, heroName, settingRows } from "./view.ts";
 
@@ -352,8 +355,11 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
       .map((hero) => hero.id)
       .filter((heroId) => next.holdings[heroId] != null)
       .slice(0, partySize(next));
+    const started = storyAsStarted(story?.play, next.startTuning);
     next.play = initPlayState(next.seed, {
       ...next.playContent,
+      // Before the play exists: its day clock is made with it, on these numbers.
+      ...(started.tuning === undefined ? {} : { tuning: started.tuning }),
       start: {
         ...next.playContent.start,
         assignments: seatAtCitadels(next.playContent.start.assignments, seated),
@@ -370,7 +376,7 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
       isPurseAmount(next.startingPurse) ? next.startingPurse : null,
     );
     // F1/03 (DEC-949): the pack's quests and chapter plan, before the test marker below.
-    configureStoryPlay(next.play, story?.play, next.seed);
+    configureStoryPlay(next.play, started.story, next.seed);
     // TEST ONLY (F1/02): `~test-quest:` opens a fixture quest at a space; no marker, no change.
     applyQuestTestSeed(next.play, next.seed);
     // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
@@ -430,6 +436,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
 
   if (e.kind === "tower-snapshot") {
     const next = { ...state, tower: e.tower, eventSeq: eventSeq + 1 };
+    if (facingLost(next, e.tower)) failFacing(next);
     pauseIfNeeded(next);
     rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
@@ -465,7 +472,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   if (e.kind === "tower-result") {
     const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
     rebindShell(next);
-    applyTowerResult(next, e.capabilityId, e.ok, effects);
+    applyTowerResult(next, e.capabilityId, e.ok, effects, e.askFacing);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -978,7 +985,19 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     bindShellState(next);
     const top = next.loops.stack.at(-1) as LoopFrame | undefined;
 
-    if (e.promptId === BOARD_SET_UP_PROMPT && next.enter?.step === "board") {
+    const facing = pressFacing(next, e.promptId, e.actionId, effects);
+    if (facing === "confirmed") {
+      finishFacing(next, effects);
+    } else if (facing === "without") {
+      if (next.reconnect) goOnWithout(next);
+      else {
+        next.towerChoice = "without";
+        next.towerLinked = false;
+        finishEnter(next, effects);
+      }
+    } else if (facing === "waiting") {
+      // The Tower's answer moves the question on.
+    } else if (e.promptId === BOARD_SET_UP_PROMPT && next.enter?.step === "board") {
       next.enter = { step: "choice", failed: false };
     } else if (
       e.promptId === TOWER_CONNECT_PROMPT &&
@@ -994,6 +1013,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       next.enter?.step === "calibrate"
     ) {
       next.enter = { step: "calibrating", failed: false };
+      forgetFacing(next);
       effects.push({ kind: "tower-command", v: 1, capabilityId: "tower.calibrate", params: {} });
     } else if (
       e.promptId === PLAY_WITHOUT_TOWER_PROMPT &&
@@ -1009,12 +1029,14 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       next.reconnect?.step === "calibrate"
     ) {
       next.reconnect = { ...next.reconnect, step: "calibrating" };
+      forgetFacing(next);
       effects.push({ kind: "tower-command", v: 1, capabilityId: "tower.calibrate", params: {} });
     } else if (
       e.promptId === RECONNECT_CANCEL_PROMPT &&
       e.actionId === "reconnect-cancel" &&
       next.reconnect?.origin === "menu"
     ) {
+      putOutFacingLight(next, effects);
       cancelMenuReconnect(next, e.deviceId);
     } else if (
       e.actionId === "quit-story" &&
@@ -1090,6 +1112,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         next.party = (story?.heroes ?? [])
           .map((hero) => hero.id)
           .filter((heroId) => next.holdings[heroId] != null);
+        next.startTuning = startTuningFor(story?.play);
       }
       if (local.phase === "play" && before.phase !== "play" && !next.resumedFromAutosave) {
         const gameId = next.activeGameId ?? `game-${next.eventSeq}`;
