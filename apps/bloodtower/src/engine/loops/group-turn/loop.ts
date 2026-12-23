@@ -1,3 +1,4 @@
+import type { PromptSlot } from "../../loop/runtime.ts";
 import type { LoopDefinition } from "../../loop/types.ts";
 import {
   applyVirtueChoice,
@@ -142,6 +143,18 @@ const enterPrompts = (play: PlayState, groupId: string, spaceId: string) =>
   asksSkulls(play, spaceId)
     ? ENTER_COUNTS.map((skulls) => ({ promptId: enterPromptId(groupId, spaceId, skulls), skulls }))
     : [{ promptId: enterPromptId(groupId, spaceId), skulls: null }];
+
+/**
+ * The presses a saved game had open, as this version offers them. A save from before #1221 stopped
+ * outside a building with one Enter and no count, which nothing here answers.
+ */
+export const countedEnterOffers = (play: PlayState, offered: PromptSlot[]): PromptSlot[] =>
+  offered.flatMap((offer) => {
+    const [, groupId = "", spaceId = "", asked] = offer.promptId.split("--");
+    return offer.actionId !== "enter" || asked !== undefined
+      ? [offer]
+      : enterPrompts(play, groupId, spaceId).map(({ promptId }) => ({ ...offer, promptId }));
+  });
 
 const offerEnter = (
   play: PlayState,

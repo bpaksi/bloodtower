@@ -36,7 +36,7 @@ const old = JSON.parse(
     join(import.meta.dirname, "../../engine/__fixtures__/unasked-skull-saves.json"),
     "utf8",
   ),
-) as { log: OldSave & { autosave: AutosaveRow }; inside: OldSave };
+) as { log: OldSave & { autosave: AutosaveRow }; inside: OldSave; outside: OldSave };
 
 const openOffers = (session: CoreSession, actionId: string) =>
   session.state().offered.filter((row) => row.open && row.actionId === actionId);
@@ -133,7 +133,7 @@ describe("the count given at Enter, on a live host (#1221)", () => {
 });
 
 describe("games saved before Enter asked (#1221)", () => {
-  const { log, inside } = old;
+  const { log, inside, outside } = old;
   /** The last row before hero B's Enter. */
   const beforeEnter =
     (log.events.find((row) => row.payload.includes("enter--hero-b"))?.seq ?? 0) - 1;
@@ -171,6 +171,29 @@ describe("games saved before Enter asked (#1221)", () => {
     const group = insideOf(session);
     await pressFirst(session, seat, "leave");
     expect(eventEligible(playOf(session.state()), group.id)).toBe(true);
+  });
+
+  it("a save made outside a building replays the Enter that followed it", () => {
+    const t = table({ allowTestSeed: true });
+    loadSave(t, log.autosave, outside.checkpoint, outside.events);
+    const play = playOf(continued(t.store, outside.checkpoint));
+    expect(play.groups.filter((row) => row.insideBuilding).map((row) => row.id)).toEqual([
+      "hero-b",
+    ]);
+    expect(visitedSkulls(play, "hero-b", BAZAAR)).toBe(2);
+  });
+
+  it("a save made outside a building asks the new question when it is continued", async () => {
+    const t = table({ allowTestSeed: true });
+    loadSave(t, log.autosave, outside.checkpoint, outside.events, outside.checkpoint.afterEventSeq);
+    const loaded = continued(t.store, outside.checkpoint);
+    expect(
+      loaded.offered.filter((row) => row.actionId === "enter").map((row) => row.promptId),
+    ).toEqual([0, 1, 2, 3].map((count) => `enter--hero-b--${BAZAAR}--${count}`));
+    const session = await t.boot();
+    const seat = await goOn(session);
+    await pressFirst(session, seat, "enter", "--1");
+    expect(boardOf(session).table?.building?.skulls).toBe(1);
   });
 
   it("a save made in the opening starts day 1 with the new question", async () => {

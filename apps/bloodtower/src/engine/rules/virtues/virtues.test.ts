@@ -64,6 +64,19 @@ describe("turn-start virtues (CU/14)", () => {
     expect(after.choice).toBeNull();
   });
 
+  it("takes the table's word for a building the app has no skull on (DEC-1003)", () => {
+    const p = play();
+    const clock = ensureClock(p);
+    const supply = clock.supply;
+    clock.skulls = {};
+    expect(applyVirtueChoice(p, groupOf(p, "hero-a"), "infused", "N-upper-ice-fangs")).toContain(
+      "Upper Ice Fangs",
+    );
+    expect(clock.skulls["N-upper-ice-fangs"]).toBe(0);
+    expect(clock.supply).toBe(supply + 1);
+    expect(clock.visits).toEqual({});
+  });
+
   it("refuses a fallen, unknown or foreign pick and changes nothing", () => {
     const p = play();
     const group = groupOf(p, "hero-a");
