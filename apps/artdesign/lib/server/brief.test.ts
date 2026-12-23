@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../app/api/authoring/route.ts";
 import * as authoring from "./authoring.ts";
-import { propose, reviewBrief } from "./brief.ts";
+import { propose, recoverBrief, reviewBrief } from "./brief.ts";
 import * as configuration from "./config.ts";
 import { creativeContext, scope } from "./context.ts";
 import * as http from "./http.ts";
@@ -190,3 +190,28 @@ it("silently clears a completed receipt after a crash following the history rena
   const result = await openWorkspace(ws.config, target.pack);
   expect(result.active.authoring.history["keep-bg"]).toHaveLength(2);
 });
+it.each([true, false])(
+  "unblocks external changes during recovery, editor first = %s",
+  async (editorFirst) => {
+    const item = await delivered();
+    vi.spyOn(authoring, "writeAuthoring").mockRejectedValueOnce(new Error("disk full"));
+    await expect(accept(item)).rejects.toThrow("disk full");
+    const pack = JSON.parse(readFileSync(path, "utf8"));
+    pack.assets["keep-bg"].prompt = "External";
+    writeFileSync(path, JSON.stringify(pack));
+    if (editorFirst)
+      await expect(recoverBrief(ws.root, ws.config, target)).rejects.toThrow(/Reopen the image/);
+    const review = await read();
+    expect(review).toMatchObject({
+      conflict: true,
+      interrupted: false,
+      saved: "External",
+      text: "Edited proposal",
+    });
+    expect(await recoverBrief(ws.root, ws.config, target)).toBeNull();
+    expect((await context()).prompt).toBe("External");
+    if (!review) throw new Error("Expected review");
+    await accept(review);
+    expect((await context()).prompt).toBe("Edited proposal");
+  },
+);

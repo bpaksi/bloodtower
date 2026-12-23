@@ -218,10 +218,13 @@ active image, approval and beat bindings alone. If someone saves another version
 during review, compare it with your edits and confirm again.
 
 One proposal can wait per pin. Switching pins or disconnecting retires that
-proposal. If the text saved but history was interrupted, reconnect to the same
-conversation and image, open **Review T3 brief** and choose **Finish saving**
+proposal. If the text saved but history was interrupted, pin the same image
+in any paired conversation, open **Review T3 brief** and choose **Finish saving**
 to restore history. The ordinary editor also completes this step before saving
-the next prompt or entry. Use one ArtDesign server for a given pack.
+the next prompt or entry. If the saved text changed outside ArtDesign during
+recovery, reopen the image before saving again. The original pin retains your
+edited proposal for comparison. A separate local copy of the interrupted save
+stays in the connections folder. Use one ArtDesign server for a given pack.
 
 ### Compare images
 

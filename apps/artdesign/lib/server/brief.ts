@@ -153,8 +153,26 @@ export async function recoverBrief(root: string, config: Config, target: Pin, fi
   const commit = recovery.pending;
   const { row, history, saved } = await snapshot(config, target);
   if (saved !== commit.text) {
+    if (saved !== commit.previous) {
+      // Another writer replaced the prompt during recovery. Keep both versions
+      // for comparison without making the obsolete receipt block future edits.
+      const path = file(root, commit.pinId);
+      if ((await read(path))?.id === recovery.id) {
+        await publish(
+          path,
+          { id: recovery.id, revision: recovery.revision, text: commit.text },
+          true,
+        );
+      }
+      await rename(receipt, `${receipt}.conflict-${randomUUID()}`);
+      if (finish)
+        throw new GfError(
+          "GF_NOT_EDITABLE",
+          "The brief changed outside ArtDesign during recovery. Reopen the image and compare the saved text before saving again.",
+        );
+      return null;
+    }
     // A crash before the pack rename never committed the proposal.
-    if (saved !== commit.previous) throw changed();
     await rm(receipt, { force: true });
     return null;
   }
