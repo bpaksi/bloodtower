@@ -826,6 +826,7 @@ export function Foundry(props: Props) {
                       props.packId,
                       row.key,
                       tab?.session,
+                      row.readOnly,
                       tab?.pin,
                       (row.value as { prompt?: string }).prompt,
                     ])}

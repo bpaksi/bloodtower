@@ -27,6 +27,22 @@ test("only an explicit confirmed retry requests a single image from the saved br
     const req = route.request();
     if (req.method() !== "POST") return route.continue();
     const body = req.postDataJSON();
+    if (body.action === "list")
+      return route.fulfill({
+        json: [
+          {
+            id: "existing",
+            source: "Gemini · test-model",
+            width: 1,
+            height: 1,
+            generation: {
+              id: "prior-id",
+              revision: "prior-rev",
+              cost: "Estimate per image · 1 USD",
+            },
+          },
+        ],
+      });
     if (body.action === "tools")
       return route.fulfill({ json: [{ ...report, state: "configured", note: "Not checked" }] });
     if (body.action === "check") return route.fulfill({ json: [report] });
@@ -47,7 +63,10 @@ test("only an explicit confirmed retry requests a single image from the saved br
       return route.fulfill({
         status: 409,
         json: {
-          error: { code: "GF_AI_RESPONSE", message: "Check the provider before trying again." },
+          error: {
+            code: "GF_AI_RESPONSE",
+            message: "Charges may apply. Check the provider before trying again.",
+          },
         },
       });
     }
@@ -74,12 +93,20 @@ test("only an explicit confirmed retry requests a single image from the saved br
     await page.getByRole("button", { name: "Choose Gemini" }).click();
     const panel = page.getByRole("region", { name: "One image" });
     await expect(panel.getByText(report.cost)).toBeVisible();
+    await page.getByText("Request details", { exact: true }).click();
+    await expect(page.getByText("Request prior-id", { exact: true })).toBeVisible();
+    await panel.getByText("Saved brief", { exact: true }).click();
+    await expect(panel.getByText(brief, { exact: true })).toBeVisible();
     const submit = panel.getByRole("button", { name: "Generate one candidate" });
     await expect(submit).toBeDisabled();
     await panel.getByRole("checkbox").check();
     expect(calls).toHaveLength(0);
-    await submit.click();
-    await expect(page.getByText(/GF_AI_RESPONSE · Check the provider/)).toBeVisible();
+    // Both clicks land before React commits the disabled state.
+    await submit.evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await expect(page.getByText(/GF_AI_RESPONSE · Charges may apply/)).toBeVisible();
     await expect(submit).toHaveCount(0);
     expect(calls).toMatchObject([
       {

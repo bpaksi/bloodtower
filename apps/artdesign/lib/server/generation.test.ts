@@ -94,11 +94,15 @@ it.each([
 it("preserves prior work and requires a new acknowledged request after a timeout", async () => {
   await run(await request(), async () => image);
   const before = await candidates(ws.root, target);
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const failed = await request();
   const render = vi.fn(async () => {
     throw new Error("private provider response");
   });
   await expect(run(failed, render)).rejects.toThrow(/Charges/);
+  expect(log.mock.calls).toEqual([
+    [`[GF_AI_RESPONSE] Could not complete image request ${failed.id}`],
+  ]);
   expect(await candidates(ws.root, target)).toEqual(before);
   const next = await state();
   expect(next.status).toBe("uncertain");

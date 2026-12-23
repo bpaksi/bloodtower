@@ -155,7 +155,10 @@ export async function generate(
     );
     await publish(dir, { ...snapshot, status: "saved", candidate: item.id });
     return item;
-  } catch {
+  } catch (error) {
+    // Provider messages can contain credentials or prompt text.
+    const code = error instanceof GfError ? error.code : "GF_AI_RESPONSE";
+    console.error(`[${code}] Could not complete image request ${snapshot.id}`);
     // A renderer or disk failure does not establish that the provider did not bill.
     // The original pending record is also treated as uncertain on restart.
     await publish(dir, { ...snapshot, status: "uncertain" }).catch((error: unknown) => {

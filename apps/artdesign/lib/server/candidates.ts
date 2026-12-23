@@ -98,6 +98,10 @@ export async function candidates(root: string, target: Target) {
           const path = join(dir, id);
           const item: Candidate = JSON.parse(await readFile(join(path, "info.json"), "utf8"));
           if (
+            (item.generation != null &&
+              [item.generation.id, item.generation.cost, item.generation.revision].some(
+                (field) => typeof field !== "string",
+              )) ||
             typeof item.created !== "string" ||
             typeof item.source !== "string" ||
             (item.brief != null && typeof item.brief !== "string") ||

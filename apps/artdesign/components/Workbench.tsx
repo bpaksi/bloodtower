@@ -143,6 +143,11 @@ export function Workbench({
   async function prepare(report: Capability) {
     setQuote(null);
     setAck(false);
+    if (dirty())
+      throw {
+        code: "GF_NOT_EDITABLE",
+        message: "Save or discard editor changes before generating.",
+      };
     const state = await post<GenerationState>({ action: "generation", pack, row, key: session });
     if (state.brief !== brief)
       throw { code: "GF_NOT_EDITABLE", message: "Reopen the image to see the latest saved brief." };
@@ -187,7 +192,7 @@ export function Workbench({
     <details
       className="candidates"
       onToggle={(e) => {
-        if (e.currentTarget.open && !busy) void run(load);
+        if (e.target === e.currentTarget && e.currentTarget.open && !busy) void run(load);
       }}
     >
       <summary>Image candidates</summary>
@@ -228,6 +233,16 @@ export function Workbench({
               <button type="button" disabled={item.missing} onClick={() => setOpened(item.id)}>
                 {item.source} · {item.width} × {item.height}
               </button>{" "}
+              {item.generation && (
+                <details>
+                  <summary>Request details</summary>
+                  <p>{item.generation.cost}</p>
+                  <p style={{ overflowWrap: "anywhere" }}>Request {item.generation.id}</p>
+                  <p style={{ overflowWrap: "anywhere" }}>
+                    Brief revision {item.generation.revision}
+                  </p>
+                </details>
+              )}
               {item.missing && (
                 <strong role="alert">GF_MEDIA_READ · File missing or incomplete</strong>
               )}
@@ -288,7 +303,7 @@ export function Workbench({
         </div>
       ))}
       {session && !brief?.trim() && <p>Save a brief to generate a candidate.</p>}
-      {quote && (
+      {session && quote && (
         <section aria-label="One image">
           <h3>
             {quote.report.tool} · {quote.report.model}
@@ -314,16 +329,19 @@ export function Workbench({
               type="button"
               className="primary"
               disabled={busy || (quote.state.status === "uncertain" && !ack)}
-              onClick={() =>
-                run(async () => {
-                  if (dirty())
+              onClick={() => {
+                // Reject duplicates before run() can queue a second error reset.
+                const { state, report } = quote;
+                if (submitted.current === state.id) return;
+                submitted.current = state.id;
+                return run(async () => {
+                  if (dirty()) {
+                    submitted.current = null;
                     throw {
                       code: "GF_NOT_EDITABLE",
                       message: "Save or discard editor changes before generating.",
                     };
-                  const { state, report } = quote;
-                  if (submitted.current === state.id) return;
-                  submitted.current = state.id;
+                  }
                   setQuote(null);
                   const item = await post<Items[number]>({
                     action: "generate",
@@ -342,8 +360,8 @@ export function Workbench({
                   });
                   setItems((old) => [item, ...old]);
                   setOpened(item.id);
-                })
-              }
+                });
+              }}
             >
               Generate one candidate
             </button>
