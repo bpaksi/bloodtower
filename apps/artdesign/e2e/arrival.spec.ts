@@ -28,7 +28,7 @@ test("TV preview swaps only the selected painting and closes without writes", as
       return route.fulfill({
         path: join(exported, path === "/art-preview" ? "art-preview.html" : path),
       });
-    return route.fulfill({ status: 200, contentType: "image/png", body: png });
+    return route.fulfill({ status: 404 });
   });
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

@@ -3,10 +3,18 @@ import { StagePlayer } from "@dark-tower/stage-player";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { CoreStoryBoard } from "../../components/board/CoreStoryBoard.tsx";
-import { arrivalLibrary, firstArrival, validArrival } from "./arrival.ts";
+import { arrivalLibrary, firstArrival, isolatePreviewLog, validArrival } from "./arrival.ts";
 import "./preview.css";
 
-function Scene({ url, caption, fail }: { url: string; caption: string; fail: () => void }) {
+function Scene({
+  url,
+  caption,
+  fail,
+}: {
+  url: string;
+  caption: string;
+  fail: (message: string, code: string) => void;
+}) {
   const [slot, setSlot] = useState<Element | null>(null);
   const library = useMemo(() => arrivalLibrary(url), [url]);
   useEffect(() => setSlot(document.querySelector("[data-board-art-stage]")), []);
@@ -46,6 +54,7 @@ export default function Preview() {
       setError("Open this TV preview from ArtDesign.");
       return;
     }
+    const restoreLog = isolatePreviewLog();
     const origin = new URL(document.referrer).origin;
     let url: string | undefined;
     let timer: number;
@@ -68,7 +77,8 @@ export default function Preview() {
         return;
       clear();
       if (!validArrival(event.data, Date.now())) {
-        end();
+        console.error("[GF_STAGE] Invalid or expired TV preview.");
+        setError("Invalid or expired TV preview. Reopen it from the gallery.");
         return;
       }
       const { image, caption, expires } = event.data;
@@ -79,14 +89,17 @@ export default function Preview() {
     window.addEventListener("message", receive);
     timer = window.setTimeout(end, 15000);
     window.parent.postMessage("bt-arrival-ready", origin);
-    return clear;
+    return () => {
+      clear();
+      restoreLog();
+    };
   }, []);
   if (error) return <p role="alert">GF_STAGE · {error}</p>;
   return scene ? (
     <Scene
       {...scene}
-      fail={() => {
-        console.error("[GF_STAGE] Cannot display the preview image.");
+      fail={(message, code) => {
+        console.error(`[GF_STAGE] ${code}: ${message}`);
         setError("Cannot display this candidate.");
       }}
     />

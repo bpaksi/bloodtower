@@ -1,5 +1,6 @@
 import type { StageLibrary } from "@dark-tower/stage-player";
 import type { BoardView } from "bloodtower-protocols";
+import { setPageLogSocket } from "../../lib/pageLog.ts";
 
 export type Arrival = { caption: string; image: Blob; expires: number };
 export function validArrival(value: unknown, now: number): value is Arrival {
@@ -8,7 +9,7 @@ export function validArrival(value: unknown, now: number): value is Arrival {
     !!item &&
     typeof item.caption === "string" &&
     !!item.caption.trim() &&
-    item.caption.length <= 500 &&
+    Array.from(item.caption).length <= 120 &&
     item.image instanceof Blob &&
     item.image.size > 0 &&
     item.image.size <= 16 * 1024 * 1024 &&
@@ -89,4 +90,15 @@ export function arrivalLibrary(url: string): StageLibrary {
     },
     resolveUrl: () => url,
   };
+}
+
+export function isolatePreviewLog() {
+  // The iframe has its own pageLog instance. Keep missing pack diagnostics
+  // local so its HTTP fallback cannot write to the live session or toast the TV.
+  return setPageLogSocket((entry) => {
+    const detail = `[TV preview] ${entry.code}: ${entry.message}`;
+    if (entry.level === "error") console.error(detail);
+    else console.debug(detail);
+    return true;
+  });
 }
