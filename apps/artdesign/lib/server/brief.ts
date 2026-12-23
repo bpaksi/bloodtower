@@ -13,7 +13,7 @@ type Proposal = {
   id: string;
   text: string;
   revision: string;
-  pending?: { previous: string | null; text: string; at: string };
+  pending?: { pinId: string; previous: string | null; text: string; at: string };
 };
 const file = (root: string, id: string) => join(root, "connections", `brief-${id}.json`);
 const changed = () =>
@@ -87,24 +87,16 @@ export async function reviewBrief(
 ) {
   const pinId = await pinRevision(root, thread, scope(config), target);
   const path = file(root, pinId);
-  // Accepted text may have reached pack.json just before a crash. The recovery
-  // record belongs to this conversation and asset, even after a new pairing.
-  const receipt = file(
-    root,
-    digest(JSON.stringify(["accepted", thread, scope(config), target.pack, target.row])),
-  );
-  const recovery = await read(receipt);
-  const { row, history, saved, revision } = await snapshot(config, target);
-  const recovering = recovery?.pending && saved === recovery.pending.text;
-  const currentProposal = await read(path);
-  const proposal = recovering ? recovery : currentProposal;
+  const recovery = await recoverBrief(root, config, target, false);
+  const { saved, revision } = await snapshot(config, target);
+  const proposal = recovery ?? (await read(path));
   if (!proposal) {
     if (request.action !== "review") throw changed();
     return null;
   }
   if (request.action !== "review" && request.id !== proposal.id) throw changed();
   if (pinId !== (await pinRevision(root, thread, scope(config), target))) throw changed();
-  const pending = proposal.pending;
+  const pending = recovery?.pending;
   const completing = pending && saved === pending.text;
   if (request.action === "discard") {
     if (completing)
@@ -126,10 +118,10 @@ export async function reviewBrief(
   if (completing && request.text !== pending.text) throw changed();
   const commit = completing
     ? pending
-    : { previous: saved, text: request.text, at: new Date().toISOString() };
+    : { pinId, previous: saved, text: request.text, at: new Date().toISOString() };
   if (!completing) {
     // Keep the original and edited text until both atomic writes have landed.
-    await publish(path, { ...proposal, pending: commit }, true);
+    const receipt = journal(root, config, target);
     const current = await snapshot(config, target);
     if (
       current.revision !== revision ||
@@ -137,7 +129,34 @@ export async function reviewBrief(
     )
       throw changed();
     await publish(receipt, { id: proposal.id, revision, text: commit.text, pending: commit }, true);
-    await saveAsset(current.ws, current.row, { ...current.asset, prompt: request.text });
+    try {
+      await saveAsset(current.ws, current.row, { ...current.asset, prompt: request.text });
+    } catch (error) {
+      await rm(receipt, { force: true });
+      throw error;
+    }
+  }
+  await recoverBrief(root, config, target);
+  return null;
+}
+
+// Key accepted text by asset so the ordinary editor can finish history even
+// after a disconnect. Never expose the unaccepted draft through this record.
+function journal(root: string, config: Config, target: Pin) {
+  return file(root, digest(JSON.stringify(["accepted", scope(config), target.pack, target.row])));
+}
+
+export async function recoverBrief(root: string, config: Config, target: Pin, finish = true) {
+  const receipt = journal(root, config, target);
+  const recovery = await read(receipt);
+  if (!recovery?.pending) return null;
+  const commit = recovery.pending;
+  const { row, history, saved } = await snapshot(config, target);
+  if (saved !== commit.text) {
+    // A crash before the pack rename never committed the proposal.
+    if (saved !== commit.previous) throw changed();
+    await rm(receipt, { force: true });
+    return null;
   }
   const entries = [...history];
   const alreadyRecorded =
@@ -147,6 +166,7 @@ export async function reviewBrief(
       entries.push({ at: commit.at, prompt });
   }
   if (entries.length !== history.length) {
+    if (!finish) return recovery;
     const latest = await snapshot(config, target);
     if (latest.saved !== commit.text || JSON.stringify(history) !== JSON.stringify(latest.history))
       throw changed();
@@ -154,7 +174,8 @@ export async function reviewBrief(
     next.history[row.id] = entries;
     await writeAuthoring(latest.ws, next);
   }
-  if (currentProposal?.id === proposal.id) await rm(path);
+  const path = file(root, commit.pinId);
+  if ((await read(path))?.id === recovery.id) await rm(path);
   await rm(receipt, { force: true });
   return null;
 }

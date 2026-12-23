@@ -220,7 +220,8 @@ during review, compare it with your edits and confirm again.
 One proposal can wait per pin. Switching pins or disconnecting retires that
 proposal. If the text saved but history was interrupted, reconnect to the same
 conversation and image, open **Review T3 brief** and choose **Finish saving**
-before making further edits. Use one ArtDesign server for a given pack.
+to restore history. The ordinary editor also completes this step before saving
+the next prompt or entry. Use one ArtDesign server for a given pack.
 
 ### Compare images
 

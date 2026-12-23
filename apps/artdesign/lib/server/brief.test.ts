@@ -1,10 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { POST } from "../../app/api/authoring/route.ts";
 import * as authoring from "./authoring.ts";
 import { propose, reviewBrief } from "./brief.ts";
+import * as configuration from "./config.ts";
 import { creativeContext, scope } from "./context.ts";
+import * as http from "./http.ts";
 import { openWorkspace } from "./packs.ts";
+import * as pair from "./pair.ts";
 import { connection, createLink, pinAsset } from "./pair.ts";
 import { serialize } from "./serialize.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
@@ -138,4 +142,51 @@ it("serializes concurrent accepts without a second overwrite", async () => {
   );
   expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
   expect((await context()).prompt).toBe("First");
+});
+
+it("a failed pack write cannot turn a later matching prompt into an accepted proposal", async () => {
+  const item = await delivered();
+  vi.spyOn(authoring, "saveAsset").mockRejectedValueOnce(new Error("disk full"));
+  await expect(accept(item)).rejects.toThrow("disk full");
+  await authoring.applyAuthoring(ws.config, target.pack, {
+    op: "prompt",
+    row: target.row,
+    prompt: "Edited proposal",
+  });
+  expect(await read()).toMatchObject({ interrupted: false, text: "Intermediate", conflict: true });
+});
+it("the ordinary editor finishes interrupted history before writing the next prompt", async () => {
+  const item = await delivered();
+  vi.spyOn(authoring, "writeAuthoring").mockRejectedValueOnce(new Error("disk full"));
+  await expect(accept(item)).rejects.toThrow("disk full");
+  vi.spyOn(pair, "workRoot").mockReturnValue(ws.root);
+  vi.spyOn(configuration, "loadConfig").mockReturnValue(ws.config);
+  vi.spyOn(http, "saved").mockResolvedValue({ ok: true, compile: { status: "off" } });
+  const response = await POST(
+    new Request(`${origin}/api/authoring`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...target, op: "prompt", prompt: "Later" }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  expect(await read()).toBeNull();
+  const result = await openWorkspace(ws.config, target.pack);
+  expect(result.active.authoring.history["keep-bg"]?.map((h) => h.prompt)).toEqual([
+    "Original",
+    "Edited proposal",
+    "Later",
+  ]);
+});
+it("silently clears a completed receipt after a crash following the history rename", async () => {
+  const item = await delivered();
+  const write = authoring.writeAuthoring;
+  vi.spyOn(authoring, "writeAuthoring").mockImplementationOnce(async (...args) => {
+    await write(...args);
+    throw new Error("interrupted after rename");
+  });
+  await expect(accept(item)).rejects.toThrow("interrupted");
+  expect(await read()).toBeNull();
+  const result = await openWorkspace(ws.config, target.pack);
+  expect(result.active.authoring.history["keep-bg"]).toHaveLength(2);
 });
