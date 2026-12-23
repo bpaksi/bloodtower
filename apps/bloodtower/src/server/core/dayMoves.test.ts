@@ -139,13 +139,18 @@ const sit = async (session: CoreSession) => {
 };
 type Seat = Awaited<ReturnType<typeof sit>>;
 
-const enter = async ({ act }: Seat, tower: boolean) => {
-  await act("base-board-done", "board-set-up");
-  if (!tower) return act("play-without-tower", "play-without-tower");
-  await act("tower-connect", "tower-connect");
+const faceTower = async ({ act }: Seat) => {
   await act("tower-calibrate", "tower-calibrate");
   await act("tower-facing-light", "tower-light-side");
   await act("tower-facing-N", "tower-facing");
+};
+
+const enter = async (seat: Seat, tower: boolean) => {
+  const { act } = seat;
+  await act("base-board-done", "board-set-up");
+  if (!tower) return act("play-without-tower", "play-without-tower");
+  await act("tower-connect", "tower-connect");
+  await faceTower(seat);
 };
 
 const toOpening = async (session: CoreSession, { act }: Seat) => {
@@ -168,13 +173,20 @@ const startDayOne = async (session: CoreSession, tower = false): Promise<Seat> =
   return seat;
 };
 
-/** A new iPad continues the saved game and takes every hero. */
+/** A new iPad reconnects the Tower if the game had one, continues the saved game and takes every hero. */
 const goOn = async (session: CoreSession): Promise<Seat> => {
   const seat = await sit(session);
+  if (session.state().pause?.cause === "tower-lost") {
+    await seat.act(`pause-${session.state().pauseSerial}-reconnect`, "reconnect");
+    await faceTower(seat);
+  }
   await seat.act("continue-saved-game", "continue");
   for (const heroId of HEROES) await seat.act("hero-hold", "take", { heroId });
   for (let guard = 0; guard < 12 && session.state().screen === "piece-check"; guard += 1) {
-    const done = session.state().offered.find((row) => row.open && row.actionId === "confirm");
+    const open = session.state().offered.filter((row) => row.open);
+    const done =
+      open.find((row) => row.actionId === "turn-drums") ??
+      open.find((row) => row.actionId === "confirm");
     if (!done) break;
     await seat.act(done.promptId, done.actionId);
   }
@@ -259,17 +271,30 @@ describe("the day's moves on a live host (#1220)", () => {
     expect(session.projectDevice(pad).table?.movesLeft).toBe(14);
   });
 
-  it("plays the start-of-day Tower cue once a day, and not again after a restart", async () => {
-    const t = table();
-    const first = await t.boot();
-    await startDayOne(first, true);
-    expect(cues(t.towers)).toHaveLength(1);
-    await t.endWait(first);
-    expect(cues(t.towers)).toHaveLength(1);
-    const second = await t.boot();
-    await goOn(second);
-    expect(cues(t.towers)).toHaveLength(1);
-  });
+  it.each([
+    { when: "while the moves are on the TV", waitOver: false },
+    { when: "during the day's first turn", waitOver: true },
+  ])(
+    "plays the start-of-day Tower cue once, and not again after a restart $when",
+    async ({ waitOver }) => {
+      const t = table();
+      const first = await t.boot();
+      await startDayOne(first, true);
+      expect(cues(t.towers)).toHaveLength(1);
+      if (waitOver) expect(await t.endWait(first)).toBe("moves-day-1");
+      const second = await t.boot();
+      await goOn(second);
+      // The restarted game is really in play with a connected Tower, so a repeated cue would be heard.
+      expect(second.state().screen).toBe("play");
+      expect(second.state().tower.connection).toBe("connected");
+      expect(movesOf(second)).toEqual(three);
+      expect(cues(t.towers.slice(1))).toEqual([]);
+      if (!waitOver) expect(await t.endWait(second)).toBe("moves-day-1");
+      expect(cues(t.towers.slice(1))).toEqual([]);
+      await toNextDay(second, t);
+      expect(cues(t.towers.slice(1))).toHaveLength(1);
+    },
+  );
 
   it("a restart while the moves are on the TV shows them again and then goes on", async () => {
     const t = table();
@@ -445,5 +470,14 @@ describe("a save from before the fixed moves (#1220)", () => {
       total: 3,
     });
     expect(movesOf(session)).toEqual(three);
+    // One log now holds rows from both engines: the old day replays rolled, the new one does not.
+    const versions = t.store
+      .listEvents(old.midDay.checkpoint.gameId, 0)
+      .map((r) => r.engineVersion);
+    expect(new Set(versions)).toEqual(new Set(["0.0.0-c3-08", shellEngineVersion()]));
+    const replayed = continued(t.store, old.midDay.checkpoint);
+    expect(playOf(replayed).dayNumber).toBe(2);
+    expect(playOf(replayed).dayRolls).toEqual(three);
+    expect(placesOf(replayed)).toEqual(placesOf(session.state()));
   });
 });

@@ -108,5 +108,5 @@ export const rollLine = (roll: DayRollView): string => {
     (roll.split ?? 0) +
     (roll.boon ?? 0);
   if (sum < roll.total) terms.push(`(never below ${roll.total})`);
-  return [`${roll.name}: ${roll.total} moves`, ...terms].join(" ");
+  return [`${roll.name}: ${roll.total} ${roll.total === 1 ? "move" : "moves"}`, ...terms].join(" ");
 };

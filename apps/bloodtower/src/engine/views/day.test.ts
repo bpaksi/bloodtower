@@ -9,6 +9,7 @@ const roll = (shift: { raw: number; virtue: number; corruption: number; total: n
 describe("day roll line (EV-01)", () => {
   it("shows the total alone when there is no modifier", () => {
     expect(rollLine(roll({ raw: 4, virtue: 0, corruption: 0, total: 4 }))).toBe("A: 4 moves");
+    expect(rollLine(roll({ raw: 1, virtue: 0, corruption: 0, total: 1 }))).toBe("A: 1 move");
   });
 
   it("orders virtue, terrain, corruption with a real minus sign", () => {
