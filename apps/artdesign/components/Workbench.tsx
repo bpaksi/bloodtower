@@ -138,13 +138,15 @@ export function Workbench({
   const [opened, setOpened] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ state: GenerationState; report: Capability } | null>(null);
   const [ack, setAck] = useState(false);
-  const lock = useRef(false);
+  const queue = useRef(Promise.resolve());
+  const submitted = useRef<string | null>(null);
   async function prepare(report: Capability) {
     setQuote(null);
     setAck(false);
     const state = await post<GenerationState>({ action: "generation", pack, row, key: session });
     if (state.brief !== brief)
       throw { code: "GF_NOT_EDITABLE", message: "Reopen the image to see the latest saved brief." };
+    submitted.current = null;
     setQuote({ state, report });
   }
   const [items, setItems] = useState<Items>([]);
@@ -152,17 +154,24 @@ export function Workbench({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function run(task: () => Promise<void>) {
-    if (lock.current) return;
-    lock.current = true;
+    // File selection may finish while the initial gallery read is still pending.
+    // Keep it behind that read so neither result gets lost.
+    const previous = queue.current;
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    queue.current = current;
     setBusy(true);
+    await previous;
     setError("");
     try {
       await task();
     } catch (e) {
       setError(message(e));
     } finally {
-      lock.current = false;
-      setBusy(false);
+      release();
+      if (queue.current === current) setBusy(false);
     }
   }
   async function load() {
@@ -313,6 +322,8 @@ export function Workbench({
                       message: "Save or discard editor changes before generating.",
                     };
                   const { state, report } = quote;
+                  if (submitted.current === state.id) return;
+                  submitted.current = state.id;
                   setQuote(null);
                   const item = await post<Items[number]>({
                     action: "generate",
