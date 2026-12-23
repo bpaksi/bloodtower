@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Row } from "../lib/rows.ts";
 import type { candidates } from "../lib/server/candidates.ts";
+import type { GenerationState } from "../lib/server/generation.ts";
 import type { Pin } from "../lib/server/pair.ts";
 import type { Capability } from "../lib/server/providers.ts";
 import { asNotice, call } from "./api.ts";
@@ -125,17 +126,34 @@ export function Workbench({
   pack,
   row,
   brief,
+  session,
+  dirty,
 }: {
+  session?: string;
+  dirty: () => boolean;
   pack: string;
   row: string;
   brief: string | null;
 }) {
   const [opened, setOpened] = useState<string | null>(null);
+  const [quote, setQuote] = useState<{ state: GenerationState; report: Capability } | null>(null);
+  const [ack, setAck] = useState(false);
+  const lock = useRef(false);
+  async function prepare(report: Capability) {
+    setQuote(null);
+    setAck(false);
+    const state = await post<GenerationState>({ action: "generation", pack, row, key: session });
+    if (state.brief !== brief)
+      throw { code: "GF_NOT_EDITABLE", message: "Reopen the image to see the latest saved brief." };
+    setQuote({ state, report });
+  }
   const [items, setItems] = useState<Items>([]);
   const [tools, setTools] = useState<Capability[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function run(task: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     setError("");
     try {
@@ -143,10 +161,12 @@ export function Workbench({
     } catch (e) {
       setError(message(e));
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   }
   async function load() {
+    setQuote(null);
     const [list, reports] = await Promise.all([
       post<Items>({ action: "list", pack, row }),
       post<Capability[]>({ action: "tools", pack, row }),
@@ -231,6 +251,7 @@ export function Workbench({
               type="button"
               onClick={() =>
                 run(async () => {
+                  setQuote(null);
                   const reports = await post<Capability[]>({
                     action: "check",
                     pack,
@@ -250,8 +271,74 @@ export function Workbench({
               Check {t.tool} connection
             </button>
           )}
+          {session && brief?.trim() && t.state === "verified" && (
+            <button type="button" disabled={busy} onClick={() => run(() => prepare(t))}>
+              Choose {t.tool}
+            </button>
+          )}
         </div>
       ))}
+      {session && !brief?.trim() && <p>Save a brief to generate a candidate.</p>}
+      {quote && (
+        <section aria-label="One image">
+          <h3>
+            {quote.report.tool} · {quote.report.model}
+          </h3>
+          <p>{quote.report.cost}</p>
+          <details>
+            <summary>Saved brief</summary>
+            <p style={{ whiteSpace: "pre-wrap" }}>{quote.state.brief}</p>
+          </details>
+          {quote.state.status === "uncertain" && (
+            <label role="alert">
+              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> The
+              last {quote.state.previous?.tool} request may have been charged. I checked the gallery
+              and provider and want a new request.
+            </label>
+          )}
+          {quote.state.status === "busy" ? (
+            <p role="status">One request is in progress. Reopen Image candidates to refresh.</p>
+          ) : !quote.state.available.includes(quote.report.tool) ? (
+            <p>Connection verified. Generation is unavailable for this tool.</p>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || (quote.state.status === "uncertain" && !ack)}
+              onClick={() =>
+                run(async () => {
+                  if (dirty())
+                    throw {
+                      code: "GF_NOT_EDITABLE",
+                      message: "Save or discard editor changes before generating.",
+                    };
+                  const { state, report } = quote;
+                  setQuote(null);
+                  const item = await post<Items[number]>({
+                    action: "generate",
+                    key: session,
+                    pack,
+                    row,
+                    tool: report.tool,
+                    model: report.model,
+                    cost: report.cost,
+                    confirm: true,
+                    id: state.id,
+                    pinId: state.pinId,
+                    brief: state.brief,
+                    revision: state.revision,
+                    acknowledge: ack ? state.previous?.id : null,
+                  });
+                  setItems((old) => [item, ...old]);
+                  setOpened(item.id);
+                })
+              }
+            >
+              Generate one candidate
+            </button>
+          )}
+        </section>
+      )}
     </details>
   );
 }
