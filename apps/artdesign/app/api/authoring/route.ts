@@ -22,11 +22,11 @@ export async function POST(request: Request): Promise<Response> {
     const pack = stringField(body, "pack");
     const op = parseOp(body);
     const seen = openedWith(body);
-    await serialize(async () => {
+    const done = await serialize(async () => {
       if (op.op === "prompt") await recoverBrief(workRoot(), config, { pack, row: op.row });
-      await applyAuthoring(config, pack, op, seen);
+      return applyAuthoring(config, pack, op, seen);
     });
-    return Response.json(await saved(config, pack));
+    return Response.json({ ...(await saved(config, pack)), ...done });
   } catch (error) {
     return errorResponse(error, "authoring");
   }

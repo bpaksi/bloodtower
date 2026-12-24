@@ -1,5 +1,5 @@
 // Client helpers for the API routes. Every failure becomes a Notice with its error code.
-import { type AuthoringOp, opTarget } from "../lib/authoring.ts";
+import { type AuthoringOp, type BeatOp, opTarget } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
 import type { ApiError, EditConflict } from "../lib/errors.ts";
 import { freshStack } from "../lib/fresh-stack.ts";
@@ -109,6 +109,25 @@ export const saveRow = (
       opened: began,
     },
     value,
+  );
+};
+
+/** Send an edit from the beat desk with what it started from. Resolves to what the beat plays now. */
+export const saveBeat = (
+  pack: string,
+  op: BeatOp,
+  opened: unknown,
+  over: { get: () => unknown; set: (stored: unknown) => void },
+): Promise<Written & { ref?: string | undefined }> => {
+  const newer = over.get();
+  return call(
+    "/api/authoring",
+    "POST",
+    { pack, ...op, opened, ...(newer === undefined ? {} : { over: newer }) },
+    {
+      target: `${op.op}:${"binding" in op ? op.binding : ""}`,
+      keepMine: (stored) => over.set(stored),
+    },
   );
 };
 

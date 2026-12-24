@@ -1,6 +1,9 @@
+import { beatStyle } from "@dark-tower/pack-core";
 import { Foundry, type PackOption } from "../components/Foundry.tsx";
+import { beatsOf, usedBy } from "../lib/beats.ts";
 import { ERROR_CODES, errorText, GfError } from "../lib/errors.ts";
 import { wallOf } from "../lib/names.ts";
+import { isObject } from "../lib/objects.ts";
 import { loadConfig } from "../lib/server/config.ts";
 import { listPacks, openWorkspace, type PackSummary } from "../lib/server/packs.ts";
 import { releaseSnapshot } from "../lib/server/review.ts";
@@ -10,6 +13,9 @@ import { markStandIns } from "../lib/server/stand-in.ts";
 export const dynamic = "force-dynamic";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
+
+const styleIn = (raw: unknown): { style?: string } =>
+  isObject(raw) && typeof raw.style === "string" ? { style: raw.style } : {};
 
 const one = (value: string | string[] | undefined): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
@@ -33,6 +39,25 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       releaseSnapshot(ws),
       markStandIns(ws),
     ]);
+    const wall = wallOf({
+      rows,
+      pack: ws.active.raw,
+      base: ws.base.raw,
+      story: ws.mode === "story",
+    });
+    const beats = beatsOf({
+      rows,
+      bindings: ws.active.bindings,
+      pack: ws.active.raw,
+      base: ws.base.raw,
+    });
+    const used = usedBy(beats, rows);
+    const style = beatStyle(
+      undefined,
+      ws.mode === "story" ? styleIn(ws.active.raw) : undefined,
+      styleIn(ws.base.raw),
+    );
+    const packStyle = { text: style?.style ?? "", from: style?.from ?? null };
     return (
       <Foundry
         key={JSON.stringify([one(params.row), one(params.review)])}
@@ -45,11 +70,15 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         packName={ws.active.pack.name}
         baseId={ws.base.id}
         rows={rows}
-        wall={wallOf({
-          rows,
-          pack: ws.active.raw,
-          base: ws.base.raw,
-          story: ws.mode === "story",
+        wall={wall}
+        beats={beats}
+        played={used}
+        packStyle={packStyle}
+        unused={wall.flatMap((group) => {
+          const pieces = group.pieces.filter(
+            (piece) => piece.look !== "plain" && !used.has(piece.key.replace(/^assets:/, "")),
+          );
+          return group.folded || pieces.length === 0 ? [] : [{ ...group, pieces }];
         })}
         listed={one(params.view) === "list"}
         packsDir={config.packsDir}

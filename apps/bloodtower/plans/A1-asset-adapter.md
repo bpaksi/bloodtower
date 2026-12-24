@@ -1,5 +1,7 @@
 # A1: asset-studio adapter, asset packaging and the `bt-assets` skill (build plan)
 
+> **Historical (2026-12-24).** This plan was built and has since been replaced. Media is now made in T3 or on a web page, then taken in and approved in ArtDesign, and Bloodtower's own player plays it (design decision 0006). `src/assets`, `assets:pack` and the asset-studio render path below are not how a story gets its media. For that, use the [`bt-assets` skill](../../../.agents/skills/bt-assets/SKILL.md).
+
 **Status:** approved by Bob (G0 passed), 2026-10-28. **Revised 2026-11-07 and approved by Bob (G0b passed), 2026-11-07** to match asset-studio's revised P2 (bpaksi/talking-avatar#14). Nothing is built. Bob said "no code changes yet": no step starts until he says so.
 **Source:** game-design cards DEC-382 to DEC-403 (session 2026-10-28, PR bpaksi/bloodtower#298, AREA-089); DEC-199, DEC-202 (assets by stable ID through an index), DEC-207 and DEC-348 (avatar limits), DEC-349 (which lines are voiced), DEC-401 (glow masks), DEC-576 (Portrait numbers), DEC-578 (named moves), DEC-622 (asset IDs), DEC-623 (job fields), DEC-719 (mood stills), and DEC-839 to DEC-844 (session 2026-11-07, AREA-122). The tool side is asset-studio's plan P2 (`bpaksi/talking-avatar`, to be renamed `bpaksi/asset-studio`: `plans/P2-asset-studio.md`).
 **Goal:** a story's pack goes to an asset-studio job and back into the pack as finished files with an index, through `pnpm assets:needs|render|pack <story>`, driven by the `bt-assets` skill in studio or AI mode.

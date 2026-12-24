@@ -174,6 +174,10 @@ describe("row → focus editor", () => {
         packName="Base"
         baseId="base"
         wall={[]}
+        beats={[]}
+        unused={[]}
+        played={new Set()}
+        packStyle={{ text: "", from: null }}
         listed
         rows={rows}
         packsDir="/tmp/out"
@@ -186,7 +190,7 @@ describe("row → focus editor", () => {
     );
     // Each list is its own view, one step back from the open piece.
     const open = (id: string, view: string) => {
-      const back = screen.queryByRole("button", { name: "List" });
+      const back = screen.queryByRole("button", { name: "The list" });
       if (back) fireEvent.click(back);
       fireEvent.click(screen.getByRole("tab", { name: view }));
       const cell = screen.getAllByText(id).find((el) => el.closest("tr"));
@@ -1077,6 +1081,10 @@ describe("Browse GameArt", () => {
         packName="Base"
         baseId="base"
         wall={[]}
+        beats={[]}
+        unused={[]}
+        played={new Set()}
+        packStyle={{ text: "", from: null }}
         listed
         rows={list as Row[]}
         packsDir="/tmp/out"

@@ -4,6 +4,7 @@ import { errorText, GfError } from "../../../../lib/errors.ts";
 import { loadConfig } from "../../../../lib/server/config.ts";
 import { addDraftAsset } from "../../../../lib/server/draft.ts";
 import { errorResponse, saved } from "../../../../lib/server/http.ts";
+import { serialize } from "../../../../lib/server/serialize.ts";
 
 const text = (form: FormData, name: string): string | undefined => {
   const value = form.get(name);
@@ -63,15 +64,18 @@ export async function POST(request: Request): Promise<Response> {
         ? { name: upload.name, bytes: new Uint8Array(await upload.arrayBuffer()) }
         : undefined;
     const config = loadConfig();
-    const result = await addDraftAsset(config, pack, {
-      id,
-      kind: kind as AtomicKind,
-      file,
-      text: text(form, "text"),
-      prompt: text(form, "prompt"),
-      pool: text(form, "pool"),
-      tags: tagsOf(form),
-    });
+    // One write of the pack at a time, so a save of the open beat is never lost under this one.
+    const result = await serialize(() =>
+      addDraftAsset(config, pack, {
+        id,
+        kind: kind as AtomicKind,
+        file,
+        text: text(form, "text"),
+        prompt: text(form, "prompt"),
+        pool: text(form, "pool"),
+        tags: tagsOf(form),
+      }),
+    );
     return Response.json({ ...(await saved(config, pack)), asset: result });
   } catch (error) {
     return errorResponse(error, "draft asset");
