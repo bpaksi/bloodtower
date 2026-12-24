@@ -1,0 +1,364 @@
+import { describe, expect, it } from "vitest";
+import { type BeatClip, type BeatTimeline, clipOf, rowsOfBeat, spanOf } from "./beat-timeline.ts";
+import {
+  addClip,
+  type Edited,
+  type EditResult,
+  inRow,
+  moveClip,
+  removeClip,
+  setAsset,
+  setFade,
+  setMouth,
+  setMovement,
+  setTransition,
+  setVoice,
+  splitClip,
+  transitionMs,
+} from "./timeline-edit.ts";
+
+/** The approved example: two pictures, movements, two lines, a mouth, a bed and a crow. */
+const beat = (): BeatTimeline => ({
+  type: "timeline",
+  durationMs: 30_000,
+  clips: [
+    {
+      id: "road",
+      track: "picture",
+      ref: "road",
+      startMs: 0,
+      durationMs: 15_000,
+      in: { kind: "through-black", durationMs: 1000 },
+    },
+    {
+      id: "tomas",
+      track: "picture",
+      ref: "close",
+      startMs: 14_000,
+      durationMs: 16_000,
+      in: { kind: "crossfade", durationMs: 1000 },
+    },
+    {
+      id: "road-move",
+      track: "camera",
+      picture: "road",
+      fit: true,
+      move: "drift-right",
+      strength: 1,
+    },
+    {
+      id: "tomas-move",
+      track: "camera",
+      picture: "tomas",
+      startMs: 16_000,
+      durationMs: 8000,
+      move: "push-in",
+      strength: 0.5,
+    },
+    {
+      id: "line-1",
+      track: "dialogue",
+      caption: "c1",
+      voice: "v1",
+      startMs: 8000,
+      durationMs: 6000,
+    },
+    {
+      id: "line-2",
+      track: "dialogue",
+      caption: "c2",
+      voice: "v2",
+      startMs: 15_600,
+      durationMs: 6600,
+    },
+    { id: "mouth-2", track: "mouth", follows: "line-2", character: "tomas" },
+    {
+      id: "wind",
+      track: "ambience",
+      ref: "wind",
+      startMs: 0,
+      durationMs: 30_000,
+      fadeInMs: 1500,
+      fadeOutMs: 2000,
+    },
+    { id: "crow", track: "effects", ref: "crow", startMs: 3000, durationMs: 1600 },
+  ],
+});
+
+/** What must hold after every edit. */
+function sound(timeline: BeatTimeline): void {
+  expect(new Set(timeline.clips.map((clip) => clip.id)).size).toBe(timeline.clips.length);
+  let last = 0;
+  for (const { clips } of rowsOfBeat(timeline)) {
+    clips.forEach((clip, i) => {
+      const { start, end } = spanOf(clip, timeline);
+      last = Math.max(last, end);
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(end).toBeGreaterThan(start);
+      const next = clips[i + 1];
+      if (next === undefined || clip.track === "mouth") return;
+      const over = next.track === "picture" ? transitionMs(next) : 0;
+      if (clip.track === "camera" && next.track === "camera" && clip.picture !== next.picture)
+        return;
+      expect(end, `${clip.id} into ${next.id}`).toBeLessThanOrEqual(
+        spanOf(next, timeline).start + over,
+      );
+    });
+  }
+  expect(timeline.durationMs).toBe(last);
+}
+const ok = (result: EditResult): Edited => {
+  if ("refused" in result) throw new Error(result.refused);
+  sound(result.timeline);
+  return result;
+};
+const no = (result: EditResult): string => {
+  if ("refused" in result) return result.refused;
+  throw new Error("it was allowed");
+};
+const at = (result: EditResult, id: string) => {
+  const { timeline } = ok(result);
+  const clip = clipOf(timeline, id);
+  if (!clip) throw new Error(id);
+  const { start, end } = spanOf(clip, timeline);
+  return [start, end];
+};
+const get = (timeline: BeatTimeline, id: string): BeatClip | undefined => clipOf(timeline, id);
+
+describe("moving and trimming", () => {
+  it("moves in tenths and stays between its neighbours", () => {
+    expect(at(moveClip(beat(), "crow", "move", 5040), "crow")).toEqual([5000, 6600]);
+    expect(at(moveClip(beat(), "crow", "move", -400), "crow")).toEqual([0, 1600]);
+    expect(at(moveClip(beat(), "line-1", "move", 12_000), "line-1")).toEqual([9600, 15_600]);
+    expect(at(moveClip(beat(), "line-2", "start", 9000), "line-2")).toEqual([14_000, 22_200]);
+  });
+
+  it("sticks to edges and the playhead, less when zoomed in", () => {
+    const snap = { playhead: 5000, zoom: 1 };
+    expect(at(moveClip(beat(), "crow", "move", 5200, snap), "crow")).toEqual([5000, 6600]);
+    expect(at(moveClip(beat(), "crow", "move", 6200, snap), "crow")).toEqual([6400, 8000]);
+    expect(at(moveClip(beat(), "crow", "move", 5200, { ...snap, zoom: 4 }), "crow")).toEqual([
+      5200, 6800,
+    ]);
+  });
+
+  it("never makes a piece shorter than half a second", () => {
+    expect(at(moveClip(beat(), "crow", "end", 0), "crow")).toEqual([3000, 3500]);
+    expect(at(moveClip(beat(), "crow", "start", 9000), "crow")).toEqual([4100, 4600]);
+  });
+
+  it("lets pictures overlap for their transition and no longer", () => {
+    expect(at(moveClip(beat(), "road", "end", 20_000), "road")).toEqual([0, 15_000]);
+    expect(at(moveClip(beat(), "tomas", "start", 3000), "tomas")).toEqual([14_000, 30_000]);
+  });
+
+  it("moves a mouth and a fitted movement with what they follow", () => {
+    const { timeline } = ok(moveClip(beat(), "line-2", "move", 17_000));
+    const mouth = get(timeline, "mouth-2");
+    expect(mouth && spanOf(mouth, timeline)).toEqual({ start: 17_000, end: 23_600 });
+    expect(no(moveClip(beat(), "mouth-2", "move", 0))).toContain("line");
+    expect(at(moveClip(beat(), "road", "end", 12_000), "road-move")).toEqual([0, 12_000]);
+  });
+
+  it("gives a movement its own time once it is moved, inside its picture", () => {
+    expect(at(moveClip(beat(), "road-move", "start", 4000), "road-move")).toEqual([4000, 15_000]);
+    expect(at(moveClip(beat(), "tomas-move", "move", 28_000), "tomas-move")).toEqual([
+      22_000, 30_000,
+    ]);
+    expect(at(moveClip(beat(), "tomas", "start", 20_000), "tomas-move")).toEqual([20_000, 28_000]);
+  });
+
+  it("makes the beat longer and takes the ambience along", () => {
+    const { timeline } = ok(moveClip(beat(), "tomas", "end", 35_000));
+    expect(timeline.durationMs).toBe(35_000);
+    expect(get(timeline, "wind")).toMatchObject({ durationMs: 35_000, fadeOutMs: 2000 });
+    const own = ok(moveClip(beat(), "wind", "end", 20_000)).timeline;
+    expect(own.durationMs).toBe(30_000);
+    expect(get(own, "wind")).toMatchObject({ durationMs: 20_000 });
+  });
+});
+
+describe("adding, splitting and removing", () => {
+  it("adds at the playhead and shortens what it lands on", () => {
+    const { timeline, select } = ok(addClip(beat(), { track: "picture", ref: "new" }, 5000));
+    expect(select && get(timeline, select)).toMatchObject({ startMs: 5000, durationMs: 9000 });
+    expect(get(timeline, "road")).toMatchObject({ durationMs: 5000 });
+  });
+
+  it("puts a line and an effect in the next free place", () => {
+    const line = ok(addClip(beat(), { track: "dialogue", caption: "c3", lengthMs: 9000 }, 9000));
+    expect(get(line.timeline, line.select ?? "")).toMatchObject({
+      startMs: 14_000,
+      durationMs: 1600,
+    });
+    const late = ok(addClip(beat(), { track: "dialogue", caption: "c3", lengthMs: 9000 }, 25_000));
+    expect(late.timeline.durationMs).toBe(34_000);
+    const effect = ok(addClip(beat(), { track: "effects", ref: "bell" }, 4000));
+    expect(get(effect.timeline, effect.select ?? "")).toMatchObject({
+      startMs: 4600,
+      durationMs: 2000,
+    });
+  });
+
+  it("starts a new row's bed with the beat, and an empty beat with something to see", () => {
+    const { timeline } = ok(
+      addClip(beat(), { track: "ambience", ref: "crowd" }, 9000, { newRow: true }),
+    );
+    expect(inRow(timeline, "ambience", 1)).toMatchObject([
+      { row: 1, startMs: 0, durationMs: 30_000 },
+    ]);
+    const empty: BeatTimeline = { type: "timeline", durationMs: 0, clips: [] };
+    expect(ok(addClip(empty, { track: "music", ref: "cello" }, 0)).timeline.durationMs).toBe(
+      10_000,
+    );
+  });
+
+  it("gives a still picture a movement for all its time, and a moving one the rest", () => {
+    const still = ok(removeClip(beat(), "road-move", "Drift right")).timeline;
+    const { timeline, select } = ok(addClip(still, { track: "camera" }, 3000));
+    expect(get(timeline, select ?? "")).toMatchObject({ picture: "road", fit: true });
+    const more = ok(addClip(beat(), { track: "camera", move: "rise" }, 26_000));
+    expect(get(more.timeline, more.select ?? "")).toMatchObject({
+      startMs: 26_000,
+      durationMs: 4000,
+    });
+    expect(
+      no(addClip({ type: "timeline", durationMs: 0, clips: [] }, { track: "camera" }, 0)),
+    ).toContain("picture");
+  });
+
+  it("says when there is no room", () => {
+    const full = ok(moveClip(beat(), "line-2", "start", 14_000)).timeline;
+    expect(no(addClip(full, { track: "dialogue", caption: "c", lengthMs: 1000 }, 9000))).toContain(
+      "no room",
+    );
+  });
+
+  it("splits a picture with its movement, and refuses at an edge or in a line", () => {
+    const { timeline, select } = ok(splitClip(beat(), "road", 6000));
+    expect(get(timeline, "road")).toMatchObject({ durationMs: 6000 });
+    expect(get(timeline, select ?? "")).toEqual({
+      id: select,
+      track: "picture",
+      ref: "road",
+      startMs: 6000,
+      durationMs: 9000,
+    });
+    expect(timeline.clips.filter((clip) => clip.track === "camera")).toHaveLength(3);
+    expect(no(splitClip(beat(), "road", 200))).toContain("playhead");
+    expect(no(splitClip(beat(), "line-1", 9000))).toContain("recording");
+  });
+
+  it("takes a row away with its last piece, and all that hung on a picture", () => {
+    const { timeline, said } = ok(removeClip(beat(), "crow", "Crow"));
+    expect(rowsOfBeat(timeline).some((row) => row.track === "effects")).toBe(false);
+    expect(said).toContain("row");
+    const gone = ok(removeClip(beat(), "tomas", "Tomas")).timeline;
+    expect(get(gone, "tomas-move")).toBeUndefined();
+    expect(gone.durationMs).toBe(22_200);
+    expect(get(ok(removeClip(beat(), "line-2", "Line")).timeline, "mouth-2")).toBeUndefined();
+  });
+});
+
+describe("one piece's settings", () => {
+  it("shortens the picture before when a transition gets shorter", () => {
+    const cut = ok(setTransition(beat(), "tomas", "cut")).timeline;
+    expect(get(cut, "road")).toMatchObject({ durationMs: 14_000 });
+    expect(get(cut, "tomas")).not.toHaveProperty("in");
+    const half = ok(setTransition(beat(), "tomas", "wipe", 500)).timeline;
+    expect(get(half, "tomas")).toMatchObject({ in: { kind: "wipe", durationMs: 500 } });
+    expect(no(setTransition(beat(), "road", "wipe"))).toContain("first picture");
+  });
+
+  it("fits a movement to its picture and back", () => {
+    const fitted = ok(setMovement(beat(), "tomas-move", { fit: true })).timeline;
+    expect(get(fitted, "tomas-move")).toEqual({
+      id: "tomas-move",
+      track: "camera",
+      picture: "tomas",
+      fit: true,
+      move: "push-in",
+      strength: 0.5,
+    });
+    expect(at(setMovement(beat(), "road-move", { fit: false, move: "rise" }), "road-move")).toEqual(
+      [0, 15_000],
+    );
+  });
+
+  it("keeps fades inside half of the piece", () => {
+    expect(get(ok(setFade(beat(), "crow", "fadeInMs", 5000)).timeline, "crow")).toMatchObject({
+      fadeInMs: 800,
+    });
+    expect(get(ok(setFade(beat(), "wind", "fadeInMs", 0)).timeline, "wind")).not.toHaveProperty(
+      "fadeInMs",
+    );
+  });
+
+  it("makes a line a caption alone, and stops its mouth", () => {
+    const { timeline } = ok(setVoice(beat(), "line-2", undefined));
+    expect(get(timeline, "line-2")).not.toHaveProperty("voice");
+    expect(get(timeline, "mouth-2")).toBeUndefined();
+    expect(no(setMouth(timeline, "line-2", { character: "tomas" }))).toContain("caption");
+    const bare: BeatTimeline = {
+      ...beat(),
+      clips: [{ id: "l", track: "dialogue", voice: "v", startMs: 0, durationMs: 1000 }],
+    };
+    expect(no(setVoice(bare, "l", undefined))).toContain("no written words");
+  });
+
+  it("turns a line's mouth on and off", () => {
+    const on = ok(setMouth(beat(), "line-1", { character: "tomas", mood: "sad" })).timeline;
+    expect(on.clips.filter((clip) => clip.track === "mouth")).toHaveLength(2);
+    expect(ok(setMouth(beat(), "line-2", undefined)).timeline.clips).toHaveLength(8);
+  });
+
+  it("keeps the start of a new take and says when it touches the next piece", () => {
+    const short = ok(setAsset(beat(), "line-1", "v1b", 4210));
+    expect(get(short.timeline, "line-1")).toMatchObject({
+      voice: "v1b",
+      startMs: 8000,
+      durationMs: 4210,
+    });
+    expect(short.said).toBeUndefined();
+    const long = ok(setAsset(beat(), "line-1", "v1b", 9000));
+    expect(get(long.timeline, "line-1")).toMatchObject({ durationMs: 7600 });
+    expect(long.said).toContain("touches the next piece");
+  });
+});
+
+it("holds after any run of edits", () => {
+  let seed = 7;
+  const random = (below: number) => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return seed % below;
+  };
+  let timeline = beat();
+  for (let i = 0; i < 3000; i++) {
+    const clip = timeline.clips[random(timeline.clips.length)];
+    const time = random(40) * 1000 + random(10) * 100;
+    const edits: (() => EditResult)[] = [
+      () => moveClip(timeline, clip?.id ?? "", "move", time, { playhead: 7000, zoom: 1 }),
+      () => moveClip(timeline, clip?.id ?? "", "start", time),
+      () => moveClip(timeline, clip?.id ?? "", "end", time),
+      () => splitClip(timeline, clip?.id ?? "", time),
+      () =>
+        timeline.clips.length > 4 ? removeClip(timeline, clip?.id ?? "", "It") : { refused: "" },
+      () => addClip(timeline, { track: "picture", ref: "x" }, time),
+      () => addClip(timeline, { track: "camera", move: "rise" }, time),
+      () => addClip(timeline, { track: "effects", ref: "x" }, time, { newRow: random(5) === 0 }),
+      () =>
+        setTransition(
+          timeline,
+          clip?.id ?? "",
+          (["cut", "crossfade", "wipe"] as const)[random(3)] ?? "cut",
+          random(30) * 100,
+        ),
+      () => setMovement(timeline, clip?.id ?? "", { fit: random(2) === 0 }),
+    ];
+    const result = edits[random(edits.length)]?.();
+    if (result && !("refused" in result)) {
+      sound(result.timeline);
+      timeline = result.timeline;
+    }
+  }
+});
