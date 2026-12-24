@@ -269,7 +269,7 @@ test("the TV plays the beat: the clock runs and the picture moves", async ({ pag
   await expect.poll(place).toBe(still);
 });
 
-/** Drags the playhead to a share of the ruler, and gives its time. */
+/** Drags the playhead to a share of the ruler, and gives its time once the desk shows it there. */
 const drag = async (page: Page, to: number) => {
   const head = timeline(page).getByRole("slider", { name: "Playhead" });
   const box = await head.boundingBox();
@@ -278,6 +278,9 @@ const drag = async (page: Page, to: number) => {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * to, box.y + box.height / 2, { steps: 6 });
   await page.mouse.up();
+  const line = timeline(page).locator(".playhead");
+  const off = async () => Math.abs(((await line.boundingBox())?.x ?? 0) - box.x - box.width * to);
+  await expect.poll(off).toBeLessThan(4);
   return Number(await head.getAttribute("aria-valuenow"));
 };
 
@@ -309,11 +312,11 @@ test("dragging the playhead shows the picture, camera and caption of that moment
 
   expect(await drag(page, 0.7)).toBeGreaterThan(Number(start) * 1000);
   await expect(tv.locator(".stage-caption")).toHaveText(/\S/);
-  expect(await moved()).not.toBe(early);
+  await expect.poll(moved).not.toBe(early);
 
   await drag(page, 0.1);
   await expect(tv.locator(".stage-caption")).toHaveCount(0);
-  expect(await moved()).toBe(early);
+  await expect.poll(moved).toBe(early);
 });
 
 test("dragging the playhead shows the speaker's mouth at that moment", async ({ page }) => {
