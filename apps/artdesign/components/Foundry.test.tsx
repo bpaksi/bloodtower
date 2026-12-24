@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { Suspense, startTransition, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyAuthoring } from "../lib/authoring.ts";
+import { type BeatGroup, beatsOf } from "../lib/beats.ts";
 import { basePackJson } from "../lib/fixtures.ts";
 import { wallOf } from "../lib/names.ts";
 import { buildRows } from "../lib/rows.ts";
@@ -45,6 +46,7 @@ const foundry = ({
   packId = "base",
   packRows = rows,
   listed = true,
+  beats = [] as BeatGroup[],
 } = {}) => (
   <Foundry
     packs={[{ id: "base", kind: "base", name: "Base", dir: "/packs/base", error: null }]}
@@ -53,6 +55,8 @@ const foundry = ({
     packName="Base"
     baseId="base"
     wall={wallOf({ rows: packRows, pack: base, base, story: false })}
+    beats={beats}
+    unused={wallOf({ rows: packRows, pack: base, base, story: false }).slice(0, 1)}
     listed={listed}
     rows={packRows}
     packsDir="/packs/out"
@@ -118,7 +122,7 @@ describe("Foundry shell", () => {
     fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
     expect(screen.queryByRole("tablist", { name: "Views" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
-    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    fireEvent.click(screen.getByRole("button", { name: "The list" }));
     expect(selectedView()).toBe("Foes & Bosses");
   });
 
@@ -126,7 +130,7 @@ describe("Foundry shell", () => {
     shell();
     fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
     const easel = within(screen.getByRole("main", { name: "Easel" }));
-    expect(easel.getByRole("heading", { name: "Troll" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Troll" })).toBeTruthy();
     expect(screen.queryByRole("complementary")).toBeNull();
     fireEvent.click(easel.getByRole("button", { name: "Details" }));
     expect(screen.getByRole("complementary", { name: "Editor: foe.troll" })).toBeTruthy();
@@ -140,8 +144,27 @@ describe("Foundry shell", () => {
     fireEvent.click(screen.getByText("More"));
     fireEvent.click(screen.getByRole("button", { name: "All pieces as a list" }));
     expect(screen.getByRole("region", { name: "Release" }).textContent).toMatch(/Release check/);
-    fireEvent.click(screen.getByRole("button", { name: "‹ Wall" }));
+    fireEvent.click(screen.getByRole("button", { name: "All pieces" }));
     expect(screen.getByRole("main", { name: "Wall" })).toBeTruthy();
+  });
+
+  it("opens a pack to its beats, and a beat and what no beat uses from there", () => {
+    const bindings = [
+      { id: "calm", beat: "ambient.idle", scope: {}, refs: ["hall-chain"] },
+      { id: "month", beat: "month.start", scope: {}, refs: ["foe.troll"] },
+    ];
+    const beats = beatsOf({ rows, bindings, pack: base, base });
+    render(foundry({ listed: false, beats }));
+    const main = within(screen.getByRole("main", { name: "All beats" }));
+    const cards = main.getAllByRole("button").filter((el) => el.className === "beat-card");
+    expect(cards).toHaveLength(2);
+    expect(cards.map((card) => card.textContent).join(" ")).not.toMatch(/calm|month\.start/);
+    fireEvent.click(main.getByRole("button", { name: "Show them" }));
+    expect(main.getAllByRole("button").some((el) => el.className.startsWith("tile"))).toBe(true);
+    fireEvent.click(main.getByRole("button", { name: "See every piece" }));
+    expect(screen.getByRole("main", { name: "Wall" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "All beats" }));
+    expect(screen.getByRole("main", { name: "All beats" })).toBeTruthy();
   });
 
   it("says what the pack is missing and opens the Studio drawer from it", async () => {
@@ -171,7 +194,7 @@ describe("Foundry shell", () => {
 
   it("shows quiet Gamefoundry and compile status in the top bar", async () => {
     shell();
-    const bar = within(screen.getByRole("banner"));
+    const bar = within(screen.getByRole("toolbar", { name: "Pack tools" }));
     fireEvent.click(bar.getByText("Gamefoundry: Connect"));
     expect(await bar.findByText("Gamefoundry: off")).toBeTruthy();
     expect(bar.getByText("Compile on save: on")).toBeTruthy();
@@ -191,8 +214,9 @@ const api = (routes: Record<string, () => Response>) =>
   );
 
 const pill = () =>
-  within(screen.getByRole("banner")).getByText(/^(Compile(:| on save)|Preview updated)/)
-    .textContent;
+  within(screen.getByRole("toolbar", { name: "Pack tools" })).getByText(
+    /^(Compile(:| on save)|Preview updated)/,
+  ).textContent;
 const clickCompile = () => fireEvent.click(screen.getByRole("button", { name: "Compile" }));
 const compiled = () => vi.waitFor(() => expect(pill()).toBe("Preview updated"));
 
@@ -242,14 +266,14 @@ describe("Foundry compile status", () => {
   });
 });
 
-it("resumes only existing rows from this pack without contacting Gamefoundry", async () => {
+it("resumes only existing rows from this pack, asking for nothing but GameFoundry's status", async () => {
   localStorage.setItem("artdesign.resume.base", "assets:foe.troll");
   const { rerender } = render(foundry({ listed: false }));
   expect(await screen.findByRole("button", { name: /Resume · Troll/ })).toBeTruthy();
   localStorage.setItem("artdesign.resume.other", "assets:removed");
   rerender(foundry({ packId: "other", listed: false }));
   expect(screen.queryByText(/Resume ·/)).toBeNull();
-  expect(fetch).not.toHaveBeenCalled();
+  for (const [url] of vi.mocked(fetch).mock.calls) expect(url).toBe("/api/gamefoundry");
   localStorage.clear();
 });
 
@@ -279,7 +303,7 @@ it("stays busy after a save until the saved rows arrive, so leaving asks nothing
       <Page initialRow="characters:sage" />
     </Suspense>,
   );
-  const leave = () => fireEvent.click(screen.getByRole("button", { name: "‹ Wall" }));
+  const leave = () => fireEvent.click(screen.getByRole("button", { name: "The list" }));
   fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expect(router.refresh).toHaveBeenCalledTimes(1);

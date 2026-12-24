@@ -9,9 +9,13 @@ const box = async (locator: Locator) => {
   return found;
 };
 
-test("a 48px top bar over the stage and a 360px inspector", async ({ page }) => {
+test("the 76px header and the tool bar over the stage and a 360px inspector", async ({ page }) => {
   await openRow(page, BASE_ID, "assets:bd.dawn", "bd.dawn");
-  expect(await box(page.getByRole("banner"))).toMatchObject({ y: 0, height: 48 });
+  expect(await box(page.getByRole("banner"))).toMatchObject({ y: 0, height: 76 });
+  expect(await box(page.getByRole("toolbar", { name: "Pack tools" }))).toMatchObject({
+    y: 76,
+    height: 48,
+  });
   const stage = await box(page.getByRole("main", { name: "Center Stage" }));
   const inspector = await box(page.getByRole("region", { name: "Inspector" }));
   expect(stage.x).toBe(0);
@@ -57,8 +61,8 @@ test("opening the drawer leaves the columns in place and takes the focus", async
 
 test("the drawer keeps its content when Back changes the pack under it", async ({ page }) => {
   await openList(page, BASE_ID);
-  await page.getByLabel("Pack").selectOption(STORY_ID);
-  await page.getByText("More", { exact: true }).click();
+  await page.getByLabel("Pack", { exact: true }).selectOption(STORY_ID);
+  await page.locator(".menu > summary").click();
   await expect(page.getByText(/^story: /)).toBeVisible();
   await page.getByRole("button", { name: /^Missing \(\d+\)$/ }).click();
   const drawer = page.getByRole("dialog", { name: "Studio" });

@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { AiStatus } from "../lib/ai-types.ts";
 import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
+import type { BeatGroup } from "../lib/beats.ts";
 import type { AutoCompile, CompileReport, ReportIssue } from "../lib/compile-report.ts";
 import { storedValueFor } from "../lib/edit-target.ts";
 import { missingCount } from "../lib/entities.ts";
@@ -20,9 +21,11 @@ import { subjectOf } from "../lib/subject.ts";
 import { AllPieces, factsOf } from "./AllPieces.tsx";
 import { asNotice, call, type Notice, saveOp, saveRow } from "./api.ts";
 import { BriefReview } from "./BriefReview.tsx";
+import { BeatWall } from "./beats/BeatWall.tsx";
 import { Easel } from "./easel/Easel.tsx";
 import type { ViewName } from "./easel/view.ts";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
+import { Header } from "./Header.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
 import { type Opened, openedAt } from "./opened.ts";
 import { draftGroups, Release, Review, type Snapshot, standInsOf } from "./Review.tsx";
@@ -53,7 +56,11 @@ type Props = {
   rows: Row[];
   /** The pieces in story order, under plain names. */
   wall: WallGroup[];
-  /** Open as the list (`?view=list`), not the wall. */
+  /** The pack as its beats. A pack with none opens to its pieces. */
+  beats: BeatGroup[];
+  /** The pieces no beat plays. */
+  unused: WallGroup[];
+  /** Open as the list (`?view=list`), not the beats. */
   listed: boolean;
   packsDir: string;
   initialRow: string | null;
@@ -128,28 +135,46 @@ function IssueList({ title, issues }: { title: string; issues: ReportIssue[] }) 
   );
 }
 
-type Place = { piece: string | null; details: boolean; home?: "wall" | "list" };
+type Home = "beats" | "wall" | "list";
+const isHome = (value: string | null): value is Home =>
+  value === "beats" || value === "wall" || value === "list";
 
-/** Where the page is: a piece (on the easel, or its details), else the wall or the list. */
+/** Where the page is: a piece (on the easel, or its details), a beat, else one of the home screens. */
+type Place = {
+  piece: string | null;
+  /** The beat on the desk, or the one the piece was opened from. */
+  beat: string | null;
+  details: boolean;
+  home?: Home;
+};
+
 function placeIn(hash: string): Place | null {
   const place = new URLSearchParams(hash.slice(1));
   const piece = place.get("piece");
-  if (piece) return { piece, details: place.has("details") };
+  const beat = place.get("beat");
+  if (piece || beat) return { piece, beat, details: piece !== null && place.has("details") };
   const home = place.get("at");
-  return home === "wall" || home === "list" ? { piece: null, details: false, home } : null;
+  return isHome(home) ? { piece: null, beat: null, details: false, home } : null;
 }
 
-const show = (piece: string | null, home: "wall" | "list", details = false) => {
-  const place: Record<string, string> = piece
-    ? { piece, ...(details ? { details: "1" } : {}) }
-    : { at: home };
+const show = (piece: string | null, beat: string | null, home: Home, details = false) => {
+  const place: Record<string, string> = {
+    ...(beat ? { beat } : {}),
+    ...(piece ? { piece, ...(details ? { details: "1" } : {}) } : beat ? {} : { at: home }),
+  };
   const hash = `#${new URLSearchParams(place)}`;
   if (location.hash !== hash) history.pushState(null, "", hash);
 };
 
+const HOME_NAMES: Record<Home, string> = {
+  beats: "All beats",
+  wall: "All pieces",
+  list: "The list",
+};
+
 const dirty = () =>
   !!document.querySelector(
-    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.easel[data-dirty="true"],.easel [data-dirty="true"]',
+    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.easel[data-dirty="true"],.easel [data-dirty="true"],.desk[data-dirty="true"]',
   );
 
 export function Foundry(props: Props) {
@@ -159,8 +184,11 @@ export function Foundry(props: Props) {
   const [details, setDetails] = useState(props.detailed === true);
   /** The view chosen for a piece. It outlives the easel, which opens anew after a conflict. */
   const [start, setStart] = useState<{ key: string; view: ViewName | null } | null>(null);
-  /** What shows when no piece is open. */
-  const [home, setHome] = useState<"wall" | "list">(props.listed ? "list" : "wall");
+  const first: Home = props.listed ? "list" : props.beats.length > 0 ? "beats" : "wall";
+  /** What shows when nothing is open. */
+  const [home, setHome] = useState<Home>(first);
+  /** The beat on the desk. It stays while one of its pieces is open, so back returns to it. */
+  const [beatId, setBeat] = useState<string | null>(null);
   /** The beat a bound asset was opened from, so "Back to beat" returns to it. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -207,7 +235,8 @@ export function Foundry(props: Props) {
     setActivePack(props.packId);
     setSelected(props.initialRow);
     setDetails(props.detailed === true);
-    setHome(props.listed ? "list" : "wall");
+    setHome(first);
+    setBeat(null);
     setReturnTo(null);
     setReview(props.reviewKey);
     setNotice(null);
@@ -244,30 +273,46 @@ export function Foundry(props: Props) {
     setSelected(key);
     setDetails(inDetails);
     setReturnTo(null);
-    show(key, home, inDetails);
+    show(key, beatId, home, inDetails);
   };
-  const goHome = (to: "wall" | "list") => {
+  const goHome = (to: Home) => {
     if (!mayLeave()) return;
     setSelected(null);
+    setBeat(null);
     setReturnTo(null);
     setHome(to);
-    show(null, to);
+    show(null, null, to);
   };
-  // Back and Forward move between the wall, the list and the pieces opened from them. The place is
+  const openBeat = (id: string) => {
+    if (!mayLeave()) return;
+    setSelected(null);
+    setBeat(id);
+    setReturnTo(null);
+    show(null, id, home);
+  };
+  // Back and Forward move between the home screens, the beats and the pieces opened from them. The place is
   // kept in the address's `#`, which the server never sees, so nothing reloads.
   const walk = useRef<(place: string) => void>(() => {});
   walk.current = (hash) => {
     const place: Place = placeIn(hash) ?? {
       piece: props.initialRow,
+      beat: null,
       details: props.detailed === true,
+      home: first,
     };
     const key = place.piece;
-    if (key === selected && (key ? place.details === details : place.home === home)) return;
+    if (
+      key === selected &&
+      place.beat === beatId &&
+      (key ? place.details === details : place.beat !== null || place.home === home)
+    )
+      return;
     if (!mayLeave()) {
-      show(selected, home, details);
+      show(selected, beatId, home, details);
       return;
     }
     setSelected(key);
+    setBeat(place.beat);
     setDetails(place.details);
     setReturnTo(null);
     if (place.home) setHome(place.home);
@@ -313,7 +358,7 @@ export function Foundry(props: Props) {
     setSelected(key);
     setDetails(true);
     setReturnTo(beatKey);
-    show(key, home, true);
+    show(key, beatId, home, true);
   };
 
   const closeStudio = useCallback(() => {
@@ -446,11 +491,13 @@ export function Foundry(props: Props) {
 
   // What stands on the easel. A beat, a pool or a cue has nothing to look at: it opens in Details.
   const subject = row && subjectOf(row, props.rows);
-  const surface = !row ? home : subject && !details ? "easel" : "piece";
+  const beat = props.beats.flatMap((group) => group.beats).find((item) => item.id === beatId);
+  const surface = row ? (subject && !details ? "easel" : "piece") : beat ? "desk" : home;
   // A save made among the artwork says how the pack stands in one line; the report is one step away.
   const brief =
     report !== null &&
-    (surface === "wall" || surface === "easel") &&
+    surface !== "list" &&
+    surface !== "piece" &&
     whole !== report &&
     lastCompile !== null &&
     "report" in lastCompile &&
@@ -491,9 +538,15 @@ export function Foundry(props: Props) {
       )}
     </>
   );
-  /** The pack's own upkeep. Folded away on the wall. */
+  /** The pack's own upkeep. Folded away among the artwork. */
   const tools = (
     <>
+      {surface === "beats" &&
+        drafts.map(([pack, items]) => (
+          <button key={pack} type="button" onClick={() => open(pack, items[0]?.key ?? "", true)}>
+            Review {items.length} {pack} {items.length === 1 ? "draft" : "drafts"}
+          </button>
+        ))}
       {surface !== "list" && (
         <button type="button" onClick={() => goHome("list")}>
           All pieces as a list
@@ -536,28 +589,37 @@ export function Foundry(props: Props) {
     </>
   );
 
+  const back = row
+    ? beat
+      ? { label: beat.title, go: () => openBeat(beat.id) }
+      : { label: HOME_NAMES[home], go: () => goHome(home) }
+    : beat || (home !== "beats" && props.beats.length > 0)
+      ? { label: HOME_NAMES.beats, go: () => goHome("beats") }
+      : home === "list"
+        ? { label: HOME_NAMES.wall, go: () => goHome("wall") }
+        : undefined;
+
   return (
     <div className={`foundry on-${surface}`}>
+      <Header
+        inert={studioOpen}
+        back={back}
+        name={row ? (piece?.title ?? row.name) : beat ? beat.title : picker}
+        menu={surface === "beats" || surface === "wall" ? <Menu>{tools}</Menu> : undefined}
+      >
+        {(surface === "beats" || surface === "wall" || surface === "desk") && conversation}
+      </Header>
       {(surface === "list" || surface === "piece") && (
-        <header className="topbar" inert={studioOpen}>
-          <button type="button" className="ghost" onClick={() => goHome("wall")}>
-            ‹ Wall
-          </button>
+        <div className="topbar" role="toolbar" aria-label="Pack tools" inert={studioOpen}>
           {surface === "piece" && row && subject && (
             <button type="button" className="ghost" onClick={() => select(row.key)}>
               Easel
             </button>
           )}
-          {surface === "piece" && home === "list" && (
-            <button type="button" className="ghost" onClick={() => goHome("list")}>
-              List
-            </button>
-          )}
           {conversation}
           <span className="spacer" />
-          {picker}
           {tools}
-        </header>
+        </div>
       )}
 
       <div className={`notices ${studioOpen ? "over" : ""}`}>
@@ -635,17 +697,23 @@ export function Foundry(props: Props) {
         )}
       </div>
 
+      {surface === "beats" && (
+        <div className="home-layer" inert={studioOpen}>
+          <BeatWall
+            groups={props.beats}
+            unused={props.unused}
+            rows={props.rows}
+            onBeat={openBeat}
+            onPiece={(key) => open(props.packId, key)}
+            onPieces={() => goHome("wall")}
+          />
+        </div>
+      )}
+
       {surface === "wall" && (
-        <div inert={studioOpen}>
+        <div className="home-layer" inert={studioOpen}>
           <Wall
             key={props.packId}
-            title={picker}
-            tools={
-              <>
-                {conversation}
-                <Menu>{tools}</Menu>
-              </>
-            }
             rows={props.rows}
             groups={props.wall}
             recent={recent}
@@ -678,7 +746,7 @@ export function Foundry(props: Props) {
             }
             start={start?.key === row.key ? start.view : null}
             onView={(view) => setStart({ key: row.key, view })}
-            onWall={() => goHome(home)}
+            onLeave={() => back?.go()}
             onDetails={() => select(row.key, true)}
             saveEntry={saveEntry}
           />
@@ -764,7 +832,7 @@ export function Foundry(props: Props) {
                     afterWrite,
                     notify,
                   }}
-                  onClose={() => (subject ? select(row.key) : goHome(home))}
+                  onClose={() => (subject ? select(row.key) : back?.go())}
                   onAction={(action) => storyAction(row, action)}
                   onBack={
                     returnTo === null
@@ -840,7 +908,7 @@ export function Foundry(props: Props) {
   );
 }
 
-/** The wall's one menu. It closes on a choice, on Escape and on a click elsewhere. */
+/** The header's one menu. It closes on a choice, on Escape and on a click elsewhere. */
 function Menu({ children }: { children: React.ReactNode }) {
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {

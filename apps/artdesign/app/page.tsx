@@ -1,4 +1,5 @@
 import { Foundry, type PackOption } from "../components/Foundry.tsx";
+import { beatsOf, usedBy } from "../lib/beats.ts";
 import { ERROR_CODES, errorText, GfError } from "../lib/errors.ts";
 import { wallOf } from "../lib/names.ts";
 import { loadConfig } from "../lib/server/config.ts";
@@ -33,6 +34,19 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       releaseSnapshot(ws),
       markStandIns(ws),
     ]);
+    const wall = wallOf({
+      rows,
+      pack: ws.active.raw,
+      base: ws.base.raw,
+      story: ws.mode === "story",
+    });
+    const beats = beatsOf({
+      rows,
+      bindings: ws.active.bindings,
+      pack: ws.active.raw,
+      base: ws.base.raw,
+    });
+    const used = usedBy(beats, rows);
     return (
       <Foundry
         key={JSON.stringify([one(params.row), one(params.review)])}
@@ -45,11 +59,13 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         packName={ws.active.pack.name}
         baseId={ws.base.id}
         rows={rows}
-        wall={wallOf({
-          rows,
-          pack: ws.active.raw,
-          base: ws.base.raw,
-          story: ws.mode === "story",
+        wall={wall}
+        beats={beats}
+        unused={wall.flatMap((group) => {
+          const pieces = group.pieces.filter(
+            (piece) => piece.look !== "plain" && !used.has(piece.key.replace(/^assets:/, "")),
+          );
+          return group.folded || pieces.length === 0 ? [] : [{ ...group, pieces }];
         })}
         listed={one(params.view) === "list"}
         packsDir={config.packsDir}
