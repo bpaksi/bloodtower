@@ -1,3 +1,4 @@
+import type { SetupManifest } from "@dark-tower/pack-core";
 import type { StoryPlayData } from "./storyPlay.ts";
 
 /** Story metadata the shell loops use. No I/O; tests pass fixtures. */
@@ -37,6 +38,8 @@ export type ShellStory = {
   card: ShellStoryCard;
   settings: StorySetting[];
   setup: SetupStep[];
+  /** What this game sets out (DEC-1010). With it `setup` is the one list the engine words from it. */
+  setupManifest?: SetupManifest;
   heroes: { id: string; name: string; card?: HeroCardData }[];
   /** The pack's quests and chapter plan for a real game (F1/03). Absent: the story plays bare. */
   play?: StoryPlayData;
@@ -46,7 +49,7 @@ export type ShellStory = {
 export const ENGINE_SETUP_STEPS: readonly SetupStep[] = [
   {
     id: "seals-and-skulls",
-    label: "Place the seals on the tower and load the skulls into the chute.",
+    label: "Fit all 12 seals in the Tower. Keep the skulls beside it.",
   },
 ];
 

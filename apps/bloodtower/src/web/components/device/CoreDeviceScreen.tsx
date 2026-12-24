@@ -87,9 +87,9 @@ const SCREEN_TITLE: Record<string, string> = {
   "pick-story": "Pick a story",
   "game-settings": "Game settings",
   "table-join": "Join",
-  "base-board": "Base board",
-  "tower-choice": "The tower",
-  "tower-wake": "The tower",
+  "base-board": "The Board",
+  "tower-choice": "Use the Tower tonight?",
+  "tower-wake": "The Tower",
   "claim-heroes": "Who will you play?",
   setup: "Board setup",
   "piece-check": "Piece check",
@@ -105,7 +105,7 @@ const SCREEN_TITLE: Record<string, string> = {
 const STEP_CONTEXT: Record<string, string> = {
   splash: "Splash",
   "table-join": "Join",
-  "base-board": "Base board",
+  "base-board": "The Board",
   "tower-choice": "Tower",
   "tower-wake": "Tower",
   "pick-story": "Pick Story",
@@ -1252,7 +1252,18 @@ export function CoreDeviceScreen({
   const onStats =
     onSessionScreen && view.actions.some((action) => action.promptId === STATS_PLAY_AGAIN_PROMPT);
   // The steps are on the Story board; the iPad shows only its one button (SCR-022).
-  const stepsOnBoard = view.screen === "base-board";
+  const setupList = view.setupList ?? null;
+  const stepsOnBoard = view.screen === "tower-choice";
+  // The list is whole on the TV. An iPad says to follow it, or names the Tower's row (DEC-1010).
+  const towerRow =
+    setupList?.id === "tower" ? setupList.rows.findLast((row) => row.state === "now") : undefined;
+  const listLine = !setupList
+    ? null
+    : setupList.id !== "tower"
+      ? "Follow the list on the TV. Press Done when everything on it is in place."
+      : setupList.rows.every((row) => row.state === "done")
+        ? "Everything on the TV’s list is done."
+        : towerRow?.text;
 
   if (view.screen === "splash" || sessionOver) {
     // Nothing to press before the night or after it: the painting, and what the table waits for.
@@ -1465,7 +1476,9 @@ export function CoreDeviceScreen({
               ? "The story begins"
               : view.chance
                 ? view.chance.title
-                : (SCREEN_TITLE[view.screen] ?? view.screen)}
+                : view.setupList
+                  ? view.setupList.title
+                  : (SCREEN_TITLE[view.screen] ?? view.screen)}
         </h1>
         {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
         {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
@@ -1647,8 +1660,14 @@ export function CoreDeviceScreen({
                 ? "Look up. The story is on the TV."
                 : view.chance
                   ? purseLine(view.chance)
-                  : view.shows}
+                  : (listLine ?? view.shows)}
             </p>
+            {/* @bt-visual-ignore: the Tower's own answer, under the row it belongs to */}
+            {towerRow && view.shows !== towerRow.text ? (
+              <p className="mt-2 text-[var(--bt-muted)]" data-tower-answer="">
+                {view.shows}
+              </p>
+            ) : null}
             {skullNote ? (
               <p className="mt-2 text-lg" data-day-step="skull">
                 {skullNote}
@@ -1791,6 +1810,11 @@ export function CoreDeviceScreen({
             ) : null}
             {showMoveMap ? (
               <section className="bt-move-map" data-move-map aria-label="Move">
+                {view.firstMoveHint ? (
+                  <p className="bt-first-move" data-first-move="">
+                    {view.firstMoveHint}
+                  </p>
+                ) : null}
                 <p className="bt-tower-up" data-tower-up>
                   <span aria-hidden="true">▲</span> The Tower
                 </p>

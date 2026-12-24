@@ -806,7 +806,7 @@ describe("C2/06 session screen", () => {
     expect(yes.state.enter?.step).toBe("choice");
     expect(yes.effects.filter((effect) => effect.kind === "tower-command")).toHaveLength(0);
     const choices = yes.state.offered.filter((offer) => offer.open).map((offer) => offer.actionId);
-    expect(choices).toEqual(["tower-connect", "play-without-tower"]);
+    expect(choices).toEqual(["confirm", "play-without-tower"]);
     // Playing on without the tower ends the block at Pick story.
     const without = stepShell(
       yes.state,

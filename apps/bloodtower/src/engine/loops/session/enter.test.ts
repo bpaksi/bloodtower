@@ -5,9 +5,10 @@ import { project } from "../../views/project.ts";
 import { enterConnectEvents, enterWithoutEvents } from "./enterKit.ts";
 import type { ShellEvent } from "./events.ts";
 import { TEST_STORY } from "./pack.ts";
+import { BOARD_LIST_ROWS } from "./setupList.ts";
 import { initialShellState, type ShellState } from "./state.ts";
 import { type ShellStepResult, stepShell } from "./stepShell.ts";
-import { BASE_BOARD_STEPS, projectShellView } from "./view.ts";
+import { projectShellView } from "./view.ts";
 
 const press = (promptId: string, actionId: string, deviceId = "ipad-0"): PressEvent => ({
   kind: "press",
@@ -56,9 +57,9 @@ describe("enter runs MEC-039 in order", () => {
 
     state = stepShell(state, { kind: "device-join", v: 1, deviceId: "ipad-0" }).state;
     expect(state.screen).toBe("base-board");
-    expect(openActions(state)).toEqual(["base-board-done:Board is set up"]);
+    expect(openActions(state)).toEqual(["base-board-done:Done: the Board is ready"]);
     const board = project(projectShellView(state), { kind: "board" });
-    expect(board.levels.at(-1)?.shows.split("\n")).toEqual([...BASE_BOARD_STEPS]);
+    expect(board.levels.at(-1)?.shows.split("\n")).toEqual([...BOARD_LIST_ROWS]);
 
     const ran = trace(state, [
       press("base-board-done", "board-set-up"),
@@ -89,15 +90,15 @@ describe("enter runs MEC-039 in order", () => {
     expect(ran.state.towerLinked).toBe(false);
   });
 
-  it("the tower choice offers exactly Connect Tower and Play without Tower", () => {
+  it("the tower choice offers exactly Use the Tower and Play without the Tower", () => {
     const state = trace(start(), enterWithoutEvents().slice(0, 2)).state;
     expect(state.screen).toBe("tower-choice");
     expect(openActions(state)).toEqual([
-      "tower-connect:Connect Tower",
-      "play-without-tower:Play without Tower",
+      "tower-connect:Use the Tower",
+      "play-without-tower:Play without the Tower",
     ]);
     const device = project(projectShellView(state), { kind: "device", deviceId: "ipad-0" });
-    expect(device.shows).toBe("Wake the tower, or play tonight without it?");
+    expect(device.shows).toBe("Use the Tower tonight?");
   });
 
   it("one iPad's press finishes the board setup; a second press changes nothing", () => {
@@ -127,11 +128,11 @@ describe("enter runs MEC-039 in order", () => {
     const view = projectShellView(state);
     expect(view.levels.at(-1)).toMatchObject({
       label: "Tower not found",
-      shows: "The tower did not answer. Try again, or play without it.",
+      shows: "The Tower did not answer. Try again, or play without it.",
     });
     expect(openActions(state)).toEqual([
-      "tower-connect:Connect Tower",
-      "play-without-tower:Play without Tower",
+      "tower-connect:Use the Tower",
+      "play-without-tower:Play without the Tower",
     ]);
 
     const second = trace(state, [
@@ -163,7 +164,7 @@ describe("enter runs MEC-039 in order", () => {
 });
 
 describe("game setup has no tower step", () => {
-  it("runs pick-story, game-settings, claim-heroes, setup, play with no tower command after the Enter", () => {
+  it("runs pick-story, game-settings, claim-heroes, setup, play, and only the last press sounds the Tower (CUE-001)", () => {
     let state = trace(start(), enterConnectEvents()).state;
     const screens = new Set<string>();
     const commands: string[] = [];
@@ -193,7 +194,8 @@ describe("game setup has no tower step", () => {
     expect(state.screen).toBe("play");
     expect([...screens]).toEqual(["pick-story", "game-settings", "claim-heroes", "setup", "play"]);
     // Setup asks nothing of the tower: the purse rolls on the TV unless a player asks for its lights.
-    expect(commands).toEqual([]);
+    // The press that starts the story sounds Game Start, once.
+    expect(commands).toEqual(["sound.play-stateful"]);
     expect(state.setupSteps.map((step) => step.id)).toEqual([
       "seals-and-skulls",
       "place-heroes",

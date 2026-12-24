@@ -244,7 +244,7 @@ describe("C2/08 the pause (DEC-301, DEC-711)", () => {
     state = step(state, press(reconnect?.promptId ?? "", "reconnect"));
     const during = projectShellView(state);
     expect(during.screen).toBe("tower-wake");
-    expect(during.levels.at(-1)?.shows).toBe("Calling the tower back...");
+    expect(during.levels.at(-1)?.shows).toBe("Calling the Tower back...");
     expect(during.actions.filter((action) => action.open)).toEqual([]);
   });
 

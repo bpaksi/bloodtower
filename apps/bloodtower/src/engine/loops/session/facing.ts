@@ -34,6 +34,8 @@ const DIRECTION: Record<KingdomId, string> = { N: "North", E: "East", S: "South"
 
 export const facingPickPrompt = (kingdom: KingdomId): string => `tower-facing-${kingdom}`;
 
+export const kingdomSide = (kingdom: KingdomId): string => DIRECTION[kingdom];
+
 /** "Arisilon (North)". The physical Board's kingdoms are the engine's own. */
 export const kingdomLabel = (kingdom: KingdomId): string => {
   const name = PROVING_GROUNDS_BOARD.kingdoms.find((row) => row.id === kingdom)?.name ?? kingdom;
@@ -109,7 +111,7 @@ const moveTo = (
 ): void => {
   const at = { step, failed, ...(light ? { light } : {}) };
   if (state.reconnect) state.reconnect = { ...state.reconnect, ...at };
-  else state.enter = at;
+  else state.enter = { ...at, ...(state.enter?.list ? { list: true } : {}) };
 };
 
 export const askFacing = (state: ShellState): void => moveTo(state, "facing");

@@ -97,7 +97,7 @@ describe("ChromeBar menu", () => {
 
   it("help lines cover every screen id in the spec", () => {
     expect(HELP_LINES["tower-choice"]).toBe(
-      "Tap Connect Tower to play with the tower, or Play without Tower for tonight.",
+      "Tap Use the Tower to set it up now, or Play without the Tower for tonight. Neither moves it.",
     );
     expect(HELP_LINES.play).toContain("The game is on.");
     expect(Object.values(HELP_LINES).every((line) => line.length > 0)).toBe(true);

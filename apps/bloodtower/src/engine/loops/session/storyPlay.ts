@@ -1,5 +1,5 @@
 import { type ChapterPlan, configureChapters } from "../chapter/chapters.ts";
-import type { PackNarration, PlayState } from "../chapter/playState.ts";
+import type { FirstMove, PackNarration, PlayState, StoryStart } from "../chapter/playState.ts";
 import { BASE_TUNING } from "../day/rules.ts";
 import {
   configureQuests,
@@ -23,7 +23,20 @@ export type StoryPlayData = {
   placements?: RandomPlacement[];
   /** Quest id → the character the pack names as that quest's boss (pack-v3). */
   bosses?: Record<string, string>;
+  /** Where the pack's heroes start (DEC-112, DEC-1009). Absent: the table's own start. */
+  start?: StoryStart;
+  /** The pack's first-move line (DEC-963), and its TV wording for one hero. */
+  firstMove?: FirstMove & { solo?: string };
 };
+
+/** Where a story started and its first-move line, kept from the press that started it. */
+export type StartedPlay = { start: StoryStart; firstMove: (FirstMove & { solo?: string }) | null };
+
+/** Kept as the story starts, so a pack changed during the opening does not move the heroes. */
+export const startedPlayFor = (
+  story: StoryPlayData | undefined,
+  fallback: StoryStart,
+): StartedPlay => ({ start: story?.start ?? fallback, firstMove: story?.firstMove ?? null });
 
 /**
  * Puts each randomly placed quest on its drawn space: a chapter quest with that id and no space of

@@ -145,6 +145,7 @@ export {
   SERVER_MESSAGE_TYPES,
   type ServerMessage,
   type SettingView,
+  type SetupListView,
   type SharedHelp,
   type SkullCountView,
   type StageBeatView,

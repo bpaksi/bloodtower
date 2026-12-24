@@ -16,6 +16,10 @@ export const setupBackPrompt = (stepId: string) => `back-setup-${stepId}`;
 export const chosenStory = (state: ShellState) =>
   state.stories.find((story) => story.card.id === state.chosenStoryId);
 
+/** The one setup step of a pack with a setup manifest: list C, "This game" (DEC-1010). */
+export const GAME_LIST_STEP_ID = "game-list";
+export const GAME_LIST_STEP = { id: GAME_LIST_STEP_ID, label: "This game" };
+
 /** The core setup step that hosts the game of chance (DEC-110 step 6, DEC-114, UI-045; copy `chance.title`). */
 export const PURSE_STEP_ID = "starting-purse";
 export const PURSE_STEP_LABEL = "Starting purse";
@@ -35,12 +39,14 @@ export const onPurseStep = (state: ShellState): boolean =>
 /**
  * The story's steps with the purse step added. The purse is a core step (DEC-110) that follows the
  * heroes' placement and comes before the story's extras; with no placement step it follows the seals.
+ * After a manifest's one list it is the last step.
  */
 const withPurseStep = (steps: readonly { id: string; label: string }[]) => {
   const rest = steps.filter((step) => step.id !== PURSE_STEP_ID);
   const after = Math.max(
     rest.findIndex((step) => step.id === "place-heroes"),
     rest.findIndex((step) => step.id === "seals-and-skulls"),
+    rest.findIndex((step) => step.id === GAME_LIST_STEP_ID),
   );
   const row = { id: PURSE_STEP_ID, label: PURSE_STEP_LABEL };
   return [...rest.slice(0, after + 1), row, ...rest.slice(after + 1)];

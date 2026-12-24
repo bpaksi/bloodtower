@@ -21,7 +21,7 @@ const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as cons
 const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 
 const LABELS: Record<(typeof SETUP_IDS)[number], string> = {
-  "seals-and-skulls": "Place the seals on the tower and load the skulls into the chute.",
+  "seals-and-skulls": "Fit all 12 seals in the Tower. Keep the skulls beside it.",
   "place-heroes": "Stand each hero on their start building.",
   "starting-purse": "Starting purse",
 };
