@@ -31,6 +31,10 @@ describe("a stack", () => {
 
   it("travels no further than its spare, less the part a drift keeps (ST-6)", () => {
     expect(stackIssues(stack)).toEqual([]);
+    // Exactly the limit is allowed, for a still image and a drifting one.
+    expect(stackIssues([layer("back", 0), layer("mist", 0.25, 0.1), layer("near", 0.35)])).toEqual(
+      [],
+    );
     const far = [layer("back", 0), layer("mid", 0.26, 0.05), layer("near", 0.36)];
     expect(stackIssues(far)).toMatchObject([
       { rule: "ST-6", code: "stack-travel", index: 1 },

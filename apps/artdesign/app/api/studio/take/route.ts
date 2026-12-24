@@ -11,7 +11,10 @@ import { studioAddTake } from "../../../../lib/server/studio.ts";
  */
 export async function POST(request: Request): Promise<Response> {
   try {
-    const { pack, id, file, timing, final } = await takeForm(request);
+    const { pack, id, file, timing, final } = await takeForm(
+      request,
+      "Choose one file up to 50 MiB.",
+    );
     if (typeof pack !== "string" || typeof id !== "string" || !(file instanceof File)) {
       throw new GfError("GF_BAD_REQUEST", '"pack", "id" and "file" are required.');
     }

@@ -15,6 +15,12 @@ export const STACK_SPARE = 0.35;
 
 /** The part of the spare a drifting image keeps for its sway, end to end. */
 export const STACK_DRIFT_SPARE = 0.1;
+/** What is left for it to travel. Written out, since 0.35 - 0.1 is a hair under 0.25 in floats. */
+export const STACK_DRIFTING_SPARE = 0.25;
+
+/** The furthest an image may travel over a whole move. */
+export const travelLimit = (layer: { readonly drift?: number | undefined }): number =>
+  layer.drift === undefined ? STACK_SPARE : STACK_DRIFTING_SPARE;
 
 export const stackLayerSchema = z.strictObject({
   /** What the image holds, such as "Near trees". */
@@ -45,7 +51,7 @@ export function stackIssues(
         message: `"${layer.name}" is the back, and the back does not drift by itself.`,
       });
     }
-    const spare = STACK_SPARE - (layer.drift === undefined ? 0 : STACK_DRIFT_SPARE);
+    const spare = travelLimit(layer);
     if (layer.travel > spare) {
       found.push({
         rule: "ST-6",

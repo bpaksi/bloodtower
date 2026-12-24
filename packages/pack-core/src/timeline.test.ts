@@ -100,7 +100,7 @@ describe("timelineIssues", () => {
       problems([
         p1,
         picture("p2", 4600, 5400, { ref: "pictures", ...fade(400) }),
-        move({ fit: true, travel: [0.02, 0.2, 0.35] }),
+        move({ fit: true, travel: [0.02, 0.25, 0.35] }),
         { ...line, caption: "line" },
         { id: "mouth", track: "mouth", follows: "l1", character: "sage", mood: "sad" },
         sound("a1", "ambience", "wind"),
@@ -305,11 +305,23 @@ describe("nestedTimelineIssues", () => {
     const all = {
       ...assets,
       chained: parse({ type: "chain", steps: [{ ref: "beats", transition: "cut" }] }),
+      bedded: parse({
+        type: "chain",
+        steps: [{ ref: "hall", transition: "cut" }],
+        ambient: "beat",
+      }),
+      scored: parse({
+        type: "chain",
+        steps: [{ ref: "hall", transition: "cut" }],
+        music: "beats",
+      }),
       layered: parse({ type: "composite", layers: { backdrop: "beat" } }),
     };
     expect(nestedTimelineIssues(assets)).toEqual([]);
     expect(nestedTimelineIssues(all).map(({ id, issue }) => `${id} ${issue.rule}`)).toEqual([
       "chained TL-9",
+      "bedded TL-9",
+      "scored TL-9",
       "layered TL-9",
     ]);
   });
