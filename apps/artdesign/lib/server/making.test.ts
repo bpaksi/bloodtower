@@ -13,9 +13,10 @@ import {
 import { join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tone } from "../fixtures-wav.ts";
 import { adopt, flatten } from "./adopt.ts";
 import { approveAsset } from "./approve.ts";
-import { addCandidate, candidates, PICTURE_MAX_BYTES } from "./candidates.ts";
+import { addCandidate, candidates, markParts, PICTURE_MAX_BYTES } from "./candidates.ts";
 import { compileOpenPack } from "./compile.ts";
 import { licenceOf } from "./licence.ts";
 import { rememberLookOnly } from "./look-only.ts";
@@ -51,12 +52,7 @@ const paint = async (width: number, height: number, colour: string, half = false
     .png()
     .toBuffer();
 };
-const wav = () => {
-  const bytes = Buffer.alloc(2044, 120);
-  bytes.write("RIFF", 0);
-  bytes.write("WAVEfmt ", 8);
-  return bytes;
-};
+const wav = (ms = 1500) => Buffer.from(tone({ ms }));
 
 const PACK = "ruined-keep";
 const file = () => join(packs.storyDir, "pack.json");

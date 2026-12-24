@@ -239,6 +239,7 @@ it("uses a take in either pack, says when it is small, and asks before a final o
       name="Road"
       saveEntry={async () => true}
       onMake={undefined}
+      nameOf={(who) => who}
     />,
   );
   fireEvent.click(await screen.findByRole("button", { name: /Take 1/ }));
@@ -263,6 +264,7 @@ it("approves only what was seen: the painting and every image over it", async ()
       name="Road"
       saveEntry={async () => true}
       onMake={undefined}
+      nameOf={(who) => who}
     />,
   );
   const approve = (await screen.findByRole("button", {

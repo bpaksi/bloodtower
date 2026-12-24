@@ -174,6 +174,15 @@ Each take is checked alone, so one bad file does not lose the good ones. Takes w
 
 A copied prompt gets a folder, `$BLOODTOWER_HOME/.artdesign/making/<run>`, and a block can name only files in it. A folder is cleared after 30 days when everything offered in it was pasted. Any other is listed at the foot of **Make** and never deleted, since it may hold a sound you paid for.
 
+### Making a line
+
+- **Spoken as** starts as the story's words. Add a pause, a sigh or a breath, or type a stutter as it should sound. The TV keeps the story's words.
+- A quote starts as its speaker's part and the rest as the Loremaster's. **Split** at a word or join parts, and choose who says each. The parts must stay the story's words, and the server checks that when you copy and when you paste.
+- **Copy all missing lines** makes one prompt for every line of the beat with no recording, and one paste brings them back. A line set to caption only is never one of them.
+- Recordings of parts come back as WAV files and are joined in order. One recording of several voices works too: under **Takes**, say where each part ends, and then it can be used.
+- A silent, damaged or cut-short recording is refused. One that may be cut off is kept, says so, and asks before it is used.
+- **Research** on a line shows who speaks with which voice, plays a recording of a voice when a pack has one, and lets you try another on this line or give it to the character.
+
 ## Configuration
 
 | Env | Default | What |

@@ -7,12 +7,15 @@ import { constants, type Stats } from "node:fs";
 import { mkdir, open, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, sep } from "node:path";
 import { stackIssues } from "@dark-tower/pack-core";
-import { TRACK_NAMES } from "../beat-timeline.ts";
+import { TRACK_NAMES, wordsOf } from "../beat-timeline.ts";
 import { errorText, GfError } from "../errors.ts";
-import { isWhere, makePrompt, type Wanted, type Where } from "../make-prompt.ts";
+import { type LinePart, NARRATOR, partsFit, partsOf, readParts, spokenOf } from "../line-parts.ts";
+import { isWhere, makePrompt, type SpokenPart, type Wanted, type Where } from "../make-prompt.ts";
 import { isObject } from "../objects.ts";
 import { type PastedTake, RUN, readTakes } from "../pasted.ts";
 import { packMediaUrl } from "../stage.ts";
+import { LOREMASTER_VOICE } from "../voices.ts";
+import { doubtOf, heardIn, joinWavs, readWav, type Wav } from "../wav.ts";
 import { clipName, type OpenBeat, openBeat, type PlacedClip } from "./beat-facts.ts";
 import { board, type Pin, pinCopy } from "./board.ts";
 import {
@@ -25,6 +28,7 @@ import {
   SOUND_MAX_BYTES,
   sha256,
   soundType,
+  type TakePart,
 } from "./candidates.ts";
 import type { Config } from "./config.ts";
 import { type Answer, answerFor, licenceOf, no, stricter } from "./licence.ts";
@@ -55,6 +59,10 @@ export type Ask = {
   stack?: { name: string }[] | undefined;
   /** The offered pictures the author ticked. */
   files: string[];
+  /** A line, in the parts it is spoken in. */
+  parts?: LinePart[] | undefined;
+  /** Other lines of this beat that go in the same prompt. */
+  others?: { clip: string; want: string; parts: LinePart[] }[] | undefined;
 };
 type RunPiece = {
   clip: string;
@@ -63,6 +71,8 @@ type RunPiece = {
   name: string;
   /** What the piece played when the prompt was copied, by its content. */
   painting?: string | undefined;
+  /** A line's parts as they were copied. A block names them by letter and never says their words. */
+  parts?: LinePart[] | undefined;
 };
 export type Run = {
   run: string;
@@ -207,9 +217,64 @@ export async function offered(
 const EXTENSIONS: Record<string, string> = { "/9j/": "jpg", iVBO: "png", UklG: "webp" };
 const extensionOf = (bytes: Buffer) => EXTENSIONS[bytes.toString("base64", 0, 3)] ?? "png";
 
-function wantedOf(open: OpenBeat, item: PlacedClip, ask: Ask): Wanted {
+type LineAsk = Pick<Ask, "want" | "parts" | "stack">;
+
+/** The line's parts, once they are known to be its words. */
+function partsFor(open: OpenBeat, item: PlacedClip, ask: LineAsk): LinePart[] | undefined {
+  const { clip, timeline } = item;
+  if (clip.track !== "dialogue") return undefined;
+  const caption = wordsOf(open.assets, clip);
+  const name = open.namer.clip(clip, timeline);
+  if (caption === undefined)
+    throw new GfError("GF_BAD_REQUEST", `“${name}” has no written words to speak.`);
+  const mouth = timeline.clips.find(
+    (other) => other.track === "mouth" && other.follows === clip.id,
+  );
+  const parts =
+    ask.parts ?? partsOf(caption, mouth?.track === "mouth" ? mouth.character : undefined);
+  if (!partsFit(parts, caption))
+    throw new GfError(
+      "GF_BAD_REQUEST",
+      `The parts of “${name}” are not the words of the line. The story has changed them, so split it again.`,
+    );
+  for (const { who } of parts)
+    if (who !== NARRATOR && !open.rows.some((row) => row.key === `characters:${who}`))
+      throw new GfError("GF_BAD_REQUEST", `Nobody in this pack is called ${who}.`);
+  return parts;
+}
+
+/** The voice a character has, and how it always sounds. */
+export function voiceOf(rows: OpenBeat["rows"], who: string): { voice: string; style: string } {
+  const value = rows.find((row) => row.key === `characters:${who}`)?.value;
+  const voice = isObject(value) && isObject(value.voice) ? value.voice : {};
+  return {
+    voice: isText(voice.voice) && voice.voice ? voice.voice : LOREMASTER_VOICE,
+    style: isText(voice.style) ? voice.style : "",
+  };
+}
+
+const spokenParts = (open: OpenBeat, parts: readonly LinePart[]): SpokenPart[] =>
+  parts.map((part) => {
+    const own = voiceOf(open.rows, part.who);
+    return {
+      id: part.id,
+      who: part.who === NARRATOR ? "Loremaster" : open.namer.character(part.who),
+      voice: part.voice ?? own.voice,
+      // How one voice sounds says nothing about another that is being tried.
+      style: part.voice === undefined || part.voice === own.voice ? own.style : "",
+      spoken: spokenOf(part),
+    };
+  });
+
+function wantedOf(
+  open: OpenBeat,
+  item: PlacedClip,
+  ask: LineAsk,
+  parts: LinePart[] | undefined,
+): Wanted {
   const { clip, timeline } = item;
   return {
+    ...(parts ? { parts: spokenParts(open, parts) } : {}),
     clip: clip.id,
     track: clip.track,
     kind: TRACK_NAMES[clip.track].toLowerCase(),
@@ -222,6 +287,23 @@ function wantedOf(open: OpenBeat, item: PlacedClip, ask: Ask): Wanted {
   };
 }
 
+type Asked = { item: PlacedClip & { row: string }; wanted: Wanted; parts: LinePart[] | undefined };
+
+/** Every piece one prompt asks for, checked against the saved beat. */
+function askedOf(open: OpenBeat, ask: Ask): Asked[] {
+  const others = ask.others ?? [];
+  const clips = [ask.clip, ...others.map(({ clip }) => clip)];
+  if (new Set(clips).size < clips.length)
+    throw new GfError("GF_BAD_REQUEST", "One line is asked for twice.");
+  return [ask, ...others].map((one) => {
+    const item = placed(open, one.clip);
+    if (one !== ask && item.clip.track !== "dialogue")
+      throw new GfError("GF_BAD_REQUEST", "Only lines can share a prompt.");
+    const parts = partsFor(open, item, one);
+    return { item, parts, wanted: wantedOf(open, item, one, parts) };
+  });
+}
+
 /** The prompt as it would be copied now. Reads only. */
 export async function readPrompt(root: string, config: Config, ask: Ask): Promise<string> {
   const open = await openBeat(config, ask.pack, ask.beat);
@@ -231,7 +313,7 @@ export async function readPrompt(root: string, config: Config, ask: Ask): Promis
   return makePrompt({
     where: ask.where,
     facts: open.facts,
-    wanted: [wantedOf(open, item, ask)],
+    wanted: askedOf(open, ask).map(({ wanted }) => wanted),
     files: files.map(({ name }, at) => ({ path: `given/${at + 1}`, name })),
   });
 }
@@ -260,6 +342,7 @@ export async function startRun(
         ? `A stack is cut from “${painting.name}”, so it has to go with the prompt. ${painting.why}`
         : "There is no picture here to take apart yet.",
     );
+  const asked = askedOf(open, ask);
   const run = randomUUID().replaceAll("-", "").slice(0, 20);
   const folder = resultsOf(root, run);
   await mkdir(join(folder, "given"), { recursive: true, mode: 0o700 });
@@ -273,7 +356,7 @@ export async function startRun(
       files.push({ path, name: file.name });
       sent.push({ name: file.name, sha256: sha256(bytes) });
     }
-    const wanted = [wantedOf(open, item, ask)];
+    const wanted = asked.map((one) => one.wanted);
     const results = { run, folder: await realpath(folder) };
     const prompt = makePrompt({ where: ask.where, facts: open.facts, wanted, files, results });
     await writeRun(root, {
@@ -284,15 +367,14 @@ export async function startRun(
       where: ask.where,
       created: new Date().toISOString(),
       prompt,
-      pieces: [
-        {
-          clip: item.clip.id,
-          row: item.row,
-          track: item.clip.track,
-          name: open.namer.clip(item.clip, item.timeline),
-          ...(ask.stack ? { painting: sent[0]?.sha256 } : {}),
-        },
-      ],
+      pieces: asked.map(({ item: { clip, row, timeline }, parts }) => ({
+        clip: clip.id,
+        row,
+        track: clip.track,
+        name: open.namer.clip(clip, timeline),
+        ...(ask.stack ? { painting: sent[0]?.sha256 } : {}),
+        ...(parts ? { parts } : {}),
+      })),
       sent,
       pasted: {},
     });
@@ -379,6 +461,8 @@ export type Keep = {
   target: { pack: string; row: string };
   track: string;
   made: Made;
+  /** A line's parts, when they are known. */
+  parts?: readonly LinePart[] | undefined;
   /** Reads one of the take's files. */
   read: (file: string, most: number) => Promise<Buffer>;
 };
@@ -390,13 +474,109 @@ const filesOfTake = (take: PastedTake): string[] => {
 };
 const nameOf = (file: string) => file.split(/[\\/]/).pop() ?? file;
 
+const asTold = ({ who, words, spoken }: LinePart): TakePart => ({
+  who,
+  words,
+  ...(spoken === undefined ? {} : { spoken }),
+});
+
+/** What can be heard in one recording, or a refusal when that is nothing. */
+function listened(file: string, bytes: Buffer): { wav: Wav; stops: boolean } | undefined {
+  if (soundType(bytes) !== "wav") return undefined;
+  const wav = readWav(bytes, nameOf(file));
+  const heard = heardIn(wav);
+  if (heard?.silent) throw refused(`${nameOf(file)} is silent.`);
+  return { wav, stops: heard?.stops ?? false };
+}
+
+type Heard = {
+  part: string | undefined;
+  file: string;
+  bytes: Buffer;
+  wav?: Wav;
+  stops?: boolean;
+};
+
+/** A line as one take: one recording of all of it, or one for each part, joined in order. */
+async function keepLine(take: PastedTake, keep: Keep): Promise<Candidate> {
+  const { root, target, track, made, read, parts } = keep;
+  const files =
+    take.is === "file"
+      ? [{ part: undefined, file: take.file }]
+      : take.is === "parts"
+        ? take.parts
+        : [];
+  const heard: Heard[] = [];
+  for (const { part, file } of files) {
+    const bytes = await read(file, SOUND_MAX_BYTES);
+    refuseWrongKind(track, file, bytes);
+    heard.push({ part, file, bytes, ...listened(file, bytes) });
+  }
+  const [first] = heard;
+  if (!first) throw refused("A line needs a recording.");
+  const doubt = (list: readonly { wav?: Wav; stops?: boolean; words: string }[]) =>
+    list
+      .map(({ wav, stops, words }) => wav && doubtOf(wav.ms, words, stops ?? false))
+      .find((why) => why !== undefined);
+  const more = (told: TakePart[] | undefined, why: string | undefined) => ({
+    made,
+    ...(told ? { parts: told } : {}),
+    ...(why ? { doubt: why } : {}),
+  });
+  // One recording of the whole line. With several voices the author still has to say where each ends.
+  if (take.is === "file" || (heard.length === 1 && (parts?.length ?? 1) === 1)) {
+    if (first.part !== undefined && parts && first.part !== parts[0]?.id)
+      throw refused(`The line has no part ${first.part}.`);
+    const all = parts?.map(({ words }) => words).join(" ") ?? "";
+    const told = parts?.map(asTold);
+    const [only] = told ?? [];
+    if (told?.length === 1 && only && first.wav) {
+      only.startMs = 0;
+      only.endMs = Math.round(first.wav.ms);
+    }
+    return addRecording(root, target, nameOf(first.file), null, first.bytes, null, {
+      ...more(told, doubt([{ ...first, words: all }])),
+    });
+  }
+  if (!parts) throw refused("ArtDesign does not know the parts of this line. Copy a new prompt.");
+  const missing = parts.filter(({ id }) => !heard.some(({ part }) => part === id));
+  const unknown = heard.find(({ part }) => !parts.some(({ id }) => id === part));
+  if (unknown) throw refused(`The line has no part ${unknown.part}.`);
+  if (missing.length > 0 || heard.length > parts.length)
+    throw refused(
+      missing.length > 0
+        ? `Part ${missing.map(({ id }) => id).join(" and ")} is missing, so the line is not whole.`
+        : "Two recordings are for the same part.",
+    );
+  const inOrder = parts.map((part) => {
+    const found = heard.find((item) => item.part === part.id);
+    if (!found?.wav)
+      throw refused(
+        `${nameOf(found?.file ?? part.id)} is not a WAV, and only WAV recordings can be joined.`,
+      );
+    return { ...found, wav: found.wav, name: nameOf(found.file), words: part.words };
+  });
+  const { bytes, times } = joinWavs(inOrder);
+  if (bytes.length > SOUND_MAX_BYTES) throw refused("The joined line is over 50 MB.");
+  return addRecording(root, target, "line.wav", null, Buffer.from(bytes.buffer), null, {
+    ...more(
+      parts.map((part, at) => ({ ...asTold(part), ...times[at] })),
+      doubt(inOrder),
+    ),
+  });
+}
+
 /** One take, checked and kept beside the piece. The pack is not touched. */
 export async function keepTake(take: PastedTake, keep: Keep): Promise<Candidate> {
   const { root, target, track, made, read } = keep;
+  if (track === "dialogue" && (take.is === "file" || take.is === "parts"))
+    return keepLine(take, keep);
+  if (take.is === "parts") throw refused("Only a line is spoken in parts.");
   if (take.is === "file") {
     const sound = SOUNDS.has(track);
     const bytes = await read(take.file, sound ? SOUND_MAX_BYTES : PICTURE_MAX_BYTES);
     refuseWrongKind(track, take.file, bytes);
+    if (sound) listened(take.file, bytes);
     const add = sound ? addRecording : addCandidate;
     return add(root, target, nameOf(take.file), null, bytes, null, { made });
   }
@@ -457,6 +637,14 @@ export async function pasteTakes(
             : `“${piece.name}” is no longer in the beat.`,
         );
       }
+      if (piece.parts) {
+        const [line] = now.filter((item) => item.row === piece.row);
+        const caption = line?.clip.track === "dialogue" && wordsOf(open.assets, line.clip);
+        if (!caption || !partsFit(piece.parts, caption))
+          throw refused(
+            `The story's words for “${piece.name}” changed after the prompt was copied. Copy a new prompt.`,
+          );
+      }
       const key = JSON.stringify([take.clip, ...filesOfTake(take)]);
       if (record.pasted[key]) {
         results.push({ ...about, again: true });
@@ -466,6 +654,7 @@ export async function pasteTakes(
         root,
         target: { pack: record.pack, row: piece.row },
         track: piece.track,
+        parts: piece.parts,
         read: (file, most) => readResult(resultsOf(root, record.run), file, most),
         made: {
           run: record.run,
@@ -515,7 +704,14 @@ export async function bringTake(
   };
   let take: PastedTake;
   const by = { clip, model: "By hand", note: "Brought in by hand" };
-  if (names === undefined) take = { ...by, is: "file", file: await one("file") };
+  const told = isText(form.parts) ? readParts(JSON.parse(form.parts)) : undefined;
+  const line = partsFor(open, piece, { want: "", parts: told });
+  if (line && form["part-0"] !== undefined) {
+    const files = [];
+    for (const [at, { id }] of line.entries())
+      files.push({ part: id, file: await one(`part-${at}`) });
+    take = { ...by, is: "parts", parts: files };
+  } else if (names === undefined) take = { ...by, is: "file", file: await one("file") };
   else {
     const list: unknown = isText(names) ? JSON.parse(names) : undefined;
     if (!Array.isArray(list) || !list.every(isText) || list.length < 3 || list.length > 4)
@@ -538,6 +734,7 @@ export async function bringTake(
     root,
     target: { pack, row: piece.row },
     track: piece.clip.track,
+    parts: line,
     made: {
       ...(asked && record
         ? { run: record.run, prompt: record.prompt, sent: record.sent }
@@ -642,7 +839,7 @@ export async function clearOldResults(
 
 /** Read what the page sent as a request to make something. */
 export function askOf(body: Record<string, unknown>): Ask {
-  const { pack, beat, clip, where, want, stack, files } = body;
+  const { pack, beat, clip, where, want, stack, files, parts, others } = body;
   const bad = (what: string) => new GfError("GF_BAD_REQUEST", `"${what}" is missing or wrong.`);
   if (!isText(pack) || !isText(beat) || !isText(clip)) throw bad("clip");
   if (!isWhere(where)) throw bad("where");
@@ -655,5 +852,29 @@ export function askOf(body: Record<string, unknown>): Ask {
       stack.every((item) => isObject(item) && isText(item.name) && item.name.trim() !== "");
     if (!ok) throw bad("stack");
   }
-  return { pack, beat, clip, where, want, files, stack: stack as Ask["stack"] };
+  const partsIn = (value: unknown, what: string): LinePart[] => {
+    const read = readParts(value);
+    if (!read) throw bad(what);
+    return read;
+  };
+  if (others !== undefined && (!Array.isArray(others) || others.length > 40)) throw bad("others");
+  return {
+    pack,
+    beat,
+    clip,
+    where,
+    want,
+    files,
+    stack: stack as Ask["stack"],
+    ...(parts === undefined ? {} : { parts: partsIn(parts, "parts") }),
+    ...(others === undefined
+      ? {}
+      : {
+          others: others.map((item: unknown) => {
+            if (!isObject(item) || !isText(item.clip) || !isText(item.want)) throw bad("others");
+            if (item.want.length > 5000) throw bad("others");
+            return { clip: item.clip, want: item.want, parts: partsIn(item.parts, "others") };
+          }),
+        }),
+  };
 }

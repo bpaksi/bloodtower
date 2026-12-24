@@ -1,6 +1,7 @@
 // Making a piece outside ArtDesign (#1301): the prompt to copy, and the takes that come back. Nothing
 // here asks a provider or writes to a pack.
 import { GfError } from "../../../lib/errors.ts";
+import { markParts } from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { errorResponse, jsonBody, stringField, takeForm } from "../../../lib/server/http.ts";
 import {
@@ -18,7 +19,8 @@ import { serialize } from "../../../lib/server/serialize.ts";
 /**
  * One of: `offer` { pack, beat, clip, stack } lists the pictures that could go with a prompt; `read`
  * gives the prompt as it stands; `copy` gives it a run and a results folder; `paste` { pack, beat, text }
- * turns a block into takes; `old` clears old results; `bring` (a form) keeps the author's own files.
+ * turns a block into takes; `mark`
+ * { pack, row, id, ends } says where each part of a recorded line ends; `old` clears old results; `bring` (a form) keeps the author's own files.
  */
 export async function POST(request: Request) {
   try {
@@ -54,6 +56,21 @@ export async function POST(request: Request) {
             }),
           ),
         );
+      case "mark": {
+        const { ends } = body;
+        if (!Array.isArray(ends) || !ends.every((end) => typeof end === "number"))
+          throw new GfError("GF_BAD_REQUEST", "Say where each part ends.");
+        return Response.json(
+          await serialize(() =>
+            markParts(
+              root,
+              { pack: stringField(body, "pack"), row: stringField(body, "row") },
+              stringField(body, "id"),
+              ends,
+            ),
+          ),
+        );
+      }
       case "old":
         return Response.json(await serialize(() => clearOldResults(root)));
       default:

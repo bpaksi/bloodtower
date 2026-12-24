@@ -22,8 +22,19 @@ export type Wanted = {
   name: string;
   /** What to make, in the author's words. */
   want: string;
-  /** More about this kind of piece: what a stack holds, or a line's parts. */
+  /** More about this kind of piece: what a stack holds. */
   more?: readonly string[] | undefined;
+  /** A line's parts, each with who says it and in which voice. */
+  parts?: readonly SpokenPart[] | undefined;
+};
+export type SpokenPart = {
+  id: string;
+  who: string;
+  voice: string;
+  /** How this voice always sounds. */
+  style: string;
+  /** The exact words to speak. */
+  spoken: string;
 };
 export type Results = { run: string; folder: string };
 
@@ -46,9 +57,38 @@ export const factsText = (facts: BeatFacts): string =>
 const wantText = (item: Wanted): string =>
   [item.want.trim(), ...(item.more ?? [])].filter(Boolean).join("\n");
 
+const styled = (part: SpokenPart): string =>
+  `${part.voice}${part.style.trim() ? `, ${part.style.trim()}` : ""}`;
+
+/** A line for the skill: each part is a recording of its own. */
+const partsText = (parts: readonly SpokenPart[]): string =>
+  listed(
+    "Speak exactly these words, one recording for each part",
+    parts.map((part) => `${part.id}. ${part.who}, voice ${styled(part)}: ${part.spoken}`),
+    "none",
+  );
+
+/** A line for a speech page. The story around it is left out, or it would be read aloud. */
+const scriptText = (item: Wanted): string => {
+  const parts = item.parts ?? [];
+  const people = [...new Map(parts.map((part) => [part.who, part])).values()];
+  const [only] = people;
+  return [
+    ...(people.length === 1 && only
+      ? [`Voice: ${styled(only)}`]
+      : people.map((part) => `${part.who}: voice ${styled(part)}`)),
+    ...(item.want.trim() ? [`How it is said: ${item.want.trim()}`] : []),
+    "",
+    ...parts.map((part) => (people.length === 1 ? part.spoken : `${part.who}: ${part.spoken}`)),
+  ].join("\n");
+};
+
 /** For a web page: only words a picture or sound tool can use. */
 const byHand = (facts: BeatFacts, wanted: readonly Wanted[]): string =>
-  [...wanted.map(wantText), factsText(facts)].join("\n\n");
+  [
+    ...wanted.map((item) => (item.parts ? scriptText(item) : wantText(item))),
+    ...(wanted.every((item) => item.parts) ? [] : [factsText(facts)]),
+  ].join("\n\n");
 
 export function makePrompt(input: {
   where: Where;
@@ -72,7 +112,9 @@ export function makePrompt(input: {
     "",
     ...wanted.flatMap((item) => [
       `Clip: ${item.clip} (${item.kind}, ${item.name})`,
-      `Make: ${wantText(item)}`,
+      ...(item.parts
+        ? [`How it is said: ${wantText(item) || "as fits the beat"}`, partsText(item.parts)]
+        : [`Make: ${wantText(item)}`]),
       "",
     ]),
     listed(

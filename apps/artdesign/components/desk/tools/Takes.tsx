@@ -15,6 +15,7 @@ import { isSound, type Take, useTakes } from "../../takes/takes.ts";
 import { type SaveEntry, useTakeActions } from "../../takes/useTakeActions.ts";
 import { BedJoin } from "./BedJoin.tsx";
 import { BringFile } from "./BringFile.tsx";
+import { PartMarks } from "./PartMarks.tsx";
 
 const TV = { width: 1920, height: 1080 };
 
@@ -71,6 +72,8 @@ export function Takes(props: {
   bedMs?: number | undefined;
   /** An effect: nothing makes one, so its file is brought in here. */
   bring?: { beat: string; clip: string; onResearch: () => void } | undefined;
+  /** What a character is called. */
+  nameOf: (who: string) => string;
 }) {
   const { ctx, row, name } = props;
   const sound = isSound(row);
@@ -96,7 +99,13 @@ export function Takes(props: {
             : [],
         )
       : [];
-  const use = (item: Take) => void actions.adopt(item).then((ok) => ok && setPicked(null));
+  const use = (item: Take) => {
+    const doubt = item.candidate?.doubt;
+    if (doubt && !window.confirm(`${doubt} Have you heard all of it?`)) return;
+    void actions.adopt(item).then((ok) => ok && setPicked(null));
+  };
+  const parts = take?.candidate?.parts ?? [];
+  const unmarked = parts.length > 1 && parts.some(({ endMs }) => endMs === undefined);
 
   const large = (item: Take) => {
     if (item.missing)
@@ -208,8 +217,43 @@ export function Takes(props: {
               {fact}
             </p>
           ))}
+          {take.candidate?.doubt && <p className="desk-note">{take.candidate.doubt}</p>}
+          {parts.length > 1 && (
+            <ul className="take-parts" aria-label="Who says what">
+              {parts.map((part, at) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one recording.
+                <li key={at}>
+                  {props.nameOf(part.who)}: {part.words}
+                  <small>
+                    {part.startMs === undefined || part.endMs === undefined
+                      ? "No times yet"
+                      : `${(part.startMs / 1000).toFixed(1)} to ${(part.endMs / 1000).toFixed(1)} s`}
+                    {part.spoken && `, spoken as “${part.spoken}”`}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          )}
+          {parts.length === 1 && parts[0]?.spoken && (
+            <p className="meta">Spoken as “{parts[0].spoken}”</p>
+          )}
+          {unmarked && take.candidate && !take.missing && (
+            <>
+              <p className="desk-note">
+                Say where each part ends, and then this recording can be used.
+              </p>
+              <PartMarks
+                key={take.id}
+                take={take.candidate}
+                url={take.url}
+                nameOf={props.nameOf}
+                busy={ctx.busy}
+                onMarked={reload}
+              />
+            </>
+          )}
           <p className="beat-saves">
-            {actions.usable(take) && (
+            {actions.usable(take) && !unmarked && (
               <button
                 type="button"
                 className="pill-button strong"

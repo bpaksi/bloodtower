@@ -29,6 +29,10 @@ export type Candidate = Target & {
   made?: Made;
   /** The images of a stack, back to front. The picture itself then shows them laid together. */
   stack?: StackFile[];
+  /** Who says what in a recorded line, in the story's words and as spoken (#1303). */
+  parts?: TakePart[];
+  /** Why the recording may not be whole. The author is asked before it is used. */
+  doubt?: string;
   /** A picture ArtDesign once had painted itself, before #1301. Shown, never made any more. */
   generation?: { id: string; tool: string; model: string; cost: string; revision: string };
 };
@@ -43,6 +47,18 @@ export type Made = {
   /** The painting a stack was cut from. It is no use on any other. */
   painting?: string | undefined;
 };
+/** One part of a recorded line. Its times are both there or both missing. */
+export type TakePart = {
+  who: string;
+  words: string;
+  spoken?: string | undefined;
+  startMs?: number | undefined;
+  endMs?: number | undefined;
+};
+/** A line of one voice is the whole recording. One of several needs to know where each ends. */
+export const needsTimes = (take: Pick<Candidate, "parts">): boolean =>
+  (take.parts?.length ?? 0) > 1 &&
+  take.parts?.some((part) => part.startMs === undefined || part.endMs === undefined) === true;
 export type StackFile = {
   name: string;
   travel: number;
@@ -51,7 +67,12 @@ export type StackFile = {
   size: number;
   sha256: string;
 };
-type More = { credit?: Credit | undefined; made?: Made | undefined };
+type More = {
+  credit?: Credit | undefined;
+  made?: Made | undefined;
+  parts?: TakePart[] | undefined;
+  doubt?: string | undefined;
+};
 export type SoundType = "ogg" | "mp3" | "wav" | "m4a";
 const SOUND_MIME: Record<SoundType, string> = {
   ogg: "audio/ogg",
@@ -241,7 +262,9 @@ export async function addRecording(
   });
 }
 
-const kept = ({ credit, made }: More) => ({
+const kept = ({ credit, made, parts, doubt }: More) => ({
+  ...(parts ? { parts } : {}),
+  ...(doubt ? { doubt } : {}),
   ...(credit ? { credit } : {}),
   ...(made ? { made } : {}),
 });
@@ -325,6 +348,37 @@ export async function candidates(root: string, target: Target) {
       }),
   );
   return records.sort((a, b) => b.created.localeCompare(a.created));
+}
+
+/** Say where each part of a recorded line ends. The last end is the end of the recording. */
+export async function markParts(
+  root: string,
+  target: Target,
+  id: string,
+  ends: readonly number[],
+): Promise<Candidate> {
+  const { info } = await readCandidate(root, target, id);
+  const parts = info.parts ?? [];
+  if (
+    !info.sound ||
+    parts.length < 2 ||
+    ends.length !== parts.length ||
+    ends.some((end, at) => !Number.isSafeInteger(end) || end <= (ends[at - 1] ?? 0))
+  )
+    throw new GfError("GF_BAD_REQUEST", "Each part has to end after the one before it.");
+  const next: Candidate = {
+    ...info,
+    parts: parts.map((part, at) => ({ ...part, startMs: ends[at - 1] ?? 0, endMs: ends[at] })),
+  };
+  const path = join(directory(root, target), id, "info.json");
+  const temp = `${path}.${randomUUID()}`;
+  try {
+    await writeFile(temp, JSON.stringify(next), { flag: "wx" });
+    await rename(temp, path);
+  } finally {
+    await rm(temp, { force: true });
+  }
+  return next;
 }
 
 export async function readCandidate(root: string, target: Target, id: string) {

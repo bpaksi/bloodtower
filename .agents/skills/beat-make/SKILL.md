@@ -104,6 +104,8 @@ node "$S/sound.mjs" list --list OUT/list.json --out OUT
 
 It prints every price and the total and sends nothing. Show the author the whole list. After their yes, run it again with the `--yes` code it printed: the code fits that list only, so a changed list needs a new yes. It makes them in order, and stops at the first failure. Asked again, it leaves out what is made and what may have been charged. A sound that may have been charged is asked about alone, and gets a new name if it is made again.
 
+**A line** comes in lettered parts, each with its speaker, voice and style. Each part is one sound of the list, even when there is only one: its `words` are exactly what follows the colon, with marks such as `<short pause>` or `<sigh>` and any stutter left as they are, and its `style` is the voice's style with what `How it is said` asks. Never reword a line. The block names the recordings by letter under `parts`.
+
 - If it says `GEMINI_API_KEY` is not set, say so and stop. Do not look for the key.
 - **If it fails, do not run it again.** Say what it said about the charge, print no block, and wait for a new yes.
 - Lyria is made for music, so ambience can come back sounding musical. Say so.

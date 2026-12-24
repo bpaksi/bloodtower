@@ -4,11 +4,13 @@
 // and Make work alike. Nothing here asks a provider, and nothing enters the pack.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Track } from "../../../lib/beat-timeline.ts";
+import type { LinePart } from "../../../lib/line-parts.ts";
 import type { Where } from "../../../lib/make-prompt.ts";
 import type { Candidate } from "../../../lib/server/candidates.ts";
 import type { Offered, PasteResult } from "../../../lib/server/making.ts";
 import { asNotice, call } from "../../api.ts";
 import { copyText, readClipboard } from "./clipboard.ts";
+import { LineParts, type Person } from "./LineParts.tsx";
 
 /** What is typed and chosen for one piece. The desk holds it, so another piece or tab loses nothing. */
 export type Making = {
@@ -17,6 +19,8 @@ export type Making = {
   names?: string[] | undefined;
   where?: Where | undefined;
   ticks?: Record<string, boolean> | undefined;
+  /** A line, in the parts it is spoken in. */
+  parts?: LinePart[] | undefined;
   /** The prompt copied last, which a file brought in by hand answers. */
   run?: string | undefined;
 };
@@ -24,6 +28,13 @@ export type Making = {
 const LAYERS: Record<3 | 4, readonly string[]> = {
   3: ["Back", "Middle", "Front"],
   4: ["Back", "Far", "Middle", "Front"],
+};
+/** What Make needs to know about a line, and the other lines of the beat with no recording. */
+export type LineOf = {
+  caption: string;
+  parts: LinePart[];
+  people: readonly Person[];
+  missing: readonly { clip: string; want: string; parts: LinePart[] }[];
 };
 type Way = { where: Where; name: string; note: string; off?: boolean };
 const HAND = "A web page, by hand";
@@ -79,7 +90,10 @@ export function Make(props: {
   unsaved: boolean;
   saveWords: ((want: string) => void) | undefined;
   onTakes: () => void;
+  line?: LineOf | undefined;
 }) {
+  const { line } = props;
+  const parts = line?.parts;
   const { pack, beat, clip, track, making, saved } = props;
   const picture = track === "picture";
   const stack = picture && props.drawn ? making.stack : undefined;
@@ -141,14 +155,23 @@ export function Make(props: {
 
   const ticked = (item: Offered) => item.may && (making.ticks?.[item.key] ?? item.ticked);
   const painting = offers.find((item) => item.needed);
-  const blocked = !want.trim()
-    ? "Write what to make first."
-    : stack && painting && !ticked(painting)
-      ? painting.may
-        ? "A stack is cut from the picture, so tick it."
-        : `This picture cannot be taken apart. ${painting.why}`
-      : undefined;
-  const ask = (action: "read" | "copy") =>
+  /** Lines a prompt for every missing line would hold. */
+  const others = line?.missing.filter((item) => item.clip !== clip) ?? [];
+  const isMissing = line?.missing.some((item) => item.clip === clip) === true;
+  const all = isMissing && others.length > 0 && where === "t3";
+  const blocked =
+    track === "dialogue"
+      ? line
+        ? undefined
+        : "This line has no written words to speak."
+      : !want.trim()
+        ? "Write what to make first."
+        : stack && painting && !ticked(painting)
+          ? painting.may
+            ? "A stack is cut from the picture, so tick it."
+            : `This picture cannot be taken apart. ${painting.why}`
+          : undefined;
+  const ask = (action: "read" | "copy", every = false) =>
     call<{ run?: string; prompt: string }>("/api/making", "POST", {
       action,
       pack,
@@ -157,6 +180,8 @@ export function Make(props: {
       where,
       want: want.trim(),
       files: offers.filter(ticked).map((item) => item.key),
+      ...(parts ? { parts } : {}),
+      ...(every ? { others } : {}),
       ...(stack
         ? { stack: labels.map((label, at) => ({ name: making.names?.[at]?.trim() || label })) }
         : {}),
@@ -173,13 +198,13 @@ export function Make(props: {
     }
   };
 
-  const copy = () =>
+  const copy = (every = false) =>
     during(async () => {
-      const asked = ask("copy");
+      const asked = ask("copy", every);
       const done = await copyText(asked.then((answer) => answer.prompt));
       const { run, prompt: text } = await asked;
       change({ run });
-      setCopied(done ? "Copied. " : "");
+      setCopied(done ? (every ? `Copied, for ${others.length + 1} lines. ` : "Copied. ") : "");
       setPrompt(done ? null : text);
       if (!done) setFailed("This browser would not copy it. Select the prompt below and copy it.");
     }, "copy the prompt");
@@ -214,7 +239,8 @@ export function Make(props: {
     during(async () => {
       const body = new FormData();
       const run = making.run === undefined ? {} : { run: making.run };
-      for (const [key, value] of Object.entries({ pack, beat, clip, ...run, ...form }))
+      const spoken = parts ? { parts: JSON.stringify(parts) } : {};
+      for (const [key, value] of Object.entries({ pack, beat, clip, ...run, ...spoken, ...form }))
         body.set(key, value);
       const take = await call<Candidate>("/api/making", "POST", body);
       setFiles({});
@@ -232,6 +258,13 @@ export function Make(props: {
     );
     void bring({ names: JSON.stringify(names), ...layers });
   };
+
+  const bringParts = () =>
+    void bring(
+      Object.fromEntries(
+        (parts ?? []).flatMap((_, at) => (files[at] ? [[`part-${at}`, files[at]]] : [])),
+      ),
+    );
 
   // A block or a file can be pasted anywhere on the page while this is open.
   const pasted = useRef<(event: ClipboardEvent) => void>(() => {});
@@ -265,11 +298,25 @@ export function Make(props: {
         if (!off) bringOne(event.dataTransfer.files[0]);
       }}
     >
+      {line && parts && (
+        <LineParts
+          parts={parts}
+          people={line.people}
+          off={off}
+          set={(next) => {
+            setPrompt(null);
+            setCopied("");
+            setFiles({});
+            change({ parts: next, run: undefined });
+          }}
+        />
+      )}
       <label className="desk-field">
         <span>{track === "dialogue" ? "How it is said" : "What to make"}</span>
         <textarea
           value={want}
           maxLength={5000}
+          placeholder={track === "dialogue" ? "Such as: low and tired, almost to himself" : ""}
           onChange={(event) => change({ want: event.target.value })}
         />
       </label>
@@ -431,6 +478,15 @@ export function Make(props: {
             </small>
           </span>
         </button>
+        {all && (
+          <button type="button" disabled={off} onClick={() => void copy(true)}>
+            <b>{others.length + 1}</b>
+            <span>
+              Copy all missing lines
+              <small>One prompt and one paste for {others.length + 1} lines of this beat</small>
+            </span>
+          </button>
+        )}
         {!hand && (
           <button
             type="button"
@@ -450,7 +506,12 @@ export function Make(props: {
           <label className={`file ${copied ? "next" : ""}`} data-off={off || undefined}>
             <b>2</b>
             <span>
-              Choose the file<small>Or drop it here, or paste it</small>
+              Choose the file
+              <small>
+                {(parts?.length ?? 1) > 1
+                  ? "One recording of every part. You mark where each ends"
+                  : "Or drop it here, or paste it"}
+              </small>
             </span>
             <input
               type="file"
@@ -464,6 +525,39 @@ export function Make(props: {
               }}
             />
           </label>
+        )}
+        {hand && parts && parts.length > 1 && (
+          <details className="part-files">
+            <summary>Or one recording for each part</summary>
+            {parts.map((part, at) => (
+              <label key={part.id} className="file" data-off={off || undefined}>
+                <b>{files[at] ? "✓" : part.id}</b>
+                <span>
+                  {part.words}
+                  <small>{files[at]?.name ?? "A WAV file"}</small>
+                </span>
+                <input
+                  type="file"
+                  accept=".wav,audio/wav"
+                  disabled={off}
+                  aria-label={`Choose the recording of part ${part.id}`}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) setFiles((now) => ({ ...now, [at]: file }));
+                  }}
+                />
+              </label>
+            ))}
+            <button
+              type="button"
+              className="pill-button"
+              disabled={off || !parts.every((_, at) => files[at])}
+              onClick={bringParts}
+            >
+              Join them
+            </button>
+          </details>
         )}
         {hand && stack && (
           <>

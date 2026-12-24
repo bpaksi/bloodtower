@@ -13,6 +13,7 @@ import {
   searchFor,
   soundsOf,
 } from "../../../lib/server/research.ts";
+import { voicesFor } from "../../../lib/server/voices.ts";
 
 const maybe = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
@@ -47,6 +48,8 @@ export async function POST(request: Request): Promise<Response> {
         const q = typeof body.q === "string" ? body.q.trim().slice(0, 200) : "";
         return Response.json(await searchFor(config, { place, kind, q, offset }));
       }
+      case "voices":
+        return Response.json(await voicesFor(config, text("pack")));
       case "sounds":
         return Response.json(await soundsOf(Number(body.art), maybe(body.zip), source));
       case "place":

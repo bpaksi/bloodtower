@@ -27,7 +27,9 @@ import {
   timelineHeight,
   within,
 } from "../../lib/desk-sizes.ts";
+import { type LinePart, NARRATOR, partsFit, partsOf } from "../../lib/line-parts.ts";
 import type { WallGroup } from "../../lib/names.ts";
+import { isObject } from "../../lib/objects.ts";
 import { namerOf, problemsOf, STATE_NAMES } from "../../lib/piece-names.ts";
 import { pieceId, takeFile, takeUrl } from "../../lib/placed.ts";
 import { same } from "../../lib/recovery.ts";
@@ -49,6 +51,7 @@ import {
   splitClip,
   transitionMs,
 } from "../../lib/timeline-edit.ts";
+import { LOREMASTER_VOICE } from "../../lib/voices.ts";
 import { call } from "../api.ts";
 import { type Part, type Parts, Recovery, useKept, valuesPart } from "../editors/Recovery.tsx";
 import { type Opened, useFollow } from "../opened.ts";
@@ -60,7 +63,8 @@ import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Grip } from "./Grip.tsx";
 import { type Choice, type OnSound, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
 import { type Chosen, Timeline } from "./Timeline.tsx";
-import { Make, type Making } from "./tools/Make.tsx";
+import type { Person } from "./tools/LineParts.tsx";
+import { type LineOf, Make, type Making } from "./tools/Make.tsx";
 import {
   type Chosen as ChosenSound,
   Research,
@@ -68,6 +72,7 @@ import {
   waitingPicks,
 } from "./tools/Research.tsx";
 import { Takes } from "./tools/Takes.tsx";
+import { Voices } from "./tools/Voices.tsx";
 import { useBeat } from "./useBeat.ts";
 import { lengthRead, measure } from "./useLengths.ts";
 import "./desk.css";
@@ -680,8 +685,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   };
   const openTool = (item: BeatClip, tool: Tool) => {
     stop();
-    // A line's research is its voice, which still opens on its own.
-    if (tool !== "details" && !(tool === "research" && item.track === "dialogue")) {
+    if (tool !== "details") {
       setDock(tool);
       if (props.toolRow !== null) props.onTimeline();
       return;
@@ -818,12 +822,97 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     </>
   );
 
+  /** Everybody who can speak a line, with the voice they have. */
+  const speakers = useMemo<Person[]>(() => {
+    const all = rows.flatMap((item) =>
+      item.section === "characters" && !item.suppressed ? [item.id] : [],
+    );
+    return [NARRATOR, ...all.filter((id) => id !== NARRATOR)].map((id) => {
+      const value = rows.find((item) => item.key === `characters:${id}`)?.value;
+      const voice = isObject(value) && isObject(value.voice) ? value.voice.voice : undefined;
+      return {
+        id,
+        name: id === NARRATOR ? "Loremaster" : namer.character(id),
+        voice: typeof voice === "string" ? voice : LOREMASTER_VOICE,
+      };
+    });
+  }, [rows, namer]);
+  type Spoken = Extract<BeatClip, { track: "dialogue" }>;
+  /** A line in the parts it is spoken in: as the author split it, while the story keeps its words. */
+  const partsOfLine = (item: Spoken): { caption: string; parts: LinePart[] } | undefined => {
+    const caption = wordsOf(open.assets, item);
+    if (caption === undefined || item.voice === undefined) return undefined;
+    const typed = making[item.voice]?.parts;
+    if (typed && partsFit(typed, caption)) return { caption, parts: typed };
+    const mouth = timeline.clips.find(
+      (other) => other.track === "mouth" && other.follows === item.id,
+    );
+    const speaker = mouth?.track === "mouth" ? mouth.character : undefined;
+    return { caption, parts: partsOf(caption, speaker) };
+  };
+  const lineOf = (item: Spoken): LineOf | undefined => {
+    const own = partsOfLine(item);
+    return (
+      own && {
+        ...own,
+        people: speakers,
+        missing: timeline.clips.flatMap((other) => {
+          if (other.track !== "dialogue" || other.voice === undefined) return [];
+          // Only a line the pack has can be in a prompt.
+          if (stateOf(other) !== "missing" || !media.has(other.voice)) return [];
+          const told = partsOfLine(other);
+          const want = making[other.voice]?.want ?? promptOf(other.voice);
+          return told ? [{ clip: other.id, want: want.trim(), parts: told.parts }] : [];
+        }),
+      }
+    );
+  };
+  const holdParts = (voice: string, parts: LinePart[]) =>
+    setMaking((now) => ({ ...now, [voice]: { ...now[voice], parts, run: undefined } }));
+
   const shownTool: Tool = clip && toolsOf(clip.track).includes(dock) ? dock : "edit";
   const toolFor = (item: BeatClip): ReactNode => {
     if (shownTool === "edit" || chosen?.join) return null;
     const key = rowKeyOf(item);
     const row = rows.find((found) => found.key === key);
-    if (shownTool === "research" && item.track !== "dialogue")
+    if (shownTool === "research" && item.track === "dialogue") {
+      const { voice } = item;
+      const line = partsOfLine(item);
+      if (voice === undefined || !line)
+        return <p className="meta">Only a voiced line with written words needs a voice.</p>;
+      const character = (who: string) => rows.find((found) => found.key === `characters:${who}`);
+      return (
+        <Voices
+          key={item.id}
+          pack={packId}
+          parts={line.parts}
+          people={speakers}
+          busy={busy}
+          fixed={(who) => {
+            const found = character(who);
+            return found && canEdit(found) && isObject(found.value) && isObject(found.value.voice)
+              ? undefined
+              : "This voice belongs to the base pack. Open the base pack to change it for every story.";
+          }}
+          onTry={(who, tried) =>
+            holdParts(
+              voice,
+              line.parts.map((part) => (part.who === who ? { ...part, voice: tried } : part)),
+            )
+          }
+          onGive={async (who, given) => {
+            const found = character(who);
+            const value = found?.value;
+            if (!found || !isObject(value) || !isObject(value.voice)) return false;
+            return props.saveEntry(found, { ...value, voice: { ...value.voice, voice: given } }, [
+              "voice",
+            ]);
+          }}
+          onMake={() => setDock("make")}
+        />
+      );
+    }
+    if (shownTool === "research")
       return (
         <Research
           key={item.id}
@@ -873,6 +962,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           row={row}
           name={name}
           saveEntry={props.saveEntry}
+          nameOf={(who) => (who === NARRATOR ? "Loremaster" : namer.character(who))}
           onMake={toolsOf(item.track).includes("make") ? () => setDock("make") : undefined}
           bedMs={item.track === "ambience" || item.track === "music" ? item.durationMs : undefined}
           bring={
@@ -903,6 +993,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
             : undefined
         }
         onTakes={() => setDock("takes")}
+        line={item.track === "dialogue" ? lineOf(item) : undefined}
       />
     );
   };

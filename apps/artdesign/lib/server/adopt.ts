@@ -10,6 +10,7 @@ import { assetOf, editableRow } from "./authoring.ts";
 import {
   type Candidate,
   invalidCandidate,
+  needsTimes,
   readCandidate,
   sha256,
   stackLayers,
@@ -93,6 +94,8 @@ export async function adopt(
       "GF_NOT_EDITABLE",
       "A recording cannot stand in for a picture, nor a picture for one.",
     );
+  if (needsTimes(info))
+    throw new GfError("GF_NOT_EDITABLE", "Say where each part of this line ends first.");
   const files = info.stack ? await stackLayers(root, target, id) : [];
   if (info.stack) {
     if (asset.kind !== "image")
