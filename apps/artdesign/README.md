@@ -10,7 +10,17 @@ pnpm --dir apps/artdesign test
 
 ## The workspace
 
-A pack opens as **the wall**: its artwork and voices in story order, under plain names. Only a piece that needs you carries a mark, and the next one leads. `/` finds a piece, the arrow keys walk the wall, and the full list is one step away.
+A pack opens as **its beats**: every moment the story shows something, once, under a plain name, with what is missing or still a draft. The header keeps the way back, the name and GameFoundry's state on every screen. **See every piece** opens the wall; a pack with no beats starts there.
+
+A beat opens on **the desk**. Its look and rules are in [DESIGN.md](DESIGN.md), under "The beat desk".
+
+- **Left:** what happens, the style and the dialogue. A style is saved for this beat, or for the whole story. The words of a line are read here and changed in the story.
+- **Middle:** the TV over the timeline, with one row for each kind of piece in use. Drag a piece to move it and its ends to trim it. By keyboard, the arrow keys move the chosen piece, Shift with an arrow moves its end, Alt with an arrow its start, and Delete removes it. Space plays.
+- **Right:** the chosen piece and its tools.
+
+A beat saved as a chain or a scene opens as pieces over time, and looking at it writes nothing. The first **Save the beat** stores it as a timeline (`lib/server/beat.ts`), and undo goes back past a save. A copy of unsaved work stays in the browser until it is saved or discarded. If the pack changed meanwhile, the save is refused and nothing is replaced. Panel sizes are kept on this computer.
+
+**The wall** shows the pack's artwork and voices in story order, under plain names. Only a piece that needs you carries a mark, and the next one leads. `/` finds a piece, the arrow keys walk the wall, and the full list is one step away.
 
 A piece opens on **the easel**, which has five views. Open them in any order, by name or with the keys 1 to 5. Left and Right change the take, and Escape goes back to the wall.
 

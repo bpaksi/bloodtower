@@ -1,0 +1,393 @@
+// @vitest-environment jsdom
+// The beat desk (issues #1297, #1298, #1299): the words, the timeline and one piece, every edit by
+// keyboard as well as by mouse, and nothing written or lost that the author did not ask for.
+import { type SourceBasePack, sourceBasePackSchema } from "@dark-tower/pack-core";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { BeatOp, StoredBinding } from "../../lib/authoring.ts";
+import type { BeatTimeline } from "../../lib/beat-timeline.ts";
+import { beatsOf, usedBy } from "../../lib/beats.ts";
+import { basePackJson } from "../../lib/fixtures.ts";
+import { wallOf } from "../../lib/names.ts";
+import { buildRows } from "../../lib/rows.ts";
+import { Desk } from "./Desk.tsx";
+
+const atomic = (kind: string, file?: string) => ({
+  type: "atomic",
+  kind,
+  ...(file ? { file, status: "draft" } : {}),
+});
+const packWith = (change: Record<string, unknown> = {}) => {
+  const json = basePackJson();
+  return {
+    ...json,
+    assets: {
+      ...json.assets,
+      road: atomic("image", "img/road.webp"),
+      keep: atomic("image", "img/keep.webp"),
+      wind: { ...atomic("ambient", "snd/wind.m4a"), status: "final" },
+      "vo-1": atomic("voice", "vo/1.m4a"),
+      "vo-1.caption": {
+        type: "atomic",
+        kind: "caption",
+        text: "Hear the herald.",
+        status: "final",
+      },
+      "vo-2": atomic("voice"),
+      "vo-2.caption": { type: "atomic", kind: "caption", text: "The road is long." },
+      say: { type: "composite", layers: { backdrop: "road", voice: "vo-1" } },
+      opening: {
+        type: "chain",
+        ambient: "wind",
+        steps: [{ ref: "say" }, { ref: "keep", transition: "crossfade", durationMs: 4000 }],
+      },
+      ...change,
+    },
+  };
+};
+const binding = (refs = ["opening"]): StoredBinding => ({
+  id: "road-one",
+  beat: "chapter.start",
+  scope: {},
+  refs,
+});
+
+class FakeAudio {
+  duration = 3;
+  preload = "";
+  onloadedmetadata: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  removeAttribute() {}
+  set src(_: string) {
+    queueMicrotask(() => this.onloadedmetadata?.());
+  }
+}
+
+let asked: boolean[];
+const confirm = vi.fn(() => asked.shift() ?? true);
+beforeEach(() => {
+  asked = [];
+  confirm.mockClear();
+  localStorage.clear();
+  vi.stubGlobal("Audio", FakeAudio);
+  vi.stubGlobal("confirm", confirm);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+type Send = (op: BeatOp, opened: unknown) => Promise<{ ref?: string } | false>;
+const send = vi.fn<Send>();
+beforeEach(() => {
+  send.mockReset();
+  send.mockResolvedValue({ ref: "beat.road-one" });
+});
+
+function Shell(props: { pack?: ReturnType<typeof packWith>; bound?: StoredBinding }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const json = props.pack ?? packWith();
+  const bound = props.bound ?? binding();
+  const [input] = useState(() => ({ json, bound }));
+  const now = props.pack ? { json, bound } : input;
+  const base = sourceBasePackSchema.parse(now.json) as SourceBasePack;
+  const rows = buildRows({ mode: "base", base });
+  const beats = beatsOf({ rows, bindings: [now.bound], pack: now.json, base: now.json });
+  const beat = beats[0]?.beats[0];
+  if (!beat) throw new Error("no beat");
+  return (
+    <>
+      <div ref={setSlot} />
+      <Desk
+        packId="base"
+        mode="base"
+        beat={beat}
+        binding={now.bound}
+        style={{ text: "Painted, cold light.", from: "base" }}
+        rows={rows}
+        wall={wallOf({ rows, pack: now.json, base, story: false })}
+        shared={() => false}
+        played={usedBy(beats, rows)}
+        busy={false}
+        wrote={null}
+        slot={slot}
+        tool="edit"
+        toolRow={null}
+        onTool={() => {}}
+        onTimeline={() => {}}
+        send={send}
+        settled={() => {}}
+        onNotice={() => {}}
+      />
+    </>
+  );
+}
+
+const score = () => within(screen.getByRole("region", { name: "Timeline" }));
+const tools = () => within(screen.getByRole("complementary", { name: "Tools" }));
+const words = () => within(screen.getByRole("complementary", { name: "The beat" }));
+const piece = (name: RegExp) => score().getByRole("button", { name });
+const button = (name: string) => score().getByRole("button", { name }) as HTMLButtonElement;
+const saves = () => screen.queryByRole("button", { name: "Save the beat" });
+const clips = () =>
+  [...document.querySelectorAll("[data-clip]")].map((el) => el.getAttribute("aria-label"));
+const open = async (props: Parameters<typeof Shell>[0] = {}) => {
+  const view = render(<Shell {...props} />);
+  // The recording's length is read first.
+  await waitFor(() => expect(score().getByRole("button", { name: "Add layer" })).toBeTruthy());
+  return view;
+};
+const sent = () => {
+  const op = send.mock.lastCall?.[0];
+  if (op?.op !== "beat.timeline" || op.timeline === null) throw new Error("no timeline was sent");
+  return op as typeof op & { timeline: BeatTimeline };
+};
+
+it("shows an older beat as pieces over time, and looking at it changes nothing", async () => {
+  await open();
+  expect(clips()).toEqual([
+    expect.stringMatching(/^Road, draft, 0\.0 to 3\.\d seconds$/),
+    expect.stringMatching(/^Keep, draft/),
+    expect.stringMatching(/^Hear the herald\., draft, 0\.0 to 3\.0 seconds$/),
+    expect.stringMatching(/^Wind, final, 0\.0 to/),
+  ]);
+  fireEvent.click(piece(/^Hear the herald/));
+  expect(tools().getByRole("heading", { name: "Hear the herald." })).toBeTruthy();
+  fireEvent.click(piece(/^Wind/));
+  expect(piece(/^Wind/).getAttribute("aria-pressed")).toBe("true");
+  expect(saves()).toBeNull();
+  expect(button("Undo").disabled).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  expect(Object.keys(localStorage).filter((key) => key.includes("unsaved"))).toEqual([]);
+});
+
+it("shows a line's words to read, with whether they and the voice are ready", async () => {
+  await open();
+  const line = words().getByRole("button", { name: /^Hear the herald/ });
+  expect(line.textContent).toContain("words approved");
+  expect(line.textContent).toContain("voice draft");
+  expect(words().getByText("The words are changed in the story.")).toBeTruthy();
+  fireEvent.click(line);
+  expect(tools().queryByRole("textbox")).toBeNull();
+  expect(piece(/^Hear the herald/).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("saves what happens for this beat, and a style for it or for every beat", async () => {
+  await open();
+  fireEvent.click(words().getByRole("button", { name: "Edit what happens" }));
+  fireEvent.change(words().getByRole("textbox", { name: "What happens" }), {
+    target: { value: "The herald waits." },
+  });
+  fireEvent.click(words().getByRole("button", { name: "Save" }));
+  expect(send).toHaveBeenLastCalledWith(
+    { op: "beat.words", binding: "road-one", context: "The herald waits." },
+    { context: "" },
+  );
+  await waitFor(() => expect(words().queryByRole("textbox")).toBeNull());
+
+  fireEvent.click(words().getByRole("button", { name: "Edit style" }));
+  fireEvent.change(words().getByRole("textbox", { name: "Style" }), { target: { value: "Ink." } });
+  fireEvent.click(words().getByRole("button", { name: "Save for this beat" }));
+  // The beat has no style of its own yet, so nothing of its own is replaced.
+  expect(send).toHaveBeenLastCalledWith(
+    { op: "beat.words", binding: "road-one", style: "Ink." },
+    { style: "" },
+  );
+  await waitFor(() => expect(words().queryByRole("textbox")).toBeNull());
+  fireEvent.click(words().getByRole("button", { name: "Edit style" }));
+  fireEvent.change(words().getByRole("textbox", { name: "Style" }), { target: { value: "Oil." } });
+  fireEvent.click(words().getByRole("button", { name: "Save for every beat" }));
+  expect(send).toHaveBeenLastCalledWith({ op: "pack.style", text: "Oil." }, "Painted, cold light.");
+});
+
+it("moves and trims by keyboard, in one undo step for a held key", async () => {
+  await open();
+  const wind = () => piece(/^Wind/);
+  const before = wind().getAttribute("aria-label");
+  fireEvent.click(wind());
+  for (let i = 0; i < 5; i++) fireEvent.keyDown(wind(), { key: "ArrowRight", altKey: true });
+  expect(wind().getAttribute("aria-label")).toMatch(/, 0\.5 to/);
+  fireEvent.click(button("Undo"));
+  expect(wind().getAttribute("aria-label")).toBe(before);
+  fireEvent.keyDown(document.body, { key: "z", metaKey: true, shiftKey: true });
+  expect(wind().getAttribute("aria-label")).toMatch(/, 0\.5 to/);
+  fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+  expect(saves()).toBeNull();
+});
+
+it("splits at the playhead, removes, and brings the piece back", async () => {
+  await open();
+  fireEvent.click(piece(/^Wind/));
+  const head = score().getByRole("slider", { name: "Playhead" });
+  fireEvent.keyDown(head, { key: "Home" });
+  fireEvent.keyDown(head, { key: "ArrowRight", shiftKey: true });
+  fireEvent.click(button("Split"));
+  expect(score().getAllByRole("button", { name: /^Wind/ })).toHaveLength(2);
+  fireEvent.click(button("Remove"));
+  expect(score().getAllByRole("button", { name: /^Wind/ })).toHaveLength(1);
+  fireEvent.keyDown(piece(/^Keep/), { key: "Delete" });
+  // Only the chosen piece goes.
+  expect(piece(/^Keep/)).toBeTruthy();
+  fireEvent.click(piece(/^Keep/));
+  fireEvent.keyDown(piece(/^Keep/), { key: "Delete" });
+  expect(score().queryByRole("button", { name: /^Keep/ })).toBeNull();
+  fireEvent.click(button("Undo"));
+  expect(piece(/^Keep/)).toBeTruthy();
+});
+
+it("adds a layer that plays nothing yet, and a line no beat has", async () => {
+  await open();
+  fireEvent.click(button("Add layer"));
+  fireEvent.click(tools().getByRole("button", { name: /^Music/ }));
+  expect(piece(/^New music, missing/).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(button("Add a line to Dialogue"));
+  const lines = tools().getAllByRole("button");
+  expect(lines.map((line) => line.textContent)).toContain("The road is long.");
+  expect(lines.map((line) => line.textContent)).not.toContain("Hear the herald.");
+  fireEvent.click(tools().getByRole("button", { name: "The road is long." }));
+  expect(piece(/^The road is…, missing/)).toBeTruthy();
+  fireEvent.click(saves() as HTMLElement);
+  const { timeline, pieces } = sent();
+  expect(Object.values(pieces ?? {})).toEqual([{ type: "atomic", kind: "music" }]);
+  expect(timeline.clips).toContainEqual(
+    expect.objectContaining({ track: "dialogue", caption: "vo-2.caption", voice: "vo-2" }),
+  );
+});
+
+it("changes the transition into a picture, and offers no crossfade on the first", async () => {
+  await open();
+  fireEvent.click(piece(/^Road/));
+  fireEvent.click(tools().getByRole("button", { name: "Transition into this picture" }));
+  const kinds = () =>
+    within(tools().getByRole("radiogroup", { name: "Transition" }))
+      .getAllByRole("radio")
+      .map((item) => item.firstChild?.textContent);
+  expect(kinds()).toEqual(["Cut", "Through black"]);
+  fireEvent.click(score().getByRole("button", { name: /^Crossfade into Keep/ }));
+  expect(kinds()).toEqual(["Cut", "Crossfade", "Through black", "Flash", "Wipe"]);
+  fireEvent.click(tools().getByRole("radio", { name: /^Wipe/ }));
+  expect(score().getByRole("button", { name: /^Wipe into Keep/ })).toBeTruthy();
+});
+
+it("adds a movement to a picture that has none", async () => {
+  await open();
+  fireEvent.click(piece(/^Road/));
+  fireEvent.click(tools().getByRole("button", { name: "Add a movement" }));
+  fireEvent.click(tools().getByRole("radio", { name: "Push in" }));
+  expect(piece(/^Push in/)).toBeTruthy();
+});
+
+it("saves with what the beat was when it was opened, and then has nothing left to save", async () => {
+  await open();
+  fireEvent.click(piece(/^Wind/));
+  fireEvent.click(tools().getByRole("button", { name: "More fades in" }));
+  fireEvent.click(saves() as HTMLElement);
+  const op = sent();
+  expect(op).toMatchObject({ binding: "road-one", ref: "opening", pieces: {} });
+  const opened = send.mock.lastCall?.[1] as { refs: string[]; values: Record<string, unknown> };
+  expect(opened.refs).toEqual(["opening"]);
+  expect(Object.keys(opened.values)).toEqual(
+    expect.arrayContaining(["opening", "say", "road", "keep", "wind", "vo-1"]),
+  );
+  await waitFor(() => expect(saves()).toBeNull());
+  // Undo past the save sends the older beat's own name back.
+  fireEvent.click(button("Undo"));
+  fireEvent.click(saves() as HTMLElement);
+  expect(send.mock.lastCall?.[0]).toMatchObject({ timeline: null, restore: "opening" });
+});
+
+it("keeps the author's copy when a save is refused", async () => {
+  send.mockResolvedValue(false);
+  await open();
+  fireEvent.click(piece(/^Keep/));
+  fireEvent.click(button("Remove"));
+  fireEvent.click(saves() as HTMLElement);
+  await waitFor(() => expect(send).toHaveBeenCalled());
+  expect(saves()).toBeTruthy();
+  expect(score().queryByRole("button", { name: /^Keep/ })).toBeNull();
+});
+
+it("brings a copy back after a reload with what it began from, not what the pack holds now", async () => {
+  const first = await open();
+  fireEvent.click(piece(/^Keep/));
+  fireEvent.click(button("Remove"));
+  await waitFor(() =>
+    expect(Object.keys(localStorage).some((key) => key.includes("unsaved"))).toBe(true),
+  );
+  const copies = { ...localStorage };
+  first.unmount();
+  // A crash does not clean up after itself.
+  for (const [key, value] of Object.entries(copies)) localStorage.setItem(key, value);
+  // Meanwhile another window changed the beat.
+  const changed = packWith({
+    opening: { type: "chain", ambient: "wind", steps: [{ ref: "say" }, { ref: "road" }] },
+  });
+  await open({ pack: changed });
+  const offer = await screen.findByRole("region", { name: "Unsaved work" });
+  fireEvent.click(within(offer).getByRole("button", { name: "Restore" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save the beat" }));
+  const opened = send.mock.lastCall?.[1] as { values: Record<string, unknown> };
+  expect(opened.values.opening).toMatchObject(packWith().assets.opening);
+});
+
+it("follows a clean beat that changed elsewhere, and leaves an edited one alone", async () => {
+  const view = await open({ pack: packWith() });
+  const shorter = packWith({ opening: { type: "chain", steps: [{ ref: "road" }] } });
+  view.rerender(<Shell pack={shorter} />);
+  await waitFor(() => expect(clips()).toHaveLength(1));
+  view.rerender(<Shell pack={packWith()} />);
+  await waitFor(() => expect(clips()).toHaveLength(4));
+  fireEvent.click(piece(/^Wind/));
+  fireEvent.click(button("Remove"));
+  view.rerender(<Shell pack={shorter} />);
+  expect(clips()).toHaveLength(3);
+});
+
+it("opens each one of a beat that has several, and edits only that one", async () => {
+  await open({ bound: binding(["opening", "keep"]) });
+  fireEvent.change(score().getByRole("combobox", { name: "Which one of this beat" }), {
+    target: { value: "1" },
+  });
+  expect(clips()).toEqual([expect.stringMatching(/^Keep/)]);
+  fireEvent.click(piece(/^Keep/));
+  fireEvent.click(tools().getByRole("button", { name: "Add a movement" }));
+  fireEvent.click(saves() as HTMLElement);
+  expect(sent().ref).toBe("keep");
+});
+
+it("writes into the list a beat draws from", async () => {
+  await open({
+    pack: packWith({ any: { type: "pool", refs: ["keep", "road"] } }),
+    bound: binding(["any"]),
+  });
+  fireEvent.click(piece(/^Keep/));
+  fireEvent.click(tools().getByRole("button", { name: "Add a movement" }));
+  fireEvent.click(saves() as HTMLElement);
+  expect(sent()).toMatchObject({ ref: "keep", pool: "any" });
+});
+
+it("lists what is left, missing first, and opens each piece", async () => {
+  await open();
+  fireEvent.click(button("Add layer"));
+  fireEvent.click(tools().getByRole("button", { name: /^Effects/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^What's left/ }));
+  const left = tools().getAllByRole("button");
+  expect(left[0]?.textContent).toMatch(/^New effect.*Missing$/);
+  expect(left.map((item) => item.textContent).join()).not.toContain("Wind");
+  fireEvent.click(left[0] as HTMLElement);
+  expect(piece(/^New effect/).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("resizes a panel by keyboard and keeps its size on this computer", async () => {
+  const first = await open();
+  const grip = () => screen.getByRole("separator", { name: "Resize the beat panel" });
+  fireEvent.keyDown(grip(), { key: "ArrowRight" });
+  expect(grip().getAttribute("aria-valuenow")).toBe("310");
+  for (let i = 0; i < 40; i++) fireEvent.keyDown(grip(), { key: "ArrowRight" });
+  expect(grip().getAttribute("aria-valuenow")).toBe("520");
+  first.unmount();
+  await open();
+  expect(grip().getAttribute("aria-valuenow")).toBe("520");
+  expect(send).not.toHaveBeenCalled();
+});

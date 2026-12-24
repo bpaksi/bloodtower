@@ -235,7 +235,7 @@ function Join(props: PieceProps & { clip: Extract<BeatClip, { track: "picture" }
 }
 
 type StackLayer = { file: string; name?: string };
-const stackOf = (assets: Assets, ref: string): StackLayer[] => {
+export const stackOf = (assets: Assets, ref: string): StackLayer[] => {
   const asset = assets[ref] as { stack?: StackLayer[] } | undefined;
   return Array.isArray(asset?.stack) ? asset.stack : [];
 };
