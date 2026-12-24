@@ -45,11 +45,10 @@ describe("loadConfig", () => {
     });
   });
 
-  it("reads the auto-compile switch, the renderer and the AI helper settings", () => {
+  it("reads the auto-compile switch and the AI helper settings", () => {
     const config = loadConfig({
       env: {
         ARTDESIGN_AUTO_COMPILE: "off",
-        PACK_STUDIO_RENDERER: "/bin/render",
         ARTDESIGN_AI_URL: "http://127.0.0.1:8080/v1/",
         ARTDESIGN_AI_MODEL: "qwen3",
         ARTDESIGN_AI_TIMEOUT_MS: "5000",
@@ -58,7 +57,6 @@ describe("loadConfig", () => {
       cwd: "/",
     });
     expect(config.autoCompile).toBe(false);
-    expect(config.renderer).toBe("/bin/render");
     expect(config.ai).toEqual({
       url: "http://127.0.0.1:8080/v1",
       model: "qwen3",

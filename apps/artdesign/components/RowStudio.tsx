@@ -10,15 +10,8 @@ import type { AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
 import type { Row } from "../lib/rows.ts";
 import { packMediaUrl } from "../lib/stage.ts";
+import { AddTake } from "./AddTake.tsx";
 import { call } from "./api.ts";
-import {
-  type Failed,
-  Failure,
-  ModePicker,
-  RenderTake,
-  type TakeMode,
-  useFailure,
-} from "./RenderTake.tsx";
 import { StatusBadges } from "./Review.tsx";
 import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
 
@@ -46,19 +39,12 @@ const ON_EASEL = new Set(["image", "portrait", "voice", "sfx", "ambient", "music
 
 type Glow = { file: string; pack: string; exists: boolean; status?: "draft" | "final" };
 
-/** The picture's glow mask: look at it, attach your own, or have one rendered. */
-function GlowMask(props: {
-  ctx: StudioContext;
-  id: string;
-  editable: boolean;
-  confirm: (message: string) => boolean;
-}) {
+/** The picture's glow mask: look at it, or attach your own. */
+function GlowMask(props: { ctx: StudioContext; id: string; editable: boolean }) {
   const { ctx, id } = props;
   const [glow, setGlow] = useState<Glow | null>(null);
-  const [mode, setMode] = useState<TakeMode>("studio");
   const [final, setFinal] = useState(false);
   const [version, setVersion] = useState(0);
-  const { failure, clear, report } = useFailure(ctx);
   const isFinal = glow?.status === "final";
 
   const show = (next: Glow) => {
@@ -76,7 +62,6 @@ function GlowMask(props: {
     });
 
   const attach = (file: File) => {
-    clear();
     void ctx.run("attach mask", async () => {
       const form = new FormData();
       form.set("pack", ctx.packId);
@@ -93,37 +78,17 @@ function GlowMask(props: {
     });
   };
 
-  const render = () => {
-    const paid = mode === "ai";
-    if (
-      paid &&
-      !props.confirm(
-        `Render a glow mask for ${id} in AI image mode? A provider render can cost money. The mask is saved as a draft.`,
-      )
-    ) {
-      return;
-    }
-    clear();
+  const adopt = () =>
     void ctx.run("glow mask", async () => {
-      const body = await call<{ made?: Glow; failed?: Failed; compile?: AutoCompile }>(
-        "/api/studio",
-        "POST",
-        {
-          pack: ctx.packId,
-          action: "renderGlow",
-          id,
-          mode,
-          ...(paid ? { confirm: "paid" } : {}),
-          ...(isFinal ? { final } : {}),
-        },
-      );
-      if (body.failed) report(body.failed);
-      else if (body.made) {
-        show(body.made);
-        ctx.afterWrite(body);
-      }
+      const body = await call<{ glow: Glow; compile?: AutoCompile }>("/api/studio", "POST", {
+        pack: ctx.packId,
+        action: "adoptGlow",
+        id,
+        ...(isFinal ? { final } : {}),
+      });
+      show(body.glow);
+      ctx.afterWrite(body);
     });
-  };
 
   if (glow === null) {
     return (
@@ -149,7 +114,7 @@ function GlowMask(props: {
           <p className="small">{glow.status ?? "not listed in pack.json yet"}</p>
         </>
       ) : (
-        <p className="muted small">No mask yet. asset-studio mode needs one at {glow.file}.</p>
+        <p className="muted small">No mask yet. Attach one, or put it at {glow.file}.</p>
       )}
       {props.editable && (
         <>
@@ -176,13 +141,11 @@ function GlowMask(props: {
               }}
             />
           </label>
-          <ModePicker label="Mask mode" mode={mode} onChange={setMode} />
-          <button type="button" disabled={ctx.busy} onClick={render}>
-            {mode === "ai" ? "Render glow mask" : "Use hand-placed mask"}
+          <button type="button" disabled={ctx.busy} onClick={adopt}>
+            Use hand-placed mask
           </button>
         </>
       )}
-      <Failure failure={failure} />
     </div>
   );
 }
@@ -288,23 +251,17 @@ export function RowStudio(props: {
             )}
           </p>
           {props.editable && !ON_EASEL.has(String(asset.kind)) && (
-            <RenderTake
+            <AddTake
               key={row.key}
               ctx={ctx}
               id={row.id}
-              picture={asset.kind === "mouth_set"}
+              kind={String(asset.kind)}
+              label="Add a take"
               isFinal={isFinal}
-              confirm={confirm}
             />
           )}
           {(asset.kind === "image" || asset.kind === "portrait") && !row.id.startsWith("glow.") && (
-            <GlowMask
-              key={`glow:${row.key}`}
-              ctx={ctx}
-              id={row.id}
-              editable={props.editable}
-              confirm={confirm}
-            />
+            <GlowMask key={`glow:${row.key}`} ctx={ctx} id={row.id} editable={props.editable} />
           )}
           {props.editable && hasFile && isDraft && (
             <div className="row-actions">

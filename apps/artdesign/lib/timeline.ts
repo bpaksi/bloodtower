@@ -69,6 +69,8 @@ function clipsOf(assets: Assets, ref: string, at: Omit<Clip, "lane" | "label" | 
     }
     case "chain":
       return [{ ...at, lane: "visuals", label: `${ref} · chain (${asset.steps.length})`, ref }];
+    case "timeline":
+      return [{ ...at, lane: "visuals", label: `${ref} · timeline`, ref }];
     case "composite": {
       const { backdrop, speaker, voice, sfx, tower_cue } = asset.layers;
       const out: Clip[] = [];

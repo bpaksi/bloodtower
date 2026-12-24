@@ -58,7 +58,6 @@ export default defineConfig({
       ARTDESIGN_PACK: "base",
       PACKS_DIR: ws.packsDir,
       ARTDESIGN_AUTO_COMPILE: "1",
-      PACK_STUDIO_RENDERER: ws.renderer,
       // Nothing listens on port 9: the AI helper is off, as it is with no local model running.
       ARTDESIGN_AI_URL: "http://127.0.0.1:9/v1",
       ARTDESIGN_AI_MODEL: "",

@@ -186,7 +186,6 @@ describe("row → focus editor", () => {
         authoring={emptyAuthoring()}
         baseAuthoring={emptyAuthoring()}
         autoCompile={false}
-        rendererSet={false}
       />,
     );
     // Each list is its own view, one step back from the open piece.
@@ -1094,7 +1093,6 @@ describe("Browse GameArt", () => {
         authoring={authoring}
         baseAuthoring={emptyAuthoring()}
         autoCompile={false}
-        rendererSet={false}
       />
     );
     const view = render(foundry(rows, emptyAuthoring()));

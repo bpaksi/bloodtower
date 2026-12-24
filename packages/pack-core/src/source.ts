@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { assetMapSchema, sourceAssetSchema } from "./assets.ts";
-import { beatBindingsSchema } from "./beats/binding.ts";
+import { beatBindingsSchema, styleSchema } from "./beats/binding.ts";
 import { campaignFields } from "./campaign.ts";
 import { buildingTypesSchema, questTypesSchema } from "./catalog.ts";
 import { partialSourceCharacterSchema, sourceCharacterSchema } from "./character.ts";
@@ -51,6 +51,8 @@ const common = {
   id: idSchema,
   version: semverSchema,
   name: z.string().min(1),
+  /** The style its beats use when they have none of their own. The compiler strips it. */
+  style: styleSchema.optional(),
 };
 
 /** A base pack stands alone, so every reference in it has to resolve. */

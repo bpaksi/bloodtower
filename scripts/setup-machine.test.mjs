@@ -327,11 +327,11 @@ describe("setupMachine", () => {
     assert.equal(existsSync(root), false, "the root is not created");
     assert.deepEqual(result.calls, [], "no command runs");
     for (const { dir } of REPOS) assert.match(result.text, new RegExp(`clone .*${dir}`));
-    for (const folder of ["work", "data", "asset-studio-work", "packs"]) {
+    for (const folder of ["work", "data", "packs"]) {
       assert.match(result.text, new RegExp(`${folder}/`));
     }
     assert.match(result.text, /pnpm install/);
-    assert.match(result.text, /pnpm run build in asset-studio/);
+    assert.doesNotMatch(result.text, /asset-studio/);
     assert.match(result.text, /git lfs pull/);
     assert.match(result.text, /release compile/);
     assert.match(result.text, new RegExp(ENV_TEMPLATE.replace(".", "\\.")));
@@ -341,7 +341,7 @@ describe("setupMachine", () => {
   test("--dry-run on an existing root changes nothing", async () => {
     const root = join(freshDir("dry2"), "home");
     await run(root, remotes);
-    pushNewCommit(remotes, "asset-studio");
+    pushNewCommit(remotes, "bloodtower-pack-ruined-keep");
     rmSync(join(root, "work"), { recursive: true });
     const before = snapshot(root);
     const result = await run(root, remotes, { dryRun: true });
@@ -371,13 +371,13 @@ describe("setupMachine", () => {
       assert.ok(existsSync(join(root, "packs-src", "bloodtower-pack-base", "pack.json")));
     });
 
-    test("makes work/, data/ and asset-studio-work/", () => {
-      for (const folder of ["work", "data", "asset-studio-work"]) {
+    test("makes work/ and data/", () => {
+      for (const folder of ["work", "data"]) {
         assert.ok(statSync(join(root, folder)).isDirectory(), folder);
       }
     });
 
-    test("runs git lfs pull in each pack repo and pnpm install in bloodtower and asset-studio", () => {
+    test("runs git lfs pull in each pack repo and pnpm install in bloodtower", () => {
       const lfs = result.calls.filter((call) => call.args.join(" ") === "lfs pull");
       assert.deepEqual(
         lfs.map((call) => call.cwd).sort(),
@@ -386,23 +386,14 @@ describe("setupMachine", () => {
       const installs = result.calls.filter(
         (call) => call.command === "pnpm" && call.args[0] === "install",
       );
-      assert.deepEqual(
-        installs.map((call) => call.cwd).sort(),
-        [join(root, "asset-studio"), join(root, "bloodtower")].sort(),
-      );
+      assert.deepEqual(installs.map((call) => call.cwd).sort(), [join(root, "bloodtower")]);
     });
 
-    test("builds asset-studio after its install, and nothing else", () => {
-      const pnpm = result.calls
-        .filter((call) => call.command === "pnpm")
-        .map((call) => [call.args.join(" "), call.cwd]);
-      assert.deepEqual(
-        pnpm.filter(([args]) => args === "run build"),
-        [["run build", join(root, "asset-studio")]],
-      );
-      assert.ok(
-        pnpm.findIndex(([args]) => args === "run build") >
-          pnpm.findIndex(([, cwd]) => cwd === join(root, "asset-studio")),
+    test("needs no asset-studio: neither a clone of it nor a build (#1273)", () => {
+      assert.equal(existsSync(join(root, "asset-studio")), false);
+      assert.equal(
+        result.calls.some((call) => call.args.includes("build")),
+        false,
       );
     });
 
@@ -417,13 +408,7 @@ describe("setupMachine", () => {
       assert.match(text, new RegExp(`^BLOODTOWER_HOME='${root}'$`, "m"));
       assert.match(text, new RegExp(`^PACKS_DIR='${join(root, "packs")}'$`, "m"));
       assert.match(text, new RegExp(`^ARTDESIGN_PACKS_ROOT='${join(root, "packs-src")}'$`, "m"));
-      const renderer = "packages/pack-core/src/studio/asset-studio-renderer.ts";
-      assert.match(
-        text,
-        new RegExp(`^PACK_STUDIO_RENDERER='${join(root, "bloodtower", renderer)}'$`, "m"),
-      );
-      // The path in the cloned checkout is this repo's adapter, which must be runnable as it is.
-      assert.ok(statSync(join(repoRoot, renderer)).mode & 0o100, "the adapter is executable");
+      assert.doesNotMatch(text, /PACK_STUDIO_RENDERER/);
       assert.match(text, /^GAMEFOUNDRY_URL='http:\/\/127\.0\.0\.1:8000'$/m);
       assert.doesNotMatch(text, /GAMEFOUNDRY_PACKS_ROOT/);
     });
@@ -455,7 +440,6 @@ describe("setupMachine", () => {
       PACKS_DIR: "sk-planted-packs-dir",
       ARTDESIGN_PACKS_ROOT: "sk-planted-packs-root",
       GAMEFOUNDRY_URL: "sk-planted-gamefoundry-url",
-      PACK_STUDIO_RENDERER: "sk-planted-renderer",
       GEMINI_API_KEY: "sk-planted-api-key",
     };
     Object.assign(process.env, planted);
@@ -472,7 +456,6 @@ describe("setupMachine", () => {
       "BLOODTOWER_HOME",
       "GAMEFOUNDRY_URL",
       "PACKS_DIR",
-      "PACK_STUDIO_RENDERER",
     ]);
     for (const line of lines.filter((item) => !item.startsWith("GAMEFOUNDRY_URL="))) {
       assert.ok(line.slice(line.indexOf("=") + 1).startsWith(`'${root}`), `${line} under the root`);
@@ -530,7 +513,7 @@ describe("setupMachine", () => {
       },
       {
         why: "untracked files",
-        name: "asset-studio",
+        name: "bloodtower-pack-ruined-keep",
         reason: /uncommitted/,
         make: (dir) => writeFileSync(join(dir, "scratch.txt"), "mine\n"),
       },
@@ -552,7 +535,7 @@ describe("setupMachine", () => {
       },
       {
         why: "a detached HEAD",
-        name: "asset-studio",
+        name: "bloodtower-pack-ruined-keep",
         reason: /detached/,
         make: (dir) => git(dir, "switch", "--quiet", "--detach"),
       },
@@ -569,7 +552,7 @@ describe("setupMachine", () => {
       },
       {
         why: "another repo's clone",
-        name: "asset-studio",
+        name: "bloodtower-pack-ruined-keep",
         reason: /not the expected repo/,
         make: (dir) => git(dir, "remote", "set-url", "origin", "https://example.invalid/other.git"),
       },
@@ -633,17 +616,17 @@ describe("setupMachine", () => {
       writeFileSync(join(unpushed, "LOCAL.md"), "local\n");
       git(unpushed, "add", "-A");
       git(unpushed, "commit", "--quiet", "-m", "local");
-      const diverged = repoDir(root, "asset-studio");
-      pushNewCommit(own, "asset-studio");
+      const diverged = repoDir(root, "bloodtower-pack-ruined-keep");
+      pushNewCommit(own, "bloodtower-pack-ruined-keep");
       git(diverged, "fetch", "--quiet", "origin");
       writeFileSync(join(diverged, "LOCAL.md"), "local\n");
       git(diverged, "add", "-A");
       git(diverged, "commit", "--quiet", "-m", "local");
       const result = await run(root, own, { dryRun: true });
       assert.match(result.text, /skip packs-src\/bloodtower-pack-base: .*unpushed/);
-      assert.match(result.text, /skip asset-studio: .*diverged/);
+      assert.match(result.text, /skip packs-src\/bloodtower-pack-ruined-keep: .*diverged/);
       assert.doesNotMatch(result.text, /would fetch packs-src\/bloodtower-pack-base/);
-      assert.doesNotMatch(result.text, /would fetch asset-studio/);
+      assert.doesNotMatch(result.text, /would fetch packs-src\/bloodtower-pack-ruined-keep/);
       assert.doesNotMatch(result.text, /would release compile packs-src\/bloodtower-pack-base/);
     });
 
@@ -682,7 +665,7 @@ describe("setupMachine", () => {
       const result = await run(root, own);
       assert.equal(result.exitCode, 1);
       assert.match(result.text, /error: .*bloodtower/);
-      assert.match(result.text, /asset-studio is up to date/);
+      assert.match(result.text, /packs-src\/bloodtower-pack-ruined-keep is up to date/);
       assert.ok(existsSync(join(root, ENV_TEMPLATE)), "later steps still run");
       assert.equal(
         result.calls.some((call) => call.cwd === repoDir(root, "bloodtower")),
@@ -722,10 +705,12 @@ describe("setupMachine", () => {
     const root = join(freshDir("clonefail"), "home");
     const result = await run(root, {
       remote: (name) =>
-        name === "asset-studio" ? join(scratch, "missing.git") : remotes.remote(name),
+        name === "bloodtower-pack-ruined-keep"
+          ? join(scratch, "missing.git")
+          : remotes.remote(name),
     });
     assert.equal(result.exitCode, 1);
-    assert.match(result.text, /asset-studio/);
+    assert.match(result.text, /bloodtower-pack-ruined-keep/);
     assert.ok(existsSync(join(root, "packs", "base", "manifest.json")), "the rest still runs");
   });
 
@@ -733,22 +718,11 @@ describe("setupMachine", () => {
     const root = join(freshDir("install"), "home");
     const result = await run(root, remotes, {
       exec: (command, _args, cwd) => {
-        if (command === "pnpm" && cwd.endsWith("asset-studio")) throw new Error("install broke");
+        if (command === "pnpm" && cwd.endsWith("bloodtower")) throw new Error("install broke");
       },
     });
     assert.equal(result.exitCode, 1);
     assert.match(result.text, /install broke/);
-  });
-
-  test("a failed asset-studio build exits non-zero", async () => {
-    const root = join(freshDir("build"), "home");
-    const result = await run(root, remotes, {
-      exec: (_command, args) => {
-        if (args.join(" ") === "run build") throw new Error("build broke");
-      },
-    });
-    assert.equal(result.exitCode, 1);
-    assert.match(result.text, /error: pnpm run build in asset-studio failed: build broke/);
   });
 
   for (const tool of ["node", "pnpm", "git-lfs"]) {
@@ -811,8 +785,8 @@ describe("setupMachine", () => {
     // makes the folder, fetches, then fails at checkout ("Clone succeeded, but checkout failed").
     const own = makeRemotes({
       seed: (name, dir) => {
-        if (name === "asset-studio")
-          writeFileSync(join(dir, ".gitattributes"), "*.md filter=broken\n");
+        if (name === "bloodtower-pack-ruined-keep")
+          writeFileSync(join(dir, ".gitattributes"), "*.json filter=broken\n");
       },
     });
     const root = join(freshDir("partial"), "home");
@@ -831,8 +805,8 @@ describe("setupMachine", () => {
       for (const name of Object.keys(config)) delete process.env[name];
     }
     assert.equal(result.exitCode, 1);
-    assert.match(result.text, /clone of asset-studio failed/);
+    assert.match(result.text, /clone of (packs-src\/)?bloodtower-pack-ruined-keep failed/);
     assert.match(result.text, /removed the partial clone/);
-    assert.equal(existsSync(join(root, "asset-studio")), false);
+    assert.equal(existsSync(repoDir(root, "bloodtower-pack-ruined-keep")), false);
   });
 });

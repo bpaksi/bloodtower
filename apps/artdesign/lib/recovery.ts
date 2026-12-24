@@ -10,7 +10,7 @@ export type Copy = { key: string; page: string; at: number; edits: Edits };
 
 /** Fields that only make sense together go back together. */
 const GROUPS: Readonly<Record<string, readonly string[]>> = {
-  take: ["file", "status", "rejects", "redo"],
+  take: ["file", "status", "rejects", "redo", "stack"],
   variants: ["refs", "weights", "mode", "replace"],
 };
 const groupOf = (field: string) =>

@@ -31,11 +31,13 @@ const NEVER_FINAL = [
   "app/api/studio/route.ts",
   "app/api/studio/draft/route.ts",
   "app/api/studio/glow/route.ts",
+  "app/api/studio/take/route.ts",
   "app/api/gameart/route.ts",
   "app/api/gameart/media/route.ts",
   "app/api/ai/route.ts",
   "components/StudioPanel.tsx",
   "components/RowStudio.tsx",
+  "components/AddTake.tsx",
   "components/studio-context.ts",
 ];
 
@@ -61,6 +63,13 @@ describe("DEC-384 guardrail", () => {
       .filter((path) => SETS_FINAL.test(text(path)))
       .map(rel);
     expect(setters).toEqual(["lib/server/approve.ts"]);
+  });
+
+  it("nothing here runs an outside program to make a picture or a sound (#1273)", () => {
+    const starters = all.filter((path) => /PACK_STUDIO_RENDERER|commandRenderer/.test(text(path)));
+    expect(starters.map(rel)).toEqual([]);
+    const spawners = all.filter((path) => /node:child_process/.test(text(path)));
+    for (const path of spawners) expect(text(path), rel(path)).not.toMatch(/asset-studio/);
   });
 
   it("the AI helper module writes nothing", () => {

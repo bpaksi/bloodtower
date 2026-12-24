@@ -1,26 +1,25 @@
 "use client";
 
-// The Studio panel: asset-studio needs and render for the open pack, the local AI helper's state,
+// The Studio panel: what the open pack still needs and files for it, the local AI helper's state,
 // the pack's art direction and the drop zone for new files. Client code: it reaches the studio and
 // the AI helper only through the API routes. Nothing here approves an asset (DEC-384): every
-// render and every drop is a draft.
+// take and every drop is a draft.
 import { useState } from "react";
 import type { DropSuggestion } from "../lib/ai-types.ts";
 import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
 import { guessDrop, kindsForMime } from "../lib/drop.ts";
 import type { Row } from "../lib/rows.ts";
-import { call } from "./api.ts";
+import { sendTake } from "./AddTake.tsx";
+import { asNotice, call, type Notice } from "./api.ts";
 import { type Opened, openedAt, useFollow } from "./opened.ts";
 import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
 
 type Need = { gap: string; id?: string; path: string; message: string };
-type RenderResult = {
-  made: { id: string; file: string }[];
-  failed: { id: string; code: string; message: string }[];
-  skipped: { id: string; reason: string }[];
-  log: string[];
-};
+/** What happened to each file added for an asset that already exists. */
+type Added = { made: string[]; failed: Notice[]; skipped: string[] };
+
+const TIMING = ".line.json";
 
 /** Images up to this size go to a vision model as a data URL. */
 const VISION_MAX_BYTES = 1.5 * 1024 * 1024;
@@ -32,6 +31,8 @@ const dataUrl = (file: File): Promise<string> =>
     reader.onerror = () => reject(reader.error ?? new Error(`cannot read ${file.name}`));
     reader.readAsDataURL(file);
   });
+
+const stemOf = (file: File): string => file.name.replace(/\.[^.]+$/, "");
 
 function compileLabel(compile: AutoCompile): string {
   if (compile.status === "off") return "off";
@@ -82,7 +83,6 @@ function ArtDirection(props: {
 
 export function StudioPanel(props: {
   ctx: StudioContext;
-  rendererSet: boolean;
   autoCompile: boolean;
   lastCompile: AutoCompile | null;
   authoring: Authoring;
@@ -94,9 +94,7 @@ export function StudioPanel(props: {
 }) {
   const { ctx } = props;
   const [needs, setNeeds] = useState<Need[] | null>(null);
-  const [only, setOnly] = useState<"" | "voice" | "picture">("");
-  const [dryRun, setDryRun] = useState(false);
-  const [render, setRender] = useState<RenderResult | null>(null);
+  const [added, setAdded] = useState<Added | null>(null);
   const [dropped, setDropped] = useState<Dropped[]>([]);
   const [hover, setHover] = useState(false);
 
@@ -112,15 +110,38 @@ export function StudioPanel(props: {
       setNeeds(body.needs);
     });
 
-  const runRender = () =>
-    ctx.run("studio render", async () => {
-      const body = await call<{ result: RenderResult; compile: AutoCompile }>(
-        "/api/studio",
-        "POST",
-        { pack: ctx.packId, action: "render", ...(only ? { only } : {}), dryRun },
-      );
-      setRender(body.result);
-      if (!dryRun) ctx.afterWrite(body);
+  /**
+   * Files named after the assets they are for: `<asset id>.png`, and `<asset id>.line.json` beside a
+   * voice line. Each becomes its asset's new draft. A final asset is never replaced from here.
+   */
+  const addFiles = (files: readonly File[]) =>
+    ctx.run("add files", async () => {
+      const result: Added = { made: [], failed: [], skipped: [] };
+      let last: { compile?: AutoCompile } | undefined;
+      for (const file of files) {
+        if (file.name.endsWith(TIMING)) {
+          const line = file.name.slice(0, -TIMING.length);
+          const beside = files.some((other) => other !== file && stemOf(other) === line);
+          if (!beside) result.skipped.push(file.name);
+          continue;
+        }
+        const id = stemOf(file);
+        if (!taken.has(id)) {
+          result.skipped.push(file.name);
+          continue;
+        }
+        const timing = files.find((other) => other.name === `${id}${TIMING}`);
+        try {
+          last = await sendTake(ctx.packId, { id, file, timing });
+          result.made.push(id);
+        } catch (error) {
+          const { code, message } = asNotice(error);
+          console.error(`[${code}] ${file.name}: ${message}`);
+          result.failed.push({ code, message: `${file.name}: ${message}` });
+        }
+      }
+      setAdded(result);
+      if (last !== undefined) ctx.afterWrite(last);
     });
 
   /** Name each dropped file: the AI helper when it is up, else the file name. */
@@ -225,39 +246,25 @@ export function StudioPanel(props: {
             <button type="button" disabled={ctx.busy} onClick={() => void loadNeeds()}>
               Needs
             </button>
-            <label className="field inline">
-              <span>Only</span>
-              <select value={only} onChange={(event) => setOnly(event.target.value as typeof only)}>
-                <option value="">all</option>
-                <option value="voice">voice</option>
-                <option value="picture">picture</option>
-              </select>
-            </label>
-            <label className="field inline">
-              <input
-                type="checkbox"
-                checked={dryRun}
-                onChange={(event) => setDryRun(event.target.checked)}
-              />
-              <span>Dry run</span>
-            </label>
-            <button
-              type="button"
-              disabled={ctx.busy || (!props.rendererSet && !dryRun)}
-              title={
-                props.rendererSet ? "Render missing media as drafts" : "Set PACK_STUDIO_RENDERER"
-              }
-              onClick={() => void runRender()}
-            >
-              Render
-            </button>
           </div>
-          {!props.rendererSet && (
-            <p className="muted small">
-              No renderer: set <code>PACK_STUDIO_RENDERER</code> to render. Renders are always
-              drafts.
-            </p>
-          )}
+          <label className="field">
+            <span>Add files</span>
+            <input
+              type="file"
+              multiple
+              accept="image/*,audio/*,.json"
+              disabled={ctx.busy}
+              onChange={(event) => {
+                const files = [...(event.target.files ?? [])];
+                event.target.value = "";
+                if (files.length > 0) void addFiles(files);
+              }}
+            />
+          </label>
+          <p className="muted small">
+            Name each file after its asset, such as <code>keep-bg.png</code>. A voice line may bring
+            its <code>.line.json</code>. Each one becomes a draft.
+          </p>
           {needs && (
             <ul className="needs" aria-label="Needs">
               {needs.length === 0 && <li className="muted">Nothing missing.</li>}
@@ -268,18 +275,20 @@ export function StudioPanel(props: {
               ))}
             </ul>
           )}
-          {render && (
-            <section aria-label="Render result" className="small">
+          {added && (
+            <section aria-label="Added files" className="small">
               <p>
-                {render.made.length} made (draft), {render.failed.length} failed,{" "}
-                {render.skipped.length} skipped.
+                {added.made.length} added (draft), {added.failed.length} failed,{" "}
+                {added.skipped.length} skipped.
               </p>
               <ul className="issues">
-                {render.failed.map((failure) => (
-                  <li key={failure.id} className="error">
-                    <span className="code">{failure.code}</span>{" "}
-                    <span className="mono">{failure.id}</span> {failure.message}
+                {added.failed.map((failure) => (
+                  <li key={failure.message} className="error">
+                    <span className="code">{failure.code}</span> {failure.message}
                   </li>
+                ))}
+                {added.skipped.map((name) => (
+                  <li key={name}>{name}: no asset to add it to has that name.</li>
                 ))}
               </ul>
             </section>
