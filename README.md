@@ -21,7 +21,7 @@ The tower controller POC (`apps/tower-poc`), the funeral POC (`apps/burgomaster-
 ```text
 .
 ├── apps/                  # every website, one folder each (table above)
-│   └── bloodtower/        # the game: spec.md, plans/, docs/, src/{web,server,protocols,engine,assets,e2e}
+│   └── bloodtower/        # the game: spec.md, plans/, docs/, src/{web,server,protocols,engine,sim,e2e}
 ├── packages/              # shared code, only once a second app needs it: rng, tower, workbench
 ├── packs/                 # story packs the game loads: base (board, heroes, tuning), test, dracula
 ├── assets/                # app icons and story scripts
@@ -71,7 +71,7 @@ Use the `new-app` skill, or by hand:
 | root | `pnpm build` | builds every app |
 | root | `pnpm -F <app> dev` | runs one app in dev (same as `pnpm dev` inside its folder) |
 
-The full list, with the worktree, card-ID and asset commands, is in [AGENTS.md](AGENTS.md#commands).
+The full list, with the worktree and card-ID commands, is in [docs/sdlc.md](docs/sdlc.md#commands).
 
 ## Secrets
 

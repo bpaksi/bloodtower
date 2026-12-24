@@ -207,11 +207,6 @@ export const CODEX_ENV_READ_GAP = "codex-env-read-unguarded";
  * Cleanup is reported under Follow-ups on the #979 PR.
  */
 export const KNOWN_EXCEPTIONS = [
-  // Relative to a pack folder (packs/<id>/assets/index.json), not to the repo root.
-  {
-    pattern: /^docs\/sdlc\.md: path assets\/index\.json does not exist$/,
-    why: "pack-relative path",
-  },
   // README names the folders #943 archived, on purpose.
   { pattern: /^README\.md: path apps\/tower-poc does not exist$/, why: "named as archived (#943)" },
   {
