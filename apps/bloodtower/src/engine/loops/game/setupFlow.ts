@@ -43,11 +43,12 @@ export const onPurseStep = (state: ShellState): boolean =>
  */
 const withPurseStep = (steps: readonly { id: string; label: string }[]) => {
   const rest = steps.filter((step) => step.id !== PURSE_STEP_ID);
-  const after = Math.max(
+  const placed = Math.max(
     rest.findIndex((step) => step.id === "place-heroes"),
     rest.findIndex((step) => step.id === "seals-and-skulls"),
-    rest.findIndex((step) => step.id === GAME_LIST_STEP_ID),
   );
+  // An older pack may have named a step of its own "game-list": its order stays as it was.
+  const after = placed >= 0 ? placed : rest.findIndex((step) => step.id === GAME_LIST_STEP_ID);
   const row = { id: PURSE_STEP_ID, label: PURSE_STEP_LABEL };
   return [...rest.slice(0, after + 1), row, ...rest.slice(after + 1)];
 };
@@ -148,7 +149,10 @@ export const screenAfterContinue = (state: ShellState, screen: ShellScreen): She
   if (screen === "setup") {
     if (state.setupAt < state.setupSteps.length) return "setup";
     // An iPad left during the setup: its hero is picked again before the story starts.
-    return allHeroesHeld(state) ? "play" : "claim-heroes";
+    if (allHeroesHeld(state)) return "play";
+    // The list named the heroes it had. Whoever is picked now is stood on the Board from it too.
+    if (chosenStory(state)?.setupManifest) state.setupAt = 0;
+    return "claim-heroes";
   }
   return null;
 };

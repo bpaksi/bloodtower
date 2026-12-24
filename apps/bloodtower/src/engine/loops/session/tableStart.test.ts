@@ -5,13 +5,14 @@ import { project } from "../../views/project.ts";
 import { ensureClock, heroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
 import { seatOnContinue } from "./continueSeats.ts";
+import { shellEffectSchema } from "./effects.ts";
 import { enterConnectEvents, enterWithoutEvents } from "./enterKit.ts";
 import type { ShellEvent } from "./events.ts";
 import { type ShellStory, TEST_STORY } from "./pack.ts";
 import { initialShellState, type ShellState } from "./state.ts";
 import { stepShell } from "./stepShell.ts";
 import type { StoryPlayData } from "./storyPlay.ts";
-import { TOWER_DISCONNECTED, TOWER_READY } from "./tower.ts";
+import { TOWER_CONNECTED_UNCALIBRATED, TOWER_DISCONNECTED, TOWER_READY } from "./tower.ts";
 import { projectShellView } from "./view.ts";
 
 /* The table opening: DEC-1009's shared start, DEC-963's first-move line and DEC-1010's lists. */
@@ -61,7 +62,11 @@ const run = (state: ShellState, ...events: ShellEvent[]) => {
     cursor = result.state;
     for (const effect of result.effects) {
       if (effect.kind === "tower-command") commands.push(effect);
-      if (effect.kind === "beat") beats.push(effect);
+      if (effect.kind === "beat") {
+        // As the host reads it: a context field the effect's schema drops never reaches the TV.
+        const parsed = shellEffectSchema.parse(effect);
+        if (parsed.kind === "beat") beats.push(parsed);
+      }
     }
   }
   return { state: cursor, commands, beats };
@@ -255,6 +260,16 @@ describe("the first-move line (DEC-963, #1114)", () => {
     },
   );
 
+  it("a skull that ends the first turn ends it too", () => {
+    const linked = joinAll(run(table(story), ...enterConnectEvents()).state, 4);
+    const ready = toSetup({ ...linked, keptVolume: 1 }, 4);
+    const state = toTurn(run(ready, ...setupPresses(ready), skip).state).state;
+    expect(tv(state).firstMove?.line).toBe("The party's line.");
+    const after = run(state, { kind: "skull-sensed", v: 1, count: 1 }).state;
+    expect(after.play?.firstMove).toBeUndefined();
+    expect(tv(after).firstMove).toBeUndefined();
+  });
+
   it("is not shown by a Continue after the opening, with or without a pause", () => {
     const saved = firstTurn(2);
     expect(saved.play?.firstMove).toBeDefined();
@@ -364,6 +379,40 @@ describe("the three setup lists (DEC-1010, #1168, #1183)", () => {
     );
     const state = toSetup(joinAll(run(table(apart), ...enterWithoutEvents()).state, 2), 2);
     expect(texts(state)?.[0]).toMatch(/^Stand Hero A on .+ \(North\) and Hero B on .+ \(East\)\.$/);
+  });
+
+  it("a hero picked after an iPad left is on the list before the story starts", () => {
+    const listed = toSetup(joinAll(run(table(story), ...enterWithoutEvents()).state, 2), 2);
+    const left = run(listed, { kind: "device-drop", v: 1, deviceId: "ipad-1" }).state;
+    const picking = run(left, ...setupPresses(left)).state;
+    expect(picking.screen).toBe("claim-heroes");
+    const purse = picking.startingPurse;
+    expect(purse).not.toBeNull();
+    const again = run(
+      picking,
+      { kind: "hero-hold", v: 1, deviceId: "ipad-0", heroId: "hero-c", action: "take" },
+      press("continue-claim-heroes", "continue"),
+    );
+    expect(again.state.screen).toBe("setup");
+    expect(texts(again.state)?.[0]).toBe("Stand Hero A and Hero C on Egan’s End (North).");
+    // The purse is not rolled twice: its press starts the story.
+    const last = run(again.state, press("continue-setup-game-list", "continue")).state;
+    expect(last.startingPurse).toBe(purse);
+    const started = run(last, press("continue-setup-starting-purse", "continue")).state;
+    expect(started.screen).toBe("play");
+    expect([...(started.party ?? [])].sort()).toEqual(["hero-a", "hero-c"]);
+  });
+
+  it("an older pack's own step called game-list leaves the purse where it was", () => {
+    const setup = [...TEST_STORY.setup, { id: "game-list", label: "Its own step" }];
+    const older = { ...TEST_STORY, setup };
+    const state = toSetup(joinAll(run(table(older), ...enterWithoutEvents()).state, 1), 1);
+    expect(state.setupSteps.map((step) => step.id)).toEqual([
+      "seals-and-skulls",
+      "place-heroes",
+      "starting-purse",
+      "game-list",
+    ]);
   });
 
   it("a pack with the older steps keeps them", () => {
@@ -489,6 +538,35 @@ describe("the Tower's list (DEC-1010, list B)", () => {
         screen: "pick-story",
         towerChoice: "without",
       });
+    },
+  );
+
+  it.each([
+    ["at the question", toFacing],
+    ["with a side lit", [...toFacing, ...answered.slice(0, 2)]],
+    ["on the finished list", [...toFacing, ...answered]],
+  ] as [string, ShellEvent[]][])(
+    "a calibration lost %s goes back to that row, and sends nothing",
+    (_name, events) => {
+      const before = run(atChoice(), ...events).state;
+      const { state, commands } = run(before, snapshot(TOWER_CONNECTED_UNCALIBRATED));
+      expect(marks(state)).toBe("done done now next");
+      expect(state.facing.confirmed).toBe(false);
+      expect(offered(state)).toEqual(["tower-calibrate/tower-calibrate"]);
+      expect(commands).toEqual([]);
+      const pressed = run(state, press("tower-list-done", "confirm"));
+      expect(pressed.state.screen).toBe("tower-wake");
+      // The table's own press calibrates again, and the facing is asked again.
+      const redone = run(
+        pressed.state,
+        calibrate,
+        answer("tower.calibrate", true, true),
+        snapshot(TOWER_READY),
+        ...answered,
+        press("tower-list-done", "confirm"),
+      );
+      expect(redone.state).toMatchObject({ screen: "pick-story", towerChoice: "connect" });
+      expect(redone.state.facing).toEqual({ kingdom: "E", confirmed: true });
     },
   );
 

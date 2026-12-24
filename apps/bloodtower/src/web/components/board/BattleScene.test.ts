@@ -15,7 +15,13 @@ import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { BattleScene, beatLine } from "./BattleScene.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
 import { FOE_PAINTING, FoePanel, foePaintingFile } from "./FoePanel.tsx";
-import { FALLBACK_PAINTING, failPainting, paintingSrc, ScenePainting } from "./ScenePainting.tsx";
+import {
+  FALLBACK_PAINTING,
+  failPainting,
+  isUnpainted,
+  paintingSrc,
+  ScenePainting,
+} from "./ScenePainting.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
 
 /** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
@@ -701,5 +707,12 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     const toastHtml = renderToStaticMarkup(createElement(StoryToasts, { toasts }));
     expect(toastHtml).toContain('data-error-code="place-still"');
     expect(toastHtml).toContain("place-still");
+  });
+});
+
+describe("a pack's placeholder picture (#1168)", () => {
+  it("is a file a few pixels wide, never a painting or a drawing with no size", () => {
+    expect([1, 32, 64].map(isUnpainted)).toEqual([true, true, true]);
+    expect([0, 65, 1920].map(isUnpainted)).toEqual([false, false, false]);
   });
 });

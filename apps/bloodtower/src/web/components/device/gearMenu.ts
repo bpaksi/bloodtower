@@ -7,12 +7,12 @@ export const HELP_LINES: Record<string, string> = {
     "Follow the numbered list on the TV. Tap Done when everything on it is in place.",
   "tower-choice":
     "Tap Use the Tower to set it up now, or Play without the Tower for tonight. Neither moves it.",
-  connecting: "The app is reaching the tower. Keep it switched on and close by.",
+  connecting: "The app is reaching the Tower. Keep it switched on and close by.",
   "tower-facing":
     "Tap Light one side, then find the lit side of the Tower and tap the kingdom it faces.",
   "tower-failed":
-    "The tower didn't answer. Check it's on, then tap Connect the Tower or Play without the Tower.",
-  volume: "Set how loud the tower is. Press a volume to hear it, then tap Keep.",
+    "The Tower didn't answer. Check it's on, then tap Connect the Tower or Play without the Tower.",
+  volume: "Set how loud the Tower is. Press a volume to hear it, then tap Keep.",
   "pick-story": "Tap the story you want to play tonight.",
   "story-settings":
     "Any iPad can change these, and the TV shows what is chosen. Tap Continue when the table agrees.",

@@ -1,17 +1,16 @@
 import type { EngineEffect } from "../../effects.ts";
 import type { LoopContext } from "../../loop/types.ts";
 import type { ShellEffect } from "./effects.ts";
-import { applyFacingLight, askFacing, facingOffers } from "./facing.ts";
+import { applyFacingLight, askFacing, facingAt, facingOffers } from "./facing.ts";
 import { beginContinue, beginNewGame, beginPlayAgain, toPickStory } from "./hub.ts";
 import { endReconnect } from "./reconnect.ts";
 import { recordOffer } from "./shellRef.ts";
 import type { EnterStep, ShellState } from "./state.ts";
-import { type TowerSnapshot, towerLost } from "./tower.ts";
+import { type TowerSnapshot, towerLost, towerReady } from "./tower.ts";
 
 /** Prompt ids the Enter offers. One press each, from any joined iPad (DEC-278). */
 export const BOARD_SET_UP_PROMPT = "base-board-done";
 export const TOWER_CONNECT_PROMPT = "tower-connect";
-/** Chooses the Tower. It shares the connect's prompt id, and sends the Tower nothing. */
 /** "Use the Tower" on the connect prompt: it opens the Tower's list and sends nothing. */
 export const TOWER_USE_ACTION = "confirm";
 export const TOWER_LIST_DONE_PROMPT = "tower-list-done";
@@ -142,6 +141,16 @@ export const listLost = (state: ShellState, tower: TowerSnapshot): boolean =>
   Boolean(state.enter?.list) &&
   (state.enter?.step === "calibrate" || state.enter?.step === "ready") &&
   towerLost(tower);
+
+/**
+ * The Tower is still there but no longer calibrated, after the list had ticked that row. Its facing
+ * no longer holds either, so the table is back on Calibrate, and nothing is sent until it presses.
+ */
+export const listUncalibrated = (state: ShellState, tower: TowerSnapshot): void => {
+  const at = state.enter;
+  if (!at?.list || towerReady(tower) || towerLost(tower)) return;
+  if (at.step === "ready" || facingAt(state) !== null) moveTower(state, "calibrate");
+};
 
 /** The facing is known: the Enter's tower block, or the Reconnect, is done. */
 export const finishFacing = (
