@@ -314,9 +314,9 @@ Gamefoundry helps in context and stays out of the way.
   - a clean takes strip, and **Redo** with a note;
   - **Upload / Drop**, in the easel's **Create**;
   - **Browse GameArt**: a gallery modal over `/api/art/*` with one-click use as a draft, keeping attribution;
-  - **Render take** (`asset-studio` or AI mode);
+  - **Add a take**, from a file the author brings;
   - **Draft prompt**, a quiet AI helper button.
 - **Offline:** when Gamefoundry is off, the GameArt and AI actions are hidden cleanly. That is not an error.
-- **Approve to final (DEC-384):** always an explicit action by the author, with a confirmation. Render, redo, drop-in, GameArt and the AI helper only ever make drafts, and nothing approves automatically.
+- **Approve to final (DEC-384):** always an explicit action by the author, with a confirmation. A new take, redo, drop-in, GameArt and the AI helper only ever make drafts, and nothing approves automatically.
 
 The existing safeguards stay as [README.md](README.md) describes them: a paid render asks first, and story mode keeps the base pack read-only.

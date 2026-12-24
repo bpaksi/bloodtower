@@ -19,8 +19,6 @@ export type Config = {
    * `0`, `false` or `off`). Unset in a hand-made config means off.
    */
   autoCompile?: boolean | undefined;
-  /** The program `render` runs per asset (`PACK_STUDIO_RENDERER`). */
-  renderer?: string | undefined;
   /** The optional local OpenAI-compatible AI helper. */
   ai?: AiConfig | undefined;
 };
@@ -78,7 +76,6 @@ export function loadConfig(options: Options = {}): Config {
     (root === undefined ? undefined : join(/*turbopackIgnore: true*/ root, "packs"));
   const baseDir = set("ARTDESIGN_BASE_DIR");
   const auto = set("ARTDESIGN_AUTO_COMPILE")?.toLowerCase();
-  const renderer = set("PACK_STUDIO_RENDERER");
   const model = set("ARTDESIGN_AI_MODEL");
   const timeout = Number(set("ARTDESIGN_AI_TIMEOUT_MS"));
   return {
@@ -87,7 +84,6 @@ export function loadConfig(options: Options = {}): Config {
     ...(baseDir === undefined ? {} : { baseDir: dir(baseDir) }),
     defaultPack: set("ARTDESIGN_PACK") ?? "base",
     autoCompile: auto === undefined || !["0", "false", "off", "no"].includes(auto),
-    ...(renderer === undefined ? {} : { renderer }),
     ai: {
       url: aiUrl(set("ARTDESIGN_AI_URL"), set("GAMEFOUNDRY_URL")),
       ...(model === undefined ? {} : { model }),

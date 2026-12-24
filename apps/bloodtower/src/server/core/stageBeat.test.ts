@@ -101,6 +101,22 @@ describe("story to base resolution (#952)", () => {
     expect(new Set(drawn).size).toBe(2);
   });
 
+  it("says a timeline cannot play yet, rather than showing nothing in silence (#1292)", () => {
+    const { view } = resolve("battle.start", {});
+    const withTimeline: RuntimePack = {
+      ...story,
+      assets: {
+        ...story.assets,
+        [view.ref as string]: { type: "timeline", durationMs: 1000, clips: [] },
+      },
+    };
+    const { issues } = createBeatResolver("seed").resolve(withTimeline, {
+      beat: "battle.start",
+      context: {},
+    });
+    expect(issues).toEqual([`${view.ref} is a timeline, which cannot play yet`]);
+  });
+
   it("an empty pool plays nothing and is not an error; an unbound beat keeps the board as it is", () => {
     const silent = resolve("battle.hit", {});
     expect(silent.view.binding).toBe("battle-hit");

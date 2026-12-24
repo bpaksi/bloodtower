@@ -24,7 +24,7 @@ Bob, 2026-12-23 and 2026-12-24.
 - Every result is a draft. Only Bob approves (DEC-384).
 
 ### The timeline
-An asset of type `timeline` sits beside `composite` and `chain`, which keep playing as they do. A beat binding points at any of them, so bindings do not change. The first edit of an older beat on the beat desk turns it into a timeline that plays the same.
+An asset of type `timeline` sits beside `composite` and `chain`, which keep playing as they do. A beat binding points at any of them, so bindings do not change. The first edit of an older beat on the beat desk turns it into a timeline that plays the same, with one exception: a first picture that crossfades from the beat before becomes `through-black` with the same length, because TL-5 has nothing for it to come from.
 
 ```json
 {
@@ -54,13 +54,25 @@ An asset of type `timeline` sits beside `composite` and `chain`, which keep play
 
 This example is the approved mockup, plus a second ambience.
 
+| Track | What a clip holds, besides its `id` |
+| --- | --- |
+| `picture` | `ref`, `startMs`, `durationMs`, optional `in` (`kind`, and `durationMs` unless it is a `cut`) |
+| `camera` | `picture`, `move`, `strength` (0 to 1, 1 when left out), optional `startMs` with `durationMs`, `fit`, and `travel`: one number for each image of a stack, in place of its own |
+| `dialogue` | `startMs`, `durationMs`, and a `caption`, a `voice` or both |
+| `mouth` | `follows`, `character`, optional `mood` |
+| `ambience`, `music`, `effects` | `ref`, `startMs`, `durationMs`, optional `fadeInMs`, `fadeOutMs` |
+| `tower` | `ref`, `startMs`, `durationMs` |
+
+Any clip may have a `row`, counted from 0. A `ref` may be a pool, and then everything in it has to suit the track, so a pool of one kind always does.
+
 - **Tracks:** `picture`, `camera` (shown as Movement), `dialogue`, `mouth`, `ambience`, `music`, `effects`, `tower`. None has to be there. One sound alone is a beat.
-- **Rows:** ambience and effects may have more than one `row`, so two can play together. Every other track has one. Clips on one row do not overlap, except pictures during a transition.
-- **Transitions** belong to the picture they lead into: `cut` (the default), `crossfade`, `through-black`, `flash`, `wipe`. Only the first picture may use `through-black` with nothing before it. With reduced motion, `flash` and `wipe` become a crossfade.
-- **Movement** names its picture. With `fit` it lasts as long as that picture, and has no time of its own. Otherwise it has a start and a length, and the picture holds still before and after. Moves are `drift-right`, `drift-left`, `push-in`, `pull-out` and `rise`. A `camera` saved on an image still plays when no movement names that picture.
+- **Rows:** ambience and effects may have more than one `row`, so two can play together. Every other track has one. Clips on one row do not overlap, except pictures during a transition, and then the movements of those two pictures may too.
+- **Transitions** belong to the picture they lead into: `cut` (the default), `crossfade`, `through-black`, `flash`, `wipe`. Only the first picture may use `through-black` with nothing before it. With reduced motion, `flash` and `wipe` become a crossfade. A crossfade between two pictures that only touch starts from the last frame of the first. In a gap between two pictures the first one holds.
+- **Movement** names its picture. With `fit`, or with no times at all, it lasts as long as that picture, and has no time of its own. Otherwise it has a start and a length, and the picture holds still before and after. Moves are `drift-right`, `drift-left`, `push-in`, `pull-out` and `rise`. A `camera` saved on an image still plays when no movement names that picture.
 - **Dialogue** is voiced, or a caption alone when `voice` is left out. Both are complete. Whether a line should be voiced follows DEC-349.
-- **A mouth** follows its line and has no time of its own.
-- **After the end** the last picture holds and the ambience carries on until the next beat. A timeline with no picture leaves up the one before.
+- **A mouth** follows its line and has no time of its own. When the picture has no mouth place for that character, the player draws the character's portrait, in the clip's mood, and the mouth over the picture. The portrait comes when the line starts and stays until another mouth clip's line starts or the next beat, as a composite's speaker does.
+- **Sound:** ambience and music repeat to fill their clip. A voice and an effect play once.
+- **After the end** the last picture holds. Ambience and music that reach the end with no fade-out carry on until the next beat, as a chain's do today. A fade-out ends them, and everything else stops. A timeline with no picture leaves up the one before.
 - **A Tower clip** is only reported to the host. Playing a timeline never fires the Tower, in a preview or on the TV.
 
 ### Parallax
@@ -76,8 +88,10 @@ An `image` may be a **stack** of 3 or 4 images laid over each other, back to fro
 ```
 
 - All are the size of the painting, 1920 × 1080. The back is solid and the others have a transparent background. The painting itself stays as the image's `file`, for anywhere a stack cannot play.
-- `travel` is how far that image crosses the screen over the whole movement, as a share of its width, at strength 1. More time means slower. `drift` is a share of the width per second, for mist or cloud that moves by itself.
-- Each image is drawn a little larger than the screen, by at least its travel, so an edge never shows.
+- `travel` is how far that image crosses the screen over the whole movement at strength 1, end to end, as a share of its size along the way it moves: its width, or its height for `rise`. More time means slower.
+- `drift` is for mist or cloud that sways by itself. It is the top speed of the sway, as a share of the width per second, and at most 0.1. The back never drifts.
+- An image is drawn at most 1.35 times the screen, so it has a spare of 0.35 end to end, 0.175 past each edge. That is the most it may travel. A drifting image keeps 0.1 of the spare for its sway (0.05 each way), so it may travel 0.25, and it is drawn at least 1.1 times the screen even when nothing moves. An edge never shows.
+- The images belong to one painting. When its `file` is replaced or sent back, the stack goes too, and its files are kept in `rejects`.
 - CSS transforms only. Reduced motion holds the stack whole and still.
 - Claude Opus takes a finished painting apart in T3. Nobody draws outlines in ArtDesign.
 
@@ -88,6 +102,30 @@ An `image` may be a **stack** of 3 or 4 images laid over each other, back to fro
 
 ### Context and style
 A beat binding has an optional `context` (what happens) and `style`. A pack has an optional `style`. A beat uses its own style, then its story's, then the base pack's. These are authoring words, and the compiler strips them.
+
+### What the compiler refuses
+Each is an error with its rule and a stable code, in a dev compile too. The `TL-` rules are also one pure function in pack-core, `timelineIssues`, so an editor shows the same words while a beat is still being made.
+
+| Rule | Refused |
+| --- | --- |
+| ST-1 | A stack that is not 3 or 4 images |
+| ST-2 | An image of a stack that is missing or cannot be read |
+| ST-3 | An image of another size than the painting, or than the back when the painting has no file |
+| ST-4 | A back that is see-through anywhere, or drifts |
+| ST-5 | A nearer image with nothing see-through |
+| ST-6 | A `travel` past the spare |
+| TL-1 | A timeline with no clips, or two clips with one `id` |
+| TL-2 | An asset on a track that does not play its kind |
+| TL-3 | Clips that overlap on one row, or pictures that overlap for longer than the transition |
+| TL-4 | A second row on a track that has one |
+| TL-5 | A first picture that comes in with a crossfade, a flash or a wipe |
+| TL-6 | A mouth that follows no line |
+| TL-7 | A movement with no picture, outside its picture, with half its times, or past a stack's spare |
+| TL-8 | A clip past the end of the beat, fades longer than their clip, or a transition longer than its picture or still running when the next picture begins |
+| TL-9 | A timeline inside a timeline, a chain or a composite. A pool may draw one |
+| TL-10 | A line with no caption and no voice |
+
+A PNG's pixels are read for ST-4 and ST-5. A WebP or an interlaced PNG goes by the transparency it declares, and a JPEG is always solid.
 
 ## Consequences
 - pack-core gains the `timeline` type, the `stack` field and the words for context and style. Existing packs compile to the same output.

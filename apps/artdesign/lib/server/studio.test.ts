@@ -1,25 +1,24 @@
-// Asset-studio actions from Artdesign (needs, render, redo) and the author's Approve, with the
-// DEC-384 guardrail: render and redo only ever make drafts, and only a confirmed Approve makes
+// Studio actions from Artdesign (needs, a take from a file, redo) and the author's Approve, with the
+// DEC-384 guardrail: a take and a redo only ever make drafts, and only a confirmed Approve makes
 // an asset final. Story mode never writes the base pack.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Renderer, StudioError } from "@dark-tower/pack-core/studio";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GfError } from "../errors.ts";
 import { APPROVE_CONFIRM, approveAsset } from "./approve.ts";
+import { DROP_MAX_BYTES } from "./draft.ts";
 import { rememberLookOnly } from "./look-only.ts";
 import { openWorkspace } from "./packs.ts";
 import { workRoot } from "./pair.ts";
 import { takeRevision } from "./review.ts";
 import {
+  studioAddTake,
+  studioAdoptGlow,
   studioAttachGlow,
   studioGlow,
   studioLineTiming,
   studioNeeds,
   studioRedo,
-  studioRender,
-  studioRenderAsset,
-  studioRenderGlow,
 } from "./studio.ts";
 import { makeTestPacks, png, type TestPacks } from "./test-packs.ts";
 
@@ -49,10 +48,12 @@ const codeOf = async (run: () => Promise<unknown>): Promise<string | undefined> 
   return undefined;
 };
 
-/** A renderer that writes a tiny file with the kind's first extension. */
-const fakeRenderer: Renderer = async (request) => {
-  writeFileSync(`${request.out}${request.extensions[0]}`, "take");
-};
+/** The smallest bytes that open as an Ogg recording. */
+const ogg = Buffer.from("OggS voice");
+const file = (name: string, bytes: Uint8Array = name.endsWith(".png") ? png(16, 16) : ogg) => ({
+  name,
+  bytes,
+});
 
 describe("studio needs", () => {
   it("lists the base pack's missing media, missing files and drafts", async () => {
@@ -67,50 +68,6 @@ describe("studio needs", () => {
     const ids = (await studioNeeds(packs.config, "ruined-keep")).map((need) => need.id);
     expect(ids).toContain("keep-bg");
     expect(ids).not.toContain("hall-voice");
-  });
-});
-
-describe("studio render", () => {
-  it("records every new take as a draft, never final (DEC-384)", async () => {
-    const result = await studioRender(packs.config, "base", {}, fakeRenderer);
-    expect(result.failed).toEqual([]);
-    expect(result.made.map((made) => made.id).sort()).toEqual(
-      ["gate-sfx", "hall-voice", "sage-mouth"].sort(),
-    );
-    for (const { id, file } of result.made) {
-      expect(asset(packs.baseDir, id)).toMatchObject({ status: "draft", file });
-    }
-    // hall-voice had no status (final, R-AST-ORG-7); its new take is a draft.
-    expect(asset(packs.baseDir, "hall-voice").status).toBe("draft");
-  });
-
-  it("renders only the story's assets in story mode and leaves base alone", async () => {
-    const result = await studioRender(packs.config, "ruined-keep", {}, fakeRenderer);
-    expect(result.made.map((made) => made.id)).toEqual(["keep-bg"]);
-    expect(asset(packs.storyDir, "keep-bg").status).toBe("draft");
-    baseUnchanged();
-  });
-
-  it("refuses to render with no renderer, but a dry run needs none", async () => {
-    expect(await codeOf(() => studioRender(packs.config, "base"))).toBe("GF_RENDERER_MISSING");
-    const dry = await studioRender(packs.config, "base", { dryRun: true });
-    expect(dry.made).toEqual([]);
-    expect(dry.skipped.length).toBeGreaterThan(0);
-    baseUnchanged();
-  });
-
-  it("reports and logs a failed asset with its code and goes on", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await studioRender(packs.config, "base", { only: "voice" }, async () => {
-      throw new Error("engine down");
-    });
-    expect(result.made).toEqual([]);
-    expect(result.failed).toContainEqual({
-      id: "hall-voice",
-      code: "PS-RENDER-2",
-      message: "engine down",
-    });
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining("PS-RENDER-2 hall-voice"));
   });
 });
 
@@ -150,73 +107,76 @@ describe("studio redo", () => {
   });
 });
 
-describe("single-asset render", () => {
-  const paid = { mode: "studio" as const, confirm: "paid" };
-
-  it("dispatches only the asked asset, in the asked mode, and records a draft", async () => {
-    const asked: [string, string | undefined][] = [];
-    const answer = await studioRenderAsset(
-      packs.config,
-      "base",
-      { id: "gate-sfx", mode: "ai", confirm: "paid" },
-      async (request) => {
-        asked.push([request.item.id, request.mode]);
-        await fakeRenderer(request);
-      },
-    );
-    expect(asked).toEqual([["gate-sfx", "ai"]]);
-    expect(answer).toMatchObject({ made: { id: "gate-sfx" } });
-    expect(asset(packs.baseDir, "gate-sfx").status).toBe("draft");
-    expect(asset(packs.baseDir, "sage-mouth").status).toBe("draft");
+describe("a take from the author's file", () => {
+  it("records a draft of the asked asset only, never final (DEC-384)", async () => {
+    const made = await studioAddTake(packs.config, "base", { id: "gate-sfx", file: file("x.ogg") });
+    expect(made).toEqual({ id: "gate-sfx", file: "sfx/gate-sfx.ogg" });
+    expect(readFileSync(join(packs.baseDir, "sfx/gate-sfx.ogg"))).toEqual(ogg);
+    expect(asset(packs.baseDir, "gate-sfx")).toMatchObject({ status: "draft", file: made.file });
     expect(asset(packs.baseDir, "hall-voice").status).toBeUndefined();
   });
 
-  it("needs the author's confirmation before a paid render", async () => {
-    for (const confirm of [undefined, true, "yes"]) {
-      expect(
-        await codeOf(() =>
-          studioRenderAsset(
-            packs.config,
-            "base",
-            { id: "gate-sfx", mode: "studio", confirm },
-            fakeRenderer,
-          ),
-        ),
-      ).toBe("GF_BAD_REQUEST");
-    }
+  it("replaces a final take only when asked, and keeps the old file in rejects", async () => {
+    const input = { id: "sage-portrait", file: file("sage.png") };
+    expect(await codeOf(() => studioAddTake(packs.config, "base", input))).toBe("GF_STUDIO");
     baseUnchanged();
+    await studioAddTake(packs.config, "base", { ...input, final: true });
+    expect(asset(packs.baseDir, "sage-portrait")).toMatchObject({
+      status: "draft",
+      rejects: ["img/sage.png"],
+    });
   });
 
-  it("answers a renderer failure with its own code, logs it and changes nothing", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const answer = await studioRenderAsset(
-      packs.config,
-      "base",
-      { id: "gate-sfx", ...paid },
-      async () => {
-        throw new StudioError("AS-CONFIG-1", "no work folder");
-      },
-    );
-    expect(answer).toEqual({
-      failed: { id: "gate-sfx", code: "AS-CONFIG-1", message: "no work folder" },
-    });
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining("AS-CONFIG-1 gate-sfx"));
+  it.each<[string, Parameters<typeof studioAddTake>[2], string]>([
+    ["a kind's wrong extension", { id: "gate-sfx", file: file("x.png") }, "GF_DROP_INVALID"],
+    [
+      "a picture that is not one",
+      { id: "sage-mouth", file: file("x.png", ogg) },
+      "GF_DROP_INVALID",
+    ],
+    [
+      "a sound that is not one",
+      { id: "gate-sfx", file: file("x.ogg", png(4, 4)) },
+      "GF_DROP_INVALID",
+    ],
+    ["an empty file", { id: "gate-sfx", file: file("x.ogg", Buffer.alloc(0)) }, "GF_DROP_INVALID"],
+    [
+      "a file past the size limit",
+      { id: "gate-sfx", file: file("x.ogg", Buffer.concat([ogg, Buffer.alloc(DROP_MAX_BYTES)])) },
+      "GF_DROP_INVALID",
+    ],
+    ["an asset that has no file", { id: "hall-line", file: file("x.png") }, "GF_DROP_INVALID"],
+    ["an unknown asset", { id: "constructor", file: file("x.png") }, "GF_DROP_INVALID"],
+    [
+      "timing for a sound that is not a voice",
+      { id: "gate-sfx", file: file("x.ogg"), timing: Buffer.from("{}") },
+      "GF_DROP_INVALID",
+    ],
+  ])("refuses %s and changes nothing", async (_name, input, code) => {
+    const before = readdirSync(packs.baseDir, { recursive: true }).sort();
+    expect(await codeOf(() => studioAddTake(packs.config, "base", input))).toBe(code);
     baseUnchanged();
+    expect(readdirSync(packs.baseDir, { recursive: true }).sort()).toEqual(before);
   });
 
   it("refuses a base asset in story mode (GF_BASE_READONLY)", async () => {
-    expect(
-      await codeOf(() =>
-        studioRenderAsset(packs.config, "ruined-keep", { id: "sage-mouth", ...paid }, fakeRenderer),
-      ),
-    ).toBe("GF_BASE_READONLY");
+    const input = { id: "sage-mouth", file: file("x.png") };
+    expect(await codeOf(() => studioAddTake(packs.config, "ruined-keep", input))).toBe(
+      "GF_BASE_READONLY",
+    );
     baseUnchanged();
   });
 
-  it("refuses with no renderer set", async () => {
-    expect(
-      await codeOf(() => studioRenderAsset(packs.config, "base", { id: "gate-sfx", ...paid })),
-    ).toBe("GF_RENDERER_MISSING");
+  it("refuses a file from the reference library", async () => {
+    vi.stubEnv("BLOODTOWER_HOME", packs.root);
+    try {
+      await rememberLookOnly(workRoot(), "study-a/bell.ogg", ogg);
+      const input = { id: "gate-sfx", file: file("x.ogg") };
+      expect(await codeOf(() => studioAddTake(packs.config, "base", input))).toBe("GF_LOOK_ONLY");
+      baseUnchanged();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 
@@ -229,21 +189,26 @@ describe("voice lines and line.json", () => {
     words: [],
     captionTiming: "fallback",
   };
-  const speaks: Renderer = async (request) => {
-    writeFileSync(`${request.out}${request.extensions[0]}`, "take");
-    if (request.timing) writeFileSync(request.timing, JSON.stringify(timing));
-  };
+  const take = (words: string) => ({
+    id: "hall-voice",
+    file: file("hall.ogg"),
+    timing: Buffer.from(words),
+    final: true,
+  });
 
   it("records a draft take and serves the timing that came with it", async () => {
-    const answer = await studioRenderAsset(
-      packs.config,
-      "base",
-      { id: "hall-voice", mode: "studio", confirm: "paid", final: true },
-      speaks,
-    );
-    const file = "made" in answer ? answer.made.file : "";
-    expect(asset(packs.baseDir, "hall-voice")).toMatchObject({ file, status: "draft" });
-    await expect(studioLineTiming(packs.config, "base", file)).resolves.toEqual({ timing });
+    const made = await studioAddTake(packs.config, "base", take(JSON.stringify(timing)));
+    expect(asset(packs.baseDir, "hall-voice")).toMatchObject({ file: made.file, status: "draft" });
+    await expect(studioLineTiming(packs.config, "base", made.file)).resolves.toEqual({ timing });
+  });
+
+  it("refuses a take whose timing is damaged, and leaves no file behind", async () => {
+    await expect(studioAddTake(packs.config, "base", take("{ half"))).rejects.toMatchObject({
+      code: "GF_STUDIO",
+      message: expect.stringContaining("PS-LINE-1"),
+    });
+    baseUnchanged();
+    expect(existsSync(join(packs.baseDir, "voice/hall-voice.ogg"))).toBe(false);
   });
 
   it("answers null for a take with no timing", async () => {
@@ -279,14 +244,15 @@ describe("glow masks", () => {
     baseBefore = readFileSync(join(packs.baseDir, "pack.json"), "utf8");
   });
 
-  it("says a hand-placed mask is needed in studio mode (AS-GLOW-2), with no renderer", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const answer = await studioRenderGlow(packs.config, "base", {
-      id: "painting.hall",
-      mode: "studio",
+  it("uses a hand-placed mask, and says when there is none (AS-GLOW-2)", async () => {
+    await expect(studioAdoptGlow(packs.config, "base", "painting.hall")).rejects.toMatchObject({
+      code: "GF_STUDIO",
+      message: expect.stringContaining("AS-GLOW-2"),
     });
-    expect(answer).toMatchObject({ failed: { code: "AS-GLOW-2" } });
     baseUnchanged();
+    packs.write("src/bloodtower-pack-base/masters/glow.hall.png", png(64, 64));
+    await studioAdoptGlow(packs.config, "base", "painting.hall");
+    expect(asset(packs.baseDir, "glow.hall").status).toBe("draft");
   });
 
   it("attaches a mask as a draft and then shows it", async () => {
@@ -311,24 +277,6 @@ describe("glow masks", () => {
     } finally {
       vi.unstubAllEnvs();
     }
-  });
-
-  it("renders an AI mask only with confirmation", async () => {
-    const mask: Renderer = async (request) => {
-      writeFileSync(`${request.out}.png`, png(64, 64));
-    };
-    const options = { id: "painting.hall", mode: "ai" as const };
-    expect(await codeOf(() => studioRenderGlow(packs.config, "base", options, mask))).toBe(
-      "GF_BAD_REQUEST",
-    );
-    const answer = await studioRenderGlow(
-      packs.config,
-      "base",
-      { ...options, confirm: "paid" },
-      mask,
-    );
-    expect(answer).toMatchObject({ made: { id: "glow.hall" } });
-    expect(asset(packs.baseDir, "glow.hall").status).toBe("draft");
   });
 
   it("shows a base mask from a story but never writes it", async () => {
@@ -392,7 +340,11 @@ describe("approve to final (DEC-384)", () => {
       ),
     ).toBe("GF_BASE_READONLY");
     baseUnchanged();
-    await studioRender(packs.config, "ruined-keep", {}, fakeRenderer);
+    await studioAddTake(packs.config, "ruined-keep", {
+      id: "keep-bg",
+      file: file("k.png"),
+      final: true,
+    });
     await approveAsset(
       packs.config,
       "ruined-keep",

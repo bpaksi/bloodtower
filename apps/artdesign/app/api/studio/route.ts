@@ -4,27 +4,22 @@ import { loadConfig } from "../../../lib/server/config.ts";
 import { errorResponse, jsonBody, stringField } from "../../../lib/server/http.ts";
 import { serialize } from "../../../lib/server/serialize.ts";
 import {
-  isOnly,
+  studioAdoptGlow,
   studioGlow,
   studioLineTiming,
   studioNeeds,
   studioRedo,
-  studioRender,
-  studioRenderAsset,
-  studioRenderGlow,
 } from "../../../lib/server/studio.ts";
 
 /**
- * POST { pack, action, ... }: an asset-studio action on the open pack.
+ * POST { pack, action, ... }: a studio action on the open pack.
  * - `needs`: what the pack still lacks.
- * - `render` { only?, dryRun? }: render missing media as drafts with PACK_STUDIO_RENDERER.
  * - `redo` { id, note, final? }: move the take to `rejects` and mark the asset a draft.
- * - `renderAsset` { id, mode, confirm: "paid", final? }: one new draft take, studio or AI mode.
  * - `glow` { id }: a picture's glow mask.
- * - `renderGlow` { id, mode, confirm?, final? }: take the hand-placed mask (studio), or render one
- *   (AI, needs `confirm: "paid"`).
+ * - `adoptGlow` { id, final? }: use the mask the author has already put in the pack's `masters/`.
  * - `timing` { file }: the lip-sync `line.json` beside a voice take, or `null`.
- * None of them approves anything (DEC-384); what they write compiles on save.
+ * A new take is a file, so it has its own route, `take`. None of them approves anything (DEC-384);
+ * what they write compiles on save.
  */
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -35,18 +30,6 @@ export async function POST(request: Request): Promise<Response> {
       switch (body.action) {
         case "needs":
           return Response.json({ needs: await studioNeeds(config, pack) });
-        case "render": {
-          if (body.only !== undefined && !isOnly(body.only)) {
-            throw new GfError("GF_BAD_REQUEST", '"only" must be "voice" or "picture".');
-          }
-          const dryRun = body.dryRun === true;
-          const result = await studioRender(config, pack, { only: body.only, dryRun });
-          const compile =
-            !dryRun && result.made.length > 0
-              ? await autoCompile(config, pack)
-              : ({ status: "off" } as const);
-          return Response.json({ result, compile });
-        }
         case "redo": {
           if (body.final !== undefined && typeof body.final !== "boolean") {
             throw new GfError("GF_BAD_REQUEST", '"final" must be true or false.');
@@ -60,25 +43,14 @@ export async function POST(request: Request): Promise<Response> {
           );
           return Response.json({ result, compile: await autoCompile(config, pack) });
         }
-        case "renderAsset":
-        case "renderGlow": {
-          const { mode, final, confirm } = body;
-          if (mode !== "studio" && mode !== "ai") {
-            throw new GfError("GF_BAD_REQUEST", '"mode" must be "studio" or "ai".');
-          }
-          if (final !== undefined && typeof final !== "boolean") {
+        case "adoptGlow": {
+          if (body.final !== undefined && typeof body.final !== "boolean") {
             throw new GfError("GF_BAD_REQUEST", '"final" must be true or false.');
           }
-          const run = body.action === "renderAsset" ? studioRenderAsset : studioRenderGlow;
-          const result = await run(config, pack, {
-            id: stringField(body, "id"),
-            mode,
-            confirm,
-            final: final === true,
+          const glow = await studioAdoptGlow(config, pack, stringField(body, "id"), {
+            final: body.final === true,
           });
-          const compile =
-            "made" in result ? await autoCompile(config, pack) : ({ status: "off" } as const);
-          return Response.json({ ...result, compile });
+          return Response.json({ glow, compile: await autoCompile(config, pack) });
         }
         case "glow":
           return Response.json({ glow: await studioGlow(config, pack, stringField(body, "id")) });
@@ -87,11 +59,11 @@ export async function POST(request: Request): Promise<Response> {
         default:
           throw new GfError(
             "GF_BAD_REQUEST",
-            '"action" must be needs, render, redo, renderAsset, glow, renderGlow or timing.',
+            '"action" must be needs, redo, glow, adoptGlow or timing.',
           );
       }
     };
-    return await (["render", "redo", "renderAsset", "renderGlow"].includes(String(body.action))
+    return await (["redo", "adoptGlow"].includes(String(body.action))
       ? serialize(runAction)
       : runAction());
   } catch (error) {

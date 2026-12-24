@@ -3,6 +3,7 @@
 import { mkdir, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { MEDIA_EXTENSIONS } from "../compiler/media.ts";
+import { dropStack, setAside } from "../stack.ts";
 import { buildJob, type JobItem, targetFor } from "./job.ts";
 import { readLineJson } from "./line.ts";
 import {
@@ -16,7 +17,7 @@ import {
   type StudioPack,
   saveStudioPack,
 } from "./pack.ts";
-import type { Renderer, RenderMode } from "./render.ts";
+import type { Renderer } from "./render.ts";
 
 export interface SingleResult {
   id: string;
@@ -52,7 +53,7 @@ export function refuseFinal(
   if (entry.file === undefined || entry.status === "draft" || final === true) return;
   throw new StudioError(
     STUDIO_CODE.isFinal,
-    `${id} is final. Rendering it again replaces it with a draft; to do that anyway, pass --final.`,
+    `${id} is final. A new take replaces it with a draft; to do that anyway, tick the final box, or pass --final.`,
   );
 }
 
@@ -84,14 +85,14 @@ export async function renderAsset(
   pack: StudioPack,
   id: string,
   renderer: Renderer,
-  options: { mode: RenderMode; final?: boolean | undefined },
+  options: { final?: boolean | undefined } = {},
 ): Promise<SingleResult> {
   const before = rawAtomic(pack, id);
-  // A mask lives at `masters/glow.<entry>.png` and is made through `renderGlow`.
+  // A mask lives at `masters/glow.<entry>.png` and is put there with `attachGlow`.
   if (id.startsWith("glow.")) {
     throw new StudioError(
       STUDIO_CODE.unknownId,
-      `${id} is a glow mask; render it from the picture it masks.`,
+      `${id} is a glow mask; add it from the picture it masks.`,
     );
   }
   refuseFinal(id, before, options.final);
@@ -106,7 +107,6 @@ export async function renderAsset(
     await mkdir(dirname(out), { recursive: true });
     await renderer({
       item: { ...item, target },
-      mode: options.mode,
       out,
       extensions,
       packDir: pack.dir,
@@ -134,10 +134,8 @@ export async function renderAsset(
   const entry = rawAtomic(fresh, id);
   refuseFinal(id, entry, options.final);
   const replaced = typeof entry.file === "string" && entry.file !== file ? entry.file : undefined;
-  if (replaced !== undefined) {
-    const rejects = Array.isArray(entry.rejects) ? (entry.rejects as unknown[]) : [];
-    entry.rejects = [...rejects.filter((old) => old !== replaced), replaced];
-  }
+  if (replaced !== undefined) setAside(entry, [replaced]);
+  dropStack(entry);
   entry.file = file;
   markDraft(entry);
   await saveStudioPack(fresh);

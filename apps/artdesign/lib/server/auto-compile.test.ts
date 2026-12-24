@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PUT as entryPut } from "../../app/api/entry/route.ts";
 import { POST as approvePost } from "../../app/api/studio/approve/route.ts";
 import { POST as studioPost } from "../../app/api/studio/route.ts";
+import { POST as takePost } from "../../app/api/studio/take/route.ts";
 import { GfError } from "../errors.ts";
 import { autoCompile } from "./auto-compile.ts";
-import { makeTestPacks, type TestPacks } from "./test-packs.ts";
+import { makeTestPacks, png, type TestPacks } from "./test-packs.ts";
 
 let packs: TestPacks;
 beforeEach(() => {
@@ -28,7 +29,6 @@ const useEnv = () => {
   vi.stubEnv("ARTDESIGN_PACKS_ROOT", packs.config.packsRoot);
   vi.stubEnv("PACKS_DIR", packs.config.packsDir);
   vi.stubEnv("ARTDESIGN_AUTO_COMPILE", "1");
-  vi.stubEnv("PACK_STUDIO_RENDERER", "");
 };
 
 const request = (method: string, body: unknown) =>
@@ -117,11 +117,22 @@ describe("write routes compile on save", () => {
     expect((await refused.json()).error.code).toBe("GF_APPROVE_CONFIRM");
   });
 
-  it("render with no renderer is refused with its code", async () => {
+  it("a take from a file is written, compiled and answered; a form without one is refused", async () => {
     useEnv();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const response = await studioPost(request("POST", { pack: "base", action: "render" }));
-    expect(response.status).toBe(409);
-    expect((await response.json()).error.code).toBe("GF_RENDERER_MISSING");
+    const send = (fields: Record<string, string | File>) => {
+      const form = new FormData();
+      for (const [name, value] of Object.entries(fields)) form.set(name, value);
+      return takePost(new Request("http://artdesign.test/api", { method: "POST", body: form }));
+    };
+    const file = new File([new Uint8Array(png(1920, 1080))], "keep.png");
+    const made = await send({ pack: "ruined-keep", id: "keep-bg", file, final: "true" });
+    expect(made.status).toBe(200);
+    const body = await made.json();
+    expect(body.take).toMatchObject({ id: "keep-bg" });
+    expect(body.compile.status).toBe("ok");
+    const again = await send({ pack: "ruined-keep", id: "keep-bg", file, final: "yes" });
+    expect(again.status).toBe(400);
+    expect((await send({ pack: "ruined-keep", id: "keep-bg" })).status).toBe(400);
   });
 });
