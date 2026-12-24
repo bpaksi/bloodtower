@@ -1,42 +1,4 @@
-// A brief as sections to read and edit (#1247). It is still the one prompt every tool uses: the parts
-// put back together are the prompt, character for character. A heading is only a guess at what a
-// stretch is about, unless the author's own label says so.
-
-/** One stretch of the brief. `lead` is a label ("Keep out: "); `tail` is the space after it. */
-export type Section = { heading: string; lead: string; body: string; tail: string };
-
-export const HEADINGS = ["The picture", "Must be there", "Light and paint", "Keep out"] as const;
-export const SOUND_HEADINGS = ["The delivery", "Must be there", "Keep out"] as const;
-
-export const briefText = (sections: readonly Section[]): string =>
-  sections.map(({ lead, body, tail }) => lead + body + tail).join("");
-
-const LABEL = /^(?:#+\s*)?([A-Z][A-Za-z]*(?: [A-Za-z]+){0,2}):\s+/;
-const OURS = new Set<string>([...HEADINGS, ...SOUND_HEADINGS]);
-
-/** The author's own label: one of ours, or a short one that opens a paragraph. "A keep at dusk:" is neither. */
-function labelOf(passage: string, opens: boolean): RegExpMatchArray | null {
-  const found = passage.match(LABEL);
-  const name = found?.[1] ?? "";
-  return OURS.has(name) || (opens && !/^(A|An|The|One|Two|In|On|At|From) /.test(name))
-    ? found
-    : null;
-}
-
-function headingFor(sentence: string, first: string): string {
-  const text = sentence.toLowerCase();
-  if (/^(no|never|avoid|without|nothing|hides?|keep out|do not|don.t)\b/.test(text))
-    return "Keep out";
-  if (/^(\d+\s*:\s*\d+|\d{3,}\s*[x×]\s*\d{3,}|square)\b/.test(text)) return "Size and shape";
-  if (
-    /\b(oils?|watercolou?rs?|gouache|engraving|palette|brush\w*|impasto|canvas|chiaroscuro|craquelure)\b/.test(
-      text,
-    )
-  )
-    return "Light and paint";
-  if (/^(must|include|always)\b|\bmust (be|have|show)\b/.test(text)) return "Must be there";
-  return first;
-}
+// Two versions of the words for a piece, side by side (#1247): where they differ, sentence by sentence.
 
 /** The brief in stretches that end where a sentence or a paragraph does. Joined, they are the brief. */
 export function passages(text: string): string[] {
@@ -51,61 +13,6 @@ export function passages(text: string): string[] {
   }
   if (from < text.length) found.push(text.slice(from));
   return found;
-}
-
-export function sectionsOf(text: string, first: string = HEADINGS[0]): Section[] {
-  const sections: Section[] = [];
-  for (const passage of passages(text)) {
-    const label = labelOf(passage, sections.at(-1)?.tail.includes("\n") ?? true);
-    const lead = label?.[0] ?? "";
-    const rest = passage.slice(lead.length);
-    const body = rest.trimEnd();
-    const part: Section = {
-      heading: label?.[1] ?? headingFor(body, first),
-      lead,
-      body,
-      tail: rest.slice(body.length),
-    };
-    const last = sections.at(-1);
-    // What follows a label belongs to it until the paragraph ends.
-    const labelled = last !== undefined && last.lead !== "" && !last.tail.includes("\n");
-    if (
-      last &&
-      !lead &&
-      (labelled || (last.heading === part.heading && !last.tail.includes("\n\n")))
-    ) {
-      last.body += last.tail + body;
-      last.tail = part.tail;
-    } else sections.push(part);
-  }
-  return sections;
-}
-
-/** The same brief with one section's words changed. An emptied section leaves with its label. */
-export function withBody(sections: readonly Section[], at: number, body: string): Section[] {
-  return sections.map((section, i) => (i === at ? { ...section, body } : section));
-}
-
-/** Without the sections left empty. */
-export function tidy(sections: readonly Section[]): Section[] {
-  const kept = sections.filter(({ body }) => body.trim() !== "");
-  const last = kept.at(-1);
-  // A new last section keeps the space that was before a removed one off the end.
-  if (last && kept.length < sections.length && sections.at(-1) !== last)
-    kept[kept.length - 1] = { ...last, tail: "" };
-  return kept;
-}
-
-/** Add an empty section under its own label, so its words keep their meaning in the one prompt. */
-export function withSection(sections: readonly Section[], heading: string): Section[] {
-  const last = sections.at(-1);
-  const before = last
-    ? [...sections.slice(0, -1), { ...last, tail: last.tail.includes("\n") ? last.tail : "\n\n" }]
-    : [];
-  return [
-    ...before,
-    { heading, lead: before.length === 0 ? "" : `${heading}: `, body: "", tail: "" },
-  ];
 }
 
 /** A stretch two briefs share, or one where they differ. */
@@ -195,39 +102,3 @@ export const takeChanges = (changes: readonly Change[], taken: (at: number) => b
   changes
     .map((item, at) => ("same" in item ? item.same : taken(at) ? item.now : item.was))
     .join("");
-
-type Idea = {
-  subject: string;
-  traits: string[];
-  mood: string[];
-  palette: string[];
-  sound: string[];
-  style: string[];
-  avoid: string[];
-};
-
-/** The brief with what a conversation settled added under its own labels. Nothing saved is dropped. */
-export function withIdea(saved: string, idea: Idea, picture: boolean): string {
-  const have = saved.toLowerCase();
-  const fresh = (words: readonly string[]) => [
-    ...new Set(
-      words
-        .map((word) => word.trim().replace(/[.;,\s]+$/, ""))
-        .filter((word) => word !== "" && !have.includes(word.toLowerCase())),
-    ),
-  ];
-  const blocks: [string, string[]][] = [
-    [picture ? HEADINGS[0] : SOUND_HEADINGS[0], [idea.subject, ...idea.traits]],
-    picture
-      ? ["Light and paint", [...idea.mood, ...idea.palette, ...idea.style]]
-      : ["Must be there", [...idea.mood, ...idea.sound]],
-    ["Keep out", idea.avoid],
-  ];
-  const added = blocks.flatMap(([heading, words]) => {
-    const list = fresh(words);
-    if (list.length === 0) return [];
-    const text = `${list.join("; ")}.`;
-    return [saved === "" && heading === blocks[0]?.[0] ? text : `${heading}: ${text}`];
-  });
-  return [saved, ...added].filter((part) => part !== "").join("\n\n");
-}

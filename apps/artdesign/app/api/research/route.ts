@@ -21,7 +21,8 @@ const maybe = (value: unknown): string | undefined =>
 /**
  * One of: `prompt` { pack, beat, clip }; `paste` { pack, beat, clip, text } reads a block of picks;
  * `search` { place, kind, q, offset }; `sounds` { art, zip } lists what is in a piece; `place`
- * { pack, id, art, file, member } keeps a sound as a take of the new piece `id`.
+ * { pack, id, art, file, member } keeps a sound as a take of the new piece `id`,
+ * or with `take` of one the pack has.
  */
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -60,6 +61,7 @@ export async function POST(request: Request): Promise<Response> {
             art: Number(body.art),
             file: text("file"),
             member: maybe(body.member),
+            take: body.take === true,
           }),
         );
       default:

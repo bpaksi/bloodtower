@@ -112,7 +112,7 @@ describe("RowStudio", () => {
     ]);
   });
 
-  it("leaves what stands on the easel to its Create, and takes a file for a mouth set", () => {
+  it("leaves what can be seen or heard to Takes, and takes a file for a mouth set", () => {
     for (const row of ["assets:sage-portrait", "assets:gate-sfx"]) {
       studio(newCtx(), row);
       expect(screen.getByRole("button", { name: "Redo" })).toBeTruthy();

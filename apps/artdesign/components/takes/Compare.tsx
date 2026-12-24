@@ -3,10 +3,10 @@
 // Two takes in the same frame (#1246): slide between them, or lay them side by side. Each is shown
 // whole and never stretched, and a pair of different shapes is said to be one.
 import { type CSSProperties, useState } from "react";
-import { MarkTake } from "../../takes/MarkTake.tsx";
-import { TakePicture } from "../../takes/TakePicture.tsx";
-import type { Take } from "../../takes/takes.ts";
-import type { EaselView } from "../view.ts";
+import { MarkTake } from "./MarkTake.tsx";
+import type { TakeMarks } from "./marks.ts";
+import { TakePicture } from "./TakePicture.tsx";
+import type { Take } from "./takes.ts";
 import "./compare.css";
 
 type Size = { width: number; height: number };
@@ -36,26 +36,15 @@ export function shapesNote(a: Size | undefined, b: Size | undefined): string | n
   return `Different shapes: ${shape(a)} and ${shape(b)}. Each is shown whole, so they do not line up edge to edge.`;
 }
 
-export const Compare = (view: Pick<EaselView, "takes" | "take" | "marks" | "title" | "words">) => {
-  const { takes, take } = view;
+export function Compare(props: { takes: readonly Take[]; take: Take; marks: TakeMarks }) {
+  const { takes, take } = props;
   const [against, setAgainst] = useState<string | null>(null);
   const [beside, setBeside] = useState(false);
   const [at, setAt] = useState(50);
   const [sizes, setSizes] = useState<Record<string, Size>>({});
   const other = takes.find((item) => item.id === against && item !== take) ?? otherOf(takes, take);
 
-  if (!take || !other) {
-    return (
-      <div className="easel-stage">
-        {take ? (
-          <TakePicture key={take.url} url={take.url} alt={take.name} />
-        ) : (
-          <p className="easel-words">{view.words ?? view.title}</p>
-        )}
-        {take && <p className="compare-say">One take so far. Add another to compare them.</p>}
-      </div>
-    );
-  }
+  if (!other) return null;
   const picture = (item: Take) => (
     <TakePicture
       key={item.url}
@@ -90,7 +79,7 @@ export const Compare = (view: Pick<EaselView, "takes" | "take" | "marks" | "titl
   );
   return (
     <>
-      <div className="easel-stage compare">
+      <div className="compare">
         <div
           className={beside ? "compare-beside" : "compare-slide"}
           style={{ "--at": `${at}%` } as CSSProperties}
@@ -120,19 +109,19 @@ export const Compare = (view: Pick<EaselView, "takes" | "take" | "marks" | "titl
           )}
         </div>
       </div>
-      <aside className="easel-side" aria-label="Compare">
-        <fieldset className="easel-choice">
-          <legend>How to compare</legend>
+      <aside className="compare-side" aria-label="Compare">
+        {/* biome-ignore lint/a11y/useSemanticElements: two buttons that belong together, not a form. */}
+        <span className="two" role="group" aria-label="How to compare">
           <button type="button" aria-pressed={!beside} onClick={() => setBeside(false)}>
             Slide
           </button>
           <button type="button" aria-pressed={beside} onClick={() => setBeside(true)}>
             Side by side
           </button>
-        </fieldset>
-        {note && <p className="easel-note">{note}</p>}
-        <MarkTake key={take.id} marks={view.marks} take={take} />
+        </span>
+        {note && <p className="desk-note">{note}</p>}
+        <MarkTake key={take.id} marks={props.marks} take={take} />
       </aside>
     </>
   );
-};
+}

@@ -55,13 +55,13 @@ export function Suggestion(props: {
     <section className="suggestion" aria-label={`Suggestion from ${props.from}`}>
       <header>
         <h2>{props.from} suggests</h2>
-        <p>
+        <p className="meta">
           {at.length === 0
             ? "The same words as your brief."
             : `${at.length === 1 ? "1 change" : `${at.length} changes`}. Press one to leave it out.`}
         </p>
       </header>
-      {props.note && <p className="easel-note">{props.note}</p>}
+      {props.note && <p className="meta">{props.note}</p>}
       <div className="suggestion-text">
         {changes.map((item, i) =>
           "same" in item ? (
@@ -81,18 +81,28 @@ export function Suggestion(props: {
           ),
         )}
       </div>
-      <footer>
-        <button type="button" disabled={props.busy} onClick={props.onDiscard}>
+      <p className="beat-saves">
+        <button
+          type="button"
+          className="pill-button"
+          disabled={props.busy}
+          onClick={props.onDiscard}
+        >
           Discard the suggestion
         </button>
         {props.onClose && (
-          <button type="button" disabled={props.busy} onClick={props.onClose}>
+          <button
+            type="button"
+            className="pill-button"
+            disabled={props.busy}
+            onClick={props.onClose}
+          >
             Decide later
           </button>
         )}
         <button
           type="button"
-          className="main"
+          className="pill-button strong"
           disabled={props.busy || (at.length > 0 && taken.length === 0)}
           onClick={() => props.onTake(takeChanges(changes, (i) => !left.has(i)))}
         >
@@ -102,7 +112,7 @@ export function Suggestion(props: {
               ? props.takeLabel
               : `${props.takeLabel} (${taken.length} of ${at.length})`}
         </button>
-      </footer>
+      </p>
     </section>
   );
 }

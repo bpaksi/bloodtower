@@ -83,6 +83,15 @@ export function wordsOf(
   return undefined;
 }
 
+/** The words a line's recording has to say: its caption, else the words kept with the voice. */
+export function spokenWords(
+  assets: Assets,
+  clip: { caption?: string | undefined; voice?: string | undefined },
+): string | undefined {
+  const voice = clip.voice === undefined ? undefined : lookup(assets, clip.voice);
+  return wordsOf(assets, clip) ?? ((voice?.type === "atomic" && voice.text) || undefined);
+}
+
 type Speaker = { character: string; mood?: string | undefined };
 type Transition = "cut" | "fade" | "crossfade" | "wait";
 type Step = {

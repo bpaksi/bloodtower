@@ -5,7 +5,14 @@
 import type { SourceAsset } from "@dark-tower/pack-core";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Anchor, Authoring, AuthoringOp, BeatOp, StoredBinding } from "../../lib/authoring.ts";
+import {
+  type Anchor,
+  type Authoring,
+  type AuthoringOp,
+  type BeatOp,
+  own,
+  type StoredBinding,
+} from "../../lib/authoring.ts";
 import { type Draft, keptOf, usedPieces } from "../../lib/beat-copy.ts";
 import {
   type BeatClip,
@@ -13,23 +20,16 @@ import {
   refsOfClip,
   rowsOfBeat,
   spanOf,
+  spokenWords,
   stateOfClip,
   TRACK_NAMES,
   type Track,
   wordsOf,
 } from "../../lib/beat-timeline.ts";
 import { assetsOf, type BeatCard, type BeatVariant, statesOf } from "../../lib/beats.ts";
-import {
-  FIRST_SIZES,
-  type Panel,
-  readSizes,
-  SIZES_KEY,
-  timelineHeight,
-  within,
-} from "../../lib/desk-sizes.ts";
-import { type LinePart, NARRATOR, partsFit, partsOf } from "../../lib/line-parts.ts";
+import { timelineHeight } from "../../lib/desk-sizes.ts";
+import { type LinePart, partsFit, partsOf } from "../../lib/line-parts.ts";
 import type { WallGroup } from "../../lib/names.ts";
-import { isObject } from "../../lib/objects.ts";
 import { namerOf, problemsOf, STATE_NAMES } from "../../lib/piece-names.ts";
 import { pieceId, takeFile, takeUrl } from "../../lib/placed.ts";
 import { same } from "../../lib/recovery.ts";
@@ -51,7 +51,6 @@ import {
   splitClip,
   transitionMs,
 } from "../../lib/timeline-edit.ts";
-import { LOREMASTER_VOICE } from "../../lib/voices.ts";
 import { call } from "../api.ts";
 import { type Part, type Parts, Recovery, useKept, valuesPart } from "../editors/Recovery.tsx";
 import { type Opened, useFollow } from "../opened.ts";
@@ -62,9 +61,10 @@ import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Grip } from "./Grip.tsx";
 import { type Choice, type OnSound, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
+import { speakersOf } from "./people.ts";
 import { type Chosen, Timeline } from "./Timeline.tsx";
-import type { Person } from "./tools/LineParts.tsx";
 import { type LineOf, Make, type Making } from "./tools/Make.tsx";
+import { PromptWords } from "./tools/PromptWords.tsx";
 import {
   type Chosen as ChosenSound,
   Research,
@@ -73,13 +73,12 @@ import {
 } from "./tools/Research.tsx";
 import { StackImages } from "./tools/StackImages.tsx";
 import { Takes } from "./tools/Takes.tsx";
-import { Voices } from "./tools/Voices.tsx";
+import { LineVoices } from "./tools/Voices.tsx";
 import { useBeat } from "./useBeat.ts";
 import { lengthRead, measure } from "./useLengths.ts";
+import { usePanels } from "./usePanels.ts";
 import "./desk.css";
 
-/** The desk is drawn for this much room, and smaller as a whole in less. */
-const LEAST_WIDTH = 1240;
 const KIND_OF: Partial<Record<Track, string>> = {
   picture: "image",
   dialogue: "voice",
@@ -106,11 +105,16 @@ export type DeskProps = {
   wrote: { id: string; rows: readonly Row[] } | null;
   /** Where the header keeps this beat's own buttons. */
   slot: HTMLElement | null;
-  /** The tool open on a piece, in place of the picture and the timeline. */
-  tool: Tool;
+  /** The piece a link or a list asked for, chosen when the beat opens. */
+  start: { variant: number; clip: string } | null;
+  /** The T3 conversation, when it is paired with this piece. */
+  session: (rowKey: string) => string | undefined;
+  /** The pack's row for the chosen piece, for what stands in the header. */
+  onPiece: (rowKey: string | null) => void;
+  /** The piece whose Details are open, in place of the picture and the timeline. */
   toolRow: string | null;
   children?: ReactNode;
-  onTool: (rowKey: string, tool: Tool) => void;
+  onDetails: (rowKey: string) => void;
   onTimeline: () => void;
   /** Open another beat of this pack. */
   onBeat: (id: string) => void;
@@ -133,7 +137,7 @@ const NOTHING = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAA
 
 /** One variant of a beat at a time; another is another desk. */
 export function Desk(props: DeskProps) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(props.start?.variant ?? 0);
   const { variants } = props.beat;
   const at = Math.min(index, Math.max(0, variants.length - 1));
   return <OpenDesk key={at} {...props} index={at} setIndex={setIndex} />;
@@ -172,6 +176,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   });
   const [chosen, setChosen] = useState<Chosen>(() => {
     if (brought) return { id: brought };
+    if (props.start?.variant === index && clipOf(timeline, props.start.clip))
+      return { id: props.start.clip };
     const first = rowsOfBeat(timeline)[0]?.clips[0];
     return first ? { id: first.id } : null;
   });
@@ -239,32 +245,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const measuring = reading.unmeasured.length > 0;
   const locked = why !== undefined || measuring;
 
-  // The panels' sizes, on this computer only.
-  const [sizes, setSizes] = useState(FIRST_SIZES);
-  useEffect(() => {
-    try {
-      setSizes(readSizes(localStorage.getItem(SIZES_KEY)));
-    } catch (error) {
-      console.error("[GF_INTERNAL] desk panel sizes", error);
-    }
-  }, []);
-  const resize = (which: Panel, value: number) => {
-    const next = { ...sizes, [which]: within(which, value) };
-    setSizes(next);
-    try {
-      localStorage.setItem(SIZES_KEY, JSON.stringify(next));
-    } catch (error) {
-      console.error("[GF_INTERNAL] desk panel sizes", error);
-    }
-  };
-  const root = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(1);
-  useLayoutEffect(() => {
-    const measure = () => setZoom(Math.min(1, window.innerWidth / LEAST_WIDTH));
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
+  const { sizes, resize, zoom } = usePanels();
 
   // Unsaved work outlives the page: the timeline with what it began from, and the words.
   const wordsSaved = { context: binding.context ?? "", style: props.style.text };
@@ -695,6 +676,12 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     if (item.track === "mouth") return `characters:${item.character}`;
     return id === undefined ? null : `assets:${id}`;
   };
+  const { onPiece } = props;
+  const standing = clip ? rowKeyOf(clip) : null;
+  useEffect(() => {
+    onPiece(standing);
+    return () => onPiece(null);
+  }, [onPiece, standing]);
   const openTool = (item: BeatClip, tool: Tool) => {
     stop();
     if (tool !== "details") {
@@ -707,7 +694,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       setSaid("This piece is new. Save the beat first, and then it can be made.");
       return;
     }
-    props.onTool(key, tool);
+    props.onDetails(key);
   };
 
   const left = timeline.clips.flatMap((item) => {
@@ -823,36 +810,24 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         }}
       >
         <span>
-          {left.length > 0 ? "What's left" : "Ready"}
+          {left.length > 0 || timeline.clips.length === 0 ? "What's left" : "Ready"}
           <small>
             {left.length > 0
               ? `${count("missing")} missing, ${count("draft")} drafts`
-              : "Every piece is final"}
+              : timeline.clips.length === 0
+                ? "Nothing in it yet"
+                : "Every piece is final"}
           </small>
         </span>
       </button>
     </>
   );
 
-  /** Everybody who can speak a line, with the voice they have. */
-  const speakers = useMemo<Person[]>(() => {
-    const all = rows.flatMap((item) =>
-      item.section === "characters" && !item.suppressed ? [item.id] : [],
-    );
-    return [NARRATOR, ...all.filter((id) => id !== NARRATOR)].map((id) => {
-      const value = rows.find((item) => item.key === `characters:${id}`)?.value;
-      const voice = isObject(value) && isObject(value.voice) ? value.voice.voice : undefined;
-      return {
-        id,
-        name: id === NARRATOR ? "Loremaster" : namer.character(id),
-        voice: typeof voice === "string" ? voice : LOREMASTER_VOICE,
-      };
-    });
-  }, [rows, namer]);
+  const speakers = useMemo(() => speakersOf(rows, namer), [rows, namer]);
   type Spoken = Extract<BeatClip, { track: "dialogue" }>;
   /** A line in the parts it is spoken in: as the author split it, while the story keeps its words. */
   const partsOfLine = (item: Spoken): { caption: string; parts: LinePart[] } | undefined => {
-    const caption = wordsOf(open.assets, item);
+    const caption = spokenWords(open.assets, item);
     if (caption === undefined || item.voice === undefined) return undefined;
     const typed = making[item.voice]?.parts;
     if (typed && partsFit(typed, caption)) return { caption, parts: typed };
@@ -892,34 +867,16 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       const line = partsOfLine(item);
       if (voice === undefined || !line)
         return <p className="meta">Only a voiced line with written words needs a voice.</p>;
-      const character = (who: string) => rows.find((found) => found.key === `characters:${who}`);
       return (
-        <Voices
+        <LineVoices
           key={item.id}
           pack={packId}
+          rows={rows}
           parts={line.parts}
           people={speakers}
           busy={busy}
-          fixed={(who) => {
-            const found = character(who);
-            return found && canEdit(found) && isObject(found.value) && isObject(found.value.voice)
-              ? undefined
-              : "This voice belongs to the base pack. Open the base pack to change it for every story.";
-          }}
-          onTry={(who, tried) =>
-            holdParts(
-              voice,
-              line.parts.map((part) => (part.who === who ? { ...part, voice: tried } : part)),
-            )
-          }
-          onGive={async (who, given) => {
-            const found = character(who);
-            const value = found?.value;
-            if (!found || !isObject(value) || !isObject(value.voice)) return false;
-            return props.saveEntry(found, { ...value, voice: { ...value.voice, voice: given } }, [
-              "voice",
-            ]);
-          }}
+          hold={(parts) => holdParts(voice, parts)}
+          saveEntry={props.saveEntry}
           onMake={() => setDock("make")}
         />
       );
@@ -947,6 +904,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
             else if (clipOf(timeline, to.clip)) choose({ id: to.clip });
             else setSaid("That piece is in another version of this beat, or no longer in it.");
           }}
+          onTaken={() => setDock("takes")}
         />
       );
     if (!row?.key.startsWith("assets:"))
@@ -974,7 +932,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           row={row}
           name={name}
           saveEntry={props.saveEntry}
-          nameOf={(who) => (who === NARRATOR ? "Loremaster" : namer.character(who))}
+          nameOf={namer.character}
           onMake={toolsOf(item.track).includes("make") ? () => setDock("make") : undefined}
           bedMs={item.track === "ambience" || item.track === "music" ? item.durationMs : undefined}
           bring={
@@ -1006,6 +964,18 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         }
         onTakes={() => setDock("takes")}
         line={item.track === "dialogue" ? lineOf(item) : undefined}
+        beside={
+          <PromptWords
+            ctx={props.ctx}
+            row={row.key}
+            editable={canEdit(row)}
+            saved={promptOf(row.id)}
+            typed={Object.hasOwn(wants, row.id)}
+            history={own(props.authoring.history, row.id) ?? []}
+            session={props.session(row.key)}
+            write={(want) => setMaking((now) => ({ ...now, [row.id]: { ...now[row.id], want } }))}
+          />
+        }
       />
     );
   };
@@ -1014,7 +984,13 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     panel === "left" ? (
       <section aria-label="What's left">
         <h2 className="side-title">What's left</h2>
-        {left.length === 0 && <p className="meta">Nothing. Every piece is final.</p>}
+        {left.length === 0 && (
+          <p className="meta">
+            {timeline.clips.length === 0
+              ? "Everything. Add a layer to begin."
+              : "Nothing. Every piece is final."}
+          </p>
+        )}
         {[...left]
           .sort((a, b) => (a.state === b.state ? 0 : a.state === "missing" ? -1 : 1))
           .map(({ item, state }) => (
@@ -1132,7 +1108,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
             />
           );
         }}
-        onPortrait={(character) => props.onTool(`characters:${character}`, "details")}
+        onPortrait={(character) => props.onDetails(`characters:${character}`)}
         tool={shownTool}
         onTool={(tool) => openTool(clip, tool)}
       >
@@ -1149,7 +1125,6 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only stops the browser's own drag.
     <div
-      ref={root}
       className="desk"
       data-dirty={dirty}
       // The desk moves things itself. The browser's own drag of a picture or a word would take over.
@@ -1197,7 +1172,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
             {clip && (
               <Tabs
                 tools={toolsOf(clip.track)}
-                tool={props.tool}
+                tool="details"
                 onTool={(tool) => openTool(clip, tool)}
               />
             )}

@@ -4,8 +4,11 @@
 // author gives them another. A new voice can be tried on this line first.
 import { useCallback, useEffect, useState } from "react";
 import type { LinePart } from "../../../lib/line-parts.ts";
+import { isObject } from "../../../lib/objects.ts";
+import type { Row } from "../../../lib/rows.ts";
 import type { VoiceChoice } from "../../../lib/server/voices.ts";
 import { asNotice, call } from "../../api.ts";
+import { canEdit, type SaveEntry } from "../../takes/useTakeActions.ts";
 import type { Person } from "./LineParts.tsx";
 import { useSound } from "./useSound.ts";
 
@@ -172,5 +175,45 @@ export function Voices(props: {
         </p>
       )}
     </div>
+  );
+}
+
+/** The voices of one line. A voice is tried on the line, or given to its character for good. */
+export function LineVoices(props: {
+  pack: string;
+  rows: readonly Row[];
+  parts: LinePart[];
+  people: readonly Person[];
+  busy: boolean;
+  /** Keep the line's parts with a voice to try. */
+  hold: (parts: LinePart[]) => void;
+  saveEntry: SaveEntry;
+  onMake: () => void;
+}) {
+  const { rows, parts } = props;
+  const character = (who: string) => rows.find((row) => row.key === `characters:${who}`);
+  return (
+    <Voices
+      pack={props.pack}
+      parts={parts}
+      people={props.people}
+      busy={props.busy}
+      fixed={(who) => {
+        const found = character(who);
+        return found && canEdit(found) && isObject(found.value) && isObject(found.value.voice)
+          ? undefined
+          : "This voice belongs to the base pack. Open the base pack to change it for every story.";
+      }}
+      onTry={(who, voice) =>
+        props.hold(parts.map((part) => (part.who === who ? { ...part, voice } : part)))
+      }
+      onGive={async (who, voice) => {
+        const found = character(who);
+        const value = found?.value;
+        if (!found || !isObject(value) || !isObject(value.voice)) return false;
+        return props.saveEntry(found, { ...value, voice: { ...value.voice, voice } }, ["voice"]);
+      }}
+      onMake={props.onMake}
+    />
   );
 }

@@ -25,7 +25,7 @@ export function MarkTake({ marks, take }: { marks: TakeMarks; take: Take }) {
   }, [typed]);
   useEffect(() => () => void save.current(), []);
   return (
-    <section className="easel-mark" aria-label={`Your view of ${take.name}`}>
+    <section className="take-mark" aria-label={`Your view of ${take.name}`}>
       <header>
         <h2>{take.name}</h2>
         <button

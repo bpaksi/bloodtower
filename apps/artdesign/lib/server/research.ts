@@ -157,14 +157,23 @@ export async function soundsOf(
 export async function placeSound(
   root: string,
   config: Config,
-  ask: { pack: string; id: string; art: number; file: string; member?: string | undefined },
+  ask: {
+    pack: string;
+    id: string;
+    art: number;
+    file: string;
+    member?: string | undefined;
+    /** The piece is in the pack, and the sound is one more take of it. */
+    take?: boolean | undefined;
+  },
   source: Source = {},
 ): Promise<Candidate> {
   if (!ASSET_ID.test(ask.id)) throw new GfError("GF_BAD_REQUEST", '"id" is not a piece’s name.');
   const ws = await openWorkspace(config, ask.pack);
   const row = `assets:${ask.id}`;
   const there = ws.rows.find((entry) => entry.key === row);
-  if (there && (there.media || there.readOnly))
+  if (ask.take && !there) throw new GfError("GF_ROW_UNKNOWN", `${ask.id} is not in the pack.`);
+  if (!ask.take && there && (there.media || there.readOnly))
     throw new GfError("GF_ASSET_EXISTS", `${ask.id} is not an empty piece of the open pack.`);
   const item = await gamefoundry.artItem(ask.art, source);
   const { bytes } = await gamefoundry.soundFile(ask.art, ask.file, ask.member, source);

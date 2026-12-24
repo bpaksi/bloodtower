@@ -557,6 +557,9 @@
 .desk .desk-field {
   margin-top: 16px;
 }
+label.desk-field {
+  display: block;
+}
 .desk-field > span:first-child {
   display: flex;
   align-items: center;
@@ -1035,9 +1038,97 @@
   inset: 0;
   height: 100%;
 }
-.desk .easel-mark textarea {
+.take-mark {
+  display: grid;
+  gap: 8px;
+}
+.take-mark header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.desk .take-mark textarea {
   min-height: 84px;
   font-size: 15px;
+}
+
+/* What T3 suggests, and the words there were */
+.desk .suggestion {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.suggestion-text {
+  font: 400 17px / 1.55 var(--story);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.desk .suggestion-text button {
+  display: inline;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--well);
+  text-align: left;
+  white-space: pre-wrap;
+}
+.desk .suggestion-text button[aria-pressed="false"] {
+  background: none;
+  opacity: 0.6;
+  outline: 1px dashed var(--soft);
+}
+.suggestion del {
+  color: #ffb4ab;
+}
+.suggestion ins {
+  color: #8fdcb0;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.earlier {
+  margin-top: 14px;
+}
+.earlier ol {
+  display: grid;
+  gap: 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.earlier .said {
+  white-space: pre-wrap;
+}
+
+/* A piece that no beat plays: the piece itself is in the middle, with no timeline. */
+.alone {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+.alone-room {
+  display: grid;
+  min-height: 0;
+  padding: 14px;
+  overflow: auto;
+  place-items: center;
+}
+.alone-room .fit {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.alone-words {
+  max-width: 34em;
+  font: 400 24px / 1.45 var(--story);
+  text-align: center;
+  text-wrap: balance;
+}
+.alone > .meta {
+  padding: 12px 20px 18px;
 }
 .compare-dialog {
   width: min(1200px, 94vw);

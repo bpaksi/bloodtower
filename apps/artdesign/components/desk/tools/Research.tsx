@@ -9,9 +9,9 @@ import type { Found, Kind, Pin, Place, Results } from "../../../lib/server/board
 import type { Sound, Sounds } from "../../../lib/server/gamefoundry/contract.ts";
 import type { Elsewhere, Picked } from "../../../lib/server/research.ts";
 import { asNotice, call } from "../../api.ts";
-import { Shown } from "../../easel/explore/Explore.tsx";
-import { refKey, useBoard } from "../../easel/explore/useBoard.ts";
 import { copyText, readClipboard } from "./clipboard.ts";
+import { Shown } from "./Shown.tsx";
+import { refKey, useBoard } from "./useBoard.ts";
 import { useSound } from "./useSound.ts";
 
 /** An open sound the author chose to put on the timeline. */
@@ -68,11 +68,13 @@ export function Research(props: {
   hold: (next: Researched) => void;
   /** Put a sound in the author's draft of the beat. */
   onPlace: (sound: Chosen) => Promise<void>;
-  /** Play the beat with the sound over it, and stop it. */
-  onUnder: (on: boolean) => void;
+  /** Play the beat with the sound over it, and stop it. A piece no beat uses has nothing to play. */
+  onUnder?: ((on: boolean) => void) | undefined;
   /** The beat is playing with a sound over it. */
   under: boolean;
   onGo: (to: Elsewhere) => void;
+  /** A pinned picture became a take. */
+  onTaken: () => void;
 }) {
   const { pack, beat, clip, track, row, held } = props;
   const kind = isKind(track) ? track : undefined;
@@ -121,10 +123,10 @@ export function Research(props: {
   }, [under, stop]);
   const leave = useRef(props.onUnder);
   leave.current = props.onUnder;
-  useEffect(() => () => leave.current(false), []);
+  useEffect(() => () => leave.current?.(false), []);
   const silence = () => {
     stop();
-    if (under) props.onUnder(false);
+    if (under) props.onUnder?.(false);
   };
 
   const asking = () => ask<{ prompt: string }>({ action: "prompt" }).then((item) => item.prompt);
@@ -202,6 +204,12 @@ export function Research(props: {
       await props.onPlace(choice);
     });
 
+  const takePin = (pin: Pin) =>
+    during("add the picture as a take", async () => {
+      await call("/api/board", "POST", { action: "take", pack, row, id: pin.id });
+      props.onTaken();
+    });
+
   const off = working !== "" || props.busy;
   /** The button that plays, what plays, and everything said about it. */
   const heard = (item: {
@@ -255,13 +263,13 @@ export function Research(props: {
         ) : (
           (item.beside ?? <span />)
         )}
-        {now && !now.waiting && (
+        {now && !now.waiting && props.onUnder && (
           <button
             type="button"
             className="pill-button under"
             onClick={() => {
               sound.again();
-              props.onUnder(true);
+              props.onUnder?.(true);
             }}
           >
             Hear it under the beat
@@ -415,11 +423,11 @@ export function Research(props: {
           type="button"
           aria-pressed={pin !== undefined}
           aria-label={`${pin ? "Unpin" : "Pin"} ${item.title}`}
-          disabled={board.working !== null}
+          disabled={board.working !== null || row === undefined}
           onClick={() => void (pin ? board.unpin(pin.id) : board.pin(item.ref))}
         >
           {item.shows === "picture" && item.url ? (
-            <Shown className="thumb" url={item.url} title="" />
+            <Shown url={item.url} title="" />
           ) : (
             <span className="thumb gone">{item.shows === "words" ? "Words" : "No preview"}</span>
           )}
@@ -579,6 +587,19 @@ export function Research(props: {
             {board.pins.map((pin) => (
               <li key={pin.id}>
                 <PinnedItem pin={pin} url={board.urlOf(pin)} />
+                {picture &&
+                  pin.shows === "picture" &&
+                  (pin.ref.from === "open" || pin.ref.from === "museum") && (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`Add ${pin.title} as a take`}
+                      disabled={off}
+                      onClick={() => void takePin(pin)}
+                    >
+                      Add as a take
+                    </button>
+                  )}
                 <button
                   type="button"
                   className="link"
@@ -700,7 +721,7 @@ function PinnedItem({ pin, url }: { pin: Pin; url: string }) {
   return (
     <>
       {pin.shows === "picture" ? (
-        <Shown className="thumb" url={url} title={pin.title} />
+        <Shown url={url} title={pin.title} />
       ) : pin.shows === "sound" ? (
         // biome-ignore lint/a11y/useMediaCaption: a reference sound with no words
         <audio controls preload="none" src={url} aria-label={pin.title} />

@@ -1,7 +1,7 @@
 "use client";
 
 // What the author can do with a take: use it as the draft, take a stack off, or approve the draft in
-// use as final. The easel and the desk share it, so both ask the same questions.
+// use as final.
 import type { AutoCompile } from "../../lib/compile-report.ts";
 import { isObject } from "../../lib/objects.ts";
 import type { Row } from "../../lib/rows.ts";

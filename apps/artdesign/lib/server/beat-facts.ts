@@ -7,10 +7,11 @@ import {
   type Lengths,
   readBeat,
   rowsOfBeat,
+  spokenWords,
   TRACK_NAMES,
   wordsOf,
 } from "../beat-timeline.ts";
-import { assetsOf, type BeatCard, beatsOf } from "../beats.ts";
+import { aloneClip, aloneIn, assetsOf, type BeatCard, beatsOf } from "../beats.ts";
 import { GfError } from "../errors.ts";
 import type { BeatFacts } from "../make-prompt.ts";
 import { wallOf } from "../names.ts";
@@ -28,7 +29,7 @@ export type OpenBeat = {
   rows: Row[];
   assets: Assets;
   namer: Namer;
-  card: BeatCard;
+  card: Pick<BeatCard, "id" | "title" | "when">;
   facts: BeatFacts;
   clips: PlacedClip[];
 };
@@ -46,7 +47,10 @@ export function rowOfClip(clip: BeatClip): string | null {
   return `assets:${clip.ref}`;
 }
 
+/** A beat of the pack, or one piece no beat plays as a beat of its own (`piece:<id>`). */
 export async function openBeat(config: Config, pack: string, beat: string): Promise<OpenBeat> {
+  const alone = aloneIn(beat);
+  if (alone !== undefined) return openPiece(config, pack, beat, alone);
   const ws = await openWorkspace(config, pack);
   const { rows } = await markStandIns(ws);
   const from = { rows, pack: ws.active.raw, base: ws.base.raw };
@@ -94,6 +98,54 @@ export async function openBeat(config: Config, pack: string, beat: string): Prom
       context: binding.context?.trim() ?? "",
       style: style?.style ?? "",
       lines,
+    },
+  };
+}
+
+async function openPiece(
+  config: Config,
+  pack: string,
+  beat: string,
+  id: string,
+): Promise<OpenBeat> {
+  const ws = await openWorkspace(config, pack);
+  const { rows } = await markStandIns(ws);
+  const assets = assetsOf(rows);
+  const clip = aloneClip(id, assets);
+  if (!clip) throw new GfError("GF_ROW_UNKNOWN", "This piece is no longer in the pack.");
+  const from = { rows, pack: ws.active.raw, base: ws.base.raw };
+  const namer = namerOf({
+    wall: wallOf({ ...from, story: ws.mode === "story" }),
+    rows,
+    assets,
+    pieces: {},
+  });
+  const timeline: BeatTimeline = { type: "timeline", durationMs: 1000, clips: [clip] };
+  const card = {
+    id: beat,
+    title: namer.clip(clip, timeline),
+    when: "No beat plays it. The game may use it by itself, such as a hero's face.",
+  };
+  const asset = assets[id];
+  const style = beatStyle(
+    undefined,
+    ws.mode === "story" ? styleIn(ws.active.raw) : undefined,
+    styleIn(ws.base.raw),
+  );
+  const words = clip.track === "dialogue" ? spokenWords(assets, clip) : undefined;
+  return {
+    ws,
+    rows,
+    assets,
+    namer,
+    card,
+    clips: [{ clip, timeline, row: `assets:${id}` }],
+    facts: {
+      pack: { id: pack, name: ws.active.pack.name },
+      beat: card,
+      context: (asset?.type === "atomic" && asset.lore?.trim()) || "",
+      style: style?.style ?? "",
+      lines: words === undefined ? [] : [{ who: "Loremaster", words }],
     },
   };
 }

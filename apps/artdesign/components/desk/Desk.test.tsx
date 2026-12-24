@@ -131,9 +131,11 @@ function Shell(props: {
         wrote={null}
         anchors={{}}
         slot={slot}
-        tool="edit"
         toolRow={null}
-        onTool={() => {}}
+        start={null}
+        session={() => undefined}
+        onPiece={() => {}}
+        onDetails={() => {}}
         onBeat={() => {}}
         onTimeline={() => {}}
         send={send}

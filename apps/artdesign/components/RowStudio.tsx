@@ -15,8 +15,8 @@ const MEDIA = new Set(["image", "portrait", "mouth_set", "voice", "sfx", "ambien
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** What stands on the easel gets its takes there, in Create (#1251, #1252). */
-const ON_EASEL = new Set(["image", "portrait", "voice", "sfx", "ambient", "music"]);
+/** What can be seen or heard gets its takes on the desk, in Make and Takes. */
+const ON_DESK = new Set(["image", "portrait", "voice", "sfx", "ambient", "music"]);
 
 type Glow = { file: string; pack: string; exists: boolean; status?: "draft" | "final" };
 
@@ -192,7 +192,7 @@ export function RowStudio(props: {
           <span className="muted"> · redo note: {asset.redo}</span>
         )}
       </p>
-      {props.editable && !ON_EASEL.has(String(asset.kind)) && (
+      {props.editable && !ON_DESK.has(String(asset.kind)) && (
         <AddTake
           key={row.key}
           ctx={ctx}

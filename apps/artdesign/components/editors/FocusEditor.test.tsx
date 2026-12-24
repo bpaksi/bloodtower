@@ -195,8 +195,8 @@ describe("row → focus editor", () => {
       fireEvent.click(screen.getByRole("tab", { name: view }));
       const cell = screen.getAllByText(id).find((el) => el.closest("tr"));
       fireEvent.click(cell?.closest("tr") as HTMLElement);
-      // What can be seen or heard opens on the easel first.
-      const details = screen.queryByRole("button", { name: "Details" });
+      // What can be seen or heard opens on the desk first.
+      const details = screen.queryByRole("tab", { name: "Details" });
       if (details) fireEvent.click(details);
     };
     const stage = () => within(screen.getByRole("main", { name: "Center Stage" }));

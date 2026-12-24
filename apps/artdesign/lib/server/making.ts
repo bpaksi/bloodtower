@@ -7,7 +7,7 @@ import { constants, type Stats } from "node:fs";
 import { mkdir, open, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, sep } from "node:path";
 import { type StackLayer, stackIssues } from "@dark-tower/pack-core";
-import { TRACK_NAMES, wordsOf } from "../beat-timeline.ts";
+import { spokenWords, TRACK_NAMES } from "../beat-timeline.ts";
 import { errorText, GfError } from "../errors.ts";
 import { type LinePart, NARRATOR, partsFit, partsOf, readParts, spokenOf } from "../line-parts.ts";
 import { isWhere, makePrompt, type SpokenPart, type Wanted, type Where } from "../make-prompt.ts";
@@ -259,7 +259,7 @@ type LineAsk = Pick<Ask, "want" | "parts" | "stack" | "again">;
 function partsFor(open: OpenBeat, item: PlacedClip, ask: LineAsk): LinePart[] | undefined {
   const { clip, timeline } = item;
   if (clip.track !== "dialogue") return undefined;
-  const caption = wordsOf(open.assets, clip);
+  const caption = spokenWords(open.assets, clip);
   const name = open.namer.clip(clip, timeline);
   if (caption === undefined)
     throw new GfError("GF_BAD_REQUEST", `“${name}” has no written words to speak.`);
@@ -715,7 +715,7 @@ export async function pasteTakes(
       }
       if (piece.parts) {
         const [line] = now.filter((item) => item.row === piece.row);
-        const caption = line?.clip.track === "dialogue" && wordsOf(open.assets, line.clip);
+        const caption = line?.clip.track === "dialogue" && spokenWords(open.assets, line.clip);
         if (!caption || !partsFit(piece.parts, caption))
           throw refused(
             `The story's words for “${piece.name}” changed after the prompt was copied. Copy a new prompt.`,
@@ -789,7 +789,9 @@ export async function bringTake(
   let take: PastedTake;
   const by = { clip, model: "By hand", note: "Brought in by hand" };
   const told = isText(form.parts) ? readParts(JSON.parse(form.parts)) : undefined;
-  const line = partsFor(open, piece, { want: "", parts: told });
+  // A recording of a line nobody wrote down can still be brought in.
+  const written = piece.clip.track === "dialogue" && spokenWords(open.assets, piece.clip);
+  const line = written ? partsFor(open, piece, { want: "", parts: told }) : undefined;
   if (line && form["part-0"] !== undefined) {
     const files = [];
     for (const [at, { id }] of line.entries())

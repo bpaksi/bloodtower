@@ -280,6 +280,24 @@ it("puts a placed sound in the pack with the saved beat, as a draft with its cre
   ).rejects.toMatchObject({ code: "GF_ASSET_EXISTS" });
 });
 
+it("keeps an open sound as one more take of a piece no beat plays", async () => {
+  const id = "snd.gate";
+  const pack = read();
+  pack.assets[id] = { type: "atomic", kind: "sfx", file: "snd/gate.wav", status: "final" };
+  writeFileSync(file(), JSON.stringify(pack));
+  const before = readFileSync(file());
+  const ask = { pack: PACK, id, art: 21, file: "sound-21.wav" };
+  await expect(placeSound(root, packs.config, ask, source)).rejects.toMatchObject({
+    code: "GF_ASSET_EXISTS",
+  });
+  await placeSound(root, packs.config, { ...ask, take: true }, source);
+  expect(await candidates(root, { pack: PACK, row: `assets:${id}` })).toHaveLength(1);
+  expect(readFileSync(file())).toEqual(before);
+  await expect(
+    placeSound(root, packs.config, { ...ask, id: "snd.nobody", take: true }, source),
+  ).rejects.toMatchObject({ code: "GF_ROW_UNKNOWN" });
+});
+
 it("leaves the pack as it was when the beat is refused, and keeps the take", async () => {
   const id = "beat.watch.mild-wind";
   const take = await placeSound(

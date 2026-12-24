@@ -498,6 +498,30 @@ it("keeps a picture saved from a web page as a take with its prompt", async () =
   expect(take).toMatchObject({ source: "saved.png", width: 800, made: { run, prompt } });
 });
 
+it("makes a piece no beat plays, without the words of a beat", async () => {
+  const alone = { pack: PACK, beat: "piece:keep-bg", clip: "piece" };
+  const { prompt, run } = await startRun(
+    packs.root,
+    packs.config,
+    await ask({ ...alone, files: [] }),
+  );
+  expect(prompt).toContain("Beat: piece:keep-bg");
+  const text = JSON.stringify({ artdesignTakes: 1, run, pack: PACK, beat: alone.beat, takes: [] });
+  await expect(paste(text, "road")).rejects.toThrow();
+  const take = await bringTake(packs.root, packs.config, {
+    ...alone,
+    file: new File([new Uint8Array(small)], "saved.png"),
+  });
+  expect(take).toMatchObject({ row: "assets:keep-bg", made: { where: "hand" } });
+  await expect(
+    bringTake(packs.root, packs.config, {
+      ...alone,
+      beat: "piece:nobody",
+      file: new File([], "x"),
+    }),
+  ).rejects.toMatchObject({ code: expect.stringMatching(/^GF_/) });
+});
+
 it("clears old results only when everything in them was pasted", async () => {
   const clip = await clipFor("picture");
   const done = await start();

@@ -1,4 +1,4 @@
-// Takes for the easel's specs: pictures made here and added the way the app adds them.
+// Takes for the desk's specs: pictures made here and added the way the app adds them.
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -68,13 +68,25 @@ export async function addTake(
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-export const easel = (page: Page): Locator => page.getByRole("main", { name: "Easel" });
+/** The tool panel of the desk, for a piece of a beat and for one no beat plays. */
+export const dock = (page: Page): Locator => page.getByRole("complementary", { name: "Tools" });
+export const tool = (page: Page, name: string): Promise<void> =>
+  dock(page).getByRole("tab", { name, exact: true }).click();
+/** The middle of the desk of a piece no beat plays. */
+export const alone = (page: Page): Locator => page.locator("main.alone");
 export const takes = (page: Page): Locator =>
-  page.getByRole("list", { name: "Takes" }).getByRole("button");
+  dock(page).getByRole("list", { name: "Takes" }).getByRole("button");
 export const openPiece = (page: Page, row: string, pack = STORY_ID) =>
   page.goto(`/?pack=${pack}&row=${encodeURIComponent(row)}`);
-export const view = (page: Page, name: string): Promise<void> =>
-  page.getByRole("navigation", { name: "Views" }).getByRole("button", { name }).click();
+/** Paste words anywhere on the page. */
+export const pastes = (page: Page, text: string) =>
+  page.evaluate((words) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", words);
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }),
+    );
+  }, text);
 
 /** Run a spec on the story and put its pack back after, with any take it used. */
 export async function onStory(job: () => Promise<void>): Promise<void> {

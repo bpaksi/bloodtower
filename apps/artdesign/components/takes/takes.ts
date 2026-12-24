@@ -1,7 +1,7 @@
 "use client";
 
 // The takes of one piece (issue #1245): the file in use, the ones it replaced, and the files added
-// on this computer. One list, so every view of the easel talks about the same takes by the same names.
+// on this computer. One list, so every tool of the desk talks about the same takes by the same names.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../../lib/rows.ts";
 import type { Candidate, candidates } from "../../lib/server/candidates.ts";

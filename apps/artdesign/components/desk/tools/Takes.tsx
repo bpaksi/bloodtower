@@ -6,10 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { isObject } from "../../../lib/objects.ts";
 import type { Row } from "../../../lib/rows.ts";
 import { packMediaUrl } from "../../../lib/stage.ts";
-import { Compare } from "../../easel/compare/Compare.tsx";
+import { ArrivalPreview } from "../../ArrivalPreview.tsx";
 import type { StudioContext } from "../../studio-context.ts";
+import { Compare } from "../../takes/Compare.tsx";
 import { MarkTake } from "../../takes/MarkTake.tsx";
 import { useMarks } from "../../takes/marks.ts";
+import { SoundPlayer } from "../../takes/SoundPlayer.tsx";
 import { TakePicture } from "../../takes/TakePicture.tsx";
 import { isSound, type Take, useTakes } from "../../takes/takes.ts";
 import { type SaveEntry, useTakeActions } from "../../takes/useTakeActions.ts";
@@ -17,6 +19,8 @@ import { BedJoin } from "./BedJoin.tsx";
 import { BringFile } from "./BringFile.tsx";
 import { PartMarks } from "./PartMarks.tsx";
 
+/** The one painting Bloodtower can show as it plays, before it is in the pack. */
+const ARRIVAL = "assets:bd.egans-end";
 const TV = { width: 1920, height: 1080 };
 
 /** What is known about a take, a line for each fact. */
@@ -84,10 +88,11 @@ export function Takes(props: {
   const [picked, setPicked] = useState<string | null>(null);
   const [seen, setSeen] = useState("");
   const [comparing, setComparing] = useState(false);
+  const [arriving, setArriving] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (comparing) dialog.current?.showModal();
-  }, [comparing]);
+    if (comparing || arriving) dialog.current?.showModal();
+  }, [comparing, arriving]);
   const take =
     takes.find((item) => item.id === picked) ?? takes.find((item) => item.now) ?? takes.at(-1);
   const proof = take?.now ? exact : null;
@@ -105,27 +110,16 @@ export function Takes(props: {
     void actions.adopt(item).then((ok) => ok && setPicked(null));
   };
   const parts = take?.candidate?.parts ?? [];
+  const generation = take?.candidate?.generation;
+  /** The prompt a take answers, or the words the pack had when it was brought in. */
+  const asked = take?.candidate?.made?.prompt || take?.candidate?.brief;
   const unmarked = parts.length > 1 && parts.some(({ endMs }) => endMs === undefined);
 
   const large = (item: Take) => {
     if (item.missing)
       return <p className="desk-note refused">Its file is gone from this computer.</p>;
     const url = proof ?? item.url;
-    if (sound)
-      return (
-        // biome-ignore lint/a11y/useMediaCaption: a raw recording, before it is part of a beat.
-        <audio
-          key={url}
-          className="audio"
-          controls
-          preload="auto"
-          src={url}
-          onCanPlay={() => setSeen(url)}
-          onError={() =>
-            ctx.notify({ code: "GF_MEDIA_LOAD", message: `cannot play ${item.name} of ${name}` })
-          }
-        />
-      );
+    if (sound) return <SoundPlayer takes={takes} take={item} exact={exact} onOpened={setSeen} />;
     if (item.now && layers.length > 0)
       return (
         <StackProof
@@ -289,6 +283,11 @@ export function Takes(props: {
                 Compare
               </button>
             )}
+            {take.candidate && !take.missing && row.key === ARRIVAL && (
+              <button type="button" className="pill-button" onClick={() => setArriving(true)}>
+                Preview on the TV
+              </button>
+            )}
           </p>
           {row.readOnly && (
             <p className="meta">
@@ -296,16 +295,38 @@ export function Takes(props: {
             </p>
           )}
           <MarkTake key={take.id} marks={marks} take={take} />
+          {asked && (
+            <details className="earlier">
+              <summary>What it was asked for</summary>
+              <p className="said">{asked}</p>
+              {generation && <p className="meta">Request {generation.id}</p>}
+            </details>
+          )}
         </section>
       )}
-      {comparing && (
+      {arriving && take?.candidate && (
+        <dialog
+          ref={dialog}
+          className="arrival-dialog"
+          aria-label="The TV on the first arrival"
+          onClose={() => setArriving(false)}
+        >
+          <ArrivalPreview key={take.id} item={take.candidate} />
+          <form method="dialog">
+            <button type="submit" className="pill-button">
+              Close
+            </button>
+          </form>
+        </dialog>
+      )}
+      {comparing && take && (
         <dialog
           ref={dialog}
           className="compare-dialog"
           aria-label={`Compare takes of ${name}`}
           onClose={() => setComparing(false)}
         >
-          <Compare takes={takes} take={take} marks={marks} title={name} words={undefined} />
+          <Compare takes={takes} take={take} marks={marks} />
           <form method="dialog">
             <button type="submit" className="pill-button">
               Close

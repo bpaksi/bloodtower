@@ -1,12 +1,13 @@
-// Issue #1254, the measure of the plan: from the wall to an approved piece, for a picture and a voice
-// line, with GameFoundry and without it, and never an ID, a file path or JSON on screen. GameFoundry
-// is simulated.
+// Issue #1307, the measure of the plan: a beat goes from empty to approved on the desk, with a picture
+// taken apart, a line, a transition and a movement, and never an ID, a file path or JSON on screen. Once
+// with GameFoundry and once without. It is simulated, and every file is made by the test.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { newGamefoundry, startGamefoundry } from "./support/gamefoundry.ts";
 import { readPack } from "./support/packs.ts";
-import { onStory, picture, takes, tone, view } from "./support/takes.ts";
+import { dock, onStory, picture, takes, tone, tool } from "./support/takes.ts";
 import { STORY_ID, workspace } from "./support/workspace.ts";
 
 const { storyDir } = workspace();
@@ -38,123 +39,181 @@ async function plain(page: Page) {
   expect(lines.filter((line) => MACHINE.some((kind) => kind.test(line)))).toEqual([]);
 }
 
-const agree = (page: Page) => page.once("dialog", (dialog) => dialog.accept());
-
-async function toFinal(page: Page, id: string) {
-  agree(page);
-  await page.getByRole("button", { name: "Use as draft" }).click();
-  await expect.poll(() => readPack(storyDir).assets[id].status).toBe("draft");
+const useLast = async (page: Page) => {
+  await dock(page).getByRole("button", { name: "See the takes" }).click();
+  await takes(page).last().click();
   await plain(page);
-  const approve = page.getByRole("button", { name: "Approve as final" });
-  await expect(approve).toBeEnabled();
-  agree(page);
-  await approve.click();
-  await expect.poll(() => readPack(storyDir).assets[id].status).toBe("final");
-  await expect(page.getByText("Final", { exact: true })).toBeVisible();
+  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+};
+const approve = async (page: Page) => {
+  await dock(page).getByRole("button", { name: "Approve as final" }).click();
+  await expect(dock(page).getByRole("button", { name: "Approve as final" })).toHaveCount(0);
+  await expect(dock(page).locator(".piece-name em")).toHaveText("Final");
   await plain(page);
-}
+};
+/** One image of a stack: a square of colour on nothing. */
+const cut = (left: number) =>
+  getSharp(
+    undefined,
+    undefined,
+  )({ create: { width: 1920, height: 1080, channels: 4, background: "#0000" } })
+    .composite([
+      {
+        input: { create: { width: 600, height: 600, channels: 4, background: "#642" } },
+        left,
+        top: 200,
+      },
+    ])
+    .png()
+    .toBuffer();
 
 for (const running of [true, false]) {
-  test(`from the wall to final, GameFoundry ${running ? "running" : "stopped"}`, async ({
+  test(`a beat from empty to approved, GameFoundry ${running ? "running" : "stopped"}`, async ({
     page,
   }, info) => {
-    // Takes stay on this computer, so each try has pieces of its own.
-    const turn = `${running ? "on" : "off"}-${info.repeatEachIndex}-${info.retry}`;
-    const PICTURE = `bd.old-mill-${turn}`;
-    const LINE = `vo.old-mill-${turn}`;
     test.setTimeout(60_000);
-    const sim = newGamefoundry();
-    sim.model = true;
-    const stop = running ? await startGamefoundry(sim) : async () => {};
-    await page.route("https://opengameart.org/**", (route) => route.abort());
+    // Takes stay on this computer, so each try has a beat of its own.
+    const turn = `${running ? "on" : "off"}-${info.repeatEachIndex}-${info.retry}`;
+    const beat = `old-mill-${turn}`;
+    const stop = running ? await startGamefoundry(newGamefoundry()) : async () => {};
+    const body = await picture("#466", 640, 400);
+    await page.route("https://opengameart.org/**", (route) =>
+      route.fulfill({ contentType: "image/png", body }),
+    );
+    page.on("dialog", (dialog) => dialog.accept());
     try {
       await onStory(async () => {
         const data = readPack(storyDir);
-        data.assets[PICTURE] = { type: "atomic", kind: "image", lore: "The mill burned at dusk." };
-        data.assets[LINE] = { type: "atomic", kind: "voice", text: "It was the wind, I swear." };
+        data.assets[`list.${beat}`] = { type: "pool", mode: "random", refs: [] };
+        data.assets[`line.${beat}.caption`] = {
+          type: "atomic",
+          kind: "caption",
+          text: "It was the wind, I swear.",
+          status: "final",
+        };
+        data.beats.push({
+          id: beat,
+          beat: "dungeon.enter",
+          scope: {},
+          pool: { refs: [`list.${beat}`] },
+          context: "The mill burned at dusk.",
+        });
         writeFileSync(pack, JSON.stringify(data));
-        const views = page.getByRole("navigation", { name: "Views" });
+        const mine = () => readPack(storyDir).assets;
+        const save = page.getByRole("button", { name: "Save the beat" }).first();
+        const saved = async () => {
+          await save.click();
+          await expect(page.locator(".desk")).toHaveAttribute("data-dirty", "false");
+        };
 
-        // The picture.
-        await page.goto(`/?pack=${STORY_ID}#at=wall`);
-        const wall = page.getByRole("main", { name: "Wall" });
+        await page.goto(`/?pack=${STORY_ID}`);
         await plain(page);
-        await wall
-          .getByRole("button", { name: /^The mill burned/ })
-          .first()
-          .click();
-        await expect(views).toBeVisible();
+        await page.locator(".beat-card", { hasText: "The mill burned" }).click();
+        const timeline = page.getByRole("region", { name: "Timeline" });
+        await expect(timeline).toBeVisible();
         await plain(page);
 
-        await view(page, "Explore");
-        await page.getByRole("searchbox").fill("tower");
-        if (running) await page.getByRole("button", { name: "Library", exact: true }).click();
-        await page.keyboard.press("Enter");
-        const found = page.getByRole("list", { name: "Found" }).getByRole("button");
+        // The picture, and references for it.
+        await timeline.getByRole("button", { name: /Add layer/ }).click();
+        await page.getByRole("button", { name: /^Picture/ }).click();
+        await saved();
+        await tool(page, "Research");
         if (running) {
-          await found.first().click();
-          await expect(page.getByRole("region", { name: "Board" }).locator("figure")).toHaveCount(
-            1,
+          await dock(page).getByRole("searchbox", { name: "Search" }).fill("tower");
+          await page.keyboard.press("Enter");
+          await dock(page).getByRole("button", { name: "Pin Open piece 1" }).click();
+          await expect(dock(page).getByRole("region", { name: "Pinned" })).toContainText(
+            "Open piece 1",
           );
-        }
-        await plain(page);
-
-        await view(page, "Develop");
-        await plain(page);
-        if (running) {
-          await page.getByRole("button", { name: "Talk it through" }).click();
-          const talk = page.getByRole("region", { name: "Talk it through" });
-          await talk.getByRole("button", { name: "Start" }).click();
-          await talk.getByRole("button", { name: "Suggest this for the brief" }).click();
-          await plain(page);
-          await page.getByRole("button", { name: /^Put this in the brief/ }).click();
         } else {
-          await page.getByRole("button", { name: "+ The picture" }).click();
-          await page.keyboard.type("A burnt mill at dusk.");
+          await dock(page).getByRole("button", { name: "Your packs", exact: true }).click();
+          await dock(page).getByRole("button", { name: /^Pin / }).first().click();
+          await expect(
+            dock(page).getByRole("region", { name: "Pinned" }).getByRole("listitem"),
+          ).toHaveCount(1);
         }
-        await page.getByRole("button", { name: "Save brief" }).click();
-        await expect.poll(() => readPack(storyDir).assets[PICTURE].prompt).toMatch(/mill/i);
-
-        await view(page, "Create");
-        const files = [
-          { name: "a.png", mimeType: "image/png", buffer: await picture("#543") },
-          { name: "b.png", mimeType: "image/png", buffer: await picture("#345") },
-        ];
-        await page.getByLabel("Choose a picture").setInputFiles(files);
-        await expect(takes(page)).toHaveCount(2);
         await plain(page);
-        await view(page, "Compare");
-        await expect(page.getByRole("slider", { name: /^Slide between/ })).toBeVisible();
+        await tool(page, "Make");
+        await dock(page).getByRole("textbox", { name: "What to make" }).fill("A burnt mill.");
+        await dock(page).getByRole("button", { name: "Save these words" }).click();
+        await expect(dock(page).getByRole("button", { name: "Save these words" })).toHaveCount(0);
         await plain(page);
-        await view(page, "Review");
-        await toFinal(page, PICTURE);
+        await dock(page)
+          .getByLabel("Choose the picture")
+          .setInputFiles({
+            name: "a.png",
+            mimeType: "image/png",
+            buffer: await picture("#543", 1920, 1080),
+          });
+        await useLast(page);
 
-        // The voice line.
-        await page.keyboard.press("Escape");
-        await expect(wall).toBeVisible();
-        await wall
-          .getByRole("button", { name: /It was the wind/ })
-          .first()
+        // Depth: the picture as three images.
+        await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
+        await tool(page, "Make");
+        await dock(page).getByRole("button", { name: "Stack of 3" }).click();
+        await dock(page)
+          .getByRole("radio", { name: /by hand/i })
           .click();
-        await expect(page.getByText("No recording yet.")).toBeVisible();
-        await view(page, "Create");
-        await page.getByLabel("Choose a recording").setInputFiles([
-          { name: "a.wav", mimeType: "audio/wav", buffer: tone(2, 0.4) },
-          { name: "b.wav", mimeType: "audio/wav", buffer: tone(2, 0.2) },
-        ]);
-        await expect(takes(page)).toHaveCount(2);
+        for (const [name, buffer] of [
+          ["Back", await picture("#235", 1920, 1080)],
+          ["Middle", await cut(100)],
+          ["Front", await cut(800)],
+        ] as const)
+          await dock(page)
+            .getByLabel(`Choose the file for ${name}`)
+            .setInputFiles({ name: `${name}.png`, mimeType: "image/png", buffer });
+        await dock(page)
+          .getByRole("button", { name: /Keep the stack/ })
+          .click();
+        await useLast(page);
+        await approve(page);
+
+        // The line.
+        await timeline.getByRole("button", { name: /Add layer/ }).click();
+        await page.getByRole("button", { name: /^Dialogue/ }).click();
+        await page.getByRole("button", { name: "It was the wind, I swear." }).click();
+        await saved();
+        await tool(page, "Make");
+        await dock(page)
+          .getByRole("radio", { name: /by hand/ })
+          .click();
         await plain(page);
-        await view(page, "Compare");
-        await expect(page.getByText(/^Loudness -/)).toBeVisible();
+        await dock(page)
+          .getByLabel("Choose the recording", { exact: true })
+          .setInputFiles({ name: "a.wav", mimeType: "audio/wav", buffer: tone(2, 0.4) });
+        await useLast(page);
+        await approve(page);
+
+        // The transition, the movement, and how far each image goes.
+        await timeline.locator('[data-track="picture"]').first().click();
+        await tool(page, "Edit");
+        await page.getByRole("button", { name: "Transition into this picture" }).click();
+        await page.getByRole("radio", { name: /^Through black/ }).click();
+        await timeline.locator('[data-track="picture"]').first().click();
+        await dock(page).getByRole("button", { name: "Add a movement" }).click();
+        await page.getByRole("radio", { name: "Push in" }).click();
+        await dock(page).getByRole("button", { name: "More Front" }).click();
         await plain(page);
-        await view(page, "Review");
-        await toFinal(page, LINE);
-        expect(readFileSync(join(storyDir, readPack(storyDir).assets[LINE].file))).toEqual(
-          tone(2, 0.2),
-        );
-        await page.keyboard.press("Escape");
-        await expect(wall).toBeVisible();
+        await saved();
+
+        await page.getByRole("button", { name: /^Ready/ }).click();
+        await expect(page.getByText("Nothing. Every piece is final.")).toBeVisible();
         await plain(page);
+        const ref = readPack(storyDir).assets[`list.${beat}`].refs[0];
+        const { clips } = mine()[ref];
+        const [shown] = clips.filter((clip: { track: string }) => clip.track === "picture");
+        expect(shown.in.kind).toBe("through-black");
+        expect(clips.find((clip: { track: string }) => clip.track === "camera")).toMatchObject({
+          move: "push-in",
+          travel: expect.any(Array),
+        });
+        expect(mine()[shown.ref]).toMatchObject({ status: "final", prompt: "A burnt mill." });
+        expect(mine()[shown.ref].stack).toHaveLength(3);
+        const line = clips.find((clip: { track: string }) => clip.track === "dialogue");
+        expect(mine()[line.voice].status).toBe("final");
+        expect(readFileSync(join(storyDir, mine()[line.voice].file))).toEqual(tone(2, 0.4));
+        await page.goBack();
+        await expect(page.locator(".beat-card").first()).toBeVisible();
       });
     } finally {
       await stop();

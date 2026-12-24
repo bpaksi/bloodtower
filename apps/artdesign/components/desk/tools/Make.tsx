@@ -2,7 +2,7 @@
 
 // Make (#1301): write what the piece should be, copy the prompt, and bring back what was made. Research
 // and Make work alike. Nothing here asks a provider, and nothing enters the pack.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Track } from "../../../lib/beat-timeline.ts";
 import type { LinePart } from "../../../lib/line-parts.ts";
 import type { Where } from "../../../lib/make-prompt.ts";
@@ -83,6 +83,8 @@ export function Make(props: {
   saved: string;
   /** There is a picture here, which can be taken apart. */
   drawn: boolean;
+  /** It stays one flat picture. */
+  flat?: boolean | undefined;
   /** Changes when the pack does, so what may go with the prompt is asked again. */
   version: unknown;
   making: Making;
@@ -93,13 +95,16 @@ export function Make(props: {
   saveWords: ((want: string) => void) | undefined;
   onTakes: () => void;
   line?: LineOf | undefined;
+  /** Under the words: what T3 suggests, and the earlier versions. */
+  beside?: ReactNode;
 }) {
   const { line } = props;
   const parts = line?.parts;
   const { pack, beat, clip, track, making, saved } = props;
   const picture = track === "picture";
   const again = picture && props.drawn ? making.again : undefined;
-  const stack = picture && props.drawn && again === undefined ? making.stack : undefined;
+  const stack =
+    picture && !props.flat && props.drawn && again === undefined ? making.stack : undefined;
   const labels = stack ? LAYERS[stack] : [];
   const ways =
     stack || again !== undefined
@@ -303,7 +308,8 @@ export function Make(props: {
       onDrop={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
-        if (!off) bringOne(event.dataTransfer.files[0]);
+        if (event.dataTransfer.files.length > 1) setFailed("Drop one file at a time.");
+        else if (!off) bringOne(event.dataTransfer.files[0]);
       }}
     >
       {line && parts && (
@@ -348,6 +354,7 @@ export function Make(props: {
           </button>
         </p>
       )}
+      {props.beside}
 
       {again !== undefined && (
         <div className="desk-field">
@@ -369,7 +376,7 @@ export function Make(props: {
           <p className="meta">The other images of the stack stay as they are.</p>
         </div>
       )}
-      {picture && again === undefined && (
+      {picture && !props.flat && again === undefined && (
         <div className="desk-field">
           <span>
             Images

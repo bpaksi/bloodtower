@@ -39,7 +39,6 @@ export function BringFile(props: {
   };
   return (
     <div className="steps">
-      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: a place to drop a file; the input does the same. */}
       <label
         className="file"
         data-off={off || undefined}

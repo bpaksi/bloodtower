@@ -122,21 +122,21 @@ describe("Foundry shell", () => {
     fireEvent.click(views().getByRole("tab", { name: "Foes & Bosses" }));
     fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
     expect(screen.queryByRole("tablist", { name: "Views" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }));
     fireEvent.click(screen.getByRole("button", { name: "The list" }));
     expect(selectedView()).toBe("Foes & Bosses");
   });
 
-  it("opens a piece on the easel, with its editor one step behind it", () => {
+  it("opens a piece no beat plays on the desk, with its editor one step behind it", () => {
     shell();
     fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
-    const easel = within(screen.getByRole("main", { name: "Easel" }));
     expect(screen.getByRole("heading", { level: 1, name: "Troll" })).toBeTruthy();
-    expect(screen.queryByRole("complementary")).toBeNull();
-    fireEvent.click(easel.getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("main", { name: "Troll" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: /^Editor/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }));
     expect(screen.getByRole("complementary", { name: "Editor: foe.troll" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close editor" }));
-    expect(screen.getByRole("main", { name: "Easel" })).toBeTruthy();
+    expect(screen.getByRole("main", { name: "Troll" })).toBeTruthy();
   });
 
   it("opens on the wall, with the release check in the list behind its menu", () => {
@@ -322,4 +322,30 @@ it("stays busy after a save until the saved rows arrive, so leaving asks nothing
   leave();
   expect(confirm).not.toHaveBeenCalled();
   expect(screen.queryByRole("complementary", { name: "Editor: sage" })).toBeNull();
+});
+
+it("follows the browser's Back once a save has landed", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ok: true, compile: { status: "off" } })),
+  );
+  render(
+    <Suspense>
+      <Page initialRow="characters:sage" />
+    </Suspense>,
+  );
+  fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  history.pushState(null, "", "#at=wall");
+  fireEvent.popState(window);
+  expect(screen.queryByRole("main", { name: "Wall" })).toBeNull();
+  expect(location.hash).toBe("#at=wall");
+  const sage = { ...base.characters.sage, profile: { race: "elf" } };
+  const saved = sourceBasePackSchema.parse({
+    ...base,
+    characters: { ...base.characters, sage },
+  }) as SourceBasePack;
+  await act(async () => deliver(buildRows({ mode: "base", base: saved })));
+  expect(screen.getByRole("main", { name: "Wall" })).toBeTruthy();
+  history.replaceState(null, "", location.pathname);
 });

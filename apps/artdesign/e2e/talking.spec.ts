@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { expect, type Locator, test } from "@playwright/test";
 import { idle, openRow, openTab, stage } from "./support/app.ts";
 import { png, readPack } from "./support/packs.ts";
-import { openPiece, view } from "./support/takes.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
 const ws = workspace();
@@ -66,27 +65,30 @@ test("the character editor adds portrait and mouth set takes as drafts", async (
 test("a voice line's file brings its line.json and the audio editor lip-syncs it", async ({
   page,
 }) => {
-  await openPiece(page, `assets:${line}`, BASE_ID);
-  await view(page, "Create");
-  await page.getByText("Put a file straight in the pack").click();
-  await page.getByLabel("Replace a final asset").check();
-  await page.getByLabel(/^Lip-sync timing/).setInputFiles({
-    name: "fall.line.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(
-      JSON.stringify({
-        lineId: line,
-        text: "Fall.",
-        audio: "fall.wav",
-        cues: [{ time: 0, shape: "AH" }],
-        words: [],
-        captionTiming: "fallback",
-      }),
-    ),
+  await page.goto(`/?pack=${BASE_ID}`);
+  const timing = {
+    lineId: line,
+    text: "Fall.",
+    audio: "fall.wav",
+    cues: [{ time: 0, shape: "AH" }],
+    words: [],
+    captionTiming: "fallback",
+  };
+  const response = await page.request.post("/api/studio/take", {
+    headers: { origin: new URL(page.url()).origin },
+    multipart: {
+      pack: BASE_ID,
+      id: line,
+      final: "true",
+      file: { name: "fall.wav", mimeType: "audio/wav", buffer: silence() },
+      timing: {
+        name: "fall.line.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(timing)),
+      },
+    },
   });
-  await page
-    .getByLabel("Use a recording as the draft")
-    .setInputFiles({ name: "fall.wav", mimeType: "audio/wav", buffer: silence() });
+  expect(response.ok(), await response.text()).toBe(true);
   await expect.poll(() => asset(line)?.status).toBe("draft");
   const file = asset(line).file as string;
   expect(existsSync(join(ws.baseDir, file.replace(/\.wav$/, ".line.json")))).toBe(true);

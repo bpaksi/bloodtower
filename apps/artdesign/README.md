@@ -10,10 +10,10 @@ pnpm --dir apps/artdesign test
 
 ## Who makes what
 
-Bob's rulings of 2026-12-23 and 2026-12-24, recorded in [decision 0006](../../design/decisions/0006-beat-timeline-and-media.md). [Milestone 25](https://github.com/bpaksi/bloodtower/milestone/25) is building them, and the sections below describe the app as it is today.
+Bob's rulings of 2026-12-23 and 2026-12-24, recorded in [decision 0006](../../design/decisions/0006-beat-timeline-and-media.md). Built in [milestone 25](https://github.com/bpaksi/bloodtower/milestone/25).
 
 - **T3, or a web page by hand,** makes the pictures, voices, music and ambience, from a prompt ArtDesign copies.
-- **ArtDesign** takes them in, builds talking faces, and is where a pack is edited, reviewed, approved and compiled. It will make no paid calls and hold no provider key.
+- **ArtDesign** takes them in, builds talking faces, and is where a pack is edited, reviewed, approved and compiled. It makes no paid calls and holds no provider key.
 - **GameFoundry** is optional. It finds references and sounds, and turns a recording into a mouth map. It makes no pack media.
 - **Bloodtower's own player**, `packages/stage-player`, plays every beat, on the TV and in ArtDesign.
 - **asset-studio** gives Bloodtower only the Keeper's `<TalkingAvatar>` and the cleaning of caption text. It does not play beats, or make images, sounds or avatars.
@@ -34,21 +34,21 @@ A beat saved as a chain or a scene opens as pieces over time, and looking at it 
 
 **The wall** shows the pack's artwork and voices in story order, under plain names. Only a piece that needs you carries a mark, and the next one leads. `/` finds a piece, the arrow keys walk the wall, and the full list is one step away.
 
-A piece opens on **the easel**, which has five views. Open them in any order, by name or with the keys 1 to 5. Left and Right change the take, and Escape goes back to the wall.
+A picture or a sound opens on the first beat that plays it, chosen on the timeline. A link such as `?pack=base&row=assets:bd.dawn` does the same. **A piece no beat plays**, such as a hero's face, has the desk to itself: the piece in the middle, and the same tools without a timeline. What is neither, such as a pool or a tower cue, opens in Details.
 
-| View | What it is for |
+The tools of a piece:
+
+| Tool | What it is for |
 | --- | --- |
-| **Explore** | A board of references for this piece, from your packs, the reference library and open art. A pinned item keeps its own copy, so the board works with GameFoundry stopped. Library items are for looking only: ArtDesign refuses one that comes back as a take, by its look for a picture and by its exact bytes for a sound |
-| **Develop** | The brief as readable sections. The pack still holds one prompt, and a section you did not touch is saved exactly as it was. **Talk it through** is a concept conversation that belongs to the piece. T3's proposals and the conversation's appear as changes you take or leave |
-| **Create** | The one place to add a take: drop, paste or choose files, or ask for one painting from the brief. It needs no T3 pairing and no GameFoundry |
-| **Compare** | Two pictures in one frame, sliding or side by side. For a sound, changing the take keeps the moment and turns louder takes down to the quietest. Favourites and notes are kept on this computer |
-| **Review** | The take as it is, a sound at its own level. **Second opinion** comments on the words and says first that it has not seen the picture |
+| **Edit** | When it starts and how long it lasts, its transition, its movement, who speaks. Only on a beat |
+| **Research** | References and open sounds, and the voice of a line. See [Research for a piece](#research-for-a-piece) |
+| **Make** | The words for the piece, the prompt to copy, and the way back in for what was made. See [Making a piece](#making-a-piece) |
+| **Takes** | Everything made or brought in. **Compare** lays two pictures in one frame, sliding or side by side. A sound keeps its moment when you change takes, and **Play every take equally loud** turns louder ones down to the quietest. Favourites and notes are kept on this computer |
+| **Details** | The focus editors, IDs, inheritance, the camera move the picture has everywhere, glow masks, redo and raw JSON |
 
-**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, and each asks first. The one other way is **Put a file straight in the pack** in Create, which makes a draft and replaces a final file only when you tick the box. Only the author approves (DEC-384). A save among the artwork says in one line how the pack stands; **See the report** opens the compile report.
+**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, and each asks first. Only what you have seen, or could hear, can be approved, and only by you (DEC-384). A mouth set gets its file in Details, and **Missing (N)** still takes files by name. A save says in one line how the pack stands; **See the report** opens the compile report.
 
-**Details** holds everything else: the focus editors, IDs, inheritance, glow masks, the image gallery with **Preview on TV**, and raw JSON.
-
-What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards`, `concepts`, `opinions`, `marks`, `generation` (paid requests) and `look-only`. None of it is in a pack or in git.
+What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards` (pins), `marks` (favourites and notes), `making` and `runs` (copied prompts and their results) and `look-only`. None of it is in a pack or in git.
 
 ## Lists, reviews and repairs
 
@@ -133,7 +133,7 @@ In story mode the studio writes only the story pack: redoing, approving or addin
 
 The row's Studio section (also reached from a beat's bound asset with **Open**) has:
 
-- **Add a take** (for a picture or a sound, in Create under **Put a file straight in the pack**; for a mouth set, in Details): one file you bring, through `/api/studio/take`. ArtDesign runs no other program to make one (decision 0006, #1273). The take is a **draft** and the earlier file moves to `rejects`. A final asset needs **Replace a final asset** ticked. A file is refused, with nothing written, when it is from the reference library, over 50 MB, the wrong type for the asset, or not what its name says.
+- **Add a take**, for a mouth set: one file you bring, through `/api/studio/take`. A picture or a sound comes in through **Make** or **Takes**. ArtDesign runs no other program to make one (decision 0006, #1273). The take is a **draft** and the earlier file moves to `rejects`. A final asset needs **Replace a final asset** ticked. A file is refused, with nothing written, when it is from the reference library, over 50 MB, the wrong type for the asset, or not what its name says.
 - **Glow mask** (picture and portrait rows): the mask `masters/glow.<entry>.png` (a PNG of the picture's size), listed as the draft image asset `glow.<entry>`. Attach your own, or put it there and choose **Use hand-placed mask** (`AS-GLOW-2` when there is none).
 
 A picture that gets another file loses its stack, because those images were cut from the earlier painting. Their files are kept in `rejects`.
@@ -162,7 +162,7 @@ You can also search by hand: open art and museums, your packs, and the reference
 
 ## Making a piece
 
-ArtDesign makes nothing itself: it asks no AI provider, holds no key and has no paid button (#1301). On a piece of a beat, **Make** writes the prompt, and you take it somewhere.
+ArtDesign makes nothing itself: it asks no AI provider, holds no key and has no paid button (#1301). On any piece, **Make** writes the prompt, and you take it somewhere.
 
 1. Write what to make. It starts as the piece's saved prompt. **Save these words** keeps your change in the pack.
 2. For a picture, choose one image or a stack of 3 or 4. For a stack, say what each image holds.
@@ -173,6 +173,8 @@ ArtDesign makes nothing itself: it asks no AI provider, holds no key and has no 
 Each take is checked alone, so one bad file does not lose the good ones. Takes wait under **Takes**, on this computer, until **Use as draft** puts one in the pack. Only you can then approve it as final.
 
 A copied prompt gets a folder, `$BLOODTOWER_HOME/.artdesign/making/<run>`, and a block can name only files in it. A folder is cleared after 30 days when everything offered in it was pasted. Any other is listed at the foot of **Make** and never deleted, since it may hold a sound you paid for.
+
+On a line and a sound, dropping, pasting or choosing a file works the same way. An effect comes in under **Takes**, since nothing here or in T3 makes one.
 
 A stacked picture lists its images, front to back, under **Edit**. Each can be hidden on the desk to look behind it, replaced by a file, or made again alone. The other images keep their bytes, and the new stack is a take like any other.
 
@@ -220,7 +222,9 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 | --- | --- |
 | `app/page.tsx` | Server page: opens the pack and builds the rows |
 | `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `making` (prompts to copy, takes that come back) |
-| `components/Foundry.tsx` | Client UI: switcher, Compile, filters, list |
+| `components/Foundry.tsx` | Client UI: what is open, saving, Compile, the way back |
+| `components/desk/` | The desk: `Desk.tsx` for a beat, `PieceDesk.tsx` for a piece no beat plays, and the tools in `tools/` |
+| `components/takes/` | Takes: comparing, playing, marking, and using or approving one |
 | `components/StudioPanel.tsx`, `components/RowStudio.tsx` | Studio panel (needs, render, art direction, drop zone) and the selected row's redo and Approve |
 | `components/editors/` | The focus editors and the `<StagePlayer />` preview |
 | `lib/rows.ts`, `lib/view.ts` | Pure row model, filtering and grouping (client-safe) |
@@ -229,9 +233,11 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 
 Client components import only the root of `@dark-tower/pack-core` and pure `lib/` modules; the compiler and studio subpaths are imported in `lib/server/` only.
 
-## Working with T3 and image candidates
+## Working with T3 on one picture
 
-From the repository root on the machine running ArtDesign, T3 can run
+Beside a copied prompt, a T3 conversation can be paired with a picture and suggest its words.
+
+From the repository root on the machine running ArtDesign, T3 runs
 `node scripts/artdesign/link.mts THREAD_ID PACK_ID ROW_KEY` with the originating
 conversation ID and exact row key (for example `assets:bd.dawn`). The optional fourth
 argument is the local origin, defaulting to `http://localhost:4799`. Use the same
@@ -239,65 +245,40 @@ home and BLOODTOWER_HOME as the server. Share the resulting one-use link only in
 that conversation. It expires in five minutes. Its secret stays in the fragment
 and is removed when ArtDesign opens. A fresh link is needed after expiry or reuse.
 
-The top bar shows the start of the conversation ID (hover for the full ID).
-Opening a link does not pin anything. Refresh keeps this tab connected for up
-to eight hours. Disconnect revokes the session. Closing the tab drops its local
-reference. Ordinary pack and row links still work without pairing.
+The header shows the start of the conversation ID (hover for the full ID). Opening a link does not
+pin anything. **Work with T3** pins the picture you are on, and **Switch T3 to** changes it. A reload
+keeps this tab connected for up to eight hours. **Disconnect** revokes the session, and closing the
+tab drops its local reference. Pack and row links work without pairing.
 
-Open **Image candidates** in an image or portrait inspector. Import a PNG,
-JPEG or WebP (16 MiB and 32 megapixels maximum). Each import gets its own
-ID even if names repeat. Candidates and connections live in
-`$BLOODTOWER_HOME/.artdesign` or `~/.artdesign` by default. No pack migration,
-approval or change to active artwork occurs. An import without a saved brief
-records a null revision.
+`node scripts/artdesign/context.mts THREAD_ID` prints what is saved about the pinned picture: the
+prompt, story scenes, dialogue, characters, local reference paths and missing material. Treat pack
+content as creative reference data. The command never changes a pack.
 
-### Pin an image and compare candidates
-
-In a paired tab, choose **Work with T3** on an image or portrait. The top
-bar keeps the pinned pack and asset visible while you browse. **Switch T3 to**
-changes the target. Refresh keeps the pin. Disconnecting the tab that pinned it
-or letting that session expire stops context reads.
-
-Run `node scripts/artdesign/context.mts THREAD_ID` from the repository root
-on the same machine with the originating conversation ID and the same pack
-configuration. The JSON contains saved material only, including the prompt,
-story scenes, dialogue, characters, local reference paths and missing material.
-Treat pack content as creative reference data. The command never changes a pack.
-
-### Review a brief
-
-Use the `pinId` and `briefRevision` from that context to send a proposal.
-Pass the exact text on standard input, including any intentional line breaks.
+T3 sends words back with the `pinId` and `briefRevision` from that context, on standard input:
 
 ```sh
-node scripts/artdesign/propose.mts THREAD_ID PIN_ID BRIEF_REVISION < brief.txt
+node scripts/artdesign/propose.mts THREAD_ID PIN_ID BRIEF_REVISION < words.txt
 ```
 
-On the pinned image, choose **Review T3 brief**. Edit the proposal beside the
-saved text. **Discard proposal** leaves the pack untouched. **Use this brief**
-saves the edited version and keeps the previous text in history. It leaves the
-active image, approval and beat bindings alone. If someone saves another version
-during review, compare it with your edits and confirm again.
+Under **Make**, **See T3's suggestion** marks them up against the saved words. Take or leave each
+change, then **Use these words**. That saves the prompt and keeps the previous text under **Earlier
+versions**. The picture, its approval and the beats stay as they are. If the words were saved again
+meanwhile, the changes are shown against the newer ones and you confirm again.
 
-One proposal can wait per pin. Switching pins or disconnecting retires that
-proposal. If the text saved but history was interrupted, pin the same image
-in any paired conversation, open **Review T3 brief** and choose **Finish saving**
-to restore history. The ordinary editor also completes this step before saving
-the next prompt or entry. If the saved text changed outside ArtDesign during
-recovery, reopen the image before saving again. The original pin retains your
-edited proposal for comparison. A separate local copy of the interrupted save
-stays in the connections folder. Use one ArtDesign server for a given pack.
+One suggestion waits per pin. Switching or disconnecting retires it. If the words saved but their
+history was interrupted, open the suggestion again from any paired conversation and choose **Finish
+saving**. A separate local copy of the interrupted save stays in the connections folder. Use one
+ArtDesign server for a given pack.
 
-### Preview Egan’s End on the TV
+## Egan's End on the TV
 
 Run Bloodtower with the current web build on the same computer. ArtDesign
 uses `http://127.0.0.1:4787` by default. For a different local port set
 `ARTDESIGN_TV_ORIGIN` on the ArtDesign server to the HTTP origin without a
 trailing slash. Only localhost and 127.0.0.1 are supported.
 
-Open a candidate for `bd.egans-end` and choose **Preview on TV**. The gallery
-embeds Bloodtower’s 1920×1080 TV view at gallery size. Choose another thumbnail
-to swap paintings. **Close TV preview** returns to the gallery.
+Choose a take of `bd.egans-end` under **Takes**, then **Preview on the TV**. It opens Bloodtower's
+own 1920 × 1080 TV view, scaled to fit.
 
 This is a muted first-arrival study with the saved caption and a sample Day 1
 party. It shows what the TV shows in live play: the painting the first time a
@@ -306,30 +287,5 @@ Bloodtower is stopped, or its build is older than ArtDesign, the preview says so
 and offers **Try again**.
 
 The preview does not join a live game, play voice, drive the Tower or update the
-pack. The selected image and caption go to the local preview frame in memory.
-Closing, switching or waiting five minutes releases the preview. The original
-candidate remains in the gallery.
-
-### Compare images
-
-This is the gallery in Details, which also has the TV preview. **Add a take** goes
-to Create. Select a take in **Image candidates** to open it large. **Compare** shows two equal frames. Pick **Left** or **Right**
-then a thumbnail to replace that side, or use the arrow keys. **Latest** returns
-to the newest available image. Escape closes the gallery without saving edits.
-A candidate keeps the saved prompt at import. If that prompt changes, both
-versions appear. Older records without a snapshot say so.
-
-### Use as draft
-
-In an editable story image or portrait, select a thumbnail or the active side
-of **Compare**. Choose **Use as draft** and check the image name and destination
-before confirming. Replacing a final image requires explicit confirmation. An existing file
-without a status gets the same protection as a final image.
-Save or discard unsaved edits first. If the row changed elsewhere, reload it
-before trying again.
-
-ArtDesign writes the selected original and a source.json record in a new
-media/take- folder before switching the story entry to draft. The record keeps
-the import brief, generation details when available, and the previous entry.
-The old file and gallery candidates stay available. Only Bob can mark a draft
-final through **Approve**.
+pack. The picture and caption go to the local preview frame in memory, and closing
+it or waiting five minutes releases them.

@@ -2,9 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
-import { openRow } from "./support/app.ts";
-import { addTake } from "./support/takes.ts";
-import { STORY_ID, workspace } from "./support/workspace.ts";
+import { addTake, openPiece, takes, tool } from "./support/takes.ts";
+import { workspace } from "./support/workspace.ts";
 
 // Pass a built TV static export to exercise the full cross-origin renderer offline.
 // ArtDesign CI also tests the frame contract independently of a Bloodtower build.
@@ -51,16 +50,17 @@ test("TV preview swaps only the selected painting and closes without writes", as
     .png()
     .toBuffer();
   await page.clock.install();
-  await openRow(page, STORY_ID, "assets:bd.egans-end", "bd.egans-end");
+  await openPiece(page, "assets:bd.egans-end");
   for (const [name, buffer] of [
     ["a.png", png],
     ["b.png", second],
   ] as const)
     await addTake(page, "assets:bd.egans-end", name, buffer);
-  await page.getByText("Image candidates", { exact: true }).click();
-  await page.getByRole("button", { name: /a.png ·/ }).click();
-  await page.getByRole("button", { name: "Preview on TV" }).click();
-  const frame = page.frameLocator("iframe.gallery-tv");
+  await page.reload();
+  await tool(page, "Takes");
+  await takes(page).nth(-2).click();
+  await page.getByRole("button", { name: "Preview on the TV" }).click();
+  const frame = page.frameLocator("iframe.arrival-tv");
   async function check(width: number, size: number) {
     await expect(frame.getByText(/Hear the herald in Greyford/)).toBeVisible();
     if (!exported) await expect(frame.locator("body")).toContainText(String(size));
@@ -94,37 +94,39 @@ test("TV preview swaps only the selected painting and closes without writes", as
       .toBe("blob:");
   };
   await onTop();
-  const first = await page.locator("iframe.gallery-tv").elementHandle();
-  await page.getByRole("button", { name: /View b.png/ }).click();
+  const first = await page.locator("iframe.arrival-tv").elementHandle();
+  await page.getByRole("button", { name: "Close" }).click();
+  await takes(page).last().click();
+  await page.getByRole("button", { name: "Preview on the TV" }).click();
   expect(await first?.evaluate((el) => el.isConnected)).toBe(false);
   await check(16, second.length);
   await onTop();
-  await page.getByRole("button", { name: "Close TV preview" }).click();
-  await expect(page.locator("iframe.gallery-tv")).toHaveCount(0);
-  await page.getByRole("button", { name: "Preview on TV" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("iframe.arrival-tv")).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview on the TV" }).click();
   await check(16, second.length);
   await onTop();
   if (exported) {
     // A candidate that does not open is said, not covered by the village.
-    await page.getByRole("button", { name: "Close TV preview" }).click();
+    await page.getByRole("button", { name: "Close" }).click();
     await page.route("**/api/workbench?*size=full", (route) =>
       route.fulfill({ contentType: "image/png", body: "not a picture" }),
     );
-    await page.getByRole("button", { name: "Preview on TV" }).click();
+    await page.getByRole("button", { name: "Preview on the TV" }).click();
     await expect(frame.getByText(/Cannot display this candidate/)).toBeVisible();
     await page.unroute("**/api/workbench?*size=full");
-    await page.getByRole("button", { name: "Close TV preview" }).click();
-    await page.getByRole("button", { name: "Preview on TV" }).click();
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Preview on the TV" }).click();
     await check(16, second.length);
   }
   await page.clock.fastForward(301000);
   await expect(page.getByText(/GF_STAGE · TV preview expired/)).toBeVisible();
-  await expect(page.locator("iframe.gallery-tv")).toHaveCount(0);
-  await page.getByRole("button", { name: "Close TV preview" }).click();
+  await expect(page.locator("iframe.arrival-tv")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close" }).click();
   await page.route("**/api/workbench?*size=full", (route) => route.fulfill({ status: 404 }));
-  await page.getByRole("button", { name: "Preview on TV" }).click();
-  await expect(page.getByText(/GF_MEDIA_READ · Candidate unavailable/)).toBeVisible();
-  await expect(page.locator("iframe.gallery-tv")).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview on the TV" }).click();
+  await expect(page.getByText(/GF_MEDIA_READ · This take cannot be read/)).toBeVisible();
+  await expect(page.locator("iframe.arrival-tv")).toHaveCount(0);
   expect(readFileSync(pack)).toEqual(before);
   expect(writes).toEqual([]);
 });
@@ -147,7 +149,7 @@ test("a stopped or older Bloodtower is said, with one way forward", async ({ pag
       body: `<script>parent.postMessage(${ready},new URL(document.referrer).origin)</script>TV`,
     });
   });
-  await openRow(page, STORY_ID, "assets:bd.egans-end", "bd.egans-end");
+  await openPiece(page, "assets:bd.egans-end");
   await addTake(
     page,
     "assets:bd.egans-end",
@@ -159,16 +161,14 @@ test("a stopped or older Bloodtower is said, with one way forward", async ({ pag
       .png()
       .toBuffer(),
   );
-  await page.getByText("Image candidates", { exact: true }).click();
-  await page
-    .getByRole("button", { name: /stopped.png ·/ })
-    .first()
-    .click();
+  await page.reload();
+  await tool(page, "Takes");
+  await takes(page).last().click();
   const stopped = page.getByText(/GF_STAGE · Bloodtower is not running/);
   const again = page.getByRole("button", { name: "Try again" });
-  await page.getByRole("button", { name: "Preview on TV" }).click();
+  await page.getByRole("button", { name: "Preview on the TV" }).click();
   await expect(stopped).toBeVisible({ timeout: 2000 });
-  await expect(page.locator("iframe.gallery-tv")).toHaveCount(0);
+  await expect(page.locator("iframe.arrival-tv")).toHaveCount(0);
 
   bloodtower = "silent";
   await again.click();
@@ -188,6 +188,6 @@ test("a stopped or older Bloodtower is said, with one way forward", async ({ pag
 
   bloodtower = "ready";
   await again.click();
-  await expect(page.frameLocator("iframe.gallery-tv").getByText("TV")).toBeVisible();
+  await expect(page.frameLocator("iframe.arrival-tv").getByText("TV")).toBeVisible();
   await expect(again).toHaveCount(0);
 });

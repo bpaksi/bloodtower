@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { Take } from "../../takes/takes.ts";
 import { otherOf, shapesNote } from "./Compare.tsx";
+import type { Take } from "./takes.ts";
 
 const take = (id: string, now = false): Take => ({
   id,
