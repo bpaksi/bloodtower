@@ -134,5 +134,8 @@ describe("write routes compile on save", () => {
     const again = await send({ pack: "ruined-keep", id: "keep-bg", file, final: "yes" });
     expect(again.status).toBe(400);
     expect((await send({ pack: "ruined-keep", id: "keep-bg" })).status).toBe(400);
+    const huge = new File([new Uint8Array(51 * 1024 * 1024)], "keep.png");
+    const refused = await send({ pack: "ruined-keep", id: "keep-bg", file: huge });
+    expect((await refused.json()).error.message).toBe("Choose one file up to 50 MiB.");
   });
 });

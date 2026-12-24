@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { RuntimeAsset, SourceAsset } from "./assets.ts";
 import { assetIdSchema, idSchema } from "./ids.ts";
-import { STACK_DRIFT_SPARE, STACK_SPARE } from "./stack.ts";
+import { travelLimit } from "./stack.ts";
 
 /*
  * A beat as a timeline (decision 0006): clips with a start and a length in milliseconds, on tracks.
@@ -331,7 +331,7 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
         continue;
       }
       stack.forEach((layer, index) => {
-        const spare = STACK_SPARE - (layer.drift === undefined ? 0 : STACK_DRIFT_SPARE);
+        const spare = travelLimit(layer);
         if ((clip.travel?.[index] ?? 0) <= spare) return;
         add("TL-7", "movement", clip, `moves "${layer.name}" past its spare width of ${spare}.`);
       });
@@ -398,7 +398,7 @@ export function nestedTimelineIssues(
   return Object.entries(assets).flatMap(([id, asset]) => {
     const refs =
       asset.type === "chain"
-        ? asset.steps.map((step) => step.ref)
+        ? [...asset.steps.map((step) => step.ref), asset.ambient, asset.music]
         : asset.type === "composite"
           ? [asset.layers.backdrop, asset.layers.voice, asset.layers.sfx, asset.layers.tower_cue]
           : [];
