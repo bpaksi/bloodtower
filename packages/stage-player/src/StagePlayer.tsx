@@ -4,7 +4,6 @@
 import type { CameraMove } from "@dark-tower/pack-core";
 import {
   type ComponentProps,
-  type CSSProperties,
   type RefObject,
   useEffect,
   useImperativeHandle,
@@ -16,33 +15,44 @@ import {
 import { cameraFrames, cameraTransform } from "./camera.ts";
 import {
   advance,
+  BED_FADE_MS,
   type BedChannel,
   type BedState,
   bedGain,
+  type CarriedBed,
+  DUCK_GAIN,
+  dropCarried,
+  type Handover,
+  type HeldMedia,
   hasAudioTransition,
   hasVisualTransition,
   initialStageState,
+  releaseBeds,
   type StageState,
   settle,
   startBeat,
   stepDwellMs,
+  timelineEnded,
   voiceEnded,
 } from "./controller.ts";
+import { errorText, isAbort, mediaErrorOf, type StageErrorCode } from "./errors.ts";
 import {
   LIPSYNC_TICK_MS,
   type MouthCue,
   type MouthShape,
   mouthFrameOfShape,
-  mouthPointMask,
   shapeAt,
 } from "./lipsync.ts";
-import { planAsset, type StageLibrary, type StageMedia } from "./plan.ts";
-import { MOUTH_FRAME_MS, MOUTH_FRAMES, mouthFrame, resolveSpeaker } from "./portrait.ts";
+import { HeldPicture, reducedMotion, SpeakerFigure } from "./parts.tsx";
+import { planAsset, type StageLibrary, type StageMedia, type StageTimeline } from "./plan.ts";
+import { MOUTH_FRAME_MS, mouthFrame, resolveSpeaker } from "./portrait.ts";
+import { type TimelineHandle, type TimelineLine, TimelinePlayer } from "./TimelinePlayer.tsx";
+
+export { BED_FADE_MS } from "./controller.ts";
+export { mediaErrorOf, type StageErrorCode } from "./errors.ts";
 
 /** How long a visual crossfade or fade runs before the outgoing layer is dropped. */
 export const TRANSITION_MS = 400;
-/** How long a bed takes to fade in, duck, restore or fade out. */
-export const BED_FADE_MS = 600;
 const RAMP_TICK_MS = 50;
 
 export type StagePlayerBeat = {
@@ -66,7 +76,7 @@ export type StagePlayerProps = {
   /** Simulated mood for every speaker: `""` shows the default, `undefined` the authored mood. */
   readonly mood?: string | undefined;
   readonly muted?: boolean | undefined;
-  /** Play pictures' camera moves. Off unless the host asks: the board does not yet (DEC-898). */
+  /** Play a timeline's movements, and the camera moves saved on pictures. Off unless asked. */
   readonly cameraMoves?: boolean | undefined;
   /** Step through the chain on its own timing (default). Off, it waits for "Step". */
   readonly autoAdvance?: boolean | undefined;
@@ -78,25 +88,9 @@ export type StagePlayerProps = {
   readonly onTowerCue?: ((cue: string) => void) | undefined;
   /** Every problem the player meets, with its error code. Defaults to `console.error`. */
   readonly onError?: ((message: string, code: StageErrorCode) => void) | undefined;
+  /** The line of a timeline on show changed; `undefined` between lines and after its beat. */
+  readonly onLine?: ((line: TimelineLine | undefined) => void) | undefined;
 };
-
-/** Error codes `onError` reports. */
-export type StageErrorCode =
-  /** An asset ref the plan could not play (missing, a cycle, wrong kind). */
-  | "STAGE_ASSET"
-  /** A speaker's character or presentation slot could not be resolved. */
-  | "STAGE_CHARACTER"
-  /** A voice step has no file, so it can never end. */
-  | "STAGE_VOICE_NO_FILE"
-  /** A voice line's lip-sync timing could not be loaded. The mouth runs the talking cycle. */
-  | "STAGE_VOICE_TIMING"
-  /** `play()` was rejected (for example a blocked autoplay). */
-  | "STAGE_MEDIA_PLAY"
-  | "STAGE_MEDIA_ABORTED"
-  | "STAGE_MEDIA_NETWORK"
-  | "STAGE_MEDIA_DECODE"
-  | "STAGE_MEDIA_SRC"
-  | "STAGE_MEDIA_UNKNOWN";
 
 type PlayerState = { readonly stage: StageState; readonly playId: number };
 
@@ -106,7 +100,12 @@ type Action =
       readonly beatId: string;
       readonly exits?: string | undefined;
       readonly steps: StageState["steps"];
+      readonly timeline?: StageTimeline | undefined;
+      readonly handover?: Handover | undefined;
     }
+  | { readonly type: "timeline-ended"; readonly playId: number }
+  | { readonly type: "release"; readonly channel: BedChannel }
+  | { readonly type: "drop-carried"; readonly key: string }
   | { readonly type: "advance" }
   | { readonly type: "voice-ended" }
   | { readonly type: "settle"; readonly part: "visual" | "audio" };
@@ -120,8 +119,18 @@ function reducer(state: PlayerState, action: Action): PlayerState {
           beatId: action.beatId,
           steps: action.steps,
           exits: action.exits,
+          timeline: action.timeline,
+          handover: action.handover,
         }),
       };
+    case "timeline-ended":
+      return action.playId === state.playId
+        ? { ...state, stage: timelineEnded(state.stage) }
+        : state;
+    case "release":
+      return { ...state, stage: releaseBeds(state.stage, action.channel) };
+    case "drop-carried":
+      return { ...state, stage: dropCarried(state.stage, action.key) };
     case "advance":
       return { ...state, stage: advance(state.stage) };
     case "voice-ended":
@@ -130,11 +139,6 @@ function reducer(state: PlayerState, action: Action): PlayerState {
       return { ...state, stage: settle(state.stage, action.part) };
   }
 }
-
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-/** The rejection a `pause()`, a removal or a new load gives a `play()` still pending. */
-const isAbort = (err: unknown): boolean =>
-  (err as { name?: unknown } | null)?.name === "AbortError";
 
 /** Keeps a callback's latest value without re-running effects that use it. */
 function useLatest<T>(value: T): RefObject<T> {
@@ -175,6 +179,10 @@ type StageAudioProps = {
   readonly loop?: boolean;
   /** Volume on mount; beds start silent and ramp up. */
   readonly startVolume: number;
+  /** Where in its file to start, in seconds, read as it mounts. */
+  readonly startAt?: (() => number | undefined) | undefined;
+  /** How long a change of `gain` takes. Defaults to `BED_FADE_MS`. */
+  readonly fadeMs?: number | undefined;
   readonly gain: number;
   readonly muted: boolean;
   readonly status?: BedState["status"] | undefined;
@@ -182,25 +190,6 @@ type StageAudioProps = {
   /** Called once for a `play()` rejection and for every media `error` event. */
   readonly onPlayError: (message: string, code: StageErrorCode) => void;
 };
-
-/** The `MediaError.code` values, by name (1 aborted, 2 network, 3 decode, 4 source). */
-const MEDIA_ERROR_CODES: Readonly<Record<number, StageErrorCode>> = {
-  1: "STAGE_MEDIA_ABORTED",
-  2: "STAGE_MEDIA_NETWORK",
-  3: "STAGE_MEDIA_DECODE",
-  4: "STAGE_MEDIA_SRC",
-};
-
-/** The code and message for a media element's `error` event. */
-export function mediaErrorOf(
-  channel: string,
-  id: string,
-  error: { readonly code: number; readonly message?: string } | null | undefined,
-): { code: StageErrorCode; message: string } {
-  const code = (error != null ? MEDIA_ERROR_CODES[error.code] : undefined) ?? "STAGE_MEDIA_UNKNOWN";
-  const detail = error?.message ? `: ${error.message}` : "";
-  return { code, message: `stage-player: ${channel} \`${id}\` failed (${code})${detail}` };
-}
 
 function StageAudio(props: StageAudioProps) {
   const ref = useRef<HTMLAudioElement>(null);
@@ -215,6 +204,8 @@ function StageAudio(props: StageAudioProps) {
     if (el === null) return;
     const { channel, media, startVolume, muted, onPlayError } = latest.current;
     el.volume = startVolume;
+    const from = latest.current.startAt?.();
+    if (from !== undefined && from > 0) el.currentTime = from;
     el.muted = muted;
     let tornDown = false;
     const failed = (err: unknown) => {
@@ -256,7 +247,7 @@ function StageAudio(props: StageAudioProps) {
   useEffect(() => {
     if (ref.current !== null) ref.current.muted = props.muted;
   }, [props.muted]);
-  useRampedVolume(ref, props.gain, BED_FADE_MS);
+  useRampedVolume(ref, props.gain, props.fadeMs ?? BED_FADE_MS);
   return (
     // biome-ignore lint/a11y/useMediaCaption: captions are drawn by the stage channel, not a <track>.
     <audio
@@ -271,12 +262,6 @@ function StageAudio(props: StageAudioProps) {
     />
   );
 }
-
-const cssUrl = (url: string): string => `url(${JSON.stringify(url)})`;
-
-const reducedMotion = (): boolean =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 type BackdropImageProps = ComponentProps<"img"> & {
   readonly camera?: CameraMove | undefined;
@@ -310,6 +295,41 @@ function BackdropImage({ camera, playId, ...img }: BackdropImageProps) {
   );
 }
 
+type CarriedAudioProps = {
+  readonly bed: CarriedBed;
+  readonly url: string;
+  readonly gain: number;
+  readonly muted: boolean;
+  readonly onGone: () => void;
+  readonly onPlayError: StageAudioProps["onPlayError"];
+};
+
+/** An ambience or music a timeline left sounding, from where it was, until a beat replaces it. */
+function CarriedAudio({ bed, url, gain, muted, onGone, onPlayError }: CarriedAudioProps) {
+  const { status, fadeMs } = bed;
+  const gone = useLatest(onGone);
+  useEffect(() => {
+    if (status !== "fading-out") return;
+    const timer = setTimeout(() => gone.current(), fadeMs);
+    return () => clearTimeout(timer);
+  }, [status, fadeMs, gone]);
+  return (
+    <StageAudio
+      channel={bed.channel}
+      media={bed.media}
+      url={url}
+      loop
+      startVolume={muted ? 0 : bed.gain}
+      startAt={() => bed.position}
+      fadeMs={fadeMs}
+      gain={gain}
+      muted={muted}
+      status={status}
+      onPlayError={onPlayError}
+    />
+  );
+}
+
 export function StagePlayer(props: StagePlayerProps) {
   const { library, beat, seed, autoAdvance = true, controls = false } = props;
   const [{ stage, playId }, dispatch] = useReducer(reducer, undefined, () => ({
@@ -330,6 +350,18 @@ export function StagePlayer(props: StagePlayerProps) {
   });
   const onBeatEnd = useLatest(props.onBeatEnd);
   const onTowerCue = useLatest(props.onTowerCue);
+  const onLine = useLatest(props.onLine);
+
+  const root = useRef<HTMLDivElement>(null);
+  const timelineHandle = useRef<TimelineHandle>(null);
+  /** The beat whose timeline is on, which owns the beds it hands over. */
+  const playingBeat = useRef("");
+  /** Where a bed of the channels has got to, so the same file carries on and does not start again. */
+  const positionOf = (address: string): number | undefined =>
+    [...(root.current?.querySelectorAll<HTMLAudioElement>("audio[loop]") ?? [])].find(
+      (el) =>
+        el.getAttribute("src") === address && !el.paused && el.closest("[data-timeline]") === null,
+    )?.currentTime;
 
   const url = (m: StageMedia | undefined): string | undefined =>
     m?.file === undefined ? undefined : (library.resolveUrl?.(m.file) ?? m.file);
@@ -347,7 +379,16 @@ export function StagePlayer(props: StagePlayerProps) {
         ? { steps: [], issues: [] }
         : planAsset(library, beatRef, { seed, variant });
     for (const issue of plan.issues) report.current(issue, "STAGE_ASSET");
-    dispatch({ type: "start", beatId, exits: beatExits, steps: plan.steps });
+    dispatch({
+      type: "start",
+      beatId,
+      exits: beatExits,
+      steps: plan.steps,
+      timeline: plan.timeline,
+      // Read before the timeline goes: its picture stays up and its beds play on.
+      handover: timelineHandle.current?.handover(playingBeat.current),
+    });
+    playingBeat.current = beatId;
   }, [library, beatId, beatRef, beatExits, beatKey, seed, variant, replay, report]);
 
   const step = stage.index >= 0 ? stage.steps[stage.index] : undefined;
@@ -485,37 +526,13 @@ export function StagePlayer(props: StagePlayerProps) {
       : Object.keys(library.characters?.[speaker.character]?.presentation.moods ?? {});
 
   const backdrop = stage.backdrop;
-  const backdropUrl = url(backdrop?.media);
-  const previousBackdropUrl = url(backdrop?.previous);
-  const portraitUrl = url(speaker?.portrait);
-  const mouthsUrl = url(speaker?.mouths);
-  const anchorUrl = url(speaker?.anchor);
+  const flatUrl = (media: HeldMedia | undefined) =>
+    media?.poses === undefined ? url(media) : undefined;
+  const backdropUrl = flatUrl(backdrop?.media);
+  const previousBackdropUrl = flatUrl(backdrop?.previous);
   const standalonePortraitUrl = url(frame?.step.portrait);
   const sfx = frame?.step.sfx;
   const sfxUrl = url(sfx);
-
-  // The anchor mask wins; without one, the portrait's calibrated point anchors the mouth.
-  const portraitId = speaker?.portrait?.id;
-  const anchorPoint =
-    anchorUrl !== undefined || portraitId === undefined
-      ? undefined
-      : library.mouthAnchor?.(portraitId);
-  const mask =
-    anchorUrl !== undefined
-      ? cssUrl(anchorUrl)
-      : anchorPoint === undefined
-        ? undefined
-        : mouthPointMask(anchorPoint);
-
-  const mouthStyle: CSSProperties | undefined =
-    mouthsUrl === undefined
-      ? undefined
-      : {
-          backgroundImage: cssUrl(mouthsUrl),
-          backgroundSize: `${MOUTH_FRAMES * 100}% 100%`,
-          backgroundPosition: `${(mouth / (MOUTH_FRAMES - 1)) * 100}% 0`,
-          ...(mask === undefined ? {} : { maskImage: mask, WebkitMaskImage: mask }),
-        };
 
   const onPlayError = (message: string, code: StageErrorCode) => report.current(message, code);
   const bed = (channel: BedChannel) => {
@@ -533,6 +550,7 @@ export function StagePlayer(props: StagePlayerProps) {
             url={current}
             loop
             startVolume={0}
+            startAt={() => positionOf(current)}
             gain={bedGain(stage, channel, { muted })}
             muted={muted}
             status={state.status}
@@ -558,12 +576,30 @@ export function StagePlayer(props: StagePlayerProps) {
 
   return (
     <div
+      ref={root}
       className={["stage-player", props.className].filter(Boolean).join(" ")}
       data-stage-player=""
       data-beat={stage.beatId}
       data-step={stage.index}
     >
       <div className="stage-backdrop" data-channel="backdrop">
+        {backdrop?.previous?.poses !== undefined && (
+          <HeldPicture
+            key={`prev:${backdrop.previous.id}`}
+            media={backdrop.previous}
+            library={library}
+            transition={backdrop.transition}
+            leaving
+          />
+        )}
+        {backdrop?.media.poses !== undefined && (
+          <HeldPicture
+            key={backdrop.media.id}
+            media={backdrop.media}
+            library={library}
+            transition={backdrop.transition}
+          />
+        )}
         {previousBackdropUrl !== undefined && (
           <img
             key={`prev:${backdrop?.previous?.id}`}
@@ -589,33 +625,11 @@ export function StagePlayer(props: StagePlayerProps) {
       </div>
       <div className="stage-stage" data-channel="stage" data-transition={frame?.transition}>
         {speaker !== undefined && (
-          <figure
-            className="stage-speaker"
-            data-character={speaker.character}
-            data-mood={speaker.mood ?? ""}
-            data-mood-fallback={String(speaker.moodFellBack)}
-          >
-            {portraitUrl !== undefined && (
-              <img
-                className="stage-portrait"
-                src={portraitUrl}
-                alt={speaker.character}
-                data-portrait=""
-                data-asset-id={speaker.portrait?.id}
-              />
-            )}
-            {mouthStyle !== undefined && (
-              <div
-                className="stage-mouth"
-                style={mouthStyle}
-                data-mouth-frame={mouth}
-                data-mouth-shape={shownShape}
-                data-lipsync={cues === undefined ? "cycle" : "timed"}
-                data-anchor={speaker.anchor?.id}
-                data-anchor-point={anchorPoint && `${anchorPoint.x},${anchorPoint.y}`}
-              />
-            )}
-          </figure>
+          <SpeakerFigure
+            speaker={speaker}
+            library={library}
+            mouth={{ frame: mouth, shape: shownShape, timed: cues !== undefined }}
+          />
         )}
         {speaker === undefined && standalonePortraitUrl !== undefined && (
           <img className="stage-portrait" src={standalonePortraitUrl} alt="" data-portrait="" />
@@ -626,8 +640,44 @@ export function StagePlayer(props: StagePlayerProps) {
           </p>
         )}
       </div>
+      {stage.timeline !== undefined && (
+        <TimelinePlayer
+          key={playId}
+          ref={timelineHandle}
+          timeline={stage.timeline.timeline}
+          library={library}
+          playing
+          seed={seed}
+          variant={variant}
+          mood={mood}
+          muted={muted}
+          cameraMoves={props.cameraMoves === true}
+          resume={positionOf}
+          onBed={(channel) => dispatch({ type: "release", channel })}
+          onEnd={() => dispatch({ type: "timeline-ended", playId })}
+          onTowerCue={(cue) => onTowerCue.current?.(cue)}
+          onLine={(line) => onLine.current?.(line)}
+          onError={(message, code) => report.current(message, code)}
+        />
+      )}
       {bed("ambient")}
       {bed("music")}
+      {stage.carried.map((one) => {
+        const address = url(one.media);
+        if (address === undefined) return null;
+        const level = one.status === "fading-out" || muted ? 0 : stage.voicePlaying ? DUCK_GAIN : 1;
+        return (
+          <CarriedAudio
+            key={one.key}
+            bed={one}
+            url={address}
+            gain={level}
+            muted={muted}
+            onGone={() => dispatch({ type: "drop-carried", key: one.key })}
+            onPlayError={onPlayError}
+          />
+        );
+      })}
       {voice !== undefined && voiceUrl !== undefined && (
         <StageAudio
           key={`voice:${playId}:${stage.index}`}
@@ -666,7 +716,7 @@ export function StagePlayer(props: StagePlayerProps) {
           </button>
           <button
             type="button"
-            disabled={stage.finished}
+            disabled={stage.finished || stage.timeline !== undefined}
             onClick={() => dispatch({ type: "advance" })}
           >
             Step

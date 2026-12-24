@@ -17,6 +17,10 @@ import "@dark-tower/stage-player/styles/stage-player.css";
 | `plan.ts` | `planAsset` flattens an `atomic`, `composite`, `chain` or `pool` into ordered `StageStep`s. Nested chains inline; pools draw with `selectFromPool` (seed + `variant`). Missing refs and cycles come back as `issues`. The pack's `wait` transition is the stage's `hold`. |
 | `controller.ts` | The pure playback controller: `startBeat`, `advance`, `voiceEnded`, `settle`, `bedGain`, `stepDwellMs`. |
 | `portrait.ts` | `resolveSpeaker` (mood-aware portrait, mouth set and anchor, with fallback to the default slots through `resolveCharacterPresentation`) and `mouthFrame` (lip-sync frame). |
+| `frame.ts` | `frameAt(timeline, ms)`: everything a timeline shows and sounds at one moment. Pure, so a jump looks like playing to it. |
+| `motion.ts` | `posesAt`: where each image of a stack, or a flat picture, is at one moment. No pose shows an edge. |
+| `cast.ts` | `castTimeline`: the file each clip plays, with its pools drawn. |
+| `TimelinePlayer.tsx` | Plays one timeline from one clock. `<StagePlayer />` uses it for a beat that is a timeline, and ArtDesign's beat desk uses it alone. |
 | `StagePlayer.tsx` | The React component: timers, `<audio>` elements, volume ramps and the preview controls. |
 | `styles/stage-player.css` | Layer layout and the crossfade/fade keyframes. |
 
@@ -27,8 +31,24 @@ import "@dark-tower/stage-player/styles/stage-player.css";
 - **Transitions.** `cut` swaps at once; `crossfade` keeps the outgoing layer until `TRANSITION_MS`; `fade` goes through black; `hold` keeps the previous speaker, portrait and caption up and lays the new step over them (one-shot audio never replays).
 - **Ducking.** `ambient` and `music` drop to `DUCK_GAIN` while a voice line plays and ramp back over `BED_FADE_MS` when it ends.
 - **Lip-sync.** The mouth set is a horizontal sprite of `MOUTH_FRAMES` full-portrait frames, shown through the anchor image as a CSS mask. While a voice plays the mouth runs a talking cycle (`mouthFrame` also takes a 0..1 voice level for a future analyser).
-- **Errors.** Every issue goes to `onError(message, code)`, or to `console.error` when no handler is given. The codes (`StageErrorCode`) cover a missing or bad asset (`STAGE_ASSET`), an unknown character (`STAGE_CHARACTER`), a voice with no file (`STAGE_VOICE_NO_FILE`), a rejected `play()` such as a blocked autoplay (`STAGE_MEDIA_PLAY`), and a media `error` event on a voice, bed or sfx (`STAGE_MEDIA_ABORTED`, `_NETWORK`, `_DECODE`, `_SRC`, `_UNKNOWN`). A voice that fails ends its line: the beds come back up, the mouth closes and the chain moves on.
+- **Errors.** Every issue goes to `onError(message, code)`, or to `console.error` when no handler is given. The codes (`StageErrorCode`) cover a missing or bad asset (`STAGE_ASSET`), an unknown character (`STAGE_CHARACTER`), a voice with no file (`STAGE_VOICE_NO_FILE`), a picture that did not load (`STAGE_PICTURE`), a rejected `play()` such as a blocked autoplay (`STAGE_MEDIA_PLAY`), and a media `error` event on a voice, bed or sfx (`STAGE_MEDIA_ABORTED`, `_NETWORK`, `_DECODE`, `_SRC`, `_UNKNOWN`). A voice that fails ends its line: the beds come back up, the mouth closes and the chain moves on.
 - **Tower.** Steps with a `tower_cue` call `onTowerCue`; the player never drives the tower itself.
+
+## Timelines
+
+[Decision 0006](../../design/decisions/0006-beat-timeline-and-media.md) says what a timeline is.
+
+```tsx
+<TimelinePlayer timeline={timeline} library={library} playing={playing} atMs={ms} onTime={setMs} />
+```
+
+- **Jumps.** A new `atMs` is a jump, except a time the player itself reported in the last second, so a host may keep what `onTime` says and pass it back. To ask for one time twice, pass an `atKey`: then only a change of the key jumps.
+- **Edits.** An edited copy of the timeline, or a new library, restarts nothing that did not change. A beat made shorter than the time it is at ends there.
+- **Pictures.** The first play waits for them, at most `PRELOAD_MS`. One that fails is `STAGE_PICTURE`, and a stack with an image missing shows its whole painting. An edit never waits.
+- **Movements.** Each has a fixed start and end. A second one starts where the first ended, so the same slide twice stands still the second time. A saved `camera` plays when no movement names the picture. It moves each image of a stack by its share of the largest travel.
+- **Sounds** follow the clock, and one more than `SOUND_DRIFT_MS` out is put right. One that cannot play is reported with its clip and the rest goes on. A voice that cannot play counts as a caption alone.
+- **The next beat.** At its end or halfway, a timeline hands its picture and its beds to the channels (`controller.ts`), so whatever comes next starts from what was on show. The same file on both sides carries on from where it was.
+- **Tower.** `onTowerCue` is told when play passes a Tower clip, and never on a jump over it.
 
 ## Preview props
 
