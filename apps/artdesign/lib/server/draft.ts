@@ -47,6 +47,25 @@ const exists = async (path: string): Promise<boolean> => {
   }
 };
 
+/** The extension of a file for this kind. Throws when the kind does not take it, or its size is wrong. */
+export function fileExtension(kind: AtomicKind, file: { name: string; bytes: Uint8Array }): string {
+  const allowed = own(MEDIA_EXTENSIONS, kind) ?? [];
+  const ext = extname(file.name).toLowerCase();
+  if (!allowed.includes(ext)) {
+    throw new GfError(
+      "GF_DROP_INVALID",
+      `a ${kind} file must be ${allowed.join(", ")}; "${file.name}" is not.`,
+    );
+  }
+  if (file.bytes.byteLength === 0 || file.bytes.byteLength > DROP_MAX_BYTES) {
+    throw new GfError(
+      "GF_DROP_INVALID",
+      `"${file.name}" must be between 1 byte and ${DROP_MAX_BYTES / 1024 / 1024} MB.`,
+    );
+  }
+  return ext;
+}
+
 /** Check a draft request before anything is written. */
 export function checkDraft(input: DraftInput): { ext?: string } {
   if (!assetIdSchema.safeParse(input.id).success) {
@@ -65,22 +84,7 @@ export function checkDraft(input: DraftInput): { ext?: string } {
     }
     return {};
   }
-  if (input.file === undefined) return {};
-  const allowed = own(MEDIA_EXTENSIONS, input.kind) ?? [];
-  const ext = extname(input.file.name).toLowerCase();
-  if (!allowed.includes(ext)) {
-    throw new GfError(
-      "GF_DROP_INVALID",
-      `a ${input.kind} file must be ${allowed.join(", ")}; "${input.file.name}" is not.`,
-    );
-  }
-  if (input.file.bytes.byteLength === 0 || input.file.bytes.byteLength > DROP_MAX_BYTES) {
-    throw new GfError(
-      "GF_DROP_INVALID",
-      `"${input.file.name}" must be between 1 byte and ${DROP_MAX_BYTES / 1024 / 1024} MB.`,
-    );
-  }
-  return { ext };
+  return input.file === undefined ? {} : { ext: fileExtension(input.kind, input.file) };
 }
 
 /** Add one draft atomic asset to the open pack (and to a pool, when `pool` names one). */

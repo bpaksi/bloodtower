@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
+import { speakersOf, spokenLines } from "../assets.ts";
 import { resolvePresentation } from "../character.ts";
 import { errorText, isMediaKind, ownsAsset, type StudioPack } from "./pack.ts";
 
@@ -9,13 +10,15 @@ export type Gap =
   | "media-missing"
   /** A media asset names a file that is not in the pack folder. */
   | "file-missing"
+  /** An image of a picture's stack is not in the pack folder, or cannot be read. */
+  | "stack-missing"
   /** A draft waiting for the person's review. */
   | "draft"
   /** A pool, or a character's portrait or mouths slot, with no variants. */
   | "pool-empty"
-  /** A composite's speaker names a mood its character does not have. */
+  /** A composite or timeline has a character speak in a mood they do not have. */
   | "mood-missing"
-  /** A voiced composite uses a mood its character has no voice delivery for. */
+  /** A voiced line uses a mood its character has no voice delivery for. */
   | "mood-voice-missing"
   /** A media file that cannot be read. */
   | "file-unreadable";
@@ -77,27 +80,30 @@ export async function findNeeds(pack: StudioPack): Promise<Need[]> {
       }
       continue;
     }
-    if (asset.type === "composite") {
-      const speaker = asset.layers.speaker;
-      if (speaker?.mood === undefined) continue;
-      const character = Object.hasOwn(merged.characters, speaker.character)
-        ? merged.characters[speaker.character]
+    for (const { character: characterId, mood } of speakersOf(asset)) {
+      if (mood === undefined) continue;
+      const character = Object.hasOwn(merged.characters, characterId)
+        ? merged.characters[characterId]
         : undefined;
       // An unknown character is a broken reference: the compiler reports it.
       if (character === undefined) continue;
-      const inPresentation = Object.hasOwn(character.presentation.moods, speaker.mood);
-      const inVoice = Object.hasOwn(character.voice.moods, speaker.mood);
-      if (!inPresentation && !inVoice) {
-        needs.push({
-          gap: "mood-missing",
-          id,
-          path,
-          message: `${id} uses mood ${speaker.mood}, which character ${speaker.character} does not have.`,
-        });
-      }
-      continue;
+      const inPresentation = Object.hasOwn(character.presentation.moods, mood);
+      const inVoice = Object.hasOwn(character.voice.moods, mood);
+      if (inPresentation || inVoice) continue;
+      needs.push({
+        gap: "mood-missing",
+        id,
+        path,
+        message: `${id} uses mood ${mood}, which character ${characterId} does not have.`,
+      });
     }
     if (asset.type !== "atomic" || !isMediaKind(asset.kind)) continue;
+    for (const [index, layer] of (asset.stack ?? []).entries()) {
+      const missing = await fileNeed(pack, id, layer.file);
+      if (missing === undefined) continue;
+      // Not a gap a render can fill: a new take of the picture would drop its whole stack.
+      needs.push({ ...missing, gap: "stack-missing", path: `${path}.stack.${index}` });
+    }
     if (asset.file === undefined) {
       needs.push({
         gap: "media-missing",
@@ -153,23 +159,23 @@ export async function findNeeds(pack: StudioPack): Promise<Need[]> {
   // A voiced line in a mood the voice has no delivery for falls back to the base voice.
   const reported = new Set<string>();
   for (const [id, asset] of Object.entries(merged.assets)) {
-    if (asset.type !== "composite" || asset.layers.voice === undefined) continue;
-    const speaker = asset.layers.speaker;
-    if (speaker?.mood === undefined) continue;
-    if (!ownsAsset(pack, id) && !pack.ownCharacters.has(speaker.character)) continue;
-    const character = Object.hasOwn(merged.characters, speaker.character)
-      ? merged.characters[speaker.character]
-      : undefined;
-    if (character === undefined || Object.hasOwn(character.voice.moods, speaker.mood)) continue;
-    if (!Object.hasOwn(character.presentation.moods, speaker.mood)) continue; // mood-missing above
-    const path = `characters.${speaker.character}.voice.moods.${speaker.mood}`;
-    if (reported.has(path)) continue;
-    reported.add(path);
-    needs.push({
-      gap: "mood-voice-missing",
-      path,
-      message: `character ${speaker.character} has no voice delivery for mood ${speaker.mood}, used by ${id}; it falls back to the base voice.`,
-    });
+    for (const { character: characterId, mood } of spokenLines(asset)) {
+      if (mood === undefined) continue;
+      if (!ownsAsset(pack, id) && !pack.ownCharacters.has(characterId)) continue;
+      const character = Object.hasOwn(merged.characters, characterId)
+        ? merged.characters[characterId]
+        : undefined;
+      if (character === undefined || Object.hasOwn(character.voice.moods, mood)) continue;
+      if (!Object.hasOwn(character.presentation.moods, mood)) continue; // mood-missing above
+      const path = `characters.${characterId}.voice.moods.${mood}`;
+      if (reported.has(path)) continue;
+      reported.add(path);
+      needs.push({
+        gap: "mood-voice-missing",
+        path,
+        message: `character ${characterId} has no voice delivery for mood ${mood}, used by ${id}; it falls back to the base voice.`,
+      });
+    }
   }
   return needs;
 }

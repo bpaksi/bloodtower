@@ -4,7 +4,7 @@ import { isObject, type Json } from "../objects.ts";
 
 /** Fields that only make sense together: an edit of one is an edit of all. */
 const GROUPS: readonly { name: string; fields: readonly string[] }[] = [
-  { name: "take", fields: ["file", "status", "rejects", "redo"] },
+  { name: "take", fields: ["file", "status", "rejects", "redo", "stack"] },
   { name: "variants", fields: ["refs", "weights", "mode", "replace"] },
   { name: "type", fields: ["type", "kind"] },
 ];

@@ -1,7 +1,7 @@
 import { type RuntimeAsset, refsOf, type SourceAsset } from "../assets.ts";
 
 /**
- * Every cycle in the asset graph (`pool`, `composite` and `chain` refs), each as the ids along it
+ * Every cycle in the asset graph (`pool`, `composite`, `chain` and `timeline` refs), each as the ids along it
  * with the first id repeated at the end: `["a", "b", "a"]`. Each cycle is reported once.
  * Refs to ids that are not in the map are skipped; the reference check reports those.
  */

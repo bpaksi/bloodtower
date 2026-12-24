@@ -8,6 +8,17 @@ pnpm --dir apps/artdesign build && pnpm --dir apps/artdesign start
 pnpm --dir apps/artdesign test
 ```
 
+## Who makes what
+
+Bob's rulings of 2026-12-23 and 2026-12-24, recorded in [decision 0006](../../design/decisions/0006-beat-timeline-and-media.md). [Milestone 25](https://github.com/bpaksi/bloodtower/milestone/25) is building them, and the sections below describe the app as it is today.
+
+- **T3, or a web page by hand,** makes the pictures, voices, music and ambience, from a prompt ArtDesign copies.
+- **ArtDesign** takes them in, builds talking faces, and is where a pack is edited, reviewed, approved and compiled. It will make no paid calls and hold no provider key.
+- **GameFoundry** is optional. It finds references and sounds, and turns a recording into a mouth map. It makes no pack media.
+- **asset-studio** plays the result. It does not make images, sounds or avatars.
+
+**Parallax** is a picture made of 3 or 4 images laid over each other, all 1920 × 1080: a solid back, and nearer ones with a transparent background. Each travels its own distance while a movement on the timeline plays, so the near ones pass faster. It lasts as long as its picture unless changed, and reduced motion holds it still. The files, fields and limits are in decision 0006.
+
 ## The workspace
 
 A pack opens as **the wall**: its artwork and voices in story order, under plain names. Only a piece that needs you carries a mark, and the next one leads. `/` finds a piece, the arrow keys walk the wall, and the full list is one step away.
@@ -22,7 +33,7 @@ A piece opens on **the easel**, which has five views. Open them in any order, by
 | **Compare** | Two pictures in one frame, sliding or side by side. For a sound, changing the take keeps the moment and turns louder takes down to the quietest. Favourites and notes are kept on this computer |
 | **Review** | The take as it is, a sound at its own level. **Second opinion** comments on the words and says first that it has not seen the picture |
 
-**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, apart from **Make a draft with asset-studio** in Create, and each asks first. Only the author approves (DEC-384). A save among the artwork says in one line how the pack stands; **See the report** opens the compile report.
+**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, and each asks first. The one other way is **Put a file straight in the pack** in Create, which makes a draft and replaces a final file only when you tick the box. Only the author approves (DEC-384). A save among the artwork says in one line how the pack stands; **See the report** opens the compile report.
 
 **Details** holds everything else: the focus editors, IDs, inheritance, glow masks, the image gallery with **Preview on TV**, and raw JSON.
 
@@ -93,16 +104,16 @@ Pack-v3 has no field for mouth-anchor points, prompt/seed history, disabled pool
 
 **Compile** runs `@dark-tower/pack-core/compiler` on the server (dev mode) and writes the open pack to `<PACKS_DIR>/<pack id>/`. Errors block the write and warnings do not; both show inline with their rule and code.
 
-**Compile on save**: every save (row, sidecar, story action, approve, redo, render, drop-in) then compiles the open pack the same way. The compiler is incremental: it copies only changed media. The Studio bar shows the last result; compile errors show as the compile report, and a compiler that cannot run shows its error code. It never undoes the save. `ARTDESIGN_AUTO_COMPILE=0` switches it off.
+**Compile on save**: every save (row, sidecar, story action, approve, redo, take, drop-in) then compiles the open pack the same way. The compiler is incremental: it copies only changed media. The Studio bar shows the last result; compile errors show as the compile report, and a compiler that cannot run shows its error code. It never undoes the save. `ARTDESIGN_AUTO_COMPILE=0` switches it off.
 
 ## Studio
 
 The **Studio** panel under the top bar runs `@dark-tower/pack-core/studio` on the server:
 
 - **Needs**: what the open pack still lacks (a story reports only its own assets).
-- **Render** (all / voice / picture, optional dry run): renders missing media with `PACK_STUDIO_RENDERER`. Every new take is a **draft**.
+- **Add files**: name each file after its asset (`keep-bg.png`) and add several at once. Each becomes that asset's new **draft**; a voice line may bring its `<asset id>.line.json`. A file whose name fits no asset is listed as skipped, and a final asset is never replaced from here.
 - **Redo** (in the row's Studio section): a note; the current take moves to `rejects` and the asset becomes a draft. A final asset needs **Redo a final asset** ticked.
-- **Approve to final** (in the row's Studio section): DEC-384. Only the author approves, with a confirm dialog; the route (`/api/studio/approve`) refuses anything without `confirm: "final"`. Render, redo, drop-in and the AI helper only ever make drafts, and none of their modules imports the approve module (`lib/server/guardrail.test.ts`).
+- **Approve to final** (in the row's Studio section): DEC-384. Only the author approves, with a confirm dialog; the route (`/api/studio/approve`) refuses anything without `confirm: "final"`. A new take, redo, drop-in and the AI helper only ever make drafts, and none of their modules imports the approve module (`lib/server/guardrail.test.ts`).
 - **Drop in**: drop images or audio (or pick files). Each file gets a suggested id and kind (from the AI helper when it is on, else the file name); review id, kind, character, mood, tags and caption, then **Add as draft**. Tags go in `gamefoundry.json`.
 
 In story mode the studio writes only the story pack: redoing, approving or adding to a base row is refused (`GF_BASE_READONLY`).
@@ -111,16 +122,16 @@ In story mode the studio writes only the story pack: redoing, approving or addin
 
 The row's Studio section (also reached from a beat's bound asset with **Open**) has:
 
-- **Render new take** (in Create under **Make a draft with asset-studio**; for a mouth set, in Details): one asset through `PACK_STUDIO_RENDERER`. A picture offers **asset-studio** or **AI image (--ai)** mode. A provider render can cost money, so it asks first, and the server refuses without `confirm: "paid"`. The take is a **draft**, the earlier file moves to `rejects`, and a failure shows the renderer's own `AS-*` / `A1-*` code. A final asset needs **Render over a final asset** ticked.
-- **Glow mask** (picture and portrait rows): the mask `masters/glow.<entry>.png` (a PNG of the picture's size), listed as the draft image asset `glow.<entry>`. Attach your own, or render one in AI mode. asset-studio mode only takes a hand-placed mask and says so when there is none (`AS-GLOW-2`).
+- **Add a take** (for a picture or a sound, in Create under **Put a file straight in the pack**; for a mouth set, in Details): one file you bring, through `/api/studio/take`. ArtDesign runs no other program to make one (decision 0006, #1273). The take is a **draft** and the earlier file moves to `rejects`. A final asset needs **Replace a final asset** ticked. A file is refused, with nothing written, when it is from the reference library, over 50 MB, the wrong type for the asset, or not what its name says.
+- **Glow mask** (picture and portrait rows): the mask `masters/glow.<entry>.png` (a PNG of the picture's size), listed as the draft image asset `glow.<entry>`. Attach your own, or put it there and choose **Use hand-placed mask** (`AS-GLOW-2` when there is none).
 
-The renderer program gets `--ai` after the request file path in AI mode; a glow request carries `glow: { painting, file }`.
+A picture that gets another file loses its stack, because those images were cut from the earlier painting. Their files are kept in `rejects`.
 
 ### Talking avatar
 
-The character editor's **Talking avatar** section renders a mood's portrait and mouth set as draft takes (with the same paid confirmation) and picks a voice line for the preview to speak. The audio editor picks the line's speaker, and the beat editor auditions composites as they are bound.
+The character editor's **Talking avatar** section adds draft takes of a mood's portrait and mouth set, and picks a voice line for the preview to speak. The audio editor picks the line's speaker, and the beat editor auditions composites as they are bound.
 
-A voice request carries `timing`, the path where the renderer may write asset-studio's `line.json` (`lineId`, `text`, `audio`, `cues`, `words`, `captionTiming`). It is kept beside the take as `<take>.line.json`; an invalid one fails the render (`PS-LINE-1`). With timing the preview's mouth follows the audio, and without it the mouth runs a talking cycle. The point set on a portrait's mouth-anchor overlay places the mouth when the character has no anchor mask. Both are Artdesign's preview only: the compiler does not copy `line.json` or the point into runtime packs.
+A voice take may bring its lip-sync timing, a `line.json` (`lineId`, `text`, `audio`, `cues`, `words`, `captionTiming`). It is kept beside the take as `<take>.line.json`; an invalid one refuses the take (`PS-LINE-1`). With timing the preview's mouth follows the audio, and without it the mouth runs a talking cycle. The point set on a portrait's mouth-anchor overlay places the mouth when the character has no anchor mask. Both are Artdesign's preview only: the compiler does not copy `line.json` or the point into runtime packs.
 
 ### Camera moves
 
@@ -152,7 +163,6 @@ With Gamefoundry's game-art presets listed, text tasks (prompt drafts, variant i
 | `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
-| `PACK_STUDIO_RENDERER` | (none) | The program Render runs once per asset (`<program> <request.json>`) |
 | `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service; the AI helper uses `${GAMEFOUNDRY_URL}/v1`, GameArt search uses `/api/art` |
 | `ARTDESIGN_AI_URL` | `${GAMEFOUNDRY_URL}/v1`, else `http://127.0.0.1:8000/v1` | The OpenAI-compatible AI server; wins over `GAMEFOUNDRY_URL` |
 | `ARTDESIGN_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
@@ -170,7 +180,6 @@ $BLOODTOWER_HOME/
   work/                      pnpm wt worktrees: $BLOODTOWER_HOME/work/<branch>
   packs-src/                 bloodtower-pack-base, -ruined-keep, -dracula (Artdesign's packs root)
   packs/                     compiled runtime packs (Artdesign PACKS_DIR, Bloodtower's default packs folder)
-  asset-studio/  asset-studio-work/   asset-studio and its work folder (layout only; pass --work-folder)
   data/                      the main checkout's SQLite folder for Bloodtower
 ```
 

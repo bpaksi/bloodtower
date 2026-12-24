@@ -1,10 +1,11 @@
-// Issue #997: redo, render (with a stub PACK_STUDIO_RENDERER) and drop-in only ever make drafts;
+// Issue #997: redo, a take from a file and drop-in only ever make drafts;
 // approving to final takes the author's confirm dialog, and the route refuses it without one.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { idle, openList, openRow, openTab } from "./support/app.ts";
 import { png, readManifest, readPack } from "./support/packs.ts";
+import { picture } from "./support/takes.ts";
 import { BASE_ID, workspace } from "./support/workspace.ts";
 
 const ws = workspace();
@@ -67,14 +68,18 @@ test("redo of a final asset makes it a draft with no file", async ({ page }) => 
   await idle(page);
 });
 
-test("render makes the missing picture as a draft", async ({ page }) => {
+test("a file named after the missing picture becomes its draft", async ({ page }) => {
   await openList(page, BASE_ID);
   await openStudio(page);
   const panel = page.getByRole("region", { name: "Asset studio" });
-  await panel.getByLabel("Only").selectOption("picture");
-  await panel.getByRole("button", { name: "Render" }).click();
-  await expect(page.getByRole("region", { name: "Render result" })).toContainText(
-    "1 made (draft), 0 failed",
+  await panel.getByLabel("Add files").setInputFiles({
+    name: `${id}.png`,
+    mimeType: "image/png",
+    // A picture that opens: only one that does can be approved, below.
+    buffer: await picture("#334455", 256, 256),
+  });
+  await expect(page.getByRole("region", { name: "Added files" })).toContainText(
+    "1 added (draft), 0 failed",
   );
   await expect
     .poll(() => asset(id))

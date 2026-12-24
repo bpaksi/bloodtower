@@ -1,8 +1,8 @@
 // A picture's glow mask (#1029, DEC-401, DEC-844): `masters/glow.<entry>.png`, a PNG of the
-// picture's own size, listed in `pack.json` as its own image asset `glow.<entry>`. Studio mode uses
-// the mask the author put there (`AS-GLOW-2` when there is none); AI mode renders one and keeps the
-// old mask aside. A new mask is always a draft (DEC-384).
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+// picture's own size, listed in `pack.json` as its own image asset `glow.<entry>`. The author makes
+// the mask: nothing here paints one. A new mask is always a draft (DEC-384), and the old one is kept
+// aside.
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { imageSize } from "../compiler/image-size.ts";
 import {
@@ -16,7 +16,6 @@ import {
   type StudioPack,
   saveStudioPack,
 } from "./pack.ts";
-import type { Renderer, RenderMode } from "./render.ts";
 import { isFile, refuseFinal, reopen } from "./single.ts";
 
 export interface Glow {
@@ -145,62 +144,28 @@ export async function attachGlow(
   return glowOf(await reopen(pack), painting);
 }
 
-export async function renderGlow(
+/** Use the mask the author has already put at `masters/glow.<entry>.png`. */
+export async function adoptGlow(
   pack: StudioPack,
   painting: string,
-  renderer: Renderer,
-  options: { mode: RenderMode; final?: boolean | undefined },
+  options: { final?: boolean | undefined } = {},
 ): Promise<Glow> {
   ownPainting(pack, painting);
   const file = glowFile(painting);
   const target = join(pack.dir, file);
   const entry = maskEntry(pack, painting);
-
-  if (options.mode === "studio") {
-    if (!(await isFile(target))) {
-      throw new StudioError(
-        "AS-GLOW-2",
-        `studio mode needs a hand-placed mask: put a PNG at ${file}, or render it in AI mode.`,
-      );
-    }
-    await checkMask(pack, painting, await readFile(target));
-    // The mask is already listed: nothing new was made, so an approval stands. Pointing a final
-    // mask at another file is replacing it.
-    if (entry?.file !== file) {
-      refuseFinal(glowId(painting), entry ?? {}, options.final);
-      await record(pack, painting, undefined);
-    }
-    return glowOf(await reopen(pack), painting);
+  if (!(await isFile(target))) {
+    throw new StudioError(
+      "AS-GLOW-2",
+      `there is no glow mask yet: put a PNG at ${file}, or add one from this page.`,
+    );
   }
-
-  refuseFinal(glowId(painting), entry ?? {}, options.final);
-  const out = join(pack.dir, `masters/${glowId(painting)}.new`);
-  try {
-    await mkdir(dirname(out), { recursive: true });
-    await renderer({
-      item: {
-        id: glowId(painting),
-        kind: "image",
-        target: `masters/${glowId(painting)}.new`,
-        pools: [],
-        slots: [],
-        speakers: [],
-      },
-      mode: options.mode,
-      glow: { painting, file: picture(pack, painting).file },
-      out,
-      extensions: [".png"],
-      packDir: pack.dir,
-    });
-    if (!(await isFile(`${out}.png`))) throw new Error("the renderer wrote no .png glow mask");
-    await checkMask(pack, painting, await readFile(`${out}.png`));
-  } catch (error) {
-    await rm(`${out}.png`, { force: true });
-    if (error instanceof StudioError) throw error;
-    throw new StudioError(STUDIO_CODE.renderFailed, errorText(error));
+  await checkMask(pack, painting, await readFile(target));
+  // The mask is already listed: nothing new was made, so an approval stands. Pointing a final
+  // mask at another file is replacing it.
+  if (entry?.file !== file) {
+    refuseFinal(glowId(painting), entry ?? {}, options.final);
+    await record(pack, painting, undefined);
   }
-  const aside = await keepAside(pack, painting);
-  await rename(`${out}.png`, target);
-  await record(pack, painting, aside);
   return glowOf(await reopen(pack), painting);
 }

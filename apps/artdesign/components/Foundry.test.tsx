@@ -61,7 +61,6 @@ const foundry = ({
     authoring={emptyAuthoring()}
     baseAuthoring={emptyAuthoring()}
     autoCompile
-    rendererSet={false}
   />
 );
 const shell = (initialRow: string | null = null) => render(foundry({ initialRow }));
@@ -153,7 +152,7 @@ describe("Foundry shell", () => {
     fireEvent.click(missing);
     const drawer = within(screen.getByRole("dialog", { name: "Studio" }));
     expect(drawer.getByRole("button", { name: "Needs" })).toBeTruthy();
-    expect(drawer.getByRole("button", { name: "Render" })).toBeTruthy();
+    expect(drawer.getByLabelText("Add files")).toBeTruthy();
     expect(drawer.getByText("Art direction (feeds prompt drafts)")).toBeTruthy();
     expect(drawer.getByText("Drop in")).toBeTruthy();
     fireEvent.click(drawer.getByRole("button", { name: "Close Studio" }));

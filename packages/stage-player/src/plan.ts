@@ -222,6 +222,10 @@ class Planner {
           if (asset.music !== undefined) this.bed(bedded, asset.music, "music");
           return [bedded, ...rest];
         }
+        case "timeline":
+          // Playing one is #1294. Until then it is said, not skipped in silence.
+          this.issues.push(`stage-player: \`${id}\` is a timeline, which cannot play yet.`);
+          return [];
       }
     } finally {
       this.path.pop();

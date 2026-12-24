@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { type RuntimeAsset, refsOf, type SourceAsset } from "./assets.ts";
+import { type RuntimeAsset, refsOf, type SourceAsset, speakersOf } from "./assets.ts";
 import type { PresentationSlots } from "./character.ts";
 
 interface Closed {
@@ -49,13 +49,11 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
     for (const ref of refsOf(node)) {
       if (!hasAsset(ref)) missing(["assets", id], "asset", ref);
     }
-    if (node.type === "composite" && node.layers.speaker) {
-      const { character } = node.layers.speaker;
+    for (const { character, mood } of speakersOf(node)) {
       const known = hasCharacter(character) ? pack.characters[character] : undefined;
       if (!known) {
         missing(["assets", id], "character", character);
       } else {
-        const { mood } = node.layers.speaker;
         if (mood !== undefined && !Object.hasOwn(known.presentation.moods, mood)) {
           ctx.addIssue({
             code: "custom",

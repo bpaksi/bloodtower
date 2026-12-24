@@ -81,7 +81,7 @@ describe("voice renders and line.json", () => {
 
   it("asks a voice render for timing beside the take and reports it", async () => {
     const pack = await loadStudioPack(packs.base);
-    const result = await renderAsset(pack, "hall-voice-2", speaks(line()), { mode: "studio" });
+    const result = await renderAsset(pack, "hall-voice-2", speaks(line()));
     expect(result.timing).toBe("voice/hall-voice-2.2.line.json");
     expect(JSON.parse(readFileSync(timingPath(result.file), "utf8"))).toEqual(line());
     expect(assetsOf(packs.base)["hall-voice-2"]?.status).toBe("draft");
@@ -90,21 +90,16 @@ describe("voice renders and line.json", () => {
   it("asks no picture render for timing", async () => {
     const pack = await loadStudioPack(packs.base);
     let asked: string | undefined = "unset";
-    await renderAsset(
-      pack,
-      "sage-sad",
-      async (request) => {
-        asked = request.timing;
-        writeFileSync(`${request.out}.png`, "take");
-      },
-      { mode: "studio" },
-    );
+    await renderAsset(pack, "sage-sad", async (request) => {
+      asked = request.timing;
+      writeFileSync(`${request.out}.png`, "take");
+    });
     expect(asked).toBeUndefined();
   });
 
   it("keeps a take the renderer gave no timing, and says so", async () => {
     const pack = await loadStudioPack(packs.base);
-    const result = await renderAsset(pack, "hall-voice-2", speaks(undefined), { mode: "studio" });
+    const result = await renderAsset(pack, "hall-voice-2", speaks(undefined));
     expect(result.timing).toBeUndefined();
     expect(existsSync(timingPath(result.file))).toBe(false);
   });
@@ -112,9 +107,9 @@ describe("voice renders and line.json", () => {
   it("changes nothing when the timing is invalid (PS-LINE-1)", async () => {
     const before = readFileSync(join(packs.base, "pack.json"), "utf8");
     const pack = await loadStudioPack(packs.base);
-    await expect(
-      renderAsset(pack, "hall-voice-2", speaks("{ half"), { mode: "studio" }),
-    ).rejects.toMatchObject({ code: "PS-LINE-1" });
+    await expect(renderAsset(pack, "hall-voice-2", speaks("{ half"))).rejects.toMatchObject({
+      code: "PS-LINE-1",
+    });
     expect(readFileSync(join(packs.base, "pack.json"), "utf8")).toBe(before);
     expect(existsSync(join(packs.base, "voice/hall-voice-2.2.ogg"))).toBe(false);
     expect(existsSync(join(packs.base, "voice/hall-voice-2.2.line.json"))).toBe(false);
@@ -124,7 +119,7 @@ describe("voice renders and line.json", () => {
     mkdirSync(join(packs.base, "voice"), { recursive: true });
     writeFileSync(join(packs.base, "voice/hall-voice-2.2.line.json"), "earlier");
     const pack = await loadStudioPack(packs.base);
-    const result = await renderAsset(pack, "hall-voice-2", speaks(line()), { mode: "studio" });
+    const result = await renderAsset(pack, "hall-voice-2", speaks(line()));
     expect(result.file).toBe("voice/hall-voice-2.3.ogg");
     expect(readFileSync(join(packs.base, "voice/hall-voice-2.2.line.json"), "utf8")).toBe(
       "earlier",

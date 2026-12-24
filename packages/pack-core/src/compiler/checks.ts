@@ -2,6 +2,7 @@ import { campaignTowerUnlockIssues } from "../campaign.ts";
 import { flagCoverageIssues, type LintStory, type PackIssue, questShapeIssues } from "../lint.ts";
 import type { Quest } from "../quest.ts";
 import { sceneDataIssues } from "../scenes.ts";
+import { nestedTimelineIssues, timelineIssues } from "../timeline.ts";
 import { assetCycles } from "./cycles.ts";
 import { type CompileIssue, issue } from "./issues.ts";
 import type { MergedPack } from "./merge.ts";
@@ -97,7 +98,27 @@ export function storyIssues(pack: MergedPack): CompileIssue[] {
   ];
 }
 
-/** Cycles in `pool`, `composite` and `chain` refs: the runtime would loop forever. */
+/** The `TL-` rules (decision 0006): how a timeline's clips fit together, and where one may play. */
+export function timelineCheckIssues(pack: MergedPack): CompileIssue[] {
+  const lookup = (id: string) => (Object.hasOwn(pack.assets, id) ? pack.assets[id] : undefined);
+  const found = Object.entries(pack.assets).flatMap(([id, asset]) =>
+    asset.type === "timeline"
+      ? timelineIssues(asset, lookup).map((item) => ({ id, issue: item }))
+      : [],
+  );
+  return [...found, ...nestedTimelineIssues(pack.assets)].map(({ id, issue: item }) =>
+    issue(
+      "error",
+      item.rule,
+      item.code,
+      pack.assetOwner[id] ?? pack.id,
+      item.path === "" ? `assets.${id}` : `assets.${id}.${item.path}`,
+      `${item.message.slice(0, item.rule.length + 2)}${id}: ${item.message.slice(item.rule.length + 2)}`,
+    ),
+  );
+}
+
+/** Cycles in `pool`, `composite`, `chain` and `timeline` refs: the runtime would loop forever. */
 export function cycleIssues(pack: MergedPack): CompileIssue[] {
   return assetCycles(pack.assets).map((cycle) =>
     issue(

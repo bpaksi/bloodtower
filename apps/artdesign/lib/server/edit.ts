@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { sourcePackSchema } from "@dark-tower/pack-core";
 import { errorText, GfError } from "../errors.ts";
+import { freshStacks } from "../fresh-stack.ts";
 import { isObject, type Json } from "../objects.ts";
 import type { Row } from "../rows.ts";
 import type { Config } from "./config.ts";
@@ -37,11 +38,14 @@ export function rowOf(ws: Workspace, key: string): Row {
   return row;
 }
 
-/** Validate and write the open pack. The base pack is never the target in story mode. */
+/**
+ * Validate and write the open pack, without the stack of a picture given another file. The base pack is never the target in story mode.
+ */
 export async function writePack(ws: Workspace, next: Json): Promise<void> {
   if (ws.mode === "story" && ws.active.dir === ws.base.dir) {
     throw new GfError("GF_BASE_READONLY", "story mode never writes the base pack.");
   }
+  freshStacks(ws.active.raw, next);
   const parsed = sourcePackSchema.safeParse(next);
   if (!parsed.success) {
     const issues = parsed.error.issues

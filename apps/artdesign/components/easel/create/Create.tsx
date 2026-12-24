@@ -4,8 +4,8 @@
 // added here is kept on this computer. The pack does not change until the author uses it.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Candidate } from "../../../lib/server/candidates.ts";
+import { AddTake } from "../../AddTake.tsx";
 import { asNotice, call } from "../../api.ts";
-import { RenderTake } from "../../RenderTake.tsx";
 import { canDecode, decodeBytes, Unopened } from "../sound/decode.ts";
 import { isPicture } from "../takes.ts";
 import type { EaselPart, EaselView } from "../view.ts";
@@ -163,21 +163,17 @@ export function CreateSide({ view }: { view: EaselView }) {
           {picture && <Paint view={view} onPainted={painted} />}
           {!row.id.startsWith("glow.") && (
             <details className="create-render">
-              <summary>Make a draft with asset-studio</summary>
-              <p>
-                Uses the renderer set up on this computer and the saved brief. It becomes the draft
-                at once, and the earlier file is kept.
-              </p>
+              <summary>Put a file straight in the pack</summary>
+              <p>It becomes the draft at once, and the earlier file is kept.</p>
               {brief.dirty ? (
                 <p className="easel-note">Save the brief first.</p>
               ) : (
-                <RenderTake
+                <AddTake
                   ctx={ctx}
                   id={row.id}
-                  name={view.title}
-                  picture={picture}
+                  kind={String(row.detail)}
+                  label={`Use a ${what} as the draft`}
                   isFinal={asset.file !== undefined && asset.status !== "draft"}
-                  confirm={(message) => window.confirm(message)}
                   onDone={() => view.go("Review")}
                 />
               )}
