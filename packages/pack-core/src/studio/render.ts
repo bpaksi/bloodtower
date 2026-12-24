@@ -3,11 +3,12 @@ import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { MEDIA_EXTENSIONS } from "../compiler/media.ts";
-import { dropStack } from "../stack.ts";
+import { dropStack, rejectMasksOf } from "../stack.ts";
 import { buildJob, type JobItem, ONLY_KINDS, type Only } from "./job.ts";
 import { lineTimingFile, readLineJson } from "./line.ts";
 import { findNeeds } from "./needs.ts";
 import {
+  atomicOf,
   errorText,
   markDraft,
   rawAtomic,
@@ -69,7 +70,11 @@ async function checkTiming(path: string): Promise<void> {
 export async function makeableItems(pack: StudioPack, only?: Only): Promise<JobItem[]> {
   const job = buildJob(pack, await findNeeds(pack));
   const kinds = only === undefined ? undefined : ONLY_KINDS[only];
-  return job.items.filter((item) => kinds === undefined || kinds.includes(item.kind));
+  // A mask comes after the paintings: a painting's new take sends the masks it had to rejects.
+  const isMask = (item: JobItem) => atomicOf(pack, item.id)?.mask_of !== undefined;
+  return job.items
+    .filter((item) => kinds === undefined || kinds.includes(item.kind))
+    .sort((a, b) => Number(isMask(a)) - Number(isMask(b)));
 }
 
 /** The file a take was written to: the first allowed extension present at `out`. */
@@ -87,6 +92,7 @@ async function writtenFile(
 async function recordTake(pack: StudioPack, item: JobItem, file: string): Promise<void> {
   const entry = rawAtomic(pack, item.id);
   dropStack(entry);
+  rejectMasksOf(pack.raw, item.id);
   entry.file = file;
   markDraft(entry);
   await saveStudioPack(pack);

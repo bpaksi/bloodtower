@@ -144,7 +144,7 @@ These add to the rules in 0006.
 | EF-1 | An effect on a picture that is not in the beat |
 | EF-2 | An effect outside its picture's time, or with half its times |
 | EF-3 | An effect in front of an image the picture does not have |
-| EF-4 | A mask or a fire that is not an image, or a mask that belongs to another painting, to another pack layer, or to a pool of pictures |
+| EF-4 | A mask or a fire that is not an image, a mask of another painting, a mask on a pool of pictures, or a base pack's mask on a painting the story replaced |
 | EF-5 | An effect without the mask or place its kind needs, or with a foot it cannot use |
 | EF-6 | A mask of another size than its painting |
 | EF-7 | A mask with no picture yet. In dev this is a warning, and its effects are left out |

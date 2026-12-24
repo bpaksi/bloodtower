@@ -148,3 +148,109 @@ describe("compiling a timeline and a stack", () => {
     expect(new Set(errors.map((item) => item.path))).toEqual(new Set(["assets.arrive"]));
   });
 });
+
+describe("compiling effects, masks and endings (decision 0007)", () => {
+  const { stack: _stack, ...flat } = base().assets.hall;
+  const light = { id: "e1", track: "visual", kind: "light", picture: "p1", mask: "lamp" };
+  const lamp = { type: "atomic", kind: "image", file: "img/lamp.png", mask_of: "hall" };
+  const lit = (more: object = {}) =>
+    base({ hall: flat, lamp, arrive: { ...beat, clips: [...beat.clips, light] }, ...more });
+  const manifest = () =>
+    runtimePackSchema.parse(JSON.parse(readFileSync(join(root, "out/base/manifest.json"), "utf8")));
+  beforeEach(() => write("src/img/lamp.png", solid()));
+
+  it("carries an effect with its mask", async () => {
+    expect(await found(lit())).toEqual([]);
+    expect(manifest().assets.lamp).toEqual({ ...lamp, file: "media/base/img/lamp.png" });
+    expect(manifest().assets.arrive).toMatchObject({
+      clips: expect.arrayContaining([{ ...light, strength: 1, speed: 1 }]),
+    });
+    expect(manifest().assets.arrive).not.toHaveProperty("ending");
+  });
+
+  it("works out the travel of rooted images", async () => {
+    const rooted = [
+      stack[0],
+      { name: "Road", file: "img/hall-2.png", ground: { top: 0.5, far: 0.05, near: 0.27 } },
+      { name: "Trees", file: "img/hall-3.png", foot: 0.8 },
+    ];
+    expect(await found(base({ hall: { ...flat, stack: rooted } }))).toEqual([]);
+    expect(manifest().assets.hall).toMatchObject({
+      stack: [{}, { travel: 0.27 }, { travel: expect.closeTo(0.182, 10) }],
+    });
+  });
+
+  it("refuses a mask of another size (EF-6)", async () => {
+    write("src/img/lamp.png", solid(32, 17));
+    expect(await found(lit())).toEqual(["EF-6 mask-size assets.lamp.file"]);
+  });
+
+  it("refuses a mask, a fire or a next beat that is not in the pack", async () => {
+    const effect = (more: object) => ({ ...beat, clips: [...beat.clips, { ...light, ...more }] });
+    expect(await found(lit({ arrive: effect({ mask: "gone" }) }))).toHaveLength(1);
+    const place = { x: 0, y: 0, width: 1, height: 1 };
+    const fire = { kind: "fire", mask: undefined, art: "gone", place };
+    expect(await found(lit({ arrive: effect(fire) }))).toHaveLength(1);
+    expect(
+      await found(lit({ arrive: { ...beat, ending: { kind: "go-to", beat: "gone" } } })),
+    ).toEqual(["EN-1 timeline-ending assets.arrive.ending"]);
+    expect(await found(lit({ lamp: { ...lamp, mask_of: "line" } }))).toContain(
+      "EF-4 timeline-effect assets.lamp.mask_of",
+    );
+  });
+
+  it("refuses a ring of beats with no time in it, once (EN-2)", async () => {
+    const quick = (next: string) => ({
+      type: "timeline",
+      durationMs: 100,
+      clips: [{ ...beat.clips[0], durationMs: 100 }],
+      ending: { kind: "go-to", beat: next },
+    });
+    expect(await found(base({ one: quick("two"), two: quick("one") }))).toEqual([
+      "EN-2 timeline-ring assets.one.ending",
+    ]);
+  });
+
+  it("leaves an empty mask and its effects out in dev, and refuses it in a release (EF-7)", async () => {
+    const { file: _file, ...empty } = lamp;
+    const pack = lit({ lamp: empty });
+    const dev = await compile(pack);
+    expect(dev.errors).toEqual([]);
+    expect(dev.warnings.map((item) => `${item.rule} ${item.path}`)).toEqual(["EF-7 assets.lamp"]);
+    expect(manifest().assets).not.toHaveProperty("lamp");
+    expect(manifest().assets.arrive).toMatchObject({ clips: { length: beat.clips.length } });
+    const release = await compile(pack, "release");
+    expect(release.errors.map((item) => item.rule)).toEqual(["EF-7"]);
+  });
+
+  it("does not light a story's own painting with the base's mask (EF-4)", async () => {
+    write("src/pack.json", JSON.stringify(lit()));
+    write("story/img/hall.png", solid());
+    const story = (assets: object, clip: object = light) => ({
+      format: "pack-v3",
+      kind: "story",
+      id: "keep",
+      extends: "base",
+      version: "1.0.0",
+      name: "Keep",
+      assets: { own: { ...beat, clips: [...beat.clips, clip] }, ...assets },
+      overrides: { assets: { hall: { op: "replace", value: flat } } },
+    });
+    const run = async (pack: object) => {
+      write("story/pack.json", JSON.stringify(pack));
+      const result = await compilePack({
+        sourceDir: join(root, "story"),
+        baseDir: join(root, "src"),
+        outDir: join(root, "out"),
+      });
+      return result.errors
+        .filter((item) => item.rule.startsWith("EF-"))
+        .map((item) => `${item.rule} ${item.path}`);
+    };
+    expect(await run(story({}))).toEqual(["EF-4 assets.arrive", "EF-4 assets.own"]);
+    // Its own mask is fine; the base's beat still names the old one.
+    write("story/img/lamp.png", solid());
+    const mine = { "own-lamp": lamp };
+    expect(await run(story(mine, { ...light, mask: "own-lamp" }))).toEqual(["EF-4 assets.arrive"]);
+  });
+});

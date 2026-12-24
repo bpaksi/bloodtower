@@ -2,7 +2,7 @@ import { campaignTowerUnlockIssues } from "../campaign.ts";
 import { flagCoverageIssues, type LintStory, type PackIssue, questShapeIssues } from "../lint.ts";
 import type { Quest } from "../quest.ts";
 import { sceneDataIssues } from "../scenes.ts";
-import { nestedTimelineIssues, timelineIssues } from "../timeline.ts";
+import { endingRingIssues, nestedTimelineIssues, timelineIssues } from "../timeline.ts";
 import { assetCycles } from "./cycles.ts";
 import { type CompileIssue, issue } from "./issues.ts";
 import type { MergedPack } from "./merge.ts";
@@ -98,7 +98,7 @@ export function storyIssues(pack: MergedPack): CompileIssue[] {
   ];
 }
 
-/** The `TL-` rules (decision 0006): how a timeline's clips fit together, and where one may play. */
+/** The rules of decisions 0006 and 0007 on every timeline: how its clips fit, and where it goes. */
 export function timelineCheckIssues(pack: MergedPack): CompileIssue[] {
   const lookup = (id: string) => (Object.hasOwn(pack.assets, id) ? pack.assets[id] : undefined);
   const found = Object.entries(pack.assets).flatMap(([id, asset]) =>
@@ -106,16 +106,89 @@ export function timelineCheckIssues(pack: MergedPack): CompileIssue[] {
       ? timelineIssues(asset, lookup).map((item) => ({ id, issue: item }))
       : [],
   );
-  return [...found, ...nestedTimelineIssues(pack.assets)].map(({ id, issue: item }) =>
-    issue(
-      "error",
-      item.rule,
-      item.code,
-      pack.assetOwner[id] ?? pack.id,
-      item.path === "" ? `assets.${id}` : `assets.${id}.${item.path}`,
-      `${item.message.slice(0, item.rule.length + 2)}${id}: ${item.message.slice(item.rule.length + 2)}`,
+  return [...found, ...nestedTimelineIssues(pack.assets), ...endingRingIssues(pack.assets)].map(
+    ({ id, issue: item }) =>
+      issue(
+        "error",
+        item.rule,
+        item.code,
+        pack.assetOwner[id] ?? pack.id,
+        item.path === "" ? `assets.${id}` : `assets.${id}.${item.path}`,
+        `${item.message.slice(0, item.rule.length + 2)}${id}: ${item.message.slice(item.rule.length + 2)}`,
+      ),
+  );
+}
+
+/**
+ * EF-4 on the masks themselves: a mask is for one picture of this pack, and a story that replaced a
+ * base painting cannot light it with the base's mask, which was cut from the other one.
+ */
+export function maskIssues(pack: MergedPack): CompileIssue[] {
+  const own = (id: string) => (Object.hasOwn(pack.assets, id) ? pack.assets[id] : undefined);
+  return Object.entries(pack.assets).flatMap(([id, asset]) => {
+    if (asset.type !== "atomic" || asset.mask_of === undefined) return [];
+    const painting = own(asset.mask_of);
+    const owner = pack.assetOwner[id] ?? pack.id;
+    const add = (path: string, text: string) =>
+      issue("error", "EF-4", "timeline-effect", owner, path, `EF-4: ${text}`);
+    if (painting?.type !== "atomic" || !["image", "portrait"].includes(painting.kind)) {
+      return [add(`assets.${id}.mask_of`, `mask ${id} is for ${asset.mask_of}, not a picture.`)];
+    }
+    if (owner === pack.id || pack.assetOwner[asset.mask_of] !== pack.id) return [];
+    const used = Object.entries(pack.assets).filter(
+      ([, node]) =>
+        node.type === "timeline" &&
+        node.clips.some((clip) => clip.track === "visual" && clip.mask === id),
+    );
+    return used.map(([beat]) =>
+      add(
+        `assets.${beat}`,
+        `${beat}: uses mask ${id} of ${owner}, and ${pack.id} replaced its painting ${asset.mask_of}. Give the story its own mask.`,
+      ),
+    );
+  });
+}
+
+/**
+ * EF-7: a mask with no picture yet, such as after its painting was replaced. A release refuses it.
+ * A dev compile leaves the mask and its effects out, so the new painting still plays.
+ */
+export function withoutEmptyMasks(
+  pack: MergedPack,
+  mode: CompileMode,
+): { pack: MergedPack; issues: CompileIssue[] } {
+  const empty = new Set(
+    Object.entries(pack.assets).flatMap(([id, asset]) =>
+      asset.type === "atomic" && asset.mask_of !== undefined && asset.file === undefined
+        ? [id]
+        : [],
     ),
   );
+  if (empty.size === 0) return { pack, issues: [] };
+  const issues = [...empty].map((id) =>
+    issue(
+      mode === "release" ? "error" : "warning",
+      "EF-7",
+      "mask-missing",
+      pack.assetOwner[id] ?? pack.id,
+      `assets.${id}`,
+      `EF-7: mask ${id} has no picture yet, so its effects are left out.`,
+    ),
+  );
+  const assets: MergedPack["assets"] = {};
+  for (const [id, asset] of Object.entries(pack.assets)) {
+    if (empty.has(id)) continue;
+    assets[id] =
+      asset.type === "timeline"
+        ? {
+            ...asset,
+            clips: asset.clips.filter(
+              (clip) => clip.track !== "visual" || clip.mask === undefined || !empty.has(clip.mask),
+            ),
+          }
+        : asset;
+  }
+  return { pack: { ...pack, assets }, issues };
 }
 
 /** Cycles in `pool`, `composite`, `chain` and `timeline` refs: the runtime would loop forever. */
