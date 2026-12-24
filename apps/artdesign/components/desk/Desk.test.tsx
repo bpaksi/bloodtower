@@ -53,14 +53,18 @@ const binding = (refs = ["opening"]): StoredBinding => ({
   refs,
 });
 
+/** Recordings that do not take three seconds, by a part of their name; null cannot be read. */
+let takes: Record<string, number | null>;
 class FakeAudio {
   duration = 3;
   preload = "";
   onloadedmetadata: (() => void) | null = null;
   onerror: (() => void) | null = null;
   removeAttribute() {}
-  set src(_: string) {
-    queueMicrotask(() => this.onloadedmetadata?.());
+  set src(url: string) {
+    const take = Object.entries(takes).find(([name]) => url.includes(name))?.[1];
+    if (take) this.duration = take;
+    queueMicrotask(() => (take === null ? this.onerror?.() : this.onloadedmetadata?.()));
   }
 }
 
@@ -68,6 +72,7 @@ let asked: boolean[];
 const confirm = vi.fn(() => asked.shift() ?? true);
 beforeEach(() => {
   asked = [];
+  takes = {};
   confirm.mockClear();
   localStorage.clear();
   vi.stubGlobal("Audio", FakeAudio);
@@ -90,7 +95,11 @@ beforeEach(() => {
   send.mockResolvedValue({ ref: "beat.road-one" });
 });
 
-function Shell(props: { pack?: ReturnType<typeof packWith>; bound?: StoredBinding }) {
+function Shell(props: {
+  pack?: ReturnType<typeof packWith>;
+  bound?: StoredBinding;
+  shared?: boolean;
+}) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const json = props.pack ?? packWith();
   const bound = props.bound ?? binding();
@@ -112,7 +121,7 @@ function Shell(props: { pack?: ReturnType<typeof packWith>; bound?: StoredBindin
         style={{ text: "Painted, cold light.", from: "base" }}
         rows={rows}
         wall={wallOf({ rows, pack: now.json, base, story: false })}
-        shared={() => false}
+        shared={() => props.shared ?? false}
         played={usedBy(beats, rows)}
         busy={false}
         wrote={null}
@@ -512,4 +521,129 @@ it("says at the piece what the pack's rules refuse about it", async () => {
   expect(tools().getByRole("alert").textContent).toBe(
     "This piece starts with a crossfade, and no picture comes before it.",
   );
+});
+
+const add = (track: RegExp) => {
+  fireEvent.click(button("Add layer"));
+  fireEvent.click(tools().getByRole("button", { name: track }));
+};
+/** The pack once the desk's last save is in it. */
+const packAfter = (ref: string, change: Record<string, unknown> = {}) => {
+  const { timeline, pieces } = sent();
+  return packWith({ ...pieces, [ref]: timeline, ...change });
+};
+
+it("sends a new piece once, and then calls it what the pack does", async () => {
+  const view = await open({ pack: packWith() });
+  add(/^Music/);
+  fireEvent.click(saves() as HTMLElement);
+  await waitFor(() => expect(saves()).toBeNull());
+  const [id] = Object.keys(sent().pieces ?? {});
+  if (!id) throw new Error("no piece");
+  // Saved again before the page brings the pack: the piece is there already.
+  fireEvent.click(tools().getByRole("button", { name: "More fades in" }));
+  fireEvent.click(saves() as HTMLElement);
+  await waitFor(() => expect(saves()).toBeNull());
+  expect(sent().pieces).toEqual({});
+
+  const pack = packAfter("beat.road-one", {
+    [id]: atomic("music", "snd/drums.m4a"),
+  });
+  view.rerender(<Shell pack={pack} bound={binding(["beat.road-one"])} />);
+  await waitFor(() => expect(clips().join()).toMatch(/Road One, music, draft/));
+  fireEvent.click(tools().getByRole("button", { name: "More fades in" }));
+  fireEvent.click(saves() as HTMLElement);
+  await waitFor(() => expect(saves()).toBeNull());
+  expect(sent()).toMatchObject({ ref: "beat.road-one", pieces: {} });
+});
+
+it("gives a recorded line that is added the length of its recording", async () => {
+  takes = { "long-line": 9 };
+  await open({ pack: packWith({ "vo-2": atomic("voice", "vo/long-line.m4a") }) });
+  fireEvent.click(button("Add a line to Dialogue"));
+  fireEvent.click(tools().getByRole("button", { name: "The road is long." }));
+  await waitFor(() => expect(piece(/^The road is/)).toBeTruthy());
+  expect(tools().getByText("9.0 s long, from the recording.")).toBeTruthy();
+  fireEvent.click(saves() as HTMLElement);
+  expect(sent().timeline.clips).toContainEqual(
+    expect.objectContaining({ voice: "vo-2", durationMs: 9000 }),
+  );
+});
+
+const lineOnly = {
+  type: "timeline",
+  durationMs: 6000,
+  clips: [
+    { id: "p", track: "picture", ref: "road", startMs: 0, durationMs: 6000 },
+    {
+      id: "l",
+      track: "dialogue",
+      caption: "vo-1.caption",
+      voice: "vo-1",
+      startMs: 0,
+      durationMs: 3000,
+    },
+  ],
+};
+
+it("gives a line the length of a new recording, as one step to undo", async () => {
+  takes = { "second-take": 5 };
+  const view = await open({ pack: packWith({ opening: lineOnly }) });
+  expect(clips()).toContainEqual(expect.stringMatching(/^Hear the herald.* 0\.0 to 3\.0/));
+  view.rerender(
+    <Shell pack={packWith({ opening: lineOnly, "vo-1": atomic("voice", "vo/second-take.m4a") })} />,
+  );
+  await waitFor(() =>
+    expect(clips()).toContainEqual(expect.stringMatching(/^Hear the herald.* 0\.0 to 5\.0/)),
+  );
+  expect(screen.getByText(/is now as long as its new recording/)).toBeTruthy();
+  fireEvent.click(button("Undo"));
+  expect(clips()).toContainEqual(expect.stringMatching(/^Hear the herald.* 0\.0 to 3\.0/));
+  expect(saves()).toBeNull();
+  // It does not fit it again on its own, and says both lengths.
+  fireEvent.click(piece(/^Hear the herald/));
+  expect(tools().getByText("3.0 s long. The recording is 5.0 s.")).toBeTruthy();
+  fireEvent.click(tools().getByRole("button", { name: "Make it as long as the recording" }));
+  expect(tools().getByText("5.0 s long, from the recording.")).toBeTruthy();
+});
+
+it("says that a length is a guess when the recording cannot be read", async () => {
+  takes = { "broken-take": null };
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await open({
+    pack: packWith({ opening: lineOnly, "vo-1": atomic("voice", "vo/broken-take.m4a") }),
+  });
+  fireEvent.click(piece(/^Hear the herald/));
+  await waitFor(() => expect(tools().getByText(/The length is a guess/)).toBeTruthy());
+});
+
+const EMPTY = { type: "pool", mode: "random", refs: [] };
+
+it("puts the first piece into the beat's own empty list, and undo empties it", async () => {
+  const view = await open({ pack: packWith({ none: EMPTY }), bound: binding(["none"]) });
+  add(/^Music/);
+  fireEvent.click(saves() as HTMLElement);
+  await waitFor(() => expect(saves()).toBeNull());
+  expect(sent()).toMatchObject({ ref: undefined, pool: "none" });
+  const filled = { none: { ...EMPTY, refs: ["beat.road-one"] } };
+  view.rerender(<Shell pack={packAfter("beat.road-one", filled)} bound={binding(["none"])} />);
+  fireEvent.click(button("Undo"));
+  fireEvent.click(saves() as HTMLElement);
+  expect(send.mock.lastCall?.[0]).toMatchObject({
+    ref: "beat.road-one",
+    pool: "none",
+    timeline: null,
+    restore: null,
+  });
+});
+
+it("leaves an empty list that others draw from alone, and plays in place of it", async () => {
+  await open({ pack: packWith({ none: EMPTY }), bound: binding(["none"]), shared: true });
+  add(/^Music/);
+  fireEvent.click(saves() as HTMLElement);
+  await waitFor(() => expect(saves()).toBeNull());
+  expect(sent()).toMatchObject({ ref: "none", pool: undefined });
+  fireEvent.click(button("Undo"));
+  fireEvent.click(saves() as HTMLElement);
+  expect(send.mock.lastCall?.[0]).toMatchObject({ timeline: null, restore: "none" });
 });

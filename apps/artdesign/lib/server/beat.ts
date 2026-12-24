@@ -42,7 +42,7 @@ export function parseBeatOp(body: Json): BeatOp | undefined {
         ref: text(body, "ref"),
         pool: text(body, "pool"),
         timeline,
-        restore: text(body, "restore"),
+        restore: body.restore === null ? null : text(body, "restore"),
         pieces,
       };
     }
@@ -159,7 +159,7 @@ export async function applyBeat(
   }
 
   const assets = section(raw, "assets");
-  let refs = entry.pool.refs;
+  let list: { refs: string[]; weights?: number[] | undefined } = entry.pool;
   if (op.pool !== undefined) {
     const own = Object.hasOwn(assets, op.pool) ? assets[op.pool] : undefined;
     if (!entry.pool.refs.includes(op.pool) || rows.get(op.pool) === undefined)
@@ -169,17 +169,22 @@ export async function applyBeat(
         "GF_BASE_READONLY",
         "This beat draws from a list in the base pack, which is read-only while a story is open.",
       );
-    refs = own.refs as string[];
+    list = own as typeof list;
   }
-  const at = op.ref === undefined ? refs.length : refs.indexOf(op.ref);
-  if (at < 0 || (op.ref === undefined && refs.length > 0))
+  const { refs } = list;
+  const at = placeOf(op, refs, seen);
+  if (at < 0)
     throw new GfError("GF_BAD_REQUEST", `${op.ref ?? "Nothing"} is not what this beat plays.`);
+  /** What stands in that place now. A newer version the author chose to replace has its own name. */
+  const old = refs[at];
 
-  const mine = op.ref !== undefined && Object.hasOwn(assets, op.ref) ? assets[op.ref] : undefined;
+  const mine = old !== undefined && Object.hasOwn(assets, old) ? assets[old] : undefined;
   const isTimeline = isObject(mine) && (mine as { type?: unknown }).type === "timeline";
-  let ref: string;
-  if (op.timeline === null) {
-    if (op.restore === undefined || entryOf(op.restore) === null)
+  let ref: string | undefined;
+  if (op.timeline === null && op.restore === null) {
+    if (old === undefined) throw new GfError("GF_BAD_REQUEST", "This beat plays nothing already.");
+  } else if (op.timeline === null) {
+    if (op.restore == null || entryOf(op.restore) === null)
       throw new GfError(
         "GF_EDIT_CONFLICT",
         "What this beat played before is no longer in the pack, so it cannot go back.",
@@ -201,20 +206,44 @@ export async function applyBeat(
       assets[id] = piece;
     }
     // The beat's own timeline is written again. One that others play too is left to them.
-    const uses = isTimeline && op.ref !== undefined ? countOf({ ...raw, assets }, op.ref) : 0;
+    const uses = isTimeline && old !== undefined ? countOf({ ...raw, assets }, old) : 0;
     ref =
-      isTimeline && op.ref !== undefined && uses === 1
-        ? op.ref
+      isTimeline && old !== undefined && uses === 1
+        ? old
         : timelineId(op.binding, (id) => rows.has(id) || Object.hasOwn(assets, id));
     assets[ref] = op.timeline as unknown as SourceAsset;
   }
-  refs[at] = ref;
+  if (ref === undefined) {
+    refs.splice(at, 1);
+    list.weights?.splice(at, 1);
+  } else refs[at] = ref;
   // Going back leaves no timeline behind that nothing plays.
-  if (op.timeline === null && isTimeline && op.ref !== undefined && op.ref !== ref) {
-    if (op.ref.startsWith("beat.") && countOf(raw, op.ref) === 0) delete assets[op.ref];
+  if (op.timeline === null && isTimeline && old !== undefined && old !== ref) {
+    if (old.startsWith("beat.") && countOf(raw, old) === 0) delete assets[old];
   }
   await writePack(ws, raw);
   return { ref, authoring: moved };
+}
+
+/**
+ * Where the piece the desk edits stands in its list. A save over a newer version finds it by the
+ * place it had when the desk opened, because the newer version may go by another name.
+ */
+function placeOf(
+  op: Extract<BeatOp, { op: "beat.timeline" }>,
+  refs: readonly string[],
+  seen: Opened | undefined,
+): number {
+  const now = op.ref === undefined ? (refs.length === 0 ? 0 : -1) : refs.indexOf(op.ref);
+  if (now >= 0 || seen === undefined || !Object.hasOwn(seen, "over") || !isObject(seen.opened))
+    return now;
+  const { refs: played, values } = seen.opened;
+  const pool = op.pool !== undefined && isObject(values) ? values[op.pool] : undefined;
+  const before = op.pool === undefined ? played : isObject(pool) ? pool.refs : undefined;
+  if (!Array.isArray(before)) return -1;
+  // It was empty, and another window gave it its first piece since.
+  if (op.ref === undefined) return before.length === 0 && refs.length === 1 ? 0 : -1;
+  return before.length === refs.length ? before.indexOf(op.ref) : -1;
 }
 
 /** How many times the pack names an asset. */

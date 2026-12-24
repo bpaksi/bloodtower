@@ -119,6 +119,7 @@ class StackTest(unittest.TestCase):
         everything = [[-100, -100], [1300, -100], [1300, 775], [-100, 775]]
         self.refuses(lambda d: d["layers"].pop(), "3 or 4 images")
         self.refuses(lambda d: d["layers"][2].update(travel=0.4), "travel must be a number from 0 to 0.35")
+        self.refuses(lambda d: d["layers"][2].update(drift=0.2), "drift must be a number from 0 to 0.1")
         self.refuses(lambda d: d["layers"][0].update(shapes=[]), "first image is the back")
         self.refuses(lambda d: d["layers"][1]["shapes"][0].update(edge="hard"), "needs an edge")
         self.refuses(lambda d: d.update(picture="gone.png"), "cannot be read")

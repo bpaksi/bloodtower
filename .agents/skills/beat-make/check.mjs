@@ -15,6 +15,7 @@ const TAKES_MAX = 8;
 const BYTES_MAX = 40 * 1024 * 1024;
 const TRAVEL_MAX = 0.35;
 const DRIFTING_TRAVEL_MAX = 0.25;
+const DRIFT_MAX = 0.1;
 
 /** A reason the author can read. */
 export class Refusal extends Error {}
@@ -71,8 +72,8 @@ function stackProblems(files) {
     const most = drift ? DRIFTING_TRAVEL_MAX : TRAVEL_MAX;
     if (travel !== undefined && !(typeof travel === "number" && travel >= 0 && travel <= most))
       problems.push(`${at}: "travel" must be 0 to ${most}.`);
-    if (drift !== undefined && !(typeof drift === "number" && drift >= 0 && drift <= 1))
-      problems.push(`${at}: "drift" must be 0 to 1.`);
+    if (drift !== undefined && !(typeof drift === "number" && drift >= 0 && drift <= DRIFT_MAX))
+      problems.push(`${at}: "drift" must be 0 to ${DRIFT_MAX}.`);
   }
   if (new Set(files.map((image) => image?.name)).size !== files.length)
     problems.push("two images have the same name.");

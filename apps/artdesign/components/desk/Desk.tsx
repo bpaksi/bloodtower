@@ -18,7 +18,7 @@ import {
   type Track,
   wordsOf,
 } from "../../lib/beat-timeline.ts";
-import { assetsOf, type BeatCard, statesOf } from "../../lib/beats.ts";
+import { assetsOf, type BeatCard, type BeatVariant, statesOf } from "../../lib/beats.ts";
 import {
   FIRST_SIZES,
   type Panel,
@@ -40,6 +40,7 @@ import {
   pictureAt,
   removeClip,
   rowOf,
+  setAsset,
   setMouth,
   setTransition,
   splitClip,
@@ -49,7 +50,7 @@ import { type Part, type Parts, Recovery, useKept } from "../editors/Recovery.ts
 import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Grip } from "./Grip.tsx";
-import { type Choice, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
+import { type Choice, type OnSound, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
 import { type Chosen, Timeline } from "./Timeline.tsx";
 import { useBeat } from "./useBeat.ts";
 import "./desk.css";
@@ -109,9 +110,16 @@ const inWords = (event: Event): boolean =>
 
 function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) => void }) {
   const { beat, binding, rows, packId, busy, index } = props;
-  const variant = beat.variants[index];
   const assets = useMemo(() => assetsOf(rows), [rows]);
-  const open = useBeat({ variant, refs: binding.refs, rows, assets, wrote: props.wrote });
+  // An empty list takes its first piece, when it is this beat's own. A shared one, or the base
+  // pack's, stays empty for the others, and this beat plays its piece in place of it.
+  const listed = beat.variants.length === 0 ? binding.refs[0] : undefined;
+  const list = rows.find((item) => item.key === `assets:${listed}`);
+  const ownList = list !== undefined && !list.readOnly && !props.shared(list.id);
+  const pool = ownList ? list.id : undefined;
+  const variant: BeatVariant | undefined =
+    beat.variants[index] ?? (listed !== undefined && !ownList ? { ref: listed } : undefined);
+  const open = useBeat({ variant, pool, refs: binding.refs, rows, assets, wrote: props.wrote });
   const { timeline, reading } = open;
   const [chosen, setChosen] = useState<Chosen>(() => {
     const first = rowsOfBeat(timeline)[0]?.clips[0];
@@ -153,8 +161,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     () => new Map(rows.flatMap((item) => (item.section === "assets" ? [[item.id, item]] : []))),
     [rows],
   );
-  const pool = variant?.pool === undefined ? undefined : media.get(variant.pool);
-  const why = pool?.readOnly
+  const drawn = variant?.pool === undefined ? undefined : media.get(variant.pool);
+  const why = drawn?.readOnly
     ? "It draws from a list in the base pack, which is read-only while a story is open."
     : reading.stuck[0];
   const measuring = reading.unmeasured.length > 0;
@@ -302,6 +310,44 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     setAt((now) => Math.min(now, result.timeline.durationMs));
   };
 
+  /** An edit that needs a recording's length. Reading it can take a moment, so it is made on what is there then. */
+  const latest = useRef({ timeline, apply });
+  latest.current = { timeline, apply };
+  const onSound: OnSound = (id, make, pieces) =>
+    open.withLength(id, (ms) => latest.current.apply(make(latest.current.timeline, ms), pieces));
+
+  // A piece that got another recording while the desk is open takes its length. It keeps its start.
+  const heard = useRef(new Map<string, string | undefined>());
+  useEffect(() => {
+    let next = timeline;
+    let note: string | undefined;
+    const played = new Map(
+      timeline.clips.flatMap((clip) => {
+        const id =
+          clip.track === "dialogue" ? clip.voice : clip.track === "effects" ? clip.ref : undefined;
+        return id === undefined ? [] : [[clip.id, id] as const];
+      }),
+    );
+    for (const [clipId, id] of played) {
+      const url = open.urlOf(id);
+      const before = heard.current;
+      if (!before.has(id) || before.get(id) === url || url === undefined) continue;
+      const length = open.lengths(id);
+      if (length === undefined) return; // Still being read.
+      if (length === null || locked || open.draft === null) continue;
+      const fitted = setAsset(next, clipId, id, length);
+      if (!("timeline" in fitted)) continue;
+      const piece = clipOf(next, clipId);
+      next = fitted.timeline;
+      note =
+        fitted.said ??
+        note ??
+        (piece && `“${namer.clip(piece, next)}” is now as long as its new recording.`);
+    }
+    for (const id of played.values()) heard.current.set(id, open.urlOf(id));
+    if (next !== timeline && !same(next, timeline)) apply({ timeline: next, said: note });
+  });
+
   const change = (
     id: string,
     what: Change,
@@ -324,10 +370,12 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const blank = (track: Track, words?: string): { id: string; asset: SourceAsset } => {
     const kind = KIND_OF[track] ?? "image";
     const stem = `beat.${binding.id}.${track === "dialogue" ? "voice" : track}`;
-    let n = 1;
-    while (Object.hasOwn(open.assets, `${stem}-${n}`)) n++;
+    // Two windows that both add one never want the same id.
+    let id: string;
+    do id = `${stem}-${Math.random().toString(36).slice(2, 7)}`;
+    while (Object.hasOwn(open.assets, id));
     return {
-      id: `${stem}-${n}`,
+      id,
       asset: { type: "atomic", kind, ...(words ? { text: words } : {}) } as SourceAsset,
     };
   };
@@ -365,20 +413,19 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     const voice = caption.id.replace(/\.caption$/, "");
     const recorded = voice !== caption.id && Object.hasOwn(open.assets, voice);
     const made = recorded ? undefined : blank("dialogue", value.text);
-    const length =
-      (recorded ? open.lengths(voice) : undefined) ??
-      Math.max(2000, [...(value.text ?? "")].length * 45);
-    apply(
-      addClip(
-        timeline,
-        {
-          track: "dialogue",
-          caption: caption.id,
-          voice: recorded ? voice : made?.id,
-          lengthMs: length,
-        },
-        at,
-      ),
+    onSound(
+      made?.id ?? voice,
+      (now, length) =>
+        addClip(
+          now,
+          {
+            track: "dialogue",
+            caption: caption.id,
+            voice: made?.id ?? voice,
+            lengthMs: length ?? Math.max(2000, [...(value.text ?? "")].length * 45),
+          },
+          at,
+        ),
       made && { [made.id]: made.asset },
     );
   };
@@ -410,9 +457,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         op: "beat.timeline",
         binding: binding.id,
         ref: variant?.ref,
-        pool: variant?.pool,
+        pool: variant?.pool ?? pool,
         timeline: draft?.timeline ?? null,
-        ...(draft ? { pieces: usedPieces(draft) } : { restore: open.first }),
+        ...(draft
+          ? { pieces: open.unwritten(usedPieces(draft)) }
+          : { restore: open.first ?? null }),
       },
       open.began,
     );
@@ -684,6 +733,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         choices={choicesFor}
         people={people}
         lengthOf={open.lengths}
+        onSound={onSound}
         before={before.current}
         newVoice={(words) => blank("dialogue", words)}
         apply={apply}

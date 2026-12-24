@@ -26,6 +26,7 @@ SCALE = W / GRID_W
 EDGES = ("tight", "thin", "soft")
 MAX_TRAVEL = 0.35
 MAX_DRIFTING_TRAVEL = 0.25
+MAX_DRIFT = 0.1
 DRIFT_SPARE = 0.1
 # The most a stack may differ from its painting at rest, in steps of 0 to 255.
 MEAN_LIMIT = 3.0
@@ -64,7 +65,7 @@ def read_outlines(path):
             raise Refusal(f'Two images are called "{name}".')
         names.add(name)
         drift = layer.get("drift", 0)
-        number(drift, f'"{name}" drift', 0, 1)
+        number(drift, f'"{name}" drift', 0, MAX_DRIFT)
         number(layer.get("travel"), f'"{name}" travel', 0, MAX_DRIFTING_TRAVEL if drift else MAX_TRAVEL)
         if index == 0:
             if "shapes" in layer or "mist" in layer:

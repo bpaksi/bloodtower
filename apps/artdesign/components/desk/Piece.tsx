@@ -154,6 +154,13 @@ function Field(props: { title: string; side?: React.ReactNode; children?: React.
 /** Another piece of the same kind that the pack already has. */
 export type Choice = { id: string; name: string; media?: Media | undefined };
 
+/** Make an edit with a recording's length, which is undefined when it cannot be read. */
+export type OnSound = (
+  assetId: string,
+  make: (timeline: BeatTimeline, ms: number | undefined) => EditResult,
+  pieces?: Record<string, SourceAsset>,
+) => void;
+
 export type PieceProps = {
   timeline: BeatTimeline;
   assets: Assets;
@@ -166,6 +173,7 @@ export type PieceProps = {
   choices: (clip: BeatClip) => Choice[];
   people: { id: string; name: string }[];
   lengthOf: (assetId: string) => number | null | undefined;
+  onSound: OnSound;
   /** Voices and speakers taken off a line in this session, to put back. */
   before: Map<string, { voice?: string; character?: string; mood?: string | undefined }>;
   newVoice: (words: string) => { id: string; asset: SourceAsset };
@@ -404,6 +412,9 @@ function Line(props: PieceProps & { clip: Extract<BeatClip, { track: "dialogue" 
   const speaker = mouth?.track === "mouth" ? mouth.character : (known.character ?? "");
   const voiced = clip.voice !== undefined;
   const missing = props.stateOf(clip) === "missing";
+  const recording = clip.voice === undefined ? undefined : props.lengthOf(clip.voice);
+  // A tenth of a second is what two programs can differ by about one file.
+  const fits = recording == null || Math.abs(recording - (end - start)) <= 100;
   const sound = (on: boolean) => {
     if (!on) {
       before.set(clip.id, {
@@ -415,9 +426,8 @@ function Line(props: PieceProps & { clip: Extract<BeatClip, { track: "dialogue" 
       return;
     }
     if (known.voice) {
-      props.apply(
-        setVoice(timeline, clip.id, known.voice, props.lengthOf(known.voice) ?? undefined),
-      );
+      const { voice } = known;
+      props.onSound(voice, (now, ms) => setVoice(now, clip.id, voice, ms));
       return;
     }
     const { id, asset } = props.newVoice(words ?? "");
@@ -502,9 +512,25 @@ function Line(props: PieceProps & { clip: Extract<BeatClip, { track: "dialogue" 
       {voiced && (
         <p className="meta">
           {props.guessed.has(clip.id)
-            ? `${seconds(end - start)} long. The length is a guess until there is a recording.`
-            : `${seconds(end - start)} long, from the recording.`}
+            ? `${seconds(end - start)} long. The length is a guess until there is a recording that can be read.`
+            : recording == null
+              ? `${seconds(end - start)} long.`
+              : fits
+                ? `${seconds(end - start)} long, from the recording.`
+                : `${seconds(end - start)} long. The recording is ${seconds(recording)}.`}
         </p>
+      )}
+      {!fits && !locked && (
+        <button
+          type="button"
+          className="pill-button"
+          onClick={() =>
+            clip.voice !== undefined &&
+            props.apply(setAsset(timeline, clip.id, clip.voice, recording ?? undefined))
+          }
+        >
+          Make it as long as the recording
+        </button>
       )}
     </>
   );
@@ -600,14 +626,7 @@ function Choices(props: PieceProps & { clip: BeatClip }) {
                     aria-pressed={choice.id === now}
                     disabled={props.locked}
                     onClick={() =>
-                      props.apply(
-                        setAsset(
-                          timeline,
-                          clip.id,
-                          choice.id,
-                          props.lengthOf(choice.id) ?? undefined,
-                        ),
-                      )
+                      props.onSound(choice.id, (now, ms) => setAsset(now, clip.id, choice.id, ms))
                     }
                   >
                     {choice.id === now ? "In use" : "Use"}
