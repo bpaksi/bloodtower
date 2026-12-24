@@ -38,6 +38,8 @@ export const SOUND_DRIFT_MS = 100;
 export const PRELOAD_MS = 4000;
 /** A picture is laid out, unseen, this long before it shows. */
 const PICTURE_AHEAD_MS = 1500;
+/** A sound is fetched this long before it starts, so it starts on time. */
+const SOUND_AHEAD_MS = 1500;
 /** A sound that was just put right is given this long before it is looked at again. */
 const SETTLE_MS = 500;
 /** Keeps time in a tab the browser stops drawing. */
@@ -113,6 +115,8 @@ type Voice = {
   shiftMs: number;
   resumed: boolean;
   settledAt: number;
+  /** When it took over a bed that fades out under it. It comes in over the same time. */
+  tookOverAt?: number;
 };
 
 const soundKey = (clipId: string, sound: CastSound): string => `${clipId} ${sound.url}`;
@@ -125,7 +129,12 @@ const soundOf = (cast: Cast, sound: FrameSound): CastSound | undefined =>
 type Shown = {
   /** Back to front, and those about to show. */
   readonly pictures: readonly string[];
-  readonly sounds: readonly { readonly clipId: string; readonly track: string }[];
+  /** Those sounding, and those about to (`soon`). */
+  readonly sounds: readonly {
+    readonly clipId: string;
+    readonly track: string;
+    readonly soon?: true;
+  }[];
   readonly line?: string | undefined;
   readonly mouth?: string | undefined;
 };
@@ -151,9 +160,21 @@ function shownIn(timeline: Timeline, frame: Frame, ms: number): Shown {
       ? [clip.id]
       : [],
   );
+  const sounding = frame.sounds.map(({ clip }) => ({ clipId: clip.id, track: clip.track }));
+  const soon = timeline.clips.flatMap((clip) =>
+    (clip.track === "dialogue" ||
+      clip.track === "effects" ||
+      clip.track === "ambience" ||
+      clip.track === "music") &&
+    clip.startMs > ms &&
+    clip.startMs - ms <= SOUND_AHEAD_MS &&
+    !sounding.some((one) => one.clipId === clip.id)
+      ? [{ clipId: clip.id, track: clip.track, soon: true as const }]
+      : [],
+  );
   return {
     pictures: [...pictures, ...coming, ...next],
-    sounds: frame.sounds.map(({ clip }) => ({ clipId: clip.id, track: clip.track })),
+    sounds: [...sounding, ...soon],
     line: frame.line?.id,
     mouth: frame.mouth?.clip.id,
   };
@@ -212,6 +233,18 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     [reportOnce],
   );
 
+  // Those that were not there after the wait. A stack plays as its flat painting for this beat; a flat
+  // picture shows as soon as it arrives.
+  const [late, setLate] = useState<ReadonlySet<string>>(new Set());
+  const lateRef = useLatest(late);
+
+  // The first play waits for the pictures, so none pops in late. A later edit does not wait.
+  const [ready, setReady] = useState(false);
+  // A beat that starts by playing shows nothing of itself during that wait: what was there stays. A
+  // paused one, as in an editor, shows its moment at once.
+  const startedPlaying = useRef(playing);
+  const holding = useLatest(startedPlaying.current && playing && !ready);
+
   // The clock: `ms` was the time at `at`. While it stands still, `ms` is the time.
   const clock = useRef({ ms: props.atMs ?? 0, at: 0, running: false });
   const read = useCallback((): number => {
@@ -230,12 +263,14 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const cues = useRef(new Map<string, readonly MouthCue[]>());
 
   const frameNow = useCallback(
-    (ms: number): Frame =>
-      frameAt(latest.current.timeline, ms, {
+    (ms: number): Frame => {
+      const frame = frameAt(latest.current.timeline, ms, {
         reducedMotion: latest.current.reducedMotion,
         silent: silent.current,
-      }),
-    [latest],
+      });
+      return holding.current ? { pictures: [], sounds: frame.sounds } : frame;
+    },
+    [latest, holding],
   );
   const [shown, setShown] = useState<Shown>(NOTHING);
   const shownRef = useRef<Shown>(NOTHING);
@@ -248,7 +283,8 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       if (picture === undefined || clip?.track !== "picture") return undefined;
       if (now.cameraMoves === false) return undefined;
       const flat =
-        picture.layers === undefined || picture.layers.some((l) => brokenRef.current.has(l.url));
+        picture.layers === undefined ||
+        picture.layers.some((l) => brokenRef.current.has(l.url) || lateRef.current.has(l.url));
       return posesAt(
         {
           timeline: now.timeline,
@@ -261,7 +297,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         ms,
       );
     },
-    [latest, castRef, brokenRef],
+    [latest, castRef, brokenRef, lateRef],
   );
 
   /** Puts every element where it belongs `ms` into the beat. */
@@ -313,13 +349,19 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const sound = useCallback(
     (frame: Frame) => {
       const { muted = false, volume = 1, resume } = latest.current;
+      const now = new Set<Voice>();
       for (const one of frame.sounds) {
         const media = soundOf(castRef.current, one);
         const voice = media && voices.current.get(soundKey(one.clip.id, media));
         if (media === undefined || voice === undefined) continue;
+        now.add(voice);
         const { el } = voice;
+        const came =
+          voice.tookOverAt === undefined
+            ? 1
+            : Math.min(1, (performance.now() - voice.tookOverAt) / BED_FADE_MS);
         el.muted = muted;
-        el.volume = Math.min(1, Math.max(0, one.gain * volume));
+        el.volume = Math.min(1, Math.max(0, one.gain * volume * came));
         if (!clock.current.running) {
           if (!el.paused) el.pause();
           voice.asked = false;
@@ -337,6 +379,8 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           if (from !== undefined) {
             start = from * 1000;
             voice.shiftMs = start - one.offsetMs;
+            voice.tookOverAt = performance.now();
+            el.volume = 0;
           }
           voice.resumed = true;
           // Set only when it is not there already: a seek costs a moment of silence.
@@ -369,6 +413,12 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           el.currentTime = want / 1000;
           voice.settledAt = performance.now();
         }
+      }
+      // Laid out for later, or moved later by an edit.
+      for (const voice of voices.current.values()) {
+        if (now.has(voice)) continue;
+        if (!voice.el.paused) voice.el.pause();
+        voice.asked = false;
       }
     },
     [latest, castRef, report],
@@ -438,8 +488,6 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     raf.current = requestAnimationFrame(step);
   }, [tick]);
 
-  // The first play waits for the pictures, so none pops in late. A later edit does not wait.
-  const [ready, setReady] = useState(false);
   const began = playing || ready;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the first play preloads.
   useEffect(() => {
@@ -454,8 +502,13 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       live = false;
       clearTimeout(timer);
       for (const [url, clipId] of waiting) {
-        brokenPicture(url, clipId, `did not arrive within ${PRELOAD_MS / 1000} seconds`);
+        reportOnce(
+          `stage-player: picture \`${url}\` did not arrive within ${PRELOAD_MS / 1000} seconds.`,
+          "STAGE_PICTURE",
+          clipId,
+        );
       }
+      setLate(new Set(waiting.keys()));
       setReady(true);
     };
     const timer = setTimeout(done, PRELOAD_MS);
@@ -542,6 +595,12 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     wake();
   }, [timeline, cast, reducedMotion, read, setClock, latest, show, wake]);
 
+  // The drawing loop rests after the end, and what still sounds then has to follow these too.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of either is the trigger.
+  useLayoutEffect(() => {
+    sound(frameNow(read()));
+  }, [props.muted, props.volume, sound, frameNow, read]);
+
   const running = playing && ready;
   useEffect(() => {
     setClock(read(), running);
@@ -574,8 +633,10 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   }, [lineId, captionId, caption, latest]);
 
   const beds = shown.sounds
-    .flatMap(({ clipId, track }) =>
-      track === "ambience" || track === "music" ? [`${BED_CHANNEL[track]} ${clipId}`] : [],
+    .flatMap(({ clipId, track, soon }) =>
+      !soon && (track === "ambience" || track === "music")
+        ? [`${BED_CHANNEL[track]} ${clipId}`]
+        : [],
     )
     .join("|");
   const bedsBefore = useRef("");
@@ -625,10 +686,13 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         const ms = read();
         const frame = frameNow(ms);
         const { durationMs } = now.timeline;
-        // During a transition, the picture coming in is the one that stays.
-        const last = clipsOn(now.timeline, "picture")
-          .filter((clip) => clip.startMs <= ms)
-          .at(-1);
+        // During a transition, the picture coming in is the one that stays. One that never showed
+        // does not.
+        const last = holding.current
+          ? undefined
+          : clipsOn(now.timeline, "picture")
+              .filter((clip) => clip.startMs <= ms)
+              .at(-1);
         const picture = last && castRef.current.pictures.get(last.id);
         let held: HeldMedia | undefined;
         if (last !== undefined && picture !== undefined) {
@@ -663,7 +727,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         return { picture: held, beds };
       },
     }),
-    [latest, castRef, read, frameNow, posesOf],
+    [latest, castRef, read, frameNow, posesOf, holding],
   );
 
   // One function for each key: React lets go of an element when its ref function changes, and for a
@@ -701,7 +765,8 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           const picture = cast.pictures.get(clipId);
           if (picture === undefined) return null;
           const whole =
-            picture.layers === undefined || picture.layers.some((layer) => broken.has(layer.url));
+            picture.layers === undefined ||
+            picture.layers.some((layer) => broken.has(layer.url) || late.has(layer.url));
           const urls = whole ? [picture.url] : (picture.layers?.map((layer) => layer.url) ?? []);
           return (
             <div

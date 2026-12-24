@@ -78,6 +78,20 @@ test(
       await expect(board.locator(".bt-travel img")).toHaveCount(0);
       await expect(board.locator('.stage-speaker[data-character="warden"]')).toBeVisible();
 
+      // A picture on its way in lies over the other pictures and under the speaker.
+      const order = await board.evaluate(() => {
+        const speaker = document.querySelector<HTMLElement>(".stage-speaker");
+        const picture = document.querySelector<HTMLElement>(".stage-picture");
+        if (!speaker || !picture) return null;
+        picture.style.zIndex = "1";
+        for (const el of [speaker, picture]) el.style.pointerEvents = "auto";
+        const { left, top, width, height } = speaker.getBoundingClientRect();
+        const at = document.elementsFromPoint(left + width / 2, top + height / 2);
+        return [at.indexOf(speaker), at.indexOf(picture)];
+      });
+      expect(order?.[0]).toBeGreaterThanOrEqual(0);
+      expect(order?.[1]).toBeGreaterThan(order?.[0] ?? 0);
+
       // Halfway, the TV page loads again and the beat starts over.
       await board.reload();
       await expect(band).toHaveText("Hear the herald in Greyford. Then open the forest road.", {

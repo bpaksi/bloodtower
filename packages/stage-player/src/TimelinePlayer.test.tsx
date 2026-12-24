@@ -287,6 +287,46 @@ describe("pictures", () => {
     expect([...shown].map((el) => el.getAttribute("src"))).toEqual(["/p/whole.webp"]);
   });
 
+  it("shows nothing of the beat while it waits, and what was there stays", async () => {
+    loads["b.webp"] = "never";
+    const onLine = vi.fn();
+    const timeline = beat(
+      5000,
+      picture("a", 0, 3000, "through-black"),
+      picture("b", 3000, 2000),
+      line("one", 0, 1000),
+    );
+    const view = render(player({ timeline, onLine }));
+    const veil = () => document.querySelector<HTMLElement>(".stage-veil")?.style.opacity;
+    await pass(2000);
+    expect(picturesOn()).toEqual([]);
+    expect(veil()).toBe("0");
+    expect(caption()).toBeUndefined();
+    expect(onLine.mock.calls.flat().filter(Boolean)).toEqual([]);
+    await pass(PRELOAD_MS - 2000 + 100);
+    expect(Number(veil())).toBeGreaterThan(0.5);
+    expect(caption()).toBe("The road is closed.");
+
+    // Paused from the start, as in an editor, it shows its moment without a wait.
+    view.unmount();
+    render(player({ timeline, playing: false, atMs: 1000 }));
+    expect(picturesOn()).toEqual([["a", 1]]);
+  });
+
+  it("shows a flat picture that comes after the wait", async () => {
+    loads["b.webp"] = "never";
+    const onError = vi.fn();
+    render(
+      player({ timeline: beat(9000, picture("a", 0, 6000), picture("b", 6000, 3000)), onError }),
+    );
+    await pass(PRELOAD_MS + 6500);
+    const late = document.querySelector<HTMLImageElement>('[data-clip="b"] img');
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(String), "STAGE_PICTURE", "b");
+    expect(late?.hidden).toBe(false);
+    if (late) fireEvent.error(late);
+    expect(late?.hidden).toBe(true);
+  });
+
   it("shows a stack's images back to front, the front one moving the most", async () => {
     const timeline = beat(
       4000,
@@ -340,6 +380,38 @@ describe("sounds and lines", () => {
     expect(audio("one.ogg")[0]?.volume).toBe(0.5);
     await pass(2500 + BED_FADE_MS);
     expect(audio("wind.ogg")[0]?.volume).toBe(0.5);
+  });
+
+  it("follows mute and volume after the end, when nothing is drawn any more", async () => {
+    const timeline = beat(1000, bed("ambience", "wind", 0, 1000));
+    const view = render(player({ timeline }));
+    await pass(3000);
+    const [wind] = audio("wind.ogg");
+    expect(wind?.paused).toBe(false);
+    view.rerender(player({ timeline, muted: true, volume: 0.25 }));
+    expect(wind?.muted).toBe(true);
+    expect(wind?.volume).toBe(0.25);
+  });
+
+  it("fetches a sound before its time, and starts and tells of it on time", async () => {
+    const onBed = vi.fn();
+    const timeline = beat(6000, line("one", 3000, 1000), bed("ambience", "wind", 3000, 3000));
+    const view = render(player({ timeline, onBed }));
+    await pass(2000);
+    expect(audio("one.ogg")).toHaveLength(1);
+    expect(plays).toEqual([]);
+    expect(onBed).not.toHaveBeenCalled();
+    await pass(1200);
+    expect(plays).toHaveLength(2);
+    expect(onBed).toHaveBeenCalledExactlyOnceWith("ambient");
+    // Moved later while it plays, it stops until then.
+    view.rerender(
+      player({
+        timeline: beat(6000, line("one", 4000, 1000), bed("ambience", "wind", 3000, 3000)),
+        onBed,
+      }),
+    );
+    expect(audio("one.ogg")[0]?.paused).toBe(true);
   });
 
   it("tells a host each line and draws no caption when the host does", async () => {
@@ -564,6 +636,11 @@ describe("inside <StagePlayer />", () => {
     view.rerender(on("two", "opening"));
     await pass(100);
     expect(audio("wind.ogg").map((el) => Math.round(el.currentTime))).toEqual([7, 7]);
+    // One comes in as the other goes out, so it does not swell.
+    const own = document.querySelector<HTMLAudioElement>(
+      "[data-timeline] audio[src='/p/wind.ogg']",
+    );
+    expect(own?.volume).toBeLessThan(0.3);
     await pass(BED_FADE_MS + 100);
     expect(audio("wind.ogg")).toHaveLength(1);
   });
