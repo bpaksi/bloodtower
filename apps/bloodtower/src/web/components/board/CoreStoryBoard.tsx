@@ -31,6 +31,7 @@ import { SealBreak } from "./SealBreak";
 import { SharedHelp } from "./SharedHelp.tsx";
 import { SkullCue } from "./SkullCue.tsx";
 import { StartupBoard } from "./StartupBoard";
+import type { StageTimelineNow } from "./stageTimeline.ts";
 import { TombBoard } from "./TombBoard";
 import { TowerBoard } from "./TowerBoard.tsx";
 import { TravelScene } from "./TravelScene.tsx";
@@ -98,11 +99,14 @@ export const storyBoardVariant = (
 /** v2 story board. Startup is a centred dialog. Play uses the v4.1 bronze frame shell. Display only. */
 export function CoreStoryBoard({
   view,
+  timeline = null,
   debug,
   voiceVolume,
   onNarrationEnd,
 }: {
   view: BoardView;
+  /** The timeline on stage (#1295), when the beat is one. */
+  timeline?: StageTimelineNow | null | undefined;
   debug?: boolean;
   /** The board's voice level, 0 to 1. */
   voiceVolume?: number | undefined;
@@ -183,9 +187,16 @@ export function CoreStoryBoard({
       : [];
   // The first-move line (DEC-963) holds the band until the first group moves. Nothing else speaks then.
   const firstMove = travelling ? (view.firstMove ?? null) : null;
+  // A timeline with lines has the band: each line for its own time, and nothing in the gaps.
+  const timelineLines =
+    timeline !== null && timeline.seq === view.stage?.seq && timeline.lines
+      ? timeline.line === null
+        ? []
+        : [timeline.line]
+      : null;
   // The opening said the arrival's words already, and day 1 opens on its picture alone (#1183).
   const said = view.stage?.context.game_start === true;
-  const captions: string[] = captionHint
+  const captions: readonly string[] = captionHint
     ? [hint?.text ?? ""]
     : firstMove
       ? [firstMove.line]
@@ -197,11 +208,13 @@ export function CoreStoryBoard({
             ? [prologue]
             : layer === "place" && place && !quest
               ? [place.caption]
-              : !said && view.stage?.stage.captions && view.stage.stage.captions.length > 0
-                ? view.stage.stage.captions.slice(0, 2)
-                : view.narration && !momentId
-                  ? [view.narration.text]
-                  : [];
+              : timelineLines !== null
+                ? timelineLines
+                : !said && view.stage?.stage.captions && view.stage.stage.captions.length > 0
+                  ? view.stage.stage.captions.slice(0, 2)
+                  : view.narration && !momentId
+                    ? [view.narration.text]
+                    : [];
 
   return (
     <main
@@ -355,6 +368,7 @@ export function CoreStoryBoard({
           <TravelScene
             table={table}
             stage={view.stage}
+            timeline={timeline}
             plate={travelling}
             waiting={waiting}
             first={firstMove?.group}
