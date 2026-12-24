@@ -181,21 +181,27 @@ export function CoreStoryBoard({
           .map((option) => questGainLine(option)?.replace(/^\+/, ""))
           .filter(Boolean)
       : [];
+  // The first-move line (DEC-963) holds the band until the first group moves. Nothing else speaks then.
+  const firstMove = travelling ? (view.firstMove ?? null) : null;
+  // The opening said the arrival's words already, and day 1 opens on its picture alone (#1183).
+  const said = view.stage?.context.game_start === true;
   const captions: string[] = captionHint
     ? [hint?.text ?? ""]
-    : offers.length === 2
-      ? [`Which would serve us better — ${offers.join(" or ")}?`]
-      : visibleQuest
-        ? []
-        : prologue && momentId !== "grey-stair.03"
-          ? [prologue]
-          : layer === "place" && place && !quest
-            ? [place.caption]
-            : view.stage?.stage.captions && view.stage.stage.captions.length > 0
-              ? view.stage.stage.captions.slice(0, 2)
-              : view.narration && !momentId
-                ? [view.narration.text]
-                : [];
+    : firstMove
+      ? [firstMove.line]
+      : offers.length === 2
+        ? [`Which would serve us better — ${offers.join(" or ")}?`]
+        : visibleQuest
+          ? []
+          : prologue && momentId !== "grey-stair.03"
+            ? [prologue]
+            : layer === "place" && place && !quest
+              ? [place.caption]
+              : !said && view.stage?.stage.captions && view.stage.stage.captions.length > 0
+                ? view.stage.stage.captions.slice(0, 2)
+                : view.narration && !momentId
+                  ? [view.narration.text]
+                  : [];
 
   return (
     <main
@@ -346,7 +352,13 @@ export function CoreStoryBoard({
       <BoardFrame lanternLit={lanternLit} captions={captions} captionHint={captionHint}>
         {/* @bt-visual-ignore: the painting is part of the "move" look */}
         {onRoad ? (
-          <TravelScene table={table} stage={view.stage} plate={travelling} waiting={waiting} />
+          <TravelScene
+            table={table}
+            stage={view.stage}
+            plate={travelling}
+            waiting={waiting}
+            first={firstMove?.group}
+          />
         ) : null}
         {paused ? (
           <DialogFrame size="compact" className="bt-ink-in" data-tower-quiet="" role="status">
@@ -456,6 +468,7 @@ export function CoreStoryBoard({
             key={momentId}
             momentId={momentId}
             village={Boolean(prologue)}
+            together={view.opensTogether}
             voiceVolume={voiceVolume ?? 1}
           />
         ) : null}

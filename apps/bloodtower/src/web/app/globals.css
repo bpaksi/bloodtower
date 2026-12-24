@@ -420,6 +420,16 @@ body {
   margin-top: 0.6rem;
 }
 
+/* The first-move line (DEC-963), above the move controls it is about. */
+.bt-first-move {
+  margin: 0 0 0.4rem;
+  padding: 0.7rem 0.9rem;
+  border-left: 4px solid var(--bt-accent);
+  background: rgb(245 196 81 / 0.08);
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
 .bt-tower-up {
   text-align: center;
   color: var(--bt-muted);

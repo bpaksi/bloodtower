@@ -49,6 +49,8 @@ export type BeatSnapshot = {
   battles: { won: number; retreated: number; fallen: number };
   tomb: TombSnap | null;
   tower: boolean;
+  /** A group's turn is open. */
+  turn: boolean;
   /** The finale's ending is showing (the game's outcome scene). */
   ending: boolean;
   /** The Tower's last-choice vote is open. */
@@ -116,6 +118,7 @@ export const snapshotBeats = (state: ShellState): BeatSnapshot | null => {
         }
       : null,
     tower: state.loops.stack.some((row) => row.loopId === "tower"),
+    turn: state.loops.stack.some((row) => row.loopId === "group-turn"),
     ending: Boolean(game?.phase === "outcome" && game.outcome && game.end?.reason !== undefined),
     choice: state.loops.stack.some((row) => row.loopId === "tower-end"),
   };
@@ -214,6 +217,14 @@ export const beatsBetween = (
     push("chapter.start", id ? { chapter: id } : {});
   }
   if (after.day > before.day && before.day > 0) push("day.dawn", {});
+
+  // Heroes who start together arrive as day 1's first turn opens: nobody walked there (DEC-972).
+  const { start } = play.content;
+  if (after.turn && !before.turn && after.day === 1 && start.mode === "all-same") {
+    if (visit(play, `space:${start.space}`)) {
+      push("space.arrive", { ...spaceCtx(start.space), first_visit: true, game_start: true });
+    }
+  }
 
   for (const [groupId, now] of Object.entries(after.groups)) {
     const was = Object.hasOwn(before.groups, groupId) ? before.groups[groupId] : undefined;

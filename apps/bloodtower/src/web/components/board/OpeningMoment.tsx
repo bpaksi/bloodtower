@@ -181,20 +181,27 @@ const villageScenes: Record<string, [string, string]> = {
   "grey-stair.04": ["place.citadel", "The Citadel"],
 };
 
+/** The last picture when the heroes start in the village together (DEC-1009). */
+const TOGETHER: [string, string] = ["place.village", "Egan’s End"];
+
 export function OpeningMoment({
   momentId,
   village,
+  together = false,
   voiceVolume = 1,
 }: {
   momentId: string;
   village?: boolean;
+  /** This game's heroes start as one party, in the village. */
+  together?: boolean;
   /** The board's voice level, 0 with the sound off. */
   voiceVolume?: number;
 }) {
   if (momentId === "grey-stair.03") {
     return <KeeperScene keeperLine={village ? 2 : 0} volume={voiceVolume} />;
   }
-  const scene = village && villageScenes[momentId];
+  const scene =
+    village && (together && momentId === "grey-stair.04" ? TOGETHER : villageScenes[momentId]);
   if (scene) {
     const [asset, title] = scene;
     return (

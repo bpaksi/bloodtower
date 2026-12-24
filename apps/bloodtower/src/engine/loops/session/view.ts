@@ -84,18 +84,25 @@ import {
 import { lastChoiceLine, packedLine, QUEST_OPENING_LINES } from "../game/boardLines.ts";
 import { activeOutcome, isOnOutcome } from "../game/loop.ts";
 import {
+  GAME_LIST_STEP_ID,
   heldCount,
   onPurseStep,
   PURSE_STEP_LABEL,
   partyHeroIds,
   partySize,
   SPIN_ACTION,
+  setupDonePrompt,
   startsStory,
   storySettings,
   TOWER_SPIN_PROMPT,
   towerSpins,
 } from "../game/setupFlow.ts";
-import { type GroupTurnLocal, virtuePanelOf, virtuePromptId } from "../group-turn/loop.ts";
+import {
+  type GroupTurnLocal,
+  isBetweenMoves,
+  virtuePanelOf,
+  virtuePromptId,
+} from "../group-turn/loop.ts";
 import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests, tryQuests } from "../quest/store.ts";
 import {
@@ -111,7 +118,7 @@ import { tombLabel, tombSceneOf } from "../tomb/view.ts";
 import { activeLastChoice, TOWER_ACTION, TOWER_LOOP_ID, towerLabel } from "../tower/loop.ts";
 import { towerSceneOf } from "../tower/view.ts";
 import { checkTheBoard } from "./boardCheck.ts";
-import { BOARD_SET_UP_PROMPT } from "./enter.ts";
+import { BOARD_SET_UP_PROMPT, TOWER_LIST_DONE_PROMPT, TOWER_USE_ACTION } from "./enter.ts";
 import {
   FACING_LIGHT_ACTION,
   FACING_PICK_ACTION,
@@ -157,6 +164,7 @@ import {
   QUEST_WAITS_CAPTION,
 } from "./placeCaption.ts";
 import { isChoosing } from "./screens.ts";
+import { BOARD_LIST_ROWS, buildSetupList, listed } from "./setupList.ts";
 import { buildSkullCountView, stopNeedsCounts } from "./skullCount.ts";
 import { parseSkullPress, SKULL_PRESS_LABEL, skullCue } from "./skullDrops.ts";
 import { soundActions, soundStepOnBoard, VOLUME_LINE } from "./sound.ts";
@@ -194,7 +202,8 @@ const eventOptionLabel = (id: OptionId | undefined): string => {
 const START_STORY_LABEL = "Begin the story";
 
 const labelFor = (state: ShellState, promptId: string, actionId: string): string => {
-  if (promptId === BOARD_SET_UP_PROMPT) return "Board is set up";
+  if (promptId === BOARD_SET_UP_PROMPT) return "Done: the Board is ready";
+  if (promptId === TOWER_LIST_DONE_PROMPT) return "Done: the Tower is ready";
   const game = gameNumber(promptId);
   // Tonight's games: each row says how its game ended (DEC-214, C3/10 EV-06).
   if (game !== null && actionId === "open-game") {
@@ -207,7 +216,8 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     return state.playAgain ? "Confirm" : "Continue";
   }
   if (promptId.startsWith("continue-setup-")) {
-    return startsStory(state) ? START_STORY_LABEL : "Done";
+    if (startsStory(state)) return START_STORY_LABEL;
+    return promptId === setupDonePrompt(GAME_LIST_STEP_ID) ? "Done: this game is set" : "Done";
   }
   if (promptId === OPENING_SKIP_PROMPT) return "Skip story";
   if (actionId === "walk") {
@@ -282,9 +292,11 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     const kingdom = (["N", "E", "S", "W"] as const).find((id) => facingPickPrompt(id) === promptId);
     if (kingdom) return kingdomLabel(kingdom);
   }
-  if (promptId === "tower-connect" && actionId === "tower-connect") return "Connect Tower";
-  if (actionId === "play-without-tower") return "Play without Tower";
-  if (promptId === "tower-calibrate" && actionId === "tower-calibrate") return "Calibrate";
+  if (promptId === "tower-connect")
+    return actionId === TOWER_USE_ACTION ? "Use the Tower" : "Connect the Tower";
+  if (actionId === "play-without-tower") return "Play without the Tower";
+  if (promptId === "tower-calibrate" && actionId === "tower-calibrate")
+    return "Calibrate the Tower";
   if (actionId === PIECE_CHECK_CONFIRM_ACTION) return "Done";
   if (actionId === PIECE_CHECK_SKIP_ACTION) return "Skip";
   if (actionId === PIECE_CHECK_TURN_DRUMS_ACTION) return "Turn the drums";
@@ -1193,14 +1205,8 @@ const buildHint = (state: ShellState): HintView | null => {
 };
 
 const JOIN_LINE = "Scan with each iPad. Then pick who this iPad speaks for at the table.";
-/** SCR-022: the approved mockup wording, one line per step. */
-export const BASE_BOARD_STEPS = [
-  "Set the tower on the board.",
-  "Lay out the board, kingdom edges matched.",
-  "Sort the pieces: heroes, foes, skulls.",
-] as const;
-const TOWER_QUESTION = "Wake the tower, or play tonight without it?";
-const TOWER_FAILED_LINE = "The tower did not answer. Try again, or play without it.";
+const TOWER_QUESTION = "Use the Tower tonight?";
+const TOWER_FAILED_LINE = "The Tower did not answer. Try again, or play without it.";
 
 const LEVEL_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
@@ -1208,7 +1214,7 @@ const SKULL_COUNT_LINE = "How many skulls are on each building?";
 
 const STEP_NAME: Record<ShellState["screen"], string> = {
   "table-join": "Join",
-  "base-board": "Base board",
+  "base-board": "The Board",
   "tower-choice": "Tower",
   "tower-wake": "Tower",
   "pick-story": "Pick Story",
@@ -1314,6 +1320,10 @@ const openingMomentId = (state: ShellState): string | null => {
   return OPENING_MOMENTS[state.openingIndex] ?? null;
 };
 
+/** The heroes of this story start as one party (DEC-1009), as it was when the story started. */
+const startsTogether = (state: ShellState): boolean =>
+  (state.startedPlay?.start ?? state.playContent?.start)?.mode === "all-same";
+
 const showsFor = (state: ShellState, title: string, story: ShellStory | undefined): string => {
   if (openingMomentId(state)) {
     if (story?.card.id !== "ruined-keep") return OPENING_PLACEHOLDER;
@@ -1322,9 +1332,13 @@ const showsFor = (state: ShellState, title: string, story: ShellStory | undefine
         "Every seventh morning a cart leaves Greyford. Raiders wait on the forest road. Only the horse comes home.",
         "In the north, at Egan’s End, Tomas the herald waits by the well. Tomorrow is the seventh morning.",
         "Listen to the Keeper.",
-        partySize(state) === 1
-          ? "Your hero stands at the citadel gate. Tomas is at Egan’s End, in the north. Go and find him."
-          : "Your heroes stand at their citadel gates. Tomas is at Egan’s End, in the north. Who can reach him first?",
+        startsTogether(state)
+          ? partySize(state) === 1
+            ? "Your hero stands in Egan’s End. Tomas is at the well, and the forest road is dark. Where first?"
+            : "Your heroes stand together in Egan’s End. Tomas is at the well, and the forest road is dark. Where first?"
+          : partySize(state) === 1
+            ? "Your hero stands at the citadel gate. Tomas is at Egan’s End, in the north. Go and find him."
+            : "Your heroes stand at their citadel gates. Tomas is at Egan’s End, in the north. Who can reach him first?",
       ][state.openingIndex] ?? OPENING_PLACEHOLDER
     );
   }
@@ -1340,7 +1354,7 @@ const showsFor = (state: ShellState, title: string, story: ShellStory | undefine
     return `Day ${state.play.dayNumber}`;
   }
   if (state.screen === "table-join") return JOIN_LINE;
-  if (state.screen === "base-board") return BASE_BOARD_STEPS.join("\n");
+  if (state.screen === "base-board") return BOARD_LIST_ROWS.join("\n");
   if (state.screen === "tower-choice") {
     return state.enter?.failed ? TOWER_FAILED_LINE : TOWER_QUESTION;
   }
@@ -1349,12 +1363,17 @@ const showsFor = (state: ShellState, title: string, story: ShellStory | undefine
     if (facing) return facing;
     if (state.reconnect) {
       return state.reconnect.step === "calibrate"
-        ? "The tower is awake. Calibrate it from an iPad."
-        : "Calling the tower back...";
+        ? "The Tower is awake. Calibrate it from an iPad."
+        : "Calling the Tower back...";
     }
-    if (state.enter?.step === "calibrate") return "The tower is awake. Calibrate it from an iPad.";
-    if (state.enter?.step === "calibrating") return "Calibrating the tower...";
-    return "Waking the tower...";
+    const step = state.enter?.step;
+    if (step === "use") {
+      return state.enter?.failed ? TOWER_FAILED_LINE : "Stand it up, then connect it from an iPad.";
+    }
+    if (step === "ready") return "The Tower is ready.";
+    if (step === "calibrate") return "The Tower is awake. Calibrate it from an iPad.";
+    if (step === "calibrating") return "Calibrating the Tower...";
+    return "Connecting the Tower...";
   }
   if (state.screen === "pick-story") return title;
   if (state.screen === "not-playable") {
@@ -1489,7 +1508,9 @@ const startupLevels = (
 };
 
 const screenLabel = (state: ShellState): string => {
-  if (state.screen === "tower-choice" && state.enter?.failed) return "Tower not found";
+  if (state.enter?.failed && (state.screen === "tower-choice" || state.enter.step === "use")) {
+    return "Tower not found";
+  }
   if (state.screen === "setup") {
     const total = state.setupSteps.length;
     if (total === 0) return "Board setup";
@@ -1662,11 +1683,7 @@ const gearSnapshot = (state: ShellState): GearView => {
     setupSteps:
       state.setupSteps.length > 0
         ? state.setupSteps.map((step) => step.label)
-        : [
-            "Set the tower on the board.",
-            "Lay out the board, kingdom edges matched.",
-            "Sort the pieces: heroes, foes, skulls.",
-          ],
+        : [...BOARD_LIST_ROWS],
     helpScreen: helpScreenFor(state),
     firstHero: state.gearFirstHero,
   };
@@ -1754,10 +1771,35 @@ export const projectShellView = (
     hint: null,
     deviceHold: null,
     chance: null,
+    setupList: null,
+    firstMove: null,
     pieceCheck: null,
     // A Menu panel left open waits too: over the count nobody could close it. Back brings it back.
     ...(view.gear ? { gear: { ...view.gear, panel: null } } : {}),
     skullCount,
+  };
+};
+
+/**
+ * The first-move line (DEC-963), while the first group stands where it started with its turn open.
+ * Fix my position can move that group's piece, and the line would then name the wrong place.
+ */
+const buildFirstMove = (state: ShellState): ViewState["firstMove"] => {
+  const play = state.play;
+  const first = play?.turnOrder[0];
+  if (!play?.firstMove || state.screen !== "play" || play.dayNumber !== 1) return null;
+  const turn = state.loops.stack.find((frame) => frame.loopId === "group-turn")?.local as
+    | GroupTurnLocal
+    | undefined;
+  const group = play.groups.find((row) => row.id === first);
+  if (!group || !turn || turn.groupId !== first || !isBetweenMoves(play, turn)) return null;
+  const { start } = play.content;
+  if (start.mode === "all-same" && group.spaceId !== start.space) return null;
+  return {
+    line: play.firstMove.line,
+    ipad: play.firstMove.ipad,
+    group: listed(group.heroIds.map((heroId) => heroName(state, heroId))),
+    heroIds: [...group.heroIds],
   };
 };
 
@@ -1843,6 +1885,9 @@ const projectGameView = (state: ShellState, stats: GameStatsInput | null): ViewS
     deviceHold: !momentId && state.hint && state.screen === "play" ? state.hintHold : null,
     gear: gearSnapshot(state),
     chance: buildChance(state),
+    setupList: buildSetupList(state),
+    ...(momentId && startsTogether(state) ? { opensTogether: true } : {}),
+    firstMove: momentId ? null : buildFirstMove(state),
     pieceCheck: buildPieceCheckView(state, (id) => heroName(state, id)),
     countToStop: stopNeedsCounts(state),
   };

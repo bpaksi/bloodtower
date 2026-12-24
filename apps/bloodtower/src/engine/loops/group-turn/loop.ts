@@ -8,7 +8,7 @@ import {
 } from "../../rules/virtues/index.ts";
 import type { BoardGraph } from "../chapter/board.ts";
 import { neighborsOf, spaceName } from "../chapter/board.ts";
-import { groupById, type PlayState, playState } from "../chapter/playState.ts";
+import { endFirstMove, groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ENTER_COUNTS, isFallen, isGameLost, recordVisit } from "../day/clock.ts";
 import { dropEndsTurn } from "../day/night.ts";
 import { handleEncounterLeave } from "../encounter/loop.ts";
@@ -375,6 +375,7 @@ export const applyWalk = (groupId: string, targetSpaceId: string): boolean => {
   if (!neighbor) return false;
   group.cameFrom = group.spaceId;
   group.spaceId = targetSpaceId;
+  endFirstMove(play);
   return true;
 };
 
@@ -384,6 +385,7 @@ export const applyEnter = (groupId: string, spaceId: string): boolean => {
   if (!group || group.spaceId !== spaceId) return false;
   if (!canEnterHere(play, spaceId)) return false;
   group.insideBuilding = true;
+  endFirstMove(play);
   return true;
 };
 
@@ -426,15 +428,18 @@ export const virtuePressRefusal = (
 };
 
 /** The turn is over and the moves left are lost: End turn, or tonight's skull (DEC-149, DEC-1004). */
-export const endTurnNow = (local: GroupTurnLocal): GroupTurnLocal => ({
-  ...local,
-  ...(local.virtue ? { virtue: { ...local.virtue, open: false } } : {}),
-  movesLeft: 0,
-  awaitingPress: false,
-  landedOnBuildingWithNoMoves: false,
-  undo: [],
-  awaitEnd: false,
-});
+export const endTurnNow = (local: GroupTurnLocal): GroupTurnLocal => {
+  endFirstMove(playState());
+  return {
+    ...local,
+    ...(local.virtue ? { virtue: { ...local.virtue, open: false } } : {}),
+    movesLeft: 0,
+    awaitingPress: false,
+    landedOnBuildingWithNoMoves: false,
+    undo: [],
+    awaitEnd: false,
+  };
+};
 
 /** The group stands on the Board, between moves. Inside a building or the Tower it does not. */
 export const isBetweenMoves = (play: PlayState, local: GroupTurnLocal): boolean =>
@@ -479,6 +484,7 @@ export const handleGroupTurnPress = (
     ) {
       return { ...local, awaitingPress: false };
     }
+    endFirstMove(playState());
     return {
       ...local,
       movesLeft: local.movesLeft - 1,

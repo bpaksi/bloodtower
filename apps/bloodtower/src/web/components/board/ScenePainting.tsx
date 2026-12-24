@@ -16,6 +16,13 @@ export const paintingSrc = (failed: readonly string[], file: string): string | n
   return failed.includes(FALLBACK_PAINTING) ? null : FALLBACK_PAINTING;
 };
 
+/**
+ * A picture this narrow is a pack's placeholder file for art nobody has painted yet. It loads, so
+ * no error says so, and it would fill the frame with one flat colour. 0 is a drawing with no size.
+ */
+export const isUnpainted = (naturalWidth: number): boolean =>
+  naturalWidth > 0 && naturalWidth <= 64;
+
 /** What this page has already logged: a scene that comes back does not say it again. */
 const reported = new Set<string>();
 
@@ -71,6 +78,11 @@ export function ScenePainting({
 }) {
   const [stack, setStack] = useState<readonly string[]>([file]);
   const [failed, setFailed] = useState<readonly string[]>([]);
+  /** The scene has a better picture than this one: the painting before it stays under the next. */
+  const giveUp = (shown: string) => {
+    setStack((now) => now.filter((item) => item !== shown));
+    onLost?.(shown);
+  };
   useEffect(() => {
     setStack((now) => (now.at(-1) === file ? now : [...now.slice(-1), file]));
   }, [file]);
@@ -91,12 +103,22 @@ export function ScenePainting({
             src={src}
             alt=""
             data-stand-in={failed.includes(shown) ? "" : undefined}
+            onLoad={(event) => {
+              if (!onLost || shown !== file || !isUnpainted(event.currentTarget.naturalWidth)) {
+                return;
+              }
+              void reportPageLog({
+                level: "debug",
+                code: `${code}-unpainted`,
+                message: `The painting ${shown} is a placeholder file. The place's own picture shows.`,
+                source: "board",
+              });
+              giveUp(shown);
+            }}
             onError={() => {
               if (onLost && shown === file) {
                 failPainting(code, [], shown, "The place's own picture shows.");
-                // The painting before it stays under the one the scene gives next.
-                setStack((now) => now.filter((item) => item !== shown));
-                onLost(shown);
+                giveUp(shown);
                 return;
               }
               const lost = failPainting(code, failed, shown);

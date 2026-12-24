@@ -6,7 +6,6 @@ import { JoinQr } from "../../lib/qr";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import {
   asksFacing,
-  baseBoardSteps,
   CORNER_QR_SCREENS,
   claimAsk,
   claimCount,
@@ -30,6 +29,7 @@ import { GameStats } from "./GameStats.tsx";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HeroCard } from "./HeroCard";
 import { SettingsStage } from "./SettingsStage.tsx";
+import { SetupListPanel } from "./SetupListPanel.tsx";
 import { SharedHelp } from "./SharedHelp.tsx";
 import { SkullCountPanel } from "./SkullCountPanel.tsx";
 
@@ -209,28 +209,12 @@ function TableJoinPanel({ view }: { view: BoardView }) {
   );
 }
 
-function BaseBoardPanel({ view }: { view: BoardView }) {
-  return (
-    <div data-startup-panel="base-board">
-      <p className="bt-kicker">On the table</p>
-      <h1 className="bt-startup-title">Base board</h1>
-      <ol className="bt-base-steps" data-base-steps="">
-        {baseBoardSteps(view).map((line) => (
-          <li key={line} className="bt-startup-cue">
-            {line}
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 function TowerChoicePanel({ view }: { view: BoardView }) {
   const status = towerChoiceStatus(view);
   return (
     <div data-startup-panel="tower-choice">
-      <p className="bt-kicker">Optional</p>
-      <h1 className="bt-startup-title">The tower</h1>
+      <p className="bt-kicker">Tonight</p>
+      <h1 className="bt-startup-title">The Tower</h1>
       {/* biome-ignore lint/performance/noImgElement: landing painting already served as a static file */}
       <img className="bt-tower-still" src="/landing/hero.webp" alt="" />
       {status ? (
@@ -246,8 +230,8 @@ function TowerChoicePanel({ view }: { view: BoardView }) {
 function TowerWakePanel({ view }: { view: BoardView }) {
   return (
     <div data-startup-panel="tower-wake">
-      <p className="bt-kicker">{asksFacing(view) ? "On the Board" : "Optional"}</p>
-      <h1 className="bt-startup-title">The tower</h1>
+      <p className="bt-kicker">{asksFacing(view) ? "On the Board" : "Tonight"}</p>
+      <h1 className="bt-startup-title">The Tower</h1>
       <p className="bt-startup-cue" data-tower-progress="">
         {publicLine(view)}
       </p>
@@ -291,9 +275,6 @@ function SetupPanel({ view }: { view: BoardView }) {
       </p>
       <p className="bt-startup-cue" data-setup-instruction="">
         {progress.instruction}
-      </p>
-      <p className="bt-startup-cue">
-        Set the pieces on the table. This screen does not draw the board or mark the heroes.
       </p>
     </div>
   );
@@ -831,11 +812,20 @@ function StartupPanel({ view }: { view: BoardView }) {
   if (view.screen === "piece-check" && view.pieceCheck) {
     return <PieceCheckPanel pieceCheck={view.pieceCheck} />;
   }
+  if (view.setupList) {
+    const tower = view.setupList.id === "tower";
+    return (
+      <SetupListPanel
+        list={view.setupList}
+        status={tower ? publicLine(view) : undefined}
+        failed={tower && towerChoiceStatus(view) !== null}
+      />
+    );
+  }
   if (view.screen === "splash") return <SplashPanel view={view} />;
   if (view.screen === "pick-story") return <PickStoryPanel view={view} />;
   if (view.screen === "not-playable") return <NotPlayablePanel view={view} />;
   if (view.screen === "table-join") return <TableJoinPanel view={view} />;
-  if (view.screen === "base-board") return <BaseBoardPanel view={view} />;
   if (view.screen === "tower-choice") return <TowerChoicePanel view={view} />;
   if (view.screen === "tower-wake") return <TowerWakePanel view={view} />;
   if (view.screen === "game-settings") return <SettingsStage view={view} />;
@@ -902,6 +892,7 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
       data-board-layer="startup"
       data-screen={view.screen}
       data-setup-step={setupStep}
+      data-list={view.setupList?.id}
       data-piece-check-step={view.pieceCheck?.stepId ?? undefined}
       data-piece-check-number={view.pieceCheck?.stepNumber ?? undefined}
       data-unconfirmed-count={view.pieceCheck?.skippedCount ?? undefined}

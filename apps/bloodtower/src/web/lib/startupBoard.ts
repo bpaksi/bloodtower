@@ -23,7 +23,7 @@ export const isStartupScreen = (screen: ViewScreen): boolean => STARTUP_SCREENS.
 const STEP_NAME: Record<ViewScreen, string> = {
   splash: "Splash",
   "table-join": "Join",
-  "base-board": "Base board",
+  "base-board": "The Board",
   "tower-choice": "Tower",
   "tower-wake": "Tower",
   "pick-story": "Pick Story",
@@ -235,6 +235,9 @@ type Offers = { actions: readonly { open: boolean; promptId: string }[] };
 export const asksFacing = (view: Offers): boolean =>
   view.actions.some((action) => action.open && action.promptId.startsWith("tower-facing-"));
 
+const offers = (view: Offers, promptId: string): boolean =>
+  view.actions.some((action) => action.open && action.promptId === promptId);
+
 /** A side is lit and the kingdoms are offered. */
 export const asksKingdom = (view: Offers): boolean =>
   view.actions.some((action) => action.open && /^tower-facing-[NESW]$/.test(action.promptId));
@@ -249,12 +252,15 @@ export const waitingFor = (view: BoardView): string => {
     case "table-join":
       return "Waiting for the first iPad to join.";
     case "base-board":
-      return "Waiting for an iPad to say the board is set up.";
+      return "Press Done on an iPad when the Board is ready.";
     case "tower-choice":
-      return "Waiting for an iPad to connect the tower, or to play without it.";
+      return "Choose on any iPad.";
     case "tower-wake":
+      if (offers(view, "tower-list-done")) return "Press Done on an iPad when the Tower is ready.";
+      if (offers(view, "tower-connect")) return "Press Connect on an iPad.";
+      if (offers(view, "tower-calibrate")) return "Press Calibrate on an iPad.";
       if (asksKingdom(view)) return "Waiting for an iPad to name the kingdom.";
-      return asksFacing(view) ? "Waiting for an iPad to light one side." : "Waiting for the tower.";
+      return asksFacing(view) ? "Waiting for an iPad to light one side." : "Waiting for the Tower.";
     case "pick-story":
       return "Waiting for an iPad to choose a story.";
     case "game-settings":
@@ -267,6 +273,7 @@ export const waitingFor = (view: BoardView): string => {
       return "Waiting for an iPad to pick the party.";
     }
     case "setup":
+      if (view.setupList) return "Press Done on an iPad when it is set.";
       return "Waiting for an iPad to mark this step done.";
     case "piece-check":
       return "Waiting for an iPad to confirm or skip this step.";
@@ -284,12 +291,6 @@ export const waitingFor = (view: BoardView): string => {
       return "Waiting.";
   }
 };
-
-/** SCR-022: the base board setup steps, one per line on the screen level. */
-export const baseBoardSteps = (view: BoardView): string[] =>
-  publicLine(view)
-    .split("\n")
-    .filter((line) => line.trim() !== "");
 
 /**
  * Pick story starts with the volume step on the connect track (DEC-903). The line is at full

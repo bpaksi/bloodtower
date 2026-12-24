@@ -17,6 +17,7 @@ import { PROVING_GROUNDS_PLAY } from "./playContent.ts";
 import { createShellRegistry } from "./registry.ts";
 import type { ShellScreen } from "./screens.ts";
 import type { SkullCountState } from "./skullCount.ts";
+import type { StartedPlay } from "./storyPlay.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
@@ -84,9 +85,13 @@ export type EnterStep =
   | "join"
   | "board"
   | "choice"
+  /** The Tower was chosen: its list is on the TV and the table stands it up (DEC-1010, list B). */
+  | "use"
   | "connecting"
   | "calibrate"
   | "calibrating"
+  /** The Tower's facing is known; the list waits for its Done. */
+  | "ready"
   | FacingStep;
 
 export type EnterState = {
@@ -95,6 +100,8 @@ export type EnterState = {
   failed: boolean;
   /** The last light the facing question asked the Tower for. */
   light?: SideLight;
+  /** The Tower's list is on the TV, so the block ends with its Done. Absent in a log from before it. */
+  list?: true;
 };
 
 /** Tonight's tower choice. It lasts the session (DEC-152). */
@@ -251,6 +258,11 @@ export type ShellState = {
    * A pack with no tuning leaves only the supply here. Null before a story starts.
    */
   startTuning: unknown;
+  /**
+   * Where the story started and its first-move line, kept beside `startTuning` for the same reason.
+   * Null before a story starts. Absent in a save from before it: it started at `playContent.start`.
+   */
+  startedPlay?: StartedPlay | null;
   stage: "lobby" | "playing" | "paused" | "ended";
   pause: { cause: PauseCause; returnTo?: PauseReturn } | null;
   pauseSerial: number;
@@ -360,6 +372,7 @@ export const initialShellState = (input: {
     purseCue: 0,
     openingIndex: -1,
     startTuning: null,
+    startedPlay: null,
     stage: "lobby",
     pause: null,
     pauseSerial: 0,

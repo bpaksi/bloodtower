@@ -10,6 +10,10 @@ The words on screen are Loremaster's. This note names slots only. They are in [t
 
 > **Changed 2026-12-21 (Bob, #1186):** there is no Begin step. The last setup press starts the story, and the introduction plays by itself with Skip on every iPad. Where this file says Begin, read that press. DEC-962 and SCR-012 have the current words.
 
+> **Changed 2026-12-22 (Bob, #1183):** setup is three numbered lists with one Done each, not one step at a time (DEC-1010). In The Ruined Keep every hero starts together on Egan's End (DEC-1009), so nothing below about one hero per kingdom, or walking to the herald, still holds. Moves are a fixed 3, with no roll. The full setup guide is in 1.0.
+
+> **Changed 2026-12-24 (Bob, #1115):** The Ruined Keep's first-move line offers both chapter 1 quests. The words are in [the script](specs/ruined-keep-start-flow-script.md).
+
 ## Rulings
 
 | # | Ruling | By | Cards |

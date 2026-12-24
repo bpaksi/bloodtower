@@ -8,6 +8,7 @@ import {
   holdHeroesFromTest,
   installSessionSocketHook,
   setSoundAndKeep,
+  setUpTower,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { act, deviceMain } from "./support/device.ts";
@@ -885,10 +886,11 @@ const HELP_STOPS: Record<string, string> = {
     "Any iPad can change these, and the TV shows what is chosen. Tap Continue when the table agrees.",
   "starting-purse":
     "Roll once for the gold the party starts with. The die has four sides, each as likely as the next.",
-  "tower-choice": "Tap Connect Tower to play with the tower, or Play without Tower for tonight.",
+  "tower-choice":
+    "Tap Use the Tower to set it up now, or Play without the Tower for tonight. Neither moves it.",
   claim: "Tap Pick for the hero this iPad speaks for at the table.",
   "base-board-setup":
-    "Lay out the board and pieces as shown. Tap Board is set up when the table is ready.",
+    "Follow the numbered list on the TV. Tap Done when everything on it is in place.",
   "day-on-the-board": "A new day begins. Move your heroes, then choose where to go.",
   play: "The game is on. Follow the prompts on this iPad and the Story board.",
   "tower-lost": "The tower stopped answering and the game waits. Tap Reconnect, or Go on without.",
@@ -944,10 +946,7 @@ test(
       await act(page, "base-board-done", "board-set-up");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "tower-choice");
       await checkHelp(page, "tower-choice");
-      await act(page, "tower-connect", "tower-connect");
-      await act(page, "tower-calibrate", "tower-calibrate");
-      await act(page, "tower-facing-light", "tower-light-side");
-      await act(page, "tower-facing-N", "tower-facing");
+      await setUpTower(page);
       await setSoundAndKeep(page);
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
       await checkHelp(page, "pick-story");

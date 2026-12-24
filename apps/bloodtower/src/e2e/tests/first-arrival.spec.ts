@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { closeAll, startGame, WAIT_MS } from "./support/battle.ts";
 
-const PICTURE = readFileSync(
+/** A painting at its real size. The fixture pack's own pictures are 32 px placeholders. */
+const PICTURE = readFileSync(join(import.meta.dirname, "../../web/public/landing/hero.webp"));
+const PLACEHOLDER = readFileSync(
   join(import.meta.dirname, "../../../../../packs/fixture/story/assets/place-village.jpg"),
 );
 const STORY_FILE = "/packs/test/media/story-arrival.jpg";
@@ -45,7 +47,7 @@ test(
       await stageFirstArrival(board);
 
       await board.route(`**${STORY_FILE}`, (route) =>
-        route.fulfill({ body: PICTURE, contentType: "image/jpeg" }),
+        route.fulfill({ body: PICTURE, contentType: "image/webp" }),
       );
       await board.reload();
       await expect(story).toBeVisible({ timeout: WAIT_MS });
@@ -53,10 +55,24 @@ test(
       await expect(board.locator(".bt-travel img")).toHaveCount(1);
       await expect(board.locator('[data-error-code="travel-painting"]')).toHaveCount(0);
 
+      const own = board.locator(`.bt-travel img[src="${place}"]`);
+      // A placeholder file loads, so nothing is an error: the place's own painting shows (#1168).
+      await board.unroute(`**${STORY_FILE}`);
+      let sent = 0;
+      await board.route(`**${STORY_FILE}`, (route) => {
+        sent += 1;
+        return route.fulfill({ body: PLACEHOLDER, contentType: "image/jpeg" });
+      });
+      await board.reload();
+      await expect(own).toBeVisible({ timeout: WAIT_MS });
+      await expect.poll(() => sent).toBeGreaterThan(0);
+      await expect(story).toHaveCount(0);
+      await expect(plate).toBeVisible();
+      await expect(board.locator('[data-error-code="travel-painting"]')).toHaveCount(0);
+
       await board.unroute(`**${STORY_FILE}`);
       await board.route(`**${STORY_FILE}`, (route) => route.fulfill({ status: 404 }));
       await board.reload();
-      const own = board.locator(`.bt-travel img[src="${place}"]`);
       await expect(own).toBeVisible({ timeout: WAIT_MS });
       await expect
         .poll(() => own.evaluate((img) => (img as HTMLImageElement).naturalWidth))

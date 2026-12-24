@@ -1172,3 +1172,12 @@
     transition: none;
   }
 }
+
+/* UI-069: who moves first, on turn 1's plate only. */
+.bt-travel-plate .bt-travel-first {
+  margin: calc(4 * var(--u)) 0 0;
+  color: var(--bt-candle);
+  font-size: max(30px, 34 * var(--u));
+  font-family: var(--bt-font-label);
+  letter-spacing: 0.06em;
+}

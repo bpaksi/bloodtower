@@ -34,11 +34,19 @@ export type PlayContent = {
    * before it and in a hand-made test content: the event then keeps its defaults.
    */
   tuning?: unknown;
-  start: {
-    mode: "one-per-kingdom-citadel";
-    assignments: StartAssignment[];
-  };
+  start: StoryStart;
 };
+
+/**
+ * Where a story's heroes stand at the start: each at a home citadel, or all on `space` as one party
+ * (DEC-1009). Either way the assignments give each hero's home kingdom and their order.
+ */
+export type StoryStart =
+  | { mode: "one-per-kingdom-citadel"; assignments: StartAssignment[] }
+  | { mode: "all-same"; space: string; assignments: StartAssignment[] };
+
+/** What the table reads until the first group moves (DEC-963): the TV's line and that group's iPads'. */
+export type FirstMove = { line: string; ipad: string };
 
 export type GroupState = {
   id: string;
@@ -101,6 +109,11 @@ export type PlayState = {
    * `building:<id>`, `dungeon:<quest>`, `boss:<id>`). Absent in a save from before it: all new.
    */
   visited?: string[];
+  /**
+   * The first-move line, until the first group walks, enters or ends its turn. Then it is gone for
+   * good. Absent when the story has none, in a save from before it, and after Continue.
+   */
+  firstMove?: FirstMove;
   /** Input for the next child loop (group turn or encounter). */
   childInput:
     | { kind: "group-turn"; groupId: string; moves: number }
@@ -662,7 +675,8 @@ export const applyTestSeed = (play: PlayState, seed: string): void => {
   }
 };
 
-const seatTogetherForTest = (groups: GroupState[], turnOrder: string[]): GroupState[] => {
+/** One group of every hero, led by the first in turn order, with that hero's place. */
+const seatTogether = (groups: GroupState[], turnOrder: string[]): GroupState[] => {
   const ordered = turnOrder.flatMap((id) => groups.filter((group) => group.id === id));
   const lead = ordered[0];
   if (!lead) return groups;
@@ -688,9 +702,13 @@ export const initPlayState = (seed: string, content: PlayContent): PlayState => 
     group.order = orderMap.get(group.id) ?? group.order;
   }
   const shuffledOrder = [...groups].sort((a, b) => a.order - b.order).map((g) => g.id);
-  const seated = seed.endsWith(TEST_SEAT_TOGETHER)
-    ? seatTogetherForTest(groups, shuffledOrder)
-    : groups;
+  const { start } = content;
+  const seated =
+    start.mode === "all-same"
+      ? seatTogether(groups, shuffledOrder).map((group) => ({ ...group, spaceId: start.space }))
+      : seed.endsWith(TEST_SEAT_TOGETHER)
+        ? seatTogether(groups, shuffledOrder)
+        : groups;
   const turnOrder = seated === groups ? shuffledOrder : seated.map((group) => group.id);
 
   const play: PlayState = {
@@ -708,6 +726,11 @@ export const initPlayState = (seed: string, content: PlayContent): PlayState => 
   };
   applyTestSeed(play, seed);
   return play;
+};
+
+/** The first group moved, or its turn ended: the first-move line does not come back. */
+export const endFirstMove = (play: PlayState): void => {
+  delete play.firstMove;
 };
 
 export const groupById = (play: PlayState, groupId: string): GroupState | undefined =>

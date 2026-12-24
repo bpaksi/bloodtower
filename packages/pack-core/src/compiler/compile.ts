@@ -126,6 +126,7 @@ function runtimeOf(pack: MergedPack): unknown {
     day: pack.day,
     start: pack.start,
     setup: pack.setup,
+    first_move: pack.first_move,
     game: pack.game,
     chapters: pack.chapters,
     seals: pack.seals,

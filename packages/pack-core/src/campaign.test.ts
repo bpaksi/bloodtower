@@ -4,12 +4,15 @@ import {
   boardSchema,
   campaignTowerUnlockIssues,
   chaptersSchema,
+  firstMoveSchema,
   playersSchema,
   runtimePackSchema,
   sealsSchema,
   setupStepsSchema,
   sourceBasePackSchema,
   sourceStoryPackSchema,
+  storySetupSchema,
+  storyStartSchema,
 } from "./index.ts";
 
 const messages = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
@@ -185,6 +188,61 @@ describe("campaign structure", () => {
     expect(
       messages(setupStepsSchema.safeParse([{ id: "seals-and-skulls", label: "Seals" }])),
     ).toContain("P2-1: seals-and-skulls is an engine setup step, not a pack step.");
+  });
+
+  const manifest = (over: object = {}) => ({
+    markers: { placed: [{ space: "N-keep", count: 1 }], held: 2 },
+    skulls: { in_play: 22, spare: 2 },
+    box: ["the haggle die"],
+    ...over,
+  });
+
+  it("takes both start modes, and all-same names its space (DEC-1009)", () => {
+    const assignments = [{ hero: "hero-fighter", kingdom: "N" }];
+    const ok = (start: object) => storyStartSchema.safeParse(start).success;
+    expect(ok({ mode: "one-per-kingdom-citadel", assignments })).toBe(true);
+    expect(ok({ mode: "all-same", space: "N-keep", assignments })).toBe(true);
+    expect(ok({ mode: "all-same", assignments })).toBe(false);
+    expect(ok({ mode: "one-per-kingdom-citadel", space: "N-keep", assignments })).toBe(false);
+  });
+
+  it("holds each first-move line to a caption's length, in code points (DEC-963, DEC-576)", () => {
+    const ok = (move: object) => firstMoveSchema.safeParse(move).success;
+    expect(ok({ line: "a".repeat(120), ipad: "\u{1F56F}".repeat(120) })).toBe(true);
+    expect(ok({ line: "a".repeat(121), ipad: "Walk." })).toBe(false);
+    expect(ok({ line: "Walk.", solo: "a".repeat(121), ipad: "Walk." })).toBe(false);
+    expect(ok({ line: "Walk.", ipad: "" })).toBe(false);
+    expect(ok({ line: "Walk." })).toBe(false);
+  });
+
+  it("takes the older setup steps or a manifest whose pieces balance (DEC-1008, DEC-1010)", () => {
+    const parse = (setup: unknown) => messages(storySetupSchema.safeParse(setup));
+    expect(parse([{ id: "lay-tokens", label: "Lay" }])).toEqual([]);
+    expect(parse(manifest())).toEqual([]);
+    expect(parse(manifest({ markers: { placed: [], held: 2 } }))).toEqual([
+      "P2-1: quest markers placed and held add up to 3, not 2.",
+    ]);
+    expect(parse(manifest({ skulls: { in_play: 22, spare: 1 } }))).toEqual([
+      "P2-1: skulls in play and spare add up to 24, not 23 (DEC-1008).",
+    ]);
+    const twice = { space: "N-keep", count: 1 };
+    expect(parse(manifest({ markers: { placed: [twice, twice], held: 1 } }))).toEqual([
+      "P2-1: each space is listed once in markers.placed.",
+    ]);
+  });
+
+  it("checks a runtime pack's start and marker spaces against its Board", () => {
+    const assignments = [{ hero: "hero-fighter", kingdom: "N" }];
+    const pack = (space: string) =>
+      runtimePack({
+        start: { mode: "all-same", space, assignments },
+        setup: manifest({ markers: { placed: [{ space, count: 1 }], held: 2 } }),
+      });
+    expect(messages(runtimePackSchema.safeParse(pack("N-keep")))).toEqual([]);
+    expect(messages(runtimePackSchema.safeParse(pack("N-nowhere")))).toEqual([
+      'space "N-nowhere" does not exist in the pack.',
+      'space "N-nowhere" does not exist in the pack.',
+    ]);
   });
 
   it("rejects duplicate seal ids", () => {

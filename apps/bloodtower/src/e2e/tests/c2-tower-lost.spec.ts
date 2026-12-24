@@ -324,7 +324,7 @@ test("connect track: the pause, Go on without, and the stand-ins (EV-01, 02, 03,
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "tower-wake", {
       timeout: 20_000,
     });
-    await expect(boardMain(board.page)).toContainText("Calling the tower back...");
+    await expect(boardMain(board.page)).toContainText("Calling the Tower back...");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "tower-wake");
     await expect(bodyButtons(pad.page)).toHaveCount(0);
     await expect(pad.page.locator('button[data-action-id="reconnect-cancel"]')).toHaveCount(0);

@@ -159,3 +159,64 @@ describe("Pick story doors (C2-14, EV-03), from compiled pack-v3 packs (#952)", 
     }
   });
 });
+
+describe("a story's shared start, first-move line and setup manifest (#1166, #1114, #1168)", () => {
+  const ASSIGNMENTS = ["N", "E", "S", "W"].map((kingdom, index) => ({
+    hero: `hero-${"abcd"[index]}`,
+    kingdom,
+  }));
+  const setup = {
+    markers: { placed: [{ space: "N-egans-end", count: 1 }], held: 2 },
+    skulls: { in_play: 22, spare: 2 },
+    box: ["all cards"],
+  };
+
+  it("reach the play data, and one list replaces the pack's steps", async () => {
+    const first_move = { line: "Look up.", ipad: "Then choose." };
+    const start = { mode: "all-same", space: "N-egans-end", assignments: ASSIGNMENTS };
+    const edited = await compileEditedFixture(({ test }) =>
+      Object.assign(test, { start, setup, first_move }),
+    );
+    try {
+      const catalog = loadStoryCatalog(edited.packsDir);
+      expect(catalog.issues).toEqual([]);
+      const story = catalog.stories.find((item) => item.card.id === "test");
+      expect(story?.play).toMatchObject({ start, firstMove: first_move });
+      expect(story?.setup?.map((step) => step.id)).toEqual(["game-list"]);
+      expect(story?.setupManifest).toEqual(setup);
+    } finally {
+      edited.remove();
+    }
+  });
+
+  it("the older start and steps load as they did", () => {
+    const story = loadStoryCatalog(packsDir).stories.find((item) => item.card.id === "test");
+    expect(story?.play?.start).toEqual({
+      mode: "one-per-kingdom-citadel",
+      assignments: ASSIGNMENTS,
+    });
+    expect(story?.play?.firstMove).toBeUndefined();
+    expect(story?.setupManifest).toBeUndefined();
+    expect(story?.setup?.map((step) => step.id)).toEqual(["seals-and-skulls", "place-heroes"]);
+  });
+
+  it("a compiled pack that starts on a space the Board lacks is Not ready, and says why", () => {
+    const root = mkdtempSync(join(tmpdir(), "start-nowhere-"));
+    try {
+      for (const id of ["base", "test"])
+        cpSync(join(packsDir, id), join(root, id), { recursive: true });
+      const path = join(root, "test", "manifest.json");
+      const manifest = JSON.parse(readFileSync(path, "utf8"));
+      manifest.start = { mode: "all-same", space: "N-nowhere", assignments: ASSIGNMENTS };
+      manifest.board.spaces["N-nowhere"] = structuredClone(manifest.board.spaces["N-egans-end"]);
+      writeFileSync(path, JSON.stringify(manifest));
+      const catalog = loadStoryCatalog(root);
+      expect(catalog.issues.map((item) => item.message)).toContain(
+        'P2-1: story test starts on "N-nowhere", which is not on the Board, so it is listed as Not ready.',
+      );
+      expect(catalog.stories[0]?.card.playable).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
