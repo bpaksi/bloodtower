@@ -86,7 +86,6 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         authoring={{ ...ws.active.authoring, bindings: ws.active.bindings }}
         baseAuthoring={{ ...ws.base.authoring, bindings: ws.base.bindings }}
         autoCompile={config.autoCompile === true}
-        rendererSet={config.renderer !== undefined}
       />
     );
   } catch (error) {

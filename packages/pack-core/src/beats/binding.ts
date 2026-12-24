@@ -67,14 +67,48 @@ const bindingFields = {
   pool: beatPoolSchema,
 };
 
-/** A source binding may carry authoring notes; the compiler strips them. */
+/** The most text a beat's context, or a style, may hold. */
+export const CONTEXT_MAX = 4000;
+export const STYLE_MAX = 2000;
+
+/** How pictures and sound should look and feel. Authoring words: the compiler strips them. */
+export const styleSchema = z.string().max(STYLE_MAX);
+
+/** A source binding may carry authoring words; the compiler strips them. */
 export const beatBindingSchema = z.strictObject({
   ...bindingFields,
   notes: z.string().max(1000).optional(),
+  /** What happens in this beat. */
+  context: z.string().max(CONTEXT_MAX).optional(),
+  /** This beat's own style, in place of its story's or the base pack's. */
+  style: styleSchema.optional(),
 });
 
-/** A runtime binding: no authoring notes. */
+/** A runtime binding: no authoring words. */
 export const runtimeBeatBindingSchema = z.strictObject(bindingFields);
+
+export type StyleLevel = "beat" | "story" | "base";
+
+/**
+ * The style a beat uses and the level it comes from: the beat's own, then its story's, then the
+ * base pack's. A blank style counts as none. `undefined` when no level has one.
+ */
+export function beatStyle(
+  binding: { style?: string | undefined } | undefined,
+  story: { style?: string | undefined } | undefined,
+  base: { style?: string | undefined } | undefined,
+): { style: string; from: StyleLevel } | undefined {
+  const levels = [
+    ["beat", binding],
+    ["story", story],
+    ["base", base],
+  ] as const;
+  for (const [from, holder] of levels) {
+    const style = holder?.style?.trim();
+    if (style) return { style, from };
+  }
+  return undefined;
+}
 
 type BindingLike = {
   id: string;

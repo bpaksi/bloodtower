@@ -146,6 +146,7 @@ function assetFacts(
         status: asset.refs.length === 0 ? "missing" : "final",
       };
     case "composite":
+    case "timeline":
     case "chain": {
       const speaker = asset.type === "composite" ? asset.layers.speaker : undefined;
       const broken = refsOf(asset).some((ref) => !assets.has(ref));
@@ -384,6 +385,7 @@ const assetType = (asset: SourceAsset): BoundType => {
     case "pool":
       return "pool";
     case "composite":
+    case "timeline":
     case "chain":
       return "sequence";
   }

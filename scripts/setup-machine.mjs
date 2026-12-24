@@ -2,11 +2,10 @@
 // `pnpm setup:machine [--root <dir>] [--dry-run]` (#995): brings a machine to a ready game-testing
 // table under `BLOODTOWER_HOME` (#994's layout, docs/machine-setup.md). Safe to rerun.
 //
-// It clones or fetches bloodtower, the three pack repos (into `packs-src/`) and asset-studio, runs
-// `git lfs pull` in each pack repo, `pnpm install` in bloodtower and asset-studio, builds
-// asset-studio, makes `work/`,
-// `data/` and `asset-studio-work/`, release-compiles every pack into `packs/<pack id>/`, writes
-// `bloodtower.env.example` when it is missing, and checks the table.
+// It clones or fetches bloodtower and the three pack repos (into `packs-src/`), runs `git lfs pull`
+// in each pack repo and `pnpm install` in bloodtower, makes `work/` and `data/`, release-compiles
+// every pack into `packs/<pack id>/`, writes `bloodtower.env.example` when it is missing, and checks
+// the table.
 //
 // It never resets, checks out or merges, and deletes only a folder its own failed clone just made.
 // A repo folder with uncommitted or untracked changes, unpushed commits, no upstream, a detached
@@ -15,7 +14,7 @@
 // is behind is fetched and fast-forwarded only. The dry run applies the same skip rules.
 //
 // Exit 1 for no root, a missing or broken Node, pnpm or git-lfs, a failed clone, fetch, git query,
-// `git lfs pull`, install, build or release compile. A busy port, an old Node and a missing Bloodtower
+// `git lfs pull`, install or release compile. A busy port, an old Node and a missing Bloodtower
 // build are warnings only.
 import { execFileSync } from "node:child_process";
 import {
@@ -45,17 +44,10 @@ export const PACK_REPOS = [
 ];
 
 /** Every repo the command clones, and its folder under the root. */
-export const REPOS = [
-  { name: "bloodtower", dir: "bloodtower", install: true },
-  ...PACK_REPOS,
-  { name: "asset-studio", dir: "asset-studio", install: true, build: true },
-];
-
-/** pack-core's one-asset renderer (`PACK_STUDIO_RENDERER`), in the bloodtower clone. */
-const RENDERER = "bloodtower/packages/pack-core/src/studio/asset-studio-renderer.ts";
+export const REPOS = [{ name: "bloodtower", dir: "bloodtower", install: true }, ...PACK_REPOS];
 
 /** The folders the command makes when they are missing (repo folders aside). */
-const FOLDERS = ["work", "data", "asset-studio-work", "packs-src", "packs"];
+const FOLDERS = ["work", "data", "packs-src", "packs"];
 
 /** Bloodtower 4787, the web page 3000 (`pnpm dev`) and artdesign 4799. */
 export const PORTS = [
@@ -110,8 +102,6 @@ export function envTemplate(root) {
     `BLOODTOWER_HOME=${shellQuote(root)}`,
     `PACKS_DIR=${shellQuote(join(root, "packs"))}`,
     `ARTDESIGN_PACKS_ROOT=${shellQuote(join(root, "packs-src"))}`,
-    "# The one-asset render program; it runs the asset-studio built beside bloodtower/.",
-    `PACK_STUDIO_RENDERER=${shellQuote(join(root, RENDERER))}`,
     "# Optional Gamefoundry Docker service (a sibling checkout outside the root, never started here).",
     "GAMEFOUNDRY_URL='http://127.0.0.1:8000'",
     "",
@@ -400,7 +390,6 @@ export async function setupMachine({
     const dir = join(root, repo.dir);
     if (dryRun) {
       log(`  ${would}run pnpm install --frozen-lockfile in ${repo.dir}`);
-      if (repo.build) log(`  ${would}run pnpm run build in ${repo.dir}`);
       continue;
     }
     if (!ready.has(repo)) {
@@ -412,14 +401,6 @@ export async function setupMachine({
       exec("pnpm", ["install", "--frozen-lockfile"], dir);
     } catch (error) {
       fail(`pnpm install in ${repo.dir} failed: ${errorText(error)}`);
-      continue;
-    }
-    if (!repo.build) continue;
-    try {
-      log(`  pnpm run build in ${repo.dir}`);
-      exec("pnpm", ["run", "build"], dir);
-    } catch (error) {
-      fail(`pnpm run build in ${repo.dir} failed: ${errorText(error)}`);
     }
   }
 

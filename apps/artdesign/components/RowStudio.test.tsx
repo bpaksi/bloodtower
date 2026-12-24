@@ -150,96 +150,53 @@ describe("RowStudio", () => {
       />,
     );
 
-  it("renders one asset only after the author confirms the paid render", async () => {
+  it("adds a file over a final asset only once the box is ticked", async () => {
     const ctx = ctxWith(offline);
-    const confirm = vi.fn(() => false);
     const row = rowOf("assets:sage-mouth");
     const value = { ...(row.value as object), status: "final" };
-    render(
-      <RowStudio
-        ctx={ctx}
-        row={{ ...row, value }}
-        editable
-        authoringOp={vi.fn()}
-        confirm={confirm}
-      />,
-    );
-    const button = screen.getByRole("button", { name: "Render new take" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("Render over a final asset"));
-    fireEvent.click(button);
-    expect(confirm).toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    confirm.mockReturnValue(true);
-    fireEvent.click(button);
+    render(<RowStudio ctx={ctx} row={{ ...row, value }} editable authoringOp={vi.fn()} />);
+    const picker = screen.getByLabelText("Add a take") as HTMLInputElement;
+    expect(picker.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Replace a final asset"));
+    fireEvent.change(picker, { target: { files: [new File(["x"], "mouth.png")] } });
     await vi.waitFor(() => expect(ctx.afterWrite).toHaveBeenCalled());
-    expect(sent()).toEqual([
-      {
-        url: "/api/studio",
-        body: {
-          pack: "base",
-          action: "renderAsset",
-          id: "sage-mouth",
-          mode: "studio",
-          confirm: "paid",
-          final: true,
-        },
-      },
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const form = init.body as FormData;
+    expect(url).toBe("/api/studio/take");
+    expect(["pack", "id", "final"].map((name) => form.get(name))).toEqual([
+      "base",
+      "sage-mouth",
+      "true",
     ]);
   });
 
-  it("leaves what stands on the easel to its Create, and offers AI art for a mouth set", () => {
+  it("leaves what stands on the easel to its Create, and takes a file for a mouth set", () => {
     for (const row of ["assets:sage-portrait", "assets:gate-sfx"]) {
       studio(ctxWith(offline), row);
       expect(screen.getByRole("button", { name: "Redo" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Render new take" })).toBeNull();
+      expect(screen.queryByLabelText("Add a take")).toBeNull();
       cleanup();
     }
     studio(ctxWith(offline), "assets:sage-mouth");
-    expect(screen.getByLabelText("Render mode")).toBeTruthy();
-  });
-
-  it("shows the renderer's own code when a take fails", async () => {
-    fetchMock.mockImplementation(async () =>
-      Response.json({
-        failed: { id: "sage-mouth", code: "AS-CONFIG-1", message: "no work folder" },
-      }),
-    );
-    const ctx = ctxWith(offline);
-    studio(ctx, "assets:sage-mouth");
-    fireEvent.click(screen.getByRole("button", { name: "Render new take" }));
-    expect(await screen.findByText("AS-CONFIG-1")).toBeTruthy();
-    expect(ctx.notify).toHaveBeenCalledWith({
-      code: "AS-CONFIG-1",
-      message: "sage-mouth: no work folder",
-    });
-    expect(ctx.afterWrite).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Add a take")).toBeTruthy();
   });
 
   const glow = { id: "glow.sage-portrait", file: "masters/glow.sage-portrait.png", pack: "base" };
 
-  it("shows a glow mask and says when studio mode needs a hand-placed one", async () => {
+  it("shows a glow mask, and uses a hand-placed one", async () => {
     fetchMock.mockImplementation(async (_url, init) => {
       const { action } = JSON.parse(String((init as RequestInit).body));
-      return action === "glow"
-        ? Response.json({ glow: { ...glow, exists: false } })
-        : Response.json({ failed: { id: glow.id, code: "AS-GLOW-2", message: "put a PNG there" } });
+      return Response.json({ glow: { ...glow, exists: action === "adoptGlow", status: "draft" } });
     });
-    const confirm = vi.fn(() => true);
-    studio(ctxWith(offline), "assets:sage-portrait", confirm);
+    const ctx = ctxWith(offline);
+    studio(ctx, "assets:sage-portrait");
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Glow mask" }));
     expect(await screen.findByText(/No mask yet/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Use hand-placed mask" }));
-    expect(await screen.findByText("AS-GLOW-2")).toBeTruthy();
-    expect(confirm).not.toHaveBeenCalled();
-    expect(sent()[1]?.body).toEqual({
-      pack: "base",
-      action: "renderGlow",
-      id: "sage-portrait",
-      mode: "studio",
-    });
+    expect(await screen.findByRole("img", { name: "Glow mask of sage-portrait" })).toBeTruthy();
+    expect(ctx.afterWrite).toHaveBeenCalled();
+    expect(sent()[1]?.body).toEqual({ pack: "base", action: "adoptGlow", id: "sage-portrait" });
   });
 
   it("attaches a mask file and then shows it", async () => {
@@ -260,10 +217,10 @@ describe("RowStudio", () => {
     expect([form.get("pack"), form.get("id")]).toEqual(["base", "sage-portrait"]);
   });
 
-  it("offers no render or mask change on a read-only row", async () => {
+  it("offers no take or mask change on a read-only row", async () => {
     fetchMock.mockImplementation(async () => Response.json({ glow: { ...glow, exists: false } }));
     studio(ctxWith(offline), "assets:sage-mouth", () => true, false);
-    expect(screen.queryByRole("button", { name: "Render new take" })).toBeNull();
+    expect(screen.queryByLabelText("Add a take")).toBeNull();
     cleanup();
     studio(ctxWith(offline), "assets:sage-portrait", () => true, false);
     fireEvent.click(screen.getByRole("button", { name: "Glow mask" }));

@@ -1,3 +1,4 @@
+import { dropStack, setAside } from "../stack.ts";
 import {
   markDraft,
   rawAtomic,
@@ -40,10 +41,10 @@ export async function recordRedo(
     );
   }
   if (file !== undefined) {
-    const rejects = Array.isArray(entry.rejects) ? (entry.rejects as unknown[]) : [];
-    entry.rejects = [...rejects, file];
+    setAside(entry, [file]);
     delete entry.file;
   }
+  dropStack(entry);
   entry.redo = text;
   markDraft(entry);
   await saveStudioPack(pack);

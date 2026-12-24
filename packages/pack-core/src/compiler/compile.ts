@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SourceAsset } from "../assets.ts";
+import type { SourceBeatBinding } from "../beats/binding.ts";
 import { type RuntimePack, runtimePackSchema } from "../runtime.ts";
 import { PACK_V3_FORMAT, type SourcePack, sourcePackSchema } from "../source.ts";
 import {
@@ -9,6 +10,7 @@ import {
   draftIssues,
   emptyPoolIssues,
   storyIssues,
+  timelineCheckIssues,
 } from "./checks.ts";
 import { type CompileIssue, issue, schemaIssues } from "./issues.ts";
 import { type MediaSync, mediaIssues, mediaPath, syncMedia, writeAtomic } from "./media.ts";
@@ -87,10 +89,24 @@ async function readSource(dir: string, issues: CompileIssue[]): Promise<SourcePa
 /** Drop authoring-only fields: prompts, lore, review status, redo notes and rejected drafts. */
 function runtimeAsset(id: string, asset: SourceAsset, pack: MergedPack): unknown {
   if (asset.type !== "atomic") return asset;
-  const { prompt: _p, lore: _l, status: _s, redo: _r, rejects: _x, file, ...kept } = asset;
+  const { prompt: _p, lore: _l, status: _s, redo: _r, rejects: _x, file, stack, ...kept } = asset;
   const owner = pack.assetOwner[id] ?? pack.id;
-  return file === undefined ? kept : { ...kept, file: mediaPath(owner, file) };
+  return {
+    ...kept,
+    ...(file === undefined ? {} : { file: mediaPath(owner, file) }),
+    ...(stack === undefined
+      ? {}
+      : { stack: stack.map((layer) => ({ ...layer, file: mediaPath(owner, layer.file) })) }),
+  };
 }
+
+/** A binding's notes, context and style are authoring words: they stay in the source pack. */
+const runtimeBinding = ({
+  notes: _notes,
+  context: _context,
+  style: _style,
+  ...kept
+}: SourceBeatBinding) => kept;
 
 /** The runtime pack: flat, stripped, media paths inside the compiled folder. Not yet validated. */
 function runtimeOf(pack: MergedPack): unknown {
@@ -130,10 +146,9 @@ function runtimeOf(pack: MergedPack): unknown {
     game: pack.game,
     chapters: pack.chapters,
     seals: pack.seals,
-    // Authoring notes on a binding stay in the source pack.
     beats: {
-      story: pack.beats.story.map(({ notes: _notes, ...kept }) => kept),
-      base: pack.beats.base.map(({ notes: _notes, ...kept }) => kept),
+      story: pack.beats.story.map(runtimeBinding),
+      base: pack.beats.base.map(runtimeBinding),
     },
   };
 }
@@ -208,6 +223,7 @@ export async function compilePack(
     ...merged.issues,
     ...storyIssues(pack),
     ...cycleIssues(pack),
+    ...timelineCheckIssues(pack),
     ...draftIssues(pack, mode),
     ...emptyPoolIssues(pack),
   );

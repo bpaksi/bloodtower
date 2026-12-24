@@ -3,6 +3,7 @@ import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { MEDIA_EXTENSIONS } from "../compiler/media.ts";
+import { dropStack } from "../stack.ts";
 import { buildJob, type JobItem, ONLY_KINDS, type Only } from "./job.ts";
 import { lineTimingFile, readLineJson } from "./line.ts";
 import { findNeeds } from "./needs.ts";
@@ -16,16 +17,9 @@ import {
   saveStudioPack,
 } from "./pack.ts";
 
-/** Studio mode builds from the author's own masters; AI mode (`--ai`) paints with a model. */
-export type RenderMode = "studio" | "ai";
-
 /** What a renderer is asked to make: write one file at `out` plus one of `extensions`. */
 export interface RenderRequest {
   item: JobItem;
-  /** Set for a single-asset render. A pack-wide render leaves it to the renderer's default. */
-  mode?: RenderMode | undefined;
-  /** Set when the file to make is a picture's glow mask. */
-  glow?: { painting: string; file?: string | undefined } | undefined;
   /** Set for a voice line: where to write its lip-sync `line.json`, when the renderer has one. */
   timing?: string | undefined;
   /** Absolute path of the new file, without its extension. */
@@ -92,6 +86,7 @@ async function writtenFile(
 /** Point the asset at its new take, as a draft, and save the pack. Never final (DEC-384). */
 async function recordTake(pack: StudioPack, item: JobItem, file: string): Promise<void> {
   const entry = rawAtomic(pack, item.id);
+  dropStack(entry);
   entry.file = file;
   markDraft(entry);
   await saveStudioPack(pack);
@@ -200,12 +195,13 @@ export interface RendererOutput {
   err: (text: string) => void;
 }
 
-/** An asset-studio or lint code a renderer printed, such as `AS-GLOW-2` or `A1-28`. */
+/** A tool or lint code a renderer printed, such as `AS-GLOW-2` or `A1-28`. */
 const RENDERER_CODE = /\b(?:AS-[A-Z]+-\d+|A1-\d+)\b/;
 
 /**
  * A renderer that runs an outside program once per asset: `<command> <request.json>`, where the
- * request is a `RenderRequest`, plus `--ai` in AI mode. The program writes the file and exits 0.
+ * request is a `RenderRequest`. The program writes the file and exits 0. Nothing in this repo is
+ * such a program: it is there for one the author names with `--renderer`.
  * A failure that prints an `AS-*` or `A1-*` code is raised with that code and its line.
  */
 export function commandRenderer(command: string, io: RendererOutput): Renderer {
@@ -216,7 +212,7 @@ export function commandRenderer(command: string, io: RendererOutput): Renderer {
       await writeFile(file, `${JSON.stringify(request, null, 2)}\n`);
       let errors = "";
       const code = await new Promise<number>((resolve, reject) => {
-        const child = spawn(command, request.mode === "ai" ? [file, "--ai"] : [file], {
+        const child = spawn(command, [file], {
           env: io.env as NodeJS.ProcessEnv,
           stdio: ["ignore", "pipe", "pipe"],
         });

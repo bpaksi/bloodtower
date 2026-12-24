@@ -1,4 +1,4 @@
-import type { AtomicKind } from "../assets.ts";
+import { type AtomicKind, spokenLines } from "../assets.ts";
 import type { SourceCharacter } from "../character.ts";
 import { writeAtomic } from "../compiler/media.ts";
 import type { Need } from "./needs.ts";
@@ -113,15 +113,14 @@ function contexts(pack: StudioPack) {
 
   for (const [id, asset] of Object.entries(pack.merged.assets)) {
     if (asset.type === "pool") for (const ref of asset.refs) add(pools, ref, id);
-    if (asset.type !== "composite") continue;
-    const { speaker, voice } = asset.layers;
-    if (speaker === undefined || voice === undefined) continue;
-    const character = Object.hasOwn(pack.merged.characters, speaker.character)
-      ? pack.merged.characters[speaker.character]
-      : undefined;
-    if (character === undefined) continue;
-    for (const atomic of reach(pack, voice)) {
-      add(speakers, atomic, speakerFor(speaker.character, character, speaker.mood));
+    for (const line of spokenLines(asset)) {
+      const character = Object.hasOwn(pack.merged.characters, line.character)
+        ? pack.merged.characters[line.character]
+        : undefined;
+      if (character === undefined) continue;
+      for (const atomic of reach(pack, line.voice)) {
+        add(speakers, atomic, speakerFor(line.character, character, line.mood));
+      }
     }
   }
   for (const [characterId, character] of Object.entries(pack.merged.characters)) {

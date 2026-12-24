@@ -396,6 +396,8 @@ export type PackBinding = {
   guard?: Record<string, unknown> | undefined;
   pool: { refs: string[]; mode?: "shuffle-bag" | "random" | undefined; weights?: number[] };
   notes?: string | undefined;
+  context?: string | undefined;
+  style?: string | undefined;
 };
 
 /** A pack.json binding as the editor's stored shape. */
@@ -415,8 +417,8 @@ export function fromPackBinding(binding: PackBinding): StoredBinding {
 }
 
 /**
- * The editor's binding as a pack.json `beats` entry. Fields the editor does not show (`notes`, a
- * `flag` guard, weights for the same refs) are kept from the entry it replaces.
+ * The editor's binding as a pack.json `beats` entry. Fields the editor does not show (`notes`,
+ * `context`, `style`, a `flag` guard, weights for the same refs) are kept from the entry it replaces.
  */
 export function toPackBinding(stored: StoredBinding, previous?: PackBinding): PackBinding {
   const guard: Record<string, unknown> = {};
@@ -439,6 +441,8 @@ export function toPackBinding(stored: StoredBinding, previous?: PackBinding): Pa
       ...(weights === undefined ? {} : { weights: [...weights] }),
     },
     ...(previous?.notes === undefined ? {} : { notes: previous.notes }),
+    ...(previous?.context === undefined ? {} : { context: previous.context }),
+    ...(previous?.style === undefined ? {} : { style: previous.style }),
   };
 }
 

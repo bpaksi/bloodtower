@@ -2,6 +2,7 @@
 import { type AuthoringOp, type BeatOp, opTarget } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
 import type { ApiError, EditConflict } from "../lib/errors.ts";
+import { freshStack } from "../lib/fresh-stack.ts";
 import type { Row } from "../lib/rows.ts";
 import type { Opened } from "./opened.ts";
 
@@ -89,11 +90,13 @@ const start = (opened: Opened, target: string, first: () => unknown): unknown =>
 export const saveRow = (
   pack: string,
   row: Row,
-  value: unknown,
+  edited: unknown,
   opened: Opened,
   from?: unknown,
 ): Promise<Written> => {
   const before = opened.rows.find((item) => item.key === row.key) ?? row;
+  const began = from ?? start(opened, row.key, () => before.editValue ?? before.value);
+  const value = freshStack(began, edited);
   return save(
     "/api/entry",
     "PUT",
@@ -103,7 +106,7 @@ export const saveRow = (
       pack,
       row: row.key,
       value,
-      opened: from ?? start(opened, row.key, () => before.editValue ?? before.value),
+      opened: began,
     },
     value,
   );

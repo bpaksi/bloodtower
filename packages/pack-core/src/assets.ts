@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { assetIdSchema, idSchema, relativeFileSchema } from "./ids.ts";
+import { stackSchema } from "./stack.ts";
+import { timelineRefs, timelineSchema } from "./timeline.ts";
 
 export const atomicKindSchema = z.enum([
   "image",
@@ -67,7 +69,14 @@ function payloadOf(kind: AtomicKind): "file" | "text" | "cue" {
 }
 
 function checkPayload(
-  value: { kind: AtomicKind; file?: string; text?: string; cue?: string; camera?: unknown },
+  value: {
+    kind: AtomicKind;
+    file?: string;
+    text?: string;
+    cue?: string;
+    camera?: unknown;
+    stack?: unknown;
+  },
   ctx: z.RefinementCtx,
   fileRequired: boolean,
 ): void {
@@ -77,6 +86,13 @@ function checkPayload(
       code: "custom",
       path: ["camera"],
       message: `only an image has a camera move, not a ${value.kind}.`,
+    });
+  }
+  if (value.stack !== undefined && value.kind !== "image") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["stack"],
+      message: `only an image can be a stack, not a ${value.kind}.`,
     });
   }
   if (needs === "text" && value.text === undefined) {
@@ -154,6 +170,8 @@ export const sourceAtomicSchema = z
     redo: z.string().optional(),
     rejects: z.array(relativeFileSchema).optional(),
     camera: cameraMoveSchema.optional(),
+    /** The picture as 3 or 4 images, back to front. `file` is still what shows without it. */
+    stack: stackSchema.optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, false));
 
@@ -166,6 +184,7 @@ export const runtimeAtomicSchema = z
     text: z.string().optional(),
     cue: z.string().min(1).optional(),
     camera: cameraMoveSchema.optional(),
+    stack: stackSchema.optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, true));
 
@@ -232,12 +251,14 @@ export const sourceAssetSchema = z.discriminatedUnion("type", [
   poolSchema,
   compositeSchema,
   chainSchema,
+  timelineSchema,
 ]);
 export const runtimeAssetSchema = z.discriminatedUnion("type", [
   runtimeAtomicSchema,
   poolSchema,
   compositeSchema,
   chainSchema,
+  timelineSchema,
 ]);
 export type SourceAsset = z.infer<typeof sourceAssetSchema>;
 export type RuntimeAsset = z.infer<typeof runtimeAssetSchema>;
@@ -261,5 +282,36 @@ export function refsOf(node: SourceAsset | RuntimeAsset): string[] {
         ...(node.ambient ? [node.ambient] : []),
         ...(node.music ? [node.music] : []),
       ];
+    case "timeline":
+      return timelineRefs(node);
   }
+}
+
+/** The characters a node shows speaking: a composite's speaker, or a timeline's mouths. */
+export function speakersOf(
+  node: SourceAsset | RuntimeAsset,
+): { character: string; mood?: string | undefined }[] {
+  if (node.type === "composite") return node.layers.speaker ? [node.layers.speaker] : [];
+  if (node.type !== "timeline") return [];
+  return node.clips.flatMap((clip) =>
+    clip.track === "mouth" ? [{ character: clip.character, mood: clip.mood }] : [],
+  );
+}
+
+/** Each voice a node plays with the character who speaks it. */
+export function spokenLines(
+  node: SourceAsset | RuntimeAsset,
+): { voice: string; character: string; mood?: string | undefined }[] {
+  if (node.type === "composite") {
+    const { speaker, voice } = node.layers;
+    return speaker && voice ? [{ voice, ...speaker }] : [];
+  }
+  if (node.type !== "timeline") return [];
+  return node.clips.flatMap((clip) => {
+    if (clip.track !== "mouth") return [];
+    const line = node.clips.find((other) => other.id === clip.follows);
+    return line?.track === "dialogue" && line.voice !== undefined
+      ? [{ voice: line.voice, character: clip.character, mood: clip.mood }]
+      : [];
+  });
 }

@@ -78,8 +78,6 @@ type Props = {
   baseAuthoring: Authoring;
   /** Saves compile the open pack into PACKS_DIR (ARTDESIGN_AUTO_COMPILE). */
   autoCompile: boolean;
-  /** PACK_STUDIO_RENDERER is set, so Render can run. */
-  rendererSet: boolean;
 };
 
 type WriteBody = { compile?: AutoCompile | undefined };
@@ -974,7 +972,6 @@ export function Foundry(props: Props) {
         <StudioPanel
           key={props.packId}
           ctx={studio}
-          rendererSet={props.rendererSet}
           autoCompile={props.autoCompile}
           lastCompile={lastCompile}
           authoring={props.authoring}
@@ -1061,7 +1058,7 @@ const FIELDS_OF: Record<string, readonly string[]> = {
   brief: ["prompt"],
   words: ["text"],
   "camera move": ["camera"],
-  take: ["file", "status", "rejects", "redo"],
+  take: ["file", "status", "rejects", "redo", "stack"],
   variants: ["refs", "weights", "mode", "replace"],
   type: ["type", "kind"],
 };
