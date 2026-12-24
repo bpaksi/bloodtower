@@ -107,7 +107,7 @@ test("a picture that fails before the page is ready is still reported", async ({
     );
     // On the wall too, where a tile names the problem only.
     const again = page.waitForResponse((response) => response.status() === 404);
-    await page.goto(`/?pack=${BASE_ID}`);
+    await page.goto(`/?pack=${BASE_ID}#at=wall`);
     await page.getByRole("searchbox", { name: "Find a piece" }).fill(id);
     await again;
     await expect(page.locator(".tile").getByRole("alert").first()).toHaveText("! Missing");
@@ -156,7 +156,7 @@ test("every recording in the fixture packs decodes", async ({ page }) => {
       })),
   );
   expect(recordings.length).toBeGreaterThan(40);
-  await page.goto(`/?pack=${BASE_ID}`);
+  await page.goto(`/?pack=${BASE_ID}#at=wall`);
   const broken = await page.evaluate(async (all) => {
     const context = new AudioContext();
     const failed: string[] = [];

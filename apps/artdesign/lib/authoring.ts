@@ -50,6 +50,9 @@ export type StoredBinding = {
   guard?: { first_visit?: boolean | undefined; chapter?: string | undefined } | undefined;
   refs: string[];
   mode?: "shuffle-bag" | "random" | undefined;
+  /** What happens in the beat, and the style its pieces are made in. Words for the author's tools. */
+  context?: string | undefined;
+  style?: string | undefined;
 };
 
 /** Drop-in identification tags for an asset (pack-v3 has no tag field). */
@@ -86,7 +89,30 @@ export type AuthoringOp =
   | { op: "variant"; row: string; ref: string; enabled: boolean }
   | { op: "binding.put"; binding: StoredBinding }
   | { op: "binding.delete"; id: string }
-  | { op: "art"; text: string };
+  | { op: "art"; text: string }
+  | BeatOp;
+
+/** An edit made on the beat desk. What it started from goes with it (`opened`), and is all checked. */
+export type BeatOp =
+  | {
+      op: "beat.timeline";
+      binding: string;
+      /** What the beat plays now, in its own list or in the pool `pool`. Absent for an empty beat. */
+      ref?: string | undefined;
+      pool?: string | undefined;
+      /**
+       * Null goes back to `restore`, the asset the beat played before it was a timeline. A null
+       * `restore` is a beat that played nothing.
+       */
+      timeline: Record<string, unknown> | null;
+      restore?: string | null | undefined;
+      /** Pieces the timeline plays that nobody has made yet. */
+      pieces?: Record<string, unknown> | undefined;
+    }
+  /** Only the named words change. Empty words are taken away. */
+  | { op: "beat.words"; binding: string; context?: string | undefined; style?: string | undefined }
+  /** The style of every beat with none of its own. */
+  | { op: "pack.style"; text: string };
 
 /**
  * The stored value an op replaces, and what it becomes. The editor sends the one it opened with, so a
@@ -390,6 +416,8 @@ export function fromPackBinding(binding: PackBinding): StoredBinding {
     ...(Object.keys(guard).length > 0 ? { guard } : {}),
     refs: [...binding.pool.refs],
     ...(binding.pool.mode === undefined ? {} : { mode: binding.pool.mode }),
+    ...(binding.context === undefined ? {} : { context: binding.context }),
+    ...(binding.style === undefined ? {} : { style: binding.style }),
   };
 }
 

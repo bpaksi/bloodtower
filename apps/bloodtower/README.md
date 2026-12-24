@@ -24,7 +24,6 @@ With the mock Tower (`MOCK=1`), drop a skull into it with `curl -X POST http://l
 | `src/engine/` | The game rules as pure code: no I/O, clock or ambient randomness (`pnpm check` enforces it) |
 | `src/server/` | The host: sockets, SQLite event store and checkpoints, pack loading, the tower, logs |
 | `src/web/` | The Story board, join and device pages (Next.js static export) |
-| `src/assets/` | The asset pipeline: `needs`, `render`, `pack`, `import`, `redo` (the `bt-assets` skill) |
 | `src/e2e/` | Playwright: phone, iPad and desktop viewports, all on Chromium |
 | `data/` | SQLite and `logs/` (gitignored). A worktree uses the `dataDir` in `.wt.json`. Created when the host starts. |
 | `../../packs/` | Format v2 story packs (`test` is The Ruined Keep demo pack; `dracula` is metadata-only). |

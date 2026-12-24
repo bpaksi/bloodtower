@@ -8,6 +8,7 @@ import {
   AUTHORING_FILE,
   type Authoring,
   type AuthoringOp,
+  type BeatOp,
   bindingIssues,
   opTarget,
   own,
@@ -19,6 +20,7 @@ import {
 import { editableEntry, storedValueFor } from "../edit-target.ts";
 import { errorText, GfError } from "../errors.ts";
 import type { Row } from "../rows.ts";
+import { applyBeat, parseBeatOp } from "./beat.ts";
 import type { Config } from "./config.ts";
 import { isObject, type Opened, rawOf, refuseStale, rowOf, setIn, writePack } from "./edit.ts";
 import { openWorkspace, type Workspace } from "./packs.ts";
@@ -68,11 +70,14 @@ export function parseOp(body: Record<string, unknown>): AuthoringOp {
         throw new GfError("GF_BAD_REQUEST", '"text" must be a string.');
       }
       return { op: "art", text: body.text };
-    default:
+    default: {
+      const op = parseBeatOp(body);
+      if (op !== undefined) return op;
       throw new GfError(
         "GF_BAD_REQUEST",
-        '"op" must be anchor, prompt, variant, binding.put, binding.delete or art.',
+        '"op" must be anchor, prompt, variant, binding.put, binding.delete, art, beat.timeline, beat.words or pack.style.',
       );
+    }
   }
 }
 
@@ -141,8 +146,22 @@ export async function applyAuthoring(
   packId: string,
   op: AuthoringOp,
   seen?: Opened | undefined,
-): Promise<void> {
+): Promise<{ ref?: string | undefined }> {
   const ws = await openWorkspace(config, packId);
+  if (op.op === "beat.timeline" || op.op === "beat.words" || op.op === "pack.style") {
+    const { ref, authoring } = await applyBeat(ws, op, seen);
+    if (authoring !== undefined) await writeAuthoring(ws, authoring);
+    return ref === undefined ? {} : { ref };
+  }
+  await applyOther(ws, op, seen);
+  return {};
+}
+
+async function applyOther(
+  ws: Workspace,
+  op: Exclude<AuthoringOp, BeatOp>,
+  seen: Opened | undefined,
+): Promise<void> {
   const target = opTarget(op, ws.rows, { ...ws.active.authoring, bindings: ws.active.bindings });
   // Nothing stored is nothing to lose: a first anchor, or a binding deleted earlier in this save.
   if (seen !== undefined && target !== undefined && target.value !== null) {
