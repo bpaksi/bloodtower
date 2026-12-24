@@ -4,9 +4,48 @@ Quiet Studio is the approved design system and information architecture for Artd
 
 It is the target for the [Plan: Artdesign Quiet Studio UI](https://github.com/bpaksi/bloodtower/milestone/9) slices, #1046 to #1049. The app's behaviour today is described in [README.md](README.md).
 
-## Creative workspace: the wall and the easel
+## The beat desk
 
-Approved by Bob on 2026-12-23 ([#1237](https://github.com/bpaksi/bloodtower/issues/1237)), for the [Plan: ArtDesign — Creative workspace](https://github.com/bpaksi/bloodtower/milestone/22). Built in #1244 to #1254. It is the way in: the wall replaces the bucket-first home, and the easel stands before the editors. The studio shell and the editors below are what **Details** opens. The tokens, the save rules and the approval rules stay.
+Approved by Bob on 2026-12-24, for the [Plan: ArtDesign — Beat desk](https://github.com/bpaksi/bloodtower/milestone/25). It replaces the wall and the easel below, which stay in use until [#1307](https://github.com/bpaksi/bloodtower/issues/1307) removes them. The format it edits is [decision 0006](../../design/decisions/0006-beat-timeline-and-media.md).
+
+The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html). Open it in a browser. Simple shapes stand in for the paintings, because this repository is public. Where the mockup and this text differ, this text wins.
+
+> "A beat is a composite of both layers and time. with transitions between … I see it more like a video editing tool." (Bob, 2026-12-24)
+
+- **A beat is the thing you open.** All beats show in story order, and one opens on the desk.
+- **What happens, the style and the dialogue stay in view** on the left, whatever else is open. Dialogue belongs to the story, so it is read here and not rewritten.
+- **The middle is the TV.** The picture shows the moment under the playhead, with the timeline below it.
+- **The right panel holds one piece.** Edit, Research, Make and Takes act on the chosen picture, movement, line, mouth or sound, never on the whole beat.
+- **Every panel is docked and resizes**, by mouse and by keyboard. Nothing floats over the work.
+- **One header, the same everywhere:** the way back, the name, what is left to do, and GameFoundry's state.
+
+### The timeline
+
+- **A row shows only when something is on it.** What the story still needs counts: a line with no recording keeps its row and says it is missing. **Add layer** offers the rest, and a second row of ambience or effects.
+- **Each row adds its own kind** at the playhead. Pieces move, trim, split and come off, with undo.
+- **Transitions sit where two pictures meet**, on the picture row. A cut has a mark to choose too.
+- **Movement has its own row and its own time.** It starts out as long as its picture and follows it. A stack shows parallax, and a flat picture says that it moves as one.
+- **Mouths fill in by themselves** from the lines and pictures. A mouth shows its four parts: position, mouth pictures, voice and mouth map. Each line says why its mouth moves or stays still.
+
+### Two steps, always the same
+
+Research and Make work alike: **copy the prompt**, run it in T3 or take it to a web page, then **paste what comes back**. The prompt can be read first. ArtDesign makes no paid call, and nothing enters the pack until the author uses it.
+
+### Rulings
+
+| Question | Ruling (Bob, 2026-12-24) |
+| --- | --- |
+| Where do context and style live? | In the pack |
+| Should ArtDesign make paid calls itself? | No |
+| Must every picture talk? | No, "it should be an option". A still with written words is fine |
+| Which transitions? | Cut, crossfade, through black, flash, wipe |
+| Are all rows always there? | No, only the ones in use |
+| Where do parallax images come from? | A stack of 3 or 4, taken apart from a finished picture by Claude Opus |
+| How long does parallax last? | As long as its picture, unless changed |
+
+## Creative workspace: the wall and the easel (being replaced)
+
+Replaced by the beat desk above, and still in use until it is built. Approved by Bob on 2026-12-23 ([#1237](https://github.com/bpaksi/bloodtower/issues/1237)), for the [Plan: ArtDesign — Creative workspace](https://github.com/bpaksi/bloodtower/milestone/22). Built in #1244 to #1254. It is the way in: the wall replaces the bucket-first home, and the easel stands before the editors. The studio shell and the editors below are what **Details** opens. The tokens, the save rules and the approval rules stay.
 
 The measure: a solo designer sits down, enters a creative flow and makes a finished piece without thinking like a software engineer.
 
