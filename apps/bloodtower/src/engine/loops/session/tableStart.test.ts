@@ -570,6 +570,28 @@ describe("the Tower's list (DEC-1010, list B)", () => {
     },
   );
 
+  it("a side left lit by a lost calibration is not asked for twice, and is put out", () => {
+    const light = press("tower-facing-light", "tower-light-side");
+    const lit = run(atChoice(), ...toFacing, light, answer("lighting.set"));
+    const first = lit.commands.filter((row) => row.capabilityId === "lighting.set");
+    expect(first).toHaveLength(1);
+    const asked = run(
+      lit.state,
+      snapshot(TOWER_CONNECTED_UNCALIBRATED),
+      calibrate,
+      answer("tower.calibrate", true, true),
+      snapshot(TOWER_READY),
+    );
+    expect(asked.commands.map((row) => row.capabilityId)).toEqual(["tower.calibrate"]);
+    // The Tower is silent for a write that changes nothing, so this one has to differ.
+    const again = run(asked.state, light).commands;
+    expect(again.map((row) => row.capabilityId)).toEqual(["lighting.set"]);
+    expect(again[0]?.params).not.toEqual(first[0]?.params);
+    // Leaving the question instead puts the side out, on that press.
+    const left = run(asked.state, press("play-without-tower", "play-without-tower"));
+    expect(left.commands.map((row) => row.capabilityId)).toEqual(["lighting.all-off"]);
+  });
+
   it("a log from when the choice connected at once replays without the list", () => {
     const { state, commands } = run(
       atChoice(),
