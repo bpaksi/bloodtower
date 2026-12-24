@@ -176,6 +176,8 @@ describe("row → focus editor", () => {
         wall={[]}
         beats={[]}
         unused={[]}
+        played={new Set()}
+        packStyle={{ text: "", from: null }}
         listed
         rows={rows}
         packsDir="/tmp/out"
@@ -1082,6 +1084,8 @@ describe("Browse GameArt", () => {
         wall={[]}
         beats={[]}
         unused={[]}
+        played={new Set()}
+        packStyle={{ text: "", from: null }}
         listed
         rows={list as Row[]}
         packsDir="/tmp/out"

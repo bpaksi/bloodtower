@@ -81,6 +81,8 @@ const page = (rows = packRows(), artDirection = "old") => {
       wall={[]}
       beats={[]}
       unused={[]}
+      played={new Set()}
+      packStyle={{ text: "", from: null }}
       listed
       rows={rows}
       packsDir="/packs/out"

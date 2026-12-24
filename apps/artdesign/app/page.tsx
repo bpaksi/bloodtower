@@ -2,6 +2,7 @@ import { Foundry, type PackOption } from "../components/Foundry.tsx";
 import { beatsOf, usedBy } from "../lib/beats.ts";
 import { ERROR_CODES, errorText, GfError } from "../lib/errors.ts";
 import { wallOf } from "../lib/names.ts";
+import { isObject } from "../lib/objects.ts";
 import { loadConfig } from "../lib/server/config.ts";
 import { listPacks, openWorkspace, type PackSummary } from "../lib/server/packs.ts";
 import { releaseSnapshot } from "../lib/server/review.ts";
@@ -11,6 +12,9 @@ import { markStandIns } from "../lib/server/stand-in.ts";
 export const dynamic = "force-dynamic";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
+
+const styleIn = (raw: unknown): string =>
+  isObject(raw) && typeof raw.style === "string" ? raw.style : "";
 
 const one = (value: string | string[] | undefined): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
@@ -47,6 +51,11 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       base: ws.base.raw,
     });
     const used = usedBy(beats, rows);
+    const own = styleIn(ws.active.raw);
+    const under = ws.mode === "story" ? styleIn(ws.base.raw) : "";
+    const packStyle = own
+      ? ({ text: own, from: ws.mode === "story" ? "story" : "base" } as const)
+      : ({ text: under, from: under ? "base" : null } as const);
     return (
       <Foundry
         key={JSON.stringify([one(params.row), one(params.review)])}
@@ -61,6 +70,8 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         rows={rows}
         wall={wall}
         beats={beats}
+        played={used}
+        packStyle={packStyle}
         unused={wall.flatMap((group) => {
           const pieces = group.pieces.filter(
             (piece) => piece.look !== "plain" && !used.has(piece.key.replace(/^assets:/, "")),
