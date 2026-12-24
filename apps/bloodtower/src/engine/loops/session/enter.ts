@@ -109,9 +109,19 @@ const toSessionScreen = (state: ShellState): void => {
   state.stage = "lobby";
 };
 
-/** Moves the Enter's tower block on. Its list, once open, stays open to its Done. */
+/**
+ * Moves the Enter's tower block on. Its list, once open, stays open to its Done. A side still lit
+ * when the calibration went is remembered until the facing is asked again: the Tower answers only a
+ * change (GAP-HW-010), so the next light must be the other one, and the way out must put it out.
+ */
 export const moveTower = (state: ShellState, step: EnterStep, failed = false): void => {
-  state.enter = { step, failed, ...(state.enter?.list ? { list: true } : {}) };
+  const light = step === "calibrate" || step === "calibrating" ? state.enter?.light : undefined;
+  state.enter = {
+    step,
+    failed,
+    ...(light ? { light } : {}),
+    ...(state.enter?.list ? { list: true } : {}),
+  };
 };
 
 /** The attempt ended with no Tower: back to its list, or to the choice in a log from before it. */
