@@ -45,7 +45,7 @@ export const spoken = (id: string): string => {
 };
 
 /** A chapter's id as a heading: `the-roads` is The Roads. */
-const heading = (id: unknown): string =>
+export const heading = (id: unknown): string =>
   spoken(String(id)).replace(/(^| )[a-z]/g, (at) => at.toUpperCase());
 
 const LONGEST = 48;
