@@ -33,7 +33,6 @@ const stopped: Source = {
 const file = () => join(packs.storyDir, "pack.json");
 const read = () => JSON.parse(readFileSync(file(), "utf8"));
 const where = { pack: PACK, beat: "watch", clip: "p1" };
-const wind = { ...where, clip: "a1" };
 const now = <T>(job: () => Promise<T>) => job();
 
 const block = (picks: unknown, more: Record<string, unknown> = {}) =>

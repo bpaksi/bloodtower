@@ -362,6 +362,7 @@ describe("what GameFoundry can do right now", () => {
         references: { state: "ready", count: 278 },
         concepts: { state: "ready" },
         writing: { state: "off", why: "No language model is installed." },
+        mouths: { state: "off", why: "This GameFoundry makes no mouth maps." },
       },
     });
     expect(errors).not.toHaveBeenCalled();
@@ -401,9 +402,10 @@ describe("what GameFoundry can do right now", () => {
     ["art", "gameart"],
     ["references", "references"],
     ["writing", "modelHost"],
+    ["mouths", "mouthMap"],
   ] as const;
   it.each(PARTS)("judges %s by itself: broken, switched off or absent", async (name, field) => {
-    const flag = name === "writing" ? "available" : "ready";
+    const flag = name === "writing" || name === "mouths" ? "available" : "ready";
     const others = (found: Awaited<ReturnType<typeof status>>) =>
       Object.entries(found.capabilities)
         .filter(([key]) => key !== name && key !== "writing")
@@ -414,7 +416,11 @@ describe("what GameFoundry can do right now", () => {
       [{ [flag]: false, reason }, "off"],
       [undefined, "off"],
     ] as const) {
-      const found = await status({ ...recorded("health"), [field]: value });
+      const found = await status({
+        ...recorded("health"),
+        mouthMap: { available: true },
+        [field]: value,
+      });
       expect(found.capabilities[name].state).toBe(state);
       expect(others(found)).toBe(true);
       expect(JSON.stringify(found)).not.toMatch(/inside\.example|\/data\//);
@@ -449,7 +455,7 @@ describe("what GameFoundry can do right now", () => {
     const found = await gamefoundryStatus(source);
     expect(found.answering).toBe(false);
     expect(Object.values(found.capabilities).map((item) => item.state)).toEqual(
-      Array(4).fill("off"),
+      Array(5).fill("off"),
     );
     expect(errors).not.toHaveBeenCalled();
   });

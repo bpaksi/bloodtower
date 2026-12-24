@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { GfError } from "../errors.ts";
 import type { Where } from "../make-prompt.ts";
+import { MOUTH_PICTURES } from "../mouths.ts";
 import type { Credit } from "./gamefoundry/contract.ts";
 import { refuseLookOnly } from "./look-only.ts";
 import { resolveInside } from "./packs.ts";
@@ -31,6 +32,8 @@ export type Candidate = Target & {
   stack?: StackFile[];
   /** Who says what in a recorded line, in the story's words and as spoken (#1303). */
   parts?: TakePart[];
+  /** How many mouths stand side by side in a strip of them (#1279). */
+  frames?: number;
   /** Why the recording may not be whole. The author is asked before it is used. */
   doubt?: string;
   /** A picture ArtDesign once had painted itself, before #1301. Shown, never made any more. */
@@ -235,6 +238,96 @@ export async function addStack(
     },
     layers.map((layer) => layer.bytes),
   );
+}
+
+/**
+ * A character's mouths as one take (#1279): a strip of eight, or eight pictures joined into one here.
+ * Left to right they are Rhubarb's shapes: closed (X and A), then B to H.
+ */
+export async function addMouths(
+  root: string,
+  target: Target,
+  files: readonly { file: string; bytes: Buffer }[],
+  brief: string | null = null,
+  more: More = {},
+) {
+  const [first] = files;
+  if (!first || (files.length !== 1 && files.length !== MOUTH_PICTURES))
+    throw new GfError(
+      "GF_DROP_INVALID",
+      `Bring one strip of ${MOUTH_PICTURES} mouths, or ${MOUTH_PICTURES} pictures. This is ${files.length}.`,
+    );
+  const pictures = [];
+  for (const { file, bytes } of files) {
+    if (bytes.length > PICTURE_MAX_BYTES)
+      throw new GfError("GF_DROP_INVALID", `${file} is over 16 MiB.`);
+    await refuseLookOnly(root, bytes);
+    pictures.push(await mouthOf(file, bytes));
+  }
+  const [{ width, height }] = pictures as [(typeof pictures)[number]];
+  let strip = first.bytes;
+  if (files.length === 1) {
+    if (width % MOUTH_PICTURES !== 0)
+      throw new GfError(
+        "GF_DROP_INVALID",
+        `${first.file} is ${width} wide, which is not ${MOUTH_PICTURES} mouths of one width.`,
+      );
+  } else {
+    const other = pictures.findIndex((one) => one.width !== width || one.height !== height);
+    const odd = pictures[other];
+    if (odd)
+      throw new GfError(
+        "GF_DROP_INVALID",
+        `${files[other]?.file} is ${odd.width} × ${odd.height}, and ${first.file} is ${width} × ${height}. Every mouth has one size.`,
+      );
+    if (width * MOUTH_PICTURES * height > 32000000)
+      throw new GfError("GF_DROP_INVALID", "The mouths together are over 32 megapixels.");
+    strip = await getSharp(
+      undefined,
+      undefined,
+    )({
+      create: {
+        width: width * MOUTH_PICTURES,
+        height,
+        channels: 4,
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      },
+    })
+      .composite(pictures.map(({ upright }, at) => ({ input: upright, left: at * width, top: 0 })))
+      .png()
+      .toBuffer();
+  }
+  if (strip.length > PICTURE_MAX_BYTES)
+    throw new GfError("GF_DROP_INVALID", "The mouths together are over 16 MiB.");
+  return keep(root, target, strip, {
+    source: files.length === 1 ? first.file : "Mouths",
+    revision: null,
+    brief,
+    frames: MOUTH_PICTURES,
+    width: files.length === 1 ? width : width * MOUTH_PICTURES,
+    height,
+    ...kept(more),
+  });
+}
+
+/** One picture of a mouth, whole and the right way up. */
+async function mouthOf(file: string, bytes: Buffer) {
+  try {
+    const image = getSharp(undefined, undefined)(bytes, {
+      limitInputPixels: 32000000,
+      failOn: "warning",
+    });
+    const { format, pages } = await image.metadata();
+    if (["png", "jpeg", "webp"].includes(format) && (pages ?? 1) === 1) {
+      const { data, info } = await image.autoOrient().png().toBuffer({ resolveWithObject: true });
+      return { upright: data, width: info.width, height: info.height };
+    }
+  } catch (error) {
+    throw new GfError("GF_DROP_INVALID", `${file} cannot be opened as a picture.`, {
+      cause: error,
+    });
+  }
+  throw new GfError("GF_DROP_INVALID", `${file} is not a still PNG, JPEG or WebP.`);
 }
 
 /** A recording as a take (#1252). Its samples are read by the page, which is what plays it. */

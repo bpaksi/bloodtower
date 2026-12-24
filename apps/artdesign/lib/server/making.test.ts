@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tone } from "../fixtures-wav.ts";
 import { adopt, flatten } from "./adopt.ts";
 import { approveAsset } from "./approve.ts";
-import { addCandidate, candidates, markParts, PICTURE_MAX_BYTES } from "./candidates.ts";
+import { addCandidate, candidates, PICTURE_MAX_BYTES } from "./candidates.ts";
 import { compileOpenPack } from "./compile.ts";
 import { licenceOf } from "./licence.ts";
 import { rememberLookOnly } from "./look-only.ts";

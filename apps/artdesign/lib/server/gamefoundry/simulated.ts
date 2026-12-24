@@ -1,6 +1,7 @@
 // A SIMULATED GameFoundry for the tests, never used by the app. It answers in the shapes recorded in
 // `fixtures/`, and follows the published 0.4.0 contract for the requests that change something. Its
 // pictures are drawn here: nothing in it comes from the real catalog or library.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
@@ -53,6 +54,10 @@ export type Simulated = {
   fetchMs: number;
   /** The museum answers. */
   museum: boolean;
+  /** Mouth maps: made, behind another one, or switched off. */
+  mouths: "ready" | "busy" | "off";
+  /** The words that came with each recording. */
+  spoken: string[];
   sessions: Map<string, Json>;
 };
 
@@ -66,6 +71,8 @@ export function simulated(): Simulated {
     dropNext: false,
     fetchMs: 0,
     museum: true,
+    mouths: "ready",
+    spoken: [],
     sessions: new Map(),
   };
   const art = (id: number): Json => {
@@ -189,12 +196,17 @@ export function simulated(): Simulated {
       new Response(new Uint8Array(await bytes), { headers: { "content-type": "image/png" } });
     const wav = (seed: number) =>
       new Response(new Uint8Array(played(seed)), { headers: { "content-type": "audio/wav" } });
+    if (path === "/api/mouth-map" && request.method === "POST") return mouths(request);
     const body: Json = request.method === "GET" ? {} : ((await request.json()) as Json);
     if (path === "/health") {
       const health = recorded("health");
       health.modelHost = sim.model
         ? { available: true, url: "http://models.example/v1", models: ["example"] }
         : { available: true, url: "http://models.example/v1", models: [] };
+      health.mouthMap =
+        sim.mouths === "off"
+          ? { available: false, reason: "No Rhubarb at /opt/rhubarb" }
+          : { available: true, rhubarb: "1.14.0" };
       return Response.json(health);
     }
     if (path === "/api/references/search") {
@@ -280,6 +292,32 @@ export function simulated(): Simulated {
     return missing();
   }
 
+  /** A map as long as the recording, one shape for every fifth of a second. */
+  async function mouths(request: Request): Promise<Response> {
+    const no = (status: number, detail: string) => Response.json({ detail }, { status });
+    const type = request.headers.get("content-type") ?? "";
+    if (!["audio/wav", "audio/ogg", "audio/mp4"].includes(type))
+      return no(415, "Send a WAV, OGG or M4A recording.");
+    if (sim.mouths === "off") return no(503, "Mouth maps are off.");
+    if (sim.mouths === "busy") return no(429, "Another mouth map is being made. Try again.");
+    const bytes = Buffer.from(await request.arrayBuffer());
+    if (bytes.length === 0) return no(400, "There is no recording.");
+    sim.spoken.push(decodeURIComponent(request.headers.get("mouth-map-words") ?? ""));
+    const seconds =
+      bytes.toString("latin1", 0, 4) === "RIFF"
+        ? Math.round(((bytes.length - 44) / bytes.readUInt32LE(28)) * 100) / 100
+        : 1;
+    const shapes = [];
+    for (let at = 0; at < seconds; at = Math.round((at + 0.2) * 100) / 100)
+      shapes.push({
+        shape: "XABCDEFGH"[shapes.length % 9],
+        start: at,
+        end: Math.min(seconds, Math.round((at + 0.2) * 100) / 100),
+      });
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    return Response.json({ shapes, seconds, sha256, rhubarb: "1.14.0" });
+  }
+
   function concepts(path: string, body: Json, method: string): Response {
     if (path === "/api/concepts") {
       if (method === "GET") {
@@ -318,6 +356,10 @@ export async function serveSimulated(sim: Simulated, port: number): Promise<() =
       const answer = await sim.handle(
         new Request(`http://127.0.0.1:${port}${incoming.url}`, {
           method: incoming.method ?? "GET",
+          headers: Object.entries(incoming.headersDistinct).map(([name, all]): [string, string] => [
+            name,
+            (all ?? []).join(", "),
+          ]),
           ...(incoming.method !== "GET" ? { body: Buffer.concat(chunks) } : {}),
         }),
       );

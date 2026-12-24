@@ -71,6 +71,17 @@ export async function readUpTo(
 
 /** Answers whose `detail` GameFoundry writes for the reader: a file it could not fetch or open. */
 const SAYS_WHY = new Set([413, 415, 422, 502, 503]);
+/** The same for a mouth map, which can also be refused, late, or behind another one. */
+const MAP_SAYS_WHY = new Set([...SAYS_WHY, 400, 408, 429, 504]);
+/** Nothing is wrong with what was sent: the same request can work later. */
+const LATER = new Set([408, 429, 503, 504]);
+const NONE: ReadonlySet<number> = new Set();
+
+type Send = {
+  method: "POST" | "PUT";
+  body: string | Uint8Array<ArrayBuffer>;
+  headers: Record<string, string>;
+};
 
 async function detailOf(response: Response, path: string): Promise<string | undefined> {
   try {
@@ -91,8 +102,8 @@ async function get(
   query: Query,
   limit: number,
   ms: number,
-  send?: { method: "POST" | "PUT"; body: Record<string, unknown> },
-  saysWhy = false,
+  send?: Send,
+  saysWhy = NONE,
 ): Promise<{ bytes: Uint8Array; path: string }> {
   const url = address(source, parts, query);
   const path = url.pathname;
@@ -113,13 +124,7 @@ async function get(
       signal: source.signal
         ? AbortSignal.any([source.signal, AbortSignal.timeout(limitMs)])
         : AbortSignal.timeout(limitMs),
-      ...(send === undefined
-        ? {}
-        : {
-            method: send.method,
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(send.body),
-          }),
+      ...send,
     });
   } catch (error) {
     throw (
@@ -132,10 +137,10 @@ async function get(
     );
   }
   if (!response.ok) {
-    if (saysWhy && SAYS_WHY.has(response.status)) {
-      const detail = await detailOf(response, path);
-      if (detail) throw new GfError("GF_AI_RESPONSE", `GameFoundry: ${detail}`);
-      throw unusable(`${path} answered ${response.status}`);
+    if (saysWhy.has(response.status)) {
+      const detail = (await detailOf(response, path)) ?? `${path} answered ${response.status}.`;
+      const later = saysWhy === MAP_SAYS_WHY && LATER.has(response.status);
+      throw new GfError(later ? "GF_AI_OFFLINE" : "GF_AI_RESPONSE", `GameFoundry: ${detail}`);
     }
     await response.body?.cancel();
     if (response.status === 404)
@@ -170,8 +175,35 @@ export async function postJson(
   ms: number,
   method: "POST" | "PUT" = "POST",
 ): Promise<unknown> {
-  return parsed(await get(source, parts, {}, JSON_BYTES, ms, { method, body }));
+  return parsed(
+    await get(source, parts, {}, JSON_BYTES, ms, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
 }
+
+/** GameFoundry gives a mouth map 180 seconds, so this waits longer than that. */
+const MAP_MS = 200_000;
+/** A recording as it is, with what is known about it in the headers. */
+export const postRecording = async (
+  source: Source,
+  parts: readonly string[],
+  bytes: Uint8Array,
+  headers: Record<string, string>,
+): Promise<unknown> =>
+  parsed(
+    await get(
+      source,
+      parts,
+      {},
+      JSON_BYTES,
+      MAP_MS,
+      { method: "POST", headers, body: new Uint8Array(bytes) },
+      MAP_SAYS_WHY,
+    ),
+  );
 
 function parsed({ bytes, path }: { bytes: Uint8Array; path: string }): unknown {
   try {
@@ -192,10 +224,10 @@ export const getFetched = async (
   parts: readonly string[],
   query: Query,
 ): Promise<Uint8Array> =>
-  (await get(source, parts, query, FETCH_BYTES, FETCH_MS, undefined, true)).bytes;
+  (await get(source, parts, query, FETCH_BYTES, FETCH_MS, undefined, SAYS_WHY)).bytes;
 export const getOpened = async (
   source: Source,
   parts: readonly string[],
   query: Query,
 ): Promise<unknown> =>
-  parsed(await get(source, parts, query, JSON_BYTES, FETCH_MS, undefined, true));
+  parsed(await get(source, parts, query, JSON_BYTES, FETCH_MS, undefined, SAYS_WHY));

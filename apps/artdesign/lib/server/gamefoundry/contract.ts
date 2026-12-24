@@ -1,7 +1,9 @@
 // The parts of GameFoundry's answers ArtDesign uses, and nothing else. Its server paths, container
 // addresses and outside URLs stay behind.
+import { createHash } from "node:crypto";
 import { extname } from "node:path";
 import { errorText, GfError } from "../../errors.ts";
+import { isMouthShape, type MouthShape } from "../../mouths.ts";
 import { Fields } from "./fields.ts";
 import {
   getFetched,
@@ -10,6 +12,7 @@ import {
   getOpened,
   NotThere,
   postJson,
+  postRecording,
   readUpTo,
   type Source,
 } from "./request.ts";
@@ -523,4 +526,61 @@ export async function conceptHandoff(id: string, source: Source = {}): Promise<C
     sound: prompts.text("audioPrompt"),
     pinned: item.each("references", art),
   };
+}
+
+/** When each mouth shape shows in one recording, in seconds. */
+export type MouthMap = {
+  /** The recording it was made from. It fits no other. */
+  sha256: string;
+  seconds: number;
+  shapes: { shape: MouthShape; start: number; end: number }[];
+};
+/** The recordings a map can be made from. An MP3 cannot. */
+const MAPPED: Record<string, string> = { wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4" };
+/** Shapes touch, and the last ends with the recording, give or take a rounded hundredth. */
+const TOUCH = 0.011;
+/** An Ogg cut short still opens, so a map much shorter or longer than its recording is refused. */
+const LENGTH = 0.25;
+
+/**
+ * Ask for the mouth map of a recording. `words` are the words as spoken. They go in a header so a
+ * script never lands in an access log. `seconds` is how long the recording is, when that is known.
+ */
+export async function mouthMap(
+  recording: { bytes: Uint8Array; type: string; words?: string; seconds?: number | undefined },
+  source: Source = {},
+): Promise<MouthMap> {
+  const { bytes, words = "", seconds } = recording;
+  const type = MAPPED[recording.type];
+  if (type === undefined)
+    throw new GfError(
+      "GF_BAD_REQUEST",
+      "A mouth map needs a WAV, Ogg or M4A recording. This one is another kind.",
+    );
+  const said = words.replace(/\s+/g, " ").trim();
+  const answer = await postRecording(source, ["api", "mouth-map"], bytes, {
+    "content-type": type,
+    ...(said ? { "mouth-map-words": encodeURIComponent(Buffer.from(said).toString()) } : {}),
+  });
+  const map = new Fields(answer, "mouthMap");
+  const wrong = (why: string) =>
+    new GfError("GF_AI_RESPONSE", `GameFoundry: the mouth map ${why}.`);
+  const sha256 = map.text("sha256");
+  if (sha256 !== createHash("sha256").update(bytes).digest("hex"))
+    throw wrong("is for another recording");
+  const total = map.number("seconds");
+  const shapes = map.each("shapes", (item) => {
+    const shape = item.text("shape");
+    if (!isMouthShape(shape)) throw wrong(`has a shape called ${shape.slice(0, 20)}`);
+    return { shape, start: item.number("start"), end: item.number("end") };
+  });
+  let at = 0;
+  for (const { start, end } of shapes) {
+    if (Math.abs(start - at) > TOUCH || end < start) throw wrong("has a gap in it");
+    at = end;
+  }
+  if (shapes.length === 0 || Math.abs(at - total) > TOUCH) throw wrong("does not cover the line");
+  if (seconds !== undefined && Math.abs(seconds - total) > LENGTH)
+    throw wrong(`is ${total.toFixed(1)} s long and the recording is ${seconds.toFixed(1)} s`);
+  return { sha256, seconds: total, shapes };
 }
