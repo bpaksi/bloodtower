@@ -75,7 +75,7 @@ export function Easel(props: {
   /** The view to open in; null follows what the piece needs. */
   start: ViewName | null;
   onView: (view: ViewName) => void;
-  onWall: () => void;
+  onLeave: () => void;
   onDetails: () => void;
   saveEntry: (row: Row, next: unknown, touched: readonly string[]) => Promise<boolean>;
 }) {
@@ -123,7 +123,7 @@ export function Easel(props: {
     if (at.matches("input") && event.key.startsWith("Arrow")) return;
     const step = VIEWS[Number(event.key) - 1];
     if (step) setChosen(step);
-    else if (event.key === "Escape") props.onWall();
+    else if (event.key === "Escape") props.onLeave();
     else if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && take) {
       const by = event.key === "ArrowRight" ? 1 : -1;
       const next = takes[(takes.indexOf(take) + by + takes.length) % takes.length];
@@ -279,10 +279,6 @@ export function Easel(props: {
     >
       <header className="easel-bar">
         <div className="easel-name">
-          <button type="button" onClick={props.onWall} aria-label="Back to the wall">
-            ‹ Wall
-          </button>
-          <h1>{title}</h1>
           {mark && (
             <span className={`need need-${need ?? (isFinal ? "final" : "draft")}`}>{mark}</span>
           )}

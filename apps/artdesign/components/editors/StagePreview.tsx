@@ -40,7 +40,7 @@ const packOf = (library: StageLibrary, file: string): string =>
   new URL(library.resolveUrl?.(file) ?? file, "http://artdesign").searchParams.get("pack") ?? "";
 
 /** The timing beside a voice take, `undefined` when it has none. */
-async function loadLineTiming(
+export async function loadLineTiming(
   library: StageLibrary,
   file: string,
 ): Promise<LineTiming | undefined> {

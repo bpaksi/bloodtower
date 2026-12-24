@@ -79,7 +79,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await page.getByRole("button", { name: "Back to beat" }).press("Enter");
   await expect(beat).toBeVisible();
   await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
-  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page.getByRole("button", { name: "The list", exact: true }).click();
   await expect(page.getByLabel("Search beats")).toHaveValue("battle.defeat");
   await expect(page.getByLabel("Beat origin")).toHaveValue("base");
   await expect(page.getByLabel("Channel")).toHaveValue("voice");

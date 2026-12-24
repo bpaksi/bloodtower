@@ -98,6 +98,8 @@ it("forgets a saved piece, or everything on screen, and nothing else", () => {
   endLive("p c", closed);
   forget("p a");
   expect([...store.keys()]).toEqual([b, closed]);
+  forgetAll((piece) => piece !== "p b");
+  expect([...store.keys()]).toEqual([b, closed]);
   forgetAll();
   expect([...store.keys()]).toEqual([closed]);
   endLive("p a", a);

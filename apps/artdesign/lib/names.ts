@@ -45,7 +45,7 @@ export const spoken = (id: string): string => {
 };
 
 /** A chapter's id as a heading: `the-roads` is The Roads. */
-const heading = (id: unknown): string =>
+export const heading = (id: unknown): string =>
   spoken(String(id)).replace(/(^| )[a-z]/g, (at) => at.toUpperCase());
 
 const LONGEST = 48;
@@ -127,6 +127,9 @@ function titleOf(row: Row, facts: Facts): string {
   const line = facts.lines.get(row.id.replace(/\.(caption|say)$/, ""));
   if (line) return shorten(line);
   const lore = text(field(row.value, "lore"));
+  // A piece the desk added: its beat and its layer, without the end that keeps ids apart.
+  const added = /^beat\.(.+)\.([a-z]+)-[a-z0-9]{1,5}$/.exec(row.id);
+  if (added?.[1] && !lore) return `${heading(added[1])}, ${added[2]}`;
   const who = /^(por|portrait|mouth|anchor)\.([^~]+)(?:~(.+))?$/.exec(row.id);
   const name = who?.[2] ? facts.characters.get(who[2]) : undefined;
   if (name && who) {

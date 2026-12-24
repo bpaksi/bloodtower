@@ -6,7 +6,7 @@ test("every piece hangs on the wall once, under a name and not an id", async ({ 
   await page.goto(`/?pack=${BASE_ID}&view=list`);
   const all = await page.getByRole("table", { name: "All Assets" }).locator("tbody tr").count();
   const ids = await page.locator("table .item > .mono").allTextContents();
-  await page.goto(`/?pack=${BASE_ID}`);
+  await page.goto(`/?pack=${BASE_ID}#at=wall`);
   const tiles = page.locator(".tile");
   expect(await tiles.count()).toBeGreaterThanOrEqual(all);
   const names = new Set(
@@ -19,7 +19,7 @@ test("every piece hangs on the wall once, under a name and not an id", async ({ 
 test("find a piece by its words, open it, and come back with the browser's Back", async ({
   page,
 }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
+  await page.goto(`/?pack=${BASE_ID}#at=wall`);
   const tiles = page.locator(".tile:visible");
   await expect(tiles.first()).toBeVisible();
   await page.keyboard.press("/");
@@ -37,7 +37,7 @@ test("find a piece by its words, open it, and come back with the browser's Back"
 });
 
 test("the arrow keys walk the wall by where the tiles are", async ({ page }) => {
-  await page.goto(`/?pack=${STORY_ID}`);
+  await page.goto(`/?pack=${STORY_ID}#at=wall`);
   const tiles = page.locator(".tile:visible");
   await tiles.first().focus();
   await page.keyboard.press("ArrowDown");
@@ -55,7 +55,7 @@ test("the first screen shows its artwork, at tile size", async ({ page }) => {
     if (response.url().includes("size=small"))
       sizes.push(Number(response.headers()["content-length"] ?? 0));
   });
-  await page.goto(`/?pack=${STORY_ID}`);
+  await page.goto(`/?pack=${STORY_ID}#at=wall`);
   const shown = page.locator(".tile img").first();
   await expect
     .poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth))
@@ -65,7 +65,7 @@ test("the first screen shows its artwork, at tile size", async ({ page }) => {
 
 test("the wall fits a narrow window", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/?pack=${STORY_ID}`);
+  await page.goto(`/?pack=${STORY_ID}#at=wall`);
   await expect(page.getByRole("main", { name: "Wall" })).toBeVisible();
   expect(
     await page

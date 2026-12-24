@@ -86,7 +86,7 @@ test("views and takes by keyboard, and Escape goes back to the wall", async ({ p
     await expect(current).toHaveText(name);
   }
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("main", { name: "Wall" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "All beats" })).toBeVisible();
 });
 
 test("a voice line is its words, and a beat goes straight to its details", async ({ page }) => {

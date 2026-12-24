@@ -113,7 +113,9 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .agents/skills/plan-run/SKILL.md           # forgekit: work the latest `Plan:` milestone in parallel through T3 (PLAN-FORMAT.md beside it)
 .agents/skills/stitch/SKILL.md             # third-party: drives the `stitch` CLI (Stitch designs, DESIGN.md); project bound in .stitch.json
 .agents/skills/scrollytelling/SKILL.md     # third-party: guidance for scroll-driven pages (layout patterns, accessibility, performance)
-.agents/skills/bt-assets/SKILL.md             # Bloodtower: needs, render, pack, import and redo for a story's assets
+.agents/skills/bt-assets/SKILL.md             # Bloodtower: how a story's media is made in T3 and taken in and approved in ArtDesign
+.agents/skills/beat-research/SKILL.md         # Bloodtower: choose references for one piece of a beat, from the prompt ArtDesign copies
+.agents/skills/beat-make/SKILL.md             # Bloodtower: take a painting apart into a stack, or make a voice, music or ambience
 .agents/skills/bt-build/SKILL.md              # Bloodtower: build plan issues in this T3 thread, delegating only independent reviews, cap 2
 .agents/skills/bt-design-session/SKILL.md     # Bloodtower: a game-design session in its own worktree, one question at a time, one card commit per ruling
 .agents/skills/cleanup-worktrees/SKILL.md     # run `pnpm cleanup:worktrees`, show the table, remove the SAFE rows after Bob's OK
@@ -130,11 +132,7 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 | root | `pnpm build` | builds every app |
 | root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json` (see Parallel work) |
 | root | `pnpm card-id <PREFIX> [count]` | reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
-| root | `pnpm assets:needs <story> [--json] [--verbose] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: reads a story pack, writes its asset-studio job and lists what is missing |
-| root | `pnpm assets:render <story> [--ai] [--only voice\|picture] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: renders the job with asset-studio (can spend money; `--ai` is AI image mode; non-zero on failure) |
-| root | `pnpm assets:pack <story> [--drafts] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: copies exported finals (and with `--drafts`, drafts) into the pack and writes `assets/index.json` |
-| root | `pnpm assets:import <funeral\|test> [--work-folder <dir>] [--packs-dir <dir>] [--poc-dir <dir>] [--model <name>]` | Bloodtower: seeds the voice cache from the funeral proof of concept |
-| root | `pnpm assets:redo <story> <id> <note> [--final] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: records a redo note on one asset through asset-studio (never approves) |
+| root | `pnpm pack:lint <pack folder>` | checks one pack. A story's media is made in T3, then taken in and approved in ArtDesign (`bt-assets` skill). The `assets:*` scripts are left over from the older asset-studio way: do not use them to make media |
 | root | `pnpm cleanup:worktrees [--apply]` | report the local worktrees and branches whose work is on `origin/main`; with `--apply` remove them (see §8) |
 | root | `pnpm land <branch>` | optional local recheck: rebase on `main`, rerun `pnpm check`, fast-forward the local `main`. Not the merge path; PRs are. Refuses inside an agent session. |
 | root | `pnpm -F <app> <script>` | one app's script (same as running it inside the app folder) |
@@ -147,7 +145,7 @@ Explicit maintenance only; read-only, no commands that write:
 - Group them by pack and asset type (for example "Base pack hero portraits"), not one issue per asset. For each group, check whether an open `kind:art` or `kind:story` issue already covers it, and file only the groups none covers. Pictures and voiced lines are `kind:art` for Illusionist; a line with no final text is `kind:story` for Loremaster first.
 - Assets blocked on Bob's art hold get `plan:hitl`. Dracula waits for 1.2 (DEC-812), so its assets don't go into the 1.0 plan.
 - Only Bob sets an asset to `final` (Gamefoundry's Approve, DEC-384). A PR that adds or makes an asset leaves it `draft` or `missing`.
-- Don't run `pnpm assets:needs`, `assets:render` or `assets:pack` to check: they need an asset-studio work folder and write job files.
+- Don't run the `pnpm assets:*` scripts to check: they need an asset-studio work folder and write job files.
 
 ## App README template
 

@@ -64,10 +64,13 @@ test("resume a deep link by keyboard without probing Gamefoundry", async ({ page
   });
   await page.goto(`/?pack=${BASE_ID}&row=assets:bd.dawn`);
   const easel = page.getByRole("main", { name: "Easel" });
-  const title = await easel.getByRole("heading", { level: 1 }).textContent();
-  await page.goto(`/?pack=${BASE_ID}`);
+  const heading = page.getByRole("banner").getByRole("heading", { level: 1 });
+  await expect(easel).toBeVisible();
+  const title = await heading.textContent();
+  await page.goto(`/?pack=${BASE_ID}#at=wall`);
   await page.getByRole("button", { name: `Resume · ${title}` }).press("Enter");
-  await expect(easel.getByRole("heading", { level: 1, name: title ?? "" })).toBeVisible();
+  await expect(easel).toBeVisible();
+  await expect(heading).toHaveText(title ?? "");
   expect(requests).toEqual([]);
 });
 
@@ -82,7 +85,7 @@ test("cancel leaving a voice to keep the unsaved line", async ({ page }) => {
 
 test("first visit and removed resume targets still allow keyboard browsing", async ({ page }) => {
   for (const removed of [false, true]) {
-    await page.goto(`/?pack=${BASE_ID}`);
+    await page.goto(`/?pack=${BASE_ID}#at=wall`);
     if (removed) {
       await page.evaluate(
         (pack) => localStorage.setItem(`artdesign.resume.${pack}`, "assets:removed"),
@@ -100,7 +103,7 @@ test("first visit and removed resume targets still allow keyboard browsing", asy
 test("flat stand-ins say they need art, from the wall to the piece", async ({ page }) => {
   const { baseDir } = workspace();
   const before = readFileSync(join(baseDir, "pack.json"));
-  await page.goto(`/?pack=${BASE_ID}`);
+  await page.goto(`/?pack=${BASE_ID}#at=wall`);
   const filter = page.getByRole("button", { name: /^Needs art · \d+$/ });
   const count = Number((await filter.textContent())?.match(/\d+/)?.[0]);
   await filter.press("Enter");
