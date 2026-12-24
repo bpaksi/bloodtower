@@ -865,6 +865,103 @@
           "transition": "crossfade"
         }
       ]
+    },
+    "painting.crossroads": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.crossroads.png",
+      "stack": [
+        {
+          "name": "Sky",
+          "file": "assets/painting.crossroads~1.png",
+          "travel": 0.02
+        },
+        {
+          "name": "Mist",
+          "file": "assets/painting.crossroads~2.png",
+          "travel": 0.06,
+          "drift": 0.012
+        },
+        {
+          "name": "Post",
+          "file": "assets/painting.crossroads~3.png",
+          "travel": 0.24
+        }
+      ]
+    },
+    "cap.crossroads": {
+      "type": "atomic",
+      "kind": "caption",
+      "text": "The signpost points three ways."
+    },
+    "pool.crossroads-road": {
+      "type": "pool",
+      "refs": ["painting.ch1-the-roads", "painting.ch2-the-keep"]
+    },
+    "tl.crossroads": {
+      "type": "timeline",
+      "durationMs": 8000,
+      "clips": [
+        {
+          "id": "road",
+          "track": "picture",
+          "ref": "pool.crossroads-road",
+          "startMs": 0,
+          "durationMs": 4000,
+          "in": {
+            "kind": "through-black",
+            "durationMs": 500
+          }
+        },
+        {
+          "id": "post",
+          "track": "picture",
+          "ref": "painting.crossroads",
+          "startMs": 3000,
+          "durationMs": 5000,
+          "in": {
+            "kind": "crossfade",
+            "durationMs": 1000
+          }
+        },
+        {
+          "id": "post-move",
+          "track": "camera",
+          "picture": "post",
+          "fit": true,
+          "move": "drift-right"
+        },
+        {
+          "id": "line-1",
+          "track": "dialogue",
+          "caption": "chapter-card.01~vo-01.caption",
+          "voice": "chapter-card.01~vo-01",
+          "startMs": 500,
+          "durationMs": 2000
+        },
+        {
+          "id": "line-2",
+          "track": "dialogue",
+          "caption": "cap.crossroads",
+          "startMs": 5000,
+          "durationMs": 2000
+        },
+        {
+          "id": "mouth-1",
+          "track": "mouth",
+          "follows": "line-1",
+          "character": "warden",
+          "mood": "enraged"
+        },
+        {
+          "id": "night",
+          "track": "ambience",
+          "ref": "amb.night1-ambient",
+          "startMs": 0,
+          "durationMs": 8000,
+          "fadeInMs": 500
+        }
+      ]
     }
   },
   "quests": {
@@ -1355,6 +1452,19 @@
       },
       "pool": {
         "refs": ["seq.egans-end.first"]
+      },
+      "guard": {
+        "first_visit": true
+      }
+    },
+    {
+      "id": "crossroads",
+      "beat": "space.arrive",
+      "scope": {
+        "space": "N-fivepint"
+      },
+      "pool": {
+        "refs": ["tl.crossroads"]
       },
       "guard": {
         "first_visit": true
