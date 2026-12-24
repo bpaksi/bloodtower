@@ -323,7 +323,21 @@ export const attackAll = async (game: Game) => {
       if (found) quiet = 0;
       else {
         quiet += 1;
-        await page.waitForTimeout(250);
+        // Wait for a button of a hero not yet pressed; none coming within 1.5 s ends the pad.
+        const left = FOUR.filter((heroId) => !pressed.has(heroId)).map((heroId) =>
+          attackButton(page, heroId),
+        );
+        const [firstLeft, ...otherLeft] = left;
+        if (!firstLeft) break;
+        const arrived = await otherLeft
+          .reduce((all, next) => all.or(next), firstLeft)
+          .first()
+          .waitFor({ state: "visible", timeout: 1_500 })
+          .then(
+            () => true,
+            () => false,
+          );
+        if (arrived) quiet = 0;
       }
     }
   }
