@@ -1,10 +1,12 @@
 import {
   type BeatContext,
+  clipsOn,
   type RuntimeAsset,
   type RuntimePack,
   resolveBeat,
   resolveCharacterPresentation,
   selectFromPool,
+  timelineRefs,
 } from "@dark-tower/pack-core";
 import type { StageBeatView } from "bloodtower-protocols";
 
@@ -22,6 +24,10 @@ type StageTransition = StageBeatView["transitions"][number];
 
 const SEP = "\u001f";
 const MAX_DEPTH = 8;
+/** What `stageBeatSchema` allows. Past it the board would refuse the whole view, so it is cut here. */
+const POOL_PICKS_MAX = 64;
+const SPEAKERS_MAX = 8;
+const MOODS_MAX = 8;
 
 export type BeatInput = { beat: string; context: BeatContext };
 
@@ -37,7 +43,8 @@ type Flat = {
   towerCue: string | null;
   portrait: string | null;
   speaker: { character: string; mood?: string } | null;
-  /** Every speaker in play order, one per character (the last mood wins). */
+  /** Every speaker in play order, one per character (the last mood wins). A timeline's have one
+   * for each mood they speak in. */
   speakers: { character: string; mood?: string }[];
   captions: string[];
   transitions: StageTransition[];
@@ -151,8 +158,19 @@ const flatten = (
       return;
     }
     case "timeline":
-      // Playing one is #1294. Until then it is said, not skipped in silence.
-      out.issues.push(`${ref} is a timeline, which cannot play yet`);
+      // Only its draws and its missing pieces. The board plays the clips by their times, so what
+      // shows at once on the view (captions, pictures, beds, the Tower cue) stays empty.
+      if (depth > 0 && seen.some((id) => manifest.assets[id]?.type !== "pool")) {
+        out.issues.push(`${ref} is a timeline inside another asset`);
+        return;
+      }
+      for (const id of timelineRefs(asset)) atomicOf(id);
+      for (const clip of clipsOn(asset, "mouth")) {
+        const known = out.speakers.some(
+          (row) => row.character === clip.character && row.mood === clip.mood,
+        );
+        if (!known) out.speakers.push({ character: clip.character, mood: clip.mood });
+      }
       return;
   }
 };
@@ -167,6 +185,8 @@ const speakerView = (
     mode?: "shuffle-bag" | "random",
   ) => string | undefined,
   issues: string[],
+  /** Not the first mood of this speaker in the beat, so it draws for itself. */
+  further = false,
 ): {
   view: NonNullable<StageBeatView["stage"]["speaker"]>;
   refs: { portrait: string | null; mouths: string | null; anchor: string | null };
@@ -188,7 +208,8 @@ const speakerView = (
   }
   const pick = (name: "portrait" | "mouths" | "anchor") => {
     const pool = presentation.slots[name];
-    return draw(`character:${speaker.character}:${name}`, pool.refs, pool.mode) ?? null;
+    const own = further ? `:${speaker.mood ?? ""}` : "";
+    return draw(`character:${speaker.character}:${name}${own}`, pool.refs, pool.mode) ?? null;
   };
   const refs = { portrait: pick("portrait"), mouths: pick("mouths"), anchor: pick("anchor") };
   const url = (id: string | null) => {
@@ -269,14 +290,32 @@ export const createBeatResolver = (seed: string) => {
       const characters: StageBeatView["picks"]["characters"] = {};
       let speaker: StageBeatView["stage"]["speaker"] = null;
       for (const row of flat.speakers) {
-        const seen = speakerView(manifest, row, draw, flat.issues);
+        const before = characters[row.character];
+        const seen = speakerView(manifest, row, draw, flat.issues, before !== undefined);
         if (!seen) continue;
+        if (before) {
+          const moods = [...(before.moods ?? []), { mood: row.mood ?? null, ...seen.refs }];
+          if (moods.length <= MOODS_MAX) characters[row.character] = { ...before, moods };
+          else flat.issues.push(`${row.character} speaks in more than ${MOODS_MAX + 1} moods`);
+          continue;
+        }
+        if (Object.keys(characters).length >= SPEAKERS_MAX) {
+          flat.issues.push(
+            `more than ${SPEAKERS_MAX} speakers, so the board draws ${row.character}`,
+          );
+          continue;
+        }
         characters[row.character] = { mood: row.mood ?? null, ...seen.refs };
         if (row.character === flat.speaker?.character) speaker = seen.view;
       }
       const assets: Record<string, string> = {};
       for (const [poolId, ref] of drawn) {
-        if (ref && poolId.startsWith("asset:")) assets[poolId.slice("asset:".length)] = ref;
+        if (!ref || !poolId.startsWith("asset:")) continue;
+        if (Object.keys(assets).length < POOL_PICKS_MAX) {
+          assets[poolId.slice("asset:".length)] = ref;
+        } else {
+          flat.issues.push(`more than ${POOL_PICKS_MAX} pools, so the board draws ${poolId}`);
+        }
       }
       return {
         view: {

@@ -2,7 +2,12 @@ import type { RuntimePack } from "@dark-tower/pack-core";
 import { planAsset, resolveSpeaker } from "@dark-tower/stage-player";
 import type { StageBeatView } from "bloodtower-protocols";
 import { describe, expect, it } from "vitest";
-import { pinnedStageLibrary, silentArrivalLibrary, stageLibraryFor } from "./StageLayer.tsx";
+import {
+  pinnedStageLibrary,
+  silentArrivalLibrary,
+  stageLibraryFor,
+  timelineNow,
+} from "./StageLayer.tsx";
 
 /* #956: the Story board's StagePlayer library from a compiled pack. */
 
@@ -62,6 +67,36 @@ describe("silentArrivalLibrary (#1183)", () => {
       steps: [{ ref: "bd", transition: "fade" }],
     });
     expect(library.assets.scene).toMatchObject({ steps: [{ ref: "bd" }, { ref: "say" }] });
+  });
+
+  it("drops a timeline's lines and mouths, and keeps one that only speaks (#1295)", () => {
+    const spoken = [
+      { id: "l", track: "dialogue", voice: "vo", startMs: 0, durationMs: 100 },
+      { id: "m", track: "mouth", follows: "l", character: "narrator" },
+    ];
+    const road = { id: "p", track: "picture", ref: "bd", startMs: 0, durationMs: 900 };
+    const own = {
+      ...library,
+      assets: {
+        ...library.assets,
+        both: { type: "timeline", durationMs: 900, clips: [road, ...spoken] },
+        words: { type: "timeline", durationMs: 900, clips: spoken },
+      } as unknown as typeof library.assets,
+    };
+    expect(silentArrivalLibrary(own, "both").assets.both).toMatchObject({ clips: [road] });
+    expect(silentArrivalLibrary(own, "words")).toBe(own);
+    expect(timelineNow(own, { seq: 4, ref: "both" })).toEqual({
+      seq: 4,
+      lines: true,
+      picture: true,
+      line: null,
+    });
+    // Without its lines it leaves the band to the narration.
+    expect(timelineNow(silentArrivalLibrary(own, "both"), { seq: 4, ref: "both" })?.lines).toBe(
+      false,
+    );
+    expect(timelineNow(own, { seq: 4, ref: "scene" })).toBeNull();
+    expect(timelineNow(own, { seq: 4, ref: null })).toBeNull();
   });
 
   it("leaves a scene with nothing else, one asset, and no scene at all as they are", () => {
@@ -168,6 +203,27 @@ describe("pinnedStageLibrary (#956, ADR 0005)", () => {
       // The mood had its own portrait: it is not marked as fallen back.
       expect(speaker.speaker?.moodFellBack).toBe(false);
     });
+  });
+
+  it("keeps each mood's picks when a timeline has several (#1295)", () => {
+    const library = pinnedStageLibrary(base, {
+      assets: {},
+      characters: {
+        warden: {
+          mood: "enraged",
+          portrait: "por.3",
+          mouths: "mouth.2",
+          anchor: "anchor.1",
+          moods: [{ mood: null, portrait: "por.1", mouths: "mouth.1", anchor: "anchor.2" }],
+        },
+      },
+    });
+    const shown = (mood?: string) => {
+      const { speaker } = resolveSpeaker(library, { character: "warden", mood });
+      return [speaker?.portrait?.id, speaker?.mouths?.id, speaker?.anchor?.id];
+    };
+    expect(shown("enraged")).toEqual(["por.3", "mouth.2", "anchor.1"]);
+    expect(shown()).toEqual(["por.1", "mouth.1", "anchor.2"]);
   });
 
   it("without the pins the board draws its own: it does not follow the host's bag", () => {

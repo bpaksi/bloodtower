@@ -190,6 +190,11 @@ export const readCompiledPack = (
     }
     files.set(id, found.file);
     addMedia(asset.file, found.file);
+    for (const layer of asset.stack ?? []) {
+      const image = mediaFile(root, folder, layer.file, `assets.${id}.stack`);
+      if ("rule" in image) issues.push(image);
+      else addMedia(layer.file, image.file);
+    }
   }
   let cover: string | undefined;
   if (manifest.cover !== undefined) {

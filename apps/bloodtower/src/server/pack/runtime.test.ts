@@ -40,6 +40,15 @@ describe("readCompiledPack", () => {
     expect(pack?.dir).toBe(realpathSync(targetDir));
   });
 
+  it("serves the images of a stack, beside the painting (#1300)", () => {
+    const { pack, issues } = readCompiledPack(join(FIXTURE_PACKS_DIR, "test"), "test");
+    expect(issues).toEqual([]);
+    const painting = pack?.manifest.assets["painting.crossroads"];
+    const stack = painting?.type === "atomic" ? painting.stack : undefined;
+    expect(stack).toHaveLength(3);
+    for (const layer of stack ?? []) expect(pack?.media.has(layer.file)).toBe(true);
+  });
+
   it("still refuses a media symlink that points outside the pack folder (P2-1)", () => {
     const work = makeTempDir("runtime-escape-");
     const packDir = join(work, "base");
