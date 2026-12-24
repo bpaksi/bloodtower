@@ -284,6 +284,20 @@ describe("the first-move line (DEC-963, #1114)", () => {
     expect(tv(state).firstMove).toBeUndefined();
   });
 
+  it.each([1, 4])(
+    "an opening saved before this pack change seats %i at the citadels, with no line",
+    (heroes) => {
+      const old: Partial<ShellState> = { ...toOpening(storyWith({}), heroes).state };
+      delete old.startedPlay;
+      const updated = { ...old, stories: [story] } as ShellState;
+      expect(tv(updated).opensTogether).toBeUndefined();
+      const state = toTurn(run(seatOnContinue(updated, updated), skip).state).state;
+      expect(state.play?.groups).toHaveLength(heroes);
+      expect(state.play?.groups.map((group) => group.spaceId)).not.toContain("N-egans-end");
+      expect(tv(state).firstMove).toBeUndefined();
+    },
+  );
+
   it("a pack changed during the opening moves nobody and changes no line", () => {
     const opening = toOpening(story).state;
     const changed = storyWith({ firstMove: { line: "New.", ipad: "New." } });
