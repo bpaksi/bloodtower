@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TEST_STORY } from "../../engine/loops/session/pack.ts";
+import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
@@ -26,7 +26,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const harness = () => {
+const harness = (story: ShellStory = TEST_STORY) => {
   const dir = mkdtempSync(join(tmpdir(), "bloodtower-cu16-"));
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
@@ -41,7 +41,7 @@ const harness = () => {
     const session = createCoreSession({
       sessionId: `session-${count}`,
       seed: "seed",
-      stories: [TEST_STORY],
+      stories: [story],
       playContent: PROVING_GROUNDS_PLAY,
       packVersion: "0.1.0",
       store,
@@ -132,4 +132,66 @@ describe("CU/16 the Continue press through the session", () => {
     expect(second.session.state().stage).toBe("playing");
     expect(second.tower.sent().length).toBe(sentBefore);
   });
+});
+
+describe("a game that started together (DEC-1009, #1166)", () => {
+  const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"];
+  const together: ShellStory = {
+    ...TEST_STORY,
+    play: {
+      quests: { chapters: [], scenes: [] },
+      chapters: null,
+      start: {
+        mode: "all-same",
+        space: "N-egans-end",
+        assignments: (["N", "E", "S", "W"] as const).map((kingdom, at) => ({
+          hero: HERO_IDS[at] as string,
+          kingdom,
+        })),
+      },
+      firstMove: { line: "The first move.", ipad: "Above the moves." },
+    },
+  };
+
+  it.each([1, 2, 3, 4])(
+    "%i heroes are saved, and seated by Continue after a restart, on Egan's End",
+    async (heroes) => {
+      const { boot, store } = harness(together);
+      const party = HERO_IDS.slice(0, heroes);
+      const first = await boot();
+      const act = actWith(first.session, await joinPad(first.session));
+      await act("base-board-done", "board-set-up");
+      await act("play-without-tower", "play-without-tower");
+      await act("continue-pick-story-test", "continue");
+      await act("set-setting", "set", { settingId: "hints", optionId: "off" });
+      await act("set-setting", "set", { settingId: "party-size", optionId: `n-${heroes}` });
+      await act("continue-game-settings", "continue");
+      for (const heroId of party) await act("hero-hold", "take", { heroId });
+      await act("continue-claim-heroes", "continue");
+      for (const step of first.session.state().setupSteps) {
+        if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
+        await act(`continue-setup-${step.id}`, "continue");
+      }
+      await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+      await act("menu-quit", "quit-story");
+      const saved = store.getAutosave();
+      if (!saved) throw new Error("No autosave.");
+
+      const second = await boot();
+      expect(await second.session.resumeSession()).toBe(true);
+      second.session.rememberAutosave({ gameId: saved.gameId, packId: saved.packId, day: 1 });
+      const act2 = actWith(second.session, await joinPad(second.session));
+      await enterAgain(second.session, act2);
+      await act2("continue-saved-game", "continue");
+      for (const heroId of party) await act2("hero-hold", "take", { heroId });
+
+      const { play, stage } = second.session.state();
+      expect(stage).toBe("playing");
+      expect(play?.groups).toHaveLength(1);
+      expect(play?.groups[0]).toMatchObject({ spaceId: "N-egans-end", insideBuilding: false });
+      expect([...(play?.groups[0]?.heroIds ?? [])].sort()).toEqual(party);
+      expect(play?.turnOrder).toEqual([play?.groups[0]?.id]);
+      expect(play?.firstMove).toBeUndefined();
+    },
+  );
 });

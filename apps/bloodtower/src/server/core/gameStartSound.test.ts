@@ -5,6 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { GAME_START_SOUND } from "../../engine/loops/session/sound.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
@@ -120,7 +121,7 @@ it("sounds the Tower once as the story starts, and tells nobody anything", async
   await act(...LAST);
   await act(...LAST);
   expect(sounds).toEqual([GAME_START_SOUND]);
-  expect(session.state().openingIndex).not.toBeNull();
+  expect(session.state().openingIndex).toBe(0);
   expect([logged, told]).toEqual([[], []]);
 });
 
@@ -133,7 +134,10 @@ it("a failed sound is logged once, told to the iPad that pressed, and never sent
   expect(told).toEqual([
     `${pad} tower-command-failed: The Tower did not play its opening sound. Nothing was retried.`,
   ]);
-  expect(session.state().openingIndex).not.toBeNull();
-  await act("opening-skip", "opening-skip");
-  expect(sounds).toEqual([GAME_START_SOUND]);
+  // The opening is on its first line, and the table can still end it.
+  expect(session.state().openingIndex).toBe(0);
+  await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+  expect(session.state().play).not.toBeNull();
+  // Day 1 has a sound of its own; the Game Start is not among what follows.
+  expect(sounds.filter((sound) => sound === GAME_START_SOUND)).toHaveLength(1);
 });

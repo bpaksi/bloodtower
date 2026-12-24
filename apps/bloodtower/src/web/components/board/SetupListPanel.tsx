@@ -1,4 +1,4 @@
-import type { SetupListView } from "bloodtower-protocols";
+import type { BoardView } from "bloodtower-protocols";
 
 const MARK = { done: "Done", now: "Now", next: "Later" } as const;
 
@@ -13,7 +13,7 @@ export function SetupListPanel({
   status,
   failed = false,
 }: {
-  list: SetupListView;
+  list: NonNullable<BoardView["setupList"]>;
   /** Where the Tower stands, under its list. */
   status?: string | undefined;
   failed?: boolean;
@@ -23,7 +23,7 @@ export function SetupListPanel({
     <div data-startup-panel={`setup-list-${list.id}`} data-setup-list={list.id}>
       <p className="bt-kicker">Set the table</p>
       <h1 className="bt-startup-title">{list.title}</h1>
-      <ol className="bt-setup-list" data-long={list.rows.length > 5 ? "" : undefined}>
+      <ol className="bt-setup-list" data-long={list.rows.length > 4 ? "" : undefined}>
         {list.rows.map((row) => (
           <li key={row.text} data-setup-row={row.state} data-dialog-row="">
             {row.text}

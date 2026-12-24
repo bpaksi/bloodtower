@@ -89,7 +89,6 @@ export {
   packedLineSchema,
   pieceCheckViewSchema,
   type SettingView,
-  type SetupListView,
   type SharedHelp,
   type SkullCountView,
   type StageBeatView,

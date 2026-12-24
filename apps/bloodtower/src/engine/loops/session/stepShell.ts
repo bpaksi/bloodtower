@@ -66,6 +66,7 @@ import {
   finishTower,
   firstDeviceJoined,
   listLost,
+  listUncalibrated,
   moveTower,
   PLAY_WITHOUT_TOWER_PROMPT,
   TOWER_CALIBRATE_PROMPT,
@@ -473,6 +474,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   if (e.kind === "tower-snapshot") {
     const next = { ...state, tower: e.tower, eventSeq: eventSeq + 1 };
     if (facingLost(next, e.tower) || listLost(next, e.tower)) failFacing(next);
+    else listUncalibrated(next, e.tower);
     pauseIfNeeded(next);
     rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);

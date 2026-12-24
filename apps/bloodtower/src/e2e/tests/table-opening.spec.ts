@@ -86,12 +86,23 @@ const openTable = async (browser: Browser, baseURL: string, joinCode: string, pa
   };
 };
 
+/** Pixels from the last row to the bottom edge of the dialog it is on. */
+const roomUnderList = (tv: Page) =>
+  tv.locator("[data-setup-list]").evaluate((list) => {
+    const frame = list.closest(".bt-dialog-frame");
+    const last = list.querySelector("li:last-child");
+    if (!frame || !last) throw new Error("No list in a dialog.");
+    return frame.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
+  });
+
 /** Every row of a list is on the TV at once, in full, in the 5% safe area (DEC-1010). */
 const expectWholeList = async (tv: Page, rows: (string | RegExp)[]) => {
   await expect(listRows(tv)).toHaveText(rows);
   for (const size of [BOARD, { width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
     await tv.setViewportSize(size);
     await expectUncovered(tv, "[data-setup-list] li", rows.length);
+    // Clear of the dialog's drawn border too, which covers nothing it crosses.
+    await expect.poll(() => roomUnderList(tv)).toBeGreaterThan(20);
   }
   await tv.setViewportSize(BOARD);
   await expect(tv.locator("main :is(button, input, select)")).toHaveCount(0);
