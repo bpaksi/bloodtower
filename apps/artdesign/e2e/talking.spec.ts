@@ -1,11 +1,11 @@
-// Issue #1031: the talking avatar. A mood's portrait and mouth set render as draft takes from the
-// character editor, a voice render writes its `line.json`, and the stage auditions the line with
+// Issue #1031: the talking avatar. A mood's portrait and mouth set get draft takes in the
+// character editor, a voice line's file brings its `line.json`, and the stage auditions the line with
 // timed mouth frames in the Character, Audio and Beat editors.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { idle, openRow, openTab, stage } from "./support/app.ts";
-import { readPack } from "./support/packs.ts";
+import { png, readPack } from "./support/packs.ts";
 import { openPiece, view } from "./support/takes.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
@@ -14,14 +14,22 @@ const rowKey = "characters:narrator";
 const line = "vo.narrator.battle-fall";
 const asset = (assetId: string) => readPack(ws.baseDir).assets[assetId];
 
-/** Accept every "this can cost money" dialog, keeping what each one said. */
-function acceptRenders(page: Page): string[] {
-  const messages: string[] = [];
-  page.on("dialog", async (dialog) => {
-    messages.push(dialog.message());
-    await dialog.accept();
-  });
-  return messages;
+/** Two seconds of silence (8 kHz, 16-bit mono): long enough to watch it lip-sync. */
+function silence(): Buffer {
+  const buf = Buffer.alloc(44 + 32000);
+  buf.write("RIFF", 0, "latin1");
+  buf.writeUInt32LE(36 + 32000, 4);
+  buf.write("WAVEfmt ", 8, "latin1");
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(8000, 24);
+  buf.writeUInt32LE(16000, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36, "latin1");
+  buf.writeUInt32LE(32000, 40);
+  return buf;
 }
 
 /** The speaking character's mouth, held on the timing's "AH": the widest frame. */
@@ -34,38 +42,51 @@ async function expectTimedMouth(editor: Locator): Promise<void> {
 
 test.describe.configure({ mode: "serial" });
 
-test("the character editor renders portrait and mouth set takes as drafts", async ({ page }) => {
-  const dialogs = acceptRenders(page);
+test("the character editor adds portrait and mouth set takes as drafts", async ({ page }) => {
   const editor = await openRow(page, BASE_ID, rowKey, "narrator");
   await openTab(editor, "Media & Takes");
   const avatar = editor.getByRole("region", { name: "Talking avatar" });
   await avatar.getByLabel("Avatar mood").selectOption("grim");
-
-  // A final take is not rendered over unless the author says so.
-  const portrait = avatar.getByRole("button", {
-    name: "Render portrait take of por.narrator~grim",
-  });
-  await expect(portrait).toBeDisabled();
-  await avatar.getByLabel("Render over a final take").check();
-  await portrait.click();
-  await expect.poll(() => asset("por.narrator~grim")?.status).toBe("draft");
-  await idle(page);
-
-  await avatar.getByRole("button", { name: "Render mouth set take of mouth.narrator" }).click();
-  await expect.poll(() => asset("mouth.narrator")?.status).toBe("draft");
-  await idle(page);
-
-  expect(dialogs).toHaveLength(2);
-  expect(dialogs[0]).toContain("A provider render can cost money");
+  const add = async (what: string, id: string) => {
+    const item = avatar.getByRole("listitem").filter({ hasText: id });
+    const picker = item.getByLabel(`Add a ${what} take of ${id}`);
+    // A final take is not replaced unless the author says so.
+    if ((asset(id)?.status ?? "final") === "final") {
+      await expect(picker).toBeDisabled();
+      await item.getByLabel("Replace a final asset").check();
+    }
+    await picker.setInputFiles({ name: "take.png", mimeType: "image/png", buffer: png() });
+    await expect.poll(() => asset(id)?.status).toBe("draft");
+    await idle(page);
+  };
+  await add("portrait", "por.narrator~grim");
+  await add("mouth set", "mouth.narrator");
 });
 
-test("a voice render writes line.json and the audio editor lip-syncs it", async ({ page }) => {
-  acceptRenders(page);
+test("a voice line's file brings its line.json and the audio editor lip-syncs it", async ({
+  page,
+}) => {
   await openPiece(page, `assets:${line}`, BASE_ID);
   await view(page, "Create");
-  await page.getByText("Make a draft with asset-studio").click();
-  await page.getByLabel("Render over a final asset").check();
-  await page.getByRole("button", { name: "Render new take" }).click();
+  await page.getByText("Put a file straight in the pack").click();
+  await page.getByLabel("Replace a final asset").check();
+  await page.getByLabel(/^Lip-sync timing/).setInputFiles({
+    name: "fall.line.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        lineId: line,
+        text: "Fall.",
+        audio: "fall.wav",
+        cues: [{ time: 0, shape: "AH" }],
+        words: [],
+        captionTiming: "fallback",
+      }),
+    ),
+  });
+  await page
+    .getByLabel("Use a recording as the draft")
+    .setInputFiles({ name: "fall.wav", mimeType: "audio/wav", buffer: silence() });
   await expect.poll(() => asset(line)?.status).toBe("draft");
   const file = asset(line).file as string;
   expect(existsSync(join(ws.baseDir, file.replace(/\.wav$/, ".line.json")))).toBe(true);
@@ -104,24 +125,19 @@ test("the beat editor auditions a bound talking line", async ({ page }) => {
   await expectTimedMouth(stage(page));
 });
 
-test("a story pack can't render over its read-only base", async ({ page }) => {
+test("a story pack can't add takes to its read-only base", async ({ page }) => {
   await page.goto(`/?pack=${STORY_ID}&row=${encodeURIComponent(rowKey)}&details=1`);
   const editor = page.getByRole("complementary", { name: "Editor: narrator" });
   await openTab(editor, "Media & Takes");
-  const renders = editor.getByRole("button", { name: /^Render .* take of/ });
-  await expect(renders).toHaveCount(2);
-  for (const button of await renders.all()) await expect(button).toBeDisabled();
-  await expect(editor.getByRole("region", { name: "Talking avatar" })).toContainText(
-    "read-only here",
-  );
+  const avatar = editor.getByRole("region", { name: "Talking avatar" });
+  await expect(avatar).toContainText("read-only here");
+  await expect(avatar.getByLabel(/^Add a .* take of/)).toHaveCount(0);
   // The route refuses it too.
-  const refused = await page.request.post("/api/studio", {
-    data: {
+  const refused = await page.request.post("/api/studio/take", {
+    multipart: {
       pack: STORY_ID,
-      action: "renderAsset",
       id: "por.narrator",
-      mode: "studio",
-      confirm: "paid",
+      file: { name: "take.png", mimeType: "image/png", buffer: png() },
     },
   });
   expect(refused.ok()).toBe(false);

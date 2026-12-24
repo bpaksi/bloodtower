@@ -4,7 +4,9 @@ import { dirname, extname, join } from "node:path";
 import type { AtomicKind } from "../assets.ts";
 import { resolvePresentation } from "../character.ts";
 import { relativeFileSchema } from "../ids.ts";
+import { type StackLayer, stackIssues } from "../stack.ts";
 import type { CompileMode } from "./checks.ts";
+import { hasTransparency } from "./image-alpha.ts";
 import { type ImageSize, imageSize } from "./image-size.ts";
 import { type CompileIssue, issue } from "./issues.ts";
 import type { MergedPack } from "./merge.ts";
@@ -64,7 +66,7 @@ export const mediaPath = (owner: string, file: string): string => `media/${owner
 /**
  * File rules on the merged pack: A1-15 file type per kind and readable images, A1-19 media that
  * does not exist (an error in a release, a warning in dev, D45), and A1-10 mouth frames the size of
- * their portrait (DEC-207). Returns the issues and the files to copy.
+ * their portrait (DEC-207), and the `ST-` rules on a picture's stack. Returns the issues and the files to copy.
  */
 export async function mediaIssues(
   pack: MergedPack,
@@ -177,7 +179,96 @@ export async function mediaIssues(
     }
   }
 
+  for (const [id, asset] of Object.entries(pack.assets)) {
+    if (asset.type !== "atomic" || asset.stack === undefined) continue;
+    const owner = pack.assetOwner[id] ?? pack.id;
+    const dir = dirs[owner];
+    if (dir === undefined) continue;
+    const found = await stackFileIssues(id, asset.stack, owner, dir, sizes.get(id));
+    issues.push(...found.issues);
+    copies.push(...found.copies);
+  }
+
   issues.push(...mouthSizeIssues(pack, sizes));
+  return { issues, copies };
+}
+
+/**
+ * The `ST-` rules on one picture's stack (decision 0006). A stack is made whole or not at all, so
+ * a missing image is an error in dev too. `still` is the size of the picture itself, when it has
+ * a readable file; without one the images are held to the size of the back.
+ */
+async function stackFileIssues(
+  id: string,
+  stack: readonly StackLayer[],
+  owner: string,
+  dir: string,
+  still: ImageSize | undefined,
+): Promise<{ issues: CompileIssue[]; copies: MediaCopy[] }> {
+  const issues: CompileIssue[] = [];
+  const copies: MediaCopy[] = [];
+  const add = (rule: string, code: string, index: number, message: string): void => {
+    issues.push(
+      issue(
+        "error",
+        rule,
+        code,
+        owner,
+        `assets.${id}.stack.${index}`,
+        `the stack of ${id}: ${message}`,
+      ),
+    );
+  };
+  for (const found of stackIssues(stack)) add(found.rule, found.code, found.index, found.message);
+  let want = still;
+  for (const [index, { name, file }] of stack.entries()) {
+    const src = join(dir, file);
+    let size: ImageSize | undefined;
+    let transparent: boolean;
+    try {
+      if (!(await fileExists(src))) {
+        add("ST-2", "stack-missing", index, `"${name}" is ${file}, which is not in pack ${owner}.`);
+        continue;
+      }
+      if (!IMAGE_EXT.includes(extname(file).toLowerCase())) {
+        throw new Error(`an image is ${IMAGE_EXT.join(", ")}`);
+      }
+      const bytes = await readFile(src);
+      size = imageSize(bytes);
+      transparent = hasTransparency(bytes);
+    } catch (error) {
+      add(
+        "ST-2",
+        "stack-unreadable",
+        index,
+        `cannot read "${name}" (${file}): ${errorText(error)}`,
+      );
+      continue;
+    }
+    copies.push({ src, dest: mediaPath(owner, file) });
+    want ??= size;
+    if (size !== undefined && want !== undefined) {
+      if (size.width !== want.width || size.height !== want.height) {
+        add(
+          "ST-3",
+          "stack-size",
+          index,
+          `"${name}" is ${size.width}x${size.height}, and the picture is ${want.width}x${want.height}.`,
+        );
+      }
+    }
+    if (index === 0 && transparent) {
+      add("ST-4", "stack-back", index, `"${name}" is the back, and part of it is see-through.`);
+    }
+    if (index > 0 && !transparent) {
+      add(
+        "ST-5",
+        "stack-solid",
+        index,
+        `"${name}" has no see-through part, so it would hide everything behind it.`,
+      );
+    }
+  }
   return { issues, copies };
 }
 

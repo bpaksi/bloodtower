@@ -30,8 +30,39 @@ async function header(path: string): Promise<Uint8Array> {
   }
 }
 
+/** What is wrong with one media file. */
+async function checkFile(
+  dir: string,
+  kind: string,
+  id: string,
+  file: string,
+  allowed: readonly string[],
+  maxKb: number | undefined,
+): Promise<QaIssue[]> {
+  if (!allowed.includes(extname(file).toLowerCase())) {
+    const message = `${kind} ${id} is ${file}; a ${kind} is ${allowed.join(", ")}.`;
+    return [{ code: "A1-15", id, message }];
+  }
+  const issues: QaIssue[] = [];
+  const path = join(dir, file);
+  try {
+    const info = await stat(path);
+    if (IMAGE_KINDS.has(kind) && imageSize(await header(path)) === undefined) {
+      const message = `${file} is not a readable PNG, JPEG or WebP image.`;
+      issues.push({ code: "A1-15", id, message });
+    }
+    if (maxKb !== undefined && info.size > maxKb * 1024) {
+      const message = `${file} is ${Math.ceil(info.size / 1024)} KB; at most ${maxKb} KB.`;
+      issues.push({ code: STUDIO_CODE.tooLarge, id, message });
+    }
+  } catch (error) {
+    issues.push({ code: "A1-19", id, message: `cannot read ${file}: ${errorText(error)}` });
+  }
+  return issues;
+}
+
 /**
- * Check every media file this pack names: the file type its kind allows (A1-15), that it exists
+ * Check every media file this pack names, a picture's stack included: the file type its kind allows (A1-15), that it exists
  * (A1-19), that an image is a readable PNG, JPEG or WebP, and, with `maxKb`, its size.
  */
 export async function qaPack(
@@ -41,43 +72,15 @@ export async function qaPack(
   const report: QaReport = { checked: 0, passed: 0, issues: [] };
   for (const [id, asset] of Object.entries(pack.merged.assets)) {
     if (!ownsAsset(pack, id) || asset.type !== "atomic" || !isMediaKind(asset.kind)) continue;
-    if (asset.file === undefined) continue;
-    report.checked++;
-    const before = report.issues.length;
     const allowed = MEDIA_EXTENSIONS[asset.kind] ?? [];
-    const path = join(pack.dir, asset.file);
-    if (!allowed.includes(extname(asset.file).toLowerCase())) {
-      report.issues.push({
-        code: "A1-15",
-        id,
-        message: `${asset.kind} ${id} is ${asset.file}; a ${asset.kind} is ${allowed.join(", ")}.`,
-      });
-    } else {
-      try {
-        const info = await stat(path);
-        if (IMAGE_KINDS.has(asset.kind) && imageSize(await header(path)) === undefined) {
-          report.issues.push({
-            code: "A1-15",
-            id,
-            message: `${asset.file} is not a readable PNG, JPEG or WebP image.`,
-          });
-        }
-        if (options.maxKb !== undefined && info.size > options.maxKb * 1024) {
-          report.issues.push({
-            code: STUDIO_CODE.tooLarge,
-            id,
-            message: `${asset.file} is ${Math.ceil(info.size / 1024)} KB; at most ${options.maxKb} KB.`,
-          });
-        }
-      } catch (error) {
-        report.issues.push({
-          code: "A1-19",
-          id,
-          message: `cannot read ${asset.file}: ${errorText(error)}`,
-        });
-      }
+    const files = [asset.file, ...(asset.stack ?? []).map((layer) => layer.file)];
+    for (const file of files) {
+      if (file === undefined) continue;
+      report.checked++;
+      const found = await checkFile(pack.dir, asset.kind, id, file, allowed, options.maxKb);
+      report.issues.push(...found);
+      if (found.length === 0) report.passed++;
     }
-    if (report.issues.length === before) report.passed++;
   }
   return report;
 }
