@@ -160,7 +160,7 @@ export function captionIssues(assets: Record<string, CaptionAsset>): PackIssue[]
   return issues;
 }
 
-const TAGGED = /^(?:P2|A1|TL|ST)-\d+/;
+const TAGGED = /^(?:P2|A1|TL|ST|EF|EN|TW)-\d+/;
 
 /** The rule a schema message names (`P2-2: ...`, `A1-13: ...`), or `P2-1` when it names none. */
 export function packIssueRule(message: string): string {

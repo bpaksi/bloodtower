@@ -20,5 +20,6 @@ export * from "./source.ts";
 export * from "./stack.ts";
 export * from "./timeline.ts";
 export * from "./tower.ts";
+export * from "./tower-piece.ts";
 export * from "./tuning.ts";
 export * from "./visual.ts";
