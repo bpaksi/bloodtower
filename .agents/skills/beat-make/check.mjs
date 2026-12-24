@@ -1,0 +1,206 @@
+#!/usr/bin/env node
+// Checks the block that goes back to ArtDesign from the beat-make skill (#1302, format of #1301), and
+// the files it names. Prints the block only when both are right.
+import { readFile, realpath, stat } from "node:fs/promises";
+import { isAbsolute, resolve, sep } from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const WIDTH = 1920;
+const HEIGHT = 1080;
+const NOTE_MAX = 200;
+const NAME_MAX = 40;
+const TAKES_MAX = 8;
+const BYTES_MAX = 40 * 1024 * 1024;
+const TRAVEL_MAX = 0.35;
+const DRIFTING_TRAVEL_MAX = 0.25;
+
+/** A reason the author can read. */
+export class Refusal extends Error {}
+
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const words = (value, most) =>
+  typeof value === "string" && value.trim() !== "" && value.length <= most;
+const extras = (value, names) => Object.keys(value).filter((name) => !names.includes(name));
+
+/** What is wrong with the block itself, in words. */
+export function shapeProblems(block) {
+  if (!isObject(block)) return ["The block must be one JSON object."];
+  const problems = [];
+  if (block.artdesignTakes !== 1) problems.push('"artdesignTakes" must be 1.');
+  for (const name of ["pack", "beat", "clip"])
+    if (!words(block[name], 200)) problems.push(`"${name}" is missing. Copy it from the prompt.`);
+  for (const name of extras(block, ["artdesignTakes", "pack", "beat", "clip", "takes"]))
+    problems.push(`"${name}" does not belong in the block.`);
+  if (!Array.isArray(block.takes) || !block.takes.length || block.takes.length > TAKES_MAX)
+    return [...problems, `"takes" must hold 1 to ${TAKES_MAX} takes.`];
+  for (const [index, take] of block.takes.entries())
+    problems.push(...takeProblems(take).map((problem) => `Take ${index + 1}: ${problem}`));
+  return problems;
+}
+
+function takeProblems(take) {
+  if (!isObject(take)) return ["it must be an object."];
+  const problems = extras(take, ["file", "files", "model", "note"]).map(
+    (name) => `"${name}" does not belong in a take.`,
+  );
+  if (!words(take.model, 100)) problems.push('"model" must say what made it.');
+  if (!words(take.note, NOTE_MAX) || /[\r\n]/.test(take.note))
+    problems.push(`"note" must be one line, up to ${NOTE_MAX} characters.`);
+  if ("file" in take === "files" in take) problems.push('it needs either "file" or "files".');
+  else if ("file" in take) {
+    if (!words(take.file, 500)) problems.push('"file" must be a path in the results folder.');
+  } else if (!Array.isArray(take.files) || take.files.length < 3 || take.files.length > 4)
+    problems.push("a stack has 3 or 4 images.");
+  else problems.push(...stackProblems(take.files));
+  return problems;
+}
+
+function stackProblems(files) {
+  const problems = [];
+  for (const [index, image] of files.entries()) {
+    const at = `image ${index + 1}`;
+    if (!isObject(image) || !words(image.file, 500) || !words(image.name, NAME_MAX)) {
+      problems.push(`${at} needs a "name" and a "file".`);
+      continue;
+    }
+    for (const name of extras(image, ["name", "file", "travel", "drift"]))
+      problems.push(`"${name}" does not belong in ${at}.`);
+    const { travel, drift } = image;
+    const most = drift ? DRIFTING_TRAVEL_MAX : TRAVEL_MAX;
+    if (travel !== undefined && !(typeof travel === "number" && travel >= 0 && travel <= most))
+      problems.push(`${at}: "travel" must be 0 to ${most}.`);
+    if (drift !== undefined && !(typeof drift === "number" && drift >= 0 && drift <= 1))
+      problems.push(`${at}: "drift" must be 0 to 1.`);
+  }
+  if (new Set(files.map((image) => image?.name)).size !== files.length)
+    problems.push("two images have the same name.");
+  return problems;
+}
+
+/** Size and transparency of a PNG or WebP, or that it is a sound, from its first bytes. */
+export function kindOf(bytes) {
+  const text = (from, to) => bytes.toString("latin1", from, to);
+  if (bytes.length >= 33 && text(1, 4) === "PNG" && text(12, 16) === "IHDR")
+    return {
+      type: "image",
+      width: bytes.readUInt32BE(16),
+      height: bytes.readUInt32BE(20),
+      clear: bytes[25] === 4 || bytes[25] === 6 || bytes.includes("tRNS", 33, "latin1"),
+    };
+  if (bytes.length >= 30 && text(0, 4) === "RIFF" && text(8, 12) === "WEBP") {
+    const chunk = text(12, 16);
+    if (chunk === "VP8X")
+      return {
+        type: "image",
+        width: bytes.readUIntLE(24, 3) + 1,
+        height: bytes.readUIntLE(27, 3) + 1,
+        clear: (bytes[20] & 0x10) !== 0,
+      };
+    if (chunk === "VP8L") {
+      const bits = bytes.readUInt32LE(21);
+      return {
+        type: "image",
+        width: (bits & 0x3fff) + 1,
+        height: ((bits >>> 14) & 0x3fff) + 1,
+        clear: ((bits >>> 28) & 1) === 1,
+      };
+    }
+    if (chunk === "VP8 ")
+      return {
+        type: "image",
+        width: bytes.readUInt16LE(26) & 0x3fff,
+        height: bytes.readUInt16LE(28) & 0x3fff,
+        clear: false,
+      };
+  }
+  if (bytes.length >= 12 && text(0, 4) === "RIFF" && text(8, 12) === "WAVE")
+    return { type: "sound" };
+  if (bytes.length >= 3 && (text(0, 3) === "ID3" || (bytes[0] === 0xff && bytes[1] >= 0xe0)))
+    return { type: "sound" };
+  return undefined;
+}
+
+/** A file inside the results folder, read. A link is refused, even to something inside. */
+async function readInside(folder, file) {
+  if (isAbsolute(file)) throw new Refusal(`${file}: name it from the results folder.`);
+  const path = resolve(folder, file);
+  if (!path.startsWith(folder + sep)) throw new Refusal(`${file} is outside the results folder.`);
+  try {
+    if ((await realpath(path)) !== path) throw new Refusal(`${file} is a link.`);
+    const { size } = await stat(path);
+    if (size > BYTES_MAX) throw new Refusal(`${file} is over ${BYTES_MAX / 1024 / 1024} MB.`);
+    return await readFile(path);
+  } catch (error) {
+    if (error instanceof Refusal) throw error;
+    throw new Refusal(`${file} cannot be read (${error.code}).`);
+  }
+}
+
+async function fileProblems(folder, take) {
+  const problems = [];
+  const images = take.files ?? [{ file: take.file }];
+  for (const [index, { file }] of images.entries()) {
+    let kind;
+    try {
+      kind = kindOf(await readInside(folder, file));
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      problems.push(error.message);
+      continue;
+    }
+    if (!kind || (take.files && kind.type !== "image"))
+      problems.push(`${file} is not ${take.files ? "a PNG or WebP" : "a picture or sound"}.`);
+    else if (kind.type === "image" && (kind.width !== WIDTH || kind.height !== HEIGHT))
+      problems.push(`${file} is ${kind.width} x ${kind.height}, not ${WIDTH} x ${HEIGHT}.`);
+    else if (take.files && index === 0 && kind.clear)
+      problems.push(`${file} is the back, so it must be solid.`);
+    else if (take.files && index > 0 && !kind.clear)
+      problems.push(`${file} has no transparent part, so it would hide what is behind it.`);
+  }
+  return problems;
+}
+
+export async function check(folder, block) {
+  const problems = shapeProblems(block);
+  if (problems.length) return problems;
+  let real;
+  try {
+    real = await realpath(folder);
+  } catch (error) {
+    return [`The results folder cannot be read (${error.code}).`];
+  }
+  for (const take of block.takes) problems.push(...(await fileProblems(real, take)));
+  return problems;
+}
+
+export async function main(args) {
+  try {
+    const { positionals, values } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { folder: { type: "string" } },
+    });
+    if (!values.folder || positionals.length !== 1)
+      throw new Refusal("Use: check.mjs --folder <results folder> <block.json>");
+    let block;
+    try {
+      block = JSON.parse(await readFile(positionals[0], "utf8"));
+    } catch (error) {
+      throw new Refusal(`The block cannot be read: ${error.message}`);
+    }
+    const problems = await check(values.folder, block);
+    if (problems.length) throw new Refusal(problems.join("\n"));
+    console.log(JSON.stringify(block, null, 2));
+    return 0;
+  } catch (error) {
+    if (!(error instanceof Refusal) && !String(error.code).startsWith("ERR_PARSE_ARGS"))
+      throw error;
+    console.error(`check: ${error.message}`);
+    return 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  process.exitCode = await main(process.argv.slice(2));
