@@ -408,6 +408,62 @@ describe("a stack", () => {
     expect(entry().status).toBe("final");
   });
 
+  it("gets one image made again, and the others keep their bytes", async () => {
+    const first = await made();
+    const clip = await clipFor("picture");
+    const [whole] = await paste(block(first.run, clip, [{ files, ...by }]));
+    await adopt(packs.root, packs.config, target, whole?.take?.id ?? "", entry(), false);
+    const bytes = () =>
+      entry().stack.map((layer: { file: string }) =>
+        readFileSync(join(packs.storyDir, layer.file)),
+      );
+    const before = bytes();
+    const goes = await offered(packs.root, packs.config, {
+      pack: PACK,
+      beat: "road",
+      clip,
+      stack: false,
+      again: true,
+    });
+    expect(goes.map(({ key }) => key)).toEqual([
+      "piece:assets:keep-bg",
+      "layer:0",
+      "layer:1",
+      "layer:2",
+    ]);
+    const { run, prompt, put } = await start({ again: "Trees", files: goes.map(({ key }) => key) });
+    expect(prompt).toContain("Make only image 3, “Trees”, again");
+    const other = await paint(1920, 1080, "#040", true);
+    put("t.png", other);
+    const [take, wrong, all] = await paste(
+      block(run, clip, [
+        { image: { name: "Trees", file: "t.png" }, ...by },
+        { image: { name: "Road", file: "t.png" }, ...by },
+        { image: { name: "Trees", file: "given/1.png" }, ...by },
+      ]),
+    );
+    expect(wrong?.why).toMatch(/asked for “Trees”, not “Road”/);
+    expect(all?.why).toMatch(/no transparent part/);
+    await adopt(packs.root, packs.config, target, take?.take?.id ?? "", entry(), false);
+    const after = bytes();
+    expect(after[0].equals(before[0]) && after[1].equals(before[1])).toBe(true);
+    expect(after[2].equals(other)).toBe(true);
+    expect(entry().stack.map(({ travel }: { travel: number }) => travel)).toEqual([0.02, 0.1, 0.2]);
+    // By hand works the same way, and only for an image the stack has.
+    const form = {
+      pack: PACK,
+      beat: "road",
+      clip,
+      file: new File([new Uint8Array(near)], "n.png"),
+    };
+    const hand = await bringTake(packs.root, packs.config, { ...form, layer: "Road" });
+    expect(hand.stack).toHaveLength(3);
+    await expect(bringTake(packs.root, packs.config, { ...form, layer: "Moon" })).rejects.toThrow(
+      /no stack with an image called “Moon”/,
+    );
+    await expect(start({ again: "Moon", files: [] })).rejects.toThrow();
+  });
+
   it("can be brought in by hand, one file for each image", async () => {
     const clip = await clipFor("picture");
     const image = (bytes: Buffer) => new File([new Uint8Array(bytes)], "same name.png");

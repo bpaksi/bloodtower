@@ -1237,3 +1237,61 @@
   width: 100%;
   margin: 0;
 }
+
+/* The images of a stack */
+.stack-images {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.stack-images li {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.stack-images img {
+  display: block;
+  width: 78px;
+  height: 48px;
+  border-radius: 5px;
+  background: var(--well);
+  object-fit: cover;
+}
+.stack-images [data-hidden] img {
+  opacity: 0.25;
+}
+.stack-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.desk .stack-does button,
+.stack-does label {
+  position: relative;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--well);
+  font-size: 13.5px;
+}
+.stack-does label:focus-within {
+  outline: 2px solid var(--ink);
+}
+.stack-does label[data-off] {
+  opacity: 0.4;
+}
+.stack-does input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.travels small {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+}

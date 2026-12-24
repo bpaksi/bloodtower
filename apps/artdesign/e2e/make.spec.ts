@@ -148,6 +148,24 @@ test("a painting is taken apart, and its stack is used and taken off again", asy
   // Approving waits until the painting and all three images have been shown.
   await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
   await expect(page.locator(".stack-mark").first()).toBeVisible();
+
+  // Its images are listed from front to back, and one can be hidden, replaced or made again alone.
+  await tab(page, "Edit").click();
+  const images = dock(page).getByRole("list", { name: "Images, front to back" });
+  await expect(images.getByRole("listitem")).toContainText(["Front", "Middle", "Sky"]);
+  const shown = page.getByRole("region", { name: "The TV" }).locator('img[src^="data:image/gif"]');
+  await images.getByRole("button", { name: "Hide Front" }).click();
+  await expect(shown).toHaveCount(1);
+  await images.getByRole("button", { name: "Show Front" }).click();
+  await expect(shown).toHaveCount(0);
+  await images.getByRole("button", { name: "Make Middle again" }).click();
+  await expect(dock(page).getByText("Only “Middle”")).toBeVisible();
+  await expect(dock(page).getByRole("checkbox")).toHaveCount(4);
+  await tab(page, "Edit").click();
+  await images
+    .getByLabel("Replace Middle")
+    .setInputFiles({ name: "new.png", mimeType: "image/png", buffer: cut });
+  await expect(dock(page).getByRole("list", { name: "Takes" })).toBeVisible();
   await dock(page).getByRole("button", { name: "Back to one flat image" }).click();
   await expect(page.locator(".stack-mark")).toHaveCount(0);
 });

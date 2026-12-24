@@ -40,6 +40,7 @@ export async function POST(request: Request) {
             beat: stringField(body, "beat"),
             clip: stringField(body, "clip"),
             stack: body.stack === true,
+            again: body.again === true,
           }),
         );
       case "read":

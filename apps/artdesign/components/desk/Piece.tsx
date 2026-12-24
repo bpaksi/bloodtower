@@ -184,6 +184,10 @@ export type PieceProps = {
   onHear: (clip: BeatClip, join: boolean) => void;
   onAddMovement: () => void;
   onPortrait: (character: string, mood: string | undefined) => void;
+  /** Take a flat picture apart: open Make on it with a stack chosen. */
+  onStack: (picture: string) => void;
+  /** The images of a picture's stack, to look at one by one. */
+  stackImages: (clip: Extract<BeatClip, { track: "picture" }>) => React.ReactNode;
   /** What Make or Takes shows, when one of them is open. */
   children?: React.ReactNode;
 };
@@ -338,7 +342,12 @@ function Movement(props: PieceProps & { clip: Extract<BeatClip, { track: "camera
                   });
                 return (
                   <div key={layer.file}>
-                    <span>{label}</span>
+                    <span>
+                      {label}
+                      {value >= travelLimit(layer) && (
+                        <small>The most it can go. Further, its edge would show.</small>
+                      )}
+                    </span>
                     <Step
                       label={label}
                       value={`${Math.round(value * strength * 100)}%`}
@@ -352,7 +361,20 @@ function Movement(props: PieceProps & { clip: Extract<BeatClip, { track: "camera
           </div>
         </Field>
       ) : (
-        <p className="desk-note">“{name}” is one flat image, so all of it moves together.</p>
+        <div className="desk-note">
+          <p>“{name}” is one flat image, so all of it moves together.</p>
+          {picture?.track === "picture" && props.stateOf(picture) !== "missing" && (
+            <p className="beat-saves">
+              <button
+                type="button"
+                className="pill-button"
+                onClick={() => props.onStack(picture.id)}
+              >
+                Make it a stack
+              </button>
+            </p>
+          )}
+        </div>
       )}
     </>
   );
@@ -790,6 +812,7 @@ function Depth(props: PieceProps & { clip: Extract<BeatClip, { track: "picture" 
             ? "One flat image, so all of it moves together."
             : "The picture holds still."}
       </p>
+      {layers.length > 1 && props.stackImages(clip)}
     </Field>
   );
 }

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { mkdir, open, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, sep } from "node:path";
-import { stackIssues } from "@dark-tower/pack-core";
+import { type StackLayer, stackIssues } from "@dark-tower/pack-core";
 import { TRACK_NAMES, wordsOf } from "../beat-timeline.ts";
 import { errorText, GfError } from "../errors.ts";
 import { type LinePart, NARRATOR, partsFit, partsOf, readParts, spokenOf } from "../line-parts.ts";
@@ -23,6 +23,7 @@ import {
   addRecording,
   addStack,
   type Candidate,
+  type LayerIn,
   type Made,
   PICTURE_MAX_BYTES,
   SOUND_MAX_BYTES,
@@ -57,6 +58,8 @@ export type Ask = {
   want: string;
   /** Three or four images, back to front, or none for one flat picture. */
   stack?: { name: string }[] | undefined;
+  /** One image of the stack the picture has, to make again. The others stay as they are. */
+  again?: string | undefined;
   /** The offered pictures the author ticked. */
   files: string[];
   /** A line, in the parts it is spoken in. */
@@ -73,6 +76,8 @@ type RunPiece = {
   painting?: string | undefined;
   /** A line's parts as they were copied. A block names them by letter and never says their words. */
   parts?: LinePart[] | undefined;
+  /** The one image of the stack that was asked for. */
+  again?: string | undefined;
 };
 export type Run = {
   run: string;
@@ -155,6 +160,18 @@ const pinAnswer = async (config: Config, pin: Pin): Promise<Answer> => {
   }
 };
 
+/** The stack a picture has in the pack now, back to front. */
+function stackIn(open: OpenBeat, { clip }: PlacedClip): readonly StackLayer[] {
+  const id = clip.track === "picture" ? clip.ref : undefined;
+  const asset = id !== undefined && Object.hasOwn(open.assets, id) ? open.assets[id] : undefined;
+  return (asset?.type === "atomic" && asset.stack) || [];
+}
+const layerIn = (open: OpenBeat, item: PlacedClip, name: string): number => {
+  const at = stackIn(open, item).findIndex((layer) => layer.name === name);
+  if (at < 0) throw refused(`The stack has no image called “${name}” any more.`);
+  return at;
+};
+
 type Offer = Offered & { read: () => Promise<Buffer> };
 
 /** Every picture that could go with a prompt for this piece. The refused ones are listed with why. */
@@ -164,6 +181,7 @@ async function offers(
   open: OpenBeat,
   item: PlacedClip & { row: string },
   stack: boolean,
+  again = false,
 ): Promise<Offer[]> {
   if (!PICTURES.has(item.clip.track)) return [];
   const pack = open.ws.active.id;
@@ -187,6 +205,23 @@ async function offers(
       read: () => readMedia(config, owner, file),
     });
   }
+  if (again && found[0]) {
+    // The other images are cut from the same painting, so they have its licence.
+    const licence = await licenceOf(open.ws, item.row);
+    const pack =
+      open.rows.find((entry) => entry.key === item.row)?.media?.pack ?? open.ws.active.id;
+    for (const [at, layer] of stackIn(open, item).entries()) {
+      const url = packMediaUrl(pack, layer.file);
+      found.push({
+        ...licence,
+        key: `layer:${at}`,
+        name: `Image ${at + 1}, ${layer.name}`,
+        small: `${url}&size=small`,
+        full: url,
+        read: () => readMedia(config, pack, layer.file),
+      });
+    }
+  }
   if (stack) return found;
   const piece = { pack, row: item.row };
   for (const pin of await board(root, piece)) {
@@ -207,17 +242,18 @@ async function offers(
 export async function offered(
   root: string,
   config: Config,
-  ask: { pack: string; beat: string; clip: string; stack: boolean },
+  ask: { pack: string; beat: string; clip: string; stack: boolean; again?: boolean },
 ): Promise<Offered[]> {
   const open = await openBeat(config, ask.pack, ask.beat);
-  const list = await offers(root, config, open, placed(open, ask.clip), ask.stack);
+  const { again = false } = ask;
+  const list = await offers(root, config, open, placed(open, ask.clip), ask.stack || again, again);
   return list.map(({ read: _, ...item }) => item);
 }
 
 const EXTENSIONS: Record<string, string> = { "/9j/": "jpg", iVBO: "png", UklG: "webp" };
 const extensionOf = (bytes: Buffer) => EXTENSIONS[bytes.toString("base64", 0, 3)] ?? "png";
 
-type LineAsk = Pick<Ask, "want" | "parts" | "stack">;
+type LineAsk = Pick<Ask, "want" | "parts" | "stack" | "again">;
 
 /** The line's parts, once they are known to be its words. */
 function partsFor(open: OpenBeat, item: PlacedClip, ask: LineAsk): LinePart[] | undefined {
@@ -266,6 +302,16 @@ const spokenParts = (open: OpenBeat, parts: readonly LinePart[]): SpokenPart[] =
     };
   });
 
+function againText(open: OpenBeat, item: PlacedClip, name: string): string[] {
+  const at = layerIn(open, item, name);
+  const layers = stackIn(open, item);
+  return [
+    `This picture is a stack of ${layers.length} images. Make only image ${at + 1}, “${name}”, again, 1920 x 1080 and lined up with the others${at === 0 ? ". It is the back, so nothing shows through it" : ", with a transparent background"}. The others stay as they are.`,
+    `Give it back as one "image" named “${name}”.`,
+    ...layers.map((layer, i) => `${i + 1}. ${layer.name}${i === 0 ? " (the back)" : ""}`),
+  ];
+}
+
 function wantedOf(
   open: OpenBeat,
   item: PlacedClip,
@@ -280,10 +326,15 @@ function wantedOf(
     kind: TRACK_NAMES[clip.track].toLowerCase(),
     name: open.namer.clip(clip, timeline),
     want: ask.want,
-    more: ask.stack && [
-      `Take this picture apart into ${ask.stack.length} images, one for each distance, all 1920 x 1080 and lined up. All but the back have a transparent background. Fill in what each nearer image was hiding.`,
-      ...ask.stack.map(({ name }, at) => `${at + 1}. ${name}${at === 0 ? " (the back)" : ""}`),
-    ],
+    more:
+      ask.again !== undefined
+        ? againText(open, item, ask.again)
+        : ask.stack && [
+            `Take this picture apart into ${ask.stack.length} images, one for each distance, all 1920 x 1080 and lined up. All but the back have a transparent background. Fill in what each nearer image was hiding.`,
+            ...ask.stack.map(
+              ({ name }, at) => `${at + 1}. ${name}${at === 0 ? " (the back)" : ""}`,
+            ),
+          ],
   };
 }
 
@@ -308,7 +359,8 @@ function askedOf(open: OpenBeat, ask: Ask): Asked[] {
 export async function readPrompt(root: string, config: Config, ask: Ask): Promise<string> {
   const open = await openBeat(config, ask.pack, ask.beat);
   const item = placed(open, ask.clip);
-  const list = await offers(root, config, open, item, ask.stack !== undefined);
+  const again = ask.again !== undefined;
+  const list = await offers(root, config, open, item, again || ask.stack !== undefined, again);
   const files = list.filter((file) => file.may && ask.files.includes(file.key));
   return makePrompt({
     where: ask.where,
@@ -326,7 +378,8 @@ export async function startRun(
 ): Promise<{ run: string; prompt: string }> {
   const open = await openBeat(config, ask.pack, ask.beat);
   const item = placed(open, ask.clip);
-  const list = await offers(root, config, open, item, ask.stack !== undefined);
+  const again = ask.again !== undefined;
+  const list = await offers(root, config, open, item, again || ask.stack !== undefined, again);
   const chosen: Offer[] = [];
   for (const key of ask.files) {
     const file = list.find((entry) => entry.key === key);
@@ -335,7 +388,7 @@ export async function startRun(
     chosen.push(file);
   }
   const painting = list.find((file) => file.needed);
-  if (ask.stack && (!painting || !chosen.includes(painting)))
+  if ((ask.stack || again) && (!painting || !chosen.includes(painting)))
     throw new GfError(
       "GF_LICENCE",
       painting
@@ -372,7 +425,10 @@ export async function startRun(
         row,
         track: clip.track,
         name: open.namer.clip(clip, timeline),
-        ...(ask.stack ? { painting: sent[0]?.sha256 } : {}),
+        ...(painting && (ask.stack || again)
+          ? { painting: sent[chosen.indexOf(painting)]?.sha256 }
+          : {}),
+        ...(ask.again === undefined ? {} : { again: ask.again }),
         ...(parts ? { parts } : {}),
       })),
       sent,
@@ -463,6 +519,8 @@ export type Keep = {
   made: Made;
   /** A line's parts, when they are known. */
   parts?: readonly LinePart[] | undefined;
+  /** The stack the picture has now, which one new image is put in. */
+  stack?: (() => Promise<LayerIn[]>) | undefined;
   /** Reads one of the take's files. */
   read: (file: string, most: number) => Promise<Buffer>;
 };
@@ -596,8 +654,26 @@ export async function keepTake(take: PastedTake, keep: Keep): Promise<Candidate>
     if (issue) throw refused(issue.message);
     return addStack(root, target, "Stack", null, layers, null, { made });
   }
-  throw refused("This ArtDesign cannot use that kind of take yet.");
+  const layers = (await keep.stack?.()) ?? [];
+  const { name, file } = take.image;
+  const at = layers.findIndex((layer) => layer.name === name);
+  if (at < 0) throw refused(`The picture has no stack with an image called “${name}”.`);
+  const bytes = await read(file, PICTURE_MAX_BYTES);
+  const next = layers.map((layer, i) => (i === at ? { ...layer, file, bytes } : layer));
+  return addStack(root, target, "Stack", null, next, null, { made });
 }
+
+/** The images of a picture's stack as they are in the pack, read when they are needed. */
+const stackNow =
+  (config: Config, open: OpenBeat, item: PlacedClip) => async (): Promise<LayerIn[]> => {
+    const pack = open.rows.find((row) => row.key === item.row)?.media?.pack ?? open.ws.active.id;
+    return Promise.all(
+      stackIn(open, item).map(async (layer) => ({
+        ...layer,
+        bytes: await readMedia(config, pack, layer.file),
+      })),
+    );
+  };
 
 /** Turn a pasted block into takes. Each take is judged alone; the pack is not touched. */
 export async function pasteTakes(
@@ -645,6 +721,13 @@ export async function pasteTakes(
             `The story's words for “${piece.name}” changed after the prompt was copied. Copy a new prompt.`,
           );
       }
+      if (take.is === "image" && take.image.name !== piece.again)
+        throw refused(
+          piece.again === undefined
+            ? "This prompt did not ask for one image of a stack."
+            : `This prompt asked for “${piece.again}”, not “${take.image.name}”.`,
+        );
+      const here = now.find((item) => item.row === piece.row);
       const key = JSON.stringify([take.clip, ...filesOfTake(take)]);
       if (record.pasted[key]) {
         results.push({ ...about, again: true });
@@ -655,6 +738,7 @@ export async function pasteTakes(
         target: { pack: record.pack, row: piece.row },
         track: piece.track,
         parts: piece.parts,
+        ...(here ? { stack: stackNow(config, open, here) } : {}),
         read: (file, most) => readResult(resultsOf(root, record.run), file, most),
         made: {
           run: record.run,
@@ -711,7 +795,9 @@ export async function bringTake(
     for (const [at, { id }] of line.entries())
       files.push({ part: id, file: await one(`part-${at}`) });
     take = { ...by, is: "parts", parts: files };
-  } else if (names === undefined) take = { ...by, is: "file", file: await one("file") };
+  } else if (isText(form.layer))
+    take = { ...by, is: "image", image: { name: form.layer, file: await one("file") } };
+  else if (names === undefined) take = { ...by, is: "file", file: await one("file") };
   else {
     const list: unknown = isText(names) ? JSON.parse(names) : undefined;
     if (!Array.isArray(list) || !list.every(isText) || list.length < 3 || list.length > 4)
@@ -727,7 +813,7 @@ export async function bringTake(
   const media = open.rows.find((row) => row.key === piece.row)?.media;
   // A stack belongs to the painting it was cut from. Without a prompt that is what the piece shows now.
   const painting =
-    take.is === "stack"
+    take.is === "stack" || take.is === "image"
       ? (asked?.painting ?? (media && sha256(await readMedia(config, media.pack, media.file))))
       : undefined;
   return keepTake(take, {
@@ -735,6 +821,7 @@ export async function bringTake(
     target: { pack, row: piece.row },
     track: piece.clip.track,
     parts: line,
+    stack: stackNow(config, open, piece),
     made: {
       ...(asked && record
         ? { run: record.run, prompt: record.prompt, sent: record.sent }
@@ -839,7 +926,7 @@ export async function clearOldResults(
 
 /** Read what the page sent as a request to make something. */
 export function askOf(body: Record<string, unknown>): Ask {
-  const { pack, beat, clip, where, want, stack, files, parts, others } = body;
+  const { pack, beat, clip, where, want, stack, files, parts, others, again } = body;
   const bad = (what: string) => new GfError("GF_BAD_REQUEST", `"${what}" is missing or wrong.`);
   if (!isText(pack) || !isText(beat) || !isText(clip)) throw bad("clip");
   if (!isWhere(where)) throw bad("where");
@@ -852,6 +939,7 @@ export function askOf(body: Record<string, unknown>): Ask {
       stack.every((item) => isObject(item) && isText(item.name) && item.name.trim() !== "");
     if (!ok) throw bad("stack");
   }
+  if (again !== undefined && !(isText(again) && again !== "")) throw bad("again");
   const partsIn = (value: unknown, what: string): LinePart[] => {
     const read = readParts(value);
     if (!read) throw bad(what);
@@ -866,6 +954,7 @@ export function askOf(body: Record<string, unknown>): Ask {
     want,
     files,
     stack: stack as Ask["stack"],
+    ...(again === undefined ? {} : { again }),
     ...(parts === undefined ? {} : { parts: partsIn(parts, "parts") }),
     ...(others === undefined
       ? {}

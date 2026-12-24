@@ -17,6 +17,8 @@ export type Making = {
   want?: string | undefined;
   stack?: 3 | 4 | undefined;
   names?: string[] | undefined;
+  /** One image of the stack it has, to make again alone. */
+  again?: string | undefined;
   where?: Where | undefined;
   ticks?: Record<string, boolean> | undefined;
   /** A line, in the parts it is spoken in. */
@@ -96,9 +98,13 @@ export function Make(props: {
   const parts = line?.parts;
   const { pack, beat, clip, track, making, saved } = props;
   const picture = track === "picture";
-  const stack = picture && props.drawn ? making.stack : undefined;
+  const again = picture && props.drawn ? making.again : undefined;
+  const stack = picture && props.drawn && again === undefined ? making.stack : undefined;
   const labels = stack ? LAYERS[stack] : [];
-  const ways = stack ? STACK_WAYS : (WAYS[track === "ambience" ? "music" : track] ?? []);
+  const ways =
+    stack || again !== undefined
+      ? STACK_WAYS
+      : (WAYS[track === "ambience" ? "music" : track] ?? []);
   const open = ways.filter((way) => !way.off);
   const where = open.find((way) => way.where === making.where)?.where ?? open[0]?.where ?? "hand";
   const hand = where === "hand";
@@ -130,6 +136,7 @@ export function Make(props: {
       beat,
       clip,
       stack: stack !== undefined,
+      again: again !== undefined,
     }).then(
       (list) => live && setOffers(list),
       (error) => live && say("what may go with the prompt", error),
@@ -137,7 +144,7 @@ export function Make(props: {
     return () => {
       live = false;
     };
-  }, [pack, beat, clip, stack !== undefined, props.version, say]);
+  }, [pack, beat, clip, stack !== undefined, again !== undefined, props.version, say]);
   useEffect(() => {
     let live = true;
     cleared ??= call<Old[]>("/api/making", "POST", { action: "old" });
@@ -166,7 +173,7 @@ export function Make(props: {
         : "This line has no written words to speak."
       : !want.trim()
         ? "Write what to make first."
-        : stack && painting && !ticked(painting)
+        : (stack || again !== undefined) && painting && !ticked(painting)
           ? painting.may
             ? "A stack is cut from the picture, so tick it."
             : `This picture cannot be taken apart. ${painting.why}`
@@ -180,6 +187,7 @@ export function Make(props: {
       where,
       want: want.trim(),
       files: offers.filter(ticked).map((item) => item.key),
+      ...(again === undefined ? {} : { again }),
       ...(parts ? { parts } : {}),
       ...(every ? { others } : {}),
       ...(stack
@@ -249,7 +257,7 @@ export function Make(props: {
   const bringOne = (file: File | undefined) => {
     if (!file) return;
     if (stack) setFailed("A stack needs one file for each image. Choose them below.");
-    else void bring({ file });
+    else void bring({ file, ...(again === undefined ? {} : { layer: again }) });
   };
   const bringStack = () => {
     const names = labels.map((label, at) => making.names?.[at]?.trim() || label);
@@ -341,7 +349,27 @@ export function Make(props: {
         </p>
       )}
 
-      {picture && (
+      {again !== undefined && (
+        <div className="desk-field">
+          <span>
+            Only “{again}”
+            <button
+              type="button"
+              className="pill-button"
+              disabled={off}
+              onClick={() => {
+                setPrompt(null);
+                setCopied("");
+                change({ again: undefined, run: undefined });
+              }}
+            >
+              The whole picture
+            </button>
+          </span>
+          <p className="meta">The other images of the stack stay as they are.</p>
+        </div>
+      )}
+      {picture && again === undefined && (
         <div className="desk-field">
           <span>
             Images
@@ -471,10 +499,10 @@ export function Make(props: {
             <small>
               {copied}
               {hand
-                ? stack
+                ? stack || again !== undefined
                   ? "Use it in your image editor"
                   : "Paste it into the web page"
-                : `Run it in T3 on ${stack ? "Opus" : "Haiku"}`}
+                : `Run it in T3 on ${stack || again !== undefined ? "Opus" : "Haiku"}`}
             </small>
           </span>
         </button>

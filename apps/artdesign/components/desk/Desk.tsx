@@ -71,6 +71,7 @@ import {
   type Researched,
   waitingPicks,
 } from "./tools/Research.tsx";
+import { StackImages } from "./tools/StackImages.tsx";
 import { Takes } from "./tools/Takes.tsx";
 import { Voices } from "./tools/Voices.tsx";
 import { useBeat } from "./useBeat.ts";
@@ -126,6 +127,9 @@ export type DeskProps = {
   /** Changes when the author drops their words for a newer version of a piece. */
   dropped: number;
 };
+
+/** One clear pixel, in place of a hidden image. */
+const NOTHING = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 /** One variant of a beat at a time; another is another desk. */
 export function Desk(props: DeskProps) {
@@ -212,10 +216,18 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     () => problemsOf(shown, open.assets, (clip) => namer.clip(clip, shown)),
     [shown, open.assets, namer],
   );
-  const library = useMemo(
-    () => stageLibraryOf(rows, packId, { assets: open.pieces }),
-    [rows, packId, open.pieces],
-  );
+  /** Images of a stack the author hides to look behind them. The pack knows nothing of it. */
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const library = useMemo(() => {
+    const all = stageLibraryOf(rows, packId, { assets: open.pieces });
+    return hidden.size === 0
+      ? all
+      : {
+          ...all,
+          resolveUrl: (file: string) =>
+            hidden.has(file) ? NOTHING : (all.resolveUrl?.(file) ?? file),
+        };
+  }, [rows, packId, open.pieces, hidden]);
   const media = useMemo(
     () => new Map(rows.flatMap((item) => (item.section === "assets" ? [[item.id, item]] : []))),
     [rows],
@@ -1081,6 +1093,44 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         onAddMovement={() => {
           const span = spanOf(clip, timeline);
           apply(addClip(timeline, { track: "camera" }, Math.max(at, span.start)));
+        }}
+        onStack={(picture) => {
+          const item = clipOf(timeline, picture);
+          if (item?.track !== "picture") return;
+          choose({ id: picture });
+          setDock("make");
+          setMaking((now) => ({ ...now, [item.ref]: { ...now[item.ref], stack: 3 } }));
+        }}
+        stackImages={(item) => {
+          const row = media.get(item.ref);
+          const pack = row?.media?.pack ?? packId;
+          return (
+            <StackImages
+              pack={packId}
+              beat={beat.id}
+              clip={item.id}
+              layers={stackOf(open.assets, item.ref)}
+              urlOf={(file) => `${packMediaUrl(pack, file)}&size=small`}
+              hidden={hidden}
+              onHide={(file) =>
+                setHidden((now) => {
+                  const next = new Set(now);
+                  if (!next.delete(file)) next.add(file);
+                  return next;
+                })
+              }
+              onAgain={(name) => {
+                setMaking((now) => ({
+                  ...now,
+                  [item.ref]: { ...now[item.ref], again: name, where: undefined, run: undefined },
+                }));
+                setDock("make");
+              }}
+              onKept={() => setDock("takes")}
+              editable={row !== undefined && canEdit(row)}
+              busy={busy || locked}
+            />
+          );
         }}
         onPortrait={(character) => props.onTool(`characters:${character}`, "details")}
         tool={shownTool}

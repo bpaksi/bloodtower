@@ -174,6 +174,8 @@ Each take is checked alone, so one bad file does not lose the good ones. Takes w
 
 A copied prompt gets a folder, `$BLOODTOWER_HOME/.artdesign/making/<run>`, and a block can name only files in it. A folder is cleared after 30 days when everything offered in it was pasted. Any other is listed at the foot of **Make** and never deleted, since it may hold a sound you paid for.
 
+A stacked picture lists its images, front to back, under **Edit**. Each can be hidden on the desk to look behind it, replaced by a file, or made again alone. The other images keep their bytes, and the new stack is a take like any other.
+
 ### Making a line
 
 - **Spoken as** starts as the story's words. Add a pause, a sigh or a breath, or type a stutter as it should sound. The TV keeps the story's words.
