@@ -12,9 +12,9 @@
 ## Flow
 1. **Cold open (shared screen, 8–12 s, skippable).** A 1981-style title: the original Dark Tower silhouette on a starfield, then the logo forms. A nod to the 1981 box art and the classic "tower awakens" sound.
 2. **Landing ("the Hall of Stories").** A dark hall with one door per installed story. Each door has a looping animated clip in that story's style, and its music hint plays when the door is focused. Below the doors: Continue (latest save), New game, Stats, Settings.
-3. **Story intro (the story's theme takes over).** A key-art still, a 20–30 s intro clip in the story's clip style, the narrator's tagline, and a trailer feel.
+3. **Story intro (the story's theme takes over).** A key-art still, a 20–30 s intro clip in the story's clip style, the narrator's tagline, and a trailer feel. (**Replaced for 1.0** by DEC-962 and DEC-964: the introduction plays after setup, from pictures the pack already has, and there is no private one.)
 4. **Game setup.** Choose the night/chapter (new or resume), difficulty, and seed (shown as a "fortune" card for replay).
-5. **The hunters join (private iPads).** Each player scans a code or taps "join" on their iPad and picks a hunter. Their iPad shows the hunter's portrait, a voiced intro line, stats, and a private backstory hook. The shared screen shows the four portraits filling in like a party roster.
+5. **The hunters join (private iPads).** Each player scans a code or taps "join" on their iPad and picks a hunter. Their iPad shows the hunter's portrait, a voiced intro line, stats, and a private backstory hook. The shared screen shows the four portraits filling in like a party roster. (**Replaced for 1.0** by DEC-962 and DEC-964: the voiced intro line and the private backstory hook are parked until 1.1. The introduction everyone hears plays after setup.)
 6. **Tower awakening.** The Connect and Calibrate buttons, styled as a ritual ("Wake the tower"). Calibration takes about 22 s and is covered by an animated "the castle stirs" clip with ambient app audio, since commands sent during calibration are dropped. Then comes the first tower cue: the heartbeat breathe.
 7. **Board setup checklist.** An illustrated, seed-built list (minis, skulls, seals, drums) with a picture for each step, checked off on the shared screen.
 8. **Opening scene.** Straight into the Lantern & Bell opening.
