@@ -40,6 +40,7 @@
   position: relative;
   background: var(--bg);
   touch-action: none;
+  user-select: none;
   cursor: col-resize;
 }
 .grip.flat {
@@ -333,6 +334,8 @@
   border-bottom: 1px solid var(--line);
   cursor: ew-resize;
   touch-action: none;
+  /* A drag that selects the numbers makes the browser drag those the next time, and not the playhead. */
+  user-select: none;
 }
 .ruler span {
   position: absolute;
