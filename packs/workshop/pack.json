@@ -1,0 +1,190 @@
+{
+  "format": "pack-v3",
+  "kind": "base",
+  "id": "workshop",
+  "version": "0.1.0",
+  "name": "Workshop",
+  "assets": {
+    "painting.campfire": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "art/road.webp",
+      "status": "draft",
+      "lore": "The forest road at night, from the Ruined Keep pack.",
+      "stack": [
+        { "name": "Sky and wood", "file": "art/road-back.webp", "travel": 0.04 },
+        {
+          "name": "Road",
+          "file": "art/road-ground.webp",
+          "ground": { "top": 0.5, "far": 0.04, "near": 0.26 }
+        },
+        { "name": "Trunks", "file": "art/road-trunks.webp", "foot": 0.63 },
+        { "name": "Stumps", "file": "art/road-stumps.webp", "foot": 0.9 }
+      ]
+    },
+    "fire.campfire": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "art/campfire.webp",
+      "status": "draft",
+      "lore": "The fire lifted out of a Dracula painting, on black."
+    },
+    "amb.wind": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/wind.m4a",
+      "status": "draft",
+      "lore": "The base pack's amb.wild."
+    },
+    "amb.campfire": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/campfire.m4a",
+      "status": "draft",
+      "prompt": "Seamless 60 s stereo loop. A small campfire outdoors at night, close: soft steady burn, uneven dry crackle, now and then a log settling. No wind, no music, no voices. Subtle under narration (-30 LUFS).",
+      "lore": "Not made yet. No pack has a fire sound."
+    },
+    "tower.wolves": {
+      "type": "atomic",
+      "kind": "tower_cue",
+      "status": "draft",
+      "tower": { "kind": "sound", "sound": 74 },
+      "lore": "Shadow Wolves. Nobody has listened to it yet, so another may replace it."
+    },
+    "tower.doorway-flicker": {
+      "type": "atomic",
+      "kind": "tower_cue",
+      "status": "draft",
+      "tower": {
+        "kind": "lights",
+        "lights": {
+          "doorway": [
+            { "position": "north", "level": "top", "style": "flicker" },
+            { "position": "east", "level": "top", "style": "flicker" },
+            { "position": "south", "level": "top", "style": "flicker" },
+            { "position": "west", "level": "top", "style": "flicker" },
+            { "position": "north", "level": "middle", "style": "flicker" },
+            { "position": "east", "level": "middle", "style": "flicker" },
+            { "position": "south", "level": "middle", "style": "flicker" },
+            { "position": "west", "level": "middle", "style": "flicker" },
+            { "position": "north", "level": "bottom", "style": "flicker" },
+            { "position": "east", "level": "bottom", "style": "flicker" },
+            { "position": "south", "level": "bottom", "style": "flicker" },
+            { "position": "west", "level": "bottom", "style": "flicker" }
+          ]
+        }
+      }
+    },
+    "beat.campfire": {
+      "type": "timeline",
+      "durationMs": 16000,
+      "clips": [
+        {
+          "id": "road",
+          "track": "picture",
+          "ref": "painting.campfire",
+          "startMs": 0,
+          "durationMs": 16000
+        },
+        {
+          "id": "pan",
+          "track": "camera",
+          "picture": "road",
+          "startMs": 6000,
+          "durationMs": 10000,
+          "move": "drift-right"
+        },
+        {
+          "id": "far-mist",
+          "track": "visual",
+          "kind": "mist",
+          "picture": "road",
+          "over": 0,
+          "place": { "x": 0, "y": 0.3, "width": 1, "height": 0.48 },
+          "color": "#6b6254"
+        },
+        {
+          "id": "fire",
+          "track": "visual",
+          "row": 1,
+          "kind": "fire",
+          "picture": "road",
+          "over": 1,
+          "art": "fire.campfire",
+          "place": { "x": 0.399, "y": 0.366, "width": 0.203, "height": 0.556 },
+          "foot": 0.8
+        },
+        {
+          "id": "sparks",
+          "track": "visual",
+          "row": 2,
+          "kind": "sparks",
+          "picture": "road",
+          "over": 1,
+          "place": { "x": 0.335, "y": 0.14, "width": 0.33, "height": 0.6 },
+          "foot": 0.8
+        },
+        {
+          "id": "ground-mist",
+          "track": "visual",
+          "row": 3,
+          "kind": "mist",
+          "picture": "road",
+          "over": 1,
+          "place": { "x": 0, "y": 0.6, "width": 1, "height": 0.4 },
+          "color": "#6b6254"
+        },
+        {
+          "id": "near-mist",
+          "track": "visual",
+          "row": 4,
+          "kind": "mist",
+          "picture": "road",
+          "over": 3,
+          "place": { "x": 0, "y": 0.72, "width": 1, "height": 0.28 },
+          "color": "#6b6254"
+        },
+        {
+          "id": "fire-sound",
+          "track": "ambience",
+          "ref": "amb.campfire",
+          "startMs": 0,
+          "durationMs": 16000
+        },
+        {
+          "id": "wind",
+          "track": "ambience",
+          "row": 1,
+          "ref": "amb.wind",
+          "startMs": 0,
+          "durationMs": 16000
+        },
+        {
+          "id": "wolves",
+          "track": "tower",
+          "ref": "tower.wolves",
+          "startMs": 3000,
+          "durationMs": 2000
+        },
+        {
+          "id": "doorways",
+          "track": "tower",
+          "ref": "tower.doorway-flicker",
+          "startMs": 3000,
+          "durationMs": 13000
+        }
+      ],
+      "ending": { "kind": "hold" }
+    }
+  },
+  "beats": [
+    {
+      "id": "campfire",
+      "beat": "space.arrive",
+      "scope": {},
+      "pool": { "refs": ["beat.campfire"] },
+      "context": "Night on the forest road. A campfire burns by the wayside and nobody is there. Wolves call, and the light at the Tower's doors wavers.",
+      "notes": "Every living-beats slice is built and tested on this beat."
+    }
+  ]
+}

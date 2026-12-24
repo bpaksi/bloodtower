@@ -16,4 +16,4 @@ Worth keeping from it:
 - **Water moves only where both the point and the place it is read from are water,** so nothing smears along the jetty.
 - **The figure** crosses behind the glass, never over the bars, once every 80 seconds.
 
-The campfire at full size is in `packs/workshop/art/`: the painting (`road.webp`), its three images back to front (`road-back`, `road-ground`, `road-trees`) and the fire (`campfire.webp`, on black, for screen blending). In the trees image the two trunks stand at 63% of the height and the two stumps at 90%.
+The campfire at full size is in `packs/workshop/art/`: the painting (`road.webp`), its four images back to front (`road-back`, `road-ground`, `road-trunks`, `road-stumps`) and the fire (`campfire.webp`, on black, for screen blending). The two trunks stand at 63% of the height and the two stumps at 90%.
