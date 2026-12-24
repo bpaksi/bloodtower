@@ -306,9 +306,39 @@ export const fightAndAttack = async (game: Game) => {
 /** Every hero a pad holds presses Attack (the picks are all at once, Q-C4-16). */
 export const attackAll = async (game: Game) => {
   for (const page of padsOf(game)) {
-    for (const heroId of FOUR) {
-      const attack = attackButton(page, heroId);
-      if ((await attack.count()) > 0) await actOn(page, attack);
+    const pressed = new Set<string>();
+    // A press re-renders the picker, so another hero's button can arrive a moment after the last
+    // one was pressed: look again until nothing new shows for a short while.
+    for (let quiet = 0; quiet < 2; ) {
+      let found = false;
+      for (const heroId of FOUR) {
+        if (pressed.has(heroId)) continue;
+        const attack = attackButton(page, heroId);
+        if ((await attack.count()) > 0) {
+          await actOn(page, attack);
+          pressed.add(heroId);
+          found = true;
+        }
+      }
+      if (found) quiet = 0;
+      else {
+        quiet += 1;
+        // Wait for a button of a hero not yet pressed; none coming within 1.5 s ends the pad.
+        const left = FOUR.filter((heroId) => !pressed.has(heroId)).map((heroId) =>
+          attackButton(page, heroId),
+        );
+        const [firstLeft, ...otherLeft] = left;
+        if (!firstLeft) break;
+        const arrived = await otherLeft
+          .reduce((all, next) => all.or(next), firstLeft)
+          .first()
+          .waitFor({ state: "visible", timeout: 1_500 })
+          .then(
+            () => true,
+            () => false,
+          );
+        if (arrived) quiet = 0;
+      }
     }
   }
 };
