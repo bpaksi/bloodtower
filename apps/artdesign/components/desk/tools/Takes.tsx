@@ -13,6 +13,8 @@ import { useMarks } from "../../takes/marks.ts";
 import { TakePicture } from "../../takes/TakePicture.tsx";
 import { isSound, type Take, useTakes } from "../../takes/takes.ts";
 import { type SaveEntry, useTakeActions } from "../../takes/useTakeActions.ts";
+import { BedJoin } from "./BedJoin.tsx";
+import { BringFile } from "./BringFile.tsx";
 
 const TV = { width: 1920, height: 1080 };
 
@@ -65,6 +67,10 @@ export function Takes(props: {
   name: string;
   saveEntry: SaveEntry;
   onMake: (() => void) | undefined;
+  /** How long a bed has to last. */
+  bedMs?: number | undefined;
+  /** An effect: nothing makes one, so its file is brought in here. */
+  bring?: { beat: string; clip: string; onResearch: () => void } | undefined;
 }) {
   const { ctx, row, name } = props;
   const sound = isSound(row);
@@ -127,6 +133,25 @@ export function Takes(props: {
   return (
     <div className="takes">
       {loading && <p role="status">Looking for takes…</p>}
+      {props.bring && (
+        <div className="desk-field">
+          <p className="meta">
+            Nothing here or in T3 makes an effect. Find one in open art, or bring in your own.
+          </p>
+          <div className="big">
+            <button type="button" onClick={props.bring.onResearch}>
+              Research one<small>Open art sounds</small>
+            </button>
+          </div>
+          <BringFile
+            pack={ctx.packId}
+            beat={props.bring.beat}
+            clip={props.bring.clip}
+            busy={ctx.busy}
+            onKept={(kept) => void reload().then(() => setPicked(kept.id))}
+          />
+        </div>
+      )}
       {!loading && takes.length === 0 && !error && (
         <>
           <p className="meta">None yet.</p>
@@ -175,6 +200,9 @@ export function Takes(props: {
       {take && (
         <section className="take-now" aria-label={take.name}>
           {large(take)}
+          {props.bedMs !== undefined && !take.missing && (
+            <BedJoin key={take.url} url={proof ?? take.url} clipMs={props.bedMs} />
+          )}
           {factsOfTake(take, row.detail ?? "").map((fact) => (
             <p key={fact} className="meta">
               {fact}

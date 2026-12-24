@@ -691,7 +691,12 @@ export function Piece(props: PieceProps & { tool: Tool }) {
                   {clip.track === "picture" ? "References and open art" : "Open art sounds"}
                 </small>
               </button>
-              {clip.track !== "effects" && (
+              {clip.track === "effects" ? (
+                <button type="button" onClick={() => props.onTool("takes")}>
+                  Bring in a file
+                  <small>Nothing here or in T3 makes an effect</small>
+                </button>
+              ) : (
                 <button type="button" onClick={() => props.onTool("make")}>
                   Make one
                   <small>Or bring in a file</small>

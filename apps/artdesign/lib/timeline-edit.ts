@@ -571,6 +571,28 @@ export function setFade(
   );
 }
 
+/** How a bed that is cut short goes out. */
+const CUT_FADE_MS = 2000;
+
+/**
+ * A bed longer than its clip fades out (#1304). One that reaches the end of the beat is not cut: the
+ * game carries it on (decision 0006). A fade the author set stays.
+ */
+export function fadeLongBed(timeline: BeatTimeline, id: string, lengthMs?: number): BeatTimeline {
+  const clip = clipOf(timeline, id);
+  if (clip?.track !== "ambience" && clip?.track !== "music") return timeline;
+  const cut =
+    lengthMs !== undefined &&
+    lengthMs > clip.durationMs &&
+    clip.startMs + clip.durationMs < timeline.durationMs;
+  return cut && clip.fadeOutMs === undefined
+    ? replace(timeline, {
+        ...clip,
+        fadeOutMs: Math.min(CUT_FADE_MS, Math.floor(clip.durationMs / 2)),
+      })
+    : timeline;
+}
+
 /** A line is spoken, or only shown. Its mouth cannot move without a voice to follow. */
 export function setVoice(
   timeline: BeatTimeline,

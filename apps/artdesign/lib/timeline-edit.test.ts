@@ -4,6 +4,7 @@ import {
   addClip,
   type Edited,
   type EditResult,
+  fadeLongBed,
   inRow,
   moveClip,
   removeClip,
@@ -361,4 +362,25 @@ it("holds after any run of edits", () => {
       timeline = result.timeline;
     }
   }
+});
+
+describe("a bed longer than its clip", () => {
+  const cut = (): BeatTimeline => ({
+    ...beat(),
+    clips: [
+      { id: "wind", track: "ambience", ref: "wind", startMs: 0, durationMs: 10_000 },
+      { id: "end", track: "music", ref: "low", startMs: 20_000, durationMs: 10_000 },
+    ],
+  });
+  it("fades out when it is cut before the beat ends, and only then", () => {
+    expect(get(fadeLongBed(cut(), "wind", 40_000), "wind")).toMatchObject({ fadeOutMs: 2000 });
+    // It loops, it is carried on past the beat, or its length is not known.
+    expect(fadeLongBed(cut(), "wind", 4000)).toEqual(cut());
+    expect(fadeLongBed(cut(), "end", 40_000)).toEqual(cut());
+    expect(fadeLongBed(cut(), "wind")).toEqual(cut());
+  });
+  it("leaves the author's own fade", () => {
+    const own = ok(setFade(cut(), "wind", "fadeOutMs", 500)).timeline;
+    expect(fadeLongBed(own, "wind", 40_000)).toEqual(own);
+  });
 });

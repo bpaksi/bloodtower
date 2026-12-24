@@ -38,6 +38,7 @@ import {
   addClip,
   type Change,
   type EditResult,
+  fadeLongBed,
   moveClip,
   pictureAt,
   removeClip,
@@ -412,7 +413,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     const played = new Map(
       timeline.clips.flatMap((clip) => {
         const id =
-          clip.track === "dialogue" ? clip.voice : clip.track === "effects" ? clip.ref : undefined;
+          clip.track === "dialogue"
+            ? clip.voice
+            : clip.track === "effects" || clip.track === "ambience" || clip.track === "music"
+              ? clip.ref
+              : undefined;
         return id === undefined ? [] : [[clip.id, id] as const];
       }),
     );
@@ -423,6 +428,14 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       const length = open.lengths(id);
       if (length === undefined) return; // Still being read.
       if (length === null || locked || open.draft === null) continue;
+      const bed = fadeLongBed(next, clipId, length);
+      if (bed !== next) {
+        next = bed;
+        note ??= "The new recording is longer than its clip, so it fades out.";
+        continue;
+      }
+      const track = clipOf(next, clipId)?.track;
+      if (track === "ambience" || track === "music") continue;
       const fitted = setAsset(next, clipId, id, length);
       if (!("timeline" in fitted)) continue;
       const piece = clipOf(next, clipId);
@@ -513,6 +526,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         ? result
         : {
             ...result,
+            timeline: fadeLongBed(result.timeline, result.select ?? item.id, length),
             said: `It is on the timeline as a draft. Save the beat to keep it. ${said ?? ""}`.trim(),
           },
       { [id]: asset },
@@ -860,6 +874,12 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           name={name}
           saveEntry={props.saveEntry}
           onMake={toolsOf(item.track).includes("make") ? () => setDock("make") : undefined}
+          bedMs={item.track === "ambience" || item.track === "music" ? item.durationMs : undefined}
+          bring={
+            item.track === "effects"
+              ? { beat: beat.id, clip: item.id, onResearch: () => setDock("research") }
+              : undefined
+          }
         />
       );
     return (
