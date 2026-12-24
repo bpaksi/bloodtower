@@ -1,0 +1,141 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Living effects on four paintings</title><style>
+body{margin:0;font:500 14px/1.4 var(--font-sans,system-ui);color:var(--foreground)}
+canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:var(--radius,8px);background:#0b0806}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.bar>b{font-weight:500;color:var(--muted-foreground);min-width:58px}
+button{font:inherit;color:var(--foreground);background:var(--secondary);border:1px solid var(--border);border-radius:var(--radius,8px);padding:7px 13px;cursor:pointer}
+button[aria-pressed=true]{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+input{width:150px;accent-color:var(--foreground)}label{display:flex;align-items:center;gap:8px;color:var(--muted-foreground)}
+#fps{margin-left:auto;color:var(--muted-foreground);font-variant-numeric:tabular-nums}[hidden]{display:none!important}
+</style></head><body>
+<canvas id="c" role="img" aria-label="A painting with living effects: candlelight, fire, water and mist"></canvas>
+<div class="bar" id="sc"><b>Painting</b></div>
+<div class="bar" id="fx"><b>Effects</b></div>
+<div class="bar" id="cam"><b>Camera</b></div>
+<div class="bar"><b>Amount</b><input id="amt" type="range" min="0" max="2" step=".05" value="1" aria-label="Effect strength"><button id="play">Pause</button><span id="fps"></span></div>
+<script>
+const IMG=/*IMG*/{};
+const INIT=/*INIT*/{};
+const COMMON=`precision highp float;varying vec2 uv;uniform sampler2D N,A,B,C,D,E;uniform float t,S;uniform vec4 on;uniform vec3 cam;uniform vec4 lv;uniform vec4 fg;
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(N,(i+f+.5)/256.).r;}
+float fbm(vec2 p){return n(p)*.52+n(p*2.03+17.3)*.26+n(p*4.1+5.1)*.14+n(p*8.3+9.7)*.08;}
+float h1(float x){return texture2D(N,vec2(floor(x)+.5,37.5)/256.).r;}
+float box(vec2 p){vec2 a=smoothstep(vec2(0.),vec2(.001),p)*smoothstep(vec2(0.),vec2(.001),1.-p);return a.x*a.y;}
+// drifting mist, folded back on itself so it curls instead of sliding
+float mist(vec2 p,float sp,float sd){vec2 q=p*vec2(1.,2.3);q.x-=t*sp;vec2 w=vec2(fbm(q*.9+sd+t*.03),fbm(q*.9+sd+31.+t*.024));float a=fbm(q*1.25+w*2.1+sd);float b=fbm(q*.55-vec2(t*sp*.45,0.)+sd*2.);return smoothstep(.3,.78,a)*smoothstep(.25,.65,b);}
+float grain(vec2 p){return .86+.28*n(p*vec2(620.,350.));}
+vec3 scr(vec3 a,vec3 b){return 1.-(1.-min(a,1.))*(1.-min(b,1.));}
+// painted flames: the paint climbs, sways and tears, more the higher it is above the logs
+vec3 flame(sampler2D T,vec2 q,vec2 o,vec2 k,float base,float amt){float up=smoothstep(base,base-.55,q.y),amp=amt*smoothstep(base+.02,base-.3,q.y);vec3 c=vec3(0.);
+for(int i=0;i<2;i++){float T0=t*.95+float(i)*.5,ph=fract(T0),id=floor(T0)*7.3+float(i)*3.1;vec2 d;d.x=(n(vec2(q.x*4.5+id,q.y*4.+t*2.6))-.5)*(.07+.1*up)+(n(vec2(id,q.y*1.8+t*1.5))-.5)*.13*up;d.y=ph*.2-.07+(n(vec2(q.x*7.+id,t*2.3+q.y*.8))-.5)*.13;vec2 s=clamp(q+d*amp,vec2(.01),vec2(.99));c+=texture2D(T,o+s*k).rgb*(1.-abs(2.*ph-1.));}return c*(.62+.75*c);}
+vec3 sparks(vec2 p,vec2 b,float ht,float amt){vec3 c=vec3(0.);for(int i=0;i<16;i++){float f=float(i),r=t*(.16+.16*h1(f*3.+1.))+h1(f*5.+2.),l=fract(r),k=floor(r);float a=h1(f*11.+k*3.);vec2 s=b+vec2((a-.5)*.07+(n(vec2(f*9.+k,l*4.+t*.3))-.5)*.26*l,-l*ht*(.55+.6*h1(f+k*7.)));vec2 d=(p-s)*vec2(1.778,1.);d.y*=.6;float g=exp(-dot(d,d)*260000.)+.13*exp(-dot(d,d)*22000.);c+=mix(vec3(1.,.72,.3),vec3(.95,.25,.05),l)*g*(1.-l)*smoothstep(0.,.08,l)*(.5+.5*n(vec2(t*9.,f*7.)));}return c*amt*1.5;}
+`;
+const SH={
+tower:`uniform vec3 lamp[7];
+float hood(vec2 w,float turn){ // w in window widths, up from the sill
+ w.x-=.05*turn*smoothstep(1.2,2.,w.y);float body=.45-.07*smoothstep(.1,1.,w.y)-.27*smoothstep(1.02,1.42,w.y);float a=abs(w.x)-body;float top=w.y-1.45;float cl=max(a,top);
+ vec2 h=(w-vec2(0.,1.62))/vec2(.215,.27);float hd=(length(h)-1.)*.24;vec2 pk=(w-vec2(-.07*turn,1.85))/vec2(.1,.14);float p=(length(pk)-1.)*.1;hd=min(hd,p);float k=.07,x=clamp(.5+.5*(cl-hd)/k,0.,1.);return mix(cl,hd,x)-k*x*(1.-x);}
+void main(){vec2 p=cam.xy+(uv-.5)/cam.z;vec2 P=p*vec2(1920.,1080.);vec3 col=texture2D(A,p).rgb;vec2 q=(P-vec2(1161.,210.))/vec2(368.,207.);
+ float nr=smoothstep(1.5,2.6,cam.z)*smoothstep(0.,.05,q.x)*smoothstep(1.,.95,q.x)*smoothstep(0.,.05,q.y)*smoothstep(1.,.95,q.y);col=mix(col,texture2D(B,q).rgb,nr);
+ vec2 gx=texture2D(C,clamp(q,0.,1.)).rg*box(q);float gl=gx.x,occ=texture2D(D,p).r;vec2 w=vec2(P.x-1341.,359.-P.y)/27.;
+ // the figure
+ float s=0.;if(fg.w>0.){vec2 f=(w-vec2(fg.x,-.1))/fg.y;s=(1.-smoothstep(-fg.z,fg.z,hood(f,lv.w)))*fg.w;}
+ float room=lv.x*(1.-.3*fg.w*exp(-fg.x*fg.x*1.6));
+ float hot=n(vec2(w.x*2.+t*.35,w.y*1.4-t*.9));
+ vec3 lit=col*room*(1.+on.x*(.24*(hot-.5)+.3*(lv.x-1.)));col=mix(col,lit,gl);col=mix(col,min(col,vec3(.62,.44,.2))*vec3(.2,.12,.09)*(.7+.5*room),s*.95*gx.y);
+ // light on the stone round the window, with the figure's shadow in it
+ vec2 dw=(P-vec2(1341.,322.))*vec2(1.,.72);float r=length(dw);float halo=exp(-r/30.)*(1.-gx.y)*step(.5,occ);float side=1.-.75*fg.w*exp(-pow(w.x-fg.x*1.5,2.)*1.2);
+ col+=(col*vec3(1.9,1.1,.4)+vec3(.045,.024,.006))*halo*on.x*room*side*S;col+=vec3(.2,.1,.02)*exp(-r/60.)*on.x*room*.2*S*(1.-.4*fg.w*exp(-fg.x*fg.x));
+ for(int i=0;i<7;i++){float d=length((P-lamp[i].xy)*vec2(1.,1.15)),big=i==6?1.7:1.;float L=lamp[i].z;float core=exp(-d*d/(70.*big*big));col=mix(col,col*(.35+.7*L),core*on.x);col+=(col*vec3(.75,.42,.12)+vec3(.05,.026,.006))*exp(-d/(20.*big))*(L*L)*on.x*S*(1.-.6*core);}
+ // mist: one bank behind the crag, one thin bank in front of it
+ vec3 mc=vec3(.66,.545,.375);vec2 m=p*vec2(3.4,2.6);
+ float far=mist(m,.05,3.)*smoothstep(.5,.72,p.y)*(1.-.25*smoothstep(.9,1.,p.y))*(1.-occ);
+ float far2=mist(m*1.7,.085,11.)*smoothstep(.62,.86,p.y)*(1.-occ);
+ float near=mist(m*.8+vec2(0.,1.),.14,23.)*smoothstep(.7,1.02,p.y+.05*n(vec2(p.x*5.-t*.1,2.)));
+ float g=grain(p);vec3 mw=mc;for(int i=0;i<7;i++){float d=length(P-lamp[i].xy);mw+=vec3(.5,.27,.06)*exp(-d/60.)*lamp[i].z*on.x;}
+ col=mix(col,mc*.94,clamp(far*.78*g*on.z*S,0.,.85));col=mix(col,mc,clamp(far2*.52*g*on.z*S,0.,.8));col=mix(col,mw*.72,clamp(near*.55*g*on.z*S,0.,.8));
+ gl_FragColor=vec4(col,1.);}`,
+camp:`// nearer ground moves faster; a standing thing moves with the ground at its foot
+float par(float y){return mix(.05,.27,clamp((y-.5)/.5,0.,1.));}
+float row(float y){float k=par(y);return (uv.x-.5)*(1.-.76*k)/(1.+(cam.z-1.)*k*4.)+.5+cam.x*k;}
+void main(){vec2 b=(uv-vec2(.5,.5))/(1.04*(1.+(cam.z-1.)*.2))+vec2(.5,.5)+vec2(cam.x*.05,0.);float gy=(uv.y-.58)/(1.05*(1.+(cam.z-1.)*.55))+.58;vec2 g=vec2(row(gy),gy);float FR=gy<.7?.63:.9;vec2 f=vec2(row(FR),gy);vec2 fg0=vec2(row(.8),gy);float F=lv.x*on.x;
+ vec2 fb=vec2(.5,.80);vec2 d=(fg0-fb)*vec2(1.778,1.);float amb=mix(1.12,.78,on.x);vec3 wm=vec3(1.,.56,.25);
+ vec3 bc=texture2D(A,b).rgb;vec3 col=bc*amb+bc*wm*F*S*1.1*exp(-length(d*vec2(1.,1.3))*2.6);
+ vec3 mc=vec3(.42,.385,.33)*amb;float gr=grain(b);
+ float m1=mist(b*vec2(3.,3.),.045,3.)*smoothstep(.3,.47,b.y)*smoothstep(.78,.6,b.y);vec3 lm=mc+wm*F*S*.55*exp(-length(d-vec2(0.,-.18))*2.7);col=mix(col,lm,clamp(m1*.7*gr*on.z*S,0.,.85));
+ vec4 gc=texture2D(B,g);vec2 gd=(g-fb)*vec2(1.778,2.6);float fl=1./(1.+dot(gd,gd)*5.);float wob=.85+.3*n(vec2(atan(gd.y,gd.x)*2.,t*2.4));vec3 gl=gc.rgb*amb+gc.rgb*wm*F*S*3.1*fl*wob+wm*.018*F*fl*S;col=mix(col,gl,gc.a);
+ // smoke, then the fire itself
+ vec2 q=(fg0-fb)*vec2(1.778,1.)/vec2(.36,.556)+vec2(.5,.78);
+ float sm=mist(vec2(d.x*4.+sin(d.y*7.+t*.5)*.25,d.y*3.+t*.55),.0,41.)*exp(-pow((d.x-.02*sin(t*.4))/(.05+.22*max(-d.y,0.)),2.))*smoothstep(-.1,-.35,d.y)*smoothstep(-1.,-.4,d.y);col=mix(col,vec3(.2,.15,.12)+wm*.12*F,clamp(sm*.55*on.x*S,0.,.6));
+ vec2 e=(q-vec2(.5,.8))/vec2(.42,.13);col*=1.-.75*on.x*exp(-dot(e,e)*1.6);
+ vec3 fr=flame(D,q,vec2(0.),vec2(1.),.74,1.)*box(q);col=scr(col,fr*(.72+.3*F));
+ float gw=exp(-length((fg0-fb+vec2(0.,.12))*vec2(1.778,1.2))*7.);col+=wm*gw*.1*F*S;
+ col+=sparks(fg0,fb-vec2(0.,.06),.6,on.y*on.x*S);
+ // mist between the fire and the near trees picks up its light
+ float m2=mist(g*vec2(2.6,3.2)+4.,.08,17.)*smoothstep(.6,.82,g.y);vec3 l2=mc*.85+wm*F*S*.5*exp(-length(d)*3.2);col=mix(col,l2,clamp(m2*.5*gr*on.z*S,0.,.7));
+ vec4 fc=texture2D(C,f)*vec4(1.,1.,1.,box(f));float dir=sign(.5-f.x);float rim=clamp(fc.a-texture2D(C,f+vec2(dir*.03,0.)).a,0.,1.);float tl=exp(-abs(f.y-.66)*1.5);vec3 tc=fc.rgb*amb*.9+fc.rgb*wm*F*S*(.75+1.5*rim)*tl*(.85+.3*n(vec2(f.y*5.,t*2.2)));tc=mix(tc,gl,smoothstep(.575,.64,f.y)*step(f.y,.7));col=mix(col,tc,fc.a);
+ float m3=mist(f*vec2(1.9,2.6)+9.,.17,29.)*smoothstep(.72,1.05,f.y);col=mix(col,mc*.8+wm*F*.12,clamp(m3*.5*gr*on.z*S,0.,.7));
+ gl_FragColor=vec4(col,1.);}`,
+tavern:`void main(){vec2 p=cam.xy+(uv-.5)/cam.z;vec4 m=texture2D(B,p);vec2 o=vec2(.37,.262),k=vec2(.115,.254);vec2 q=(p-o)/k;vec3 col=texture2D(A,p).rgb;vec3 raw=col;
+ vec3 fr=flame(A,q,o,k,.8,.62);float a=m.r*smoothstep(0.,.12,q.x)*smoothstep(1.,.9,q.x)*smoothstep(0.,.1,q.y)*smoothstep(1.,.86,q.y);fr*=.55+.55*lv.x;col=mix(col,fr,a*on.x);
+ vec2 fc=vec2(.428,.41);float r=length((p-fc)*vec2(1.778,1.));float warm=clamp((raw.r-raw.b)*4.,0.,1.);float w=warm*exp(-r*1.3)*(1.-a);float dl=lv.x-1.+.35*(n(vec2(p.x*5.+t*.9,p.y*5.-t*1.3))-.5);col*=1.+dl*w*1.5*S*on.x;col+=raw*vec3(1.,.5,.2)*w*.35*S*on.x*lv.x;
+ col+=vec3(1.,.42,.12)*exp(-r*7.)*.1*lv.x*on.x*S;
+ vec3 sp=sparks(p,vec2(.428,.44),.2,on.y*on.x*S)*(1.-m.g);col+=sp;
+ float hz=mist(p*vec2(3.2,3.4),.035,7.)*smoothstep(.05,.3,p.y)*smoothstep(.95,.6,p.y);vec3 hc=vec3(.1,.085,.075)+vec3(.62,.27,.08)*exp(-r*3.)*mix(1.,lv.x,on.x);col=mix(col,hc,clamp(hz*.38*on.z*S*grain(p),0.,.75));
+ gl_FragColor=vec4(col,1.);}`,
+lake:`void main(){vec2 p=cam.xy+(uv-.5)/cam.z;vec4 m=texture2D(B,p);float d=clamp((p.y-.335)/.44,0.,1.);float z=1./(d+.09);vec2 W=vec2((p.x-.5)*z*5.,z*5.);
+ float a=n(vec2(W.x*1.1+t*.25,W.y*2.6+t*1.1)),b=n(vec2(W.x*2.3-t*.35,W.y*5.2+t*1.7+9.)),c=n(vec2(W.x*.45,W.y*1.1+t*.55+40.));float wv=(a-.5)+(b-.5)*.6+(c-.5)*.9;
+ float amp=on.x*S*smoothstep(0.,.12,d);vec2 of=vec2(wv*(.004+.013*d),(b-.5)*.012*d+(c-.5)*.007*d)*amp;vec2 s=p+of*m.r;float ok=texture2D(B,s).r;s=mix(p,s,ok);vec3 base=texture2D(A,p).rgb,col=texture2D(A,s).rgb;
+ float slope=(a-n(vec2(W.x*1.1+t*.25,W.y*2.6+t*1.1+.35)))*1.1+(b-n(vec2(W.x*2.3-t*.35,W.y*5.2+t*1.7+9.35)))*.7;float lum=dot(base,vec3(.33));col*=1.+slope*.55*amp*m.r;
+ float gx=exp(-pow((p.x-.45)/.32,2.));float gt=smoothstep(.66,.9,n(vec2(W.x*3.1+t*.5,W.y*7.+t*1.9)))*smoothstep(.5,.75,c);col+=vec3(.62,.68,.74)*gt*gx*(.12+lum)*.62*on.y*S*m.r*smoothstep(0.,.05,d);
+ // mist: a bank on the far shore, sheets sliding on the water behind the jetty, a thin veil in front
+ vec3 mc=vec3(.72,.75,.78);float g=grain(p);float m1=pow(mist(p*vec2(2.6,4.),.05,5.),.6)*exp(-pow((p.y-.325)/.065,2.));col=mix(col,mc,clamp(m1*.85*g*on.z*S*(1.-m.g),0.,.9));
+ vec2 mp=vec2((p.x-.5)*(1.2+.35*z)*1.5,p.y*7.);float m2=pow(mist(mp,.1,13.),.6)*smoothstep(.34,.42,p.y)*smoothstep(.8,.5,p.y);col=mix(col,mc*.88,clamp(m2*.8*g*on.z*S*(1.-m.g),0.,.8));
+ float m3=mist(p*vec2(1.8,2.6)+3.,.16,27.)*smoothstep(.55,.95,p.y);col=mix(col,mc*.6,clamp(m3*.42*g*on.z*S,0.,.7));
+ gl_FragColor=vec4(col,1.);}`};
+const SCN={tower:{n:"Tower",tex:["hero","close","glass","hero-m"],fx:["Candlelight","Figure in window","Mist"],cam:["Wide","Push in"]},
+camp:{n:"Campfire",tex:["road-back","road-ground","road-front","fire"],fx:["Fire","Sparks","Mist"],cam:["Still","Drift","Push in"]},
+tavern:{n:"Tavern hearth",tex:["tav","tav-m"],fx:["Fire","Sparks","Haze"],cam:["Wide","Push in"]},
+lake:{n:"Lake",tex:["lake","lake-m"],fx:["Water","Glints","Mist"],cam:["Wide","Push in"]}};
+const LAMP=[[1291,653],[1326,674],[1361,713],[1260,787],[1215,805],[1164,845],[969,964]];
+const $=i=>document.getElementById(i),cv=$("c"),gl=cv.getContext("webgl",{antialias:false,alpha:false,preserveDrawingBuffer:true});
+if(!gl){document.querySelectorAll(".bar").forEach(x=>x.hidden=true);cv.outerHTML="<p>This browser can’t draw the effects (WebGL is off).</p>"}
+const comp=(ty,s)=>{const o=gl.createShader(ty);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
+const tx={},texOf=(k,src)=>{const o=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,o);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);const c=gl.CLAMP_TO_EDGE;gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,c);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,c);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);tx[k]=o};
+{const d=new Uint8Array(65536*4);let s=12345;for(let i=0;i<d.length;i++){s=(s*1103515245+12345)&0x7fffffff;d[i]=s>>16&255}const o=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,o);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,d);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);tx.N=o;
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)}
+const prog={};function program(k){if(prog[k])return prog[k];const p=gl.createProgram();gl.attachShader(p,comp(gl.VERTEX_SHADER,"attribute vec2 a;varying vec2 uv;void main(){uv=vec2(a.x,-a.y)*.5+.5;gl_Position=vec4(a,0.,1.);}"));gl.attachShader(p,comp(gl.FRAGMENT_SHADER,COMMON+SH[k]));gl.bindAttribLocation(p,0,"a");gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name.replace("[0]","");u[n]=gl.getUniformLocation(p,n)}return prog[k]={p,u}}
+// smooth one-dimensional noise and the two candles
+const rnd=x=>{const s=Math.sin(x*127.1)*43758.5453;return s-Math.floor(s)},n1=x=>{const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return rnd(i)*(1-u)+rnd(i+1)*u};
+const NEWC=(t,s)=>{let v=.8+.22*n1(t*1.3+s*31)+.13*(n1(t*5.1+s*17)-.5)+.07*(n1(t*13+s*7)-.5);const g=n1(t*.33+s*53);if(g>.78)v-=(g-.78)*1.9*(.6+.4*n1(t*9+s));return v+.06};
+const STEP=[[0,1],[.17,.78],[.29,.96],[.52,.62],[.61,.9],[.83,.72]],OLDC=(t,i)=>{const d=[2.9,3.7,4.3,3.1][i%4],f=t/d%1;let v=1;for(const[a,b]of STEP)if(f>=a)v=b;return v};
+const NEWF=t=>.86+.3*n1(t*2.1+4)+.24*(n1(t*6.3+9)-.5)+.14*(n1(t*14)-.5);
+let sc="tower",t=20,on=!matchMedia("(prefers-reduced-motion:reduce)").matches,amt=1,old=false,walk=-99,st={},want={},view={};
+for(const k in SCN){want[k]=[1,1,1];st[k]=[1,1,1];view[k]={i:0,t0:-99}}
+if(INIT.sc)sc=INIT.sc;if(INIT.t)t=INIT.t;if(INIT.view!=null)view[sc]={i:INIT.view,t0:t-(INIT.vt??99)};if(INIT.walk!=null)walk=t-INIT.walk;else walk=t-1;if(INIT.want){want[sc]=INIT.want;st[sc]=INIT.want.slice()}if(INIT.still)on=false;
+const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*x*(x*(6*x-15)+10)};
+// the figure's walk: enters, slows, stops and turns to look out, goes on. 11 s.
+function figure(){const a=t-walk;if(a<0||a>11)return{x:-3,s:1,b:.1,o:0,turn:0};let x,stop=0;if(a<4)x=-1.25+1.05*ease(a/4);else if(a<7.2){x=-.2;stop=1}else x=-.2+1.55*ease((a-7.2)/3.8);const near=ease((a-2.6)/1.8)*(1-ease((a-7)/2)),mv=stop?0:Math.sin(a*4.2)*.018;return{x:x+mv*.6,s:.94+.17*near,b:.13-.085*near,o:1,turn:ease((a-4.4)/.9)*(1-ease((a-6.6)/.8))*2-1}}
+function draw(){if(!gl)return;const S=SCN[sc];if(!S.tex.every(k=>tx[k]))return;const w=Math.min(1920,Math.round(cv.clientWidth*Math.min(2,devicePixelRatio||1))),h=Math.round(w*9/16);if(w&&cv.width!==w){cv.width=w;cv.height=h}gl.viewport(0,0,cv.width,cv.height);const{p,u}=program(sc);gl.useProgram(p);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+["N",...S.tex].forEach((k,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tx[k]);const l=u["NABCDE"[i]];if(l)gl.uniform1i(l,i)});
+const v=view[sc],a=t-v.t0,e=st[sc];let c=[.5,.5,1];
+if(sc==="tower"){const g=v.i?ease(a/9):1-ease(a/4),z=Math.exp(Math.log(7)*g),f=z>1.0001?(1-1/z)/(1-1/7):0;c=[.5+(.7-.5)*f,.5+(.3-.5)*f,z]}
+if(sc==="camp"){if(v.i===1)c=[-.38*Math.cos(Math.min(1,a/16)*Math.PI),0,1];else if(v.i===2)c=[0,0,1+.55*ease(a/12)];else c=[0,0,1]}
+if(sc==="tavern"){const g=v.i?ease(a/9):1-ease(a/4),z=1+1.3*g;c=[.5+(.44-.5)*(1-1/z)/(1-1/2.3),.5+(.42-.5)*(1-1/z)/(1-1/2.3),z]}
+if(sc==="lake"){const g=v.i?ease(a/12):1-ease(a/4),z=1+.7*g;c=[.5-.1*g,.5+.03*g,z]}
+const f=figure(),cd=i=>old?OLDC(t,i):NEWC(t,i),lvl=sc==="tower"?1+(cd(0)-1)*e[0]:1+(NEWF(t)-1)*1;
+gl.uniform1f(u.t,t);gl.uniform1f(u.S,amt);gl.uniform4f(u.on,e[0],e[1],e[2],0);if(u.cam)gl.uniform3f(u.cam,...c);if(u.lv)gl.uniform4f(u.lv,lvl,0,0,f.turn);if(u.fg)gl.uniform4f(u.fg,f.x,f.s,f.b,f.o*e[1]);
+if(u.lamp)gl.uniform3fv(u.lamp,LAMP.flatMap((l,i)=>[l[0],l[1],cd(old?1+(i>2)+(i>5):i+1)]));gl.drawArrays(gl.TRIANGLES,0,3)}
+const mk=(box,n,f)=>{const b=document.createElement("button");b.textContent=n;b.onclick=f;$(box).append(b);return b},pr=(b,v)=>b.setAttribute("aria-pressed",!!v);
+function ui(){for(const x of["sc","fx","cam"])$(x).querySelectorAll("button").forEach(b=>b.remove());const S=SCN[sc];
+for(const k in SCN)pr(mk("sc",SCN[k].n,()=>{sc=k;walk=t+1.5;ui();draw()}),k===sc);
+S.fx.forEach((n,i)=>pr(mk("fx",n,()=>{want[sc][i]^=1;if(!on)st[sc][i]=want[sc][i];ui();draw()}),want[sc][i]));
+if(sc==="tower"){pr(mk("fx","Old candle",()=>{old=!old;ui();draw()}),old)}
+S.cam.forEach((n,i)=>pr(mk("cam",n,()=>{view[sc]={i,t0:t};if(sc==="tower"&&i)walk=t+6;play(true);ui()}),view[sc].i===i));
+if(sc==="tower")mk("cam","Send the figure past",()=>{walk=t;want.tower[1]=1;play(true);ui()});}
+const play=v=>{on=v;$("play").textContent=on?"Pause":"Play"};$("play").onclick=()=>play(!on);$("amt").oninput=e=>{amt=+e.target.value;draw()};
+let last=0,fc=0,f0=0;function loop(now){const dt=Math.min(.1,(now-last)/1000||0);last=now;if(on){t+=dt;if(t-walk>80)walk=t;for(let i=0;i<3;i++){const d=want[sc][i]-st[sc][i];st[sc][i]+=Math.sign(d)*Math.min(Math.abs(d),dt*1.6)}draw();fc++;if(now-f0>1000){$("fps").textContent=Math.round(fc*1000/(now-f0))+" frames a second";fc=0;f0=now}}requestAnimationFrame(loop)}
+if(gl)Promise.all(Object.entries(IMG).map(async([k,s])=>{const i=new Image;i.src=s;await i.decode();texOf(k,i)})).then(()=>{ui();play(on);draw();if(INIT.strip){const o=document.createElement('div');o.style='display:grid;grid-template-columns:repeat(4,1fr);gap:4px';document.body.prepend(o);const[x,y,w,h]=INIT.crop;for(let i=0;i<8;i++){t=INIT.t+i*INIT.strip;draw();const c=document.createElement('canvas');c.width=360;c.height=360*h/w*9/16;c.style.width='100%';c.getContext('2d').drawImage(cv,x*cv.width,y*cv.height,w*cv.width,h*cv.height,0,0,c.width,c.height);o.append(c)}document.querySelectorAll('body>.bar,#c').forEach(e=>e.remove());return}requestAnimationFrame(loop)}).catch(e=>{console.error(e);$("fps").textContent="A picture didn’t load: "+e.message});
+addEventListener("resize",draw);
+</script></body></html>
