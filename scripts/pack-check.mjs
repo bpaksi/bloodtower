@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * `pnpm pack:check <pack folder> [--base <folder>]` (#1001): the one command the reusable
+ * `pnpm pack:check <pack folder> [--base <folder>] [--drafts]` (#1001): the one command the reusable
  * `.github/workflows/pack-check.yml` runs on a pack repo's pull request, and the same check run
  * locally.
  *
@@ -10,6 +10,9 @@
  * the host loads it. A story pack compiles against `--base`, or else against its sibling folder
  * named after `extends` (or `base`), as `pnpm pack:lint` finds it. A folder with no `pack.json` of
  * its own is a set of packs (like `packs/fixture`): every child folder with a `pack.json` is checked.
+ *
+ * With `--drafts` the pack is still being made (#1342): it is compiled in dev mode, so a draft and a
+ * media file that is not there yet are warnings. Everything else is checked as before.
  *
  * Exit 0 when nothing has an error, 1 on any error, 2 on a usage error. Warnings never fail it.
  * With `GITHUB_STEP_SUMMARY` set, a Markdown report (errors and warnings) is appended to it.
@@ -28,7 +31,7 @@ import { pathToFileURL } from "node:url";
 import { lintPath } from "../apps/bloodtower/src/server/scripts/packLint.ts";
 import { compilePack, SOURCE_FILE } from "../packages/pack-core/src/compiler/index.ts";
 
-const USAGE = "Usage: pnpm pack:check <pack folder> [--base <folder>]";
+const USAGE = "Usage: pnpm pack:check <pack folder> [--base <folder>] [--drafts]";
 
 const formatIssue = (item) =>
   `file=${item.pack} path=${item.path} rule=${item.rule} message=${item.message}`;
@@ -70,21 +73,26 @@ const baseDirFor = (dir, source, baseDir) => {
   return undefined;
 };
 
-/** Compile one source pack in release mode, then read the compiled folder as the host does. */
-const checkOne = async (dir, baseDir, outDir) => {
+/** Media that is not there yet: the compile has already warned about it. */
+const MISSING_MEDIA = /\brule=A1-19\b/;
+
+/** Compile one source pack in release (or dev) mode, then read the compiled folder as the host does. */
+const checkOne = async (dir, baseDir, outDir, drafts) => {
   const source = readSource(dir);
   const result = await compilePack({
     sourceDir: dir,
     baseDir: source?.kind === "story" ? baseDirFor(dir, source, baseDir) : undefined,
     outDir,
-    mode: "release",
+    mode: drafts ? "dev" : "release",
   });
   const id = result.packId ?? basename(dir);
   const errors = result.errors.map(formatIssue);
   const warnings = result.warnings.map(formatIssue);
   if (result.ok && result.outPath) {
     const lint = await lintPath(result.outPath, process.cwd());
-    if (lint.exitCode !== 0) errors.push(...lint.lines);
+    if (lint.exitCode !== 0) {
+      errors.push(...lint.lines.filter((line) => !(drafts && MISSING_MEDIA.test(line))));
+    }
   } else if (errors.length === 0) {
     errors.push(`file=${id} path=(pack) rule=pack-check message=the compile wrote no manifest.`);
   }
@@ -95,7 +103,7 @@ const checkOne = async (dir, baseDir, outDir) => {
  * Check a pack folder (or a folder of packs). `packDir` and `baseDir` resolve from `cwd`.
  * Returns every pack checked, all errors and warnings, and the exit code.
  */
-export async function packCheck({ packDir, baseDir, cwd = process.cwd() }) {
+export async function packCheck({ packDir, baseDir, drafts = false, cwd = process.cwd() }) {
   const root = resolve(cwd, packDir);
   const base = baseDir === undefined ? undefined : resolve(cwd, baseDir);
   const dirs = sourceDirs(root);
@@ -108,7 +116,7 @@ export async function packCheck({ packDir, baseDir, cwd = process.cwd() }) {
     const packs = [];
     for (const dir of dirs) {
       try {
-        packs.push(await checkOne(dir, base, outDir));
+        packs.push(await checkOne(dir, base, outDir, drafts));
       } catch (error) {
         const id = basename(dir);
         const message = `file=${id} path=(pack) rule=pack-check message=${errorText(error)}`;
@@ -118,7 +126,7 @@ export async function packCheck({ packDir, baseDir, cwd = process.cwd() }) {
     // A story repeats its base's issues (it compiles merged over it): list each once.
     const errors = [...new Set(packs.flatMap((pack) => pack.errors))];
     const warnings = [...new Set(packs.flatMap((pack) => pack.warnings))];
-    return { exitCode: errors.length > 0 ? 1 : 0, packs, errors, warnings };
+    return { exitCode: errors.length > 0 ? 1 : 0, packs, errors, warnings, drafts };
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
@@ -130,7 +138,8 @@ const bullets = (lines) => lines.map((line) => `- \`${line.replaceAll("`", "'")}
 export function summaryMarkdown(report) {
   const names = report.packs.map((pack) => pack.id).join(", ") || "no pack";
   const verdict = report.exitCode === 0 ? "passed" : "failed";
-  const lines = ["## Pack check", "", `Release compile and pack lint ${verdict} (${names}).`, ""];
+  const mode = report.drafts ? "Dev" : "Release";
+  const lines = ["## Pack check", "", `${mode} compile and pack lint ${verdict} (${names}).`, ""];
   if (report.errors.length > 0) {
     lines.push(`### Errors (${report.errors.length})`, "", ...bullets(report.errors), "");
   }
@@ -142,23 +151,26 @@ export function summaryMarkdown(report) {
   return lines.join("\n");
 }
 
-/** Parse `<pack folder> [--base <folder>]`; undefined on a usage error. */
+/** Parse `<pack folder> [--base <folder>] [--drafts]`; undefined on a usage error. */
 export function parseArgs(argv) {
   const args = argv.filter((arg) => arg !== "--");
   let packDir;
   let baseDir;
+  let drafts = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--base") {
       if (baseDir !== undefined || i + 1 >= args.length) return undefined;
       baseDir = args[++i];
+    } else if (arg === "--drafts") {
+      drafts = true;
     } else if (arg.startsWith("-") || packDir !== undefined) {
       return undefined;
     } else {
       packDir = arg;
     }
   }
-  return packDir === undefined ? undefined : { packDir, baseDir };
+  return packDir === undefined ? undefined : { packDir, baseDir, drafts };
 }
 
 const entry = process.argv[1];
@@ -171,7 +183,8 @@ if (entry && import.meta.url === pathToFileURL(resolve(entry)).href) {
   // pnpm runs root scripts from the repo root; INIT_CWD is where the command was typed.
   const report = await packCheck({ ...args, cwd: process.env.INIT_CWD ?? process.cwd() });
   for (const pack of report.packs) {
-    if (pack.errors.length === 0) console.log(`OK ${pack.id} (release compile and pack lint)`);
+    if (pack.errors.length === 0)
+      console.log(`OK ${pack.id} (${args.drafts ? "dev" : "release"} compile and pack lint)`);
   }
   for (const line of report.warnings) console.warn(`warning ${line}`);
   for (const line of report.errors) console.error(line);

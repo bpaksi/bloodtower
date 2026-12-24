@@ -107,9 +107,15 @@ describe("pack-check", () => {
   });
 
   it("reads <pack folder> [--base <folder>] and refuses anything else", () => {
-    assert.deepEqual(parseArgs(["pack"]), { packDir: "pack", baseDir: undefined });
-    assert.deepEqual(parseArgs(["--", "pack", "--base", "b"]), { packDir: "pack", baseDir: "b" });
-    assert.deepEqual(parseArgs(["--base", "b", "pack"]), { packDir: "pack", baseDir: "b" });
+    assert.deepEqual(parseArgs(["pack"]), {
+      packDir: "pack",
+      baseDir: undefined,
+      drafts: false,
+    });
+    const withBase = { packDir: "pack", baseDir: "b", drafts: false };
+    assert.deepEqual(parseArgs(["--", "pack", "--base", "b"]), withBase);
+    assert.deepEqual(parseArgs(["--base", "b", "pack"]), withBase);
+    assert.equal(parseArgs(["pack", "--drafts"])?.drafts, true);
     assert.equal(parseArgs([]), undefined);
     assert.equal(parseArgs(["pack", "--base"]), undefined);
     assert.equal(parseArgs(["pack", "other"]), undefined);

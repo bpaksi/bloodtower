@@ -52,7 +52,7 @@ A timeline has one more track, `visual`. The sound track is still called `effect
 | `strength` | 0 is the untouched painting, 1 is the approved look, 2 is the most |
 | `speed` | 1 is the approved speed |
 | `startMs`, `durationMs` | Both or neither. With neither it lasts as long as its picture |
-| `row` | Two effects at once are on two rows |
+| `row` | Two effects on one picture at once are on two rows. In front of the same image, a higher row is drawn over a lower one |
 
 | Kind | Needs | Also takes | What it does |
 | --- | --- | --- | --- |
