@@ -1,7 +1,8 @@
 // The beat playback controller: four persistent channels (backdrop, ambient, music, stage) driven
 // by beats and their steps. Pure functions over an immutable state, so the React player, the
 // engine and tests all step it the same way. Timers and media live in the caller.
-import type { StageMedia, StageStep, StageTransition } from "./plan.ts";
+import type { Pose } from "./motion.ts";
+import type { StageMedia, StageStep, StageTimeline, StageTransition } from "./plan.ts";
 
 export const STAGE_CHANNELS = ["backdrop", "ambient", "music", "stage"] as const;
 export type StageChannel = (typeof STAGE_CHANNELS)[number];
@@ -9,12 +10,40 @@ export type BedChannel = "ambient" | "music";
 
 /** Bed volume while a voice line plays. */
 export const DUCK_GAIN = 0.3;
+/** How long a bed takes to fade in, duck, restore or fade out. */
+export const BED_FADE_MS = 600;
+
+/** A picture a timeline left on show. With `poses` it stands where it was, image by image. */
+export type HeldMedia = StageMedia & { readonly poses?: readonly Pose[] | undefined };
 
 export type BackdropState = {
-  readonly media: StageMedia;
+  readonly media: HeldMedia;
   readonly transition: StageTransition;
   /** The backdrop being faded out, until `settle`. */
-  readonly previous?: StageMedia | undefined;
+  readonly previous?: HeldMedia | undefined;
+};
+
+/** An ambience or music a timeline left sounding. There may be several on one channel. */
+export type CarriedBed = {
+  /** Tells two beds apart, also when they play one file. */
+  readonly key: string;
+  readonly channel: BedChannel;
+  readonly media: StageMedia;
+  /** The beat whose timeline started it. */
+  readonly owner: string;
+  readonly status: "playing" | "fading-out";
+  /** How long its fade-out has left, when it is fading. */
+  readonly fadeMs: number;
+  /** Its level between 0 and 1 when it was handed over. */
+  readonly gain: number;
+  /** How far into its file it was, in seconds. */
+  readonly position: number;
+};
+
+/** What a timeline leaves behind when the next beat starts. */
+export type Handover = {
+  readonly picture?: HeldMedia | undefined;
+  readonly beds: readonly CarriedBed[];
 };
 
 export type BedState = {
@@ -46,6 +75,9 @@ export type StageState = {
   readonly music?: BedState | undefined;
   readonly stage?: StageFrame | undefined;
   readonly voicePlaying: boolean;
+  /** The timeline that is the beat. It plays by its own clock, over the channels. */
+  readonly timeline?: StageTimeline | undefined;
+  readonly carried: readonly CarriedBed[];
 };
 
 export type BeatStart = {
@@ -53,10 +85,13 @@ export type BeatStart = {
   readonly steps: readonly StageStep[];
   /** The beat this one closes; its beds fade out. Defaults to `exitedBeat(beatId)`. */
   readonly exits?: string | undefined;
+  readonly timeline?: StageTimeline | undefined;
+  /** What the timeline before this beat leaves behind. */
+  readonly handover?: Handover | undefined;
 };
 
 export function initialStageState(): StageState {
-  return { steps: [], index: -1, finished: true, voicePlaying: false };
+  return { steps: [], index: -1, finished: true, voicePlaying: false, carried: [] };
 }
 
 /** `building.leave` closes `building.enter`; `x.exit` closes `x.enter`. */
@@ -83,6 +118,19 @@ function nextBed(
     status: "playing",
     previous: current?.status === "playing" ? current.media : undefined,
   };
+}
+
+/** Fades out the carried beds of one channel. One already fading finishes its own fade. */
+function fadeCarried(
+  carried: readonly CarriedBed[],
+  gone: (bed: CarriedBed) => boolean,
+): readonly CarriedBed[] {
+  if (!carried.some((bed) => bed.status === "playing" && gone(bed))) return carried;
+  return carried.map((bed) =>
+    bed.status === "playing" && gone(bed)
+      ? { ...bed, status: "fading-out", fadeMs: BED_FADE_MS }
+      : bed,
+  );
 }
 
 /** Visual fields a `hold` keeps from the frame before. One-shot audio never carries over. */
@@ -125,6 +173,7 @@ function applyStep(state: StageState, step: StageStep, owner: string): StageStat
     backdrop,
     ambient: nextBed(state.ambient, step.ambient, owner),
     music: nextBed(state.music, step.music, owner),
+    carried: fadeCarried(state.carried, (bed) => step[bed.channel] !== undefined),
     stage,
     voicePlaying: step.voice !== undefined,
   };
@@ -140,12 +189,21 @@ export function startBeat(state: StageState, beat: BeatStart): StageState {
     bed !== undefined && exits !== undefined && bed.owner === exits && bed.status === "playing"
       ? { ...bed, status: "fading-out" }
       : bed;
+  const { handover, timeline } = beat;
+  // Whatever a timeline left takes the channels first, so this beat starts from what was on show.
+  const held = handover?.picture;
   const base: StageState = {
     ...state,
+    backdrop: held === undefined ? state.backdrop : { media: held, transition: "cut" },
+    timeline,
+    carried: fadeCarried(
+      [...state.carried, ...(handover?.beds ?? [])],
+      (bed) => bed.owner === exits,
+    ),
     beatId: beat.beatId,
     steps: beat.steps,
     index: -1,
-    finished: beat.steps.length === 0,
+    finished: beat.steps.length === 0 && timeline === undefined,
     ambient: fade(state.ambient),
     music: fade(state.music),
     stage: undefined,
@@ -162,6 +220,26 @@ export function advance(state: StageState): StageState {
   const next = state.steps[state.index + 1];
   if (next === undefined) return { ...state, finished: true, voicePlaying: false };
   return { ...applyStep(state, next, state.beatId ?? ""), index: state.index + 1 };
+}
+
+/** A timeline reached its end. Its last picture stays, and its beds carry on. */
+export function timelineEnded(state: StageState): StageState {
+  return state.timeline === undefined || state.finished ? state : { ...state, finished: true };
+}
+
+/** A timeline's own ambience or music starts, so whatever sounded on that channel fades out. */
+export function releaseBeds(state: StageState, channel: BedChannel): StageState {
+  const bed = state[channel];
+  return {
+    ...state,
+    carried: fadeCarried(state.carried, (one) => one.channel === channel),
+    ...(bed?.status === "playing" ? { [channel]: { ...bed, status: "fading-out" } } : {}),
+  };
+}
+
+/** Drops a carried bed whose fade has ended. */
+export function dropCarried(state: StageState, key: string): StageState {
+  return { ...state, carried: state.carried.filter((bed) => bed.key !== key) };
 }
 
 export function voiceEnded(state: StageState): StageState {

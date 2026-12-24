@@ -1,13 +1,19 @@
 "use client";
 
 import type { Pool, Presentation, RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
-import { type StageErrorCode, type StageLibrary, StagePlayer } from "@dark-tower/stage-player";
+import {
+  planAsset,
+  type StageErrorCode,
+  type StageLibrary,
+  StagePlayer,
+} from "@dark-tower/stage-player";
 import type { StageBeatView } from "bloodtower-protocols";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { reportAudioStartRefused } from "../../lib/audio/audioError.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
+import { type StageTimelineNow, setStageLine, setStageTimeline } from "./stageTimeline.ts";
 
 /*
  * The Story board's StagePlayer (#956): the host resolves each engine beat against the bound
@@ -17,7 +23,8 @@ import { pageServerOrigin } from "../../lib/serverOrigin.ts";
  * `/packs/<id>/media/<file>`.
  *
  * The board draws narration captions itself, so the stage's library carries no caption text (no
- * second copy on screen). A tower cue is not sent: the board is display only and nothing physical
+ * second copy on screen). A beat that is a timeline (#1295) says which line is on, and the board
+ * draws that one (`stageTimeline.ts`). A tower cue is not sent: the board is display only and nothing physical
  * happens on its own (Tower safety); the host plays tower effects from the engine. Every error is
  * logged with its code, and the host's echo toasts it (decision 0003).
  */
@@ -115,6 +122,16 @@ export const pinnedStageLibrary = (
       mouths: onlyPool(chosen.mouths, original.default.mouths),
       anchor: onlyPool(chosen.anchor, original.default.anchor),
     };
+    const moods: Record<string, typeof slots> = {};
+    for (const more of [chosen, ...(chosen.moods ?? [])]) {
+      if (more.mood === null) continue;
+      moods[more.mood] = {
+        portrait: onlyPool(more.portrait, original.default.portrait),
+        mouths: onlyPool(more.mouths, original.default.mouths),
+        anchor: onlyPool(more.anchor, original.default.anchor),
+      };
+    }
+    const unmoody = chosen.moods?.find((more) => more.mood === null);
     // A mood with its own portrait stays a mood (so the player does not mark it fallen back).
     const ownMood =
       chosen.mood !== null &&
@@ -122,10 +139,24 @@ export const pinnedStageLibrary = (
       original.moods[chosen.mood]?.portrait !== undefined;
     characters[id] = {
       ...character,
-      presentation: {
-        default: slots,
-        moods: ownMood && chosen.mood !== null ? { [chosen.mood]: slots } : {},
-      },
+      presentation:
+        chosen.moods === undefined
+          ? {
+              default: slots,
+              moods: ownMood && chosen.mood !== null ? { [chosen.mood]: slots } : {},
+            }
+          : {
+              // Several moods in one timeline: each has the picks the host made for it.
+              default:
+                unmoody === undefined
+                  ? slots
+                  : {
+                      portrait: onlyPool(unmoody.portrait, original.default.portrait),
+                      mouths: onlyPool(unmoody.mouths, original.default.mouths),
+                      anchor: onlyPool(unmoody.anchor, original.default.anchor),
+                    },
+              moods,
+            },
     };
   }
   return { ...library, assets, characters };
@@ -140,15 +171,37 @@ const hasVoice = (assets: Readonly<Record<string, RuntimeAsset>>, ref: string): 
 
 /**
  * The library for the heroes' first arrival as day 1 opens (#1183): the scene without the steps that
- * speak, because the opening has just said them. A scene that only speaks is left as it is.
+ * speak, because the opening has just said them. A scene that only speaks is left as it is. A
+ * timeline loses its lines and their mouths in the same way.
  */
 export const silentArrivalLibrary = (library: StageLibrary, ref: string | null): StageLibrary => {
   const chain =
     ref !== null && Object.hasOwn(library.assets, ref) ? library.assets[ref] : undefined;
+  if (ref !== null && chain?.type === "timeline") {
+    const clips = chain.clips.filter((clip) => clip.track !== "dialogue" && clip.track !== "mouth");
+    if (clips.length === 0) return library;
+    return { ...library, assets: { ...library.assets, [ref]: { ...chain, clips } } };
+  }
   if (ref === null || chain?.type !== "chain") return library;
   const steps = chain.steps.filter((step) => !hasVoice(library.assets, step.ref));
   if (steps.length === 0) return library;
   return { ...library, assets: { ...library.assets, [ref]: { ...chain, steps } } };
+};
+
+/** What the board needs to know of the beat on stage, when it is a timeline. */
+export const timelineNow = (
+  library: StageLibrary,
+  stage: Pick<StageBeatView, "seq" | "ref">,
+): StageTimelineNow | null => {
+  const plan = stage.ref === null ? undefined : planAsset(library, stage.ref);
+  if (plan?.timeline === undefined) return null;
+  const { clips } = plan.timeline.timeline;
+  return {
+    seq: stage.seq,
+    lines: clips.some((clip) => clip.track === "dialogue"),
+    picture: clips.some((clip) => clip.track === "picture"),
+    line: null,
+  };
 };
 
 const logStageError = (message: string, code: StageErrorCode | typeof STAGE_MANIFEST_LOAD) => {
@@ -209,6 +262,14 @@ export function StageLayer({ stage, muted }: { stage: StageBeatView | null; mute
     return pinnedStageLibrary(own, picks);
   }, [library, seq]);
 
+  const ref = stage?.ref ?? null;
+  // Before the browser draws, so nothing of the beat before shows under this one.
+  useLayoutEffect(() => {
+    if (!pinned || seq === null) return;
+    setStageTimeline(timelineNow(pinned, { seq, ref }));
+    return () => setStageTimeline(null);
+  }, [pinned, seq, ref]);
+
   const slot = useSyncExternalStore(subscribeStageSlot, getStageSlot, getServerStageSlot);
 
   if (!stage || !pinned || loaded?.packId !== stage.packId) return null;
@@ -224,7 +285,15 @@ export function StageLayer({ stage, muted }: { stage: StageBeatView | null; mute
         seed={`${stage.packId}:${stage.seq}`}
         variant={0}
         muted={muted}
+        cameraMoves
         onError={logStageError}
+        onLine={(line) => {
+          const caption = line?.captionId && loaded.manifest.assets[line.captionId];
+          setStageLine(
+            stage.seq,
+            caption && caption.type === "atomic" ? (caption.text ?? null) : null,
+          );
+        }}
         onTowerCue={(cue) => {
           void reportPageLog({
             level: "debug",

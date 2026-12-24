@@ -58,13 +58,23 @@ describe("toStageTransition", () => {
 });
 
 describe("planAsset", () => {
-  it("says a timeline cannot play yet, rather than skipping it in silence (#1292)", () => {
-    const plan = planAsset(
-      { assets: { t: { type: "timeline", durationMs: 1000, clips: [] } } },
-      "t",
-    );
-    expect(plan.steps).toEqual([]);
-    expect(plan.issues).toEqual(["stage-player: `t` is a timeline, which cannot play yet."]);
+  it("gives a timeline whole, also when a pool draws it (#1294)", () => {
+    const timeline = { type: "timeline" as const, durationMs: 1000, clips: [] };
+    const assets = {
+      t: timeline,
+      p: { type: "pool" as const, refs: ["t"], mode: "random" as const, replace: false },
+      c: { type: "chain" as const, steps: [{ ref: "t", transition: "cut" as const }] },
+    };
+    for (const ref of ["t", "p"]) {
+      expect(planAsset({ assets }, ref)).toEqual({
+        steps: [],
+        timeline: { id: "t", timeline },
+        issues: [],
+      });
+    }
+    expect(planAsset({ assets }, "c").issues).toEqual([
+      "stage-player: `t` is a timeline inside another asset.",
+    ]);
   });
 
   it("turns each atomic kind into one step on its channel", () => {
