@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { BeatTimeline } from "./beat-timeline.ts";
-import { firstWords, namerOf } from "./piece-names.ts";
+import { firstWords, namerOf, problemsOf } from "./piece-names.ts";
 
 const timeline: BeatTimeline = {
   type: "timeline",
@@ -41,4 +41,19 @@ it("calls every piece by its own words, never by an id", () => {
 
 it("keeps a short line whole", () => {
   expect(firstWords("“Wait here.”")).toBe("Wait here.");
+});
+
+it("says what the pack's rules refuse about a piece, without its id or the rule's number", () => {
+  const twice: BeatTimeline = {
+    type: "timeline",
+    durationMs: 5000,
+    clips: [
+      { id: "music-1", track: "music", ref: "slow", startMs: 0, durationMs: 3000 },
+      { id: "music-2", track: "music", ref: "slow", startMs: 2000, durationMs: 3000 },
+    ],
+  };
+  const slow = { type: "atomic", kind: "music" } as const;
+  expect([...problemsOf(twice, { slow }, () => "Cello")]).toEqual([
+    ["music-2", "This piece overlaps “Cello” on the same row."],
+  ]);
 });
