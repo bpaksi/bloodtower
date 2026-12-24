@@ -36,7 +36,9 @@
   pointer-events: none;
 }
 
+/* The pictures and the veil are ordered among themselves, and all lie under the speaker. */
 .stage-pictures {
+  isolation: isolate;
   overflow: hidden;
 }
 
