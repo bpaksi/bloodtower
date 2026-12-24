@@ -138,7 +138,7 @@ export function forget(piece: string): void {
   const key = live.get(piece);
   if (key !== undefined) drop(key);
 }
-/** The author chose to discard what is on screen. */
-export function forgetAll(): void {
-  for (const key of live.values()) drop(key);
+/** The author chose to discard what is on screen, except pieces whose name starts with `but`. */
+export function forgetAll(but?: string): void {
+  for (const [piece, key] of live) if (but === undefined || !piece.startsWith(but)) drop(key);
 }

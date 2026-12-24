@@ -17,6 +17,8 @@ export function Header(props: {
   /** The app's own upkeep, folded away. */
   menu?: ReactNode;
   children?: ReactNode;
+  /** A place for the open beat's own buttons. */
+  slot?: (element: HTMLElement | null) => void;
   inert?: boolean | undefined;
 }) {
   return (
@@ -32,6 +34,7 @@ export function Header(props: {
       <div className="head-right">
         {props.menu}
         {props.children}
+        <div className="head-slot" ref={props.slot} />
         <Foundry />
       </div>
     </header>
