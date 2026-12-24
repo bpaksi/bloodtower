@@ -1,6 +1,29 @@
 // The Node-only headless asset studio: `@dark-tower/pack-core/studio`. It reads and writes
 // pack-v3 Source Pack folders, so it is never exported from the package root. Nothing in it
 // approves an asset: every take it records is a draft (DEC-384).
+
+export {
+  type AddLayer,
+  type AddPlace,
+  type AddRequest,
+  type AddResult,
+  addPiece,
+} from "./beat/add.ts";
+export { type BeatCheck, checkBeat } from "./beat/check.ts";
+export { BEAT_USAGE, type BeatIo, beatArgs, parseMs, runBeat } from "./beat/cli.ts";
+export { draftGuard, type GuardItem, type GuardReport } from "./beat/draft-guard.ts";
+export { soundMs } from "./beat/duration.ts";
+export {
+  type BeatClip,
+  type BeatPart,
+  type BeatPiece,
+  type BeatReport,
+  beatIds,
+  beatText,
+  findBeat,
+  reportBeat,
+  towerWords,
+} from "./beat/report.ts";
 export { COMMANDS, RENDERER_ENV, runStudio, type StudioIo } from "./cli.ts";
 export { adoptGlow, attachGlow, type Glow, glowId, glowOf } from "./glow.ts";
 export {
@@ -27,6 +50,7 @@ export {
 } from "./line.ts";
 export { findNeeds, type Gap, type Need } from "./needs.ts";
 export {
+  errorText,
   loadStudioPack,
   ownsAsset,
   STUDIO_CODE,

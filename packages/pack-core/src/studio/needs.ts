@@ -66,13 +66,18 @@ async function fileNeed(pack: StudioPack, id: string, file: string): Promise<Nee
  * Everything this pack still needs: media with no file, files not on disk, drafts, empty pools
  * and slots, and moods its composites use that a character lacks. A story pack reports only its
  * own assets and the characters it defines or overrides; its base pack is checked on its own.
+ * `withBase` reports the base's too, for a beat that plays both.
  */
-export async function findNeeds(pack: StudioPack): Promise<Need[]> {
+export async function findNeeds(
+  pack: StudioPack,
+  options: { withBase?: boolean } = {},
+): Promise<Need[]> {
+  const { withBase = false } = options;
   const needs: Need[] = [];
   const { merged } = pack;
 
   for (const [id, asset] of Object.entries(merged.assets)) {
-    if (!ownsAsset(pack, id)) continue;
+    if (!withBase && !ownsAsset(pack, id)) continue;
     const path = `assets.${id}`;
     if (asset.type === "pool") {
       if (asset.refs.length === 0) {
@@ -124,7 +129,7 @@ export async function findNeeds(pack: StudioPack): Promise<Need[]> {
   }
 
   for (const [characterId, character] of Object.entries(merged.characters)) {
-    if (!pack.ownCharacters.has(characterId)) continue;
+    if (!withBase && !pack.ownCharacters.has(characterId)) continue;
     const base = `characters.${characterId}.presentation`;
     for (const slot of REQUIRED_SLOTS) {
       if (character.presentation.default[slot].refs.length === 0) {
@@ -161,7 +166,7 @@ export async function findNeeds(pack: StudioPack): Promise<Need[]> {
   for (const [id, asset] of Object.entries(merged.assets)) {
     for (const { character: characterId, mood } of spokenLines(asset)) {
       if (mood === undefined) continue;
-      if (!ownsAsset(pack, id) && !pack.ownCharacters.has(characterId)) continue;
+      if (!withBase && !ownsAsset(pack, id) && !pack.ownCharacters.has(characterId)) continue;
       const character = Object.hasOwn(merged.characters, characterId)
         ? merged.characters[characterId]
         : undefined;
