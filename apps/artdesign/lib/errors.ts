@@ -31,7 +31,7 @@ export const ERROR_CODES = {
   GF_NOT_EDITABLE: "This entry has the wrong type for that edit.",
   GF_COMPILE: "The compiler failed to run.",
   GF_STUDIO: "The asset studio refused or failed the action.",
-  GF_RENDERER_MISSING: "No renderer is set; set PACK_STUDIO_RENDERER.",
+  GF_RENDERER_MISSING: "No tool is connected that can make this.",
   GF_APPROVE_CONFIRM: "Approving to final needs the author's explicit confirmation (DEC-384).",
   GF_ASSET_EXISTS: "An asset or file with that id already exists.",
   GF_DROP_INVALID: "The dropped file or its draft asset is invalid.",

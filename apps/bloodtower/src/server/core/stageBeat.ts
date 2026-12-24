@@ -150,6 +150,10 @@ const flatten = (
       if (picked) flatten(manifest, picked, draw, out, depth + 1, next);
       return;
     }
+    case "timeline":
+      // Playing one is #1294. Until then it is said, not skipped in silence.
+      out.issues.push(`${ref} is a timeline, which cannot play yet`);
+      return;
   }
 };
 

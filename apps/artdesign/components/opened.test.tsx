@@ -87,7 +87,6 @@ const page = (rows = packRows(), artDirection = "old") => {
       authoring={authoring}
       baseAuthoring={emptyAuthoring()}
       autoCompile={false}
-      rendererSet={false}
     />
   );
 };

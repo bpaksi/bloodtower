@@ -1,22 +1,18 @@
 "use client";
 
-// The character editor's talking avatar (#1031): render a mood's portrait and mouth set as draft
+// The character editor's talking avatar (#1031): give a mood's portrait and mouth set new draft
 // takes, and pick the voice line the live preview speaks. Nothing here approves (DEC-384).
 import type { SourceCharacter } from "@dark-tower/pack-core";
 import type { StageLibrary } from "@dark-tower/stage-player";
-import { useState } from "react";
 import { moodsOf, slotRefs, speakersByLine } from "../../lib/character.ts";
-import type { AutoCompile } from "../../lib/compile-report.ts";
-import { call } from "../api.ts";
+import { AddTake } from "../AddTake.tsx";
 import type { EditorContext } from "./parts.tsx";
 import { LineTimingNote } from "./StagePreview.tsx";
 
 const PICTURES = [
-  { slot: "portrait", label: "portrait" },
-  { slot: "mouths", label: "mouth set" },
+  { slot: "portrait", label: "portrait", kind: "portrait" },
+  { slot: "mouths", label: "mouth set", kind: "mouth_set" },
 ] as const;
-
-type Failed = { id: string; code: string; message: string };
 
 export function TalkingAvatar(props: {
   ctx: EditorContext;
@@ -28,16 +24,12 @@ export function TalkingAvatar(props: {
   onLine: (line: string) => void;
 }) {
   const { ctx, character, library, mood, line } = props;
-  const [mode, setMode] = useState<"studio" | "ai">("studio");
-  const [overFinal, setOverFinal] = useState(false);
-  const [failure, setFailure] = useState<Failed | null>(null);
-
-  const slots = PICTURES.map(({ slot, label }) => ({
+  const slots = PICTURES.map(({ slot, label, kind }) => ({
     label,
+    kind,
     ...slotRefs(character, mood === "" ? null : mood, slot),
   }));
   const rowOf = (id: string) => ctx.rows.find((row) => row.key === `assets:${id}`);
-  const anyFinal = slots.some(({ refs }) => refs.some((id) => rowOf(id)?.status === "final"));
 
   const lines = [...speakersByLine(library.assets)];
   const spoken = lines.filter(([, speakers]) =>
@@ -45,35 +37,6 @@ export function TalkingAvatar(props: {
   );
   const others = lines.filter((entry) => !spoken.includes(entry));
   const voice = line === "" ? undefined : library.assets[line];
-
-  const render = async (id: string, isFinal: boolean) => {
-    const how = mode === "ai" ? "AI image mode" : "asset-studio";
-    if (
-      !window.confirm(
-        `Render a new take of ${id} with ${how}? A provider render can cost money. The take is saved as a draft.`,
-      )
-    ) {
-      return;
-    }
-    setFailure(null);
-    // The app is busy while the provider works, so no other write or render starts beside it.
-    await ctx.run("render take", async () => {
-      const body = await call<{ failed?: Failed; compile?: AutoCompile }>("/api/studio", "POST", {
-        pack: ctx.packId,
-        action: "renderAsset",
-        id,
-        mode,
-        confirm: "paid",
-        ...(isFinal ? { final: overFinal } : {}),
-      });
-      if (body.failed) {
-        setFailure(body.failed);
-        ctx.notify({ code: body.failed.code, message: `${id}: ${body.failed.message}` });
-        return;
-      }
-      ctx.afterWrite(body);
-    });
-  };
 
   return (
     <section aria-label="Talking avatar">
@@ -90,26 +53,9 @@ export function TalkingAvatar(props: {
             ))}
           </select>
         </label>
-        <label className="field inline">
-          <span>Take mode</span>
-          <select value={mode} onChange={(event) => setMode(event.target.value as "studio" | "ai")}>
-            <option value="studio">asset-studio</option>
-            <option value="ai">AI image (--ai)</option>
-          </select>
-        </label>
-        {anyFinal && (
-          <label className="field inline">
-            <input
-              type="checkbox"
-              checked={overFinal}
-              onChange={(event) => setOverFinal(event.target.checked)}
-            />
-            <span>Render over a final take</span>
-          </label>
-        )}
       </div>
       <ul className="bindings">
-        {slots.map(({ label, refs, own }) =>
+        {slots.map(({ label, kind, refs, own }) =>
           refs.length === 0 ? (
             <li key={label} className="muted small">
               No {label}: set one in the matrix above.
@@ -126,14 +72,15 @@ export function TalkingAvatar(props: {
                     {row?.status ?? "missing"}
                   </span>
                   {!own && <span className="muted small"> · from default</span>}{" "}
-                  <button
-                    type="button"
-                    aria-label={`Render ${label} take of ${id}`}
-                    disabled={ctx.busy || readOnly || (isFinal && !overFinal)}
-                    onClick={() => void render(id, isFinal)}
-                  >
-                    Render take
-                  </button>
+                  {!readOnly && (
+                    <AddTake
+                      ctx={ctx}
+                      id={id}
+                      kind={kind}
+                      label={`Add a ${label} take of ${id}`}
+                      isFinal={isFinal}
+                    />
+                  )}
                   {readOnly && <span className="muted small"> read-only here</span>}
                 </li>
               );
@@ -141,11 +88,6 @@ export function TalkingAvatar(props: {
           ),
         )}
       </ul>
-      {failure && (
-        <p className="small error" role="alert">
-          <span className="code">{failure.code}</span> {failure.message}
-        </p>
-      )}
       <label className="field inline">
         <span>Voice line</span>
         <select value={line} onChange={(event) => props.onLine(event.target.value)}>

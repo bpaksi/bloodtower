@@ -58,6 +58,15 @@ describe("toStageTransition", () => {
 });
 
 describe("planAsset", () => {
+  it("says a timeline cannot play yet, rather than skipping it in silence (#1292)", () => {
+    const plan = planAsset(
+      { assets: { t: { type: "timeline", durationMs: 1000, clips: [] } } },
+      "t",
+    );
+    expect(plan.steps).toEqual([]);
+    expect(plan.issues).toEqual(["stage-player: `t` is a timeline, which cannot play yet."]);
+  });
+
   it("turns each atomic kind into one step on its channel", () => {
     expect(planAsset(lib, "hall-img").steps).toEqual([
       { ref: "hall-img", transition: "cut", backdrop: { id: "hall-img", file: "img/hall.png" } },

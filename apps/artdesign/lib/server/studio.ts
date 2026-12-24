@@ -1,12 +1,16 @@
-// Asset-studio actions inside Artdesign: needs, render and redo, through the Node-only
-// `@dark-tower/pack-core/studio`. Server-only.
+// The studio's actions inside Artdesign: needs, a new take from the author's own file, redo and
+// glow masks, through the Node-only `@dark-tower/pack-core/studio`. Server-only. Nothing here makes
+// a picture or a sound, or runs another program: the author brings the file (decision 0006).
 //
-// DEC-384: nothing in this module approves an asset. Render and redo only ever record drafts (the
+// DEC-384: nothing in this module approves an asset. A take and a redo only ever record drafts (the
 // studio core marks every take `draft`), and this module never writes `status`. Approving to
 // `final` is `approve.ts`, reachable only from the author's Approve button.
+import { writeFile } from "node:fs/promises";
+import type { AtomicKind } from "@dark-tower/pack-core";
+import { imageSize } from "@dark-tower/pack-core/compiler";
 import {
+  adoptGlow,
   attachGlow,
-  commandRenderer,
   findNeeds,
   type Glow,
   glowId,
@@ -14,25 +18,21 @@ import {
   type LineJson,
   lineTimingFile,
   loadStudioPack,
-  type MakeResult,
   type Need,
-  ONLY_KINDS,
-  type Only,
   ownsAsset,
-  type Renderer,
-  type RenderMode,
   readLineJson,
   recordRedo,
   renderAsset,
-  renderGlow,
-  renderPack,
   type SingleResult,
-  STUDIO_CODE,
   StudioError,
   type StudioPack,
 } from "@dark-tower/pack-core/studio";
+import { own } from "../authoring.ts";
+import { IMAGE_KINDS } from "../drop.ts";
 import { errorText, GfError } from "../errors.ts";
+import { soundType } from "./candidates.ts";
 import type { Config } from "./config.ts";
+import { fileExtension } from "./draft.ts";
 import { refuseLookOnly } from "./look-only.ts";
 import { openWorkspace, resolveMediaFile, type Workspace } from "./packs.ts";
 import { workRoot } from "./pair.ts";
@@ -71,63 +71,6 @@ export async function studioNeeds(config: Config, packId: string): Promise<Need[
   }
 }
 
-export const isOnly = (value: unknown): value is Only =>
-  typeof value === "string" && Object.hasOwn(ONLY_KINDS, value);
-
-export type RenderResult = MakeResult & { log: string[] };
-
-/** The injected renderer (tests), or `PACK_STUDIO_RENDERER`, or none. */
-function configuredRenderer(
-  config: Config,
-  log: string[],
-  injected: Renderer | undefined,
-): Renderer | undefined {
-  if (injected !== undefined || config.renderer === undefined) return injected;
-  return commandRenderer(config.renderer, {
-    env: process.env,
-    out: (text) => log.push(text),
-    err: (text) => log.push(text),
-  });
-}
-
-const noRenderer = (): GfError =>
-  new GfError(
-    "GF_RENDERER_MISSING",
-    `${STUDIO_CODE.noRenderer}: no renderer; set PACK_STUDIO_RENDERER to the program that makes one asset.`,
-  );
-
-/**
- * Render the pack's missing media with the configured renderer (`PACK_STUDIO_RENDERER`) or an
- * injected one (tests). Every new take is a draft. A failed asset is logged and reported; the
- * render goes on.
- */
-export async function studioRender(
-  config: Config,
-  packId: string,
-  options: { only?: Only | undefined; dryRun?: boolean | undefined } = {},
-  injected?: Renderer,
-): Promise<RenderResult> {
-  const log: string[] = [];
-  const renderer = configuredRenderer(config, log, injected);
-  if (renderer === undefined && options.dryRun !== true) throw noRenderer();
-  const { pack } = await openStudio(config, packId);
-  let result: MakeResult;
-  try {
-    result = await renderPack(pack, renderer ?? (async () => {}), {
-      only: options.only,
-      dryRun: options.dryRun === true,
-    });
-  } catch (error) {
-    throw studioError(error, `render ${packId}`);
-  }
-  for (const failure of result.failed) {
-    console.error(
-      `[GF_STUDIO] render ${packId}: ${failure.code} ${failure.id}: ${failure.message}`,
-    );
-  }
-  return { ...result, log };
-}
-
 /**
  * Record a redo note on one of the open pack's media assets: the take moves to `rejects` and the
  * asset becomes a draft. A final asset needs `final: true`. In story mode an inherited base asset
@@ -159,56 +102,63 @@ function refuseInherited(ws: Workspace, pack: StudioPack, id: string, doThis: st
   }
 }
 
-/** Anything but the word the UI sends once the author has agreed refuses a paid provider run. */
-function requirePaidConfirm(confirm: unknown): void {
-  if (confirm === "paid") return;
+export type TakeInput = {
+  id: string;
+  /** The author's file: its name (for the extension) and bytes. */
+  file: { name: string; bytes: Uint8Array };
+  /** A voice line's lip-sync `line.json`, when there is one. */
+  timing?: Uint8Array | undefined;
+  final?: boolean | undefined;
+};
+
+/** The bytes must be what the kind plays: a name can be wrong. */
+function checkBytes(kind: AtomicKind, { name, bytes }: TakeInput["file"]): void {
+  const picture = (IMAGE_KINDS as readonly string[]).includes(kind);
+  if (picture ? imageSize(bytes) !== undefined : soundType(Buffer.from(bytes)) !== null) return;
   throw new GfError(
-    "GF_BAD_REQUEST",
-    'A render can spend money on a provider; confirm it first ("confirm": "paid").',
+    "GF_DROP_INVALID",
+    `"${name}" is not ${picture ? "a readable PNG, JPEG or WebP picture" : "a WAV, MP3, Ogg or M4A recording"}.`,
   );
 }
-
-export type OneRender<T> = { made: T } | { failed: { id: string; code: string; message: string } };
 
 /**
- * A take that could not be made (the renderer's `AS-*`/`A1-*` code, or PS-RENDER-2) is an answer
- * the editor shows; a refusal (read-only, final, unknown id) is an error.
+ * Give one asset the open pack owns a new take from the author's own file, as a draft. The take it
+ * had moves to `rejects`. A final asset needs `final: true`. Everything is checked before anything
+ * is written.
  */
-async function oneRender<T>(
-  id: string,
-  log: string[],
-  render: () => Promise<T>,
-): Promise<OneRender<T>> {
-  try {
-    return { made: await render() };
-  } catch (error) {
-    if (
-      error instanceof StudioError &&
-      (/^(AS|A1)-/.test(error.code) || error.code === STUDIO_CODE.renderFailed)
-    ) {
-      console.error(`[GF_STUDIO] render ${id}: ${error.code} ${id}: ${error.message}`, ...log);
-      return { failed: { id, code: error.code, message: error.message } };
-    }
-    throw studioError(error, `render ${id}`);
-  }
-}
-
-/** Make one new take of one asset, as a draft. */
-export async function studioRenderAsset(
+export async function studioAddTake(
   config: Config,
   packId: string,
-  options: { id: string; mode: RenderMode; confirm?: unknown; final?: boolean | undefined },
-  injected?: Renderer,
-): Promise<OneRender<SingleResult>> {
-  requirePaidConfirm(options.confirm);
-  const log: string[] = [];
-  const renderer = configuredRenderer(config, log, injected);
-  if (renderer === undefined) throw noRenderer();
+  { id, file, timing, final }: TakeInput,
+): Promise<SingleResult> {
+  await refuseLookOnly(workRoot(), file.bytes);
   const { ws, pack } = await openStudio(config, packId);
-  refuseInherited(ws, pack, options.id, "render it");
-  return oneRender(options.id, log, () =>
-    renderAsset(pack, options.id, renderer, { mode: options.mode, final: options.final }),
-  );
+  refuseInherited(ws, pack, id, "give it a take");
+  const asset = own(pack.merged.assets, id);
+  const kind = asset?.type === "atomic" ? asset.kind : undefined;
+  if (kind === undefined || kind === "caption" || kind === "tower_cue") {
+    throw new GfError("GF_DROP_INVALID", `"${id}" is not a picture or a sound in ${packId}.`);
+  }
+  if (timing !== undefined && kind !== "voice") {
+    throw new GfError("GF_DROP_INVALID", "only a voice line takes lip-sync timing.");
+  }
+  const ext = fileExtension(kind, file);
+  checkBytes(kind, file);
+  try {
+    return await renderAsset(
+      pack,
+      id,
+      async (request) => {
+        await writeFile(`${request.out}${ext}`, file.bytes, { flag: "wx" });
+        if (timing !== undefined && request.timing !== undefined) {
+          await writeFile(request.timing, timing, { flag: "wx" });
+        }
+      },
+      { final },
+    );
+  } catch (error) {
+    throw studioError(error, `add a take to ${id}`);
+  }
 }
 
 /**
@@ -277,29 +227,17 @@ export async function studioAttachGlow(
   }
 }
 
-/** Studio mode takes the hand-placed mask (no renderer, no cost); AI mode renders one. */
-export async function studioRenderGlow(
+/** Use the mask the author has already put beside the pack's other masters. */
+export async function studioAdoptGlow(
   config: Config,
   packId: string,
-  options: { id: string; mode: RenderMode; confirm?: unknown; final?: boolean | undefined },
-  injected?: Renderer,
-): Promise<OneRender<GlowView>> {
-  const log: string[] = [];
-  let renderer: Renderer = async () => {
-    throw new Error("studio mode does not render a glow mask");
-  };
-  if (options.mode === "ai") {
-    requirePaidConfirm(options.confirm);
-    const configured = configuredRenderer(config, log, injected);
-    if (configured === undefined) throw noRenderer();
-    renderer = configured;
+  id: string,
+  options: { final?: boolean | undefined } = {},
+): Promise<GlowView> {
+  const pack = await openForGlow(config, packId, id);
+  try {
+    return glowView(pack, id, await adoptGlow(pack, id, options));
+  } catch (error) {
+    throw studioError(error, `glow mask of ${id}`);
   }
-  const pack = await openForGlow(config, packId, options.id);
-  return oneRender(glowId(options.id), log, async () =>
-    glowView(
-      pack,
-      options.id,
-      await renderGlow(pack, options.id, renderer, { mode: options.mode, final: options.final }),
-    ),
-  );
 }
