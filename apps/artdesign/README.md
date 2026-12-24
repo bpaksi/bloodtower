@@ -15,7 +15,8 @@ Bob's rulings of 2026-12-23 and 2026-12-24, recorded in [decision 0006](../../de
 - **T3, or a web page by hand,** makes the pictures, voices, music and ambience, from a prompt ArtDesign copies.
 - **ArtDesign** takes them in, builds talking faces, and is where a pack is edited, reviewed, approved and compiled. It will make no paid calls and hold no provider key.
 - **GameFoundry** is optional. It finds references and sounds, and turns a recording into a mouth map. It makes no pack media.
-- **asset-studio** plays the result. It does not make images, sounds or avatars.
+- **Bloodtower's own player**, `packages/stage-player`, plays every beat, on the TV and in ArtDesign.
+- **asset-studio** gives Bloodtower only the Keeper's `<TalkingAvatar>` and the cleaning of caption text. It does not play beats, or make images, sounds or avatars.
 
 **Parallax** is a picture made of 3 or 4 images laid over each other, all 1920 × 1080: a solid back, and nearer ones with a transparent background. Each travels its own distance while a movement on the timeline plays, so the near ones pass faster. It lasts as long as its picture unless changed, and reduced motion holds it still. The files, fields and limits are in decision 0006.
 

@@ -18,7 +18,8 @@ Bob, 2026-12-23 and 2026-12-24.
 | **T3, or a web page by hand** | Makes pictures, stacks, voices, music and ambience from a prompt ArtDesign copies. Chooses references | Change a pack |
 | **ArtDesign** | Copies prompts, takes results in, edits the beat, builds talking faces, reviews, approves, compiles | Make paid calls or hold a provider key |
 | **GameFoundry** (optional) | Searches open art and museums, plays sounds, turns a recording into a mouth map with Rhubarb | Make pack media, or run an AI model |
-| **asset-studio** | Plays: `<TalkingAvatar>`, `<Painting>` and the formats they read | Make images, sounds or avatars |
+| **Bloodtower's own player**, `packages/stage-player` | Plays every beat, on the TV and in ArtDesign | Make media |
+| **asset-studio** | Gives Bloodtower the Keeper's `<TalkingAvatar>` and the cleaning of caption text | Play beats, or make images, sounds or avatars |
 
 - Only the author's own pictures and public-domain or CC0 pieces may go with a prompt. The reference library is for looking only.
 - Every result is a draft. Only Bob approves (DEC-384).
