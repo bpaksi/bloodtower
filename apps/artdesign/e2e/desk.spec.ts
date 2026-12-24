@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { readManifest, readPack } from "./support/packs.ts";
 import { STORY_ID, workspace } from "./support/workspace.ts";
 
 const file = join(workspace().storyDir, "pack.json");
@@ -102,4 +103,73 @@ test("a piece trimmed by mouse can be undone, and comes back after a reload", as
   await offer.getByRole("button", { name: "Restore" }).click();
   await expect(clip).toHaveAttribute("aria-label", trimmed);
   expect(readFileSync(file)).toEqual(before);
+});
+
+test("a saved beat compiles, opens as it was left, and undo brings the older one back", async ({
+  page,
+}) => {
+  const { baseDir, storyDir, packsDir } = workspace();
+  const base = readFileSync(join(baseDir, "pack.json"));
+  const refs = () =>
+    readPack(storyDir).beats.find((beat: { id: string }) => beat.id === "herald-village").pool.refs;
+  await page.goto(HERALD);
+  await picture(page).click();
+  await page.getByRole("button", { name: "Add a movement" }).click();
+  await page.getByRole("radio", { name: "Push in" }).click();
+  await save(page).click();
+  await expect.poll(refs).toEqual(["beat.herald-village"]);
+  await expect(save(page)).toHaveCount(0);
+  expect(readFileSync(join(baseDir, "pack.json"))).toEqual(base);
+  await expect
+    .poll(() => readManifest(packsDir, STORY_ID)?.assets["beat.herald-village"]?.type)
+    .toBe("timeline");
+
+  // The movement, and its direction.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await save(page).click();
+  await expect.poll(refs).toEqual(["seq.herald-village"]);
+  expect(readPack(storyDir).assets["beat.herald-village"]).toBeUndefined();
+
+  await page.getByRole("button", { name: "Redo" }).click();
+  await page.getByRole("button", { name: "Redo" }).click();
+  await save(page).click();
+  await expect.poll(refs).toEqual(["beat.herald-village"]);
+  await page.reload();
+  await expect(timeline(page).getByRole("button", { name: /^Push in/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Unsaved work" })).toHaveCount(0);
+});
+
+test("a beat changed in another window is refused, and the author's version stays", async ({
+  page,
+}) => {
+  await page.goto(HERALD);
+  await picture(page).click();
+  await page.getByRole("button", { name: "Add a movement" }).click();
+  const pack = readPack(workspace().storyDir);
+  pack.assets["seq.herald-village"].steps.push({ ref: "painting.quest-shrine" });
+  writeFileSync(file, JSON.stringify(pack));
+  const elsewhere = readFileSync(file);
+  await save(page).click();
+  await expect(page.getByText(/changed after you opened it/).first()).toBeVisible();
+  expect(readFileSync(file)).toEqual(elsewhere);
+  await expect(timeline(page).getByRole("button", { name: /^Drift right/ })).toBeVisible();
+  await expect(save(page)).toBeVisible();
+});
+
+test("what happens and the style are saved with the beat and come back", async ({ page }) => {
+  await page.goto(HERALD);
+  const words = page.getByRole("complementary", { name: "The beat" });
+  await words.getByRole("button", { name: "Edit what happens" }).click();
+  await words.getByRole("textbox", { name: "What happens" }).fill("Tomas waits at the well.");
+  await words.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(words.getByRole("textbox")).toHaveCount(0);
+  await words.getByRole("button", { name: "Edit style" }).click();
+  await words.getByRole("textbox", { name: "Style" }).fill("Soot browns.");
+  await words.getByRole("button", { name: "Save for the whole story" }).click();
+  await expect(words.getByRole("textbox")).toHaveCount(0);
+  await page.reload();
+  await expect(words).toContainText("Tomas waits at the well.");
+  await expect(words).toContainText("Soot browns.");
+  expect(readPack(workspace().storyDir).style).toBe("Soot browns.");
 });

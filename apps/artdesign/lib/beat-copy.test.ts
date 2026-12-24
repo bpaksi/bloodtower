@@ -42,16 +42,25 @@ describe("the undo steps of a beat", () => {
     expect(held.entries).toHaveLength(2);
     expect(push(held, draft(4), "move a", 5000).entries).toHaveLength(3);
     expect(push(held, draft(4), "move b", 600).entries).toHaveLength(3);
-    const stored = push(saved(held), draft(4), "move a", 600);
+    const stored = push(saved(held, nowOf(held)), draft(4), "move a", 600);
     expect(nowOf(undo(stored))).toEqual(draft(3));
     expect(isDirty(undo(stored))).toBe(false);
   });
 
   it("is still unsaved when the saved step was undone and written over", () => {
-    const at = saved(push(begin(beat(1)), draft(2), undefined, 0));
+    const edited = push(begin(beat(1)), draft(2), undefined, 0);
+    const at = saved(edited, nowOf(edited));
     const other = push(undo(at), draft(3), undefined, 0);
     expect(isDirty(other)).toBe(true);
     expect(isDirty(undo(other))).toBe(true);
+  });
+
+  it("marks the step that was sent, even when the author undid it while it was being saved", () => {
+    const edited = push(begin(undefined), draft(2), undefined, 0);
+    const now = saved(undo(edited), nowOf(edited));
+    expect(nowOf(now)).toBeNull();
+    expect(isDirty(now)).toBe(true);
+    expect(isDirty(redo(now))).toBe(false);
   });
 
   it("adds no step for a change that changes nothing", () => {

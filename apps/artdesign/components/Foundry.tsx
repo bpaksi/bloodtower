@@ -4,6 +4,7 @@
 // Center Stage and inspector every editor draws on) or the whole pack as a list. Studio work slides
 // over from the right.
 // Client code: imports only pure modules (never lib/server/ or the pack-core compiler).
+import { beatStyle } from "@dark-tower/pack-core";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { AiStatus } from "../lib/ai-types.ts";
@@ -182,8 +183,10 @@ const VIEW_OF: Record<Tool, ViewName | null> = {
 const toolOf = (view: ViewName | null | undefined): Tool =>
   view === "Explore" ? "research" : view === "Create" || view === "Develop" ? "make" : "takes";
 
-const styleOf = (binding: StoredBinding, pack: Style): Style =>
-  binding.style ? { text: binding.style, from: "beat" } : pack;
+const styleOf = (binding: StoredBinding, pack: Style): Style => {
+  const own = beatStyle(binding, undefined, undefined);
+  return own ? { text: own.style, from: own.from } : pack;
+};
 
 const HOME_NAMES: Record<Home, string> = {
   beats: "All beats",

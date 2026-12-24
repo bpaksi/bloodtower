@@ -391,3 +391,20 @@ it("resizes a panel by keyboard and keeps its size on this computer", async () =
   expect(grip().getAttribute("aria-valuenow")).toBe("520");
   expect(send).not.toHaveBeenCalled();
 });
+
+it("still has the undo to save when the author undid while a save was running", async () => {
+  let finish: (value: { ref: string }) => void = () => {};
+  send.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await open();
+  fireEvent.click(piece(/^Keep/));
+  fireEvent.click(button("Remove"));
+  fireEvent.click(saves() as HTMLElement);
+  fireEvent.click(button("Undo"));
+  finish({ ref: "beat.road-one" });
+  await waitFor(() => expect(saves()).toBeTruthy());
+  expect(piece(/^Keep/)).toBeTruthy();
+});

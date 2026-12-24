@@ -1,5 +1,5 @@
 // What each piece of a beat is called on the desk: its own words, never an id. Pure.
-import type { SourceAsset } from "@dark-tower/pack-core";
+import { type SourceAsset, timelineIssues } from "@dark-tower/pack-core";
 import {
   type Assets,
   type BeatClip,
@@ -86,4 +86,24 @@ export function namerOf(input: {
     return asset(item.ref);
   };
   return { asset, character, clip };
+}
+
+/** What the pack's rules refuse about each piece, in words that name pieces and not ids. */
+export function problemsOf(
+  timeline: BeatTimeline,
+  assets: Assets,
+  nameOf: (clip: BeatClip) => string,
+): ReadonlyMap<string, string> {
+  const problems = new Map<string, string>();
+  const names = new Map(timeline.clips.map((clip) => [clip.id, `“${nameOf(clip)}”`]));
+  const lookup = (id: string) => (Object.hasOwn(assets, id) ? assets[id] : undefined);
+  for (const { clip, message } of timelineIssues(timeline, lookup)) {
+    if (clip === undefined || problems.has(clip)) continue;
+    const said = message.replace(/^TL-\d+: clip \S+ /, "");
+    problems.set(
+      clip,
+      `This piece ${said.replace(/[\w.-]+(?=[\s,.])/g, (id) => names.get(id) ?? id)}`,
+    );
+  }
+  return problems;
 }

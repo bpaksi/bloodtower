@@ -1,3 +1,4 @@
+import { beatStyle } from "@dark-tower/pack-core";
 import { Foundry, type PackOption } from "../components/Foundry.tsx";
 import { beatsOf, usedBy } from "../lib/beats.ts";
 import { ERROR_CODES, errorText, GfError } from "../lib/errors.ts";
@@ -13,8 +14,8 @@ export const dynamic = "force-dynamic";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
-const styleIn = (raw: unknown): string =>
-  isObject(raw) && typeof raw.style === "string" ? raw.style : "";
+const styleIn = (raw: unknown): { style?: string } =>
+  isObject(raw) && typeof raw.style === "string" ? { style: raw.style } : {};
 
 const one = (value: string | string[] | undefined): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
@@ -51,11 +52,12 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       base: ws.base.raw,
     });
     const used = usedBy(beats, rows);
-    const own = styleIn(ws.active.raw);
-    const under = ws.mode === "story" ? styleIn(ws.base.raw) : "";
-    const packStyle = own
-      ? ({ text: own, from: ws.mode === "story" ? "story" : "base" } as const)
-      : ({ text: under, from: under ? "base" : null } as const);
+    const style = beatStyle(
+      undefined,
+      ws.mode === "story" ? styleIn(ws.active.raw) : undefined,
+      styleIn(ws.base.raw),
+    );
+    const packStyle = { text: style?.style ?? "", from: style?.from ?? null };
     return (
       <Foundry
         key={JSON.stringify([one(params.row), one(params.review)])}
