@@ -127,6 +127,20 @@ class StackTest(unittest.TestCase):
             "does not suit a stack",
         )
 
+    def test_a_narrower_rim_takes_less_of_what_is_behind(self):
+        post = stack.polygon([[627, -10], [685, -10], [685, 560], [627, 560]])
+        widths = [(stack.tight_matte(self.painting, post, rim)[400] > 0.5).sum() for rim in (-2, 0, 2)]
+        self.assertLess(widths[0], widths[1])
+        self.assertLess(widths[1], widths[2])
+
+    def test_grid_draws_the_whole_painting_and_six_parts(self):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            stack.grid(stack.argparse.Namespace(picture=os.path.join(self.out, "scene.png"), out=self.out))
+        self.assertEqual(len(said.getvalue().split()), 7)
+        for path in said.getvalue().split():
+            self.assertEqual(cv2.imread(path).shape[1], 1600)
+
     def test_refuses_a_painting_of_another_size(self):
         cv2.imwrite(os.path.join(self.out, "small.png"), self.painting[:540, :960])
         self.refuses(lambda d: d.update(picture="small.png"), "960 x 540")

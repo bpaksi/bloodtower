@@ -1,5 +1,6 @@
 """Take a finished painting apart into 3 or 4 images laid over each other.
 
+  stack.py grid painting.webp --out <results folder>   enlarged crops with grid lines to outline from
   stack.py cut  outlines.json --out <results folder>   cut it, write the images
   stack.py look <folder that cut wrote>                pictures to look at
 
@@ -114,6 +115,9 @@ def read_shapes(name, shapes):
         else:
             read_points(name, shape["points"])
         number(shape.get("feather", 20), f'"{name}" feather', 1, 200)
+        number(shape.get("rim", 2), f'"{name}" rim', -4, 6)
+        if "rim" in shape and (shape["edge"] != "tight" or not isinstance(shape["rim"], int)):
+            raise Refusal(f'"rim" is a whole number, for a tight shape only ("{name}").')
 
 
 def open_painting(path):
@@ -150,7 +154,7 @@ def drawn_mask(shape, pad=0):
     return mask
 
 
-def tight_matte(image, sure):
+def tight_matte(image, sure, rim=2):
     """Trunks, walls, people: let the painting's own edges decide near the outline."""
     ys, xs = np.nonzero(sure)
     if len(ys) == 0:
@@ -174,8 +178,9 @@ def tight_matte(image, sure):
     kept = np.unique(labels[(cv2.erode(part, disc(9)) > 0) & (found > 0)])
     found = np.where(np.isin(labels, kept[kept > 0]), 255, 0).astype(np.uint8)
     # A little wider than found, so the dark rim of the paint moves with its thing
-    # and does not stay behind as a line.
-    found = cv2.dilate(cv2.morphologyEx(found, cv2.MORPH_CLOSE, disc(4)), disc(2))
+    # and does not stay behind as a line. Against a bright sky it must be narrower.
+    found = cv2.morphologyEx(found, cv2.MORPH_CLOSE, disc(4))
+    found = cv2.dilate(found, disc(rim)) if rim >= 0 else cv2.erode(found, disc(-rim))
     whole = np.zeros((H, W), np.uint8)
     whole[top:bottom, left:right] = found
     return blur(whole, 1.3).astype(np.float32) / 255
@@ -200,7 +205,7 @@ def matte_of(image, shapes):
     alpha = np.zeros((H, W), np.float32)
     for shape in shapes:
         if shape["edge"] == "tight":
-            part = tight_matte(image, drawn_mask(shape))
+            part = tight_matte(image, drawn_mask(shape), shape.get("rim", 2))
         elif shape["edge"] == "thin":
             part = thin_matte(image, drawn_mask(shape))
         else:
@@ -468,6 +473,36 @@ def look(args):
         print(path)
 
 
+def grid(args):
+    """The whole painting and six enlarged parts, with the outline grid drawn on them."""
+    if not os.path.isdir(args.out):
+        raise Refusal(f"The results folder does not exist: {args.out}")
+    painting = open_painting(args.picture)
+    folder = os.path.join(args.out, "grid")
+    os.makedirs(folder, exist_ok=True)
+    views = [("whole", 0, 0, GRID_W, GRID_H, 100)]
+    for row, y in enumerate((0, 325)):
+        for column, x in enumerate((0, 375, 750)):
+            views.append((f"part-{row * 3 + column + 1}", x, y, 450, 350, 50))
+    for name, x, y, width, height, step in views:
+        size = 1600 / width
+        left, top = round(x * SCALE), round(y * SCALE)
+        crop = painting[top : top + round(height * SCALE), left : left + round(width * SCALE)]
+        crop = cv2.resize(crop, (1600, round(height * size)), interpolation=cv2.INTER_CUBIC)
+        for at in range(x, x + width + 1, step):
+            across = round((at - x) * size)
+            cv2.line(crop, (across, 0), (across, crop.shape[0]), (255, 255, 0), 1)
+            cv2.putText(crop, str(at), (across + 3, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
+        for at in range(y, y + height + 1, step):
+            down = round((at - y) * size)
+            cv2.line(crop, (0, down), (1600, down), (255, 255, 0), 1)
+            cv2.putText(crop, str(at), (3, down + 14), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
+        path = os.path.join(folder, f"{name}.jpg")
+        if not cv2.imwrite(path, crop, [cv2.IMWRITE_JPEG_QUALITY, 88]):
+            raise Refusal(f"Could not write {path}.")
+        print(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Take a painting apart into a stack.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -475,6 +510,10 @@ def main():
     cutting.add_argument("outlines")
     cutting.add_argument("--out", required=True)
     cutting.set_defaults(run=cut)
+    gridding = commands.add_parser("grid")
+    gridding.add_argument("picture")
+    gridding.add_argument("--out", required=True)
+    gridding.set_defaults(run=grid)
     looking = commands.add_parser("look")
     looking.add_argument("folder")
     looking.set_defaults(run=look)

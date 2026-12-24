@@ -41,8 +41,12 @@ python3 -m venv ~/.cache/bloodtower-beat-make/venv
 ~/.cache/bloodtower-beat-make/venv/bin/pip install -r "$S/requirements.txt"
 ```
 
-1. **Look at the painting** with Read, and decide whether it suits a stack. It suits one when there are 3 or 4 clear distances, such as sky, road and near trees. **Refuse it, with the reason,** when everything is at one distance, when it is a close portrait or a flat map, or when the nearest thing covers most of the picture.
-2. **Write rough outlines** to `OUT/outlines.json`, on a 1200 × 675 grid whatever the painting's size. Look at enlarged crops with grid lines for anything thin.
+1. **Look at the painting** with Read, and decide whether it suits a stack. It must be 1920 × 1080. It suits a stack when there are 3 or 4 clear distances, such as sky, road and near trees. **Refuse it, with the reason,** when everything is at one distance, when it is a close portrait or a flat map, or when the nearest thing covers most of the picture.
+2. **Write rough outlines** to `OUT/outlines.json`, on a 1200 × 675 grid. This writes the painting and enlarged parts of it with that grid drawn on them. Read the ones you need:
+
+   ```bash
+   ~/.cache/bloodtower-beat-make/venv/bin/python "$S/stack.py" grid painting.webp --out OUT
+   ```
 
    ```json
    {
@@ -62,11 +66,13 @@ python3 -m venv ~/.cache/bloodtower-beat-make/venv
    ```
 
    - Layers go **back to front**, 3 or 4 in all. The first is the back and has no shapes. Each other one has `shapes`, or is a `mist` made here (at most one, and only when the painting has mist or the author asks).
-   - `tight` is for trunks, walls, logs and people. Draw just inside the edge. `thin` is for dark branches and ropes: trace each with a `line` and a `width` a little wider than it. **Never box a whole crown**, or the far trees behind it are cut off flat. `soft` is for ground and grass, faded over `feather`.
+   - `tight` is for trunks, walls, logs and people. Draw just inside the edge. If a pale line shows round one against a bright sky, give that shape `"rim": 0`, then `-2` (it is 2 unless you say). `thin` is for dark branches and ropes: trace each with a `line` and a `width` a little wider than it. **Never box a whole crown**, or the far trees behind it are cut off flat. `soft` is for ground and grass, faded over `feather`.
    - Go well past the picture's edge where a thing runs off it, as the ground does above.
    - Give a near thing that stands on the ground a small `soft` shape at its foot.
-   - `once` outlines what the painting has one of, such as the keep, a log or a stump. Holes are filled by copying the painting beside them, and these are never copied.
-   - `travel` is how far it moves, as a share of the picture. The nearer, the more: about 0.02 for the back and up to 0.24 for the front. The most is 0.35, or 0.25 with `drift`.
+   - `once` outlines what the painting has one of, such as the keep, a log or a stump. Holes are filled by copying the painting beside them, and these are never copied. Use it too when a copy brings in something wrong.
+   - Each shape leaves its own hole, and the smallest is filled first. All the `soft` shapes of a layer count as one. A hole with nothing like it beside it becomes a plain blur, so keep shapes no wider than the thing.
+   - A shape cannot have a hole in it. A window or an arch moves with its wall and keeps its own bit of sky, which looks right. Only cut round it when it is large.
+   - `travel` is how far it moves, as a share of the picture. The nearer, the more: about 0.02 for the back and up to 0.24 for the front. The most is 0.35, or 0.25 with `drift`. An image is enlarged by its travel from the bottom, so a tall near thing can lose its top: give it less travel, about 0.1.
 3. **Cut it, then look at every picture `look` lists** with Read:
 
    ```bash
@@ -74,7 +80,8 @@ python3 -m venv ~/.cache/bloodtower-beat-make/venv
    ~/.cache/bloodtower-beat-make/venv/bin/python "$S/stack.py" look OUT/stack-1
    ```
 
-   On magenta, look for background stuck to a near thing, and for missing parts. At both ends of the movement, look for holes, a second keep or log, straight cut edges and dark outlines left behind. Fix the outlines and cut again: each cut gets its own folder. **Offer nothing you can still see a fault in.** After about six tries, refuse the painting and say what would not come right.
+   On magenta, look for background stuck to a near thing, and for missing parts. At both ends of the movement, look for holes, a second keep or log, straight cut edges and dark outlines left behind. Fix the outlines and cut again: each cut gets its own folder. 
+   **Judge it as it will be seen:** the whole picture, moving, on a TV across the room. A hole, a double, a flat cut or a missing part is a fault: fix it, and never offer it. A thin line or a soft patch that you only find by enlarging is not: offer the stack, and say where it is. After about six tries with a real fault left, refuse the painting and say what would not come right.
 4. Write the block with the images of the best folder, back to front, and their `travel` and `drift`. In your answer give the time and the difference at rest that `cut` printed.
 
 ## A sound
