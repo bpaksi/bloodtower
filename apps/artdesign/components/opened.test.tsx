@@ -79,6 +79,10 @@ const page = (rows = packRows(), artDirection = "old") => {
       packName="Base"
       baseId="base"
       wall={[]}
+      beats={[]}
+      unused={[]}
+      played={new Set()}
+      packStyle={{ text: "", from: null }}
       listed
       rows={rows}
       packsDir="/packs/out"
@@ -198,7 +202,7 @@ it("takes the refusal away with the edit it was about", async () => {
   await click("Save");
   expect(screen.getByRole("button", { name: DISCARD })).toBeTruthy();
   // Leaving drops the edit. A choice about it must not reach the next piece.
-  fireEvent.click(screen.getByRole("button", { name: "List" }));
+  fireEvent.click(screen.getByRole("button", { name: "The list" }));
   await act(async () => {
     fireEvent.click(screen.getByText("hall-voice", { selector: "td .mono" }));
   });

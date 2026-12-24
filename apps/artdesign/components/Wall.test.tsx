@@ -52,8 +52,6 @@ const wall = (recent: string | null = null) => {
   const onOpen = vi.fn();
   render(
     <Wall
-      title="Base"
-      tools={null}
       rows={rows}
       groups={groups}
       recent={recent}

@@ -76,7 +76,7 @@ for (const running of [true, false]) {
         const views = page.getByRole("navigation", { name: "Views" });
 
         // The picture.
-        await page.goto(`/?pack=${STORY_ID}`);
+        await page.goto(`/?pack=${STORY_ID}#at=wall`);
         const wall = page.getByRole("main", { name: "Wall" });
         await plain(page);
         await wall

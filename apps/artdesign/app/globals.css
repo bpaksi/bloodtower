@@ -112,11 +112,11 @@ button.ghost {
   color: var(--secondary);
 }
 
-/* The studio shell: a 48px top bar, then a 260px sidebar, the fluid Center Stage and a 360px
+/* The studio shell: the header, a 48px tool bar, then a 260px sidebar, the fluid Center Stage and a 360px
    inspector, each scrolling on its own. */
 .foundry {
   display: grid;
-  grid-template-rows: 48px auto minmax(0, 1fr);
+  grid-template-rows: 76px auto auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   height: 100vh;
 }
@@ -155,33 +155,21 @@ button.ghost {
 
 /* Each part keeps its row, so `.notices` leaving the grid (below) moves nothing. */
 .topbar {
-  grid-row: 1;
+  grid-row: 2;
+  height: 48px;
 }
 
 .notices {
-  grid-row: 2;
+  grid-row: 3;
 }
 
 .studio-shell,
 .easel-layer,
+.home-layer,
+.desk,
 .list-layer {
-  grid-row: 3;
+  grid-row: 4;
   min-height: 0;
-}
-
-/* The wall and the easel have their own headers ; notices lie over them. */
-.foundry.on-wall,
-.foundry.on-easel {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.foundry.on-wall > .notices,
-.foundry.on-easel > .notices {
-  grid-row: 1;
-}
-
-.foundry.on-easel > .easel-layer {
-  grid-row: 2;
 }
 
 .list-shell {
