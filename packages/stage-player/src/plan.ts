@@ -4,7 +4,9 @@ import {
   type CameraMove,
   type Presentation,
   type RuntimeAsset,
+  type StackLayer,
   selectFromPool,
+  type Timeline,
 } from "@dark-tower/pack-core";
 import type { LineTiming, MouthPoint } from "./lipsync.ts";
 
@@ -20,6 +22,8 @@ export function toStageTransition(
 export type StageMedia = {
   readonly id: string;
   readonly file?: string | undefined;
+  /** Its images back to front, when the picture is a stack. Only a timeline moves them apart. */
+  readonly stack?: readonly StackLayer[] | undefined;
   /** A picture's pan and zoom, when it has one. Only a backdrop plays it. */
   readonly camera?: CameraMove | undefined;
 };
@@ -67,7 +71,14 @@ export type PlanOptions = {
   readonly variant?: number | undefined;
 };
 
-export type StagePlan = { readonly steps: StageStep[]; readonly issues: string[] };
+export type StageTimeline = { readonly id: string; readonly timeline: Timeline };
+
+export type StagePlan = {
+  readonly steps: StageStep[];
+  /** The asset is a timeline: it plays by the clock, and has no steps. */
+  readonly timeline?: StageTimeline | undefined;
+  readonly issues: string[];
+};
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -119,6 +130,46 @@ function addAtomic(
   }
 }
 
+export type AssetFound = {
+  readonly id: string;
+  readonly asset: Exclude<RuntimeAsset, { type: "pool" }>;
+};
+
+/**
+ * Follows pools until it reaches a non-pool asset. `undefined` for an empty pool, and for a missing
+ * ref or a cycle, which are also reported. `path` holds the assets that led here.
+ */
+export function resolveAsset(
+  lib: StageLibrary,
+  ref: string,
+  opts: PlanOptions,
+  issues: string[],
+  path: readonly string[] = [],
+): AssetFound | undefined {
+  const seen: string[] = [];
+  let id = ref;
+  for (;;) {
+    if (path.includes(id) || seen.includes(id)) {
+      issues.push(`stage-player: asset \`${id}\` refers to itself.`);
+      return undefined;
+    }
+    const asset = lookup(lib, id);
+    if (asset === undefined) {
+      issues.push(`stage-player: asset \`${id}\` is not in the pack.`);
+      return undefined;
+    }
+    if (asset.type !== "pool") return { id, asset };
+    seen.push(id);
+    const drawn = selectFromPool(asset, {
+      seed: opts.seed ?? DEFAULT_SEED,
+      poolId: id,
+      drawCount: opts.variant ?? 0,
+    });
+    if (drawn === undefined) return undefined;
+    id = drawn;
+  }
+}
+
 class Planner {
   readonly issues: string[] = [];
   private readonly path: string[] = [];
@@ -128,32 +179,8 @@ class Planner {
     private readonly opts: PlanOptions,
   ) {}
 
-  /** Follows pools until it reaches a non-pool asset, or `undefined` (empty pool or an issue). */
-  private resolve(
-    ref: string,
-  ): { id: string; asset: Exclude<RuntimeAsset, { type: "pool" }> } | undefined {
-    const seen: string[] = [];
-    let id = ref;
-    for (;;) {
-      if (this.path.includes(id) || seen.includes(id)) {
-        this.issues.push(`stage-player: asset \`${id}\` refers to itself.`);
-        return undefined;
-      }
-      const asset = lookup(this.lib, id);
-      if (asset === undefined) {
-        this.issues.push(`stage-player: asset \`${id}\` is not in the pack.`);
-        return undefined;
-      }
-      if (asset.type !== "pool") return { id, asset };
-      seen.push(id);
-      const drawn = selectFromPool(asset, {
-        seed: this.opts.seed ?? DEFAULT_SEED,
-        poolId: id,
-        drawCount: this.opts.variant ?? 0,
-      });
-      if (drawn === undefined) return undefined;
-      id = drawn;
-    }
+  private resolve(ref: string): AssetFound | undefined {
+    return resolveAsset(this.lib, ref, this.opts, this.issues, this.path);
   }
 
   /** The layer's single atomic, for a composite. */
@@ -223,8 +250,8 @@ class Planner {
           return [bedded, ...rest];
         }
         case "timeline":
-          // Playing one is #1294. Until then it is said, not skipped in silence.
-          this.issues.push(`stage-player: \`${id}\` is a timeline, which cannot play yet.`);
+          // A binding, or a pool it draws, plays one. The compiler refuses it here (TL-9).
+          this.issues.push(`stage-player: \`${id}\` is a timeline inside another asset.`);
           return [];
       }
     } finally {
@@ -250,6 +277,11 @@ class Planner {
  * caller logs it) and plays nothing for that branch; an empty pool plays nothing.
  */
 export function planAsset(lib: StageLibrary, ref: string, opts: PlanOptions = {}): StagePlan {
+  const issues: string[] = [];
+  const found = resolveAsset(lib, ref, opts, issues);
+  if (found?.asset.type === "timeline") {
+    return { steps: [], timeline: { id: found.id, timeline: found.asset }, issues };
+  }
   const planner = new Planner(lib, opts);
   const steps = planner.steps(ref);
   return { steps, issues: planner.issues };

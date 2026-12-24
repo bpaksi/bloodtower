@@ -23,6 +23,41 @@
   object-fit: cover;
 }
 
+/* A timeline draws over the channels. Its levels and places are set on every frame. */
+.stage-timeline,
+.stage-pictures,
+.stage-picture,
+.stage-veil {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-timeline {
+  pointer-events: none;
+}
+
+.stage-pictures {
+  overflow: hidden;
+}
+
+.stage-picture {
+  overflow: hidden;
+}
+
+.stage-picture > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  will-change: transform;
+}
+
+.stage-veil {
+  z-index: 2;
+  opacity: 0;
+}
+
 .stage-layer[data-current][data-transition="crossfade"] {
   animation: stage-in 400ms ease-in-out both;
 }
