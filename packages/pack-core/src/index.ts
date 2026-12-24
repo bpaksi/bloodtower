@@ -21,3 +21,4 @@ export * from "./stack.ts";
 export * from "./timeline.ts";
 export * from "./tower.ts";
 export * from "./tuning.ts";
+export * from "./visual.ts";

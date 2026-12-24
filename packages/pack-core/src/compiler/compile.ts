@@ -9,8 +9,10 @@ import {
   cycleIssues,
   draftIssues,
   emptyPoolIssues,
+  maskIssues,
   storyIssues,
   timelineCheckIssues,
+  withoutEmptyMasks,
 } from "./checks.ts";
 import { type CompileIssue, issue, schemaIssues } from "./issues.ts";
 import { type MediaSync, mediaIssues, mediaPath, syncMedia, writeAtomic } from "./media.ts";
@@ -224,11 +226,14 @@ export async function compilePack(
     ...storyIssues(pack),
     ...cycleIssues(pack),
     ...timelineCheckIssues(pack),
+    ...maskIssues(pack),
     ...draftIssues(pack, mode),
     ...emptyPoolIssues(pack),
   );
 
-  const runtime = runtimePackSchema.safeParse(runtimeOf(pack));
+  const kept = withoutEmptyMasks(pack, mode);
+  issues.push(...kept.issues);
+  const runtime = runtimePackSchema.safeParse(runtimeOf(kept.pack));
   if (!runtime.success) issues.push(...schemaIssues(runtime.error, pack.id, "runtime-schema"));
 
   const files = await mediaIssues(pack, dirs, mode);

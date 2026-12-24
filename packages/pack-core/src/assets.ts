@@ -76,6 +76,7 @@ function checkPayload(
     cue?: string;
     camera?: unknown;
     stack?: unknown;
+    mask_of?: unknown;
   },
   ctx: z.RefinementCtx,
   fileRequired: boolean,
@@ -93,6 +94,13 @@ function checkPayload(
       code: "custom",
       path: ["stack"],
       message: `only an image can be a stack, not a ${value.kind}.`,
+    });
+  }
+  if (value.mask_of !== undefined && value.kind !== "image") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["mask_of"],
+      message: `only an image can be a mask, not a ${value.kind}.`,
     });
   }
   if (needs === "text" && value.text === undefined) {
@@ -172,6 +180,8 @@ export const sourceAtomicSchema = z
     camera: cameraMoveSchema.optional(),
     /** The picture as 3 or 4 images, back to front. `file` is still what shows without it. */
     stack: stackSchema.optional(),
+    /** The painting this image is a mask of: white where an effect shows (decision 0007). */
+    mask_of: assetIdSchema.optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, false));
 
@@ -185,6 +195,7 @@ export const runtimeAtomicSchema = z
     cue: z.string().min(1).optional(),
     camera: cameraMoveSchema.optional(),
     stack: stackSchema.optional(),
+    mask_of: assetIdSchema.optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, true));
 
