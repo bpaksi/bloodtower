@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { RuntimeAsset, SourceAsset } from "./assets.ts";
 import { assetIdSchema, idSchema } from "./ids.ts";
 import { rootedText, rootedTravel, sameTravel, travelLimit } from "./stack.ts";
+import { TOWER_SOUND_GAP_MS, type TowerPiece, towerPieceOf } from "./tower-piece.ts";
 import { visualFields, visualLayer, visualShapeProblems, visualStands } from "./visual.ts";
 
 /*
@@ -257,6 +258,26 @@ function reached(lookup: Lookup, ref: string, seen = new Set<string>()): [string
   return asset.refs.flatMap((id) => reached(lookup, id, seen));
 }
 
+/** The pieces a Tower clip can play, and the old words among them that stand for none. */
+function towerPieces(
+  lookup: Lookup,
+  clip: ClipOf<"tower">,
+): { pieces: TowerPiece[]; words: string[] } {
+  const cues = reached(lookup, clip.ref).flatMap(([, asset]) =>
+    asset.type === "atomic" && asset.kind === "tower_cue" ? [asset] : [],
+  );
+  return {
+    pieces: cues.flatMap((cue) => towerPieceOf(cue) ?? []),
+    words: cues.flatMap((cue) =>
+      towerPieceOf(cue) === undefined && cue.cue !== undefined ? [cue.cue] : [],
+    ),
+  };
+}
+
+/** A Tower clip's row: lights, sounds and drum moves each have one. An old word has its own. */
+const towerLane = (lookup: Lookup, clip: ClipOf<"tower">): TowerPiece["kind"] | "word" =>
+  towerPieces(lookup, clip).pieces[0]?.kind ?? "word";
+
 const seconds = (ms: number): string => `${Number((ms / 1000).toFixed(3))} s`;
 
 /** Every rule about how a timeline's clips fit together (decisions 0006 and 0007 list them). */
@@ -324,6 +345,17 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
         break;
       default:
         kinds(clip, clip.ref, TRACK_KINDS[clip.track]);
+    }
+    if (clip.track === "tower") {
+      const lanes = new Set(towerPieces(lookup, clip).pieces.map((piece) => piece.kind));
+      if (lanes.size > 1) {
+        add(
+          "TW-5",
+          "tower-row",
+          clip,
+          `can draw ${[...lanes].join(" or ")} from ${clip.ref}. Each has its own row, so a pool holds one kind.`,
+        );
+      }
     }
     const window = clipWindow(timeline, clip);
     if (window !== undefined && window.endMs > timeline.durationMs && clip.track !== "mouth") {
@@ -508,12 +540,17 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
   for (const clip of timeline.clips) {
     const window = clipWindow(timeline, clip);
     if (window === undefined || clip.track === "picture") continue;
+    const lane = clip.track === "tower" ? towerLane(lookup, clip) : undefined;
+    // A Tower sound has no known length, so its clip is a start and covers nothing.
+    if (lane === "sound") continue;
     const key =
       clip.track === "camera"
         ? `camera:${clip.picture}`
         : clip.track === "visual"
           ? `visual:${clip.picture}:${clip.row ?? 0}`
-          : `${clip.track}:${ROW_TRACKS.has(clip.track) ? (clip.row ?? 0) : 0}`;
+          : lane !== undefined
+            ? `tower:${lane}`
+            : `${clip.track}:${ROW_TRACKS.has(clip.track) ? (clip.row ?? 0) : 0}`;
     rows.set(key, [...(rows.get(key) ?? []), { clip, window }]);
   }
   for (const row of rows.values()) {
@@ -527,6 +564,64 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
     }
   }
   return issues;
+}
+
+/**
+ * What an author should know about a beat that still plays: Tower sounds that may cut each other off
+ * (TW-2), lights that change while a drum turns (TW-3) and old words that play nothing (TW-4).
+ * Kept apart from `timelineIssues`, since everything there is refused.
+ */
+export function timelineWarnings(timeline: Timeline, lookup: Lookup): TimelineIssue[] {
+  const warn = (rule: string, code: string, clip: TimelineClip, text: string): TimelineIssue => ({
+    rule,
+    code,
+    clip: clip.id,
+    path: `clips.${timeline.clips.indexOf(clip)}`,
+    message: `${rule}: clip ${clip.id} ${text}`,
+  });
+  const clips = clipsOn(timeline, "tower");
+  const on = (lane: TowerPiece["kind"]) => clips.filter((clip) => towerLane(lookup, clip) === lane);
+  const sounds = on("sound");
+  const lights = on("lights");
+  return [
+    ...sounds.flatMap((clip, index) => {
+      const before = sounds[index - 1];
+      if (before === undefined || clip.startMs - before.startMs >= TOWER_SOUND_GAP_MS) return [];
+      const gap = seconds(clip.startMs - before.startMs);
+      return [
+        warn(
+          "TW-2",
+          "tower-sounds",
+          clip,
+          `starts ${gap} after the Tower sound ${before.id}, and may cut it off.`,
+        ),
+      ];
+    }),
+    ...on("drums").flatMap((drum) => {
+      const end = drum.startMs + drum.durationMs;
+      const turning = (at: number) => at > drum.startMs && at < end;
+      return lights
+        .filter(
+          (light) =>
+            light.startMs === drum.startMs ||
+            turning(light.startMs) ||
+            turning(light.startMs + light.durationMs),
+        )
+        .map((light) =>
+          warn("TW-3", "tower-lights", light, `changes the lights while ${drum.id} turns a drum.`),
+        );
+    }),
+    ...clips.flatMap((clip) =>
+      towerPieces(lookup, clip).words.map((word) =>
+        warn(
+          "TW-4",
+          "tower-word",
+          clip,
+          `plays the old word "${word}", which stands for nothing the Tower does.`,
+        ),
+      ),
+    ),
+  ];
 }
 
 /** TL-9: a chain or composite that plays a timeline. Only a binding, or a pool it draws, may. */

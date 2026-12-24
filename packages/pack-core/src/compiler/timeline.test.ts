@@ -254,3 +254,54 @@ describe("compiling effects, masks and endings (decision 0007)", () => {
     expect(await run(story(mine, { ...light, mask: "own-lamp" }))).toEqual(["EF-4 assets.arrive"]);
   });
 });
+
+describe("compiling Tower pieces (decision 0007)", () => {
+  const cue = (tower: object) => ({ type: "atomic", kind: "tower_cue", tower });
+  const clip = (id: string, ref: string, startMs: number) => ({
+    id,
+    track: "tower",
+    ref,
+    startMs,
+    durationMs: 2000,
+  });
+  const tower = (...clips: object[]) =>
+    base({
+      glow: cue({ kind: "lights", sequence: "twinkle" }),
+      wolves: cue({ kind: "sound", sound: 74 }),
+      turn: cue({ kind: "drums", top: "east" }),
+      arrive: { ...beat, clips: [...beat.clips, ...clips] },
+    });
+
+  it("carries lights, a sound and a drum move, two of them at one moment", async () => {
+    const result = await compile(tower(clip("t1", "glow", 0), clip("t2", "wolves", 0)), "release");
+    expect([...result.errors, ...result.warnings]).toEqual([]);
+    const text = readFileSync(join(root, "out/base/manifest.json"), "utf8");
+    expect(runtimePackSchema.parse(JSON.parse(text)).assets.turn).toEqual(
+      cue({ kind: "drums", top: "east" }),
+    );
+  });
+
+  it("warns about close sounds and lights over a turning drum, and still compiles", async () => {
+    const result = await compile(
+      tower(
+        clip("t1", "wolves", 0),
+        clip("t2", "wolves", 1000),
+        clip("t3", "turn", 3000),
+        clip("t4", "glow", 3500),
+      ),
+      "release",
+    );
+    expect(result.ok).toBe(true);
+    expect(result.warnings.map((item) => `${item.rule} ${item.path}`)).toEqual([
+      "TW-2 assets.arrive.clips.4",
+      "TW-3 assets.arrive.clips.6",
+    ]);
+  });
+
+  it("refuses a sound the Tower does not have, by its rule and its number", async () => {
+    const result = await compile(base({ wolves: cue({ kind: "sound", sound: 200 }) }));
+    expect(result.errors).toMatchObject([
+      { rule: "TW-1", path: "assets.wolves.tower.sound", message: expect.stringContaining("200") },
+    ]);
+  });
+});

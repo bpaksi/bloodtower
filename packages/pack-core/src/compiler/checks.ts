@@ -2,7 +2,13 @@ import { campaignTowerUnlockIssues } from "../campaign.ts";
 import { flagCoverageIssues, type LintStory, type PackIssue, questShapeIssues } from "../lint.ts";
 import type { Quest } from "../quest.ts";
 import { sceneDataIssues } from "../scenes.ts";
-import { endingRingIssues, nestedTimelineIssues, timelineIssues } from "../timeline.ts";
+import {
+  endingRingIssues,
+  nestedTimelineIssues,
+  type TimelineIssue,
+  timelineIssues,
+  timelineWarnings,
+} from "../timeline.ts";
 import { assetCycles } from "./cycles.ts";
 import { type CompileIssue, issue } from "./issues.ts";
 import type { MergedPack } from "./merge.ts";
@@ -101,22 +107,29 @@ export function storyIssues(pack: MergedPack): CompileIssue[] {
 /** The rules of decisions 0006 and 0007 on every timeline: how its clips fit, and where it goes. */
 export function timelineCheckIssues(pack: MergedPack): CompileIssue[] {
   const lookup = (id: string) => (Object.hasOwn(pack.assets, id) ? pack.assets[id] : undefined);
-  const found = Object.entries(pack.assets).flatMap(([id, asset]) =>
-    asset.type === "timeline"
-      ? timelineIssues(asset, lookup).map((item) => ({ id, issue: item }))
-      : [],
-  );
-  return [...found, ...nestedTimelineIssues(pack.assets), ...endingRingIssues(pack.assets)].map(
-    ({ id, issue: item }) =>
+  const each = (check: typeof timelineIssues) =>
+    Object.entries(pack.assets).flatMap(([id, asset]) =>
+      asset.type === "timeline" ? check(asset, lookup).map((item) => ({ id, issue: item })) : [],
+    );
+  const report =
+    (severity: "error" | "warning") =>
+    ({ id, issue: item }: { id: string; issue: TimelineIssue }) =>
       issue(
-        "error",
+        severity,
         item.rule,
         item.code,
         pack.assetOwner[id] ?? pack.id,
         item.path === "" ? `assets.${id}` : `assets.${id}.${item.path}`,
         `${item.message.slice(0, item.rule.length + 2)}${id}: ${item.message.slice(item.rule.length + 2)}`,
-      ),
-  );
+      );
+  return [
+    ...[
+      ...each(timelineIssues),
+      ...nestedTimelineIssues(pack.assets),
+      ...endingRingIssues(pack.assets),
+    ].map(report("error")),
+    ...each(timelineWarnings).map(report("warning")),
+  ];
 }
 
 /**
