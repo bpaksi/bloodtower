@@ -8,7 +8,7 @@ export const CAPABILITIES = ["art", "references", "concepts", "writing"] as cons
 export type Capability = (typeof CAPABILITIES)[number];
 
 export type State =
-  | { state: "ready"; note?: string | undefined }
+  | { state: "ready"; note?: string | undefined; count?: number | undefined }
   /** Expected: stopped, not installed, or not in this version. */
   | { state: "off"; why: string }
   /** It answered, and the answer cannot be used. */
@@ -55,10 +55,15 @@ function artState(health: Fields): State {
   if (!health.has("gameart")) return off("This GameFoundry has no art catalog.");
   const art = health.in("gameart");
   if (!art.flag("ready")) return off("The art catalog is not ready.", art.maybeText("reason"));
+  const count = art.has("assetsCount") ? { count: art.number("assetsCount") } : {};
   if (art.has("mediaCache") && art.in("mediaCache").number("cachedMediaFiles") === 0) {
-    return { state: "ready", note: "Search works. No catalog files are downloaded yet." };
+    return {
+      state: "ready",
+      ...count,
+      note: "Search works. No catalog files are downloaded yet.",
+    };
   }
-  return { state: "ready" };
+  return { state: "ready", ...count };
 }
 
 function referencesState(health: Fields): State {
@@ -67,9 +72,14 @@ function referencesState(health: Fields): State {
   if (!library.flag("ready")) {
     return off("The reference library is not ready.", library.maybeText("reason"));
   }
+  const count = library.has("itemsCount") ? { count: library.number("itemsCount") } : {};
   return library.has("stale") && library.flag("stale")
-    ? { state: "ready", note: "Some reference files changed since they were indexed." }
-    : { state: "ready" };
+    ? {
+        state: "ready",
+        ...count,
+        note: "Some reference files changed since they were indexed.",
+      }
+    : { state: "ready", ...count };
 }
 
 function writingState(health: Fields): State {

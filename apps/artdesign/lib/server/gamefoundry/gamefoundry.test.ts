@@ -354,8 +354,12 @@ describe("what GameFoundry can do right now", () => {
       answering: true,
       version: "0.2.0",
       capabilities: {
-        art: { state: "ready", note: "Search works. No catalog files are downloaded yet." },
-        references: { state: "ready" },
+        art: {
+          state: "ready",
+          count: 33914,
+          note: "Search works. No catalog files are downloaded yet.",
+        },
+        references: { state: "ready", count: 278 },
         concepts: { state: "ready" },
         writing: { state: "off", why: "No language model is installed." },
       },

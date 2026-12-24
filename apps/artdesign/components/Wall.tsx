@@ -2,7 +2,7 @@
 
 // The pack as its artwork (issue #1244, DESIGN.md "The wall"): every picture and voice in story
 // order under plain names. Only a piece that needs its author carries a mark, and one of those leads.
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { findPieces, NEED_WORDS, needOf, type Piece, type WallGroup } from "../lib/names.ts";
 import type { Row } from "../lib/rows.ts";
 import { MediaPreview } from "./MediaPreview.tsx";
@@ -84,7 +84,19 @@ function Tile({
   );
 }
 
-function Tiles({
+/** The groups with each piece's row and what it needs. */
+export const hang = (groups: readonly WallGroup[], rows: readonly Row[]) => {
+  const byKey = new Map(rows.map((row) => [row.key, row]));
+  return groups.map((group) => ({
+    ...group,
+    pieces: group.pieces.flatMap((piece): Hung[] => {
+      const row = byKey.get(piece.key);
+      return row ? [{ ...piece, row, need: needOf(row) }] : [];
+    }),
+  }));
+};
+
+export function Tiles({
   group,
   onOpen,
 }: {
@@ -109,9 +121,6 @@ const FILTERS = [
 ] as const;
 
 export function Wall(props: {
-  /** The pack's name, as the control that changes packs. */
-  title: ReactNode;
-  tools: ReactNode;
   rows: readonly Row[];
   groups: readonly WallGroup[];
   /** The piece last opened, by row key. */
@@ -126,16 +135,7 @@ export function Wall(props: {
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<Need | null>(null);
   const search = useRef<HTMLInputElement>(null);
-  const hung = useMemo(() => {
-    const byKey = new Map(rows.map((row) => [row.key, row]));
-    return groups.map((group) => ({
-      ...group,
-      pieces: group.pieces.flatMap((piece): Hung[] => {
-        const row = byKey.get(piece.key);
-        return row ? [{ ...piece, row, need: needOf(row) }] : [];
-      }),
-    }));
-  }, [groups, rows]);
+  const hung = useMemo(() => hang(groups, rows), [groups, rows]);
   const all = hung.flatMap((group) => group.pieces);
   const needy = all.filter((piece) => piece.need);
   const last = all.find((piece) => piece.key === recent);
@@ -163,7 +163,6 @@ export function Wall(props: {
   return (
     <main className="wall" aria-label="Wall">
       <header className="wall-top">
-        <h1>{props.title}</h1>
         <input
           ref={search}
           type="search"
@@ -175,7 +174,6 @@ export function Wall(props: {
             if (event.key === "Escape") setQuery("");
           }}
         />
-        {props.tools}
       </header>
 
       {!looking && lead && (

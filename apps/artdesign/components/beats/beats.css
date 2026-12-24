@@ -1,0 +1,116 @@
+.beats {
+  height: 100%;
+  overflow: auto;
+  padding: 26px 28px 40px;
+  background: var(--bg);
+}
+.beats h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.beats h3 {
+  margin: 20px 0 10px;
+  font-size: 16px;
+}
+.beats > section + section {
+  margin-top: 34px;
+}
+.beat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.beat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.beat-pic {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #3b2820;
+}
+.beat-pic img.thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  object-fit: cover;
+}
+.beat-nopic {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  color: var(--soft);
+  font: 400 18px / 1.4 var(--story);
+}
+.beat-card:hover .beat-pic {
+  outline: 2px solid var(--ink);
+}
+.beat-card strong {
+  margin-top: 10px;
+  font-size: 17px;
+}
+.beat-card q {
+  margin-top: 2px;
+  color: var(--soft);
+  font: 400 16px / 1.4 var(--story);
+  quotes: none;
+}
+.beat-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 6px;
+  color: var(--dim);
+  font-size: 13.5px;
+}
+.is-final {
+  color: var(--ok);
+}
+.is-draft {
+  color: var(--draft);
+}
+.is-missing {
+  color: var(--bad);
+}
+.beat-note {
+  margin: 0;
+  color: var(--soft);
+}
+.beat-more {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.beat-more button {
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--well);
+  color: inherit;
+  font: inherit;
+}
+.beat-more button:hover {
+  background: #333;
+}
+@media (max-width: 900px) {
+  .beat-row {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+}

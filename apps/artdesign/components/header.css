@@ -1,0 +1,169 @@
+/* The beat desk's own colours (DESIGN.md "The beat desk"), shared by the header, the beats and the desk. */
+.head,
+.beats,
+.desk {
+  --bg: #131313;
+  --dock: #1c1c1c;
+  --well: #262626;
+  --line: #333;
+  --ink: #f1efea;
+  --soft: #b3afa7;
+  --dim: #8d8981;
+  --ok: #4cb782;
+  --draft: #ffb867;
+  --bad: #ffb4ab;
+  --story: "Iowan Old Style", "Palatino Nova", Palatino, Georgia, serif;
+  color: var(--ink);
+  font:
+    400 15px / 1.45 Inter,
+    -apple-system,
+    "Helvetica Neue",
+    sans-serif;
+}
+.head :focus-visible,
+.beats :focus-visible,
+.desk :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.head {
+  position: relative;
+  z-index: 10;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  height: 76px;
+  padding: 0 20px;
+  background: var(--dock);
+  border-bottom: 1px solid var(--line);
+}
+.head-where {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.head h1 {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 20px;
+  line-height: 46px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.head h1 select {
+  field-sizing: content;
+  max-width: 100%;
+  height: 46px;
+  margin-left: -10px;
+  padding: 0 30px 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.head h1 select:hover {
+  background-color: var(--well);
+}
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.head-button,
+.head .menu > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--well);
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.head-button:hover,
+.head-button[aria-pressed="true"],
+.head .menu > summary:hover {
+  background: #333;
+}
+.head-back {
+  padding: 0 16px;
+  font-weight: 600;
+}
+.head-button small {
+  display: block;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.head-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+.head-dot.ok {
+  background: var(--ok);
+}
+.head-dot.draft {
+  background: var(--draft);
+}
+.head-dot.off {
+  background: var(--bad);
+}
+.head-pop {
+  position: absolute;
+  top: 70px;
+  right: 20px;
+  z-index: 20;
+  width: 380px;
+  padding: 18px;
+  border: 1px solid #444;
+  border-radius: 12px;
+  background: #2a2a2a;
+  box-shadow: 0 14px 40px #000a;
+}
+.head-pop h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.head-pop dl {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+.head-pop dl > div {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 14px;
+}
+.head-pop dt {
+  color: var(--soft);
+}
+.head-pop dd {
+  margin: 0;
+}
+.head-pop > button {
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #3a3a3a;
+  color: inherit;
+  font: inherit;
+}
