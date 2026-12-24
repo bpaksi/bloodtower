@@ -270,12 +270,13 @@ test("the TV plays the beat: the clock runs and the picture moves", async ({ pag
 });
 
 /** Drags the playhead to a share of the ruler, and gives its time once the desk shows it there. */
-const drag = async (page: Page, to: number) => {
+const drag = async (page: Page, to: number, holdMs = 0) => {
   const head = timeline(page).getByRole("slider", { name: "Playhead" });
   const box = await head.boundingBox();
   if (!box) throw new Error("no ruler");
   await page.mouse.move(box.x + 2, box.y + box.height / 2);
   await page.mouse.down();
+  await page.waitForTimeout(holdMs);
   await page.mouse.move(box.x + box.width * to, box.y + box.height / 2, { steps: 6 });
   await page.mouse.up();
   const line = timeline(page).locator(".playhead");
@@ -317,6 +318,32 @@ test("dragging the playhead shows the picture, camera and caption of that moment
   await drag(page, 0.1);
   await expect(tv.locator(".stage-caption")).toHaveCount(0);
   await expect.poll(moved).toBe(early);
+});
+
+test("the playhead and the dividers can be dragged again and again, and select no words", async ({
+  page,
+}) => {
+  await page.goto(HERALD);
+  const selected = () => page.evaluate(() => String(getSelection()));
+  for (const to of [0.7, 0.2, 0.6]) {
+    // Held a moment first, as a person does. A Mac drags selected words only after that.
+    await drag(page, to, 400);
+    expect(await selected()).toBe("");
+  }
+  const grip = page.getByRole("separator", { name: "Resize the beat panel" });
+  for (const by of [60, -40]) {
+    const box = await grip.boundingBox();
+    if (!box) throw new Error("no divider");
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    await page.mouse.move(x + by, y + 30, { steps: 6 });
+    await page.mouse.up();
+    const moved = async () => ((await grip.boundingBox())?.x ?? 0) - box.x;
+    await expect.poll(async () => Math.abs((await moved()) - by)).toBeLessThan(4);
+    expect(await selected()).toBe("");
+  }
 });
 
 test("dragging the playhead shows the speaker's mouth at that moment", async ({ page }) => {
