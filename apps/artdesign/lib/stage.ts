@@ -2,6 +2,7 @@
 // unsaved draft, so the preview plays what the author sees. Pure and client-safe.
 import type { RuntimeAsset, SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
 import type { StageLibrary } from "@dark-tower/stage-player";
+import { takeOf, takeUrl } from "./placed.ts";
 import type { Row } from "./rows.ts";
 
 /** The asset id the editors use for a synthetic preview asset (a character's speaker line). */
@@ -28,6 +29,7 @@ export function stageLibraryOf(
   const assets: Record<string, RuntimeAsset> = {};
   const characters: Record<string, SourceCharacter> = {};
   const owners = new Map<string, string>();
+  const takes = new Map<string, string>();
   for (const row of rows) {
     if (row.suppressed) continue;
     if (row.section === "assets") {
@@ -39,6 +41,9 @@ export function stageLibraryOf(
   }
   for (const [id, asset] of Object.entries(draft.assets ?? {})) {
     assets[id] = asset as RuntimeAsset;
+    const take = takeOf(asset);
+    if (take && asset.type === "atomic" && asset.file)
+      takes.set(asset.file, takeUrl(activePack, id, take.id));
   }
   for (const [id, character] of Object.entries(draft.characters ?? {})) {
     characters[id] = character;
@@ -46,7 +51,7 @@ export function stageLibraryOf(
   return {
     assets,
     characters,
-    resolveUrl: (file) => packMediaUrl(owners.get(file) ?? activePack, file),
+    resolveUrl: (file) => takes.get(file) ?? packMediaUrl(owners.get(file) ?? activePack, file),
   };
 }
 

@@ -731,6 +731,116 @@
   width: 100%;
 }
 
+/* Research */
+.research h3,
+.by-hand h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.research section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.research .finds {
+  margin-top: 0;
+}
+.finds small,
+.sound small {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.sounds a,
+.finds a {
+  color: inherit;
+}
+.finds audio {
+  width: 100%;
+}
+.sounds .sound {
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+.desk .play-sound {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--well);
+}
+.desk .play-sound[aria-pressed="true"] {
+  background: var(--ink);
+  color: #151515;
+}
+.prog,
+.prog i {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+}
+.prog {
+  margin-top: 8px;
+  overflow: hidden;
+  background: #444;
+}
+.prog i {
+  width: 0;
+  background: var(--ink);
+  animation: heard linear forwards;
+}
+.prog.waiting i {
+  width: 35%;
+  animation: fetching 1.1s ease-in-out infinite alternate;
+}
+@keyframes heard {
+  to {
+    width: 100%;
+  }
+}
+@keyframes fetching {
+  to {
+    transform: translateX(186%);
+  }
+}
+.sound .under,
+.in-zip {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+.in-zip {
+  width: 100%;
+}
+.in-zip .sounds {
+  margin: 0;
+}
+.by-hand form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin: 10px 0;
+}
+.by-hand input {
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+.searched {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
 /* Make and Takes */
 .make .options + .options {
   margin-top: 12px;

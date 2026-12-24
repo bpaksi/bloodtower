@@ -143,7 +143,8 @@ export async function GET(request: Request) {
     const pack = query.get("pack") ?? "",
       row = query.get("row") ?? "";
     const ws = await openWorkspace(loadConfig(), pack);
-    if (!ws.rows.some((item) => item.key === row && !item.suppressed))
+    // A placed sound's piece is not in the pack until its beat is saved (#1305).
+    if (ws.rows.some((item) => item.key === row && item.suppressed))
       throw new GfError("GF_ROW_UNKNOWN", "Image unavailable.");
     return await candidateImage(
       workRoot(),

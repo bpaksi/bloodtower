@@ -154,6 +154,12 @@ An `image` asset's editor has **Camera move**: 2 to 8 keyframes (`at` 0..1, the 
 
 The browser only talks to Artdesign: previews go through `/api/gameart/media`, and the server fetches only from the Gamefoundry origin, on paths it builds itself, with redirects refused. When Gamefoundry is stopped the panel says GameArt is off, with no error.
 
+## Research for a piece
+
+On a picture, ambience, music or an effect, **Research** finds something to work toward or to use. Copy the prompt, run it in T3 on Haiku, and **Paste picks** with the block it prints. Only the ids and the reasons are read from the block. Titles, licences and pictures come from GameFoundry, and a link in a paste is never opened.
+
+You can also search by hand: open art and museums, your packs, and the reference library, which is for looking only. Nothing is kept until you **Pin** a picture or **Add** a sound. A sound can be heard under the beat first. Added, it is a draft on the timeline, and it enters the pack with its credit when you save the beat. With GameFoundry stopped, pins and your packs still work.
+
 ## Making a piece
 
 ArtDesign makes nothing itself: it asks no AI provider, holds no key and has no paid button (#1301). On a piece of a beat, **Make** writes the prompt, and you take it somewhere.

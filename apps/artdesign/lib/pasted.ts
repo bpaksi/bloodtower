@@ -24,7 +24,19 @@ export type Judged =
   | { ok: false; clip?: string | undefined; why: string };
 export type Pasted = { run: string; pack: string; beat: string; takes: Judged[] };
 
+/** One reference a research session chose. The id and the reason are all that is read from a paste. */
+export type PastedPick = { source: "openart" | "artic"; id: string; reason: string };
+export type JudgedPick = { ok: true; pick: PastedPick } | { ok: false; why: string };
+export type PastedPicks = {
+  pack: string;
+  beat: string;
+  clip: string;
+  searches: string[];
+  picks: JudgedPick[];
+};
+
 const TAKES_MAX = 40;
+const PICKS_MAX = 20;
 const NOTE_MAX = 200;
 const NAME_MAX = 40;
 export const RUN = /^[a-z0-9]{12,40}$/;
@@ -149,4 +161,42 @@ export function readTakes(text: string): Pasted {
   if (!Array.isArray(takes) || takes.length === 0) return refuse("There are no takes in it.");
   if (takes.length > TAKES_MAX) refuse(`The block holds more than ${TAKES_MAX} takes.`);
   return { run, pack, beat, takes: takes.map((take) => judge(take, clip as string | undefined)) };
+}
+
+function judgePick(value: unknown): JudgedPick {
+  if (!isObject(value)) return { ok: false, why: "This pick is not an object." };
+  const { source, id, reason } = value;
+  if (source !== "openart" && source !== "artic")
+    return { ok: false, why: "It does not say whether it is from open art or a museum." };
+  if (typeof id !== "string" || !/^\d{1,12}$/.test(id))
+    return { ok: false, why: "Its id is not one GameFoundry uses." };
+  // One line of plain text: a reason is only ever shown as words.
+  const said = words(reason, 1000) ? reason.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim() : "";
+  return { ok: true, pick: { source, id, reason: said.slice(0, NOTE_MAX) } };
+}
+
+/** The picks in what was pasted. A broken pick is named, and the good ones beside it still count. */
+export function readPicks(text: string): PastedPicks {
+  const block = blockIn(text, "artdesignPicks");
+  if (block === undefined) {
+    if (text.includes('"artdesignTakes"')) refuse("This block holds takes. Paste it under Make.");
+    refuse("There is no block of picks in this. Copy the block T3 prints at the end.");
+  }
+  if (!isObject(block)) return refuse("The block is not a JSON object.");
+  if (block.artdesignPicks !== 1)
+    refuse("This block is of a kind this ArtDesign does not know. Update ArtDesign or the skill.");
+  const { pack, beat, clip, searches, picks } = block;
+  if (!words(pack, 200) || !words(beat, 200) || !words(clip, 200))
+    return refuse("The block does not say which pack, beat and piece it is for.");
+  if (!Array.isArray(picks) || picks.length === 0) return refuse("There are no picks in it.");
+  if (picks.length > PICKS_MAX) refuse(`The block holds more than ${PICKS_MAX} picks.`);
+  return {
+    pack,
+    beat,
+    clip,
+    searches: (Array.isArray(searches) ? searches : [])
+      .filter((item): item is string => words(item, 100))
+      .slice(0, 12),
+    picks: picks.map(judgePick),
+  };
 }

@@ -1,4 +1,4 @@
-// One way out to GameFoundry (#1242, its docs/INTEGRATION_CONTRACT.md 0.2.0). Reads are GET. The few others
+// One way out to GameFoundry (#1242, its docs/INTEGRATION_CONTRACT.md 0.4.0). Reads are GET. The few others
 // are things an author presses a button for, and none is sent twice. Every request goes to the configured origin on a path built here, a redirect fails, and size and time are capped.
 // URLs inside an answer are never followed.
 import { errorText, GfError } from "../../errors.ts";
@@ -15,6 +15,8 @@ export type Source = {
   fetch?: typeof fetch | undefined;
   /** A shorter limit than each request's own, in ms. */
   timeoutMs?: number | undefined;
+  /** Stops the request when the author does. */
+  signal?: AbortSignal | undefined;
 };
 export type Query = Record<string, string | number | undefined>;
 
@@ -24,17 +26,24 @@ export class NotThere extends GfError {}
 const unusable = (what: string, cause?: unknown) =>
   new GfError("GF_AI_RESPONSE", `GameFoundry: ${what}.`, { cause });
 
-function address(source: Source, parts: readonly string[], query: Query): URL {
+function baseUrl(source: Source): URL {
   const given = source.url ?? process.env.GAMEFOUNDRY_URL;
   const text = given === undefined || given === "" ? DEFAULT_URL : given;
   if (!URL.canParse(text) || !/^https?:$/.test(new URL(text).protocol)) {
     throw new GfError("GF_AI_OFFLINE", "GAMEFOUNDRY_URL is not an http address.");
   }
+  return new URL(text);
+}
+
+/** Where a prompt may say GameFoundry is. A name or password in the address stays here. */
+export const originOf = (source: Source = {}): string => baseUrl(source).origin;
+
+function address(source: Source, parts: readonly string[], query: Query): URL {
   // `.` and `..` survive encodeURIComponent, and a URL then resolves them out of the path.
   if (parts.some((part) => part === "" || part === "." || part === ".." || part.includes("\\"))) {
     throw new GfError("GF_BAD_REQUEST", "that is not a path GameFoundry serves.");
   }
-  const url = new URL(text);
+  const url = baseUrl(source);
   url.pathname = `${url.pathname.replace(/\/+$/, "")}/${parts.map(encodeURIComponent).join("/")}`;
   url.search = "";
   url.hash = "";
@@ -44,7 +53,11 @@ function address(source: Source, parts: readonly string[], query: Query): URL {
   return url;
 }
 
-async function read(response: Response, limit: number, path: string): Promise<Uint8Array> {
+export async function readUpTo(
+  response: Response,
+  limit: number,
+  path: string,
+): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body ?? []) {
@@ -56,6 +69,22 @@ async function read(response: Response, limit: number, path: string): Promise<Ui
   return new Uint8Array(Buffer.concat(chunks));
 }
 
+/** Answers whose `detail` GameFoundry writes for the reader: a file it could not fetch or open. */
+const SAYS_WHY = new Set([413, 415, 422, 502, 503]);
+
+async function detailOf(response: Response, path: string): Promise<string | undefined> {
+  try {
+    const body: unknown = JSON.parse(
+      new TextDecoder().decode(await readUpTo(response, 16 * 1024, path)),
+    );
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    return typeof detail === "string" && detail.trim() ? detail.trim().slice(0, 200) : undefined;
+  } catch (error) {
+    console.debug(`[GF_AI_RESPONSE] ${path} gave no reason: ${errorText(error)}`);
+    return undefined;
+  }
+}
+
 async function get(
   source: Source,
   parts: readonly string[],
@@ -63,6 +92,7 @@ async function get(
   limit: number,
   ms: number,
   send?: { method: "POST" | "PUT"; body: Record<string, unknown> },
+  saysWhy = false,
 ): Promise<{ bytes: Uint8Array; path: string }> {
   const url = address(source, parts, query);
   const path = url.pathname;
@@ -80,7 +110,9 @@ async function get(
   try {
     response = await (source.fetch ?? fetch)(url, {
       redirect: "error",
-      signal: AbortSignal.timeout(limitMs),
+      signal: source.signal
+        ? AbortSignal.any([source.signal, AbortSignal.timeout(limitMs)])
+        : AbortSignal.timeout(limitMs),
       ...(send === undefined
         ? {}
         : {
@@ -100,6 +132,11 @@ async function get(
     );
   }
   if (!response.ok) {
+    if (saysWhy && SAYS_WHY.has(response.status)) {
+      const detail = await detailOf(response, path);
+      if (detail) throw new GfError("GF_AI_RESPONSE", `GameFoundry: ${detail}`);
+      throw unusable(`${path} answered ${response.status}`);
+    }
     await response.body?.cancel();
     if (response.status === 404)
       throw new NotThere("GF_AI_RESPONSE", `GameFoundry has no ${path}.`);
@@ -109,7 +146,7 @@ async function get(
     throw unusable(`${path} answered ${response.status}`);
   }
   try {
-    return { bytes: await read(response, limit, path), path };
+    return { bytes: await readUpTo(response, limit, path), path };
   } catch (error) {
     if (error instanceof GfError) throw error;
     throw slow(error) ?? unusable(`${path} did not arrive whole (${errorText(error)})`, error);
@@ -146,3 +183,19 @@ function parsed({ bytes, path }: { bytes: Uint8Array; path: string }): unknown {
 
 export const getFile = async (source: Source, parts: readonly string[]): Promise<Uint8Array> =>
   (await get(source, parts, {}, FILE_BYTES, FILE_MS)).bytes;
+
+/** GameFoundry may first download the file from the catalog's own site, one 64 MB at most. */
+const FETCH_MS = 150_000;
+const FETCH_BYTES = 64 * 1024 * 1024;
+export const getFetched = async (
+  source: Source,
+  parts: readonly string[],
+  query: Query,
+): Promise<Uint8Array> =>
+  (await get(source, parts, query, FETCH_BYTES, FETCH_MS, undefined, true)).bytes;
+export const getOpened = async (
+  source: Source,
+  parts: readonly string[],
+  query: Query,
+): Promise<unknown> =>
+  parsed(await get(source, parts, query, JSON_BYTES, FETCH_MS, undefined, true));

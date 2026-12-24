@@ -15,6 +15,7 @@ import {
 } from "./beat-timeline.ts";
 import { heading, spoken } from "./names.ts";
 import { isObject } from "./objects.ts";
+import { takeOf } from "./placed.ts";
 import type { Media, Row } from "./rows.ts";
 
 export type BeatPart = { track: Track; name: string; state: PieceState };
@@ -62,12 +63,13 @@ export function assetsOf(rows: readonly Row[]): Assets {
 }
 
 /** An asset's state in the author's words: a flat stand-in is not there yet. */
-export function statesOf(rows: readonly Row[]): (id: string) => PieceState {
+export function statesOf(rows: readonly Row[], pieces: Assets = {}): (id: string) => PieceState {
   const byId = new Map(
     rows.flatMap((row) => (row.section === "assets" ? [[row.id, row] as const] : [])),
   );
   return (id) => {
     const row = byId.get(id);
+    if (Object.hasOwn(pieces, id) && takeOf(pieces[id])) return "draft";
     return row === undefined || row.standIn || row.suppressed ? "missing" : row.status;
   };
 }

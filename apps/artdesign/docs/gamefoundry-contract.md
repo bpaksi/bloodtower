@@ -1,8 +1,8 @@
 # What ArtDesign relies on in GameFoundry
 
-GameFoundry is a separate service with its own contract, `docs/INTEGRATION_CONTRACT.md` 0.2.0 in `bpaksi/gamefoundry` (tracked in bpaksi/gamefoundry#12). This page lists only the parts ArtDesign reads and what it still lacks. The client is `lib/server/gamefoundry/`.
+GameFoundry is a separate service with its own contract, `docs/INTEGRATION_CONTRACT.md` 0.4.0 in `bpaksi/gamefoundry` (tracked in bpaksi/gamefoundry#12). This page lists only the parts ArtDesign reads and what it still lacks. The client is `lib/server/gamefoundry/`.
 
-Checked against the running 0.2.0 service on 2026-12-23.
+The parts from 0.2.0 were checked against the running service on 2026-12-23. The sounds and museums of 0.4.0 are written from its contract and tested only against the simulated service, because GameFoundry was not running when they were built.
 
 ## Check it again
 
@@ -19,6 +19,10 @@ It reads and never writes, exports or downloads catalog files. Without `GAMEFOUN
 | What works now | `GET /health` | `service`, `version`, `gameart`, `references` and `modelHost`, each on its own |
 | Pictures and sounds | `GET /api/art/search`, `/api/art/assets/{id}` | `previewUrls`, `files[].cached`, `attribution` |
 | A downloaded catalog file | `GET /api/art/assets/{id}/files/{name}` | 404 while it is not cached |
+| Sounds of one kind | `GET /api/art/search?type=effects`, `ambience` or `music` | `sound` on each result: size, length, zip or not, licence marks |
+| One sound | `GET /api/art/assets/{id}/files/{name}?fetch=true`, with `member` inside a zip | The first play downloads it and can take half a minute. ArtDesign waits 150 seconds |
+| What is in a zip | `GET /api/art/assets/{id}/sounds?open={zip}` | `sounds[].name` and `archive`. `streamUrl` is never followed |
+| Museums | `GET /api/museums/search`, `/api/museums/artic/works/{id}` | `pictureUrl` gives the picture's id, and ArtDesign builds the address from it. A pin fetches that one picture from `www.artic.edu` |
 | The reference library | `GET /api/references/collections`, `search`, `items/{id}`, `files/{path}` | Text arrives in stretches |
 | A pinned piece of open art | `POST /api/art/assets/{id}/cache` | Only on **Pin**. The board then keeps its own copy |
 | Concepts | `GET /api/concepts`, `/api/concepts/{id}`; `POST /api/concepts`, `/{id}/refine` | `brief`, `turns`, `candidates`, `modelUsed`. The words are kept here before they are sent, and a resend first looks for the lost turn |

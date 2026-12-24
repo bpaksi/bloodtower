@@ -82,3 +82,27 @@ export function makePrompt(input: {
     ),
   ].join("\n");
 }
+
+/** The prompt for choosing references (#1305). It is for T3 only, where a skill answers with a block. */
+export const researchPrompt = (input: {
+  facts: BeatFacts;
+  clip: string;
+  kind: string;
+  name: string;
+  /** Titles pinned already, never one from the reference library. */
+  pinned: readonly string[];
+  /** Where GameFoundry is. */
+  at: string;
+}): string =>
+  [
+    "/beat-research",
+    `Pack: ${input.facts.pack.id} (${input.facts.pack.name})`,
+    `Beat: ${input.facts.beat.id} (${input.facts.beat.title})`,
+    `Clip: ${input.clip} (${input.kind}, ${input.name})`,
+    `Kind: ${input.kind}`,
+    "",
+    factsText(input.facts),
+    "",
+    listed("Pinned already", input.pinned, "nothing"),
+    `GameFoundry: ${input.at}`,
+  ].join("\n");

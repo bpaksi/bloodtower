@@ -17,6 +17,8 @@ import { isObject } from "./objects.ts";
 import type { Row } from "./rows.ts";
 
 export const AUTHORING_FILE = "gamefoundry.json";
+/** What an asset the desk makes may be called. */
+export const ASSET_ID = /^[a-z0-9][a-z0-9._@~-]*$/;
 
 /**
  * A record's own value for `key`, or `undefined`. Ids such as `constructor` or `toString` are valid

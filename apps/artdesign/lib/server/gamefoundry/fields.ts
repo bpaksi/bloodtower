@@ -41,6 +41,8 @@ export class Fields {
   /** A field GameFoundry may leave out. Present and mistyped is still wrong. */
   maybeText = (key: string): string | undefined => (this.has(key) ? this.text(key) : undefined);
 
+  maybeNumber = (key: string): number | undefined => (this.has(key) ? this.number(key) : undefined);
+
   private list(key: string): unknown[] {
     const value = this.value[key];
     if (!Array.isArray(value)) this.wrong(key, "list");

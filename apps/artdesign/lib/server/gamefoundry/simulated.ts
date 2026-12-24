@@ -1,5 +1,5 @@
 // A SIMULATED GameFoundry for the tests, never used by the app. It answers in the shapes recorded in
-// `fixtures/`, and follows the published 0.2.0 contract for the requests that change something. Its
+// `fixtures/`, and follows the published 0.4.0 contract for the requests that change something. Its
 // pictures are drawn here: nothing in it comes from the real catalog or library.
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -49,6 +49,10 @@ export type Simulated = {
   fails: "slow" | "unreachable" | null;
   /** Lose the answer to the next request that changes something, after it was carried out. */
   dropNext: boolean;
+  /** How long the first play of a sound takes. */
+  fetchMs: number;
+  /** The museum answers. */
+  museum: boolean;
   sessions: Map<string, Json>;
 };
 
@@ -60,6 +64,8 @@ export function simulated(): Simulated {
     model: false,
     fails: null,
     dropNext: false,
+    fetchMs: 0,
+    museum: true,
     sessions: new Map(),
   };
   const art = (id: number): Json => {
@@ -71,6 +77,63 @@ export function simulated(): Simulated {
     item.files[0].cached = downloaded.has(id);
     item.previewUrls = id === 3 ? [] : item.previewUrls;
     return item;
+  };
+  /** Open sounds: 21 is one file, 22 is a zip, 23 is share-alike, 24 is one ArtDesign cannot play. */
+  const opened = new Set<number>();
+  const heard = new Set<string>();
+  const sound = (id: number): Json => {
+    const item = art(id);
+    const packed = id === 22;
+    return {
+      ...item,
+      title: { 21: "Mild wind", 22: "Footsteps", 23: "Church bell" }[id] ?? `Open sound ${id}`,
+      modality: "sfx",
+      previewUrls: [],
+      licenses: id === 23 ? ["CC-BY-SA 3.0"] : ["CC0"],
+      attribution: {
+        ...item.attribution,
+        required: id === 23,
+        creditLine: `"Sound ${id}" by B. Maker`,
+        author: "B. Maker",
+        licenses: id === 23 ? ["CC-BY-SA 3.0"] : ["CC0"],
+      },
+      files: [
+        {
+          ...item.files[0],
+          name: packed ? "steps.zip" : `sound-${id}.${id === 24 ? "flac" : "wav"}`,
+          mediaType: packed ? "application/zip" : "audio/wav",
+          cached: heard.has(String(id)),
+        },
+      ],
+      sound: {
+        playable: true,
+        packed,
+        loop: false,
+        category: id === 21 ? "ambience" : "effects",
+        size: id === 21 ? "15.7 Mb" : "71 Kb",
+        seconds: null,
+        licence: { shareAlike: id === 23, gplOnly: false },
+      },
+    };
+  };
+  const inZip = ["boots/0.wav", "gravel/1.wav"];
+  const work = (id: string): Json => {
+    const pictureUrl = `https://www.artic.edu/iiif/2/fa81bfb9-5a07-5e3c-33b4-${id.padStart(12, "0")}/full/843,/0/default.jpg`;
+    return {
+      id,
+      museum: "artic",
+      title: `Museum piece ${id}`,
+      artist: "C. Painter",
+      date: "1883",
+      credit: "Art Institute of Chicago",
+      modality: "image",
+      url: `https://www.artic.edu/artworks/${id}`,
+      licenses: ["CC0"],
+      attribution: { creditLine: "" },
+      previewUrls: [pictureUrl],
+      pictureUrl,
+      files: [],
+    };
   };
   const kinds: [string, string][] = [
     ["png", "image"],
@@ -143,10 +206,21 @@ export function simulated(): Simulated {
       return Response.json(page(q === "nothing" ? [] : found));
     }
     if (path === "/api/art/search") {
-      const ids = searchParams.get("type") === "audio" ? [4] : [1, 2, 3];
-      return Response.json(page(ids.map(art)));
+      const type = searchParams.get("type");
+      if (type === "ambience" || type === "effects" || type === "music") {
+        const ids = type === "ambience" ? [21] : type === "effects" ? [22, 23] : [];
+        return Response.json(page(ids.map(sound)));
+      }
+      return Response.json(page((type === "audio" ? [4] : [1, 2, 3]).map(art)));
     }
-    let match = path.match(/^\/api\/references\/items\/(\d+)$/);
+    if (path === "/api/museums/search")
+      return Response.json({
+        ...page(sim.museum ? [work("501")] : []),
+        errors: sim.museum ? [] : [{ museum: "artic", reason: "no answer from http://10.0.0.1" }],
+      });
+    let match = path.match(/^\/api\/museums\/artic\/works\/(\d+)$/);
+    if (match) return match[1] === "501" ? Response.json(work("501")) : missing();
+    match = path.match(/^\/api\/references\/items\/(\d+)$/);
     if (match) return Response.json(reference(Number(match[1])));
     match = path.match(/^\/api\/references\/files\/study-a\/items\/page-(\d+)\.png$/);
     if (match) return png(drawn(100 + Number(match[1])));
@@ -154,6 +228,40 @@ export function simulated(): Simulated {
     match = path.match(/^\/api\/art\/assets\/(\d+)(\/.*)?$/);
     if (match) {
       const id = Number(match[1]);
+      if (id > 90) return missing();
+      if (id > 20) {
+        if (!match[2]) return Response.json(sound(id));
+        if (match[2] === "/sounds") {
+          if (searchParams.get("open")) opened.add(id);
+          const open = opened.has(id);
+          return Response.json({
+            assetId: id,
+            sounds: open
+              ? inZip.map((name) => ({
+                  name,
+                  archive: "steps.zip",
+                  size: "9 Kb",
+                  mediaType: "audio/wav",
+                  cached: true,
+                  seconds: 1,
+                  streamUrl: "http://elsewhere.example/never-follow-this",
+                }))
+              : [],
+            archives: [
+              { name: "steps.zip", size: "71 Kb", state: open ? "open" : "closed", reason: null },
+            ],
+          });
+        }
+        if (id === 23)
+          return Response.json({ detail: "The site did not give the file." }, { status: 502 });
+        if (searchParams.get("fetch") !== "true") return missing();
+        const member = searchParams.get("member");
+        if (id === 22 && !inZip.includes(member ?? "")) return missing();
+        if (!heard.has(String(id)))
+          await new Promise((resolve) => setTimeout(resolve, sim.fetchMs));
+        heard.add(String(id));
+        return wav(id + (member ? inZip.indexOf(member) + 1 : 0));
+      }
       if (!match[2]) return Response.json(art(id));
       if (match[2] === "/cache" && request.method === "POST") {
         // Piece 3 stands for one whose site no longer has the file.

@@ -134,7 +134,7 @@ function placed(open: OpenBeat, clip: string): PlacedClip & { row: string } {
 const pinAnswer = async (config: Config, pin: Pin): Promise<Answer> => {
   if (pin.ref.from === "library")
     return no("It is from your reference library, which is for looking only.");
-  if (pin.ref.from === "open") return answerFor(pin.credit?.licenses ?? []);
+  if (pin.ref.from !== "packs") return answerFor(pin.credit?.licenses ?? []);
   if (!pin.licence) return no("It was pinned before ArtDesign kept licences. Pin it again.");
   try {
     const now = await licenceOf(await openWorkspace(config, pin.ref.pack), pin.ref.row);

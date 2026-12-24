@@ -27,7 +27,8 @@ export type Shows = "picture" | "sound" | "words" | "nothing";
 export type Ref =
   | { from: "packs"; pack: string; row: string }
   | { from: "library"; id: number }
-  | { from: "open"; id: number };
+  | { from: "open"; id: number }
+  | { from: "museum"; museum: gamefoundry.Museum; id: string };
 
 export type Found = {
   ref: Ref;
@@ -37,8 +38,20 @@ export type Found = {
   url?: string | undefined;
   words?: string | undefined;
   credit?: gamefoundry.Credit | undefined;
+  /** What is known of a sound that can be played, or opened to the sounds in it. */
+  sound?: FoundSound | undefined;
   /** Why it cannot be shown, when it cannot. */
   why?: string | undefined;
+};
+
+export type FoundSound = {
+  /** The file to play. Absent when there are several, or when they are inside a zip. */
+  file?: string | undefined;
+  size?: string | undefined;
+  seconds?: number | undefined;
+  loop?: boolean | undefined;
+  /** A licence that asks something of the whole game, and is the only one offered. */
+  mark?: string | undefined;
 };
 
 export type Pin = {
@@ -61,7 +74,13 @@ export type Results = {
   next?: number | undefined;
   /** Why nothing could be asked: GameFoundry is stopped, or has no such part. */
   off?: string | undefined;
+  /** A part that did not answer, while the rest did. */
+  note?: string | undefined;
 };
+
+/** What a search is for on the desk. Without one, it is any picture or any sound. */
+export const KINDS = ["picture", "ambience", "music", "effects"] as const;
+export type Kind = (typeof KINDS)[number];
 
 const PAGE = 20;
 const WORDS_MAX = 1200;
@@ -78,7 +97,7 @@ const isPin = (value: unknown): value is Pin =>
   /^[a-f0-9-]{36}$/.test(value.id) &&
   typeof value.title === "string" &&
   isObject(value.ref) &&
-  PLACES.includes(value.ref.from as Place);
+  [...PLACES, "museum"].includes(String(value.ref.from));
 
 export async function board(root: string, piece: Piece): Promise<Pin[]> {
   const kept = await readPiece(root, "boards", piece);
@@ -124,7 +143,7 @@ export async function pinCopy(
 
 export async function search(
   config: Config,
-  query: { place: Place; q: string; offset: number; sound: boolean },
+  query: { place: Place; q: string; offset: number; sound: boolean; kind?: Kind | undefined },
   source: Source = {},
 ): Promise<Results> {
   if (query.place === "packs") return searchPacks(config, query);
@@ -248,40 +267,85 @@ async function searchLibrary(
 }
 
 async function searchOpen(
-  { q, offset, sound }: { q: string; offset: number; sound: boolean },
+  {
+    q,
+    offset,
+    sound,
+    kind,
+  }: { q: string; offset: number; sound: boolean; kind?: Kind | undefined },
   source: Source,
 ): Promise<Results> {
-  const page = await gamefoundry.searchArt(
-    { q, offset, limit: PAGE, kind: sound ? "audio" : "image" },
-    source,
-  );
+  const [page, works] = await Promise.all([
+    gamefoundry.searchArt(
+      {
+        q,
+        offset,
+        limit: PAGE,
+        kind: kind && kind !== "picture" ? kind : sound ? "audio" : "image",
+      },
+      source,
+    ),
+    // A museum has nothing to show for no words.
+    kind === "picture" && q
+      ? gamefoundry.searchMuseums({ q, offset, limit: PAGE }, source)
+      : undefined,
+  ]);
+  const art = page.items.map((item) => openFound(item, sound));
+  const museum = works?.items.map(museumFound) ?? [];
   return {
-    next: page.more ? offset + PAGE : undefined,
-    items: page.items.map((item): Found => {
-      const shared = {
-        ref: { from: "open", id: item.id } as const,
-        title: item.title,
-        credit: item.credit,
-      };
-      const file = usable(item, sound);
-      if (file?.here)
-        return {
-          ...shared,
-          shows: sound ? "sound" : "picture",
-          url: `/api/board?${new URLSearchParams({ open: String(item.id), file: file.name })}`,
-        };
-      const preview = sound ? undefined : item.previews.find((link) => PICTURE.test(link));
-      if (preview) return { ...shared, shows: "picture", url: preview };
-      return {
-        ...shared,
-        shows: "nothing",
-        why: file
-          ? "Not downloaded yet, so there is nothing to show. Pinning it downloads it."
-          : "It has no file that can be shown here.",
-      };
-    }),
+    next: page.more || works?.more ? offset + PAGE : undefined,
+    // Turn about, so neither hides the other.
+    items: Array.from({ length: Math.max(art.length, museum.length) }).flatMap((_, at) =>
+      [museum[at], art[at]].filter((item) => item !== undefined),
+    ),
+    note: works?.silent.length ? "The museum isn’t answering. This is open art only." : undefined,
   };
 }
+
+const markOf = (sound: gamefoundry.SoundFacts): string | undefined =>
+  sound.gplOnly ? "GPL only" : sound.shareAlike ? "share alike" : undefined;
+
+export function openFound(item: gamefoundry.Art, sound: boolean): Found {
+  const shared = {
+    ref: { from: "open", id: item.id } as const,
+    title: item.title,
+    credit: item.credit,
+  };
+  const file = usable(item, sound);
+  const url = file?.here
+    ? `/api/board?${new URLSearchParams({ open: String(item.id), file: file.name })}`
+    : undefined;
+  if (sound && item.sound?.playable) {
+    const { size, seconds, loop, packed } = item.sound;
+    const one = !packed && item.files.filter(({ name }) => SOUND.test(name)).length === 1;
+    return {
+      ...shared,
+      shows: "sound",
+      url,
+      sound: { size, seconds, loop, file: one ? file?.name : undefined, mark: markOf(item.sound) },
+    };
+  }
+  if (url) return { ...shared, shows: sound ? "sound" : "picture", url };
+  const preview = sound ? undefined : item.previews.find((link) => PICTURE.test(link));
+  if (preview) return { ...shared, shows: "picture", url: preview };
+  return {
+    ...shared,
+    shows: "nothing",
+    why: file
+      ? "Not downloaded yet, so there is nothing to show. Pinning it downloads it."
+      : "It has no file that can be shown here.",
+  };
+}
+
+const museumTitle = ({ title, artist, date }: gamefoundry.Work) =>
+  [artist, title, date].filter(Boolean).join(", ");
+export const museumFound = (item: gamefoundry.Work): Found => ({
+  ref: { from: "museum", museum: item.museum, id: item.id },
+  title: museumTitle(item),
+  shows: "picture",
+  url: gamefoundry.museumPictureUrl(item),
+  credit: item.credit,
+});
 
 const usable = (item: gamefoundry.Art, sound: boolean): gamefoundry.ArtFile | undefined => {
   const files = item.files.filter((file) =>
@@ -370,6 +434,25 @@ async function make(root: string, config: Config, ref: Ref, sound: boolean, sour
     if (!words) throw new GfError("GF_MEDIA_MISSING", "There is nothing in it to show here.");
     return { title, words: most(words), shows: "words" } satisfies Made;
   }
+  if (ref.from === "museum") {
+    const item = await gamefoundry.museumWork(ref.museum, ref.id, source);
+    const about = { title: museumTitle(item), credit: item.credit };
+    try {
+      return {
+        ...about,
+        shows: "picture",
+        copy: await gamefoundry.museumPicture(item, source),
+      } satisfies Made;
+    } catch (error) {
+      // The words and the link are worth keeping, and the pin says what it has not got.
+      console.error(`[GF_MEDIA_MISSING] museum ${ref.id}: ${errorText(error)}`);
+      return {
+        ...about,
+        words: "The museum’s site did not give the picture. Open it there, or pin it again later.",
+        shows: "words",
+      } satisfies Made;
+    }
+  }
   let item = await gamefoundry.artItem(ref.id, source);
   let file = usable(item, sound);
   if (file && !file.here) {
@@ -430,7 +513,7 @@ export async function pin(
   });
 }
 
-/** Open art on the board becomes a take, with its credit. Nothing else on a board can. */
+/** Open art or a museum's work on the board becomes a take, with its credit. Nothing else can. */
 export async function takeFromBoard(root: string, piece: Piece, id: string): Promise<Candidate> {
   const { pin: item, bytes } = await pinCopy(root, piece, id);
   if (item.ref.from === "library")
@@ -438,7 +521,7 @@ export async function takeFromBoard(root: string, piece: Piece, id: string): Pro
       "GF_LOOK_ONLY",
       "This is from your reference library, which is for looking only.",
     );
-  if (item.ref.from !== "open" || !item.credit || !["picture", "sound"].includes(item.shows))
+  if (item.ref.from === "packs" || !item.credit || !["picture", "sound"].includes(item.shows))
     throw new GfError("GF_NOT_EDITABLE", "Only open art can be added as a take.");
   const name = item.title.replace(/[\\/\0]/g, " ").trim() || "Open art";
   return item.shows === "sound"

@@ -926,6 +926,7 @@ export function Foundry(props: Props) {
             authoringOp={authoringOp}
             onTool={(key, tool) => select(key, tool === "details", VIEW_OF[tool])}
             onTimeline={() => openBeat(beat.id)}
+            onBeat={openBeat}
             send={sendBeat}
             settled={settled}
             onNotice={notify}

@@ -19,9 +19,14 @@ export type Board = {
 };
 
 export const refKey = (ref: Ref): string =>
-  ref.from === "packs" ? `packs ${ref.pack} ${ref.row}` : `${ref.from} ${ref.id}`;
+  ref.from === "museum"
+    ? `museum ${ref.museum} ${ref.id}`
+    : ref.from === "packs"
+      ? `packs ${ref.pack} ${ref.row}`
+      : `${ref.from} ${ref.id}`;
 
-export function useBoard(pack: string, row: string): Board {
+/** `there` is false for a piece the pack does not have yet: it has no board. */
+export function useBoard(pack: string, row: string, there = true): Board {
   const [pins, setPins] = useState<Pin[] | null>(null);
   const [error, setError] = useState("");
   const [working, setWorking] = useState<string | null>(null);
@@ -45,11 +50,11 @@ export function useBoard(pack: string, row: string): Board {
   );
   const reload = useCallback(() => ask({ action: "list" }, null), [ask]);
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    if (there) void reload();
+  }, [reload, there]);
   return {
     pins: pins ?? [],
-    loading: pins === null && error === "",
+    loading: there && pins === null && error === "",
     error,
     working,
     has: (ref) => pins?.find((item) => refKey(item.ref) === refKey(ref)),

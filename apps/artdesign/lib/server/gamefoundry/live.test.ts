@@ -18,7 +18,7 @@ if (asked && !status?.answering) {
 
 describe.skipIf(!status?.answering)("a running GameFoundry", () => {
   it("is a version this contract was written for, with nothing unreadable", () => {
-    expect(status?.version).toMatch(/^0\.2\.\d+$/);
+    expect(status?.version).toMatch(/^0\.4\.\d+$/);
     const states = CAPABILITIES.map((name) => [name, status?.capabilities[name].state]);
     expect(states).not.toContainEqual([expect.anything(), "unusable"]);
     console.info("Can do now:", Object.fromEntries(states));

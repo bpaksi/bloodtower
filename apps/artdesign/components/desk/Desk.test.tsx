@@ -134,6 +134,7 @@ function Shell(props: {
         tool="edit"
         toolRow={null}
         onTool={() => {}}
+        onBeat={() => {}}
         onTimeline={() => {}}
         send={send}
         settled={() => {}}

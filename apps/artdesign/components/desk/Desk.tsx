@@ -29,8 +29,10 @@ import {
 } from "../../lib/desk-sizes.ts";
 import type { WallGroup } from "../../lib/names.ts";
 import { namerOf, problemsOf, STATE_NAMES } from "../../lib/piece-names.ts";
+import { pieceId, takeFile, takeUrl } from "../../lib/placed.ts";
 import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
+import type { Candidate } from "../../lib/server/candidates.ts";
 import { packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import {
   addClip,
@@ -46,6 +48,7 @@ import {
   splitClip,
   transitionMs,
 } from "../../lib/timeline-edit.ts";
+import { call } from "../api.ts";
 import { type Part, type Parts, Recovery, useKept, valuesPart } from "../editors/Recovery.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
@@ -57,8 +60,15 @@ import { Grip } from "./Grip.tsx";
 import { type Choice, type OnSound, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
 import { type Chosen, Timeline } from "./Timeline.tsx";
 import { Make, type Making } from "./tools/Make.tsx";
+import {
+  type Chosen as ChosenSound,
+  Research,
+  type Researched,
+  waitingPicks,
+} from "./tools/Research.tsx";
 import { Takes } from "./tools/Takes.tsx";
 import { useBeat } from "./useBeat.ts";
+import { lengthRead, measure } from "./useLengths.ts";
 import "./desk.css";
 
 /** The desk is drawn for this much room, and smaller as a whole in less. */
@@ -95,6 +105,8 @@ export type DeskProps = {
   children?: ReactNode;
   onTool: (rowKey: string, tool: Tool) => void;
   onTimeline: () => void;
+  /** Open another beat of this pack. */
+  onBeat: (id: string) => void;
   /** Send an edit. Resolves to what the beat plays then, or false when it was refused. */
   send: (op: BeatOp, opened: unknown) => Promise<{ ref?: string | undefined } | false>;
   /** The copy a refusal was about is gone. */
@@ -132,9 +144,24 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const pool = ownList ? list.id : undefined;
   const variant: BeatVariant | undefined =
     beat.variants[index] ?? (listed !== undefined && !ownList ? { ref: listed } : undefined);
-  const open = useBeat({ variant, pool, refs: binding.refs, rows, assets, wrote: props.wrote });
+  const open = useBeat({
+    packId,
+    variant,
+    pool,
+    refs: binding.refs,
+    rows,
+    assets,
+    wrote: props.wrote,
+  });
   const { timeline, reading } = open;
+  // Picks pasted on another beat are for a piece of this one: open on it.
+  const [brought] = useState(() => {
+    const waiting = typeof window === "undefined" ? null : waitingPicks();
+    const here = waiting?.pack === packId && waiting.beat === beat.id ? waiting.clip : undefined;
+    return here !== undefined && clipOf(timeline, here) ? here : undefined;
+  });
   const [chosen, setChosen] = useState<Chosen>(() => {
+    if (brought) return { id: brought };
     const first = rowsOfBeat(timeline)[0]?.clips[0];
     return first ? { id: first.id } : null;
   });
@@ -154,7 +181,12 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const [dragged, setDragged] = useState<EditResult | null>(null);
   const [drafts, setDrafts] = useState<WordDrafts>({});
   /** Which of its own tools the dock shows. It stays while the author goes from piece to piece. */
-  const [dock, setDock] = useState<"edit" | "make" | "takes">("edit");
+  const [dock, setDock] = useState<"edit" | "research" | "make" | "takes">(
+    brought ? "research" : "edit",
+  );
+  const [researched, setResearched] = useState<Record<string, Researched>>({});
+  /** An open sound is being heard over the beat, in place of the chosen bed. */
+  const [under, setUnder] = useState(false);
   const [making, setMaking] = useState<Record<string, Making>>({});
   const [droppedAt, setDroppedAt] = useState(props.dropped);
   if (droppedAt !== props.dropped) {
@@ -164,7 +196,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const before = useRef(new Map<string, { voice?: string; character?: string; mood?: string }>());
 
   const shown = dragged && "timeline" in dragged ? dragged.timeline : timeline;
-  const stateOfAsset = useMemo(() => statesOf(rows), [rows]);
+  const stateOfAsset = useMemo(() => statesOf(rows, open.pieces), [rows, open.pieces]);
   const stateOf = (clip: BeatClip) => stateOfClip(clip, shown, stateOfAsset);
   const namer = useMemo(
     () => namerOf({ wall: props.wall, rows, assets: open.assets, pieces: open.pieces }),
@@ -296,6 +328,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
 
   const stop = () => {
     setPlaying(false);
+    setUnder(false);
     until.current = null;
   };
   const seek = (ms: number) => {
@@ -306,6 +339,16 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     if (playing) return stop();
     until.current = null;
     if (at >= timeline.durationMs - 50) goTo(0);
+    setPlaying(true);
+  };
+  const hearUnder = (on: boolean) => {
+    if (!on) {
+      if (under) stop();
+      return;
+    }
+    until.current = null;
+    if (at >= timeline.durationMs - 3000) goTo(0);
+    setUnder(true);
     setPlaying(true);
   };
   /** Play around a join, or a movement from its start. */
@@ -423,6 +466,57 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       id,
       asset: { type: "atomic", kind, ...(words ? { text: words } : {}) } as SourceAsset,
     };
+  };
+
+  /**
+   * An open sound becomes a new piece of the draft. It fills an empty clip, takes the place of a bed,
+   * and stands at the playhead as another effect.
+   */
+  const placeSound = async (item: BeatClip, sound: ChosenSound) => {
+    const { track } = item;
+    if (track !== "ambience" && track !== "music" && track !== "effects") return;
+    const empty = "ref" in item && stateOf(item) === "missing" ? item.ref : undefined;
+    const id =
+      empty !== undefined && !media.get(empty)?.readOnly
+        ? empty
+        : pieceId(binding.id, sound.name, (name) => Object.hasOwn(open.assets, name));
+    const take = await call<Candidate>("/api/research", "POST", {
+      action: "place",
+      pack: packId,
+      id,
+      art: sound.art,
+      file: sound.file,
+      member: sound.member,
+    });
+    const url = takeUrl(packId, id, take.id);
+    await measure(url);
+    const length = lengthRead(url) ?? undefined;
+    const asset = {
+      // An empty piece keeps what the story already says about it.
+      lore: sound.name,
+      ...(empty === id ? open.assets[id] : {}),
+      type: "atomic",
+      kind: KIND_OF[track] ?? "sfx",
+      status: "draft",
+      file: takeFile(take),
+    } as SourceAsset;
+    // It took a while, so it goes on what is there now.
+    const { timeline: now, apply: put } = latest.current;
+    const there = clipOf(now, item.id);
+    const fills = there && (track !== "effects" || stateOf(there) === "missing");
+    const result = fills
+      ? setAsset(now, item.id, id, length)
+      : addClip(now, { track, ref: id, lengthMs: length }, at, { row: rowOf(item) });
+    const said = "said" in result ? result.said : undefined;
+    put(
+      "refused" in result
+        ? result
+        : {
+            ...result,
+            said: `It is on the timeline as a draft. Save the beat to keep it. ${said ?? ""}`.trim(),
+          },
+      { [id]: asset },
+    );
   };
 
   /** The story's lines that no beat has yet. */
@@ -572,7 +666,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   };
   const openTool = (item: BeatClip, tool: Tool) => {
     stop();
-    if (tool === "edit" || tool === "make" || tool === "takes") {
+    // A line's research is its voice, which still opens on its own.
+    if (tool !== "details" && !(tool === "research" && item.track === "dialogue")) {
       setDock(tool);
       if (props.toolRow !== null) props.onTimeline();
       return;
@@ -714,6 +809,31 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     if (shownTool === "edit" || chosen?.join) return null;
     const key = rowKeyOf(item);
     const row = rows.find((found) => found.key === key);
+    if (shownTool === "research" && item.track !== "dialogue")
+      return (
+        <Research
+          key={item.id}
+          pack={packId}
+          beat={beat.id}
+          clip={item.id}
+          track={item.track}
+          row={row?.key}
+          unsaved={open.dirty}
+          busy={busy || locked}
+          held={researched[item.id] ?? {}}
+          hold={(next) => setResearched((now) => ({ ...now, [item.id]: next }))}
+          onPlace={(sound) => placeSound(item, sound)}
+          onUnder={hearUnder}
+          under={under && playing}
+          onGo={(to) => {
+            if (to.pack !== packId)
+              window.location.assign(`/?pack=${encodeURIComponent(to.pack)}#beat=${to.beat}`);
+            else if (to.beat !== beat.id) props.onBeat(to.beat);
+            else if (clipOf(timeline, to.clip)) choose({ id: to.clip });
+            else setSaid("That piece is in another version of this beat, or no longer in it.");
+          }}
+        />
+      );
     if (!row?.key.startsWith("assets:"))
       return (
         <div className="desk-note">
@@ -954,7 +1074,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                   </p>
                 )}
                 <BeatPlayer
-                  timeline={shown}
+                  timeline={
+                    under && clip && (clip.track === "ambience" || clip.track === "music")
+                      ? { ...shown, clips: shown.clips.filter((item) => item !== clip) }
+                      : shown
+                  }
                   library={library}
                   at={at}
                   playing={playing}
@@ -1002,8 +1126,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                         item.track === "effects"
                       ? item.ref
                       : undefined;
-                const found = id === undefined ? undefined : media.get(id)?.media;
-                return found && packMediaUrl(found.pack, found.file);
+                return id === undefined ? undefined : open.urlOf(id);
               }}
               stackOf={(item) => stackOf(open.assets, item.ref).length}
               guessed={reading.guessed}
