@@ -450,16 +450,31 @@ export const enterWithTower = async (pad: Page) => {
   await setSoundAndKeep(pad);
 };
 
-/** The Enter on the connect track, stopping at the first thing after calibrate. */
+/**
+ * The Tower's list (DEC-1010), from "Use the Tower" to its Done: each row is its own press, and
+ * the first and the last send the Tower nothing.
+ */
+export const setUpTower = async (pad: Page) => {
+  await act(pad, "tower-connect", "confirm");
+  await act(pad, "tower-connect", "tower-connect");
+  await finishTowerList(pad);
+};
+
+/** The Tower's list once it is connected: calibrate, name the kingdom it faces, and Done. */
+export const finishTowerList = async (pad: Page) => {
+  await act(pad, "tower-calibrate", "tower-calibrate");
+  await act(pad, "tower-facing-light", "tower-light-side");
+  await act(pad, "tower-facing-N", "tower-facing");
+  await act(pad, "tower-list-done", "confirm");
+};
+
+/** The Enter on the connect track, stopping at the first thing after the Tower's list. */
 export const enterWithTowerKeepSound = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
   await expect(main).toHaveAttribute("data-screen", "base-board", { timeout: 20_000 });
   await act(pad, "base-board-done", "board-set-up");
   await expect(main).toHaveAttribute("data-screen", "tower-choice", { timeout: 20_000 });
-  await act(pad, "tower-connect", "tower-connect");
-  await act(pad, "tower-calibrate", "tower-calibrate");
-  await act(pad, "tower-facing-light", "tower-light-side");
-  await act(pad, "tower-facing-N", "tower-facing");
+  await setUpTower(pad);
   await expect(main).not.toHaveAttribute("data-screen", "tower-wake", { timeout: 20_000 });
 };
 

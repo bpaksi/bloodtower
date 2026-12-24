@@ -27,6 +27,7 @@ const snapshotOf = (
   battles: { won: 0, retreated: 0, fallen: 0 },
   tomb: null,
   tower: false,
+  turn: false,
   ending: false,
   choice: false,
   ...over,

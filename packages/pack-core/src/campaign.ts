@@ -106,9 +106,43 @@ export const startAssignmentSchema = z.strictObject({
   kingdom: kingdomIdSchema,
 });
 
-export const storyStartSchema = z.strictObject({
-  mode: z.literal("one-per-kingdom-citadel"),
-  assignments: z.array(startAssignmentSchema).min(1),
+const startAssignmentsSchema = z.array(startAssignmentSchema).min(1);
+
+/**
+ * Where the heroes stand when the game starts. `one-per-kingdom-citadel` puts each at their home
+ * kingdom's citadel. `all-same` puts them all on `space` as one party (DEC-1009); the assignments
+ * still give each hero's home kingdom and their order.
+ */
+export const storyStartSchema = z.discriminatedUnion("mode", [
+  z.strictObject({
+    mode: z.literal("one-per-kingdom-citadel"),
+    assignments: startAssignmentsSchema,
+  }),
+  z.strictObject({
+    mode: z.literal("all-same"),
+    space: spaceIdSchema,
+    assignments: startAssignmentsSchema,
+  }),
+]);
+
+/** Longest first-move line: a TV caption's limit (DEC-576). */
+export const FIRST_MOVE_LINE_MAX = 120;
+
+const firstMoveLineSchema = z
+  .string()
+  .min(1)
+  .refine((text) => [...text].length <= FIRST_MOVE_LINE_MAX, {
+    message: `P2-1: a first_move line is at most ${FIRST_MOVE_LINE_MAX} characters.`,
+  });
+
+/**
+ * What the table reads at the first move (DEC-963): the TV's line, its own wording for one hero
+ * (`solo`), and the line above the move buttons on the acting group's iPads.
+ */
+export const firstMoveSchema = z.strictObject({
+  line: firstMoveLineSchema,
+  solo: firstMoveLineSchema.optional(),
+  ipad: firstMoveLineSchema,
 });
 
 /** The engine's own setup step; a pack never lists it. */
@@ -135,6 +169,58 @@ export const setupStepsSchema = z
       });
     }
   });
+
+/** Quest markers and skulls in the physical box (DEC-1008, DEC-1010): the counts must balance. */
+export const QUEST_MARKERS_IN_BOX = 3;
+export const SKULLS_IN_BOX = 24;
+
+const pieceCountSchema = z.number().int().min(0);
+const pieceLineSchema = z.string().min(1).max(200);
+
+/**
+ * What the table sets out for this game (DEC-1010, list C). The engine writes the steps from it, so
+ * a pack never repeats a count. `extras` are more lines to set out; `box` is what stays in the box.
+ */
+export const setupManifestSchema = z
+  .strictObject({
+    markers: z.strictObject({
+      placed: z.array(z.strictObject({ space: spaceIdSchema, count: z.number().int().min(1) })),
+      held: pieceCountSchema,
+    }),
+    skulls: z.strictObject({ in_play: pieceCountSchema, spare: pieceCountSchema }),
+    extras: z.array(pieceLineSchema).max(6).optional(),
+    box: z.array(z.string().min(1).max(60)).max(16),
+  })
+  .superRefine((setup, ctx) => {
+    const markers =
+      setup.markers.placed.reduce((sum, row) => sum + row.count, 0) + setup.markers.held;
+    if (markers !== QUEST_MARKERS_IN_BOX) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["markers"],
+        message: `P2-1: quest markers placed and held add up to ${QUEST_MARKERS_IN_BOX}, not ${markers}.`,
+      });
+    }
+    const spaces = setup.markers.placed.map((row) => row.space);
+    if (new Set(spaces).size !== spaces.length) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["markers", "placed"],
+        message: "P2-1: each space is listed once in markers.placed.",
+      });
+    }
+    const skulls = setup.skulls.in_play + setup.skulls.spare;
+    if (skulls !== SKULLS_IN_BOX) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["skulls"],
+        message: `P2-1: skulls in play and spare add up to ${SKULLS_IN_BOX}, not ${skulls} (DEC-1008).`,
+      });
+    }
+  });
+
+/** A pack's setup: the manifest, or the older list of extra steps. */
+export const storySetupSchema = z.union([setupStepsSchema, setupManifestSchema]);
 
 export const gameEntrySchema = z.strictObject({
   start: entryPointSchema.optional(),
@@ -166,7 +252,8 @@ export const campaignFields = {
   players: playersSchema.optional(),
   day: daySchema.optional(),
   start: storyStartSchema.optional(),
-  setup: setupStepsSchema.optional(),
+  setup: storySetupSchema.optional(),
+  first_move: firstMoveSchema.optional(),
   game: gameEntrySchema.optional(),
   chapters: chaptersSchema.optional(),
   seals: sealsSchema.optional(),
@@ -178,6 +265,8 @@ export type ChapterQuest = z.infer<typeof chapterQuestSchema>;
 export type Seal = z.infer<typeof sealSchema>;
 export type SetupStep = z.infer<typeof setupStepSchema>;
 export type StoryStart = z.infer<typeof storyStartSchema>;
+export type FirstMove = z.infer<typeof firstMoveSchema>;
+export type SetupManifest = z.infer<typeof setupManifestSchema>;
 
 /** The parts of a pack-v3 story the campaign Tower unlock lint reads. */
 export interface CampaignTowerStory {

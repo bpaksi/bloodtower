@@ -195,3 +195,50 @@ describe("C3/16 outcome scene on the iPad (SCR-018)", () => {
     ).toBe("paused");
   });
 });
+
+describe("the setup lists and the first move on the iPad (#1115, #1168)", () => {
+  const rows = (...states: ("done" | "now" | "next")[]) =>
+    states.map((state, index) => ({ text: `Row ${index}.`, state }));
+  const listView = (setupList: DeviceView["setupList"], shows: string, label: string): DeviceView =>
+    deviceViewPayloadSchema.parse({
+      deviceId: "device-1",
+      screen: setupList?.id === "tower" ? "tower-wake" : "setup",
+      shows,
+      heroes: [],
+      actions: [{ promptId: "list-done", actionId: "continue", label, open: true }],
+      setupList,
+    });
+
+  it("follows the TV's list with one Done, and does not repeat it", () => {
+    const markup = html(
+      listView({ id: "game", title: "This game", rows: rows("now", "now") }, "This game", "Done"),
+    );
+    expect(markup).toContain("Follow the list on the TV.");
+    expect(markup).not.toContain("Row 0.");
+    expect(markup.match(/data-action-id=/gu)).toHaveLength(1);
+  });
+
+  it("names the Tower's own row, and what the Tower answered under it", () => {
+    const list = { id: "tower" as const, title: "The Tower", rows: rows("done", "now", "next") };
+    const markup = html(listView(list, "The Tower did not answer.", "Connect the Tower"));
+    expect(markup).toContain("Row 1.");
+    expect(markup).toContain('data-tower-answer=""');
+    expect(markup).toContain("The Tower did not answer.");
+    const done = html(listView({ ...list, rows: rows("done", "done", "done") }, "Ready", "Done"));
+    expect(done).toContain("Everything on the TV’s list is done.");
+  });
+
+  it("puts the first-move line above the moves, only when it was sent one", () => {
+    const walk = {
+      promptId: "walk--hero-a--N-muted-forest",
+      actionId: "walk",
+      label: "Muted Forest",
+      slot: "NE" as const,
+      open: true as const,
+    };
+    const map = mapMarkup(html({ ...view([walk]), firstMoveHint: "Enter, or walk." }));
+    expect(map.indexOf("Enter, or walk.")).toBeGreaterThan(0);
+    expect(map.indexOf("Enter, or walk.")).toBeLessThan(map.indexOf("Muted Forest"));
+    expect(html(view([walk]))).not.toContain("data-first-move");
+  });
+});

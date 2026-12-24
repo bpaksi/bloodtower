@@ -154,22 +154,22 @@ test(
       await page.goto(`/join?code=${session.host.joinCode}`);
       await expect(page).toHaveURL(/\/device/);
       await expect(mainOf(page)).toHaveAttribute("data-screen", "base-board");
-      await expectStep(page, "Base board", /Set the tower on the board\./);
+      await expectStep(page, "The Board", /^Follow the list on the TV\./);
       const setUp = mainOf(page).locator('button[data-prompt-id="base-board-done"]');
-      await expect(setUp).toHaveAccessibleName("Board is set up");
+      await expect(setUp).toHaveAccessibleName("Done: the Board is ready");
       await act(page, "base-board-done", "board-set-up");
 
       await untilScreen(page, "tower-choice");
-      await expectStep(page, "Tower", "Wake the tower, or play tonight without it?");
+      await expectStep(page, "Tower", "Use the Tower tonight?");
       const primary = mainOf(page).locator('[data-primary="true"]');
       await expect(primary).toHaveCount(1);
-      await expect(primary).toHaveAccessibleName("Connect Tower");
-      await expect(primary).toHaveAttribute("data-action", "tower-connect");
+      await expect(primary).toHaveAccessibleName("Use the Tower");
+      await expect(primary).toHaveAttribute("data-prompt-id", "tower-connect");
       const skip = mainOf(page).locator('[data-action="play-without-tower"]');
       await expect(skip).toHaveCount(1);
-      await expect(skip).toHaveAccessibleName("Play without Tower");
+      await expect(skip).toHaveAccessibleName("Play without the Tower");
       await expect(skip).not.toHaveAttribute("data-primary", "true");
-      for (const name of ["Connect tower", "Play without tower", "Skip", "Next", "Continue"]) {
+      for (const name of ["Connect the Tower", "Skip", "Next", "Continue"]) {
         await expect(mainOf(page).getByRole("button", { name, exact: true })).toHaveCount(0);
       }
       expect(session.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);

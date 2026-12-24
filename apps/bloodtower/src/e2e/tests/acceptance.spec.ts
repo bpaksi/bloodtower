@@ -7,6 +7,7 @@ import {
   enterWithTower,
   finishPieceCheck,
   finishTonight,
+  finishTowerList,
   gateControls,
   holdHeroesFromTest,
   installSessionSocketHook,
@@ -267,6 +268,8 @@ test("core: one winner per press, private wire, disconnect pause, run from event
       await expect(deviceMain(pageB)).toHaveAttribute("data-screen", "tower-choice", {
         timeout: 20_000,
       });
+      await act(pageA, "tower-connect", "confirm");
+      await expect(deviceMain(pageB)).toHaveAttribute("data-screen", "tower-wake");
       gateA.hold();
       gateB.hold();
       // Both presses are held at the gate until released together, so no ack comes yet: a plain
@@ -281,16 +284,14 @@ test("core: one winner per press, private wire, disconnect pause, run from event
       await gateB.held(1);
       expect(releaseTogether(gateA, gateB)).toBe(2);
       await expect
-        .poll(() => host.loadRun().presses.filter((press) => press.promptId === "tower-connect"))
+        .poll(() => host.loadRun().presses.filter((press) => press.action === "tower-connect"))
         .toHaveLength(2);
-      const connects = host.loadRun().presses.filter((press) => press.promptId === "tower-connect");
+      const connects = host.loadRun().presses.filter((press) => press.action === "tower-connect");
       expect(connects.filter((press) => press.winner)).toHaveLength(1);
       expect(tower.sent().filter((item) => item.type === "connect")).toHaveLength(1);
     });
 
-    await act(pageA, "tower-calibrate", "tower-calibrate");
-    await act(pageA, "tower-facing-light", "tower-light-side");
-    await act(pageA, "tower-facing-N", "tower-facing");
+    await finishTowerList(pageA);
     await setSoundAndKeep(pageA);
     await act(pageA, `continue-pick-story-${STORY_ID}`, "continue");
     await act(pageA, "continue-game-settings", "continue");

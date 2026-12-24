@@ -88,6 +88,11 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
       ...(state.hint ? { hint: state.hint } : {}),
       ...(state.gear ? { gear: state.gear } : {}),
       ...(state.chance ? { chance: state.chance } : {}),
+      ...(state.setupList ? { setupList: state.setupList } : {}),
+      ...(state.opensTogether ? { opensTogether: true } : {}),
+      ...(state.firstMove
+        ? { firstMove: { line: state.firstMove.line, group: state.firstMove.group } }
+        : {}),
       // Game settings only: the session screen's rating is each iPad's own and stays off the TV.
       ...(state.screen === "game-settings" && state.settings && state.settings.length > 0
         ? {
@@ -141,6 +146,12 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
       (holdsPresent || !action.promptId.startsWith(EVENT_CHOICE_PREFIX)),
   );
 
+  // The first-move line is the acting group's to answer, so only its iPads carry it (DEC-963).
+  const firstMove = held ? null : (state.firstMove ?? null);
+  const movesFirst = state.heroes.some(
+    (hero) => hero.deviceId === audience.deviceId && firstMove?.heroIds.includes(hero.id),
+  );
+
   return deviceViewPayloadSchema.parse({
     deviceId: audience.deviceId,
     screen: state.screen,
@@ -170,6 +181,8 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
     ...(state.settingFocus ? { settingFocus: state.settingFocus } : {}),
     ...(state.help ? { help: state.help } : {}),
     ...(state.chance ? { chance: state.chance } : {}),
+    ...(state.setupList ? { setupList: state.setupList } : {}),
+    ...(firstMove && movesFirst ? { firstMoveHint: firstMove.ipad } : {}),
     ...(state.gear ? { gear: state.gear } : {}),
     ...(state.pieceCheck ? { pieceCheck: state.pieceCheck } : {}),
     ...(state.skullCount ? { skullCount: state.skullCount } : {}),

@@ -63,10 +63,15 @@ import {
   failFacing,
   finishEnter,
   finishFacing,
+  finishTower,
   firstDeviceJoined,
+  listLost,
+  moveTower,
   PLAY_WITHOUT_TOWER_PROMPT,
   TOWER_CALIBRATE_PROMPT,
   TOWER_CONNECT_PROMPT,
+  TOWER_LIST_DONE_PROMPT,
+  TOWER_USE_ACTION,
 } from "./enter.ts";
 import { type ShellEvent, shellEventSchema } from "./events.ts";
 import { facingLost, forgetFacing, pressFacing, putOutFacingLight } from "./facing.ts";
@@ -122,15 +127,23 @@ import {
   ensureReconnectOffers,
   matchOffer,
   requestCheckpoint,
+  requestTowerCommand,
   takePendingCheckpoint,
   takePendingOutcomeShown,
   takePendingTowerCommands,
 } from "./shellRef.ts";
 import { applySkullCount, stopNeedsCounts } from "./skullCount.ts";
 import { ensureSkullOffers, pressSkulls, senseSkulls, settleLooseSkulls } from "./skullDrops.ts";
-import { answerVolume, applyVolumeResult, pressVolume, VOLUME_TEST_SOUND } from "./sound.ts";
+import {
+  answerVolume,
+  applyVolumeResult,
+  DEFAULT_TOWER_VOLUME,
+  GAME_START_SOUND,
+  pressVolume,
+  VOLUME_TEST_SOUND,
+} from "./sound.ts";
 import { type HintHold, initialShellState, type ShellState } from "./state.ts";
-import { configureStoryPlay, startTuningFor, storyAsStarted } from "./storyPlay.ts";
+import { configureStoryPlay, startedPlayFor, startTuningFor, storyAsStarted } from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
 import { captureHintHold, heroName, settingRows } from "./view.ts";
 
@@ -374,15 +387,20 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
       .filter((heroId) => next.holdings[heroId] != null)
       .slice(0, partySize(next));
     const started = storyAsStarted(story?.play, next.startTuning);
+    const { start, firstMove } = next.startedPlay ?? {
+      start: next.playContent.start,
+      firstMove: null,
+    };
     next.play = initPlayState(next.seed, {
       ...next.playContent,
       // Before the play exists: its day clock is made with it, on these numbers.
       ...(started.tuning === undefined ? {} : { tuning: started.tuning }),
-      start: {
-        ...next.playContent.start,
-        assignments: seatAtCitadels(next.playContent.start.assignments, seated),
-      },
+      start: { ...start, assignments: seatAtCitadels(start.assignments, seated) },
     });
+    if (firstMove) {
+      const { line, solo, ipad } = firstMove;
+      next.play.firstMove = { line: seated.length === 1 ? (solo ?? line) : line, ipad };
+    }
     // C3/12: each seated hero's hit points from the hero card, and the starting purse split
     // across the party. A value the card or the purse does not give stays unknown.
     seedHeroSheets(
@@ -454,7 +472,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
 
   if (e.kind === "tower-snapshot") {
     const next = { ...state, tower: e.tower, eventSeq: eventSeq + 1 };
-    if (facingLost(next, e.tower)) failFacing(next);
+    if (facingLost(next, e.tower) || listLost(next, e.tower)) failFacing(next);
     pauseIfNeeded(next);
     rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
@@ -995,7 +1013,14 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     ) {
       return withEffects({ ...state, eventSeq: eventSeq + 1 }, effects);
     }
-    const prompt = matchOffer(state, e.promptId, e.actionId) ?? state.loops.prompt;
+    // The Tower choice used to connect at once. A log from then still holds that press.
+    const oldConnect =
+      state.enter?.step === "choice" &&
+      e.promptId === TOWER_CONNECT_PROMPT &&
+      e.actionId === "tower-connect";
+    const prompt = oldConnect
+      ? { promptId: e.promptId, actionId: e.actionId, open: true }
+      : (matchOffer(state, e.promptId, e.actionId) ?? state.loops.prompt);
     if (
       !prompt ||
       prompt.promptId !== e.promptId ||
@@ -1040,10 +1065,19 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       next.enter = { step: "choice", failed: false };
     } else if (
       e.promptId === TOWER_CONNECT_PROMPT &&
-      e.actionId === "tower-connect" &&
+      e.actionId === TOWER_USE_ACTION &&
       next.enter?.step === "choice"
     ) {
-      next.enter = { step: "connecting", failed: false };
+      // Choosing the Tower sends it nothing: the table has yet to stand it up.
+      next.enter = { step: "use", failed: false, list: true };
+    } else if (e.promptId === TOWER_LIST_DONE_PROMPT && next.enter?.step === "ready") {
+      finishTower(next, effects);
+    } else if (
+      e.promptId === TOWER_CONNECT_PROMPT &&
+      e.actionId === "tower-connect" &&
+      (next.enter?.step === "choice" || next.enter?.step === "use")
+    ) {
+      moveTower(next, "connecting");
       next.towerLinked = true;
       effects.push({ kind: "tower-command", v: 1, capabilityId: "tower.connect", params: {} });
     } else if (
@@ -1051,13 +1085,13 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       e.actionId === "tower-calibrate" &&
       next.enter?.step === "calibrate"
     ) {
-      next.enter = { step: "calibrating", failed: false };
+      moveTower(next, "calibrating");
       forgetFacing(next);
       effects.push({ kind: "tower-command", v: 1, capabilityId: "tower.calibrate", params: {} });
     } else if (
       e.promptId === PLAY_WITHOUT_TOWER_PROMPT &&
       e.actionId === "play-without-tower" &&
-      next.enter?.step === "choice"
+      (next.enter?.step === "choice" || next.enter?.step === "use")
     ) {
       next.towerChoice = "without";
       next.towerLinked = false;
@@ -1173,6 +1207,9 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           .map((hero) => hero.id)
           .filter((heroId) => next.holdings[heroId] != null);
         next.startTuning = startTuningFor(story?.play);
+        next.startedPlay = next.playContent
+          ? startedPlayFor(story?.play, next.playContent.start)
+          : null;
       }
       if (local.phase === "play" && before.phase !== "play" && !next.resumedFromAutosave) {
         const gameId = next.activeGameId ?? `game-${next.eventSeq}`;
@@ -1184,6 +1221,13 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           day: 1,
         };
         effects.push({ kind: "autosave-write", v: 1, gameId });
+        // CUE-001: the press that starts the story sounds the Tower once, if it is in play.
+        if (next.towerLinked) {
+          requestTowerCommand("sound.play-stateful", {
+            soundIndex: GAME_START_SOUND,
+            volume: next.keptVolume ?? DEFAULT_TOWER_VOLUME,
+          });
+        }
       }
       afterOpening(next, beforeOpening);
       if (local.phase === "done" && next.stage === "ended") {

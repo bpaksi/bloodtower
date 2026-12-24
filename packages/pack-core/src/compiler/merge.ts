@@ -24,6 +24,7 @@ type StoryGameplay = Pick<
   | "day"
   | "start"
   | "setup"
+  | "first_move"
   | "game"
   | "chapters"
   | "seals"
@@ -309,6 +310,7 @@ export function mergePacks(
       day: story.day,
       start: story.start,
       setup: story.setup,
+      first_move: story.first_move,
       game: story.game,
       chapters: story.chapters,
       seals: story.seals,

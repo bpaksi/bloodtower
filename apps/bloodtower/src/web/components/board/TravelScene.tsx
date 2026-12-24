@@ -37,6 +37,7 @@ export function TravelScene({
   stage,
   plate,
   waiting,
+  first,
 }: {
   table: Table;
   /** The beat on stage, for the story's picture of a first arrival. */
@@ -44,6 +45,8 @@ export function TravelScene({
   plate: boolean;
   /** Say who the table waits for: on the plate, or along the foot under a day panel. */
   waiting: boolean;
+  /** Who moves first, while the first-move line is on the TV (UI-069). */
+  first?: string | undefined;
 }) {
   const [lost, setLost] = useState<readonly string[]>([]);
   const group = followedGroup(table);
@@ -123,6 +126,12 @@ export function TravelScene({
             <p className="bt-travel-name" data-travel-place="">
               {group.spaceName}
             </p>
+            {/* @bt-visual-ignore: turn 1's own words on the plate */}
+            {first ? (
+              <p className="bt-travel-first" data-travel-first="">
+                First to move: {first}
+              </p>
+            ) : null}
             {/* @bt-visual-ignore: a quest's sign is optional copy on the plate */}
             {sign ? (
               <p className="bt-travel-sign" data-travel-sign={sign.at} data-sign-of={sign.questId}>

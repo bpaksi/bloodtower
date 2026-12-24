@@ -1,8 +1,9 @@
 import { basename } from "node:path";
 import { type RuntimePack, storyRouteOf } from "@dark-tower/pack-core";
-import type { PlayContent } from "../../engine/loops/chapter/playState.ts";
+import type { PlayContent, StoryStart } from "../../engine/loops/chapter/playState.ts";
 import { BOARD_LINE_IDS } from "../../engine/loops/game/boardLines.ts";
 import { OUTCOME_LINE_IDS } from "../../engine/loops/game/outcomeLine.ts";
+import { GAME_LIST_STEP } from "../../engine/loops/game/setupFlow.ts";
 import { mergeSetupSteps, type ShellStory } from "../../engine/loops/session/pack.ts";
 import {
   PROVING_GROUNDS_BOARD,
@@ -137,6 +138,22 @@ const bossesFrom = (manifest: RuntimePack): Record<string, string> => {
   return bosses;
 };
 
+/** The pack's start, without anything the engine does not read. */
+const startFrom = (manifest: RuntimePack): StoryStart | null => {
+  if (!manifest.start) return null;
+  const { start } = manifest;
+  const assignments = start.assignments.map(({ hero, kingdom }) => ({ hero, kingdom }));
+  return start.mode === "all-same"
+    ? { mode: start.mode, space: start.space, assignments }
+    : { mode: start.mode, assignments };
+};
+
+/** The space an all-same start names, when the Board has no such space. */
+const unknownStart = (manifest: RuntimePack): string | null =>
+  manifest.start?.mode === "all-same" && !PROVING_GROUNDS_BOARD.spaceById.has(manifest.start.space)
+    ? manifest.start.space
+    : null;
+
 const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayData => {
   const manifest = pack.manifest;
   const tuning = manifest.tuning;
@@ -153,6 +170,7 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
   }));
   const placements = placementsFrom(manifest);
   const bosses = bossesFrom(manifest);
+  const start = startFrom(manifest);
   const route = storyRouteOf(chapterQuests);
   return {
     narration: narrationFrom(pack),
@@ -160,6 +178,8 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
     ...(tuning ? { tuning } : {}),
     ...(placements.length > 0 ? { placements } : {}),
     ...(Object.keys(bosses).length > 0 ? { bosses } : {}),
+    ...(start ? { start } : {}),
+    ...(manifest.first_move ? { firstMove: manifest.first_move } : {}),
     chapters: tuning
       ? {
           chapters: chapterQuests.map((chapter) => ({
@@ -190,19 +210,11 @@ const missingForPlay = (manifest: RuntimePack): string[] =>
 
 /** The board graph a story plays on: the physical board, with the story's start. */
 const playContentFor = (manifest: RuntimePack): PlayContent | null => {
-  if (!manifest.start) return null;
+  const start = startFrom(manifest);
+  if (!start) return null;
   const sameAsBase = JSON.stringify(manifest.start) === JSON.stringify(PROVING_GROUNDS_PLAY.start);
   if (sameAsBase) return PROVING_GROUNDS_PLAY;
-  return {
-    board: PROVING_GROUNDS_BOARD,
-    start: {
-      mode: manifest.start.mode,
-      assignments: manifest.start.assignments.map((row) => ({
-        hero: row.hero,
-        kingdom: row.kingdom,
-      })),
-    },
-  };
+  return { board: PROVING_GROUNDS_BOARD, start };
 };
 
 const storyFrom = (pack: CompiledPack, issues: PackLoadIssue[]): ShellStory => {
@@ -216,7 +228,16 @@ const storyFrom = (pack: CompiledPack, issues: PackLoadIssue[]): ShellStory => {
       message: `P2-1: story ${pack.id} has no ${missing.join(", ")}, so it is listed as Not ready.`,
     });
   }
-  const playable = (manifest.playable ?? true) && missing.length === 0;
+  const nowhere = unknownStart(manifest);
+  if (nowhere !== null) {
+    issues.push({
+      rule: "P2-1",
+      file: `${pack.id}/manifest.json`,
+      path: "start.space",
+      message: `P2-1: story ${pack.id} starts on "${nowhere}", which is not on the Board, so it is listed as Not ready.`,
+    });
+  }
+  const playable = (manifest.playable ?? true) && missing.length === 0 && nowhere === null;
   const tuningHeroes = manifest.tuning?.heroes;
   const heroes = (manifest.heroes ?? []).map((hero) => {
     // The tuning key for the magic user is `magic_user`; a role with no row leaves fight and hit
@@ -251,9 +272,13 @@ const storyFrom = (pack: CompiledPack, issues: PackLoadIssue[]): ShellStory => {
       options: setting.options.map((option) => ({ id: option.id, label: option.label })),
       default: setting.default,
     })),
-    setup: mergeSetupSteps(
-      (manifest.setup ?? []).map((step) => ({ id: step.id, label: step.label })),
-    ),
+    ...(manifest.setup && "markers" in manifest.setup
+      ? { setup: [GAME_LIST_STEP], setupManifest: manifest.setup }
+      : {
+          setup: mergeSetupSteps(
+            (manifest.setup ?? []).map((step) => ({ id: step.id, label: step.label })),
+          ),
+        }),
     heroes,
     ...(playable ? { play: storyPlayData(pack, issues) } : {}),
   };

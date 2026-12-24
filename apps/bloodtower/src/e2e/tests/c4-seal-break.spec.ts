@@ -160,11 +160,12 @@ const openTable = async (
 /** What a table presses after a restart to get back to play: nothing reconnects by itself. */
 const BACK_TO_PLAY = [
   'button[data-action-id="reconnect"]',
-  'button[data-action-id="tower-connect"]',
+  'button[data-prompt-id="tower-connect"]',
   'button[data-action-id="tower-calibrate"]',
   'button[data-prompt-id="tower-facing-N"]',
   'button[data-action-id="tower-facing-same"]',
   'button[data-action-id="tower-light-side"]',
+  'button[data-prompt-id="tower-list-done"]',
   'button[data-prompt-id="volume-1"]',
   'button[data-prompt-id="volume-keep"]',
   'button[data-action-id="turn-drums"]',

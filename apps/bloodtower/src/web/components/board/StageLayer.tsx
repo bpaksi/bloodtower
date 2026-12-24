@@ -131,6 +131,26 @@ export const pinnedStageLibrary = (
   return { ...library, assets, characters };
 };
 
+/** The assets an asset plays, itself among them. */
+const hasVoice = (assets: Readonly<Record<string, RuntimeAsset>>, ref: string): boolean => {
+  const asset = Object.hasOwn(assets, ref) ? assets[ref] : undefined;
+  if (asset?.type === "atomic") return asset.kind === "voice";
+  return asset?.type === "composite" && (asset.layers.voice ?? asset.layers.speaker) !== undefined;
+};
+
+/**
+ * The library for the heroes' first arrival as day 1 opens (#1183): the scene without the steps that
+ * speak, because the opening has just said them. A scene that only speaks is left as it is.
+ */
+export const silentArrivalLibrary = (library: StageLibrary, ref: string | null): StageLibrary => {
+  const chain =
+    ref !== null && Object.hasOwn(library.assets, ref) ? library.assets[ref] : undefined;
+  if (ref === null || chain?.type !== "chain") return library;
+  const steps = chain.steps.filter((step) => !hasVoice(library.assets, step.ref));
+  if (steps.length === 0) return library;
+  return { ...library, assets: { ...library.assets, [ref]: { ...chain, steps } } };
+};
+
 const logStageError = (message: string, code: StageErrorCode | typeof STAGE_MANIFEST_LOAD) => {
   // The next beat took a sound off the stage before it started: the player already moved on, so
   // nothing is lost (decision 0003: an expected, fully recovered outcome is a debug line).
@@ -183,10 +203,11 @@ export function StageLayer({ stage, muted }: { stage: StageBeatView | null; mute
   const seq = stage?.seq ?? null;
   const picks = stage?.picks ?? null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `seq` names the beat; `picks` is its data.
-  const pinned = useMemo(
-    () => (library && picks ? pinnedStageLibrary(library, picks) : null),
-    [library, seq],
-  );
+  const pinned = useMemo(() => {
+    if (!library || !stage || !picks) return null;
+    const own = stage.context.game_start ? silentArrivalLibrary(library, stage.ref) : library;
+    return pinnedStageLibrary(own, picks);
+  }, [library, seq]);
 
   const slot = useSyncExternalStore(subscribeStageSlot, getStageSlot, getServerStageSlot);
 

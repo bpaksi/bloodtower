@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { TEST_STORY } from "./pack.ts";
+import { BOARD_LIST_ROWS } from "./setupList.ts";
 import { initialShellState } from "./state.ts";
 import { stepShell } from "./stepShell.ts";
-import { BASE_BOARD_STEPS, projectShellView } from "./view.ts";
+import { projectShellView } from "./view.ts";
 
 const press = (promptId: string, actionId: string): PressEvent => ({
   kind: "press",
@@ -44,7 +45,7 @@ describe("startup board copy", () => {
 
     state = stepShell(state, { kind: "device-join", v: 1, deviceId: "ipad-0" }).state;
     expect(state.screen).toBe("base-board");
-    expect(projectShellView(state).levels.at(-1)?.shows.split("\n")).toEqual([...BASE_BOARD_STEPS]);
+    expect(projectShellView(state).levels.at(-1)?.shows.split("\n")).toEqual([...BOARD_LIST_ROWS]);
     state = run(state, [
       press("base-board-done", "board-set-up"),
       press("play-without-tower", "play-without-tower"),
