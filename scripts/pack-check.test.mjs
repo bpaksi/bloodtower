@@ -106,16 +106,51 @@ describe("pack-check", () => {
     assert.match(summary, /is a draft/);
   });
 
+  it("with --since, refuses new media with no status and lists what is newly final (#1315)", async () => {
+    const into = join(work, `case-${++counter}`);
+    const dir = copyPack(
+      "base",
+      (pack) => {
+        // A copy of a picture the pack has, under two new ids.
+        const known = pack.assets["bd.dawn"];
+        assert.equal(known.status, undefined);
+        pack.assets["bd.no-status"] = { ...known };
+        pack.assets["bd.approved"] = { ...known, status: "final" };
+      },
+      into,
+    );
+    const plain = await packCheck({ packDir: dir, cwd: ROOT });
+    assert.deepEqual(plain.errors, []);
+
+    // Against its own folder, and against the folder of packs it is in.
+    for (const since of [join(FIXTURE, "base"), FIXTURE]) {
+      const report = await packCheck({ packDir: dir, since, cwd: ROOT });
+      assert.equal(report.exitCode, 1);
+      assert.equal(report.errors.length, 1, report.errors.join("\n"));
+      assert.match(report.errors[0], /bd\.no-status rule=draft-guard .*no status/);
+      assert.equal(report.finals.length, 1);
+      assert.match(summaryMarkdown(report), /### Newly final \(1\)[^#]*bd\.approved/);
+    }
+    // Nothing changed: an asset that never had a status is left alone.
+    const same = await packCheck({ packDir: "packs/fixture", since: "packs/fixture", cwd: ROOT });
+    assert.deepEqual([same.errors, same.finals], [[], []]);
+    const unknown = await packCheck({ packDir: dir, since: "no-such-commit", cwd: ROOT });
+    assert.match(unknown.errors.join("\n"), /cannot compare .* with no-such-commit/);
+  });
+
   it("reads <pack folder> [--base <folder>] and refuses anything else", () => {
     assert.deepEqual(parseArgs(["pack"]), {
       packDir: "pack",
       baseDir: undefined,
       drafts: false,
+      since: undefined,
     });
-    const withBase = { packDir: "pack", baseDir: "b", drafts: false };
+    const withBase = { packDir: "pack", baseDir: "b", drafts: false, since: undefined };
     assert.deepEqual(parseArgs(["--", "pack", "--base", "b"]), withBase);
     assert.deepEqual(parseArgs(["--base", "b", "pack"]), withBase);
     assert.equal(parseArgs(["pack", "--drafts"])?.drafts, true);
+    assert.equal(parseArgs(["pack", "--since", "HEAD~1"])?.since, "HEAD~1");
+    assert.equal(parseArgs(["pack", "--since"]), undefined);
     assert.equal(parseArgs([]), undefined);
     assert.equal(parseArgs(["pack", "--base"]), undefined);
     assert.equal(parseArgs(["pack", "other"]), undefined);

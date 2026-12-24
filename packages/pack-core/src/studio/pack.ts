@@ -1,10 +1,16 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicKindSchema, type SourceAsset } from "../assets.ts";
 import { SOURCE_FILE } from "../compiler/compile.ts";
 import { writeAtomic } from "../compiler/media.ts";
 import { type MergedPack, mergePacks } from "../compiler/merge.ts";
-import { PACK_V3_FORMAT, type SourcePack, sourcePackSchema } from "../source.ts";
+import {
+  PACK_V3_FORMAT,
+  type SourceBasePack,
+  type SourcePack,
+  sourcePackSchema,
+} from "../source.ts";
 
 /** A studio failure with a code the person can look up. Never thrown for a gap: gaps are needs. */
 export class StudioError extends Error {
@@ -26,6 +32,8 @@ export const STUDIO_CODE = {
   badBase: "PS-PACK-3",
   /** The story does not merge over its base (a duplicate id, a bad override). */
   badMerge: "PS-PACK-4",
+  /** `pack.json` was changed by someone else after it was read. */
+  changed: "PS-PACK-5",
   /** Not an atomic media asset of this pack. */
   unknownId: "PS-ID-1",
   /** The asset is final; redoing it needs `--final`. */
@@ -44,6 +52,16 @@ export const STUDIO_CODE = {
   badGlow: "PS-GLOW-1",
   /** A voice take's `line.json` cannot be read or is not asset-studio's shape. */
   badTiming: "PS-LINE-1",
+  /** No beat with this id. */
+  unknownBeat: "PS-BEAT-1",
+  /** A file `beat add` cannot use, or a place it cannot go. */
+  badAdd: "PS-BEAT-2",
+  /** The compiler would refuse the pack with this edit. */
+  refused: "PS-BEAT-3",
+  /** The earlier version to compare with cannot be read. */
+  badSince: "PS-BEAT-4",
+  /** Pictures of a beat cannot be taken. */
+  shots: "PS-BEAT-5",
 } as const;
 
 export const errorText = (error: unknown): string =>
@@ -62,15 +80,26 @@ export interface StudioPack {
   merged: MergedPack;
   /** The folder each source pack's media is read from. */
   dirs: Record<string, string>;
+  /** A story's base pack, read-only. */
+  base?: SourceBasePack | undefined;
+  /** The hash of `pack.json` as it was read or last saved here, so a save sees another's change. */
+  savedHash: string;
   /** Ids of the characters this pack defines or overrides. */
   ownCharacters: Set<string>;
 }
 
-const readPack = async (dir: string): Promise<{ raw: Json; source: SourcePack }> => {
+const hashOf = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+const readPack = async (
+  dir: string,
+): Promise<{ raw: Json; source: SourcePack; savedHash: string }> => {
   const file = join(dir, SOURCE_FILE);
   let raw: unknown;
+  let savedHash: string;
   try {
-    raw = JSON.parse(await readFile(file, "utf8"));
+    const text = await readFile(file, "utf8");
+    savedHash = hashOf(text);
+    raw = JSON.parse(text);
   } catch (error) {
     throw new StudioError(STUDIO_CODE.noPack, `cannot read ${file}: ${errorText(error)}`);
   }
@@ -84,7 +113,7 @@ const readPack = async (dir: string): Promise<{ raw: Json; source: SourcePack }>
       .map((item) => `${item.path.join(".") || "(pack)"}: ${item.message}`);
     throw new StudioError(STUDIO_CODE.badPack, `${file} is not valid:\n  ${first.join("\n  ")}`);
   }
-  return { raw: raw as Json, source: parsed.data };
+  return { raw: raw as Json, source: parsed.data, savedHash };
 };
 
 /** Open a Source Pack folder. A story pack needs its base pack folder. */
@@ -92,13 +121,14 @@ export async function loadStudioPack(
   dir: string,
   options: { baseDir?: string | undefined } = {},
 ): Promise<StudioPack> {
-  const { raw, source } = await readPack(dir);
+  const { raw, source, savedHash } = await readPack(dir);
   if (source.kind === "base") {
     const { pack } = mergePacks(source);
     return {
       dir,
       source,
       raw,
+      savedHash,
       merged: pack,
       dirs: { [source.id]: dir },
       ownCharacters: new Set(Object.keys(source.characters)),
@@ -129,6 +159,8 @@ export async function loadStudioPack(
     dir,
     source,
     raw,
+    savedHash,
+    base: base.source,
     merged: pack,
     dirs: { [base.source.id]: options.baseDir, [source.id]: dir },
     ownCharacters: new Set([
@@ -180,7 +212,8 @@ export const atomicOf = (
 };
 
 /**
- * Validate the edited raw pack and write it whole. Nothing here ever sets `status: "final"`:
+ * Validate the edited raw pack and write it whole. Refuses when `pack.json` is not the one that was
+ * read, so an edit made meanwhile, by a person or another session, is never written over. Nothing here ever sets `status: "final"`:
  * approving an asset is the person's decision in the studio UI, never a CLI's (DEC-384).
  */
 export async function saveStudioPack(pack: StudioPack): Promise<void> {
@@ -191,7 +224,22 @@ export async function saveStudioPack(pack: StudioPack): Promise<void> {
       `the edited pack ${pack.source.id} is not valid, so it was not written: ${parsed.error.issues[0]?.message ?? "unknown"}`,
     );
   }
-  await writeAtomic(join(pack.dir, SOURCE_FILE), `${JSON.stringify(pack.raw, null, 2)}\n`);
+  const file = join(pack.dir, SOURCE_FILE);
+  let now: string;
+  try {
+    now = hashOf(await readFile(file, "utf8"));
+  } catch (error) {
+    throw new StudioError(STUDIO_CODE.noPack, `cannot read ${file}: ${errorText(error)}`);
+  }
+  if (now !== pack.savedHash) {
+    throw new StudioError(
+      STUDIO_CODE.changed,
+      `${file} was changed by someone else after it was read, so nothing was written. Run it again.`,
+    );
+  }
+  const text = `${JSON.stringify(pack.raw, null, 2)}\n`;
+  await writeAtomic(file, text);
+  pack.savedHash = hashOf(text);
 }
 
 /** Mark a raw asset entry as a draft: the only status the studio core ever writes. */

@@ -15,6 +15,7 @@
     "pack:lint": "pnpm --dir apps/bloodtower pack:lint",
     "pack:lint:all": "pnpm --dir apps/bloodtower pack:lint:all",
     "pack:check": "node scripts/pack-check.mjs",
+    "beat": "node scripts/beat.mjs",
     "assets:needs": "node packages/pack-core/src/studio/main.ts needs",
     "assets:import": "node packages/pack-core/src/studio/main.ts import",
     "assets:render": "node packages/pack-core/src/studio/main.ts render",

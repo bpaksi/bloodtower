@@ -3,7 +3,12 @@ import { join } from "node:path";
 import type { SourceAsset } from "../assets.ts";
 import type { SourceBeatBinding } from "../beats/binding.ts";
 import { type RuntimePack, runtimePackSchema } from "../runtime.ts";
-import { PACK_V3_FORMAT, type SourcePack, sourcePackSchema } from "../source.ts";
+import {
+  PACK_V3_FORMAT,
+  type SourceBasePack,
+  type SourcePack,
+  sourcePackSchema,
+} from "../source.ts";
 import {
   type CompileMode,
   cycleIssues,
@@ -15,7 +20,14 @@ import {
   withoutEmptyMasks,
 } from "./checks.ts";
 import { type CompileIssue, issue, schemaIssues } from "./issues.ts";
-import { type MediaSync, mediaIssues, mediaPath, syncMedia, writeAtomic } from "./media.ts";
+import {
+  type MediaCopy,
+  type MediaSync,
+  mediaIssues,
+  mediaPath,
+  syncMedia,
+  writeAtomic,
+} from "./media.ts";
 import { type MergedPack, mergePacks } from "./merge.ts";
 
 /** A source pack folder holds its pack here; media paths are relative to the folder. */
@@ -155,6 +167,55 @@ function runtimeOf(pack: MergedPack): unknown {
   };
 }
 
+/** What the compiler finds in one source pack, before it writes anything. */
+export interface SourceCheck {
+  /** The runtime pack, when it is one the host can read. */
+  runtime?: RuntimePack | undefined;
+  issues: CompileIssue[];
+  /** The media to put in the compiled folder. */
+  copies: MediaCopy[];
+}
+
+/**
+ * Every rule the compiler holds a pack to, on a source pack that is already read, over its base when
+ * it is a story. `dirs` is the folder each source pack's media is in. It writes nothing, so an editor
+ * can ask what an edit would break before it saves it.
+ */
+export async function checkSources(
+  source: SourcePack,
+  base: SourceBasePack | undefined,
+  dirs: Record<string, string>,
+  mode: CompileMode,
+): Promise<SourceCheck> {
+  if (source.kind === "story" && base === undefined) {
+    throw new Error(`story ${source.id} is checked over its base pack ${source.extends}.`);
+  }
+  const { pack, issues: found } =
+    source.kind === "story" && base !== undefined
+      ? mergePacks(base, source)
+      : mergePacks(source as SourceBasePack);
+  const kept = withoutEmptyMasks(pack, mode);
+  const issues = [
+    ...found,
+    ...storyIssues(pack),
+    ...cycleIssues(pack),
+    ...timelineCheckIssues(pack),
+    ...maskIssues(pack),
+    ...draftIssues(pack, mode),
+    ...emptyPoolIssues(pack),
+    ...kept.issues,
+  ];
+  const runtime = runtimePackSchema.safeParse(runtimeOf(kept.pack));
+  if (!runtime.success) issues.push(...schemaIssues(runtime.error, pack.id, "runtime-schema"));
+  const files = await mediaIssues(pack, dirs, mode);
+  issues.push(...files.issues);
+  return {
+    ...(runtime.success ? { runtime: runtime.data } : {}),
+    issues,
+    copies: files.copies,
+  };
+}
+
 /**
  * Compile a Source Pack folder into a Compiled Runtime Pack folder, `<outDir>/<pack id>/`:
  * `manifest.json` plus the media it names under `media/<source pack>/`. A story pack is merged over
@@ -185,7 +246,7 @@ export async function compilePack(
   if (!source) return finish();
   const dirs: Record<string, string> = { [source.id]: options.sourceDir };
 
-  let merged: ReturnType<typeof mergePacks>;
+  let base: SourceBasePack | undefined;
   if (source.kind === "story") {
     if (options.baseDir === undefined) {
       issues.push(
@@ -200,9 +261,9 @@ export async function compilePack(
       );
       return finish(source.id);
     }
-    const base = await readSource(options.baseDir, issues);
-    if (!base) return finish(source.id);
-    if (base.kind !== "base" || base.id !== source.extends) {
+    const read = await readSource(options.baseDir, issues);
+    if (!read) return finish(source.id);
+    if (read.kind !== "base" || read.id !== source.extends) {
       issues.push(
         issue(
           "error",
@@ -210,59 +271,40 @@ export async function compilePack(
           "pack-wrong-base",
           source.id,
           "extends",
-          `story ${source.id} extends ${source.extends}, but ${options.baseDir} is ${base.kind} pack ${base.id}.`,
+          `story ${source.id} extends ${source.extends}, but ${options.baseDir} is ${read.kind} pack ${read.id}.`,
         ),
       );
       return finish(source.id);
     }
+    base = read;
     dirs[base.id] = options.baseDir;
-    merged = mergePacks(base, source);
-  } else {
-    merged = mergePacks(source);
   }
-  const { pack } = merged;
-  issues.push(
-    ...merged.issues,
-    ...storyIssues(pack),
-    ...cycleIssues(pack),
-    ...timelineCheckIssues(pack),
-    ...maskIssues(pack),
-    ...draftIssues(pack, mode),
-    ...emptyPoolIssues(pack),
-  );
+  const { runtime, issues: found, copies } = await checkSources(source, base, dirs, mode);
+  issues.push(...found);
 
-  const kept = withoutEmptyMasks(pack, mode);
-  issues.push(...kept.issues);
-  const runtime = runtimePackSchema.safeParse(runtimeOf(kept.pack));
-  if (!runtime.success) issues.push(...schemaIssues(runtime.error, pack.id, "runtime-schema"));
-
-  const files = await mediaIssues(pack, dirs, mode);
-  issues.push(...files.issues);
-
-  if (options.checkOnly) return finish(pack.id);
-  const outPath = join(options.outDir, pack.id);
-  if (!runtime.success || issues.some((item) => item.severity === "error")) {
-    return finish(pack.id, outPath);
+  if (options.checkOnly) return finish(source.id);
+  const outPath = join(options.outDir, source.id);
+  if (runtime === undefined || issues.some((item) => item.severity === "error")) {
+    return finish(source.id, outPath);
   }
 
-  const synced = await syncMedia(outPath, files.copies, pack.id, issues);
+  const synced = await syncMedia(outPath, copies, source.id, issues);
   Object.assign(media, synced);
-  if (issues.some((item) => item.severity === "error")) return finish(pack.id, outPath);
+  if (issues.some((item) => item.severity === "error")) return finish(source.id, outPath);
 
-  const manifest: RuntimePack = runtime.data;
   try {
-    await writeAtomic(join(outPath, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`);
+    await writeAtomic(join(outPath, MANIFEST_FILE), `${JSON.stringify(runtime, null, 2)}\n`);
   } catch (error) {
     issues.push(
       issue(
         "error",
         "P2-1",
         "manifest-write",
-        pack.id,
+        source.id,
         MANIFEST_FILE,
         `cannot write ${MANIFEST_FILE}: ${errorText(error)}`,
       ),
     );
   }
-  return finish(pack.id, outPath);
+  return finish(source.id, outPath);
 }
