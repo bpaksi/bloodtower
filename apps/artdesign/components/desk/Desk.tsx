@@ -5,7 +5,7 @@
 import type { SourceAsset } from "@dark-tower/pack-core";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Anchor, BeatOp, StoredBinding } from "../../lib/authoring.ts";
+import type { Anchor, Authoring, AuthoringOp, BeatOp, StoredBinding } from "../../lib/authoring.ts";
 import { type Draft, keptOf, usedPieces } from "../../lib/beat-copy.ts";
 import {
   type BeatClip,
@@ -46,12 +46,18 @@ import {
   splitClip,
   transitionMs,
 } from "../../lib/timeline-edit.ts";
-import { type Part, type Parts, Recovery, useKept } from "../editors/Recovery.tsx";
+import { type Part, type Parts, Recovery, useKept, valuesPart } from "../editors/Recovery.tsx";
+import { type Opened, useFollow } from "../opened.ts";
+import type { StudioContext } from "../studio-context.ts";
+import type { SaveEntry } from "../takes/useTakeActions.ts";
+import { canEdit } from "../takes/useTakeActions.ts";
 import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Grip } from "./Grip.tsx";
 import { type Choice, type OnSound, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
 import { type Chosen, Timeline } from "./Timeline.tsx";
+import { Make, type Making } from "./tools/Make.tsx";
+import { Takes } from "./tools/Takes.tsx";
 import { useBeat } from "./useBeat.ts";
 import "./desk.css";
 
@@ -94,6 +100,13 @@ export type DeskProps = {
   /** The copy a refusal was about is gone. */
   settled: () => void;
   onNotice: (notice: { code: string; message: string }) => void;
+  ctx: StudioContext;
+  opened: Opened;
+  authoring: Authoring;
+  saveEntry: SaveEntry;
+  authoringOp: (op: AuthoringOp) => Promise<boolean>;
+  /** Changes when the author drops their words for a newer version of a piece. */
+  dropped: number;
 };
 
 /** One variant of a beat at a time; another is another desk. */
@@ -140,6 +153,14 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   /** The timeline under a drag, before the button is let go. */
   const [dragged, setDragged] = useState<EditResult | null>(null);
   const [drafts, setDrafts] = useState<WordDrafts>({});
+  /** Which of its own tools the dock shows. It stays while the author goes from piece to piece. */
+  const [dock, setDock] = useState<"edit" | "make" | "takes">("edit");
+  const [making, setMaking] = useState<Record<string, Making>>({});
+  const [droppedAt, setDroppedAt] = useState(props.dropped);
+  if (droppedAt !== props.dropped) {
+    setDroppedAt(props.dropped);
+    setMaking({});
+  }
   const before = useRef(new Map<string, { voice?: string; character?: string; mood?: string }>());
 
   const shown = dragged && "timeline" in dragged ? dragged.timeline : timeline;
@@ -231,8 +252,32 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       ),
     label: (key) => (key === "context" ? "what happens" : "the style"),
   };
-  const parts: Parts = { beat: timelinePart, words: wordsPart };
-  const dirty = open.dirty || changedWords.length > 0;
+  // What to make, by the piece it is written for.
+  const promptOf = (id: string): string => {
+    const asset = Object.hasOwn(open.assets, id) ? open.assets[id] : undefined;
+    return asset?.type === "atomic" ? (asset.prompt ?? "") : "";
+  };
+  const wants = Object.fromEntries(
+    Object.entries(making).flatMap(([id, { want }]) =>
+      want !== undefined && want.trim() !== promptOf(id).trim() ? [[id, want]] : [],
+    ),
+  );
+  const wantsPart = valuesPart<string>(
+    wants,
+    promptOf,
+    (next) =>
+      setMaking((now) => ({
+        ...now,
+        ...Object.fromEntries(
+          Object.entries(next).map(([id, want]) => [id, { ...now[id], want: String(want) }]),
+        ),
+      })),
+    { label: () => "what to make" },
+  );
+  const typed = Object.keys(wants).length > 0;
+  useFollow(props.opened, !typed && props.toolRow === null, rows, props.authoring);
+  const parts: Parts = { beat: timelinePart, words: wordsPart, make: wantsPart };
+  const dirty = open.dirty || changedWords.length > 0 || typed;
   const piece = `${packId} beat ${beat.id} ${index}`;
   const kept = useKept(piece, parts, dirty);
   const { settled } = props;
@@ -527,7 +572,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   };
   const openTool = (item: BeatClip, tool: Tool) => {
     stop();
-    if (tool === "edit") return props.onTimeline();
+    if (tool === "edit" || tool === "make" || tool === "takes") {
+      setDock(tool);
+      if (props.toolRow !== null) props.onTimeline();
+      return;
+    }
     const key = rowKeyOf(item);
     if (key === null || !rows.some((found) => found.key === key)) {
       setSaid("This piece is new. Save the beat first, and then it can be made.");
@@ -660,6 +709,64 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     </>
   );
 
+  const shownTool: Tool = clip && toolsOf(clip.track).includes(dock) ? dock : "edit";
+  const toolFor = (item: BeatClip): ReactNode => {
+    if (shownTool === "edit" || chosen?.join) return null;
+    const key = rowKeyOf(item);
+    const row = rows.find((found) => found.key === key);
+    if (!row?.key.startsWith("assets:"))
+      return (
+        <div className="desk-note">
+          <p>This piece is new. Save the beat, and then it can be made.</p>
+          <p className="beat-saves">
+            <button
+              type="button"
+              className="pill-button strong"
+              disabled={busy || !open.dirty}
+              onClick={() => void save()}
+            >
+              Save the beat
+            </button>
+          </p>
+        </div>
+      );
+    const name = namer.clip(item, timeline);
+    if (shownTool === "takes")
+      return (
+        <Takes
+          key={row.key}
+          ctx={props.ctx}
+          row={row}
+          name={name}
+          saveEntry={props.saveEntry}
+          onMake={toolsOf(item.track).includes("make") ? () => setDock("make") : undefined}
+        />
+      );
+    return (
+      <Make
+        key={row.key}
+        pack={packId}
+        beat={beat.id}
+        clip={item.id}
+        track={item.track}
+        name={name}
+        saved={promptOf(row.id)}
+        drawn={row.media !== undefined && !row.standIn}
+        version={rows}
+        making={making[row.id] ?? {}}
+        set={(next) => setMaking((now) => ({ ...now, [row.id]: next }))}
+        busy={busy}
+        unsaved={open.dirty}
+        saveWords={
+          canEdit(row)
+            ? (want) => void props.authoringOp({ op: "prompt", row: row.key, prompt: want })
+            : undefined
+        }
+        onTakes={() => setDock("takes")}
+      />
+    );
+  };
+
   const side =
     panel === "left" ? (
       <section aria-label="What's left">
@@ -745,9 +852,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           apply(addClip(timeline, { track: "camera" }, Math.max(at, span.start)));
         }}
         onPortrait={(character) => props.onTool(`characters:${character}`, "details")}
-        tool="edit"
+        tool={shownTool}
         onTool={(tool) => openTool(clip, tool)}
-      />
+      >
+        {toolFor(clip)}
+      </Piece>
     ) : (
       <p className="meta">
         {timeline.clips.length === 0
@@ -757,10 +866,13 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     );
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only stops the browser's own drag.
     <div
       ref={root}
       className="desk"
       data-dirty={dirty}
+      // The desk moves things itself. The browser's own drag of a picture or a word would take over.
+      onDragStart={(event) => event.preventDefault()}
       style={{
         gridTemplateColumns: `${sizes.left}px 9px minmax(0,1fr) 9px ${sizes.right}px`,
         ...(zoom < 1 ? { zoom } : {}),

@@ -20,7 +20,7 @@ describe("GameFoundry's status", () => {
       { name: "Open art", ok: true, words: "Ready, 33,914 pieces." },
       { name: "Museums", ok: false, words: "Not connected yet." },
       { name: "Your library", ok: true, words: "Ready, 278 items." },
-      { name: "AI helper", ok: true, words: "Ready." },
+      { name: "Concepts", ok: true, words: "Ready." },
     ]);
   });
 

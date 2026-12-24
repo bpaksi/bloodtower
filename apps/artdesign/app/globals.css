@@ -1011,19 +1011,8 @@ table.matrix td.selected {
   padding: 8px 16px;
 }
 
-.row-studio .redo,
-.row-studio .ai-prompt,
-.row-studio .ai-variants {
+.row-studio .redo {
   margin-top: 8px;
-}
-
-.ideas {
-  padding-left: 18px;
-  font-size: 12px;
-}
-
-.idea-add {
-  margin-left: 6px;
 }
 
 .compile-failed,

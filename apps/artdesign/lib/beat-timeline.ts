@@ -12,7 +12,6 @@ import {
   type Track,
 } from "@dark-tower/pack-core";
 import { CAPTION_MIN_MS, CAPTION_MS_PER_CHAR, VISUAL_STEP_MS } from "@dark-tower/stage-player";
-import { isObject } from "./objects.ts";
 
 export { CAMERA_MOVES as MOVES, PICTURE_TRANSITIONS as TRANSITIONS } from "@dark-tower/pack-core";
 export type { Track };

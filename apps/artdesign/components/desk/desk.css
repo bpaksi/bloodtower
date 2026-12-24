@@ -731,6 +731,219 @@
   width: 100%;
 }
 
+/* Make and Takes */
+.make .options + .options {
+  margin-top: 12px;
+}
+.layer-names {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.layer-names label {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: center;
+}
+.layer-names input {
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+.attached,
+.kept,
+.old-results ul,
+.take-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.attached li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.attached label {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.attached img {
+  display: block;
+  width: 78px;
+  height: 48px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.attached small,
+.old-results small {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.attached a {
+  color: inherit;
+  text-decoration: none;
+  border-radius: 8px;
+}
+.steps {
+  display: grid;
+  gap: 6px;
+}
+.desk .steps > button:not(.link),
+.steps .file {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--well);
+  font-weight: 600;
+  text-align: left;
+}
+.steps b {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg);
+  font-size: 14px;
+}
+.steps small {
+  display: block;
+  color: var(--soft);
+  font-size: 13.5px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.desk .steps > button.next,
+.steps .file.next {
+  background: var(--ink);
+  color: #151515;
+}
+.steps .next b {
+  background: #151515;
+  color: var(--ink);
+}
+.steps .next small {
+  color: #4b4843;
+}
+.steps .done b {
+  color: var(--ok);
+}
+.steps .file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.steps .file:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.steps .file[data-off] {
+  opacity: 0.4;
+}
+.desk .steps .link {
+  justify-self: start;
+  padding: 6px 0;
+  color: var(--soft);
+  text-decoration: underline;
+}
+.desk .prompt-text {
+  min-height: 0;
+  font: 400 13.5px / 1.5 inherit;
+  font-family: inherit;
+}
+.kept .bad {
+  color: var(--bad);
+}
+.kept + .pill-button {
+  margin-top: 10px;
+}
+.old-results {
+  margin-top: 18px;
+  color: var(--soft);
+  font-size: 13.5px;
+}
+.desk .take-list button {
+  width: 100%;
+  padding: 9px 12px;
+  background: var(--well);
+  text-align: left;
+}
+.desk .take-list button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #151515;
+}
+.finds .gone {
+  display: grid;
+  place-items: center;
+  background: var(--well);
+  color: var(--soft);
+}
+.take-now {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.take-now .fit,
+.stack-proof {
+  width: 100%;
+  border-radius: 6px;
+}
+.take-now .audio {
+  width: 100%;
+}
+.stack-proof {
+  position: relative;
+}
+.stack-proof .fit {
+  display: block;
+}
+.stack-proof .fit + .fit {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.desk .easel-mark textarea {
+  min-height: 84px;
+  font-size: 15px;
+}
+.compare-dialog {
+  width: min(1200px, 94vw);
+  height: min(820px, 92vh);
+  padding: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--dock);
+  color: inherit;
+}
+.compare-dialog[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 12px;
+}
+
 /* A tool takes the place of the picture and the timeline; the words stay. */
 .desk-tool {
   display: grid;

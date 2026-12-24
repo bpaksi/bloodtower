@@ -76,7 +76,7 @@ export type Authoring = {
    * to `pack.json`'s `beats`, and an edit moves the legacy binding there.
    */
   bindings: StoredBinding[];
-  /** The pack's art direction, fed to the AI helper's prompt drafts. */
+  /** The pack's art direction. */
   artDirection?: string | undefined;
   /** Asset id → its drop-in tags. */
   tags?: Record<string, AssetTags> | undefined;

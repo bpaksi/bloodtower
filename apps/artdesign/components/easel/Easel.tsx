@@ -12,24 +12,21 @@ import {
   useState,
 } from "react";
 import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
-import type { AutoCompile } from "../../lib/compile-report.ts";
 import { NEED_WORDS, needOf } from "../../lib/names.ts";
 import type { Row } from "../../lib/rows.ts";
-import { packMediaUrl } from "../../lib/stage.ts";
-import { call } from "../api.ts";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
+import { useMarks } from "../takes/marks.ts";
+import { TakePicture } from "../takes/TakePicture.tsx";
+import { isSound, type Take, useTakes } from "../takes/takes.ts";
+import { useTakeActions } from "../takes/useTakeActions.ts";
 import { Compare } from "./compare/Compare.tsx";
 import { createWith } from "./create/Create.tsx";
-import { Opinion } from "./critique/Opinion.tsx";
 import { Develop } from "./develop/Develop.tsx";
 import { useBrief } from "./develop/useBrief.ts";
 import { Explore } from "./explore/Explore.tsx";
 import { useBoard } from "./explore/useBoard.ts";
-import { useMarks } from "./marks.ts";
 import { Sound } from "./sound/Sound.tsx";
-import { TakePicture } from "./TakePicture.tsx";
-import { isPicture, isSound, type Take, useTakes } from "./takes.ts";
 import { type EaselPart, type EaselView, VIEWS, type ViewName } from "./view.ts";
 import "./easel.css";
 
@@ -93,8 +90,6 @@ export function Easel(props: {
   const chosen = props.start;
   const setChosen = props.onView;
   const [picked, setPicked] = useState<string | null>(null);
-  /** A second opinion stands beside the picture only when asked for. */
-  const [asking, setAsking] = useState(false);
   const [seen, setSeen] = useState("");
   const root = useRef<HTMLElement>(null);
 
@@ -105,11 +100,8 @@ export function Easel(props: {
   const view: ViewName =
     chosen ??
     (now ? "Review" : takes.length > 1 ? "Compare" : takes.length > 0 ? "Review" : "Create");
-  const editable = !row.readOnly && row.editPath !== undefined && !row.suppressed;
-  const revision = ctx.revisions?.[row.key];
-  /** Reviewing the file in use: exactly the bytes an approval is for. */
-  const exact =
-    now?.file && revision ? `${packMediaUrl(ctx.packId, now.file)}&revision=${revision}` : null;
+  const actions = useTakeActions({ ctx, row, title, saveEntry: props.saveEntry });
+  const { editable, isFinal, exact, usable } = actions;
   const proof = view === "Review" && take?.now ? exact : null;
 
   useEffect(() => root.current?.focus(), []);
@@ -137,69 +129,13 @@ export function Easel(props: {
     return () => document.removeEventListener("keydown", press);
   }, []);
 
-  const asset = row.value as { status?: string; file?: string; rejects?: string[] };
-  const isFinal = !row.standIn && row.status === "final" && row.media !== undefined;
-  /** A picture added here is copied into a story; an earlier file is only pointed at again. */
-  const usable = (item: Take) =>
-    editable && !item.now && !item.missing && (item.candidate ? ctx.mode === "story" : true);
-
-  const adopt = (item: Take) => {
-    const question = isFinal
-      ? `${title} is final. Use ${item.name} as its new draft? The final file is kept.`
-      : `Use ${item.name} as the draft for ${title}? ${row.media && !row.standIn ? "The earlier file is kept." : ""}`;
-    if (!window.confirm(question.trim())) return;
-    const done = (ok: boolean) => {
+  const adopt = (item: Take) =>
+    void actions.adopt(item).then((ok) => {
       if (!ok) return;
       setPicked(null);
       setChosen("Review");
-    };
-    if (item.candidate) {
-      const { id } = item.candidate;
-      void ctx
-        .run("use as draft", async () => {
-          ctx.afterWrite(
-            await call<{ compile?: AutoCompile }>("/api/workbench", "POST", {
-              action: "adopt",
-              pack: ctx.packId,
-              row: row.key,
-              id,
-              expected: row.value,
-              // The pack may call a flat stand-in final. The author has just said to replace it.
-              final: asset.file !== undefined && asset.status !== "draft",
-            }),
-          );
-        })
-        .then(done);
-      return;
-    }
-    const rejects = (asset.rejects ?? []).filter((file) => file !== item.file);
-    void props
-      .saveEntry(
-        row,
-        {
-          ...asset,
-          file: item.file,
-          status: "draft",
-          rejects: asset.file && !row.standIn ? [...rejects, asset.file] : rejects,
-        },
-        ["file", "status", "rejects"],
-      )
-      .then(done);
-  };
-
-  const approve = () => {
-    if (!window.confirm(`Approve ${title} as final? It ships in the next release.`)) return;
-    void ctx.run("approve", async () => {
-      ctx.afterWrite(
-        await call<{ compile?: AutoCompile }>("/api/studio/approve", "POST", {
-          pack: ctx.packId,
-          row: row.key,
-          confirm: "final",
-          revision,
-        }),
-      );
     });
-  };
+  const approve = () => void actions.approve();
 
   let action: ReactNode = null;
   const working = ctx.busy ? "Saving…" : null;
@@ -317,12 +253,6 @@ export function Easel(props: {
         <Stage {...shared} />
       )}
 
-      {view === "Review" && asking && (
-        <aside className="easel-side" aria-label="Beside the piece">
-          <Opinion view={shared} />
-        </aside>
-      )}
-
       <footer className="easel-tray">
         {takes.length > 0 && (
           <ul aria-label="Takes">
@@ -378,16 +308,6 @@ export function Easel(props: {
           <p role="alert">
             {unreadable === 1 ? "1 added take" : `${unreadable} added takes`} cannot be read.
           </p>
-        )}
-        {view === "Review" && (
-          <button
-            type="button"
-            className="easel-opinion"
-            aria-pressed={asking}
-            onClick={() => setAsking(!asking)}
-          >
-            Second opinion
-          </button>
         )}
         <span className="easel-t3">{props.conversation}</span>
       </footer>

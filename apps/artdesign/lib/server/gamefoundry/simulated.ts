@@ -163,10 +163,8 @@ export function simulated(): Simulated {
       if (!downloaded.has(id)) return missing();
       return id === 4 ? wav(id) : png(drawn(id));
     }
-    if (path.startsWith("/api/concepts") || path.startsWith("/api/projects")) {
-      const answer = path.startsWith("/api/concepts")
-        ? concepts(path, body, request.method)
-        : project(path, body, request.method);
+    if (path.startsWith("/api/concepts")) {
+      const answer = concepts(path, body, request.method);
       if (request.method === "GET" || !sim.dropNext) return answer;
       sim.dropNext = false;
       return Response.json({ detail: "interrupted" }, { status: 503 });
@@ -200,41 +198,6 @@ export function simulated(): Simulated {
     return Response.json(session);
   }
 
-  const projects = new Map<string, Json>();
-  function project(path: string, body: Json, method: string): Response {
-    if (path === "/api/projects") {
-      if (method === "GET")
-        return Response.json({ items: [...projects.values()], total: projects.size });
-      const made = {
-        id: `project-${projects.size + 1}`,
-        name: body.name,
-        artDirection: body.artDirection ?? {},
-      };
-      projects.set(made.id, made);
-      return Response.json(made, { status: 201 });
-    }
-    const [, id = "", rest] = path.match(/^\/api\/projects\/([^/]+)(?:\/(.+))?$/) ?? [];
-    const found = projects.get(id);
-    if (!found) return Response.json({ detail: "not found" }, { status: 404 });
-    if (rest === "art-direction") found.artDirection = body;
-    if (rest !== "critique") return Response.json(found);
-    return Response.json({
-      projectId: id,
-      subject: body.subject,
-      notes: body.notes,
-      citations: [],
-      critique: {
-        summary: thinks()
-          ? "The well and the sack compete."
-          : `Heuristic critique for '${body.subject}'.`,
-        findings: ["Two things ask to be seen first."],
-        recommendations: ["Let the sack fall into shadow."],
-        consistency: {},
-      },
-      modelUsed: thinks(),
-      fallbackReason: why("Model host unavailable; used deterministic critique"),
-    });
-  }
   return sim;
 }
 

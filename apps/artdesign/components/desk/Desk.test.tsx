@@ -3,14 +3,15 @@
 // keyboard as well as by mouse, and nothing written or lost that the author did not ask for.
 import { type SourceBasePack, sourceBasePackSchema } from "@dark-tower/pack-core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { BeatOp, StoredBinding } from "../../lib/authoring.ts";
+import type { Authoring, AuthoringOp, BeatOp, StoredBinding } from "../../lib/authoring.ts";
 import type { BeatTimeline } from "../../lib/beat-timeline.ts";
 import { beatsOf, usedBy } from "../../lib/beats.ts";
 import { basePackJson } from "../../lib/fixtures.ts";
 import { wallOf } from "../../lib/names.ts";
 import { buildRows } from "../../lib/rows.ts";
+import { openedAt } from "../opened.ts";
 import { Desk } from "./Desk.tsx";
 
 const atomic = (kind: string, file?: string) => ({
@@ -89,6 +90,8 @@ afterEach(() => {
 type Send = (op: BeatOp, opened: unknown) => Promise<{ ref?: string } | false>;
 const send = vi.fn<Send>();
 const notice = vi.fn();
+const authoringOp = vi.fn<(op: AuthoringOp) => Promise<boolean>>(async () => true);
+const NO_AUTHORING: Authoring = { bindings: [], tags: {}, history: {} } as unknown as Authoring;
 beforeEach(() => {
   notice.mockReset();
   send.mockReset();
@@ -105,8 +108,9 @@ function Shell(props: {
   const bound = props.bound ?? binding();
   const [input] = useState(() => ({ json, bound }));
   const now = props.pack ? { json, bound } : input;
-  const base = sourceBasePackSchema.parse(now.json) as SourceBasePack;
-  const rows = buildRows({ mode: "base", base });
+  const base = useMemo(() => sourceBasePackSchema.parse(now.json) as SourceBasePack, [now.json]);
+  const rows = useMemo(() => buildRows({ mode: "base", base }), [base]);
+  const [openedNow] = useState(() => openedAt(rows, NO_AUTHORING));
   const beats = beatsOf({ rows, bindings: [now.bound], pack: now.json, base: now.json });
   const beat = beats[0]?.beats[0];
   if (!beat) throw new Error("no beat");
@@ -134,6 +138,23 @@ function Shell(props: {
         send={send}
         settled={() => {}}
         onNotice={notice}
+        ctx={{
+          packId: "base",
+          mode: "base",
+          busy: false,
+          rows,
+          run: async (_, job) => {
+            await job();
+            return true;
+          },
+          afterWrite: () => {},
+          notify: notice,
+        }}
+        opened={openedNow}
+        authoring={NO_AUTHORING}
+        saveEntry={async () => true}
+        authoringOp={authoringOp}
+        dropped={0}
       />
     </>
   );

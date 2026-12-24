@@ -69,7 +69,7 @@ test("the art direction keeps both versions too, and discarding loads the newer 
     expect((await saveArt("Ink and brass.", "")).ok()).toBe(true);
     await openList(page, BASE_ID);
     await page.getByRole("button", { name: /^Missing/ }).click();
-    const art = page.getByLabel(/^Art direction/);
+    const art = page.getByRole("textbox", { name: "Art direction" });
     await expect(art).toHaveValue("Ink and brass.");
     expect((await saveArt("Theirs.", "Ink and brass.")).ok()).toBe(true);
 

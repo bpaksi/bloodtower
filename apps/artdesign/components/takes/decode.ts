@@ -1,6 +1,6 @@
 // Opening a recording: its samples, its waveform and how loud it is. The file is only read.
-import { integratedLufs, peaks } from "../../../lib/audio.ts";
-import { type MediaTrouble, refusal } from "../../MediaProblem.tsx";
+import { integratedLufs, peaks } from "../../lib/audio.ts";
+import { type MediaTrouble, refusal } from "../MediaProblem.tsx";
 
 export type Recording = {
   buffer: AudioBuffer;

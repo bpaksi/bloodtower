@@ -1,6 +1,6 @@
 import { AUDIO_KINDS } from "../../../lib/drop.ts";
 import { GfError } from "../../../lib/errors.ts";
-import { adopt } from "../../../lib/server/adopt.ts";
+import { adopt, flatten } from "../../../lib/server/adopt.ts";
 import { arrivalPreview } from "../../../lib/server/arrival.ts";
 import { type ReviewRequest, reviewBrief } from "../../../lib/server/brief.ts";
 import {
@@ -11,7 +11,6 @@ import {
 } from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { savedBrief, scope } from "../../../lib/server/context.ts";
-import { generate, generationState } from "../../../lib/server/generation.ts";
 import { errorResponse, jsonBody, saved, stringField, takeForm } from "../../../lib/server/http.ts";
 import { openWorkspace } from "../../../lib/server/packs.ts";
 import {
@@ -22,7 +21,6 @@ import {
   visiblePin,
   workRoot,
 } from "../../../lib/server/pair.ts";
-import { capability } from "../../../lib/server/providers.ts";
 import { serialize } from "../../../lib/server/serialize.ts";
 
 export async function POST(request: Request) {
@@ -58,14 +56,11 @@ export async function POST(request: Request) {
         );
         return Response.json(await saved(config, pack));
       });
-    if (action === "generation" || action === "generate") {
-      const target = { pack, row };
-      return Response.json(
-        action === "generation"
-          ? await generationState(root, config, target)
-          : await generate(root, config, target, body),
-      );
-    }
+    if (action === "flatten")
+      return await serialize(async () => {
+        await flatten(config, { pack, row }, body.expected, body.final === true);
+        return Response.json(await saved(config, pack));
+      });
     if (action === "review" || action === "discard" || action === "accept") {
       return await serialize(async () => {
         const tab = await connection(root, "resume", stringField(body, "key"), origin, "", "");
@@ -120,20 +115,6 @@ export async function POST(request: Request) {
           pinAsset(root, stringField(body, "key"), origin, scope(config), { pack, row }),
         ),
       );
-    if (action === "tools" || action === "check") {
-      const selected = body.tool;
-      if (action === "check" && selected !== "Gemini" && selected !== "OpenAI")
-        throw new GfError("GF_BAD_REQUEST", "Select an image tool.");
-      const result = await Promise.all(
-        (["Gemini", "OpenAI"] as const).map((tool) =>
-          capability(tool, action === "check" && selected === tool),
-        ),
-      );
-      for (const item of result)
-        if (action === "check" && item.tool === selected && item.state !== "verified")
-          console.error("[GF_AI_OFFLINE]", item.tool, item.note);
-      return Response.json(result);
-    }
     if (action === "import" && body.file instanceof File) {
       const brief = savedBrief(entry);
       return Response.json(

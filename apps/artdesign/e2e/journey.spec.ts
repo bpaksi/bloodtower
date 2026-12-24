@@ -127,12 +127,6 @@ for (const running of [true, false]) {
         await expect(page.getByRole("slider", { name: /^Slide between/ })).toBeVisible();
         await plain(page);
         await view(page, "Review");
-        if (running) {
-          await page.getByRole("button", { name: "Second opinion", exact: true }).click();
-          await page.getByRole("button", { name: "Get a second opinion" }).click();
-          await expect(page.getByText("This note has not seen the picture.")).toBeVisible();
-          await plain(page);
-        }
         await toFinal(page, PICTURE);
 
         // The voice line.

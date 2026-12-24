@@ -1,0 +1,84 @@
+// The prompt ArtDesign copies (#1301): what to make, with the beat it is for. Bob takes it to T3, where a
+// skill answers with a block, or to a web page, where only the words go. Pure.
+import type { Track } from "./beat-timeline.ts";
+
+/** Where a prompt goes. `hand` is a web page or any other tool, in the author's own account. */
+export type Where = "t3" | "hand";
+export const isWhere = (value: unknown): value is Where => value === "t3" || value === "hand";
+
+export type Line = { who: string; words: string };
+export type BeatFacts = {
+  pack: { id: string; name: string };
+  beat: { id: string; title: string; when: string };
+  context: string;
+  style: string;
+  lines: readonly Line[];
+};
+export type Wanted = {
+  clip: string;
+  track: Track;
+  /** The kind of piece in words, such as "picture". */
+  kind: string;
+  name: string;
+  /** What to make, in the author's words. */
+  want: string;
+  /** More about this kind of piece: what a stack holds, or a line's parts. */
+  more?: readonly string[] | undefined;
+};
+export type Results = { run: string; folder: string };
+
+const listed = (title: string, lines: readonly string[], none: string): string =>
+  lines.length === 0 ? `${title}: ${none}` : `${title}:\n${lines.map((l) => `- ${l}`).join("\n")}`;
+
+/** The story around the piece, the same in every prompt. */
+export const factsText = (facts: BeatFacts): string =>
+  [
+    `When: ${facts.beat.when}`,
+    `What happens: ${facts.context || "not written down"}`,
+    `Style: ${facts.style || "not written down"}`,
+    listed(
+      "Dialogue",
+      facts.lines.map(({ who, words }) => `${who}: ${words}`),
+      "none",
+    ),
+  ].join("\n");
+
+const wantText = (item: Wanted): string =>
+  [item.want.trim(), ...(item.more ?? [])].filter(Boolean).join("\n");
+
+/** For a web page: only words a picture or sound tool can use. */
+const byHand = (facts: BeatFacts, wanted: readonly Wanted[]): string =>
+  [...wanted.map(wantText), factsText(facts)].join("\n\n");
+
+export function makePrompt(input: {
+  where: Where;
+  facts: BeatFacts;
+  wanted: readonly Wanted[];
+  /** The files that go with it, by where they are in the results folder. */
+  files: readonly { path: string; name: string }[];
+  /** Absent while the prompt is only read: a copy gets its own folder. */
+  results?: Results | undefined;
+}): string {
+  const { where, facts, wanted, files, results } = input;
+  if (where === "hand") return byHand(facts, wanted);
+  return [
+    "/beat-make",
+    `Run: ${results?.run ?? "(named when you copy)"}`,
+    `Pack: ${facts.pack.id} (${facts.pack.name})`,
+    `Beat: ${facts.beat.id} (${facts.beat.title})`,
+    `Results folder: ${results?.folder ?? "(named when you copy)"}`,
+    "",
+    factsText(facts),
+    "",
+    ...wanted.flatMap((item) => [
+      `Clip: ${item.clip} (${item.kind}, ${item.name})`,
+      `Make: ${wantText(item)}`,
+      "",
+    ]),
+    listed(
+      "Goes with it, in the results folder",
+      files.map(({ path, name }) => `${path} (${name})`),
+      "nothing",
+    ),
+  ].join("\n");
+}

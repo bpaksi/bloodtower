@@ -2,10 +2,11 @@
 
 // Two takes in the same frame (#1246): slide between them, or lay them side by side. Each is shown
 // whole and never stretched, and a pair of different shapes is said to be one.
-import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { TakePicture } from "../TakePicture.tsx";
-import type { Take } from "../takes.ts";
-import type { EaselPart, EaselView } from "../view.ts";
+import { type CSSProperties, useState } from "react";
+import { MarkTake } from "../../takes/MarkTake.tsx";
+import { TakePicture } from "../../takes/TakePicture.tsx";
+import type { Take } from "../../takes/takes.ts";
+import type { EaselView } from "../view.ts";
 import "./compare.css";
 
 type Size = { width: number; height: number };
@@ -35,7 +36,7 @@ export function shapesNote(a: Size | undefined, b: Size | undefined): string | n
   return `Different shapes: ${shape(a)} and ${shape(b)}. Each is shown whole, so they do not line up edge to edge.`;
 }
 
-export const Compare: EaselPart = (view) => {
+export const Compare = (view: Pick<EaselView, "takes" | "take" | "marks" | "title" | "words">) => {
   const { takes, take } = view;
   const [against, setAgainst] = useState<string | null>(null);
   const [beside, setBeside] = useState(false);
@@ -130,72 +131,8 @@ export const Compare: EaselPart = (view) => {
           </button>
         </fieldset>
         {note && <p className="easel-note">{note}</p>}
-        <MarkTake key={take.id} view={view} take={take} />
+        <MarkTake key={take.id} marks={view.marks} take={take} />
       </aside>
     </>
   );
 };
-
-/** A favourite and a note on the chosen take. Kept on this computer; the pack never changes. */
-export function MarkTake({ view, take }: { view: EaselView; take: Take }) {
-  const { marks } = view;
-  const mark = marks.of(take.id);
-  const [typed, setTyped] = useState<string | null>(null);
-  const [state, setState] = useState<"" | "saving" | "kept">("");
-  const note = typed ?? mark.note ?? "";
-  const waiting = typed !== null && typed !== (mark.note ?? "");
-  const save = useRef<() => Promise<void>>(async () => {});
-  save.current = async () => {
-    if (!waiting) return;
-    setState("saving");
-    setState((await marks.set(take.id, { note: typed })) ? "kept" : "");
-  };
-  // Kept shortly after the last key, and at once when the take or the view changes.
-  useEffect(() => {
-    if (typed === null) return;
-    const timer = setTimeout(() => void save.current(), 600);
-    return () => clearTimeout(timer);
-  }, [typed]);
-  useEffect(() => () => void save.current(), []);
-  return (
-    <section className="easel-mark" aria-label={`Your view of ${take.name}`}>
-      <header>
-        <h2>{take.name}</h2>
-        <button
-          type="button"
-          aria-pressed={mark.favourite === true}
-          disabled={!marks.ready}
-          onClick={() => void marks.set(take.id, { favourite: !mark.favourite })}
-        >
-          {mark.favourite ? "★ Favourite" : "☆ Favourite"}
-        </button>
-      </header>
-      <textarea
-        aria-label={`Note on ${take.name}`}
-        placeholder="What works, and what doesn’t"
-        rows={5}
-        maxLength={4000}
-        value={note}
-        disabled={!marks.ready}
-        data-dirty={waiting && marks.error !== ""}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          setState("");
-        }}
-        onBlur={() => void save.current()}
-      />
-      <p role="status">
-        {state === "saving"
-          ? "Saving…"
-          : state === "kept" && !waiting
-            ? "Saved on this computer"
-            : ""}
-      </p>
-      {marks.error && (
-        <p role="alert">
-          Your notes could not be kept. <span className="code">{marks.error}</span>
-        </p>
-      )}
-    </section>
-  );
-}

@@ -178,7 +178,7 @@ describe("Foundry shell", () => {
     const drawer = within(screen.getByRole("dialog", { name: "Studio" }));
     expect(drawer.getByRole("button", { name: "Needs" })).toBeTruthy();
     expect(drawer.getByLabelText("Add files")).toBeTruthy();
-    expect(drawer.getByText("Art direction (feeds prompt drafts)")).toBeTruthy();
+    expect(drawer.getByRole("textbox", { name: "Art direction" })).toBeTruthy();
     expect(drawer.getByText("Drop in")).toBeTruthy();
     fireEvent.click(drawer.getByRole("button", { name: "Close Studio" }));
     expect(screen.queryByRole("dialog", { name: "Studio" })).toBeNull();
@@ -193,11 +193,9 @@ describe("Foundry shell", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(missing));
   });
 
-  it("shows quiet Gamefoundry and compile status in the top bar", async () => {
+  it("shows quiet compile status in the top bar", async () => {
     shell();
     const bar = within(screen.getByRole("toolbar", { name: "Pack tools" }));
-    fireEvent.click(bar.getByText("Gamefoundry: Connect"));
-    expect(await bar.findByText("Gamefoundry: off")).toBeTruthy();
     expect(bar.getByText("Compile on save: on")).toBeTruthy();
   });
 });
@@ -205,7 +203,7 @@ describe("Foundry shell", () => {
 const report = { ok: true, packId: "base", errors: [], warnings: [], copied: 0, removed: 0 };
 const notBuilt = { error: { code: "GF_COMPILE", message: "no compiler" } };
 
-/** Answer each API path; the AI helper is off unless a test says otherwise. */
+/** Answer each API path. */
 const api = (routes: Record<string, () => Response>) =>
   vi.stubGlobal(
     "fetch",
@@ -258,7 +256,7 @@ describe("Foundry compile status", () => {
     clickCompile();
     await compiled();
     fireEvent.click(screen.getByRole("button", { name: /^Missing/ }));
-    fireEvent.change(screen.getByLabelText("Art direction (feeds prompt drafts)"), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Art direction" }), {
       target: { value: "ink" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save art direction" }));

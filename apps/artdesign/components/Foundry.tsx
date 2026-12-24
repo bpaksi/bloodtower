@@ -7,7 +7,6 @@
 import { beatStyle } from "@dark-tower/pack-core";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import type { AiStatus } from "../lib/ai-types.ts";
 import type { Authoring, AuthoringOp, BeatOp, StoredBinding } from "../lib/authoring.ts";
 import type { BeatGroup } from "../lib/beats.ts";
 import type { AutoCompile, CompileReport, ReportIssue } from "../lib/compile-report.ts";
@@ -229,8 +228,6 @@ export function Foundry(props: Props) {
   const { report, last: lastCompile } = compiled;
   /** The compile report the author asked to read in full. */
   const [whole, setWhole] = useState<CompileReport | null>(null);
-  const [ai, setAi] = useState<AiStatus | null>(null);
-  const [aiModel, setAiModel] = useState("");
   const [studioOpen, setStudioOpen] = useState(false);
   const [opened] = useState(() => openedAt(props.rows, props.authoring));
   const anchors = useAnchors(props);
@@ -439,23 +436,12 @@ export function Foundry(props: Props) {
     setCompiled({ pack: props.packId, report: shown, last: compile, thrown: null });
   };
 
-  const afterWrite = (result: { compile?: AutoCompile | undefined }) => {
+  const afterWrite = (result: { compile?: AutoCompile | undefined }, wroteTo = row?.key) => {
     showCompile(result.compile);
-    if (row?.section === "assets") setWrote({ id: row.id, rows: props.rows });
+    if (wroteTo?.startsWith("assets:"))
+      setWrote({ id: wroteTo.slice("assets:".length), rows: props.rows });
     startReload(() => router.refresh());
   };
-
-  const checkAi = useCallback(async (model: string) => {
-    try {
-      const query = model ? `?model=${encodeURIComponent(model)}` : "";
-      setAi(await call<AiStatus>(`/api/ai${query}`, "GET"));
-    } catch (error) {
-      const found = asNotice(error);
-      console.error(`[${found.code}] AI status: ${found.message}`);
-      setNotice(found);
-      setAi({ available: false, url: "", reason: `${found.code}: ${found.message}` });
-    }
-  }, []);
 
   const compile = () =>
     run("compile", async () => {
@@ -486,28 +472,36 @@ export function Foundry(props: Props) {
     });
 
   /** Run a write; resolves true when it succeeded (the page then reloads the pack). */
-  const write = (where: string, job: () => Promise<WriteBody>): Promise<boolean> =>
+  const write = (
+    where: string,
+    job: () => Promise<WriteBody>,
+    wroteTo?: string,
+  ): Promise<boolean> =>
     run(where, async () => {
-      afterWrite(await job());
+      afterWrite(await job(), wroteTo);
     });
 
   const saveStored = (target: Row, stored: unknown) =>
     write("save", () => saveRow(props.packId, target, stored, opened));
 
   const saveEntry = (target: Row, next: unknown, touched: readonly string[] = []) =>
-    write("save", async () => {
-      let stored: unknown;
-      try {
-        stored = storedValueFor(target, next, touched);
-      } catch (error) {
-        throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
-      }
-      return saveRow(props.packId, target, stored, opened);
-    });
+    write(
+      "save",
+      async () => {
+        let stored: unknown;
+        try {
+          stored = storedValueFor(target, next, touched);
+        } catch (error) {
+          throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
+        }
+        return saveRow(props.packId, target, stored, opened);
+      },
+      target.key,
+    );
 
   /** `from` is for a text kept outside the row's editor: it knows itself what it started from. */
   const authoringOp = (op: AuthoringOp, from: Opened = opened) =>
-    write(op.op, () => saveOp(props.packId, op, from));
+    write(op.op, () => saveOp(props.packId, op, from), "row" in op ? op.row : undefined);
 
   /** Send an edit of the open beat, with what it started from. */
   const sendBeat = async (op: BeatOp, from: unknown) => {
@@ -536,8 +530,6 @@ export function Foundry(props: Props) {
     mode: props.mode,
     busy,
     rows: props.rows,
-    ai,
-    aiModel,
     run,
     afterWrite,
     notify,
@@ -624,14 +616,6 @@ export function Foundry(props: Props) {
       </button>
       <button type="button" disabled={busy} onClick={compile}>
         {busy ? "Working…" : "Compile"}
-      </button>
-      <button
-        type="button"
-        onClick={() => void checkAi(aiModel)}
-        className="pill"
-        title={ai?.available ? `AI helper on (${ai.model})` : (ai?.reason ?? "AI helper")}
-      >
-        Gamefoundry: {ai === null ? "Connect" : ai.available ? "on" : "off"}
       </button>
       <span className="pill" title={`PACKS_DIR: ${props.packsDir}`}>
         {compileStatus(compiled, props.autoCompile)}
@@ -760,7 +744,6 @@ export function Foundry(props: Props) {
                 ctx={studio}
                 row={row}
                 editable={!row.readOnly && row.editPath !== undefined}
-                authoringOp={authoringOp}
               />
             </>
           ) : null}
@@ -935,6 +918,12 @@ export function Foundry(props: Props) {
               details || !subject ? "details" : toolOf(start?.key === row?.key ? start?.view : null)
             }
             toolRow={row ? row.key : null}
+            ctx={studio}
+            opened={opened}
+            authoring={props.authoring}
+            dropped={fresh.editor}
+            saveEntry={saveEntry}
+            authoringOp={authoringOp}
             onTool={(key, tool) => select(key, tool === "details", VIEW_OF[tool])}
             onTimeline={() => openBeat(beat.id)}
             send={sendBeat}
@@ -990,11 +979,6 @@ export function Foundry(props: Props) {
           authoring={props.authoring}
           artKey={fresh.art}
           authoringOp={authoringOp}
-          onModel={(model) => {
-            setAiModel(model);
-            void checkAi(model);
-          }}
-          onRecheckAi={() => void checkAi(aiModel)}
         />
       </StudioDrawer>
     </div>

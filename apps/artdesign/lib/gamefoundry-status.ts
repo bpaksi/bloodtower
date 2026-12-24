@@ -35,9 +35,9 @@ export function foundryStatus(
     ? [
         partOf("Open art", art, "pieces"),
         partOf("Your library", references, "items"),
-        partOf("AI helper", writing, ""),
+        partOf("Concepts", writing, ""),
       ]
-    : [off("Open art"), off("Your library"), off("AI helper")];
+    : [off("Open art"), off("Your library"), off("Concepts")];
   const [found, ...rest] = parts;
   const working = parts.slice(0, 2).filter((part) => part.ok).length;
   return {

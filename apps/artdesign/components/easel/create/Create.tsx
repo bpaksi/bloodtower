@@ -1,15 +1,14 @@
 "use client";
 
-// One door for takes (#1251): drop, paste or choose a file, or have one painted from the brief. A take
-// added here is kept on this computer. The pack does not change until the author uses it.
-import { useCallback, useEffect, useRef, useState } from "react";
+// One door for takes (#1251): drop, paste or choose a file. A take added here is
+// kept on this computer. The pack does not change until the author uses it.
+import { useEffect, useRef, useState } from "react";
 import type { Candidate } from "../../../lib/server/candidates.ts";
 import { AddTake } from "../../AddTake.tsx";
 import { asNotice, call } from "../../api.ts";
-import { canDecode, decodeBytes, Unopened } from "../sound/decode.ts";
-import { isPicture } from "../takes.ts";
+import { canDecode, decodeBytes, Unopened } from "../../takes/decode.ts";
+import { isPicture } from "../../takes/takes.ts";
 import type { EaselPart, EaselView } from "../view.ts";
-import { Paint } from "./Paint.tsx";
 import "./create.css";
 
 const PICTURES = "image/png,image/jpeg,image/webp";
@@ -116,21 +115,6 @@ export function CreateSide({ view }: { view: EaselView }) {
       window.removeEventListener("dragleave", leave);
     };
   }, []);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  /** A painting can take minutes. It joins the takes, but only stands on the easel if it is awaited. */
-  const painted = useCallback(
-    async (id: string) => {
-      await view.reload();
-      if (mounted.current) view.pick(id);
-    },
-    [view.reload, view.pick],
-  );
   return (
     <aside className="easel-side" aria-label="Beside the piece">
       <section className="create-add">
@@ -159,27 +143,24 @@ export function CreateSide({ view }: { view: EaselView }) {
         ))}
       </section>
       {editable ? (
-        <>
-          {picture && <Paint view={view} onPainted={painted} />}
-          {!row.id.startsWith("glow.") && (
-            <details className="create-render">
-              <summary>Put a file straight in the pack</summary>
-              <p>It becomes the draft at once, and the earlier file is kept.</p>
-              {brief.dirty ? (
-                <p className="easel-note">Save the brief first.</p>
-              ) : (
-                <AddTake
-                  ctx={ctx}
-                  id={row.id}
-                  kind={String(row.detail)}
-                  label={`Use a ${what} as the draft`}
-                  isFinal={asset.file !== undefined && asset.status !== "draft"}
-                  onDone={() => view.go("Review")}
-                />
-              )}
-            </details>
-          )}
-        </>
+        !row.id.startsWith("glow.") && (
+          <details className="create-render">
+            <summary>Put a file straight in the pack</summary>
+            <p>It becomes the draft at once, and the earlier file is kept.</p>
+            {brief.dirty ? (
+              <p className="easel-note">Save the brief first.</p>
+            ) : (
+              <AddTake
+                ctx={ctx}
+                id={row.id}
+                kind={String(row.detail)}
+                label={`Use a ${what} as the draft`}
+                isFinal={asset.file !== undefined && asset.status !== "draft"}
+                onDone={() => view.go("Review")}
+              />
+            )}
+          </details>
+        )
       ) : (
         <p className="easel-note">
           This piece belongs to another pack, so it cannot be made here. Takes you add stay on this

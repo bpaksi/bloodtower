@@ -5,8 +5,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { Talk } from "../../../lib/server/concept.ts";
 import { asNotice, call } from "../../api.ts";
+import { isPicture } from "../../takes/takes.ts";
 import { Shown } from "../explore/Explore.tsx";
-import { isPicture } from "../takes.ts";
 import type { EaselView } from "../view.ts";
 import "./concept.css";
 

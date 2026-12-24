@@ -71,7 +71,7 @@ Open a draft group or a draft blocker to review one take at a time. Inherited dr
 
 **Details** has the code, the address and the browser's own message. A thumbnail in a list or a picker shows only a short mark; open the piece for the action. The live preview still reports its own failures as `GF_STAGE`.
 
-Gamefoundry stays idle during local work. Choose **Gamefoundry: Connect** for the AI helper, or **Browse GameArt** then **Search** for references. If the catalog is offline, restart the local service and choose **Retry**. Importing a reference is a separate draft action.
+Gamefoundry stays idle during local work. Choose **Browse GameArt** then **Search** for references. If the catalog is offline, restart the local service and choose **Retry**. Importing a reference is a separate draft action.
 
 ## Modes
 
@@ -124,8 +124,8 @@ The **Studio** panel under the top bar runs `@dark-tower/pack-core/studio` on th
 - **Needs**: what the open pack still lacks (a story reports only its own assets).
 - **Add files**: name each file after its asset (`keep-bg.png`) and add several at once. Each becomes that asset's new **draft**; a voice line may bring its `<asset id>.line.json`. A file whose name fits no asset is listed as skipped, and a final asset is never replaced from here.
 - **Redo** (in the row's Studio section): a note; the current take moves to `rejects` and the asset becomes a draft. A final asset needs **Redo a final asset** ticked.
-- **Approve to final** (in the row's Studio section): DEC-384. Only the author approves, with a confirm dialog; the route (`/api/studio/approve`) refuses anything without `confirm: "final"`. A new take, redo, drop-in and the AI helper only ever make drafts, and none of their modules imports the approve module (`lib/server/guardrail.test.ts`).
-- **Drop in**: drop images or audio (or pick files). Each file gets a suggested id and kind (from the AI helper when it is on, else the file name); review id, kind, character, mood, tags and caption, then **Add as draft**. Tags go in `gamefoundry.json`.
+- **Approve to final** (in the row's Studio section): DEC-384. Only the author approves, with a confirm dialog; the route (`/api/studio/approve`) refuses anything without `confirm: "final"`. A new take, redo and drop-in only ever make drafts, and none of their modules imports the approve module (`lib/server/guardrail.test.ts`).
+- **Drop in**: drop images or audio (or pick files). Each file gets a suggested id and kind from the file name; review id, kind, character, mood, tags and caption, then **Add as draft**. Tags go in `gamefoundry.json`.
 
 In story mode the studio writes only the story pack: redoing, approving or adding to a base row is refused (`GF_BASE_READONLY`).
 
@@ -154,15 +154,19 @@ An `image` asset's editor has **Camera move**: 2 to 8 keyframes (`at` 0..1, the 
 
 The browser only talks to Artdesign: previews go through `/api/gameart/media`, and the server fetches only from the Gamefoundry origin, on paths it builds itself, with redirects refused. When Gamefoundry is stopped the panel says GameArt is off, with no error.
 
-## AI helper (optional)
+## Making a piece
 
-Artdesign asks the Gamefoundry Docker service's OpenAI-compatible `/v1` model host (`GAMEFOUNDRY_URL`, default `http://127.0.0.1:8000`); any other OpenAI-compatible server (Ollama, an MLX server, llama.cpp) works through `ARTDESIGN_AI_URL`. When none is running (Gamefoundry stopped) the helper is off: the Studio bar says so, its buttons stay hidden, and only a debug line is logged, never an error. It only suggests; the author saves what they keep, as a prompt or as draft assets.
+ArtDesign makes nothing itself: it asks no AI provider, holds no key and has no paid button (#1301). On a piece of a beat, **Make** writes the prompt, and you take it somewhere.
 
-With Gamefoundry's game-art presets listed, text tasks (prompt drafts, variant ideas, drop-in names) use `gameart-prompt` and a dropped picture goes to `gameart-vision`. The author's model pick, or `ARTDESIGN_AI_MODEL`, always wins.
+1. Write what to make. It starts as the piece's saved prompt. **Save these words** keeps your change in the pack.
+2. For a picture, choose one image or a stack of 3 or 4. For a stack, say what each image holds.
+3. Choose where: **T3**, where the `beat-make` skill makes it, or **a web page, by hand**.
+4. Tick what goes with it. Only your own pictures and public domain or CC0 pieces can be ticked, and the server checks again. A picture with no recorded source is yours to answer for, so it starts unticked. A library picture never goes.
+5. **Copy the prompt.** Then **Paste takes** with the block T3 prints, or choose the file you saved.
 
-- **Draft prompt** (atomic picture or sound rows): combines the character's profile and voice, the pack's art direction (Studio panel), the `when` of every beat that can play the asset, and the target mood into an image prompt, TTS delivery style or sound prompt. **Use as prompt** saves it through the prompt history.
-- **Drop-in identification**: suggests id, kind, character, mood, tags and caption for a dropped file (small images go to the model as a data URL for vision models).
-- **Suggest variants** (pool rows): new dialogue, SFX or ambient variants in the pool's tone; **Add as draft** adds one to the pool.
+Each take is checked alone, so one bad file does not lose the good ones. Takes wait under **Takes**, on this computer, until **Use as draft** puts one in the pack. Only you can then approve it as final.
+
+A copied prompt gets a folder, `$BLOODTOWER_HOME/.artdesign/making/<run>`, and a block can name only files in it. A folder is cleared after 30 days when everything offered in it was pasted. Any other is listed at the foot of **Make** and never deleted, since it may hold a sound you paid for.
 
 ## Configuration
 
@@ -174,10 +178,7 @@ With Gamefoundry's game-art presets listed, text tasks (prompt drafts, variant i
 | `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
-| `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service; the AI helper uses `${GAMEFOUNDRY_URL}/v1`, GameArt search uses `/api/art` |
-| `ARTDESIGN_AI_URL` | `${GAMEFOUNDRY_URL}/v1`, else `http://127.0.0.1:8000/v1` | The OpenAI-compatible AI server; wins over `GAMEFOUNDRY_URL` |
-| `ARTDESIGN_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
-| `ARTDESIGN_AI_TIMEOUT_MS` | `60000` | How long one AI answer may take |
+| `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service, for open art and the reference library |
 
 An explicit env var always wins over `BLOODTOWER_HOME`. A blank value counts as unset; a leading `~` is expanded and a relative path is read from the current folder. Nothing creates these folders for you.
 
@@ -201,13 +202,13 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 | Path | What |
 | --- | --- |
 | `app/page.tsx` | Server page: opens the pack and builds the rows |
-| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `ai` |
+| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `making` (prompts to copy, takes that come back) |
 | `components/Foundry.tsx` | Client UI: switcher, Compile, filters, list |
-| `components/StudioPanel.tsx`, `components/RowStudio.tsx` | Studio panel (needs, render, AI status, art direction, drop zone) and the selected row's redo, Approve and AI controls |
+| `components/StudioPanel.tsx`, `components/RowStudio.tsx` | Studio panel (needs, render, art direction, drop zone) and the selected row's redo and Approve |
 | `components/editors/` | The focus editors and the `<StagePlayer />` preview |
 | `lib/rows.ts`, `lib/view.ts` | Pure row model, filtering and grouping (client-safe) |
 | `lib/authoring.ts`, `lib/character.ts`, `lib/edit-target.ts`, `lib/timeline.ts`, `lib/audio.ts`, `lib/stage.ts` | Pure editor models: sidecar and binding validation, mood matrix, override shapes, lanes, loudness, the stage library |
-| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, the AI and GameArt clients |
+| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, prompts and takes (`making.ts`), what may go with a prompt (`licence.ts`), the GameArt client |
 
 Client components import only the root of `@dark-tower/pack-core` and pure `lib/` modules; the compiler and studio subpaths are imported in `lib/server/` only.
 
@@ -232,15 +233,6 @@ ID even if names repeat. Candidates and connections live in
 `$BLOODTOWER_HOME/.artdesign` or `~/.artdesign` by default. No pack migration,
 approval or change to active artwork occurs. An import without a saved brief
 records a null revision.
-
-The image tools list reads local configuration only. Set GEMINI_API_KEY or
-OPENAI_API_KEY and the corresponding ARTDESIGN_GEMINI_MODEL or
-ARTDESIGN_OPENAI_MODEL on the server. **Check connection** requests metadata
-for only that model. Verified means the provider returned that model ID.
-It does not establish image generation rights or start generation. For a
-known estimate set ARTDESIGN_GEMINI_PRICE and ARTDESIGN_GEMINI_CURRENCY
-(or the OPENAI equivalents) to a decimal amount per image and three-letter
-currency. Update these when switching models. Missing prices display as unknown.
 
 ### Pin an image and compare candidates
 
@@ -278,41 +270,6 @@ the next prompt or entry. If the saved text changed outside ArtDesign during
 recovery, reopen the image before saving again. The original pin retains your
 edited proposal for comparison. A separate local copy of the interrupted save
 stays in the connections folder. Use one ArtDesign server for a given pack.
-
-### Paint one from the brief
-
-In **Create**, choose **Review a request to** Gemini or OpenAI. ArtDesign checks
-that the model answers, which costs nothing, then shows the painter, the shape,
-the cost and what is sent. Only **Paint one picture** submits a paid request, for
-one image. The provider receives the saved brief and the shape. The board,
-references, local paths, pack data and the T3 conversation stay on this computer.
-
-| Provider | Server model setting | Supported model IDs |
-| --- | --- | --- |
-| Gemini | `ARTDESIGN_GEMINI_MODEL` | `gemini-3.1-flash-image`, `gemini-2.5-flash-image` |
-| OpenAI | `ARTDESIGN_OPENAI_MODEL` | `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` |
-
-Use the provider API key on the ArtDesign server. A chat subscription alone
-does not supply that key. A metadata check can succeed even when an account
-lacks generation access or quota. Estimates are manually configured for the
-chosen model and framing. The provider determines the actual charge.
-
-Gemini adapts asset-studio’s single-picture prompt and size profile to one
-[generateContent request](https://ai.google.dev/api/generate-content).
-It requests 16:9 for paintings and 4:5 for portraits without running a pack
-export. OpenAI uses the [Images API](https://developers.openai.com/api/reference/resources/images/methods/generate)
-with one medium-quality PNG at 1536×864 or 1024×1280. Both paths validate
-one inline image before it joins the takes. They never follow image
-URLs or switch providers on failure. Offline fixtures exercise both APIs.
-
-Each request belongs to its piece. You can leave while it is painted, and it
-joins the takes when it is done. The take stores the model, estimate,
-request ID, saved text and revision. It stays separate from the active take.
-
-After an unclear answer the next request stays blocked until you check the
-provider and the takes and say so. A missing response can still mean a charge. ArtDesign never retries
-automatically. Keep the local `generation` folder alongside `candidates` under
-`.artdesign` so the server can recognize previously submitted requests.
 
 ### Preview Egan’s End on the TV
 

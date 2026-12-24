@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../lib/errors.ts";
 import { waveOf } from "../../lib/wave.ts";
-import { canDecode, decode, Unopened } from "../easel/sound/decode.ts";
+import { canDecode, decode, Unopened } from "../takes/decode.ts";
 
 type Shape = { peaks: number[]; ms: number };
 /** Kept for the page: a recording's address changes when its file does. */

@@ -1,38 +1,19 @@
 "use client";
 
-// Studio controls for the selected asset row: redo with a note, the author's Approve to final
-// (DEC-384: a confirmed, direct author action), and the AI helper's prompt draft (atomic media)
-// or variant ideas (pools). AI answers are suggestions: the author saves them, and they save as a
-// prompt or as new draft assets, never as final.
+// Studio controls for the selected asset row: redo with a note, and the author's Approve to final
+// (DEC-384: a confirmed, direct author action).
 import { useState } from "react";
-import type { PromptDraft, VariantIdea } from "../lib/ai-types.ts";
-import type { AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
 import type { Row } from "../lib/rows.ts";
 import { packMediaUrl } from "../lib/stage.ts";
 import { AddTake } from "./AddTake.tsx";
 import { call } from "./api.ts";
 import { StatusBadges } from "./Review.tsx";
-import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
+import type { StudioContext } from "./studio-context.ts";
 
 const MEDIA = new Set(["image", "portrait", "mouth_set", "voice", "sfx", "ambient", "music"]);
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** The moods the row's character has, for the prompt draft's mood picker. */
-function moodsFor(rows: readonly Row[], row: Row): string[] {
-  const character = rows.find((item) => item.key === `characters:${row.character ?? ""}`);
-  const value = character?.value;
-  if (!isObject(value)) return [];
-  const presentation = isObject(value.presentation) ? value.presentation.moods : undefined;
-  const voice = isObject(value.voice) ? value.voice.moods : undefined;
-  return [
-    ...new Set([
-      ...Object.keys(isObject(presentation) ? presentation : {}),
-      ...Object.keys(isObject(voice) ? voice : {}),
-    ]),
-  ];
-}
 
 /** What stands on the easel gets its takes there, in Create (#1251, #1252). */
 const ON_EASEL = new Set(["image", "portrait", "voice", "sfx", "ambient", "music"]);
@@ -155,7 +136,6 @@ export function RowStudio(props: {
   row: Row;
   /** The row can be written in the open pack. */
   editable: boolean;
-  authoringOp: (op: AuthoringOp) => Promise<boolean>;
   /** Ask the author to confirm; `window.confirm` in the app. */
   confirm?: (message: string) => boolean;
 }) {
@@ -163,23 +143,16 @@ export function RowStudio(props: {
   const [decoded, setDecoded] = useState("");
   const [note, setNote] = useState("");
   const [redoFinal, setRedoFinal] = useState(false);
-  const [mood, setMood] = useState(row.mood ?? "");
-  const [draft, setDraft] = useState<PromptDraft | null>(null);
-  const [count, setCount] = useState(3);
-  const [ideas, setIdeas] = useState<VariantIdea[]>([]);
 
   if (row.section !== "assets") return null;
   const asset = isObject(row.value) ? row.value : {};
   const atomicMedia = asset.type === "atomic" && MEDIA.has(String(asset.kind));
-  const pool = asset.type === "pool";
-  if (!atomicMedia && !pool) return null;
+  if (!atomicMedia) return null;
 
   const hasFile = typeof asset.file === "string";
   const version = ctx.revisions?.[row.key];
   const isDraft = asset.status === "draft";
   const isFinal = hasFile && !isDraft;
-  const ai = aiReady(props.ctx);
-  const moods = moodsFor(ctx.rows, row);
   const confirm = props.confirm ?? ((message: string) => window.confirm(message));
 
   const redo = () =>
@@ -210,206 +183,89 @@ export function RowStudio(props: {
     });
   };
 
-  const draftPrompt = () =>
-    ctx.run("AI prompt", async () => {
-      setDraft(await askAi<PromptDraft>(ctx, "prompt", { row: row.key, mood: mood || undefined }));
-    });
-
-  const brainstorm = () =>
-    ctx.run("AI variants", async () => {
-      const body = await askAi<{ variants: VariantIdea[] }>(ctx, "variants", {
-        row: row.key,
-        count,
-      });
-      setIdeas(body.variants);
-    });
-
-  const addIdea = (idea: VariantIdea) =>
-    void ctx
-      .run("add variant", () =>
-        addDraft(ctx, {
-          id: idea.id,
-          kind: idea.kind,
-          text: idea.text,
-          prompt: idea.prompt,
-          pool: row.key,
-        }),
-      )
-      .then((ok) => {
-        if (ok) setIdeas((current) => current.filter((item) => item.id !== idea.id));
-      });
-
   return (
     <section className="row-studio" aria-label="Row studio">
       <h3>Studio</h3>
-      {atomicMedia && (
-        <>
-          <p className="small">
-            Status: <StatusBadges row={row} />
-            {typeof asset.redo === "string" && (
-              <span className="muted"> · redo note: {asset.redo}</span>
-            )}
-          </p>
-          {props.editable && !ON_EASEL.has(String(asset.kind)) && (
-            <AddTake
-              key={row.key}
-              ctx={ctx}
-              id={row.id}
-              kind={String(asset.kind)}
-              label="Add a take"
-              isFinal={isFinal}
-            />
-          )}
-          {(asset.kind === "image" || asset.kind === "portrait") && !row.id.startsWith("glow.") && (
-            <GlowMask key={`glow:${row.key}`} ctx={ctx} id={row.id} editable={props.editable} />
-          )}
-          {props.editable && hasFile && isDraft && (
-            <div className="row-actions">
-              {version && row.media?.type === "image" && (
-                // biome-ignore lint/performance/noImgElement: verify the exact approved source bytes
-                <img
-                  key={version}
-                  alt={`${row.id} draft`}
-                  width="60"
-                  src={`${packMediaUrl(ctx.packId, row.media.file)}&revision=${version}`}
-                  ref={(image) => {
-                    if (image?.complete && image.naturalWidth > 0 && decoded !== version)
-                      setDecoded(version);
-                  }}
-                  onLoad={() => setDecoded(version)}
-                  onError={() => {
-                    setDecoded("");
-                    ctx.notify({
-                      code: "GF_MEDIA_LOAD",
-                      message: "Cannot review this image. Check the file and reload.",
-                    });
-                  }}
-                />
-              )}
-              <button
-                type="button"
-                disabled={
-                  ctx.busy ||
-                  (!!ctx.revisions &&
-                    (!version || (row.media?.type === "image" && decoded !== version)))
-                }
-                onClick={approve}
-              >
-                Approve to final
-              </button>
-              <span className="muted small">Your call only (DEC-384).</span>
-            </div>
-          )}
-          {props.editable && (
-            <div className="redo">
-              <label className="field">
-                <span>Redo note</span>
-                <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
-              </label>
-              {isFinal && (
-                <label className="field inline">
-                  <input
-                    type="checkbox"
-                    checked={redoFinal}
-                    onChange={(event) => setRedoFinal(event.target.checked)}
-                  />
-                  <span>Redo a final asset</span>
-                </label>
-              )}
-              <button
-                type="button"
-                disabled={ctx.busy || note.trim() === "" || (isFinal && !redoFinal)}
-                onClick={() => void redo()}
-              >
-                Redo
-              </button>
-            </div>
-          )}
-          {ai && (
-            <div className="ai-prompt">
-              <label className="field inline">
-                <span>Mood</span>
-                <select value={mood} onChange={(event) => setMood(event.target.value)}>
-                  <option value="">default</option>
-                  {moods.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" disabled={ctx.busy} onClick={() => void draftPrompt()}>
-                Draft prompt with AI
-              </button>
-              {draft && (
-                <div className="ai-draft">
-                  <p className="mono small">{draft.prompt}</p>
-                  <details>
-                    <summary className="small">Built from</summary>
-                    <ul className="small">
-                      {draft.context.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  </details>
-                  {props.editable && (
-                    <button
-                      type="button"
-                      disabled={ctx.busy}
-                      onClick={() =>
-                        void props
-                          .authoringOp({ op: "prompt", row: row.key, prompt: draft.prompt })
-                          .then((ok) => {
-                            if (ok) setDraft(null);
-                          })
-                      }
-                    >
-                      Use as {draft.target === "voice" ? "delivery style" : "prompt"}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </>
+      <p className="small">
+        Status: <StatusBadges row={row} />
+        {typeof asset.redo === "string" && (
+          <span className="muted"> · redo note: {asset.redo}</span>
+        )}
+      </p>
+      {props.editable && !ON_EASEL.has(String(asset.kind)) && (
+        <AddTake
+          key={row.key}
+          ctx={ctx}
+          id={row.id}
+          kind={String(asset.kind)}
+          label="Add a take"
+          isFinal={isFinal}
+        />
       )}
-      {pool && ai && (
-        <div className="ai-variants">
-          <label className="field inline">
-            <span>Ideas</span>
-            <input
-              type="number"
-              min={1}
-              max={8}
-              value={count}
-              onChange={(event) => setCount(Number(event.target.value) || 1)}
+      {(asset.kind === "image" || asset.kind === "portrait") && !row.id.startsWith("glow.") && (
+        <GlowMask key={`glow:${row.key}`} ctx={ctx} id={row.id} editable={props.editable} />
+      )}
+      {props.editable && hasFile && isDraft && (
+        <div className="row-actions">
+          {version && row.media?.type === "image" && (
+            // biome-ignore lint/performance/noImgElement: verify the exact approved source bytes
+            <img
+              key={version}
+              alt={`${row.id} draft`}
+              width="60"
+              src={`${packMediaUrl(ctx.packId, row.media.file)}&revision=${version}`}
+              ref={(image) => {
+                if (image?.complete && image.naturalWidth > 0 && decoded !== version)
+                  setDecoded(version);
+              }}
+              onLoad={() => setDecoded(version)}
+              onError={() => {
+                setDecoded("");
+                ctx.notify({
+                  code: "GF_MEDIA_LOAD",
+                  message: "Cannot review this image. Check the file and reload.",
+                });
+              }}
             />
-          </label>
-          <button type="button" disabled={ctx.busy} onClick={() => void brainstorm()}>
-            Suggest variants with AI
+          )}
+          <button
+            type="button"
+            disabled={
+              ctx.busy ||
+              (!!ctx.revisions &&
+                (!version || (row.media?.type === "image" && decoded !== version)))
+            }
+            onClick={approve}
+          >
+            Approve to final
           </button>
-          <ul className="ideas">
-            {ideas.map((idea) => (
-              <li key={idea.id}>
-                <span className="mono">{idea.id}</span>{" "}
-                <span className="muted small">{idea.kind}</span> {idea.text ?? idea.prompt}
-                {props.editable && (
-                  <button
-                    type="button"
-                    className="idea-add"
-                    disabled={ctx.busy}
-                    onClick={() => addIdea(idea)}
-                  >
-                    Add as draft
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <span className="muted small">Your call only (DEC-384).</span>
         </div>
       )}
-      {!ai && ctx.ai !== null && (
-        <p className="muted small">AI helper off; prompt drafts and variant ideas are hidden.</p>
+      {props.editable && (
+        <div className="redo">
+          <label className="field">
+            <span>Redo note</span>
+            <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
+          </label>
+          {isFinal && (
+            <label className="field inline">
+              <input
+                type="checkbox"
+                checked={redoFinal}
+                onChange={(event) => setRedoFinal(event.target.checked)}
+              />
+              <span>Redo a final asset</span>
+            </label>
+          )}
+          <button
+            type="button"
+            disabled={ctx.busy || note.trim() === "" || (isFinal && !redoFinal)}
+            onClick={() => void redo()}
+          >
+            Redo
+          </button>
+        </div>
       )}
     </section>
   );

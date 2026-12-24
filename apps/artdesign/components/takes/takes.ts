@@ -29,8 +29,14 @@ type Listed = Awaited<ReturnType<typeof candidates>>;
 
 const stem = (file: string): string => (file.split("/").pop() ?? "").replace(/\.[^.]+$/, "");
 const media = (row: Row) => {
-  const value = (row.value ?? {}) as { file?: unknown; rejects?: unknown };
+  const value = (row.value ?? {}) as { file?: unknown; rejects?: unknown; stack?: unknown };
+  const layers: unknown[] = Array.isArray(value.stack) ? value.stack : [];
   return {
+    /** The files of the stack laid over the picture, if it has one. */
+    layers: layers.flatMap((layer) => {
+      const file = (layer as { file?: unknown } | null)?.file;
+      return typeof file === "string" ? [file] : [];
+    }),
     file: typeof value.file === "string" ? value.file : undefined,
     rejects: Array.isArray(value.rejects)
       ? value.rejects.filter((file): file is string => typeof file === "string")
@@ -43,25 +49,29 @@ export const candidateUrl = (item: { pack: string; row: string; id: string }, sm
 
 /** The takes in the order they were made. A flat stand-in is not a take. */
 export function takesOf(row: Row, packId: string, listed: Listed): Take[] {
-  const { file, rejects } = media(row);
+  const { file, rejects, layers } = media(row);
   const owner = row.media?.pack ?? packId;
   const added = listed
     .filter((item): item is Exclude<typeof item, { unreadable: true }> => !("unreadable" in item))
     .sort((a, b) => a.created.localeCompare(b.created));
   const known = new Set(added.map((item) => item.id));
+  // A stack's images carry the take's id after their own name, and an earlier stack is one take.
+  const ofKnown = (path: string) => [...known].some((id) => stem(path).endsWith(id));
+  const stacked = added.find((item) => layers.some((path) => stem(path).endsWith(item.id)));
   const inPack = (name: string, path: string, now: boolean): Take => {
     const url = packMediaUrl(owner, path);
     return { id: path, name, url, small: `${url}&size=small`, now, missing: false, file: path };
   };
   return [
     ...rejects
-      .filter((path) => path !== file && !known.has(stem(path)))
+      .filter((path) => path !== file && !ofKnown(path))
       .map((path, at) => inPack(`Earlier ${at + 1}`, path, false)),
     ...(file && row.media && !row.standIn && !known.has(stem(file))
-      ? [inPack("In use", file, true)]
+      ? [stacked ? inPack("The painting under it", file, false) : inPack("In use", file, true)]
       : []),
     ...added.map((item, at) => {
-      const now = file !== undefined && stem(file) === item.id;
+      const plays = file !== undefined && stem(file) === item.id;
+      const now = stacked ? item === stacked : plays;
       return {
         id: item.id,
         name: `Take ${at + 1}`,
@@ -69,7 +79,7 @@ export function takesOf(row: Row, packId: string, listed: Listed): Take[] {
         small: candidateUrl(item, true),
         now,
         missing: item.missing,
-        file: now ? file : undefined,
+        file: plays ? file : undefined,
         candidate: item,
       };
     }),

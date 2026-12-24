@@ -11,13 +11,13 @@ Media is made in T3 or on a web page, taken in by ArtDesign, and approved there 
 |---|---|
 | See what is missing or still a draft | ArtDesign's list, for the pack |
 | Choose references | ArtDesign copies a prompt that starts with `/beat-research`. Run it in T3 and paste the block back |
-| Make a voice, music, ambience or a moving stack | `/beat-make` in T3. ArtDesign copies its prompt and takes its block back once #1301 lands; until then, write the prompt by hand and keep the file as a take |
-| Make a new picture | A web page by hand, or ArtDesign's **Create**, then keep the file as a take |
+| Make a voice, music, ambience or a moving stack | `/beat-make` in T3. ArtDesign copies its prompt under **Make**, and takes its block back there |
+| Make a new picture | A web page by hand, with the prompt ArtDesign copies under **Make**. Bring the file back there |
 | Use a take as the draft, approve it as final | The author, in ArtDesign |
 
 ## When someone asks
 
-- **"Make" or "render the assets for a story":** list what is `missing` or `draft` in that pack's `pack.json`, grouped by type. Then say which ones ArtDesign should copy a prompt for. Do not start a batch: each paid request needs its own yes.
+- **"Make" or "render the assets for a story":** list what is `missing` or `draft` in that pack's `pack.json`, grouped by type. Then say which ones ArtDesign should copy a prompt for. Do not start a batch: each paid request needs a yes, for it alone or for one priced list that names it.
 - **"Redo `<ID>`: `<note>`":** check that the exact id is in that pack. If it is not, say so and never guess the nearest name. Then point to that asset in ArtDesign, where the note goes with the next prompt. Say so if it is `final`, because a new take does not replace it until the author chooses to.
 - **"Pack the assets":** nothing to run. ArtDesign writes the file into the pack when the author uses a take. `pnpm pack:lint <pack folder>` checks it.
 
@@ -25,5 +25,5 @@ Media is made in T3 or on a web page, taken in by ArtDesign, and approved there 
 
 - Never mark an asset final or approve one for the author. Only a person approves, in ArtDesign (DEC-384).
 - Never ask for, read, copy or pass an API key. Use only what the person has already set.
-- Never make a paid request without a yes for that request, and never retry one by yourself.
+- Never make a paid request without a yes for that request, or for one priced list that names it. Never retry one by yourself.
 - Never use asset-studio's own commands or `pnpm assets:*` to make a story's media. Those commands are left over from the older way.

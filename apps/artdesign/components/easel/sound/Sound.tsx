@@ -6,13 +6,13 @@
 import { useEffect, useRef, useState } from "react";
 import { formatLufs } from "../../../lib/audio.ts";
 import { freshUrl, MediaProblem, useMediaProblem } from "../../MediaProblem.tsx";
-import { MarkTake } from "../compare/Compare.tsx";
+import { canDecode, decode, type Recording, Unopened } from "../../takes/decode.ts";
+import { clock, levels } from "../../takes/levels.ts";
+import { MarkTake } from "../../takes/MarkTake.tsx";
+import type { Take } from "../../takes/takes.ts";
+import { usePlayer } from "../../takes/usePlayer.ts";
 import { CreateSide } from "../create/Create.tsx";
-import type { Take } from "../takes.ts";
 import type { EaselView, ViewName } from "../view.ts";
-import { canDecode, decode, type Recording, Unopened } from "./decode.ts";
-import { clock, levels } from "./levels.ts";
-import { usePlayer } from "./usePlayer.ts";
 import "./sound.css";
 
 /** Open every take, the chosen one first. The others only have to be measured and ready. */
@@ -24,7 +24,6 @@ function useRecordings(takes: readonly Take[], chosen: string | null, urlOf: (t:
   const have = useRef(opened);
   have.current = opened;
   const ready = chosen === null || opened[chosen] !== undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new try reads the file again
   useEffect(() => {
     if (!chosen || !canDecode()) return;
     // Opening it again would start it again.
@@ -205,7 +204,7 @@ export function Sound(props: {
           ) : (
             <p className="easel-note">One take so far. Add another to compare them.</p>
           )}
-          <MarkTake key={take.id} view={view} take={take} />
+          <MarkTake key={take.id} marks={view.marks} take={take} />
         </aside>
       )}
     </>

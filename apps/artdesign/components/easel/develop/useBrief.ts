@@ -17,7 +17,7 @@ import { isObject } from "../../../lib/objects.ts";
 import { forget } from "../../../lib/recovery.ts";
 import type { Row } from "../../../lib/rows.ts";
 import { type Parts, pieceOf, promptPart, useKept } from "../../editors/Recovery.tsx";
-import { isPicture } from "../takes.ts";
+import { isPicture } from "../../takes/takes.ts";
 
 export type BriefDraft = {
   /** What the pack has now. */

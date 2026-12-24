@@ -730,15 +730,6 @@ describe("pool editor", () => {
   });
 });
 
-describe("pool editor tabs", () => {
-  it("keeps the AI helper's variant ideas reachable under Media & Takes", () => {
-    setup("base", "assets:greetings");
-    expect(tabNames()).toEqual(["Variants", "Media & Takes"]);
-    openTab("Media & Takes");
-    expect(screen.getByRole("complementary").getAttribute("data-tab")).toBe("media");
-  });
-});
-
 describe("partial saves and editors opened in place", () => {
   it("keeps every draft on screen when a later write fails", async () => {
     let calls = 0;

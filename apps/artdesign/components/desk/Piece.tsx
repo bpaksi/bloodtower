@@ -184,6 +184,8 @@ export type PieceProps = {
   onHear: (clip: BeatClip, join: boolean) => void;
   onAddMovement: () => void;
   onPortrait: (character: string, mood: string | undefined) => void;
+  /** What Make or Takes shows, when one of them is open. */
+  children?: React.ReactNode;
 };
 
 function Join(props: PieceProps & { clip: Extract<BeatClip, { track: "picture" }> }) {
@@ -669,7 +671,9 @@ export function Piece(props: PieceProps & { tool: Tool }) {
           {props.problem}
         </p>
       )}
-      {join && clip.track === "picture" ? (
+      {props.children ? (
+        props.children
+      ) : join && clip.track === "picture" ? (
         <Join {...props} clip={clip} />
       ) : clip.track === "camera" ? (
         <Movement {...props} clip={clip} />

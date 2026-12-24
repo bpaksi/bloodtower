@@ -12,6 +12,7 @@ import { addCandidate, addRecording, type Candidate } from "./candidates.ts";
 import type { Config } from "./config.ts";
 import * as gamefoundry from "./gamefoundry/contract.ts";
 import type { Source } from "./gamefoundry/request.ts";
+import { type Answer, licenceOf } from "./licence.ts";
 import { rememberLookOnly } from "./look-only.ts";
 import { readMedia } from "./media-file.ts";
 import { listPacks, openWorkspace } from "./packs.ts";
@@ -49,6 +50,8 @@ export type Pin = {
   /** The kept copy's type. Absent for words alone. */
   type?: string | undefined;
   credit?: gamefoundry.Credit | undefined;
+  /** What the pack said about where it came from when it was pinned (#1301). */
+  licence?: Answer | undefined;
   added: string;
 };
 
@@ -339,11 +342,13 @@ async function make(root: string, config: Config, ref: Ref, sound: boolean, sour
       return { title, words, shows: "words" } satisfies Made;
     }
     const bytes = await readMedia(config, row.media.pack, row.media.file);
+    const licence = await licenceOf(ws, ref.row);
     return row.media.type === "image"
-      ? ({ title, words, shows: "picture", copy: await studyCopy(bytes) } satisfies Made)
+      ? ({ title, words, licence, shows: "picture", copy: await studyCopy(bytes) } satisfies Made)
       : ({
           title,
           words,
+          licence,
           shows: "sound",
           copy: { bytes, type: typeOf(row.media.file) },
         } satisfies Made);
@@ -437,6 +442,6 @@ export async function takeFromBoard(root: string, piece: Piece, id: string): Pro
     throw new GfError("GF_NOT_EDITABLE", "Only open art can be added as a take.");
   const name = item.title.replace(/[\\/\0]/g, " ").trim() || "Open art";
   return item.shows === "sound"
-    ? addRecording(root, piece, name, null, bytes, null, item.credit)
-    : addCandidate(root, piece, name, null, bytes, null, undefined, item.credit);
+    ? addRecording(root, piece, name, null, bytes, null, { credit: item.credit })
+    : addCandidate(root, piece, name, null, bytes, null, { credit: item.credit });
 }

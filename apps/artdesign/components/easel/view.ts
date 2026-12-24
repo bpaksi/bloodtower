@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import type { HistoryEntry } from "../../lib/authoring.ts";
 import type { Row } from "../../lib/rows.ts";
 import type { StudioContext } from "../studio-context.ts";
+import type { TakeMarks } from "../takes/marks.ts";
+import type { Take } from "../takes/takes.ts";
 import type { BriefDraft } from "./develop/useBrief.ts";
 import type { Board } from "./explore/useBoard.ts";
-import type { TakeMarks } from "./marks.ts";
-import type { Take } from "./takes.ts";
 
 export const VIEWS = ["Explore", "Develop", "Create", "Compare", "Review"] as const;
 export type ViewName = (typeof VIEWS)[number];

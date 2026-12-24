@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { GfError } from "../errors.ts";
+import type { Where } from "../make-prompt.ts";
 import type { Credit } from "./gamefoundry/contract.ts";
 import { refuseLookOnly } from "./look-only.ts";
 import { resolveInside } from "./packs.ts";
@@ -24,8 +25,33 @@ export type Candidate = Target & {
   sha256?: string;
   /** Whose work it is, when it came from the open art catalog. It stays with the file. */
   credit?: Credit;
+  /** How it was made, when it came from a prompt ArtDesign copied (#1301). */
+  made?: Made;
+  /** The images of a stack, back to front. The picture itself then shows them laid together. */
+  stack?: StackFile[];
+  /** A picture ArtDesign once had painted itself, before #1301. Shown, never made any more. */
   generation?: { id: string; tool: string; model: string; cost: string; revision: string };
 };
+export type Made = {
+  run?: string | undefined;
+  where: Where;
+  model: string;
+  note: string;
+  prompt: string;
+  /** The files that went with the prompt. */
+  sent: { name: string; sha256: string }[];
+  /** The painting a stack was cut from. It is no use on any other. */
+  painting?: string | undefined;
+};
+export type StackFile = {
+  name: string;
+  travel: number;
+  drift?: number | undefined;
+  type: "png" | "webp";
+  size: number;
+  sha256: string;
+};
+type More = { credit?: Credit | undefined; made?: Made | undefined };
 export type SoundType = "ogg" | "mp3" | "wav" | "m4a";
 const SOUND_MIME: Record<SoundType, string> = {
   ogg: "audio/ogg",
@@ -56,6 +82,10 @@ export const invalidCandidate = () =>
 const badName = (source: string) =>
   !source || /[\\/\0]/.test(source) || source === ".." || source === ".";
 
+/** The largest picture ArtDesign keeps. `check.mjs` of the beat-make skill has the same limit. */
+export const PICTURE_MAX_BYTES = 16 * 1024 * 1024;
+export const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
 export async function addCandidate(
   root: string,
   target: Target,
@@ -63,10 +93,10 @@ export async function addCandidate(
   revision: string | null,
   bytes: Buffer,
   brief: string | null = null,
-  generation?: Candidate["generation"],
-  credit?: Credit,
+  more: More = {},
 ) {
-  if (!bytes.length || bytes.length > 16 * 1024 * 1024 || badName(source)) throw invalidCandidate();
+  if (!bytes.length || bytes.length > PICTURE_MAX_BYTES || badName(source))
+    throw invalidCandidate();
   const image = getSharp(undefined, undefined)(bytes, {
     limitInputPixels: 32000000,
     failOn: "warning",
@@ -90,9 +120,100 @@ export async function addCandidate(
     brief,
     width: info.width,
     height: info.height,
-    ...(generation ? { generation } : {}),
-    ...(credit ? { credit } : {}),
+    ...kept(more),
   });
+}
+
+export type LayerIn = {
+  name: string;
+  travel: number;
+  drift?: number | undefined;
+  /** What the file is called where it came from, to say which one is wrong. */
+  file: string;
+  bytes: Buffer;
+};
+const STACK_WIDTH = 1920;
+const STACK_HEIGHT = 1080;
+
+/** One image of a stack: its size, and whether anything can be seen through it. */
+async function layerOf({ file, bytes }: LayerIn, back: boolean): Promise<"png" | "webp"> {
+  const bad = (why: string) => new GfError("GF_DROP_INVALID", `${file} ${why}`);
+  const image = getSharp(undefined, undefined)(bytes, {
+    limitInputPixels: 32000000,
+    failOn: "warning",
+  });
+  try {
+    const { format, width, height, pages } = await image.metadata();
+    if ((format !== "png" && format !== "webp") || (pages ?? 1) > 1)
+      throw bad("is not a still PNG or WebP.");
+    if (width !== STACK_WIDTH || height !== STACK_HEIGHT)
+      throw bad(
+        `is ${width} × ${height}. Every image of a stack is ${STACK_WIDTH} × ${STACK_HEIGHT}.`,
+      );
+    // Decode every pixel, so a file cut short is refused here.
+    await image.raw().toBuffer();
+    const clear = !(await image.stats()).isOpaque;
+    if (back && clear) throw bad("is the back of the stack, so nothing may show through it.");
+    if (!back && !clear) throw bad("has no transparent part, so it would hide what is behind it.");
+    return format;
+  } catch (error) {
+    if (error instanceof GfError) throw error;
+    throw new GfError("GF_DROP_INVALID", `${file} cannot be opened as a picture.`, {
+      cause: error,
+    });
+  }
+}
+
+/** A stack as one take: its images back to front, and a picture of them laid together. */
+export async function addStack(
+  root: string,
+  target: Target,
+  source: string,
+  revision: string | null,
+  layers: readonly LayerIn[],
+  brief: string | null = null,
+  more: More = {},
+) {
+  const stack: StackFile[] = [];
+  for (const [at, layer] of layers.entries()) {
+    if (layer.bytes.length > PICTURE_MAX_BYTES)
+      throw new GfError("GF_DROP_INVALID", `${layer.file} is over 16 MiB.`);
+    const type = await layerOf(layer, at === 0);
+    await refuseLookOnly(root, layer.bytes);
+    const { name, travel, drift, bytes } = layer;
+    stack.push({
+      name,
+      travel,
+      ...(drift ? { drift } : {}),
+      type,
+      size: bytes.length,
+      sha256: sha256(bytes),
+    });
+  }
+  const [back, ...near] = layers.map((layer) => layer.bytes);
+  const whole = await getSharp(
+    undefined,
+    undefined,
+  )(back)
+    .composite(near.map((input) => ({ input })))
+    .webp({ quality: 88 })
+    .toBuffer();
+  await refuseLookOnly(root, whole);
+  return keep(
+    root,
+    target,
+    whole,
+    {
+      source,
+      revision,
+      brief,
+      width: STACK_WIDTH,
+      height: STACK_HEIGHT,
+      stack,
+      ...kept(more),
+    },
+    layers.map((layer) => layer.bytes),
+  );
 }
 
 /** A recording as a take (#1252). Its samples are read by the page, which is what plays it. */
@@ -103,7 +224,7 @@ export async function addRecording(
   revision: string | null,
   bytes: Buffer,
   brief: string | null = null,
-  credit?: Credit,
+  more: More = {},
 ) {
   const sound = soundType(bytes);
   if (!sound || bytes.length > SOUND_MAX_BYTES || badName(source))
@@ -116,15 +237,21 @@ export async function addRecording(
     brief,
     width: 0,
     height: 0,
-    ...(credit ? { credit } : {}),
+    ...kept(more),
   });
 }
+
+const kept = ({ credit, made }: More) => ({
+  ...(credit ? { credit } : {}),
+  ...(made ? { made } : {}),
+});
 
 async function keep(
   root: string,
   target: Target,
   bytes: Buffer,
   about: Omit<Candidate, "pack" | "row" | "id" | "created" | "size" | "sha256">,
+  layers: readonly Buffer[] = [],
 ): Promise<Candidate> {
   const id = randomUUID();
   const record: Candidate = {
@@ -134,13 +261,14 @@ async function keep(
     ...about,
     created: new Date().toISOString(),
     size: bytes.length,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
+    sha256: sha256(bytes),
   };
   const dir = directory(root, target);
   const stage = join(dir, `.${id}`);
   await mkdir(stage, { recursive: true, mode: 0o700 });
   try {
     await writeFile(join(stage, "image"), bytes);
+    for (const [at, layer] of layers.entries()) await writeFile(join(stage, `layer-${at}`), layer);
     await writeFile(join(stage, "info.json"), JSON.stringify(record));
     await rename(stage, join(dir, id));
   } catch (error) {
@@ -210,12 +338,11 @@ export async function readCandidate(root: string, target: Target, id: string) {
   const path = await resolveInside({ dir: root }, join(relative, "image"));
   if (
     (await stat(path)).size !== info.size ||
-    info.size > (info.sound ? SOUND_MAX_BYTES : 16 * 1024 * 1024)
+    info.size > (info.sound ? SOUND_MAX_BYTES : PICTURE_MAX_BYTES)
   )
     throw invalidCandidate();
   const bytes = await readFile(path);
-  if (info.sha256 && createHash("sha256").update(bytes).digest("hex") !== info.sha256)
-    throw invalidCandidate();
+  if (info.sha256 && sha256(bytes) !== info.sha256) throw invalidCandidate();
   if (info.sound) {
     if (soundType(bytes) !== info.sound) throw invalidCandidate();
     return { info, bytes, image: null, format: info.sound };
@@ -229,6 +356,20 @@ export async function readCandidate(root: string, target: Target, id: string) {
   if (!["png", "jpeg", "webp"].includes(format)) throw invalidCandidate();
   return { info, bytes, image, format };
 }
+/** The images of a kept stack, whole and unchanged, back to front. */
+export async function stackLayers(root: string, target: Target, id: string) {
+  const { info } = await readCandidate(root, target, id);
+  const folder = join("candidates", digest(JSON.stringify([target.pack, target.row])), id);
+  return Promise.all(
+    (info.stack ?? []).map(async (layer, at) => {
+      const path = await resolveInside({ dir: root }, join(folder, `layer-${at}`));
+      const bytes = await readFile(path);
+      if (sha256(bytes) !== layer.sha256) throw invalidCandidate();
+      return { ...layer, bytes };
+    }),
+  );
+}
+
 export async function candidateImage(root: string, target: Target, id: string, small = false) {
   const { info, image, format, bytes } = await readCandidate(root, target, id);
   const output =

@@ -12,9 +12,9 @@ import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { ownerOf, PREVIEW_ID, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import type { Notice } from "../api.ts";
-import { canDecode, decode, Unopened } from "../easel/sound/decode.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
 import { freshUrl, MediaProblem, type MediaTrouble, useMediaProblem } from "../MediaProblem.tsx";
+import { canDecode, decode, Unopened } from "../takes/decode.ts";
 import { poolsWith } from "./GameArtModal.tsx";
 import {
   assetWrites,
@@ -570,17 +570,6 @@ export function PoolStudio({ ctx, pool }: { ctx: EditorContext; pool: Pool }) {
       <InspectorTabs
         tabs={[
           { id: "variants", label: "Variants", content: <PoolEditor ctx={staged} pool={draft} /> },
-          {
-            id: "media",
-            label: "Media & Takes",
-            content: (
-              <p className="muted small" role="note">
-                {dirty
-                  ? "Save or discard first to use the AI helper's variant ideas."
-                  : "The AI helper's variant ideas show below. Add and reorder under Variants."}
-              </p>
-            ),
-          },
         ]}
       />
       <SaveBar

@@ -6,7 +6,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Found, Pin, Place, Results } from "../../../lib/server/board.ts";
 import type { Candidate } from "../../../lib/server/candidates.ts";
 import { asNotice, call } from "../../api.ts";
-import { isPicture } from "../takes.ts";
+import { isPicture } from "../../takes/takes.ts";
 import type { EaselPart, EaselView } from "../view.ts";
 import { refKey } from "./useBoard.ts";
 import "./explore.css";
