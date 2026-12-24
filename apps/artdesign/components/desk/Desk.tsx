@@ -49,7 +49,7 @@ import { type Part, type Parts, Recovery, useKept } from "../editors/Recovery.ts
 import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Grip } from "./Grip.tsx";
-import { type Choice, Piece, Tabs, type Tool, toolsOf } from "./Piece.tsx";
+import { type Choice, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
 import { type Chosen, Timeline } from "./Timeline.tsx";
 import { useBeat } from "./useBeat.ts";
 import "./desk.css";
@@ -813,6 +813,19 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                   ? `${packMediaUrl(found.pack, found.file)}&size=small`
                   : undefined;
               }}
+              soundOf={(item) => {
+                const id =
+                  item.track === "dialogue"
+                    ? item.voice
+                    : item.track === "ambience" ||
+                        item.track === "music" ||
+                        item.track === "effects"
+                      ? item.ref
+                      : undefined;
+                const found = id === undefined ? undefined : media.get(id)?.media;
+                return found && packMediaUrl(found.pack, found.file);
+              }}
+              stackOf={(item) => stackOf(open.assets, item.ref).length}
               guessed={reading.guessed}
               chosen={panel === null ? chosen : null}
               row={clip && panel === null ? { track: clip.track, row: rowOf(clip) } : null}
@@ -833,6 +846,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
               onSeek={seek}
               onPlay={play}
               onChange={change}
+              onCancel={() => setDragged(null)}
               onAdd={(track, on) => add(track, on)}
               onLayers={() => {
                 setSaid("");

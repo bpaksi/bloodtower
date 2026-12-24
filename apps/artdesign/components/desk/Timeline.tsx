@@ -15,6 +15,7 @@ import {
 } from "../../lib/beat-timeline.ts";
 import { type Namer, STATE_NAMES, TRANSITION_NAMES } from "../../lib/piece-names.ts";
 import { type Change, EMPTY_BEAT_MS, picturesOf, transitionMs } from "../../lib/timeline-edit.ts";
+import { Wave } from "./Wave.tsx";
 
 export const ONE: Record<Track, string> = {
   picture: "a picture",
@@ -41,6 +42,12 @@ export const viewMs = (timeline: BeatTimeline): number =>
 
 const EDGE_PX = 9;
 
+const Turn = ({ again = false }: { again?: boolean }) => (
+  <svg className="turn" aria-hidden="true" viewBox="0 0 20 20" data-again={again}>
+    <path d="M7.5 3.5 3.5 7.5l4 4M4 7.5h7.5a5 5 0 0 1 0 10H7" />
+  </svg>
+);
+
 export function Timeline(props: {
   timeline: BeatTimeline;
   namer: Namer;
@@ -48,6 +55,10 @@ export function Timeline(props: {
   /** Why the pack's rules refuse a piece, by clip. */
   problems: ReadonlyMap<string, string>;
   imageOf: (clip: PictureClip) => string | undefined;
+  /** The recording a piece plays, when there is one. */
+  soundOf: (clip: BeatClip) => string | undefined;
+  /** How many images the picture is made of. */
+  stackOf: (clip: PictureClip) => number;
   guessed: ReadonlySet<string>;
   chosen: Chosen;
   row: { track: Track; row: number } | null;
@@ -67,6 +78,8 @@ export function Timeline(props: {
     how: "drag" | "drop" | "key",
     zoom: number,
   ) => void;
+  /** A drag was taken away, by a second finger or the system: nothing moved. */
+  onCancel: () => void;
   onAdd: (track: Track, row: number) => void;
   onLayers: () => void;
   onSplit: () => void;
@@ -102,6 +115,8 @@ export function Timeline(props: {
     const problem = props.problems.get(clip.id);
     const name = namer.clip(clip, timeline);
     const picture = clip.track === "picture" ? props.imageOf(clip) : undefined;
+    const sound = props.soundOf(clip);
+    const images = clip.track === "picture" ? props.stackOf(clip) : 0;
     const pressed = chosen?.id === clip.id && !chosen.join;
     const own = clip.track !== "mouth" && !locked;
     const fades =
@@ -176,6 +191,7 @@ export function Timeline(props: {
         }}
         onPointerCancel={() => {
           drag.current = null;
+          props.onCancel();
         }}
         onClick={() => {
           const moved = drag.current?.moved;
@@ -196,6 +212,13 @@ export function Timeline(props: {
           }
         }}
       >
+        {sound && (
+          <Wave
+            url={sound}
+            ms={end - start}
+            loops={clip.track === "ambience" || clip.track === "music"}
+          />
+        )}
         {fades.in > 0 && (
           <i className="fade" style={{ width: `${(fades.in / (end - start)) * 100}%` }} />
         )}
@@ -207,6 +230,7 @@ export function Timeline(props: {
           {name}
           {state && state !== "final" && <small>{STATE_NAMES[state].toLowerCase()}</small>}
         </span>
+        {images > 1 && <i className="stack-mark" title={`A stack of ${images} images`} />}
       </button>
     );
   };
@@ -258,7 +282,7 @@ export function Timeline(props: {
           aria-label="Undo"
           title="Undo"
         >
-          ↶
+          <Turn />
         </button>
         <button
           type="button"
@@ -268,7 +292,7 @@ export function Timeline(props: {
           aria-label="Redo"
           title="Redo"
         >
-          ↷
+          <Turn again />
         </button>
         <button
           type="button"
