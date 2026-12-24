@@ -464,3 +464,52 @@ it("says a piece is missing on the desk, not as an error, and reports a broken f
     message: expect.stringContaining("STAGE_PICTURE"),
   });
 });
+
+it("brings unsaved words back after a reload, for what happens and for the style", async () => {
+  const first = await open();
+  fireEvent.click(words().getByRole("button", { name: "Edit what happens" }));
+  fireEvent.change(words().getByRole("textbox", { name: "What happens" }), {
+    target: { value: "The herald waits." },
+  });
+  fireEvent.click(words().getByRole("button", { name: "Edit style" }));
+  fireEvent.change(words().getByRole("textbox", { name: "Style" }), { target: { value: "Ink." } });
+  await waitFor(() =>
+    expect(Object.values({ ...localStorage }).some((kept) => kept.includes("Ink."))).toBe(true),
+  );
+  const copies = { ...localStorage };
+  first.unmount();
+  // A crash does not clean up after itself.
+  for (const [key, value] of Object.entries(copies)) localStorage.setItem(key, value);
+  await open();
+  const offer = await screen.findByRole("region", { name: "Unsaved work" });
+  fireEvent.click(within(offer).getByRole("button", { name: "Restore" }));
+  const box = (name: string) => words().getByRole("textbox", { name }) as HTMLTextAreaElement;
+  await waitFor(() => expect(box("What happens").value).toBe("The herald waits."));
+  expect(box("Style").value).toBe("Ink.");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("says at the piece what the pack's rules refuse about it", async () => {
+  await open({
+    pack: packWith({
+      opening: {
+        type: "timeline",
+        durationMs: 4000,
+        clips: [
+          {
+            id: "p",
+            track: "picture",
+            ref: "road",
+            startMs: 0,
+            durationMs: 4000,
+            in: { kind: "crossfade", durationMs: 400 },
+          },
+        ],
+      },
+    }),
+  });
+  fireEvent.click(piece(/^Road/));
+  expect(tools().getByRole("alert").textContent).toBe(
+    "This piece starts with a crossfade, and no picture comes before it.",
+  );
+});

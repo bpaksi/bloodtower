@@ -33,7 +33,13 @@ test("the header is one height, with large buttons, on every screen", async ({ p
     // The way back, then the name, then GameFoundry last.
     expect(await head.locator("button").last().textContent()).toMatch(/^GameFoundry/);
   };
-  for (const place of ["", "#at=wall", "&view=list", "&row=assets%3Abd.dawn"])
+  for (const place of [
+    "",
+    "#at=wall",
+    "&view=list",
+    "&row=assets%3Abd.dawn",
+    "#beat=herald-village",
+  ])
     await at(`/?pack=${STORY_ID}${place}`);
 });
 

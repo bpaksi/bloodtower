@@ -2,7 +2,7 @@
 // size, a screen that fits, and pieces dragged by mouse.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { readManifest, readPack } from "./support/packs.ts";
 import { STORY_ID, workspace } from "./support/workspace.ts";
 
@@ -58,21 +58,65 @@ for (const [width, height] of [
     }
   });
 
-test("a dragged panel follows the mouse and keeps its size after a reload", async ({ page }) => {
+for (const [width, height] of [
+  [1440, 900],
+  [1200, 800],
+] as const)
+  test(`what happens, the style and the dialogue stay beside every tool at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(HERALD);
+    await picture(page).click();
+    const words = page.getByRole("complementary", { name: "The beat" });
+    for (const tool of ["Edit", "Research", "Make", "Takes"]) {
+      await page.getByRole("tab", { name: tool, exact: true }).click();
+      await expect(page.getByRole("tab", { name: tool, exact: true })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      for (const name of ["What happens", "Style", "Dialogue"]) {
+        const heading = words.getByRole("heading", { name: new RegExp(`^${name}`) });
+        await heading.scrollIntoViewIfNeeded();
+        await expect(heading, `${name} beside ${tool}`).toBeInViewport({ ratio: 1 });
+      }
+      const at = await words.boundingBox();
+      expect(at?.x).toBeGreaterThanOrEqual(0);
+      expect((at?.y ?? 0) + (at?.height ?? 0)).toBeLessThanOrEqual(height + 1);
+    }
+  });
+
+test("every divider follows the mouse and the arrow keys, and keeps its size", async ({ page }) => {
   await page.goto(HERALD);
-  const panel = page.getByRole("complementary", { name: "The beat" });
-  const grip = page.getByRole("separator", { name: "Resize the beat panel" });
-  const from = await grip.boundingBox();
-  if (!from) throw new Error("no grip");
-  const wide = (await panel.boundingBox())?.width ?? 0;
-  await page.mouse.move(from.x + 4, from.y + 200);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 84, from.y + 200, { steps: 4 });
-  await page.mouse.up();
-  const width = async () => Math.round((await panel.boundingBox())?.width ?? 0);
-  expect(await width()).toBe(Math.round(wide + 80));
+  const size = async (panel: Locator, way: "width" | "height") =>
+    Math.round((await panel.boundingBox())?.[way] ?? 0);
+  // Which panel, which way a drag makes it larger, and the key that does the same.
+  const dividers = [
+    ["Resize the beat panel", page.getByRole("complementary", { name: "The beat" }), 60, 0],
+    ["Resize the tool panel", page.getByRole("complementary", { name: "Tools" }), -60, 0],
+    ["Resize the timeline", timeline(page), 0, -60],
+  ] as const;
+  const after: number[] = [];
+  for (const [name, panel, dx, dy] of dividers) {
+    const way = dy === 0 ? "width" : "height";
+    const grip = page.getByRole("separator", { name });
+    const first = await size(panel, way);
+    const from = await grip.boundingBox();
+    if (!from) throw new Error(`no ${name}`);
+    const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(() => size(panel, way), name).toBe(first + 60);
+    const key = dx > 0 ? "ArrowRight" : dx < 0 ? "ArrowLeft" : "ArrowUp";
+    await grip.press(key);
+    await expect.poll(() => size(panel, way), name).toBeGreaterThan(first + 60);
+    after.push(await size(panel, way));
+  }
   await page.reload();
-  await expect.poll(width).toBe(Math.round(wide + 80));
+  for (const [i, [name, panel, , dy]] of dividers.entries())
+    await expect.poll(() => size(panel, dy === 0 ? "width" : "height"), name).toBe(after[i]);
   expect(readFileSync(file)).toEqual(before);
 });
 
@@ -200,4 +244,63 @@ test("the TV plays the beat: the clock runs and the picture moves", async ({ pag
   // A jump shows its own moment, and goes back.
   await head.press("Home");
   await expect.poll(place).toBe(still);
+});
+
+/** Drags the playhead to a share of the ruler, and gives its time. */
+const drag = async (page: Page, to: number) => {
+  const head = timeline(page).getByRole("slider", { name: "Playhead" });
+  const box = await head.boundingBox();
+  if (!box) throw new Error("no ruler");
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * to, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  return Number(await head.getAttribute("aria-valuenow"));
+};
+
+test("dragging the playhead shows the picture, camera and caption of that moment", async ({
+  page,
+}) => {
+  await page.goto(HERALD);
+  await picture(page).click();
+  await page.getByRole("button", { name: "Add a movement" }).click();
+  await page.getByRole("radio", { name: "Push in" }).click();
+  const tv = page.getByRole("region", { name: "The TV" });
+  const shown = tv.locator(".stage-picture").first();
+  const moved = () =>
+    shown
+      .locator("img")
+      .first()
+      .evaluate((el) => (el as HTMLElement).style.transform);
+  const line = await timeline(page)
+    .locator('[data-track="dialogue"]')
+    .first()
+    .getAttribute("aria-label");
+  const [, start = "0"] = line?.match(/, ([\d.]+) to/) ?? [];
+  expect(Number(start)).toBeGreaterThan(0);
+
+  expect(await drag(page, 0.1)).toBeLessThan(Number(start) * 1000);
+  await expect(shown).toHaveAttribute("data-asset-id", "painting.quest-herald");
+  await expect(tv.locator(".stage-caption")).toHaveCount(0);
+  const early = await moved();
+
+  expect(await drag(page, 0.7)).toBeGreaterThan(Number(start) * 1000);
+  await expect(tv.locator(".stage-caption")).toHaveText(/\S/);
+  expect(await moved()).not.toBe(early);
+
+  await drag(page, 0.1);
+  await expect(tv.locator(".stage-caption")).toHaveCount(0);
+  expect(await moved()).toBe(early);
+});
+
+test("dragging the playhead shows the speaker's mouth at that moment", async ({ page }) => {
+  await page.goto(`/?pack=${STORY_ID}#beat=warden-reveal`);
+  const mouth = page.getByRole("region", { name: "The TV" }).locator("[data-mouth-frame]");
+  const frames = new Set<string | null>();
+  for (const to of [0.1, 0.2, 0.3, 0.4, 0.5]) {
+    await drag(page, to);
+    await expect(mouth).toBeVisible();
+    frames.add(await mouth.getAttribute("data-mouth-frame"));
+  }
+  expect(frames.size).toBeGreaterThan(1);
 });
