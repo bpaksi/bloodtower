@@ -86,6 +86,9 @@ type WriteBody = { compile?: AutoCompile | undefined };
 
 /** How `saveOp` names the art direction, which is edited in the Studio drawer. */
 const ART_TARGET = "art:";
+/** What a refused save was of: the art direction, the beat on the desk, or the piece being edited. */
+type Part = "art" | "desk" | "editor";
+const DESK_TARGET = /^(beat\.timeline|beat\.words|pack\.style):/;
 
 /** What compiling one pack last came to. Another pack's result is never shown. */
 type Compiled = {
@@ -232,11 +235,11 @@ export function Foundry(props: Props) {
   const [opened] = useState(() => openedAt(props.rows, props.authoring));
   const anchors = useAnchors(props);
   /** Drafts to drop once the newer version is on the page. Dropping them sooner would refill them with the old one. */
-  const [discard, setDiscard] = useState<{ rows: readonly Row[]; art: boolean } | null>(null);
+  const [discard, setDiscard] = useState<{ rows: readonly Row[]; part: Part } | null>(null);
   /** Counts what was discarded: a new number is a new editor. */
-  const [fresh, setFresh] = useState({ editor: 0, art: 0 });
+  const [fresh, setFresh] = useState({ editor: 0, art: 0, desk: 0 });
   if (discard !== null && discard.rows !== props.rows) {
-    const part = discard.art ? "art" : "editor";
+    const { part } = discard;
     setDiscard(null);
     setFresh({ ...fresh, [part]: fresh[part] + 1 });
   }
@@ -246,7 +249,7 @@ export function Foundry(props: Props) {
   }, [reloading]);
   /** The edits a refusal was about are gone: saved, dropped, or left behind for another piece. */
   const settled = useCallback(() => {
-    setDiscard((now) => (now?.art === false ? null : now));
+    setDiscard((now) => (now?.part === "art" ? now : null));
     setNotice((now) => (now?.conflict && now.conflict.target !== ART_TARGET ? null : now));
   }, []);
   const missingButton = useRef<HTMLButtonElement>(null);
@@ -276,12 +279,13 @@ export function Foundry(props: Props) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const memory = `artdesign.resume.${props.packId}`;
   const drafts = draftGroups(props.rows);
+  const onDesk = (piece: string) => piece.startsWith(`${props.packId} beat `);
   const mayLeave = (to?: { beat: string | null }) => {
     if (busy) return false;
     const stays = to?.beat != null && to.beat === beatId;
     if (!dirty(stays ? "desk" : undefined)) return true;
     if (!window.confirm("Discard unsaved changes and leave this editor?")) return false;
-    forgetAll(stays ? `${props.packId} beat ` : undefined);
+    forgetAll((piece) => !stays || !onDesk(piece));
     return true;
   };
   useEffect(() => {
@@ -818,11 +822,14 @@ export function Foundry(props: Props) {
             message={notice.message}
             conflict={notice.conflict}
             onNewer={() => {
-              const art = notice.conflict?.target === ART_TARGET;
+              const target = notice.conflict?.target ?? "";
+              const part =
+                target === ART_TARGET ? "art" : DESK_TARGET.test(target) ? "desk" : "editor";
               setNotice(null);
-              if (!art) forgetAll();
+              // Only what the refusal was about. The desk behind a piece keeps its own work.
+              if (part !== "art") forgetAll((piece) => onDesk(piece) === (part === "desk"));
               overs.current.clear();
-              setDiscard({ rows: props.rows, art });
+              setDiscard({ rows: props.rows, part });
               startReload(() => router.refresh());
             }}
           />
@@ -906,7 +913,7 @@ export function Foundry(props: Props) {
       {beat && binding && (
         <div className="home-layer" inert={studioOpen}>
           <Desk
-            key={`${fresh.editor}:${beat.id}`}
+            key={`${fresh.desk}:${beat.id}`}
             packId={props.packId}
             mode={props.mode}
             beat={beat}

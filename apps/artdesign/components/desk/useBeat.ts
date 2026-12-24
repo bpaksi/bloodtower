@@ -18,13 +18,19 @@ import {
   saved as savedAt,
   undo,
 } from "../../lib/beat-copy.ts";
-import { type Assets, type BeatReading, readBeat } from "../../lib/beat-timeline.ts";
+import {
+  type Assets,
+  type BeatReading,
+  type Lengths,
+  readBeat,
+  refsOfClip,
+} from "../../lib/beat-timeline.ts";
 import { type BeatVariant, portrayedIn } from "../../lib/beats.ts";
 import { isObject } from "../../lib/objects.ts";
 import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { packMediaUrl } from "../../lib/stage.ts";
-import { useLengths } from "./useLengths.ts";
+import { lengthRead, measure, useLengths } from "./useLengths.ts";
 
 const SOUNDS = new Set(["voice", "sfx", "ambient", "music"]);
 
@@ -32,6 +38,8 @@ export type OpenBeat = ReturnType<typeof useBeat>;
 
 export function useBeat(input: {
   variant: BeatVariant | undefined;
+  /** The empty list this beat draws from, when that is where its first piece goes. */
+  pool: string | undefined;
   refs: readonly string[];
   rows: readonly Row[];
   assets: Assets;
@@ -49,28 +57,38 @@ export function useBeat(input: {
       ),
     [rows],
   );
+  /** Where a recording is, when there is one. */
+  const urlOf = (id: string): string | undefined => {
+    const media = values.get(id)?.media;
+    const asset = Object.hasOwn(assets, id) ? assets[id] : undefined;
+    return media && asset?.type === "atomic" && SOUNDS.has(asset.kind)
+      ? packMediaUrl(media.pack, media.file)
+      : undefined;
+  };
+  const urlsOf = (ids: readonly string[]): Record<string, string> =>
+    Object.fromEntries(
+      [...new Set(ids)].flatMap((id) => {
+        const url = urlOf(id);
+        return url === undefined ? [] : [[id, url]];
+      }),
+    );
   /** What the beat played when it was opened, for an undo past its first change. */
   const [first, setFirst] = useState<string | undefined>(variant?.ref);
   // Every recording it plays is measured, now and as it was.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `urlsOf` reads only `assets` and `values`.
   const urls = useMemo(() => {
     const ids = [variant?.ref, first].flatMap((ref) =>
       ref === undefined ? [] : readBeat(ref, assets, { lengths: () => undefined, portrayed }).reads,
     );
-    return Object.fromEntries(
-      [...new Set(ids)].flatMap((id) => {
-        const media = values.get(id)?.media;
-        const asset = assets[id];
-        return media && asset?.type === "atomic" && SOUNDS.has(asset.kind)
-          ? [[id, packMediaUrl(media.pack, media.file)]]
-          : [];
-      }),
-    );
+    return urlsOf(ids);
   }, [variant?.ref, first, assets, portrayed, values]);
-  const lengths = useLengths(urls);
+  const played = useLengths(urls);
   const read = (ref: string | undefined): BeatReading =>
-    readBeat(ref, assets, { lengths, portrayed });
+    readBeat(ref, assets, { lengths: played, portrayed });
   const stored = read(variant?.ref);
-  const live = beganFrom(variant, refs, stored, (id) => values.get(id)?.value);
+  const storedValue = (id: string) => values.get(id)?.value;
+  const live = beganFrom(variant, refs, stored, storedValue);
+  if (input.pool !== undefined) live.values[input.pool] = storedValue(input.pool) ?? null;
 
   const [history, setHistory] = useState<History>(() =>
     begin(stored.stored === "timeline" ? stored.timeline : undefined),
@@ -103,6 +121,12 @@ export function useBeat(input: {
   }
 
   const draft = nowOf(history);
+  // And every recording the author's own copy plays.
+  const mine = useLengths(urlsOf(draft?.timeline.clips.flatMap(refsOfClip) ?? []));
+  const lengths: Lengths = (id) => {
+    const length = played(id);
+    return length === undefined ? mine(id) : length;
+  };
   const older = draft === null ? read(first) : undefined;
   const shown: BeatReading =
     draft === null
@@ -112,7 +136,9 @@ export function useBeat(input: {
           timeline: draft.timeline,
           guessed: new Set(
             draft.timeline.clips.flatMap((clip) =>
-              clip.track === "dialogue" && clip.voice && !values.get(clip.voice)?.media
+              clip.track === "dialogue" &&
+              clip.voice &&
+              (!values.get(clip.voice)?.media || lengths(clip.voice) === null)
                 ? [clip.id]
                 : [],
             ),
@@ -121,7 +147,12 @@ export function useBeat(input: {
           stuck: [],
           reads: [],
         };
-  const pieces: Readonly<Record<string, SourceAsset>> = draft?.pieces ?? {};
+  // A new piece is the pack's once the beat was saved, and the pack's version of it counts.
+  const written = useRef(new Map<string, readonly Row[]>());
+  const pieces: Readonly<Record<string, SourceAsset>> = useMemo(
+    () => Object.fromEntries(Object.entries(draft?.pieces ?? {}).filter(([id]) => !values.has(id))),
+    [draft, values],
+  );
   const all = useMemo(() => ({ ...assets, ...pieces }), [assets, pieces]);
 
   const clock = useRef(() => performance.now());
@@ -135,6 +166,19 @@ export function useBeat(input: {
     pieces,
     assets: all,
     lengths,
+    urlOf,
+    /** Give a recording's length to `use`: at once when it is known, or when it has been read. */
+    withLength: (id: string, use: (ms: number | undefined) => void) => {
+      const url = urlOf(id);
+      const length = url === undefined ? null : lengthRead(url);
+      if (url === undefined || length !== undefined) use(length ?? undefined);
+      else void measure(url).then(() => use(lengthRead(url) ?? undefined));
+    },
+    /** The new pieces a save has to write: those the pack does not have yet. */
+    unwritten: (all: Readonly<Record<string, SourceAsset>>) =>
+      Object.fromEntries(
+        Object.entries(all).filter(([id]) => !values.has(id) && written.current.get(id) !== rows),
+      ),
     dirty,
     draft,
     first,
@@ -147,21 +191,32 @@ export function useBeat(input: {
     /** The pack holds this copy now. */
     saved: (ref: string | undefined) => {
       setHistory((now) => savedAt(now, draft));
+      for (const id of Object.keys(draft?.pieces ?? {})) written.current.set(id, rows);
+      const pool = variant?.pool ?? input.pool;
       const at = variant === undefined ? -1 : refs.indexOf(variant.pool ?? variant.ref);
       const next =
         ref === undefined
-          ? [...refs]
-          : at < 0
+          ? refs.filter((_, i) => i !== at || pool !== undefined)
+          : at < 0 && pool === undefined
             ? [...refs, ref]
-            : variant?.pool === undefined
+            : pool === undefined
               ? refs.map((id, i) => (i === at ? ref : id))
               : [...refs];
-      const pool = variant?.pool;
       const list = pool === undefined ? undefined : values.get(pool)?.value;
-      const held: Began["values"] = {};
+      // An older beat is checked piece by piece, as when it was opened.
+      const held: Began["values"] =
+        ref !== undefined && older !== undefined
+          ? beganFrom({ ref }, next, older, storedValue).values
+          : {};
       if (ref !== undefined && draft !== null) held[ref] = draft.timeline;
       if (pool !== undefined && isObject(list) && Array.isArray(list.refs))
-        held[pool] = { ...list, refs: list.refs.map((id) => (id === variant?.ref ? ref : id)) };
+        held[pool] = {
+          ...list,
+          refs:
+            variant === undefined
+              ? [...list.refs, ref].filter((id) => id !== undefined)
+              : list.refs.flatMap((id) => (id !== variant.ref ? [id] : ref ? [ref] : [])),
+        };
       setBegan({ rows, from: { refs: next, values: held } });
     },
     /** Put a copy that outlived its page back, with what it began from. */

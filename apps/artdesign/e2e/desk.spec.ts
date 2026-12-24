@@ -201,6 +201,29 @@ test("a beat changed in another window is refused, and the author's version stay
   await expect(save(page)).toBeVisible();
 });
 
+test("a newer version of a piece is loaded without losing the beat's unsaved work", async ({
+  page,
+}) => {
+  await page.goto(HERALD);
+  await picture(page).click();
+  await page.getByRole("button", { name: "Add a movement" }).click();
+  await timeline(page).locator('[data-track="dialogue"]').first().click();
+  await page.getByRole("tab", { name: "Details" }).click();
+  const json = page.getByRole("textbox", { name: /^Value in/ });
+  const value = JSON.parse(await json.inputValue());
+  await json.fill(JSON.stringify({ ...value, text: "Mine." }));
+  const pack = readPack(workspace().storyDir);
+  const id = "chapter-card.01~vo-01.caption";
+  pack.assets[id].text = "Changed on disk.";
+  writeFileSync(file, JSON.stringify(pack));
+  await page.getByRole("button", { name: "Save JSON" }).click();
+  await page.getByRole("button", { name: "Discard my changes and load the newer version" }).click();
+  await expect(json).toHaveValue(/Changed on disk\./);
+  await page.getByRole("button", { name: "Back to the timeline" }).click();
+  await expect(timeline(page).getByRole("button", { name: /^Drift right/ })).toBeVisible();
+  await expect(save(page)).toBeVisible();
+});
+
 test("what happens and the style are saved with the beat and come back", async ({ page }) => {
   await page.goto(HERALD);
   const words = page.getByRole("complementary", { name: "The beat" });

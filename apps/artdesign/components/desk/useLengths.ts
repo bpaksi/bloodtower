@@ -8,7 +8,7 @@ import type { Lengths } from "../../lib/beat-timeline.ts";
 const known = new Map<string, number | null>();
 const asked = new Map<string, Promise<void>>();
 
-function measure(url: string): Promise<void> {
+export function measure(url: string): Promise<void> {
   const before = asked.get(url);
   if (before) return before;
   const job = new Promise<void>((resolve) => {
@@ -32,6 +32,9 @@ function measure(url: string): Promise<void> {
   asked.set(url, job);
   return job;
 }
+
+/** The length read before, undefined when it has not been read. */
+export const lengthRead = (url: string): number | null | undefined => known.get(url);
 
 /**
  * The lengths of these recordings (asset id → address): undefined while it is being read, null when

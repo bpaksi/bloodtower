@@ -5,7 +5,7 @@ description: Get the pictures, voices, music and sounds of a Bloodtower story ma
 
 # Bloodtower assets
 
-Media is made in T3 or on a web page, taken in by ArtDesign, and approved there by a person (design decision 0006). asset-studio only plays what is in a pack. It does not make anything.
+Media is made in T3 or on a web page, taken in by ArtDesign, and approved there by a person (design decision 0006). Bloodtower's own player plays the beats. asset-studio makes nothing.
 
 | Step | Where |
 |---|---|

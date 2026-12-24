@@ -64,6 +64,16 @@ describe("check", () => {
     assert.deepEqual(await check(folder, good), []);
   });
 
+  it("takes the drift the pack takes, and no more", async () => {
+    const drifting = (drift) => {
+      const take = stack("back.webp", "near.webp", "front.png");
+      take.files[1].drift = drift;
+      return block(take);
+    };
+    assert.deepEqual(await check(folder, drifting(0.1)), []);
+    await refuses(drifting(0.11), /drift/);
+  });
+
   it("refuses a wrong shape", async () => {
     await refuses([], /one JSON object/);
     await refuses({ ...block(single("voice.wav")), artdesignTakes: 2 }, /must be 1/);

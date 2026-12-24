@@ -100,9 +100,12 @@ export type BeatOp =
       /** What the beat plays now, in its own list or in the pool `pool`. Absent for an empty beat. */
       ref?: string | undefined;
       pool?: string | undefined;
-      /** Null goes back to `restore`, the asset the beat played before it was a timeline. */
+      /**
+       * Null goes back to `restore`, the asset the beat played before it was a timeline. A null
+       * `restore` is a beat that played nothing.
+       */
       timeline: Record<string, unknown> | null;
-      restore?: string | undefined;
+      restore?: string | null | undefined;
       /** Pieces the timeline plays that nobody has made yet. */
       pieces?: Record<string, unknown> | undefined;
     }

@@ -45,11 +45,11 @@ const back = (change: Partial<Extract<BeatOp, { op: "beat.timeline" }>> = {}): B
   restore: "hall-scene",
   ...change,
 });
-const opened = async (ids: string[]) => {
+const opened = async (ids: string[], refs = ["hall-chain"]) => {
   const ws = await openWorkspace(packs.config, "base");
   const value = (id: string) => ws.rows.find((row) => row.key === `assets:${id}`)?.value ?? null;
   return {
-    opened: { refs: ["hall-chain"], values: Object.fromEntries(ids.map((id) => [id, value(id)])) },
+    opened: { refs, values: Object.fromEntries(ids.map((id) => [id, value(id)])) },
   };
 };
 
@@ -107,6 +107,43 @@ describe("a beat that changed after it was opened", () => {
     const again = back({ ref: "hall-scene", restore: "hall-chain" });
     await applyAuthoring(packs.config, "base", again, { ...seen, over: now });
     expect(base().beats[0].pool.refs).toEqual(["hall-chain"]);
+  });
+});
+
+describe("a beat with an empty list", () => {
+  const list = (weights?: number[]) => {
+    const raw = base();
+    raw.assets.mine = { type: "pool", mode: "random", refs: [], ...(weights ? { weights } : {}) };
+    raw.beats[0].pool.refs = ["mine"];
+    writeFileSync(join(packs.baseDir, "pack.json"), JSON.stringify(raw));
+  };
+  const first = { ref: undefined, pool: "mine" };
+
+  it("takes its first piece into the list, and undo to nothing empties it again", async () => {
+    list();
+    expect(await apply(save(first))).toEqual({ ref: "beat.arrive" });
+    expect(base().assets.mine.refs).toEqual(["beat.arrive"]);
+    expect(base().beats[0].pool.refs).toEqual(["mine"]);
+    await apply(back({ ref: "beat.arrive", pool: "mine", restore: null }));
+    expect(base().assets.mine.refs).toEqual([]);
+    expect(base().assets["beat.arrive"]).toBeUndefined();
+  });
+
+  it("lets the author keep theirs when another window filled it first", async () => {
+    list();
+    const seen = await opened(["mine"], ["mine"]);
+    await apply(save(first), seen);
+    const late = save({ ...first, timeline: pictures(1000), pieces: {} });
+    expect(await refused(late, seen)).toBe("GF_EDIT_CONFLICT");
+    const { opened: over } = await opened(["mine"], ["mine"]);
+    await apply(late, { ...seen, over });
+    expect(base().assets.mine.refs).toEqual(["beat.arrive"]);
+    expect(base().assets["beat.arrive"].durationMs).toBe(1000);
+  });
+
+  it("refuses to empty what is empty", async () => {
+    list();
+    expect(await refused(back({ ...first, restore: null }))).toBe("GF_BAD_REQUEST");
   });
 });
 
@@ -169,7 +206,7 @@ const save = (change: Partial<Extract<BeatOp, { op: "beat.timeline" }>> = {}): B
     pieces: { "beat.arrive.picture-1": { type: "atomic", kind: "image" } },
     ...change,
   });
-const apply = (op: BeatOp, seen?: { opened: unknown }, pack = "base") =>
+const apply = (op: BeatOp, seen?: { opened: unknown; over?: unknown }, pack = "base") =>
   applyAuthoring(packs.config, pack, op, seen);
 
 describe("a saved timeline", () => {
@@ -228,6 +265,23 @@ describe("a saved timeline", () => {
     expect(await refused(save({ timeline: pictures(1000), pieces: {} }), seen)).toBe(
       "GF_EDIT_CONFLICT",
     );
+  });
+
+  it("keeps the author's when another window made the same beat a timeline first", async () => {
+    const seen = await opened(["hall-chain"]);
+    await apply(save(), seen);
+    const { opened: over } = await opened(["hall-chain"], ["beat.arrive"]);
+    const mine = save({
+      timeline: {
+        ...pictures(1000),
+        clips: [{ ...pictures(1000).clips[0], ref: "other" }],
+      } as never,
+      pieces: { other: { type: "atomic", kind: "image" } },
+    });
+    expect(await refused(mine, seen)).toBe("GF_EDIT_CONFLICT");
+    expect(await apply(mine, { ...seen, over })).toEqual({ ref: "beat.arrive" });
+    expect(base().beats[0].pool.refs).toEqual(["beat.arrive"]);
+    expect(base().assets["beat.arrive"].durationMs).toBe(1000);
   });
 
   it("refuses a shape the pack does not take, and writes nothing", async () => {
