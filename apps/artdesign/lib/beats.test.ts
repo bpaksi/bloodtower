@@ -47,7 +47,7 @@ describe("a story's beats", () => {
       ["Chapter 2, The Keep", ["chapter-2"]],
       ["Chapter 3, The Tower", ["chapter-3", "warden-reveal", "warden-phase", "warden-defeat"]],
       ["Endings", ["finale-ending"]],
-      ["Any time", ["seal-break"]],
+      ["Any time", ["crossroads", "seal-break"]],
     ]);
   });
 

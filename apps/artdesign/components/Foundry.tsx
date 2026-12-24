@@ -29,6 +29,7 @@ import type { Tool } from "./desk/Piece.tsx";
 import { Easel } from "./easel/Easel.tsx";
 import type { ViewName } from "./easel/view.ts";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
+import { useAnchors } from "./editors/StagePreview.tsx";
 import { Header } from "./Header.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
 import { type Opened, openedAt } from "./opened.ts";
@@ -229,6 +230,7 @@ export function Foundry(props: Props) {
   const [aiModel, setAiModel] = useState("");
   const [studioOpen, setStudioOpen] = useState(false);
   const [opened] = useState(() => openedAt(props.rows, props.authoring));
+  const anchors = useAnchors(props);
   /** Drafts to drop once the newer version is on the page. Dropping them sooner would refill them with the old one. */
   const [discard, setDiscard] = useState<{ rows: readonly Row[]; art: boolean } | null>(null);
   /** Counts what was discarded: a new number is a new editor. */
@@ -918,6 +920,7 @@ export function Foundry(props: Props) {
               )
             }
             played={props.played}
+            anchors={anchors}
             busy={busy}
             wrote={wrote}
             slot={slot}

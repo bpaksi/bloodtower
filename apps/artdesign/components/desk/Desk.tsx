@@ -5,7 +5,7 @@
 import type { SourceAsset } from "@dark-tower/pack-core";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { BeatOp, StoredBinding } from "../../lib/authoring.ts";
+import type { Anchor, BeatOp, StoredBinding } from "../../lib/authoring.ts";
 import { type Draft, keptOf, usedPieces } from "../../lib/beat-copy.ts";
 import {
   type BeatClip,
@@ -77,6 +77,8 @@ export type DeskProps = {
   /** Assets some beat already plays. */
   played: ReadonlySet<string>;
   busy: boolean;
+  /** Where each speaker's mouth is. */
+  anchors: Readonly<Record<string, Anchor>>;
   wrote: { id: string; rows: readonly Row[] } | null;
   /** Where the header keeps this beat's own buttons. */
   slot: HTMLElement | null;
@@ -118,6 +120,12 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const [panel, setPanel] = useState<"left" | "layers" | "lines" | null>(null);
   const [said, setSaid] = useState("");
   const [at, setAt] = useState(0);
+  const [jump, setJump] = useState(0);
+  /** Go to a moment, playing or not. */
+  const goTo = (ms: number) => {
+    setAt(ms);
+    setJump((count) => count + 1);
+  };
   const [playing, setPlaying] = useState(false);
   /** Stop here when only a part is played. */
   const until = useRef<number | null>(null);
@@ -239,19 +247,19 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   };
   const seek = (ms: number) => {
     stop();
-    setAt(Math.max(0, Math.min(timeline.durationMs, ms)));
+    goTo(Math.max(0, Math.min(timeline.durationMs, ms)));
   };
   const play = () => {
     if (playing) return stop();
     until.current = null;
-    if (at >= timeline.durationMs - 50) setAt(0);
+    if (at >= timeline.durationMs - 50) goTo(0);
     setPlaying(true);
   };
   /** Play around a join, or a movement from its start. */
   const hear = (clip: BeatClip, join: boolean) => {
     const span = spanOf(clip, timeline);
     const long = clip.track === "picture" ? transitionMs(clip) : 0;
-    setAt(join ? Math.max(0, span.start - 1000) : span.start);
+    goTo(join ? Math.max(0, span.start - 1000) : span.start);
     until.current = join ? span.start + long + 1000 : span.end;
     setPlaying(true);
   };
@@ -790,12 +798,18 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                   playing={playing}
                   onTime={(ms) => {
                     if (until.current !== null && ms >= until.current) {
-                      setAt(until.current);
+                      goTo(until.current);
                       stop();
                     } else setAt(ms);
                   }}
                   onEnd={stop}
-                  onError={(code, message) => props.onNotice({ code, message })}
+                  anchors={props.anchors}
+                  jump={jump}
+                  missing={(id) => {
+                    const clip = clipOf(shown, id);
+                    return clip !== undefined && stateOf(clip) === "missing";
+                  }}
+                  onError={props.onNotice}
                 />
               </section>
             </div>

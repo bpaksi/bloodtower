@@ -173,3 +173,31 @@ test("what happens and the style are saved with the beat and come back", async (
   await expect(words).toContainText("Soot browns.");
   expect(readPack(workspace().storyDir).style).toBe("Soot browns.");
 });
+
+test("the TV plays the beat: the clock runs and the picture moves", async ({ page }) => {
+  await page.goto(HERALD);
+  await picture(page).click();
+  await page.getByRole("button", { name: "Add a movement" }).click();
+  await page.getByRole("radio", { name: "Push in" }).click();
+  const head = timeline(page).getByRole("slider", { name: "Playhead" });
+  await head.press("Home");
+  const place = () =>
+    page
+      .getByRole("region", { name: "The TV" })
+      .locator(".stage-picture img")
+      .first()
+      .evaluate((el) => (el as HTMLElement).style.transform);
+  const still = await place();
+  const now = async () => Number(await head.getAttribute("aria-valuenow"));
+  const from = await now();
+  await timeline(page).getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(now).toBeGreaterThan(from);
+  await expect.poll(place).not.toBe(still);
+  await timeline(page).getByRole("button", { name: "Stop", exact: true }).click();
+  const stopped = await now();
+  await page.waitForTimeout(300);
+  expect(await now()).toBe(stopped);
+  // A jump shows its own moment, and goes back.
+  await head.press("Home");
+  await expect.poll(place).toBe(still);
+});
