@@ -507,23 +507,56 @@ describe("session Enter board screens (C2/05)", () => {
     expect(markup).not.toMatch(/<button/i);
   });
 
-  it("draws the three base board steps and a corner QR, no button", () => {
-    const markup = html(
-      enterView(
-        "base-board",
-        "Base board",
-        [
-          "Set the tower on the board.",
-          "Lay out the board, kingdom edges matched.",
-          "Sort the pieces: heroes, foes, skulls.",
-        ].join("\n"),
-      ),
-    );
-    expect(markup.match(/<li/g)).toHaveLength(3);
-    expect(markup).toContain("Set the tower on the board.");
+  const list = (id: "board" | "tower" | "game", states: ("done" | "now" | "next")[]) => ({
+    id,
+    title: "The list",
+    rows: states.map((state, index) => ({ text: `Row ${index + 1}.`, state })),
+  });
+
+  it("draws the Board's list whole with a corner QR, no button", () => {
+    const markup = html({
+      ...enterView("base-board", "The Board", "Row 1.\nRow 2."),
+      setupList: list("board", ["now", "now"]),
+    });
+    expect(markup.match(/<li/g)).toHaveLength(2);
+    expect(markup).toContain("Row 2.");
     expect(markup).toContain("data-join-corner");
     expect(markup).not.toContain("bt-qr-lg");
     expect(markup).not.toMatch(/<button/i);
+  });
+
+  it("ticks the Tower's list as it answers, with where it stands under it (DEC-1010)", () => {
+    const setupList = list("tower", ["done", "now", "next", "next"]);
+    const asked = html({
+      ...enterView("tower-wake", "Tower", "Connecting the Tower..."),
+      setupList,
+    });
+    expect(asked.match(/data-setup-row="(done|now|next)"/g)).toEqual([
+      'data-setup-row="done"',
+      'data-setup-row="now"',
+      'data-setup-row="next"',
+      'data-setup-row="next"',
+    ]);
+    expect(asked).toContain("Connecting the Tower...");
+    expect(asked).not.toContain("data-tower-status");
+    const failed = html({
+      ...enterView("tower-wake", "Tower not found", "The Tower did not answer."),
+      setupList,
+    });
+    expect(failed).toContain("data-tower-status");
+  });
+
+  it("no row of a list is one the dialog may drop to make room", () => {
+    const markup = html({
+      ...enterView("setup", "Step 1 of 2", "This game"),
+      setupList: list(
+        "game",
+        Array.from({ length: 9 }, () => "now" as const),
+      ),
+    });
+    expect(markup.match(/data-dialog-row/g)).toHaveLength(9);
+    expect(markup).not.toContain("bt-startup-cue");
+    expect(markup).not.toContain("data-dialog-line");
   });
 
   it("draws the tower question, and Tower not found after a failure", () => {
@@ -837,10 +870,32 @@ describe("Story board v4.1 shell (#1056)", () => {
     const staged = (beat: string) =>
       html({
         ...playView({ chapterBeat }),
-        stage: { beat, stage: { captions: [] } } as unknown as BoardView["stage"],
+        stage: { beat, context: {}, stage: { captions: [] } } as unknown as BoardView["stage"],
       });
     expect(staged("chapter.start")).not.toContain("data-travel=");
     expect(staged("day.dawn")).toContain("data-travel=");
+  });
+
+  it("turn 1 shows the first-move line and who moves first, over the arrival's own words (DEC-963)", () => {
+    const view = playView();
+    const stage = (game_start: boolean) =>
+      ({
+        beat: "space.arrive",
+        context: { game_start },
+        stage: { captions: ["The arrival's words."] },
+      }) as unknown as BoardView["stage"];
+    const line = "Tomas waits at the well here.";
+    const first = html({
+      ...view,
+      stage: stage(true),
+      firstMove: { line, group: "Asha and Berin" },
+    });
+    expect(first).toContain(line);
+    expect(first).toContain("First to move: Asha and Berin");
+    expect(first).not.toContain("The arrival&#x27;s words.");
+    // The line is gone and the picture stays: the opening said those words, so nobody reads them now.
+    expect(html({ ...view, stage: stage(true) })).not.toContain("The arrival&#x27;s words.");
+    expect(html({ ...view, stage: stage(false) })).toContain("The arrival&#x27;s words.");
   });
 
   it("paints a first arrival with the story's picture, and a later visit with the place's (#1260)", () => {

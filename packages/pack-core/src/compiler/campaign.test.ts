@@ -71,6 +71,7 @@ const storyPack = () => ({
   players: { min: 1, max: 4 },
   day: { move_roll: { dice: "2d4", floor: 2, modifiers: false } },
   setup: [{ id: "lay-tokens", label: "Lay the keep tokens." }],
+  first_move: { line: "Tomas waits at the well.", ipad: "Enter the village, or walk." },
   game: { start: { effects: [{ kind: "set-flag", flag: "began" }] } },
   chapters: [
     {
@@ -151,7 +152,8 @@ describe("compiling campaign data, board extras and beats", () => {
     expect(result.errors).toEqual([]);
     const manifest = manifestOf("ruined-keep");
     const story = storyPack();
-    for (const key of ["playable", "tagline", "engine_min", "players", "day", "setup"] as const) {
+    const kept = ["playable", "tagline", "engine_min", "players", "day"] as const;
+    for (const key of [...kept, "setup", "first_move"] as const) {
       expect(manifest[key]).toEqual(story[key]);
     }
     expect(manifest.chapters?.[0]?.quests[0]?.id).toBe("q-keep");

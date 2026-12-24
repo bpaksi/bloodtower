@@ -5,6 +5,7 @@ import type {
   HintView,
   LastChoiceScene,
   PieceCheckView,
+  SetupListView,
   SharedHelp,
   SkullCountView,
   SkullCueView,
@@ -390,6 +391,15 @@ export type ViewState = {
   gear?: GearView;
   /** The starting-purse step, on the TV and the iPads (#1185); null elsewhere. */
   chance?: ChanceView | null;
+  /** The setup list the table is on (DEC-1010), on the TV and every iPad. */
+  setupList?: SetupListView | null;
+  /** The opening's last moment is told where the heroes stand together (DEC-1009). TV only. */
+  opensTogether?: boolean;
+  /**
+   * The first-move line (DEC-963): `line` and `group` for the TV, `ipad` for the iPads that hold one
+   * of `heroIds`. No other iPad hears of it.
+   */
+  firstMove?: { line: string; ipad: string; group: string; heroIds: string[] } | null;
   /** Continue's piece check step (C2-11). Present on board and devices only during piece-check. */
   pieceCheck?: PieceCheckView | null;
   /** Stop for tonight's skull count (#1223), while it is open. */

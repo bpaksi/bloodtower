@@ -1,3 +1,4 @@
+import { endFirstMove } from "../chapter/playState.ts";
 import { allHeroesHeld } from "../game/setupFlow.ts";
 import type { ShellState } from "./state.ts";
 import { pauseIfNeeded, refreshOffersAfterRestore } from "./stepShell.ts";
@@ -6,7 +7,8 @@ import { pauseIfNeeded, refreshOffersAfterRestore } from "./stepShell.ts";
  * Continue seats the saved party on the iPads joined now (DEC-952, DEC-953). The joined set is the
  * live one; a saved hold stays only when its iPad is joined, every other hold is cleared. Then the
  * disconnect pause is checked: a seated hero with no holder pauses the game, and the iPads pick.
- * Pure: no tower, no store. Nothing but `holdings`, `devices` and the pause fields changes.
+ * Pure: no tower, no store. Nothing but `holdings`, `devices`, the pause fields and the
+ * first-move line changes.
  */
 export const seatOnContinue = (resumed: ShellState, live: ShellState): ShellState => {
   const next: ShellState = {
@@ -14,6 +16,10 @@ export const seatOnContinue = (resumed: ShellState, live: ShellState): ShellStat
     devices: new Set(live.devices),
     holdings: { ...resumed.holdings },
   };
+  // A game continued after its opening skips the first-move line as it skips the introduction. One
+  // continued inside the opening has no play yet, so its first turn still shows the line (#1114).
+  // In place: the day clock and the chapters are kept by the play object's identity.
+  if (next.play) endFirstMove(next.play);
   for (const heroId of Object.keys(next.holdings)) {
     const holder = next.holdings[heroId];
     if (holder != null && !next.devices.has(holder)) next.holdings[heroId] = null;

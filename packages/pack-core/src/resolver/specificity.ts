@@ -38,6 +38,8 @@ export type BeatContext = BindingScope & {
   first_visit?: boolean;
   chapter?: string;
   flags?: readonly string[];
+  /** The heroes' first arrival, as day 1 opens. The opening already told it, so the TV shows it silent. */
+  game_start?: boolean;
 };
 
 export type BeatLayers = {

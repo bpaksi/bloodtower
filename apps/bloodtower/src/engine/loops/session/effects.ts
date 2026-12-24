@@ -201,6 +201,7 @@ export const beatEffectV1 = z.object({
     phase: z.string().optional(),
     chapter: z.string().optional(),
     first_visit: z.boolean().optional(),
+    game_start: z.boolean().optional(),
     flags: z.array(z.string()).readonly().optional(),
   }),
 });

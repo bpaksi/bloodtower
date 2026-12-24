@@ -3,6 +3,8 @@ import type { DeviceSound, ShellState } from "./state.ts";
 
 /** Dungeon Complete (#58): the one sound the volume step plays (SCR-006, SND-058). */
 export const VOLUME_TEST_SOUND = 58;
+/** Game Start (#95), CUE-001: once, on the press that starts the story. */
+export const GAME_START_SOUND = 95;
 /** The volume the start-of-day cue uses until an iPad keeps one (GAP-HW-003). */
 export const DEFAULT_TOWER_VOLUME = 2;
 

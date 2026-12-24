@@ -1,15 +1,19 @@
 import type { EngineEffect } from "../../effects.ts";
 import type { LoopContext } from "../../loop/types.ts";
 import type { ShellEffect } from "./effects.ts";
-import { applyFacingLight, askFacing, facingOffers } from "./facing.ts";
+import { applyFacingLight, askFacing, facingAt, facingOffers } from "./facing.ts";
 import { beginContinue, beginNewGame, beginPlayAgain, toPickStory } from "./hub.ts";
 import { endReconnect } from "./reconnect.ts";
 import { recordOffer } from "./shellRef.ts";
 import type { EnterStep, ShellState } from "./state.ts";
+import { type TowerSnapshot, towerLost, towerReady } from "./tower.ts";
 
 /** Prompt ids the Enter offers. One press each, from any joined iPad (DEC-278). */
 export const BOARD_SET_UP_PROMPT = "base-board-done";
 export const TOWER_CONNECT_PROMPT = "tower-connect";
+/** "Use the Tower" on the connect prompt: it opens the Tower's list and sends nothing. */
+export const TOWER_USE_ACTION = "confirm";
+export const TOWER_LIST_DONE_PROMPT = "tower-list-done";
 export const TOWER_CALIBRATE_PROMPT = "tower-calibrate";
 export const PLAY_WITHOUT_TOWER_PROMPT = "play-without-tower";
 
@@ -26,12 +30,14 @@ const SCREEN: Record<EnterStep, ShellState["screen"]> = {
   join: "table-join",
   board: "base-board",
   choice: "tower-choice",
+  use: "tower-wake",
   connecting: "tower-wake",
   calibrate: "tower-wake",
   calibrating: "tower-wake",
   facing: "tower-wake",
   lighting: "tower-wake",
   "facing-pick": "tower-wake",
+  ready: "tower-wake",
 };
 
 /**
@@ -48,10 +54,11 @@ export const renderEnter = (
   state.screen = SCREEN[enter.step];
   state.stage = "lobby";
   if (enter.step === "board") offer(BOARD_SET_UP_PROMPT, "board-set-up");
-  if (enter.step === "choice") {
-    offer(TOWER_CONNECT_PROMPT, "tower-connect");
+  if (enter.step === "choice" || enter.step === "use") {
+    offer(TOWER_CONNECT_PROMPT, enter.step === "use" ? "tower-connect" : TOWER_USE_ACTION);
     offer(PLAY_WITHOUT_TOWER_PROMPT, "play-without-tower");
   }
+  if (enter.step === "ready") offer(TOWER_LIST_DONE_PROMPT, "confirm");
   if (enter.step === "calibrate") offer(TOWER_CALIBRATE_PROMPT, "tower-calibrate");
   for (const row of facingOffers(state)) offer(row.promptId, row.actionId);
 };
@@ -102,6 +109,59 @@ const toSessionScreen = (state: ShellState): void => {
   state.stage = "lobby";
 };
 
+/**
+ * Moves the Enter's tower block on. Its list, once open, stays open to its Done. A side still lit
+ * when the calibration went is remembered until the facing is asked again: the Tower answers only a
+ * change (GAP-HW-010), so the next light must be the other one, and the way out must put it out.
+ */
+export const moveTower = (state: ShellState, step: EnterStep, failed = false): void => {
+  const light = step === "calibrate" || step === "calibrating" ? state.enter?.light : undefined;
+  state.enter = {
+    step,
+    failed,
+    ...(light ? { light } : {}),
+    ...(state.enter?.list ? { list: true } : {}),
+  };
+};
+
+/** The attempt ended with no Tower: back to its list, or to the choice in a log from before it. */
+const towerFailed = (state: ShellState): void => {
+  moveTower(state, state.enter?.list ? "use" : "choice", true);
+  // A failed attempt leaves the session unlinked, so a lost link cannot pause play later.
+  state.towerLinked = false;
+};
+
+/** The Tower answered everything. Its list waits for Done; without one the Enter ends here. */
+const towerAnswered = (state: ShellState, effects: Array<EngineEffect | ShellEffect>): void => {
+  if (state.enter?.list) moveTower(state, "ready");
+  else finishTower(state, effects);
+};
+
+/** The Tower is in play tonight. */
+export const finishTower = (
+  state: ShellState,
+  effects: Array<EngineEffect | ShellEffect>,
+): void => {
+  state.towerChoice = "connect";
+  finishEnter(state, effects);
+};
+
+/** The link went between two rows of the list, where no answer is due that would say so. */
+export const listLost = (state: ShellState, tower: TowerSnapshot): boolean =>
+  Boolean(state.enter?.list) &&
+  (state.enter?.step === "calibrate" || state.enter?.step === "ready") &&
+  towerLost(tower);
+
+/**
+ * The Tower is still there but no longer calibrated, after the list had ticked that row. Its facing
+ * no longer holds either, so the table is back on Calibrate, and nothing is sent until it presses.
+ */
+export const listUncalibrated = (state: ShellState, tower: TowerSnapshot): void => {
+  const at = state.enter;
+  if (!at?.list || towerReady(tower) || towerLost(tower)) return;
+  if (at.step === "ready" || facingAt(state) !== null) moveTower(state, "calibrate");
+};
+
 /** The facing is known: the Enter's tower block, or the Reconnect, is done. */
 export const finishFacing = (
   state: ShellState,
@@ -111,18 +171,16 @@ export const finishFacing = (
     endReconnect(state, true);
     return;
   }
-  state.towerChoice = "connect";
-  finishEnter(state, effects);
+  towerAnswered(state, effects);
 };
 
-/** The link went while the facing question was open: back to where the connect began. */
+/** The link went during the tower block: back to where the connect began. */
 export const failFacing = (state: ShellState): void => {
   if (state.reconnect) {
     endReconnect(state, false);
     return;
   }
-  state.enter = { step: "choice", failed: true };
-  state.towerLinked = false;
+  towerFailed(state);
 };
 
 /** A connect, calibrate or facing light has ended. */
@@ -151,21 +209,14 @@ export const applyTowerResult = (
   }
   const step = state.enter?.step;
   if (capabilityId === "tower.connect" && step === "connecting") {
-    state.enter = ok ? { step: "calibrate", failed: false } : { step: "choice", failed: true };
+    if (ok) moveTower(state, "calibrate");
+    else towerFailed(state);
   } else if (capabilityId === "tower.calibrate" && step === "calibrating") {
     if (ok && facingNext) {
       askFacing(state);
       return;
     }
-    if (ok) {
-      state.towerChoice = "connect";
-      finishEnter(state, effects);
-      return;
-    }
-    state.enter = { step: "choice", failed: true };
-  } else {
-    return;
+    if (ok) towerAnswered(state, effects);
+    else towerFailed(state);
   }
-  // A failed attempt leaves the session unlinked, so a lost link cannot pause play later.
-  if (!ok) state.towerLinked = false;
 };

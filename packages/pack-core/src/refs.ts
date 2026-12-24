@@ -19,7 +19,12 @@ interface Closed {
   chapters?:
     | Array<{ id: string; quests: Array<{ id: string; boss?: string | undefined }> }>
     | undefined;
-  start?: { assignments: Array<{ hero: string }> } | undefined;
+  start?: { space?: string; assignments: Array<{ hero: string }> } | undefined;
+  setup?:
+    | readonly unknown[]
+    | { markers: { placed: Array<{ space: string }> }; skulls: { in_play: number } }
+    | undefined;
+  tuning?: { skulls: { supply: number } } | undefined;
   seals?: Array<{ id: string; voice?: string | undefined }> | undefined;
   /** A base pack has one layer; a runtime pack keeps story and base apart. */
   beats?: ClosedBinding[] | { story: ClosedBinding[]; base: ClosedBinding[] } | undefined;
@@ -94,6 +99,25 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
       if (!heroIds.has(assignment.hero)) {
         missing(["start", "assignments", index, "hero"], "hero", assignment.hero);
       }
+    }
+  }
+  const { board, setup, tuning } = pack;
+  if (board !== undefined && pack.start?.space !== undefined) {
+    const { space } = pack.start;
+    if (!Object.hasOwn(board.spaces, space)) missing(["start", "space"], "space", space);
+  }
+  if (setup !== undefined && "markers" in setup) {
+    for (const [index, row] of setup.markers.placed.entries()) {
+      if (board !== undefined && !Object.hasOwn(board.spaces, row.space)) {
+        missing(["setup", "markers", "placed", index, "space"], "space", row.space);
+      }
+    }
+    if (tuning !== undefined && setup.skulls.in_play !== tuning.skulls.supply) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["setup", "skulls", "in_play"],
+        message: `P2-1: setup has ${setup.skulls.in_play} skulls in play and the tuning supply is ${tuning.skulls.supply} (DEC-1008).`,
+      });
     }
   }
   for (const [index, seal] of (pack.seals ?? []).entries()) {

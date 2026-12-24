@@ -71,6 +71,8 @@ export const stageBeatSchema = z.strictObject({
     phase: z.string().max(64).optional(),
     chapter: z.string().max(80).optional(),
     first_visit: z.boolean().optional(),
+    /** The heroes' first arrival, as day 1 opens: the picture shows and the line is not said again. */
+    game_start: z.boolean().optional(),
   }),
   backdrop: packMediaUrlSchema.nullable(),
   ambient: packMediaUrlSchema.nullable(),
@@ -1505,6 +1507,28 @@ export type SkullCountView = z.infer<typeof skullCountViewSchema>;
  * which heroes are held, the public narration line, and the actions on offer.
  * No private line and no `ipad:` channel.
  */
+/**
+ * One of DEC-1010's three setup lists, whole. `state` marks the Tower list's rows as the Tower
+ * answers; the other lists' rows are all `now`.
+ */
+export const setupListSchema = z.strictObject({
+  id: z.enum(["board", "tower", "game"]),
+  title: z.string().min(1).max(60),
+  rows: z
+    .array(
+      z.strictObject({
+        text: z.string().min(1).max(1200),
+        state: z.enum(["done", "now", "next"]),
+      }),
+    )
+    .min(1)
+    .max(14),
+});
+export type SetupListView = z.infer<typeof setupListSchema>;
+
+/** A first-move line (DEC-963): a TV caption's length (DEC-576), checked in the pack. */
+const firstMoveLineSchema = z.string().min(1).max(240);
+
 export const boardViewPayloadSchema = z
   .strictObject({
     screen: viewScreenSchema,
@@ -1522,6 +1546,14 @@ export const boardViewPayloadSchema = z
     gear: gearViewSchema.optional(),
     /** The starting purse's roll, result and cue (CU/15). Present only on that setup step. */
     chance: chanceSchema.nullable().optional(),
+    /** The setup list the table is on (DEC-1010). */
+    setupList: setupListSchema.optional(),
+    /** The opening ends where the heroes stand together, so its last picture is that place. */
+    opensTogether: z.literal(true).optional(),
+    /** The first-move line and who moves first, until that group moves (DEC-963). */
+    firstMove: z
+      .strictObject({ line: firstMoveLineSchema, group: z.string().min(1).max(400) })
+      .optional(),
     /** Game settings only (#1180): the story, every row with its values, and the row in hand. */
     storyTitle: z.string().min(1).max(120).optional(),
     settings: z.array(settingSchema).max(8).optional(),
@@ -1622,6 +1654,10 @@ export const deviceViewPayloadSchema = z
     help: sharedHelpSchema.optional(),
     /** The starting purse, as the TV has it (#1185). Present only on that setup step. */
     chance: chanceSchema.nullable().optional(),
+    /** The setup list the table is on (DEC-1010). */
+    setupList: setupListSchema.optional(),
+    /** The line above the move buttons, only on the iPads of the group that moves first (DEC-963). */
+    firstMoveHint: firstMoveLineSchema.optional(),
     /** Same gear snapshot as the board, so this iPad can press the panel's buttons. */
     gear: gearViewSchema.optional(),
     /** Continue's piece check step (C2-11). Present only while screen is "piece-check". */

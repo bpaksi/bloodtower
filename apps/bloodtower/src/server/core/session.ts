@@ -36,6 +36,7 @@ import {
 import { pauseQuitPrompt } from "../../engine/loops/session/reconnect.ts";
 import { isChoosing } from "../../engine/loops/session/screens.ts";
 import { skullDropRefusal } from "../../engine/loops/session/skullDrops.ts";
+import { GAME_START_SOUND } from "../../engine/loops/session/sound.ts";
 import {
   initialShellState,
   SHELL_ENGINE_VERSION,
@@ -963,6 +964,14 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           forwardAck(),
         );
         if (!ok) tellDevice("The tower did not play that volume. Nothing was retried.");
+        continue;
+      }
+      if (
+        outcome.capabilityId === "sound.play-stateful" &&
+        outcome.params.soundIndex === GAME_START_SOUND
+      ) {
+        // CUE-001: the story starts whatever the Tower did, and the iPad that pressed hears of it.
+        if (!ok) tellDevice("The Tower did not play its opening sound. Nothing was retried.");
         continue;
       }
       if (outcome.capabilityId === "lighting.sequence") {

@@ -2,7 +2,7 @@ import type { RuntimePack } from "@dark-tower/pack-core";
 import { planAsset, resolveSpeaker } from "@dark-tower/stage-player";
 import type { StageBeatView } from "bloodtower-protocols";
 import { describe, expect, it } from "vitest";
-import { pinnedStageLibrary, stageLibraryFor } from "./StageLayer.tsx";
+import { pinnedStageLibrary, silentArrivalLibrary, stageLibraryFor } from "./StageLayer.tsx";
 
 /* #956: the Story board's StagePlayer library from a compiled pack. */
 
@@ -28,6 +28,46 @@ describe("stageLibraryFor (#956)", () => {
     expect(library.assets["line.caption"]).toMatchObject({ type: "atomic", kind: "caption" });
     expect((library.assets["line.caption"] as { text?: string }).text).toBeUndefined();
     expect(library.assets["bd.north"]).toEqual(manifest.assets["bd.north"]);
+  });
+});
+
+describe("silentArrivalLibrary (#1183)", () => {
+  const library = stageLibraryFor(
+    "test",
+    {
+      assets: {
+        bd: { type: "atomic", kind: "image", file: "bd.webp" },
+        vo: { type: "atomic", kind: "voice", file: "vo.ogg" },
+        say: { type: "composite", layers: { speaker: { character: "narrator" }, voice: "vo" } },
+        scene: {
+          type: "chain",
+          ambient: "wind",
+          steps: [
+            { ref: "bd", transition: "fade" },
+            { ref: "say", transition: "wait" },
+          ],
+        },
+        talk: { type: "chain", steps: [{ ref: "vo", transition: "wait" }] },
+      },
+      characters: {},
+    } as unknown as RuntimePack,
+    "",
+  );
+
+  it("keeps the picture and the sound under it, and drops the step that speaks", () => {
+    const scene = silentArrivalLibrary(library, "scene").assets.scene;
+    expect(scene).toEqual({
+      type: "chain",
+      ambient: "wind",
+      steps: [{ ref: "bd", transition: "fade" }],
+    });
+    expect(library.assets.scene).toMatchObject({ steps: [{ ref: "bd" }, { ref: "say" }] });
+  });
+
+  it("leaves a scene with nothing else, one asset, and no scene at all as they are", () => {
+    for (const ref of ["talk", "bd", "constructor", null]) {
+      expect(silentArrivalLibrary(library, ref)).toBe(library);
+    }
   });
 });
 

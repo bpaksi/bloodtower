@@ -2624,6 +2624,68 @@
   font-style: italic;
 }
 
+/* DEC-1010's lists, read standing around the Board: big, dark on the parchment, and never cut. */
+.bt-board[data-board-mode="startup"][data-list] .bt-startup-stage {
+  --bt-dialog-w: min(62rem, 66vw);
+}
+
+.bt-setup-list {
+  --bt-setup-type: clamp(1.45rem, 2.1vw, 2.6rem);
+  display: grid;
+  gap: 0.55em;
+  margin: 0.5em 0 0;
+  padding: 0;
+  counter-reset: row;
+  color: var(--bt-iron-gall);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-setup-type);
+  line-height: 1.35;
+  list-style: none;
+}
+
+.bt-setup-list[data-long] {
+  --bt-setup-type: clamp(1.15rem, 1.6vw, 2rem);
+}
+
+.bt-setup-list li {
+  display: grid;
+  grid-template-columns: 1.9em 1fr;
+  align-items: baseline;
+  counter-increment: row;
+  text-align: left;
+  text-wrap: pretty;
+}
+
+.bt-setup-list li::before {
+  color: var(--bt-blood);
+  content: counter(row);
+  font-family: var(--bt-font-title);
+  font-size: 1.15em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bt-setup-list li[data-setup-row="done"]::before {
+  content: "\2713";
+}
+
+.bt-setup-list li[data-setup-row="next"] {
+  opacity: 0.62;
+}
+
+.bt-setup-status {
+  margin: 1em 0 0;
+  color: var(--bt-iron-gall);
+  font-size: clamp(1.2rem, 1.7vw, 2.1rem);
+  font-style: italic;
+  text-align: center;
+}
+
+.bt-setup-status--failed {
+  color: var(--bt-blood);
+  font-weight: 700;
+}
+
 .bt-startup-progress,
 .bt-claim-state {
   margin: 0.2rem 0 0;
