@@ -497,6 +497,7 @@ describe("inside <StagePlayer />", () => {
         { ...picture("a", 0, 3000), ref: "img-stack" },
         { id: "m", track: "camera", picture: "a", move: "drift-right" },
       ),
+      spoken: beat(2500, line("one", 500, 1000)),
       soundOnly: beat(2000, bed("effects", "crow", 0, 1000)),
       drawn: pool("opening"),
       hall: {
@@ -661,6 +662,34 @@ describe("inside <StagePlayer />", () => {
     view.rerender(on("c.leave"));
     await pass(BED_FADE_MS + 100);
     expect(playing.size).toBe(0);
+  });
+
+  it("lowers what an earlier beat left sounding while its own voice speaks", async () => {
+    const view = render(on("one", "hall"));
+    await pass(1000);
+    view.rerender(on("two", "spoken"));
+    await pass(1300);
+    expect(audio("wind.ogg")[0]?.volume).toBeCloseTo(DUCK_GAIN);
+    await pass(2000);
+    expect(audio("wind.ogg")[0]?.volume).toBe(1);
+
+    // The same for a bed that a timeline left.
+    view.rerender(on("three", "opening"));
+    await pass(4000);
+    view.rerender(on("four", "spoken"));
+    await pass(1300);
+    expect(audio("rain.ogg")[0]?.volume).toBeCloseTo(DUCK_GAIN);
+  });
+
+  it("reports a held image that fails after its beat", async () => {
+    const onError = vi.fn();
+    const view = render(on("one", "moving", { onError, cameraMoves: true }));
+    await pass(1000);
+    view.rerender(on("two", "quiet", { onError, cameraMoves: true }));
+    const image = document.querySelector("[data-held] img");
+    if (image === null) throw new Error("nothing held");
+    fireEvent.error(image);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(String), "STAGE_PICTURE");
   });
 
   it("survives StrictMode and an unmount halfway", async () => {
