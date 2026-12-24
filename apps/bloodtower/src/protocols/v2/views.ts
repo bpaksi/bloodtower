@@ -112,6 +112,22 @@ export const stageBeatSchema = z.strictObject({
           portrait: assetIdSchema.nullable(),
           mouths: assetIdSchema.nullable(),
           anchor: assetIdSchema.nullable(),
+          /**
+           * The same for each further mood they speak in, in a timeline. Sent only then, since a
+           * board page from before it refuses a view that has it.
+           */
+          moods: z
+            .array(
+              z.strictObject({
+                mood: z.string().min(1).max(80).nullable(),
+                portrait: assetIdSchema.nullable(),
+                mouths: assetIdSchema.nullable(),
+                anchor: assetIdSchema.nullable(),
+              }),
+            )
+            .min(1)
+            .max(8)
+            .optional(),
         }),
       )
       .refine((value) => Object.keys(value).length <= 8, "at most 8 speakers"),

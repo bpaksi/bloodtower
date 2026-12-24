@@ -32,6 +32,7 @@ import { CoreStoryBoard } from "./CoreStoryBoard";
 import { PackedLineScene } from "./PackedLineScene.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
+import { useStageTimeline } from "./stageTimeline.ts";
 
 /** How long the TV says good night before the landing comes back (#1189). */
 export const FAREWELL_MS = 9_000;
@@ -41,6 +42,7 @@ const LOST_AFTER_MS = 2_500;
 /** The story board for a live session. Display only (protocol v2 `boardView`). */
 export function LiveBoard() {
   const audio = useStoryAudio();
+  const timeline = useStageTimeline();
   const voice = audio.muted ? 0 : audio.levels.voice;
   const [state, setState] = useState<BoardView>(waitingStoryboard());
   const [notice, setNotice] = useState<string | null>(null);
@@ -183,6 +185,7 @@ export function LiveBoard() {
       ) : null}
       <CoreStoryBoard
         view={state}
+        timeline={timeline}
         debug={debug}
         voiceVolume={voice}
         onNarrationEnd={(lineId) => client.current?.sendNarrationEnded(lineId) ?? false}

@@ -1,0 +1,157 @@
+// Which file each clip of a timeline plays: its pools drawn, its speakers resolved. Pure.
+import type { CameraMove, ClipOf, StackLayer, Timeline, Track } from "@dark-tower/pack-core";
+import { TRACK_KINDS } from "@dark-tower/pack-core";
+import { type PlanOptions, resolveAsset, type StageLibrary, type StageMedia } from "./plan.ts";
+import { type ResolvedSpeaker, resolveSpeaker } from "./portrait.ts";
+
+export type CastPicture = {
+  readonly id: string;
+  /** The whole painting. */
+  readonly url: string;
+  readonly media: StageMedia;
+  /** The stack's images, back to front, each with its own address. */
+  readonly layers?: readonly (StackLayer & { readonly url: string })[] | undefined;
+  readonly camera?: CameraMove | undefined;
+};
+
+export type CastSound = { readonly id: string; readonly url: string; readonly media: StageMedia };
+
+export type CastLine = {
+  /** The caption asset the line drew. A host that draws captions itself reads its text by this. */
+  readonly captionId?: string | undefined;
+  readonly caption?: string | undefined;
+  readonly voice?: CastSound | undefined;
+};
+
+export type CastIssue = {
+  readonly clipId: string;
+  readonly code: "STAGE_ASSET" | "STAGE_CHARACTER" | "STAGE_VOICE_NO_FILE";
+  readonly message: string;
+};
+
+/** What every clip plays, by clip id. A clip that cannot play is left out and has an issue. */
+export type Cast = {
+  readonly pictures: ReadonlyMap<string, CastPicture>;
+  readonly sounds: ReadonlyMap<string, CastSound>;
+  readonly lines: ReadonlyMap<string, CastLine>;
+  readonly speakers: ReadonlyMap<string, ResolvedSpeaker>;
+  readonly cues: ReadonlyMap<string, string>;
+  readonly issues: readonly CastIssue[];
+};
+
+export type CastOptions = PlanOptions & {
+  /** A mood for every speaker, for a preview: `""` is the default, `undefined` the clip's own. */
+  readonly mood?: string | undefined;
+};
+
+export function castTimeline(
+  timeline: Timeline,
+  library: StageLibrary,
+  options: CastOptions = {},
+): Cast {
+  const pictures = new Map<string, CastPicture>();
+  const sounds = new Map<string, CastSound>();
+  const lines = new Map<string, CastLine>();
+  const speakers = new Map<string, ResolvedSpeaker>();
+  const cues = new Map<string, string>();
+  const issues: CastIssue[] = [];
+  const urlOf = (file: string): string => library.resolveUrl?.(file) ?? file;
+
+  /** The one asset a ref plays, when it suits its track. */
+  const atomic = (clipId: string, ref: string, kinds: readonly string[]) => {
+    const problems: string[] = [];
+    const found = resolveAsset(library, ref, options, problems);
+    for (const message of problems) issues.push({ clipId, code: "STAGE_ASSET", message });
+    if (found === undefined) return undefined;
+    const { id, asset } = found;
+    if (asset.type !== "atomic" || !kinds.includes(asset.kind)) {
+      const what = asset.type === "atomic" ? asset.kind : asset.type;
+      issues.push({
+        clipId,
+        code: "STAGE_ASSET",
+        message: `stage-player: \`${id}\` is a ${what}, not ${kinds.join(" or ")}.`,
+      });
+      return undefined;
+    }
+    return { id, asset };
+  };
+  const playable = (clipId: string, ref: string, kinds: readonly string[]) => {
+    const found = atomic(clipId, ref, kinds);
+    if (found === undefined) return undefined;
+    const { id, asset } = found;
+    if (asset.file === undefined) {
+      issues.push({
+        clipId,
+        code: asset.kind === "voice" ? "STAGE_VOICE_NO_FILE" : "STAGE_ASSET",
+        message: `stage-player: ${asset.kind} \`${id}\` has no file to play.`,
+      });
+      return undefined;
+    }
+    return { id, asset, url: urlOf(asset.file), media: { id, file: asset.file } };
+  };
+
+  const line = (clip: ClipOf<"dialogue">): CastLine => {
+    const caption =
+      clip.caption === undefined ? undefined : atomic(clip.id, clip.caption, TRACK_KINDS.caption);
+    const voice =
+      clip.voice === undefined ? undefined : playable(clip.id, clip.voice, TRACK_KINDS.voice);
+    return {
+      captionId: caption?.id,
+      caption: caption?.asset.text,
+      voice: voice && { id: voice.id, url: voice.url, media: voice.media },
+    };
+  };
+
+  for (const clip of timeline.clips) {
+    switch (clip.track) {
+      case "picture": {
+        const found = playable(clip.id, clip.ref, TRACK_KINDS.picture);
+        if (found === undefined) break;
+        const { id, url, media, asset } = found;
+        const layers = asset.stack?.map((layer) => ({ ...layer, url: urlOf(layer.file) }));
+        pictures.set(clip.id, {
+          id,
+          url,
+          media: layers === undefined ? media : { ...media, stack: asset.stack },
+          layers,
+          camera: asset.camera,
+        });
+        break;
+      }
+      case "ambience":
+      case "music":
+      case "effects": {
+        const found = playable(clip.id, clip.ref, TRACK_KINDS[clip.track]);
+        if (found !== undefined) {
+          sounds.set(clip.id, { id: found.id, url: found.url, media: found.media });
+        }
+        break;
+      }
+      case "dialogue":
+        lines.set(clip.id, line(clip));
+        break;
+      case "tower": {
+        const cue = atomic(clip.id, clip.ref, TRACK_KINDS.tower)?.asset.cue;
+        if (cue !== undefined) cues.set(clip.id, cue);
+        break;
+      }
+      case "mouth": {
+        const mood = options.mood === undefined ? clip.mood : options.mood || undefined;
+        const found = resolveSpeaker(library, { character: clip.character, mood }, options);
+        for (const message of found.issues) {
+          issues.push({ clipId: clip.id, code: "STAGE_CHARACTER", message });
+        }
+        if (found.speaker !== undefined) speakers.set(clip.id, found.speaker);
+        break;
+      }
+      case "camera":
+        break;
+    }
+  }
+  return { pictures, sounds, lines, speakers, cues, issues };
+}
+
+/** The stage channel a track's bed belongs to. */
+export const BED_CHANNEL = { ambience: "ambient", music: "music" } as const satisfies Partial<
+  Record<Track, string>
+>;

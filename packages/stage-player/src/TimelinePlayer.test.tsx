@@ -1,0 +1,704 @@
+// @vitest-environment jsdom
+import type { Presentation, RuntimeAsset } from "@dark-tower/pack-core";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { StrictMode, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BED_FADE_MS, DUCK_GAIN } from "./controller.ts";
+import { StagePlayer } from "./StagePlayer.tsx";
+import { PRELOAD_MS, TimelinePlayer, type TimelinePlayerProps } from "./TimelinePlayer.tsx";
+import { beat, bed, line, picture } from "./timeline.fixture.ts";
+
+const atom = (kind: string, file?: string, more = {}) =>
+  ({ type: "atomic", kind, ...(file && { file }), ...more }) as RuntimeAsset;
+const pool = (...refs: string[]) => ({
+  type: "pool" as const,
+  refs,
+  mode: "shuffle-bag" as const,
+  replace: false,
+});
+const layer = (name: string, travel: number) => ({ name, file: `${name}.webp`, travel });
+
+const mara: Presentation = {
+  default: { portrait: pool("mara-calm"), mouths: pool("mara-mouths"), anchor: pool() },
+  moods: { angry: { portrait: pool("mara-angry") } },
+};
+
+const assets: Record<string, RuntimeAsset> = {
+  "img-a": atom("image", "a.webp"),
+  "img-b": atom("image", "b.webp"),
+  "img-c": atom("image", "c.webp"),
+  "img-pool": pool("img-c"),
+  "img-stack": atom("image", "whole.webp", {
+    stack: [layer("back", 0.02), layer("mid", 0.1), layer("front", 0.24)],
+  }),
+  "snd-wind": atom("ambient", "wind.ogg"),
+  "snd-rain": atom("ambient", "rain.ogg"),
+  "snd-tune": atom("music", "tune.ogg"),
+  "snd-crow": atom("sfx", "crow.ogg"),
+  "vo-one": atom("voice", "one.ogg"),
+  "cap-one": atom("caption", undefined, { text: "The road is closed." }),
+  "cap-two": atom("caption", undefined, { text: "Turn back." }),
+  "vo-two": atom("voice", "two.ogg"),
+  cue: atom("tower_cue", undefined, { cue: "flash-red" }),
+  "mara-calm": atom("portrait", "calm.png"),
+  "mara-angry": atom("portrait", "angry.png"),
+  "mara-mouths": atom("mouth_set", "mouths.png"),
+};
+const library = {
+  assets,
+  characters: { mara: { presentation: mara } },
+  resolveUrl: (file: string) => `/p/${file}`,
+};
+
+/** How the fake images load: at once, never, or with an error, by the end of their address. */
+let loads: Record<string, "never" | "error"> = {};
+class FakeImage {
+  onload?: () => void;
+  onerror?: () => void;
+  set src(url: string) {
+    const how = loads[url.replace("/p/", "")];
+    if (how === "never") return;
+    queueMicrotask(() => (how === "error" ? this.onerror?.() : this.onload?.()));
+  }
+}
+
+const playing = new Set<HTMLMediaElement>();
+let refuse: string | undefined;
+const plays: string[] = [];
+
+beforeEach(() => {
+  loads = {};
+  refuse = undefined;
+  plays.length = 0;
+  playing.clear();
+  vi.useFakeTimers();
+  vi.stubGlobal("Image", FakeImage);
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    const src = this.getAttribute("src") ?? "";
+    plays.push(src);
+    if (refuse !== undefined && src.endsWith(refuse)) {
+      return Promise.reject(new DOMException("no gesture yet", "NotAllowedError"));
+    }
+    playing.add(this);
+    return Promise.resolve();
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    playing.delete(this);
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    return !playing.has(this);
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+/** Time in slices, since React draws only when a slice is over. What plays moves with it. */
+const pass = async (ms: number) => {
+  for (let left = ms; left >= 0; left -= 20) {
+    for (const el of playing) el.currentTime += Math.min(left, 20) / 1000;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(Math.min(left, 20));
+    });
+    if (left === 0) return;
+  }
+};
+const picturesOn = () =>
+  [...document.querySelectorAll<HTMLElement>(".stage-picture[data-clip]")]
+    .filter((el) => el.style.opacity !== "0")
+    .map((el) => [el.dataset.clip, Number(el.style.opacity)]);
+const audio = (file: string) =>
+  [...document.querySelectorAll("audio")].filter((el) => el.getAttribute("src") === `/p/${file}`);
+const caption = () => document.querySelector(".stage-caption")?.textContent;
+
+const player = (props: Partial<TimelinePlayerProps> & Pick<TimelinePlayerProps, "timeline">) => (
+  <TimelinePlayer library={library} playing {...props} />
+);
+
+describe("the clock", () => {
+  const road = beat(
+    6000,
+    picture("a", 0, 3000),
+    picture("b", 2000, 4000, "crossfade"),
+    line("one", 1000, 1000),
+    bed("ambience", "wind", 0, 6000),
+  );
+
+  it("plays, pauses, and jumps to what playing there shows", async () => {
+    const view = render(player({ timeline: road }));
+    await pass(2500);
+    const [a, b] = picturesOn();
+    expect(a).toEqual(["a", 1]);
+    expect(b?.[0]).toBe("b");
+    expect(b?.[1]).toBeCloseTo(0.5, 1);
+
+    view.rerender(player({ timeline: road, playing: false }));
+    const held = picturesOn();
+    await pass(1000);
+    expect(picturesOn()).toEqual(held);
+    expect(playing.size).toBe(0);
+
+    view.rerender(player({ timeline: road, playing: false, atMs: 1500 }));
+    expect(picturesOn()).toEqual([["a", 1]]);
+    expect(caption()).toBe("The road is closed.");
+    expect(playing.size).toBe(0);
+  });
+
+  it("lands a jump with the sound within 100 ms of the picture", async () => {
+    const view = render(player({ timeline: road }));
+    await pass(500);
+    view.rerender(player({ timeline: road, atMs: 1700 }));
+    await pass(40);
+    const [voice] = audio("one.ogg");
+    expect(voice?.currentTime).toBeGreaterThan(0.69);
+    expect(voice?.currentTime).toBeLessThan(0.8);
+  });
+
+  it("puts right a sound that strays, and leaves one that keeps time alone", async () => {
+    render(player({ timeline: road }));
+    await pass(1200);
+    const [wind] = audio("wind.ogg");
+    if (wind === undefined) throw new Error("no wind");
+    expect(Math.abs(wind.currentTime - 1.2)).toBeLessThan(0.1);
+    const set = vi.spyOn(wind, "currentTime", "set");
+    await pass(1000);
+    // Only the test moved it.
+    expect(set).toHaveBeenCalledTimes(51);
+    set.mockRestore();
+    wind.currentTime = 0.4;
+    await pass(100);
+    expect(Math.abs(wind.currentTime - 2.3)).toBeLessThan(0.1);
+    expect(plays.filter((src) => src.endsWith("wind.ogg"))).toHaveLength(1);
+  });
+
+  it("does not take the time it reported for a jump", async () => {
+    const jumps = vi.fn();
+    function Desk() {
+      const [ms, setMs] = useState(0);
+      return player({
+        timeline: road,
+        atMs: ms,
+        onTime: (to) => {
+          jumps();
+          setMs(to);
+        },
+      });
+    }
+    render(<Desk />);
+    await pass(900);
+    expect(jumps.mock.calls.length).toBeGreaterThan(8);
+    expect(plays.filter((src) => src.endsWith("wind.ogg"))).toHaveLength(1);
+  });
+
+  it("goes back to the start twice with a new key, and jumps only on the key", async () => {
+    const onEnd = vi.fn();
+    const at = (atKey: number, atMs = 0) => player({ timeline: road, atMs, atKey, onEnd });
+    const view = render(at(1));
+    await pass(6200);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    view.rerender(at(1, 3000));
+    expect(picturesOn()).toEqual([["b", 1]]);
+    view.rerender(at(2));
+    expect(picturesOn()).toEqual([["a", 1]]);
+    await pass(6200);
+    expect(onEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the time up to the end, and the end once", async () => {
+    const onTime = vi.fn();
+    const onEnd = vi.fn();
+    render(<StrictMode>{player({ timeline: road, onTime, onEnd })}</StrictMode>);
+    await pass(9000);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onTime).toHaveBeenLastCalledWith(6000);
+    expect(onTime.mock.calls.length).toBeGreaterThan(80);
+    // The last picture and the ambience stay.
+    expect(picturesOn()).toEqual([["b", 1]]);
+    expect(audio("wind.ogg")[0]?.paused).toBe(false);
+  });
+});
+
+describe("an edit while it plays", () => {
+  const before = beat(
+    8000,
+    picture("a", 0, 8000),
+    bed("ambience", "wind", 0, 8000),
+    bed("music", "tune", 0, 8000),
+  );
+
+  it("restarts nothing that did not change, for a new timeline and a new library", async () => {
+    const view = render(player({ timeline: before }));
+    await pass(1000);
+    const image = document.querySelector(".stage-picture img");
+    const [wind] = audio("wind.ogg");
+    const after = beat(
+      8000,
+      picture("a", 0, 8000),
+      bed("ambience", "wind", 0, 7000, { fadeOutMs: 500 }),
+      bed("music", "rain", 0, 8000),
+    );
+    const own = { ...library, assets: { ...assets, "snd-rain": atom("music", "rain.ogg") } };
+    view.rerender(player({ timeline: after, library: own }));
+    await pass(100);
+    expect(document.querySelector(".stage-picture img")).toBe(image);
+    expect(audio("wind.ogg")[0]).toBe(wind);
+    expect(plays.filter((src) => src.endsWith("wind.ogg"))).toHaveLength(1);
+    expect(audio("tune.ogg")).toEqual([]);
+    expect(audio("rain.ogg")[0]?.paused).toBe(false);
+  });
+
+  it("ends at the new end when the beat is made shorter than the time", async () => {
+    const onEnd = vi.fn();
+    const onTime = vi.fn();
+    const view = render(player({ timeline: before, onEnd, onTime }));
+    await pass(5000);
+    view.rerender(player({ timeline: beat(3000, picture("a", 0, 3000)), onEnd, onTime }));
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onTime).toHaveBeenLastCalledWith(3000);
+  });
+});
+
+describe("pictures", () => {
+  it("waits for them before the first play, and at most four seconds", async () => {
+    loads["front.webp"] = "never";
+    const onError = vi.fn();
+    const timeline = beat(5000, { ...picture("a", 0, 5000), ref: "img-stack" });
+    render(player({ timeline, onError }));
+    await pass(PRELOAD_MS - 100);
+    expect(document.querySelector("[data-timeline]")?.getAttribute("data-playing")).toBe("false");
+    await pass(200);
+    expect(document.querySelector("[data-timeline]")?.getAttribute("data-playing")).toBe("true");
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("/p/front.webp"),
+      "STAGE_PICTURE",
+      "a",
+    );
+    // Part of a stack is missing, so the whole painting shows in its place.
+    const shown = document.querySelectorAll(".stage-picture img");
+    expect([...shown].map((el) => el.getAttribute("src"))).toEqual(["/p/whole.webp"]);
+  });
+
+  it("shows nothing of the beat while it waits, and what was there stays", async () => {
+    loads["b.webp"] = "never";
+    const onLine = vi.fn();
+    const timeline = beat(
+      5000,
+      picture("a", 0, 3000, "through-black"),
+      picture("b", 3000, 2000),
+      line("one", 0, 1000),
+    );
+    const view = render(player({ timeline, onLine }));
+    const veil = () => document.querySelector<HTMLElement>(".stage-veil")?.style.opacity;
+    await pass(2000);
+    expect(picturesOn()).toEqual([]);
+    expect(veil()).toBe("0");
+    expect(caption()).toBeUndefined();
+    expect(onLine.mock.calls.flat().filter(Boolean)).toEqual([]);
+    await pass(PRELOAD_MS - 2000 + 100);
+    expect(Number(veil())).toBeGreaterThan(0.5);
+    expect(caption()).toBe("The road is closed.");
+
+    // Paused from the start, as in an editor, it shows its moment without a wait.
+    view.unmount();
+    render(player({ timeline, playing: false, atMs: 1000 }));
+    expect(picturesOn()).toEqual([["a", 1]]);
+  });
+
+  it("shows a flat picture that comes after the wait", async () => {
+    loads["b.webp"] = "never";
+    const onError = vi.fn();
+    render(
+      player({ timeline: beat(9000, picture("a", 0, 6000), picture("b", 6000, 3000)), onError }),
+    );
+    await pass(PRELOAD_MS + 6500);
+    const late = document.querySelector<HTMLImageElement>('[data-clip="b"] img');
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(String), "STAGE_PICTURE", "b");
+    expect(late?.hidden).toBe(false);
+    if (late) fireEvent.error(late);
+    expect(late?.hidden).toBe(true);
+  });
+
+  it("shows a stack's images back to front, the front one moving the most", async () => {
+    const timeline = beat(
+      4000,
+      { ...picture("a", 0, 4000), ref: "img-stack" },
+      { id: "m", track: "camera", picture: "a", move: "drift-right" },
+    );
+    render(player({ timeline, reducedMotion: false }));
+    const xs = () =>
+      [...document.querySelectorAll<HTMLElement>(".stage-picture img")].map((el) =>
+        Number(/translate3d\((-?[\d.]+)%/.exec(el.style.transform)?.[1]),
+      );
+    await pass(0);
+    const from = xs();
+    await pass(4100);
+    const crossed = xs().map((x, i) => Math.round((from[i] ?? 0) - x));
+    expect(crossed).toEqual([2, 10, 24]);
+  });
+
+  it("goes on without one that fails, and names its clip", async () => {
+    loads["a.webp"] = "error";
+    const onError = vi.fn();
+    render(player({ timeline: beat(2000, picture("a", 0, 2000), line("one", 0, 1500)), onError }));
+    await pass(500);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(String), "STAGE_PICTURE", "a");
+    expect(caption()).toBe("The road is closed.");
+  });
+});
+
+describe("sounds and lines", () => {
+  it("reports a refused sound once with its clip, and the rest goes on", async () => {
+    refuse = "one.ogg";
+    const onError = vi.fn();
+    const timeline = beat(4000, line("one", 0, 3000), bed("ambience", "wind", 0, 4000));
+    render(player({ timeline, onError }));
+    await pass(2000);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("no gesture yet"),
+      "STAGE_MEDIA_PLAY",
+      "one",
+    );
+    expect(caption()).toBe("The road is closed.");
+    // Nobody speaks, so the wind is not lowered.
+    expect(audio("wind.ogg")[0]?.volume).toBe(1);
+  });
+
+  it("lowers the wind under a voice and turns everything by the volume", async () => {
+    const timeline = beat(4000, line("one", 0, 3000), bed("ambience", "wind", 0, 4000));
+    render(player({ timeline, volume: 0.5 }));
+    await pass(1500);
+    expect(audio("wind.ogg")[0]?.volume).toBeCloseTo(DUCK_GAIN / 2);
+    expect(audio("one.ogg")[0]?.volume).toBe(0.5);
+    await pass(2500 + BED_FADE_MS);
+    expect(audio("wind.ogg")[0]?.volume).toBe(0.5);
+  });
+
+  it("follows mute and volume after the end, when nothing is drawn any more", async () => {
+    const timeline = beat(1000, bed("ambience", "wind", 0, 1000));
+    const view = render(player({ timeline }));
+    await pass(3000);
+    const [wind] = audio("wind.ogg");
+    expect(wind?.paused).toBe(false);
+    view.rerender(player({ timeline, muted: true, volume: 0.25 }));
+    expect(wind?.muted).toBe(true);
+    expect(wind?.volume).toBe(0.25);
+  });
+
+  it("fetches a sound before its time, and starts and tells of it on time", async () => {
+    const onBed = vi.fn();
+    const timeline = beat(6000, line("one", 3000, 1000), bed("ambience", "wind", 3000, 3000));
+    const view = render(player({ timeline, onBed }));
+    await pass(2000);
+    expect(audio("one.ogg")).toHaveLength(1);
+    expect(plays).toEqual([]);
+    expect(onBed).not.toHaveBeenCalled();
+    await pass(1200);
+    expect(plays).toHaveLength(2);
+    expect(onBed).toHaveBeenCalledExactlyOnceWith("ambient");
+    // Moved later while it plays, it stops until then.
+    view.rerender(
+      player({
+        timeline: beat(6000, line("one", 4000, 1000), bed("ambience", "wind", 3000, 3000)),
+        onBed,
+      }),
+    );
+    expect(audio("one.ogg")[0]?.paused).toBe(true);
+  });
+
+  it("tells a host each line and draws no caption when the host does", async () => {
+    const onLine = vi.fn();
+    const timeline = beat(4000, line("one", 500, 1000), line("two", 2000, 1000, false));
+    render(player({ timeline, captions: false, onLine }));
+    await pass(4100);
+    expect(onLine.mock.calls.map(([one]) => one?.captionId)).toEqual([
+      undefined,
+      "cap-one",
+      undefined,
+      "cap-two",
+      undefined,
+    ]);
+    expect(caption()).toBeUndefined();
+  });
+
+  it("draws the speaker over the picture in the clip's mood, moving only on their words", async () => {
+    const timeline = beat(
+      6000,
+      picture("a", 0, 6000),
+      line("one", 1000, 1000),
+      line("two", 3000, 1000),
+      { id: "m", track: "mouth", follows: "one", character: "mara", mood: "angry" },
+    );
+    render(player({ timeline }));
+    await pass(500);
+    expect(document.querySelector("[data-portrait]")).toBeNull();
+    const frames = new Set<string | undefined>();
+    const watch = async (ms: number) => {
+      frames.clear();
+      for (let at = 0; at < ms; at += 60) {
+        await pass(60);
+        frames.add(document.querySelector<HTMLElement>(".stage-mouth")?.dataset.mouthFrame);
+      }
+      return frames.size;
+    };
+    await pass(600);
+    expect(document.querySelector("[data-portrait]")?.getAttribute("src")).toBe("/p/angry.png");
+    expect(await watch(600)).toBeGreaterThan(1);
+    await pass(600);
+    await pass(700);
+    expect(await watch(600)).toBe(1);
+  });
+
+  it("only reports a Tower clip, once, and not one it jumps over", async () => {
+    const onTowerCue = vi.fn();
+    const timeline = beat(
+      5000,
+      { id: "t1", track: "tower", ref: "cue", startMs: 0, durationMs: 100 },
+      { id: "t2", track: "tower", ref: "cue", startMs: 2000, durationMs: 100 },
+      { id: "t3", track: "tower", ref: "cue", startMs: 4000, durationMs: 100 },
+    );
+    const view = render(player({ timeline, onTowerCue }));
+    await pass(500);
+    expect(onTowerCue).toHaveBeenCalledExactlyOnceWith("flash-red");
+    view.rerender(player({ timeline, onTowerCue, atMs: 3000 }));
+    await pass(3000);
+    expect(onTowerCue).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("inside <StagePlayer />", () => {
+  const stage = {
+    ...library,
+    assets: {
+      ...assets,
+      opening: beat(
+        3000,
+        picture("b", 0, 3000),
+        bed("ambience", "wind", 0, 3000),
+        bed("ambience", "rain", 0, 3000, { row: 1 }),
+        line("one", 500, 1000),
+      ),
+      fading: beat(
+        3000,
+        picture("b", 0, 3000),
+        bed("ambience", "wind", 0, 3000, { fadeOutMs: 2000 }),
+      ),
+      changing: beat(3000, picture("b", 0, 2000), picture("a", 1000, 2000, "crossfade")),
+      moving: beat(
+        3000,
+        { ...picture("a", 0, 3000), ref: "img-stack" },
+        { id: "m", track: "camera", picture: "a", move: "drift-right" },
+      ),
+      spoken: beat(2500, line("one", 500, 1000)),
+      soundOnly: beat(2000, bed("effects", "crow", 0, 1000)),
+      drawn: pool("opening"),
+      hall: {
+        type: "chain" as const,
+        steps: [{ ref: "img-a", transition: "cut" as const }],
+        ambient: "snd-wind",
+      },
+      crypt: {
+        type: "chain" as const,
+        steps: [{ ref: "img-c", transition: "crossfade" as const }],
+        ambient: "snd-rain",
+      },
+      quiet: { type: "chain" as const, steps: [{ ref: "cap-two", transition: "cut" as const }] },
+    } as Record<string, RuntimeAsset>,
+  };
+  const on = (id: string, ref?: string, more = {}) => (
+    <StagePlayer library={stage} beat={{ id, ref }} {...more} />
+  );
+  const base = () =>
+    document
+      .querySelector('[data-channel="backdrop"] [data-current]')
+      ?.getAttribute("data-asset-id");
+  const leaving = () =>
+    document
+      .querySelector('[data-channel="backdrop"] img[data-leaving], [data-leaving] img')
+      ?.getAttribute("src");
+
+  it("ends its beat once, at its end", async () => {
+    const onBeatEnd = vi.fn();
+    render(on("x", "drawn", { onBeatEnd }));
+    await pass(2900);
+    expect(onBeatEnd).not.toHaveBeenCalled();
+    await pass(2000);
+    expect(onBeatEnd).toHaveBeenCalledExactlyOnceWith("x");
+  });
+
+  it("leaves its picture up under a beat with no picture, not the chain's before it", async () => {
+    const view = render(on("one", "hall"));
+    await pass(1000);
+    view.rerender(on("two", "opening"));
+    // Until its first picture, what was there still shows.
+    expect(base()).toBe("img-a");
+    await pass(3500);
+    view.rerender(on("three"));
+    expect(document.querySelector("[data-timeline]")).toBeNull();
+    expect(base()).toBe("img-b");
+    view.rerender(on("four", "crypt"));
+    expect(base()).toBe("img-c");
+    expect(leaving()).toBe("/p/b.webp");
+  });
+
+  it("stops at once when a beat comes halfway", async () => {
+    const onLine = vi.fn();
+    const view = render(on("one", "opening", { onLine }));
+    await pass(700);
+    expect(audio("one.ogg")[0]?.paused).toBe(false);
+    view.rerender(on("two", "quiet", { onLine }));
+    expect(audio("one.ogg")).toEqual([]);
+    expect(base()).toBe("img-b");
+    const said = onLine.mock.calls.length;
+    await pass(5000);
+    expect(onLine.mock.calls.length).toBe(said);
+  });
+
+  it("hands over every bed, from where it was, and a channel's next bed ends them", async () => {
+    const view = render(on("one", "opening"));
+    await pass(3700);
+    const [wind] = audio("wind.ogg");
+    if (wind === undefined) throw new Error("no wind");
+    wind.currentTime = 1.5;
+    view.rerender(on("two", "quiet"));
+    expect(audio("wind.ogg")).toHaveLength(1);
+    expect(audio("wind.ogg")[0]?.currentTime).toBe(1.5);
+    expect(audio("wind.ogg")[0]?.volume).toBe(1);
+    expect(audio("rain.ogg")).toHaveLength(1);
+    await pass(3000);
+    expect(playing.size).toBe(2);
+
+    // The same rain carries on in the chain's own bed; the wind goes.
+    const [rain] = audio("rain.ogg");
+    if (rain === undefined) throw new Error("no rain");
+    rain.currentTime = 2.5;
+    view.rerender(on("three", "crypt"));
+    expect(audio("rain.ogg").map((el) => el.currentTime)).toEqual([2.5, 2.5]);
+    await pass(BED_FADE_MS + 100);
+    expect(audio("wind.ogg")).toEqual([]);
+    expect(audio("rain.ogg")).toHaveLength(1);
+    expect(audio("rain.ogg")[0]?.volume).toBe(1);
+  });
+
+  it("hands over the picture coming in, halfway through a transition", async () => {
+    const view = render(on("one", "changing"));
+    await pass(1500);
+    expect(picturesOn().map(([id]) => id)).toEqual(["b", "a"]);
+    view.rerender(on("two"));
+    expect(base()).toBe("img-a");
+  });
+
+  it("holds a stack where its movement was", async () => {
+    const view = render(on("one", "moving", { cameraMoves: true }));
+    await pass(1000);
+    const places = (within: string) =>
+      [...document.querySelectorAll<HTMLElement>(`${within} img`)].map((el) =>
+        Number(/translate3d\((-?[\d.]+)%/.exec(el.style.transform)?.[1]),
+      );
+    const before = places(".stage-picture[data-clip]");
+    expect(before).toHaveLength(3);
+    expect(before[2]).toBeGreaterThan(4);
+    view.rerender(on("two", undefined, { cameraMoves: true }));
+    const held = places("[data-held]");
+    // Within a frame of where it was last drawn.
+    held.forEach((x, i) => {
+      expect(Math.abs(x - (before[i] ?? 99))).toBeLessThan(0.3);
+    });
+    await pass(1000);
+    expect(places("[data-held]")).toEqual(held);
+  });
+
+  it("lets a fade-out that has begun finish in its own time", async () => {
+    const view = render(on("one", "fading"));
+    await pass(2000);
+    view.rerender(on("two", "quiet"));
+    await pass(500);
+    const [wind] = audio("wind.ogg");
+    expect(wind?.volume).toBeLessThan(0.4);
+    expect(wind?.volume).toBeGreaterThan(0);
+    await pass(700);
+    expect(audio("wind.ogg")).toEqual([]);
+  });
+
+  it("fades out a chain's bed for its own, and carries the same file on", async () => {
+    const view = render(on("one", "hall"));
+    await pass(1000);
+    const [wind] = audio("wind.ogg");
+    if (wind === undefined) throw new Error("no wind");
+    wind.currentTime = 7;
+    view.rerender(on("two", "opening"));
+    await pass(100);
+    expect(audio("wind.ogg").map((el) => Math.round(el.currentTime))).toEqual([7, 7]);
+    // One comes in as the other goes out, so it does not swell.
+    const own = document.querySelector<HTMLAudioElement>(
+      "[data-timeline] audio[src='/p/wind.ogg']",
+    );
+    expect(own?.volume).toBeLessThan(0.3);
+    await pass(BED_FADE_MS + 100);
+    expect(audio("wind.ogg")).toHaveLength(1);
+  });
+
+  it("leaves a chain's bed on when it has none, and fades what a beat's exit closes", async () => {
+    const view = render(on("a.enter", "hall"));
+    await pass(1000);
+    view.rerender(on("b", "soundOnly"));
+    await pass(2500);
+    expect(base()).toBe("img-a");
+    expect(audio("wind.ogg")[0]?.paused).toBe(false);
+    view.rerender(on("a.leave", "soundOnly"));
+    await pass(BED_FADE_MS + 100);
+    expect(audio("wind.ogg")).toEqual([]);
+
+    view.rerender(on("c.enter", "opening"));
+    await pass(3500);
+    view.rerender(on("c.leave"));
+    await pass(BED_FADE_MS + 100);
+    expect(playing.size).toBe(0);
+  });
+
+  it("lowers what an earlier beat left sounding while its own voice speaks", async () => {
+    const view = render(on("one", "hall"));
+    await pass(1000);
+    view.rerender(on("two", "spoken"));
+    await pass(1300);
+    expect(audio("wind.ogg")[0]?.volume).toBeCloseTo(DUCK_GAIN);
+    await pass(2000);
+    expect(audio("wind.ogg")[0]?.volume).toBe(1);
+
+    // The same for a bed that a timeline left.
+    view.rerender(on("three", "opening"));
+    await pass(4000);
+    view.rerender(on("four", "spoken"));
+    await pass(1300);
+    expect(audio("rain.ogg")[0]?.volume).toBeCloseTo(DUCK_GAIN);
+  });
+
+  it("reports a held image that fails after its beat", async () => {
+    const onError = vi.fn();
+    const view = render(on("one", "moving", { onError, cameraMoves: true }));
+    await pass(1000);
+    view.rerender(on("two", "quiet", { onError, cameraMoves: true }));
+    const image = document.querySelector("[data-held] img");
+    if (image === null) throw new Error("nothing held");
+    fireEvent.error(image);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(String), "STAGE_PICTURE");
+  });
+
+  it("survives StrictMode and an unmount halfway", async () => {
+    const view = render(<StrictMode>{on("one", "opening")}</StrictMode>);
+    await pass(1000);
+    expect(picturesOn()).toEqual([["b", 1]]);
+    fireEvent(window, new Event("blur"));
+    view.unmount();
+    expect(playing.size).toBe(0);
+    await pass(5000);
+  });
+});

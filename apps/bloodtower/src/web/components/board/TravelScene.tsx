@@ -4,12 +4,14 @@ import { leadDistance, signOnTheRoad } from "../../lib/questLeads.ts";
 import {
   followedGroup,
   movesText,
+  stagePlaysArrival,
   storyPainting,
   terrainOf,
   travelPainting,
 } from "../../lib/travelScene.ts";
 import { joinNames } from "./FoePanel.tsx";
 import { ScenePainting } from "./ScenePainting.tsx";
+import type { StageTimelineNow } from "./stageTimeline.ts";
 
 type Table = NonNullable<BoardView["table"]>;
 
@@ -35,6 +37,7 @@ const capital = (word: string): string => word.charAt(0).toUpperCase() + word.sl
 export function TravelScene({
   table,
   stage,
+  timeline = null,
   plate,
   waiting,
   first,
@@ -42,6 +45,8 @@ export function TravelScene({
   table: Table;
   /** The beat on stage, for the story's picture of a first arrival. */
   stage: BoardView["stage"];
+  /** That beat's timeline, when it is one. Its own pictures win over the place's. */
+  timeline?: StageTimelineNow | null | undefined;
   plate: boolean;
   /** Say who the table waits for: on the plate, or along the foot under a day panel. */
   waiting: boolean;
@@ -60,6 +65,7 @@ export function TravelScene({
     ) : null;
   }
   const story = storyPainting(stage, group);
+  const staged = stagePlaysArrival(stage, group, timeline);
   const own = story !== null && !lost.includes(story.file);
   const { file, grade } = own ? story : travelPainting(group, table.leads);
   const terrain = terrainOf(group.spaceId);
@@ -84,14 +90,16 @@ export function TravelScene({
       data-terrain={terrain ?? "unavailable"}
       data-light={light}
       data-plate={plate ? "" : undefined}
-      data-story-painting={own ? "" : undefined}
+      data-story-painting={own || staged ? "" : undefined}
     >
-      <ScenePainting
-        file={file}
-        code={TRAVEL_PAINTING}
-        grade={grade}
-        onLost={own ? (failed) => setLost((now) => [...now, failed]) : undefined}
-      />
+      {staged ? null : (
+        <ScenePainting
+          file={file}
+          code={TRAVEL_PAINTING}
+          grade={grade}
+          onLost={own ? (failed) => setLost((now) => [...now, failed]) : undefined}
+        />
+      )}
       {/* @bt-visual-ignore: the quests on the Board are optional copy on the travelling look */}
       {leads.length + foes.length > 0 ? (
         <ul className="bt-list bt-travel-leads" data-travel-leads="" aria-label="On the Board">
