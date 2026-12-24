@@ -1,5 +1,16 @@
 # Ruined Keep start-flow script (#1091)
 
+> **What still holds (2026-12-24).** The heroes start together on Egan's End (DEC-1009), there is no Begin step (DEC-962) and moves are not rolled. So these slots are retired: `begin.title`, `begin.now`, `begin.after`, `ipad.begin.hint` and `ipad.begin.locked`. The app's opening has its own lines and pictures (#1186), so `intro.lines` and `ipad.intro` are not used either. The first-move slots below are replaced by these:
+>
+> | Slot | Line | Status |
+> |---|---|---|
+> | `first_move.line` | Tomas waits at the well here. The forest road is blocked at Muted Forest. Talk it over, then choose. | Bob, 2026-12-24 (#1115). It holds for one hero too, so there is no `first_move.solo`. |
+> | `first_move.ipad` | Enter the village to hear Tomas, or walk toward Muted Forest. | Placeholder until Bob accepts it. |
+> | Opening, last line, party | Your heroes stand together in Egan’s End. Tomas is at the well, and the forest road is dark. Where first? | Bob, 2026-12-24. Silent until it is recorded again. |
+> | Opening, last line, one hero | Your hero stands in Egan’s End. Tomas is at the well, and the forest road is dark. Where first? | Bob, 2026-12-24. Silent until it is recorded again. |
+>
+> Everything below is the script as Bob accepted it on 2026-12-17, kept as the record.
+
 Issue: bpaksi/bloodtower #1091 (the Ruined Keep's start hand-off). Author: Loremaster, 2026-12-15 (ET). Status: **accepted by Bob, 2026-12-17, as written** (the Begin title "The Ruined Keep" and intro line 3 in the narrator's voice, both Loremaster's picks). The lines are still placeholders in the product until they are in the `bloodtower-pack-ruined-keep` `pack.json` (#1115). Nothing here is ticked in an approval.md, and nothing changes the pack, the app or any intent file.
 
 Bob's rulings, 2026-12-15 (locked defaults for this script):

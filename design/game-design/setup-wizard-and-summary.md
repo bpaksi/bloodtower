@@ -17,8 +17,8 @@
   7. Minis: heroes to their start building; foes, adversary, and story figures (e.g. the two Striga brides) to their spots.
   8. Skulls and starting resources: starting warriors/spirit (base game rules) and any story tracks (corruption at 0, keys at 0).
   9. Decks and tokens: which RtDT decks to shuffle and where, plus any story tokens.
-  10. Private handouts: each iPad shows its hunter's private intro and secret goal, if any.
-  11. Final check: a summary of the whole board picture, then "Begin" plays the first tower cue and the opening scene.
+  10. Private handouts: each iPad shows its hunter's private intro and secret goal, if any. (**Replaced for 1.0** by DEC-962 and DEC-964: private hero intros are parked until 1.1, and the story's introduction is for everyone, on the TV.)
+  11. Final check: a summary of the whole board picture, then "Begin" plays the first tower cue and the opening scene. (**Replaced for 1.0** by DEC-962 and DEC-964: there is no Begin step. The last setup list's Done starts the introduction, and no iPad shows a private one.)
 - R-WIZ-6. Each physical step has a "Done" confirm. The wizard never assumes a step happened, and stats record setup time per step.
 - R-WIZ-7. Resume reuses the wizard as a shorter "restore the board" checklist built from the save (R-SES), not a fresh setup.
 - R-WIZ-9. Tower initialization is a full wizard stage run from the Mac (R-DEV-1, R-DEV-5). Each sub-step has its own status and a Retry:
