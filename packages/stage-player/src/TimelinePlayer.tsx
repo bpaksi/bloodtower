@@ -50,6 +50,8 @@ export type TimelineLine = {
   readonly clipId: string;
   readonly captionId?: string | undefined;
   readonly caption?: string | undefined;
+  /** Somebody says it. Off for a caption alone. */
+  readonly voiced: boolean;
 };
 
 export type TimelineHandle = {
@@ -626,11 +628,12 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const line = shown.line === undefined ? undefined : cast.lines.get(shown.line);
   const lineId = line === undefined ? undefined : shown.line;
   const { captionId, caption } = line ?? {};
+  const voiced = line?.voice !== undefined;
   useEffect(() => {
     latest.current.onLine?.(
-      lineId === undefined ? undefined : { clipId: lineId, captionId, caption },
+      lineId === undefined ? undefined : { clipId: lineId, captionId, caption, voiced },
     );
-  }, [lineId, captionId, caption, latest]);
+  }, [lineId, captionId, caption, voiced, latest]);
 
   const beds = shown.sounds
     .flatMap(({ clipId, track, soon }) =>

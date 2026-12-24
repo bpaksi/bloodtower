@@ -339,6 +339,8 @@ export function StagePlayer(props: StagePlayerProps) {
   const [muted, setMuted] = useState(props.muted ?? false);
   const [variant, setVariant] = useState(props.variant ?? 0);
   const [mood, setMood] = useState<string | undefined>(props.mood);
+  /** The play whose timeline has a voice speaking. */
+  const [talkingPlay, setTalkingPlay] = useState<number>();
   const [replay, setReplay] = useState(0);
   useEffect(() => setMuted(props.muted ?? false), [props.muted]);
   useEffect(() => setVariant(props.variant ?? 0), [props.variant]);
@@ -534,6 +536,8 @@ export function StagePlayer(props: StagePlayerProps) {
   const sfx = frame?.step.sfx;
   const sfxUrl = url(sfx);
 
+  // A timeline's voice lowers the beds that are not its own too.
+  const lowered = stage.voicePlaying || talkingPlay === playId;
   const onPlayError = (message: string, code: StageErrorCode) => report.current(message, code);
   const bed = (channel: BedChannel) => {
     const state = stage[channel];
@@ -551,7 +555,7 @@ export function StagePlayer(props: StagePlayerProps) {
             loop
             startVolume={0}
             startAt={() => positionOf(current)}
-            gain={bedGain(stage, channel, { muted })}
+            gain={bedGain({ ...stage, voicePlaying: lowered }, channel, { muted })}
             muted={muted}
             status={state.status}
             onPlayError={onPlayError}
@@ -589,6 +593,7 @@ export function StagePlayer(props: StagePlayerProps) {
             media={backdrop.previous}
             library={library}
             transition={backdrop.transition}
+            onError={onPlayError}
             leaving
           />
         )}
@@ -598,6 +603,7 @@ export function StagePlayer(props: StagePlayerProps) {
             media={backdrop.media}
             library={library}
             transition={backdrop.transition}
+            onError={onPlayError}
           />
         )}
         {previousBackdropUrl !== undefined && (
@@ -656,7 +662,10 @@ export function StagePlayer(props: StagePlayerProps) {
           onBed={(channel) => dispatch({ type: "release", channel })}
           onEnd={() => dispatch({ type: "timeline-ended", playId })}
           onTowerCue={(cue) => onTowerCue.current?.(cue)}
-          onLine={(line) => onLine.current?.(line)}
+          onLine={(line) => {
+            setTalkingPlay(line?.voiced ? playId : undefined);
+            onLine.current?.(line);
+          }}
           onError={(message, code) => report.current(message, code)}
         />
       )}
@@ -665,7 +674,7 @@ export function StagePlayer(props: StagePlayerProps) {
       {stage.carried.map((one) => {
         const address = url(one.media);
         if (address === undefined) return null;
-        const level = one.status === "fading-out" || muted ? 0 : stage.voicePlaying ? DUCK_GAIN : 1;
+        const level = one.status === "fading-out" || muted ? 0 : lowered ? DUCK_GAIN : 1;
         return (
           <CarriedAudio
             key={one.key}

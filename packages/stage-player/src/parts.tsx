@@ -2,6 +2,7 @@
 // The pieces <StagePlayer /> and <TimelinePlayer /> both draw.
 import { type Ref, useSyncExternalStore } from "react";
 import type { HeldMedia } from "./controller.ts";
+import type { StageErrorCode } from "./errors.ts";
 import { mouthPointMask } from "./lipsync.ts";
 import { poseTransform } from "./motion.ts";
 import type { StageLibrary } from "./plan.ts";
@@ -105,10 +106,17 @@ type HeldPictureProps = {
   readonly library: StageLibrary;
   readonly transition: string | undefined;
   readonly leaving?: boolean;
+  readonly onError: (message: string, code: StageErrorCode) => void;
 };
 
 /** A picture a timeline left on show, every image where it was. */
-export function HeldPicture({ media, library, transition, leaving = false }: HeldPictureProps) {
+export function HeldPicture({
+  media,
+  library,
+  transition,
+  leaving = false,
+  onError,
+}: HeldPictureProps) {
   const files = media.stack?.map((layer) => layer.file) ?? [media.file ?? ""];
   return (
     <div
@@ -128,6 +136,13 @@ export function HeldPicture({ media, library, transition, leaving = false }: Hel
             alt=""
             decoding="sync"
             style={pose && { transform: poseTransform(pose) }}
+            onError={(event) => {
+              event.currentTarget.hidden = true;
+              onError(
+                `stage-player: picture \`${file}\` of \`${media.id}\` could not be loaded.`,
+                "STAGE_PICTURE",
+              );
+            }}
           />
         );
       })}
