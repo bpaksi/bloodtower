@@ -72,15 +72,20 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("Audio", FakeAudio);
   vi.stubGlobal("confirm", confirm);
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 type Send = (op: BeatOp, opened: unknown) => Promise<{ ref?: string } | false>;
 const send = vi.fn<Send>();
+const notice = vi.fn();
 beforeEach(() => {
+  notice.mockReset();
   send.mockReset();
   send.mockResolvedValue({ ref: "beat.road-one" });
 });
@@ -111,6 +116,7 @@ function Shell(props: { pack?: ReturnType<typeof packWith>; bound?: StoredBindin
         played={usedBy(beats, rows)}
         busy={false}
         wrote={null}
+        anchors={{}}
         slot={slot}
         tool="edit"
         toolRow={null}
@@ -118,7 +124,7 @@ function Shell(props: { pack?: ReturnType<typeof packWith>; bound?: StoredBindin
         onTimeline={() => {}}
         send={send}
         settled={() => {}}
-        onNotice={() => {}}
+        onNotice={notice}
       />
     </>
   );
@@ -131,7 +137,9 @@ const piece = (name: RegExp) => score().getByRole("button", { name });
 const button = (name: string) => score().getByRole("button", { name }) as HTMLButtonElement;
 const saves = () => screen.queryByRole("button", { name: "Save the beat" });
 const clips = () =>
-  [...document.querySelectorAll("[data-clip]")].map((el) => el.getAttribute("aria-label"));
+  [...screen.getByRole("region", { name: "Timeline" }).querySelectorAll("[data-clip]")].map((el) =>
+    el.getAttribute("aria-label"),
+  );
 const open = async (props: Parameters<typeof Shell>[0] = {}) => {
   const view = render(<Shell {...props} />);
   // The recording's length is read first.
@@ -407,4 +415,52 @@ it("still has the undo to save when the author undid while a save was running", 
   finish({ ref: "beat.road-one" });
   await waitFor(() => expect(saves()).toBeTruthy());
   expect(piece(/^Keep/)).toBeTruthy();
+});
+
+const tv = () => screen.getByRole("region", { name: "The TV" });
+const playhead = () => score().getByRole("slider", { name: "Playhead" });
+
+it("shows on the TV what the beat shows at the playhead", async () => {
+  await open();
+  const seen = () =>
+    [...tv().querySelectorAll<HTMLElement>(".stage-picture")]
+      .filter((el) => el.style.opacity !== "0")
+      .map((el) => el.dataset.assetId);
+  fireEvent.click(piece(/^Hear the herald/));
+  expect(seen()).toEqual(["road"]);
+  fireEvent.keyDown(playhead(), { key: "End" });
+  expect(seen()).toEqual(["keep"]);
+  expect(within(tv()).queryByText("Hear the herald.")).toBeNull();
+  fireEvent.keyDown(playhead(), { key: "Home" });
+  expect(seen()).toEqual(["road"]);
+  expect(notice).not.toHaveBeenCalled();
+});
+
+it("keeps the speaker on the TV after the line, until somebody else speaks", async () => {
+  await open({
+    pack: packWith({
+      say: {
+        type: "composite",
+        layers: { backdrop: "road", voice: "vo-1", speaker: { character: "sage" } },
+      },
+    }),
+  });
+  const face = () => tv().querySelector(".stage-portrait");
+  fireEvent.keyDown(playhead(), { key: "Home" });
+  expect(face()).toBeTruthy();
+  fireEvent.keyDown(playhead(), { key: "End" });
+  expect(within(tv()).queryByText("Hear the herald.")).toBeNull();
+  expect(face()).toBeTruthy();
+});
+
+it("says a piece is missing on the desk, not as an error, and reports a broken file", async () => {
+  await open({ pack: packWith({ keep: atomic("image") }) });
+  expect(notice).not.toHaveBeenCalled();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  fireEvent.click(piece(/^Hear the herald/));
+  fireEvent.error(tv().querySelector(".stage-picture img") as HTMLElement);
+  expect(notice).toHaveBeenCalledWith({
+    code: "GF_STAGE",
+    message: expect.stringContaining("STAGE_PICTURE"),
+  });
 });

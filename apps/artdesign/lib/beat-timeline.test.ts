@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import type { SourceAsset } from "@dark-tower/pack-core";
-import { planAsset, stepDwellMs } from "@dark-tower/stage-player";
+import {
+  castTimeline,
+  frameAt,
+  planAsset,
+  resolveSpeaker,
+  stepDwellMs,
+  towerClipsBetween,
+} from "@dark-tower/stage-player";
 import { describe, expect, it } from "vitest";
 import {
   type Assets,
@@ -226,37 +233,46 @@ describe("the fixture packs' beats", () => {
   const all = { ...base.assets, ...story.assets } as Assets;
   const refs: string[] = [...story.beats, ...base.beats].flatMap((beat) => beat.pool.refs);
 
-  it("last as long as today's player takes, step by step", () => {
+  it("play on the timeline what they play today, step by step", () => {
     expect(refs.length).toBeGreaterThan(20);
+    const library = {
+      assets: all as never,
+      characters: { ...base.characters, ...story.characters },
+    };
     for (const ref of refs) {
       if (all[ref]?.type === "pool") continue;
       const { timeline, stuck } = readBeat(ref, all, {
         lengths: () => 5000,
-        portrayed: () => true,
+        portrayed: (who, mood) =>
+          resolveSpeaker(library, { character: who, mood }).speaker !== undefined,
       });
       expect(stuck, ref).toEqual([]);
-      const { steps, issues } = planAsset({ assets: all as never }, ref);
+      const { steps, issues } = planAsset(library, ref);
       expect(issues, ref).toEqual([]);
+      const cast = castTimeline(timeline, library);
+      expect(cast.issues, ref).toEqual([]);
       let at = 0;
       for (const step of steps) {
-        const during = timeline.clips.filter((clip) => {
-          const { start, end } = spanOf(clip, timeline);
-          return start <= at && at < end;
-        });
-        const playing = during.flatMap((clip) =>
-          "ref" in clip ? [clip.ref] : clip.track === "dialogue" ? [clip.voice, clip.caption] : [],
-        );
-        for (const media of [
-          step.backdrop,
-          step.ambient,
-          step.music,
-          step.voice,
-          step.sfx,
-          step.towerCue,
-        ])
-          if (media) expect(playing, `${ref} at ${at}`).toContain(media.id);
         const dwell = stepDwellMs(step);
-        at += dwell === "voice" ? 5000 : dwell;
+        const ms = dwell === "voice" ? 5000 : dwell;
+        const where = `${ref} at ${at}`;
+        // Once its transition is over.
+        const frame = frameAt(timeline, at + Math.min(ms - 1, 450));
+        const picture = frame.pictures.at(-1);
+        if (step.backdrop)
+          expect(cast.pictures.get(picture?.clip.id ?? "")?.id, where).toBe(step.backdrop.id);
+        const sounds = frame.sounds.map(({ clip }) => cast.sounds.get(clip.id)?.id);
+        for (const media of [step.ambient, step.music, step.sfx])
+          if (media) expect(sounds, where).toContain(media.id);
+        const line = cast.lines.get(frame.line?.id ?? "");
+        expect(line?.voice?.id, where).toBe(step.voice?.id);
+        if (step.caption) expect(line?.caption, where).toBe(step.caption);
+        if (step.speaker) expect(frame.mouth?.clip.character, where).toBe(step.speaker.character);
+        if (step.towerCue) {
+          const cues = towerClipsBetween(timeline, at - 1, at).map(({ id }) => cast.cues.get(id));
+          expect(cues, where).toContain(step.towerCue.cue);
+        }
+        at += ms;
       }
       expect(timeline.durationMs, ref).toBeGreaterThanOrEqual(at);
     }
