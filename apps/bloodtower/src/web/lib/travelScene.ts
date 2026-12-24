@@ -53,6 +53,27 @@ export const travelPainting = (
   return TERRAIN_PAINTINGS[terrainOf(group.spaceId) ?? ""] ?? OPEN_ROAD;
 };
 
+/** A party's first arrival is on stage, in the story's own words, at the place this group stands. */
+const storyArrival = (
+  stage: BoardView["stage"],
+  group: Pick<TravelGroup, "spaceId">,
+): stage is NonNullable<BoardView["stage"]> =>
+  stage?.beat === "space.arrive" &&
+  stage.layer === "story" &&
+  stage.context.first_visit === true &&
+  stage.context.space === group.spaceId;
+
+/**
+ * The story's arrival is a timeline with pictures of its own (#1295). It plays on the stage behind
+ * the road, so the road brings no painting for as long as that beat is on.
+ */
+export const stagePlaysArrival = (
+  stage: BoardView["stage"],
+  group: Pick<TravelGroup, "spaceId">,
+  timeline: { readonly seq: number; readonly picture: boolean } | null,
+): boolean =>
+  storyArrival(stage, group) && timeline !== null && timeline.seq === stage.seq && timeline.picture;
+
 /**
  * The story's own picture of a place, on a party's first arrival there (#1260; Bob, 2026-12-23).
  * It wins over the place's picture for as long as that beat is the one on stage. Null on a later
@@ -62,14 +83,7 @@ export const storyPainting = (
   stage: BoardView["stage"],
   group: Pick<TravelGroup, "spaceId" | "fallen">,
 ): Painting | null => {
-  if (
-    stage?.beat !== "space.arrive" ||
-    stage.layer !== "story" ||
-    stage.context.first_visit !== true ||
-    stage.context.space !== group.spaceId ||
-    !stage.backdrop
-  )
-    return null;
+  if (!storyArrival(stage, group) || !stage.backdrop) return null;
   const file = stage.backdrop.startsWith("/")
     ? `${pageServerOrigin()}${stage.backdrop}`
     : stage.backdrop;

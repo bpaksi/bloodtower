@@ -6,6 +6,7 @@ import { pageServerOrigin } from "./serverOrigin.ts";
 import {
   followedGroup,
   movesText,
+  stagePlaysArrival,
   storyPainting,
   type TravelGroup,
   travelPainting,
@@ -88,6 +89,27 @@ describe("the road on the TV (#1187)", () => {
       stage({ backdrop: null }),
     ])
       expect(storyPainting(other, here)).toBeNull();
+  });
+
+  it("steps aside for a timeline with pictures on a first arrival, and only then (#1295)", () => {
+    type Stage = Parameters<typeof stagePlaysArrival>[0];
+    const stage = (over: object = {}, context: object = {}) =>
+      ({
+        seq: 7,
+        beat: "space.arrive",
+        layer: "story",
+        context: { space: "N-fivepint", first_visit: true, ...context },
+        ...over,
+      }) as unknown as Stage;
+    const here = { spaceId: "N-fivepint" };
+    const timeline = { seq: 7, picture: true };
+    expect(stagePlaysArrival(stage(), here, timeline)).toBe(true);
+    expect(stagePlaysArrival(stage(), here, null)).toBe(false);
+    expect(stagePlaysArrival(stage(), here, { seq: 6, picture: true })).toBe(false);
+    expect(stagePlaysArrival(stage(), here, { seq: 7, picture: false })).toBe(false);
+    expect(stagePlaysArrival(stage(), { spaceId: "N-egans-end" }, timeline)).toBe(false);
+    expect(stagePlaysArrival(stage({ beat: "day.dawn" }), here, timeline)).toBe(false);
+    expect(stagePlaysArrival(stage({}, { first_visit: false }), here, timeline)).toBe(false);
   });
 
   it("follows the acting group, by its lead or by any hero in it, else the first", () => {

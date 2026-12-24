@@ -1,4 +1,4 @@
-import type { BeatContext, RuntimePack } from "@dark-tower/pack-core";
+import type { BeatContext, RuntimePack, TimelineClip } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
 import { stageBeatSchema } from "../../protocols/v2/index.ts";
 import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
@@ -101,20 +101,96 @@ describe("story to base resolution (#952)", () => {
     expect(new Set(drawn).size).toBe(2);
   });
 
-  it("says a timeline cannot play yet, rather than showing nothing in silence (#1292)", () => {
-    const { view } = resolve("battle.start", {});
-    const withTimeline: RuntimePack = {
+  it("gives a timeline's draws and nothing that would show at once (#1295)", () => {
+    const { view, issues } = resolve("space.arrive", { space: "N-fivepint", first_visit: true });
+    expect(issues).toEqual([]);
+    expect(stageBeatSchema.parse(view)).toEqual(view);
+    expect(view).toMatchObject({
+      ref: "tl.crossroads",
+      backdrop: null,
+      ambient: null,
+      music: null,
+      transitions: [],
+      stage: { speaker: null, voice: null, captions: [], towerCue: null },
+    });
+    expect(Object.keys(view.picks.assets)).toEqual(["pool.crossroads-road"]);
+    // One mood, so the view has no word an older board page would refuse.
+    expect(view.picks.characters).toEqual({
+      warden: {
+        mood: "enraged",
+        portrait: "por.warden~enraged",
+        mouths: "mouth.warden~enraged",
+        anchor: "anchor.warden",
+      },
+    });
+  });
+
+  const timelineOf = (clips: TimelineClip[], more: RuntimePack["assets"] = {}) => {
+    const pack: RuntimePack = {
       ...story,
       assets: {
         ...story.assets,
-        [view.ref as string]: { type: "timeline", durationMs: 1000, clips: [] },
+        ...more,
+        "tl.crossroads": { type: "timeline", durationMs: 20_000, clips },
       },
     };
-    const { issues } = createBeatResolver("seed").resolve(withTimeline, {
-      beat: "battle.start",
-      context: {},
+    const { view, issues } = createBeatResolver("seed").resolve(pack, {
+      beat: "space.arrive",
+      context: { space: "N-fivepint", first_visit: true },
     });
-    expect(issues).toEqual([`${view.ref} is a timeline, which cannot play yet`]);
+    return { view: stageBeatSchema.parse(view), issues };
+  };
+  const says = (id: string, character: string, mood?: string): TimelineClip[] => [
+    { id, track: "dialogue", caption: "cap.crossroads", startMs: 0, durationMs: 100 },
+    { id: `${id}-mouth`, track: "mouth", follows: id, character, ...(mood ? { mood } : {}) },
+  ];
+
+  it("keeps the picks of each mood a speaker has in a timeline", () => {
+    const { view, issues } = timelineOf([
+      ...says("a", "warden", "enraged"),
+      ...says("b", "warden"),
+      ...says("c", "warden"),
+    ]);
+    expect(issues).toEqual([]);
+    expect(view.picks.characters.warden).toMatchObject({
+      mood: "enraged",
+      portrait: "por.warden~enraged",
+      moods: [{ mood: null, portrait: "por.warden", mouths: "mouth.warden" }],
+    });
+  });
+
+  it("says what a timeline is missing, and still plays the rest", () => {
+    const { view, issues } = timelineOf([
+      { id: "p", track: "picture", ref: "gone", startMs: 0, durationMs: 100 },
+      ...says("a", "nobody"),
+    ]);
+    expect(view.ref).toBe("tl.crossroads");
+    expect(issues).toEqual([
+      "asset gone is not in the pack",
+      "character nobody is not in the pack",
+    ]);
+  });
+
+  it("stays inside what the view holds, and says what it left to the board", () => {
+    const ids = Array.from({ length: 70 }, (_, index) => `pool.many-${index}`);
+    const pools = Object.fromEntries(
+      ids.map((id) => [
+        id,
+        { type: "pool", refs: ["snd.warden-phase"], mode: "random", replace: false },
+      ]),
+    ) as RuntimePack["assets"];
+    const { view, issues } = timelineOf(
+      ids.map((ref, index) => ({
+        id: `s${index}`,
+        track: "effects",
+        ref,
+        startMs: index * 100,
+        durationMs: 100,
+      })),
+      pools,
+    );
+    expect(Object.keys(view.picks.assets)).toHaveLength(64);
+    expect(issues).toHaveLength(6);
   });
 
   it("an empty pool plays nothing and is not an error; an unbound beat keeps the board as it is", () => {
