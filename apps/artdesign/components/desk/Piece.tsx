@@ -2,7 +2,7 @@
 
 // The right panel (#1299): one piece and nothing else. A picture, a movement, a line, a mouth, a
 // sound, or the join between two pictures.
-import type { SourceAsset } from "@dark-tower/pack-core";
+import { type SourceAsset, type StackLayer, travelLimit } from "@dark-tower/pack-core";
 import { useState } from "react";
 import {
   type Assets,
@@ -234,18 +234,10 @@ function Join(props: PieceProps & { clip: Extract<BeatClip, { track: "picture" }
   );
 }
 
-type StackLayer = { file: string; name?: string };
-export const stackOf = (assets: Assets, ref: string): StackLayer[] => {
-  const asset = assets[ref] as { stack?: StackLayer[] } | undefined;
-  return Array.isArray(asset?.stack) ? asset.stack : [];
+export const stackOf = (assets: Assets, ref: string): readonly StackLayer[] => {
+  const asset = Object.hasOwn(assets, ref) ? assets[ref] : undefined;
+  return (asset?.type === "atomic" && asset.stack) || [];
 };
-
-const TRAVEL = [0.02, 0.06, 0.1, 0.24];
-/** How far each image goes, back to front, when the author has not said. */
-const travelOf = (count: number): number[] =>
-  Array.from({ length: count }, (_, i) =>
-    count < 2 ? 0.1 : (TRAVEL[Math.round((i / (count - 1)) * (TRAVEL.length - 1))] ?? 0.1),
-  );
 
 function Movement(props: PieceProps & { clip: Extract<BeatClip, { track: "camera" }> }) {
   const { clip, timeline, locked } = props;
@@ -254,7 +246,7 @@ function Movement(props: PieceProps & { clip: Extract<BeatClip, { track: "camera
   const { start, end } = spanOf(clip, timeline);
   const strength = clip.strength ?? 1;
   const layers = picture?.track === "picture" ? stackOf(props.assets, picture.ref) : [];
-  const travel = clip.travel ?? travelOf(layers.length);
+  const travel = clip.travel ?? layers.map((layer) => layer.travel);
   const set = (change: Parameters<typeof setMovement>[2], play = false) => {
     props.apply(setMovement(timeline, clip.id, change), undefined, `move ${clip.id}`);
     if (play) props.onHear(clip, false);
@@ -323,13 +315,14 @@ function Movement(props: PieceProps & { clip: Extract<BeatClip, { track: "camera
               .reverse()
               .map(({ layer, i }) => {
                 const value = travel[i] ?? 0;
-                const label = layer.name ?? (i === 0 ? "Back" : `Image ${i + 1}`);
+                const label = layer.name;
                 const go = (by: number) =>
                   set({
                     travel: layers.map((_, n) => {
                       const old = travel[n] ?? 0;
                       return n === i
-                        ? Math.round(Math.max(0, Math.min(0.35, old + by)) * 100) / 100
+                        ? Math.round(Math.max(0, Math.min(travelLimit(layer), old + by)) * 100) /
+                            100
                         : old;
                     }),
                   });

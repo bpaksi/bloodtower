@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Assets,
   type BeatReading,
+  type BeatTimeline,
   readBeat,
   rowsOfBeat,
   spanOf,
@@ -166,14 +167,21 @@ describe("an older beat as a timeline", () => {
 });
 
 describe("a stored timeline", () => {
-  const timeline = {
+  const timeline: BeatTimeline = {
     type: "timeline" as const,
     durationMs: 5000,
     clips: [
-      { id: "p", track: "picture" as const, ref: "blank", startMs: 1000, durationMs: 4000 },
-      { id: "m", track: "camera" as const, picture: "p", fit: true, move: "rise" as const },
-      { id: "l", track: "dialogue" as const, voice: "vo-2", startMs: 1500, durationMs: 2000 },
-      { id: "t", track: "mouth" as const, follows: "l", character: "tomas" },
+      { id: "p", track: "picture", ref: "blank", startMs: 1000, durationMs: 4000 },
+      {
+        id: "m",
+        track: "camera",
+        picture: "p",
+        fit: true,
+        move: "rise",
+        strength: 1,
+      },
+      { id: "l", track: "dialogue", voice: "vo-2", startMs: 1500, durationMs: 2000 },
+      { id: "t", track: "mouth", follows: "l", character: "tomas" },
     ],
   };
 
@@ -186,7 +194,7 @@ describe("a stored timeline", () => {
         portrayed: () => true,
       },
     );
-    expect(found.timeline).toBe(timeline);
+    expect(found.timeline).toEqual(timeline);
     expect(found.guessed).toEqual(new Set(["l"]));
     expect(found.reads).toEqual(["t", "blank", "vo-2"]);
   });

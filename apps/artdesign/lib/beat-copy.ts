@@ -64,9 +64,10 @@ export const redo = (history: History): History =>
   history.at >= history.entries.length - 1
     ? history
     : { ...history, at: history.at + 1, last: undefined };
-export const saved = (history: History): History => ({
+/** The pack holds this step now. The author may have gone on, or back, while it was being saved. */
+export const saved = (history: History, sent: Draft | null): History => ({
   ...history,
-  saved: history.at,
+  saved: nowOf(history) === sent ? history.at : history.entries.lastIndexOf(sent),
   last: undefined,
 });
 

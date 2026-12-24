@@ -148,3 +148,116 @@ it("gives a second timeline of one beat its own id", () => {
   expect(timelineId("arrive", () => false)).toBe("beat.arrive");
   expect(timelineId("arrive", (id) => id === "beat.arrive")).toBe("beat.arrive~2");
 });
+
+const pictures = (durationMs: number) => ({
+  type: "timeline" as const,
+  durationMs,
+  clips: [
+    {
+      id: "picture-1",
+      track: "picture" as const,
+      ref: "beat.arrive.picture-1",
+      startMs: 0,
+      durationMs,
+    },
+  ],
+});
+const save = (change: Partial<Extract<BeatOp, { op: "beat.timeline" }>> = {}): BeatOp =>
+  back({
+    timeline: pictures(5000),
+    restore: undefined,
+    pieces: { "beat.arrive.picture-1": { type: "atomic", kind: "image" } },
+    ...change,
+  });
+const apply = (op: BeatOp, seen?: { opened: unknown }, pack = "base") =>
+  applyAuthoring(packs.config, pack, op, seen);
+
+describe("a saved timeline", () => {
+  it("takes the older beat's place, with its new pieces, and leaves the binding's rules alone", async () => {
+    const raw = base();
+    raw.beats[0] = {
+      ...raw.beats[0],
+      scope: { kingdom: "N" },
+      guard: { first_visit: true },
+      pool: { refs: ["hall-chain", "hall-line"], mode: "random", weights: [3, 1] },
+      notes: "Keep me.",
+      context: "Rain.",
+    };
+    writeFileSync(join(packs.baseDir, "pack.json"), JSON.stringify(raw));
+    expect(await apply(save())).toEqual({ ref: "beat.arrive" });
+    const now = base();
+    expect(now.assets["beat.arrive"]).toEqual(pictures(5000));
+    expect(now.assets["beat.arrive.picture-1"]).toEqual({ type: "atomic", kind: "image" });
+    expect(now.assets["hall-chain"]).toEqual(raw.assets["hall-chain"]);
+    expect(now.beats[0]).toEqual({
+      ...raw.beats[0],
+      pool: { ...raw.beats[0].pool, refs: ["beat.arrive", "hall-line"] },
+    });
+  });
+
+  it("is written again under its own id, and undo goes back past it without leaving it behind", async () => {
+    await apply(save());
+    await apply(save({ ref: "beat.arrive", timeline: pictures(9000), pieces: {} }));
+    expect(base().assets["beat.arrive"].durationMs).toBe(9000);
+    expect(base().beats[0].pool.refs).toEqual(["beat.arrive"]);
+    await apply(back({ ref: "beat.arrive", restore: "hall-chain" }));
+    expect(base().beats[0].pool.refs).toEqual(["hall-chain"]);
+    expect(base().assets["beat.arrive"]).toBeUndefined();
+  });
+
+  it("gets another id when somebody has the first, and is not changed for a beat that shares it", async () => {
+    await apply(save());
+    const raw = base();
+    raw.beats[1].pool.refs = ["beat.arrive"];
+    writeFileSync(join(packs.baseDir, "pack.json"), JSON.stringify(raw));
+    expect(await apply(save({ ref: "beat.arrive", timeline: pictures(9000), pieces: {} }))).toEqual(
+      { ref: "beat.arrive~2" },
+    );
+    expect(base().assets["beat.arrive"].durationMs).toBe(5000);
+    expect(base().beats[1].pool.refs).toEqual(["beat.arrive"]);
+  });
+
+  it("goes into the list a beat draws from", async () => {
+    await apply(save({ binding: "many", ref: "hall-line", pool: "greetings" }));
+    expect(base().assets.greetings.refs).toEqual(["hall-scene", "beat.many"]);
+  });
+
+  it("lets the first of two windows save, and refuses the second", async () => {
+    const seen = await opened(["hall-chain"]);
+    await apply(save(), seen);
+    expect(await refused(save({ timeline: pictures(1000), pieces: {} }), seen)).toBe(
+      "GF_EDIT_CONFLICT",
+    );
+  });
+
+  it("refuses a shape the pack does not take, and writes nothing", async () => {
+    const wrong = { ...pictures(5000), clips: [{ id: "x", track: "picture" }] };
+    expect(await refused(save({ timeline: wrong as never }))).not.toBe("written");
+  });
+});
+
+it("keeps what happens and a style with the beat, and a style with the pack", async () => {
+  await apply({ op: "beat.words", binding: "arrive", context: " Rain. ", style: "Ink." });
+  expect(base().beats[0]).toMatchObject({ context: "Rain.", style: "Ink." });
+  expect(
+    await refused(
+      { op: "beat.words", binding: "arrive", context: "Snow." },
+      { opened: { context: "Sun." } },
+    ),
+  ).toBe("GF_EDIT_CONFLICT");
+  await apply({ op: "beat.words", binding: "arrive", style: "" }, { opened: { style: "Ink." } });
+  expect(base().beats[0].style).toBeUndefined();
+  expect(base().beats[0].context).toBe("Rain.");
+  await apply({ op: "pack.style", text: "Oil." }, { opened: "" });
+  expect(base().style).toBe("Oil.");
+  expect(await refused({ op: "pack.style", text: "Wax." }, { opened: "" })).toBe(
+    "GF_EDIT_CONFLICT",
+  );
+});
+
+it("gives a story its own style, and never touches the base's", async () => {
+  const [before] = bytes();
+  await apply({ op: "pack.style", text: "Ash." }, { opened: "" }, "ruined-keep");
+  expect(JSON.parse(bytes()[1] ?? "").style).toBe("Ash.");
+  expect(bytes()[0]).toBe(before);
+});

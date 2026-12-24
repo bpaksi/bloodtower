@@ -413,6 +413,8 @@ export function fromPackBinding(binding: PackBinding): StoredBinding {
     ...(Object.keys(guard).length > 0 ? { guard } : {}),
     refs: [...binding.pool.refs],
     ...(binding.pool.mode === undefined ? {} : { mode: binding.pool.mode }),
+    ...(binding.context === undefined ? {} : { context: binding.context }),
+    ...(binding.style === undefined ? {} : { style: binding.style }),
   };
 }
 

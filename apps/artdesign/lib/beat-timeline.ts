@@ -1,21 +1,22 @@
 // A beat as clips over time (design decision 0006), whatever it is stored as: a timeline, a chain, a
 // composite or one asset. An older beat is measured from its real recordings, by the rules the player
 // uses today, so the first edit can store what is already seen and heard. Pure: reading writes nothing.
-import type { SourceAsset } from "@dark-tower/pack-core";
+import {
+  type CameraMoveKind,
+  type ClipOf,
+  type PictureTransition,
+  type SourceAsset,
+  type Timeline,
+  type TimelineClip,
+  TRACKS,
+  type Track,
+} from "@dark-tower/pack-core";
 import { CAPTION_MIN_MS, CAPTION_MS_PER_CHAR, VISUAL_STEP_MS } from "@dark-tower/stage-player";
 import { isObject } from "./objects.ts";
 
-export const TRACKS = [
-  "picture",
-  "camera",
-  "dialogue",
-  "mouth",
-  "ambience",
-  "music",
-  "effects",
-  "tower",
-] as const;
-export type Track = (typeof TRACKS)[number];
+export { CAMERA_MOVES as MOVES, PICTURE_TRANSITIONS as TRANSITIONS } from "@dark-tower/pack-core";
+export type { Track };
+export type Move = CameraMoveKind;
 
 export const TRACK_NAMES: Record<Track, string> = {
   picture: "Picture",
@@ -28,54 +29,13 @@ export const TRACK_NAMES: Record<Track, string> = {
   tower: "Tower",
 };
 
-export const TRANSITIONS = ["cut", "crossfade", "through-black", "flash", "wipe"] as const;
-export type TransitionKind = (typeof TRANSITIONS)[number];
-
-export const MOVES = ["drift-right", "drift-left", "push-in", "pull-out", "rise"] as const;
-export type Move = (typeof MOVES)[number];
-
-type Timed = { id: string; startMs: number; durationMs: number };
-export type PictureClip = Timed & {
-  track: "picture";
-  ref: string;
-  in?: { kind: TransitionKind; durationMs?: number | undefined } | undefined;
-};
-export type CameraClip = {
-  id: string;
-  track: "camera";
-  /** The picture clip it moves. */
-  picture: string;
-  /** As long as its picture. Without it, the movement has a time of its own. */
-  fit?: boolean | undefined;
-  startMs?: number | undefined;
-  durationMs?: number | undefined;
-  move: Move;
-  strength?: number | undefined;
-  travel?: number[] | undefined;
-};
-export type DialogueClip = Timed & {
-  track: "dialogue";
-  caption?: string | undefined;
-  voice?: string | undefined;
-};
-export type MouthClip = {
-  id: string;
-  track: "mouth";
-  /** The dialogue clip it moves with. */
-  follows: string;
-  character: string;
-  mood?: string | undefined;
-};
-export type SoundClip = Timed & {
-  track: "ambience" | "music" | "effects";
-  row?: number | undefined;
-  ref: string;
-  fadeInMs?: number | undefined;
-  fadeOutMs?: number | undefined;
-};
-export type TowerClip = Timed & { track: "tower"; ref: string };
-export type BeatClip = PictureClip | CameraClip | DialogueClip | MouthClip | SoundClip | TowerClip;
-export type BeatTimeline = { type: "timeline"; durationMs: number; clips: BeatClip[] };
+export type TransitionKind = PictureTransition;
+export type PictureClip = ClipOf<"picture">;
+export type CameraClip = ClipOf<"camera">;
+export type DialogueClip = ClipOf<"dialogue">;
+export type SoundClip = ClipOf<"ambience" | "music" | "effects">;
+export type BeatClip = TimelineClip;
+export type BeatTimeline = Timeline;
 
 /** What the player does today (`TRANSITION_MS`, `BED_FADE_MS`), written into the clips. */
 export const OLD_TRANSITION_MS = 400;
@@ -245,8 +205,13 @@ class Reader {
   }
 }
 
-const timelineOf = (asset: unknown): BeatTimeline | undefined =>
-  isObject(asset) && asset.type === "timeline" ? (asset as BeatTimeline) : undefined;
+const timelineOf = (asset: SourceAsset | undefined): BeatTimeline | undefined =>
+  asset?.type === "timeline" ? { ...asset, clips: asset.clips.map(fitted) } : undefined;
+/** A movement with no times of its own lasts as long as its picture, whether or not it says so. */
+const fitted = (clip: BeatClip): BeatClip =>
+  clip.track === "camera" && clip.startMs === undefined && clip.fit === undefined
+    ? { ...clip, fit: true }
+    : clip;
 
 /** Every asset a clip plays. */
 export function refsOfClip(clip: BeatClip): string[] {

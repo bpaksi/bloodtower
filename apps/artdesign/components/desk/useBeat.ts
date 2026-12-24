@@ -146,7 +146,7 @@ export function useBeat(input: {
     redo: useCallback(() => setHistory(redo), []),
     /** The pack holds this copy now. */
     saved: (ref: string | undefined) => {
-      setHistory(savedAt);
+      setHistory((now) => savedAt(now, draft));
       const at = variant === undefined ? -1 : refs.indexOf(variant.pool ?? variant.ref);
       const next =
         ref === undefined

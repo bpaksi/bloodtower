@@ -28,7 +28,7 @@ import {
   within,
 } from "../../lib/desk-sizes.ts";
 import type { WallGroup } from "../../lib/names.ts";
-import { namerOf, STATE_NAMES } from "../../lib/piece-names.ts";
+import { namerOf, problemsOf, STATE_NAMES } from "../../lib/piece-names.ts";
 import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
@@ -132,6 +132,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const namer = useMemo(
     () => namerOf({ wall: props.wall, rows, assets: open.assets, pieces: open.pieces }),
     [props.wall, rows, open.assets, open.pieces],
+  );
+  const problems = useMemo(
+    () => problemsOf(shown, open.assets, (clip) => namer.clip(clip, shown)),
+    [shown, open.assets, namer],
   );
   const library = useMemo(
     () => stageLibraryOf(rows, packId, { assets: open.pieces }),
@@ -667,7 +671,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         namer={namer}
         stateOf={stateOf}
         guessed={reading.guessed}
-        problem={undefined}
+        problem={problems.get(clip.id)}
         locked={locked}
         choices={choicesFor}
         people={people}
@@ -806,7 +810,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
               timeline={shown}
               namer={namer}
               stateOf={stateOf}
-              problems={NO_PROBLEMS}
+              problems={problems}
               imageOf={(item) => {
                 const found = media.get(item.ref)?.media;
                 return found && !media.get(item.ref)?.standIn
@@ -900,5 +904,3 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     </div>
   );
 }
-
-const NO_PROBLEMS: ReadonlyMap<string, string> = new Map();

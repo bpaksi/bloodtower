@@ -1,6 +1,8 @@
 // Every edit of a beat's timeline (#1299), one piece at a time. Each takes a timeline and gives a new
 // one, or says in words why it cannot. Times move in tenths of a second and stick to the edges of
 // other pieces and to the playhead. Pure.
+
+import { transitionMs } from "@dark-tower/pack-core";
 import {
   type BeatClip,
   type BeatTimeline,
@@ -15,6 +17,8 @@ import {
   type Track,
   type TransitionKind,
 } from "./beat-timeline.ts";
+
+export { transitionMs };
 
 export type Edited = {
   timeline: BeatTimeline;
@@ -37,6 +41,8 @@ const SNAP_MS = 250;
 
 export const tenth = (ms: number): number => Math.round(ms / STEP_MS) * STEP_MS;
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+/** The nearest tenth of a second, but never past an edge that is not on one. */
+const inTenths = (value: number, low: number, high: number) => clamp(tenth(value), low, high);
 
 /** A clip with a time of its own. A mouth has none, and a movement only without `fit`. */
 type TimedClip = Exclude<BeatClip, { track: "mouth" } | { track: "camera" }>;
@@ -59,10 +65,6 @@ export const picturesOf = (timeline: BeatTimeline): PictureClip[] =>
 /** The picture on screen at a time: the last one that has begun. */
 export const pictureAt = (timeline: BeatTimeline, at: number): PictureClip | undefined =>
   picturesOf(timeline).findLast((clip) => clip.startMs <= at);
-
-/** How long a picture's transition lasts. A cut takes no time. */
-export const transitionMs = (clip: PictureClip): number =>
-  clip.in === undefined || clip.in.kind === "cut" ? 0 : (clip.in.durationMs ?? NEW_TRANSITION_MS);
 
 const freshId = (timeline: BeatTimeline, kind: string): string => {
   const taken = new Set(timeline.clips.map((clip) => clip.id));
@@ -110,7 +112,15 @@ export function settleTimeline(before: BeatTimeline, next: BeatTimeline): BeatTi
       isBed(old) &&
       old.startMs + old.durationMs === before.durationMs &&
       old.startMs === clip.startMs &&
-      old.durationMs === clip.durationMs
+      old.durationMs === clip.durationMs &&
+      // Another one after it on its row has taken over the end.
+      !clips.some(
+        (other) =>
+          other.id !== clip.id &&
+          other.track === clip.track &&
+          rowOf(other) === rowOf(clip) &&
+          spanOf(other, next).start >= clip.startMs,
+      )
     );
   };
   const others = clips.filter((clip) => !follows(clip));
@@ -120,7 +130,9 @@ export function settleTimeline(before: BeatTimeline, next: BeatTimeline): BeatTi
       const ms = durationMs - clip.startMs;
       return { ...clip, durationMs: ms, ...cappedFades(clip, ms) };
     }
-    return clip;
+    return "fadeInMs" in clip || "fadeOutMs" in clip
+      ? { ...clip, ...cappedFades(clip, clip.durationMs) }
+      : clip;
   });
   clips = insideTheirPictures(clips);
   return { ...next, clips, durationMs: end(clips) };
@@ -131,11 +143,17 @@ function metPictures(clips: BeatClip[]): BeatClip[] {
   const pictures = clips
     .filter((clip): clip is PictureClip => clip.track === "picture")
     .sort((a, b) => a.startMs - b.startMs)
-    .map((clip) =>
-      transitionMs(clip) > clip.durationMs && clip.in
-        ? { ...clip, in: { ...clip.in, durationMs: clip.durationMs } }
-        : clip,
-    );
+    .map((clip, i, all) => {
+      if (clip.in === undefined || clip.in.kind === "cut") return clip;
+      // Nothing comes before the first picture, so it can only come in from black.
+      const kind = i === 0 ? "through-black" : clip.in.kind;
+      // It has come in before the next one begins to.
+      const next = all[i + 1]?.startMs ?? Number.POSITIVE_INFINITY;
+      const durationMs = Math.min(clip.in.durationMs, clip.durationMs, next - clip.startMs);
+      return kind === clip.in.kind && durationMs === clip.in.durationMs
+        ? clip
+        : { ...clip, in: { kind, durationMs } };
+    });
   const now = new Map(
     pictures.map((clip, i) => {
       const next = pictures[i + 1];
@@ -259,13 +277,13 @@ export function moveClip(
 
   let next = { start, end };
   if (change === "start") {
-    next.start = tenth(clamp(stick(to), low, end - LEAST_MS));
+    next.start = inTenths(stick(to), low, end - LEAST_MS);
   } else if (change === "end") {
-    next.end = tenth(clamp(stick(to), start + LEAST_MS, Math.max(start + LEAST_MS, high)));
+    next.end = inTenths(stick(to), start + LEAST_MS, Math.max(start + LEAST_MS, high));
   } else {
     let at = stick(to);
     if (at === to) at = stick(to + length) - length;
-    at = tenth(clamp(at, low, Math.max(low, high - length)));
+    at = inTenths(at, low, Math.max(low, high - length));
     next = { start: at, end: at + length };
   }
   if (next.start === start && next.end === end) return { timeline, select: id };
@@ -491,11 +509,12 @@ export function setTransition(
   if (clip?.track !== "picture") return GONE;
   const pictures = picturesOf(timeline);
   const before = pictures[pictures.findIndex((other) => other.id === id) - 1];
-  if (before === undefined && kind !== "cut" && kind !== "through-black" && kind !== "crossfade")
+  if (before === undefined && kind !== "cut" && kind !== "through-black")
     return {
-      refused: "This is the beat's first picture, so there is nothing to flash or wipe from.",
+      refused: "This is the beat's first picture. It can only cut in or come through black.",
     };
-  const most = Math.min(clip.durationMs, 4000);
+  const after = pictures[pictures.findIndex((other) => other.id === id) + 1];
+  const most = Math.min(clip.durationMs, 4000, (after?.startMs ?? MOST_MS) - clip.startMs);
   const length = tenth(clamp(ms ?? (transitionMs(clip) || NEW_TRANSITION_MS), STEP_MS, most));
   const next = plain({ ...clip, in: kind === "cut" ? undefined : { kind, durationMs: length } });
   let out = replace(timeline, next);
@@ -544,7 +563,7 @@ export function setFade(
   const clip = clipOf(timeline, id);
   if (clip === undefined || !("ref" in clip) || clip.track === "picture" || clip.track === "tower")
     return GONE;
-  const value = tenth(clamp(ms, 0, clip.durationMs / 2));
+  const value = inTenths(ms, 0, Math.floor(clip.durationMs / 2));
   return done(
     timeline,
     replace(timeline, plain({ ...clip, [side]: value === 0 ? undefined : value })),
