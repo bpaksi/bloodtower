@@ -463,6 +463,10 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     clock: options.clock,
     meta,
     onViewRefresh: options.onChange,
+    // The lights of the beat before go back first. Neither the screens nor a save wait for that.
+    beforeTower: async () => {
+      if (stageTower.busy()) await stageTower.settled();
+    },
   });
 
   const appendShell = (event: ShellEvent, deviceId: string | null) => {
@@ -952,11 +956,6 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       );
       return false;
     });
-    if (stageTower.busy() && toRun.some((effect) => effect.kind === "tower-command")) {
-      // The lights of the beat before go back first. The screens do not wait for that.
-      options.onChange();
-      await stageTower.settled();
-    }
     let outcomes: Awaited<ReturnType<typeof runShellEffects>>;
     try {
       outcomes = await runShellEffects(state, toRun, effectsCtx());
