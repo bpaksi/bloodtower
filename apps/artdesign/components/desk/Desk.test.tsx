@@ -319,6 +319,32 @@ it("adds a movement to a picture that has none", async () => {
   expect(piece(/^Push in/)).toBeTruthy();
 });
 
+it("shows how far the ground and what stands on it go, with nothing to change there", async () => {
+  const image = (name: string, more: Record<string, unknown>) => ({
+    name,
+    file: `img/${name}.webp`,
+    ...more,
+  });
+  const stack = [
+    image("Sky", { travel: 0.02 }),
+    image("Ground", { ground: { top: 0.5, far: 0.04, near: 0.24 } }),
+    image("Trees", { foot: 0.75 }),
+  ];
+  await open({ pack: packWith({ road: { ...atomic("image", "img/road.webp"), stack } }) });
+  fireEvent.click(piece(/^Road/));
+  fireEvent.click(tools().getByRole("button", { name: "Add a movement" }));
+  const row = (name: string) => tools().getByText(name).parentElement as HTMLElement;
+  expect(within(row("Sky")).getAllByRole("button")).toHaveLength(2);
+  for (const [name, says, travel] of [
+    ["Ground", "The ground, at its nearest", "24%"],
+    ["Trees", "Stands on the ground", "14%"],
+  ] as const) {
+    expect(row(name).textContent).toContain(says);
+    expect(row(name).textContent).toContain(travel);
+    expect(within(row(name)).queryByRole("button")).toBeNull();
+  }
+});
+
 it("saves with what the beat was when it was opened, and then has nothing left to save", async () => {
   await open();
   fireEvent.click(piece(/^Wind/));

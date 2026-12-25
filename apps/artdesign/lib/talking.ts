@@ -134,7 +134,7 @@ export function mouthReason(
   if (who === undefined || who === NARRATOR)
     return {
       moves: false,
-      why: "Nobody in the picture says it. The Loremaster is never in the picture.",
+      why: "Nobody who talks in the picture says this. The Loremaster is never in one.",
     };
   const name = is.name(who);
   const no = (why: string, needs?: MouthReason["needs"], picture?: string): MouthReason => ({

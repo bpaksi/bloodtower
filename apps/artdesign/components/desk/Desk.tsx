@@ -970,7 +970,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         [picture.ref]: { ...asset, talks: { ...asset.talks, [who]: talk } },
       };
       const filled = fillMouths(now, after, linesOver(now, picture.id));
-      if (filled !== now) put({ timeline: filled, said: "Its lines move the mouth now." });
+      if (filled !== now) put({ timeline: filled, said: "Its lines have a mouth now." });
     }
     return done;
   };

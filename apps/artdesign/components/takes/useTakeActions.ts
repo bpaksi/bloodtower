@@ -11,7 +11,14 @@ import type { StudioContext } from "../studio-context.ts";
 import type { Take } from "./takes.ts";
 
 export type SaveEntry = (row: Row, next: unknown, touched: readonly string[]) => Promise<boolean>;
-type Asset = { status?: string; file?: string; rejects?: string[]; stack?: unknown };
+type Asset = {
+  status?: string;
+  file?: string;
+  rejects?: string[];
+  stack?: unknown;
+  mouth_map?: unknown;
+  talks?: Record<string, unknown>;
+};
 type Written = { compile?: AutoCompile };
 
 export const canEdit = (row: Row): boolean =>
@@ -71,7 +78,12 @@ export function useTakeActions(props: {
       const question = isFinal
         ? `${title} is final. Use ${item.name} as its new draft? The final file is kept.`
         : `Use ${item.name} as the draft for ${title}? ${row.media && !row.standIn ? "The earlier file is kept." : ""}`;
-      if (!window.confirm(question.trim())) return false;
+      const mouths = asset.mouth_map
+        ? "The mouth's timing belongs to the recording in use, and is made again for this one."
+        : Object.keys(asset.talks ?? {}).length > 0
+          ? "Look at where each mouth goes afterwards: it was placed on the picture in use."
+          : "";
+      if (!window.confirm([question.trim(), mouths].filter(Boolean).join(" "))) return false;
       if (item.candidate) return put("use as draft", { action: "adopt", id: item.candidate.id });
       const rejects = (asset.rejects ?? []).filter((file) => file !== item.file);
       return props.saveEntry(

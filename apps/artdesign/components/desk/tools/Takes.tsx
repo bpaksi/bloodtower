@@ -31,9 +31,11 @@ export const MOOD_WORDS = { watching: "Watching", hungry: "Hungry", furious: "Fu
 export function factsOfTake(take: Take, kind: string): string[] {
   const { candidate } = take;
   if (!candidate) return [];
-  const { width, height, made, credit, generation, stack, source, sound, version } = candidate;
+  const { width, height, made, credit, generation, stack, source, sound, version, frames } =
+    candidate;
   const small = kind === "image" && (width < TV.width || height < TV.height);
   return [
+    frames ? `${frames} mouths, side by side` : undefined,
     stack ? `A stack of ${stack.length}: ${stack.map(({ name }) => name).join(", ")}` : undefined,
     version ? `The ${MOOD_WORDS[version]} version` : undefined,
     sound
@@ -202,7 +204,10 @@ export function Takes(props: {
         </p>
       )}
       {takes.length > 0 && (
-        <ul className={sound ? "take-list" : "finds"} aria-label="Takes">
+        <ul
+          className={sound ? "take-list" : row.detail === "mouth_set" ? "finds strips" : "finds"}
+          aria-label="Takes"
+        >
           {takes.map((item) => (
             <li key={item.id}>
               <button type="button" aria-pressed={item === take} onClick={() => setPicked(item.id)}>

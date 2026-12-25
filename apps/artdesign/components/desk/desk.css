@@ -718,6 +718,9 @@ label.desk-field {
   border-radius: 6px;
   object-fit: cover;
 }
+.strips .thumb {
+  object-fit: contain;
+}
 .finds button[aria-pressed="true"] .thumb {
   outline: 3px solid var(--ink);
 }
@@ -1030,6 +1033,9 @@ label.desk-field {
   left: 0;
   border-top: 1px dashed var(--ink);
   pointer-events: none;
+}
+.meta + .need {
+  margin-top: 12px;
 }
 .need {
   padding: 12px 0;
