@@ -12,6 +12,7 @@ import { basePackJson } from "../../lib/fixtures.ts";
 import { wallOf } from "../../lib/names.ts";
 import { buildRows } from "../../lib/rows.ts";
 import { openedAt } from "../opened.ts";
+import type { FlagsHere } from "../useFlags.ts";
 import { Desk } from "./Desk.tsx";
 
 const atomic = (kind: string, file?: string) => ({
@@ -98,10 +99,19 @@ beforeEach(() => {
   send.mockResolvedValue({ ref: "beat.road-one" });
 });
 
+const NO_FLAGS: FlagsHere = {
+  all: undefined,
+  problem: null,
+  busy: false,
+  again: () => {},
+  mark: () => {},
+  prompt: async () => "",
+};
 function Shell(props: {
   pack?: ReturnType<typeof packWith>;
   bound?: StoredBinding;
   shared?: boolean;
+  flags?: FlagsHere;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const json = props.pack ?? packWith();
@@ -126,6 +136,8 @@ function Shell(props: {
         rows={rows}
         wall={wallOf({ rows, pack: now.json, base, story: false })}
         shared={() => props.shared ?? false}
+        beats={beats}
+        flags={props.flags ?? NO_FLAGS}
         played={usedBy(beats, rows)}
         busy={false}
         wrote={null}
@@ -467,7 +479,7 @@ it("writes into the list a beat draws from", async () => {
 it("lists what is left, missing first, and opens each piece", async () => {
   await open();
   fireEvent.click(button("Add layer"));
-  fireEvent.click(tools().getByRole("button", { name: /^Effects/ }));
+  fireEvent.click(tools().getByRole("button", { name: /^Sound effects/ }));
   fireEvent.click(screen.getByRole("button", { name: /^What's left/ }));
   const left = tools().getAllByRole("button");
   expect(left[0]?.textContent).toMatch(/^New effect.*Missing$/);
