@@ -46,6 +46,8 @@ export const connectionErrorCodeSchema = z.enum([
   "connect-failed",
   "unexpected-disconnect",
   "calibration-failed",
+  /** Another program has the Tower (#1339). */
+  "tower-held",
 ]);
 export type ConnectionErrorCode = z.infer<typeof connectionErrorCodeSchema>;
 
