@@ -980,6 +980,127 @@ label.desk-field {
   color: var(--soft);
   text-decoration: underline;
 }
+.steps a.file {
+  color: inherit;
+  text-decoration: none;
+}
+.placing {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  background: #000;
+  place-items: center;
+}
+.placing-room {
+  position: relative;
+  display: grid;
+  max-width: 100%;
+  max-height: 100%;
+}
+.placing-room > img {
+  display: block;
+  max-width: 100%;
+  /* The TV on the desk is as tall as its width allows. */
+  max-height: min(calc(100cqh - 24px), calc((100cqw - 20px) * 9 / 16));
+}
+.desk .mouth-box {
+  position: absolute;
+  overflow: hidden;
+  min-width: 12px;
+  padding: 0;
+  border-radius: 2px;
+  outline: 2px solid var(--ink);
+  background: none;
+  cursor: move;
+  touch-action: none;
+}
+.desk .mouth-box:focus-visible {
+  outline: 3px solid var(--accent);
+}
+.mouth-box img {
+  display: block;
+  max-width: none;
+  height: 100%;
+  pointer-events: none;
+}
+.placing .chin {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed var(--ink);
+  pointer-events: none;
+}
+.need {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.need header {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.need header b {
+  color: var(--ok);
+}
+.need header b.no {
+  color: var(--soft);
+}
+.need small {
+  display: block;
+  color: var(--soft);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+.eight {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 12.5px;
+  list-style: none;
+  text-align: center;
+}
+.eight i {
+  display: block;
+  margin-bottom: 3px;
+  aspect-ratio: 16 / 10;
+  border-radius: 4px;
+  background-color: var(--well);
+  background-size: 800% 100%;
+}
+.words-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 10px 0 0;
+}
+.desk .words-row button {
+  padding: 3px 6px;
+  background: var(--well);
+  font: 400 15px / 1.4 var(--story);
+}
+.desk .words-row button.other {
+  background: none;
+  color: var(--soft);
+}
+.desk .words-row button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #151515;
+}
+.correct {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.correct input {
+  width: 100%;
+  height: 38px;
+  margin-top: 4px;
+}
 .desk .prompt-text {
   min-height: 0;
   font: 400 13.5px / 1.5 inherit;

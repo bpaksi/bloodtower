@@ -4,9 +4,9 @@
 // in the middle, and Research, Make, Takes and Details are the same as for a piece of a beat.
 import { type ReactNode, useMemo, useState } from "react";
 import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
-import { spokenWords } from "../../lib/beat-timeline.ts";
+import { recordedParts, spokenWords } from "../../lib/beat-timeline.ts";
 import { ALONE_CLIP, aloneBeat, aloneClip, assetsOf } from "../../lib/beats.ts";
-import { type LinePart, partsFit, partsOf } from "../../lib/line-parts.ts";
+import { type LinePart, partsFit, startingParts } from "../../lib/line-parts.ts";
 import type { WallGroup } from "../../lib/names.ts";
 import { namerOf, STATE_NAMES } from "../../lib/piece-names.ts";
 import type { Row } from "../../lib/rows.ts";
@@ -107,7 +107,7 @@ export function PieceDesk(props: {
       ? undefined
       : making.parts && partsFit(making.parts, caption)
         ? making.parts
-        : partsOf(caption, undefined);
+        : startingParts(caption, undefined, recordedParts(assets, row.id));
   const state = drawn ? row.status : "missing";
   const tool = (): ReactNode => {
     if (dock === "takes")

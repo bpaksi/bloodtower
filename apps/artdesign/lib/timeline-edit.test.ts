@@ -310,7 +310,12 @@ describe("one piece's settings", () => {
   it("turns a line's mouth on and off", () => {
     const on = ok(setMouth(beat(), "line-1", { character: "tomas", mood: "sad" })).timeline;
     expect(on.clips.filter((clip) => clip.track === "mouth")).toHaveLength(2);
-    expect(ok(setMouth(beat(), "line-2", undefined)).timeline.clips).toHaveLength(8);
+    expect(get(on, "line-1")).not.toHaveProperty("still");
+    const off = ok(setMouth(on, "line-1", undefined)).timeline;
+    expect(off.clips).toHaveLength(beat().clips.length);
+    expect(get(off, "line-1")).toMatchObject({ still: true });
+    const again = ok(setMouth(off, "line-1", { character: "tomas" })).timeline;
+    expect(get(again, "line-1")).not.toHaveProperty("still");
   });
 
   it("keeps the start of a new take and says when it touches the next piece", () => {

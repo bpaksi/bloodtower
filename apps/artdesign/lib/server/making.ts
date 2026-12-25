@@ -7,9 +7,16 @@ import { constants, type Stats } from "node:fs";
 import { mkdir, open, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, sep } from "node:path";
 import { type StackLayer, stackIssues } from "@dark-tower/pack-core";
-import { spokenWords, TRACK_NAMES } from "../beat-timeline.ts";
+import { recordedParts, spokenWords, TRACK_NAMES } from "../beat-timeline.ts";
 import { errorText, GfError } from "../errors.ts";
-import { type LinePart, NARRATOR, partsFit, partsOf, readParts, spokenOf } from "../line-parts.ts";
+import {
+  type LinePart,
+  NARRATOR,
+  partsFit,
+  readParts,
+  spokenOf,
+  startingParts,
+} from "../line-parts.ts";
 import { isWhere, makePrompt, type SpokenPart, type Wanted, type Where } from "../make-prompt.ts";
 import { isObject } from "../objects.ts";
 import { type PastedTake, RUN, readTakes } from "../pasted.ts";
@@ -267,7 +274,12 @@ function partsFor(open: OpenBeat, item: PlacedClip, ask: LineAsk): LinePart[] | 
     (other) => other.track === "mouth" && other.follows === clip.id,
   );
   const parts =
-    ask.parts ?? partsOf(caption, mouth?.track === "mouth" ? mouth.character : undefined);
+    ask.parts ??
+    startingParts(
+      caption,
+      mouth?.track === "mouth" ? mouth.character : undefined,
+      recordedParts(open.assets, clip.voice),
+    );
   if (!partsFit(parts, caption))
     throw new GfError(
       "GF_BAD_REQUEST",

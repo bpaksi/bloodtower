@@ -692,7 +692,7 @@ const roomFor = (timeline: BeatTimeline, clip: TimedClip, ms: number): number =>
   return Math.min(ms, room);
 };
 
-/** Does the mouth move for this line? */
+/** Does the mouth move for this line? A line turned off says so itself, and stays off. */
 export function setMouth(
   timeline: BeatTimeline,
   line: string,
@@ -701,7 +701,13 @@ export function setMouth(
   const clip = clipOf(timeline, line);
   if (clip?.track !== "dialogue") return GONE;
   const rest = timeline.clips.filter((other) => other.track !== "mouth" || other.follows !== line);
-  if (speaker === undefined) return done(timeline, { ...timeline, clips: rest }, { select: line });
+  const { still: _still, ...heard } = clip;
+  const put = (next: DialogueClip, clips: BeatClip[]) => ({
+    ...timeline,
+    clips: clips.map((other) => (other.id === line ? next : other)),
+  });
+  if (speaker === undefined)
+    return done(timeline, put({ ...heard, still: true }, rest), { select: line });
   if (clip.voice === undefined)
     return { refused: "This line is a caption, so there is no sound for a mouth to follow." };
   const mouth = plain({
@@ -710,7 +716,7 @@ export function setMouth(
     follows: line,
     ...speaker,
   });
-  return done(timeline, { ...timeline, clips: [...rest, mouth] }, { select: line });
+  return done(timeline, put(heard, [...rest, mouth]), { select: line });
 }
 
 /**

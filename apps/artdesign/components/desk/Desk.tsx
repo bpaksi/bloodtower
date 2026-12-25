@@ -2,7 +2,7 @@
 
 // The beat desk (DESIGN.md "The beat desk", #1297 to #1299): the beat's words on the left, the TV and
 // the timeline in the middle, and one piece on the right. Every panel is docked and keeps its size.
-import type { SourceAsset } from "@dark-tower/pack-core";
+import type { SourceAsset, Talk } from "@dark-tower/pack-core";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -16,7 +16,11 @@ import {
 import { type Draft, keptOf, usedPieces } from "../../lib/beat-copy.ts";
 import {
   type BeatClip,
+  type BeatTimeline,
   clipOf,
+  type DialogueClip,
+  type PictureClip,
+  recordedParts,
   refsOfClip,
   rowsOfBeat,
   spanOf,
@@ -26,9 +30,22 @@ import {
   type Track,
   wordsOf,
 } from "../../lib/beat-timeline.ts";
-import { assetsOf, type BeatCard, type BeatVariant, statesOf } from "../../lib/beats.ts";
+import {
+  assetsOf,
+  type BeatCard,
+  type BeatVariant,
+  portrayedIn,
+  statesOf,
+} from "../../lib/beats.ts";
 import { timelineHeight } from "../../lib/desk-sizes.ts";
-import { type LinePart, partsFit, partsOf } from "../../lib/line-parts.ts";
+import {
+  type LinePart,
+  NARRATOR,
+  partsFit,
+  readParts,
+  shownWords,
+  startingParts,
+} from "../../lib/line-parts.ts";
 import type { WallGroup } from "../../lib/names.ts";
 import { namerOf, problemsOf, STATE_NAMES } from "../../lib/piece-names.ts";
 import { pieceId, takeFile, takeUrl } from "../../lib/placed.ts";
@@ -36,6 +53,14 @@ import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import type { Candidate } from "../../lib/server/candidates.ts";
 import { packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
+import {
+  atomicOf,
+  fillMouths,
+  linesOver,
+  mouthReason,
+  talkersOf,
+  talkOf,
+} from "../../lib/talking.ts";
 import {
   addClip,
   type Change,
@@ -51,7 +76,7 @@ import {
   splitClip,
   transitionMs,
 } from "../../lib/timeline-edit.ts";
-import { call } from "../api.ts";
+import { asNotice, call } from "../api.ts";
 import { type Part, type Parts, Recovery, useKept, valuesPart } from "../editors/Recovery.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
@@ -74,6 +99,14 @@ import {
 } from "./tools/Research.tsx";
 import { StackImages } from "./tools/StackImages.tsx";
 import { Takes } from "./tools/Takes.tsx";
+import {
+  MakeMouths,
+  MouthNeeds,
+  PlaceFields,
+  PlaceOnPicture,
+  type Placing,
+  TalksHere,
+} from "./tools/Talking.tsx";
 import { usePictures } from "./tools/usePictures.ts";
 import { LineVoices } from "./tools/Voices.tsx";
 import { useBeat } from "./useBeat.ts";
@@ -204,6 +237,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   );
   const [researched, setResearched] = useState<Record<string, Researched>>({});
   /** An open sound is being heard over the beat, in place of the chosen bed. */
+  /** A mouth being placed on its picture. */
+  const [placing, setPlacing] = useState<Placing | null>(null);
+  /** Recordings GameFoundry is following now, or why it could not. */
+  const [mapping, setMapping] = useState<Record<string, true | string>>({});
   const [under, setUnder] = useState(false);
   const [making, setMaking] = useState<Record<string, Making>>({});
   const [droppedAt, setDroppedAt] = useState(props.dropped);
@@ -215,7 +252,30 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
 
   const shown = dragged && "timeline" in dragged ? dragged.timeline : timeline;
   const stateOfAsset = useMemo(() => statesOf(rows, open.pieces), [rows, open.pieces]);
-  const stateOf = (clip: BeatClip) => stateOfClip(clip, shown, stateOfAsset);
+  /** The picture a mouth is in, with its place there. A character with none shows as a portrait. */
+  const placeOf = (item: Extract<BeatClip, { track: "mouth" }>) => {
+    const line = clipOf(shown, item.follows);
+    if (line?.track !== "dialogue") return undefined;
+    const { picture } = reasonOf(line);
+    const clip = picture === undefined ? undefined : clipOf(shown, picture);
+    if (clip?.track !== "picture") return undefined;
+    const talk = talkOf(atomicOf(open.assets, clip.ref), item.character);
+    return talk && { clip, talk };
+  };
+  const there = (id: string) => stateOfAsset(id) !== "missing";
+  const reasonOf = (line: DialogueClip) =>
+    mouthReason(shown, open.assets, line, {
+      name: namer.character,
+      there,
+      portrayed: portrayedIn(rows, open.assets),
+    });
+  const stateOf = (clip: BeatClip) => {
+    const line = stateOfClip(clip, shown, stateOfAsset);
+    if (clip.track !== "mouth") return line;
+    const mouths = placeOf(clip)?.talk.mouths;
+    const strip = mouths === undefined ? line : stateOfAsset(mouths);
+    return [line, strip].includes("missing") ? "missing" : line === "draft" ? line : strip;
+  };
   const namer = useMemo(
     () => namerOf({ wall: props.wall, rows, assets: open.assets, pieces: open.pieces }),
     [props.wall, rows, open.assets, open.pieces],
@@ -367,6 +427,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
 
   const choose = (next: Chosen) => {
     setPanel(null);
+    if (next?.id !== placing?.clip) setPlacing(null);
     setSaid("");
     setChosen(next);
     const clip = next && clipOf(timeline, next.id);
@@ -386,7 +447,19 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       setSaid(result.refused);
       return;
     }
-    const next: Draft = { timeline: result.timeline, pieces: { ...open.pieces, ...pieces } };
+    const spoken = (all: BeatTimeline) =>
+      new Set(all.clips.flatMap((c) => (c.track === "dialogue" ? [`${c.id} ${c.voice}`] : [])));
+    const before = spoken(timeline);
+    // A line just added, or just voiced, gets its mouth when somebody in the picture says it.
+    const added = result.timeline.clips.filter(
+      (c) => c.track === "dialogue" && !before.has(`${c.id} ${c.voice}`),
+    );
+    const filled = fillMouths(
+      result.timeline,
+      { ...open.assets, ...pieces },
+      added.map(({ id }) => id),
+    );
+    const next: Draft = { timeline: filled, pieces: { ...open.pieces, ...pieces } };
     open.edit(next, tag);
     setSaid(result.said ?? "");
     if (result.select !== undefined) {
@@ -675,11 +748,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       item.track === "dialogue"
         ? (item.voice ?? item.caption)
         : item.track === "mouth"
-          ? undefined
+          ? placeOf(item)?.talk.mouths
           : "ref" in item
             ? item.ref
             : undefined;
-    if (item.track === "mouth") return `characters:${item.character}`;
+    if (item.track === "mouth" && id === undefined) return `characters:${item.character}`;
     return id === undefined ? null : `assets:${id}`;
   };
   const { onPiece } = props;
@@ -704,7 +777,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   };
 
   const left = timeline.clips.flatMap((item) => {
-    const state = item.track === "mouth" ? null : stateOf(item);
+    // A mouth is counted for its pictures. Its line stands for itself.
+    const mouths = item.track === "mouth" ? placeOf(item)?.talk.mouths : undefined;
+    const state =
+      item.track !== "mouth" ? stateOf(item) : mouths === undefined ? null : stateOfAsset(mouths);
     return state === "missing" || state === "draft" ? [{ item, state }] : [];
   });
   const count = (state: string) => left.filter((item) => item.state === state).length;
@@ -786,7 +862,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const people = useMemo(
     () =>
       rows.flatMap((item) =>
-        item.section === "characters" && item.media !== undefined && !item.suppressed
+        item.section === "characters" && item.id !== NARRATOR && !item.suppressed
           ? [{ id: item.id, name: namer.character(item.id) }]
           : [],
       ),
@@ -841,7 +917,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       (other) => other.track === "mouth" && other.follows === item.id,
     );
     const speaker = mouth?.track === "mouth" ? mouth.character : undefined;
-    return { caption, parts: partsOf(caption, speaker) };
+    return {
+      caption,
+      parts: startingParts(caption, speaker, recordedParts(open.assets, item.voice)),
+    };
   };
   const lineOf = (item: Spoken): LineOf | undefined => {
     const own = partsOfLine(item);
@@ -860,10 +939,194 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       }
     );
   };
+
+  // Who talks where (#1279). A place is the picture's own, so it is saved at once and for every beat.
+  const { ctx } = props;
+  const talking = (where: string, rowKey: string, body: Record<string, unknown>) =>
+    ctx.run(where, async () => {
+      ctx.afterWrite(
+        await call<Parameters<typeof ctx.afterWrite>[0]>("/api/talking", "POST", {
+          pack: packId,
+          row: rowKey,
+          expected: rows.find((item) => item.key === rowKey)?.value,
+          ...body,
+        }),
+        rowKey,
+      );
+    });
+  const savePlace = async (picture: PictureClip, who: string, talk: Talk) => {
+    const asset = atomicOf(open.assets, picture.ref);
+    if (!asset) return false;
+    const done = await talking("save the mouth", `assets:${picture.ref}`, {
+      action: "place",
+      who,
+      talk,
+    });
+    if (done && !talk.off && !locked) {
+      // The lines over the picture get their mouths, as the author just asked.
+      const { timeline: now, apply: put } = latest.current;
+      const after = {
+        ...open.assets,
+        [picture.ref]: { ...asset, talks: { ...asset.talks, [who]: talk } },
+      };
+      const filled = fillMouths(now, after, linesOver(now, picture.id));
+      if (filled !== now) put({ timeline: filled, said: "Its lines move the mouth now." });
+    }
+    return done;
+  };
+  const stripOf = (talk: Talk | undefined) => {
+    const found = talk?.mouths === undefined ? undefined : media.get(talk.mouths);
+    const asset = talk?.mouths === undefined ? undefined : atomicOf(open.assets, talk.mouths);
+    return found?.media && !found.standIn
+      ? { url: packMediaUrl(found.media.pack, found.media.file), frames: asset?.frames ?? 4 }
+      : undefined;
+  };
+  const placedPicture = placing && media.get(placing.ref)?.media;
+  const placedUrl = placedPicture && packMediaUrl(placedPicture.pack, placedPicture.file);
+  const talksHere = (item: PictureClip) => {
+    const found = media.get(item.ref);
+    const asset = atomicOf(open.assets, item.ref);
+    if (!found?.media || found.standIn || !asset) return null;
+    const layers = stackOf(open.assets, item.ref);
+    return (
+      <TalksHere
+        asset={asset}
+        talkers={talkersOf(timeline, open.assets, item.id)}
+        people={people}
+        nameOf={namer.character}
+        layers={layers}
+        ready={(talk) => talk.mouths !== undefined && there(talk.mouths)}
+        editable={canEdit(found)}
+        busy={busy}
+        placing={placing?.clip === item.id ? placing : null}
+        save={(who, talk) => savePlace(item, who, talk)}
+        onPlace={(who, talk) => {
+          stop();
+          setPlacing({ clip: item.id, ref: item.ref, who, talk });
+        }}
+        fields={
+          placing && (
+            <PlaceFields
+              placing={placing}
+              layers={layers}
+              busy={busy}
+              set={(talk) => setPlacing({ ...placing, talk })}
+              onCancel={() => setPlacing(null)}
+              onDone={() => {
+                // The place on the pack may have got its mouth pictures since it was opened.
+                const kept = talkOf(asset, placing.who);
+                const { check: _, ...talk } = { ...kept, ...placing.talk };
+                const { mouths = kept?.mouths } = talk;
+                void savePlace(item, placing.who, {
+                  ...talk,
+                  ...(mouths === undefined ? {} : { mouths }),
+                  ...(layers.length > 1 ? { image: talk.image ?? layers.length - 1 } : {}),
+                }).then((done) => done && setPlacing(null));
+              }}
+            />
+          )
+        }
+      />
+    );
+  };
+
+  /** Ask GameFoundry to follow a line's recording. */
+  const mapLine = async (line: DialogueClip, parts?: LinePart[]): Promise<boolean> => {
+    const { voice } = line;
+    if (voice === undefined) return false;
+    setMapping((now) => ({ ...now, [voice]: true }));
+    try {
+      const words = spokenWords(open.assets, line) ?? "";
+      ctx.afterWrite(
+        await call<Parameters<typeof ctx.afterWrite>[0]>("/api/talking", "POST", {
+          action: "map",
+          pack: packId,
+          row: `assets:${voice}`,
+          expected: media.get(voice)?.value,
+          words: shownWords(words) ?? words,
+          ...(parts ? { parts } : {}),
+        }),
+        `assets:${voice}`,
+      );
+      setMapping(({ [voice]: _, ...rest }) => rest);
+      return true;
+    } catch (error) {
+      const notice = asNotice(error);
+      console.error(`[${notice.code}] mouth map of ${voice}: ${notice.message}`);
+      setMapping((now) => ({
+        ...now,
+        [voice]: `${notice.code === "GF_AI_OFFLINE" ? "It waits until GameFoundry answers. " : ""}${notice.message} (${notice.code})`,
+      }));
+      return false;
+    }
+  };
+  // A mouth that is new here, or a recording that is, has its map made by itself. Opening a beat
+  // writes nothing: what was there before waits for the author's button.
+  const unmapped = timeline.clips.flatMap((item) => {
+    if (item.track !== "mouth" || !placeOf(item)) return [];
+    const line = clipOf(timeline, item.follows);
+    if (line?.track !== "dialogue" || line.voice === undefined) return [];
+    const row = media.get(line.voice);
+    if (!row?.media || !canEdit(row) || atomicOf(open.assets, line.voice)?.mouth_map) return [];
+    return [{ line, key: `${line.voice} ${row.media.file}` }];
+  });
+  const known = useRef<Set<string> | null>(null);
+  known.current ??= new Set(unmapped.map(({ key }) => key));
+  const [waiting] = unmapped.filter(({ key }) => !known.current?.has(key));
+  const mapNext = useRef(mapLine);
+  mapNext.current = mapLine;
+  const waitingKey = waiting?.key;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one recording is asked about once.
+  useEffect(() => {
+    if (!waiting || busy) return;
+    known.current?.add(waiting.key);
+    void mapNext.current(waiting.line);
+  }, [waitingKey, busy]);
+
+  const mouthNeeds = (item: Extract<BeatClip, { track: "mouth" }>) => {
+    const place = placeOf(item);
+    const line = clipOf(timeline, item.follows);
+    if (!place || line?.track !== "dialogue") return null;
+    const { voice } = line;
+    const row = voice === undefined ? undefined : media.get(voice);
+    const caption = shownWords(spokenWords(open.assets, line) ?? "");
+    const recorded = readParts(recordedParts(open.assets, voice));
+    const state = voice === undefined ? undefined : mapping[voice];
+    const ready = voice !== undefined && there(voice);
+    return (
+      <MouthNeeds
+        who={item.character}
+        name={namer.character(item.character)}
+        picture={namer.clip(place.clip, timeline)}
+        talk={place.talk}
+        reason={reasonOf(line)}
+        strip={stripOf(place.talk)?.url}
+        voice={{
+          ready,
+          note: ready ? `${(line.durationMs / 1000).toFixed(1)} s` : "Not recorded yet",
+        }}
+        parts={
+          recorded ?? (caption ? readParts([{ who: item.character, words: caption }]) : undefined)
+        }
+        mapped={atomicOf(open.assets, voice)?.mouth_map !== undefined}
+        waiting={typeof state === "string" ? state : undefined}
+        mapping={state === true}
+        editable={row !== undefined && canEdit(row)}
+        busy={busy}
+        onPicture={() => choose({ id: place.clip.id })}
+        onMake={() => setDock("make")}
+        onLine={() => choose({ id: line.id })}
+        onMap={(parts) => mapLine(line, parts)}
+      />
+    );
+  };
+
   const holdParts = (voice: string, parts: LinePart[]) =>
     setMaking((now) => ({ ...now, [voice]: { ...now[voice], parts, run: undefined } }));
 
-  const shownTool: Tool = clip && toolsOf(clip.track).includes(dock) ? dock : "edit";
+  const toolsFor = (item: BeatClip) =>
+    toolsOf(item.track, item.track === "mouth" && placeOf(item)?.talk.mouths !== undefined);
+  const shownTool: Tool = clip && toolsFor(clip).includes(dock) ? dock : "edit";
   const toolFor = (item: BeatClip): ReactNode => {
     if (shownTool === "edit" || chosen?.join) return null;
     const key = rowKeyOf(item);
@@ -929,7 +1192,31 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           </p>
         </div>
       );
-    const name = namer.clip(item, timeline);
+    const name =
+      item.track === "mouth"
+        ? `${namer.character(item.character)}'s mouth pictures`
+        : namer.clip(item, timeline);
+    if (shownTool === "make" && item.track === "mouth") {
+      const place = placeOf(item);
+      const picture = place && media.get(place.clip.ref);
+      if (!place || !picture?.media) return null;
+      return (
+        <MakeMouths
+          key={row.key}
+          pack={packId}
+          picture={{
+            row: picture.key,
+            name: namer.clip(place.clip, timeline),
+            url: packMediaUrl(picture.media.pack, picture.media.file),
+          }}
+          row={row.key}
+          who={item.character}
+          editable={canEdit(row)}
+          busy={busy}
+          onKept={() => setDock("takes")}
+        />
+      );
+    }
     if (shownTool === "takes")
       return (
         <Takes
@@ -940,7 +1227,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           pictures={pictures}
           saveEntry={props.saveEntry}
           nameOf={namer.character}
-          onMake={toolsOf(item.track).includes("make") ? () => setDock("make") : undefined}
+          onMake={toolsFor(item).includes("make") ? () => setDock("make") : undefined}
           bedMs={item.track === "ambience" || item.track === "music" ? item.durationMs : undefined}
           bring={
             item.track === "effects"
@@ -1047,8 +1334,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           ))}
         </div>
         <p className="meta">
-          {!used("mouth") && "A mouth row appears by itself when someone talks. "}A row goes away
-          when nothing is left on it.
+          {!used("mouth") && "A mouth row appears by itself when someone in the picture talks. "}A
+          row goes away when nothing is left on it.
         </p>
       </section>
     ) : panel === "lines" ? (
@@ -1131,6 +1418,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
             />
           );
         }}
+        reasonOf={reasonOf}
+        mouthNeeds={mouthNeeds}
+        talksHere={talksHere}
+        tools={toolsFor(clip)}
         onPortrait={(character) => props.onDetails(`characters:${character}`)}
         tool={shownTool}
         onTool={(tool) => openTool(clip, tool)}
@@ -1174,6 +1465,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         namer={namer}
         stateOf={stateOfAsset}
         selected={chosen?.id ?? null}
+        moves={(line) => reasonOf(line).moves}
         onLine={(item) => {
           if (props.toolRow !== null) props.onTimeline();
           choose({ id: item.id });
@@ -1193,11 +1485,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
               Back to the timeline
             </button>
             {clip && (
-              <Tabs
-                tools={toolsOf(clip.track)}
-                tool="details"
-                onTool={(tool) => openTool(clip, tool)}
-              />
+              <Tabs tools={toolsFor(clip)} tool="details" onTool={(tool) => openTool(clip, tool)} />
             )}
           </div>
           <div className="desk-tool-body">{props.children}</div>
@@ -1256,6 +1544,15 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                   }}
                   onError={props.onNotice}
                 />
+                {placing && placedUrl && (
+                  <PlaceOnPicture
+                    url={placedUrl}
+                    placing={placing}
+                    name={namer.character(placing.who)}
+                    strip={stripOf(placing.talk)}
+                    set={(talk) => setPlacing({ ...placing, talk })}
+                  />
+                )}
               </section>
             </div>
             <Grip

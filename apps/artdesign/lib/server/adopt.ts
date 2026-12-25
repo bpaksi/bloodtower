@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { dropStack, setAside } from "@dark-tower/pack-core";
+import { checkTalks, dropFileData, dropStack, setAside } from "@dark-tower/pack-core";
 import { AUDIO_KINDS } from "../drop.ts";
 import { storedValueFor } from "../edit-target.ts";
 import { errorText, GfError } from "../errors.ts";
@@ -31,7 +31,7 @@ async function opened(config: Config, target: Target, expected: unknown, final: 
     throw new GfError("GF_NOT_EDITABLE", "Select an editable piece of the open pack.");
   const asset = assetOf(row, "atomic") as Entry;
   if (
-    !["image", "portrait", ...AUDIO_KINDS].includes(String(asset.kind)) ||
+    !["image", "portrait", "mouth_set", ...AUDIO_KINDS].includes(String(asset.kind)) ||
     !isDeepStrictEqual(row.value, expected)
   )
     throw new GfError(
@@ -62,6 +62,15 @@ async function store(
     throw new GfError("GF_NOT_EDITABLE", "Story changed while saving. Reload and choose again.");
   await writePack(ws, raw);
 }
+
+/** What a recording says of itself, for the pack. One person says all of it, whether timed or not. */
+const partsOf = ({ parts }: Candidate) =>
+  parts?.map(({ who, words, spoken, startMs, endMs }) => ({
+    who,
+    words,
+    ...(spoken === undefined ? {} : { spoken }),
+    ...(startMs === undefined || endMs === undefined ? {} : { startMs, endMs }),
+  }));
 
 /** A stack belongs to one painting. On another its images would show the wrong picture. */
 async function samePainting(config: Config, row: Row, info: Candidate): Promise<void> {
@@ -94,6 +103,8 @@ export async function adopt(
       "GF_NOT_EDITABLE",
       "A recording cannot stand in for a picture, nor a picture for one.",
     );
+  if ((asset.kind === "mouth_set") !== (info.frames !== undefined))
+    throw new GfError("GF_NOT_EDITABLE", "Only mouth pictures can be a mouth, and nothing else.");
   if (needsTimes(info))
     throw new GfError("GF_NOT_EDITABLE", "Say where each part of this line ends first.");
   const files = info.stack ? await stackLayers(root, target, id) : [];
@@ -123,8 +134,10 @@ export async function adopt(
   try {
     const path = (file: string) => `media/${basename(dir)}/${file}`;
     const next: Entry = { ...asset, status: "draft" };
-    if (asset.stack !== undefined) dropStack(next);
     if (info.stack) {
+      dropStack(next);
+      // The painting stays and its images are new, so nobody has said which one a mouth is on.
+      checkTalks(next);
       for (const [at, layer] of files.entries())
         await writeFile(join(dir, layerName(at, layer.type)), layer.bytes, { flag: "wx" });
       next.stack = info.stack.map(({ name: called, travel, drift, type }, at) => ({
@@ -136,17 +149,32 @@ export async function adopt(
     }
     // A stack is laid over the painting it was cut from, and that one stays.
     if (!info.stack || typeof asset.file !== "string") {
+      if (!info.stack) dropFileData(next);
       await writeFile(join(dir, name), bytes, { flag: "wx" });
       next.file = path(name);
       if (typeof asset.file === "string") setAside(next, [asset.file]);
     }
+    const parts = partsOf(info);
+    // Another recording of nobody knows what has not the old one's parts.
+    if (info.sound) delete next.parts;
+    if (parts) next.parts = parts;
+    if (info.frames !== undefined) next.frames = info.frames;
     await writeFile(
       join(dir, "source.json"),
       `${JSON.stringify({ candidate: info, previous: asset }, null, 2)}\n`,
       { flag: "wx" },
     );
     delete next.redo;
-    await store(config, open, target, next, ["file", "status", "rejects", "stack"]);
+    await store(config, open, target, next, [
+      "file",
+      "status",
+      "rejects",
+      "stack",
+      "parts",
+      "mouth_map",
+      "talks",
+      "frames",
+    ]);
   } catch (error) {
     await rm(dir, { recursive: true, force: true }).catch((e) =>
       console.error("[GF_PACK_WRITE]", errorText(e)),
@@ -163,5 +191,5 @@ export async function flatten(config: Config, target: Target, expected: unknown,
   const next: Entry = { ...open.asset, status: "draft" };
   dropStack(next);
   delete next.redo;
-  await store(config, open, target, next, ["status", "rejects", "stack"]);
+  await store(config, open, target, next, ["status", "rejects", "stack", "talks"]);
 }

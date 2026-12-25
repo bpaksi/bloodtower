@@ -5,6 +5,7 @@ import { arrivalPreview } from "../../../lib/server/arrival.ts";
 import { type ReviewRequest, reviewBrief } from "../../../lib/server/brief.ts";
 import {
   addCandidate,
+  addMouths,
   addRecording,
   candidateImage,
   candidates,
@@ -103,6 +104,11 @@ export async function POST(request: Request) {
         ),
       );
     }
+    if (entry.kind === "atomic" && entry.detail === "mouth_set") {
+      if (action === "list") return Response.json(await candidates(root, { pack, row }));
+      if (action === "import")
+        return Response.json(await addMouths(root, { pack, row }, await filesOf(body)));
+    }
     if (entry.kind !== "atomic" || !["image", "portrait"].includes(entry.detail ?? ""))
       throw new GfError("GF_BAD_REQUEST", "Choose an image asset.");
     if (action === "arrival")
@@ -133,6 +139,22 @@ export async function POST(request: Request) {
   } catch (error) {
     return errorResponse(error, "workbench");
   }
+}
+
+/** One strip, or the mouths one by one as `file-0`, `file-1`… in the order they are shown. */
+async function filesOf(body: Record<string, unknown>) {
+  const files = Object.entries(body)
+    .filter(
+      (entry): entry is [string, File] =>
+        /^file(-\d+)?$/.test(entry[0]) && entry[1] instanceof File,
+    )
+    .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
+  return Promise.all(
+    files.map(async ([, file]) => ({
+      file: file.name,
+      bytes: Buffer.from(await file.arrayBuffer()),
+    })),
+  );
 }
 
 export async function GET(request: Request) {

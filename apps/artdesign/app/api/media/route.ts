@@ -16,6 +16,7 @@ const TYPES: Record<string, string> = {
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".m4a": "audio/mp4",
+  ".json": "application/json",
 };
 
 /** GET ?pack=<id>&file=<relative path>: one media file from a source pack folder. */

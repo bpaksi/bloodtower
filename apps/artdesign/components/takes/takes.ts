@@ -64,7 +64,8 @@ export function takesOf(row: Row, packId: string, listed: Listed): Take[] {
   };
   return [
     ...rejects
-      .filter((path) => path !== file && !ofKnown(path))
+      // An earlier mouth map is kept there too, and is nothing to look at.
+      .filter((path) => path !== file && !ofKnown(path) && !path.endsWith(".json"))
       .map((path, at) => inPack(`Earlier ${at + 1}`, path, false)),
     ...(file && row.media && !row.standIn && !known.has(stem(file))
       ? [stacked ? inPack("The painting under it", file, false) : inPack("In use", file, true)]
@@ -89,7 +90,7 @@ export function takesOf(row: Row, packId: string, listed: Listed): Take[] {
 export const isPicture = (row: Row): boolean =>
   row.section === "assets" &&
   row.kind === "atomic" &&
-  (row.detail === "image" || row.detail === "portrait");
+  (row.detail === "image" || row.detail === "portrait" || row.detail === "mouth_set");
 
 const SOUNDS = new Set(["voice", "sfx", "ambient", "music"]);
 export const isSound = (row: Row): boolean =>

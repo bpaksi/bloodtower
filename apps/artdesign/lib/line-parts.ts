@@ -1,12 +1,12 @@
 // A line in the parts it is spoken in (#1303). A quote is its speaker's and the rest is the
 // Loremaster's, each in a voice of its own. The story's words are never changed: what is spoken
 // differently is kept beside them. Pure.
-import { captionShownText } from "@dark-tower/pack-core";
+import { captionShownText, NARRATOR_ID, VOICE_PARTS_MAX } from "@dark-tower/pack-core";
 import { isObject } from "./objects.ts";
 
 /** The Loremaster, whether or not a pack says anything about them. */
-export const NARRATOR = "narrator";
-export const PARTS_MAX = 12;
+export const NARRATOR = NARRATOR_ID;
+export const PARTS_MAX = VOICE_PARTS_MAX;
 const SPOKEN_MAX = 1000;
 
 export type LinePart = {
@@ -50,6 +50,16 @@ export function partsOf(caption: string, speaker: string | undefined): LinePart[
     else parts.push({ who, words });
   }
   return parts.length > PARTS_MAX ? lettered(whole) : lettered(parts);
+}
+
+/** The parts a line starts with in Make: as its recording was made, while the words are the same. */
+export function startingParts(
+  caption: string,
+  speaker: string | undefined,
+  recorded: unknown,
+): LinePart[] {
+  const kept = readParts(recorded);
+  return kept && partsFit(kept, caption) ? kept : partsOf(caption, speaker);
 }
 
 /** Whether the parts, one after another, are still the words the TV shows. */

@@ -46,6 +46,12 @@ export type Assets = Readonly<Record<string, SourceAsset>>;
 const lookup = (assets: Assets, id: string): SourceAsset | undefined =>
   Object.hasOwn(assets, id) ? assets[id] : undefined;
 
+/** Who says what in the recording a line has. */
+export const recordedParts = (assets: Assets, voice: string | undefined) => {
+  const asset = voice === undefined ? undefined : lookup(assets, voice);
+  return asset?.type === "atomic" ? asset.parts : undefined;
+};
+
 /** A recording's length: `undefined` while nobody has measured it, `null` when it cannot be read. */
 export type Lengths = (assetId: string) => number | null | undefined;
 

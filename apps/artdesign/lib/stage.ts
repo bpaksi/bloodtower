@@ -16,6 +16,14 @@ export type Draft = {
   characters?: Readonly<Record<string, SourceCharacter>> | undefined;
 };
 
+/** The other files of a piece: the images of its stack, and a recording's mouth map. */
+function besideOf(value: unknown): string[] {
+  const { stack, mouth_map: map } = value as { stack?: unknown; mouth_map?: unknown };
+  const layers: unknown[] = Array.isArray(stack) ? stack : [];
+  const files = layers.map((layer) => (layer as { file?: unknown } | null)?.file);
+  return [...files, map].filter((file) => typeof file === "string");
+}
+
 /**
  * Effective assets and characters (suppressed entries left out), the draft laid over them, and a
  * `resolveUrl` that serves each media file from the pack that owns it. A file only the draft names
@@ -34,7 +42,9 @@ export function stageLibraryOf(
     if (row.suppressed) continue;
     if (row.section === "assets") {
       assets[row.id] = row.value as RuntimeAsset;
-      if (row.media !== undefined) owners.set(row.media.file, row.media.pack);
+      if (row.media !== undefined)
+        for (const file of [row.media.file, ...besideOf(row.value)])
+          owners.set(file, row.media.pack);
     } else if (row.section === "characters") {
       characters[row.id] = row.value as SourceCharacter;
     }

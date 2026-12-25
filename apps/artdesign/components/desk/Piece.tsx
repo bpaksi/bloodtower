@@ -2,7 +2,12 @@
 
 // The right panel (#1299): one piece and nothing else. A picture, a movement, a line, a mouth, a
 // sound, or the join between two pictures.
-import { type SourceAsset, type StackLayer, travelLimit } from "@dark-tower/pack-core";
+import {
+  rootedTravel,
+  type SourceAsset,
+  type StackLayer,
+  travelLimit,
+} from "@dark-tower/pack-core";
 import { useState } from "react";
 import {
   type Assets,
@@ -20,6 +25,7 @@ import {
 } from "../../lib/beat-timeline.ts";
 import { MOVE_NAMES, type Namer, STATE_NAMES, TRANSITION_NAMES } from "../../lib/piece-names.ts";
 import type { Media } from "../../lib/rows.ts";
+import type { MouthReason } from "../../lib/talking.ts";
 import {
   type Change,
   type EditResult,
@@ -33,6 +39,7 @@ import {
   transitionMs,
 } from "../../lib/timeline-edit.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
+import { Field, Step, Two } from "./fields.tsx";
 import type { Chosen } from "./Timeline.tsx";
 
 export const TOOLS = ["edit", "research", "make", "takes", "details"] as const;
@@ -46,14 +53,17 @@ export const TOOL_NAMES: Record<Tool, string> = {
 };
 
 /** What can be done with each kind of piece. */
-export const toolsOf = (track: Track): readonly Tool[] =>
+export const toolsOf = (track: Track, placed = false): readonly Tool[] =>
   track === "camera" || track === "visual"
     ? ["edit"]
-    : track === "mouth" || track === "tower"
-      ? ["edit", "details"]
-      : track === "effects"
-        ? ["edit", "research", "takes", "details"]
-        : TOOLS;
+    : track === "mouth" && placed
+      ? // Its mouth pictures, for the picture it is in.
+        ["edit", "make", "takes", "details"]
+      : track === "mouth" || track === "tower"
+        ? ["edit", "details"]
+        : track === "effects"
+          ? ["edit", "research", "takes", "details"]
+          : TOOLS;
 
 export function Tabs(props: { tools: readonly Tool[]; tool: Tool; onTool: (tool: Tool) => void }) {
   if (props.tools.length < 2) return null;
@@ -83,73 +93,6 @@ const INTO: Record<TransitionKind, string> = {
 };
 
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
-
-function Step(props: {
-  label: string;
-  value: string;
-  less: () => void;
-  more: () => void;
-  off?: boolean;
-}) {
-  return (
-    <div className="step">
-      <button
-        type="button"
-        aria-label={`Less ${props.label}`}
-        disabled={props.off}
-        onClick={props.less}
-      >
-        −
-      </button>
-      <b>{props.value}</b>
-      <button
-        type="button"
-        aria-label={`More ${props.label}`}
-        disabled={props.off}
-        onClick={props.more}
-      >
-        +
-      </button>
-    </div>
-  );
-}
-
-function Two(props: {
-  on: boolean;
-  yes: string;
-  no: string;
-  label: string;
-  set: (on: boolean) => void;
-  off?: boolean;
-}) {
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: two buttons that belong together, not a form.
-    <span className="two" role="group" aria-label={props.label}>
-      {[true, false].map((value) => (
-        <button
-          key={String(value)}
-          type="button"
-          aria-pressed={props.on === value}
-          disabled={props.off}
-          onClick={() => props.on !== value && props.set(value)}
-        >
-          {value ? props.yes : props.no}
-        </button>
-      ))}
-    </span>
-  );
-}
-
-function Field(props: { title: string; side?: React.ReactNode; children?: React.ReactNode }) {
-  return (
-    <div className="desk-field">
-      <span>
-        {props.title} {props.side}
-      </span>
-      {props.children}
-    </div>
-  );
-}
 
 /** Another piece of the same kind that the pack already has. */
 export type Choice = { id: string; name: string; media?: Media | undefined };
@@ -183,6 +126,12 @@ export type PieceProps = {
   onTool: (tool: Tool) => void;
   onHear: (clip: BeatClip, join: boolean) => void;
   onAddMovement: () => void;
+  /** Why a line's mouth moves or stays still. */
+  reasonOf: (clip: Extract<BeatClip, { track: "dialogue" }>) => MouthReason;
+  /** What a mouth in a scene needs. Null for one whose own face shows over the picture. */
+  mouthNeeds: (clip: Extract<BeatClip, { track: "mouth" }>) => React.ReactNode;
+  /** Who talks in a picture. */
+  talksHere: (clip: Extract<BeatClip, { track: "picture" }>) => React.ReactNode;
   onPortrait: (character: string, mood: string | undefined) => void;
   /** Take a flat picture apart: open Make on it with a stack chosen. */
   onStack: (picture: string) => void;
@@ -330,6 +279,20 @@ function Movement(props: PieceProps & { clip: Extract<BeatClip, { track: "camera
               .map(({ layer, i }) => {
                 const value = travel[i] ?? 0;
                 const label = layer.name;
+                // What stands on the ground goes with it, so it has no control of its own.
+                const rooted = rootedTravel(layers, layer);
+                if (rooted !== undefined)
+                  return (
+                    <div key={layer.file}>
+                      <span>
+                        {label}
+                        <small>
+                          {layer.ground ? "The ground, at its nearest" : "Stands on the ground"}
+                        </small>
+                      </span>
+                      <b>{Math.round(rooted * strength * 100)}%</b>
+                    </div>
+                  );
                 const go = (by: number) =>
                   set({
                     travel: layers.map((_, n) => {
@@ -433,9 +396,10 @@ function Line(props: PieceProps & { clip: Extract<BeatClip, { track: "dialogue" 
   const mouth = timeline.clips.find((item) => item.track === "mouth" && item.follows === clip.id);
   const { start, end } = spanOf(clip, timeline);
   const known = before.get(clip.id) ?? {};
-  const speaker = mouth?.track === "mouth" ? mouth.character : (known.character ?? "");
+  const reason = props.reasonOf(clip);
+  const speaker =
+    mouth?.track === "mouth" ? mouth.character : (known.character ?? reason.who ?? "");
   const voiced = clip.voice !== undefined;
-  const missing = props.stateOf(clip) === "missing";
   const recording = clip.voice === undefined ? undefined : props.lengthOf(clip.voice);
   // A tenth of a second is what two programs can differ by about one file.
   const fits = recording == null || Math.abs(recording - (end - start)) <= 100;
@@ -469,6 +433,18 @@ function Line(props: PieceProps & { clip: Extract<BeatClip, { track: "dialogue" 
       ),
     );
   };
+  /** The one step that helps now. */
+  const next = ((): { label: string; go: () => void } | undefined => {
+    if (reason.needs === "mouth" && speaker)
+      return { label: "Let the mouth move", go: () => speak(speaker) };
+    const { picture } = reason;
+    if ((reason.needs === "place" || reason.needs === "look") && picture)
+      return { label: "Open the picture", go: () => props.onChoose({ id: picture }) };
+    if (reason.needs === "place" && !picture) return undefined;
+    if (mouth && picture)
+      return { label: "Open the mouth", go: () => props.onChoose({ id: mouth.id }) };
+    return undefined;
+  })();
   return (
     <>
       {words ? <Said text={words} /> : <p className="meta">This line has no written words.</p>}
@@ -489,10 +465,10 @@ function Line(props: PieceProps & { clip: Extract<BeatClip, { track: "dialogue" 
           side={
             <Two
               label="Mouth"
-              on={mouth !== undefined}
+              on={mouth !== undefined && !clip.still}
               yes="Moves"
               no="Still"
-              off={locked || (mouth === undefined && speaker === "" && props.people.length === 0)}
+              off={locked || (speaker === "" && props.people.length === 0)}
               set={(on) => {
                 if (on) speak(speaker || (props.people[0]?.id ?? ""));
                 else {
@@ -504,15 +480,7 @@ function Line(props: PieceProps & { clip: Extract<BeatClip, { track: "dialogue" 
             />
           }
         >
-          <p className="meta">
-            {mouth?.track === "mouth"
-              ? missing
-                ? `${namer.character(mouth.character)}'s mouth will follow the recording once there is one.`
-                : `${namer.character(mouth.character)}'s mouth moves while the line plays.`
-              : props.people.length === 0
-                ? "Nobody in this pack has a face for it yet."
-                : "Nobody's mouth moves. The line is still heard."}
-          </p>
+          <p className="meta">{reason.why}</p>
           {mouth?.track === "mouth" && (
             <select
               aria-label="Who speaks"
@@ -529,6 +497,11 @@ function Line(props: PieceProps & { clip: Extract<BeatClip, { track: "dialogue" 
                 </option>
               ))}
             </select>
+          )}
+          {next && (
+            <button type="button" className="pill-button" disabled={locked} onClick={next.go}>
+              {next.label}
+            </button>
           )}
         </Field>
       )}
@@ -564,6 +537,8 @@ function Mouth(props: PieceProps & { clip: Extract<BeatClip, { track: "mouth" }>
   const { clip, timeline, namer } = props;
   const line = clipOf(timeline, clip.follows);
   const state = line && props.stateOf(line);
+  const needs = props.mouthNeeds(clip);
+  if (needs) return needs;
   return (
     <>
       <p className="meta">It follows a line. Move the line, and the mouth goes with it.</p>
@@ -666,7 +641,7 @@ function Choices(props: PieceProps & { clip: BeatClip }) {
   );
 }
 
-export function Piece(props: PieceProps & { tool: Tool }) {
+export function Piece(props: PieceProps & { tool: Tool; tools: readonly Tool[] }) {
   const { chosen, timeline, namer, locked } = props;
   const clip = clipOf(timeline, chosen.id);
   if (clip === undefined) return null;
@@ -687,7 +662,7 @@ export function Piece(props: PieceProps & { tool: Tool }) {
         {!join && state && <em className={`is-${state}`}>{STATE_NAMES[state]}</em>}
         <h2>{title}</h2>
       </div>
-      {!join && <Tabs tools={toolsOf(clip.track)} tool={props.tool} onTool={props.onTool} />}
+      {!join && <Tabs tools={props.tools} tool={props.tool} onTool={props.onTool} />}
       {props.problem && (
         <p className="desk-note refused" role="alert">
           {props.problem}
@@ -762,6 +737,7 @@ export function Piece(props: PieceProps & { tool: Tool }) {
           <Choices {...props} clip={clip} />
           {clip.track === "picture" && (
             <>
+              {props.talksHere(clip)}
               <Depth {...props} clip={clip} />
               <p className="desk-field">
                 <button

@@ -4,9 +4,15 @@ import { foundryStatus } from "./gamefoundry-status.ts";
 
 const ready = { state: "ready" } as const;
 const off = { state: "off", why: "No language model is installed." } as const;
-const of = (art: object, references: object, writing: object, answering = true) =>
+const of = (
+  art: object,
+  references: object,
+  writing: object,
+  answering = true,
+  mouths: object = ready,
+) =>
   foundryStatus(
-    { answering, capabilities: { art, references, writing } } as Parameters<
+    { answering, capabilities: { art, references, writing, mouths } } as Parameters<
       typeof foundryStatus
     >[0],
     "This computer",
@@ -18,8 +24,9 @@ describe("GameFoundry's status", () => {
     expect(status).toMatchObject({ state: "ready", words: "Ready", host: "This computer" });
     expect(status.parts).toEqual([
       { name: "Open art", ok: true, words: "Ready, 33,914 pieces." },
-      { name: "Museums", ok: false, words: "Not connected yet." },
+      { name: "Museums", ok: true, words: "Searched from Research." },
       { name: "Your library", ok: true, words: "Ready, 278 items." },
+      { name: "Mouth maps", ok: true, words: "Ready." },
       { name: "Concepts", ok: true, words: "Ready." },
     ]);
   });
@@ -36,6 +43,13 @@ describe("GameFoundry's status", () => {
       words: "Partly ready",
     });
     expect(of(ready, { state: "off", why: "Too old." }, ready).state).toBe("partly");
+  });
+
+  it("says when mouth maps are switched off, and is ready all the same", () => {
+    const why = "Mouth maps are switched off.";
+    const status = of(ready, ready, ready, true, { state: "off", why });
+    expect(status.state).toBe("ready");
+    expect(status.parts).toContainEqual({ name: "Mouth maps", ok: false, words: why });
   });
 
   it("is off when it does not answer, for every part", () => {

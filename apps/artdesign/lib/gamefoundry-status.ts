@@ -25,19 +25,20 @@ const partOf = (name: string, reading: Reading, unit: string): FoundryPart => {
 export function foundryStatus(
   status: {
     answering: boolean;
-    capabilities: { art: Reading; references: Reading; writing: Reading };
+    capabilities: { art: Reading; references: Reading; writing: Reading; mouths: Reading };
   },
   host: string,
 ): FoundryStatus {
-  const { art, references, writing } = status.capabilities;
+  const { art, references, writing, mouths } = status.capabilities;
   const off = (name: string): FoundryPart => ({ name, ok: false, words: "Not answering." });
   const parts = status.answering
     ? [
         partOf("Open art", art, "pieces"),
         partOf("Your library", references, "items"),
+        partOf("Mouth maps", mouths, ""),
         partOf("Concepts", writing, ""),
       ]
-    : [off("Open art"), off("Your library"), off("Concepts")];
+    : [off("Open art"), off("Your library"), off("Mouth maps"), off("Concepts")];
   const [found, ...rest] = parts;
   const working = parts.slice(0, 2).filter((part) => part.ok).length;
   return {
@@ -45,8 +46,10 @@ export function foundryStatus(
     words: !status.answering ? "Not answering" : working === 2 ? "Ready" : "Partly ready",
     parts: [
       ...(found ? [found] : []),
-      // Not in any GameFoundry yet (gamefoundry #23), so there is nothing to ask it.
-      { name: "Museums", ok: false, words: "Not connected yet." },
+      // GameFoundry says nothing of them here. A search in Research does.
+      status.answering
+        ? { name: "Museums", ok: true, words: "Searched from Research." }
+        : off("Museums"),
       ...rest,
     ],
     host,
