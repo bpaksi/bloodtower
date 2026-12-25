@@ -39,8 +39,10 @@ async function plain(page: Page) {
   expect(lines.filter((line) => MACHINE.some((kind) => kind.test(line)))).toEqual([]);
 }
 
-const useLast = async (page: Page) => {
+/** `count` with the new one: the takes can open a moment before it is in the list. */
+const useLast = async (page: Page, count: number) => {
   await dock(page).getByRole("button", { name: "See the takes" }).click();
+  await expect(takes(page)).toHaveCount(count);
   await takes(page).last().click();
   await plain(page);
   await dock(page).getByRole("button", { name: "Use as draft" }).click();
@@ -145,7 +147,7 @@ for (const running of [true, false]) {
             mimeType: "image/png",
             buffer: await picture("#543", 1920, 1080),
           });
-        await useLast(page);
+        await useLast(page, 1);
 
         // Depth: the picture as three images.
         await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
@@ -165,7 +167,7 @@ for (const running of [true, false]) {
         await dock(page)
           .getByRole("button", { name: /Keep the stack/ })
           .click();
-        await useLast(page);
+        await useLast(page, 2);
         await approve(page);
 
         // The line.
@@ -181,7 +183,7 @@ for (const running of [true, false]) {
         await dock(page)
           .getByLabel("Choose the recording", { exact: true })
           .setInputFiles({ name: "a.wav", mimeType: "audio/wav", buffer: tone(2, 0.4) });
-        await useLast(page);
+        await useLast(page, 1);
         await approve(page);
 
         // The transition, the movement, and how far each image goes.
