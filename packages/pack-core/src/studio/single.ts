@@ -3,7 +3,7 @@
 import { mkdir, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { MEDIA_EXTENSIONS } from "../compiler/media.ts";
-import { dropStack, rejectMasksOf, setAside } from "../stack.ts";
+import { dropFileData, rejectMasksOf, setAside } from "../stack.ts";
 import { buildJob, type JobItem, targetFor } from "./job.ts";
 import { readLineJson } from "./line.ts";
 import {
@@ -135,7 +135,7 @@ export async function renderAsset(
   refuseFinal(id, entry, options.final);
   const replaced = typeof entry.file === "string" && entry.file !== file ? entry.file : undefined;
   if (replaced !== undefined) setAside(entry, [replaced]);
-  dropStack(entry);
+  dropFileData(entry);
   rejectMasksOf(fresh.raw, id);
   entry.file = file;
   markDraft(entry);

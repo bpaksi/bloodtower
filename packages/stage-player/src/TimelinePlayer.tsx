@@ -2,8 +2,9 @@
 // <TimelinePlayer />: plays one timeline from one clock (decision 0006). What shows is `frameAt` of
 // the clock's time. React renders only when the set of things on show changes; the levels, places
 // and mouth are written straight to the elements on every frame.
-import { clipsOn, type Timeline } from "@dark-tower/pack-core";
+import { clipsOn, speaksAt, type Timeline } from "@dark-tower/pack-core";
 import {
+  Fragment,
   type Ref,
   type RefObject,
   useCallback,
@@ -24,9 +25,15 @@ import {
 } from "./controller.ts";
 import { errorText, isAbort, mediaErrorOf, type StageErrorCode } from "./errors.ts";
 import { type Frame, type FrameSound, frameAt, towerClipsBetween } from "./frame.ts";
-import { type MouthCue, mouthFrameOfShape, shapeAt } from "./lipsync.ts";
+import { lineTiming, type MouthCue, mouthFrameOfShape, shapeAt, timingKey } from "./lipsync.ts";
 import { type Pose, posesAt, poseTransform } from "./motion.ts";
-import { mouthPosition, SpeakerFigure, useReducedMotion } from "./parts.tsx";
+import {
+  MouthOnPicture,
+  mouthPosition,
+  SpeakerFigure,
+  stripTransform,
+  useReducedMotion,
+} from "./parts.tsx";
 import type { StageLibrary } from "./plan.ts";
 import { mouthFrame } from "./portrait.ts";
 
@@ -235,6 +242,9 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     [reportOnce],
   );
 
+  // The shape of each picture, for a mouth's place on it.
+  const [ratios, setRatios] = useState<ReadonlyMap<string, number>>(new Map());
+
   // Those that were not there after the wait. A stack plays as its flat painting for this beat; a flat
   // picture shows as soon as it arrives.
   const [late, setLate] = useState<ReadonlySet<string>>(new Set());
@@ -277,8 +287,9 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const [shown, setShown] = useState<Shown>(NOTHING);
   const shownRef = useRef<Shown>(NOTHING);
 
+  /** Where each image of a picture is. With `mouthAt`, where a mouth at that height on one of them is. */
   const posesOf = useCallback(
-    (clipId: string, ms: number): Pose[] | undefined => {
+    (clipId: string, ms: number, mouthAt?: { image: number; y: number }): Pose[] | undefined => {
       const now = latest.current;
       const picture = castRef.current.pictures.get(clipId);
       const clip = now.timeline.clips.find((one) => one.id === clipId);
@@ -291,7 +302,11 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         {
           timeline: now.timeline,
           clip,
-          layers: flat ? undefined : picture.layers,
+          layers: flat
+            ? undefined
+            : picture.layers?.map((layer, index) =>
+                index === mouthAt?.image ? { ...layer, at: mouthAt.y } : layer,
+              ),
           camera: picture.camera,
           reducedMotion: now.reducedMotion,
         },
@@ -317,31 +332,74 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
             ? ""
             : `inset(0 ${Math.round((1 - one.uncovered) * 10_000) / 100}% 0 0)`;
         const poses = posesOf(clipId, ms);
+        const images = [...el.children].filter((child) => child instanceof HTMLImageElement);
         poses?.forEach((pose, index) => {
-          const image = el.children[index];
-          if (image instanceof HTMLElement) image.style.transform = poseTransform(pose);
+          const image = images[index];
+          if (image !== undefined) image.style.transform = poseTransform(pose);
         });
+        for (const [who, { talk }] of castRef.current.faces.get(clipId) ?? []) {
+          const carrier = elements.current.get(`carrier ${clipId} ${who}`);
+          if (carrier === undefined) continue;
+          // A stack that plays as its flat painting has one image, and the mouth is on that.
+          const image = images.length > 1 ? (talk.image ?? 0) : 0;
+          const pose = posesOf(clipId, ms, { image, y: talk.y })?.[image];
+          if (pose !== undefined) carrier.style.transform = poseTransform(pose);
+        }
       }
       const veil = elements.current.get("veil");
       if (veil !== undefined) {
         veil.style.opacity = String(frame.veil?.opacity ?? 0);
         veil.style.backgroundColor = frame.veil?.color ?? "transparent";
       }
-      const mouth = elements.current.get("mouth");
-      if (mouth !== undefined && frame.mouth !== undefined) {
-        const { line, lineMs } = frame.mouth;
-        const voice = castRef.current.lines.get(line.id)?.voice;
-        const el = voice && voices.current.get(soundKey(line.id, voice))?.el;
-        const speaking = frame.mouth.speaking && el?.ended !== true;
-        const timing = voice?.media.file && cues.current.get(voice.media.file);
-        // The mouth goes by the voice itself where it can be heard, and by the clock otherwise.
-        const at = el !== undefined && !el.paused ? el.currentTime * 1000 : lineMs;
-        const shape = timing ? (speaking ? shapeAt(timing, at / 1000) : "REST") : undefined;
-        const show = shape === undefined ? mouthFrame(at, speaking) : mouthFrameOfShape(shape);
-        mouth.style.backgroundPosition = mouthPosition(show);
+      const moving = frame.mouth;
+      const line = moving && castRef.current.lines.get(moving.line.id);
+      const voice = line?.voice;
+      const el = moving && voice && voices.current.get(soundKey(moving.line.id, voice))?.el;
+      const timing = voice && cues.current.get(timingKey(voice.media));
+      // The mouth goes by the voice itself where it can be heard, and by the clock otherwise.
+      const at = el !== undefined && !el.paused ? el.currentTime * 1000 : (moving?.lineMs ?? 0);
+      const speaking =
+        moving?.speaking === true &&
+        el?.ended !== true &&
+        speaksAt(voice?.media.parts, moving.clip.character, at);
+      const shape = timing?.length ? (speaking ? shapeAt(timing, at / 1000) : "REST") : undefined;
+      const mark = (mouth: HTMLElement, show: number) => {
         mouth.dataset.mouthFrame = String(show);
-        mouth.dataset.lipsync = timing ? "timed" : "cycle";
+        mouth.dataset.lipsync = shape === undefined ? "cycle" : "timed";
         if (shape !== undefined) mouth.dataset.mouthShape = shape;
+      };
+      /** Puts one mouth of a strip in its window, or takes it off the painting. */
+      const place = (mouth: HTMLElement, open: boolean) => {
+        const frames = Number(mouth.dataset.frames);
+        const show = shape === undefined ? mouthFrame(at, open) : mouthFrameOfShape(shape, frames);
+        mouth.style.opacity = open ? "1" : "0";
+        const strip = mouth.firstElementChild;
+        if (strip instanceof HTMLElement) {
+          strip.style.transform = stripTransform(open ? show : 0, frames);
+        }
+        mark(mouth, open ? show : 0);
+      };
+      const portrait = elements.current.get("mouth");
+      if (portrait !== undefined && moving !== undefined) {
+        const speaker = castRef.current.speakers.get(moving.clip.id);
+        if (speaker?.placed !== undefined) place(portrait, speaking);
+        else if (speaker !== undefined) {
+          const show =
+            shape === undefined
+              ? mouthFrame(at, speaking)
+              : mouthFrameOfShape(shape, speaker.frames);
+          portrait.style.backgroundPosition = mouthPosition(show, speaker.frames);
+          mark(portrait, show);
+        }
+      }
+      for (const clipId of shownRef.current.pictures) {
+        for (const who of castRef.current.faces.get(clipId)?.keys() ?? []) {
+          const mouth = elements.current.get(`face ${clipId} ${who}`);
+          // In a scene a mouth follows its map, or stays closed. A guess would show.
+          if (mouth !== undefined) {
+            place(mouth, speaking && shape !== undefined && who === moving?.clip.character);
+          }
+        }
       }
     },
     [posesOf, castRef],
@@ -655,31 +713,35 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     }
   }, [beds, running, latest]);
 
-  // Each line's lip-sync timing, once per voice file.
-  const { loadLineTiming } = library;
+  // Each line's lip-sync timing, once for a recording and its map.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new library asks again for what is missing.
   useEffect(() => {
-    if (loadLineTiming === undefined) return;
     for (const clip of timeline.clips) {
       if (clip.track !== "mouth") continue;
-      const file = cast.lines.get(clip.follows)?.voice?.media.file;
-      if (file === undefined || cues.current.has(file)) continue;
-      cues.current.set(file, []);
-      loadLineTiming(file).then(
+      const media = cast.lines.get(clip.follows)?.voice?.media;
+      if (media === undefined) continue;
+      const key = timingKey(media);
+      if (cues.current.has(key)) continue;
+      cues.current.set(key, []);
+      lineTiming(library, media).then(
         (timing) => {
-          if (timing === undefined || timing.cues.length === 0) cues.current.delete(file);
-          else cues.current.set(file, timing.cues);
+          if (timing === undefined || timing.cues.length === 0) cues.current.delete(key);
+          else {
+            cues.current.set(key, timing.cues);
+            show();
+          }
         },
         (err: unknown) => {
-          cues.current.delete(file);
+          cues.current.delete(key);
           reportOnce(
-            `stage-player: no lip-sync timing for \`${file}\`: ${errorText(err)}`,
+            `stage-player: no lip-sync timing for \`${media.file}\`: ${errorText(err)}`,
             "STAGE_VOICE_TIMING",
             clip.id,
           );
         },
       );
     }
-  }, [timeline, cast, loadLineTiming, reportOnce]);
+  }, [timeline, cast, library.loadLineTiming, reportOnce]);
 
   useImperativeHandle(
     props.ref,
@@ -781,15 +843,45 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
               data-images={urls.length}
             >
               {urls.map((url, index) => (
-                <img
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the images of a stack have an order, and two may share a file.
-                  key={index}
-                  src={url}
-                  alt=""
-                  decoding="sync"
-                  hidden={broken.has(url)}
-                  onError={() => brokenPicture(url, clipId, "could not be loaded")}
-                />
+                // biome-ignore lint/suspicious/noArrayIndexKey: the images of a stack have an order, and two may share a file.
+                <Fragment key={index}>
+                  <img
+                    src={url}
+                    alt=""
+                    decoding="sync"
+                    hidden={broken.has(url)}
+                    onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+                      if (index > 0 || naturalHeight === 0) return;
+                      const ratio = naturalWidth / naturalHeight;
+                      setRatios((old) =>
+                        old.get(clipId) === ratio ? old : new Map([...old, [clipId, ratio]]),
+                      );
+                    }}
+                    onError={() => brokenPicture(url, clipId, "could not be loaded")}
+                  />
+                  {[...(cast.faces.get(clipId) ?? [])].flatMap(([who, placed]) =>
+                    // Between the images, so a nearer one covers the mouth.
+                    index !== (whole ? 0 : placed.talk.image)
+                      ? []
+                      : [
+                          <div
+                            key={who}
+                            ref={keep(`carrier ${clipId} ${who}`)}
+                            className="stage-carrier"
+                            data-character={who}
+                          >
+                            <MouthOnPicture
+                              placed={placed}
+                              library={library}
+                              ratio={ratios.get(clipId)}
+                              fit="cover"
+                              mouthRef={keep(`face ${clipId} ${who}`)}
+                              onError={(file) => brokenPicture(file, clipId, "could not be loaded")}
+                            />
+                          </div>,
+                        ],
+                  )}
+                </Fragment>
               ))}
             </div>
           );
@@ -803,6 +895,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
             speaker={speaker}
             library={library}
             mouthRef={keep("mouth")}
+            onError={(file) => brokenPicture(file, shown.mouth ?? "", "could not be loaded")}
           />
         </div>
       )}

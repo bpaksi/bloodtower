@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { assetIdSchema, idSchema, relativeFileSchema } from "./ids.ts";
 import { stackSchema } from "./stack.ts";
+import {
+  mouthFramesSchema,
+  runtimeVoicePartSchema,
+  talksSchema,
+  VOICE_PARTS_MAX,
+  voicePartSchema,
+} from "./talk.ts";
 import { timelineRefs, timelineSchema } from "./timeline.ts";
 import { towerPieceSchema } from "./tower-piece.ts";
 
@@ -79,6 +86,10 @@ function checkPayload(
     stack?: unknown;
     mask_of?: unknown;
     tower?: unknown;
+    parts?: unknown;
+    mouth_map?: unknown;
+    frames?: unknown;
+    talks?: unknown;
   },
   ctx: z.RefinementCtx,
   fileRequired: boolean,
@@ -105,6 +116,21 @@ function checkPayload(
       message: `only an image can be a mask, not a ${value.kind}.`,
     });
   }
+  const only = (
+    field: "parts" | "mouth_map" | "frames" | "talks",
+    kinds: readonly AtomicKind[],
+  ) => {
+    if (value[field] === undefined || kinds.includes(value.kind)) return;
+    ctx.addIssue({
+      code: "custom",
+      path: [field],
+      message: `only a ${kinds.join(" or ")} has \`${field}\`, not a ${value.kind}.`,
+    });
+  };
+  only("parts", ["voice"]);
+  only("mouth_map", ["voice"]);
+  only("frames", ["mouth_set"]);
+  only("talks", ["image", "portrait"]);
   if (needs === "text" && value.text === undefined) {
     ctx.addIssue({ code: "custom", path: ["text"], message: "a caption needs `text`." });
   }
@@ -170,6 +196,16 @@ export type CameraMove = z.infer<typeof cameraMoveSchema>;
 export const assetStatusSchema = z.enum(["draft", "final"]);
 export type AssetStatus = z.infer<typeof assetStatusSchema>;
 
+/** What talking needs on the pieces themselves. The runtime pack has these fields too. */
+const talkFields = {
+  /** The mouth map of this recording, a JSON file beside it. */
+  mouth_map: relativeFileSchema.optional(),
+  /** How many mouths a mouth set holds. Left out, it is four. */
+  frames: mouthFramesSchema.optional(),
+  /** Where each character's mouth is on this picture. */
+  talks: talksSchema.optional(),
+};
+
 /**
  * Source atomic: authoring fields (`prompt`, `lore`, `status`, `redo` notes and rejected draft
  * files) allowed; the file may not exist yet. The compiler strips every authoring field.
@@ -194,6 +230,9 @@ export const sourceAtomicSchema = z
     stack: stackSchema.optional(),
     /** The painting this image is a mask of: white where an effect shows (decision 0007). */
     mask_of: assetIdSchema.optional(),
+    /** Who says what in this recording, in order (decision 0006). */
+    parts: z.array(voicePartSchema).min(1).max(VOICE_PARTS_MAX).optional(),
+    ...talkFields,
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, false));
 
@@ -209,6 +248,8 @@ export const runtimeAtomicSchema = z
     camera: cameraMoveSchema.optional(),
     stack: stackSchema.optional(),
     mask_of: assetIdSchema.optional(),
+    parts: z.array(runtimeVoicePartSchema).min(1).max(VOICE_PARTS_MAX).optional(),
+    ...talkFields,
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, true));
 
@@ -293,7 +334,7 @@ export const assetMapSchema = <T extends z.ZodType>(asset: T) => z.record(assetI
 export function refsOf(node: SourceAsset | RuntimeAsset): string[] {
   switch (node.type) {
     case "atomic":
-      return [];
+      return Object.values(node.talks ?? {}).flatMap(({ mouths }) => mouths ?? []);
     case "pool":
       return node.refs;
     case "composite": {

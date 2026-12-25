@@ -3,6 +3,7 @@ export * from "./controller.ts";
 export * from "./frame.ts";
 export * from "./lipsync.ts";
 export * from "./motion.ts";
+export { stripTransform } from "./parts.tsx";
 export * from "./plan.ts";
 export * from "./portrait.ts";
 export * from "./StagePlayer.tsx";
