@@ -403,6 +403,19 @@ describe("what was saved", () => {
     expect((await look()).found).toEqual([]);
   });
 
+  it("takes the rest when a file goes away while it looks", async () => {
+    const { path } = await write();
+    put(`${at(path)}/results/a.png`, blue);
+    put(`${at(path)}/results/b.png`, red);
+    // The second goes away while the first is read.
+    const { found, problems } = await look([KEEP], () => {
+      rmSync(join(path, "results", "b.png"), { force: true });
+      return later();
+    });
+    expect(problems).toEqual([]);
+    expect(found.map(({ take }) => take.source)).toEqual(["a.png"]);
+  });
+
   it("never lets one bad file or folder stop the others", async () => {
     const [keep, gate] = [await write(), await write({ clip: "p2" })];
     const results = `${at(keep.path)}/results`;

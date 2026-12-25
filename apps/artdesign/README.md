@@ -88,7 +88,7 @@ Beats come from the Engine Beat Registry in `@dark-tower/pack-core`. A beat row 
 
 ## Focus editors
 
-Clicking a row opens its focus editor (issue #953). Every editor saves through the server, which validates the whole pack against the pack-v3 Source schema before an atomic write, and keeps the base read-only in story mode (`GF_BASE_READONLY`). Each editor has a live `<StagePlayer />` preview with a **Cycle variant / Test mood** bar, playing the unsaved draft. **Raw JSON** stays available for every pack row.
+Clicking a row opens what you can do with it (issue #1307). A picture or a sound opens on the desk: in its beat when one plays it, or by itself when none does. Its focus editor (issue #953) is then under **Details**. A character with a portrait opens on that portrait, and every other row opens its focus editor. Every editor saves through the server, which validates the whole pack against the pack-v3 Source schema before an atomic write, and keeps the base read-only in story mode (`GF_BASE_READONLY`). Each editor has a live `<StagePlayer />` preview with a **Cycle variant / Test mood** bar, playing the unsaved draft. **Raw JSON** stays available for every pack row.
 
 **Unsaved work** (issue #1240) is kept in this browser while you type, so a reload, a crash or a closed tab does not lose it. Open the piece again and it offers **Restore** or **Discard this copy**. If the piece was saved again since, **See what changed** shows both versions first. Saving or discarding removes the copy, and work open in another tab is not offered until that tab closes. **Raw JSON** and the art direction field are not kept.
 
@@ -209,7 +209,7 @@ A stacked picture lists its images, front to back, under **Edit**. Each can be h
 
 A picture talks only when you say so, and a still with its words is complete without it. It works for a scene and for a portrait. A mouth needs four things, and **Edit** on the mouth shows which are there:
 
-1. **Position.** On the picture, choose who talks here and drag the box onto the mouth. Arrow keys move it, and **Size** and **Tilt** fit it. **Stop at the chin** hides what falls below. On a stack, say which image it moves with. A place is saved at once, for every beat that shows the picture.
+1. **Position.** On the picture, under **Edit**, choose who talks here and drag the box onto the mouth. Arrow keys move it, and **Size** and **Tilt** fit it. **Stop at the chin** hides what falls below. On a stack, say which image it moves with. A portrait no beat plays has the same **Edit**, with **Mouth pictures** beside it. A place is saved at once, for every beat that shows the picture.
 2. **Mouth pictures.** Eight for one face, side by side in one file or as eight files, made on a web page with the prompt under **Make**. An older set of four still plays.
 3. **Voice.** The line's recording.
 4. **Mouth map.** GameFoundry makes it from the recording with Rhubarb. Choose a word to say how it sounds, and the map is made again. A map belongs to one recording: a new recording drops it. With GameFoundry stopped, saved maps play and a new one waits.

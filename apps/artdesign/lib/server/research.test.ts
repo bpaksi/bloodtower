@@ -279,6 +279,23 @@ it("puts a placed sound in the pack with the saved beat, as a draft with its cre
   ).rejects.toMatchObject({ code: "GF_ASSET_EXISTS" });
 });
 
+it("fills an empty piece with only the sound, so words saved since stay as they are", async () => {
+  const id = "beat.watch.ambience-ab1";
+  const ask = { pack: PACK, id, art: 21, file: "sound-21.wav" };
+  const take = await placeSound(root, packs.config, ask, source);
+  const pack = read();
+  // The page copied the piece when the sound was placed, and its words were saved after that.
+  pack.assets[id].prompt = "Rain on the reeds";
+  writeFileSync(file(), JSON.stringify(pack));
+  const copied = { prompt: "Wind in the reeds", lore: "Wind" };
+  await applyAuthoring(packs.config, PACK, saveWith(id, takeFile(take), copied));
+  expect(read().assets[id]).toMatchObject({
+    prompt: "Rain on the reeds",
+    status: "draft",
+    file: expect.stringMatching(/^media\//),
+  });
+});
+
 it("keeps an open sound as one more take of a piece no beat plays", async () => {
   const id = "snd.gate";
   const pack = read();

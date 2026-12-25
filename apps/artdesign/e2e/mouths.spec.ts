@@ -26,6 +26,19 @@ const draw = (width: number, height: number, body: string) =>
     .png()
     .toBuffer();
 
+const eightMouths = () =>
+  Promise.all(
+    [2, 8, 24, 46, 34, 22, 10, 28].map(async (open, n) => ({
+      name: `mouth-${n + 1}.png`,
+      mimeType: "image/png",
+      buffer: await draw(
+        240,
+        120,
+        `<ellipse cx="120" cy="60" rx="${90 - open / 2}" ry="${open}" fill="#2a0d0a" stroke="#8a4a3c" stroke-width="8"/>`,
+      ),
+    })),
+  );
+
 let before: Buffer;
 let sim: ReturnType<typeof newGamefoundry>;
 let stop: () => Promise<void>;
@@ -101,12 +114,26 @@ test("somebody in the picture talks, from no mouth at all to one that follows th
   await box.press("ArrowDown");
   for (let n = 0; n < 6; n++) await dock(page).getByLabel("More size").click();
   await dock(page).getByLabel("More tilt").click();
+  const chinIs = dock(page).getByRole("group", { name: "Stop at the chin" });
+  await chinIs.getByRole("button", { name: "Yes" }).click();
+  await dock(page).getByLabel("More chin").click();
+  const chin = await page.locator(".placing .chin").boundingBox();
   await dock(page).getByRole("button", { name: "Done" }).click();
   await expect(box).toHaveCount(0);
   const { talks } = pack().assets["talk.face"];
   expect(talks.warden).toMatchObject({ width: 0.07, tilt: 1, mouths: "talk.face.mouths.warden" });
   expect(talks.warden.x).toBeCloseTo(0.5, 2);
   expect(talks.warden.y).toBeCloseTo(0.622, 2);
+  // It starts one mouth's width below the mouth, and one step lowers it.
+  expect(talks.warden.chin).toBeCloseTo(talks.warden.y + 0.07 + 0.005, 3);
+  expect(((chin?.y ?? 0) - room.y) / room.height).toBeCloseTo(talks.warden.chin, 2);
+
+  // A chin taken away stays away, and the rest of the place stays.
+  await dock(page).getByRole("button", { name: "Move it" }).click();
+  await chinIs.getByRole("button", { name: "No" }).click();
+  await dock(page).getByRole("button", { name: "Done" }).click();
+  await expect.poll(() => pack().assets["talk.face"].talks.warden.chin).toBeUndefined();
+  expect(pack().assets["talk.face"].talks.warden).toMatchObject({ width: 0.07, tilt: 1 });
 
   await clip(page, "mouth").click();
   await expect(dock(page)).toContainText("has no mouth pictures here yet");
@@ -116,18 +143,9 @@ test("somebody in the picture talks, from no mouth at all to one that follows th
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
     "50% from the left and 62% from the top",
   );
-  const mouths = await Promise.all(
-    [2, 8, 24, 46, 34, 22, 10, 28].map(async (open, n) => ({
-      name: `mouth-${n + 1}.png`,
-      mimeType: "image/png",
-      buffer: await draw(
-        240,
-        120,
-        `<ellipse cx="120" cy="60" rx="${90 - open / 2}" ry="${open}" fill="#2a0d0a" stroke="#8a4a3c" stroke-width="8"/>`,
-      ),
-    })),
-  );
-  await dock(page).getByLabel("Choose the mouth pictures").setInputFiles(mouths);
+  await dock(page)
+    .getByLabel("Choose the mouth pictures")
+    .setInputFiles(await eightMouths());
   await dock(page).getByRole("button", { name: "Use as draft" }).click();
   await expect.poll(() => pack().assets["talk.face.mouths.warden"].file).toBeTruthy();
   await dock(page).getByRole("button", { name: "Approve as final" }).click();
@@ -160,6 +178,79 @@ test("somebody in the picture talks, from no mouth at all to one that follows th
     .poll(() => pack().assets["tl.mouth"].clips)
     .toContainEqual(expect.objectContaining({ track: "mouth", follows: "d", character: "warden" }));
   await expect(save).toHaveCount(0);
+});
+
+test("a portrait no beat plays talks too, with its chin and its own mouth pictures", async ({
+  page,
+}) => {
+  const head = `<rect width="900" height="1200" fill="#2b3338"/><ellipse cx="450" cy="560" rx="300" ry="400" fill="#b98a68"/>`;
+  writeFileSync(join(dir, "talk/head.png"), await draw(900, 1200, head));
+  const data = pack();
+  data.assets["talk.head"] = {
+    type: "atomic",
+    kind: "portrait",
+    status: "draft",
+    file: "talk/head.png",
+  };
+  writeFileSync(file, JSON.stringify(data, null, 2));
+  for (const [width, height] of [
+    [1440, 900],
+    [1200, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/?pack=${STORY_ID}&row=${encodeURIComponent("assets:talk.head")}`);
+    await tab(page, "Edit").click();
+    // Off asks for nothing.
+    await expect(dock(page).getByRole("button", { name: "Mouth pictures" })).toHaveCount(0);
+    if (width === 1440) await dock(page).getByLabel("Who talks here").selectOption("warden");
+    else
+      await dock(page)
+        .getByRole("group", { name: "The Warden talks here" })
+        .getByRole("button", { name: "Yes" })
+        .click();
+    // All of the portrait is in view, with the box on it.
+    const box = page.locator(".mouth-box");
+    await expect(box).toBeVisible();
+    const [room, all] = await Promise.all(
+      [".placing-room", ".alone-room"].map((at) => page.locator(at).boundingBox()),
+    );
+    if (!room || !all) throw new Error("no portrait to place on");
+    expect(room.height).toBeGreaterThan(all.height * 0.8);
+    expect(room.y).toBeGreaterThanOrEqual(all.y);
+    expect(room.y + room.height).toBeLessThanOrEqual(all.y + all.height);
+    expect(room.width / room.height).toBeCloseTo(900 / 1200, 2);
+    await box.press("Shift+ArrowDown");
+    await dock(page)
+      .getByRole("group", { name: "Stop at the chin" })
+      .getByRole("button", { name: "Yes" })
+      .click();
+    await dock(page).getByRole("button", { name: "Done" }).click();
+    await expect(box).toHaveCount(0);
+    const { warden } = pack().assets["talk.head"].talks;
+    expect(warden.y).toBeCloseTo(width === 1440 ? 0.41 : 0.42, 3);
+    expect(warden.chin).toBeGreaterThan(warden.y);
+    expect(warden.off).toBeUndefined();
+    if (width === 1200) break;
+    // Turned off, it keeps its place and asks for nothing.
+    await dock(page)
+      .getByRole("group", { name: "The Warden talks here" })
+      .getByRole("button", { name: "No" })
+      .click();
+    await expect.poll(() => pack().assets["talk.head"].talks.warden.off).toBe(true);
+  }
+
+  await dock(page).getByRole("button", { name: "Mouth pictures" }).click();
+  await dock(page)
+    .getByLabel("Choose the mouth pictures")
+    .setInputFiles(await eightMouths());
+  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await expect
+    .poll(() => pack().assets["talk.head.mouths.warden"])
+    .toMatchObject({ kind: "mouth_set", status: "draft", frames: 8, file: expect.any(String) });
+  await dock(page).getByRole("button", { name: "Back to who talks here" }).click();
+  await expect(dock(page)).toContainText("Mouth pictures ready.");
+  // The portrait itself is the one that was there.
+  expect(pack().assets["talk.head"].file).toBe("talk/head.png");
 });
 
 test("a line turned off stays off, and a replaced picture closes the mouth until it is looked at", async ({

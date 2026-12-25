@@ -333,7 +333,9 @@ describe("the request", () => {
     await api.referenceFile("study-a/a.png", source);
     await api.conceptHandoff("concept-1", source).catch(() => undefined);
     await api.concepts(source).catch(() => undefined);
-    expect(limits.mock.calls.flat()).toEqual([60_000, 120_000, 15_000]);
+    // A sound played for the first time may be fetched from the catalog's own site.
+    await api.sounds(22, "steps.zip", source).catch(() => undefined);
+    expect(limits.mock.calls.flat()).toEqual([60_000, 120_000, 15_000, 150_000]);
     expect(asked.every(({ init }) => init?.signal instanceof AbortSignal)).toBe(true);
   });
 

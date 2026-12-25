@@ -5,10 +5,20 @@
 import type { SourceAsset, StackLayer, Talk } from "@dark-tower/pack-core";
 import { stripTransform } from "@dark-tower/stage-player";
 import { useRef, useState } from "react";
+import type { Assets } from "../../../lib/beat-timeline.ts";
 import { type LinePart, NARRATOR, spokenOf } from "../../../lib/line-parts.ts";
 import { MOUTH_NAMES, MOUTH_PICTURES } from "../../../lib/mouths.ts";
+import type { Row } from "../../../lib/rows.ts";
 import type { Candidate } from "../../../lib/server/candidates.ts";
-import { type MouthReason, NEW_PLACE, SMALL_MOUTH, share } from "../../../lib/talking.ts";
+import { packMediaUrl } from "../../../lib/stage.ts";
+import {
+  atomicOf,
+  type MouthReason,
+  NEW_PLACE,
+  SMALL_MOUTH,
+  share,
+  talkOf,
+} from "../../../lib/talking.ts";
 import { asNotice, call } from "../../api.ts";
 import { Field, Step, Two } from "../fields.tsx";
 import { copyText } from "./clipboard.ts";
@@ -104,7 +114,7 @@ export function PlaceOnPicture(props: {
 }
 
 /** Size, tilt, the chin and the image of a stack, while the box is on the picture. */
-export function PlaceFields(props: {
+function PlaceFields(props: {
   placing: Placing;
   layers: readonly StackLayer[];
   busy: boolean;
@@ -197,7 +207,7 @@ export function PlaceFields(props: {
 }
 
 /** Who talks in a picture. */
-export function TalksHere(props: {
+function TalksHere(props: {
   asset: Atomic;
   /** Who says something over it, or has a place on it. */
   talkers: readonly string[];
@@ -211,6 +221,8 @@ export function TalksHere(props: {
   busy: boolean;
   placing: Placing | null;
   fields: React.ReactNode;
+  /** More about a character's mouth in this picture. */
+  under?: ((who: string, talk: Talk) => React.ReactNode) | undefined;
   save: (who: string, talk: Talk) => Promise<boolean>;
   onPlace: (who: string, talk: Talk) => void;
 }) {
@@ -295,7 +307,7 @@ export function TalksHere(props: {
                     </p>
                   </div>
                 )}
-                {here && props.fields}
+                {here ? props.fields : props.under?.(who, talk)}
               </Field>
             )}
           </div>
@@ -325,6 +337,71 @@ export function TalksHere(props: {
       )}
     </>
   );
+}
+
+/** Who talks in a picture, with the box to place while one is being placed. */
+export function TalkPlaces(
+  props: Omit<React.ComponentProps<typeof TalksHere>, "fields" | "onPlace"> & {
+    clip: { id: string; ref: string };
+    setPlacing: (placing: Placing | null) => void;
+    onStart?: () => void;
+  },
+) {
+  const { clip, setPlacing, onStart, ...rest } = props;
+  const { asset, layers, busy, save } = rest;
+  const placing = props.placing?.clip === clip.id ? props.placing : null;
+  const done = async ({ who, talk: placed }: Placing) => {
+    // The place on the pack may have got its mouth pictures since it was opened.
+    const kept = talkOf(asset, who);
+    const { check: _, ...talk } = { ...kept, ...placed };
+    const { mouths = kept?.mouths } = talk;
+    // A chin that was taken away stays away.
+    if (placed.chin === undefined) delete talk.chin;
+    const saved = await save(who, {
+      ...talk,
+      ...(mouths === undefined ? {} : { mouths }),
+      ...(layers.length > 1 ? { image: talk.image ?? layers.length - 1 } : {}),
+    });
+    if (saved) setPlacing(null);
+  };
+  return (
+    <TalksHere
+      {...rest}
+      placing={placing}
+      onPlace={(who, talk) => {
+        onStart?.();
+        setPlacing({ clip: clip.id, ref: clip.ref, who, talk });
+      }}
+      fields={
+        placing && (
+          <PlaceFields
+            placing={placing}
+            layers={layers}
+            busy={busy}
+            set={(talk) => setPlacing({ ...placing, talk })}
+            onCancel={() => setPlacing(null)}
+            onDone={() => void done(placing)}
+          />
+        )
+      }
+    />
+  );
+}
+
+/** The mouth pictures of a place, when they are there and are not a stand-in. */
+export function stripIn(
+  media: ReadonlyMap<string, Row>,
+  assets: Assets,
+  talk: Talk | undefined,
+): { url: string; frames: number } | undefined {
+  if (talk?.mouths === undefined) return undefined;
+  const found = media.get(talk.mouths);
+  return found?.media && !found.standIn
+    ? {
+        url: packMediaUrl(found.media.pack, found.media.file),
+        frames: atomicOf(assets, talk.mouths)?.frames ?? 4,
+      }
+    : undefined;
 }
 
 function Need(props: {

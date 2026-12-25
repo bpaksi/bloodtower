@@ -1236,11 +1236,18 @@ label.desk-field {
   min-height: 0;
 }
 .alone-room {
+  position: relative;
   display: grid;
   min-height: 0;
   padding: 14px;
   overflow: auto;
   place-items: center;
+}
+.alone-room:has(.placing) {
+  container-type: size;
+}
+.alone-room .placing-room > img {
+  max-height: calc(100cqh - 24px);
 }
 .alone-room .fit {
   max-width: 100%;

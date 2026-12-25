@@ -1,7 +1,8 @@
 "use client";
 
 // One piece that no beat plays (#1307), such as a hero's face: the desk without a timeline. The piece is
-// in the middle, and Research, Make, Takes and Details are the same as for a piece of a beat.
+// in the middle, and Research, Make, Takes and Details are the same as for a piece of a beat. Edit is
+// for a picture somebody talks in (#1279): there is nothing else to edit without a beat.
 import { type ReactNode, useMemo, useState } from "react";
 import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
 import { recordedParts, spokenWords } from "../../lib/beat-timeline.ts";
@@ -12,19 +13,23 @@ import { namerOf, STATE_NAMES } from "../../lib/piece-names.ts";
 import type { Row } from "../../lib/rows.ts";
 import type { Candidate } from "../../lib/server/candidates.ts";
 import { packMediaUrl } from "../../lib/stage.ts";
+import { subjectOf } from "../../lib/subject.ts";
+import { atomicOf, talkOf } from "../../lib/talking.ts";
 import { call } from "../api.ts";
 import { type Parts, Recovery, useKept, valuesPart } from "../editors/Recovery.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
 import { TakePicture } from "../takes/TakePicture.tsx";
 import { canEdit, type SaveEntry } from "../takes/useTakeActions.ts";
+import { Field } from "./fields.tsx";
 import { Grip } from "./Grip.tsx";
-import { Tabs, type Tool, toolsOf } from "./Piece.tsx";
+import { stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
 import { speakersOf } from "./people.ts";
 import { Make, type Making } from "./tools/Make.tsx";
 import { PromptWords } from "./tools/PromptWords.tsx";
 import { Research, type Researched, waitingPicks } from "./tools/Research.tsx";
 import { Takes } from "./tools/Takes.tsx";
+import { MakeMouths, PlaceOnPicture, type Placing, stripIn, TalkPlaces } from "./tools/Talking.tsx";
 import { usePictures } from "./tools/usePictures.ts";
 import { LineVoices } from "./tools/Voices.tsx";
 import { usePanels } from "./usePanels.ts";
@@ -67,13 +72,19 @@ export function PieceDesk(props: {
   );
   const speakers = useMemo(() => speakersOf(rows, namer), [rows, namer]);
   const drawn = row.media !== undefined && !row.standIn;
-  const tools = toolsOf(clip?.track ?? "camera").filter((tool) => tool !== "edit");
+  const url = drawn && row.media ? packMediaUrl(row.media.pack, row.media.file) : undefined;
+  const pictured = clip?.track === "picture" && url !== undefined;
+  const tools = toolsOf(clip?.track ?? "camera").filter((tool) => tool !== "edit" || pictured);
   const [dock, setDock] = useState<Tool>(() => {
     const waiting = typeof window === "undefined" ? null : waitingPicks();
     if (waiting?.pack === packId && waiting.beat === beat) return "research";
     return drawn || !tools.includes("make") ? "takes" : "make";
   });
+  const [placing, setPlacing] = useState<Placing | null>(null);
+  /** Whose mouth pictures are being made or chosen. */
+  const [mouthsOf, setMouthsOf] = useState<string | null>(null);
   const [making, setMaking] = useState<Making>({});
+  const [keptMouths, setKept] = useState(0);
   const [researched, setResearched] = useState<Researched>({});
   const [droppedAt, setDroppedAt] = useState(props.dropped);
   if (droppedAt !== props.dropped) {
@@ -109,7 +120,88 @@ export function PieceDesk(props: {
         ? making.parts
         : startingParts(caption, undefined, recordedParts(assets, row.id));
   const state = drawn ? row.status : "missing";
+  const media = new Map(
+    rows.flatMap((item) => (item.section === "assets" ? [[item.id, item]] : [])),
+  );
+  const picture = atomicOf(assets, row.id);
+  const talks = () => {
+    if (!picture || url === undefined) return null;
+    const talk = mouthsOf === null ? undefined : talkOf(picture, mouthsOf);
+    const mouths = talk?.mouths === undefined ? undefined : media.get(talk.mouths);
+    if (mouthsOf !== null && mouths) {
+      const name = `${namer.character(mouthsOf)}'s mouth pictures`;
+      return (
+        <>
+          <p className="beat-saves">
+            <button type="button" className="pill-button" onClick={() => setMouthsOf(null)}>
+              Back to who talks here
+            </button>
+          </p>
+          <Field title={name}>
+            <MakeMouths
+              pack={packId}
+              picture={{ row: row.key, name: title, url }}
+              row={mouths.key}
+              who={mouthsOf}
+              editable={canEdit(mouths)}
+              busy={busy}
+              onKept={() => setKept((count) => count + 1)}
+            />
+          </Field>
+          <Takes
+            key={`${mouths.key} ${keptMouths}`}
+            ctx={ctx}
+            row={mouths}
+            name={name}
+            pictures={pictures}
+            saveEntry={props.saveEntry}
+            nameOf={namer.character}
+            onMake={undefined}
+          />
+        </>
+      );
+    }
+    // Whose face it is comes first, then everybody who has a place on it.
+    const faces = rows.flatMap((item) =>
+      item.section === "characters" && subjectOf(item, rows)?.key === row.key ? [item.id] : [],
+    );
+    return (
+      <TalkPlaces
+        clip={{ id: ALONE_CLIP, ref: row.id }}
+        asset={picture}
+        talkers={[...new Set([...faces, ...Object.keys(picture.talks ?? {})])]}
+        people={speakers}
+        nameOf={namer.character}
+        layers={stackOf(assets, row.id)}
+        ready={(place) => stripIn(media, assets, place) !== undefined}
+        editable={canEdit(row)}
+        busy={busy}
+        placing={placing}
+        setPlacing={setPlacing}
+        save={(who, place) =>
+          ctx.run("save the mouth", async () => {
+            const body = { action: "place", pack: packId, row: row.key, who, talk: place };
+            ctx.afterWrite(
+              await call<Parameters<typeof ctx.afterWrite>[0]>("/api/talking", "POST", {
+                ...body,
+                expected: row.value,
+              }),
+              row.key,
+            );
+          })
+        }
+        under={(who, place) =>
+          place.mouths !== undefined && (
+            <button type="button" className="pill-button" onClick={() => setMouthsOf(who)}>
+              Mouth pictures
+            </button>
+          )
+        }
+      />
+    );
+  };
   const tool = (): ReactNode => {
+    if (dock === "edit") return talks();
     if (dock === "takes")
       return (
         <Takes
@@ -226,6 +318,7 @@ export function PieceDesk(props: {
   const go = (next: Tool) => {
     if (next === "details") return props.onDetails();
     setDock(next);
+    setPlacing(null);
     if (detailed) props.onPiece();
   };
 
@@ -265,8 +358,16 @@ export function PieceDesk(props: {
               )}
             </div>
             <div className="alone-room">
-              {clip.track === "picture" && drawn && row.media ? (
-                <TakePicture url={packMediaUrl(row.media.pack, row.media.file)} alt={title} />
+              {pictured && placing ? (
+                <PlaceOnPicture
+                  url={url}
+                  placing={placing}
+                  name={namer.character(placing.who)}
+                  strip={stripIn(media, assets, placing.talk)}
+                  set={(talk) => setPlacing({ ...placing, talk })}
+                />
+              ) : pictured ? (
+                <TakePicture url={url} alt={title} />
               ) : (
                 <p className="alone-words">{caption ?? props.words ?? title}</p>
               )}

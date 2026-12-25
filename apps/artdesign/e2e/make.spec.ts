@@ -42,6 +42,17 @@ const pastes = (page: Page, text: string) =>
       new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }),
     );
   }, text);
+/** One image of a stack: a dark shape with nothing round it. */
+const cutOut = () =>
+  getSharp(
+    undefined,
+    undefined,
+  )({ create: { width: 1920, height: 1080, channels: 4, background: "#00000000" } })
+    .composite([
+      { input: { create: { width: 300, height: 900, channels: 4, background: "#131" } } },
+    ])
+    .png()
+    .toBuffer();
 const field = (prompt: string, name: string) =>
   new RegExp(`^${name}: (\\S+)`, "m").exec(prompt)?.[1] ?? "";
 
@@ -76,6 +87,67 @@ test("a picture saved from a web page becomes a draft only when it is used", asy
   await expect(words).toHaveValue("The herald, close, at dusk");
 });
 
+test("a stack of 4 comes back with one paste, as one draft take", async ({ page }) => {
+  await openPicture(page);
+  const painting = await picture("#345", 1920, 1080);
+  await dock(page)
+    .getByLabel("Choose the picture")
+    .setInputFiles({ name: "painting.png", mimeType: "image/png", buffer: painting });
+  await dock(page).getByRole("button", { name: "See the takes" }).click();
+  await dock(page)
+    .getByRole("button", { name: /^Take \d+$/ })
+    .last()
+    .click();
+  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
+  await tab(page, "Make").click();
+  await dock(page).getByRole("textbox", { name: "What to make" }).fill("The well at dusk");
+  await dock(page).getByRole("button", { name: "Stack of 4" }).click();
+  await dock(page).getByRole("checkbox").check();
+  const prompt = await copied(page);
+  const names = [...prompt.matchAll(/^\d\. (.+?)(?: \(.*\))?$/gm)].map(([, name]) => name);
+  expect(names).toHaveLength(4);
+  const folder = /^Results folder: (.+)$/m.exec(prompt)?.[1] ?? "";
+  const cut = await cutOut();
+  for (const at of names.keys())
+    writeFileSync(join(folder, `${at + 1}.png`), at === 0 ? painting : cut);
+  const answer = {
+    artdesignTakes: 1,
+    run: field(prompt, "Run"),
+    pack: field(prompt, "Pack"),
+    beat: field(prompt, "Beat"),
+    clip: field(prompt, "Clip"),
+    takes: [
+      {
+        files: names.map((name, at) => ({ name, file: `${at + 1}.png`, travel: at / 10 })),
+        model: "claude-opus-5-6",
+        note: "Four distances",
+      },
+    ],
+  };
+  const list = dock(page).getByRole("list", { name: "Takes" }).getByRole("button");
+  await tab(page, "Takes").click();
+  await expect(list.first()).toBeVisible();
+  // The pack's own are listed before the ones on this computer are read.
+  await expect(dock(page).getByText("Looking for takes…")).toHaveCount(0);
+  const had = await list.count();
+  await tab(page, "Make").click();
+  await pastes(page, JSON.stringify(answer));
+  await expect(dock(page).getByText(/Kept\. A stack of 4 images/)).toBeVisible();
+  await dock(page).getByRole("button", { name: "See the takes" }).click();
+  await expect(list).toHaveCount(had + 1);
+  await list.last().click();
+  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await expect(dock(page).getByText(`A stack of 4: ${names.join(", ")}`)).toBeVisible();
+  await expect
+    .poll(() =>
+      Object.values(pack().assets).filter(
+        (asset) => (asset as { stack?: unknown[] }).stack?.length === 4,
+      ),
+    )
+    .toEqual([expect.objectContaining({ status: "draft" })]);
+});
+
 test("a painting is taken apart, and its stack is used and taken off again", async ({ page }) => {
   await openPicture(page);
   // The fixture's own picture is a flat stand-in, so the piece gets a painting first.
@@ -105,15 +177,7 @@ test("a painting is taken apart, and its stack is used and taken off again", asy
   expect(prompt).toContain("1. Sky (the back)");
   const folder = /^Results folder: (.+)$/m.exec(prompt)?.[1] ?? "";
   writeFileSync(join(folder, "1.png"), await picture("#345", 1920, 1080));
-  const cut = await getSharp(
-    undefined,
-    undefined,
-  )({ create: { width: 1920, height: 1080, channels: 4, background: "#00000000" } })
-    .composite([
-      { input: { create: { width: 300, height: 900, channels: 4, background: "#131" } } },
-    ])
-    .png()
-    .toBuffer();
+  const cut = await cutOut();
   for (const name of ["2.png", "3.png"]) writeFileSync(join(folder, name), cut);
   const answer = {
     artdesignTakes: 1,

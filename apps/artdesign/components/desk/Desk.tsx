@@ -102,10 +102,10 @@ import { Takes } from "./tools/Takes.tsx";
 import {
   MakeMouths,
   MouthNeeds,
-  PlaceFields,
   PlaceOnPicture,
   type Placing,
-  TalksHere,
+  stripIn,
+  TalkPlaces,
 } from "./tools/Talking.tsx";
 import { usePictures } from "./tools/usePictures.ts";
 import { LineVoices } from "./tools/Voices.tsx";
@@ -974,58 +974,28 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     }
     return done;
   };
-  const stripOf = (talk: Talk | undefined) => {
-    const found = talk?.mouths === undefined ? undefined : media.get(talk.mouths);
-    const asset = talk?.mouths === undefined ? undefined : atomicOf(open.assets, talk.mouths);
-    return found?.media && !found.standIn
-      ? { url: packMediaUrl(found.media.pack, found.media.file), frames: asset?.frames ?? 4 }
-      : undefined;
-  };
+  const stripOf = (talk: Talk | undefined) => stripIn(media, open.assets, talk);
   const placedPicture = placing && media.get(placing.ref)?.media;
   const placedUrl = placedPicture && packMediaUrl(placedPicture.pack, placedPicture.file);
   const talksHere = (item: PictureClip) => {
     const found = media.get(item.ref);
     const asset = atomicOf(open.assets, item.ref);
     if (!found?.media || found.standIn || !asset) return null;
-    const layers = stackOf(open.assets, item.ref);
     return (
-      <TalksHere
+      <TalkPlaces
+        clip={item}
         asset={asset}
         talkers={talkersOf(timeline, open.assets, item.id)}
         people={people}
         nameOf={namer.character}
-        layers={layers}
+        layers={stackOf(open.assets, item.ref)}
         ready={(talk) => talk.mouths !== undefined && there(talk.mouths)}
         editable={canEdit(found)}
         busy={busy}
-        placing={placing?.clip === item.id ? placing : null}
+        placing={placing}
+        setPlacing={setPlacing}
+        onStart={stop}
         save={(who, talk) => savePlace(item, who, talk)}
-        onPlace={(who, talk) => {
-          stop();
-          setPlacing({ clip: item.id, ref: item.ref, who, talk });
-        }}
-        fields={
-          placing && (
-            <PlaceFields
-              placing={placing}
-              layers={layers}
-              busy={busy}
-              set={(talk) => setPlacing({ ...placing, talk })}
-              onCancel={() => setPlacing(null)}
-              onDone={() => {
-                // The place on the pack may have got its mouth pictures since it was opened.
-                const kept = talkOf(asset, placing.who);
-                const { check: _, ...talk } = { ...kept, ...placing.talk };
-                const { mouths = kept?.mouths } = talk;
-                void savePlace(item, placing.who, {
-                  ...talk,
-                  ...(mouths === undefined ? {} : { mouths }),
-                  ...(layers.length > 1 ? { image: talk.image ?? layers.length - 1 } : {}),
-                }).then((done) => done && setPlacing(null));
-              }}
-            />
-          )
-        }
       />
     );
   };

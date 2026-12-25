@@ -38,6 +38,9 @@ import { LineTimingNote, StagePreview, useAnchors } from "./StagePreview.tsx";
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 type Pool = Extract<SourceAsset, { type: "pool" }>;
 
+/** An earlier mouth map is kept with the takes that were replaced, and is nothing to hear (#1279). */
+const isMap = (file: string) => file.endsWith(".json");
+
 const MEDIA_ERRORS: Record<number, string> = {
   1: "MEDIA_ERR_ABORTED",
   2: "MEDIA_ERR_NETWORK",
@@ -356,7 +359,7 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
                   pools={poolsWith(ctx.rows, ctx.row.id)}
                   takes={{
                     file: draft.file,
-                    rejects: draft.rejects ?? [],
+                    rejects: (draft.rejects ?? []).filter((file) => !isMap(file)),
                     render: (file) => (
                       <Audition src={url(file)} label={file} onError={ctx.notify} />
                     ),
@@ -364,7 +367,8 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
                       const next: Atomic = { ...draft, status: isDraft ? "draft" : draft.status };
                       if (file === undefined) delete next.file;
                       else next.file = file;
-                      if (rejects.length > 0) next.rejects = rejects;
+                      const kept = [...rejects, ...(draft.rejects ?? []).filter(isMap)];
+                      if (kept.length > 0) next.rejects = kept;
                       else delete next.rejects;
                       setDraft(next);
                     },

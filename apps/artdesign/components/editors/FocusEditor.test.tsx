@@ -650,6 +650,23 @@ describe("audio and tower editors", () => {
     expect(ctx.notify).toHaveBeenCalledWith(expect.objectContaining({ code: "GF_MEDIA_LOAD" }));
   });
 
+  it("never offers an earlier mouth map as a take, and keeps it", () => {
+    const map = "media/map-abc/mouth.json";
+    const base = structuredClone(basePack);
+    Object.assign(base.assets["hall-voice"] as object, { rejects: ["vo/old.wav", map] });
+    const { ctx } = setup("base", "assets:hall-voice", { base });
+    openTab("Media & Takes");
+    expect(screen.getAllByText("vo/old.wav").length).toBeGreaterThan(0);
+    expect(screen.queryByText(map)).toBeNull();
+    type("New take file", "vo/new.wav");
+    fireEvent.click(screen.getByRole("button", { name: "Add take" }));
+    save();
+    expect(calls(ctx.save)[0]?.[0]).toMatchObject({
+      file: "vo/new.wav",
+      rejects: expect.arrayContaining(["vo/old.wav", map]),
+    });
+  });
+
   it("saves the spoken text", () => {
     const { ctx } = setup("base", "assets:hall-voice");
     type("Spoken text", "Who goes there?");

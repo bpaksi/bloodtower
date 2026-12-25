@@ -203,7 +203,7 @@ A 3-column desktop layout under a top bar.
 - **Studio drawer:** `Missing (N)` opens a slide-over drawer holding Needs, batch Render, Art Direction and Drop-in. It replaces the permanent Studio banner.
 - **Left sidebar:** the game buckets and the item list.
 - **Center Stage Canvas:** the live preview of the selected item, with its transport controls centred.
-- **Right inspector:** underline tabs, tailored to the item's type, with a single sticky **`Discard / Save`** footer. Every edit saves through it, including mouth-anchor drags and arrow-key nudges. Nothing auto-saves.
+- **Right inspector:** underline tabs, tailored to the item's type, with a single sticky **`Discard / Save`** footer. Every edit saves through it, including mouth-anchor drags and arrow-key nudges. Nothing auto-saves here. On the desk, a mouth placed on a picture is saved when you choose **Done**, and turning talking on or off is saved at once, because the place belongs to the picture and not to the beat (#1279).
 
 ## Game buckets
 

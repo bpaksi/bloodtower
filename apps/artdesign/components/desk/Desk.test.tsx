@@ -345,6 +345,36 @@ it("shows how far the ground and what stands on it go, with nothing to change th
   }
 });
 
+it("stops an image at the furthest it can travel, and says that its edge would show", async () => {
+  const stack = [
+    { name: "Sky", file: "img/sky.webp", travel: 0.02 },
+    { name: "Mist", file: "img/mist.webp", travel: 0.2, drift: 0.1 },
+    { name: "Gate", file: "img/gate.webp", travel: 0.3 },
+  ];
+  await open({ pack: packWith({ road: { ...atomic("image", "img/road.webp"), stack } }) });
+  fireEvent.click(piece(/^Road/));
+  fireEvent.click(tools().getByRole("button", { name: "Add a movement" }));
+  const says = "The most it can go. Further, its edge would show.";
+  const row = (name: string) => tools().getByText(name).parentElement as HTMLElement;
+  expect(tools().queryByText(says)).toBeNull();
+  // One that drifts by itself has less to spare.
+  for (const [name, most] of [
+    ["Gate", 0.35],
+    ["Mist", 0.25],
+  ] as const) {
+    for (let n = 0; n < 5; n++)
+      fireEvent.click(tools().getByRole("button", { name: `More ${name}` }));
+    expect(row(name).textContent).toContain(says);
+    expect(row(name).textContent).toContain(`${Math.round(most * 100)}%`);
+  }
+  expect(tools().getAllByText(says)).toHaveLength(2);
+  for (let n = 0; n < 3; n++) fireEvent.click(tools().getByRole("button", { name: "Less Sky" }));
+  fireEvent.click(saves() as HTMLElement);
+  expect(sent().timeline.clips).toContainEqual(
+    expect.objectContaining({ track: "camera", travel: [0, 0.25, 0.35] }),
+  );
+});
+
 it("saves with what the beat was when it was opened, and then has nothing left to save", async () => {
   await open();
   fireEvent.click(piece(/^Wind/));

@@ -213,7 +213,11 @@ export async function applyBeat(
         there.file === undefined;
       if (!empty && (there !== undefined || rows.has(id)))
         throw new GfError("GF_ASSET_EXISTS", `The pack already has a piece called ${id}.`);
-      const made = { ...there, ...piece } as SourceAsset;
+      // The page copied the rest when the sound was placed, and the words may have changed since.
+      const { file, status, lore } = piece as Extract<SourceAsset, { type: "atomic" }>;
+      const made = (
+        there === undefined ? piece : { ...(lore ? { lore } : {}), ...there, file, status }
+      ) as SourceAsset;
       fresh[id] = made;
       assets[id] = made;
     }

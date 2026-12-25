@@ -658,7 +658,14 @@ async function takeSaved(
   const { path, link, piece, results, saved, now } = from;
   const { file, mood } = saved;
   const full = join(results, file);
-  const before = await lstat(full);
+  // Moved or renamed since the folder was listed, as a cloud folder does: there is nothing to take.
+  const fileAt = (at: string) =>
+    lstat(at).catch((error: unknown) => {
+      if (codeOf(error) === "ENOENT") return undefined;
+      throw error;
+    });
+  const before = await fileAt(full);
+  if (!before) return undefined;
   const known = (item: Taken) =>
     item.file === file && item.size === before.size && item.mtimeMs === before.mtimeMs;
   if (link.taken.some(known)) return undefined;
@@ -666,8 +673,13 @@ async function takeSaved(
   if (before.isFile() && (before.size === 0 || before.blocks === 0)) return "waiting";
   if (now() - before.ctimeMs < SETTLED_MS) return "waiting";
   const bytes = await readResult(results, file, PICTURE_MAX_BYTES);
-  const after = await lstat(full);
-  if (after.size !== before.size || after.ctimeMs !== before.ctimeMs || after.ino !== before.ino)
+  const after = await fileAt(full);
+  if (
+    !after ||
+    after.size !== before.size ||
+    after.ctimeMs !== before.ctimeMs ||
+    after.ino !== before.ino
+  )
     return "waiting";
   refuseWrongKind("picture", basename(file), bytes);
   const picture = await openPicture(root, bytes);
