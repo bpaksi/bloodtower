@@ -1670,6 +1670,41 @@ describe("merge-policy clean-merge approval carry-forward (#923)", () => {
       ),
       [],
     );
+
+    // Critical/auth test path -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(HEAD, makeGit("M\tapps/bloodtower/src/server/auth.test.ts", "")),
+      [],
+    );
+
+    // Added test.only / it.fails -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(
+        HEAD,
+        makeGit(
+          "M\tapps/bloodtower/src/web/Screen.test.ts",
+          'diff --git a/apps/bloodtower/src/web/Screen.test.ts b/apps/bloodtower/src/web/Screen.test.ts\n--- a/apps/bloodtower/src/web/Screen.test.ts\n+++ b/apps/bloodtower/src/web/Screen.test.ts\n@@ -1 +1 @@\n-test("works", () => {});\n+test.only("works", () => {});\n',
+        ),
+      ),
+      [],
+    );
+    assert.deepEqual(
+      carryForwardAncestors(
+        HEAD,
+        makeGit(
+          "M\tapps/bloodtower/src/web/Screen.test.ts",
+          'diff --git a/apps/bloodtower/src/web/Screen.test.ts b/apps/bloodtower/src/web/Screen.test.ts\n--- a/apps/bloodtower/src/web/Screen.test.ts\n+++ b/apps/bloodtower/src/web/Screen.test.ts\n@@ -1 +1 @@\n-it("works", () => {});\n+it.fails("works", () => {});\n',
+        ),
+      ),
+      [],
+    );
+
+    // Unreadable diff (git diff throws) -> fails closed.
+    const failingDiffGit = (args) => {
+      if (args[0] === "diff") throw new Error("git diff failed");
+      return makeGit("M\tapps/bloodtower/src/e2e/tests/helpers.ts", "")(args);
+    };
+    assert.deepEqual(carryForwardAncestors(HEAD, failingDiffGit), []);
   });
 });
 

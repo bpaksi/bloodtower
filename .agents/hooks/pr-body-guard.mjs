@@ -21,6 +21,28 @@ const SHELLS = new Set(["bash", "sh", "zsh"]);
 // already checked it ends where bash ends it, and written it out in this shape.
 const HEREDOC = /^\$\(\s*cat\s+<<-?\s*(['"]?)(\w+)\1[ \t]*\n([\s\S]*?)\n[ \t]*\2[ \t]*\n?\s*\)$/;
 const HEREDOC_START = /^\$\(\s*cat\s+<<(-?)\s*(['"]?)(\w+)\2[ \t]*\n/;
+const STANDALONE_HEREDOC_START = /^<<(-?)[ \t]*(['"]?)(\w+)\2[ \t]*(?=\n)/;
+
+/**
+ * At a standalone `<<` (not `<<<` and not inside `$(cat <<...)`) at `i`: skips the heredoc body
+ * up to its delimiter line, matching bash's reading. Returns the index of the end of the
+ * delimiter line, or undefined when the delimiter is missing or ambiguous.
+ */
+const standaloneHeredocEnd = (command, i) => {
+  const start = STANDALONE_HEREDOC_START.exec(command.slice(i));
+  if (!start) return undefined;
+  const [head, dash, , delimiter] = start;
+  let at = i + head.length + 1;
+  for (;;) {
+    const nl = command.indexOf("\n", at);
+    const stop = nl === -1 ? command.length : nl;
+    const line = command.slice(at, stop);
+    const bare = dash ? line.replace(/^\t+/, "") : line;
+    if (bare === delimiter) return stop - 1;
+    if (bare.trim() === delimiter || nl === -1) return undefined;
+    at = nl + 1;
+  }
+};
 
 const SUBSTITUTION = /\$\(|`|\$\{?\w/;
 
@@ -126,7 +148,14 @@ const markLiterals = (command) => {
       continue;
     }
     if (char === "$" && next === "'" && !inDouble) return { unsure: UNREADABLE.ansiC };
-    if (char === "<" && next === "<" && !inDouble) return { unsure: UNREADABLE.heredoc };
+    if (char === "<" && next === "<" && !inDouble) {
+      const end = command[i + 2] === "<" ? undefined : standaloneHeredocEnd(command, i);
+      if (end === undefined) return { unsure: UNREADABLE.heredoc };
+      out += "\n";
+      wordStart = true;
+      i = end;
+      continue;
+    }
     wordStart = false;
     if (char === "$" && next === '"' && !inDouble) {
       // `$"..."` is a double-quoted string.
@@ -185,7 +214,7 @@ const parseRepoFlag = (args) => {
       repo = args[i].slice("--repo=".length);
       i += 1;
     } else if (/^-R./.test(args[i])) {
-      repo = args[i].slice(2);
+      repo = args[i].slice(2).replace(/^=/, "");
       i += 1;
     } else break;
   }
@@ -202,36 +231,40 @@ const repoTarget = (beforeRepo, afterArgs) => {
     } else if (arg.startsWith("--repo=")) {
       repo = arg.slice("--repo=".length);
     } else if (/^-R./.test(arg)) {
-      repo = arg.slice(2);
+      repo = arg.slice(2).replace(/^=/, "");
     }
   }
   return repo;
 };
 
-/** True when `-R`/`--repo` explicitly targets a repository other than Bloodtower. */
+/**
+ * True when `-R`/`--repo` explicitly targets a repository other than Bloodtower.
+ * Fails closed (returns false, enforcing Bloodtower's template) on substitutions or any form
+ * that resolves to `bpaksi/bloodtower` (including `git@github.com:bpaksi/bloodtower`, `.git`,
+ * trailing slashes, or `-R=bpaksi/bloodtower`).
+ */
 const isOtherRepo = (repo) => {
-  if (!repo) return false;
+  if (!repo || SUBSTITUTION.test(repo)) return false;
   const clean = restoreLiterals(repo)
     .trim()
     .toLowerCase()
-    .replace(/\.git$/, "");
+    .replace(/\.git$/, "")
+    .replace(/\/+$/, "");
   if (!clean) return false;
-  return clean !== "bpaksi/bloodtower" && !clean.endsWith("/bpaksi/bloodtower");
+  return !(clean === "bpaksi/bloodtower" || /(?:^|[:/])bpaksi\/bloodtower$/.test(clean));
 };
 
 /**
  * The `gh pr create` (or `gh pr new`) calls in a shell command, looking inside `bash -c "..."`:
  * `{ verb, args, unreadable }`, with literal backticks and `$` still as their stand-ins.
- * When the guard cannot follow the command's quoting and the command mentions gh, pr and create/new,
- * it returns one call with `unreadable` set, so the guard refuses the whole command.
+ * When the guard cannot follow the command's quoting and the command mentions gh and pr, it
+ * returns one call with `unreadable` set, so the guard refuses the whole command.
  */
 const createCalls = (command, depth = 0) => {
   const { text, unsure } = markLiterals(command);
   if (unsure) {
     const words = flat(command);
-    if (!/\bgh\b/.test(words) || !/\bpr\b/.test(words) || !/\b(?:create|new)\b/.test(words)) {
-      return [];
-    }
+    if (!/\bgh\b/.test(words) || !/\bpr\b/.test(words)) return [];
     const verb = /\bpr\s+new\b/.test(words) ? "new" : "create";
     return [{ verb, args: [], unreadable: unsure }];
   }
