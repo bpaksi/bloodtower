@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TOWER_SETTINGS, type TowerView } from "../../lib/tower-view.ts";
 import { TowerButton } from "./TowerButton.tsx";
+import { holdTower } from "./useTower.ts";
 
 class Stream {
   static open: Stream[] = [];
@@ -61,6 +62,26 @@ it("listens once however many show it, and stops with the last", async () => {
   expect(Stream.open[0]?.close).not.toHaveBeenCalled();
   second.unmount();
   expect(Stream.open[0]?.close).toHaveBeenCalledTimes(1);
+});
+
+const see = (state: "visible" | "hidden") => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+};
+it("holds no connection while it is hidden, unless it plays", async () => {
+  render(<TowerButton />);
+  await say({ step: "ready" });
+  see("hidden");
+  expect(Stream.open[0]?.close).toHaveBeenCalledTimes(1);
+  expect(tower().textContent).toBe("TowerConnected");
+  see("visible");
+  expect(Stream.open).toHaveLength(2);
+  const letGo = holdTower();
+  see("hidden");
+  expect(Stream.open[1]?.close).not.toHaveBeenCalled();
+  letGo();
+  letGo();
+  expect(Stream.open[1]?.close).toHaveBeenCalledTimes(1);
 });
 
 it("asks nothing until Connect, then counts the seconds", async () => {

@@ -151,6 +151,10 @@ it("lets go of the Tower before it ends the windows' streams", async () => {
   await desk.close();
   expect(end).toHaveBeenCalledTimes(1);
   await expect(desk.connect()).rejects.toMatchObject({ code: "GF_TOWER" });
+  // An open window connects again by itself. Kept, its stream would stop ArtDesign from closing.
+  const again = vi.fn();
+  desk.watch("one", () => {}, again);
+  expect(again).toHaveBeenCalledTimes(1);
 });
 
 it("puts the state in words", () => {

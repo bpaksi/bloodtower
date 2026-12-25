@@ -186,11 +186,21 @@ export function createTowerRuns(options: {
         log.warn("tower-late", `The window fell behind, so clip ${clip} was left out.`);
     },
 
-    /** Pause, a jump, Stop or the end. A word about an older run leaves a newer one alone. */
+    /** Pause, a jump or Stop. A word about an older run leaves a newer one alone. */
     rest: (window: string, run: number): void => {
       const own = windowOf(window);
       own.ended = Math.max(own.ended, run);
       if (current?.window === window && current.run <= run) void end();
+    },
+
+    /** The beat played to its end: what it asked for already has its turn, and then it rests. */
+    finish: (window: string, run: number): void => {
+      const own = mine(window, run);
+      if (!own) return;
+      const over = async () => {
+        if (current === own) void end();
+      };
+      void (lights()?.inTurn(over) ?? over());
     },
 
     /** Whatever plays is over. Settles when the lights are back, or forgotten without a Tower. */

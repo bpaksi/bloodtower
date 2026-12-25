@@ -106,6 +106,21 @@ it("sends each clip once, and puts the lights back at the end", async () => {
   expect(say()).toBe(0);
 });
 
+it("sends a last sound that waits for the Tower before the beat's end rests it", async () => {
+  await light();
+  desk.runs.restore("one", 1);
+  desk.runs.send("one", 1, "wolves", SOUND, Date.now());
+  desk.runs.finish("one", 1);
+  await wait(3000);
+  expect(ids()).toEqual(["lighting.set", "lighting.set", "sound.play-stateful"]);
+  expect(desk.view().playing).toBeNull();
+  // An old end leaves a newer Play alone.
+  desk.runs.play("one", 2);
+  desk.runs.finish("one", 1);
+  await wait(100);
+  expect(desk.view().playing).toEqual({ window: "one", run: 2 });
+});
+
 it("puts the lights back on a pause, a new Play, another window, a closed one and a Disconnect", async () => {
   const ways: [string, (run: number) => void, number][] = [
     ["rest", (run) => desk.runs.rest("one", run), 600],

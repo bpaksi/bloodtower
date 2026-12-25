@@ -115,7 +115,7 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   await timeline.getByRole("button", { name: "Play" }).click();
   await expect
     .poll(() => words(asked), { timeout: 30_000 })
-    .toEqual(["play", "send wolves", "send doorways", "restore", "rest"]);
+    .toEqual(["play", "send wolves", "send doorways", "restore", "finish"]);
   const [, wolves, doorways, restore] = asked;
   for (const [step, at] of [
     [wolves, 3.5],
@@ -126,6 +126,12 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   await tower(page).click();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
   await page.keyboard.press("Escape");
+
+  // Opening the page again sends nothing.
+  asked.length = 0;
+  await page.reload();
+  await expect(tower(page)).toContainText("Practice Tower");
+  expect(asked).toEqual([]);
   await disconnect(page);
 });
 

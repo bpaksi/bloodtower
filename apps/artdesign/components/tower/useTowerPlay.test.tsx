@@ -96,7 +96,7 @@ it("sends each clip at its time, and rests after the end", async () => {
   await run(0, 5000);
   play.end(5000);
   await vi.advanceTimersByTimeAsync(500);
-  expect(said()).toEqual(["play 0", "send a 1000", "send b 2000", "restore 5000", "rest 5050"]);
+  expect(said()).toEqual(["play 0", "send a 1000", "send b 2000", "restore 5000", "finish 5050"]);
   expect(asked.every(({ body }) => body.window === PAGE)).toBe(true);
   expect(asked.filter(({ body }) => body.action === "alive").length).toBeGreaterThanOrEqual(4);
   // The due time is on the server's own clock, as both are on one Mac.
@@ -110,10 +110,20 @@ it("adds the delay once, and goes on for as long after the end", async () => {
   await run(0, 4950);
   play.end(5000);
   await vi.advanceTimersByTimeAsync(1000);
-  expect(said()).toEqual(["play 0", "send a 1500", "send b 2500", "restore 5500", "rest 5500"]);
+  expect(said()).toEqual(["play 0", "send a 1500", "send b 2500", "restore 5500", "finish 5500"]);
   expect(asked.find(({ body }) => body.clip === "a")?.body.command).toMatchObject({
     params: { soundIndex: 74, volume: 1 },
   });
+});
+
+it("ends with a beat that was made shorter while it played", async () => {
+  render(<Player />);
+  await say({ settings: { delayMs: 200, volume: 1 } });
+  play.begin(0);
+  await run(0, 2450);
+  play.end(2500);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(said()).toEqual(["play 0", "send a 1200", "send b 2200", "finish 2700"]);
 });
 
 it("rests at once on Stop, and sends nothing more", async () => {

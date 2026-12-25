@@ -7,7 +7,7 @@ import { PAGE } from "../../lib/recovery.ts";
 import { ALIVE_MS } from "../../lib/tower-play.ts";
 import { asNotice, type Notice } from "../api.ts";
 import { DelaySlider } from "../tower/TowerButton.tsx";
-import { askTower } from "../tower/useTower.ts";
+import { askTower, holdTower } from "../tower/useTower.ts";
 import { useRuns } from "../tower/useTowerPlay.ts";
 
 /** Far below the three a second that can harm. */
@@ -33,6 +33,7 @@ export function DelayTest() {
   };
   useEffect(() => {
     if (run === null) return;
+    const letGo = holdTower();
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const later = (at: number, what: () => void) => {
       const timer = setTimeout(
@@ -66,6 +67,7 @@ export function DelayTest() {
       clearInterval(alive);
       setWhite(false);
       ask(run, { action: "rest" }, true);
+      letGo();
     };
   }, [run, ask]);
 

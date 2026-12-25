@@ -38,7 +38,12 @@ export async function GET(request: Request): Promise<Response> {
       cancel: () => stop(),
     });
     return new Response(stream, {
-      headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
+      headers: {
+        "content-type": "text/event-stream",
+        "cache-control": "no-store",
+        // Kept for the window's next try, the connection would hold Next back when ArtDesign closes.
+        connection: "close",
+      },
     });
   } catch (error) {
     return errorResponse(error, "Tower state");
@@ -48,7 +53,7 @@ export async function GET(request: Request): Promise<Response> {
 /**
  * POST { action }. For the Tower itself: "connect", "calibrate", "disconnect", or "set" with a
  * delayMs or a volume. For a beat, with { window, run }: "play", "send", "restore", "flash",
- * "alive", "missed" and "rest". And "stage", a problem in the full-screen window.
+ * "alive", "missed", "finish" and "rest". And "stage", a problem in the full-screen window.
  */
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -98,6 +103,9 @@ export async function POST(request: Request): Promise<Response> {
         break;
       case "rest":
         desk.runs.rest(...from());
+        break;
+      case "finish":
+        desk.runs.finish(...from());
         break;
       case "stage":
         desk.stage(
