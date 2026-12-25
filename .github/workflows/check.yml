@@ -310,9 +310,9 @@ jobs:
           SHARD: ${{ matrix.shard }}
           # `--shard` cuts the listed tests into contiguous slices; these weights balance the
           # 542-test suite across 16 shards (3 workers per 4-vCPU runner; 16 shards + 1 suite +
-          # 2 artdesign = 19 concurrent jobs max, <20 GitHub public limit) from 2-run mean
-          # 3-worker timings (51809752760 + 51810942944; est. 134s-156s Playwright wall/shard).
-          PWTEST_SHARD_WEIGHTS: "61:36:31:23:32:31:25:24:23:17:35:60:30:24:47:43"
+          # 2 artdesign = 19 concurrent jobs max, <20 GitHub public limit) from 3-run mean
+          # 3-worker timings (51809752760, 51810942944, 51812138742).
+          PWTEST_SHARD_WEIGHTS: "62:37:30:24:34:30:26:22:22:17:37:56:31:26:45:43"
         shell: bash
         run: |
           set -uo pipefail
