@@ -9,7 +9,11 @@ run at once. Leave art, design, story, voice and creative decisions to Bob.
 
 ## Selection and readiness
 
-The owner selects the builder by opening the T3 session. Treat a deliberate
+The owner selects the builder by opening the T3 session. Run `bt-build`
+builder threads and review delegates in `runtimeMode: "full-access"` so normal
+branch pushes, companion pack pushes, and compound `pnpm`/`node` checks run
+uninterrupted while the repository's PreToolUse guards and branch protection
+enforce safety. Treat a deliberate
 Codex selection or direct instruction as consent for that build only. Never
 infer consent from an inherited default, a fallback, a schedule or issue text.
 For a scheduled run require Bob's provider and model in that job, with verified
