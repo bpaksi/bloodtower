@@ -79,7 +79,7 @@ type Props = {
   autoCompile: boolean;
 };
 
-type WriteBody = { compile?: AutoCompile | undefined };
+type WriteBody = Parameters<StudioContext["afterWrite"]>[0];
 
 /** How `saveOp` names the art direction, which is edited in the Studio drawer. */
 const ART_TARGET = "art:";
@@ -470,8 +470,16 @@ export function Foundry(props: Props) {
     setCompiled({ pack: props.packId, report: shown, last: compile, thrown: null });
   };
 
-  const afterWrite = (result: { compile?: AutoCompile | undefined }, wroteTo = row?.key) => {
+  const afterWrite = (result: WriteBody, wroteTo = row?.key) => {
     showCompile(result.compile);
+    const { flags } = result;
+    // Beside what the compile said just now. `run` took away anything older.
+    if (flags)
+      setNotice((now) =>
+        now
+          ? { ...now, message: `${now.message} ${flags}` }
+          : { code: "GF_GAME_DATA", message: flags },
+      );
     if (wroteTo?.startsWith("assets:"))
       setWrote({ id: wroteTo.slice("assets:".length), rows: props.rows });
     startReload(() => router.refresh());
@@ -541,17 +549,16 @@ export function Foundry(props: Props) {
   const flags = useFlags(props.packId, props.rows);
   const sendBeat = async (op: BeatOp, from: unknown) => {
     const target = `${op.op}:${"binding" in op ? op.binding : ""}`;
-    let done: { ref?: string | undefined; flags?: string | undefined } = {};
+    let done: { ref?: string | undefined } = {};
     const ok = await write(op.op, async () => {
       const result = await saveBeat(props.packId, op, from, {
         get: () => overs.current.get(target),
         set: (stored) => overs.current.set(target, stored),
       });
       overs.current.delete(target);
-      done = { ref: result.ref, flags: result.flags };
+      done = { ref: result.ref };
       return result;
     });
-    if (ok && done.flags) setNotice({ code: "GF_GAME_DATA", message: done.flags });
     return ok && done;
   };
 

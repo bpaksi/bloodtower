@@ -61,7 +61,11 @@ export const asNotice = (error: unknown): Notice =>
     ? (error as Notice)
     : { code: "GF_INTERNAL", message: String(error) };
 
-type Written = { compile?: AutoCompile | undefined };
+type Written = {
+  compile?: AutoCompile | undefined;
+  /** What went wrong with the flags from play before the write, in words. */
+  flags?: string | undefined;
+};
 
 async function save(
   url: string,
@@ -118,7 +122,7 @@ export const saveBeat = (
   op: BeatOp,
   opened: unknown,
   over: { get: () => unknown; set: (stored: unknown) => void },
-): Promise<Written & { ref?: string | undefined; flags?: string | undefined }> => {
+): Promise<Written & { ref?: string | undefined }> => {
   const newer = over.get();
   return call(
     "/api/authoring",
