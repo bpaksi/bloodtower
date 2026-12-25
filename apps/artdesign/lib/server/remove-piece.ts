@@ -2,8 +2,8 @@
 // release, whether a beat plays them or not, and neither has a file that would go with it. Nothing
 // else can be removed here, and nothing that any pack still names. Server-only.
 import { errorText, GfError } from "../errors.ts";
-import { isRemovable } from "../leftovers.ts";
 import { isObject } from "../objects.ts";
+import { isRemovable } from "../removable.ts";
 import type { Config } from "./config.ts";
 import { rawOf, writePack } from "./edit.ts";
 import { listPacks, readAuthoring, readPackFile, type Workspace } from "./packs.ts";
