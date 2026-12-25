@@ -34,9 +34,24 @@ const beat = (await answer.json()) as Beat;
 const own = <T,>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
 
+/** What the player asked for and has not got yet, such as a mouth map. */
+let asked = 0;
+const ask = window.fetch.bind(window);
+window.fetch = async (...request) => {
+  asked += 1;
+  try {
+    const got = await ask(...request);
+    const body = await got.arrayBuffer();
+    return new Response(body, { status: got.status, headers: got.headers });
+  } finally {
+    asked -= 1;
+  }
+};
+
 const library: StageLibrary = {
   assets: beat.assets,
   characters: beat.characters,
+  batsUrl: "/landing/bats.json",
   resolveUrl: (file) => `/${file.split("/").map(encodeURIComponent).join("/")}`,
   loadLineTiming: async (file) => own(beat.timings, file),
 };
@@ -60,6 +75,8 @@ async function loaded(): Promise<void> {
           }),
     ),
   );
+  // A canvas has its own files: its masks, its fire and its bats.
+  while (document.querySelector(".stage-living[data-loading]") !== null || asked > 0) await drawn();
   // The mouth is a background, which has no load event of its own.
   const mouth = document.querySelector<HTMLElement>(".stage-mouth");
   const styles = mouth === null ? undefined : getComputedStyle(mouth);
@@ -87,6 +104,10 @@ function onShow() {
       opacity: Number(picture.style.opacity),
       ...(picture.style.clipPath === "" ? {} : { wipe: picture.style.clipPath }),
       images: [...picture.querySelectorAll("img")].map((image) => image.style.transform),
+      // Whether the graphics card draws it, with its effects. The images above are then under it.
+      ...(picture.dataset.living === undefined
+        ? {}
+        : { living: picture.querySelector("[data-drawn]") !== null }),
     }));
   const veil = Number(document.querySelector<HTMLElement>(".stage-veil")?.style.opacity ?? 0);
   const speaker = document.querySelector<HTMLElement>(".stage-speaker");
@@ -122,6 +143,7 @@ const place = (ms: number, atKey: number) =>
         atKey={atKey}
         muted
         reducedMotion={false}
+        quality={{ width: 1920, effects: true }}
         onError={(message, code, clip) => {
           const known = problems.some((one) => one.message === message && one.clip === clip);
           if (!known) problems.push({ code, message, ...(clip === undefined ? {} : { clip }) });

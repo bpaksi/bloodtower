@@ -1,6 +1,14 @@
 "use client";
 
-import type { Pool, Presentation, RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
+import {
+  beatsFrom,
+  type Pool,
+  type Presentation,
+  positionAt,
+  type RuntimeAsset,
+  type RuntimePack,
+  type Timeline,
+} from "@dark-tower/pack-core";
 import {
   planAsset,
   type StageErrorCode,
@@ -8,11 +16,12 @@ import {
   StagePlayer,
 } from "@dark-tower/stage-player";
 import type { StageBeatView } from "bloodtower-protocols";
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { reportAudioStartRefused } from "../../lib/audio/audioError.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
+import { BATS_CONFIG_URL } from "../title/inkBats.ts";
 import { type StageTimelineNow, setStageLine, setStageTimeline } from "./stageTimeline.ts";
 
 /*
@@ -80,6 +89,7 @@ export const stageLibraryFor = (
 ): StageLibrary => ({
   assets: withoutCaptionText(manifest.assets),
   characters: manifest.characters,
+  batsUrl: BATS_CONFIG_URL,
   resolveUrl: (file) =>
     `${origin}/packs/${encodeURIComponent(packId)}/media/${file
       .split("/")
@@ -162,6 +172,11 @@ export const pinnedStageLibrary = (
   return { ...library, assets, characters };
 };
 
+const lookupIn =
+  (library: StageLibrary) =>
+  (id: string): RuntimeAsset | undefined =>
+    Object.hasOwn(library.assets, id) ? library.assets[id] : undefined;
+
 /** The assets an asset plays, itself among them. */
 const hasVoice = (assets: Readonly<Record<string, RuntimeAsset>>, ref: string): boolean => {
   const asset = Object.hasOwn(assets, ref) ? assets[ref] : undefined;
@@ -172,15 +187,25 @@ const hasVoice = (assets: Readonly<Record<string, RuntimeAsset>>, ref: string): 
 /**
  * The library for the heroes' first arrival as day 1 opens (#1183): the scene without the steps that
  * speak, because the opening has just said them. A scene that only speaks is left as it is. A
- * timeline loses its lines and their mouths in the same way.
+ * timeline loses its lines and their mouths in the same way, and so does every one its ending leads to.
  */
 export const silentArrivalLibrary = (library: StageLibrary, ref: string | null): StageLibrary => {
   const chain =
     ref !== null && Object.hasOwn(library.assets, ref) ? library.assets[ref] : undefined;
   if (ref !== null && chain?.type === "timeline") {
-    const clips = chain.clips.filter((clip) => clip.track !== "dialogue" && clip.track !== "mouth");
-    if (clips.length === 0) return library;
-    return { ...library, assets: { ...library.assets, [ref]: { ...chain, clips } } };
+    const assets: Record<string, RuntimeAsset> = { ...library.assets };
+    let changed = false;
+    for (const id of beatsFrom(lookupIn(library), ref)) {
+      const beat = assets[id];
+      if (beat?.type !== "timeline") continue;
+      const clips = beat.clips.filter(
+        (clip) => clip.track !== "dialogue" && clip.track !== "mouth",
+      );
+      if (clips.length === 0 || clips.length === beat.clips.length) continue;
+      assets[id] = { ...beat, clips };
+      changed = true;
+    }
+    return changed ? { ...library, assets } : library;
   }
   if (ref === null || chain?.type !== "chain") return library;
   const steps = chain.steps.filter((step) => !hasVoice(library.assets, step.ref));
@@ -188,20 +213,30 @@ export const silentArrivalLibrary = (library: StageLibrary, ref: string | null):
   return { ...library, assets: { ...library.assets, [ref]: { ...chain, steps } } };
 };
 
-/** What the board needs to know of the beat on stage, when it is a timeline. */
-export const timelineNow = (
-  library: StageLibrary,
-  stage: Pick<StageBeatView, "seq" | "ref">,
-): StageTimelineNow | null => {
-  const plan = stage.ref === null ? undefined : planAsset(library, stage.ref);
-  if (plan?.timeline === undefined) return null;
-  const { clips } = plan.timeline.timeline;
+/** What the board needs to know of the timeline that plays now. */
+const nowOf = (seq: number, timeline: Timeline): StageTimelineNow => {
+  const { clips } = timeline;
   return {
-    seq: stage.seq,
+    seq,
     lines: clips.some((clip) => clip.track === "dialogue"),
     picture: clips.some((clip) => clip.track === "picture"),
     line: null,
   };
+};
+
+/**
+ * What the board needs to know of the beat on stage, when it is a timeline. A page that opens late
+ * asks for the one the endings have led to by then.
+ */
+export const timelineNow = (
+  library: StageLibrary,
+  stage: Pick<StageBeatView, "seq" | "ref">,
+  elapsedMs = 0,
+): StageTimelineNow | null => {
+  const plan = stage.ref === null ? undefined : planAsset(library, stage.ref);
+  if (plan?.timeline === undefined) return null;
+  const at = positionAt(lookupIn(library), plan.timeline.id, elapsedMs);
+  return nowOf(stage.seq, at?.timeline ?? plan.timeline.timeline);
 };
 
 const logStageError = (message: string, code: StageErrorCode | typeof STAGE_MANIFEST_LOAD) => {
@@ -217,14 +252,24 @@ const logStageError = (message: string, code: StageErrorCode | typeof STAGE_MANI
     return;
   }
   void reportPageLog({
-    level: "error",
+    // A TV that cannot keep up draws less sharp. That is worth a line, not a toast.
+    level: code === "STAGE_SLOW" ? "warn" : "error",
     code: code.toLowerCase().replaceAll("_", "-"),
     message,
     source: "board",
   });
 };
 
-export function StageLayer({ stage, muted }: { stage: StageBeatView | null; muted?: boolean }) {
+export function StageLayer({
+  stage,
+  muted,
+  onMoment,
+}: {
+  stage: StageBeatView | null;
+  muted?: boolean;
+  /** The beat `seq` began to show, or came to its end. A page that joins it late says no start. */
+  onMoment?: (moment: "started" | "ended", seq: number) => void;
+}) {
   const packId = stage?.packId ?? null;
   const [loaded, setLoaded] = useState<Loaded>(null);
 
@@ -262,11 +307,30 @@ export function StageLayer({ stage, muted }: { stage: StageBeatView | null; mute
     return pinnedStageLibrary(own, picks);
   }, [library, seq]);
 
+  // Only the first view of a beat says whether it is already under way. This page plays it from
+  // there, plus what it spends loading; on a page that has the beat, a later clock changes nothing.
+  const met = useRef<{ seq: number; atMs: number; elapsedMs: number | undefined } | null>(null);
+  if (!stage) met.current = null;
+  else if (met.current?.seq !== stage.seq) {
+    met.current = {
+      seq: stage.seq,
+      atMs: performance.now(),
+      elapsedMs: stage.clock?.elapsedMs,
+    };
+  }
+  const elapsedNow = () => {
+    const { elapsedMs, atMs } = met.current ?? {};
+    return elapsedMs === undefined || atMs === undefined
+      ? undefined
+      : elapsedMs + performance.now() - atMs;
+  };
+
   const ref = stage?.ref ?? null;
   // Before the browser draws, so nothing of the beat before shows under this one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `elapsedNow` is read as the beat comes on, and not again.
   useLayoutEffect(() => {
     if (!pinned || seq === null) return;
-    setStageTimeline(timelineNow(pinned, { seq, ref }));
+    setStageTimeline(timelineNow(pinned, { seq, ref }, elapsedNow()));
     return () => setStageTimeline(null);
   }, [pinned, seq, ref]);
 
@@ -281,12 +345,22 @@ export function StageLayer({ stage, muted }: { stage: StageBeatView | null; mute
     >
       <StagePlayer
         library={pinned}
-        beat={{ id: stage.beat, ref: stage.ref ?? undefined, key: stage.seq }}
+        beat={{
+          id: stage.beat,
+          ref: stage.ref ?? undefined,
+          key: stage.seq,
+          elapsedMs: elapsedNow(),
+        }}
         seed={`${stage.packId}:${stage.seq}`}
         variant={0}
         muted={muted}
         cameraMoves
         onError={logStageError}
+        onBeatStart={() => onMoment?.("started", stage.seq)}
+        onBeatEnd={() => onMoment?.("ended", stage.seq)}
+        onTimeline={(now) =>
+          setStageTimeline(now === undefined ? null : nowOf(stage.seq, now.timeline))
+        }
         onLine={(line) => {
           const caption = line?.captionId && loaded.manifest.assets[line.captionId];
           setStageLine(

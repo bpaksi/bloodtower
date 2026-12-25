@@ -156,7 +156,7 @@ const withTv = async (port: number) => {
 
 const helloDevice = async (
   port: number,
-  payload: { formFactor: "ipad" | "phone"; joinCode?: string; token?: string },
+  payload: { formFactor: "ipad" | "phone"; joinCode?: string; token?: string; badge?: true },
   tv = true,
 ) => {
   if (tv) await withTv(port);
@@ -180,6 +180,66 @@ const act = async (
 ) => {
   send(client.socket, "act", { promptId, actionId, args });
 };
+
+describe("flags and the TV's word on a beat (#1325, #1344)", () => {
+  const flagged = (client: { log: ServerMessage[] }) =>
+    client.log.flatMap((message) => (message.type === "flagged" ? [message.payload] : []));
+  const views = (client: { log: ServerMessage[] }) =>
+    client.log.flatMap((message) => (message.type === "deviceView" ? [message.payload] : []));
+
+  it("a page with the badge hears of the beat and flags it; any other is refused", async () => {
+    const data = tempDir();
+    const root = tempDir();
+    writeFileSync(join(root, "index.html"), "<h1>Bloodtower</h1>");
+    const host = await startSessionHost({
+      port: 0,
+      host: "127.0.0.1",
+      webRoot: root,
+      packsDir: FIXTURE_PACKS_DIR,
+      databasePath: join(data, "session.sqlite"),
+      tower: bloodtowerTowerFromMock(createMockTower()),
+      towerWatchMs: 0,
+    });
+    hosts.push(host);
+    const plain = await helloDevice(host.port, { formFactor: "ipad", joinCode: host.joinCode });
+    const badge = await helloDevice(host.port, {
+      formFactor: "ipad",
+      joinCode: host.joinCode,
+      badge: true,
+    });
+    for (const [client, id] of [
+      [plain, "plain-plain"],
+      [badge, "badge-badge"],
+    ] as const) {
+      send(client.socket, "flag", { id, screen: "pick-story#doors" });
+      await until(client.inbox, client.log, () => flagged(client).length === 1);
+    }
+    expect(flagged(plain)).toEqual([{ id: "plain-plain", code: "flag-off" }]);
+    expect(flagged(badge)).toEqual([{ id: "badge-badge" }]);
+    expect(views(plain).every((view) => !("playtest" in view))).toBe(true);
+    expect(views(badge).at(-1)?.playtest).toBeNull();
+    const kept = readFileSync(join(data, "flags.jsonl"), "utf8").trim().split("\n");
+    expect(kept.map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        id: "badge-badge",
+        screen: "pick-story#doors",
+        beat: null,
+        text: null,
+      }),
+    ]);
+  });
+
+  it("only the Story board says that a beat began", async () => {
+    const host = await start();
+    const device = await helloDevice(host.port, { formFactor: "ipad", joinCode: host.joinCode });
+    send(device.socket, "stage-started", { seq: 1 });
+    await until(device.inbox, device.log, (messages) =>
+      messages.some((message) => message.type === "error"),
+    );
+    const refused = device.log.find((message) => message.type === "error");
+    expect(refused?.payload).toMatchObject({ code: "invalid-state" });
+  });
+});
 
 describe("session hub (core)", () => {
   it("serves static pages and v2 health", async () => {
@@ -590,6 +650,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     });
     let triggerWatchDiff = false;
     const tower: BloodtowerTower = {
+      ...base,
       snapshot: () => {
         const snap = base.snapshot();
         if (!triggerWatchDiff) return snap;

@@ -41,6 +41,11 @@ export interface CommandRequest {
   capabilityId: string;
   /** As the client sent it. Nothing reads it before `validateCommand`. */
   params: unknown;
+  /**
+   * A last look, just before the command would start: what it says is why the command is not sent
+   * after all. A command can wait a long time behind another, and be out of date by then.
+   */
+  gate?: ((tower: UltimateDarkTower) => string | undefined) | undefined;
 }
 
 export interface CommandExecutorOptions {
@@ -354,6 +359,8 @@ export const createCommandExecutor = (options: CommandExecutorOptions): CommandE
     if (plan.path === "local") return executeLocal(request, plan);
     const tower = session.tower();
     if (!tower) return report(request, "rejected", { reason: "The tower is not connected." });
+    const stale = request.gate?.(tower);
+    if (stale !== undefined) return report(request, "rejected", { reason: stale, written: false });
     report(request, "started");
 
     const firstWrite = session.writes();

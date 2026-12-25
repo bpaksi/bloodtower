@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./bats": "./src/living/bats.ts",
     "./styles/*": "./styles/*"
   },
   "scripts": {

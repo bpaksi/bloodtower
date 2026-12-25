@@ -3,6 +3,7 @@
 import type { Presentation, RuntimeAsset, Talk } from "@dark-tower/pack-core";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeCard } from "./living/gl.fixture.ts";
 import type { StageLibrary } from "./plan.ts";
 import { TimelinePlayer } from "./TimelinePlayer.tsx";
 import { beat, line, picture } from "./timeline.fixture.ts";
@@ -236,6 +237,50 @@ describe("a mouth in a scene", () => {
     });
     expect(asked).toEqual(["/p/one.json", "/p/two.json"]);
     expect(shown()).toBe(6);
+  });
+});
+
+describe("a mouth in a living picture", () => {
+  const mist = { id: "fog", track: "visual", kind: "mist", picture: "a" };
+  const foggy = beat(10_000, picture("a", 0, 10_000), mist, line("one", 1000, 4000), talks);
+  const lib = () => library({ talk: { image: 1 }, picture: { stack: STACK } });
+
+  it("is on the whole painting when there is no graphics card", async () => {
+    fakeCard().absent = true;
+    await at(2000, lib(), foggy);
+    expect(shown()).toBe(3);
+    const all = [...(document.querySelector(".stage-picture")?.children ?? [])];
+    expect(all.map((el) => el.className || el.getAttribute("src"))).toEqual([
+      "/p/a.webp",
+      "stage-carrier",
+      "stage-living",
+    ]);
+    vi.restoreAllMocks();
+  });
+
+  it("has its strip fetched for the graphics card before it opens", async () => {
+    fakeCard();
+    const wanted: string[] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        naturalWidth = 1600;
+        naturalHeight = 900;
+        onload?: () => void;
+        set src(url: string) {
+          wanted.push(url);
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1280);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(720);
+    await at(500, lib(), foggy);
+    expect(wanted).toContain("/p/mouths.png");
+    expect(document.querySelector(".stage-living[data-drawn]")).not.toBeNull();
+    expect(shown()).toBeUndefined();
+    cleanup();
+    vi.restoreAllMocks();
   });
 });
 
