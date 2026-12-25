@@ -842,3 +842,132 @@ describe("a living picture (#1321)", () => {
     expect(card.live.get("Texture")).toBe(0);
   });
 });
+
+describe("endings (#1324)", () => {
+  const ending = (timeline: ReturnType<typeof beat>, how: object) =>
+    ({ ...timeline, ending: how }) as ReturnType<typeof beat>;
+  const loop = ending(
+    beat(
+      2000,
+      picture("a", 0, 1000, "through-black", 200),
+      picture("b", 1000, 1000),
+      bed("ambience", "wind", 0, 2000),
+      bed("effects", "crow", 500, 300),
+      { id: "t", track: "tower", ref: "cue", startMs: 1500, durationMs: 100 },
+    ),
+    { kind: "loop" },
+  );
+  const own = {
+    ...library,
+    assets: {
+      ...assets,
+      "t.loop": loop,
+      "t.intro": ending(beat(1000, picture("c", 0, 1000), bed("ambience", "wind", 0, 1000)), {
+        kind: "go-to",
+        beat: "t.loop",
+        in: { kind: "crossfade", durationMs: 400 },
+      }),
+      "t.last": ending(beat(1000, picture("c", 0, 1000)), { kind: "go-to", beat: "t.end" }),
+      "t.end": beat(1000, picture("b", 0, 1000), line("one", 200, 500)),
+      "t.still": beat(1000, picture("c", 0, 1000)),
+    } as Record<string, RuntimeAsset>,
+  };
+  type StageProps = Parameters<typeof StagePlayer>[0];
+  const show = (ref: string, more: Partial<StageProps> = {}, elapsedMs?: number) => (
+    <StagePlayer
+      library={own}
+      beat={{ id: ref, ref, ...(elapsedMs === undefined ? {} : { elapsedMs }) }}
+      cameraMoves
+      {...more}
+    />
+  );
+  const veil = () => Number(document.querySelector<HTMLElement>(".stage-veil")?.style.opacity);
+
+  it("loops with no black and no gap in the ambience, and passes a Tower clip once", async () => {
+    const onTowerCue = vi.fn();
+    const onBeatEnd = vi.fn();
+    render(show("t.loop", { onTowerCue, onBeatEnd }));
+    await pass(1900);
+    const wind = audio("wind.ogg")[0];
+    for (let i = 0; i < 20; i += 1) {
+      await pass(100);
+      expect(picturesOn().some(([, opacity]) => opacity === 1)).toBe(true);
+      expect(veil()).toBe(0);
+    }
+    expect(audio("wind.ogg")).toEqual([wind]);
+    expect(plays.filter((src) => src.endsWith("wind.ogg"))).toHaveLength(1);
+    expect(plays.filter((src) => src.endsWith("crow.ogg"))).toHaveLength(2);
+    expect(onTowerCue).toHaveBeenCalledOnce();
+    expect(onBeatEnd).not.toHaveBeenCalled();
+  });
+
+  it("stops at the end for a host that does not follow endings", async () => {
+    const onEnd = vi.fn();
+    render(player({ timeline: loop, onEnd }));
+    await pass(5000);
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(picturesOn()).toEqual([["b", 1]]);
+  });
+
+  it("goes to the named beat over the last picture, with the ambience going on", async () => {
+    const onTimeline = vi.fn();
+    render(show("t.intro", { onTimeline }));
+    await pass(1200);
+    expect(onTimeline.mock.calls.map(([now]) => now?.id)).toEqual(["t.intro", "t.loop"]);
+    expect(document.querySelector("[data-held]")?.getAttribute("data-asset-id")).toBe("img-c");
+    const [[clip, opacity] = []] = picturesOn();
+    expect(clip).toBe("a");
+    expect(opacity).toBeGreaterThan(0.2);
+    expect(opacity).toBeLessThan(0.8);
+    await pass(700);
+    expect(audio("wind.ogg")).toHaveLength(1);
+    expect(playing.size).toBe(1);
+  });
+
+  it("follows the ending of the beat it goes to, and ends once", async () => {
+    const onBeatEnd = vi.fn();
+    const onBeatStart = vi.fn();
+    render(show("t.last", { onBeatEnd, onBeatStart }));
+    await pass(1500);
+    expect(onBeatEnd).not.toHaveBeenCalled();
+    expect(caption()).toBe("The road is closed.");
+    await pass(3000);
+    expect(onBeatEnd).toHaveBeenCalledExactlyOnceWith("t.last");
+    expect(onBeatStart).toHaveBeenCalledExactlyOnceWith("t.last");
+  });
+
+  it("gives way to a new beat at once", async () => {
+    const view = render(show("t.loop"));
+    await pass(2500);
+    view.rerender(show("t.still"));
+    await pass(100);
+    expect(picturesOn()).toEqual([["c", 1]]);
+    await pass(5000);
+    expect(picturesOn()).toEqual([["c", 1]]);
+  });
+
+  it("joins where the beat is by now, and passes no Tower clip again", async () => {
+    const onTowerCue = vi.fn();
+    const onBeatStart = vi.fn();
+    // One second of the intro, one whole loop, and 1.6 s into the next.
+    render(show("t.intro", { onTowerCue, onBeatStart }, 1000 + 2000 + 1600));
+    await pass(200);
+    expect(picturesOn()).toEqual([["b", 1]]);
+    expect(onTowerCue).not.toHaveBeenCalled();
+    expect(onBeatStart).not.toHaveBeenCalled();
+  });
+
+  it("adds the time a late page took to load", async () => {
+    loads = { "b.webp": "never" };
+    render(show("t.end", {}, 0));
+    await pass(PRELOAD_MS + 100);
+    expect(caption()).toBeUndefined();
+  });
+
+  it("says that a beat of steps starts at once", async () => {
+    const onBeatStart = vi.fn();
+    render(show("img-a", { onBeatStart }));
+    await pass(20);
+    expect(onBeatStart).toHaveBeenCalledExactlyOnceWith("img-a");
+  });
+});

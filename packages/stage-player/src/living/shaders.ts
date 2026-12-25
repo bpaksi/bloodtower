@@ -15,7 +15,8 @@ uniform float asp,t,S;
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(N,(i+f+.5)/256.).r;}
 float fbm(vec2 p){return n(p)*.52+n(p*2.03+17.3)*.26+n(p*4.1+5.1)*.14+n(p*8.3+9.7)*.08;}
 float h1(float x){return texture2D(N,vec2(floor(x)+.5,37.5)/256.).r;}
-float box(vec2 p){vec2 a=smoothstep(vec2(0.),vec2(.001),p)*smoothstep(vec2(0.),vec2(.001),1.-p);return a.x*a.y;}
+// Its soft edge lies outside, so the first and last rows of a painting keep their colour.
+float box(vec2 p){vec2 a=smoothstep(vec2(-.001),vec2(0.),p)*smoothstep(vec2(-.001),vec2(0.),1.-p);return a.x*a.y;}
 // The point of the painting at this point of the frame, for an image that moves as one piece.
 vec2 whole(vec3 q){return (uv-.5-q.xy)/q.z*fit+.5;}
 // The same for the ground, whose rows each have their own place (ground.ts, toPainting).

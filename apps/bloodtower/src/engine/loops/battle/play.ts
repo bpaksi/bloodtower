@@ -278,16 +278,22 @@ export const towerCueParams = (
     ? { ...params, volume: keptVolume ?? DEFAULT_TOWER_VOLUME }
     : params;
 
+const VICTORY_BEATS = ["battle.victory", "boss.defeat"] as const;
+
 /** A tower is linked and the table has not gone on without it. */
 const towerPlays = (): boolean => {
   const shell = shellState();
   return shell.towerLinked && !shell.towerWithout;
 };
 
-const towerCue = (capabilityId: string, params: Record<string, unknown>): void => {
+const towerCue = (
+  capabilityId: string,
+  params: Record<string, unknown>,
+  beats?: readonly string[],
+): void => {
   const shell = shellState();
   if (!towerPlays()) return;
-  requestTowerCommand(capabilityId, towerCueParams(capabilityId, params, shell.keptVolume));
+  requestTowerCommand(capabilityId, towerCueParams(capabilityId, params, shell.keptVolume), beats);
 };
 
 /** Writes each hero's hit points back to the sheet, so the party panel and a Continue agree. */
@@ -491,7 +497,7 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
       };
       // The adversary's waits for the victory beat, so it cannot cut a phase show short.
       if (kind === "won" && !boss)
-        towerCue("sound.play-stateful", { soundIndex: BATTLE_VICTORY_SOUND_INDEX });
+        towerCue("sound.play-stateful", { soundIndex: BATTLE_VICTORY_SOUND_INDEX }, VICTORY_BEATS);
     }
     if (!beat) continue;
     // A game lost here ends the loop at once: no beat holds it (DEC-676).
@@ -536,14 +542,15 @@ const cueBeat = (local: BattleLocal): BattleLocal => {
   if (!beat || beat.cued || !local.battle.foe.boss) return local;
   if (beat.kind === "boss-phase") {
     const show = towerPlays() ? "tower" : "board";
-    towerCue("lighting.sequence", {
-      sequence: BOSS_PHASE_LIGHT_SEQUENCE,
-      soundIndex: BOSS_PHASE_SOUND_INDEX,
-    });
+    towerCue(
+      "lighting.sequence",
+      { sequence: BOSS_PHASE_LIGHT_SEQUENCE, soundIndex: BOSS_PHASE_SOUND_INDEX },
+      ["boss.phase_change"],
+    );
     return { ...local, beats: [{ ...beat, show, cued: true }, ...rest] };
   }
   if (beat.kind === "victory") {
-    towerCue("sound.play-stateful", { soundIndex: BATTLE_VICTORY_SOUND_INDEX });
+    towerCue("sound.play-stateful", { soundIndex: BATTLE_VICTORY_SOUND_INDEX }, VICTORY_BEATS);
     return { ...local, beats: [{ ...beat, cued: true }, ...rest] };
   }
   return local;
@@ -758,9 +765,14 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       playPorts(play, seed, input.groupId),
     );
     // CUE-010: the horn is on the tower when one is linked; the board plays it otherwise (Q-C4-14).
-    towerCue("sound.play-stateful", { soundIndex: BATTLE_HORN_SOUND_INDEX });
+    towerCue("sound.play-stateful", { soundIndex: BATTLE_HORN_SOUND_INDEX }, ["battle.start"]);
     // C5/08, DEC-567: his arrival is the horn and then a light show (DEC-616 beat 1).
-    if (warden) towerCue("lighting.sequence", { sequence: BOSS_ARRIVAL_LIGHT_SEQUENCE });
+    if (warden) {
+      towerCue("lighting.sequence", { sequence: BOSS_ARRIVAL_LIGHT_SEQUENCE }, [
+        "boss.reveal",
+        "battle.start",
+      ]);
+    }
     syncHeroes(play, battle);
     return takeBeats({
       groupId: input.groupId,

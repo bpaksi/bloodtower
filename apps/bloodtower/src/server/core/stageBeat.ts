@@ -1,5 +1,6 @@
 import {
   type BeatContext,
+  beatsFrom,
   clipsOn,
   type RuntimeAsset,
   type RuntimePack,
@@ -49,6 +50,8 @@ type Flat = {
   captions: string[];
   transitions: StageTransition[];
   issues: string[];
+  /** The timeline the beat is, once its pools are drawn. */
+  timeline: string | null;
 };
 
 /** Walks one asset in play order; the last visual, bed and speaker win, captions add up. */
@@ -157,21 +160,34 @@ const flatten = (
       if (picked) flatten(manifest, picked, draw, out, depth + 1, next);
       return;
     }
-    case "timeline":
+    case "timeline": {
       // Only its draws and its missing pieces. The board plays the clips by their times, so what
       // shows at once on the view (captions, pictures, beds, the Tower cue) stays empty.
       if (depth > 0 && seen.some((id) => manifest.assets[id]?.type !== "pool")) {
         out.issues.push(`${ref} is a timeline inside another asset`);
         return;
       }
-      for (const id of timelineRefs(asset)) atomicOf(id);
-      for (const clip of clipsOn(asset, "mouth")) {
-        const known = out.speakers.some(
-          (row) => row.character === clip.character && row.mood === clip.mood,
-        );
-        if (!known) out.speakers.push({ character: clip.character, mood: clip.mood });
+      out.timeline = ref;
+      const lookup = (id: string) =>
+        Object.hasOwn(manifest.assets, id) ? manifest.assets[id] : undefined;
+      // Every beat its ending leads to plays without asking again, so all are drawn now.
+      for (const beat of beatsFrom(lookup, ref)) {
+        const each = lookup(beat);
+        if (each?.type !== "timeline") continue;
+        const { ending } = each;
+        if (ending?.kind === "go-to" && lookup(ending.beat)?.type !== "timeline") {
+          out.issues.push(`${beat} ends in ${ending.beat}, which is no beat of this pack`);
+        }
+        for (const id of timelineRefs(each)) atomicOf(id);
+        for (const clip of clipsOn(each, "mouth")) {
+          const known = out.speakers.some(
+            (row) => row.character === clip.character && row.mood === clip.mood,
+          );
+          if (!known) out.speakers.push({ character: clip.character, mood: clip.mood });
+        }
       }
       return;
+    }
   }
 };
 
@@ -257,7 +273,15 @@ export const createBeatResolver = (seed: string) => {
      * board keeps what it shows). `issues` lists assets that could not be shown; the caller logs
      * them (decision 0003).
      */
-    resolve(manifest: RuntimePack, input: BeatInput): { view: StageBeatView; issues: string[] } {
+    resolve(
+      manifest: RuntimePack,
+      input: BeatInput,
+    ): {
+      view: StageBeatView;
+      issues: string[];
+      /** The timeline that plays, or null for a beat that is none. */
+      timeline: string | null;
+    } {
       serial += 1;
       const bindingKey = `${manifest.id}${SEP}${input.beat}`;
       const resolution = resolveBeat(manifest.beats, input.beat, input.context, {
@@ -285,6 +309,7 @@ export const createBeatResolver = (seed: string) => {
         captions: [],
         transitions: [],
         issues: [],
+        timeline: null,
       };
       if (resolution?.ref) flatten(manifest, resolution.ref, draw, flat);
       const characters: StageBeatView["picks"]["characters"] = {};
@@ -341,6 +366,7 @@ export const createBeatResolver = (seed: string) => {
           picks: { assets, characters },
         },
         issues: flat.issues,
+        timeline: flat.timeline,
       };
     },
   };

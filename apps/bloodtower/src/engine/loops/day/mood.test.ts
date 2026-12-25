@@ -105,6 +105,7 @@ describe("public reserve mood (#1139)", () => {
         {
           capabilityId: "sound.play-stateful",
           params: { soundIndex: DAY_START_CUE_SOUND_INDEX, volume: 2 },
+          beats: ["day.dawn"],
         },
       ]);
       expect(JSON.stringify(commands)).not.toMatch(/kingdom|space|building|target/);

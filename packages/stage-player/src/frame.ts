@@ -8,6 +8,12 @@ export type FrameOptions = {
   readonly reducedMotion?: boolean | undefined;
   /** Lines whose voice cannot play. They count as captions alone: no duck, no moving mouth. */
   readonly silent?: ReadonlySet<string> | undefined;
+  /** The beat starts again at its end. Then nothing holds: what does not go round fades out. */
+  readonly loop?: boolean | undefined;
+  /** How many times it has played through already. */
+  readonly round?: number | undefined;
+  /** A picture of the beat before lies under this one, so there is something to go to black from. */
+  readonly over?: boolean | undefined;
 };
 
 export type FramePicture = {
@@ -60,10 +66,12 @@ const latest = <T extends { startMs: number }>(clips: readonly T[], ms: number):
 function picturesAt(
   timeline: Timeline,
   ms: number,
-  reducedMotion: boolean,
+  { reducedMotion = false, round = 0, over = false }: FrameOptions,
 ): Pick<Frame, "pictures" | "veil"> {
   const clips = clipsOn(timeline, "picture");
-  const clip = latest(clips, ms);
+  // The last picture stays on until the first one of the next round is there.
+  const wrapped = round > 0 ? clips.at(-1) : undefined;
+  const clip = latest(clips, ms) ?? wrapped;
   if (clip === undefined) return { pictures: [] };
   const whole = (one: ClipOf<"picture">): FramePicture => ({
     clip: one,
@@ -71,13 +79,18 @@ function picturesAt(
     uncovered: 1,
   });
   const length = transitionMs(clip);
-  const at = length === 0 ? 1 : (ms - clip.startMs) / length;
+  const at = length === 0 || ms < clip.startMs ? 1 : (ms - clip.startMs) / length;
   if (clip.in === undefined || clip.in.kind === "cut" || at >= 1)
     return { pictures: [whole(clip)] };
-  const before = clips[clips.indexOf(clip) - 1];
+  const first = clips[0] === clip;
+  const before = first ? wrapped : clips[clips.indexOf(clip) - 1];
+  // The only picture of a loop does not take over from itself.
+  if (before === clip) return { pictures: [whole(clip)] };
   const old = before === undefined ? [] : [whole(before)];
   const kind =
-    reducedMotion && (clip.in.kind === "flash" || clip.in.kind === "wipe")
+    (reducedMotion && (clip.in.kind === "flash" || clip.in.kind === "wipe")) ||
+    // A loop never goes through black to begin again.
+    (first && round > 0 && clip.in.kind === "through-black")
       ? "crossfade"
       : clip.in.kind;
   switch (kind) {
@@ -92,7 +105,7 @@ function picturesAt(
         veil: {
           color: kind === "flash" ? "white" : "black",
           // With no picture before it there is nothing to take to black first.
-          opacity: at >= 0.5 ? 2 - 2 * at : old.length === 0 ? 1 : 2 * at,
+          opacity: at >= 0.5 ? 2 - 2 * at : old.length === 0 && !(first && over) ? 1 : 2 * at,
         },
       };
   }
@@ -119,17 +132,27 @@ function soundsAt(timeline: Timeline, ms: number, options: FrameOptions): FrameS
   const out: FrameSound[] = lines
     .filter((line) => within(line, ms) && voiced(line, options))
     .map((clip) => ({ clip, offsetMs: ms - clip.startMs, gain: 1, loop: false, carried: false }));
-  const duck = duckAt(lines, ms, options);
+  const { loop = false, round = 0 } = options;
+  // A line that ended the last round may still hold the beds down.
+  const duck = Math.min(
+    duckAt(lines, ms, options),
+    round > 0 ? duckAt(lines, ms + timeline.durationMs, options) : 1,
+  );
   for (const track of ["ambience", "music", "effects"] as const) {
     const bed = track !== "effects";
     for (const clip of clipsOn(timeline, track)) {
       const end = clip.startMs + clip.durationMs;
-      const fadeOut = clip.fadeOutMs ?? 0;
-      const carried = bed && fadeOut === 0 && end >= timeline.durationMs && ms >= end;
+      const reachesEnd = end >= timeline.durationMs;
+      // A bed as long as its loop plays straight on. Another one that reaches the end cannot.
+      const goesRound = bed && loop && clip.startMs === 0 && reachesEnd;
+      const cut = bed && loop && !goesRound && reachesEnd;
+      const fadeOut = clip.fadeOutMs ?? (cut ? Math.min(BED_FADE_MS, clip.durationMs) : 0);
+      const carried = !loop && bed && fadeOut === 0 && end >= timeline.durationMs && ms >= end;
       if (!within(clip, ms) && !carried) continue;
-      const offsetMs = ms - clip.startMs;
-      const fadeIn = clip.fadeInMs ?? 0;
-      const up = fadeIn === 0 ? 1 : share(offsetMs / fadeIn);
+      const offsetMs = ms - clip.startMs + (goesRound ? round * timeline.durationMs : 0);
+      // With no fade-out it never went quiet, so it does not come in a second time.
+      const fadeIn = goesRound && round > 0 && fadeOut === 0 ? 0 : (clip.fadeInMs ?? 0);
+      const up = fadeIn === 0 ? 1 : share((ms - clip.startMs) / fadeIn);
       const down = fadeOut === 0 ? 1 : share((end - ms) / fadeOut);
       out.push({ clip, offsetMs, gain: up * down * (bed ? duck : 1), loop: bed, carried });
     }
@@ -165,7 +188,7 @@ function mouthAt(timeline: Timeline, ms: number, options: FrameOptions): FrameMo
 export function frameAt(timeline: Timeline, ms: number, options: FrameOptions = {}): Frame {
   const now = Math.max(0, ms);
   return {
-    ...picturesAt(timeline, now, options.reducedMotion === true),
+    ...picturesAt(timeline, now, options),
     line:
       now >= timeline.durationMs
         ? undefined

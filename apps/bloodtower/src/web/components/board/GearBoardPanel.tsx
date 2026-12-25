@@ -8,6 +8,7 @@ const TITLE: Record<string, string> = {
   "current-party": "Current party",
   "game-board-setup": "Game board setup",
   volume: "Volume",
+  "tv-delay": "TV delay",
   "look-up": "Look up",
   "change-who-holds-whom": "Change who holds whom",
   "join-another-ipad": "Join another iPad",
@@ -112,6 +113,14 @@ export function GearBoardPanel({ gear }: { gear: GearView }) {
         </p>
       ) : null}
       {gear.panel === "volume" ? <p>How loud should the tower be? Press one to hear it.</p> : null}
+      {gear.panel === "tv-delay" ? (
+        <>
+          <p>Does the Tower come before the picture? Hold it back until they fit.</p>
+          <p data-tv-delay={gear.tvDelayMs ?? "unavailable"}>
+            {gear.tvDelayMs === undefined ? "Unavailable" : `${gear.tvDelayMs} ms`}
+          </p>
+        </>
+      ) : null}
       {gear.panel === "look-up" ? (
         gear.card && gear.cardPage ? (
           // A Rules page (CU/09): the title and its words. Display only, no button (DEC-278).

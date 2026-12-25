@@ -396,6 +396,7 @@ test("Go on without: confirm, no tower command, the board names the drop, the Me
       "Game board setup",
       "Check the Board",
       "Volume",
+      "TV delay",
       "Split party",
       "Use a potion or item",
       "Change who holds whom",

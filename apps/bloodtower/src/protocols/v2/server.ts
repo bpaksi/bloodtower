@@ -79,11 +79,21 @@ export const BEAT_MS = 4_000;
 export const BEAT_LOST_MS = 13_000;
 export const beatMessageSchema = message("beat", z.strictObject({}));
 
+/** The answer to a `flag` (#1344): kept, or not and why. */
+export const flaggedMessageSchema = message(
+  "flagged",
+  z.strictObject({
+    id: z.string().min(1).max(64),
+    code: z.enum(["flag-off", "flag-save"]).optional(),
+  }),
+);
+
 export const serverMessageSchema = z.discriminatedUnion("type", [
   welcomeMessageSchema,
   errorMessageSchema,
   loggedMessageSchema,
   beatMessageSchema,
+  flaggedMessageSchema,
   boardViewMessageSchema,
   deviceViewMessageSchema,
 ]);

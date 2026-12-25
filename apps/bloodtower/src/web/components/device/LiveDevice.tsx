@@ -11,7 +11,7 @@ import {
   setPageLogSocket,
 } from "../../lib/pageLog.ts";
 import { WAKE_LOCK_REFUSED, WAKE_LOCK_UNAVAILABLE } from "../../lib/pageLogCodes.ts";
-import { keepScreenStamp } from "../../lib/ScreenMark.ts";
+import { keepScreenStamp, screenStampOn } from "../../lib/ScreenMark.ts";
 import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import {
   DEVICE_TOKEN_KEY,
@@ -123,6 +123,9 @@ function WakeNotice({ code, onDismiss }: { code: string; onDismiss: () => void }
 /** A blink of the network is not worth a word; longer than this the iPad says so (#1195). */
 const LOST_AFTER_MS = 1_200;
 
+/** With no answer after this the badge says that the flag was not kept. */
+const FLAG_WAIT_MS = 5_000;
+
 /** This iPad has no seat at tonight's table: it goes to the join. */
 const leaveForJoin = (nightOver: boolean) => {
   sessionStorage.removeItem(DEVICE_TOKEN_KEY);
@@ -141,6 +144,8 @@ export function LiveDevice() {
   /** The notice was read: it stays away for as long as this page does. The Menu keeps the status. */
   const [wakeRead, setWakeRead] = useState(false);
   const client = useRef<SessionClient | null>(null);
+  /** The flags that wait for the game's answer, by their id (#1344). */
+  const flags = useRef(new Map<string, (code: string | null) => void>());
   const deviceIdRef = useRef<string | null>(null);
   const screenRef = useRef(state.screen);
   const litRef = useRef(false);
@@ -252,7 +257,11 @@ export function LiveDevice() {
     let seated = false;
     let hello: ReturnType<typeof deviceHello>;
     try {
-      hello = deviceHello({ formFactor: detectFormFactor(navigator.userAgent), token });
+      hello = deviceHello({
+        formFactor: detectFormFactor(navigator.userAgent),
+        token,
+        badge: screenStampOn(window.location.search),
+      });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       const message = detail.trim() === "" ? "The device hello was refused." : detail;
@@ -307,6 +316,7 @@ export function LiveDevice() {
         }
         setBanner(liveDeviceBanner(error));
       },
+      onFlagged: ({ id, code }) => flags.current.get(id)?.(code ?? null),
       onLocalError: (error) => {
         const context = pageLogContext();
         void reportPageLog({
@@ -387,7 +397,27 @@ export function LiveDevice() {
           onDismiss={() => setWakeRead(true)}
         />
       ) : null}
-      <ScreenMarkBadge />
+      <ScreenMarkBadge
+        playtest={{
+          beat: state.playtest ?? null,
+          flag: (flag) =>
+            new Promise((resolve, reject) => {
+              const done = (code: string | null) => {
+                clearTimeout(timer);
+                flags.current.delete(flag.id);
+                resolve(code);
+              };
+              const fail = (why: string) => {
+                clearTimeout(timer);
+                flags.current.delete(flag.id);
+                reject(new Error(why));
+              };
+              const timer = setTimeout(() => fail("the game gave no answer."), FLAG_WAIT_MS);
+              flags.current.set(flag.id, done);
+              if (!client.current?.sendFlag(flag)) fail("there is no connection to the game.");
+            }),
+        }}
+      />
     </>
   );
 }

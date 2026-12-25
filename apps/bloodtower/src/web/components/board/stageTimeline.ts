@@ -19,6 +19,15 @@ const listeners = new Set<() => void>();
 
 export const setStageTimeline = (next: StageTimelineNow | null): void => {
   if (next === now) return;
+  if (
+    next !== null &&
+    now !== null &&
+    next.seq === now.seq &&
+    next.lines === now.lines &&
+    next.picture === now.picture &&
+    next.line === now.line
+  )
+    return;
   now = next;
   for (const listener of listeners) listener();
 };

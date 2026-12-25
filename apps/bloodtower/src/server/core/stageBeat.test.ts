@@ -145,6 +145,38 @@ describe("story to base resolution (#952)", () => {
     { id: `${id}-mouth`, track: "mouth", follows: id, character, ...(mood ? { mood } : {}) },
   ];
 
+  it("draws for every beat its ending leads to, so the board never has to ask (#1324)", () => {
+    const pack: RuntimePack = {
+      ...story,
+      assets: {
+        ...story.assets,
+        "tl.crossroads": {
+          type: "timeline",
+          durationMs: 1_000,
+          clips: [],
+          ending: { kind: "go-to", beat: "tl.next" },
+        },
+        "tl.next": {
+          type: "timeline",
+          durationMs: 1_000,
+          clips: [
+            { id: "p", track: "picture", ref: "pool.crossroads-road", startMs: 0, durationMs: 900 },
+            ...says("a", "warden", "enraged"),
+          ],
+          ending: { kind: "go-to", beat: "tl.gone" },
+        },
+      },
+    };
+    const { view, issues, timeline } = createBeatResolver("seed").resolve(pack, {
+      beat: "space.arrive",
+      context: { space: "N-fivepint", first_visit: true },
+    });
+    expect(timeline).toBe("tl.crossroads");
+    expect(Object.keys(view.picks.assets)).toEqual(["pool.crossroads-road"]);
+    expect(view.picks.characters.warden).toMatchObject({ portrait: "por.warden~enraged" });
+    expect(issues).toEqual(["tl.next ends in tl.gone, which is no beat of this pack"]);
+  });
+
   it("keeps the picks of each mood a speaker has in a timeline", () => {
     const { view, issues } = timelineOf([
       ...says("a", "warden", "enraged"),

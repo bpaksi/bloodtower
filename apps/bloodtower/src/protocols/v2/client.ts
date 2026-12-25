@@ -23,6 +23,8 @@ export const helloPayloadSchema = z
     formFactor: formFactorSchema,
     token: tokenSchema.optional(),
     joinCode: joinCodeSchema.optional(),
+    /** The screen ID badge is on, so this page may flag a beat (#1344). */
+    badge: z.literal(true).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.role === "storyboard") {
@@ -57,6 +59,27 @@ export const narrationEndedPayloadSchema = z
   })
   .superRefine((value, ctx) => refuseBoardContent(value, ctx));
 
+/**
+ * The story board says that the beat `seq` began to show, or came to its end (#1325). It says when
+ * and nothing else: the host takes it only for the beat on now, and what the Tower does is the
+ * host's to choose.
+ */
+export const stageMomentPayloadSchema = z
+  .strictObject({
+    seq: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  })
+  .superRefine((value, ctx) => refuseCommandKeys(value, ctx));
+
+export const FLAG_TEXT_MAX = 500;
+/** One press on the badge's Flag (#1344). The host adds the beat and the time. */
+export const flagPayloadSchema = z.strictObject({
+  /** The page's own name for this flag. Sent again, it adds the text. */
+  id: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+  /** What the badge names: the screen and its variant. */
+  screen: z.string().min(1).max(160),
+  text: z.string().trim().min(1).max(FLAG_TEXT_MAX).optional(),
+});
+
 /** Short slug stored in the host log and shown on a card or toast. */
 export const PAGE_LOG_CODE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const PAGE_LOG_MESSAGE_MAX = 500;
@@ -82,12 +105,18 @@ export const logPayloadSchema = z.strictObject({
 export const helloMessageSchema = message("hello", helloPayloadSchema);
 export const actMessageSchema = message("act", actPayloadSchema);
 export const narrationEndedMessageSchema = message("narration-ended", narrationEndedPayloadSchema);
+export const stageStartedMessageSchema = message("stage-started", stageMomentPayloadSchema);
+export const stageEndedMessageSchema = message("stage-ended", stageMomentPayloadSchema);
+export const flagMessageSchema = message("flag", flagPayloadSchema);
 export const logMessageSchema = message("log", logPayloadSchema);
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
   helloMessageSchema,
   actMessageSchema,
   narrationEndedMessageSchema,
+  stageStartedMessageSchema,
+  stageEndedMessageSchema,
+  flagMessageSchema,
   logMessageSchema,
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;

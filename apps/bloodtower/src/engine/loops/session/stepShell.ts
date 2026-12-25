@@ -295,6 +295,7 @@ const resumeLoopsOrPauseOffers = (
       v: 1,
       capabilityId: command.capabilityId,
       params: command.params,
+      ...(command.beats ? { beats: [...command.beats] } : {}),
     });
   }
   if (next.pause) ensurePauseOffers(next);

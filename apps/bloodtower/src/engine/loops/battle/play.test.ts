@@ -179,6 +179,7 @@ describe("C4/09 EV-06 the tower cues carry the volume the table kept (CUE-010)",
         v: 1,
         capabilityId: "sound.play-stateful",
         params: { soundIndex: 37, volume: 1 },
+        beats: ["battle.start"],
       },
     ]);
   });
