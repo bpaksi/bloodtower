@@ -4,10 +4,12 @@
 // pieces themselves to choose, move and trim, by mouse or by keyboard.
 import { Fragment, useMemo, useRef, useState } from "react";
 import {
+  type Assets,
   type BeatClip,
   type BeatTimeline,
   type PictureClip,
   type PieceState,
+  rowKey,
   rowsOfBeat,
   spanOf,
   type TimelineRow,
@@ -51,6 +53,8 @@ const Turn = ({ again = false }: { again?: boolean }) => (
 
 export function Timeline(props: {
   timeline: BeatTimeline;
+  /** What each Tower clip does is in the piece it plays. */
+  assets: Assets;
   namer: Namer;
   stateOf: (clip: BeatClip) => PieceState | null;
   /** Why the pack's rules refuse a piece, by clip. */
@@ -102,7 +106,7 @@ export function Timeline(props: {
     from: number;
     moved: boolean;
   } | null>(null);
-  const rows = useMemo(() => rowsOfBeat(timeline), [timeline]);
+  const rows = useMemo(() => rowsOfBeat(timeline, props.assets), [timeline, props.assets]);
   const noted = props.towerNote ? rows.findLast(({ track }) => track === "tower") : undefined;
   const total = viewMs(timeline);
   const part = (ms: number) => `${(ms / total) * 100}%`;
@@ -341,7 +345,7 @@ export function Timeline(props: {
           <div className="lane-names">
             <div className="ruler-gap" />
             {rows.map((row) => (
-              <Fragment key={`${row.track}-${row.row}`}>
+              <Fragment key={rowKey(row)}>
                 <div className={`lane-name ${on(row) ? "on" : ""}`}>
                   <button type="button" aria-pressed={on(row)} onClick={() => props.onRow(row)}>
                     {row.label}
@@ -405,7 +409,7 @@ export function Timeline(props: {
               ))}
             </div>
             {rows.map((row) => (
-              <Fragment key={`${row.track}-${row.row}`}>
+              <Fragment key={rowKey(row)}>
                 <div className={`lane ${on(row) ? "on" : ""}`} data-lane={row.track}>
                   {row.clips.map(clipButton)}
                   {row.track === "picture" && joins()}

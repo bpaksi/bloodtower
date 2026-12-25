@@ -8,8 +8,10 @@ import {
   type SourceAsset,
   type Timeline,
   type TimelineClip,
+  type TowerPiece,
   TRACKS,
   type Track,
+  towerPieceOf,
 } from "@dark-tower/pack-core";
 import { CAPTION_MIN_MS, CAPTION_MS_PER_CHAR, VISUAL_STEP_MS } from "@dark-tower/stage-player";
 
@@ -20,12 +22,12 @@ export type Move = CameraMoveKind;
 export const TRACK_NAMES: Record<Track, string> = {
   picture: "Picture",
   camera: "Movement",
-  visual: "Picture effect",
+  visual: "Effects",
   dialogue: "Dialogue",
   mouth: "Mouth",
   ambience: "Ambience",
   music: "Music",
-  effects: "Effects",
+  effects: "Sound effects",
   tower: "Tower",
 };
 
@@ -473,13 +475,63 @@ export function spanOf(clip: BeatClip, timeline: BeatTimeline): { start: number;
   return { start, end: start + ("durationMs" in clip ? (clip.durationMs ?? 0) : 0) };
 }
 
-export type TimelineRow = { track: Track; row: number; label: string; clips: BeatClip[] };
+/** What a Tower clip does. Lights, sounds and drums each have a row; an old word for a cue has its own. */
+export const TOWER_LANES = ["lights", "sound", "drums", "word"] as const;
+export type TowerLane = (typeof TOWER_LANES)[number];
+export const LANE_NAMES: Record<TowerLane, string> = {
+  lights: "Tower lights",
+  sound: "Tower sounds",
+  drums: "Tower drums",
+  word: "Tower",
+};
+
+/** What a cue makes the Tower do, through any pools on the way: the first piece found, as the pack's rules read it. */
+export function towerPieceIn(
+  ref: string,
+  assets: Assets,
+  seen = new Set<string>(),
+): TowerPiece | undefined {
+  if (seen.has(ref)) return undefined;
+  seen.add(ref);
+  const asset = lookup(assets, ref);
+  if (asset?.type === "pool") {
+    for (const id of asset.refs) {
+      const found = towerPieceIn(id, assets, seen);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  return asset?.type === "atomic" && asset.kind === "tower_cue" ? towerPieceOf(asset) : undefined;
+}
+export const laneOf = (clip: BeatClip, assets: Assets): TowerLane | undefined =>
+  clip.track === "tower" ? (towerPieceIn(clip.ref, assets)?.kind ?? "word") : undefined;
+
+export type TimelineRow = {
+  track: Track;
+  row: number;
+  /** Of a Tower row: what its clips do. */
+  lane?: TowerLane | undefined;
+  label: string;
+  clips: BeatClip[];
+};
+/** One row's own name, for a list of them. */
+export const rowKey = ({ track, row, lane }: Pick<TimelineRow, "track" | "row" | "lane">): string =>
+  `${track}-${lane ?? row}`;
 
 /** The rows in use, top to bottom. A row is there because something is on it. */
-export function rowsOfBeat(timeline: BeatTimeline): TimelineRow[] {
+export function rowsOfBeat(timeline: BeatTimeline, assets: Assets): TimelineRow[] {
   const starts = (clip: BeatClip) => spanOf(clip, timeline).start;
-  return TRACKS.flatMap((track) => {
-    const clips = timeline.clips.filter((clip) => clip.track === track);
+  return TRACKS.flatMap((track): TimelineRow[] => {
+    const clips = timeline.clips
+      .filter((clip) => clip.track === track)
+      .sort((a, b) => starts(a) - starts(b));
+    if (track === "tower")
+      return TOWER_LANES.flatMap((lane) => {
+        const own = clips.filter((clip) => laneOf(clip, assets) === lane);
+        return own.length === 0
+          ? []
+          : [{ track, row: 0, lane, label: LANE_NAMES[lane], clips: own }];
+      });
     const row = (clip: BeatClip) => ("row" in clip ? (clip.row ?? 0) : 0);
     return [...new Set(clips.map(row))]
       .sort((a, b) => a - b)
@@ -487,7 +539,7 @@ export function rowsOfBeat(timeline: BeatTimeline): TimelineRow[] {
         track,
         row: n,
         label: i === 0 ? TRACK_NAMES[track] : `${TRACK_NAMES[track]} ${i + 1}`,
-        clips: clips.filter((clip) => row(clip) === n).sort((a, b) => starts(a) - starts(b)),
+        clips: clips.filter((clip) => row(clip) === n),
       }));
   });
 }

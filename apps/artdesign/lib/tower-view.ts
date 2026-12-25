@@ -24,6 +24,13 @@ export type TowerStep =
   | "uncalibrated"
   | "disconnecting";
 
+/** What has the Tower: a beat or the delay test, or one light or sound that is tried. */
+export type TowerPlaying = {
+  readonly window: string;
+  readonly run: number;
+  readonly kind: "beat" | "try";
+};
+
 export type TowerView = {
   step: TowerStep;
   /** When this step began, by this computer's clock. */
@@ -32,8 +39,8 @@ export type TowerView = {
   /** Not the real Tower: the one the tests use. */
   practice: boolean;
   problem?: { code: string; message: string; fix?: string };
-  /** The window whose beat is on the Tower, and which press of Play it was. */
-  playing: { window: string; run: number } | null;
+  /** The window that has the Tower, and which press of Play or Try it was. */
+  playing: TowerPlaying | null;
   /** What last went wrong with a beat's clip. The next Play takes it away. */
   trouble?: { code: string; message: string };
   /** What went wrong in the full-screen window, for the desk to show. */

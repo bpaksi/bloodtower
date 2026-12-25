@@ -166,12 +166,12 @@ it("stops when the server says another window plays", async () => {
   const mine = Number(asked[0]?.body.run ?? 0);
   await run(0, 200);
   const number = mine || Number(asked[0]?.body.run);
-  await say({ playing: { window: PAGE, run: number } });
+  await say({ playing: { window: PAGE, run: number, kind: "beat" } });
   await run(250, 500);
-  await say({ playing: { window: "other", run: 1 } });
+  await say({ playing: { window: "other", run: 1, kind: "beat" } });
   await run(800, 2000);
   expect(said()).toEqual(["play 0"]);
-  expect(towerNote(view({ playing: { window: "other", run: 1 } }))).toBe(
+  expect(towerNote(view({ playing: { window: "other", run: 1, kind: "beat" } }))).toBe(
     "Playing in another window",
   );
   expect(towerNote(view({ step: "off" }))).toBe("Skipped: no Tower connected");

@@ -77,7 +77,7 @@ export async function openBeat(
     ({ ref }) => readBeat(ref, assets, { lengths, portrayed: () => true }).timeline,
   );
   const clips = timelines.flatMap((timeline) =>
-    rowsOfBeat(timeline).flatMap((track) =>
+    rowsOfBeat(timeline, assets).flatMap((track) =>
       track.clips.map((clip) => ({ clip, timeline, row: rowOfClip(clip) })),
     ),
   );

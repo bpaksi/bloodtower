@@ -198,7 +198,8 @@ export function useTowerPlay(options: {
 export function towerNote(view: TowerView | null): string | undefined {
   if (!view) return undefined;
   if (view.step !== "ready") return "Skipped: no Tower connected";
-  if (view.playing && view.playing.window !== PAGE) return "Playing in another window";
+  if (view.playing?.kind === "beat" && view.playing.window !== PAGE)
+    return "Playing in another window";
   return undefined;
 }
 

@@ -215,7 +215,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     if (brought) return { id: brought };
     if (props.start?.variant === index && clipOf(timeline, props.start.clip))
       return { id: props.start.clip };
-    const first = rowsOfBeat(timeline)[0]?.clips[0];
+    const first = rowsOfBeat(timeline, open.assets)[0]?.clips[0];
     return first ? { id: first.id } : null;
   });
   const [panel, setPanel] = useState<"left" | "layers" | "lines" | null>(null);
@@ -897,7 +897,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       ),
     [rows, namer],
   );
-  const height = timelineHeight(sizes, rowsOfBeat(shown).length);
+  const height = timelineHeight(sizes, rowsOfBeat(shown, open.assets).length);
 
   const buttons = (
     <>
@@ -1569,6 +1569,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
             />
             <Timeline
               timeline={shown}
+              assets={open.assets}
               namer={namer}
               stateOf={stateOf}
               problems={problems}
