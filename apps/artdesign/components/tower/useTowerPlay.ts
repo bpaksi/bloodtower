@@ -12,6 +12,7 @@ import { askTower, holdTower, useTower } from "./useTower.ts";
 
 /** The runs of this page, over every beat it plays. */
 let runs = 0;
+export const nextRun = (): number => ++runs;
 /** A run is begun before its clips are sent. A rest waits for nothing. */
 let inOrder: Promise<unknown> = Promise.resolve();
 
@@ -51,7 +52,7 @@ export function useRuns(onNotice: (notice: Notice) => void) {
     if (now) void send();
     else inOrder = inOrder.then(send);
   }, []);
-  return { view: lost ? null : view, ask, next: () => ++runs };
+  return { view: lost ? null : view, ask, next: nextRun };
 }
 
 const isMine = (view: TowerView, run: number) =>

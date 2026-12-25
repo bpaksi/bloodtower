@@ -133,7 +133,14 @@ export const saveBeat = (
 
 /** Send one authoring op with the value the editor opened, for the ops that replace one. */
 export const saveOp = (pack: string, op: AuthoringOp, opened: Opened): Promise<Written> => {
-  const name = "row" in op ? op.row : op.op === "binding.put" ? op.binding.id : "";
+  const name =
+    "row" in op
+      ? op.row
+      : op.op === "binding.put"
+        ? op.binding.id
+        : op.op === "piece.remove"
+          ? op.id
+          : "";
   const target = `${op.op}:${name}`;
   const found = opTarget(op, opened.rows, opened.authoring);
   return save(

@@ -467,7 +467,7 @@ it("writes into the list a beat draws from", async () => {
 it("lists what is left, missing first, and opens each piece", async () => {
   await open();
   fireEvent.click(button("Add layer"));
-  fireEvent.click(tools().getByRole("button", { name: /^Effects/ }));
+  fireEvent.click(tools().getByRole("button", { name: /^Sound effects/ }));
   fireEvent.click(screen.getByRole("button", { name: /^What's left/ }));
   const left = tools().getAllByRole("button");
   expect(left[0]?.textContent).toMatch(/^New effect.*Missing$/);

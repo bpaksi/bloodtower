@@ -121,3 +121,41 @@
   height: auto;
   background: none;
 }
+
+.beat-left {
+  max-width: 640px;
+  margin-top: 22px;
+}
+.beat-left h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.beat-left ul {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.beat-left li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 8px;
+  background: var(--dock);
+}
+.beat-left small {
+  display: block;
+  color: var(--soft);
+}
+.beat-left button {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--well);
+  color: inherit;
+  font: inherit;
+}
