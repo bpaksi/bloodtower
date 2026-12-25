@@ -8,7 +8,7 @@ import { PAGE } from "../../lib/recovery.ts";
 import { ALIVE_MS, towerCursor } from "../../lib/tower-play.ts";
 import type { TowerView } from "../../lib/tower-view.ts";
 import { asNotice, type Notice } from "../api.ts";
-import { askTower, useTower } from "./useTower.ts";
+import { askTower, holdTower, useTower } from "./useTower.ts";
 
 /** The runs of this page, over every beat it plays. */
 let runs = 0;
@@ -21,6 +21,9 @@ const NEAR_MS = 500;
 type Run = {
   readonly run: number;
   readonly from: number;
+  /** The TV delay that is in its steps. */
+  readonly delayMs: number;
+  readonly letGo: () => void;
   readonly cursor: ReturnType<typeof towerCursor<TowerStep>>;
   /** The player has said where it is, so its clock runs. */
   moving: boolean;
@@ -79,6 +82,7 @@ export function useTowerPlay(options: {
     const own = run.current;
     if (!own) return undefined;
     run.current = null;
+    own.letGo();
     clearInterval(own.alive);
     for (const timer of own.timers) clearTimeout(timer);
     return own;
@@ -128,6 +132,8 @@ export function useTowerPlay(options: {
       run.current = {
         run: id,
         from,
+        delayMs: view.settings.delayMs,
+        letGo: holdTower(),
         cursor: towerCursor(steps, from),
         moving: false,
         seen: false,
@@ -154,11 +160,13 @@ export function useTowerPlay(options: {
       const since = Date.now();
       const on = () => {
         if (run.current !== own) return;
-        look(own, ms + Date.now() - since);
-        if (own.cursor.done()) {
-          // The last clip is on its way, in order. The rest goes behind it.
+        const over = Date.now() - since;
+        look(own, ms + over);
+        // A beat made shorter while it played ends here too, whatever its old steps still hold.
+        if (own.cursor.done() || over >= own.delayMs) {
+          // The last clip is on its way, and it may have to wait for the Tower. This goes behind it.
           drop();
-          ask(own.run, { action: "rest" });
+          ask(own.run, { action: "finish" });
         } else own.timers.push(setTimeout(on, 50));
       };
       on();

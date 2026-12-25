@@ -119,7 +119,7 @@ export function createTowerDesk(options: {
   };
   /** A beat's clips. What goes wrong with one is logged, and shown in the Tower's panel. */
   const log: TowerLog = {
-    debug: () => {},
+    debug: (code, message) => console.debug(`[${code}] Tower: ${message}`),
     warn: (code, message) => {
       console.warn(`[${code}] Tower: ${message}`);
       tell({ ...view, trouble: { code, message } });
@@ -212,6 +212,12 @@ export function createTowerDesk(options: {
       tell({ ...view, stage: { at: now(), window, code, message } });
     },
     watch: (window, listener, end) => {
+      if (closed) {
+        // A window connects again by itself while ArtDesign closes. Kept open, it would hold Next back.
+        listener(view);
+        end?.();
+        return () => {};
+      }
       const id = Symbol();
       const leave = runs.arrive(window);
       watchers.set(id, { tell: listener, ...(end ? { end } : {}) });
