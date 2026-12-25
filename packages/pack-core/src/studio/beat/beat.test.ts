@@ -1,8 +1,10 @@
 // `pnpm beat show|add|check` (#1315), on copies of the fixture packs.
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -11,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addPiece, draftGuard, runBeat, soundMs } from "../index.ts";
 import { loadStudioPack } from "../pack.ts";
 
@@ -248,9 +250,12 @@ describe("beat add", () => {
     ["a time with no unit", ["x.y", "--beat", "crossroads", "--at", "3"], 2, /--at is a time/],
     [
       "a caption for a clip that is already there",
-      ["vo.x", "--kind", "voice", "--file", LINE, "--beat", "crossroads", "--caption", "no.such"],
+      [
+        ...["painting.crossroads", "--file", join(MEDIA, "painting.crossroads.png")],
+        ...["--beat", "crossroads", "--caption", "no.such", "--final"],
+      ],
       1,
-      /PS-BEAT-\d: .*--at/,
+      /PS-BEAT-\d: a row and a caption are for a new clip/,
     ],
     ["an unknown option", ["x.y", "--fille", LINE], 2, /unknown option --fille/],
   ])("refuses %s", async (_what, args, code, message) => {
@@ -342,6 +347,28 @@ describe("the draft guard", () => {
     expect(await ids("HEAD")).toEqual(expected);
     await expect(ids("no-such-commit")).rejects.toMatchObject({ code: "PS-BEAT-4" });
     await expect(ids("--output=x")).rejects.toMatchObject({ code: "PS-BEAT-4" });
+
+    // A git that gets no names to read has no pipe to close early, which was an EPIPE now and then.
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, "git"),
+      [
+        "#!/bin/sh",
+        'case "$*" in *--stdin-paths*) ;; *)',
+        '  [ -c /dev/stdin ] || { echo "stdin is a pipe" >&2; exit 1; } ;;',
+        "esac",
+        `PATH='${process.env.PATH}' exec git "$@"`,
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(bin, "git"), 0o755);
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    try {
+      expect(await ids("HEAD")).toEqual(expected);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

@@ -181,6 +181,20 @@ describe("importMedia", () => {
     expect(existsSync(join(packs.base, "portraits/sage-sad.png"))).toBe(true);
   });
 
+  it("stops when pack.json was changed by someone else, since no take could be recorded", async () => {
+    const from = join(packs.root, "incoming");
+    mkdirSync(from);
+    writeFileSync(join(from, "sage-sad.png"), png(64, 64));
+    writeFileSync(join(from, "hall-voice-1.wav"), "a voice");
+    const pack = await loadStudioPack(packs.base);
+    const file = join(packs.base, "pack.json");
+    writeFileSync(file, `${readFileSync(file, "utf8")}\n`);
+    const result = await importMedia(pack, from);
+    expect(result.made).toEqual([]);
+    expect(result.failed).toMatchObject([{ code: "PS-PACK-5" }]);
+    expect(result.skipped).toMatchObject([{ reason: expect.stringContaining("pack.json") }]);
+  });
+
   it("refuses a folder it cannot read", async () => {
     const pack = await loadStudioPack(packs.base);
     await expect(importMedia(pack, join(packs.root, "none"))).rejects.toMatchObject({
