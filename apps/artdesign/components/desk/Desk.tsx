@@ -64,6 +64,7 @@ import { type Choice, type OnSound, Piece, stackOf, Tabs, type Tool, toolsOf } f
 import { speakersOf } from "./people.ts";
 import { type Chosen, Timeline } from "./Timeline.tsx";
 import { type LineOf, Make, type Making } from "./tools/Make.tsx";
+import { MissingPictures } from "./tools/PictureFolder.tsx";
 import { PromptWords } from "./tools/PromptWords.tsx";
 import {
   type Chosen as ChosenSound,
@@ -73,6 +74,7 @@ import {
 } from "./tools/Research.tsx";
 import { StackImages } from "./tools/StackImages.tsx";
 import { Takes } from "./tools/Takes.tsx";
+import { usePictures } from "./tools/usePictures.ts";
 import { LineVoices } from "./tools/Voices.tsx";
 import { useBeat } from "./useBeat.ts";
 import { lengthRead, measure } from "./useLengths.ts";
@@ -246,6 +248,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const locked = why !== undefined || measuring;
 
   const { sizes, resize, zoom } = usePanels();
+  const pictures = usePictures(
+    packId,
+    timeline.clips.flatMap((clip) => (clip.track === "picture" ? [`assets:${clip.ref}`] : [])),
+  );
 
   // Unsaved work outlives the page: the timeline with what it began from, and the words.
   const wordsSaved = { context: binding.context ?? "", style: props.style.text };
@@ -931,6 +937,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           ctx={props.ctx}
           row={row}
           name={name}
+          pictures={pictures}
           saveEntry={props.saveEntry}
           nameOf={namer.character}
           onMake={toolsOf(item.track).includes("make") ? () => setDock("make") : undefined}
@@ -950,6 +957,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         clip={item.id}
         track={item.track}
         name={name}
+        row={row.key}
+        pictures={pictures}
         saved={promptOf(row.id)}
         drawn={row.media !== undefined && !row.standIn}
         version={rows}
@@ -1007,6 +1016,20 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
               <em className={`is-${state}`}>{STATE_NAMES[state]}</em>
             </button>
           ))}
+        {left.some(({ item, state }) => item.track === "picture" && state === "missing") && (
+          <MissingPictures
+            pack={packId}
+            beat={beat.id}
+            typed={Object.fromEntries(
+              Object.entries(making).map(([id, { want, ticks }]) => [
+                `assets:${id}`,
+                { want, ticks },
+              ]),
+            )}
+            busy={busy}
+            onWritten={() => void pictures.refresh()}
+          />
+        )}
       </section>
     ) : panel === "layers" ? (
       <section aria-label="Add a layer">

@@ -1386,3 +1386,27 @@ label.desk-field {
   color: var(--soft);
   font-size: 13px;
 }
+
+/* A picture's own folder on this computer */
+.folder-path {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.folder-path .mono,
+.folders .mono {
+  color: var(--soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.folders {
+  max-width: 640px;
+}
+.folders ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}

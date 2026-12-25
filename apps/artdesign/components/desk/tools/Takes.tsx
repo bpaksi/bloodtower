@@ -18,19 +18,24 @@ import { type SaveEntry, useTakeActions } from "../../takes/useTakeActions.ts";
 import { BedJoin } from "./BedJoin.tsx";
 import { BringFile } from "./BringFile.tsx";
 import { PartMarks } from "./PartMarks.tsx";
+import { PictureNews } from "./PictureFolder.tsx";
+import type { Pictures } from "./usePictures.ts";
 
 /** The one painting Bloodtower can show as it plays, before it is in the pack. */
 const ARRIVAL = "assets:bd.egans-end";
 const TV = { width: 1920, height: 1080 };
 
+export const MOOD_WORDS = { watching: "Watching", hungry: "Hungry", furious: "Furious" } as const;
+
 /** What is known about a take, a line for each fact. */
 export function factsOfTake(take: Take, kind: string): string[] {
   const { candidate } = take;
   if (!candidate) return [];
-  const { width, height, made, credit, generation, stack, source, sound } = candidate;
+  const { width, height, made, credit, generation, stack, source, sound, version } = candidate;
   const small = kind === "image" && (width < TV.width || height < TV.height);
   return [
     stack ? `A stack of ${stack.length}: ${stack.map(({ name }) => name).join(", ")}` : undefined,
+    version ? `The ${MOOD_WORDS[version]} version` : undefined,
     sound
       ? undefined
       : `${width} × ${height}${small ? `, smaller than the TV's ${TV.width} × ${TV.height}` : ""}`,
@@ -76,12 +81,18 @@ export function Takes(props: {
   bedMs?: number | undefined;
   /** An effect: nothing makes one, so its file is brought in here. */
   bring?: { beat: string; clip: string; onResearch: () => void } | undefined;
+  /** Pictures the author saved in the piece's folder. */
+  pictures: Pictures;
   /** What a character is called. */
   nameOf: (who: string) => string;
 }) {
   const { ctx, row, name } = props;
   const sound = isSound(row);
-  const { takes, loading, error, unreadable, reload } = useTakes(ctx.packId, row);
+  const { takes, loading, error, unreadable, reload } = useTakes(
+    ctx.packId,
+    row,
+    props.pictures.came,
+  );
   const marks = useMarks(ctx.packId, row.key);
   const actions = useTakeActions({ ctx, row, title: name, saveEntry: props.saveEntry });
   const { asset, exact, stacked } = actions;
@@ -107,6 +118,15 @@ export function Takes(props: {
   const use = (item: Take) => {
     const doubt = item.candidate?.doubt;
     if (doubt && !window.confirm(`${doubt} Have you heard all of it?`)) return;
+    const version = item.candidate?.version;
+    if (
+      version &&
+      version !== "watching" &&
+      !window.confirm(
+        `This is the ${MOOD_WORDS[version]} version. The pack holds one picture for ${name}, so it would show in every mood. Use it?`,
+      )
+    )
+      return;
     void actions.adopt(item).then((ok) => ok && setPicked(null));
   };
   const parts = take?.candidate?.parts ?? [];
@@ -136,6 +156,7 @@ export function Takes(props: {
   return (
     <div className="takes">
       {loading && <p role="status">Looking for takes…</p>}
+      {!sound && <PictureNews pictures={props.pictures} busy={ctx.busy} />}
       {props.bring && (
         <div className="desk-field">
           <p className="meta">
@@ -194,6 +215,7 @@ export function Takes(props: {
                   ))}
                 {marks.of(item.id).favourite && "★ "}
                 {item.name}
+                {item.candidate?.version && `, ${MOOD_WORDS[item.candidate.version]}`}
                 {item.now && item.name !== "In use" && ", in use"}
               </button>
             </li>

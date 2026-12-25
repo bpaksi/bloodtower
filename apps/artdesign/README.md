@@ -174,6 +174,24 @@ Each take is checked alone, so one bad file does not lose the good ones. Takes w
 
 A copied prompt gets a folder, `$BLOODTOWER_HOME/.artdesign/making/<run>`, and a block can name only files in it. A folder is cleared after 30 days when everything offered in it was pasted. Any other is listed at the foot of **Make** and never deleted, since it may hold a sound you paid for.
 
+#### Pictures by hand, in folders
+
+Making pictures on a web page, you can keep them as folders. Under **Make**, open **Keep pictures in folders instead** and choose a pictures folder, once. It is kept in `$BLOODTOWER_HOME/.artdesign/pictures.json`, not in this repo. It has to be outside the packs and any git repository.
+
+```
+<pictures folder>/<pack>/<beat>/<piece>/
+  prompt.txt        only the words to paste
+  attach/           only the pictures to send with it
+  results/          save here, with any file name
+```
+
+- **Write its folder** writes the prompt and what goes with it. A changed prompt becomes `prompt 2.txt`, and its pictures go in `attach 2/`. The old ones stay.
+- **By mood** writes `1 watching.txt`, `2 hungry.txt` and `3 furious.txt`, and a folder in `results/` for each. The pack holds one picture for a piece, so only one of them can be in use.
+- A picture in `results/` is a take of its piece when you open the beat or press **Refresh**. One that may still be saving or syncing waits for the next look.
+- **Use a folder you made** gives a piece a folder with the same layout. ArtDesign never writes into a folder no piece has.
+- **Folders for missing pictures**, on the first page for a pack and under **What's left** for a beat, writes one for each picture that is not there yet. It sends only public domain and CC0 pictures, and ones you ticked.
+- ArtDesign only adds files here. It never changes, renames or deletes one, and the 30-day clearing does not touch them.
+
 On a line and a sound, dropping, pasting or choosing a file works the same way. An effect comes in under **Takes**, since nothing here or in T3 makes one.
 
 A stacked picture lists its images, front to back, under **Edit**. Each can be hidden on the desk to look behind it, replaced by a file, or made again alone. The other images keep their bytes, and the new stack is a take like any other.
@@ -221,7 +239,7 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 | Path | What |
 | --- | --- |
 | `app/page.tsx` | Server page: opens the pack and builds the rows |
-| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `making` (prompts to copy, takes that come back) |
+| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `making` (prompts to copy, takes that come back), `pictures` (folders for pictures made by hand) |
 | `components/Foundry.tsx` | Client UI: what is open, saving, Compile, the way back |
 | `components/desk/` | The desk: `Desk.tsx` for a beat, `PieceDesk.tsx` for a piece no beat plays, and the tools in `tools/` |
 | `components/takes/` | Takes: comparing, playing, marking, and using or approving one |
@@ -229,7 +247,7 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 | `components/editors/` | The focus editors and the `<StagePlayer />` preview |
 | `lib/rows.ts`, `lib/view.ts` | Pure row model, filtering and grouping (client-safe) |
 | `lib/authoring.ts`, `lib/character.ts`, `lib/edit-target.ts`, `lib/timeline.ts`, `lib/audio.ts`, `lib/stage.ts` | Pure editor models: sidecar and binding validation, mood matrix, override shapes, lanes, loudness, the stage library |
-| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, prompts and takes (`making.ts`), what may go with a prompt (`licence.ts`), the GameArt client |
+| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, prompts and takes (`making.ts`), the folders of pictures made by hand (`pictures.ts`), what may go with a prompt (`licence.ts`), the GameArt client |
 
 Client components import only the root of `@dark-tower/pack-core` and pure `lib/` modules; the compiler and studio subpaths are imported in `lib/server/` only.
 

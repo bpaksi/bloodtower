@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { TowerMood } from "@dark-tower/pack-core";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { GfError } from "../errors.ts";
 import type { Where } from "../make-prompt.ts";
@@ -32,6 +33,8 @@ export type Candidate = Target & {
   stack?: StackFile[];
   /** Who says what in a recorded line, in the story's words and as spoken (#1303). */
   parts?: TakePart[];
+  /** The mood of the Tower this version of the picture is for. A beat's picture has one place for all. */
+  version?: TowerMood;
   /** How many mouths stand side by side in a strip of them (#1279). */
   frames?: number;
   /** Why the recording may not be whole. The author is asked before it is used. */
@@ -75,6 +78,7 @@ type More = {
   made?: Made | undefined;
   parts?: TakePart[] | undefined;
   doubt?: string | undefined;
+  version?: TowerMood | undefined;
 };
 export type SoundType = "ogg" | "mp3" | "wav" | "m4a";
 const SOUND_MIME: Record<SoundType, string> = {
@@ -119,8 +123,16 @@ export async function addCandidate(
   brief: string | null = null,
   more: More = {},
 ) {
-  if (!bytes.length || bytes.length > PICTURE_MAX_BYTES || badName(source))
-    throw invalidCandidate();
+  if (badName(source)) throw invalidCandidate();
+  return keepPicture(root, target, source, revision, await openPicture(root, bytes), brief, more);
+}
+
+/** A picture whose every pixel was read. Only `openPicture` makes one. */
+export type OpenedPicture = { bytes: Buffer; width: number; height: number };
+
+/** Read a whole picture and refuse a damaged, moving or look-only one. Nothing is kept yet. */
+export async function openPicture(root: string, bytes: Buffer): Promise<OpenedPicture> {
+  if (!bytes.length || bytes.length > PICTURE_MAX_BYTES) throw invalidCandidate();
   const image = getSharp(undefined, undefined)(bytes, {
     limitInputPixels: 32000000,
     failOn: "warning",
@@ -138,15 +150,18 @@ export async function addCandidate(
       throw invalidCandidate();
     });
   await refuseLookOnly(root, bytes);
-  return keep(root, target, bytes, {
-    source,
-    revision,
-    brief,
-    width: info.width,
-    height: info.height,
-    ...kept(more),
-  });
+  return { bytes, width: info.width, height: info.height };
 }
+
+export const keepPicture = (
+  root: string,
+  target: Target,
+  source: string,
+  revision: string | null,
+  { bytes, width, height }: OpenedPicture,
+  brief: string | null = null,
+  more: More = {},
+) => keep(root, target, bytes, { source, revision, brief, width, height, ...kept(more) });
 
 export type LayerIn = {
   name: string;
@@ -355,7 +370,8 @@ export async function addRecording(
   });
 }
 
-const kept = ({ credit, made, parts, doubt }: More) => ({
+const kept = ({ credit, made, parts, doubt, version }: More) => ({
+  ...(version ? { version } : {}),
   ...(parts ? { parts } : {}),
   ...(doubt ? { doubt } : {}),
   ...(credit ? { credit } : {}),

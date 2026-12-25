@@ -25,6 +25,7 @@ import { Make, type Making } from "./tools/Make.tsx";
 import { PromptWords } from "./tools/PromptWords.tsx";
 import { Research, type Researched, waitingPicks } from "./tools/Research.tsx";
 import { Takes } from "./tools/Takes.tsx";
+import { usePictures } from "./tools/usePictures.ts";
 import { LineVoices } from "./tools/Voices.tsx";
 import { usePanels } from "./usePanels.ts";
 import "./desk.css";
@@ -80,6 +81,7 @@ export function PieceDesk(props: {
     setMaking({});
   }
   const { sizes, resize, zoom } = usePanels();
+  const pictures = usePictures(packId, clip?.track === "picture" ? [row.key] : []);
 
   const asset = assets[row.id];
   const saved = asset?.type === "atomic" ? (asset.prompt ?? "") : "";
@@ -115,6 +117,7 @@ export function PieceDesk(props: {
           ctx={ctx}
           row={row}
           name={title}
+          pictures={pictures}
           saveEntry={props.saveEntry}
           nameOf={namer.character}
           onMake={tools.includes("make") ? () => setDock("make") : undefined}
@@ -183,6 +186,8 @@ export function PieceDesk(props: {
         clip={ALONE_CLIP}
         track={clip.track}
         name={title}
+        row={row.key}
+        pictures={pictures}
         saved={saved}
         drawn={drawn}
         // The game draws a portrait by itself, and only a beat moves a stack.

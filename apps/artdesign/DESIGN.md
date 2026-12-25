@@ -31,7 +31,7 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 
 ### Two steps, always the same
 
-Research and Make work alike: **copy the prompt**, run it in T3 or take it to a web page, then **paste what comes back**. The prompt can be read first. ArtDesign makes no paid call, and nothing enters the pack until the author uses it.
+Research and Make work alike: **copy the prompt**, run it in T3 or take it to a web page, then **paste what comes back**. The prompt can be read first. A picture made by hand can come and go through a folder of its own instead, and then nothing is pasted back. ArtDesign makes no paid call, and nothing enters the pack until the author uses it.
 
 ### Rulings
 

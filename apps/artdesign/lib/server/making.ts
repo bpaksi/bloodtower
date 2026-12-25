@@ -134,7 +134,7 @@ export async function readRun(root: string, run: string): Promise<Run> {
   return JSON.parse(text) as Run;
 }
 
-function placed(open: OpenBeat, clip: string): PlacedClip & { row: string } {
+export function placed(open: OpenBeat, clip: string): PlacedClip & { row: string } {
   const found = open.clips.find((item) => item.clip.id === clip);
   if (!found?.row)
     throw new GfError(
@@ -172,7 +172,7 @@ const layerIn = (open: OpenBeat, item: PlacedClip, name: string): number => {
   return at;
 };
 
-type Offer = Offered & { read: () => Promise<Buffer> };
+export type Offer = Offered & { read: () => Promise<Buffer> };
 
 /** Every picture that could go with a prompt for this piece. The refused ones are listed with why. */
 async function offers(
@@ -251,7 +251,7 @@ export async function offered(
 }
 
 const EXTENSIONS: Record<string, string> = { "/9j/": "jpg", iVBO: "png", UklG: "webp" };
-const extensionOf = (bytes: Buffer) => EXTENSIONS[bytes.toString("base64", 0, 3)] ?? "png";
+export const extensionOf = (bytes: Buffer) => EXTENSIONS[bytes.toString("base64", 0, 3)] ?? "png";
 
 type LineAsk = Pick<Ask, "want" | "parts" | "stack" | "again">;
 
@@ -370,6 +370,46 @@ export async function readPrompt(root: string, config: Config, ask: Ask): Promis
   });
 }
 
+/** The pictures the author ticked, each allowed to go now. */
+function chosenOf(list: readonly Offer[], keys: readonly string[]): Offer[] {
+  return keys.map((key) => {
+    const file = list.find((entry) => entry.key === key);
+    if (!file) throw new GfError("GF_LICENCE", "A picture that was ticked is no longer here.");
+    if (!file.may) throw new GfError("GF_LICENCE", `“${file.name}” cannot go. ${file.why}`);
+    return file;
+  });
+}
+
+/** One flat picture to make on a web page: its words, and the pictures that go with them. */
+export async function handPicture(
+  root: string,
+  config: Config,
+  open: OpenBeat,
+  clip: string,
+  want: string,
+  pick: { files: readonly string[] } | { ticks: Readonly<Record<string, boolean>> },
+): Promise<{ row: string; name: string; prompt: string; files: Offer[]; left: string[] }> {
+  const item = placed(open, clip);
+  if (!PICTURES.has(item.clip.track))
+    throw new GfError("GF_BAD_REQUEST", "Only a picture has a folder of its own.");
+  const list = await offers(root, config, open, item, false);
+  const goes = (file: Offer) =>
+    file.may && (("ticks" in pick ? pick.ticks[file.key] : undefined) ?? file.ticked);
+  const files = "files" in pick ? chosenOf(list, pick.files) : list.filter(goes);
+  return {
+    row: item.row,
+    name: open.namer.clip(item.clip, item.timeline),
+    prompt: makePrompt({
+      where: "hand",
+      facts: open.facts,
+      wanted: [wantedOf(open, item, { want }, undefined)],
+      files: files.map(({ name }) => ({ path: "attach", name })),
+    }),
+    files,
+    left: list.filter((file) => !files.includes(file)).map(({ name }) => name),
+  };
+}
+
 /** Copy the prompt: give it a run, a folder for its results, and the files that go with it. */
 export async function startRun(
   root: string,
@@ -380,13 +420,7 @@ export async function startRun(
   const item = placed(open, ask.clip);
   const again = ask.again !== undefined;
   const list = await offers(root, config, open, item, again || ask.stack !== undefined, again);
-  const chosen: Offer[] = [];
-  for (const key of ask.files) {
-    const file = list.find((entry) => entry.key === key);
-    if (!file) throw new GfError("GF_LICENCE", "A picture that was ticked is no longer here.");
-    if (!file.may) throw new GfError("GF_LICENCE", `“${file.name}” cannot go. ${file.why}`);
-    chosen.push(file);
-  }
+  const chosen = chosenOf(list, ask.files);
   const painting = list.find((file) => file.needed);
   if ((ask.stack || again) && (!painting || !chosen.includes(painting)))
     throw new GfError(
@@ -482,7 +516,7 @@ export async function readResult(folder: string, file: string, most: number): Pr
       if (bytesRead === 0) break;
       read += bytesRead;
     }
-    if (read < bytes.length) throw refused(`${file} changed while it was read. Paste it again.`);
+    if (read < bytes.length) throw refused(`${file} changed while it was read. Try again.`);
     return bytes;
   } finally {
     await handle.close();
@@ -496,7 +530,7 @@ const isPictureFile = (bytes: Buffer): boolean =>
   (bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP");
 
 /** Say why a file is no use to a piece before anything is kept. */
-function refuseWrongKind(track: string, file: string, bytes: Buffer): void {
+export function refuseWrongKind(track: string, file: string, bytes: Buffer): void {
   const sound = soundType(bytes) !== null;
   const picture = isPictureFile(bytes);
   if (!sound && !picture) throw refused(`${file} is neither a picture nor a sound.`);

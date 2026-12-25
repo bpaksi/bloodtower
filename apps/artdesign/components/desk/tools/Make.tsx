@@ -11,6 +11,8 @@ import type { Offered, PasteResult } from "../../../lib/server/making.ts";
 import { asNotice, call } from "../../api.ts";
 import { copyText, readClipboard } from "./clipboard.ts";
 import { LineParts, type Person } from "./LineParts.tsx";
+import { PictureFolder } from "./PictureFolder.tsx";
+import type { Pictures } from "./usePictures.ts";
 
 /** What is typed and chosen for one piece. The desk holds it, so another piece or tab loses nothing. */
 export type Making = {
@@ -23,6 +25,8 @@ export type Making = {
   ticks?: Record<string, boolean> | undefined;
   /** A line, in the parts it is spoken in. */
   parts?: LinePart[] | undefined;
+  /** A version for each mood of the Tower, made by hand in the piece's folder. */
+  moods?: boolean | undefined;
   /** The prompt copied last, which a file brought in by hand answers. */
   run?: string | undefined;
 };
@@ -94,6 +98,9 @@ export function Make(props: {
   unsaved: boolean;
   saveWords: ((want: string) => void) | undefined;
   onTakes: () => void;
+  /** The pack's row for the piece. */
+  row: string;
+  pictures: Pictures;
   line?: LineOf | undefined;
   /** Under the words: what T3 suggests, and the earlier versions. */
   beside?: ReactNode;
@@ -300,6 +307,184 @@ export function Make(props: {
   const off = working || props.busy;
   const accept = picture ? PICTURES : RECORDINGS;
   const what = picture ? "picture" : "recording";
+  /** One flat picture made by hand has a folder of its own, once the author chose where. */
+  const folders = picture && hand && !stack && again === undefined;
+  const steps = (
+    <div className="desk-field steps">
+      {blocked && <p className="desk-note">{blocked}</p>}
+      <button
+        type="button"
+        className={copied ? "done" : "next"}
+        disabled={off || blocked !== undefined}
+        onClick={() => void copy()}
+      >
+        <b>{copied ? "✓" : 1}</b>
+        <span>
+          Copy the prompt
+          <small>
+            {copied}
+            {hand
+              ? stack || again !== undefined
+                ? "Use it in your image editor"
+                : "Paste it into the web page"
+              : `Run it in T3 on ${stack || again !== undefined ? "Opus" : "Haiku"}`}
+          </small>
+        </span>
+      </button>
+      {all && (
+        <button type="button" disabled={off} onClick={() => void copy(true)}>
+          <b>{others.length + 1}</b>
+          <span>
+            Copy all missing lines
+            <small>One prompt and one paste for {others.length + 1} lines of this beat</small>
+          </span>
+        </button>
+      )}
+      {!hand && (
+        <button
+          type="button"
+          className={copied ? "next" : ""}
+          disabled={off}
+          onClick={() =>
+            void readClipboard().then((text) => (text?.trim() ? paste(text) : setBox(true)))
+          }
+        >
+          <b>2</b>
+          <span>
+            Paste takes<small>The block T3 prints at the end</small>
+          </span>
+        </button>
+      )}
+      {hand && !stack && (
+        <label className={`file ${copied ? "next" : ""}`} data-off={off || undefined}>
+          <b>2</b>
+          <span>
+            Choose the file
+            <small>
+              {(parts?.length ?? 1) > 1
+                ? "One recording of every part. You mark where each ends"
+                : "Or drop it here, or paste it"}
+            </small>
+          </span>
+          <input
+            type="file"
+            accept={accept}
+            disabled={off}
+            aria-label={`Choose the ${what}`}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              bringOne(file);
+            }}
+          />
+        </label>
+      )}
+      {hand && parts && parts.length > 1 && (
+        <details className="part-files">
+          <summary>Or one recording for each part</summary>
+          {parts.map((part, at) => (
+            <label key={part.id} className="file" data-off={off || undefined}>
+              <b>{files[at] ? "✓" : part.id}</b>
+              <span>
+                {part.words}
+                <small>{files[at]?.name ?? "A WAV file"}</small>
+              </span>
+              <input
+                type="file"
+                accept=".wav,audio/wav"
+                disabled={off}
+                aria-label={`Choose the recording of part ${part.id}`}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) setFiles((now) => ({ ...now, [at]: file }));
+                }}
+              />
+            </label>
+          ))}
+          <button
+            type="button"
+            className="pill-button"
+            disabled={off || !parts.every((_, at) => files[at])}
+            onClick={bringParts}
+          >
+            Join them
+          </button>
+        </details>
+      )}
+      {hand && stack && (
+        <>
+          {labels
+            .map((label, at) => ({ label, at }))
+            .reverse()
+            .map(({ label, at }) => (
+              <label key={label} className="file" data-off={off || undefined}>
+                <b>{files[at] ? "✓" : 2}</b>
+                <span>
+                  {making.names?.[at]?.trim() || label}
+                  <small>{files[at]?.name ?? "Choose the file"}</small>
+                </span>
+                <input
+                  type="file"
+                  accept="image/png,image/webp"
+                  disabled={off}
+                  aria-label={`Choose the file for ${label}`}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) setFiles((now) => ({ ...now, [at]: file }));
+                  }}
+                />
+              </label>
+            ))}
+          <button
+            type="button"
+            className={labels.every((_, at) => files[at]) ? "next" : ""}
+            disabled={off || !labels.every((_, at) => files[at])}
+            onClick={bringStack}
+          >
+            <b>3</b>
+            <span>
+              Keep the stack<small>As a take. The pack does not change</small>
+            </span>
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        className="link"
+        disabled={off || (prompt === null && blocked !== undefined)}
+        onClick={() => void read()}
+      >
+        {prompt === null ? "Read the prompt" : "Hide the prompt"}
+      </button>
+      {prompt !== null && (
+        <textarea
+          className="prompt-text"
+          aria-label="The prompt"
+          readOnly
+          rows={12}
+          value={prompt}
+          onFocus={(event) => event.target.select()}
+        />
+      )}
+      {props.unsaved && (
+        <p className="meta">The prompt is written from the saved beat, without your changes.</p>
+      )}
+      {box && (
+        <label className="desk-field">
+          <span>Paste the block here</span>
+          <textarea
+            // biome-ignore lint/a11y/noAutofocus: the author has just asked to paste.
+            autoFocus
+            rows={5}
+            value=""
+            onChange={(event) => void paste(event.target.value)}
+          />
+        </label>
+      )}
+    </div>
+  );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a place to drop a file; the button does the same.
     <div
@@ -492,180 +677,25 @@ export function Make(props: {
         </div>
       )}
 
-      <div className="desk-field steps">
-        {blocked && <p className="desk-note">{blocked}</p>}
-        <button
-          type="button"
-          className={copied ? "done" : "next"}
-          disabled={off || blocked !== undefined}
-          onClick={() => void copy()}
+      {folders ? (
+        <PictureFolder
+          pack={pack}
+          beat={beat}
+          clip={clip}
+          row={props.row}
+          want={want}
+          files={offers.filter(ticked).map((item) => item.key)}
+          moods={making.moods === true}
+          setMoods={(moods) => change({ moods })}
+          blocked={blocked}
+          busy={off}
+          pictures={props.pictures}
         >
-          <b>{copied ? "✓" : 1}</b>
-          <span>
-            Copy the prompt
-            <small>
-              {copied}
-              {hand
-                ? stack || again !== undefined
-                  ? "Use it in your image editor"
-                  : "Paste it into the web page"
-                : `Run it in T3 on ${stack || again !== undefined ? "Opus" : "Haiku"}`}
-            </small>
-          </span>
-        </button>
-        {all && (
-          <button type="button" disabled={off} onClick={() => void copy(true)}>
-            <b>{others.length + 1}</b>
-            <span>
-              Copy all missing lines
-              <small>One prompt and one paste for {others.length + 1} lines of this beat</small>
-            </span>
-          </button>
-        )}
-        {!hand && (
-          <button
-            type="button"
-            className={copied ? "next" : ""}
-            disabled={off}
-            onClick={() =>
-              void readClipboard().then((text) => (text?.trim() ? paste(text) : setBox(true)))
-            }
-          >
-            <b>2</b>
-            <span>
-              Paste takes<small>The block T3 prints at the end</small>
-            </span>
-          </button>
-        )}
-        {hand && !stack && (
-          <label className={`file ${copied ? "next" : ""}`} data-off={off || undefined}>
-            <b>2</b>
-            <span>
-              Choose the file
-              <small>
-                {(parts?.length ?? 1) > 1
-                  ? "One recording of every part. You mark where each ends"
-                  : "Or drop it here, or paste it"}
-              </small>
-            </span>
-            <input
-              type="file"
-              accept={accept}
-              disabled={off}
-              aria-label={`Choose the ${what}`}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                bringOne(file);
-              }}
-            />
-          </label>
-        )}
-        {hand && parts && parts.length > 1 && (
-          <details className="part-files">
-            <summary>Or one recording for each part</summary>
-            {parts.map((part, at) => (
-              <label key={part.id} className="file" data-off={off || undefined}>
-                <b>{files[at] ? "✓" : part.id}</b>
-                <span>
-                  {part.words}
-                  <small>{files[at]?.name ?? "A WAV file"}</small>
-                </span>
-                <input
-                  type="file"
-                  accept=".wav,audio/wav"
-                  disabled={off}
-                  aria-label={`Choose the recording of part ${part.id}`}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (file) setFiles((now) => ({ ...now, [at]: file }));
-                  }}
-                />
-              </label>
-            ))}
-            <button
-              type="button"
-              className="pill-button"
-              disabled={off || !parts.every((_, at) => files[at])}
-              onClick={bringParts}
-            >
-              Join them
-            </button>
-          </details>
-        )}
-        {hand && stack && (
-          <>
-            {labels
-              .map((label, at) => ({ label, at }))
-              .reverse()
-              .map(({ label, at }) => (
-                <label key={label} className="file" data-off={off || undefined}>
-                  <b>{files[at] ? "✓" : 2}</b>
-                  <span>
-                    {making.names?.[at]?.trim() || label}
-                    <small>{files[at]?.name ?? "Choose the file"}</small>
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/png,image/webp"
-                    disabled={off}
-                    aria-label={`Choose the file for ${label}`}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      if (file) setFiles((now) => ({ ...now, [at]: file }));
-                    }}
-                  />
-                </label>
-              ))}
-            <button
-              type="button"
-              className={labels.every((_, at) => files[at]) ? "next" : ""}
-              disabled={off || !labels.every((_, at) => files[at])}
-              onClick={bringStack}
-            >
-              <b>3</b>
-              <span>
-                Keep the stack<small>As a take. The pack does not change</small>
-              </span>
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          className="link"
-          disabled={off || (prompt === null && blocked !== undefined)}
-          onClick={() => void read()}
-        >
-          {prompt === null ? "Read the prompt" : "Hide the prompt"}
-        </button>
-        {prompt !== null && (
-          <textarea
-            className="prompt-text"
-            aria-label="The prompt"
-            readOnly
-            rows={12}
-            value={prompt}
-            onFocus={(event) => event.target.select()}
-          />
-        )}
-        {props.unsaved && (
-          <p className="meta">The prompt is written from the saved beat, without your changes.</p>
-        )}
-        {box && (
-          <label className="desk-field">
-            <span>Paste the block here</span>
-            <textarea
-              // biome-ignore lint/a11y/noAutofocus: the author has just asked to paste.
-              autoFocus
-              rows={5}
-              value=""
-              onChange={(event) => void paste(event.target.value)}
-            />
-          </label>
-        )}
-      </div>
+          {steps}
+        </PictureFolder>
+      ) : (
+        steps
+      )}
       {working && <p role="status">Working…</p>}
       {failed && (
         <p className="desk-note refused" role="alert">

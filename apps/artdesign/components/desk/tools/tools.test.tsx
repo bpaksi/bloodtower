@@ -8,7 +8,15 @@ import type { Row } from "../../../lib/rows.ts";
 import type { StudioContext } from "../../studio-context.ts";
 import { Make, type Making } from "./Make.tsx";
 import { Takes } from "./Takes.tsx";
+import type { Pictures } from "./usePictures.ts";
 
+const none: Pictures = {
+  look: null,
+  failed: "",
+  looking: false,
+  came: 0,
+  refresh: async () => {},
+};
 type Body = Record<string, unknown>;
 let answers: Record<string, (body: Body) => unknown>;
 let asked: Body[];
@@ -35,6 +43,7 @@ beforeEach(() => {
       },
     ],
     old: () => [],
+    state: () => ({ unlinked: [] }),
     copy: () => ({ run: "r".repeat(20), prompt: "/beat-make\nRun: r" }),
     read: () => ({ prompt: "the prompt" }),
   };
@@ -90,6 +99,8 @@ function Shell(props: { track?: "picture" | "music"; drawn?: boolean }) {
       unsaved={false}
       saveWords={undefined}
       onTakes={() => {}}
+      row="assets:keep"
+      pictures={none}
     />
   );
 }
@@ -239,6 +250,7 @@ it("uses a take in either pack, says when it is small, and asks before a final o
       name="Road"
       saveEntry={async () => true}
       onMake={undefined}
+      pictures={none}
       nameOf={(who) => who}
     />,
   );
@@ -264,6 +276,7 @@ it("approves only what was seen: the painting and every image over it", async ()
       name="Road"
       saveEntry={async () => true}
       onMake={undefined}
+      pictures={none}
       nameOf={(who) => who}
     />,
   );

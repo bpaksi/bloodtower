@@ -95,7 +95,8 @@ const SOUNDS = new Set(["voice", "sfx", "ambient", "music"]);
 export const isSound = (row: Row): boolean =>
   row.section === "assets" && row.kind === "atomic" && SOUNDS.has(row.detail ?? "");
 
-export function useTakes(packId: string, row: Row) {
+/** `came` changes when takes came in from elsewhere, so they are read again. */
+export function useTakes(packId: string, row: Row, came = 0) {
   const [listed, setListed] = useState<{ key: string; items: Listed } | null>(null);
   const [error, setError] = useState("");
   const key = `${packId}/${row.key}`;
@@ -116,9 +117,10 @@ export function useTakes(packId: string, row: Row) {
       setError(`${notice.code} · ${notice.message}`);
     }
   }, [key, packId, standing, row.key]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `came` is why they are read again.
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload, came]);
   const items = listed?.key === key ? listed.items : null;
   const takes = useMemo(() => takesOf(row, packId, items ?? []), [row, packId, items]);
   return {

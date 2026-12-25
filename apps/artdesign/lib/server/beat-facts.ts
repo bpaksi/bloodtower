@@ -47,12 +47,23 @@ export function rowOfClip(clip: BeatClip): string | null {
   return `assets:${clip.ref}`;
 }
 
-/** A beat of the pack, or one piece no beat plays as a beat of its own (`piece:<id>`). */
-export async function openBeat(config: Config, pack: string, beat: string): Promise<OpenBeat> {
-  const alone = aloneIn(beat);
-  if (alone !== undefined) return openPiece(config, pack, beat, alone);
+/** A pack as it is now, to open several of its beats from one reading. */
+export type ReadPack = { ws: Workspace; rows: Row[] };
+export async function readPack(config: Config, pack: string): Promise<ReadPack> {
   const ws = await openWorkspace(config, pack);
-  const { rows } = await markStandIns(ws);
+  return { ws, rows: (await markStandIns(ws)).rows };
+}
+
+/** A beat of the pack, or one piece no beat plays as a beat of its own (`piece:<id>`). */
+export async function openBeat(
+  config: Config,
+  pack: string,
+  beat: string,
+  read: () => Promise<ReadPack> = () => readPack(config, pack),
+): Promise<OpenBeat> {
+  const alone = aloneIn(beat);
+  const { ws, rows } = await read();
+  if (alone !== undefined) return openPiece(ws, rows, pack, beat, alone);
   const from = { rows, pack: ws.active.raw, base: ws.base.raw };
   const card = beatsOf({ ...from, bindings: ws.active.bindings })
     .flatMap((group) => group.beats)
@@ -102,14 +113,7 @@ export async function openBeat(config: Config, pack: string, beat: string): Prom
   };
 }
 
-async function openPiece(
-  config: Config,
-  pack: string,
-  beat: string,
-  id: string,
-): Promise<OpenBeat> {
-  const ws = await openWorkspace(config, pack);
-  const { rows } = await markStandIns(ws);
+function openPiece(ws: Workspace, rows: Row[], pack: string, beat: string, id: string): OpenBeat {
   const assets = assetsOf(rows);
   const clip = aloneClip(id, assets);
   if (!clip) throw new GfError("GF_ROW_UNKNOWN", "This piece is no longer in the pack.");

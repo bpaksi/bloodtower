@@ -847,6 +847,8 @@ export function Foundry(props: Props) {
       {surface === "beats" && (
         <div className="home-layer" inert={studioOpen}>
           <BeatWall
+            packId={props.packId}
+            busy={busy}
             groups={props.beats}
             unused={props.unused}
             rows={props.rows}
