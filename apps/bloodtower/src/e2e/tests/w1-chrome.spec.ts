@@ -599,9 +599,16 @@ const expectCloseLast = async (page: Page) => {
   const close = lastMenuButton(page);
   await expect(close).toHaveAccessibleName("Close");
   const leave = page.locator('[data-menu] section[aria-label="Leave"]');
+  // The list may be longer than the box. Close is in reach before any scroll, and after Leave at its end.
+  const menu = page.locator("[data-menu]");
+  const menuBox = await box(menu);
+  const pinned = await box(close);
+  expect(pinned.y).toBeGreaterThanOrEqual(menuBox.y);
+  expect(pinned.y + pinned.height).toBeLessThanOrEqual(menuBox.y + menuBox.height);
+  await menu.evaluate((node) => node.scrollTo(0, node.scrollHeight));
   const closeBox = await box(close);
   const leaveBox = await box(leave);
-  expect(closeBox.y).toBeGreaterThanOrEqual(leaveBox.y);
+  expect(closeBox.y).toBeGreaterThanOrEqual(leaveBox.y + leaveBox.height);
 };
 
 test(
