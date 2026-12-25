@@ -39,9 +39,9 @@ const lengths: Lengths = () => 1;
 const styleIn = (raw: unknown) =>
   isObject(raw) && typeof raw.style === "string" ? { style: raw.style } : {};
 
-/** The row a clip's file belongs to. A movement has none, and a mouth's is its character. */
+/** The row a clip's file belongs to. A movement and a picture's effect have none, and a mouth's is its character. */
 export function rowOfClip(clip: BeatClip): string | null {
-  if (clip.track === "camera") return null;
+  if (clip.track === "camera" || clip.track === "visual") return null;
   if (clip.track === "mouth") return `characters:${clip.character}`;
   if (clip.track === "dialogue") return clip.voice === undefined ? null : `assets:${clip.voice}`;
   return `assets:${clip.ref}`;

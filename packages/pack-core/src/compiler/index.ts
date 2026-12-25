@@ -5,9 +5,11 @@ export type { CompileMode } from "./checks.ts";
 export {
   type CompileOptions,
   type CompileResult,
+  checkSources,
   compilePack,
   MANIFEST_FILE,
   SOURCE_FILE,
+  type SourceCheck,
 } from "./compile.ts";
 export { assetCycles } from "./cycles.ts";
 export { type ImageSize, imageSize } from "./image-size.ts";

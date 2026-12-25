@@ -20,6 +20,7 @@ export type Move = CameraMoveKind;
 export const TRACK_NAMES: Record<Track, string> = {
   picture: "Picture",
   camera: "Movement",
+  visual: "Picture effect",
   dialogue: "Dialogue",
   mouth: "Mouth",
   ambience: "Ambience",
@@ -31,6 +32,7 @@ export const TRACK_NAMES: Record<Track, string> = {
 export type TransitionKind = PictureTransition;
 export type PictureClip = ClipOf<"picture">;
 export type CameraClip = ClipOf<"camera">;
+export type VisualClip = ClipOf<"visual">;
 export type DialogueClip = ClipOf<"dialogue">;
 export type SoundClip = ClipOf<"ambience" | "music" | "effects">;
 export type BeatClip = TimelineClip;
@@ -229,6 +231,8 @@ export function refsOfClip(clip: BeatClip): string[] {
     case "camera":
     case "mouth":
       return [];
+    case "visual":
+      return [clip.mask, clip.art].filter((id) => id !== undefined);
     default:
       return [clip.ref];
   }
@@ -450,9 +454,13 @@ export const clipOf = (timeline: BeatTimeline, id: string | null): BeatClip | un
 
 /** When a clip starts and ends, with the ones that take their time from another. */
 export function spanOf(clip: BeatClip, timeline: BeatTimeline): { start: number; end: number } {
-  if (clip.track === "mouth" || (clip.track === "camera" && clip.fit)) {
+  if (
+    clip.track === "mouth" ||
+    (clip.track === "camera" && clip.fit) ||
+    (clip.track === "visual" && clip.startMs === undefined)
+  ) {
     const other = clipOf(timeline, clip.track === "mouth" ? clip.follows : clip.picture);
-    if (other !== undefined && other.track !== "mouth" && other.track !== "camera")
+    if (other?.track === "picture" || other?.track === "dialogue")
       return { start: other.startMs, end: other.startMs + other.durationMs };
   }
   const start = "startMs" in clip ? (clip.startMs ?? 0) : 0;
@@ -492,6 +500,8 @@ export function stateOfClip(
     return line === undefined ? "missing" : stateOfClip(line, timeline, stateOf);
   }
   const states = refsOfClip(clip).map(stateOf);
+  // Most effects are drawn by the player and play no file.
+  if (clip.track === "visual" && states.length === 0) return null;
   return states.includes("missing") || states.length === 0
     ? "missing"
     : states.includes("draft")

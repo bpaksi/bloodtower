@@ -16,6 +16,7 @@ import {
   spanOf,
   type Track,
   type TransitionKind,
+  type VisualClip,
 } from "./beat-timeline.ts";
 
 export { transitionMs };
@@ -44,10 +45,10 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
 /** The nearest tenth of a second, but never past an edge that is not on one. */
 const inTenths = (value: number, low: number, high: number) => clamp(tenth(value), low, high);
 
-/** A clip with a time of its own. A mouth has none, and a movement only without `fit`. */
-type TimedClip = Exclude<BeatClip, { track: "mouth" } | { track: "camera" }>;
+/** A clip with a time of its own. The others take theirs from a line or a picture. */
+type TimedClip = Exclude<BeatClip, { track: "mouth" | "camera" | "visual" }>;
 const isTimed = (clip: BeatClip): clip is TimedClip =>
-  clip.track !== "mouth" && clip.track !== "camera";
+  clip.track !== "mouth" && clip.track !== "camera" && clip.track !== "visual";
 const isBed = (clip: BeatClip): clip is SoundClip =>
   clip.track === "ambience" || clip.track === "music";
 
@@ -74,6 +75,7 @@ const freshId = (timeline: BeatTimeline, kind: string): string => {
 const KIND: Record<Track, string> = {
   picture: "picture",
   camera: "movement",
+  visual: "visual",
   dialogue: "line",
   mouth: "mouth",
   ambience: "ambience",
@@ -90,17 +92,18 @@ const replace = (timeline: BeatTimeline, next: BeatClip): BeatTimeline => ({
 
 /**
  * Bring the rest in line after a change: the beat ends with its last piece, a bed that ran to the old
- * end runs to the new one, a movement stays inside its picture, and nothing points at a piece that
+ * end runs to the new one, a movement stays inside its picture, an effect goes where its picture goes, and nothing points at a piece that
  * has gone.
  */
 export function settleTimeline(before: BeatTimeline, next: BeatTimeline): BeatTimeline {
   const known = new Map(next.clips.map((clip) => [clip.id, clip]));
   let clips = next.clips.filter((clip) => {
-    if (clip.track === "camera") return known.get(clip.picture)?.track === "picture";
+    if (clip.track === "camera" || clip.track === "visual")
+      return known.get(clip.picture)?.track === "picture";
     if (clip.track === "mouth") return known.get(clip.follows)?.track === "dialogue";
     return true;
   });
-  clips = metPictures(clips);
+  clips = metPictures(effectsAlong(before, clips));
   const end = (some: BeatClip[]) =>
     Math.max(0, ...some.filter(isTimed).map((clip) => clip.startMs + clip.durationMs));
   const was = new Map(before.clips.map((clip) => [clip.id, clip]));
@@ -130,11 +133,11 @@ export function settleTimeline(before: BeatTimeline, next: BeatTimeline): BeatTi
       const ms = durationMs - clip.startMs;
       return { ...clip, durationMs: ms, ...cappedFades(clip, ms) };
     }
-    return "fadeInMs" in clip || "fadeOutMs" in clip
+    return isTimed(clip) && ("fadeInMs" in clip || "fadeOutMs" in clip)
       ? { ...clip, ...cappedFades(clip, clip.durationMs) }
       : clip;
   });
-  clips = insideTheirPictures(clips);
+  clips = effectsInside(insideTheirPictures(clips));
   return { ...next, clips, durationMs: end(clips) };
 }
 
@@ -192,6 +195,43 @@ function insideTheirPictures(clips: BeatClip[]): BeatClip[] {
   });
 }
 
+/** An effect with times of its own keeps its place in a picture that was moved. */
+function effectsAlong(before: BeatTimeline, clips: BeatClip[]): BeatClip[] {
+  return clips.map((clip) => {
+    if (clip.track !== "visual") return clip;
+    const old = clipOf(before, clip.picture);
+    const now = clips.find((other) => other.id === clip.picture);
+    if (old?.track !== "picture" || now?.track !== "picture") return clip;
+    const by = now.startMs - old.startMs;
+    // A picture that only got a new start, or a new end, has not taken its effects anywhere.
+    if (by === 0 || now.durationMs !== old.durationMs) return clip;
+    return {
+      ...clip,
+      ...(clip.startMs === undefined ? {} : { startMs: clip.startMs + by }),
+      ...(clip.atMs === undefined ? {} : { atMs: clip.atMs + by }),
+    };
+  });
+}
+
+/**
+ * An effect with times of its own stays inside its picture. One with no time left in it goes, and so
+ * does a figure whose one pass was in the part that was cut away.
+ */
+function effectsInside(clips: BeatClip[]): BeatClip[] {
+  return clips.flatMap((clip): BeatClip[] => {
+    if (clip.track !== "visual") return [clip];
+    const picture = clips.find((other) => other.id === clip.picture);
+    if (picture?.track !== "picture") return [clip];
+    const end = picture.startMs + picture.durationMs;
+    const startMs = Math.max(clip.startMs ?? 0, picture.startMs);
+    const last =
+      clip.startMs === undefined ? end : Math.min(clip.startMs + (clip.durationMs ?? 0), end);
+    if (last <= startMs) return [];
+    if (clip.atMs !== undefined && (clip.atMs < startMs || clip.atMs >= last)) return [];
+    return clip.startMs === undefined ? [clip] : [{ ...clip, startMs, durationMs: last - startMs }];
+  });
+}
+
 function cappedFades(clip: SoundClip, ms: number): Partial<SoundClip> {
   const half = Math.floor(ms / 2);
   return {
@@ -207,6 +247,8 @@ const done = (
 ): Edited => ({ timeline: settleTimeline(before, next), ...more });
 
 const GONE: Refused = { refused: "That piece is not on the timeline any more." };
+
+const EFFECT_STAYS = "An effect on a picture cannot be changed here yet. It can be removed.";
 
 export type Change = "move" | "start" | "end";
 export type Snap = { playhead: number; zoom: number };
@@ -225,6 +267,7 @@ export function moveClip(
   const clip = clipOf(timeline, id);
   if (clip === undefined) return GONE;
   if (clip.track === "mouth") return { refused: "A mouth moves with its line. Move the line." };
+  if (clip.track === "visual") return { refused: EFFECT_STAYS };
   const { start, end } = spanOf(clip, timeline);
   const length = end - start;
 
@@ -304,7 +347,7 @@ const middle = (clip: BeatClip, timeline: BeatTimeline): number => {
 /** A clip that takes its time from this one is no edge to stick to. */
 const tied = (clip: BeatClip, id: string): boolean =>
   (clip.track === "mouth" && clip.follows === id) ||
-  (clip.track === "camera" && clip.picture === id);
+  ((clip.track === "camera" || clip.track === "visual") && clip.picture === id);
 
 /** Cut a clip in two at the playhead. */
 export function splitClip(timeline: BeatTimeline, id: string, at: number): EditResult {
@@ -317,6 +360,7 @@ export function splitClip(timeline: BeatTimeline, id: string, at: number): EditR
           ? "A Tower cue is one moment, so it cannot be split."
           : "A line is one recording, so it cannot be split.",
     };
+  if (clip.track === "visual") return { refused: EFFECT_STAYS };
   const { start, end } = spanOf(clip, timeline);
   const cut = tenth(at);
   if (cut - start < LEAST_MS || end - cut < LEAST_MS)
@@ -343,10 +387,16 @@ export function splitClip(timeline: BeatTimeline, id: string, at: number): EditR
             { ...clip, ...a, ...cappedFades(clip, a.durationMs), fadeOutMs: undefined },
             { ...clip, id: second, ...b, ...cappedFades(clip, b.durationMs), fadeInMs: undefined },
           ];
-  // Each half of a picture keeps the part of the movement that played over it.
+  // Each half of a picture keeps the part of the movement that played over it, and its effects.
   const extra: BeatClip[] = [];
   const clips = timeline.clips.flatMap((other): BeatClip[] => {
     if (other.id === id) return pair;
+    if (clip.track === "picture" && other.track === "visual" && other.picture === id) {
+      const known = { ...timeline, clips: [...timeline.clips, ...extra] };
+      const halves = visualHalves(other, cut, second, freshId(known, KIND.visual));
+      extra.push(...halves.slice(1));
+      return halves.slice(0, 1);
+    }
     if (clip.track !== "picture" || other.track !== "camera" || other.picture !== id)
       return [other];
     if (other.fit) {
@@ -360,6 +410,23 @@ export function splitClip(timeline: BeatTimeline, id: string, at: number): EditR
     { ...timeline, clips: [...clips, ...extra].map(plain) },
     { select: second },
   );
+}
+
+/** An effect on a picture that was cut in two: one on each half it was seen in. */
+function visualHalves(clip: VisualClip, cut: number, second: string, id: string): VisualClip[] {
+  const { startMs, durationMs, atMs } = clip;
+  const later = { ...clip, picture: second };
+  // One pass of a figure is on one side of the cut.
+  if (startMs === undefined || durationMs === undefined) {
+    if (atMs !== undefined) return [atMs < cut ? clip : later];
+    return [clip, { ...later, id }];
+  }
+  if (startMs >= cut) return [later];
+  if (startMs + durationMs <= cut) return [clip];
+  const ends = { ...clip, durationMs: cut - startMs };
+  const goesOn = { ...later, startMs: cut, durationMs: startMs + durationMs - cut };
+  if (atMs !== undefined) return [atMs < cut ? ends : goesOn];
+  return [ends, { ...goesOn, id }];
 }
 
 /** Without the fields that are only there as `undefined`. */
@@ -657,7 +724,7 @@ export function setAsset(
   lengthMs?: number,
 ): EditResult {
   const clip = clipOf(timeline, id);
-  if (clip === undefined || clip.track === "camera" || clip.track === "mouth") return GONE;
+  if (clip === undefined || !isTimed(clip)) return GONE;
   const fitted = clip.track === "effects" || clip.track === "dialogue" ? lengthMs : undefined;
   const wanted = fitted === undefined ? clip.durationMs : Math.max(STEP_MS, Math.round(fitted));
   const durationMs = roomFor(timeline, clip, wanted);

@@ -47,8 +47,10 @@ const ignored = [
 //
 // Whole specs, by file:
 // - The Story board on the Mac, with its own board and iPad viewports.
+// - `pnpm beat shots`, which opens a browser of its own.
 const desktopOnlySpecs = [
   "**/a1-demo-playback.spec.ts",
+  "**/beat-shots.spec.ts",
   "**/c2-play-again.spec.ts",
   "**/c2-session-enter.spec.ts",
   "**/c2-session-screen.spec.ts",

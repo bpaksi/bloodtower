@@ -50,6 +50,10 @@ import "@dark-tower/stage-player/styles/stage-player.css";
 - **The next beat.** At its end or halfway, a timeline hands its picture and its beds to the channels (`controller.ts`), so whatever comes next starts from what was on show. The same file on both sides carries on from where it was.
 - **Tower.** `onTowerCue` is told when play passes a Tower clip, and never on a jump over it.
 
+## Pictures of a beat
+
+`shots/` is the page `pnpm beat shots` opens ([commands](../../docs/sdlc.md#commands)): this player, standing still at each moment. No app loads it.
+
 ## Preview props
 
 `controls` shows Mute, Step, Replay, Next variant and a Mood picker. `autoAdvance={false}` waits for Step. `mood` simulates a mood for every speaker (`""` = default), `variant` picks the pool draw, `muted` starts muted, and `beat.key` replays the same beat.

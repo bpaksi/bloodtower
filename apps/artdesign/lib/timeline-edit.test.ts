@@ -384,3 +384,106 @@ describe("a bed longer than its clip", () => {
     expect(fadeLongBed(own, "wind", 40_000)).toEqual(own);
   });
 });
+
+describe("effects on a picture (decision 0007), which the desk keeps and does not change yet", () => {
+  const effect = (id: string, more: object = {}): BeatClip => ({
+    id,
+    track: "visual",
+    picture: "road",
+    kind: "mist",
+    strength: 1,
+    speed: 1,
+    ...more,
+  });
+  const lit = (...effects: BeatClip[]): BeatTimeline => {
+    const plain = beat();
+    return { ...plain, clips: [...plain.clips, ...effects] };
+  };
+  const edited = (result: EditResult): BeatTimeline => {
+    if ("refused" in result) throw new Error(result.refused);
+    return result.timeline;
+  };
+  const effects = (timeline: BeatTimeline) =>
+    timeline.clips.filter((clip) => clip.track === "visual");
+
+  it("has its own row, and lasts as long as its picture when it says no time", () => {
+    const timeline = lit(effect("fog"));
+    expect(rowsOfBeat(timeline).map((row) => row.label)).toContain("Picture effect");
+    const [fog] = effects(timeline);
+    expect(fog && spanOf(fog, timeline)).toEqual({ start: 0, end: 15_000 });
+  });
+
+  it("is not moved, trimmed or split, and can be removed", () => {
+    const timeline = lit(effect("fog"));
+    expect(moveClip(timeline, "fog", "move", 5000)).toHaveProperty("refused");
+    expect(splitClip(timeline, "fog", 5000)).toHaveProperty("refused");
+    expect(effects(edited(removeClip(timeline, "fog", "Mist")))).toEqual([]);
+  });
+
+  it("stays as it is through an edit of another piece, and goes with its picture", () => {
+    const timeline = lit(effect("fog"), effect("crow", { startMs: 2000, durationMs: 4000 }));
+    const next = edited(moveClip(timeline, "tomas-move", "move", 18_000));
+    expect(effects(next)).toEqual(effects(timeline));
+    expect(effects(edited(removeClip(timeline, "road", "Road")))).toEqual([]);
+  });
+
+  it("goes along when its picture is moved, and keeps its place in it", () => {
+    const timeline = lit(
+      effect("fog"),
+      effect("rain", { startMs: 17_000, durationMs: 2000 }),
+      effect("passer", { kind: "figure", atMs: 18_000 }),
+    );
+    const own = timeline.clips.map((clip) =>
+      clip.track === "visual" ? { ...clip, picture: "tomas" } : clip,
+    );
+    const next = edited(moveClip({ ...timeline, clips: own }, "tomas", "move", 25_000));
+    const picture = next.clips.find((clip) => clip.id === "tomas");
+    const was = timeline.clips.find((clip) => clip.id === "tomas");
+    if (picture?.track !== "picture" || was?.track !== "picture") throw new Error("no picture");
+    const by = picture.startMs - was.startMs;
+    expect(by).toBeGreaterThan(5000);
+    expect(effects(next)).toEqual([
+      { ...effect("fog"), picture: "tomas" },
+      { ...effect("rain", { startMs: 17_000 + by, durationMs: 2000 }), picture: "tomas" },
+      { ...effect("passer", { kind: "figure", atMs: 18_000 + by }), picture: "tomas" },
+    ]);
+  });
+
+  it("goes when the moment a figure passes is cut away", () => {
+    const timeline = lit(effect("passer", { kind: "figure", atMs: 12_000 }));
+    expect(effects(edited(moveClip(timeline, "road", "end", 14_000)))).toHaveLength(1);
+    expect(effects(edited(moveClip(timeline, "road", "end", 10_000)))).toEqual([]);
+  });
+
+  it("ends with its picture when that gets shorter", () => {
+    const timeline = lit(
+      effect("long", { startMs: 2000, durationMs: 12_000 }),
+      effect("late", { startMs: 11_000, durationMs: 2000 }),
+    );
+    const next = edited(moveClip(timeline, "road", "end", 10_000));
+    expect(effects(next)).toEqual([effect("long", { startMs: 2000, durationMs: 8000 })]);
+  });
+
+  it("is on both halves of a picture that is split", () => {
+    const timeline = lit(
+      effect("fog"),
+      effect("rain", { startMs: 4000, durationMs: 4000 }),
+      effect("passer", { kind: "figure", atMs: 9000 }),
+    );
+    const next = edited(splitClip(timeline, "road", 6000));
+    const second = next.clips.find((clip) => clip.track === "picture" && clip.startMs === 6000)?.id;
+    expect(second).toBeDefined();
+    const on = (picture: string | undefined) =>
+      effects(next)
+        .filter((clip) => clip.track === "visual" && clip.picture === picture)
+        .map((clip) => spanOf(clip, next));
+    expect(on("road")).toEqual([
+      { start: 0, end: 6000 },
+      { start: 4000, end: 6000 },
+    ]);
+    expect(on(second)).toHaveLength(3);
+    expect(on(second)).toContainEqual({ start: 6000, end: 8000 });
+    const ids = next.clips.map((clip) => clip.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});

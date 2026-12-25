@@ -11,6 +11,7 @@ import {
   commandRenderer,
   findNeeds,
   glowOf,
+  importMedia,
   loadStudioPack,
   qaPack,
   type Renderer,
@@ -291,5 +292,39 @@ describe("glow masks", () => {
     await expect(attachGlow(story, "painting.hall", png(64, 64))).rejects.toMatchObject({
       code: "PS-ID-1",
     });
+  });
+});
+
+describe("a picture's effect masks", () => {
+  const mask = { type: "atomic", kind: "image", file: "masks/lamp.png", mask_of: "sage-portrait" };
+  beforeEach(() => {
+    const file = join(packs.base, "pack.json");
+    const pack = JSON.parse(readFileSync(file, "utf8"));
+    pack.assets["sage-portrait"].status = "draft";
+    pack.assets["a-lamp"] = mask;
+    writeFileSync(file, JSON.stringify(pack));
+    write(join(packs.base, "masks/lamp.png"), png(64, 64));
+  });
+  const rejected = { mask_of: "sage-portrait", rejects: ["masks/lamp.png"], status: "draft" };
+
+  it("go to rejects with a new take", async () => {
+    await renderAsset(await loadStudioPack(packs.base), "sage-portrait", recorder().renderer);
+    expect(assetsOf(packs.base)["a-lamp"]).toEqual({ type: "atomic", kind: "image", ...rejected });
+    expect(existsSync(join(packs.base, "masks/lamp.png"))).toBe(true);
+  });
+
+  it("go to rejects when it is sent back", async () => {
+    await recordRedo(await loadStudioPack(packs.base), "sage-portrait", "darker");
+    expect(assetsOf(packs.base)["a-lamp"]).toEqual({ type: "atomic", kind: "image", ...rejected });
+  });
+
+  it("stay when they are imported with their painting", async () => {
+    for (const name of ["portraits/sage-portrait.png", "masks/lamp.png"]) {
+      rmSync(join(packs.base, name));
+    }
+    const from = join(packs.root, "in");
+    for (const id of ["a-lamp", "sage-portrait"]) write(join(from, `${id}.png`), png(64, 64));
+    await importMedia(await loadStudioPack(packs.base), from);
+    expect(assetsOf(packs.base)["a-lamp"]).toMatchObject({ file: "images/a-lamp.png" });
   });
 });
