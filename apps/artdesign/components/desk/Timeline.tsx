@@ -2,7 +2,7 @@
 
 // The beat over time (#1298, #1299): one row for each kind of piece in use, the playhead, and the
 // pieces themselves to choose, move and trim, by mouse or by keyboard.
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import {
   type BeatClip,
   type BeatTimeline,
@@ -72,6 +72,9 @@ export function Timeline(props: {
   onRow: (row: TimelineRow) => void;
   onSeek: (ms: number) => void;
   onPlay: () => void;
+  onFullScreen: () => void;
+  /** Why the Tower's clips are not played here, if they are not. */
+  towerNote: string | undefined;
   onChange: (
     id: string,
     change: Change,
@@ -100,6 +103,7 @@ export function Timeline(props: {
     moved: boolean;
   } | null>(null);
   const rows = useMemo(() => rowsOfBeat(timeline), [timeline]);
+  const noted = props.towerNote ? rows.findLast(({ track }) => track === "tower") : undefined;
   const total = viewMs(timeline);
   const part = (ms: number) => `${(ms / total) * 100}%`;
   const msAt = (x: number): number => {
@@ -272,6 +276,14 @@ export function Timeline(props: {
         <button type="button" className="play" onClick={props.onPlay}>
           {props.playing ? "Stop" : "Play"}
         </button>
+        <button
+          type="button"
+          className="pill-button"
+          title="Play this beat alone in a window of its own"
+          onClick={props.onFullScreen}
+        >
+          Full screen
+        </button>
         <time>{clock(at)}</time>
         {props.picker}
         <span className="space" />
@@ -329,22 +341,25 @@ export function Timeline(props: {
           <div className="lane-names">
             <div className="ruler-gap" />
             {rows.map((row) => (
-              <div key={`${row.track}-${row.row}`} className={`lane-name ${on(row) ? "on" : ""}`}>
-                <button type="button" aria-pressed={on(row)} onClick={() => props.onRow(row)}>
-                  {row.label}
-                </button>
-                {!["mouth", "tower", "visual"].includes(row.track) && !locked && (
-                  <button
-                    type="button"
-                    className="lane-add"
-                    aria-label={`Add ${ONE[row.track]} to ${row.label}`}
-                    title={`Add ${ONE[row.track]} at the playhead`}
-                    onClick={() => props.onAdd(row.track, row.row)}
-                  >
-                    +
+              <Fragment key={`${row.track}-${row.row}`}>
+                <div className={`lane-name ${on(row) ? "on" : ""}`}>
+                  <button type="button" aria-pressed={on(row)} onClick={() => props.onRow(row)}>
+                    {row.label}
                   </button>
-                )}
-              </div>
+                  {!["mouth", "tower", "visual"].includes(row.track) && !locked && (
+                    <button
+                      type="button"
+                      className="lane-add"
+                      aria-label={`Add ${ONE[row.track]} to ${row.label}`}
+                      title={`Add ${ONE[row.track]} at the playhead`}
+                      onClick={() => props.onAdd(row.track, row.row)}
+                    >
+                      +
+                    </button>
+                  )}
+                </div>
+                {row === noted && <div className="lane-note" />}
+              </Fragment>
             ))}
             {!locked && (
               <button type="button" className="add-layer" onClick={props.onLayers}>
@@ -390,14 +405,13 @@ export function Timeline(props: {
               ))}
             </div>
             {rows.map((row) => (
-              <div
-                key={`${row.track}-${row.row}`}
-                className={`lane ${on(row) ? "on" : ""}`}
-                data-lane={row.track}
-              >
-                {row.clips.map(clipButton)}
-                {row.track === "picture" && joins()}
-              </div>
+              <Fragment key={`${row.track}-${row.row}`}>
+                <div className={`lane ${on(row) ? "on" : ""}`} data-lane={row.track}>
+                  {row.clips.map(clipButton)}
+                  {row.track === "picture" && joins()}
+                </div>
+                {row === noted && <p className="lane-note">{props.towerNote}</p>}
+              </Fragment>
             ))}
             <i className="playhead" style={{ left: part(at) }} />
           </div>

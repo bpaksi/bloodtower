@@ -1,28 +1,22 @@
-import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { type CommandLifecyclePayload, SILENT_LIGHT_SEQUENCES } from "@dark-tower/tower";
 import {
+  type ClipLane,
   createAdapterEventList,
+  createClipLane,
   createCommandExecutor,
   createMockTower,
+  createRadioLock,
   createStateStore,
   createTowerRecords,
   createTowerSession,
   feedStateStore,
   openDiagLog,
+  type PlayClip,
   teeEventList,
 } from "@dark-tower/tower/runtime";
-import {
-  BluetoothAdapterFactory,
-  BluetoothPlatform,
-  type UltimateDarkTower,
-} from "ultimatedarktower";
+import { BluetoothAdapterFactory, BluetoothPlatform } from "ultimatedarktower";
 import type { TowerSnapshot as ShellTowerSnapshot } from "../../engine/loops/session/tower.ts";
 import type { HostLogger } from "../log/hostLog.ts";
-import { type LightsNow, readLights } from "./lights.ts";
-
-/** How often a calibration looks whether the commands before it have ended. */
-const LANE_LOOK_MS = 25;
 
 const mapShellTower = (status: { state: string; calibration: string }): ShellTowerSnapshot => {
   const connection =
@@ -42,9 +36,6 @@ const mapShellTower = (status: { state: string; calibration: string }): ShellTow
   return { connection, calibrated };
 };
 
-/** Why a beat's clip was not sent after all, or how its command ended. */
-export type ClipOutcome<Why extends string> = "ok" | "failed" | "not-ready" | Why;
-
 export type BloodtowerTower = {
   snapshot: () => ShellTowerSnapshot;
   subscribe: (listener: () => void) => () => void;
@@ -60,19 +51,9 @@ export type BloodtowerTower = {
     params: Record<string, unknown>,
     log: HostLogger,
   ) => Promise<"ok" | "failed">;
-  /** What each of the 24 lights shows, or undefined until the Tower has reported it. */
-  lights: () => LightsNow | undefined;
-  /**
-   * One command of a beat's clip (#1325). `gate` is asked as the command would start, with the
-   * lights as they are then: a word from it leaves the command out, with nothing written and
-   * nothing logged. The same goes for a Tower that cannot take a command by then. It is sent once.
-   */
-  playClip: <Why extends string>(
-    capabilityId: string,
-    params: Record<string, unknown>,
-    gate: (lights: LightsNow | undefined) => Why | undefined,
-    log: HostLogger,
-  ) => Promise<ClipOutcome<Why>>;
+  /** What each of the 24 lights shows, and one command of a beat's clip (#1325). */
+  lights: ClipLane["lights"];
+  playClip: PlayClip<HostLogger>;
   close: () => Promise<void>;
 };
 
@@ -93,6 +74,8 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
       mock = createMockTower();
       return mock.adapter;
     },
+    // ArtDesign can reach for the same Tower (#1339). A mock one is nobody else's.
+    ...(useMock ? {} : { lock: createRadioLock({ program: "Bloodtower" }) }),
   });
   const store = createStateStore();
   const records = createTowerRecords(store);
@@ -105,92 +88,22 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
       },
     },
   });
-  /** The latest stage of each command still being waited on, by command id. */
-  const waiting = new Map<string, CommandLifecyclePayload | undefined>();
-  const executor = createCommandExecutor({
+  const lane = createClipLane({
     session,
     records,
-    onLifecycle: (payload) => {
-      feed.refresh();
-      if (waiting.has(payload.commandId)) waiting.set(payload.commandId, payload);
-    },
+    clientId: "bloodtower-host",
+    createExecutor: createCommandExecutor,
+    onLifecycle: () => feed.refresh(),
+    onPlayed: () => notify(),
   });
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
   };
   session.subscribe(() => notify());
-  /** The connection the Tower has said its state on. The library starts each with every light off. */
-  let reportedOn: UltimateDarkTower | undefined;
-  session.onTowerReport(() => {
-    reportedOn = session.tower();
-    notify();
-  });
+  session.onTowerReport(() => notify());
 
   const snapshot = () => mapShellTower(session.status());
-  const lightsOf = (tower: UltimateDarkTower | undefined) =>
-    tower !== undefined && tower === reportedOn
-      ? readLights(tower.getCurrentTowerState())
-      : undefined;
-
-  /** Sends one command, once, and returns the stage it ended on. */
-  const submit = async (
-    capabilityId: string,
-    params: Record<string, unknown>,
-    gate?: (tower: UltimateDarkTower) => string | undefined,
-  ) => {
-    const commandId = `cmd-${randomUUID()}`;
-    waiting.set(commandId, undefined);
-    try {
-      await executor.submit({
-        commandId,
-        clientId: "bloodtower-host",
-        capabilityId,
-        params,
-        ...(gate ? { gate } : {}),
-      });
-      return waiting.get(commandId);
-    } finally {
-      waiting.delete(commandId);
-    }
-  };
-
-  /** Turns how a command ended into the host's answer, and logs anything but a confirmation. */
-  const judge = (
-    capabilityId: string,
-    end: CommandLifecyclePayload | undefined,
-    log: HostLogger,
-  ): "ok" | "failed" => {
-    const stage = end?.stage;
-    if (stage === "confirmed") return "ok";
-    const reason = end?.reason?.trim() ?? "";
-    // A drum that did not confirm its turn counts as failed, answered or not. So does the light a
-    // player is asked to find (#1184): each one changes a light, so the tower owes an answer.
-    if (capabilityId === "mechanics.rotate-drum" || capabilityId === "lighting.set") {
-      log.error(
-        "tower-command-failed",
-        reason ||
-          (stage === "indeterminate" || stage === undefined
-            ? `Tower command ${capabilityId} was not answered.`
-            : `Tower command ${capabilityId} ${stage}.`),
-      );
-      return "failed";
-    }
-    if (stage === "indeterminate") {
-      // Nothing had to be written: the tower was already dark.
-      if (capabilityId === "lighting.all-off" && end?.written === false) return "ok";
-      log.warn(
-        "tower-command-unanswered",
-        `Tower command ${capabilityId} indeterminate: ${reason || "The tower did not answer."}`,
-      );
-      return "ok";
-    }
-    log.error(
-      "tower-command-failed",
-      `Tower command ${capabilityId} ${stage ?? "ended with no outcome"}: ${reason || "No reason was given."}`,
-    );
-    return "failed";
-  };
 
   /** A connect or calibrate is ok only when the session's own status says it happened. */
   const ended = (capabilityId: string, ok: boolean, log: HostLogger): "ok" | "failed" => {
@@ -203,47 +116,6 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
         : `Tower command ${capabilityId} did not finish.`,
     );
     return "failed";
-  };
-
-  const playClip: BloodtowerTower["playClip"] = async <Why extends string>(
-    capabilityId: string,
-    params: Record<string, unknown>,
-    gate: (lights: LightsNow | undefined) => Why | undefined,
-    log: HostLogger,
-  ): Promise<ClipOutcome<Why>> => {
-    let why: Why | undefined;
-    try {
-      const end = await submit(capabilityId, params, (tower) => {
-        why = gate(lightsOf(tower));
-        return why;
-      });
-      if (why !== undefined) return why;
-      // Not connected or calibrating: the clip's moment has passed, and that is no fault.
-      const { connection, calibrated } = snapshot();
-      const ready =
-        connection === "connected" && calibrated.state === "known" && calibrated.calibrated;
-      if (end?.stage === "rejected" && !ready) return "not-ready";
-      notify();
-      // The Tower never answers these, nor an all-off that finds it dark, as after one of them. So
-      // its silence says nothing.
-      const silent =
-        capabilityId === "lighting.all-off" ||
-        SILENT_LIGHT_SEQUENCES.some((sequence) => sequence === params.sequence);
-      if (silent && end?.stage === "indeterminate") return "ok";
-      return judge(capabilityId, end, log);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      log.error(
-        "tower-command-failed",
-        message.trim() === "" ? `Tower command ${capabilityId} failed.` : message,
-      );
-      return "failed";
-    }
-  };
-
-  /** Waits until no command is waiting or running. */
-  const laneFree = async () => {
-    while (executor.busy()) await new Promise((resolve) => setTimeout(resolve, LANE_LOOK_MS));
   };
 
   const runCapability = async (
@@ -262,14 +134,14 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
       }
       if (capabilityId === "tower.calibrate") {
         // A command still in the lane would write while the drums turn.
-        await laneFree();
+        await lane.free();
         await session.calibrate();
         notify();
         return ended(capabilityId, session.status().calibration === "calibrated", log);
       }
-      const end = await submit(capabilityId, params);
+      const end = await lane.submit(capabilityId, params);
       notify();
-      return judge(capabilityId, end, log);
+      return lane.judge(capabilityId, end, log);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       log.error(
@@ -293,8 +165,8 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
     },
     ...(useMock ? { dropMockSkull: () => mock?.dropSkull() } : {}),
     runCapability,
-    lights: () => lightsOf(session.tower()),
-    playClip,
+    lights: lane.lights,
+    playClip: lane.playClip,
     close: async () => {
       feed.stop();
       await session.close();

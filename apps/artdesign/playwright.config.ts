@@ -58,6 +58,8 @@ export default defineConfig({
       ARTDESIGN_AUTO_COMPILE: "1",
       // Stopped unless a spec starts the simulated one there. Never the real service.
       GAMEFOUNDRY_URL: `http://127.0.0.1:${gamefoundryPort}`,
+      // Never the real Tower.
+      ARTDESIGN_TOWER: "mock",
       NEXT_TELEMETRY_DISABLED: "1",
     },
     reuseExistingServer: false,

@@ -1,7 +1,7 @@
 // The `<StagePlayer />` library for the open pack, built from the list's rows plus an editor's
 // unsaved draft, so the preview plays what the author sees. Pure and client-safe.
-import type { RuntimeAsset, SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
-import type { StageLibrary } from "@dark-tower/stage-player";
+import type { BeatLookup, RuntimeAsset, SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
+import { resolveAsset, type StageLibrary } from "@dark-tower/stage-player";
 import { takeOf, takeUrl } from "./placed.ts";
 import type { Row } from "./rows.ts";
 
@@ -70,3 +70,9 @@ export function ownerOf(rows: readonly Row[], activePack: string, file: string):
   const row = rows.find((item) => item.media?.file === file);
   return row?.media?.pack ?? activePack;
 }
+
+/** What a ref plays, its lists drawn as the player draws them. A missing one is the player's to tell. */
+export const lookupIn =
+  (library: StageLibrary): BeatLookup =>
+  (id) =>
+    resolveAsset(library, id, {}, [])?.asset;

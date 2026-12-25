@@ -38,6 +38,7 @@ export const ERROR_CODES = {
   GF_LOOK_ONLY: "The reference library is for looking only.",
   GF_AI_OFFLINE: "GameFoundry cannot be reached.",
   GF_AI_RESPONSE: "GameFoundry sent an answer ArtDesign cannot use.",
+  GF_TOWER: "The Tower cannot do that now.",
   GF_PASTE: "What was pasted cannot be used.",
   GF_LICENCE: "That piece may not go with a prompt.",
   GF_BAD_REQUEST: "The request is malformed.",
