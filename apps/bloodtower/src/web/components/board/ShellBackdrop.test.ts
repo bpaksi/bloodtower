@@ -146,6 +146,15 @@ it("a glow mask is a beat of one picture and one light", () => {
   });
 });
 
+it("the TV lantern wavers smoothly, and small glows keep their steps (#1335)", () => {
+  const css = readFileSync(join(WEB, "components/board/board.css"), "utf8");
+  expect(css).toMatch(
+    /\.is-lit \.bt-v4-lantern-flame,[^}]*animation: bt-v4-flicker 4\.6s ease-in-out/u,
+  );
+  expect(css).not.toMatch(/bt-v4-flicker[^;]*steps/u);
+  expect(css).toMatch(/bt-candle [^;]*steps\(/u);
+});
+
 it("the flicker, mist and bat code that beats replaced is gone (#1335, #72)", () => {
   const gone =
     /bt-title-window-flicker|bt-window-flicker|bt-window-flare|bt-motion-flicker|bt-packed-glow-flicker|bt-window-glow|bt-title-mist|bt-title-bats|TitleMist|InkBats|window-mask|window-glow|window-silhouette|tower-mask/u;

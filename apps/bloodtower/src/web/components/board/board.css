@@ -1179,7 +1179,8 @@
 }
 
 /* The painting shows through until the player has its own. */
-.bt-shell-stage > .stage-player {
+.bt-shell-stage > .stage-player,
+:is(.bt-motion-glow, [data-packed-glow]) > .stage-player {
   background: none;
 }
 

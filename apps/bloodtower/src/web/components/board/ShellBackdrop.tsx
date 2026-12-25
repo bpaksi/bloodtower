@@ -4,6 +4,7 @@ import { type BackgroundBeatId, backgroundBeat, clipsOn } from "@dark-tower/pack
 import { type StageLibrary, StagePlayer } from "@dark-tower/stage-player";
 import { useEffect, useMemo, useState } from "react";
 import { type BasePack, knownBasePack, loadBasePack } from "../../lib/basePack.ts";
+import { hasGraphicsCard } from "../../lib/graphicsCard.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { logStageError } from "./StageLayer.tsx";
 
@@ -11,6 +12,8 @@ import { logStageError } from "./StageLayer.tsx";
 export const SHELL_BACKDROP_LOAD = "shell-backdrop-load";
 /** The base pack has no beat for this page. The plain painting shows, and nothing is broken. */
 export const SHELL_BACKDROP_NONE = "shell-backdrop-none";
+/** No graphics card, so the painting stands still. Nothing is broken. */
+export const SHELL_BACKDROP_STILL = "shell-backdrop-still";
 
 export type Shell =
   /** The answer is not there yet: the page is dark, so it never flashes a picture the pack changed. */
@@ -118,9 +121,21 @@ const pageSize = () => ({ width: window.innerWidth, height: window.innerHeight }
  * Draws it, filling the element it stands in. The player has a box of the painting's own shape, laid
  * over that element the way the plain painting is (`cover`, `left top`), so lights and mist stay on
  * the paint at every size. The painting lies under the player, which shows nothing until it has all
- * its files.
+ * its files. Without a graphics card there is only the painting.
  */
 export function ShellBackdrop({ shell, beat }: { shell: Shell; beat: BackgroundBeatId }) {
+  const moves = shell.kind === "beat" && hasGraphicsCard();
+  const still = shell.kind === "beat" && !moves;
+  useEffect(() => {
+    if (!still || told.has(SHELL_BACKDROP_STILL)) return;
+    told.add(SHELL_BACKDROP_STILL);
+    void reportPageLog({
+      level: "info",
+      code: SHELL_BACKDROP_STILL,
+      message: "This browser has no graphics card to draw with, so the background stands still.",
+      source: "board",
+    });
+  }, [still]);
   return (
     <div className="bt-shell-backdrop" aria-hidden="true" data-shell={shell.kind} data-beat={beat}>
       {shell.kind === "plain" ? <div className="bt-shell-plain" /> : null}
@@ -133,14 +148,16 @@ export function ShellBackdrop({ shell, beat }: { shell: Shell; beat: BackgroundB
             crossOrigin="anonymous"
             onError={shell.onPaintingError}
           />
-          <StagePlayer
-            library={shell.library}
-            beat={{ id: beat, ref: shell.ref }}
-            variant={0}
-            muted
-            page={pageSize}
-            onError={logStageError}
-          />
+          {moves ? (
+            <StagePlayer
+              library={shell.library}
+              beat={{ id: beat, ref: shell.ref }}
+              variant={0}
+              muted
+              page={pageSize}
+              onError={logStageError}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>

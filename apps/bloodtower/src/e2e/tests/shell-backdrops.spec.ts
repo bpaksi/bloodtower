@@ -67,8 +67,13 @@ const bare = (page: Page) =>
       ".bt-title-shell { visibility: hidden !important } .bt-title-backdrop::after { display: none !important }",
   });
 
+/** This browser has no graphics card, and the background is to move all the same. */
+const drawAnyway = (page: Page) =>
+  page.addInitScript(() => Object.assign(window, { __btDrawWithoutCard: true }));
+
 /** The page's time stops right after it opens, so a slow test browser changes nothing. */
 const openLanding = async (page: Page) => {
+  await drawAnyway(page);
   await page.clock.install();
   await page.goto("/");
   await standStill(page);
@@ -405,13 +410,38 @@ test("the figure passes at 8 s and again 80 s later, whatever the page is resize
     const empty = await seenAt(1);
 
     expect(empty - (await seenAt(13))).toBeGreaterThan(15);
-    expect(Math.abs(empty - (await seenAt(40)))).toBeLessThan(2);
+    // Between two passes there is nobody, so it does not come sooner either.
+    for (const seconds of [23, 33, 40]) {
+      expect(Math.abs(empty - (await seenAt(seconds)))).toBeLessThan(2);
+    }
     await page.setViewportSize({ width: 1180, height: 820 });
-    expect(Math.abs(empty - (await seenAt(60)))).toBeLessThan(6);
+    for (const seconds of [53, 63, 73, 83]) {
+      expect(Math.abs(empty - (await seenAt(seconds)))).toBeLessThan(6);
+    }
     expect(empty - (await seenAt(93))).toBeGreaterThan(15);
   } finally {
     await context.close();
   }
+});
+
+test("without a graphics card the landing is its painting, and draws nothing", {
+  tag: "@desktop-only",
+}, async ({ page }) => {
+  const logged: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") logged.push(request.postData() ?? "");
+  });
+  await page.goto("/");
+  const painting = page.locator(".bt-shell-stage > img");
+  await expect(painting).toBeVisible();
+  await expect
+    .poll(() => painting.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  await expect
+    .poll(() => logged.filter((body) => body.includes("shell-backdrop-still")).length)
+    .toBe(1);
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await expect(page.locator(".bt-title-fault")).toHaveCount(0);
 });
 
 test("under reduced motion the landing stands still, with its lights on", {
@@ -456,6 +486,7 @@ test(
     };
     try {
       const board = await open(1920, 1080);
+      await drawAnyway(board);
       // After every change of the page: is a startup screen without its painting, and how many
       // canvases are there.
       await board.addInitScript(() => {

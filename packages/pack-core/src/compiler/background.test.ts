@@ -94,7 +94,7 @@ describe("BG-2: a background is one timeline of pictures and effects", () => {
     expect(ofBase({}, [])).toEqual([]);
   });
 
-  it("refuses two bindings, two beats, none, a flag, and a picture", () => {
+  it("refuses two bindings, two beats, none, a guard, a picture, and a beat without one", () => {
     expect(ofBase({}, [...BEATS, { ...bind("shell.idle", "idle"), id: "again" }])).toEqual([
       "BG-2: again: shell.idle is bound twice, and it has one beat.",
     ]);
@@ -102,6 +102,14 @@ describe("BG-2: a background is one timeline of pictures and effects", () => {
     expect(ofBase({}, [bind("shell.idle")])[0]).toContain("names 0");
     expect(ofBase({}, [{ ...bind("shell.idle", "idle"), guard: { flag: "f" } }])[0]).toContain(
       "before a game has flags",
+    );
+    for (const guard of [{ chapter: "one" }, { first_visit: true }]) {
+      expect(() => ofBase({}, [{ ...bind("shell.idle", "idle"), guard }])).toThrow("P2-1");
+    }
+    const sound = { id: "s1", track: "effects", ref: "bell", startMs: 0, durationMs: 100 };
+    const bare = { ...beat(), clips: [sound] };
+    expect(ofBase({ bare }, [bind("shell.idle", "bare")])).toContain(
+      "BG-2: shell-idle: bare has no picture.",
     );
     expect(ofBase({}, [bind("shell.idle", "tower")])).toEqual([
       "BG-2: shell-idle: tower is no timeline.",

@@ -279,6 +279,7 @@ export function backgroundIssues(
     const found: CompileIssue[] = [];
     if (seen.has(beat)) found.push(wrong(`${beat} is bound twice, and it has one beat.`));
     seen.add(beat);
+    // The format itself refuses the other guards.
     if (guard?.flag !== undefined) found.push(wrong(`${beat} plays before a game has flags.`));
     const [ref] = pool.refs;
     if (pool.refs.length !== 1 || ref === undefined) {
@@ -288,6 +289,9 @@ export function backgroundIssues(
     const first = ref !== undefined && Object.hasOwn(assets, ref) ? assets[ref] : undefined;
     if (first !== undefined && first.type !== "timeline") {
       found.push(wrong(`${ref} is no timeline.`));
+    }
+    if (first?.type === "timeline" && !first.clips.some((clip) => clip.track === "picture")) {
+      found.push(wrong(`${ref} has no picture.`));
     }
     for (const reached of reachedFrom(assets, pool.refs)) {
       const asset = Object.hasOwn(assets, reached) ? assets[reached] : undefined;

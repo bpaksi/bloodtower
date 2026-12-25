@@ -33,12 +33,19 @@ describe("how sharp a living picture is drawn (#1321)", () => {
     expect(run(afterFrame(run(NEW_PACE, 16.7, 1), 900), 16.7, 5).step).toBe(0);
   });
 
-  it("leaves the effects out at once where nothing draws them fast enough", () => {
+  it("leaves the effects out early where nothing draws them fast enough", () => {
     const none = { width: 1280, effects: false };
-    expect(qualityOf(run(NEW_PACE, 100, 2.1))).toEqual(none);
-    // Each frame alone could be a stall. Four in a row are a computer without a graphics card.
-    expect(run(NEW_PACE, 400, 1.2).step).toBe(0);
-    expect(qualityOf(run(NEW_PACE, 400, 1.6))).toEqual(none);
+    // Once may be a page that loads. It keeps its effects when it runs well after that.
+    const once = run(NEW_PACE, 100, 2.1);
+    expect(qualityOf(run(once, 16.7, 20))).toEqual({ width: 1600, effects: true });
+    expect(qualityOf(run(once, 100, 2.1))).toEqual(none);
+    // Each frame alone could be a stall. Two seconds of them, and at least four, are a computer
+    // without a graphics card.
+    expect(run(NEW_PACE, 260, 1.8).step).toBe(0);
+    expect(run(NEW_PACE, 400, 1.6).step).toBe(0);
+    expect(qualityOf(run(NEW_PACE, 400, 2))).toEqual(none);
+    expect(run(NEW_PACE, 1500, 4.5).step).toBe(0);
+    expect(qualityOf(run(NEW_PACE, 1500, 6))).toEqual(none);
     let now = NEW_PACE;
     for (let at = 0; at < 20; at += 1) now = afterFrame(afterFrame(now, 400), 16.7);
     expect(now.step).toBe(0);

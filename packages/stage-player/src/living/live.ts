@@ -146,7 +146,8 @@ export class LivePicture {
 
   /**
    * Draws one moment. Says whether the next moment is another picture. With `measure` the time since
-   * the last frame counts towards the sharpness.
+   * the last frame counts towards the sharpness, if it was one of a moving picture. A still one is
+   * drawn only now and then, and the time between says nothing.
    */
   draw(
     input: SceneInput,
@@ -170,7 +171,7 @@ export class LivePicture {
         this.drawnOnce = true;
         host.dataset.drawn = "";
       }
-      if (options.measure && options.quality === undefined) {
+      if (options.measure && options.quality === undefined && scene.moving) {
         const slower = pagePace.frame(performance.now());
         if (slower !== undefined) this.options.report(`stage-player: ${slower}`, "STAGE_SLOW");
       }

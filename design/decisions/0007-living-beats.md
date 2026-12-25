@@ -93,7 +93,7 @@ A picture with effects or a ground is drawn by the graphics card. Every other pi
 
 - What shows depends only on the time, so a jump lands on the same picture.
 - Reduced motion holds one still frame.
-- When frames are slow, sharpness drops in steps down to 1280 × 720, and then effects are left out. Far too slow, as without a graphics card, they are left out at once.
+- When frames are slow, sharpness drops in steps down to 1280 × 720, and then effects are left out. Far too slow for a few seconds, as without a graphics card, they are left out sooner.
 - When the graphics card cannot be used, the plain painting shows and the reason is logged with its code.
 
 ### Endings
@@ -133,6 +133,7 @@ This replaces "never fires the Tower, in a preview or on the TV" in 0006.
 
 ### Backgrounds of the game's own pages
 - Four ids in the Beat Registry are the base pack's alone: `shell.landing` (the landing page), and `shell.waiting`, `shell.connected` and `shell.idle` (the TV's startup screens with no Tower, as it connects, and after). The pages play them from the base pack, whatever story is on. The engine never fires them.
+- In a browser without a graphics card these backgrounds are their painting alone, still from the start.
 - `shell.connected` ends with a Go to the idle beat, so the player does the change and no page times it.
 - They hold pictures and effects only. A page with no such beat, or with a base pack it cannot read, shows the plain painting of the web build and logs why. It always opens.
 
@@ -158,7 +159,7 @@ These add to the rules in 0006.
 | TW-1 | A light, sequence, sound or side the Tower does not have, a sequence the Tower's own list holds back, no light at all, or one light named twice |
 | TW-5 | A Tower clip whose pool mixes lights, sounds and drum moves, since each has its own row |
 | BG-1 | A story that binds one of the game's own backgrounds, or that changes, removes or adds to an asset one of them shows |
-| BG-2 | A background bound twice, or to anything but one timeline, or one that shows a pool or has a line, a sound or a Tower clip in it or in a beat it leads to |
+| BG-2 | A background bound twice, or with a flag, or to anything but one timeline with a picture, or one that shows a pool or has a line, a sound or a Tower clip in it or in a beat it leads to |
 
 Three are warnings and block nothing: TW-2, a sound within 1.5 seconds of the one before it, TW-3, lights that change while a drum turns, and TW-4, an old `cue` word that stands for no piece.
 
