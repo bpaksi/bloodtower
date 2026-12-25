@@ -6,6 +6,7 @@ export default defineConfig({
     include: ["**/*.test.ts", "**/*.test.tsx"],
     exclude: ["node_modules/**", ".next/**"],
     environment: "node",
+    setupFiles: ["./vitest.setup.ts"],
     // Vitest 5's module cache defaults to the repo-root node_modules/.vitest-cache, shared by every
     // package; parallel runs in `pnpm check` then clear each other's cache (ENOENT/ENOTEMPTY).
     fsModuleCachePath: fileURLToPath(new URL("./node_modules/.vitest-cache", import.meta.url)),

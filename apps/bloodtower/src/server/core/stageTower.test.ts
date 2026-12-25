@@ -1,9 +1,9 @@
 import type { RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
+import { type LightName, type LightStyle, namedLights } from "@dark-tower/tower/runtime";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import { TOWER_DISCONNECTED, TOWER_READY } from "../../engine/loops/session/tower.ts";
 import type { HostLogger } from "../log/hostLog.ts";
-import { type LightName, type LightStyle, namedLights } from "../tower/lights.ts";
 import { createStageTower, START_WAIT_MS, type StageTower } from "./stageTower.ts";
 
 // The list of a beat's Tower clips, with a clock the test moves and a Tower that only remembers.

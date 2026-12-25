@@ -28,6 +28,7 @@ import type {
   ConnectionState,
   Device,
 } from "./protocols/index.ts";
+import { type HeldRadio, RadioHeldError, type RadioLock } from "./radioLock.ts";
 
 export type SessionAction = "connect" | "reconnect" | "disconnect" | "calibrate";
 
@@ -49,6 +50,11 @@ export interface TowerSessionOptions {
   createAdapter: () => IBluetoothAdapter;
   /** Receives every adapter event and the library's warnings and errors. */
   events?: AdapterEventList;
+  /**
+   * Taken before a connection's adapter is made, and let go once that connection is cleaned up, so
+   * two programs never reach for one Tower (#1339). Left out for a mock Tower.
+   */
+  lock?: RadioLock;
 }
 
 /**
@@ -121,6 +127,19 @@ const connectFailure = (error: unknown): ConnectionPayload => {
         code: "tower-not-found",
         message: "No tower was found.",
         actionable: "Switch the tower on, keep it near the Mac, and press Connect again.",
+      },
+    };
+  }
+  if (error instanceof RadioHeldError) {
+    return {
+      ...NOT_CONNECTED,
+      error: {
+        code: "tower-held",
+        message: error.message,
+        actionable:
+          error.holder === undefined
+            ? "Close that program, and press Connect again."
+            : `Disconnect it in ${error.holder}, and press Connect again.`,
       },
     };
   }
@@ -211,13 +230,28 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
   // Cleanups still running. A new connection waits for them, so that an old object's cleanup
   // cannot reach the Bluetooth stack (or the one mock tower) while the next connect is under way.
   let releasing: Promise<void> = Promise.resolve();
+  /** The lock of the current connection. */
+  let held: HeldRadio | undefined;
+  /** Takes the lock for `owner`. A connection given up meanwhile lets go of it at once. */
+  const hold = (lock: RadioLock, owner: number): Promise<void> => {
+    const taken = lock.take().then(async (radio) => {
+      if (owner === generation) held = radio;
+      else await radio.release();
+    });
+    // The next connection waits for this too. How it failed is told by the one that asked.
+    releasing = taken.catch(() => {});
+    return taken;
+  };
   const release = (tower: UltimateDarkTower) => {
+    const radio = held;
+    held = undefined;
     releasing = releasing.then(async () => {
       try {
         await tower.cleanup();
       } catch (error) {
         events.emit({ kind: "lifecycle", name: "session-cleanup:error", detail: describe(error) });
       }
+      await radio?.release();
     });
     return releasing;
   };
@@ -283,12 +317,30 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
     }
     generation += 1;
     const owner = generation;
-    const tower = build(owner);
+    let tower = options.lock ? undefined : build(owner);
     current = tower;
     set({ state: "connecting", calibration: "uncalibrated" });
     await releasing;
     // A disconnect or close during the wait has given this attempt up and reported it.
     if (owner !== generation) return;
+    if (options.lock) {
+      try {
+        await hold(options.lock, owner);
+      } catch (error) {
+        if (owner !== generation) {
+          events.emit({ kind: "lifecycle", name: "session-lock:error", detail: describe(error) });
+          return;
+        }
+        generation += 1;
+        set(connectFailure(error));
+        return;
+      }
+      if (owner !== generation) return;
+    }
+    if (!tower) {
+      tower = build(owner);
+      current = tower;
+    }
     try {
       await tower.connect();
     } catch (error) {
@@ -334,7 +386,7 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
       }
       // Also ends a connect still in progress: the adapter gives it up.
       await release(tower);
-    }
+    } else await releasing;
     if (owner === generation) set(NOT_CONNECTED);
   };
 
@@ -413,7 +465,7 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
           events.emit({ kind: "lifecycle", name: "session-close:error", detail: describe(error) });
         }
         await release(tower);
-      }
+      } else await releasing;
       if (openSession === session) openSession = undefined;
     },
   };

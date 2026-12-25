@@ -1,0 +1,98 @@
+/* A window that covers a TV: black, the beat, and nothing else once it plays. */
+.play-window {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  overflow: hidden;
+  background: #000;
+  color: #f1efea;
+  font:
+    400 18px / 1.5 Inter,
+    system-ui,
+    sans-serif;
+  place-items: center;
+}
+.play-window[data-quiet="true"] {
+  cursor: none;
+}
+.play-window .play-screen {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+.play-window .play-card {
+  position: absolute;
+  display: grid;
+  gap: 14px;
+  max-width: 34em;
+  padding: 26px 30px;
+  border-radius: 12px;
+  background: #1c1c1ceb;
+  justify-items: start;
+}
+.play-card h1,
+.play-card p {
+  margin: 0;
+}
+.play-card h1 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.play-card p {
+  color: #b3afa7;
+}
+.play-card p[role="alert"] {
+  color: #ffb4ab;
+}
+.play-window button {
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 8px;
+  background: #3a3a3a;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.play-window button.strong {
+  background: #f1efea;
+  color: #151515;
+  font-weight: 600;
+}
+.play-window :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.play-actions {
+  display: flex;
+  gap: 10px;
+}
+.delay-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+}
+.delay-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background: #1c1c1c;
+}
+.delay-bar label {
+  display: grid;
+  grid-template-columns: auto 360px 70px;
+  gap: 14px;
+  align-items: center;
+}
+.delay-bar input {
+  width: 100%;
+  accent-color: #f1efea;
+}

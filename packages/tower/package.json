@@ -14,6 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@dark-tower/pack-core": "workspace:*",
     "@stoprocent/noble": "2.8.0",
     "ultimatedarktower": "7.1.2",
     "ultimatedarktowerdata": "3.0.0",

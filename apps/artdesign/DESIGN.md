@@ -29,6 +29,10 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 - **Movement has its own row and its own time.** It starts out as long as its picture and follows it. A stack shows parallax, and a flat picture says that it moves as one.
 - **Mouths fill in by themselves** from the lines and pictures. A mouth shows its four parts: position, mouth pictures, voice and mouth map. Each line says why its mouth moves or stays still.
 
+### The Tower and the TV
+
+**Tower** stands in the header before GameFoundry, with its state in words. Its panel connects it, sets the TV delay and the volume, and tests the delay. Nothing physical happens without a press there or on Play. Without a Tower, the Tower row says "Skipped: no Tower connected" and the beat plays as before. **Full screen**, beside Play, opens the beat alone in its own window: black around it, no controls and no pointer while it plays, and nothing written over the picture.
+
 ### Two steps, always the same
 
 Research and Make work alike: **copy the prompt**, run it in T3 or take it to a web page, then **paste what comes back**. The prompt can be read first. A picture made by hand can come and go through a folder of its own instead, and then nothing is pasted back. ArtDesign makes no paid call, and nothing enters the pack until the author uses it.
