@@ -100,7 +100,8 @@ function findPlaces(beats: ReadonlyMap<string, string[]>, was: Places, ref: stri
   const found: Places = {};
   for (const [beat, old] of Object.entries(was)) {
     const refs = beats.get(beat);
-    if (refs === undefined) continue;
+    // What cannot be used is found again, and written over.
+    if (refs === undefined || !Array.isArray(old?.refs)) continue;
     const at = old.refs.indexOf(old.ref);
     const renamed =
       at >= 0 &&

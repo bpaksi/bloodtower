@@ -166,6 +166,13 @@ describe("which beat", () => {
       expect((await at())?.places).toEqual([{ beat: "again", variant: 0 }]);
     });
   });
+  it("finds a flag again when what was kept of it makes no sense", async () => {
+    game(flag({ ref: "hall-chain" }));
+    mkdirSync(root, { recursive: true });
+    const places = { "flag-0000-1": { base: { arrive: 3 } } };
+    writeFileSync(join(root, "flags.json"), JSON.stringify({ done: {}, places }));
+    expect((await read()).flags[0]?.places).toEqual([{ beat: "arrive", variant: 0 }]);
+  });
   it("never stops a save, and says what went wrong", async () => {
     mkdirSync(join(folder, "flags.jsonl"), { recursive: true });
     expect(await keepPlaces(packs.config, "base", root, folder)).toContain("could not be read");
