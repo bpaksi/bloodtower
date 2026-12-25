@@ -157,11 +157,12 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   const near = 0.3 + (seen.frame ?? 0);
   for (const clip of ["wolves", "doorways"])
     expect(Math.abs((seen[clip] ?? 0) - 3.5)).toBeLessThan(near);
-  // The doorways last 13 s. On a slow computer the picture, and so this, can take longer. A clip that
-  // goes out late is put back on time, and lasts that much less.
+  // The doorways start at 3 s + 0.5 s delay and end at 16 s (12.5 s). On a slow computer the
+  // picture, and so this, can take longer. A clip that goes out late is put back on time, and
+  // lasts that much less.
   const [, , doorways, restore] = asked;
   const lasted = (restore?.at ?? 0) - (doorways?.at ?? 0);
-  expect(lasted).toBeGreaterThan(13 - near);
+  expect(lasted).toBeGreaterThan(12.5 - near);
   expect(lasted).toBeLessThan(16);
   await tower(page).click();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
