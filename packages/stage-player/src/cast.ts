@@ -131,8 +131,9 @@ export function castTimeline(
         lines.set(clip.id, line(clip));
         break;
       case "tower": {
-        const cue = atomic(clip.id, clip.ref, TRACK_KINDS.tower)?.asset.cue;
-        if (cue !== undefined) cues.set(clip.id, cue);
+        // A piece with no older word goes by its asset's id.
+        const found = atomic(clip.id, clip.ref, TRACK_KINDS.tower);
+        if (found !== undefined) cues.set(clip.id, found.asset.cue ?? found.id);
         break;
       }
       case "mouth": {

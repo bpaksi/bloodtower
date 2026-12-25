@@ -1,5 +1,7 @@
 # 0006 — A beat is a timeline, and who makes its media
-Date: 2026-12-24 · Status: accepted
+Date: 2026-12-24 · Status: accepted, amended by [0007](0007-living-beats.md)
+
+> [0007](0007-living-beats.md) adds moving effects, endings and Tower pieces. It also replaces three things here: how a near image of a stack moves, "CSS transforms only", and a beat never firing the Tower. Those lines are corrected below.
 
 ## Context
 A beat in a pack is a `composite` (things at once) or a `chain` (things in order). Neither can say when a sound starts, how long a move lasts or where two pictures meet. Authors also edited one file at a time, away from the beat it belongs to.
@@ -73,8 +75,8 @@ Any clip may have a `row`, counted from 0. A `ref` may be a pool, and then every
 - **Dialogue** is voiced, or a caption alone when `voice` is left out. Both are complete. Whether a line should be voiced follows DEC-349.
 - **A mouth** follows its line and has no time of its own. When the picture has no mouth place for that character, the player draws the character's portrait, in the clip's mood, and the mouth over the picture. The portrait comes when the line starts and stays until another mouth clip's line starts or the next beat, as a composite's speaker does.
 - **Sound:** ambience and music repeat to fill their clip. A voice and an effect play once.
-- **After the end** the last picture holds. Ambience and music that reach the end with no fade-out carry on until the next beat, as a chain's do today. A fade-out ends them, and everything else stops. A timeline with no picture leaves up the one before.
-- **A Tower clip** is only reported to the host. Playing a timeline never fires the Tower, in a preview or on the TV.
+- **After the end** the last picture holds, unless the beat has another ending ([0007](0007-living-beats.md#endings)). Ambience and music that reach the end with no fade-out carry on until the next beat, as a chain's do today. A fade-out ends them, and everything else stops. A timeline with no picture leaves up the one before.
+- **A Tower clip** is only reported by the player, which never drives the Tower itself. In the game the host plays it. ArtDesign plays it on the real Tower once Bob has pressed Connect ([0007](0007-living-beats.md#the-tower)).
 
 ### Parallax
 An `image` may be a **stack** of 3 or 4 images laid over each other, back to front.
@@ -82,18 +84,20 @@ An `image` may be a **stack** of 3 or 4 images laid over each other, back to fro
 ```json
 "stack": [
   { "name": "Sky and keep",  "file": "assets/road~1.webp", "travel": 0.02 },
-  { "name": "Mist",          "file": "assets/road~2.webp", "travel": 0.06, "drift": 0.012 },
-  { "name": "Road and logs", "file": "assets/road~3.webp", "travel": 0.10 },
-  { "name": "Near trees",    "file": "assets/road~4.webp", "travel": 0.24 }
+  { "name": "Mist",          "file": "assets/road~2.webp", "travel": 0.04, "drift": 0.012 },
+  { "name": "Road",          "file": "assets/road~3.webp", "ground": { "top": 0.5, "far": 0.05, "near": 0.27 } },
+  { "name": "Near trees",    "file": "assets/road~4.webp", "foot": 0.9 }
 ]
 ```
+
+- A thing that stands on the ground moves with the ground at its foot, never faster. The road is a `ground` and the trees have a `foot`, and neither types a `travel` ([0007](0007-living-beats.md#standing-things)).
 
 - All are the size of the painting, 1920 × 1080. The back is solid and the others have a transparent background. The painting itself stays as the image's `file`, for anywhere a stack cannot play.
 - `travel` is how far that image crosses the screen over the whole movement at strength 1, end to end, as a share of its size along the way it moves: its width, or its height for `rise`. More time means slower.
 - `drift` is for mist or cloud that sways by itself. It is the top speed of the sway, as a share of the width per second, and at most 0.1. The back never drifts.
 - An image is drawn at most 1.35 times the screen, so it has a spare of 0.35 end to end, 0.175 past each edge. That is the most it may travel. A drifting image keeps 0.1 of the spare for its sway (0.05 each way), so it may travel 0.25, and it is drawn at least 1.1 times the screen even when nothing moves. An edge never shows.
 - The images belong to one painting. When its `file` is replaced or sent back, the stack goes too, and its files are kept in `rejects`.
-- CSS transforms only. Reduced motion holds the stack whole and still.
+- A stack with a ground, and any picture with effects, is drawn by the graphics card ([0007](0007-living-beats.md#drawing)). Every other stack uses CSS transforms. Reduced motion holds the stack whole and still.
 - Claude Opus takes a finished painting apart in T3. Nobody draws outlines in ArtDesign.
 
 ### Talking faces

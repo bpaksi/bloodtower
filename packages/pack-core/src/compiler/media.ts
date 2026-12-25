@@ -66,15 +66,17 @@ export const mediaPath = (owner: string, file: string): string => `media/${owner
 /**
  * File rules on the merged pack: A1-15 file type per kind and readable images, A1-19 media that
  * does not exist (an error in a release, a warning in dev, D45), and A1-10 mouth frames the size of
- * their portrait (DEC-207), and the `ST-` rules on a picture's stack. Returns the issues and the files to copy.
+ * their portrait (DEC-207), EF-6 masks the size of their painting, and the `ST-` rules on a picture's stack. Returns the
+ * issues, the files to copy, and the assets whose file is not there.
  */
 export async function mediaIssues(
   pack: MergedPack,
   dirs: Record<string, string>,
   mode: CompileMode,
-): Promise<{ issues: CompileIssue[]; copies: MediaCopy[] }> {
+): Promise<{ issues: CompileIssue[]; copies: MediaCopy[]; missing: Set<string> }> {
   const issues: CompileIssue[] = [];
   const copies: MediaCopy[] = [];
+  const missing = new Set<string>();
   const sizes = new Map<string, ImageSize>();
   const missingSeverity = mode === "release" ? "error" : "warning";
 
@@ -102,6 +104,7 @@ export async function mediaIssues(
     const src = join(dir, asset.file);
     try {
       if (!(await fileExists(src))) {
+        missing.add(id);
         issues.push(
           issue(
             missingSeverity,
@@ -189,8 +192,8 @@ export async function mediaIssues(
     copies.push(...found.copies);
   }
 
-  issues.push(...mouthSizeIssues(pack, sizes));
-  return { issues, copies };
+  issues.push(...mouthSizeIssues(pack, sizes), ...maskSizeIssues(pack, sizes));
+  return { issues, copies, missing };
 }
 
 /**
@@ -270,6 +273,26 @@ async function stackFileIssues(
     }
   }
   return { issues, copies };
+}
+
+/** EF-6 (decision 0007): a mask is its painting's exact pixel size. */
+function maskSizeIssues(pack: MergedPack, sizes: Map<string, ImageSize>): CompileIssue[] {
+  return Object.entries(pack.assets).flatMap(([id, asset]) => {
+    if (asset.type !== "atomic" || asset.mask_of === undefined) return [];
+    const got = sizes.get(id);
+    const want = sizes.get(asset.mask_of);
+    if (!got || !want || (got.width === want.width && got.height === want.height)) return [];
+    return [
+      issue(
+        "error",
+        "EF-6",
+        "mask-size",
+        pack.assetOwner[id] ?? pack.id,
+        `assets.${id}.file`,
+        `EF-6: mask ${id} is ${got.width}x${got.height}, but ${asset.mask_of} is ${want.width}x${want.height}.`,
+      ),
+    ];
+  });
 }
 
 /** A1-10 (DEC-207): every mouth frame is its portrait's exact pixel size, per mood. */
