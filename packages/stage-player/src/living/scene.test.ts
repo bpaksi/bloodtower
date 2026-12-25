@@ -249,6 +249,26 @@ describe("fire, sparks, water and bats (#1322)", () => {
   });
 });
 
+describe("a mouth that talks in it (#1279)", () => {
+  const talk = { x: 0.5, y: 0.4, width: 0.04, tilt: -6, chin: 0.5, mouths: "set", image: 2 };
+  const mouth = { id: "tomas", strip: "strip", frames: 8, talk };
+
+  it("is on the paint of its own image, under every light, with effects off too", () => {
+    const clips = [effect("glow", "light", { mask: "glass", over: 2 })];
+    const given = { mouths: [{ ...mouth, frame: 3 }] };
+    expect(kinds(sceneAt(input(1000, clips, given)))[2]?.[0]).toBe("mouth");
+    const plain = sceneAt(input(1000, clips, { ...given, effects: false }));
+    expect(kinds(plain)).toEqual([[], [], ["mouth"], []]);
+    expect(plain.images[2]?.paint[0]).toMatchObject({ frame: 3, frames: 8, talk });
+  });
+
+  it("is on the whole painting when that plays, and nowhere while it is closed", () => {
+    const open = sceneAt(input(1000, [], { flat: true, mouths: [{ ...mouth, frame: 0 }] }));
+    expect(kinds(open)).toEqual([["mouth"]]);
+    expect(kinds(sceneAt(input(1000, [], { mouths: [mouth] }))).flat()).toEqual([]);
+  });
+});
+
 describe("the figure in the window (#1323)", () => {
   const window = [
     effect("glow", "light", { mask: "glass" }),

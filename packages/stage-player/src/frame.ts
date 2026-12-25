@@ -175,7 +175,7 @@ function mouthAt(timeline: Timeline, ms: number, options: FrameOptions): FrameMo
   return {
     clip,
     line,
-    speaking: within(line, ms) && voiced(line, options),
+    speaking: within(line, ms) && voiced(line, options) && line.still !== true,
     lineMs: Math.min(ms - line.startMs, line.durationMs),
   };
 }

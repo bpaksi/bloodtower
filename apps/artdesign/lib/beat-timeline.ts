@@ -12,7 +12,6 @@ import {
   type Track,
 } from "@dark-tower/pack-core";
 import { CAPTION_MIN_MS, CAPTION_MS_PER_CHAR, VISUAL_STEP_MS } from "@dark-tower/stage-player";
-import { isObject } from "./objects.ts";
 
 export { CAMERA_MOVES as MOVES, PICTURE_TRANSITIONS as TRANSITIONS } from "@dark-tower/pack-core";
 export type { Track };
@@ -46,6 +45,12 @@ export const OLD_BED_FADE_MS = 600;
 export type Assets = Readonly<Record<string, SourceAsset>>;
 const lookup = (assets: Assets, id: string): SourceAsset | undefined =>
   Object.hasOwn(assets, id) ? assets[id] : undefined;
+
+/** Who says what in the recording a line has. */
+export const recordedParts = (assets: Assets, voice: string | undefined) => {
+  const asset = voice === undefined ? undefined : lookup(assets, voice);
+  return asset?.type === "atomic" ? asset.parts : undefined;
+};
 
 /** A recording's length: `undefined` while nobody has measured it, `null` when it cannot be read. */
 export type Lengths = (assetId: string) => number | null | undefined;
@@ -84,6 +89,15 @@ export function wordsOf(
     if (asset?.type === "atomic" && asset.kind === "caption" && asset.text) return asset.text;
   }
   return undefined;
+}
+
+/** The words a line's recording has to say: its caption, else the words kept with the voice. */
+export function spokenWords(
+  assets: Assets,
+  clip: { caption?: string | undefined; voice?: string | undefined },
+): string | undefined {
+  const voice = clip.voice === undefined ? undefined : lookup(assets, clip.voice);
+  return wordsOf(assets, clip) ?? ((voice?.type === "atomic" && voice.text) || undefined);
 }
 
 type Speaker = { character: string; mood?: string | undefined };

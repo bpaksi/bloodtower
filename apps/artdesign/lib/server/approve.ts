@@ -2,13 +2,13 @@
 //
 // This is the only Artdesign module that sets `status: "final"`, and only the Approve route
 // imports it. The route needs the author's explicit confirmation (`confirm: "final"`, sent by the
-// Approve button after a confirm dialog). The studio actions (render, redo) and the AI helper
+// Approve button after a confirm dialog). The studio actions (render, redo) and Make
 // never import this module; `guardrail.test.ts` checks that.
 import { GfError } from "../errors.ts";
 import { assetOf, editableRow, saveAsset } from "./authoring.ts";
 import type { Config } from "./config.ts";
 import { openWorkspace } from "./packs.ts";
-import { takeRevision } from "./review.ts";
+import { assetRevision } from "./review.ts";
 
 /** The confirmation the Approve button sends. Anything else is refused. */
 export const APPROVE_CONFIRM = "final";
@@ -39,7 +39,7 @@ export async function approveAsset(
   if (asset.status !== "draft") {
     throw new GfError("GF_NOT_EDITABLE", `${row.id} is not a draft.`);
   }
-  if (!expected || (await takeRevision(ws, asset.file)) !== expected)
+  if (!expected || (await assetRevision(ws, asset)) !== expected)
     throw new GfError(
       "GF_APPROVE_CONFIRM",
       "This take changed. Reload and review it again before approval.",

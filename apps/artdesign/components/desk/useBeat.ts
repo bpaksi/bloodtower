@@ -27,6 +27,7 @@ import {
 } from "../../lib/beat-timeline.ts";
 import { type BeatVariant, portrayedIn } from "../../lib/beats.ts";
 import { isObject } from "../../lib/objects.ts";
+import { takeOf, takeUrl } from "../../lib/placed.ts";
 import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { packMediaUrl } from "../../lib/stage.ts";
@@ -34,9 +35,16 @@ import { lengthRead, measure, useLengths } from "./useLengths.ts";
 
 const SOUNDS = new Set(["voice", "sfx", "ambient", "music"]);
 
+/** The pack does not have it, or has only the empty piece this take is for. */
+const isNew = (values: ReadonlyMap<string, Row>, id: string, piece: SourceAsset): boolean => {
+  const row = values.get(id);
+  return row === undefined || (takeOf(piece) !== undefined && row.media === undefined);
+};
+
 export type OpenBeat = ReturnType<typeof useBeat>;
 
 export function useBeat(input: {
+  packId: string;
   variant: BeatVariant | undefined;
   /** The empty list this beat draws from, when that is where its first piece goes. */
   pool: string | undefined;
@@ -65,10 +73,10 @@ export function useBeat(input: {
       ? packMediaUrl(media.pack, media.file)
       : undefined;
   };
-  const urlsOf = (ids: readonly string[]): Record<string, string> =>
+  const urlsOf = (ids: readonly string[], of = urlOf): Record<string, string> =>
     Object.fromEntries(
       [...new Set(ids)].flatMap((id) => {
-        const url = urlOf(id);
+        const url = of(id);
         return url === undefined ? [] : [[id, url]];
       }),
     );
@@ -121,8 +129,14 @@ export function useBeat(input: {
   }
 
   const draft = nowOf(history);
+  /** The same, or the take the author has placed and not saved. */
+  const shownUrlOf = (id: string): string | undefined => {
+    const placed = draft?.pieces;
+    const take = placed && Object.hasOwn(placed, id) ? takeOf(placed[id]) : undefined;
+    return urlOf(id) ?? (take && takeUrl(input.packId, id, take.id));
+  };
   // And every recording the author's own copy plays.
-  const mine = useLengths(urlsOf(draft?.timeline.clips.flatMap(refsOfClip) ?? []));
+  const mine = useLengths(urlsOf(draft?.timeline.clips.flatMap(refsOfClip) ?? [], shownUrlOf));
   const lengths: Lengths = (id) => {
     const length = played(id);
     return length === undefined ? mine(id) : length;
@@ -150,7 +164,10 @@ export function useBeat(input: {
   // A new piece is the pack's once the beat was saved, and the pack's version of it counts.
   const written = useRef(new Map<string, readonly Row[]>());
   const pieces: Readonly<Record<string, SourceAsset>> = useMemo(
-    () => Object.fromEntries(Object.entries(draft?.pieces ?? {}).filter(([id]) => !values.has(id))),
+    () =>
+      Object.fromEntries(
+        Object.entries(draft?.pieces ?? {}).filter(([id, piece]) => isNew(values, id, piece)),
+      ),
     [draft, values],
   );
   const all = useMemo(() => ({ ...assets, ...pieces }), [assets, pieces]);
@@ -166,10 +183,10 @@ export function useBeat(input: {
     pieces,
     assets: all,
     lengths,
-    urlOf,
+    urlOf: shownUrlOf,
     /** Give a recording's length to `use`: at once when it is known, or when it has been read. */
     withLength: (id: string, use: (ms: number | undefined) => void) => {
-      const url = urlOf(id);
+      const url = shownUrlOf(id);
       const length = url === undefined ? null : lengthRead(url);
       if (url === undefined || length !== undefined) use(length ?? undefined);
       else void measure(url).then(() => use(lengthRead(url) ?? undefined));
@@ -177,7 +194,9 @@ export function useBeat(input: {
     /** The new pieces a save has to write: those the pack does not have yet. */
     unwritten: (all: Readonly<Record<string, SourceAsset>>) =>
       Object.fromEntries(
-        Object.entries(all).filter(([id]) => !values.has(id) && written.current.get(id) !== rows),
+        Object.entries(all).filter(
+          ([id, piece]) => isNew(values, id, piece) && written.current.get(id) !== rows,
+        ),
       ),
     dirty,
     draft,

@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { MEDIA_EXTENSIONS } from "../compiler/media.ts";
-import { dropStack, rejectMasksOf } from "../stack.ts";
+import { dropFileData, rejectMasksOf } from "../stack.ts";
 import { buildJob, type JobItem, ONLY_KINDS, type Only } from "./job.ts";
 import { lineTimingFile, readLineJson } from "./line.ts";
 import { findNeeds } from "./needs.ts";
@@ -91,7 +91,7 @@ async function writtenFile(
 /** Point the asset at its new take, as a draft, and save the pack. Never final (DEC-384). */
 async function recordTake(pack: StudioPack, item: JobItem, file: string): Promise<void> {
   const entry = rawAtomic(pack, item.id);
-  dropStack(entry);
+  dropFileData(entry);
   rejectMasksOf(pack.raw, item.id);
   entry.file = file;
   markDraft(entry);

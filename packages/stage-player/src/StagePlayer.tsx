@@ -7,6 +7,7 @@ import {
   nextBeat,
   type PictureIn,
   positionAt,
+  speaksAt,
   type Timeline,
 } from "@dark-tower/pack-core";
 import {
@@ -49,14 +50,16 @@ import {
 import { errorText, isAbort, mediaErrorOf, type StageErrorCode } from "./errors.ts";
 import {
   LIPSYNC_TICK_MS,
+  lineTiming,
   type MouthCue,
   type MouthShape,
   mouthFrameOfShape,
   shapeAt,
+  timingKey,
 } from "./lipsync.ts";
 import { HeldPicture, reducedMotion, SpeakerFigure } from "./parts.tsx";
 import { planAsset, type StageLibrary, type StageMedia, type StageTimeline } from "./plan.ts";
-import { MOUTH_FRAME_MS, mouthFrame, resolveSpeaker } from "./portrait.ts";
+import { MOUTH_FRAME_MS, mouthFrame, OLD_MOUTH_FRAMES, resolveSpeaker } from "./portrait.ts";
 import {
   filesOf,
   type TimelineHandle,
@@ -607,19 +610,20 @@ export function StagePlayer(props: StagePlayerProps) {
   const voiceUrl = url(voice);
 
   // The line's lip-sync timing, when the host can load it.
-  const voiceFile = speaker === undefined ? undefined : voice?.file;
-  const loadLineTiming = library.loadLineTiming;
-  const [loaded, setLoaded] = useState<{ file: string; cues: readonly MouthCue[] }>();
+  const timed = speaker === undefined || voice?.file === undefined ? undefined : voice;
+  const voiceKey = timed && timingKey(timed);
+  const [loaded, setLoaded] = useState<{ key: string; cues: readonly MouthCue[] }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the voice.
   useEffect(() => {
     setLoaded(undefined);
-    if (voiceFile === undefined || loadLineTiming === undefined) return;
+    if (timed === undefined || voiceKey === undefined) return;
     let live = true;
-    loadLineTiming(voiceFile).then(
+    lineTiming(library, timed).then(
       (timing) => {
-        if (live && timing !== undefined) setLoaded({ file: voiceFile, cues: timing.cues });
+        if (live && timing !== undefined) setLoaded({ key: voiceKey, cues: timing.cues });
       },
       (err: unknown) => {
-        const message = `stage-player: no lip-sync timing for \`${voiceFile}\`: ${errorText(err)}`;
+        const message = `stage-player: no lip-sync timing for \`${timed.file}\`: ${errorText(err)}`;
         // Logged even when the line or the player is gone, so no error is lost (decision 0003).
         console.error(`[STAGE_VOICE_TIMING] ${message}`);
         if (live) report.current(message, "STAGE_VOICE_TIMING");
@@ -628,29 +632,41 @@ export function StagePlayer(props: StagePlayerProps) {
     return () => {
       live = false;
     };
-  }, [voiceFile, loadLineTiming, report]);
-  const cues = loaded?.file === voiceFile && loaded?.cues.length ? loaded.cues : undefined;
+  }, [voiceKey, library, report]);
+  const cues = loaded?.key === voiceKey && loaded?.cues.length ? loaded.cues : undefined;
 
   const talking = stage.voicePlaying && speaker !== undefined;
   const voiceElement = useRef<HTMLAudioElement>(null);
   const [talkMs, setTalkMs] = useState(0);
   const [shape, setShape] = useState<MouthShape>("REST");
+  /** Another speaker has this part of the recording. */
+  const [others, setOthers] = useState(false);
+  const voiceParts = voice?.parts;
+  const who = speaker?.character;
   useEffect(() => {
     setTalkMs(0);
     setShape("REST");
     if (!talking) return;
+    const turn = () => {
+      const at = voiceElement.current?.currentTime ?? 0;
+      setOthers(who !== undefined && !speaksAt(voiceParts, who, at * 1000));
+      return at;
+    };
+    turn();
     const timer =
       cues === undefined
-        ? setInterval(() => setTalkMs((ms) => ms + MOUTH_FRAME_MS), MOUTH_FRAME_MS)
-        : setInterval(
-            () => setShape(shapeAt(cues, voiceElement.current?.currentTime ?? 0)),
-            LIPSYNC_TICK_MS,
-          );
+        ? setInterval(() => {
+            turn();
+            setTalkMs((ms) => ms + MOUTH_FRAME_MS);
+          }, MOUTH_FRAME_MS)
+        : setInterval(() => setShape(shapeAt(cues, turn())), LIPSYNC_TICK_MS);
     return () => clearInterval(timer);
-  }, [talking, cues]);
-  const shownShape = cues === undefined ? undefined : talking ? shape : "REST";
+  }, [talking, cues, voiceParts, who]);
+  const speaking = talking && !others;
+  const shownShape = cues === undefined ? undefined : speaking ? shape : "REST";
+  const frames = speaker?.placed?.mouths?.frames ?? speaker?.frames ?? OLD_MOUTH_FRAMES;
   const mouth =
-    shownShape === undefined ? mouthFrame(talkMs, talking) : mouthFrameOfShape(shownShape);
+    shownShape === undefined ? mouthFrame(talkMs, speaking) : mouthFrameOfShape(shownShape, frames);
 
   // A voice with no file can never end; report it and let the chain go on.
   useEffect(() => {
@@ -775,7 +791,18 @@ export function StagePlayer(props: StagePlayerProps) {
           <SpeakerFigure
             speaker={speaker}
             library={library}
-            mouth={{ frame: mouth, shape: shownShape, timed: cues !== undefined }}
+            mouth={{
+              frame: mouth,
+              shape: shownShape,
+              timed: cues !== undefined,
+              closed: !speaking,
+            }}
+            onError={(broken) =>
+              report.current(
+                `stage-player: mouths \`${broken}\` could not be loaded.`,
+                "STAGE_PICTURE",
+              )
+            }
           />
         )}
         {speaker === undefined && standalonePortraitUrl !== undefined && (

@@ -32,6 +32,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   GF_EDIT_CONFLICT: 409,
   GF_DROP_INVALID: 422,
   GF_LOOK_ONLY: 403,
+  GF_PASTE: 422,
+  GF_LICENCE: 403,
   GF_AI_OFFLINE: 503,
   GF_AI_RESPONSE: 502,
 };

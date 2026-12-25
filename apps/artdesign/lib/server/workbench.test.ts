@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { addCandidate, candidateImage, candidates } from "./candidates.ts";
 import { takeForm } from "./http.ts";
 import { checkOrigin, connection, createLink, workRoot } from "./pair.ts";
-import { capability, cost, requireVerified } from "./providers.ts";
 
 let root: string;
 beforeEach(() => {
@@ -76,34 +75,6 @@ it("rejects traversal and invalid pixels and recovers after a failed write", asy
   await addCandidate(root, target, "image.png", null, image);
   expect(await candidates(root, target)).toHaveLength(1);
 });
-it("keeps zero, estimate and unknown distinct", () => {
-  expect(cost("0", "USD")).toContain("0 USD");
-  expect(cost("0.042", "EUR")).toContain("0.042 EUR");
-  expect(cost("", "USD")).toContain("unknown");
-  expect(cost("1", undefined)).toContain("unknown");
-});
-it("only checks explicit models and never substitutes or returns credentials", async () => {
-  const request = vi.fn(async () => Response.json({ name: "models/gemini-3.1-flash-image" }));
-  const env = { GEMINI_API_KEY: "private-value", ARTDESIGN_GEMINI_MODEL: "gemini-3.1-flash-image" };
-  const absent = await capability("Gemini", true, {}, request);
-  expect(absent.state).toBe("unavailable");
-  expect(() => requireVerified(absent, "Gemini", "gemini-3.1-flash-image")).toThrow();
-  expect((await capability("Gemini", false, env, request)).state).toBe("configured");
-  expect(request).not.toHaveBeenCalled();
-  const verified = await capability("Gemini", true, env, request);
-  expect(verified.state).toBe("verified");
-  expect(JSON.stringify(verified)).not.toContain("private-value");
-  expect(request).toHaveBeenCalledWith(
-    expect.stringContaining("/models/gemini-3.1-flash-image"),
-    expect.objectContaining({ method: "GET" }),
-  );
-  expect(() => requireVerified(verified, "OpenAI", "gemini-3.1-flash-image")).toThrow();
-  expect(() => requireVerified(verified, "Gemini", "other")).toThrow();
-  request.mockRejectedValueOnce(new Error("timeout private-value"));
-  const result = await capability("Gemini", true, env, request);
-  expect(result.state).toBe("unknown");
-  expect(JSON.stringify(result)).not.toContain("private-value");
-});
 
 it("disconnects cleanly after expiry", async () => {
   vi.useFakeTimers();
@@ -132,13 +103,6 @@ it("reads persisted records in a fresh process and isolates corrupt metadata", a
     expect.objectContaining({ id: bad.id, unreadable: true }),
   ]);
 });
-it("distinguishes timeouts from other connection errors", async () => {
-  const env = { GEMINI_API_KEY: "test", ARTDESIGN_GEMINI_MODEL: "gemini-3.1-flash-image" };
-  const report = await capability("Gemini", true, env, async () => {
-    throw new DOMException("timeout", "TimeoutError");
-  });
-  expect(report.note).toContain("timed out");
-});
 
 it("uses the same home for tilde and blank settings", () => {
   expect(workRoot(" ~/art ", "/home/test")).toBe("/home/test/art/.artdesign");
@@ -159,15 +123,6 @@ it("reads multipart without content length but caps actual bytes", async () => {
   await expect(takeForm(new Request(origin, { method: "POST", body: large }))).rejects.toThrow(
     /16 MiB/,
   );
-});
-it("reports null metadata separately from network failures", async () => {
-  const report = await capability(
-    "Gemini",
-    true,
-    { GEMINI_API_KEY: "test", ARTDESIGN_GEMINI_MODEL: "gemini-3.1-flash-image" },
-    async () => Response.json(null),
-  );
-  expect(report.note).toContain("unreadable");
 });
 it("preserves the original brief and isolates candidate bytes by pack and row", async () => {
   const item = await addCandidate(root, target, "study.png", "v1", image, "Original brief");

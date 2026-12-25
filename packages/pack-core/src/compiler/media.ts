@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
+import { ZodError } from "zod";
 import type { AtomicKind } from "../assets.ts";
 import { resolvePresentation } from "../character.ts";
 import { relativeFileSchema } from "../ids.ts";
 import { type StackLayer, stackIssues } from "../stack.ts";
+import { soundMs } from "../studio/beat/duration.ts";
+import { mouthMapSchema, type RuntimeVoicePart } from "../talk.ts";
 import type { CompileMode } from "./checks.ts";
 import { hasTransparency } from "./image-alpha.ts";
 import { type ImageSize, imageSize } from "./image-size.ts";
@@ -192,6 +195,19 @@ export async function mediaIssues(
     copies.push(...found.copies);
   }
 
+  for (const [id, asset] of Object.entries(pack.assets)) {
+    if (asset.type !== "atomic" || asset.file === undefined) continue;
+    if (asset.mouth_map === undefined && !asset.parts?.some((part) => part.endMs !== undefined)) {
+      continue;
+    }
+    const owner = pack.assetOwner[id] ?? pack.id;
+    const dir = dirs[owner];
+    if (dir === undefined || missing.has(id)) continue;
+    const found = await recordingIssues(id, asset.file, asset, owner, dir);
+    issues.push(...found.issues);
+    copies.push(...found.copies);
+  }
+
   issues.push(...mouthSizeIssues(pack, sizes), ...maskSizeIssues(pack, sizes));
   return { issues, copies, missing };
 }
@@ -275,6 +291,56 @@ async function stackFileIssues(
   return { issues, copies };
 }
 
+/** How far a part may end past a recording: programs measure one file a little differently. */
+const PART_SLACK_MS = 100;
+
+/**
+ * TK-2 (decision 0006): a mouth map is of this very recording, and no part ends after it. A wrong map
+ * would move a mouth to other words, so it is an error in dev too.
+ */
+async function recordingIssues(
+  id: string,
+  file: string,
+  asset: { mouth_map?: string | undefined; parts?: readonly RuntimeVoicePart[] | undefined },
+  owner: string,
+  dir: string,
+): Promise<{ issues: CompileIssue[]; copies: MediaCopy[] }> {
+  const issues: CompileIssue[] = [];
+  const copies: MediaCopy[] = [];
+  const add = (code: string, path: string, text: string): void => {
+    issues.push(
+      issue("error", "TK-2", code, owner, `assets.${id}.${path}`, `TK-2: ${id}: ${text}`),
+    );
+  };
+  const { mouth_map: map, parts = [] } = asset;
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(join(dir, file));
+  } catch (error) {
+    add("talk-map", "file", `cannot read ${file}: ${errorText(error)}`);
+    return { issues, copies };
+  }
+  const end = Math.max(0, ...parts.map((part) => part.endMs ?? 0));
+  const length = end === 0 ? undefined : soundMs(bytes);
+  if (length !== undefined && end > length + PART_SLACK_MS) {
+    add("talk-parts", "parts", `a part ends at ${end} ms, and the recording is ${length} ms long.`);
+  }
+  if (map === undefined) return { issues, copies };
+  const src = join(dir, map);
+  try {
+    const { sha256 } = mouthMapSchema.parse(JSON.parse(await readFile(src, "utf8")));
+    if (sha256 === createHash("sha256").update(bytes).digest("hex")) {
+      copies.push({ src, dest: mediaPath(owner, map) });
+    } else {
+      add("talk-map", "mouth_map", `${map} was made from another recording.`);
+    }
+  } catch (error) {
+    const why = error instanceof ZodError ? "it is not a mouth map" : errorText(error);
+    add("talk-map", "mouth_map", `cannot use ${map}: ${why}.`);
+  }
+  return { issues, copies };
+}
+
 /** EF-6 (decision 0007): a mask is its painting's exact pixel size. */
 function maskSizeIssues(pack: MergedPack, sizes: Map<string, ImageSize>): CompileIssue[] {
   return Object.entries(pack.assets).flatMap(([id, asset]) => {
@@ -307,7 +373,11 @@ function mouthSizeIssues(pack: MergedPack, sizes: Map<string, ImageSize>): Compi
         const want = sizes.get(portrait);
         if (!want) continue;
         for (const mouth of slots.mouths.refs) {
-          const got = sizes.get(mouth);
+          const strip = sizes.get(mouth);
+          const set = pack.assets[mouth];
+          // A set that says how many mouths it holds is a strip of them.
+          const across = (set?.type === "atomic" && set.frames) || 1;
+          const got = strip && { ...strip, width: strip.width / across };
           const key = `${portrait}\u0000${mouth}`;
           if (!got || reported.has(key)) continue;
           if (got.width === want.width && got.height === want.height) continue;

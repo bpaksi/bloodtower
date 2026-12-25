@@ -1,4 +1,4 @@
-// What stands on the easel for a row (issue #1245). Pure.
+// What a row shows on the desk (issue #1245). Pure.
 import type { Row } from "./rows.ts";
 
 const SHOWN = new Set(["image", "portrait", "voice", "sfx", "ambient", "music"]);

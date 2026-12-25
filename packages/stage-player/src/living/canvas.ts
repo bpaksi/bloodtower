@@ -97,6 +97,7 @@ export function noisePixels(): Uint8Array {
 const effectFiles = (effect: PaintEffect | OverEffect): string[] =>
   [
     "mask" in effect ? effect.mask : undefined,
+    effect.kind === "mouth" ? effect.strip : undefined,
     effect.kind === "flames" ? effect.art : undefined,
   ].filter((url): url is string => url !== undefined);
 
@@ -257,6 +258,8 @@ export class LivingCanvas {
     pixels: TexImageSource | { data: Uint8Array; width: number; height: number; gray?: true },
     size: { width: number; height: number },
   ): Texture {
+    // It can be made in the middle of a drawing, which must keep the texture it has there.
+    const before = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     const raw = "data" in pixels && pixels.data instanceof Uint8Array;
@@ -280,6 +283,7 @@ export class LivingCanvas {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
+    gl.bindTexture(gl.TEXTURE_2D, before);
     const made = { texture, ...size };
     this.textures.set(key, made);
     return made;
@@ -475,7 +479,7 @@ export class LivingCanvas {
     const paint = image.paint.filter((effect) => {
       if (!this.has(effect)) return false;
       const mask = "mask" in effect && effect.mask !== undefined;
-      const needs = mask ? (effect.kind === "light" ? 2 : 1) : 0;
+      const needs = mask ? (effect.kind === "light" ? 2 : 1) : effect.kind === "mouth" ? 1 : 0;
       if (needs <= room) {
         room -= needs;
         return true;
@@ -513,6 +517,18 @@ export class LivingCanvas {
       if (effect.kind === "water") {
         const { top, depth } = this.extentOf(effect.mask);
         set.float(`B${k}`, top, depth);
+      }
+      if (effect.kind === "mouth") {
+        const { talk, frames, frame: shows, strip } = effect;
+        const sheet = this.textureOf(gl, strip);
+        const wide = talk.width * frame.aspect;
+        const high = sheet === undefined ? 0 : (wide * sheet.height * frames) / sheet.width;
+        set.texture(`M${k}`, sheet);
+        set.float(`R${k}`, talk.x, talk.y, wide, Math.max(high, 1e-6));
+        // Half a point of the strip, so that no mouth shows the edge of the one beside it.
+        const edge = sheet === undefined ? 0 : (0.5 * frames) / sheet.width;
+        set.float(`G${k}`, shows, frames, edge, talk.chin ?? 2);
+        set.float(`U${k}`, ((talk.tilt ?? 0) * Math.PI) / 180);
       }
       if (effect.kind === "figure") {
         const { figure } = effect;

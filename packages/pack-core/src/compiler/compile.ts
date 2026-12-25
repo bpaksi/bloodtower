@@ -16,6 +16,7 @@ import {
   emptyPoolIssues,
   maskIssues,
   storyIssues,
+  talkIssues,
   timelineCheckIssues,
   withoutEmptyMasks,
 } from "./checks.ts";
@@ -103,7 +104,8 @@ async function readSource(dir: string, issues: CompileIssue[]): Promise<SourcePa
 /** Drop authoring-only fields: prompts, lore, review status, redo notes and rejected drafts. */
 function runtimeAsset(id: string, asset: SourceAsset, pack: MergedPack): unknown {
   if (asset.type !== "atomic") return asset;
-  const { prompt: _p, lore: _l, status: _s, redo: _r, rejects: _x, file, stack, ...kept } = asset;
+  const { prompt: _p, lore: _l, status: _s, redo: _r, rejects: _x, ...rest } = asset;
+  const { file, stack, parts, mouth_map, ...kept } = rest;
   const owner = pack.assetOwner[id] ?? pack.id;
   return {
     ...kept,
@@ -111,6 +113,11 @@ function runtimeAsset(id: string, asset: SourceAsset, pack: MergedPack): unknown
     ...(stack === undefined
       ? {}
       : { stack: stack.map((layer) => ({ ...layer, file: mediaPath(owner, layer.file) })) }),
+    // The words are the author's. The player needs only who speaks when.
+    ...(parts === undefined
+      ? {}
+      : { parts: parts.map(({ words: _w, spoken: _k, ...part }) => part) }),
+    ...(mouth_map === undefined ? {} : { mouth_map: mediaPath(owner, mouth_map) }),
   };
 }
 
@@ -202,6 +209,7 @@ export async function checkSources(
     ...cycleIssues(pack),
     ...timelineCheckIssues(pack),
     ...maskIssues(pack),
+    ...talkIssues(pack),
     ...draftIssues(pack, mode),
     ...emptyPoolIssues(pack),
     ...kept.issues,

@@ -79,6 +79,18 @@ const paintPart = (
   const mask = effect.mask ? `texture2D(M${k},p).r*box(p)` : "1.";
   const maskUniform = effect.mask ? `uniform sampler2D M${k};` : "";
   switch (effect.kind) {
+    case "mouth":
+      // `R` is its middle and its size, in heights of the painting. `G` is which of how many mouths,
+      // half a point of the strip, and the chin, below which nothing of it shows.
+      return {
+        uniforms: `uniform sampler2D M${k};uniform vec4 R${k},G${k};uniform float U${k};`,
+        before: `{vec2 d=(p-R${k}.xy)*vec2(asp,1.);float cs=cos(U${k}),sn=sin(U${k});
+  vec2 q=vec2(cs*d.x+sn*d.y,cs*d.y-sn*d.x)/R${k}.zw+.5;
+  vec4 m=texture2D(M${k},vec2((G${k}.x+clamp(q.x,G${k}.z,1.-G${k}.z))/G${k}.y,clamp(q.y,0.,1.)))*box(q)*step(p.y,G${k}.w);
+  raw=m.rgb+raw*(1.-m.a);c.a=m.a+c.a*(1.-m.a);}
+ `,
+        after: "",
+      };
     case "water":
       // `B` is where the masked water starts and how deep it lies. Both the point and the place it
       // is read from must be water, so nothing smears along a shore.

@@ -4,8 +4,10 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { StackLayer } from "@dark-tower/pack-core";
 import { compilePack } from "@dark-tower/pack-core/compiler";
 import { errorText, GfError } from "../errors.ts";
+import { isObject } from "../objects.ts";
 import { isPointer } from "./media-file.ts";
 import { resolveInside, type Workspace } from "./packs.ts";
 
@@ -19,6 +21,22 @@ export async function takeRevision(ws: Workspace, file: string) {
   if (!data.length || isPointer(data))
     throw new GfError("GF_MEDIA_READ", `Missing media bytes for ${file}`);
   return revision(file, data);
+}
+
+/**
+ * What an approval is for: a piece's file, and every image of the stack laid over it. The part before
+ * the dot is the file's own, which is what the media route checks.
+ */
+export async function assetRevision(
+  ws: Workspace,
+  asset: { file?: unknown; stack?: unknown },
+): Promise<string> {
+  const own = await takeRevision(ws, String(asset.file));
+  if (!Array.isArray(asset.stack)) return own;
+  const layers = [];
+  for (const layer of asset.stack as StackLayer[])
+    layers.push([layer.name, layer.travel, layer.drift, await takeRevision(ws, layer.file)]);
+  return `${own}.${createHash("sha256").update(JSON.stringify(layers)).digest("hex")}`;
 }
 
 // Compare committed history only. Never fetch or run a working-tree filter on open.
@@ -62,7 +80,10 @@ export async function releaseSnapshot(ws: Workspace) {
     )
       continue;
     try {
-      revisions[row.key] = await takeRevision(ws, row.media.file);
+      revisions[row.key] = await assetRevision(ws, {
+        file: row.media.file,
+        stack: isObject(row.value) ? row.value.stack : undefined,
+      });
     } catch (error) {
       console.error("[GF_MEDIA_READ]", errorText(error));
       report.errors.push({

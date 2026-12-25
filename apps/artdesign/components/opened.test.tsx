@@ -113,7 +113,7 @@ const click = async (name: string | RegExp) => {
 const DISCARD = "Discard my changes and load the newer version";
 const bed = () => screen.getByLabelText("Ambient bed of seq.hall") as HTMLSelectElement;
 const pickBed = (value: string) => fireEvent.change(bed(), { target: { value } });
-const art = () => screen.getByLabelText(/^Art direction/) as HTMLTextAreaElement;
+const art = () => screen.getByRole("textbox", { name: "Art direction" }) as HTMLTextAreaElement;
 const typeArt = (value: string) => fireEvent.change(art(), { target: { value } });
 
 it("says what the edit started from, not what the page shows by now", async () => {
@@ -206,7 +206,7 @@ it("takes the refusal away with the edit it was about", async () => {
   await act(async () => {
     fireEvent.click(screen.getByText("hall-voice", { selector: "td .mono" }));
   });
-  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Details" }));
   expect(screen.getByRole("complementary", { name: "Editor: hall-voice" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: DISCARD })).toBeNull();
 });

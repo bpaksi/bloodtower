@@ -19,32 +19,7 @@ export type Config = {
    * `0`, `false` or `off`). Unset in a hand-made config means off.
    */
   autoCompile?: boolean | undefined;
-  /** The optional local OpenAI-compatible AI helper. */
-  ai?: AiConfig | undefined;
 };
-
-export type AiConfig = {
-  /** Base URL ending in `/v1`: `ARTDESIGN_AI_URL`, else `${GAMEFOUNDRY_URL}/v1`, else `http://127.0.0.1:8000/v1`. */
-  url: string;
-  /** The model to ask; the server's first model when unset. `ARTDESIGN_AI_MODEL`. */
-  model?: string | undefined;
-  /** How long the health check waits, in ms. */
-  healthTimeoutMs: number;
-  /** How long one answer may take, in ms. `ARTDESIGN_AI_TIMEOUT_MS`. */
-  timeoutMs: number;
-};
-
-/** Where the Gamefoundry container listens by default; its model host answers at `/v1`. */
-export const AI_DEFAULT_URL = "http://127.0.0.1:8000/v1";
-
-const trimSlashes = (value: string): string => value.replace(/\/+$/, "");
-
-/** `ARTDESIGN_AI_URL`, else `${GAMEFOUNDRY_URL}/v1`, else the local Gamefoundry default. */
-function aiUrl(explicit: string | undefined, gamefoundry: string | undefined): string {
-  if (explicit !== undefined) return trimSlashes(explicit);
-  if (gamefoundry !== undefined) return `${trimSlashes(gamefoundry)}/v1`;
-  return AI_DEFAULT_URL;
-}
 
 type Options = { env?: Record<string, string | undefined>; home?: string; cwd?: string };
 
@@ -76,19 +51,11 @@ export function loadConfig(options: Options = {}): Config {
     (root === undefined ? undefined : join(/*turbopackIgnore: true*/ root, "packs"));
   const baseDir = set("ARTDESIGN_BASE_DIR");
   const auto = set("ARTDESIGN_AUTO_COMPILE")?.toLowerCase();
-  const model = set("ARTDESIGN_AI_MODEL");
-  const timeout = Number(set("ARTDESIGN_AI_TIMEOUT_MS"));
   return {
     packsRoot: dir(packsRoot ?? "~/Development/Personal/BloodTower-Packs"),
     packsDir: dir(packsDir ?? "~/BloodTower/packs"),
     ...(baseDir === undefined ? {} : { baseDir: dir(baseDir) }),
     defaultPack: set("ARTDESIGN_PACK") ?? "base",
     autoCompile: auto === undefined || !["0", "false", "off", "no"].includes(auto),
-    ai: {
-      url: aiUrl(set("ARTDESIGN_AI_URL"), set("GAMEFOUNDRY_URL")),
-      ...(model === undefined ? {} : { model }),
-      healthTimeoutMs: 1500,
-      timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 60_000,
-    },
   };
 }

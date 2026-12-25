@@ -10,20 +10,7 @@ describe("loadConfig", () => {
       packsDir: "/home/author/BloodTower/packs",
       defaultPack: "base",
       autoCompile: true,
-      ai: { url: "http://127.0.0.1:8000/v1", healthTimeoutMs: 1500, timeoutMs: 60_000 },
     });
-  });
-
-  it("resolves the AI URL as ARTDESIGN_AI_URL, then GAMEFOUNDRY_URL/v1, then the local default", () => {
-    const url = (env: Record<string, string>) => loadConfig({ env, home, cwd: "/" }).ai?.url;
-    expect(url({})).toBe("http://127.0.0.1:8000/v1");
-    expect(url({ GAMEFOUNDRY_URL: "http://gamefoundry.test:9000/" })).toBe(
-      "http://gamefoundry.test:9000/v1",
-    );
-    expect(
-      url({ GAMEFOUNDRY_URL: "http://gamefoundry.test:9000", ARTDESIGN_AI_URL: "http://x/v1/" }),
-    ).toBe("http://x/v1");
-    expect(url({ GAMEFOUNDRY_URL: "" })).toBe("http://127.0.0.1:8000/v1");
   });
 
   it("reads ARTDESIGN_PACKS_ROOT, PACKS_DIR, ARTDESIGN_BASE_DIR and ARTDESIGN_PACK", () => {
@@ -45,24 +32,15 @@ describe("loadConfig", () => {
     });
   });
 
-  it("reads the auto-compile switch and the AI helper settings", () => {
+  it("reads the auto-compile switch", () => {
     const config = loadConfig({
       env: {
         ARTDESIGN_AUTO_COMPILE: "off",
-        ARTDESIGN_AI_URL: "http://127.0.0.1:8080/v1/",
-        ARTDESIGN_AI_MODEL: "qwen3",
-        ARTDESIGN_AI_TIMEOUT_MS: "5000",
       },
       home,
       cwd: "/",
     });
     expect(config.autoCompile).toBe(false);
-    expect(config.ai).toEqual({
-      url: "http://127.0.0.1:8080/v1",
-      model: "qwen3",
-      healthTimeoutMs: 1500,
-      timeoutMs: 5000,
-    });
   });
 
   it("takes the packs root and compiled packs from BLOODTOWER_HOME when it is set", () => {

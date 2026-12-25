@@ -114,3 +114,10 @@
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   }
 }
+
+/* The desk's own fields and buttons, without its columns */
+.beats .beat-folders {
+  display: block;
+  height: auto;
+  background: none;
+}

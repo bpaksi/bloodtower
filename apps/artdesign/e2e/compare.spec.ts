@@ -1,12 +1,15 @@
 // Issue #1246: two takes in the same frame, and a favourite and a note that never touch the pack.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
-import { addTake, easel, openPiece, picture, takes, view } from "./support/takes.ts";
+import { expect, type Page, test } from "@playwright/test";
+import { addTake, dock, openPiece, picture, takes, tool } from "./support/takes.ts";
 import { workspace } from "./support/workspace.ts";
 
 const row = "assets:bd.egans-end";
 const { storyDir } = workspace();
+const frame = (page: Page) => page.getByRole("dialog", { name: /^Compare takes of/ });
+const compare = (page: Page) =>
+  dock(page).getByRole("button", { name: "Compare", exact: true }).click();
 
 test("takes slide in one frame or sit side by side, and different shapes say so", async ({
   page,
@@ -16,14 +19,18 @@ test("takes slide in one frame or sit side by side, and different shapes say so"
   await addTake(page, row, "blue.png", await picture("#22a"));
   await addTake(page, row, "square.png", await picture("#2a2", 1000, 1000));
   await page.reload();
-  await view(page, "Compare");
-  const names = await takes(page).evaluateAll((all) =>
-    all.map((item) => item.getAttribute("aria-label")),
-  );
+  // Words typed and not saved stay while takes are looked at.
+  await tool(page, "Make");
+  const words = dock(page).getByRole("textbox", { name: "What to make" });
+  await words.fill("Keep the ink wash");
+  await tool(page, "Takes");
+  await expect(takes(page).last()).toBeVisible();
+  const names = await takes(page).allTextContents();
   const [red, blue, square] = names.slice(-3) as [string, string, string];
   await takes(page)
     .nth(names.length - 2)
     .click();
+  await compare(page);
   await page.getByRole("combobox", { name: "Compare with" }).selectOption({ label: red });
   const slider = page.getByRole("slider", { name: `Slide between ${red} and ${blue}` });
   const colourAt = async (share: number) => {
@@ -42,7 +49,7 @@ test("takes slide in one frame or sit side by side, and different shapes say so"
       return r > b ? "red" : "blue";
     }, shot);
   };
-  await expect(easel(page).locator("img.fit")).toHaveCount(2);
+  await expect(frame(page).locator("figure img")).toHaveCount(2);
   await expect.poll(() => colourAt(0.3)).toBe("red");
   await expect.poll(() => colourAt(0.7)).toBe("blue");
   // By hand, then by keyboard: the arrows move the slider and leave the take alone.
@@ -57,13 +64,19 @@ test("takes slide in one frame or sit side by side, and different shapes say so"
 
   await page.getByRole("button", { name: "Side by side" }).click();
   await expect(slider).toHaveCount(0);
-  const [left, right] = await easel(page).locator("figure").all();
+  const [left, right] = await frame(page).locator("figure").all();
   const [a, b] = [await left?.boundingBox(), await right?.boundingBox()];
   expect((a?.x ?? 0) + (a?.width ?? 0)).toBeLessThanOrEqual(b?.x ?? 0);
 
+  await frame(page).getByRole("button", { name: "Close" }).click();
   await takes(page).last().click();
-  await expect(page.getByText(/^Different shapes: 16:9 and square\./)).toBeVisible();
-  await expect(page.getByRole("heading", { name: square })).toBeVisible();
+  await compare(page);
+  await expect(page.getByText(/^Different shapes: .* and square\./)).toBeVisible();
+  await expect(frame(page).getByRole("heading", { name: square })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(frame(page)).toHaveCount(0);
+  await tool(page, "Make");
+  await expect(words).toHaveValue("Keep the ink wash");
 });
 
 test("a favourite and a note survive a restart and leave the pack alone", async ({ page }) => {
@@ -72,10 +85,10 @@ test("a favourite and a note survive a restart and leave the pack alone", async 
   await openPiece(page, row);
   await addTake(page, row, "kept.png", await picture("#765"));
   await page.reload();
-  await view(page, "Compare");
+  await tool(page, "Takes");
   await takes(page).last().click();
   await page.getByRole("button", { name: "☆ Favourite" }).click();
-  await expect(takes(page).last()).toHaveAccessibleName(/, favourite$/);
+  await expect(takes(page).last()).toHaveAccessibleName(/^★ /);
   const note = page.getByRole("textbox", { name: /^Note on/ });
   await note.fill("The keep reads at a distance.");
   await expect(page.getByText("Saved on this computer")).toBeVisible();
@@ -85,7 +98,7 @@ test("a favourite and a note survive a restart and leave the pack alone", async 
   await expect(note).toHaveValue("");
   await page.goto("about:blank");
   await openPiece(page, row);
-  await view(page, "Compare");
+  await tool(page, "Takes");
   await takes(page).last().click();
   await expect(note).toHaveValue("The keep reads at a distance. The sky is flat.");
   await expect(page.getByRole("button", { name: "★ Favourite" })).toBeVisible();

@@ -3,7 +3,17 @@ import { readFileSync } from "node:fs";
 import { sourceBasePackSchema, sourceStoryPackSchema } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
 import { fromPackBinding, type StoredBinding } from "./authoring.ts";
-import { type BeatCard, beatsOf, usedBy } from "./beats.ts";
+import {
+  ALONE_CLIP,
+  aloneBeat,
+  aloneClip,
+  aloneIn,
+  assetsOf,
+  type BeatCard,
+  beatsOf,
+  placeIn,
+  usedBy,
+} from "./beats.ts";
 import { buildRows } from "./rows.ts";
 
 const read = (name: string) =>
@@ -101,5 +111,46 @@ describe("other packs", () => {
 
   it("has no groups for a pack with no beats", () => {
     expect(beatsOf({ rows, bindings: [], pack: rawStory, base: rawBase })).toEqual([]);
+  });
+});
+
+describe("where a piece is worked on (#1307)", () => {
+  const assets = assetsOf(rows);
+  it("finds the first beat that plays it, however deep it lies", () => {
+    expect(placeIn(groups, assets, "painting.quest-herald")).toMatchObject({
+      beat: "herald-village",
+      variant: 0,
+    });
+    // In a scene, in a timeline's pool, and the words of a line.
+    expect(placeIn(groups, assets, "foe.warden~phase-1")?.beat).toBe("warden-reveal");
+    expect(placeIn(groups, assets, "cap.crossroads")).toEqual({
+      beat: "crossroads",
+      variant: 0,
+      clip: "line-2",
+    });
+    // One of several versions of a beat.
+    expect(placeIn(groups, assets, "painting.finale-loss")).toMatchObject({
+      beat: "finale-ending",
+      variant: 1,
+    });
+    expect(placeIn(groups, assets, "place.citadel")).toBeUndefined();
+    expect(placeIn(groups, assets, "constructor")).toBeUndefined();
+  });
+
+  it("stands a piece no beat plays alone, as what a beat would play it as", () => {
+    expect(aloneIn(aloneBeat("place.citadel"))).toBe("place.citadel");
+    expect(aloneIn("herald-village")).toBeUndefined();
+    expect(aloneClip("place.citadel", assets)).toMatchObject({
+      id: ALONE_CLIP,
+      track: "picture",
+      ref: "place.citadel",
+    });
+    expect(aloneClip("lock.opening~vo-01", assets)).toMatchObject({
+      track: "dialogue",
+      voice: "lock.opening~vo-01",
+    });
+    // Nothing to see or hear, and names every object has.
+    for (const id of ["pool.listen", "seq.seal", "cap.crossroads", "nobody", "constructor"])
+      expect(aloneClip(id, assets)).toBeUndefined();
   });
 });

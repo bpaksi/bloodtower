@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { type CompiledPack, readCompiledPack } from "../pack/runtime.ts";
 import { stepClock } from "../timing/clock.ts";
@@ -58,6 +58,8 @@ let clock: ReturnType<typeof stepClock>;
 let timers: { at: number; fire: () => void }[];
 let commands: string[];
 let lights: Map<LightName, LightStyle>;
+/** A beat's clip is with the Tower until this is let go. */
+let hold: Promise<void> | undefined;
 
 const recorded = (base: BloodtowerTower): BloodtowerTower => {
   const note = (id: string, params: Record<string, unknown>) => {
@@ -82,6 +84,7 @@ const recorded = (base: BloodtowerTower): BloodtowerTower => {
       const why = gate(now());
       if (why !== undefined) return why;
       note(id, params);
+      await hold;
       return base.runCapability(id, params, log);
     },
   };
@@ -144,10 +147,20 @@ const atBeat = async (own = open(), tower = true) => {
   return { session, seat, stage, own };
 };
 
+const toDayTwo = async (own: ReturnType<typeof open>, session: CoreSession, seat: Seat) => {
+  for (let guard = 0; guard < 60 && (session.state().play?.dayNumber ?? 0) < 2; guard += 1) {
+    if (await own.endWait(session)) continue;
+    const row = session.state().offered.find((offer) => offer.open);
+    if (!row) throw new Error("Nothing is on offer at night.");
+    await seat.act(row.promptId, row.actionId);
+  }
+};
+
 beforeEach(() => {
   clock = stepClock();
   timers = [];
   commands = [];
+  hold = undefined;
   lights = new Map();
 });
 
@@ -201,6 +214,26 @@ describe("a beat with Tower clips, at the table (#1325)", () => {
     expect(boardOf(session).stage?.clock).toEqual({ elapsedMs: 5_000 });
   });
 
+  it("the day's own cue waits for the beat's clip that is with the Tower", async () => {
+    const { session, seat, own } = await atBeat();
+    let free = () => {};
+    hold = new Promise((resolve) => {
+      free = resolve;
+    });
+    await pass(session, 1_000);
+    expect(commands).toEqual(["lighting.set"]);
+    const night = (async () => {
+      await own.dropTonight(session, seat);
+      await toDayTwo(own, session, seat);
+    })();
+    await vi.waitFor(() => expect(session.state().play?.dayNumber).toBe(2));
+    for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+    expect(commands).toEqual(["lighting.set"]);
+    free();
+    await night;
+    expect(commands).toContain("sound 1");
+  });
+
   it("the end of the night leaves nothing to come (Done for tonight, a closing host)", async () => {
     const { session } = await atBeat();
     await session.cancelDisconnects();
@@ -215,12 +248,7 @@ describe("a beat with Tower clips, at the table (#1325)", () => {
       const seat = await startDayOne(session, true);
       await own.dropTonight(session, seat);
       commands.length = 0;
-      for (let guard = 0; guard < 60 && (session.state().play?.dayNumber ?? 0) < 2; guard += 1) {
-        if (await own.endWait(session)) continue;
-        const row = session.state().offered.find((offer) => offer.open);
-        if (!row) throw new Error("Nothing is on offer at night.");
-        await seat.act(row.promptId, row.actionId);
-      }
+      await toDayTwo(own, session, seat);
       expect(session.state().play?.dayNumber).toBe(2);
       expect(boardOf(session).stage?.beat).toBe("day.dawn");
       expect(commands.filter((id) => id === "sound 1")).toHaveLength(

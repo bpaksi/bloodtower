@@ -51,16 +51,11 @@ export default defineConfig({
       HOME: ws.home,
       BLOODTOWER_HOME: ws.home,
       ARTDESIGN_TV_ORIGIN: "http://127.0.0.1:4787",
-      GEMINI_API_KEY: "",
-      OPENAI_API_KEY: "",
       ARTDESIGN_PACKS_ROOT: ws.packsRoot,
       ARTDESIGN_BASE_DIR: "",
       ARTDESIGN_PACK: "base",
       PACKS_DIR: ws.packsDir,
       ARTDESIGN_AUTO_COMPILE: "1",
-      // Nothing listens on port 9: the AI helper is off, as it is with no local model running.
-      ARTDESIGN_AI_URL: "http://127.0.0.1:9/v1",
-      ARTDESIGN_AI_MODEL: "",
       // Stopped unless a spec starts the simulated one there. Never the real service.
       GAMEFOUNDRY_URL: `http://127.0.0.1:${gamefoundryPort}`,
       NEXT_TELEMETRY_DISABLED: "1",

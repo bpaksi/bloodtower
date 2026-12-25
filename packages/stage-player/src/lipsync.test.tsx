@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // Timed lip-sync (#1031): with a voice line's `line.json` cues the mouth follows the audio clock,
 // and a calibrated mouth point anchors it when the character has no anchor mask.
-import type { Presentation, RuntimeAsset } from "@dark-tower/pack-core";
+import { MOUTH_MAP_SHAPES, type Presentation, type RuntimeAsset } from "@dark-tower/pack-core";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type LineTiming, mouthFrameOfShape, shapeAt } from "./lipsync.ts";
+import { type LineTiming, type MouthShape, mouthFrameOfShape, shapeAt } from "./lipsync.ts";
 import type { StageLibrary } from "./plan.ts";
 import { MOUTH_FRAME_MS } from "./portrait.ts";
 import { StagePlayer } from "./StagePlayer.tsx";
@@ -72,6 +72,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("a set of eight mouths", () => {
+  it("shows Rhubarb's shapes in order, and the older ones by name", () => {
+    const all = (shapes: readonly MouthShape[], frames: number) =>
+      shapes.map((shape) => mouthFrameOfShape(shape, frames));
+    expect(all(MOUTH_MAP_SHAPES, 8)).toEqual([0, 0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(
+      all(["REST", "MBP", "CONS/EE", "EH/AE", "AH", "OH/ER", "OO/W", "FV", "L", "TH"], 8),
+    ).toEqual([0, 0, 1, 2, 3, 4, 5, 6, 7, 7]);
+    // An old set still plays a new map, with the nearest of its four.
+    for (const frame of all(MOUTH_MAP_SHAPES, 4)) expect(frame).toBeLessThan(4);
+  });
+});
+
 describe("shapeAt", () => {
   it("is the last cue at or before the time, and rest before the first", () => {
     const cues = [
@@ -88,9 +101,9 @@ describe("shapeAt", () => {
   });
 
   it("closes the mouth for rest and M, B, P, and opens it widest for AH", () => {
-    expect(mouthFrameOfShape("REST")).toBe(0);
-    expect(mouthFrameOfShape("MBP")).toBe(0);
-    expect(mouthFrameOfShape("AH")).toBe(3);
+    expect(mouthFrameOfShape("REST", 4)).toBe(0);
+    expect(mouthFrameOfShape("MBP", 4)).toBe(0);
+    expect(mouthFrameOfShape("AH", 4)).toBe(3);
   });
 });
 

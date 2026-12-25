@@ -195,8 +195,8 @@ describe("row → focus editor", () => {
       fireEvent.click(screen.getByRole("tab", { name: view }));
       const cell = screen.getAllByText(id).find((el) => el.closest("tr"));
       fireEvent.click(cell?.closest("tr") as HTMLElement);
-      // What can be seen or heard opens on the easel first.
-      const details = screen.queryByRole("button", { name: "Details" });
+      // What can be seen or heard opens on the desk first.
+      const details = screen.queryByRole("tab", { name: "Details" });
       if (details) fireEvent.click(details);
     };
     const stage = () => within(screen.getByRole("main", { name: "Center Stage" }));
@@ -650,6 +650,23 @@ describe("audio and tower editors", () => {
     expect(ctx.notify).toHaveBeenCalledWith(expect.objectContaining({ code: "GF_MEDIA_LOAD" }));
   });
 
+  it("never offers an earlier mouth map as a take, and keeps it", () => {
+    const map = "media/map-abc/mouth.json";
+    const base = structuredClone(basePack);
+    Object.assign(base.assets["hall-voice"] as object, { rejects: ["vo/old.wav", map] });
+    const { ctx } = setup("base", "assets:hall-voice", { base });
+    openTab("Media & Takes");
+    expect(screen.getAllByText("vo/old.wav").length).toBeGreaterThan(0);
+    expect(screen.queryByText(map)).toBeNull();
+    type("New take file", "vo/new.wav");
+    fireEvent.click(screen.getByRole("button", { name: "Add take" }));
+    save();
+    expect(calls(ctx.save)[0]?.[0]).toMatchObject({
+      file: "vo/new.wav",
+      rejects: expect.arrayContaining(["vo/old.wav", map]),
+    });
+  });
+
   it("saves the spoken text", () => {
     const { ctx } = setup("base", "assets:hall-voice");
     type("Spoken text", "Who goes there?");
@@ -727,15 +744,6 @@ describe("pool editor", () => {
         }),
       ],
     ]);
-  });
-});
-
-describe("pool editor tabs", () => {
-  it("keeps the AI helper's variant ideas reachable under Media & Takes", () => {
-    setup("base", "assets:greetings");
-    expect(tabNames()).toEqual(["Variants", "Media & Takes"]);
-    openTab("Media & Takes");
-    expect(screen.getByRole("complementary").getAttribute("data-tab")).toBe("media");
   });
 });
 

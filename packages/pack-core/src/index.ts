@@ -19,6 +19,7 @@ export * from "./runtime.ts";
 export * from "./scenes.ts";
 export * from "./source.ts";
 export * from "./stack.ts";
+export * from "./talk.ts";
 export * from "./timeline.ts";
 export * from "./tower.ts";
 export * from "./tower-piece.ts";

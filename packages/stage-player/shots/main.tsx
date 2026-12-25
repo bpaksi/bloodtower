@@ -34,6 +34,20 @@ const beat = (await answer.json()) as Beat;
 const own = <T,>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
 
+/** What the player asked for and has not got yet, such as a mouth map. */
+let asked = 0;
+const ask = window.fetch.bind(window);
+window.fetch = async (...request) => {
+  asked += 1;
+  try {
+    const got = await ask(...request);
+    const body = await got.arrayBuffer();
+    return new Response(body, { status: got.status, headers: got.headers });
+  } finally {
+    asked -= 1;
+  }
+};
+
 const library: StageLibrary = {
   assets: beat.assets,
   characters: beat.characters,
@@ -62,7 +76,7 @@ async function loaded(): Promise<void> {
     ),
   );
   // A canvas has its own files: its masks, its fire and its bats.
-  while (document.querySelector(".stage-living[data-loading]") !== null) await drawn();
+  while (document.querySelector(".stage-living[data-loading]") !== null || asked > 0) await drawn();
   // The mouth is a background, which has no load event of its own.
   const mouth = document.querySelector<HTMLElement>(".stage-mouth");
   const styles = mouth === null ? undefined : getComputedStyle(mouth);
