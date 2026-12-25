@@ -23,7 +23,7 @@
 #   e2e         pull requests only: the Playwright suite, when a changed path can reach the
 #               Bloodtower build (apps/bloodtower, packages, packs, root config, workflows).
 #               The app's own plans/, docs/ and markdown cannot, so they skip it.
-#               The suite is split into 15 parallel shards over one shared web + fixture build.
+#               The suite is split into 16 parallel shards over one shared web + fixture build.
 #               Pushes to main run it from e2e-main.yml.
 #   artdesign-e2e  pull requests only, when a changed path can reach ArtDesign (apps/artdesign,
 #               packages, packs, root config, workflows): artdesign's Playwright suite
@@ -272,7 +272,7 @@ jobs:
         run: |
           set -uo pipefail
           t0="$(date +%s)"
-          pnpm --dir apps/bloodtower build && pnpm -F bloodtower-server fixture:compile "$GITHUB_WORKSPACE/apps/bloodtower/src/e2e/compiled-packs"
+          pnpm -F bloodtower-web build && pnpm -F bloodtower-server fixture:compile "$GITHUB_WORKSPACE/apps/bloodtower/src/e2e/compiled-packs"
           rc=$?
           t1="$(date +%s)"
           secs=$((t1 - t0))
@@ -307,7 +307,7 @@ jobs:
       # One shard failing must not hide the others.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       # The container runs as root and the workspace belongs to the runner's user. checkout's
@@ -336,28 +336,28 @@ jobs:
         with:
           name: bloodtower-e2e-packs
           path: apps/bloodtower/src/e2e/compiled-packs
-      - name: playwright e2e (shard ${{ matrix.shard }}/15)
+      - name: playwright e2e (shard ${{ matrix.shard }}/16)
         env:
           E2E_PREBUILT: "1"
           BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/compiled-packs
           SHARD: ${{ matrix.shard }}
           # `--shard` cuts the listed tests into contiguous slices; these weights balance the
-          # 542-test suite across 15 shards (3 workers per 4-vCPU runner; 15 shards + 2 suite +
-          # 2 artdesign = 19 concurrent jobs max, <20 GitHub public limit) from 4-run mean
+          # 542-test suite across 16 shards (3 workers per 4-vCPU runner; 16 shards + 2 suite +
+          # 2 artdesign = 20 concurrent jobs max, 18 on Bloodtower PRs) from 4-run mean
           # 3-worker timings (51809752760, 51810942944, 51812138742, 51813268675).
-          PWTEST_SHARD_WEIGHTS: "65:39:31:32:34:28:27:24:16:24:61:44:24:44:49"
+          PWTEST_SHARD_WEIGHTS: "62:37:30:24:34:30:26:22:22:17:37:56:31:26:45:43"
         shell: bash
         run: |
           set -uo pipefail
-          echo "ci-timing: job=e2e-${SHARD} shard=${SHARD}/15 weights=${PWTEST_SHARD_WEIGHTS}"
+          echo "ci-timing: job=e2e-${SHARD} shard=${SHARD}/16 weights=${PWTEST_SHARD_WEIGHTS}"
           t0="$(date +%s)"
-          pnpm --dir apps/bloodtower e2e --shard="${SHARD}/15" --workers=3
+          pnpm --dir apps/bloodtower e2e --shard="${SHARD}/16" --workers=3
           rc=$?
           t1="$(date +%s)"
           secs=$((t1 - t0))
-          echo "ci-timing: job=e2e-${SHARD} phase=test shard=${SHARD}/15 weights=${PWTEST_SHARD_WEIGHTS} seconds=${secs} exit=${rc}"
+          echo "ci-timing: job=e2e-${SHARD} phase=test shard=${SHARD}/16 weights=${PWTEST_SHARD_WEIGHTS} seconds=${secs} exit=${rc}"
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            echo "- \`e2e (${SHARD})\` (shard ${SHARD}/15, weights \`${PWTEST_SHARD_WEIGHTS}\`): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`e2e (${SHARD})\` (shard ${SHARD}/16, weights \`${PWTEST_SHARD_WEIGHTS}\`): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$rc"
       - name: upload report
