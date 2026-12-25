@@ -86,15 +86,21 @@ export const takePendingOutcomeShown = (): PendingOutcomeShown | null => {
 type PendingTowerCommand = {
   capabilityId: string;
   params: Record<string, unknown>;
+  beats?: readonly string[];
 };
 
 let pendingTowerCommands: PendingTowerCommand[] = [];
 
+/**
+ * `beats` names the beats this cue's moment can make. When the one on the TV has its own Tower
+ * clip, the host leaves the cue out: one moment has one voice (#1325).
+ */
 export const requestTowerCommand = (
   capabilityId: string,
   params: Record<string, unknown>,
+  beats?: readonly string[],
 ): void => {
-  pendingTowerCommands.push({ capabilityId, params });
+  pendingTowerCommands.push({ capabilityId, params, ...(beats ? { beats } : {}) });
 };
 
 export const takePendingTowerCommands = (): PendingTowerCommand[] => {

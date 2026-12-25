@@ -20,9 +20,11 @@ import {
   welcomePayloadSchema,
 } from "bloodtower-protocols";
 import { type RawData, WebSocket, WebSocketServer } from "ws";
+import { createFlagStore } from "../core/flags.ts";
 import { loadStoryCatalog } from "../core/loadStories.ts";
 import { type CoreSession, createCoreSession } from "../core/session.ts";
 import { lastNightEnded } from "../core/shellContinue.ts";
+import { createTableSettings } from "../core/tableSettings.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore, type StoredRun } from "../db/store.ts";
 import { storedRunFromEventLog } from "../events/rebuildRun.ts";
@@ -117,6 +119,8 @@ const freshToken = () => randomBytes(16).toString("base64url");
 interface ClientState {
   role: "pending" | "storyboard" | "device";
   deviceId?: string;
+  /** Its page has the screen ID badge on, so it hears of the beat and may flag it (#1344). */
+  badge?: boolean;
 }
 
 /**
@@ -178,6 +182,9 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
   const joinPagePort = options.joinPagePort;
   const tower = options.tower ?? createBloodtowerTower({ mock: process.env.MOCK === "1" });
   const eventStore = createEventStore(opened.db);
+  const dataDir = options.databasePath === ":memory:" ? null : dirname(options.databasePath);
+  const tableSettings = createTableSettings(dataDir, log);
+  const flags = dataDir === null ? null : createFlagStore(dataDir, log);
   const lanHost = options.lanHost ?? (() => joinHost(options.host));
   const sleep =
     options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -291,6 +298,8 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       store: eventStore,
       graceMs: options.graceMs,
       waitTimer: options.waitTimer,
+      tvDelayMs: tableSettings.tvDelayMs,
+      setTvDelayMs: tableSettings.setTvDelayMs,
       purseRevealMs: options.purseRevealMs ?? PURSE_REVEAL_MS,
       allowTestSeed: options.allowTestSeed === true,
       onDeviceError: (deviceId, code, message) => {
@@ -461,6 +470,12 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     }
   };
 
+  /** The same view, and for a page with the badge on the beat it may flag. */
+  const forPage = (socket: WebSocket, message: ServerMessage): ServerMessage => {
+    if (message.type !== "deviceView" || !clients.get(socket)?.badge) return message;
+    return { ...message, payload: { ...message.payload, playtest: engine.playtest() } };
+  };
+
   sendDeviceViewImpl = (deviceId: string) => {
     if (closing) return;
     try {
@@ -474,7 +489,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
         log.error("invalid-state", "That device state was refused.", { device: deviceId });
       }
       for (const socket of openSockets) {
-        if (message) send(socket, message);
+        if (message) send(socket, forPage(socket, message));
         else sendError(socket, "invalid-state", "That device state was refused.", undefined, false);
       }
     } catch (error: unknown) {
@@ -505,7 +520,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
             message = deviceMessage(client.deviceId);
             deviceMessages.set(client.deviceId, message);
           }
-          if (message) send(socket, message);
+          if (message) send(socket, forPage(socket, message));
           else {
             // Logged once per device per broadcast, not once per open socket.
             const first = !refusedDevices.has(client.deviceId);
@@ -590,6 +605,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     if (message.type !== "hello") return;
     const { payload } = message;
     const correlationId = message.id;
+    if (payload.role === "device" && payload.badge) client.badge = true;
     if (client.role !== "pending") {
       sendError(socket, "invalid-state", "This socket has already said hello.", correlationId);
       return;
@@ -757,6 +773,59 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     engine.narrationEnded(message.payload.lineId);
   };
 
+  /** The Story board says that a beat began or ended (#1325). The core takes it for the beat on now. */
+  const onStageMoment = (socket: WebSocket, client: ClientState, message: ClientMessage) => {
+    if (message.type !== "stage-started" && message.type !== "stage-ended") return;
+    if (client.role === "pending") {
+      sendError(socket, "invalid-state", "Say hello before anything else.", message.id);
+      return;
+    }
+    if (client.role !== "storyboard") {
+      sendError(socket, "invalid-state", "Only the story board reports a beat.", message.id);
+      return;
+    }
+    engine.stageMoment(message.type === "stage-started" ? "started" : "ended", message.payload.seq);
+  };
+
+  /**
+   * A flag from a player's badge (#1344). It changes nothing of the game. The page says which screen
+   * it was on and nothing else: the beat, the moment and the time are the host's own.
+   */
+  const onFlag = (socket: WebSocket, client: ClientState, message: ClientMessage) => {
+    if (message.type !== "flag") return;
+    const { id, screen, text } = message.payload;
+    const answer = (code?: "flag-off" | "flag-save") =>
+      send(socket, {
+        v: PROTOCOL_VERSION,
+        type: "flagged",
+        payload: { id, ...(code ? { code } : {}) },
+      });
+    if (client.role !== "device" || !client.badge || flags === null) {
+      log.warn("flag-off", "A flag came from a page with no badge. It was not kept.", {
+        device: client.deviceId ?? null,
+      });
+      answer("flag-off");
+      return;
+    }
+    try {
+      flags.save({
+        v: 1,
+        id,
+        at: clock.wall(),
+        ...engine.flagged(),
+        screen,
+        text: text ?? null,
+      });
+      answer();
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : String(error);
+      log.error("flag-save", `The flag was not saved: ${detail}`, {
+        device: client.deviceId ?? null,
+      });
+      answer("flag-save");
+    }
+  };
+
   /**
    * A page log (D39). It changes no game state. Source, device id and session come from
    * this socket after hello (D12), never from the payload. A pending socket is refused:
@@ -833,6 +902,9 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     else if (message.data.type === "act") onAct(socket, client, message.data);
     else if (message.data.type === "narration-ended")
       onNarrationEnded(socket, client, message.data);
+    else if (message.data.type === "stage-started" || message.data.type === "stage-ended")
+      onStageMoment(socket, client, message.data);
+    else if (message.data.type === "flag") onFlag(socket, client, message.data);
   };
 
   const http = createServer((req, res) => {

@@ -3,6 +3,7 @@ import {
   BEAT_LOST_MS,
   type BoardView,
   type DeviceView,
+  flagMessageSchema,
   helloPayloadSchema,
   type LogPayload,
   logMessageSchema,
@@ -10,6 +11,8 @@ import {
   PROTOCOL_VERSION,
   type ServerMessage,
   serverMessageSchema,
+  stageEndedMessageSchema,
+  stageStartedMessageSchema,
 } from "bloodtower-protocols";
 
 /** Survives a refresh in this tab. A new tab joins again. */
@@ -62,6 +65,8 @@ export const deviceHello = (input: {
   formFactor: "ipad" | "phone";
   joinCode?: string;
   token?: string;
+  /** The screen ID badge is on, so this page may flag a beat. */
+  badge?: boolean;
 }) =>
   helloPayloadSchema.parse({
     role: "device",
@@ -69,6 +74,7 @@ export const deviceHello = (input: {
     formFactor: input.formFactor,
     ...(input.token ? { token: input.token } : {}),
     ...(input.joinCode ? { joinCode: input.joinCode } : {}),
+    ...(input.badge ? { badge: true } : {}),
   });
 
 type HelloPayload = ReturnType<typeof storyboardHello> | ReturnType<typeof deviceHello>;
@@ -79,6 +85,10 @@ export interface SessionClient {
   sendFocusStory: (storyId: string) => boolean;
   sendSetting: (settingId: string, optionId: string) => boolean;
   sendNarrationEnded: (lineId: string) => boolean;
+  /** The beat `seq` began to show on the TV, or came to its end. */
+  sendStageMoment: (moment: "started" | "ended", seq: number) => boolean;
+  /** Marks the beat to look at again (#1344). False when nothing was sent. */
+  sendFlag: (flag: { id: string; screen: string; text?: string }) => boolean;
   sendLog: (payload: LogPayload) => boolean;
   close: () => void;
 }
@@ -92,6 +102,7 @@ export interface SessionOptions {
   onError: (payload: Extract<ServerMessage, { type: "error" }>["payload"]) => void;
   onLocalError?: (payload: Extract<ServerMessage, { type: "error" }>["payload"]) => void;
   onLogged?: (payload: Extract<ServerMessage, { type: "logged" }>["payload"]) => void;
+  onFlagged?: (payload: Extract<ServerMessage, { type: "flagged" }>["payload"]) => void;
   onLive: (live: boolean) => void;
   onReconnect?: () => void;
   createSocket?: (url: string) => WebSocket;
@@ -181,6 +192,7 @@ export const openSession = (options: SessionOptions): SessionClient => {
           hello = deviceHello({
             formFactor: hello.formFactor === "phone" ? "phone" : "ipad",
             token: message.data.payload.token,
+            badge: hello.badge === true,
           });
         }
         options.onWelcome(message.data.payload);
@@ -201,6 +213,10 @@ export const openSession = (options: SessionOptions): SessionClient => {
       }
       if (message.data.type === "logged") {
         options.onLogged?.(message.data.payload);
+        return;
+      }
+      if (message.data.type === "flagged") {
+        options.onFlagged?.(message.data.payload);
         return;
       }
       if (message.data.type === "error") {
@@ -259,6 +275,26 @@ export const openSession = (options: SessionOptions): SessionClient => {
         v: PROTOCOL_VERSION,
         type: "narration-ended",
         payload: { lineId },
+      });
+      if (!message.success) return false;
+      return sendRaw(message.data);
+    },
+    sendStageMoment: (moment, seq) => {
+      const schema = moment === "started" ? stageStartedMessageSchema : stageEndedMessageSchema;
+      const message = schema.safeParse({
+        v: PROTOCOL_VERSION,
+        type: `stage-${moment}`,
+        payload: { seq },
+      });
+      if (!message.success) return false;
+      return sendRaw(message.data);
+    },
+    sendFlag: (flag) => {
+      if (!joined) return false;
+      const message = flagMessageSchema.safeParse({
+        v: PROTOCOL_VERSION,
+        type: "flag",
+        payload: flag,
       });
       if (!message.success) return false;
       return sendRaw(message.data);

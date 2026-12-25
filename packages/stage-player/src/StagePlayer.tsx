@@ -1,18 +1,29 @@
 "use client";
 // <StagePlayer />: renders the four presentation channels for the beat it is given. The same
 // component dresses Bloodtower's Story board and auditions beats in Artdesign's previewer.
-import { type CameraMove, speaksAt } from "@dark-tower/pack-core";
+import {
+  type CameraMove,
+  clipsOn,
+  nextBeat,
+  type PictureIn,
+  positionAt,
+  speaksAt,
+  type Timeline,
+} from "@dark-tower/pack-core";
 import {
   type ComponentProps,
   type RefObject,
+  useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
   useState,
 } from "react";
 import { cameraFrames, cameraTransform } from "./camera.ts";
+import { castTimeline } from "./cast.ts";
 import {
   advance,
   BED_FADE_MS,
@@ -22,6 +33,7 @@ import {
   type CarriedBed,
   DUCK_GAIN,
   dropCarried,
+  goTo,
   type Handover,
   type HeldMedia,
   hasAudioTransition,
@@ -48,7 +60,12 @@ import {
 import { HeldPicture, reducedMotion, SpeakerFigure } from "./parts.tsx";
 import { planAsset, type StageLibrary, type StageMedia, type StageTimeline } from "./plan.ts";
 import { MOUTH_FRAME_MS, mouthFrame, OLD_MOUTH_FRAMES, resolveSpeaker } from "./portrait.ts";
-import { type TimelineHandle, type TimelineLine, TimelinePlayer } from "./TimelinePlayer.tsx";
+import {
+  filesOf,
+  type TimelineHandle,
+  type TimelineLine,
+  TimelinePlayer,
+} from "./TimelinePlayer.tsx";
 
 export { BED_FADE_MS } from "./controller.ts";
 export { mediaErrorOf, type StageErrorCode } from "./errors.ts";
@@ -65,6 +82,11 @@ export type StagePlayerBeat = {
   readonly exits?: string | undefined;
   /** Change it to replay the same beat and ref. */
   readonly key?: string | number | undefined;
+  /**
+   * How long ago it began, for a page that opens while it plays. It joins where the beat is now.
+   * Read once, when the beat starts here.
+   */
+  readonly elapsedMs?: number | undefined;
 };
 
 export type StagePlayerProps = {
@@ -90,9 +112,36 @@ export type StagePlayerProps = {
   readonly onTowerCue?: ((cue: string) => void) | undefined;
   /** Every problem the player meets, with its error code. Defaults to `console.error`. */
   readonly onError?: ((message: string, code: StageErrorCode) => void) | undefined;
+  /**
+   * Which timeline plays now: the beat's own, then each one an ending leads to. `undefined` for a
+   * beat without one. Called before the browser draws it.
+   */
+  readonly onTimeline?: ((now: StageTimeline | undefined) => void) | undefined;
+  /** The beat's first picture is about to show: its clock runs from here. Not for a late join. */
+  readonly onBeatStart?: ((beatId: string) => void) | undefined;
   /** The line of a timeline on show changed; `undefined` between lines and after its beat. */
   readonly onLine?: ((line: TimelineLine | undefined) => void) | undefined;
 };
+
+/** A timeline whose first picture comes in the way the ending before it says. */
+function arriving(timeline: Timeline, into: PictureIn | undefined): Timeline {
+  const first = clipsOn(timeline, "picture")[0];
+  if (into === undefined || first === undefined) return timeline;
+  return {
+    ...timeline,
+    clips: timeline.clips.map((clip) =>
+      clip.id === first.id && clip.track === "picture"
+        ? {
+            ...clip,
+            in:
+              into.kind === "cut"
+                ? into
+                : { ...into, durationMs: Math.min(into.durationMs, clip.durationMs) },
+          }
+        : clip,
+    ),
+  };
+}
 
 type PlayerState = { readonly stage: StageState; readonly playId: number };
 
@@ -104,6 +153,12 @@ type Action =
       readonly steps: StageState["steps"];
       readonly timeline?: StageTimeline | undefined;
       readonly handover?: Handover | undefined;
+    }
+  | {
+      readonly type: "go-to";
+      readonly playId: number;
+      readonly timeline: StageTimeline;
+      readonly handover: Handover | undefined;
     }
   | { readonly type: "timeline-ended"; readonly playId: number }
   | { readonly type: "release"; readonly channel: BedChannel }
@@ -125,6 +180,10 @@ function reducer(state: PlayerState, action: Action): PlayerState {
           handover: action.handover,
         }),
       };
+    case "go-to":
+      return action.playId === state.playId
+        ? { playId: state.playId + 1, stage: goTo(state.stage, action.timeline, action.handover) }
+        : state;
     case "timeline-ended":
       return action.playId === state.playId
         ? { ...state, stage: timelineEnded(state.stage) }
@@ -355,6 +414,8 @@ export function StagePlayer(props: StagePlayerProps) {
   const onBeatEnd = useLatest(props.onBeatEnd);
   const onTowerCue = useLatest(props.onTowerCue);
   const onLine = useLatest(props.onLine);
+  const onTimeline = useLatest(props.onTimeline);
+  const onBeatStart = useLatest(props.onBeatStart);
 
   const root = useRef<HTMLDivElement>(null);
   const timelineHandle = useRef<TimelineHandle>(null);
@@ -370,11 +431,18 @@ export function StagePlayer(props: StagePlayerProps) {
   const url = (m: StageMedia | undefined): string | undefined =>
     m?.file === undefined ? undefined : (library.resolveUrl?.(m.file) ?? m.file);
 
+  const { assets } = library;
+  const assetOf = useCallback(
+    (id: string) => (Object.hasOwn(assets, id) ? assets[id] : undefined),
+    [assets],
+  );
+
   // A new beat (or a replay, or a new variant to audition) plans its asset and starts it.
   const beatId = beat?.id;
   const beatRef = beat?.ref;
   const beatExits = beat?.exits;
   const beatKey = beat?.key;
+  const elapsed = useLatest(beat?.elapsedMs);
   // biome-ignore lint/correctness/useExhaustiveDependencies: beat.key and Replay are the triggers that re-run the same beat.
   useEffect(() => {
     if (beatId === undefined) return;
@@ -383,17 +451,91 @@ export function StagePlayer(props: StagePlayerProps) {
         ? { steps: [], issues: [] }
         : planAsset(library, beatRef, { seed, variant });
     for (const issue of plan.issues) report.current(issue, "STAGE_ASSET");
+    // A page that opens late joins the beat its endings have led to by now.
+    const now =
+      plan.timeline === undefined || elapsed.current === undefined
+        ? undefined
+        : positionAt(assetOf, plan.timeline.id, elapsed.current);
     dispatch({
       type: "start",
       beatId,
       exits: beatExits,
       steps: plan.steps,
-      timeline: plan.timeline,
+      timeline:
+        now === undefined
+          ? plan.timeline
+          : { id: now.ref, timeline: now.timeline, join: { ms: now.ms, round: now.round } },
       // Read before the timeline goes: its picture stays up and its beds play on.
       handover: timelineHandle.current?.handover(playingBeat.current),
     });
     playingBeat.current = beatId;
-  }, [library, beatId, beatRef, beatExits, beatKey, seed, variant, replay, report]);
+  }, [
+    library,
+    beatId,
+    beatRef,
+    beatExits,
+    beatKey,
+    seed,
+    variant,
+    replay,
+    report,
+    elapsed,
+    assetOf,
+  ]);
+
+  // Before the browser draws, so nothing of one timeline shows under the words of another.
+  const timelineOn = stage.timeline;
+  useLayoutEffect(() => {
+    if (playId > 0) onTimeline.current?.(timelineOn);
+  }, [playId, timelineOn, onTimeline]);
+  // A beat of steps starts at once. A timeline says so itself, when its pictures are there.
+  const startedBeat = stage.beatId;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each play starts once.
+  useEffect(() => {
+    if (playId > 0 && startedBeat !== undefined && timelineOn === undefined) {
+      onBeatStart.current?.(startedBeat);
+    }
+  }, [playId, onBeatStart]);
+
+  // What the ending leads to is fetched while this beat plays, so it starts with no gap.
+  const ahead = useRef<unknown[]>([]);
+  useEffect(() => {
+    const next = timelineOn && nextBeat(assetOf, timelineOn.timeline);
+    if (next === undefined) return;
+    const cast = castTimeline(next.timeline, library, { seed, variant, mood });
+    const pictures = [...cast.pictures.values()].flatMap((picture) =>
+      filesOf(picture).map((address) => {
+        const image = new Image();
+        if (picture.living) image.crossOrigin = "anonymous";
+        image.src = address;
+        return image;
+      }),
+    );
+    const voices = [...cast.lines.values()].flatMap((one) => (one.voice ? [one.voice] : []));
+    const sounds = [...cast.sounds.values(), ...voices].map((one) => {
+      const sound = new Audio();
+      sound.preload = "auto";
+      sound.src = one.url;
+      return sound;
+    });
+    // Held until the next one has them. A file that fails is told when it plays.
+    ahead.current = [...pictures, ...sounds];
+  }, [timelineOn, library, assetOf, seed, variant, mood]);
+
+  /** The timeline is over: its ending plays, or the beat is done. */
+  const timelineDone = (from: StageTimeline) => {
+    const next = nextBeat(assetOf, from.timeline);
+    if (next === undefined) {
+      dispatch({ type: "timeline-ended", playId });
+      return;
+    }
+    dispatch({
+      type: "go-to",
+      playId,
+      timeline: { id: next.ref, timeline: arriving(next.timeline, next.in), over: true },
+      handover: timelineHandle.current?.handover(playingBeat.current),
+    });
+  };
 
   const step = stage.index >= 0 ? stage.steps[stage.index] : undefined;
 
@@ -686,7 +828,20 @@ export function StagePlayer(props: StagePlayerProps) {
           cameraMoves={props.cameraMoves === true}
           resume={positionOf}
           onBed={(channel) => dispatch({ type: "release", channel })}
-          onEnd={() => dispatch({ type: "timeline-ended", playId })}
+          loop
+          atMs={stage.timeline.join?.ms}
+          round={stage.timeline.join?.round}
+          catchUp={stage.timeline.join !== undefined}
+          over={stage.timeline.over}
+          onStart={() => {
+            const { timeline: started, beatId: id } = stage;
+            if (id !== undefined && !started?.over && started?.join === undefined) {
+              onBeatStart.current?.(id);
+            }
+          }}
+          onEnd={() => {
+            if (stage.timeline !== undefined) timelineDone(stage.timeline);
+          }}
           onTowerCue={(cue) => onTowerCue.current?.(cue)}
           onLine={(line) => {
             setTalkingPlay(line?.voiced ? playId : undefined);

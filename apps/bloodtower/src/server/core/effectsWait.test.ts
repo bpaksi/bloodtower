@@ -197,11 +197,19 @@ describe("C3/20 EV-06 the live seed is a test-only door", () => {
 });
 
 describe("C3/20 EV-06 route audit: nothing in production reaches the seed fields", () => {
-  it("has four client messages, none with a seed field, and the strict ones refuse extras", async () => {
+  it("has seven client messages, none with a seed field, and the strict ones refuse extras", async () => {
     const { CLIENT_MESSAGE_TYPES, narrationEndedMessageSchema, helloMessageSchema } = await import(
       "../../protocols/v2/client.ts"
     );
-    expect([...CLIENT_MESSAGE_TYPES].sort()).toEqual(["act", "hello", "log", "narration-ended"]);
+    expect([...CLIENT_MESSAGE_TYPES].sort()).toEqual([
+      "act",
+      "flag",
+      "hello",
+      "log",
+      "narration-ended",
+      "stage-ended",
+      "stage-started",
+    ]);
     const ended = narrationEndedMessageSchema.safeParse({
       v: 2,
       type: "narration-ended",

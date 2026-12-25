@@ -59,6 +59,8 @@ export type StageLibrary = {
     | undefined;
   /** Turns a pack-relative media file into a URL. Defaults to the file as given. */
   readonly resolveUrl?: ((file: string) => string) | undefined;
+  /** The flight paths of the bats (`bats.json`), beside their sheets. Without it no bats fly. */
+  readonly batsUrl?: string | undefined;
   /**
    * An older voice file's `line.json`, `undefined` when it has none; reject when it is broken. A
    * recording with a mouth map does not ask for it. With neither, a portrait's mouth runs the
@@ -76,7 +78,14 @@ export type PlanOptions = {
   readonly variant?: number | undefined;
 };
 
-export type StageTimeline = { readonly id: string; readonly timeline: Timeline };
+export type StageTimeline = {
+  readonly id: string;
+  readonly timeline: Timeline;
+  /** Where to begin, for a page that joins a beat late. */
+  readonly join?: { readonly ms: number; readonly round: number } | undefined;
+  /** An ending led here, so the picture before it is under it. */
+  readonly over?: boolean | undefined;
+};
 
 export type StagePlan = {
   readonly steps: StageStep[];

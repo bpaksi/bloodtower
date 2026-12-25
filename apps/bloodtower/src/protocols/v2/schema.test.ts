@@ -59,12 +59,21 @@ const envelope = <T extends string>(type: T, payload: unknown, v: 1 | 2 = 2) => 
 describe("protocol v2 envelope", () => {
   it("uses v: 2 on the wire", () => {
     expect(PROTOCOL_VERSION).toBe(2);
-    expect(CLIENT_MESSAGE_TYPES).toEqual(["hello", "act", "narration-ended", "log"]);
+    expect(CLIENT_MESSAGE_TYPES).toEqual([
+      "hello",
+      "act",
+      "narration-ended",
+      "stage-started",
+      "stage-ended",
+      "flag",
+      "log",
+    ]);
     expect(SERVER_MESSAGE_TYPES).toEqual([
       "welcome",
       "error",
       "logged",
       "beat",
+      "flagged",
       "boardView",
       "deviceView",
     ]);
@@ -99,6 +108,26 @@ describe("offered actions", () => {
 });
 
 describe("client messages", () => {
+  it("the TV says when a beat began or ended, and nothing the Tower could act on (#1325)", () => {
+    for (const type of ["stage-started", "stage-ended"]) {
+      const says = (payload: object) =>
+        clientMessageSchema.safeParse({ v: 2, type, payload }).success;
+      expect(says({ seq: 3 })).toBe(true);
+      expect(says({ seq: 0 })).toBe(false);
+      expect(says({ seq: 3, capabilityId: "lighting.set" })).toBe(false);
+      expect(says({ seq: 3, params: {} })).toBe(false);
+    }
+  });
+
+  it("a flag carries its own name, the screen and a few words (#1344)", () => {
+    const flag = (payload: object) =>
+      clientMessageSchema.safeParse({ v: 2, type: "flag", payload }).success;
+    expect(flag({ id: "a1b2c3d4", screen: "play#map" })).toBe(true);
+    expect(flag({ id: "a1b2c3d4", screen: "play#map", text: "too slow" })).toBe(true);
+    expect(flag({ id: "a1b2c3d4", screen: "play#map", beat: "battle.start" })).toBe(false);
+    expect(flag({ id: "../../x", screen: "play#map" })).toBe(false);
+  });
+
   it("accepts hello, act, narration-ended and log", () => {
     expect(
       helloMessageSchema.parse(

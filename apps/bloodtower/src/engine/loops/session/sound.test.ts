@@ -123,7 +123,11 @@ describe("Pick story opens on the volume step on the connect track (CU/11 EV-01,
     requestDayStartCue();
     clearShellState();
     expect(takePendingTowerCommands()).toEqual([
-      { capabilityId: "sound.play-stateful", params: { soundIndex: 1, volume: 2 } },
+      {
+        capabilityId: "sound.play-stateful",
+        params: { soundIndex: 1, volume: 2 },
+        beats: ["day.dawn"],
+      },
     ]);
   });
 

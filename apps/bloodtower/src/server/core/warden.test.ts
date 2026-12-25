@@ -26,11 +26,19 @@ type Event = Parameters<typeof stepShell>[1];
 
 /** Every tower command the steps asked for, so the show a test plays can be read after (C5/08). */
 const towerSent: { capabilityId: string; params: Record<string, unknown> }[] = [];
+/** The beats and the Tower cues with their beats, in the order the steps made them (#1325). */
+const moments: { made: string[]; cues: string[][] }[] = [];
 
 const step = (state: ShellState, ...events: Event[]) => {
   let cursor = state;
   for (const event of events) {
     const stepped = stepShell(cursor, event);
+    moments.push({
+      made: stepped.effects.flatMap((effect) => (effect.kind === "beat" ? [effect.beat] : [])),
+      cues: stepped.effects.flatMap((effect) =>
+        effect.kind === "tower-command" && effect.beats ? [effect.beats] : [],
+      ),
+    });
     for (const effect of stepped.effects) {
       if (effect.kind === "tower-command") {
         towerSent.push({ capabilityId: effect.capabilityId, params: effect.params });
@@ -568,6 +576,27 @@ const unvoiced = (state: ShellState): ShellState => {
   }
   return state;
 };
+
+describe("one moment has one voice (#1325)", () => {
+  it("each cue of his fight names a beat its moment has made by then, so the host can match them", () => {
+    const made = new Set<string>();
+    const matched = new Set<string>();
+    for (const moment of moments) {
+      for (const beat of moment.made) made.add(beat);
+      for (const cue of moment.cues) {
+        const own = cue.filter((beat) => made.has(beat));
+        expect(own, cue.join(" or ")).not.toEqual([]);
+        matched.add(cue.join(" "));
+      }
+    }
+    expect([...matched].sort()).toEqual([
+      "battle.start",
+      "battle.victory boss.defeat",
+      "boss.phase_change",
+      "boss.reveal battle.start",
+    ]);
+  });
+});
 
 describe("#463 The Warden's voiced lines (C5/08 EV-09, EV-11)", () => {
   it("boss.opening: his scene carries the packed opening line for the board to speak", () => {

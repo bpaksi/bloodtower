@@ -8,6 +8,10 @@ export type StageErrorCode =
   | "STAGE_CHARACTER"
   /** A timeline's picture, or an image of its stack, did not load. */
   | "STAGE_PICTURE"
+  /** The graphics card cannot draw living pictures. The plain paintings show. */
+  | "STAGE_GPU"
+  /** Living pictures are drawn less sharp, or without effects, to keep up. A warning. */
+  | "STAGE_SLOW"
   /** A voice step has no file, so it can never end. */
   | "STAGE_VOICE_NO_FILE"
   /** A voice line's lip-sync timing could not be loaded. The mouth runs the talking cycle. */

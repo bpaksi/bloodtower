@@ -889,3 +889,40 @@ describe("command executor: seals and skulls (M3 step 3.5)", () => {
     expect(store.record("skulls.count")).toEqual({ count: 3, since: 1 });
   });
 });
+
+describe("command executor: a last look before a command starts", () => {
+  it("asks as the command's turn comes, and writes nothing when the answer is a reason (#1325)", async () => {
+    const { executor, submit, stages, last, writes, seen } = await setup();
+    let late = false;
+    const asked: string[] = [];
+    const ahead = submit("lighting.set", { on: [{ layer: 0, light: 0, effect: "on" }] });
+    const run = (commandId: string) =>
+      executor.submit({
+        commandId,
+        clientId: "c-1",
+        capabilityId: "sound.play",
+        params: { soundIndex: 1 },
+        gate: (tower) => {
+          expect(tower.isConnected).toBe(true);
+          asked.push(commandId);
+          return late ? "It is out of date." : undefined;
+        },
+      });
+    const waits = run("m-late");
+    expect(asked).toEqual([]);
+    late = true;
+    await finish(Promise.all([ahead.done, waits]));
+    expect(asked).toEqual(["m-late"]);
+    expect(stages("m-late")).not.toContain("started");
+    expect(last("m-late")).toMatchObject({
+      stage: "rejected",
+      reason: "It is out of date.",
+      written: false,
+    });
+    const before = writes().length;
+    late = false;
+    await finish(run("m-now"));
+    expect(writes().length).toBeGreaterThan(before);
+    expect(seen.filter((stage) => stage.commandId === "m-now").at(-1)?.stage).not.toBe("rejected");
+  });
+});

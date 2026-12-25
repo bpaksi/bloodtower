@@ -21,6 +21,7 @@ import {
 } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
+import type { BloodtowerTower } from "../tower/host.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
@@ -43,9 +44,12 @@ export type Timer = { waitId: string; ms: number; fire: () => void };
 
 /**
  * One database, one host process for each `boot`, and a wait clock the test moves by hand. `host`
- * is what a test adds to every host it boots.
+ * is what a test adds to every host it boots, and `around` what it puts around each one's Tower.
  */
-export const table = (host: Partial<Parameters<typeof createCoreSession>[0]> = {}) => {
+export const table = (
+  host: Partial<Parameters<typeof createCoreSession>[0]> = {},
+  around: (tower: BloodtowerTower) => BloodtowerTower = (tower) => tower,
+) => {
   const dir = mkdtempSync(join(tmpdir(), "bloodtower-moves-"));
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
@@ -78,7 +82,7 @@ export const table = (host: Partial<Parameters<typeof createCoreSession>[0]> = {
       playContent: PROVING_GROUNDS_PLAY,
       packVersion: "0.1.0",
       store,
-      tower: bloodtowerTowerFromMock(tower),
+      tower: around(bloodtowerTowerFromMock(tower)),
       clock: stepClock(),
       log,
       onChange: () => {},

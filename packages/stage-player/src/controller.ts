@@ -1,6 +1,9 @@
 // The beat playback controller: four persistent channels (backdrop, ambient, music, stage) driven
 // by beats and their steps. Pure functions over an immutable state, so the React player, the
 // engine and tests all step it the same way. Timers and media live in the caller.
+import type { LivePicture } from "./living/live.ts";
+import type { Quality } from "./living/quality.ts";
+import type { SceneInput } from "./living/scene.ts";
 import type { Pose } from "./motion.ts";
 import type { StageMedia, StageStep, StageTimeline, StageTransition } from "./plan.ts";
 
@@ -14,7 +17,17 @@ export const DUCK_GAIN = 0.3;
 export const BED_FADE_MS = 600;
 
 /** A picture a timeline left on show. With `poses` it stands where it was, image by image. */
-export type HeldMedia = StageMedia & { readonly poses?: readonly Pose[] | undefined };
+export type HeldMedia = StageMedia & {
+  readonly poses?: readonly Pose[] | undefined;
+  /** Its effects go on, on the canvas they were on. */
+  readonly living?: HeldLiving | undefined;
+};
+export type HeldLiving = {
+  readonly picture: LivePicture;
+  /** What it shows, now. */
+  readonly now: () => SceneInput;
+  readonly quality?: Quality | undefined;
+};
 
 export type BackdropState = {
   readonly media: HeldMedia;
@@ -220,6 +233,23 @@ export function advance(state: StageState): StageState {
   const next = state.steps[state.index + 1];
   if (next === undefined) return { ...state, finished: true, voicePlaying: false };
   return { ...applyStep(state, next, state.beatId ?? ""), index: state.index + 1 };
+}
+
+/** A timeline's ending leads to another one: it plays in the same beat, over what was left on show. */
+export function goTo(
+  state: StageState,
+  timeline: StageTimeline,
+  handover: Handover | undefined,
+): StageState {
+  return {
+    ...state,
+    backdrop:
+      handover?.picture === undefined
+        ? state.backdrop
+        : { media: handover.picture, transition: "cut" },
+    carried: [...state.carried, ...(handover?.beds ?? [])],
+    timeline,
+  };
 }
 
 /** A timeline reached its end. Its last picture stays, and its beds carry on. */

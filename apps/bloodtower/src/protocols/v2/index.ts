@@ -4,6 +4,9 @@ export {
   CLIENT_MESSAGE_TYPES,
   type ClientMessage,
   clientMessageSchema,
+  FLAG_TEXT_MAX,
+  flagMessageSchema,
+  flagPayloadSchema,
   helloMessageSchema,
   helloPayloadSchema,
   logMessageSchema,
@@ -12,6 +15,9 @@ export {
   narrationEndedPayloadSchema,
   PAGE_LOG_CODE,
   PAGE_LOG_MESSAGE_MAX,
+  stageEndedMessageSchema,
+  stageMomentPayloadSchema,
+  stageStartedMessageSchema,
 } from "./client.ts";
 export {
   actionIdSchema,
@@ -56,6 +62,7 @@ export {
   errorCodeSchema,
   errorMessageSchema,
   errorPayloadSchema,
+  flaggedMessageSchema,
   loggedMessageSchema,
   SERVER_MESSAGE_TYPES,
   type ServerMessage,
@@ -101,6 +108,7 @@ export {
   type TombScene,
   type TombViewKind,
   type TowerScene,
+  TV_DELAY_STEPS,
   tombSceneSchema,
   towerSceneSchema,
 } from "./views.ts";

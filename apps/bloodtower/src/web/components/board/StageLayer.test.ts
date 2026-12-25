@@ -99,6 +99,31 @@ describe("silentArrivalLibrary (#1183)", () => {
     expect(timelineNow(own, { seq: 4, ref: null })).toBeNull();
   });
 
+  it("follows an ending: the next beat is silent too, and a page that opens late knows its words (#1324)", () => {
+    const road = { id: "p", track: "picture", ref: "bd", startMs: 0, durationMs: 900 };
+    const line = { id: "l", track: "dialogue", caption: "c", startMs: 0, durationMs: 900 };
+    const own = {
+      ...library,
+      assets: {
+        ...library.assets,
+        first: {
+          type: "timeline",
+          durationMs: 900,
+          clips: [road],
+          ending: { kind: "go-to", beat: "second" },
+        },
+        second: { type: "timeline", durationMs: 900, clips: [road, line] },
+      } as unknown as typeof library.assets,
+    };
+    const lines = (from: typeof own, elapsedMs?: number) =>
+      timelineNow(from, { seq: 4, ref: "first" }, elapsedMs)?.lines;
+    expect(lines(own)).toBe(false);
+    expect(lines(own, 1_000)).toBe(true);
+    const silent = silentArrivalLibrary(own, "first") as typeof own;
+    expect(lines(silent, 1_000)).toBe(false);
+    expect(silent.assets.first).toBe(own.assets.first);
+  });
+
   it("leaves a scene with nothing else, one asset, and no scene at all as they are", () => {
     for (const ref of ["talk", "bd", "constructor", null]) {
       expect(silentArrivalLibrary(library, ref)).toBe(library);
