@@ -118,7 +118,7 @@ it("sends a last sound that waits for the Tower before the beat's end rests it",
   desk.runs.play("one", 2);
   desk.runs.finish("one", 1);
   await wait(100);
-  expect(desk.view().playing).toEqual({ window: "one", run: 2 });
+  expect(desk.view().playing).toEqual({ window: "one", run: 2, kind: "beat" });
 });
 
 it("puts the lights back on a pause, a new Play, another window, a closed one and a Disconnect", async () => {
@@ -184,7 +184,7 @@ it("leaves the newer run alone when a rest for an older one comes late", async (
   desk.runs.rest("one", 1);
   await wait(1000);
   expect(lights()).toBeGreaterThan(0);
-  expect(desk.view().playing).toEqual({ window: "one", run: 2 });
+  expect(desk.view().playing).toEqual({ window: "one", run: 2, kind: "beat" });
   expect(() => desk.runs.play("one", 2)).toThrow("old one");
 });
 
