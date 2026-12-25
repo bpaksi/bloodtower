@@ -46,7 +46,7 @@ The tools of a piece:
 | **Takes** | Everything made or brought in. **Compare** lays two pictures in one frame, sliding or side by side. A sound keeps its moment when you change takes, and **Play every take equally loud** turns louder ones down to the quietest. Favourites and notes are kept on this computer |
 | **Details** | The focus editors, IDs, inheritance, the camera move the picture has everywhere, glow masks, redo and raw JSON |
 
-**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, and each asks first. Only what you have seen, or could hear, can be approved, and only by you (DEC-384). A mouth set gets its file in Details, and **Missing (N)** still takes files by name. A save says in one line how the pack stands; **See the report** opens the compile report.
+**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, and each asks first. Only what you have seen, or could hear, can be approved, and only by you (DEC-384). A mouth set comes in under **Make**, like a picture, and **Missing (N)** still takes files by name. A save says in one line how the pack stands; **See the report** opens the compile report.
 
 What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards` (pins), `marks` (favourites and notes), `making` and `runs` (copied prompts and their results) and `look-only`. None of it is in a pack or in git.
 
@@ -204,6 +204,17 @@ A stacked picture lists its images, front to back, under **Edit**. Each can be h
 - Recordings of parts come back as WAV files and are joined in order. One recording of several voices works too: under **Takes**, say where each part ends, and then it can be used.
 - A silent, damaged or cut-short recording is refused. One that may be cut off is kept, says so, and asks before it is used.
 - **Research** on a line shows who speaks with which voice, plays a recording of a voice when a pack has one, and lets you try another on this line or give it to the character.
+
+### A picture that talks
+
+A picture talks only when you say so, and a still with its words is complete without it. It works for a scene and for a portrait. A mouth needs four things, and **Edit** on the mouth shows which are there:
+
+1. **Position.** On the picture, choose who talks here and drag the box onto the mouth. Arrow keys move it, and **Size** and **Tilt** fit it. **Stop at the chin** hides what falls below. On a stack, say which image it moves with. A place is saved at once, for every beat that shows the picture.
+2. **Mouth pictures.** Eight for one face, side by side in one file or as eight files, made on a web page with the prompt under **Make**. An older set of four still plays.
+3. **Voice.** The line's recording.
+4. **Mouth map.** GameFoundry makes it from the recording with Rhubarb. Choose a word to say how it sounds, and the map is made again. A map belongs to one recording: a new recording drops it. With GameFoundry stopped, saved maps play and a new one waits.
+
+Each line says why its mouth moves or stays still. It stays closed on words somebody else says, and **Still** keeps it closed on one line. After a new picture, each mouth waits until you have looked at where it goes. A mouth under 3% of the picture's width gets a note that it may be too small to see.
 
 ## Configuration
 
