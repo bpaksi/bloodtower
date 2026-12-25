@@ -817,6 +817,18 @@ describe("a living picture (#1321)", () => {
       expect(codes).toEqual([]);
       expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
     });
+
+    it("keeps the effects of a background that loops and stands still", async () => {
+      every(60);
+      const timeline = {
+        ...beat(1000, picture("a", 0, 1000), mist("m")),
+        ending: { kind: "loop" as const },
+      };
+      render(player({ timeline, loop: true, onError, reducedMotion: true }));
+      await pass(12_000);
+      expect(codes).toEqual([]);
+      expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
+    });
   });
 
   it("goes on where it was when the page gets another size", async () => {

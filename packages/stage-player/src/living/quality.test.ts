@@ -65,16 +65,27 @@ describe("the page's own pace", () => {
     const told: string[] = [];
     for (let at = 1000; at < 4000; at += 50) {
       for (const now of [at, at + 1]) {
-        const text = pagePace.frame(now);
+        const text = pagePace.frame(now, true);
         if (text !== undefined) told.push(text);
       }
     }
     expect(told).toEqual(["Frames are too slow. Living pictures are drawn 1600 wide."]);
   });
+  it("counts a frame that drew one of two pictures, and none that drew nothing", () => {
+    for (let at = 1000; at < 20_000; at += 60) expect(pagePace.frame(at, false)).toBeUndefined();
+    const told: string[] = [];
+    for (let at = 20_000; at < 23_000; at += 60) {
+      for (const [now, drew] of [[at, false] as const, [at + 1, true] as const]) {
+        const text = pagePace.frame(now, drew);
+        if (text !== undefined) told.push(text);
+      }
+    }
+    expect(told).toHaveLength(1);
+  });
   it("does not count the time it rested", () => {
     for (let at = 1; at < 20; at += 1) {
       pagePace.rest();
-      expect(pagePace.frame(at * 900)).toBeUndefined();
+      expect(pagePace.frame(at * 900, true)).toBeUndefined();
     }
     expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
     pagePace.reset();

@@ -102,20 +102,32 @@ export const paceText = (pace: Pace): string =>
 
 let pace = NEW_PACE;
 let lastFrame = 0;
+/** Something new was drawn in that frame, so the time up to the next one is what it took. */
+let lastDrew = false;
 
 export const pagePace = {
   quality: (): Quality => qualityOf(pace),
-  /** A living picture was drawn at `now`. Returns what to log, when it changed the sharpness. */
-  frame(now: number): string | undefined {
+  /**
+   * A living picture came by at `now`, and `drew` says whether it had anything new to draw. Returns
+   * what to log, when it changed the sharpness.
+   */
+  frame(now: number, drew: boolean): string | undefined {
     const took = now - lastFrame;
     // The first one of a run has none before it.
     if (lastFrame === 0) {
       lastFrame = now;
+      lastDrew = drew;
       return undefined;
     }
     // Two pictures of one frame, as in a crossfade.
-    if (took < 4) return undefined;
+    if (took < 4) {
+      lastDrew ||= drew;
+      return undefined;
+    }
+    const counts = lastDrew;
     lastFrame = now;
+    lastDrew = drew;
+    if (!counts) return undefined;
     const before = pace;
     pace = afterFrame(pace, took);
     return pace.step !== before.step || pace.display !== before.display
