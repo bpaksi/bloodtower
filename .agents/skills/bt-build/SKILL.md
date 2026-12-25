@@ -95,7 +95,8 @@ reached after 3 *production* review rounds.
 5. Commit and push with the repository guards. Create a PR with pull_request_create,
    using every template section and closing reference. Link after each push.
    Record SHA and evidence. Start every required [review](references/reviewers.md)
-   on that head at once (`Review A`, plus the **same advisor** for `--advisor`,
+   on that head at once (`Review A`, plus the **same advisor** — or the next
+   roster Advisor on quota/hang failover — for `--advisor`,
    complex, or critical work, or `Low review` for config/art). Do not wait for
    CI to start a review.
 6. Read comments and checks that are already posted. Use ci_logs and ci_rerun

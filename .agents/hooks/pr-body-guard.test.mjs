@@ -186,10 +186,10 @@ describe("pr-body-guard: backticks and $ in the body", () => {
     assert.equal(status(`bash -c ${sq(`gh pr create --title x --body ${sq(body())}`)}`), ALLOWED);
   });
 
-  it("does not block heredocs paired with non-create gh pr commands", () => {
+  it("does not block heredocs paired with non-create gh pr commands, even with create/new in body", () => {
     assert.equal(
       status(
-        "cat > /tmp/r.md <<'EOF'\nAdvisor verdict\nEOF\ngh pr comment 1352 --body-file /tmp/r.md",
+        "cat > /tmp/r.md <<'EOF'\nAdvisor verdict on the new head (create follow-up)\nEOF\ngh pr comment 1352 --body-file /tmp/r.md",
       ),
       ALLOWED,
     );
@@ -201,6 +201,20 @@ describe("pr-body-guard: backticks and $ in the body", () => {
       status("python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['gh', 'pr', 'list'])\nEOF"),
       ALLOWED,
     );
+  });
+
+  it("still blocks ANSI-C split create/new and Bloodtower -R forms", () => {
+    assert.equal(status(`gh pr c$'reate' --title t --body ${sq(NO_SECTION)}`), BLOCKED);
+    assert.equal(status(`gh pr n$'ew' --title t --body ${sq(NO_SECTION)}`), BLOCKED);
+    assert.equal(
+      status(`gh pr create -R=bpaksi/bloodtower --title x --body ${sq(NO_SECTION)}`),
+      BLOCKED,
+    );
+    assert.equal(
+      status(`gh pr create -R git@github.com:bpaksi/bloodtower --title x --body ${sq(NO_SECTION)}`),
+      BLOCKED,
+    );
+    assert.equal(status(`gh pr create -R "$REPO" --title x --body ${sq(NO_SECTION)}`), BLOCKED);
   });
 
   it("skips Bloodtower For Bob enforcement when -R/--repo targets a companion repo", () => {
