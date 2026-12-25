@@ -197,6 +197,8 @@ export function createTowerRuns(options: {
     finish: (window: string, run: number): void => {
       const own = mine(window, run);
       if (!own) return;
+      // The window has said its last word, so its silence means nothing now.
+      clearTimeout(own.silent);
       const over = async () => {
         if (current === own) void end();
       };

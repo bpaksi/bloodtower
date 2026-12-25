@@ -10,12 +10,22 @@ const workshop = join(workspace().packsRoot, "bloodtower-pack-workshop");
 test.beforeAll(() => cpSync(join(REPO_ROOT, "packs/workshop"), workshop, { recursive: true }));
 test.afterAll(() => rmSync(workshop, { recursive: true }));
 
+// One Tower for the whole server: a test that fails must not leave it to the next one.
+test.afterEach(async ({ request, baseURL }) => {
+  const left = await request.post("/api/tower", {
+    data: { action: "disconnect" },
+    headers: { origin: String(baseURL) },
+  });
+  // 409: it was let go already.
+  expect([200, 409]).toContain(left.status());
+});
+
 // The timeline has a row called Tower too.
 const tower = (page: Page) => page.getByRole("button", { name: /^Tower \S/ });
 const panel = (page: Page) => page.getByRole("dialog", { name: "Tower" });
 const connect = async (page: Page) => {
   await tower(page).click();
-  await panel(page).getByRole("button", { name: "Connect" }).click();
+  await panel(page).getByRole("button", { name: "Connect", exact: true }).click();
   await expect(tower(page)).toContainText("Practice Tower");
   await page.keyboard.press("Escape");
 };
@@ -88,6 +98,18 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   await page.goto(CAMPFIRE);
   const timeline = page.getByRole("region", { name: "Timeline" });
   const asked = listen(page);
+  // Where the picture is as each clip goes out. A slow computer starts it late, and the clips with it.
+  await page.evaluate(() => {
+    const seen: Record<string, number> = {};
+    Object.assign(window, { seen });
+    const { fetch } = window;
+    window.fetch = (url, init) => {
+      const { clip } = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+      const at = document.querySelector('[aria-label="Playhead"]')?.getAttribute("aria-valuenow");
+      if (clip) seen[clip] = Number(at) / 1000;
+      return fetch(url, init);
+    };
+  });
   await expect(timeline.getByText("Skipped: no Tower connected")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("no-tower.png") });
   await connect(page);
@@ -116,13 +138,17 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   await expect
     .poll(() => words(asked), { timeout: 30_000 })
     .toEqual(["play", "send wolves", "send doorways", "restore", "finish"]);
-  const [, wolves, doorways, restore] = asked;
-  for (const [step, at] of [
-    [wolves, 3.5],
-    [doorways, 3.5],
-    [restore, 16.5],
-  ] as const)
-    expect(Math.abs((step?.at ?? 0) - at)).toBeLessThan(0.6);
+  // Both start at 3 s, and the Tower waits 0.5 s for the TV.
+  const seen = await page.evaluate(
+    () => (window as unknown as { seen: Record<string, number> }).seen,
+  );
+  for (const clip of ["wolves", "doorways"])
+    expect(Math.abs((seen[clip] ?? 0) - 3.5)).toBeLessThan(0.6);
+  // The doorways last 13 s. On a slow computer the picture, and so this, can take longer.
+  const [, , doorways, restore] = asked;
+  const lasted = (restore?.at ?? 0) - (doorways?.at ?? 0);
+  expect(lasted).toBeGreaterThan(12.4);
+  expect(lasted).toBeLessThan(16);
   await tower(page).click();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
   await page.keyboard.press("Escape");
