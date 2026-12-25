@@ -13,6 +13,9 @@
 #         # A story pack also names the base pack repo it extends:
 #         base-repository: bpaksi/<base pack repo>
 #         base-ref: <base pack commit sha>
+#       secrets:
+#         # Only when the base pack repo is private: a read-only deploy key of that repo.
+#         base-deploy-key: ${{ secrets.BASE_PACK_DEPLOY_KEY }}
 #
 # It runs two checks:
 #   1. Gitleaks 8.30.1 over the pull request's commits, with bloodtower's own rules
@@ -52,6 +55,10 @@ on:
         required: false
         type: string
         default: "."
+    secrets:
+      base-deploy-key:
+        description: A read-only deploy key of base-repository. Needed only when that repo is private.
+        required: false
 
 permissions:
   contents: read
@@ -99,14 +106,21 @@ jobs:
           path: .pack-check/bloodtower
           persist-credentials: false
       - name: checkout base pack
+        id: base
         if: inputs.base-repository != ''
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.base-repository }}
           ref: ${{ inputs.base-ref }}
           path: .pack-check/base
+          # Empty for a public base pack: checkout then uses the calling repo's own token.
+          ssh-key: ${{ secrets.base-deploy-key }}
           persist-credentials: false
           lfs: true
+      - name: say why the base pack could not be read
+        if: failure() && steps.base.outcome == 'failure'
+        run: |
+          echo "::error::The base pack could not be checked out. If its repo is private, the calling workflow must pass the secret base-deploy-key (docs/sdlc.md, Pack repos)."
       - name: gitleaks
         # v3.0.0, as in check.yml. GITLEAKS_VERSION matches scripts/gitleaks-protect.mjs.
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
