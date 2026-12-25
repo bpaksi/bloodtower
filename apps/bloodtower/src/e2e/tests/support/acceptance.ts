@@ -132,7 +132,7 @@ export const startAcceptanceHost = async (
       heldMoves.add(fire);
       return () => heldMoves.delete(fire);
     }
-    if (waitId.startsWith("moves-day-") && !options?.realMoves) {
+    if (waitId.startsWith("moves-day-") && (fake || !options?.realMoves)) {
       fire();
       return () => {};
     }
