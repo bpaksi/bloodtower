@@ -342,6 +342,20 @@ async function openTower(practice: boolean, log: TowerLog): Promise<OpenTower> {
   return withLights(session);
 }
 
+/**
+ * Holds the program's exit back until `closing` is done. Next exits as soon as no request is open,
+ * and a hidden or closed window has none, so the Tower's lights could be left on.
+ */
+export function holdExit(closing: Promise<unknown>, program: Pick<NodeJS.Process, "exit">): void {
+  const { exit } = program;
+  const done = closing.finally(() => {
+    program.exit = exit;
+  });
+  program.exit = ((code) => {
+    void done.finally(() => exit.call(program, code));
+  }) as typeof exit;
+}
+
 const kept = globalThis as typeof globalThis & { artdesignTower?: Promise<TowerDesk> };
 
 /** The one desk of this process. It survives a reload of this file in development. */
@@ -355,15 +369,17 @@ export function towerDesk(): Promise<TowerDesk> {
       settings: await readTowerSettings(root),
       open: (log) => openTower(practice, log),
     });
-    // Next waits for open requests before it exits. The windows' streams end last, so it waits for this.
     for (const signal of ["SIGINT", "SIGTERM"] as const)
-      process.once(signal, () => {
-        desk
-          .close()
-          .catch((error: unknown) =>
-            console.error(`[GF_TOWER] Closing the Tower failed: ${errorText(error)}`),
-          );
-      });
+      process.once(signal, () =>
+        holdExit(
+          desk
+            .close()
+            .catch((error: unknown) =>
+              console.error(`[GF_TOWER] Closing the Tower failed: ${errorText(error)}`),
+            ),
+          process,
+        ),
+      );
     return desk;
   })();
   return kept.artdesignTower;

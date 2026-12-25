@@ -14,7 +14,7 @@ import {
 } from "@dark-tower/tower/runtime";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TOWER_SETTINGS, type TowerView, towerWords } from "../tower-view.ts";
-import { createTowerDesk, readTowerSettings } from "./tower.ts";
+import { createTowerDesk, holdExit, readTowerSettings } from "./tower.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -155,6 +155,24 @@ it("lets go of the Tower before it ends the windows' streams", async () => {
   const again = vi.fn();
   desk.watch("one", () => {}, again);
   expect(again).toHaveBeenCalledTimes(1);
+});
+
+it("lets the program exit only once the Tower is let go, with or without a window", async () => {
+  const exit = vi.fn();
+  const program = { exit: exit as unknown as NodeJS.Process["exit"] };
+  let closed = () => {};
+  holdExit(new Promise<void>((done) => (closed = done)), program);
+  program.exit(130);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(exit).not.toHaveBeenCalled();
+  closed();
+  await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(130));
+  // Closed before Next asks: nothing is in the way any more.
+  holdExit(Promise.resolve(), program);
+  await new Promise((done) => setTimeout(done, 0));
+  program.exit(143);
+  expect(exit).toHaveBeenLastCalledWith(143);
+  expect(exit).toHaveBeenCalledTimes(2);
 });
 
 it("puts the state in words", () => {
