@@ -21,7 +21,7 @@ test.afterEach(async ({ request, baseURL }) => {
 });
 
 // The timeline has a row called Tower too.
-const tower = (page: Page) => page.getByRole("button", { name: /^Tower \S/ });
+const tower = (page: Page) => page.getByRole("button", { name: /^Tower \S/ }).first();
 const panel = (page: Page) => page.getByRole("dialog", { name: "Tower" });
 const connect = async (page: Page) => {
   await tower(page).click();

@@ -1,6 +1,7 @@
 // What the desk calls left behind (#1340), and what it never offers to remove.
 import { expect, it } from "vitest";
-import { isRemovable, leftoversOf } from "./leftovers.ts";
+import { leftoversOf } from "./leftovers.ts";
+import { isRemovable } from "./removable.ts";
 import type { Row } from "./rows.ts";
 
 const cue = {
