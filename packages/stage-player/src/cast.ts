@@ -1,6 +1,7 @@
 // Which file each clip of a timeline plays: its pools drawn, its speakers resolved. Pure.
 import type { CameraMove, ClipOf, StackLayer, Timeline, Track } from "@dark-tower/pack-core";
 import { TRACK_KINDS } from "@dark-tower/pack-core";
+import type { LivingVisual } from "./living/scene.ts";
 import { type PlanOptions, resolveAsset, type StageLibrary, type StageMedia } from "./plan.ts";
 import { type ResolvedSpeaker, resolveSpeaker } from "./portrait.ts";
 
@@ -12,6 +13,10 @@ export type CastPicture = {
   /** The stack's images, back to front, each with its own address. */
   readonly layers?: readonly (StackLayer & { readonly url: string })[] | undefined;
   readonly camera?: CameraMove | undefined;
+  /** The effects on it, each with its own pictures. */
+  readonly visuals: readonly LivingVisual[];
+  /** It has an effect or a ground, so it is drawn on the graphics card. */
+  readonly living: boolean;
 };
 
 export type CastSound = { readonly id: string; readonly url: string; readonly media: StageMedia };
@@ -102,6 +107,22 @@ export function castTimeline(
     };
   };
 
+  /** The effects on one picture. One whose mask or fire is missing is left out, and told. */
+  const visualsOf = (picture: string): LivingVisual[] =>
+    timeline.clips.flatMap((clip) => {
+      if (clip.track !== "visual" || clip.picture !== picture) return [];
+      const urls = [clip.mask, clip.art].map((ref) =>
+        ref === undefined ? undefined : playable(clip.id, ref, TRACK_KINDS.picture)?.url,
+      );
+      const [mask, art] = urls;
+      if (
+        (clip.mask !== undefined && mask === undefined) ||
+        (clip.art !== undefined && art === undefined)
+      )
+        return [];
+      return [{ clip, mask, art }];
+    });
+
   for (const clip of timeline.clips) {
     switch (clip.track) {
       case "picture": {
@@ -115,6 +136,10 @@ export function castTimeline(
           media: layers === undefined ? media : { ...media, stack: asset.stack },
           layers,
           camera: asset.camera,
+          visuals: visualsOf(clip.id),
+          living:
+            timeline.clips.some((one) => one.track === "visual" && one.picture === clip.id) ||
+            asset.stack?.some((layer) => layer.ground !== undefined) === true,
         });
         break;
       }
@@ -146,6 +171,7 @@ export function castTimeline(
         break;
       }
       case "camera":
+      case "visual":
         break;
     }
   }

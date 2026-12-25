@@ -4,6 +4,9 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BED_FADE_MS, DUCK_GAIN } from "./controller.ts";
+import { CLOSE_MS } from "./living/canvas.ts";
+import { fakeCard } from "./living/gl.fixture.ts";
+import { forgetGpuTold } from "./living/live.ts";
 import { StagePlayer } from "./StagePlayer.tsx";
 import { PRELOAD_MS, TimelinePlayer, type TimelinePlayerProps } from "./TimelinePlayer.tsx";
 import { beat, bed, line, picture } from "./timeline.fixture.ts";
@@ -27,6 +30,7 @@ const assets: Record<string, RuntimeAsset> = {
   "img-a": atom("image", "a.webp"),
   "img-b": atom("image", "b.webp"),
   "img-c": atom("image", "c.webp"),
+  mask: atom("image", "mask.webp", { mask_of: "img-a" }),
   "img-pool": pool("img-c"),
   "img-stack": atom("image", "whole.webp", {
     stack: [layer("back", 0.02), layer("mid", 0.1), layer("front", 0.24)],
@@ -53,6 +57,8 @@ const library = {
 /** How the fake images load: at once, never, or with an error, by the end of their address. */
 let loads: Record<string, "never" | "error"> = {};
 class FakeImage {
+  naturalWidth = 1920;
+  naturalHeight = 1080;
   onload?: () => void;
   onerror?: () => void;
   set src(url: string) {
@@ -700,5 +706,139 @@ describe("inside <StagePlayer />", () => {
     view.unmount();
     expect(playing.size).toBe(0);
     await pass(5000);
+  });
+});
+
+describe("a living picture (#1321)", () => {
+  const mist = (id: string, on = "a", more = {}) => ({
+    id,
+    track: "visual",
+    kind: "mist",
+    picture: on,
+    ...more,
+  });
+  const road = beat(3000, picture("a", 0, 3000), mist("m"));
+  const host = (clip = "a") =>
+    document.querySelector<HTMLElement>(`.stage-picture[data-clip="${clip}"] .stage-living`);
+
+  beforeEach(() => forgetGpuTold());
+
+  it("leaves every other picture to the images", async () => {
+    const card = fakeCard();
+    render(player({ timeline: beat(3000, picture("a", 0, 3000), picture("stack", 1000, 2000)) }));
+    await pass(2000);
+    expect(document.querySelector("canvas")).toBeNull();
+    expect(card.calls).toEqual([]);
+  });
+
+  it("goes on after the end, and stops when the beat is taken away", async () => {
+    const card = fakeCard();
+    const view = render(player({ timeline: road }));
+    await pass(500);
+    expect(host()?.dataset.drawn).toBe("");
+    await pass(6000);
+    const before = card.count("drawArrays");
+    await pass(200);
+    expect(card.count("drawArrays")).toBeGreaterThan(before);
+    view.unmount();
+    await pass(CLOSE_MS);
+    const after = card.count("drawArrays");
+    await pass(1000);
+    expect(card.count("drawArrays")).toBe(after);
+    expect(card.live.get("Texture")).toBe(0);
+  });
+
+  it("is drawn once before it shows, and rests with nothing moving", async () => {
+    const card = fakeCard();
+    render(
+      player({
+        timeline: beat(4000, picture("a", 0, 2000), picture("b", 2000, 2000), mist("m", "b")),
+        reducedMotion: true,
+      }),
+    );
+    await pass(1000);
+    expect(host("b")?.dataset.drawn).toBe("");
+    const drawn = card.count("drawArrays");
+    await pass(6000);
+    expect(card.count("drawArrays")).toBe(drawn);
+  });
+
+  it("shows the plain painting and one problem when there is no graphics card", async () => {
+    fakeCard().absent = true;
+    const onError = vi.fn();
+    render(
+      player({
+        timeline: beat(
+          4000,
+          picture("a", 0, 2000),
+          picture("b", 2000, 2000),
+          mist("m"),
+          mist("n", "b"),
+        ),
+        onError,
+      }),
+    );
+    await pass(3000);
+    expect(host("b")?.dataset.drawn).toBeUndefined();
+    expect(document.querySelector('[data-clip="b"] img')?.getAttribute("src")).toBe("/p/b.webp");
+    expect(onError.mock.calls.map((call) => call[1])).toEqual(["STAGE_GPU"]);
+  });
+
+  it("plays without an effect whose mask does not load", async () => {
+    fakeCard();
+    loads = { "mask.webp": "error" };
+    const onError = vi.fn();
+    render(
+      player({
+        timeline: beat(3000, picture("a", 0, 3000), {
+          ...mist("w"),
+          kind: "water",
+          mask: "mask",
+        }),
+        onError,
+      }),
+    );
+    await pass(500);
+    expect(host()?.dataset.drawn).toBe("");
+    expect(onError.mock.calls.map((call) => call[1])).toEqual(["STAGE_PICTURE"]);
+  });
+
+  it("is left to the next beat with its canvas, still moving, until a picture covers it", async () => {
+    const card = fakeCard();
+    const own = {
+      ...library,
+      assets: {
+        ...assets,
+        "t.one": road,
+        "t.two": beat(2000, line("one", 0, 1000)),
+        "t.three": beat(2000, picture("b", 0, 2000)),
+      } as Record<string, RuntimeAsset>,
+    };
+    const show = (ref: string) => <StagePlayer library={own} beat={{ id: ref, ref }} cameraMoves />;
+    const view = render(show("t.one"));
+    await pass(1000);
+    const canvas = document.querySelector("canvas");
+    const made = card.count("createTexture");
+    view.rerender(show("t.two"));
+    await pass(1000);
+    expect(document.querySelector("[data-held] canvas")).toBe(canvas);
+    expect(card.count("createTexture")).toBe(made);
+    const before = card.count("drawArrays");
+    await pass(200);
+    expect(card.count("drawArrays")).toBeGreaterThan(before);
+    view.unmount();
+    await pass(CLOSE_MS);
+    expect(card.live.get("Texture")).toBe(0);
+  });
+
+  it("survives StrictMode with one canvas", async () => {
+    const card = fakeCard();
+    const view = render(<StrictMode>{player({ timeline: road })}</StrictMode>);
+    await pass(1000);
+    expect(document.querySelectorAll("canvas")).toHaveLength(1);
+    expect(host()?.dataset.drawn).toBe("");
+    view.unmount();
+    await pass(CLOSE_MS);
+    expect(card.live.get("Texture")).toBe(0);
   });
 });

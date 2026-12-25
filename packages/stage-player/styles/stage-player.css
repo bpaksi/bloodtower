@@ -55,6 +55,24 @@
   will-change: transform;
 }
 
+/* A living picture is drawn on a canvas, over the whole painting that shows when it cannot be. */
+.stage-living,
+.stage-living > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-picture:has(> .stage-living[data-drawn]) > img {
+  visibility: hidden;
+}
+
+.stage-living:not([data-drawn]) > canvas {
+  visibility: hidden;
+}
+
 .stage-veil {
   z-index: 2;
   opacity: 0;

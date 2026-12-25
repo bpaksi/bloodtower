@@ -55,6 +55,8 @@ export type StageLibrary = {
     | undefined;
   /** Turns a pack-relative media file into a URL. Defaults to the file as given. */
   readonly resolveUrl?: ((file: string) => string) | undefined;
+  /** The flight paths of the bats (`bats.json`), beside their sheets. Without it no bats fly. */
+  readonly batsUrl?: string | undefined;
   /**
    * A voice file's lip-sync timing, `undefined` when it has none; reject when it is broken. Left
    * out (Bloodtower's board), a speaking mouth runs the talking cycle.

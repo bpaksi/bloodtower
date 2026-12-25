@@ -1,7 +1,7 @@
 "use client";
 // The pieces <StagePlayer /> and <TimelinePlayer /> both draw.
-import { type Ref, useSyncExternalStore } from "react";
-import type { HeldMedia } from "./controller.ts";
+import { type Ref, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import type { HeldLiving, HeldMedia } from "./controller.ts";
 import type { StageErrorCode } from "./errors.ts";
 import { mouthPointMask } from "./lipsync.ts";
 import { poseTransform } from "./motion.ts";
@@ -135,6 +135,7 @@ export function HeldPicture({
             src={library.resolveUrl?.(file) ?? file}
             alt=""
             decoding="sync"
+            crossOrigin={media.living === undefined ? undefined : "anonymous"}
             style={pose && { transform: poseTransform(pose) }}
             onError={(event) => {
               event.currentTarget.hidden = true;
@@ -146,6 +147,39 @@ export function HeldPicture({
           />
         );
       })}
+      {media.living !== undefined && <HeldCanvas living={media.living} onError={onError} />}
     </div>
   );
+}
+
+/** The canvas a beat left, still drawn. It goes when the picture does. */
+function HeldCanvas({
+  living,
+  onError,
+}: {
+  readonly living: HeldLiving;
+  readonly onError: HeldPictureProps["onError"];
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const report = useRef(onError);
+  report.current = onError;
+  // Before the browser draws, so the canvas is never missing for a frame.
+  useLayoutEffect(() => {
+    const { picture, now, quality } = living;
+    const el = host.current;
+    if (el === null || !picture.alive) return;
+    picture.take({ report: (message, code) => report.current(message, code) });
+    picture.attach(el);
+    let raf = 0;
+    const step = () => {
+      const moves = picture.draw(now(), { quality, measure: !document.hidden });
+      raf = moves ? requestAnimationFrame(step) : 0;
+    };
+    step();
+    return () => {
+      cancelAnimationFrame(raf);
+      picture.detach();
+    };
+  }, [living]);
+  return <div className="stage-living" ref={host} />;
 }
