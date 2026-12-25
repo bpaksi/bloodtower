@@ -24,7 +24,7 @@ scope until T3 lists it.
 | `low` | Low review | Claude Sonnet 5.6 (`claudeAgent:claude-sonnet-5-6`), Gemini Neon (`antigravity:gemini-4-neon`), Gemini Helium (`antigravity:gemini-helium`), Grok 4.7 (`cursor:grok-4.7`) |
 | `review-a-standard` | Small and standard Review A | Claude Sonnet 5.6 (`claudeAgent:claude-sonnet-5-6`), Gemini Neon (`antigravity:gemini-4-neon`), Gemini Helium (`antigravity:gemini-helium`), Grok 4.7 (`cursor:grok-4.7`) |
 | `review-a-complex` | Complex and critical Review A | Claude Opus 5.6 (`claudeAgent:claude-opus-5-6`), Gemini Neon (`antigravity:gemini-4-neon`), Claude Sonnet 5.6 (`claudeAgent:claude-sonnet-5-6`), Grok 4.7 (`cursor:grok-4.7`) |
-| `advisor` | Advisor (plan gate and PR review) | Claude Opus 5.6 (`claudeAgent:claude-opus-5-6`), Codex Astra (`codex:gpt-6.3-astra`) |
+| `advisor` | Advisor (plan gate and PR review) | Claude Opus 5.6 (`claudeAgent:claude-opus-5-6`), Codex Astra (`codex:gpt-6.3-astra`), Gemini Neon (`antigravity:gemini-4-neon`) |
 
 Skip the coding agent that wrote the PR. Prefer a different provider. Same
 provider, different session, only when usage limits leave no other choice.
@@ -36,9 +36,23 @@ Critical work still needs Bob.
 
 Kickoff is the only time to ask Bob anything. Collect the milestone, the
 named issues, whether `--advisor` is requested, and every blocking owner ruling
-before the first claim. After that, do not ask for approval or more information.
+before the first claim. After kickoff Q&A, run **uninterrupted until the PR is
+ready for Bob's review and merge** (`plan:ready`): you are pre-authorized to
+commit, push (including companion pack repo branches), open PRs, dispatch and
+fail over reviews, relay a read-only reviewer's verbatim verdict comment when
+needed, fix CI/review findings, and run `plan:ready` closeout without asking
+for confirmation.
 
-1. Keep the active machine, provider and model. Check [selection and readiness](../../../docs/build-tools.md#selection-and-readiness)
+Only stop for Bob when: (a) a PR is green, approved by all required gates, and
+`plan:ready` for merge, (b) a genuine product/creative ruling is missing (if
+batching, park that issue and continue the next), or (c) `needs-owner` is
+reached after 3 *production* review rounds.
+
+1. Keep the active machine, provider and model. Run builder threads and review
+   delegates in `runtimeMode: "full-access"` (repository PreToolUse guards and
+   branch protection enforce all safety boundaries; `auto` mode's deny list
+   blocks normal branch pushes, pack pushes, and `pnpm`/`node` checks). Check
+   [selection and readiness](../../../docs/build-tools.md#selection-and-readiness)
    before claiming. No provider switches, creative work or asset scans.
    Standalone `--reconcile-only` runs [maintenance](references/reconcile-only.md) and stops.
 2. Run `python3 .agents/skills/plan-run/plan.py --overlap group --max-running 2`.

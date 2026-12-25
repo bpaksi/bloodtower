@@ -185,4 +185,43 @@ describe("pr-body-guard: backticks and $ in the body", () => {
     // A single-quoted body inside the script stays literal.
     assert.equal(status(`bash -c ${sq(`gh pr create --title x --body ${sq(body())}`)}`), ALLOWED);
   });
+
+  it("does not block heredocs paired with non-create gh pr commands", () => {
+    assert.equal(
+      status(
+        "cat > /tmp/r.md <<'EOF'\nAdvisor verdict\nEOF\ngh pr comment 1352 --body-file /tmp/r.md",
+      ),
+      ALLOWED,
+    );
+    assert.equal(
+      status("cat > /tmp/b.md <<'EOF'\nUpdated body\nEOF\ngh pr edit 1352 --body-file /tmp/b.md"),
+      ALLOWED,
+    );
+    assert.equal(
+      status("python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['gh', 'pr', 'list'])\nEOF"),
+      ALLOWED,
+    );
+  });
+
+  it("skips Bloodtower For Bob enforcement when -R/--repo targets a companion repo", () => {
+    assert.equal(
+      status(`gh pr create -R bpaksi/bloodtower-pack-base --title x --body ${sq(NO_SECTION)}`),
+      ALLOWED,
+    );
+    assert.equal(
+      status(
+        `gh -R bpaksi/bloodtower-pack-ruined-keep pr create --title x --body ${sq(NO_SECTION)}`,
+      ),
+      ALLOWED,
+    );
+    assert.equal(
+      status(`gh pr create --repo=bpaksi/gamefoundry --title x --body ${sq(NO_SECTION)}`),
+      ALLOWED,
+    );
+    // Still enforces Bloodtower when -R names bpaksi/bloodtower.
+    assert.equal(
+      status(`gh pr create -R bpaksi/bloodtower --title x --body ${sq(NO_SECTION)}`),
+      BLOCKED,
+    );
+  });
 });

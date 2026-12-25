@@ -573,6 +573,67 @@ export const timeline = (view) =>
 const runGit = (args) =>
   execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
+const CRITICAL_TEST_PATH =
+  /(^|[./_-])(security|auth|permissions?|guards?|gates?)([./_-]|$)|merge-policy|forgekit\.yml|\.github\/workflows|\.agents\/hooks/i;
+
+/**
+ * True when a single-parent commit `commitSha` over `parentSha` touches only non-sensitive test
+ * files, deletes no test file, adds no skip/only/.fails marker, and removes no test case.
+ * Fails closed on any unreadable diff or unexpected path.
+ */
+const isSafeTestOnlyCommit = (parentSha, commitSha, git) => {
+  const statusOut = git([
+    "diff-tree",
+    "--no-commit-id",
+    "--name-status",
+    "-r",
+    "-M",
+    parentSha,
+    commitSha,
+  ]);
+  const entries = statusOut
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (entries.length === 0) return false;
+  for (const entry of entries) {
+    const [status, ...paths] = entry.split("\t");
+    if (!status || status.startsWith("D") || paths.length === 0) return false;
+    for (const path of paths) {
+      if (!isTest(path) || sensitive(path) || alwaysBob(path) || CRITICAL_TEST_PATH.test(path)) {
+        return false;
+      }
+    }
+  }
+  const parsed = parseDiff(git(["diff", parentSha, commitSha]));
+  if (!parsed) return false;
+  for (const [, added] of parsed.added) {
+    if (added.some((line) => SKIP_MARKER.test(line))) return false;
+  }
+  for (const [path, removed] of parsed.removed) {
+    const kept = new Set((parsed.added.get(path) ?? []).map((line) => line.trim()));
+    if (removed.some((line) => TEST_DECL.test(line) && !kept.has(line.trim()))) return false;
+  }
+  return true;
+};
+
+const isCleanMainMerge = (cur, p1, p2, git) => {
+  let onMain = false;
+  for (const ref of ["origin/main", "main"]) {
+    try {
+      git(["merge-base", "--is-ancestor", p2, ref]);
+      onMain = true;
+      break;
+    } catch {
+      // Try next main ref.
+    }
+  }
+  if (!onMain) return false;
+  const mergeTree = git(["merge-tree", "--write-tree", p1, p2]).split(/\s+/)[0];
+  const curTree = git(["rev-parse", `${cur}^{tree}`]);
+  return Boolean(mergeTree && mergeTree === curTree);
+};
+
 /**
  * Walks up to 5 first-parent clean merges of `origin/main` (or `main`) from `headSha`.
  * Only merges whose tree matches `git merge-tree --write-tree p1 p2` exactly qualify,
@@ -586,22 +647,40 @@ export const cleanMergeAncestors = (headSha, git = runGit) => {
       const parts = git(["rev-list", "--parents", "-n", "1", cur]).split(/\s+/);
       if (parts.length !== 3) break;
       const [, p1, p2] = parts;
-      let onMain = false;
-      for (const ref of ["origin/main", "main"]) {
-        try {
-          git(["merge-base", "--is-ancestor", p2, ref]);
-          onMain = true;
-          break;
-        } catch {
-          // Try next main ref.
-        }
-      }
-      if (!onMain) break;
-      const mergeTree = git(["merge-tree", "--write-tree", p1, p2]).split(/\s+/)[0];
-      const curTree = git(["rev-parse", `${cur}^{tree}`]);
-      if (!mergeTree || mergeTree !== curTree) break;
+      if (!isCleanMainMerge(cur, p1, p2, git)) break;
       ancestors.push(p1);
       cur = p1;
+    } catch {
+      break;
+    }
+  }
+  return ancestors;
+};
+
+/**
+ * Walks up to 5 first-parent commits from `headSha` that safely carry forward earlier approvals:
+ * either a verified clean merge of `origin/main` (or `main`), or a verified non-sensitive
+ * test-only follow-up commit (no deleted/skipped tests, no removed test cases).
+ */
+export const carryForwardAncestors = (headSha, git = runGit) => {
+  const ancestors = [];
+  let cur = headSha;
+  for (let i = 0; i < 5 && cur; i += 1) {
+    try {
+      const parts = git(["rev-list", "--parents", "-n", "1", cur]).split(/\s+/);
+      if (parts.length === 3) {
+        const [, p1, p2] = parts;
+        if (!isCleanMainMerge(cur, p1, p2, git)) break;
+        ancestors.push(p1);
+        cur = p1;
+      } else if (parts.length === 2) {
+        const [, p1] = parts;
+        if (!isSafeTestOnlyCommit(p1, cur, git)) break;
+        ancestors.push(p1);
+        cur = p1;
+      } else {
+        break;
+      }
     } catch {
       break;
     }
@@ -651,7 +730,7 @@ export const loadPr = (number, gh, git = runGit) => {
     changedFiles: view.changedFiles,
     diff,
     comments: timeline(view),
-    approvedAncestors: cleanMergeAncestors(view.headRefOid, git),
+    approvedAncestors: carryForwardAncestors(view.headRefOid, git),
     issue: issues[0] ?? null,
     issues,
     unreadIssues,
@@ -884,7 +963,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (mode === "--reviews") {
       const [number] = prNumbers(rest);
       const pr = loadPr(number, realGh);
-      console.log(JSON.stringify({ head: pr.headSha, ...reviewPlan(pr) }));
+      console.log(
+        JSON.stringify({
+          head: pr.headSha,
+          approvedAncestors: pr.approvedAncestors,
+          ...reviewPlan(pr),
+        }),
+      );
     } else if (mode === "--dry-run") {
       for (const line of dryRun(prNumbers(rest), realGh)) console.log(line);
     } else if (mode === "--apply") {

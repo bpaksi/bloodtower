@@ -170,37 +170,80 @@ const markLiterals = (command) => {
 /** The command with quotes and escapes taken out, to look for gh and pr however they are spelt. */
 const flat = (command) => command.replace(/\\\n|['"\\]/g, "");
 
-/** The arguments after gh's `-R <repo>` / `--repo <repo>` / `--repo=<repo>`, which may come first. */
-const pastRepoFlag = (args) => {
+/**
+ * The arguments after gh's `-R <repo>` / `--repo <repo>` / `--repo=<repo>`, which may come first,
+ * along with the explicit repo target if one was passed.
+ */
+const parseRepoFlag = (args) => {
   let i = 0;
+  let repo = null;
   while (i < args.length) {
-    if (args[i] === "-R" || args[i] === "--repo") i += 2;
-    else if (args[i].startsWith("--repo=") || /^-R./.test(args[i])) i += 1;
-    else break;
+    if (args[i] === "-R" || args[i] === "--repo") {
+      repo = args[i + 1] ?? null;
+      i += 2;
+    } else if (args[i].startsWith("--repo=")) {
+      repo = args[i].slice("--repo=".length);
+      i += 1;
+    } else if (/^-R./.test(args[i])) {
+      repo = args[i].slice(2);
+      i += 1;
+    } else break;
   }
-  return args.slice(i);
+  return { repo, args: args.slice(i) };
+};
+
+/** Also finds `-R` / `--repo` when passed after `gh pr create` (e.g. `gh pr create -R owner/repo`). */
+const repoTarget = (beforeRepo, afterArgs) => {
+  let repo = beforeRepo;
+  for (let i = 0; i < afterArgs.length; i++) {
+    const arg = afterArgs[i];
+    if (arg === "-R" || arg === "--repo") {
+      repo = afterArgs[++i] ?? repo;
+    } else if (arg.startsWith("--repo=")) {
+      repo = arg.slice("--repo=".length);
+    } else if (/^-R./.test(arg)) {
+      repo = arg.slice(2);
+    }
+  }
+  return repo;
+};
+
+/** True when `-R`/`--repo` explicitly targets a repository other than Bloodtower. */
+const isOtherRepo = (repo) => {
+  if (!repo) return false;
+  const clean = restoreLiterals(repo)
+    .trim()
+    .toLowerCase()
+    .replace(/\.git$/, "");
+  if (!clean) return false;
+  return clean !== "bpaksi/bloodtower" && !clean.endsWith("/bpaksi/bloodtower");
 };
 
 /**
  * The `gh pr create` (or `gh pr new`) calls in a shell command, looking inside `bash -c "..."`:
  * `{ verb, args, unreadable }`, with literal backticks and `$` still as their stand-ins.
- * When the guard cannot follow the command's quoting and the command mentions gh and pr, it
- * returns one call with `unreadable` set, so the guard refuses the whole command.
+ * When the guard cannot follow the command's quoting and the command mentions gh, pr and create/new,
+ * it returns one call with `unreadable` set, so the guard refuses the whole command.
  */
 const createCalls = (command, depth = 0) => {
   const { text, unsure } = markLiterals(command);
   if (unsure) {
     const words = flat(command);
-    if (!/\bgh\b/.test(words) || !/\bpr\b/.test(words)) return [];
+    if (!/\bgh\b/.test(words) || !/\bpr\b/.test(words) || !/\b(?:create|new)\b/.test(words)) {
+      return [];
+    }
     const verb = /\bpr\s+new\b/.test(words) ? "new" : "create";
     return [{ verb, args: [], unreadable: unsure }];
   }
   const found = [];
   for (const { words } of splitCommands(text)) {
     const { name, args: all } = commandOf(words);
-    const args = name === "gh" ? pastRepoFlag(all) : all;
+    const { repo: beforeRepo, args } =
+      name === "gh" ? parseRepoFlag(all) : { repo: null, args: all };
     if (name === "gh" && args[0] === "pr" && CREATE.has(args[1])) {
-      found.push({ verb: args[1], args: args.slice(2) });
+      const rest = args.slice(2);
+      if (isOtherRepo(repoTarget(beforeRepo, rest))) continue;
+      found.push({ verb: args[1], args: rest });
     } else if (SHELLS.has(name) && depth < 3) {
       const at = args.indexOf("-c");
       if (at !== -1 && typeof args[at + 1] === "string") {

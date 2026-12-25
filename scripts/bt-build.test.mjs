@@ -93,6 +93,7 @@ test("loadRoster reads the bt-build SKILL.md roster table as the single reviewer
   assert.deepEqual(roster.advisor.map(keyOf), [
     "claudeAgent:claude-opus-5-6",
     "codex:gpt-6.3-astra",
+    "antigravity:gemini-4-neon",
   ]);
   assert.throws(() => parseRoster("# No roster here\n"), /Reviewer roster/);
   assert.throws(
@@ -159,7 +160,7 @@ test("reviewers returns only roster models for each pool and never Wright or Gro
       providers: FULL_PROVIDERS,
       wright: true,
     }).map(keyOf),
-    ["claudeAgent:claude-opus-5-6", "codex:gpt-6.3-astra"],
+    ["claudeAgent:claude-opus-5-6", "codex:gpt-6.3-astra", "antigravity:gemini-4-neon"],
   );
   // --advisor can run on small/standard issues too.
   assert.deepEqual(
@@ -168,7 +169,7 @@ test("reviewers returns only roster models for each pool and never Wright or Gro
       gate: "Advisor",
       providers: FULL_PROVIDERS,
     }).map(keyOf),
-    ["claudeAgent:claude-opus-5-6", "codex:gpt-6.3-astra"],
+    ["claudeAgent:claude-opus-5-6", "codex:gpt-6.3-astra", "antigravity:gemini-4-neon"],
   );
   assert.deepEqual(reviewers({ risk: "trivial", providers: FULL_PROVIDERS }), []);
   assert.deepEqual(reviewers({ risk: "trivial", gate: "Review A", providers: FULL_PROVIDERS }), []);
@@ -209,7 +210,7 @@ test("reviewers returns only roster models for each pool and never Wright or Gro
 });
 
 test("author exclusion prefers different providers and falls back to same provider only when exhausted", () => {
-  // Author is Claude: Advisor returns only Codex Astra while Astra is available.
+  // Author is Claude: Advisor returns Codex Astra and Gemini Neon while they are available.
   assert.deepEqual(
     reviewers({
       risk: "complex",
@@ -217,15 +218,26 @@ test("author exclusion prefers different providers and falls back to same provid
       author: "claudeAgent",
       providers: FULL_PROVIDERS,
     }).map(keyOf),
-    ["codex:gpt-6.3-astra"],
+    ["codex:gpt-6.3-astra", "antigravity:gemini-4-neon"],
   );
-  // When Codex is unavailable (usage limits), Advisor falls back to a fresh Claude Opus 5.6 session.
+  // When Codex is unavailable (usage limits), Advisor fails over to Gemini Neon.
   assert.deepEqual(
     reviewers({
       risk: "complex",
       gate: "Advisor",
       author: "claudeAgent",
       unavailable: ["codex"],
+      providers: FULL_PROVIDERS,
+    }).map(keyOf),
+    ["antigravity:gemini-4-neon"],
+  );
+  // When both Codex and Antigravity are unavailable, Advisor falls back to a fresh Claude Opus 5.6 session.
+  assert.deepEqual(
+    reviewers({
+      risk: "complex",
+      gate: "Advisor",
+      author: "claudeAgent",
+      unavailable: ["codex", "antigravity"],
       providers: FULL_PROVIDERS,
     }).map(keyOf),
     ["claudeAgent:claude-opus-5-6"],
@@ -257,7 +269,7 @@ test("author exclusion prefers different providers and falls back to same provid
       risk: "complex",
       gate: "Advisor",
       author: "claudeAgent",
-      unavailable: ["codex", "claudeAgent"],
+      unavailable: ["codex", "antigravity", "claudeAgent"],
       providers: FULL_PROVIDERS,
     }),
     [],
@@ -409,7 +421,10 @@ test("CLI reviewers and advisor-gate subcommands work end to end", () => {
     encoding: "utf8",
   });
   assert.equal(rev.status, 0, rev.stderr);
-  assert.deepEqual(JSON.parse(rev.stdout).map(keyOf), ["codex:gpt-6.3-astra"]);
+  assert.deepEqual(JSON.parse(rev.stdout).map(keyOf), [
+    "codex:gpt-6.3-astra",
+    "antigravity:gemini-4-neon",
+  ]);
 
   const gate = spawnSync(process.execPath, [SCRIPT, "advisor-gate"], {
     input: JSON.stringify({ flag: true, comments: [] }),
