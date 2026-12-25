@@ -116,6 +116,7 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .agents/skills/bt-assets/SKILL.md             # Bloodtower: how a story's media is made in T3 and taken in and approved in ArtDesign
 .agents/skills/beat-research/SKILL.md         # Bloodtower: choose references for one piece of a beat, from the prompt ArtDesign copies
 .agents/skills/beat-make/SKILL.md             # Bloodtower: take a painting apart into a stack, or make a voice, music or ambience
+.agents/skills/beat-build/SKILL.md            # Bloodtower: build a whole beat in its pack, with ArtDesign closed
 .agents/skills/bt-build/SKILL.md              # Bloodtower: build plan issues in this T3 thread, delegating only independent reviews, cap 2
 .agents/skills/bt-design-session/SKILL.md     # Bloodtower: a game-design session in its own worktree, one question at a time, one card commit per ruling
 .agents/skills/cleanup-worktrees/SKILL.md     # run `pnpm cleanup:worktrees`, show the table, remove the SAFE rows after Bob's OK

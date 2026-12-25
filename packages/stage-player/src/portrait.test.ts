@@ -1,6 +1,6 @@
 import type { Presentation, RuntimeAsset } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
-import { MOUTH_FRAMES, mouthFrame, resolveSpeaker } from "./portrait.ts";
+import { mouthFrame, OLD_MOUTH_FRAMES, resolveSpeaker } from "./portrait.ts";
 
 const pool = (...refs: string[]) => ({
   type: "pool" as const,
@@ -78,13 +78,13 @@ describe("mouthFrame", () => {
 
   it("follows the voice level when one is given", () => {
     expect(mouthFrame(0, true, 0)).toBe(0);
-    expect(mouthFrame(0, true, 1)).toBe(MOUTH_FRAMES - 1);
+    expect(mouthFrame(0, true, 1)).toBe(OLD_MOUTH_FRAMES - 1);
     expect(mouthFrame(0, true, 0.5)).toBeGreaterThan(0);
   });
 
   it("cycles through open frames over time while speaking with no level", () => {
     const frames = new Set(Array.from({ length: 12 }, (_, i) => mouthFrame(i * 90, true)));
     expect(frames.size).toBeGreaterThan(1);
-    for (const f of frames) expect(f).toBeLessThan(MOUTH_FRAMES);
+    for (const f of frames) expect(f).toBeLessThan(OLD_MOUTH_FRAMES);
   });
 });

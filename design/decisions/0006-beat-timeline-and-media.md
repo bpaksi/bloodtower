@@ -73,7 +73,7 @@ Any clip may have a `row`, counted from 0. A `ref` may be a pool, and then every
 - **Transitions** belong to the picture they lead into: `cut` (the default), `crossfade`, `through-black`, `flash`, `wipe`. Only the first picture may use `through-black` with nothing before it. With reduced motion, `flash` and `wipe` become a crossfade. A crossfade between two pictures that only touch starts from the last frame of the first. In a gap between two pictures the first one holds.
 - **Movement** names its picture. With `fit`, or with no times at all, it lasts as long as that picture, and has no time of its own. Otherwise it has a start and a length, and the picture holds still before and after. Moves are `drift-right`, `drift-left`, `push-in`, `pull-out` and `rise`. A `camera` saved on an image still plays when no movement names that picture.
 - **Dialogue** is voiced, or a caption alone when `voice` is left out. Both are complete. Whether a line should be voiced follows DEC-349.
-- **A mouth** follows its line and has no time of its own. When the picture has no mouth place for that character, the player draws the character's portrait, in the clip's mood, and the mouth over the picture. The portrait comes when the line starts and stays until another mouth clip's line starts or the next beat, as a composite's speaker does.
+- **A mouth** follows its line and has no time of its own. When a picture on show during the line has a place for that character's mouth, the mouth is drawn there and no portrait comes ([Talking faces](#talking-faces)). When the picture has no mouth place for that character, the player draws the character's portrait, in the clip's mood, and the mouth over the picture. The portrait comes when the line starts and stays until another mouth clip's line starts or the next beat, as a composite's speaker does.
 - **Sound:** ambience and music repeat to fill their clip. A voice and an effect play once.
 - **After the end** the last picture holds, unless the beat has another ending ([0007](0007-living-beats.md#endings)). Ambience and music that reach the end with no fade-out carry on until the next beat, as a chain's do today. A fade-out ends them, and everything else stops. A timeline with no picture leaves up the one before.
 - **A Tower clip** is only reported by the player, which never drives the Tower itself. In the game the host plays it. ArtDesign plays it on the real Tower once Bob has pressed Connect ([0007](0007-living-beats.md#the-tower)).
@@ -105,6 +105,23 @@ An `image` may be a **stack** of 3 or 4 images laid over each other, back to fro
 - The image holds the place, size and tilt of each character's mouth. A mouth has eight pictures. The mouth map belongs to one recording and sits beside it.
 - One speaker's mouth moves at a time. On words another speaker says, it stays closed.
 
+```json
+"road-tomas":   { "kind": "image", "file": "…", "talks": { "tomas": {
+                    "x": 0.41, "y": 0.36, "width": 0.05, "tilt": -4, "chin": 0.42, "mouths": "tomas-mouths" } } },
+"tomas-mouths": { "kind": "mouth_set", "file": "…", "frames": 8 },
+"vo-ask":       { "kind": "voice", "file": "…", "mouth_map": "assets/vo-ask.mouth.json", "parts": [
+                    { "who": "tomas", "words": "“Is it far?”", "startMs": 0, "endMs": 1200 },
+                    { "who": "narrator", "words": "he asks.", "spoken": "he asks…", "startMs": 1200, "endMs": 2300 } ] }
+```
+
+- **`talks`** is on an `image` or a `portrait`, by character. `x` and `y` are the middle of the mouth and `width` how wide it is drawn, as shares of the painting. `tilt` is in degrees, clockwise. Nothing of a mouth is drawn below `chin`. On a stack, `image` is the image it moves with, counted from 0 at the back, and nearer images cover it. `off` keeps the place and turns talking off. `check` means the picture changed since: the mouth stays closed until somebody looks.
+- **`frames`** is how many pictures a mouth set holds, side by side: 8, or 4 when it is left out. In a set of eight, X and A show the first and B to H the rest in order. A set of four shows the nearest of its four.
+- **`mouth_map`** is a JSON file: `sha256` and `seconds` of its recording, and `shapes`, each with its `shape`, `start` and `end` in seconds.
+- **`parts`** say who says what in a recording. `words` are the story's, and `spoken` is how they sound where that differs. The compiler strips both and keeps `who` and the times. Parts with no times have not been heard yet, so nobody's mouth moves on them.
+- **`still`** on a dialogue clip keeps every mouth closed on that line.
+- In a scene a mouth moves only by its map. With no map it stays closed, and nothing is drawn over the painting. A portrait keeps its plain talking cycle.
+- What belongs to a file goes with it. A new recording drops its `mouth_map` and the times of its `parts`. A new picture sets `check` on each of its `talks`. Old files are kept in `rejects`.
+
 ### Context and style
 A beat binding has an optional `context` (what happens) and `style`. A pack has an optional `style`. A beat uses its own style, then its story's, then the base pack's. These are authoring words, and the compiler strips them.
 
@@ -119,6 +136,9 @@ Each is an error with its rule and a stable code, in a dev compile too. The `TL-
 | ST-4 | A back that is see-through anywhere, or drifts |
 | ST-5 | A nearer image with nothing see-through |
 | ST-6 | A `travel` past the spare |
+| TK-1 | A part with half its times, one that ends before it starts, or two that overlap |
+| TK-2 | A `mouth_map` that is missing, cannot be read or belongs to another recording, or a part past the recording's end |
+| TK-3 | A mouth of nobody in the pack, one with something else than a `mouth_set`, or one on a stack that does not say which of its images it is on |
 | TL-1 | A timeline with no clips, or two clips with one `id` |
 | TL-2 | An asset on a track that does not play its kind |
 | TL-3 | Clips that overlap on one row, or pictures that overlap for longer than the transition |

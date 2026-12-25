@@ -1,8 +1,14 @@
 // Which file each clip of a timeline plays: its pools drawn, its speakers resolved. Pure.
-import type { CameraMove, ClipOf, StackLayer, Timeline, Track } from "@dark-tower/pack-core";
-import { TRACK_KINDS } from "@dark-tower/pack-core";
-import { type PlanOptions, resolveAsset, type StageLibrary, type StageMedia } from "./plan.ts";
-import { type ResolvedSpeaker, resolveSpeaker } from "./portrait.ts";
+import type { CameraMove, ClipOf, StackLayer, Talk, Timeline, Track } from "@dark-tower/pack-core";
+import { clipsOn, TRACK_KINDS } from "@dark-tower/pack-core";
+import {
+  type PlanOptions,
+  resolveAsset,
+  type StageLibrary,
+  type StageMedia,
+  voiceMedia,
+} from "./plan.ts";
+import { type PlacedMouth, placedMouth, type ResolvedSpeaker, resolveSpeaker } from "./portrait.ts";
 
 export type CastPicture = {
   readonly id: string;
@@ -12,6 +18,8 @@ export type CastPicture = {
   /** The stack's images, back to front, each with its own address. */
   readonly layers?: readonly (StackLayer & { readonly url: string })[] | undefined;
   readonly camera?: CameraMove | undefined;
+  /** Where characters have their mouths on it, by character. */
+  readonly talks?: Readonly<Record<string, Talk>> | undefined;
 };
 
 export type CastSound = { readonly id: string; readonly url: string; readonly media: StageMedia };
@@ -29,12 +37,29 @@ export type CastIssue = {
   readonly message: string;
 };
 
+/** The pictures on show at any time while a line plays. */
+export const picturesDuring = (
+  timeline: Timeline,
+  line: ClipOf<"dialogue">,
+): ClipOf<"picture">[] => {
+  const pictures = clipsOn(timeline, "picture");
+  const end = line.startMs + line.durationMs;
+  return pictures.filter(
+    (clip, index) =>
+      clip.startMs < end &&
+      (pictures[index + 1]?.startMs ?? Number.POSITIVE_INFINITY) > line.startMs,
+  );
+};
+
 /** What every clip plays, by clip id. A clip that cannot play is left out and has an issue. */
 export type Cast = {
   readonly pictures: ReadonlyMap<string, CastPicture>;
   readonly sounds: ReadonlyMap<string, CastSound>;
   readonly lines: ReadonlyMap<string, CastLine>;
+  /** The portrait of each mouth clip. One whose character has a place in the picture has none. */
   readonly speakers: ReadonlyMap<string, ResolvedSpeaker>;
+  /** Mouths in a scene: picture clip, then character. */
+  readonly faces: ReadonlyMap<string, ReadonlyMap<string, PlacedMouth>>;
   readonly cues: ReadonlyMap<string, string>;
   readonly issues: readonly CastIssue[];
 };
@@ -53,6 +78,7 @@ export function castTimeline(
   const sounds = new Map<string, CastSound>();
   const lines = new Map<string, CastLine>();
   const speakers = new Map<string, ResolvedSpeaker>();
+  const faces = new Map<string, Map<string, PlacedMouth>>();
   const cues = new Map<string, string>();
   const issues: CastIssue[] = [];
   const urlOf = (file: string): string => library.resolveUrl?.(file) ?? file;
@@ -98,7 +124,7 @@ export function castTimeline(
     return {
       captionId: caption?.id,
       caption: caption?.asset.text,
-      voice: voice && { id: voice.id, url: voice.url, media: voice.media },
+      voice: voice && { id: voice.id, url: voice.url, media: voiceMedia(voice.id, voice.asset) },
     };
   };
 
@@ -115,6 +141,7 @@ export function castTimeline(
           media: layers === undefined ? media : { ...media, stack: asset.stack },
           layers,
           camera: asset.camera,
+          talks: asset.talks,
         });
         break;
       }
@@ -149,7 +176,18 @@ export function castTimeline(
         break;
     }
   }
-  return { pictures, sounds, lines, speakers, cues, issues };
+  // The portrait comes over the scene only for somebody who is not in it (decision 0006).
+  for (const clip of clipsOn(timeline, "mouth")) {
+    const spoken = clipsOn(timeline, "dialogue").find((other) => other.id === clip.follows);
+    if (spoken === undefined) continue;
+    for (const picture of picturesDuring(timeline, spoken)) {
+      const found = placedMouth(library, pictures.get(picture.id)?.talks, clip.character);
+      if (found === undefined) continue;
+      speakers.delete(clip.id);
+      faces.set(picture.id, (faces.get(picture.id) ?? new Map()).set(clip.character, found));
+    }
+  }
+  return { pictures, sounds, lines, speakers, faces, cues, issues };
 }
 
 /** The stage channel a track's bed belongs to. */

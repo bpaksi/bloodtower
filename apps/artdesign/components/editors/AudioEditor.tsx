@@ -12,9 +12,9 @@ import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { ownerOf, PREVIEW_ID, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import type { Notice } from "../api.ts";
-import { canDecode, decode, Unopened } from "../easel/sound/decode.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
 import { freshUrl, MediaProblem, type MediaTrouble, useMediaProblem } from "../MediaProblem.tsx";
+import { canDecode, decode, Unopened } from "../takes/decode.ts";
 import { poolsWith } from "./GameArtModal.tsx";
 import {
   assetWrites,
@@ -37,6 +37,9 @@ import { LineTimingNote, StagePreview, useAnchors } from "./StagePreview.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 type Pool = Extract<SourceAsset, { type: "pool" }>;
+
+/** An earlier mouth map is kept with the takes that were replaced, and is nothing to hear (#1279). */
+const isMap = (file: string) => file.endsWith(".json");
 
 const MEDIA_ERRORS: Record<number, string> = {
   1: "MEDIA_ERR_ABORTED",
@@ -356,7 +359,7 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
                   pools={poolsWith(ctx.rows, ctx.row.id)}
                   takes={{
                     file: draft.file,
-                    rejects: draft.rejects ?? [],
+                    rejects: (draft.rejects ?? []).filter((file) => !isMap(file)),
                     render: (file) => (
                       <Audition src={url(file)} label={file} onError={ctx.notify} />
                     ),
@@ -364,7 +367,8 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
                       const next: Atomic = { ...draft, status: isDraft ? "draft" : draft.status };
                       if (file === undefined) delete next.file;
                       else next.file = file;
-                      if (rejects.length > 0) next.rejects = rejects;
+                      const kept = [...rejects, ...(draft.rejects ?? []).filter(isMap)];
+                      if (kept.length > 0) next.rejects = kept;
                       else delete next.rejects;
                       setDraft(next);
                     },
@@ -570,17 +574,6 @@ export function PoolStudio({ ctx, pool }: { ctx: EditorContext; pool: Pool }) {
       <InspectorTabs
         tabs={[
           { id: "variants", label: "Variants", content: <PoolEditor ctx={staged} pool={draft} /> },
-          {
-            id: "media",
-            label: "Media & Takes",
-            content: (
-              <p className="muted small" role="note">
-                {dirty
-                  ? "Save or discard first to use the AI helper's variant ideas."
-                  : "The AI helper's variant ideas show below. Add and reorder under Variants."}
-              </p>
-            ),
-          },
         ]}
       />
       <SaveBar

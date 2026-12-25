@@ -164,7 +164,6 @@ button.ghost {
 }
 
 .studio-shell,
-.easel-layer,
 .home-layer,
 .desk,
 .list-layer {
@@ -1011,19 +1010,8 @@ table.matrix td.selected {
   padding: 8px 16px;
 }
 
-.row-studio .redo,
-.row-studio .ai-prompt,
-.row-studio .ai-variants {
+.row-studio .redo {
   margin-top: 8px;
-}
-
-.ideas {
-  padding-left: 18px;
-  font-size: 12px;
-}
-
-.idea-add {
-  margin-left: 6px;
 }
 
 .compile-failed,
@@ -1222,26 +1210,4 @@ table.matrix td.selected {
 }
 .draft-strip:empty {
   display: none;
-}
-
-.candidates {
-  padding: 14px 16px;
-  border-top: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.candidates summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.candidates input {
-  display: block;
-  margin-block: 8px;
-  max-width: 100%;
-}
-.candidates > div {
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-.candidates p {
-  margin: 6px 0 10px;
 }

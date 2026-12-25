@@ -55,6 +55,41 @@
   will-change: transform;
 }
 
+/* A mouth moves with one image of its picture: this box is the image's, and takes its place. */
+.stage-carrier {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.stage-carrier,
+.stage-speaker {
+  container-type: size;
+}
+
+/* The painting's own shape inside the frame, as `object-fit` draws it. */
+.stage-face {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+  transform: translate(-50%, -50%);
+}
+.stage-face[data-fit="contain"] {
+  width: min(100cqw, 100cqh * var(--ratio));
+}
+
+.stage-talk {
+  position: absolute;
+  overflow: hidden;
+}
+.stage-talk > img {
+  display: block;
+  height: auto;
+  max-width: none;
+}
+
 .stage-veil {
   z-index: 2;
   opacity: 0;

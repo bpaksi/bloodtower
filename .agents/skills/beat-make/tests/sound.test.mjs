@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, it } from "node:test";
-import { CHARGE, estimateOf, make, voiceCharge, voiceCommand } from "../sound.mjs";
+import { CHARGE, dollarsOf, estimateOf, make, voiceCharge, voiceCommand } from "../sound.mjs";
 
 const never = () => assert.fail("nothing may be sent");
 const MP3 = Buffer.concat([Buffer.from("ID3"), Buffer.alloc(2000)]);
@@ -126,4 +126,118 @@ describe("sound", () => {
       assert.equal(calls, 1);
       assert.deepEqual(await readdir(out), ["words.txt"]);
     });
+});
+
+describe("a list of sounds", () => {
+  const items = [
+    { name: "line-1", kind: "voice", words: "They came at dusk.", voice: "Kore" },
+    { name: "low-wind", kind: "ambience", words: "Low wind" },
+    { name: "cello", kind: "music", words: "One low cello" },
+  ];
+  let list;
+  beforeEach(async () => {
+    list = join(out, "list.json");
+    await writeFile(list, JSON.stringify(items));
+  });
+  const run = (parts = {}, ...more) =>
+    make(["list", "--list", list, "--out", out, ...more], {
+      key: "secret",
+      fetcher: never,
+      run: never,
+      ...parts,
+    });
+  const codeIn = (text) => /--yes ([0-9a-f]{8})/.exec(text)[1];
+  const voice = async (command) => {
+    await writeFile(command[command.indexOf("--out") + 1], "sound");
+    return { code: 0, errors: "" };
+  };
+
+  it("prices each sound and the total, and sends nothing without a yes", async () => {
+    const text = await run();
+    assert.match(text, /- line-1: voice .*about \$0\.03/);
+    assert.match(text, /Total: about \$0\.23/);
+    assert.match(text, /Nothing was sent/);
+    assert.equal(
+      dollarsOf({ kind: "voice", model: "gemini-3.8-flash-tts", words: "a ".repeat(250) }),
+      0.09,
+    );
+    await writeFile(list, JSON.stringify([{ ...items[0], model: "new-voice" }]));
+    assert.match(await run(), /price not known.*\nThe total is not known/s);
+  });
+
+  it("makes exactly the list the yes was for, once", async () => {
+    const code = codeIn(await run());
+    await writeFile(list, JSON.stringify([{ ...items[0], words: "Changed." }, items[1]]));
+    await assert.rejects(run({}, "--yes", code), /yes was for another list/);
+    await writeFile(list, JSON.stringify(items));
+    let calls = 0;
+    const parts = {
+      run: voice,
+      fetcher: async () => {
+        calls += 1;
+        return answer(200, made(MP3));
+      },
+    };
+    assert.match(
+      await run(parts, "--yes", code),
+      /line-1-1\.wav\n.*low-wind-1\.mp3\n.*cello-1\.mp3/,
+    );
+    assert.equal(calls, 2);
+    assert.match(await run(), /cello is made already.*Nothing is left to make/s);
+    await assert.doesNotReject(run({}, "--yes", code));
+  });
+
+  it("stops at a failure, and never sends what may have been charged again", async () => {
+    let calls = 0;
+    const fetcher = async () => {
+      calls += 1;
+      return answer(500, "oops");
+    };
+    const code = codeIn(await run());
+    await assert.rejects(run({ run: voice, fetcher }, "--yes", code), (error) => {
+      assert.match(error.message, /^low-wind: .*may have been charged/);
+      assert.match(error.message, /Made before that: .*line-1-1\.wav/);
+      return true;
+    });
+    assert.equal(calls, 1);
+    const after = await run();
+    assert.match(after, /low-wind was sent before.*left out/);
+    assert.match(after, /- cello: music/);
+    assert.doesNotMatch(after, /- low-wind|- line-1/);
+    await assert.rejects(run({ fetcher }, "--yes", code), /another list/);
+  });
+
+  it("may be asked again for what surely cost nothing", async () => {
+    await writeFile(list, JSON.stringify([items[2]]));
+    const code = codeIn(await run());
+    const refusing = async () => answer(400, "no");
+    await assert.rejects(run({ fetcher: refusing }, "--yes", code), /should not be charged/);
+    assert.equal(codeIn(await run()), code);
+  });
+
+  it("lets only one of two runs send a sound", async () => {
+    await writeFile(list, JSON.stringify([items[2]]));
+    const code = codeIn(await run());
+    let calls = 0;
+    const fetcher = async () => {
+      calls += 1;
+      return answer(200, made(MP3));
+    };
+    const both = await Promise.allSettled([1, 2].map(() => run({ fetcher }, "--yes", code)));
+    assert.equal(calls, 1);
+    assert.ok(both.some(({ status }) => status === "fulfilled"));
+    assert.match(await readFile(join(out, "cello.started"), "utf8"), /One low cello/);
+  });
+
+  it("refuses a list it cannot be sure of", async () => {
+    for (const bad of [
+      [],
+      [items[0], items[0]],
+      [{ ...items[0], name: "../x" }],
+      [{ ...items[0], key: "x" }],
+    ]) {
+      await writeFile(list, JSON.stringify(bad));
+      await assert.rejects(run(), /list|same name|needs a "name"|does not belong/);
+    }
+  });
 });

@@ -53,7 +53,7 @@ test("GameFoundry stopping shows within 30 seconds, and the rest still works", a
     await expect(status).toContainText("Ready");
     await status.click();
     const parts = page.getByRole("dialog", { name: "GameFoundry" });
-    for (const name of ["Open art", "Museums", "Your library", "AI helper"])
+    for (const name of ["Open art", "Museums", "Your library", "Concepts"])
       await expect(parts.getByText(name, { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await stop();

@@ -7,7 +7,7 @@ import { errorText, GfError } from "../errors.ts";
 import { digest } from "./pair.ts";
 
 export type Piece = { pack: string; row: string };
-export type Kind = "marks" | "boards" | "concepts" | "opinions";
+export type Kind = "marks" | "boards" | "concepts";
 
 /** The folder or file name a piece has in every store. */
 export const pieceKey = ({ pack, row }: Piece): string => digest(JSON.stringify([pack, row]));

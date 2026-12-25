@@ -2,6 +2,7 @@
 // Every one is a single write of the open pack's pack.json, and a story never writes the base.
 import type { SourceAsset } from "@dark-tower/pack-core";
 import {
+  ASSET_ID,
   type Authoring,
   type BeatOp,
   type PackBinding,
@@ -10,11 +11,12 @@ import {
 } from "../authoring.ts";
 import { GfError } from "../errors.ts";
 import { isObject, type Json } from "../objects.ts";
+import { takeOf } from "../placed.ts";
 import { type Opened, rawOf, refuseStale, writePack } from "./edit.ts";
 import type { Workspace } from "./packs.ts";
+import { placeTakes } from "./place-takes.ts";
 
 const KINDS = new Set(["image", "voice", "caption", "ambient", "music", "sfx"]);
-const ASSET_ID = /^[a-z0-9][a-z0-9._@~-]*$/;
 
 const text = (body: Json, name: string): string | undefined => {
   const value = body[name];
@@ -181,6 +183,8 @@ export async function applyBeat(
   const mine = old !== undefined && Object.hasOwn(assets, old) ? assets[old] : undefined;
   const isTimeline = isObject(mine) && (mine as { type?: unknown }).type === "timeline";
   let ref: string | undefined;
+  /** New pieces this save writes. One may hold a take from the author's draft. */
+  const fresh: Record<string, SourceAsset> = {};
   if (op.timeline === null && op.restore === null) {
     if (old === undefined) throw new GfError("GF_BAD_REQUEST", "This beat plays nothing already.");
   } else if (op.timeline === null) {
@@ -198,12 +202,24 @@ export async function applyBeat(
         isObject(piece) &&
         piece.type === "atomic" &&
         KINDS.has(String(piece.kind)) &&
-        piece.file === undefined &&
-        piece.status === undefined;
-      if (!ok) throw new GfError("GF_BAD_REQUEST", `"${id}" is not a new, empty piece.`);
-      if (rows.has(id) || Object.hasOwn(assets, id))
+        (takeOf(piece as SourceAsset) || (piece.file === undefined && piece.status === undefined));
+      if (!ok) throw new GfError("GF_BAD_REQUEST", `"${id}" is not a new piece.`);
+      const there = (Object.hasOwn(assets, id) ? assets[id] : undefined) as Json | undefined;
+      // An empty piece saved before takes the sound that was found for it.
+      const empty =
+        takeOf(piece as SourceAsset) !== undefined &&
+        there?.type === "atomic" &&
+        there.kind === piece.kind &&
+        there.file === undefined;
+      if (!empty && (there !== undefined || rows.has(id)))
         throw new GfError("GF_ASSET_EXISTS", `The pack already has a piece called ${id}.`);
-      assets[id] = piece;
+      // The page copied the rest when the sound was placed, and the words may have changed since.
+      const { file, status, lore } = piece as Extract<SourceAsset, { type: "atomic" }>;
+      const made = (
+        there === undefined ? piece : { ...(lore ? { lore } : {}), ...there, file, status }
+      ) as SourceAsset;
+      fresh[id] = made;
+      assets[id] = made;
     }
     // The beat's own timeline is written again. One that others play too is left to them.
     const uses = isTimeline && old !== undefined ? countOf({ ...raw, assets }, old) : 0;
@@ -221,7 +237,7 @@ export async function applyBeat(
   if (op.timeline === null && isTimeline && old !== undefined && old !== ref) {
     if (old.startsWith("beat.") && countOf(raw, old) === 0) delete assets[old];
   }
-  await writePack(ws, raw);
+  await placeTakes(ws, fresh, () => writePack(ws, raw));
   return { ref, authoring: moved };
 }
 

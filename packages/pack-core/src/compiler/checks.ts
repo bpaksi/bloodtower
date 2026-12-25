@@ -2,6 +2,7 @@ import { campaignTowerUnlockIssues } from "../campaign.ts";
 import { flagCoverageIssues, type LintStory, type PackIssue, questShapeIssues } from "../lint.ts";
 import type { Quest } from "../quest.ts";
 import { sceneDataIssues } from "../scenes.ts";
+import { NARRATOR_ID, partProblems } from "../talk.ts";
 import {
   endingRingIssues,
   nestedTimelineIssues,
@@ -159,6 +160,62 @@ export function maskIssues(pack: MergedPack): CompileIssue[] {
         `${beat}: uses mask ${id} of ${owner}, and ${pack.id} replaced its painting ${asset.mask_of}. Give the story its own mask.`,
       ),
     );
+  });
+}
+
+/**
+ * Talking pictures (decision 0006). TK-1: a recording's parts fit together and name people of the
+ * pack. TK-3: a mouth on a picture names a character, a set of mouths, and on a stack the image it
+ * moves with.
+ */
+export function talkIssues(pack: MergedPack): CompileIssue[] {
+  return Object.entries(pack.assets).flatMap(([id, asset]) => {
+    if (asset.type !== "atomic") return [];
+    const owner = pack.assetOwner[id] ?? pack.id;
+    const add = (rule: string, code: string, path: string, text: string) =>
+      issue("error", rule, code, owner, `assets.${id}.${path}`, `${rule}: ${id}: ${text}`);
+    const unknown = (who: string) => who !== NARRATOR_ID && !Object.hasOwn(pack.characters, who);
+    const parts = asset.parts ?? [];
+    return [
+      ...partProblems(parts).map((text) => add("TK-1", "talk-parts", "parts", text)),
+      ...parts.flatMap(({ who }, index) =>
+        unknown(who)
+          ? [add("TK-1", "talk-parts", `parts.${index}`, `${who} is nobody in this pack.`)]
+          : [],
+      ),
+      ...Object.entries(asset.talks ?? {}).flatMap(([who, talk]) => {
+        const wrong = (text: string) => add("TK-3", "talk-place", `talks.${who}`, text);
+        const found = [];
+        if (!Object.hasOwn(pack.characters, who)) {
+          found.push(wrong(`${who} talks here, and is nobody in this pack.`));
+        }
+        const { mouths, image } = talk;
+        const set =
+          mouths !== undefined && Object.hasOwn(pack.assets, mouths)
+            ? pack.assets[mouths]
+            : undefined;
+        // A missing one is reported with the pack's other references.
+        if (set !== undefined && (set.type !== "atomic" || set.kind !== "mouth_set")) {
+          const kind = set.type === "atomic" ? set.kind : set.type;
+          found.push(
+            wrong(`${who}'s mouths are ${mouths}, which is a ${kind} and not a mouth set.`),
+          );
+        }
+        const images = asset.stack?.length;
+        if (images !== undefined && image === undefined && !talk.check && !talk.off) {
+          found.push(wrong(`${who}'s mouth does not say which image of the stack it moves with.`));
+        } else if (image !== undefined && image >= (images ?? 0)) {
+          found.push(
+            wrong(
+              images === undefined
+                ? `${who}'s mouth is on image ${image}, and this is one flat picture.`
+                : `${who}'s mouth is on image ${image}, and the stack has ${images}, counted from 0.`,
+            ),
+          );
+        }
+        return found;
+      }),
+    ];
   });
 }
 

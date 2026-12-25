@@ -1,36 +1,23 @@
 "use client";
 
-// The Studio panel: what the open pack still needs and files for it, the local AI helper's state,
-// the pack's art direction and the drop zone for new files. Client code: it reaches the studio and
-// the AI helper only through the API routes. Nothing here approves an asset (DEC-384): every
-// take and every drop is a draft.
+// The Studio panel: what the open pack still needs and files for it, the pack's art direction and the
+// drop zone for new files. Client code: it reaches the studio only through the API routes. Nothing
+// here approves an asset (DEC-384): every take and every drop is a draft.
 import { useState } from "react";
-import type { DropSuggestion } from "../lib/ai-types.ts";
 import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
-import { guessDrop, kindsForMime } from "../lib/drop.ts";
+import { type DropSuggestion, guessDrop, kindsForMime } from "../lib/drop.ts";
 import type { Row } from "../lib/rows.ts";
 import { sendTake } from "./AddTake.tsx";
 import { asNotice, call, type Notice } from "./api.ts";
 import { type Opened, openedAt, useFollow } from "./opened.ts";
-import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
+import { addDraft, type StudioContext } from "./studio-context.ts";
 
 type Need = { gap: string; id?: string; path: string; message: string };
 /** What happened to each file added for an asset that already exists. */
 type Added = { made: string[]; failed: Notice[]; skipped: string[] };
 
 const TIMING = ".line.json";
-
-/** Images up to this size go to a vision model as a data URL. */
-const VISION_MAX_BYTES = 1.5 * 1024 * 1024;
-
-const dataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error(`cannot read ${file.name}`));
-    reader.readAsDataURL(file);
-  });
 
 const stemOf = (file: File): string => file.name.replace(/\.[^.]+$/, "");
 
@@ -45,7 +32,6 @@ type Dropped = {
   file: File;
   suggestion: DropSuggestion;
   tags: string;
-  fromAi: boolean;
 };
 
 function ArtDirection(props: {
@@ -67,7 +53,7 @@ function ArtDirection(props: {
   return (
     <>
       <label className="field">
-        <span>Art direction (feeds prompt drafts)</span>
+        <span>Art direction</span>
         <textarea rows={3} value={text} onChange={(event) => setText(event.target.value)} />
       </label>
       <button
@@ -89,8 +75,6 @@ export function StudioPanel(props: {
   /** Changes when the author discards their art direction for a newer one. */
   artKey: number;
   authoringOp: (op: AuthoringOp, from?: Opened) => Promise<boolean>;
-  onModel: (model: string) => void;
-  onRecheckAi: () => void;
 }) {
   const { ctx } = props;
   const [needs, setNeeds] = useState<Need[] | null>(null);
@@ -144,29 +128,17 @@ export function StudioPanel(props: {
       if (last !== undefined) ctx.afterWrite(last);
     });
 
-  /** Name each dropped file: the AI helper when it is up, else the file name. */
+  /** Name each dropped file after its file name. */
   const onFiles = (files: FileList | File[]) =>
     ctx.run("drop", async () => {
       const next: Dropped[] = [];
       for (const file of Array.from(files)) {
-        const guess = guessDrop(file, taken);
-        if (guess === undefined) {
+        const suggestion = guessDrop(file, taken);
+        if (suggestion === undefined) {
           throw {
             code: "GF_DROP_INVALID",
             message: `${file.name} (${file.type || "no type"}) is not an image or audio file.`,
           };
-        }
-        let suggestion = guess;
-        let fromAi = false;
-        if (aiReady(ctx)) {
-          const image =
-            file.type.startsWith("image/") && file.size <= VISION_MAX_BYTES
-              ? await dataUrl(file)
-              : undefined;
-          suggestion = await askAi<DropSuggestion>(ctx, "identify", {
-            file: { name: file.name, type: file.type, size: file.size, image },
-          });
-          fromAi = true;
         }
         taken.add(suggestion.id);
         next.push({
@@ -174,7 +146,6 @@ export function StudioPanel(props: {
           file,
           suggestion,
           tags: suggestion.tags.join(", "),
-          fromAi,
         });
       }
       setDropped((current) => [...current, ...next]);
@@ -234,8 +205,7 @@ export function StudioPanel(props: {
               {" "}
               · <span className={`compile-${compile.status}`}>last {compileLabel(compile)}</span>
             </>
-          )}{" "}
-          · AI {ctx.ai === null ? "on demand" : ctx.ai.available ? `on (${ctx.ai.model})` : "off"}
+          )}
         </span>
       </summary>
 
@@ -295,34 +265,8 @@ export function StudioPanel(props: {
           )}
         </section>
 
-        <section aria-label="AI helper">
-          <h3>AI helper</h3>
-          {ctx.ai === null ? (
-            <p className="muted small">Connect only when you want assistance.</p>
-          ) : ctx.ai.available ? (
-            <label className="field inline">
-              <span>Model</span>
-              <select
-                value={ctx.aiModel || ctx.ai.model}
-                onChange={(e) => props.onModel(e.target.value)}
-              >
-                {[...new Set([ctx.ai.model, ...ctx.ai.models])].map((model) => (
-                  <option key={model} value={model}>
-                    {model}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <p className="muted small">
-              Off: {ctx.ai.reason}. Start Gamefoundry (set <code>GAMEFOUNDRY_URL</code> if it is not
-              on port 8000) or point <code>ARTDESIGN_AI_URL</code> at another OpenAI-compatible
-              server.
-            </p>
-          )}
-          <button type="button" disabled={ctx.busy} onClick={props.onRecheckAi}>
-            Check again
-          </button>
+        <section aria-label="Art direction">
+          <h3>Art direction</h3>
           <ArtDirection
             key={props.artKey}
             rows={ctx.rows}
@@ -348,8 +292,7 @@ export function StudioPanel(props: {
               void onFiles(event.dataTransfer.files);
             }}
           >
-            Drop images or audio here
-            {aiReady(ctx) ? " (the AI helper suggests a name and tags)" : ""}, or{" "}
+            Drop images or audio here, or{" "}
             <label className="link">
               pick files
               <input
@@ -367,10 +310,7 @@ export function StudioPanel(props: {
           </div>
           {dropped.map((item, index) => (
             <fieldset key={item.key} className="drop-item">
-              <legend className="mono">
-                {item.file.name}
-                {item.fromAi && <span className="muted small"> · AI suggestion</span>}
-              </legend>
+              <legend className="mono">{item.file.name}</legend>
               <label className="field">
                 <span>Id</span>
                 <input

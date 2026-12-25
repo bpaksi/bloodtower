@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { readPack } from "./support/packs.ts";
-import { addTake, easel, onStory, openPiece, takes, tone, view } from "./support/takes.ts";
+import { addTake, alone, dock, onStory, openPiece, takes, tone, tool } from "./support/takes.ts";
 import { workspace } from "./support/workspace.ts";
 
 const { storyDir } = workspace();
@@ -48,25 +48,35 @@ test("takes switch at the same moment and loudness, and one that cannot be measu
     writeFileSync(pack, JSON.stringify(data));
     const before = readFileSync(pack);
     await openPiece(page, `assets:${id}`);
-    await expect(page.locator(".easel-words")).toHaveText("The gate is shut.");
-    await expect(page.getByText("No recording yet.")).toBeVisible();
-    const choose = page.getByLabel("Choose a recording");
-    const side = page.getByRole("complementary", { name: "Beside the piece" });
-    await choose.setInputFiles([
-      { name: "loud.wav", mimeType: "audio/wav", buffer: tone(8, 0.5) },
-      { name: "quiet.wav", mimeType: "audio/wav", buffer: tone(8, 0.125) },
-      { name: "short.wav", mimeType: "audio/wav", buffer: tone(0.2, 0.5) },
-      { name: "broken.wav", mimeType: "audio/wav", buffer: Buffer.from("RIFF") },
-    ]);
+    await expect(alone(page).locator(".alone-words")).toHaveText("The gate is shut.");
+    await dock(page)
+      .getByRole("radio", { name: /by hand/ })
+      .click();
+    const bring = async (name: string, buffer: Buffer) => {
+      await dock(page)
+        .getByLabel("Choose the recording", { exact: true })
+        .setInputFiles({ name, mimeType: "audio/wav", buffer });
+    };
+    await bring("broken.wav", Buffer.from("RIFF"));
+    await expect(dock(page).getByRole("alert")).toBeVisible();
+    for (const [name, buffer] of [
+      ["loud.wav", tone(8, 0.5)],
+      ["quiet.wav", tone(8, 0.125)],
+      ["short.wav", tone(0.2, 0.5)],
+    ] as const) {
+      await bring(name, buffer);
+      await dock(page).getByRole("button", { name: "See the takes" }).click();
+      if (name !== "short.wav") await tool(page, "Make");
+    }
     await expect(takes(page)).toHaveCount(3);
-    await expect(side.getByRole("alert")).toContainText("broken.wav: This does not open");
     expect(readFileSync(pack)).toEqual(before);
 
-    await view(page, "Compare");
+    const match = page.getByRole("checkbox", { name: "Play every take equally loud" });
     const play = page.getByRole("button", { name: "Play", exact: true });
     const position = page.getByRole("slider", { name: "Position" });
     await takes(page).nth(1).click();
     await expect(page.getByText(/^Loudness -\d/)).toBeVisible();
+    await match.check();
     await position.fill("3");
     await play.click();
     await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(3.1);
@@ -80,7 +90,7 @@ test("takes switch at the same moment and loudness, and one that cannot be measu
     expect(loud?.from).toBeGreaterThan(3);
     expect(loud?.from).toBeLessThan(8);
     expect(loud?.gain).toBeCloseTo(0.25, 1);
-    await page.getByRole("checkbox", { name: "Match loudness" }).uncheck();
+    await match.uncheck();
     await expect.poll(async () => (await heard(page)).at(-1)?.gain).toBeCloseTo(1, 2);
     await page.getByRole("button", { name: "Pause" }).click();
 
@@ -94,21 +104,16 @@ test("takes switch at the same moment and loudness, and one that cannot be measu
     await expect(play).toBeEnabled();
     expect(readFileSync(pack)).toEqual(before);
 
-    // The space bar plays, and an approval is for the file at its own level.
+    // An approval is for the file, and it is heard at its own level.
     await takes(page).nth(0).click();
-    await view(page, "Review");
-    page.once("dialog", (dialog) => dialog.accept());
+    page.on("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Use as draft" }).click();
     await expect.poll(() => readPack(storyDir).assets[id].status).toBe("draft");
     expect(readFileSync(join(storyDir, readPack(storyDir).assets[id].file))).toEqual(tone(8, 0.5));
-    await expect(page.getByText("Played at its own level.")).toBeVisible();
     const approve = page.getByRole("button", { name: "Approve as final" });
     await expect(approve).toBeEnabled();
-    await page.getByRole("main", { name: "Easel" }).focus();
-    await page.keyboard.press("Space");
-    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-    expect((await heard(page)).at(-1)?.gain).toBe(1);
-    page.once("dialog", (dialog) => dialog.accept());
+    await play.click();
+    await expect.poll(async () => (await heard(page)).at(-1)?.gain).toBe(1);
     await approve.click();
     await expect.poll(() => readPack(storyDir).assets[id].status).toBe("final");
   });
@@ -133,13 +138,13 @@ test("a take that does not open stops the player and says why", async ({ page },
       return take === readable ? route.continue() : route.fulfill({ status: 500, body: "" });
     });
     await page.reload();
-    await view(page, "Compare");
+    await tool(page, "Takes");
     const chosen = takes(page).and(page.locator('[aria-pressed="true"]'));
-    const first = (await chosen.getAttribute("aria-label")) ?? "";
+    const first = (await chosen.textContent()) ?? "";
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
     await takes(page).and(page.locator('[aria-pressed="false"]')).click();
-    await expect(easel(page).getByRole("alert")).toBeVisible();
+    await expect(dock(page).getByRole("alert").first()).toBeVisible();
     await page.getByRole("button", { name: first, exact: true }).click();
     await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
   });

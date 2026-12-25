@@ -10,7 +10,14 @@ import type { CompileIssue } from "../../compiler/issues.ts";
 import { MEDIA_EXTENSIONS } from "../../compiler/media.ts";
 import { assetIdSchema } from "../../ids.ts";
 import { sourcePackSchema } from "../../source.ts";
-import { dropStack, type Ground, rejectMasksOf, setAside } from "../../stack.ts";
+import {
+  checkTalks,
+  dropFileData,
+  dropStack,
+  type Ground,
+  rejectMasksOf,
+  setAside,
+} from "../../stack.ts";
 import { clipsOn, type Timeline } from "../../timeline.ts";
 import { targetFor } from "../job.ts";
 import { lineTimingFile, readLineJson } from "../line.ts";
@@ -330,8 +337,10 @@ export async function addPiece(opened: StudioPack, request: AddRequest): Promise
       masks = rejectMasksOf(pack.raw, id);
     }
     // Another take, or another stack: the old images were cut for the old one.
-    dropStack(entry);
+    if (file !== undefined) dropFileData(entry);
+    else dropStack(entry);
     if (layers !== undefined) {
+      checkTalks(entry);
       entry.stack = layers.map(({ file: _file, name, ...how }, index) => ({
         name,
         file: stackFiles[index],

@@ -1,12 +1,14 @@
 // The beats of a pack as an author reads them (DESIGN.md "The beat desk"): each binding once, in story
 // order, under a plain name made from what the pack says of it. An id is never a name. Pure.
-import { getBeat, type SourceAsset } from "@dark-tower/pack-core";
+import { getBeat, type SourceAsset, TRACK_KINDS } from "@dark-tower/pack-core";
 import type { StoredBinding } from "./authoring.ts";
 import {
   type Assets,
+  type BeatClip,
   type BeatReading,
   type PieceState,
   readBeat,
+  refsOfClip,
   rowsOfBeat,
   stateOfClip,
   TRACK_NAMES,
@@ -15,6 +17,7 @@ import {
 } from "./beat-timeline.ts";
 import { heading, spoken } from "./names.ts";
 import { isObject } from "./objects.ts";
+import { takeOf } from "./placed.ts";
 import type { Media, Row } from "./rows.ts";
 
 export type BeatPart = { track: Track; name: string; state: PieceState };
@@ -62,12 +65,13 @@ export function assetsOf(rows: readonly Row[]): Assets {
 }
 
 /** An asset's state in the author's words: a flat stand-in is not there yet. */
-export function statesOf(rows: readonly Row[]): (id: string) => PieceState {
+export function statesOf(rows: readonly Row[], pieces: Assets = {}): (id: string) => PieceState {
   const byId = new Map(
     rows.flatMap((row) => (row.section === "assets" ? [[row.id, row] as const] : [])),
   );
   return (id) => {
     const row = byId.get(id);
+    if (Object.hasOwn(pieces, id) && takeOf(pieces[id])) return "draft";
     return row === undefined || row.standIn || row.suppressed ? "missing" : row.status;
   };
 }
@@ -104,6 +108,60 @@ export function variantsOf(refs: readonly string[], assets: Assets): BeatVariant
     const asset = Object.hasOwn(assets, ref) ? assets[ref] : undefined;
     return asset?.type === "pool" ? asset.refs.map((id) => ({ ref: id, pool: ref })) : [{ ref }];
   });
+}
+
+/** Where a clip that plays an asset is, in the first beat that plays it. */
+export type BeatPlace = { beat: string; variant: number; clip: string };
+
+export function placeIn(
+  groups: readonly BeatGroup[],
+  assets: Assets,
+  id: string,
+): BeatPlace | undefined {
+  for (const { beats } of groups)
+    for (const card of beats)
+      for (const [variant, { ref }] of card.variants.entries()) {
+        const read = readBeat(ref, assets, { lengths: () => 1, portrayed: () => true });
+        const clip = read.timeline.clips.find(
+          (item) =>
+            refsOfClip(item).includes(id) ||
+            (item.track === "dialogue" &&
+              item.voice !== undefined &&
+              id === `${item.voice}.caption`),
+        );
+        if (clip) return { beat: card.id, variant, clip: clip.id };
+      }
+  return undefined;
+}
+
+// A piece no beat plays is worked on as a beat with that one piece in it, so everything that asks for a
+// beat and a clip needs to know nothing else.
+const ALONE = "piece:";
+/** The clip of a beat that is one piece. */
+export const ALONE_CLIP = "piece";
+export const aloneBeat = (id: string): string => `${ALONE}${id}`;
+export const aloneIn = (beat: string): string | undefined =>
+  beat.startsWith(ALONE) ? beat.slice(ALONE.length) : undefined;
+
+/** A piece as the only clip of a timeline, or undefined when it is not something a beat can play. */
+export function aloneClip(id: string, assets: Assets): BeatClip | undefined {
+  const asset = Object.hasOwn(assets, id) ? assets[id] : undefined;
+  if (asset?.type !== "atomic") return undefined;
+  const at = { id: ALONE_CLIP, startMs: 0, durationMs: 1000 };
+  const { kind } = asset;
+  if (kind === "voice") {
+    const caption = `${id}.caption`;
+    return {
+      ...at,
+      track: "dialogue",
+      voice: id,
+      ...(Object.hasOwn(assets, caption) ? { caption } : {}),
+    };
+  }
+  const track = (["picture", "ambience", "music", "effects"] as const).find((name) =>
+    (TRACK_KINDS[name] as readonly string[]).includes(kind),
+  );
+  return track && { ...at, track, ref: id };
 }
 
 type Scope = Record<string, string | undefined>;

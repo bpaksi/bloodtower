@@ -10,7 +10,7 @@ import {
   type TransitionKind,
   wordsOf,
 } from "./beat-timeline.ts";
-import { heading, type WallGroup } from "./names.ts";
+import { heading, opening, type WallGroup } from "./names.ts";
 import type { Row } from "./rows.ts";
 
 export const MOVE_NAMES: Record<Move, string> = {
@@ -69,7 +69,7 @@ export function namerOf(input: {
   );
   const asset = (id: string): string => {
     const piece = Object.hasOwn(input.pieces, id) ? input.pieces[id] : undefined;
-    if (piece?.type === "atomic") return NEW[piece.kind] ?? "New piece";
+    if (piece?.type === "atomic") return opening(piece.lore) ?? NEW[piece.kind] ?? "New piece";
     return titles.get(id) ?? heading(id.replace(/^[^.]*\./, "").split("~")[0]);
   };
   const character = (id: string): string =>

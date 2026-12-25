@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FIXTURE_PACKS_DIR } from "./fixture.ts";
 import { MEDIA_CACHE_CONTROL, tryServePackMedia } from "./media.ts";
@@ -133,5 +135,39 @@ describe("pack media routes (#952)", () => {
     expect(post.status).toBe(405);
     const other = await fetch(`${base}/health`);
     expect(other.status).toBe(418);
+  });
+
+  it("serves everything a talking picture needs: the voice, its mouth map and the mouths (#1279)", async () => {
+    const work = mkdtempSync(join(tmpdir(), "talking-"));
+    const before = packs;
+    try {
+      cpSync(FIXTURE_PACKS_DIR, work, { recursive: true });
+      const path = join(work, "test/manifest.json");
+      const manifest = JSON.parse(readFileSync(path, "utf8"));
+      const { file } = manifest.assets[LINE];
+      const map = file.replace(/[^/]+$/, "mouth.json");
+      manifest.assets[LINE].mouth_map = map;
+      const image = manifest.assets["painting.crossroads"].file;
+      manifest.assets.mouths = { type: "atomic", kind: "mouth_set", file: image, frames: 8 };
+      const shapes = [{ shape: "X", start: 0, end: 1 }];
+      const saved = { sha256: "0".repeat(64), seconds: 1, shapes };
+      writeFileSync(join(work, "test", map), JSON.stringify(saved));
+      writeFileSync(path, JSON.stringify(manifest));
+      const scan = scanPacks(work);
+      expect(scan.issues).toEqual([]);
+      packs = scan.packs;
+      const get = (rel: string) => fetch(`${base}/packs/test/media/${rel}`);
+      const answer = await get(map);
+      expect(answer.headers.get("content-type")).toContain("application/json");
+      expect(await answer.json()).toEqual(saved);
+      expect((await get(file)).status).toBe(200);
+      expect((await get(image)).status).toBe(200);
+      // A map that is gone is reported when the pack loads, and the voice still plays.
+      rmSync(join(work, "test", map));
+      expect(scanPacks(work).issues.map((item) => item.path)).toEqual([`assets.${LINE}.mouth_map`]);
+    } finally {
+      packs = before;
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 });

@@ -9,6 +9,7 @@ import {
   type ClipOf,
   clipsOn,
   clipWindow,
+  groundTravelAt,
   STACK_DRIFT_SPARE,
   type StackLayer,
   type Timeline,
@@ -18,7 +19,14 @@ import {
 /** How far a flat picture travels over a whole move at strength 1. */
 export const FLAT_TRAVEL = 0.08;
 
-export type MotionLayer = Pick<StackLayer, "travel" | "drift">;
+export type MotionLayer = Pick<StackLayer, "travel" | "drift" | "ground"> & {
+  /** Something at this height on the image, not the image itself. On a ground each row has its own travel. */
+  readonly at?: number | undefined;
+};
+
+/** The travel the ground has at a height, for something that lies on it. */
+const groundAt = ({ ground, at }: MotionLayer): number | undefined =>
+  ground === undefined || at === undefined ? undefined : groundTravelAt(ground, at);
 
 /** One image's place: offsets as a share of the frame, then a zoom about its middle. */
 export type Pose = { readonly x: number; readonly y: number; readonly zoom: number };
@@ -62,7 +70,8 @@ const mix = (from: number, to: number, share: number): number => from + (to - fr
 
 /** How far image `index` travels in one movement. */
 const travelOf = (clip: ClipOf<"camera">, layer: MotionLayer, index: number): number =>
-  Math.min(clip.travel?.[index] ?? layer.travel, travelLimit(layer)) * clip.strength;
+  Math.min(groundAt(layer) ?? clip.travel?.[index] ?? layer.travel, travelLimit(layer)) *
+  clip.strength;
 
 /** Half the way across for a slide, and all of it for a zoom, since a zoom only ever adds. */
 const placed = (place: Place, travel: number): Pose => ({
@@ -117,7 +126,7 @@ export function posesAt(motion: PictureMotion, ms: number): Pose[] {
     const point = cameraAt(camera, ease((now - clip.startMs) / camera.durationMs));
     const furthest = Math.max(...images.map((image) => image.travel));
     return images.map((image) => {
-      const depth = furthest === 0 ? 1 : image.travel / furthest;
+      const depth = furthest === 0 ? 1 : (groundAt(image) ?? image.travel) / furthest;
       const zoom = 1 + (point.zoom - 1) * depth;
       const inner = swayed(image, { x: 0, y: 0, zoom: spareZoom(image, 0) }, now - clip.startMs);
       return {

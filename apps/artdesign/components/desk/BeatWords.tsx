@@ -2,7 +2,7 @@
 
 // The left panel (#1297): what happens, the style and the dialogue, in view whatever else is open.
 // The words of a line belong to the story, so they are read here and never rewritten.
-import type { BeatClip, BeatTimeline, PieceState } from "../../lib/beat-timeline.ts";
+import type { BeatClip, BeatTimeline, DialogueClip, PieceState } from "../../lib/beat-timeline.ts";
 import { type Assets, wordsOf } from "../../lib/beat-timeline.ts";
 import type { Namer } from "../../lib/piece-names.ts";
 import type { Row } from "../../lib/rows.ts";
@@ -99,6 +99,8 @@ export function BeatWords(props: {
   namer: Namer;
   stateOf: (assetId: string) => PieceState;
   selected: string | null;
+  /** Does a mouth move while this line plays? */
+  moves: (clip: DialogueClip) => boolean;
   onLine: (clip: BeatClip) => void;
 }) {
   const { drafts, setDrafts, style, timeline, assets, stateOf } = props;
@@ -175,7 +177,7 @@ export function BeatWords(props: {
                     </span>
                   </>
                 )}
-                {mouth && voice !== "missing" && ", mouth moves"}
+                {props.moves(clip) && ", mouth moves"}
               </small>
             </button>
           );

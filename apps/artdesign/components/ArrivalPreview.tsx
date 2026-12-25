@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Candidate } from "../lib/server/candidates.ts";
 import { asNotice, call } from "./api.ts";
+import "./arrival.css";
 
 /** How long Bloodtower has to answer at all before it counts as stopped. */
 const ANSWER_MS = 1500;
@@ -89,7 +90,10 @@ export function ArrivalPreview({ item }: { item: Candidate }) {
         { signal: controller.signal, cache: "no-store" },
       );
       if (!response.ok)
-        throw { code: "GF_MEDIA_READ", message: "Candidate unavailable. Reopen the gallery." };
+        throw {
+          code: "GF_MEDIA_READ",
+          message: "This take cannot be read. Close this and try again.",
+        };
       const image = await response.blob();
       if (disposed) return;
       origin = scene.origin;
@@ -123,7 +127,7 @@ export function ArrivalPreview({ item }: { item: Candidate }) {
   }, [src, error]);
   if (error)
     return (
-      <div className="gallery-tv-error">
+      <div className="arrival-error">
         <p role="alert">{error}</p>
         <button
           type="button"
@@ -139,16 +143,16 @@ export function ArrivalPreview({ item }: { item: Candidate }) {
     );
   if (!src) return <p role="status">Preparing TV preview…</p>;
   return (
-    <div className="gallery-tv-view">
-      <div className="gallery-tv-bar">
+    <div className="arrival-view">
+      <div className="arrival-bar">
         <p role="note">
           Players see this the first time they arrive. Later visits show the village picture.
         </p>
       </div>
-      <div className="gallery-tv-frame">
+      <div className="arrival-frame">
         <iframe
           title="TV preview · Egan’s End"
-          className="gallery-tv"
+          className="arrival-tv"
           style={{ transform: `translate(-50%,-50%) scale(${scale})` }}
           ref={frame}
           src={src}

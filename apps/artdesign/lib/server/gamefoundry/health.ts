@@ -4,7 +4,7 @@ import { errorText, GfError } from "../../errors.ts";
 import { Fields } from "./fields.ts";
 import { getJson, NotThere, type Source } from "./request.ts";
 
-export const CAPABILITIES = ["art", "references", "concepts", "writing"] as const;
+export const CAPABILITIES = ["art", "references", "concepts", "writing", "mouths"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 export type State =
@@ -26,6 +26,7 @@ const NAMES: Record<Capability, string> = {
   references: "The reference library",
   concepts: "The Concept Lab",
   writing: "The language model",
+  mouths: "The mouth maps",
 };
 
 /**
@@ -94,6 +95,14 @@ function writingState(health: Fields): State {
     : { state: "ready" };
 }
 
+function mouthsState(health: Fields): State {
+  if (!health.has("mouthMap")) return off("This GameFoundry makes no mouth maps.");
+  const maps = health.in("mouthMap");
+  return maps.flag("available")
+    ? { state: "ready" }
+    : off("Mouth maps are switched off.", maps.maybeText("reason"));
+}
+
 async function conceptsState(source: Source): Promise<State> {
   try {
     const list = await getJson(source, ["api", "concepts"], {}, HEALTH_MS);
@@ -117,6 +126,7 @@ export async function gamefoundryStatus(source: Source = {}): Promise<Status> {
     references: state,
     concepts: state,
     writing: state,
+    mouths: state,
   });
   const [body, concepts] = await Promise.all([
     getJson(source, ["health"], {}, HEALTH_MS).catch((error: unknown) => {
@@ -155,6 +165,7 @@ export async function gamefoundryStatus(source: Source = {}): Promise<Status> {
       references: judge("references", () => referencesState(health)),
       concepts,
       writing: judge("writing", () => writingState(health)),
+      mouths: judge("mouths", () => mouthsState(health)),
     },
   };
 }

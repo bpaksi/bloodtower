@@ -172,3 +172,26 @@ describe("a camera saved on a picture", () => {
     expect(pose?.zoom).toBe(1);
   });
 });
+
+describe("something on one image of a stack", () => {
+  const travelled = (layers: MotionLayer[], ...clips: Record<string, unknown>[]) => {
+    const [from, to] = [0, 15_000].map((ms) => poses(clips, ms, { layers })[1]);
+    return (from?.x ?? 0) - (to?.x ?? 0);
+  };
+  it("goes with its image, and on a ground as far as the ground does at its height", () => {
+    const ground = { top: 0.5, far: 0.05, near: 0.25 };
+    const layers = (at?: number): MotionLayer[] => [
+      { travel: 0.02 },
+      { travel: 0.25, ground, ...(at === undefined ? {} : { at }) },
+    ];
+    const move1 = move("m", "drift-right");
+    expect(travelled(layers(), move1)).toBeCloseTo(0.25);
+    expect(travelled(layers(0.75), move1)).toBeCloseTo(0.15);
+    expect(travelled(layers(0.2), move1)).toBeCloseTo(0.05);
+    // A movement that names the ground's own travel changes nothing for what lies on it.
+    const named = { ...move1, travel: [0.02, 0.25, 0] };
+    expect(travelled(layers(0.75), named)).toBeCloseTo(0.15);
+    // Not the ground: the height does not matter.
+    expect(travelled([{ travel: 0.02 }, { travel: 0.1, at: 0.9 }], move1)).toBeCloseTo(0.1);
+  });
+});

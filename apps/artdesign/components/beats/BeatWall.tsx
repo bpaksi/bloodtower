@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import type { BeatCard, BeatGroup } from "../../lib/beats.ts";
 import type { WallGroup } from "../../lib/names.ts";
 import type { Row } from "../../lib/rows.ts";
+import { MissingPictures } from "../desk/tools/PictureFolder.tsx";
 import { MediaPreview } from "../MediaPreview.tsx";
 import { hang, Tiles } from "../Wall.tsx";
 import "./beats.css";
@@ -42,6 +43,8 @@ function Card({ beat, onOpen }: { beat: BeatCard; onOpen: (id: string) => void }
 }
 
 export function BeatWall(props: {
+  packId: string;
+  busy: boolean;
   groups: readonly BeatGroup[];
   /** The pieces no beat plays, in the wall's own groups. */
   unused: readonly WallGroup[];
@@ -55,8 +58,21 @@ export function BeatWall(props: {
   const { unused, rows } = props;
   const hung = useMemo(() => hang(unused, rows), [unused, rows]);
   const count = hung.reduce((sum, group) => sum + group.pieces.length, 0);
+  const missing = rows.some(
+    (row) =>
+      row.section === "assets" &&
+      (row.detail === "image" || row.detail === "portrait") &&
+      (row.media === undefined || row.standIn) &&
+      !row.readOnly &&
+      !row.suppressed,
+  );
   return (
     <main className="beats" aria-label="All beats">
+      {missing && (
+        <div className="desk beat-folders">
+          <MissingPictures pack={props.packId} busy={props.busy} />
+        </div>
+      )}
       {props.groups.map((group) => (
         <section key={group.title} aria-label={group.title}>
           <h2>{group.title}</h2>

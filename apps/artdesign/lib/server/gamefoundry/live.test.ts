@@ -18,7 +18,7 @@ if (asked && !status?.answering) {
 
 describe.skipIf(!status?.answering)("a running GameFoundry", () => {
   it("is a version this contract was written for, with nothing unreadable", () => {
-    expect(status?.version).toMatch(/^0\.2\.\d+$/);
+    expect(status?.version).toMatch(/^0\.4\.\d+$/);
     const states = CAPABILITIES.map((name) => [name, status?.capabilities[name].state]);
     expect(states).not.toContainEqual([expect.anything(), "unusable"]);
     console.info("Can do now:", Object.fromEntries(states));
@@ -88,13 +88,7 @@ describe.skipIf(!status?.answering)("a running GameFoundry", () => {
   it("still lacks what docs/gamefoundry-contract.md calls missing", async () => {
     const described = (await getJson({}, ["openapi.json"])) as {
       paths: Record<string, unknown>;
-      components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
     };
-    const critique = Object.keys(described.components.schemas.CritiqueRequest?.properties ?? {});
-    expect(critique).toEqual(expect.arrayContaining(["subject", "notes"]));
-    // News, not a fault: the check still passes, and says which row to bring up to date.
-    const extra = critique.filter((name) => name !== "subject" && name !== "notes");
-    if (extra.length > 0) console.info(`Critique now also takes: ${extra.join(", ")}.`);
     const making = Object.keys(described.paths).filter((path) =>
       /generat|image|voice|speech|music|sfx/i.test(path),
     );

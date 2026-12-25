@@ -218,8 +218,7 @@
   font-size: 13px;
   font-weight: 400;
 }
-.tile .need::before,
-.easel-name .need::before {
+.tile .need::before {
   content: "";
   display: inline-block;
   width: 8px;
@@ -228,8 +227,7 @@
   border-radius: 50%;
   background: var(--error);
 }
-.tile .need-draft::before,
-.easel-name .need-draft::before {
+.tile .need-draft::before {
   background: var(--warn);
 }
 .tiles.small li,

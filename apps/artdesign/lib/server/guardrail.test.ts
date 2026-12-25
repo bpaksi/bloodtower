@@ -1,5 +1,5 @@
 // DEC-384 in the code's shape: only the Approve route reaches `approveAsset`, and no studio, drop-in
-// or AI module ever writes `status: "final"`. Behaviour is covered in studio, draft and ai tests.
+// or making module ever writes `status: "final"`. Behaviour is covered in studio, draft and making tests.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,11 +21,12 @@ const all = ["app", "lib", "components"].flatMap((dir) => sources(join(app, dir)
 const rel = (path: string) => relative(app, path);
 const text = (path: string) => readFileSync(path, "utf8");
 
-/** The modules that make or change assets for the studio, drop-ins and the AI helper. */
+/** The modules that make or change assets for the studio, drop-ins and pasted takes. */
 const NEVER_FINAL = [
   "lib/server/studio.ts",
   "lib/server/draft.ts",
-  "lib/server/ai.ts",
+  "lib/server/making.ts",
+  "lib/server/adopt.ts",
   "lib/server/auto-compile.ts",
   "lib/server/gameart.ts",
   "app/api/studio/route.ts",
@@ -34,7 +35,7 @@ const NEVER_FINAL = [
   "app/api/studio/take/route.ts",
   "app/api/gameart/route.ts",
   "app/api/gameart/media/route.ts",
-  "app/api/ai/route.ts",
+  "app/api/making/route.ts",
   "components/StudioPanel.tsx",
   "components/RowStudio.tsx",
   "components/AddTake.tsx",
@@ -51,7 +52,7 @@ describe("DEC-384 guardrail", () => {
     expect(importers).toEqual(["app/api/studio/approve/route.ts"]);
   });
 
-  it("no studio, drop-in or AI module sets status final", () => {
+  it("no studio, drop-in or making module sets status final", () => {
     for (const path of NEVER_FINAL) {
       expect(SETS_FINAL.test(text(join(app, path))), path).toBe(false);
     }
@@ -72,8 +73,14 @@ describe("DEC-384 guardrail", () => {
     for (const path of spawners) expect(text(path), rel(path)).not.toMatch(/asset-studio/);
   });
 
-  it("the AI helper module writes nothing", () => {
-    const ai = text(join(app, "lib/server/ai.ts"));
-    expect(ai).not.toMatch(/writeFile|rename\(|writePack|writeAuthoring|saveAsset|saveStudioPack/);
+  it("asks no provider for anything and reads no key (#1301)", () => {
+    const provider =
+      /generativelanguage|googleapis|api\.openai|api\.anthropic|elevenlabs|replicate\.com|stability\.ai|(GEMINI|OPENAI|ANTHROPIC|GOOGLE|ELEVENLABS)_API_KEY|ARTDESIGN_AI_/i;
+    expect(all.filter((path) => provider.test(text(path))).map(rel)).toEqual([]);
+  });
+
+  it("a pasted take is kept on this computer, and never written to a pack", () => {
+    const making = text(join(app, "lib/server/making.ts"));
+    expect(making).not.toMatch(/writePack|writeAuthoring|saveAsset|saveStudioPack|adopt\(/);
   });
 });

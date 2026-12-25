@@ -122,21 +122,21 @@ describe("Foundry shell", () => {
     fireEvent.click(views().getByRole("tab", { name: "Foes & Bosses" }));
     fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
     expect(screen.queryByRole("tablist", { name: "Views" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }));
     fireEvent.click(screen.getByRole("button", { name: "The list" }));
     expect(selectedView()).toBe("Foes & Bosses");
   });
 
-  it("opens a piece on the easel, with its editor one step behind it", () => {
+  it("opens a piece no beat plays on the desk, with its editor one step behind it", () => {
     shell();
     fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
-    const easel = within(screen.getByRole("main", { name: "Easel" }));
     expect(screen.getByRole("heading", { level: 1, name: "Troll" })).toBeTruthy();
-    expect(screen.queryByRole("complementary")).toBeNull();
-    fireEvent.click(easel.getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("main", { name: "Troll" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: /^Editor/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }));
     expect(screen.getByRole("complementary", { name: "Editor: foe.troll" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close editor" }));
-    expect(screen.getByRole("main", { name: "Easel" })).toBeTruthy();
+    expect(screen.getByRole("main", { name: "Troll" })).toBeTruthy();
   });
 
   it("opens on the wall, with the release check in the list behind its menu", () => {
@@ -178,7 +178,7 @@ describe("Foundry shell", () => {
     const drawer = within(screen.getByRole("dialog", { name: "Studio" }));
     expect(drawer.getByRole("button", { name: "Needs" })).toBeTruthy();
     expect(drawer.getByLabelText("Add files")).toBeTruthy();
-    expect(drawer.getByText("Art direction (feeds prompt drafts)")).toBeTruthy();
+    expect(drawer.getByRole("textbox", { name: "Art direction" })).toBeTruthy();
     expect(drawer.getByText("Drop in")).toBeTruthy();
     fireEvent.click(drawer.getByRole("button", { name: "Close Studio" }));
     expect(screen.queryByRole("dialog", { name: "Studio" })).toBeNull();
@@ -193,11 +193,9 @@ describe("Foundry shell", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(missing));
   });
 
-  it("shows quiet Gamefoundry and compile status in the top bar", async () => {
+  it("shows quiet compile status in the top bar", async () => {
     shell();
     const bar = within(screen.getByRole("toolbar", { name: "Pack tools" }));
-    fireEvent.click(bar.getByText("Gamefoundry: Connect"));
-    expect(await bar.findByText("Gamefoundry: off")).toBeTruthy();
     expect(bar.getByText("Compile on save: on")).toBeTruthy();
   });
 });
@@ -205,7 +203,7 @@ describe("Foundry shell", () => {
 const report = { ok: true, packId: "base", errors: [], warnings: [], copied: 0, removed: 0 };
 const notBuilt = { error: { code: "GF_COMPILE", message: "no compiler" } };
 
-/** Answer each API path; the AI helper is off unless a test says otherwise. */
+/** Answer each API path. */
 const api = (routes: Record<string, () => Response>) =>
   vi.stubGlobal(
     "fetch",
@@ -258,7 +256,7 @@ describe("Foundry compile status", () => {
     clickCompile();
     await compiled();
     fireEvent.click(screen.getByRole("button", { name: /^Missing/ }));
-    fireEvent.change(screen.getByLabelText("Art direction (feeds prompt drafts)"), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Art direction" }), {
       target: { value: "ink" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save art direction" }));
@@ -324,4 +322,30 @@ it("stays busy after a save until the saved rows arrive, so leaving asks nothing
   leave();
   expect(confirm).not.toHaveBeenCalled();
   expect(screen.queryByRole("complementary", { name: "Editor: sage" })).toBeNull();
+});
+
+it("follows the browser's Back once a save has landed", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ok: true, compile: { status: "off" } })),
+  );
+  render(
+    <Suspense>
+      <Page initialRow="characters:sage" />
+    </Suspense>,
+  );
+  fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  history.pushState(null, "", "#at=wall");
+  fireEvent.popState(window);
+  expect(screen.queryByRole("main", { name: "Wall" })).toBeNull();
+  expect(location.hash).toBe("#at=wall");
+  const sage = { ...base.characters.sage, profile: { race: "elf" } };
+  const saved = sourceBasePackSchema.parse({
+    ...base,
+    characters: { ...base.characters, sage },
+  }) as SourceBasePack;
+  await act(async () => deliver(buildRows({ mode: "base", base: saved })));
+  expect(screen.getByRole("main", { name: "Wall" })).toBeTruthy();
+  history.replaceState(null, "", location.pathname);
 });
