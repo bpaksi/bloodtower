@@ -1,8 +1,12 @@
 // Issue #1340: the Tower's rows on the beat desk. The practice Tower only.
 import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { type Page, expect as playwright, test } from "@playwright/test";
 import { REPO_ROOT, workspace } from "./support/workspace.ts";
+
+// A computer without a graphics card draws a living picture about once a second.
+test.describe.configure({ timeout: 120_000 });
+const expect = playwright.configure({ timeout: 20_000 });
 
 const workshop = join(workspace().packsRoot, "bloodtower-pack-workshop");
 const file = join(workshop, "pack.json");

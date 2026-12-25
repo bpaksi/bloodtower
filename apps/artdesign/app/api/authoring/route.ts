@@ -1,6 +1,7 @@
 import { applyAuthoring, parseOp } from "../../../lib/server/authoring.ts";
 import { recoverBrief } from "../../../lib/server/brief.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
+import { keepPlaces } from "../../../lib/server/flags.ts";
 import {
   errorResponse,
   jsonBody,
@@ -24,7 +25,9 @@ export async function POST(request: Request): Promise<Response> {
     const seen = openedWith(body);
     const done = await serialize(async () => {
       if (op.op === "prompt") await recoverBrief(workRoot(), config, { pack, row: op.row });
-      return applyAuthoring(config, pack, op, seen);
+      // The beat may get another asset, and the game's flags name the one it had.
+      const flags = op.op === "beat.timeline" ? await keepPlaces(config, pack) : undefined;
+      return { ...(await applyAuthoring(config, pack, op, seen)), ...(flags ? { flags } : {}) };
     });
     return Response.json({ ...(await saved(config, pack)), ...done });
   } catch (error) {

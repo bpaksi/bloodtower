@@ -227,6 +227,16 @@ Each line says why its mouth moves or stays still. It stays closed on words some
 
 The mark at the end of the ruler says what happens when the beat is over: **Hold**, **Loop** or **Go to** another beat. **See the ending** plays the last two seconds and what comes after. The Tower stops at the beat's end.
 
+## Flags from play
+
+With `?screenId=1` the game's screens have a **Flag** button. ArtDesign reads those flags from the game's data folder, and never writes there.
+
+- **The list of beats** shows how many are open on each beat, and **Only flagged beats** hides the rest. Flags on no beat of this pack are listed under the beats, with why. A story shows its own flags. The base pack shows the ones on its beats, from any story.
+- **On the desk**, a flag is a mark on the ruler. Press it to go to that moment. **Flags** in the header lists all of them for this beat, also those with no known moment.
+- **Copy for T3** makes a prompt of the beat, what plays at that moment, and the flag's words. **Done** closes a flag, and `.artdesign/flags.json` remembers that on this Mac.
+
+The game's folder is `ARTDESIGN_GAME_DATA`. Without it, it is `$BLOODTOWER_HOME/data`, or `apps/bloodtower/data` of this checkout. A game that was started with `DATA_DIR` or a `.wt.json` keeps its flags elsewhere, so ArtDesign has to be told where. The list names the folder it looked in when it finds nothing.
+
 ## The Tower
 
 **Tower**, at the top of every screen, connects the physical Tower to this Mac. Nothing happens to it without a press: **Connect** looks for it and calibrates it once, which turns its drums for about 20 seconds. A Tower that is lost stays lost until you press **Reconnect**.
@@ -258,6 +268,7 @@ The mark at the end of the ruler says what happens when the beat is over: **Hold
 | `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
+| `ARTDESIGN_GAME_DATA` | `$BLOODTOWER_HOME/data`, else `apps/bloodtower/data` | The game's data folder, for [flags from play](#flags-from-play) |
 | `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service, for open art and the reference library |
 
 An explicit env var always wins over `BLOODTOWER_HOME`. A blank value counts as unset; a leading `~` is expanded and a relative path is read from the current folder. Nothing creates these folders for you.

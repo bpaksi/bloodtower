@@ -265,14 +265,15 @@ describe("Foundry compile status", () => {
   });
 });
 
-it("resumes only existing rows from this pack, asking for nothing but GameFoundry's status", async () => {
+it("resumes only existing rows from this pack, asking for nothing but GameFoundry's status and the flags", async () => {
   localStorage.setItem("artdesign.resume.base", "assets:foe.troll");
   const { rerender } = render(foundry({ listed: false }));
   expect(await screen.findByRole("button", { name: /Resume · Troll/ })).toBeTruthy();
   localStorage.setItem("artdesign.resume.other", "assets:removed");
   rerender(foundry({ packId: "other", listed: false }));
   expect(screen.queryByText(/Resume ·/)).toBeNull();
-  for (const [url] of vi.mocked(fetch).mock.calls) expect(url).toBe("/api/gamefoundry");
+  for (const [url] of vi.mocked(fetch).mock.calls)
+    expect(url).toMatch(/^\/api\/(gamefoundry$|flags\?pack=)/);
   localStorage.clear();
 });
 

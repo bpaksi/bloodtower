@@ -35,6 +35,7 @@ import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
 import type { StudioContext } from "./studio-context.ts";
+import { useFlags } from "./useFlags.ts";
 import { Wall } from "./Wall.tsx";
 
 export type PackOption = {
@@ -537,18 +538,20 @@ export function Foundry(props: Props) {
     write(op.op, () => saveOp(props.packId, op, from), "row" in op ? op.row : undefined);
 
   /** Send an edit of the open beat, with what it started from. */
+  const flags = useFlags(props.packId, props.rows);
   const sendBeat = async (op: BeatOp, from: unknown) => {
     const target = `${op.op}:${"binding" in op ? op.binding : ""}`;
-    let done: { ref?: string | undefined } = {};
+    let done: { ref?: string | undefined; flags?: string | undefined } = {};
     const ok = await write(op.op, async () => {
       const result = await saveBeat(props.packId, op, from, {
         get: () => overs.current.get(target),
         set: (stored) => overs.current.set(target, stored),
       });
       overs.current.delete(target);
-      done = { ref: result.ref };
+      done = { ref: result.ref, flags: result.flags };
       return result;
     });
+    if (ok && done.flags) setNotice({ code: "GF_GAME_DATA", message: done.flags });
     return ok && done;
   };
 
@@ -853,6 +856,7 @@ export function Foundry(props: Props) {
             unused={props.unused}
             wall={props.wall}
             played={props.played}
+            flags={flags}
             onRemove={(id) => void authoringOp({ op: "piece.remove", id })}
             rows={props.rows}
             onBeat={openBeat}
@@ -917,6 +921,7 @@ export function Foundry(props: Props) {
             rows={props.rows}
             wall={props.wall}
             beats={props.beats}
+            flags={flags}
             shared={(pool) =>
               props.authoring.bindings.some(
                 (other) => other.id !== binding.id && other.refs.includes(pool),

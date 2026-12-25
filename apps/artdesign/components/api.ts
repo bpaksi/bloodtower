@@ -118,7 +118,7 @@ export const saveBeat = (
   op: BeatOp,
   opened: unknown,
   over: { get: () => unknown; set: (stored: unknown) => void },
-): Promise<Written & { ref?: string | undefined }> => {
+): Promise<Written & { ref?: string | undefined; flags?: string | undefined }> => {
   const newer = over.get();
   return call(
     "/api/authoring",
