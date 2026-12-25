@@ -405,6 +405,34 @@ describe("effects on a picture (decision 0007), which the desk keeps and does no
     expect(effects(edited(removeClip(timeline, "road", "Road")))).toEqual([]);
   });
 
+  it("goes along when its picture is moved, and keeps its place in it", () => {
+    const timeline = lit(
+      effect("fog"),
+      effect("rain", { startMs: 17_000, durationMs: 2000 }),
+      effect("passer", { kind: "figure", atMs: 18_000 }),
+    );
+    const own = timeline.clips.map((clip) =>
+      clip.track === "visual" ? { ...clip, picture: "tomas" } : clip,
+    );
+    const next = edited(moveClip({ ...timeline, clips: own }, "tomas", "move", 25_000));
+    const picture = next.clips.find((clip) => clip.id === "tomas");
+    const was = timeline.clips.find((clip) => clip.id === "tomas");
+    if (picture?.track !== "picture" || was?.track !== "picture") throw new Error("no picture");
+    const by = picture.startMs - was.startMs;
+    expect(by).toBeGreaterThan(5000);
+    expect(effects(next)).toEqual([
+      { ...effect("fog"), picture: "tomas" },
+      { ...effect("rain", { startMs: 17_000 + by, durationMs: 2000 }), picture: "tomas" },
+      { ...effect("passer", { kind: "figure", atMs: 18_000 + by }), picture: "tomas" },
+    ]);
+  });
+
+  it("goes when the moment a figure passes is cut away", () => {
+    const timeline = lit(effect("passer", { kind: "figure", atMs: 12_000 }));
+    expect(effects(edited(moveClip(timeline, "road", "end", 14_000)))).toHaveLength(1);
+    expect(effects(edited(moveClip(timeline, "road", "end", 10_000)))).toEqual([]);
+  });
+
   it("ends with its picture when that gets shorter", () => {
     const timeline = lit(
       effect("long", { startMs: 2000, durationMs: 12_000 }),

@@ -205,6 +205,9 @@ function place(
 
   const { atMs } = want;
   if (atMs === undefined) {
+    if (want.row !== undefined || want.caption !== undefined) {
+      throw bad("a row and a caption are for a new clip, so say when it starts with --at.");
+    }
     const old = clips.find(
       (clip) => clip.track === track && (clip.ref === request.id || clip.voice === request.id),
     );

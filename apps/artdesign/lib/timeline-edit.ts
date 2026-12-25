@@ -92,7 +92,7 @@ const replace = (timeline: BeatTimeline, next: BeatClip): BeatTimeline => ({
 
 /**
  * Bring the rest in line after a change: the beat ends with its last piece, a bed that ran to the old
- * end runs to the new one, a movement stays inside its picture, and nothing points at a piece that
+ * end runs to the new one, a movement stays inside its picture, an effect goes where its picture goes, and nothing points at a piece that
  * has gone.
  */
 export function settleTimeline(before: BeatTimeline, next: BeatTimeline): BeatTimeline {
@@ -103,7 +103,7 @@ export function settleTimeline(before: BeatTimeline, next: BeatTimeline): BeatTi
     if (clip.track === "mouth") return known.get(clip.follows)?.track === "dialogue";
     return true;
   });
-  clips = metPictures(clips);
+  clips = metPictures(effectsAlong(before, clips));
   const end = (some: BeatClip[]) =>
     Math.max(0, ...some.filter(isTimed).map((clip) => clip.startMs + clip.durationMs));
   const was = new Map(before.clips.map((clip) => [clip.id, clip]));
@@ -195,18 +195,40 @@ function insideTheirPictures(clips: BeatClip[]): BeatClip[] {
   });
 }
 
-/** An effect with times of its own stays inside its picture. One with no time left in it goes. */
+/** An effect with times of its own keeps its place in a picture that was moved. */
+function effectsAlong(before: BeatTimeline, clips: BeatClip[]): BeatClip[] {
+  return clips.map((clip) => {
+    if (clip.track !== "visual") return clip;
+    const old = clipOf(before, clip.picture);
+    const now = clips.find((other) => other.id === clip.picture);
+    if (old?.track !== "picture" || now?.track !== "picture") return clip;
+    const by = now.startMs - old.startMs;
+    // A picture that only got a new start, or a new end, has not taken its effects anywhere.
+    if (by === 0 || now.durationMs !== old.durationMs) return clip;
+    return {
+      ...clip,
+      ...(clip.startMs === undefined ? {} : { startMs: clip.startMs + by }),
+      ...(clip.atMs === undefined ? {} : { atMs: clip.atMs + by }),
+    };
+  });
+}
+
+/**
+ * An effect with times of its own stays inside its picture. One with no time left in it goes, and so
+ * does a figure whose one pass was in the part that was cut away.
+ */
 function effectsInside(clips: BeatClip[]): BeatClip[] {
   return clips.flatMap((clip): BeatClip[] => {
-    if (clip.track !== "visual" || clip.startMs === undefined) return [clip];
+    if (clip.track !== "visual") return [clip];
     const picture = clips.find((other) => other.id === clip.picture);
     if (picture?.track !== "picture") return [clip];
-    const startMs = Math.max(clip.startMs, picture.startMs);
-    const last = Math.min(
-      clip.startMs + (clip.durationMs ?? 0),
-      picture.startMs + picture.durationMs,
-    );
-    return last > startMs ? [{ ...clip, startMs, durationMs: last - startMs }] : [];
+    const end = picture.startMs + picture.durationMs;
+    const startMs = Math.max(clip.startMs ?? 0, picture.startMs);
+    const last =
+      clip.startMs === undefined ? end : Math.min(clip.startMs + (clip.durationMs ?? 0), end);
+    if (last <= startMs) return [];
+    if (clip.atMs !== undefined && (clip.atMs < startMs || clip.atMs >= last)) return [];
+    return clip.startMs === undefined ? [clip] : [{ ...clip, startMs, durationMs: last - startMs }];
   });
 }
 

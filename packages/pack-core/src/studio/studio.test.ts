@@ -120,6 +120,21 @@ describe("renderPack", () => {
     expect(statuses(packs.base)).not.toContain("final");
   });
 
+  it("stops when pack.json is changed by someone else, since no take could be recorded", async () => {
+    const pack = await loadStudioPack(packs.base);
+    const asked: string[] = [];
+    const result = await renderPack(pack, async (request) => {
+      asked.push(request.item.id);
+      await fakeRenderer(request);
+      const file = join(packs.base, "pack.json");
+      writeFileSync(file, `${readFileSync(file, "utf8")}\n`);
+    });
+    expect(asked).toHaveLength(1);
+    expect(result.made).toEqual([]);
+    expect(result.failed).toMatchObject([{ id: asked[0], code: "PS-PACK-5" }]);
+    expect(result.skipped).toMatchObject([{ reason: expect.stringContaining("pack.json") }]);
+  });
+
   it("reports a renderer that fails or writes nothing, and goes on", async () => {
     const pack = await loadStudioPack(packs.base);
     const result = await renderPack(pack, async ({ item, out }) => {

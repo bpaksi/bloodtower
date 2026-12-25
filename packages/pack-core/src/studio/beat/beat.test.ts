@@ -246,6 +246,12 @@ describe("beat add", () => {
     ["no kind for a new piece", ["painting.dusk", "--file", LINE], 1, /PS-BEAT-2: .*--kind/],
     ["a file of another kind", ["x.y", "--kind", "image", "--file", LINE], 1, /PS-BEAT-2: .*image/],
     ["a time with no unit", ["x.y", "--beat", "crossroads", "--at", "3"], 2, /--at is a time/],
+    [
+      "a caption for a clip that is already there",
+      ["vo.x", "--kind", "voice", "--file", LINE, "--beat", "crossroads", "--caption", "no.such"],
+      1,
+      /PS-BEAT-\d: .*--at/,
+    ],
     ["an unknown option", ["x.y", "--fille", LINE], 2, /unknown option --fille/],
   ])("refuses %s", async (_what, args, code, message) => {
     const before = [text(), files()];

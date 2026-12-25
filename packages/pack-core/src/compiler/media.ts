@@ -66,15 +66,17 @@ export const mediaPath = (owner: string, file: string): string => `media/${owner
 /**
  * File rules on the merged pack: A1-15 file type per kind and readable images, A1-19 media that
  * does not exist (an error in a release, a warning in dev, D45), and A1-10 mouth frames the size of
- * their portrait (DEC-207), EF-6 masks the size of their painting, and the `ST-` rules on a picture's stack. Returns the issues and the files to copy.
+ * their portrait (DEC-207), EF-6 masks the size of their painting, and the `ST-` rules on a picture's stack. Returns the
+ * issues, the files to copy, and the assets whose file is not there.
  */
 export async function mediaIssues(
   pack: MergedPack,
   dirs: Record<string, string>,
   mode: CompileMode,
-): Promise<{ issues: CompileIssue[]; copies: MediaCopy[] }> {
+): Promise<{ issues: CompileIssue[]; copies: MediaCopy[]; missing: Set<string> }> {
   const issues: CompileIssue[] = [];
   const copies: MediaCopy[] = [];
+  const missing = new Set<string>();
   const sizes = new Map<string, ImageSize>();
   const missingSeverity = mode === "release" ? "error" : "warning";
 
@@ -102,6 +104,7 @@ export async function mediaIssues(
     const src = join(dir, asset.file);
     try {
       if (!(await fileExists(src))) {
+        missing.add(id);
         issues.push(
           issue(
             missingSeverity,
@@ -190,7 +193,7 @@ export async function mediaIssues(
   }
 
   issues.push(...mouthSizeIssues(pack, sizes), ...maskSizeIssues(pack, sizes));
-  return { issues, copies };
+  return { issues, copies, missing };
 }
 
 /**
