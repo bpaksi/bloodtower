@@ -22,24 +22,46 @@ const SHELLS = new Set(["bash", "sh", "zsh"]);
 const HEREDOC = /^\$\(\s*cat\s+<<-?\s*(['"]?)(\w+)\1[ \t]*\n([\s\S]*?)\n[ \t]*\2[ \t]*\n?\s*\)$/;
 const HEREDOC_START = /^\$\(\s*cat\s+<<(-?)\s*(['"]?)(\w+)\2[ \t]*\n/;
 const STANDALONE_HEREDOC_START = /^<<(-?)[ \t]*(['"]?)(\w+)\2[ \t]*(?=\n)/;
+const HEREDOC_SHELLS = /(?:^|[\s;|&(/])(?:bash|sh|zsh|dash|ksh|eval|source|exec)\b/;
+const HEREDOC_INTERPRETERS = /(?:^|[\s;|&(/])(?:python\d*|node|perl|ruby\d*)\b/;
 
 /**
  * At a standalone `<<` (not `<<<` and not inside `$(cat <<...)`) at `i`: skips the heredoc body
- * up to its delimiter line, matching bash's reading. Returns the index of the end of the
- * delimiter line, or undefined when the delimiter is missing or ambiguous.
+ * up to its delimiter line, matching bash's reading, when the heredoc cannot execute a hidden
+ * `gh pr create`/`new`. Returns the index of the end of the delimiter line, or undefined when the
+ * heredoc is ambiguous, unquoted with command substitution, or fed to a shell/interpreter that
+ * could run `gh pr`.
  */
 const standaloneHeredocEnd = (command, i) => {
   const start = STANDALONE_HEREDOC_START.exec(command.slice(i));
   if (!start) return undefined;
-  const [head, dash, , delimiter] = start;
+  const [head, dash, quote, delimiter] = start;
+  const lines = [];
   let at = i + head.length + 1;
   for (;;) {
     const nl = command.indexOf("\n", at);
     const stop = nl === -1 ? command.length : nl;
     const line = command.slice(at, stop);
     const bare = dash ? line.replace(/^\t+/, "") : line;
-    if (bare === delimiter) return stop - 1;
+    if (bare === delimiter) {
+      const body = lines.join("\n");
+      // Unquoted heredocs execute `$(...)` and backticks in bash.
+      if (!quote && /\$\(|`/.test(body)) return undefined;
+      const lineStart = command.lastIndexOf("\n", i - 1) + 1;
+      const prefix = command.slice(lineStart, i);
+      if (HEREDOC_SHELLS.test(prefix)) return undefined;
+      if (
+        HEREDOC_INTERPRETERS.test(prefix) &&
+        /\bgh\b/.test(body) &&
+        /\bpr\b/.test(body) &&
+        /\b(?:create|new)\b/.test(body)
+      ) {
+        return undefined;
+      }
+      return stop - 1;
+    }
     if (bare.trim() === delimiter || nl === -1) return undefined;
+    lines.push(line);
     at = nl + 1;
   }
 };
@@ -221,11 +243,44 @@ const parseRepoFlag = (args) => {
   return { repo, args: args.slice(i) };
 };
 
+// `gh pr create` flags that take the next word as their value (so `--title --repo=x` or
+// `--body -Rx` is never misread as a `-R`/`--repo` flag).
+const CREATE_VALUED_FLAGS = new Set([
+  "-a",
+  "--assignee",
+  "-B",
+  "--base",
+  "-b",
+  "--body",
+  "-F",
+  "--body-file",
+  "-H",
+  "--head",
+  "-l",
+  "--label",
+  "-m",
+  "--milestone",
+  "-p",
+  "--project",
+  "-r",
+  "--reviewer",
+  "-T",
+  "--template",
+  "-t",
+  "--title",
+  "--recover",
+]);
+
 /** Also finds `-R` / `--repo` when passed after `gh pr create` (e.g. `gh pr create -R owner/repo`). */
 const repoTarget = (beforeRepo, afterArgs) => {
   let repo = beforeRepo;
   for (let i = 0; i < afterArgs.length; i++) {
     const arg = afterArgs[i];
+    if (arg === "--") break;
+    if (CREATE_VALUED_FLAGS.has(arg)) {
+      i++;
+      continue;
+    }
     if (arg === "-R" || arg === "--repo") {
       repo = afterArgs[++i] ?? repo;
     } else if (arg.startsWith("--repo=")) {
@@ -240,7 +295,7 @@ const repoTarget = (beforeRepo, afterArgs) => {
 /**
  * True when `-R`/`--repo` explicitly targets a repository other than Bloodtower.
  * Fails closed (returns false, enforcing Bloodtower's template) on substitutions or any form
- * that resolves to `bpaksi/bloodtower` (including `git@github.com:bpaksi/bloodtower`, `.git`,
+ * that resolves to `bpaksi/bloodtower` (including `git@github.com:bpaksi/bloodtower`, `.git/`,
  * trailing slashes, or `-R=bpaksi/bloodtower`).
  */
 const isOtherRepo = (repo) => {
@@ -248,6 +303,7 @@ const isOtherRepo = (repo) => {
   const clean = restoreLiterals(repo)
     .trim()
     .toLowerCase()
+    .replace(/\/+$/, "")
     .replace(/\.git$/, "")
     .replace(/\/+$/, "");
   if (!clean) return false;
