@@ -89,6 +89,9 @@ export function Timeline(props: {
   onSeek: (ms: number) => void;
   onPlay: () => void;
   onFullScreen: () => void;
+  /** What happens when the beat is over, in a word or two. */
+  ending: { words: string; open: boolean; refused: boolean };
+  onEnding: () => void;
   /** Why the Tower's clips are not played here, if they are not. */
   towerNote: string | undefined;
   onChange: (
@@ -429,6 +432,19 @@ export function Timeline(props: {
                 </span>
               ))}
             </div>
+            {timeline.clips.length > 0 && (
+              <button
+                type="button"
+                className={`end-mark ${props.ending.refused ? "refused" : ""}`}
+                style={{ left: part(timeline.durationMs) }}
+                aria-pressed={props.ending.open}
+                title="What happens when the beat is over"
+                aria-label={`When it ends: ${props.ending.words}`}
+                onClick={props.onEnding}
+              >
+                {props.ending.words}
+              </button>
+            )}
             {rows.map((row) => (
               <Fragment key={rowKey(row)}>
                 <div className={`lane ${on(row) ? "on" : ""}`} data-lane={row.lane ?? row.track}>

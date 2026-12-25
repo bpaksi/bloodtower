@@ -23,6 +23,8 @@ export type History = {
 };
 
 const GROUP_MS = 900;
+/** Steps of a control that is still held, or dragged, are one step however long that takes. */
+export const HELD = "held ";
 const MOST = 200;
 
 export const begin = (stored: BeatTimeline | undefined): History => ({
@@ -46,7 +48,11 @@ export function push(
   if (same(draft, nowOf(history))) return history;
   const { last, at, saved } = history;
   const joins =
-    tag !== undefined && last?.tag === tag && when - last.when < GROUP_MS && at > 0 && at !== saved;
+    tag !== undefined &&
+    last?.tag === tag &&
+    (when - last.when < GROUP_MS || tag.startsWith(HELD)) &&
+    at > 0 &&
+    at !== saved;
   const before = history.entries.slice(0, joins ? at : at + 1);
   const entries = [...before, draft];
   const over = Math.max(0, entries.length - MOST);

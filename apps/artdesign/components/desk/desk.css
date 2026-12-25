@@ -212,6 +212,7 @@
 /* The timeline */
 .score {
   display: grid;
+  container-type: inline-size;
   grid-template-rows: 54px minmax(0, 1fr);
   min-height: 0;
   background: var(--dock);
@@ -253,6 +254,16 @@
 .score-bar input {
   width: 84px;
   accent-color: var(--ink);
+}
+/* On a narrow desk the slider says enough without its word. */
+@container (max-width: 600px) {
+  .score-bar label {
+    gap: 0;
+    font-size: 0;
+  }
+  .score-bar input {
+    width: 56px;
+  }
 }
 .desk select {
   height: 34px;

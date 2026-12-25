@@ -2,7 +2,7 @@
 
 // The beat desk (DESIGN.md "The beat desk", #1297 to #1299): the beat's words on the left, the TV and
 // the timeline in the middle, and one piece on the right. Every panel is docked and keeps its size.
-import type { TowerPiece as Cue, SourceAsset, Talk } from "@dark-tower/pack-core";
+import type { TowerPiece as Cue, SourceAsset, Talk, VisualKind } from "@dark-tower/pack-core";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -19,8 +19,11 @@ import {
   type BeatTimeline,
   clipOf,
   type DialogueClip,
+  EFFECT_PARTS,
+  type EffectPart,
   LANE_NAMES,
   laneOf,
+  PART_NAMES,
   type PictureClip,
   recordedParts,
   refsOfClip,
@@ -32,16 +35,19 @@ import {
   TRACK_NAMES,
   type Track,
   towerPieceIn,
+  type VisualClip,
   wordsOf,
 } from "../../lib/beat-timeline.ts";
 import {
   assetsOf,
   type BeatCard,
+  type BeatGroup,
   type BeatVariant,
   portrayedIn,
   statesOf,
 } from "../../lib/beats.ts";
 import { timelineHeight } from "../../lib/desk-sizes.ts";
+import { endingProblems, nextBeats } from "../../lib/ending.ts";
 import {
   type LinePart,
   NARRATOR,
@@ -67,15 +73,19 @@ import {
 } from "../../lib/talking.ts";
 import {
   addClip,
+  addEffect,
   type Change,
   type EditResult,
   fadeLongBed,
   moveClip,
+  needsMask,
   pictureAt,
+  picturesOf,
   removeClip,
   rowOf,
   setAsset,
   setCue,
+  setEffect,
   setMouth,
   setTransition,
   splitClip,
@@ -94,6 +104,10 @@ import { towerNote, useStageTrouble, useTowerPlay } from "../tower/useTowerPlay.
 import { useTowerTry } from "../tower/useTowerTry.ts";
 import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
+import { Ending, endingWords } from "./Ending.tsx";
+import { type Aim, EffectList, EffectPanel } from "./effects/EffectPanel.tsx";
+import { OnPicture } from "./effects/OnPicture.tsx";
+import { Two } from "./fields.tsx";
 import { Grip } from "./Grip.tsx";
 import { type Choice, type OnSound, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
 import { speakersOf } from "./people.ts";
@@ -126,8 +140,10 @@ import { useTowerSounds } from "./tower/useTowerSounds.ts";
 import { useBeat } from "./useBeat.ts";
 import { lengthRead, measure } from "./useLengths.ts";
 import { usePanels } from "./usePanels.ts";
+import { useSight } from "./useSight.ts";
 import "./desk.css";
 import "./tower/tower.css";
+import "./effects/effects.css";
 
 const KIND_OF: Partial<Record<Track, string>> = {
   picture: "image",
@@ -145,6 +161,8 @@ export type DeskProps = {
   style: Style;
   rows: readonly Row[];
   wall: readonly WallGroup[];
+  /** Every beat of the pack, for one to go on to. */
+  beats: readonly BeatGroup[];
   /** Does another beat draw from the same list? */
   shared: (pool: string) => boolean;
   /** Assets some beat already plays. */
@@ -231,7 +249,9 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     const first = rowsOfBeat(timeline, open.assets)[0]?.clips[0];
     return first ? { id: first.id } : null;
   });
-  const [panel, setPanel] = useState<"left" | "layers" | "lines" | "sounds" | null>(null);
+  const [panel, setPanel] = useState<
+    "left" | "layers" | "lines" | "sounds" | "effects" | "ending" | null
+  >(null);
   const [said, setSaid] = useState("");
   const [at, setAt] = useState(0);
   const [jump, setJump] = useState(0);
@@ -254,6 +274,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   /** An open sound is being heard over the beat, in place of the chosen bed. */
   /** A mouth being placed on its picture. */
   const [placing, setPlacing] = useState<Placing | null>(null);
+  /** The place, the mask or the own picture of an effect, over the painting. */
+  const [aim, setAim] = useState<Aim | null>(null);
+  /** Which picture of an effect the dock's tools work on, for one with both. */
+  const [partOf, setPartOf] = useState<Record<string, EffectPart>>({});
   /** Recordings GameFoundry is following now, or why it could not. */
   const [mapping, setMapping] = useState<Record<string, true | string>>({});
   const [under, setUnder] = useState(false);
@@ -412,6 +436,9 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const tryOut = useTowerTry(playing);
   useStageTrouble(towerView, props.onNotice);
   const freeze = () => {
+    // What the ending goes on to is no part of this beat, so the playhead comes back into it.
+    if (view.sight) goTo(Math.min(at, timeline.durationMs));
+    view.clear();
     setPlaying(false);
     setUnder(false);
     until.current = null;
@@ -422,9 +449,26 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   };
   const start = (from: number) => {
     tryOut.rest();
+    setAim(null);
     setPlaying(true);
     tower.begin(from);
   };
+  const view = useSight({
+    timeline: shown,
+    assetOf: (id) => own(open.assets, id),
+    play: (from) => {
+      until.current = null;
+      setUnder(false);
+      goTo(from);
+      start(from);
+    },
+    done: (ms) => {
+      stop();
+      goTo(ms);
+    },
+    setAt,
+    tower,
+  });
   const seek = (ms: number) => {
     stop();
     goTo(Math.max(0, Math.min(timeline.durationMs, ms)));
@@ -472,6 +516,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const choose = (next: Chosen) => {
     setPanel(null);
     if (next?.id !== placing?.clip) setPlacing(null);
+    if (next?.id !== aim?.clip) setAim(null);
     setSaid("");
     setChosen(next);
     const clip = next && clipOf(timeline, next.id);
@@ -491,6 +536,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       setSaid(result.refused);
       return;
     }
+    if (view.sight) stop();
     const spoken = (all: BeatTimeline) =>
       new Set(all.clips.flatMap((c) => (c.track === "dialogue" ? [`${c.id} ${c.voice}`] : [])));
     const before = spoken(timeline);
@@ -597,9 +643,13 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   };
 
   /** A piece with nothing in it yet, under an id nobody has. */
-  const blank = (track: Track, words?: string): { id: string; asset: SourceAsset } => {
+  const blank = (
+    track: Track,
+    words?: string,
+    called?: string,
+  ): { id: string; asset: SourceAsset } => {
     const kind = KIND_OF[track] ?? "image";
-    const stem = `beat.${binding.id}.${track === "dialogue" ? "voice" : track}`;
+    const stem = `beat.${binding.id}.${called ?? (track === "dialogue" ? "voice" : track)}`;
     // Two windows that both add one never want the same id.
     let id: string;
     do id = `${stem}-${Math.random().toString(36).slice(2, 7)}`;
@@ -698,6 +748,21 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       pieces,
     );
   };
+  /** A picture of an effect's own with nothing in it yet: its mask, or a fire to lay over. */
+  const blankPart = (part: EffectPart, picture: PictureClip) => {
+    if (part === "mask" && own(open.assets, picture.ref)?.type !== "atomic") {
+      setSaid("The game picks one of several pictures here, and a mask fits only one painting.");
+      return null;
+    }
+    const { id, asset } = blank("picture", undefined, part === "mask" ? "mask" : "fire");
+    return { id, pieces: { [id]: part === "mask" ? { ...asset, mask_of: picture.ref } : asset } };
+  };
+  const addKind = (kind: VisualKind) => {
+    const picture = pictureAt(timeline, at) ?? picturesOf(timeline)[0];
+    const made = picture && needsMask(kind) ? blankPart("mask", picture) : undefined;
+    if (made === null) return;
+    apply(addEffect(timeline, kind, at, made?.id), made?.pieces);
+  };
   const add = (track: Track, on: number, newRow = false, lane?: TowerLane) => {
     stop();
     if (track === "tower") {
@@ -712,6 +777,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     }
     if (track === "dialogue") {
       setPanel("lines");
+      setSaid("");
+      return;
+    }
+    if (track === "visual") {
+      setPanel("effects");
       setSaid("");
       return;
     }
@@ -826,6 +896,12 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   // Undo can take the chosen piece away.
   if (chosen && !clip) setChosen(null);
 
+  /** The picture of an effect that the tools work on. */
+  const shownPart = (item: VisualClip): EffectPart | undefined => {
+    const has = EFFECT_PARTS.filter((part) => item[part] !== undefined);
+    const asked = partOf[item.id];
+    return asked && has.includes(asked) ? asked : has[0];
+  };
   /** The pack's own row for a piece, for the tools that work on it. */
   const rowKeyOf = (item: BeatClip): string | null => {
     const id =
@@ -833,9 +909,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         ? (item.voice ?? item.caption)
         : item.track === "mouth"
           ? placeOf(item)?.talk.mouths
-          : "ref" in item
-            ? item.ref
-            : undefined;
+          : item.track === "visual"
+            ? item[shownPart(item) ?? "mask"]
+            : "ref" in item
+              ? item.ref
+              : undefined;
     if (item.track === "mouth" && id === undefined) return `characters:${item.character}`;
     return id === undefined ? null : `assets:${id}`;
   };
@@ -895,6 +973,14 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       track: "picture",
       title: "Picture",
       note: "Without one, the TV keeps the picture before",
+      row: 0,
+      fresh: false,
+    });
+  if (now)
+    layers.push({
+      track: "visual",
+      title: used("visual") ? "Another effect you see" : "Effects you see",
+      note: `Light, mist, fire and more, on “${namer.clip(now, timeline)}”`,
       row: 0,
       fresh: false,
     });
@@ -1000,6 +1086,101 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     );
   };
 
+  /** What a picture shows, when the pack has a file for it. */
+  const urlOf = (id: string | undefined): string | undefined => {
+    const row = id === undefined ? undefined : media.get(id);
+    return row?.media && !row.standIn ? packMediaUrl(row.media.pack, row.media.file) : undefined;
+  };
+  const effectPanel = (item: VisualClip) => {
+    const picture = clipOf(timeline, item.picture);
+    if (picture?.track !== "picture") return null;
+    return (
+      <EffectPanel
+        clip={item}
+        timeline={timeline}
+        assets={open.assets}
+        locked={locked}
+        at={at}
+        pictureName={namer.clip(picture, timeline)}
+        layers={stackOf(open.assets, picture.ref)}
+        stateOf={stateOfAsset}
+        masks={rows.flatMap((row) =>
+          row.section === "assets" &&
+          row.media !== undefined &&
+          !row.suppressed &&
+          atomicOf(open.assets, row.id)?.mask_of === picture.ref
+            ? [{ id: row.id, name: namer.asset(row.id) }]
+            : [],
+        )}
+        aim={aim?.clip === item.id ? aim.what : null}
+        setAim={(what) => {
+          if (what) stop();
+          setAim(what && { clip: item.id, what });
+        }}
+        drawn={urlOf(picture.ref) !== undefined}
+        apply={(change, tag, pieces) => apply(setEffect(timeline, item.id, change), pieces, tag)}
+        onTime={(id, what, to) => change(id, what, to, "step")}
+        onNewPart={(part) => {
+          const made = blankPart(part, picture);
+          if (made) apply(setEffect(timeline, item.id, { [part]: made.id }), made.pieces);
+        }}
+        onTool={(tool, part) => {
+          setPartOf((now) => ({ ...now, [item.id]: part }));
+          openTool(item, tool);
+        }}
+      />
+    );
+  };
+  /** An effect's place, mask or own picture, over its painting. */
+  const aimed = () => {
+    const item = aim && clipOf(timeline, aim.clip);
+    if (!aim || item?.track !== "visual" || item.id !== chosen?.id) return null;
+    const picture = clipOf(timeline, item.picture);
+    const url = picture?.track === "picture" ? urlOf(picture.ref) : undefined;
+    const own = aim.what === "place" ? undefined : urlOf(item[aim.what]);
+    if (url === undefined || (aim.what !== "place" && own === undefined)) return null;
+    return (
+      <OnPicture
+        url={url}
+        name={namer.clip(item, timeline)}
+        place={aim.what === "place" ? item.place : undefined}
+        onPlace={(place, how) =>
+          apply(
+            setEffect(timeline, item.id, { place }),
+            undefined,
+            how === "key" ? `place ${item.id}` : undefined,
+          )
+        }
+        mask={aim.what === "mask" ? own : undefined}
+        alone={aim.what === "art" ? own : undefined}
+      />
+    );
+  };
+
+  const nexts = useMemo(
+    () => nextBeats(props.beats, open.assets, variant?.ref),
+    [props.beats, open.assets, variant?.ref],
+  );
+  const endProblems = useMemo(
+    () => endingProblems(timeline, open.assets, variant?.ref),
+    [timeline, open.assets, variant?.ref],
+  );
+  /** Open the beat an ending goes to. It may be another one of this beat. */
+  const openNext = (ref: string) => {
+    const card = props.beats
+      .flatMap(({ beats }) => beats)
+      .find(({ variants }) => variants.some((item) => item.ref === ref));
+    if (!card) return;
+    if (card.id !== beat.id) props.onBeat(card.id);
+    else
+      props.setIndex(
+        Math.max(
+          0,
+          card.variants.findIndex((item) => item.ref === ref),
+        ),
+      );
+  };
+
   const choicesFor = (item: BeatClip): Choice[] => {
     const kind = KIND_OF[item.track];
     return rows.flatMap((found) =>
@@ -1008,7 +1189,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       found.detail === kind &&
       found.media !== undefined &&
       !found.suppressed &&
-      !found.standIn
+      !found.standIn &&
+      atomicOf(open.assets, found.id)?.mask_of === undefined
         ? [{ id: found.id, name: namer.asset(found.id), media: found.media }]
         : [],
     );
@@ -1249,7 +1431,12 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     setMaking((now) => ({ ...now, [voice]: { ...now[voice], parts, run: undefined } }));
 
   const toolsFor = (item: BeatClip) =>
-    toolsOf(item.track, item.track === "mouth" && placeOf(item)?.talk.mouths !== undefined);
+    toolsOf(
+      item.track,
+      item.track === "visual"
+        ? shownPart(item) !== undefined
+        : item.track === "mouth" && placeOf(item)?.talk.mouths !== undefined,
+    );
   const shownTool: Tool = clip && toolsFor(clip).includes(dock) ? dock : "edit";
   const toolFor = (item: BeatClip): ReactNode => {
     if (shownTool === "edit" || chosen?.join) return null;
@@ -1316,10 +1503,13 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           </p>
         </div>
       );
+    const part = item.track === "visual" ? shownPart(item) : undefined;
     const name =
       item.track === "mouth"
         ? `${namer.character(item.character)}'s mouth pictures`
-        : namer.clip(item, timeline);
+        : part
+          ? `${namer.clip(item, timeline)}, ${PART_NAMES[part]}`
+          : namer.clip(item, timeline);
     if (shownTool === "make" && item.track === "mouth") {
       const place = placeOf(item);
       const picture = place && media.get(place.clip.ref);
@@ -1367,6 +1557,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         beat={beat.id}
         clip={item.id}
         track={item.track}
+        part={part}
         name={name}
         row={row.key}
         pictures={pictures}
@@ -1397,6 +1588,24 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           />
         }
       />
+    );
+  };
+
+  /** The open tool. An effect with a mask and a picture of its own says which one it is for. */
+  const dockFor = (item: BeatClip): ReactNode => {
+    const tool = toolFor(item);
+    if (!tool || item.track !== "visual" || !item.mask || !item.art) return tool;
+    return (
+      <>
+        <Two
+          label="Which picture"
+          on={shownPart(item) === "mask"}
+          yes="Its mask"
+          no="Its own picture"
+          set={(mask) => setPartOf((now) => ({ ...now, [item.id]: mask ? "mask" : "art" }))}
+        />
+        {tool}
+      </>
     );
   };
 
@@ -1462,6 +1671,25 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           row goes away when nothing is left on it.
         </p>
       </section>
+    ) : panel === "effects" ? (
+      <section aria-label="Add an effect you see">
+        <h2 className="side-title">Add an effect</h2>
+        <EffectList off={locked || !used("picture")} onAdd={addKind} />
+        <p className="meta">
+          It goes on the picture at the playhead, and lasts as long as that picture.
+        </p>
+      </section>
+    ) : panel === "ending" ? (
+      <Ending
+        timeline={timeline}
+        beats={nexts}
+        problems={endProblems}
+        locked={locked}
+        seeing={view.sight !== null}
+        apply={(result, tag) => apply(result, undefined, tag)}
+        onSee={view.sight ? stop : view.see}
+        onOpen={openNext}
+      />
     ) : panel === "sounds" ? (
       <section aria-label="Add a Tower sound">
         <h2 className="side-title">Add a Tower sound</h2>
@@ -1550,13 +1778,14 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         reasonOf={reasonOf}
         mouthNeeds={mouthNeeds}
         towerPanel={towerPanel}
+        effectPanel={effectPanel}
         talksHere={talksHere}
         tools={toolsFor(clip)}
         onPortrait={(character) => props.onDetails(`characters:${character}`)}
         tool={shownTool}
         onTool={(tool) => openTool(clip, tool)}
       >
-        {toolFor(clip)}
+        {dockFor(clip)}
       </Piece>
     ) : (
       <p className="meta">
@@ -1652,14 +1881,18 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                 )}
                 <BeatPlayer
                   timeline={
-                    under && clip && (clip.track === "ambience" || clip.track === "music")
-                      ? { ...shown, clips: shown.clips.filter((item) => item !== clip) }
-                      : shown
+                    view.sight
+                      ? view.sight.timeline
+                      : under && clip && (clip.track === "ambience" || clip.track === "music")
+                        ? { ...shown, clips: shown.clips.filter((item) => item !== clip) }
+                        : shown
                   }
                   library={library}
                   at={at}
                   playing={playing}
+                  loop={view.sight?.kind === "loop"}
                   onTime={(ms) => {
+                    if (view.sight) return view.onTime(ms);
                     if (until.current !== null && ms >= until.current) {
                       goTo(until.current);
                       stop();
@@ -1669,6 +1902,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                     }
                   }}
                   onEnd={() => {
+                    if (view.sight) return view.onEnd();
                     freeze();
                     tower.end(shown.durationMs);
                   }}
@@ -1676,10 +1910,14 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                   jump={jump}
                   missing={(id) => {
                     const clip = clipOf(shown, id);
-                    return clip !== undefined && stateOf(clip) === "missing";
+                    if (clip) return stateOf(clip) === "missing";
+                    // A piece of the beat it goes to.
+                    const next = view.sight && clipOf(view.sight.timeline, id);
+                    return next ? refsOfClip(next).some((ref) => !there(ref)) : false;
                   }}
                   onError={props.onNotice}
                 />
+                {aimed()}
                 {placing && placedUrl && (
                   <PlaceOnPicture
                     url={placedUrl}
@@ -1750,6 +1988,15 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
               onSeek={seek}
               onPlay={play}
               onFullScreen={fullScreen}
+              ending={{
+                words: endingWords(timeline, nexts),
+                open: panel === "ending",
+                refused: endProblems.length > 0,
+              }}
+              onEnding={() => {
+                setSaid("");
+                setPanel(panel === "ending" ? null : "ending");
+              }}
               towerNote={towerNote(towerView)}
               onChange={change}
               onCancel={() => setDragged(null)}

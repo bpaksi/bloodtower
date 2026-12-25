@@ -126,6 +126,7 @@ function Shell(props: {
         rows={rows}
         wall={wallOf({ rows, pack: now.json, base, story: false })}
         shared={() => props.shared ?? false}
+        beats={beats}
         played={usedBy(beats, rows)}
         busy={false}
         wrote={null}

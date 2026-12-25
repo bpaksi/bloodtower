@@ -1,5 +1,6 @@
 // Making a piece outside ArtDesign (#1301): the prompt to copy, and the takes that come back. Nothing
 // here asks a provider or writes to a pack.
+import { isEffectPart } from "../../../lib/beat-timeline.ts";
 import { GfError } from "../../../lib/errors.ts";
 import { markParts } from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
@@ -17,7 +18,7 @@ import { checkOrigin, workRoot } from "../../../lib/server/pair.ts";
 import { serialize } from "../../../lib/server/serialize.ts";
 
 /**
- * One of: `offer` { pack, beat, clip, stack } lists the pictures that could go with a prompt; `read`
+ * One of: `offer` { pack, beat, clip, stack, part } lists the pictures that could go with a prompt; `read`
  * gives the prompt as it stands; `copy` gives it a run and a results folder; `paste` { pack, beat, text }
  * turns a block into takes; `mark`
  * { pack, row, id, ends } says where each part of a recorded line ends; `old` clears old results; `bring` (a form) keeps the author's own files.
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
             clip: stringField(body, "clip"),
             stack: body.stack === true,
             again: body.again === true,
+            part: isEffectPart(body.part) ? body.part : undefined,
           }),
         );
       case "read":

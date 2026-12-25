@@ -29,6 +29,12 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 - **Movement has its own row and its own time.** It starts out as long as its picture and follows it. A stack shows parallax, and a flat picture says that it moves as one.
 - **Mouths fill in by themselves** from the lines and pictures. A mouth shows its four parts: position, mouth pictures, voice and mouth map. Each line says why its mouth moves or stays still.
 
+### Effects you see, and the end
+
+An effect belongs to one picture and has a row under it. It starts as long as its picture. The panel shows only what the kind takes, and **a change shows while the beat plays**: the playhead goes on, and one drag of a slider is one step to undo. A place is a box on the painting, moved by mouse or arrow keys. A mask is a piece of its own, with Make, Takes and approval like any picture, and it is shown in red over its painting. What stands on the ground moves with the ground and says so.
+
+**When it ends** stands on the ruler, where the beat ends: Hold, Loop or Go to, with beats by title. **See the ending** plays the last two seconds and three more. The playhead never leaves the beat.
+
 ### The Tower and the TV
 
 **Tower** stands in the header before GameFoundry, with its state in words. Its panel connects it, sets the TV delay and the volume, and tests the delay. Nothing physical happens without a press there or on Play. Without a Tower, the Tower row says "Skipped: no Tower connected" and the beat plays as before. The Tower has two rows, **Tower lights** and **Tower sounds**, so neither hides the other. A light clip is chosen on an unrolled Tower that also shows what the beat lights at the playhead; a pattern whose movement ArtDesign does not know is named, never invented. A sound is chosen from all of them, with the author's note before an AI's words, and an unknown length reads "Not timed", never zero. **Try it on the Tower** sends one clip at one press. **Full screen**, beside Play, opens the beat alone in its own window: black around it, no controls and no pointer while it plays, and nothing written over the picture.

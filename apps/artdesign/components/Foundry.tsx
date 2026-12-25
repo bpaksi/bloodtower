@@ -916,6 +916,7 @@ export function Foundry(props: Props) {
             style={styleOf(binding, props.packStyle)}
             rows={props.rows}
             wall={props.wall}
+            beats={props.beats}
             shared={(pool) =>
               props.authoring.bindings.some(
                 (other) => other.id !== binding.id && other.refs.includes(pool),

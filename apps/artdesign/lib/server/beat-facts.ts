@@ -4,7 +4,10 @@ import {
   type Assets,
   type BeatClip,
   type BeatTimeline,
+  EFFECT_PARTS,
+  type EffectPart,
   type Lengths,
+  PART_NAMES,
   readBeat,
   rowsOfBeat,
   spokenWords,
@@ -23,7 +26,13 @@ import { openWorkspace, type Workspace } from "./packs.ts";
 import { markStandIns } from "./stand-in.ts";
 
 /** One clip of one variant, and the pack's row for what it plays. */
-export type PlacedClip = { clip: BeatClip; timeline: BeatTimeline; row: string | null };
+export type PlacedClip = {
+  clip: BeatClip;
+  timeline: BeatTimeline;
+  row: string | null;
+  /** Of an effect: which of its own pictures the row is. */
+  part?: EffectPart | undefined;
+};
 export type OpenBeat = {
   ws: Workspace;
   rows: Row[];
@@ -45,6 +54,17 @@ export function rowOfClip(clip: BeatClip): string | null {
   if (clip.track === "mouth") return `characters:${clip.character}`;
   if (clip.track === "dialogue") return clip.voice === undefined ? null : `assets:${clip.voice}`;
   return `assets:${clip.ref}`;
+}
+
+/** A clip once, and an effect once for each picture of its own. */
+export function placedClips(clip: BeatClip, timeline: BeatTimeline): PlacedClip[] {
+  const parts =
+    clip.track === "visual"
+      ? EFFECT_PARTS.flatMap((part) =>
+          clip[part] === undefined ? [] : [{ clip, timeline, row: `assets:${clip[part]}`, part }],
+        )
+      : [];
+  return parts.length > 0 ? parts : [{ clip, timeline, row: rowOfClip(clip) }];
 }
 
 /** A pack as it is now, to open several of its beats from one reading. */
@@ -78,7 +98,7 @@ export async function openBeat(
   );
   const clips = timelines.flatMap((timeline) =>
     rowsOfBeat(timeline, assets).flatMap((track) =>
-      track.clips.map((clip) => ({ clip, timeline, row: rowOfClip(clip) })),
+      track.clips.flatMap((clip) => placedClips(clip, timeline)),
     ),
   );
   const style = beatStyle(
@@ -153,6 +173,10 @@ function openPiece(ws: Workspace, rows: Row[], pack: string, beat: string, id: s
     },
   };
 }
+
+/** What a clip, or an effect's own picture, is called alone. */
+export const nameOfPlaced = (open: OpenBeat, { clip, timeline, part }: PlacedClip): string =>
+  `${open.namer.clip(clip, timeline)}${part ? `, ${PART_NAMES[part]}` : ""}`;
 
 /** What a clip is called in a sentence: its own name, and its track. */
 export const clipName = (open: OpenBeat, { clip, timeline }: PlacedClip): string =>
