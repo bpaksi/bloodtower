@@ -13,6 +13,9 @@
 #         # A story pack also names the base pack repo it extends:
 #         base-repository: bpaksi/<base pack repo>
 #         base-ref: <base pack commit sha>
+#       secrets:
+#         # Only when the base pack repo is private: a read-only deploy key of that repo.
+#         base-deploy-key: ${{ secrets.BASE_PACK_DEPLOY_KEY }}
 #
 # It runs two checks:
 #   1. Gitleaks 8.30.1 over the pull request's commits, with bloodtower's own rules
@@ -52,6 +55,10 @@ on:
         required: false
         type: string
         default: "."
+    secrets:
+      base-deploy-key:
+        description: A read-only deploy key of base-repository. Needed only when that repo is private.
+        required: false
 
 permissions:
   contents: read
@@ -105,6 +112,8 @@ jobs:
           repository: ${{ inputs.base-repository }}
           ref: ${{ inputs.base-ref }}
           path: .pack-check/base
+          # Empty for a public base pack: checkout then uses the calling repo's own token.
+          ssh-key: ${{ secrets.base-deploy-key }}
           persist-credentials: false
           lfs: true
       - name: gitleaks
