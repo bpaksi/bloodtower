@@ -3,14 +3,15 @@
 // keyboard as well as by mouse, and nothing written or lost that the author did not ask for.
 import { type SourceBasePack, sourceBasePackSchema } from "@dark-tower/pack-core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { BeatOp, StoredBinding } from "../../lib/authoring.ts";
+import type { Authoring, AuthoringOp, BeatOp, StoredBinding } from "../../lib/authoring.ts";
 import type { BeatTimeline } from "../../lib/beat-timeline.ts";
 import { beatsOf, usedBy } from "../../lib/beats.ts";
 import { basePackJson } from "../../lib/fixtures.ts";
 import { wallOf } from "../../lib/names.ts";
 import { buildRows } from "../../lib/rows.ts";
+import { openedAt } from "../opened.ts";
 import { Desk } from "./Desk.tsx";
 
 const atomic = (kind: string, file?: string) => ({
@@ -89,6 +90,8 @@ afterEach(() => {
 type Send = (op: BeatOp, opened: unknown) => Promise<{ ref?: string } | false>;
 const send = vi.fn<Send>();
 const notice = vi.fn();
+const authoringOp = vi.fn<(op: AuthoringOp) => Promise<boolean>>(async () => true);
+const NO_AUTHORING: Authoring = { bindings: [], tags: {}, history: {} } as unknown as Authoring;
 beforeEach(() => {
   notice.mockReset();
   send.mockReset();
@@ -105,8 +108,9 @@ function Shell(props: {
   const bound = props.bound ?? binding();
   const [input] = useState(() => ({ json, bound }));
   const now = props.pack ? { json, bound } : input;
-  const base = sourceBasePackSchema.parse(now.json) as SourceBasePack;
-  const rows = buildRows({ mode: "base", base });
+  const base = useMemo(() => sourceBasePackSchema.parse(now.json) as SourceBasePack, [now.json]);
+  const rows = useMemo(() => buildRows({ mode: "base", base }), [base]);
+  const [openedNow] = useState(() => openedAt(rows, NO_AUTHORING));
   const beats = beatsOf({ rows, bindings: [now.bound], pack: now.json, base: now.json });
   const beat = beats[0]?.beats[0];
   if (!beat) throw new Error("no beat");
@@ -127,13 +131,33 @@ function Shell(props: {
         wrote={null}
         anchors={{}}
         slot={slot}
-        tool="edit"
         toolRow={null}
-        onTool={() => {}}
+        start={null}
+        session={() => undefined}
+        onPiece={() => {}}
+        onDetails={() => {}}
+        onBeat={() => {}}
         onTimeline={() => {}}
         send={send}
         settled={() => {}}
         onNotice={notice}
+        ctx={{
+          packId: "base",
+          mode: "base",
+          busy: false,
+          rows,
+          run: async (_, job) => {
+            await job();
+            return true;
+          },
+          afterWrite: () => {},
+          notify: notice,
+        }}
+        opened={openedNow}
+        authoring={NO_AUTHORING}
+        saveEntry={async () => true}
+        authoringOp={authoringOp}
+        dropped={0}
       />
     </>
   );
@@ -293,6 +317,62 @@ it("adds a movement to a picture that has none", async () => {
   fireEvent.click(tools().getByRole("button", { name: "Add a movement" }));
   fireEvent.click(tools().getByRole("radio", { name: "Push in" }));
   expect(piece(/^Push in/)).toBeTruthy();
+});
+
+it("shows how far the ground and what stands on it go, with nothing to change there", async () => {
+  const image = (name: string, more: Record<string, unknown>) => ({
+    name,
+    file: `img/${name}.webp`,
+    ...more,
+  });
+  const stack = [
+    image("Sky", { travel: 0.02 }),
+    image("Ground", { ground: { top: 0.5, far: 0.04, near: 0.24 } }),
+    image("Trees", { foot: 0.75 }),
+  ];
+  await open({ pack: packWith({ road: { ...atomic("image", "img/road.webp"), stack } }) });
+  fireEvent.click(piece(/^Road/));
+  fireEvent.click(tools().getByRole("button", { name: "Add a movement" }));
+  const row = (name: string) => tools().getByText(name).parentElement as HTMLElement;
+  expect(within(row("Sky")).getAllByRole("button")).toHaveLength(2);
+  for (const [name, says, travel] of [
+    ["Ground", "The ground, at its nearest", "24%"],
+    ["Trees", "Stands on the ground", "14%"],
+  ] as const) {
+    expect(row(name).textContent).toContain(says);
+    expect(row(name).textContent).toContain(travel);
+    expect(within(row(name)).queryByRole("button")).toBeNull();
+  }
+});
+
+it("stops an image at the furthest it can travel, and says that its edge would show", async () => {
+  const stack = [
+    { name: "Sky", file: "img/sky.webp", travel: 0.02 },
+    { name: "Mist", file: "img/mist.webp", travel: 0.2, drift: 0.1 },
+    { name: "Gate", file: "img/gate.webp", travel: 0.3 },
+  ];
+  await open({ pack: packWith({ road: { ...atomic("image", "img/road.webp"), stack } }) });
+  fireEvent.click(piece(/^Road/));
+  fireEvent.click(tools().getByRole("button", { name: "Add a movement" }));
+  const says = "The most it can go. Further, its edge would show.";
+  const row = (name: string) => tools().getByText(name).parentElement as HTMLElement;
+  expect(tools().queryByText(says)).toBeNull();
+  // One that drifts by itself has less to spare.
+  for (const [name, most] of [
+    ["Gate", 0.35],
+    ["Mist", 0.25],
+  ] as const) {
+    for (let n = 0; n < 5; n++)
+      fireEvent.click(tools().getByRole("button", { name: `More ${name}` }));
+    expect(row(name).textContent).toContain(says);
+    expect(row(name).textContent).toContain(`${Math.round(most * 100)}%`);
+  }
+  expect(tools().getAllByText(says)).toHaveLength(2);
+  for (let n = 0; n < 3; n++) fireEvent.click(tools().getByRole("button", { name: "Less Sky" }));
+  fireEvent.click(saves() as HTMLElement);
+  expect(sent().timeline.clips).toContainEqual(
+    expect.objectContaining({ track: "camera", travel: [0, 0.25, 0.35] }),
+  );
 });
 
 it("saves with what the beat was when it was opened, and then has nothing left to save", async () => {

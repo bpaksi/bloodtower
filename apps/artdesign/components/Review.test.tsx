@@ -30,8 +30,6 @@ function openOnly(id: string) {
     packId: "base",
     mode: "base",
     busy: false,
-    ai: null,
-    aiModel: "",
     revisions: { [key]: "reviewed" },
     rows: rows.filter((row) => row.key === key).map((row) => ({ ...row, status: "draft" })),
     run: async (_, job) =>

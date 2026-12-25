@@ -1,6 +1,15 @@
-// Naming a dropped file: pure helpers the drop zone (client) and the AI helper (server) share.
+// Naming a dropped file: pure helpers for the drop zone.
 import type { AtomicKind } from "@dark-tower/pack-core";
-import type { DropSuggestion } from "./ai-types.ts";
+
+/** What a dropped file is taken for. The author reviews it before it becomes a draft. */
+export type DropSuggestion = {
+  id: string;
+  kind: string;
+  character?: string | undefined;
+  mood?: string | undefined;
+  tags: string[];
+  caption?: string | undefined;
+};
 
 export const IMAGE_KINDS: readonly AtomicKind[] = ["image", "portrait", "mouth_set"];
 export const AUDIO_KINDS: readonly AtomicKind[] = ["voice", "sfx", "ambient", "music"];
@@ -30,7 +39,7 @@ export function uniqueId(id: string, taken: ReadonlySet<string>): string {
   }
 }
 
-/** The suggestion with no AI helper: the file name as the id, the first kind its type allows. */
+/** The file name as the id, and the first kind its type allows. */
 export function guessDrop(
   file: { name: string; type: string },
   taken: ReadonlySet<string>,

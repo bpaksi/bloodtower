@@ -14,9 +14,9 @@ export async function openRow(
   return editor;
 }
 
-/** From the easel to the piece's Details. */
+/** From a piece on the desk to its Details. */
 export const openDetails = (page: Page): Promise<void> =>
-  page.getByRole("button", { name: "Details", exact: true }).click();
+  page.getByRole("tab", { name: "Details", exact: true }).click();
 
 /** Open `pack` as the plain list of every piece. */
 export async function openList(page: Page, pack: string, view?: string): Promise<void> {

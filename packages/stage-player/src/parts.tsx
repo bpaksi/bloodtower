@@ -1,12 +1,19 @@
 "use client";
 // The pieces <StagePlayer /> and <TimelinePlayer /> both draw.
-import { type Ref, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  type Ref,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { HeldLiving, HeldMedia } from "./controller.ts";
 import type { StageErrorCode } from "./errors.ts";
 import { mouthPointMask } from "./lipsync.ts";
 import { poseTransform } from "./motion.ts";
 import type { StageLibrary } from "./plan.ts";
-import { MOUTH_FRAMES, type ResolvedSpeaker } from "./portrait.ts";
+import type { PlacedMouth, ResolvedSpeaker } from "./portrait.ts";
 
 const cssUrl = (url: string): string => `url(${JSON.stringify(url)})`;
 
@@ -28,8 +35,81 @@ const onMotionChange = (changed: () => void): (() => void) => {
 export const useReducedMotion = (): boolean =>
   useSyncExternalStore(onMotionChange, reducedMotion, () => false);
 
-/** The part of the mouth sprite that shows one frame. */
-export const mouthPosition = (frame: number): string => `${(frame / (MOUTH_FRAMES - 1)) * 100}% 0`;
+/** The part of the mouth sprite that shows one frame, in a set of this many. */
+export const mouthPosition = (frame: number, frames: number): string =>
+  `${(frame / (frames - 1)) * 100}% 0`;
+
+/** Moves a strip of mouths so that one of them is in its window. */
+export const stripTransform = (frame: number, frames: number): string =>
+  `translateX(${(-frame / frames) * 100}%)`;
+
+/** A picture's shape until it has loaded. */
+const WIDE = 16 / 9;
+
+type PlacedMouthProps = {
+  readonly placed: PlacedMouth;
+  readonly library: StageLibrary;
+  /** The picture's width over its height. */
+  readonly ratio?: number | undefined;
+  /** The picture fills its frame, as in a scene, or is shown whole, as a portrait is. */
+  readonly fit: "cover" | "contain";
+  readonly frame?: number | undefined;
+  readonly mouthRef?: Ref<HTMLDivElement> | undefined;
+  readonly onError?: ((url: string) => void) | undefined;
+};
+
+/**
+ * A mouth on its place on a picture (#1279). The box has the picture's own shape, so a share of the
+ * painting is a share of the box wherever the frame crops it. Closed, it draws nothing: the painting
+ * has a closed mouth.
+ */
+export function MouthOnPicture(props: PlacedMouthProps) {
+  const { talk, mouths } = props.placed;
+  if (mouths === undefined) return null;
+  const { file } = mouths.media;
+  const url = file === undefined ? "" : (props.library.resolveUrl?.(file) ?? file);
+  const percent = (share: number) => `${Math.round(share * 1_000_000) / 10_000}%`;
+  return (
+    <div
+      className="stage-face"
+      data-fit={props.fit}
+      style={
+        {
+          "--ratio": props.ratio ?? WIDE,
+          ...(talk.chin === undefined
+            ? {}
+            : { clipPath: `inset(0 0 ${percent(1 - talk.chin)} 0)` }),
+        } as CSSProperties
+      }
+    >
+      <div
+        ref={props.mouthRef}
+        className="stage-talk"
+        data-mouths={mouths.media.id}
+        data-frames={mouths.frames}
+        {...(props.frame === undefined ? {} : { "data-mouth-frame": props.frame })}
+        style={{
+          left: percent(talk.x),
+          top: percent(talk.y),
+          width: percent(talk.width),
+          transform: `translate(-50%, -50%) rotate(${talk.tilt ?? 0}deg)`,
+          opacity: props.frame === undefined ? 0 : 1,
+        }}
+      >
+        <img
+          src={url}
+          alt=""
+          decoding="sync"
+          style={{
+            width: `${mouths.frames * 100}%`,
+            transform: stripTransform(props.frame ?? 0, mouths.frames),
+          }}
+          onError={() => props.onError?.(url)}
+        />
+      </div>
+    </div>
+  );
+}
 
 type SpeakerFigureProps = {
   readonly speaker: ResolvedSpeaker;
@@ -37,16 +117,27 @@ type SpeakerFigureProps = {
   readonly mouthRef?: Ref<HTMLDivElement> | undefined;
   /** The mouth to show. Left out when the caller moves the mouth itself, through `mouthRef`. */
   readonly mouth?:
-    | { readonly frame: number; readonly shape?: string | undefined; readonly timed: boolean }
+    | {
+        readonly frame: number;
+        readonly shape?: string | undefined;
+        readonly timed: boolean;
+        /** Closed: nobody speaks, or somebody else does. */
+        readonly closed?: boolean | undefined;
+      }
     | undefined;
+  readonly onError?: ((url: string) => void) | undefined;
 };
 
 /** A speaker's portrait, with the mouth set laid on its anchor. */
-export function SpeakerFigure({ speaker, library, mouthRef, mouth }: SpeakerFigureProps) {
+export function SpeakerFigure(props: SpeakerFigureProps) {
+  const { speaker, library, mouthRef, mouth } = props;
+  const [ratio, setRatio] = useState<number>();
   const url = (file: string | undefined): string | undefined =>
     file === undefined ? undefined : (library.resolveUrl?.(file) ?? file);
   const portraitUrl = url(speaker.portrait?.file);
-  const mouthsUrl = url(speaker.mouths?.file);
+  // A place on the portrait itself wins over the older set and anchor.
+  const { placed } = speaker;
+  const mouthsUrl = placed === undefined ? url(speaker.mouths?.file) : undefined;
   const anchorUrl = url(speaker.anchor?.file);
   // The anchor mask wins; without one, the portrait's calibrated point anchors the mouth.
   const portraitId = speaker.portrait?.id;
@@ -74,6 +165,20 @@ export function SpeakerFigure({ speaker, library, mouthRef, mouth }: SpeakerFigu
           alt={speaker.character}
           data-portrait=""
           data-asset-id={speaker.portrait?.id}
+          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+            if (naturalHeight > 0) setRatio(naturalWidth / naturalHeight);
+          }}
+        />
+      )}
+      {placed !== undefined && (
+        <MouthOnPicture
+          placed={placed}
+          library={library}
+          ratio={ratio ?? 3 / 4}
+          fit="contain"
+          frame={mouth?.closed ? undefined : mouth?.frame}
+          mouthRef={mouthRef}
+          onError={props.onError}
         />
       )}
       {mouthsUrl !== undefined && (
@@ -82,8 +187,10 @@ export function SpeakerFigure({ speaker, library, mouthRef, mouth }: SpeakerFigu
           className="stage-mouth"
           style={{
             backgroundImage: cssUrl(mouthsUrl),
-            backgroundSize: `${MOUTH_FRAMES * 100}% 100%`,
-            ...(mouth === undefined ? {} : { backgroundPosition: mouthPosition(mouth.frame) }),
+            backgroundSize: `${speaker.frames * 100}% 100%`,
+            ...(mouth === undefined
+              ? {}
+              : { backgroundPosition: mouthPosition(mouth.frame, speaker.frames) }),
             ...(mask === undefined ? {} : { maskImage: mask, WebkitMaskImage: mask }),
           }}
           {...(mouth === undefined

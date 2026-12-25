@@ -158,3 +158,23 @@ it("refuses a sound from the reference library when it comes back as a file", as
     code: "GF_LOOK_ONLY",
   });
 });
+
+it("puts a take in the base pack when it is the open one, and never from a story", async () => {
+  const portrait = { pack: "base", row: "assets:sage-portrait" };
+  const base = join(packs.baseDir, "pack.json");
+  const now = () => JSON.parse(readFileSync(base, "utf8")).assets["sage-portrait"];
+  const before = readFileSync(base);
+  const fromStory = { pack: target.pack, row: portrait.row };
+  const stray = await addCandidate(packs.root, fromStory, "p.png", null, png);
+  await expect(
+    adopt(packs.root, packs.config, fromStory, stray.id, now(), true),
+  ).rejects.toMatchObject({ code: "GF_BASE_READONLY" });
+  expect(readFileSync(base)).toEqual(before);
+  const item = await addCandidate(packs.root, portrait, "p.png", null, png);
+  await adopt(packs.root, packs.config, portrait, item.id, now(), true);
+  expect(now()).toMatchObject({
+    status: "draft",
+    file: expect.stringContaining(item.id),
+    rejects: ["img/sage.png"],
+  });
+});

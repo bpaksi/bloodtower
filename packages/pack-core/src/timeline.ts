@@ -93,6 +93,8 @@ const dialogueClipSchema = z.strictObject({
   track: z.literal("dialogue"),
   caption: assetIdSchema.optional(),
   voice: assetIdSchema.optional(),
+  /** The author keeps every mouth still for this line. */
+  still: z.literal(true).optional(),
 });
 
 /** A mouth moves with its line, so it has no time of its own. */

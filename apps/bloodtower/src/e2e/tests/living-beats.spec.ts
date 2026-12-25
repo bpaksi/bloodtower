@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +26,7 @@ type Report = {
 };
 /** Colours of a picture, 4 bytes a pixel. */
 type Pixels = Uint8Array;
+type Color = [r: number, g: number, b: number];
 type Box = [x: number, y: number, width: number, height: number, color: string];
 
 let root: string;
@@ -119,6 +121,35 @@ const middleOf = (pixels: Pixels, is: (r: number, g: number, b: number) => boole
   return sum / count;
 };
 
+const countOf = (pixels: Pixels, is: (r: number, g: number, b: number) => boolean): number => {
+  let count = 0;
+  for (let at = 0; at < pixels.length; at += 4) {
+    if (is(pixels[at] ?? 0, pixels[at + 1] ?? 0, pixels[at + 2] ?? 0)) count += 1;
+  }
+  return count;
+};
+
+/** A recording of nothing: 8,000 numbers a second, one byte each. */
+const silence = (ms: number): Buffer => {
+  const length = ms * 8;
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0);
+  head.writeUInt32LE(36 + length, 4);
+  head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8_000, 24);
+  head.writeUInt32LE(8_000, 28);
+  head.writeUInt16LE(1, 32);
+  head.writeUInt16LE(8, 34);
+  head.write("data", 36);
+  head.writeUInt32LE(length, 40);
+  return Buffer.concat([head, Buffer.alloc(length, 128)]);
+};
+
+const NOBODY = { type: "pool", refs: [] };
+
 const image = (file: string, more: object = {}) => ({
   type: "atomic",
   kind: "image",
@@ -190,6 +221,23 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
     clips: [{ ...picture, ref }, ...clips],
     ending: { kind: "hold" },
   });
+  // Somebody whose fourth mouth is pink, on the ground of the road and on the lake.
+  await paint(page, art("mouths"), "#ffff00", [[3 / 8, 0, 1 / 8, 1, "#ff00ff"]]);
+  const wav = silence(4_000);
+  writeFileSync(join(pack, "art/line.wav"), wav);
+  writeFileSync(
+    join(pack, "art/line.json"),
+    JSON.stringify({
+      sha256: createHash("sha256").update(wav).digest("hex"),
+      seconds: 4,
+      shapes: [{ shape: "D", start: 0, end: 4 }],
+    }),
+  );
+  const says = [
+    { id: "d", track: "dialogue", caption: "words", voice: "line", startMs: 0, durationMs: 4_000 },
+    { id: "m", track: "mouth", follows: "d", character: "ana" },
+  ];
+  const onLake = { x: 0.8, y: 0.8, width: 0.12, tilt: 20, chin: 0.84, mouths: "mouths" };
   const effects = (strength: number) =>
     beat("lake", [
       {
@@ -232,9 +280,48 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
       id: "living",
       version: "0.1.0",
       name: "Living",
+      characters: {
+        ana: {
+          name: "Ana",
+          voice: { voice: "Charon", moods: {} },
+          presentation: {
+            default: { portrait: NOBODY, mouths: NOBODY, anchor: NOBODY },
+            moods: {},
+          },
+        },
+      },
       assets: {
         rooted: image("sky", stack),
-        lake: image("lake"),
+        lake: image("lake", { talks: { ana: onLake } }),
+        standing: image("sky", {
+          ...stack,
+          talks: { ana: { x: 0.5, y: FOOT, width: 0.03, image: 1, mouths: "mouths" } },
+        }),
+        mouths: { ...image("mouths"), kind: "mouth_set", frames: 8 },
+        words: { type: "atomic", kind: "caption", text: "Winter.", status: "draft" },
+        line: {
+          type: "atomic",
+          kind: "voice",
+          file: "art/line.wav",
+          mouth_map: "art/line.json",
+          status: "draft",
+        },
+        talking: beat("standing", [
+          { id: "c", track: "camera", picture: "p", move: "drift-right" },
+          ...says,
+        ]),
+        "talking.card": beat("lake", [
+          {
+            id: "w",
+            track: "visual",
+            kind: "water",
+            picture: "p",
+            mask: "lake.water",
+            strength: 0,
+          },
+          ...says,
+        ]),
+        "talking.page": beat("lake", says),
         "lake.water": image("lake-water", { mask_of: "lake" }),
         "lake.glass": image("lake-glass", { mask_of: "lake" }),
         pan: beat("rooted", [{ id: "c", track: "camera", picture: "p", move: "drift-right" }]),
@@ -251,7 +338,21 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
     }),
   );
 
-  const [campfire, later, pan, push, shown, none, plain, painted, placed] = await Promise.all([
+  const [
+    campfire,
+    later,
+    pan,
+    push,
+    shown,
+    none,
+    plain,
+    painted,
+    placed,
+    silent,
+    talking,
+    onCard,
+    onPage,
+  ] = await Promise.all([
     shots(join(REPO, "packs/workshop"), "beat.campfire", "4s,8s"),
     shots(join(REPO, "packs/workshop"), "beat.campfire", "8s", "later"),
     shots(pack, "pan", "0s,5s,9.9s"),
@@ -261,8 +362,24 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
     shots(pack, "plain", "3s"),
     shots(pack, "painted", "2s,3.3s,5s"),
     shots(pack, "placed", "2s,3.3s,5s"),
+    shots(pack, "pan", "0s,2s,3.9s", "silent"),
+    shots(pack, "talking", "0s,2s,3.9s"),
+    shots(pack, "talking.card", "2s"),
+    shots(pack, "talking.page", "2s"),
   ]);
-  for (const one of [pan, push, shown, none, plain, painted, placed]) {
+  for (const one of [
+    pan,
+    push,
+    shown,
+    none,
+    plain,
+    painted,
+    placed,
+    silent,
+    talking,
+    onCard,
+    onPage,
+  ]) {
     expect(one.problems).toEqual([]);
   }
   // Nobody has made the campfire's own sound yet, and nothing else is wrong with it.
@@ -349,6 +466,42 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
       expect(wrong).toBe(0);
     }
   }
+  // A mouth on the ground stays between the two marks, under the post that stands in front of it.
+  const green = (r: number, g: number, b: number) => g > 200 && r < 60 && b < 60;
+  const pink = (r: number, g: number, b: number) => r > 200 && g < 60 && b > 200;
+  const mouths = await read(talking.files);
+  const closed = await read(silent.files);
+  for (const [index, pixels] of mouths.entries()) {
+    const without = closed[index];
+    if (!without) throw new Error("A picture is missing.");
+    const marks = middleOf(without, (r, g, b) => r > 200 && g < 60 && b < 60);
+    // Each row of the ground moves by its own amount, and the post hides more of the upper ones.
+    expect(Math.abs(middleOf(pixels, pink) - marks)).toBeLessThan(2);
+    let covered = 0;
+    let over = 0;
+    for (let at = 0; at < pixels.length; at += 4) {
+      const [now, was] = [pixels, without].map((of) => [of[at], of[at + 1], of[at + 2]] as Color);
+      if (!was || !now || !green(...was)) continue;
+      covered += 1;
+      if (pink(...now)) over += 1;
+    }
+    expect(covered).toBeGreaterThan(1_000);
+    expect(over).toBe(0);
+  }
+  // Tilted, and cut at the chin, the card draws it where the page does.
+  const [card] = await read(onCard.files);
+  const [html] = await read(onPage.files);
+  if (!card || !html) throw new Error("A picture of the mouth is missing.");
+  const area = countOf(html, pink);
+  expect(area).toBeGreaterThan(5_000);
+  let apart = 0;
+  for (let at = 0; at < card.length; at += 4) {
+    const [one, two] = [card, html].map((of) =>
+      pink(of[at] ?? 0, of[at + 1] ?? 0, of[at + 2] ?? 0),
+    );
+    if (one !== two) apart += 1;
+  }
+  expect(apart / area).toBeLessThan(0.03);
   // Strength 0 is the painting. The card and the browser round a colour each in their own way.
   expect(difference(still, painting, everywhere)).toBeLessThanOrEqual(2);
 });

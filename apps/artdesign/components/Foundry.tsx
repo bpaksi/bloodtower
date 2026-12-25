@@ -1,15 +1,14 @@
 "use client";
 
-// The workspace (DESIGN.md): the wall, one piece on the easel, and behind it the piece's Details (the
-// Center Stage and inspector every editor draws on) or the whole pack as a list. Studio work slides
-// over from the right.
+// The workspace (DESIGN.md): the beats and the pieces of a pack, one of them on the desk, a piece's
+// Details (the Center Stage and inspector every editor draws on) or the whole pack as a list. Studio
+// work slides over from the right.
 // Client code: imports only pure modules (never lib/server/ or the pack-core compiler).
 import { beatStyle } from "@dark-tower/pack-core";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import type { AiStatus } from "../lib/ai-types.ts";
 import type { Authoring, AuthoringOp, BeatOp, StoredBinding } from "../lib/authoring.ts";
-import type { BeatGroup } from "../lib/beats.ts";
+import { aloneIn, assetsOf, type BeatGroup, type BeatPlace, placeIn } from "../lib/beats.ts";
 import type { AutoCompile, CompileReport, ReportIssue } from "../lib/compile-report.ts";
 import { storedValueFor } from "../lib/edit-target.ts";
 import { missingCount } from "../lib/entities.ts";
@@ -21,13 +20,11 @@ import type { Mode, Row } from "../lib/rows.ts";
 import { subjectOf } from "../lib/subject.ts";
 import { AllPieces, factsOf } from "./AllPieces.tsx";
 import { asNotice, call, type Notice, saveBeat, saveOp, saveRow } from "./api.ts";
-import { BriefReview } from "./BriefReview.tsx";
 import { BeatWall } from "./beats/BeatWall.tsx";
+import { Conversation, type Tab } from "./Conversation.tsx";
 import type { Style } from "./desk/BeatWords.tsx";
 import { Desk } from "./desk/Desk.tsx";
-import type { Tool } from "./desk/Piece.tsx";
-import { Easel } from "./easel/Easel.tsx";
-import type { ViewName } from "./easel/view.ts";
+import { PieceDesk } from "./desk/PieceDesk.tsx";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { useAnchors } from "./editors/StagePreview.tsx";
 import { Header } from "./Header.tsx";
@@ -39,7 +36,6 @@ import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
 import type { StudioContext } from "./studio-context.ts";
 import { Wall } from "./Wall.tsx";
-import { Conversation, type Tab, Workbench } from "./Workbench.tsx";
 
 export type PackOption = {
   id: string | null;
@@ -73,7 +69,7 @@ type Props = {
   listed: boolean;
   packsDir: string;
   initialRow: string | null;
-  /** Open that row's Details (`?details=1`), not the easel. */
+  /** Open that row's Details (`?details=1`), not the desk. */
   detailed?: boolean | undefined;
   /** The open pack's gamefoundry.json, and the base's (read-only in story mode). */
   authoring: Authoring;
@@ -149,7 +145,7 @@ type Home = "beats" | "wall" | "list";
 const isHome = (value: string | null): value is Home =>
   value === "beats" || value === "wall" || value === "list";
 
-/** Where the page is: a piece (on the easel, or its details), a beat, else one of the home screens. */
+/** Where the page is: a piece that stands alone, a piece's details, a beat, else a home screen. */
 type Place = {
   piece: string | null;
   /** The beat on the desk, or the one the piece was opened from. */
@@ -158,7 +154,7 @@ type Place = {
   home?: Home;
 };
 
-function placeIn(hash: string): Place | null {
+function placeAt(hash: string): Place | null {
   const place = new URLSearchParams(hash.slice(1));
   const piece = place.get("piece");
   const beat = place.get("beat");
@@ -176,17 +172,6 @@ const show = (piece: string | null, beat: string | null, home: Home, details = f
   if (location.hash !== hash) history.pushState(null, "", hash);
 };
 
-/** The easel's view behind each of the desk's tools. */
-const VIEW_OF: Record<Tool, ViewName | null> = {
-  edit: null,
-  research: "Explore",
-  make: "Create",
-  takes: "Review",
-  details: null,
-};
-const toolOf = (view: ViewName | null | undefined): Tool =>
-  view === "Explore" ? "research" : view === "Create" || view === "Develop" ? "make" : "takes";
-
 const styleOf = (binding: StoredBinding, pack: Style): Style => {
   const own = beatStyle(binding, undefined, undefined);
   return own ? { text: own.style, from: own.from } : pack;
@@ -198,25 +183,51 @@ const HOME_NAMES: Record<Home, string> = {
   list: "The list",
 };
 
-/** Unsaved edits on the page. Moving between a beat and its pieces keeps the beat's own. */
+/** Unsaved edits on the page. Moving between the desk and its Details keeps the desk's own. */
 const dirty = (but?: "desk") =>
   !!document.querySelector(
-    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.easel[data-dirty="true"],.easel [data-dirty="true"]',
+    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.desk .take-mark [data-dirty="true"]',
   ) ||
   (but !== "desk" && !!document.querySelector('.desk[data-dirty="true"]'));
 
 export function Foundry(props: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab | null>(null);
-  const [selected, setSelected] = useState<string | null>(props.initialRow);
+  /**
+   * Where a place really is. A picture or a sound that a beat plays opens on that beat, so an old link
+   * and every list lead to the same desk. Details stay where they were asked for.
+   */
+  const settle = (place: Place): { place: Place; start: BeatPlace | null } => {
+    const alone = place.beat === null ? undefined : aloneIn(place.beat);
+    const piece = alone === undefined ? place.piece : `assets:${alone}`;
+    if (!piece || place.details) return { place, start: null };
+    const beat = alone === undefined ? place.beat : null;
+    if (beat) return { place: { ...place, piece: null }, start: null };
+    const target = props.rows.find((item) => item.key === piece);
+    const start =
+      target?.section === "assets" &&
+      // A line's words are on the timeline with the line.
+      (target.detail === "caption" || subjectOf(target, props.rows))
+        ? placeIn(props.beats, assetsOf(props.rows), target.id)
+        : undefined;
+    return start
+      ? { place: { ...place, piece: null, beat: start.beat }, start }
+      : { place: { ...place, piece, beat: null }, start: null };
+  };
+  const [arrived] = useState(() =>
+    settle({ piece: props.initialRow, beat: null, details: props.detailed === true }),
+  );
+  const [selected, setSelected] = useState<string | null>(arrived.place.piece);
   const [details, setDetails] = useState(props.detailed === true);
-  /** The view chosen for a piece. It outlives the easel, which opens anew after a conflict. */
-  const [start, setStart] = useState<{ key: string; view: ViewName | null } | null>(null);
+  /** The piece a link or a list asked for, on the beat that plays it. */
+  const [start, setStart] = useState<BeatPlace | null>(arrived.start);
+  /** The piece chosen on the desk. */
+  const [standing, setStanding] = useState<string | null>(null);
   const first: Home = props.listed ? "list" : props.beats.length > 0 ? "beats" : "wall";
   /** What shows when nothing is open. */
   const [home, setHome] = useState<Home>(first);
   /** The beat on the desk. It stays while one of its pieces is open, so back returns to it. */
-  const [beatId, setBeat] = useState<string | null>(null);
+  const [beatId, setBeat] = useState<string | null>(arrived.place.beat);
   /** The beat a bound asset was opened from, so "Back to beat" returns to it. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -229,8 +240,6 @@ export function Foundry(props: Props) {
   const { report, last: lastCompile } = compiled;
   /** The compile report the author asked to read in full. */
   const [whole, setWhole] = useState<CompileReport | null>(null);
-  const [ai, setAi] = useState<AiStatus | null>(null);
-  const [aiModel, setAiModel] = useState("");
   const [studioOpen, setStudioOpen] = useState(false);
   const [opened] = useState(() => openedAt(props.rows, props.authoring));
   const anchors = useAnchors(props);
@@ -262,10 +271,16 @@ export function Foundry(props: Props) {
   const [activePack, setActivePack] = useState(props.packId);
   if (activePack !== props.packId) {
     setActivePack(props.packId);
-    setSelected(props.initialRow);
+    const next = settle({
+      piece: props.initialRow,
+      beat: null,
+      details: props.detailed === true,
+    });
+    setSelected(next.place.piece);
     setDetails(props.detailed === true);
     setHome(first);
-    setBeat(null);
+    setBeat(next.place.beat);
+    setStart(next.start);
     setReturnTo(null);
     setReview(props.reviewKey);
     setNotice(null);
@@ -279,10 +294,16 @@ export function Foundry(props: Props) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const memory = `artdesign.resume.${props.packId}`;
   const drafts = draftGroups(props.rows);
-  const onDesk = (piece: string) => piece.startsWith(`${props.packId} beat `);
-  const mayLeave = (to?: { beat: string | null }) => {
+  const onDesk = (piece: string) =>
+    piece.startsWith(`${props.packId} beat `) || piece.startsWith(`${props.packId} piece `);
+  const mayLeave = (to?: Pick<Place, "beat" | "piece">) => {
     if (busy) return false;
-    const stays = to?.beat != null && to.beat === beatId;
+    // The desk stays behind the details of its pieces, with what is unsaved on it.
+    const stays =
+      to !== undefined &&
+      (to.beat === null
+        ? beatId === null && to.piece !== null && to.piece === selected
+        : to.beat === beatId);
     if (!dirty(stays ? "desk" : undefined)) return true;
     if (!window.confirm("Discard unsaved changes and leave this editor?")) return false;
     forgetAll((piece) => !stays || !onDesk(piece));
@@ -290,13 +311,14 @@ export function Foundry(props: Props) {
   };
   useEffect(() => {
     try {
-      if (row) localStorage.setItem(memory, row.key);
+      const last = row?.key ?? standing;
+      if (last) localStorage.setItem(memory, last);
       setRecent(localStorage.getItem(memory));
     } catch (error) {
       console.error("[GF_INTERNAL] Resume", error);
       setNotice({ code: "GF_INTERNAL", message: "Resume is unavailable in this browser." });
     }
-  }, [memory, row]);
+  }, [memory, row, standing]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (dirty()) e.preventDefault();
@@ -304,59 +326,71 @@ export function Foundry(props: Props) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
-  const select = (key: string, inDetails = false, view: ViewName | null = null) => {
-    if (!mayLeave({ beat: beatId })) return;
-    setStart({ key, view });
-    setSelected(key);
-    setDetails(inDetails);
+  // A file dropped beside the place for it would open in the browser, in place of the page.
+  useEffect(() => {
+    const over = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    const drop = (event: DragEvent) => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      setNotice({
+        code: "GF_BAD_REQUEST",
+        message: "Nothing here takes a file. Open Make on a piece, and drop it there.",
+      });
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+  /** Go to a place, unless the author stays with unsaved work. */
+  const goTo = (to: Place, push = true): boolean => {
+    const next = settle(to);
+    const { piece, beat } = next.place;
+    if (!mayLeave(next.place)) return false;
+    setSelected(piece);
+    setBeat(beat);
+    setDetails(next.place.details);
+    if (beat !== beatId || next.start) setStart(next.start);
     setReturnTo(null);
-    show(key, beatId, home, inDetails);
+    if (next.place.home) setHome(next.place.home);
+    if (push) show(piece, beat, next.place.home ?? home, next.place.details);
+    return true;
   };
-  const goHome = (to: Home) => {
-    if (!mayLeave()) return;
-    setSelected(null);
-    setBeat(null);
-    setReturnTo(null);
-    setHome(to);
-    show(null, null, to);
-  };
-  const openBeat = (id: string) => {
-    if (!mayLeave({ beat: id })) return;
-    setSelected(null);
-    setBeat(id);
-    setReturnTo(null);
-    show(null, id, home);
-  };
+  const select = (key: string, inDetails = false) =>
+    goTo({ piece: key, beat: inDetails ? beatId : null, details: inDetails });
+  const goHome = (to: Home) => goTo({ piece: null, beat: null, details: false, home: to });
+  const openBeat = (id: string) => goTo({ piece: null, beat: id, details: false });
   // Back and Forward move between the home screens, the beats and the pieces opened from them. The place is
   // kept in the address's `#`, which the server never sees, so nothing reloads.
   const walk = useRef<(place: string) => void>(() => {});
   walk.current = (hash) => {
-    const place: Place = placeIn(hash) ?? {
+    const place: Place = placeAt(hash) ?? {
       piece: props.initialRow,
       beat: null,
       details: props.detailed === true,
       home: first,
     };
-    const key = place.piece;
+    const next = settle(place).place;
     if (
-      key === selected &&
-      place.beat === beatId &&
-      (key ? place.details === details : place.beat !== null || place.home === home)
+      next.piece === selected &&
+      next.beat === beatId &&
+      (next.piece ? next.details === details : next.beat !== null || next.home === home)
     )
       return;
-    if (!mayLeave({ beat: place.beat })) {
-      show(selected, beatId, home, details);
-      return;
-    }
-    setSelected(key);
-    setBeat(place.beat);
-    setDetails(place.details);
-    setReturnTo(null);
-    if (place.home) setHome(place.home);
+    // Pressed while a save is landing: it is followed once the save is on the page.
+    if (busy) return;
+    if (!goTo(place, false)) show(selected, beatId, home, details);
   };
   useEffect(() => {
+    if (!busy) walk.current(location.hash);
+  }, [busy]);
+  useEffect(() => {
     const go = () => walk.current(location.hash);
-    if (placeIn(location.hash)) go();
+    if (placeAt(location.hash)) go();
     window.addEventListener("popstate", go);
     return () => window.removeEventListener("popstate", go);
   }, []);
@@ -391,11 +425,7 @@ export function Foundry(props: Props) {
   };
   /** Open a bound asset from its beat; Back returns to the beat with the filters as they were. */
   const openBound = (beatKey: string, key: string) => {
-    if (!mayLeave({ beat: beatId })) return;
-    setSelected(key);
-    setDetails(true);
-    setReturnTo(beatKey);
-    show(key, beatId, home, true);
+    if (select(key, true)) setReturnTo(beatKey);
   };
 
   const closeStudio = useCallback(() => {
@@ -418,7 +448,7 @@ export function Foundry(props: Props) {
       return true;
     } catch (error) {
       fail(where, error);
-      // On the easel the line starts with "Saved.", which must not stand beside a failed save.
+      // On the desk the line starts with "Saved.", which must not stand beside a failed save.
       if (brief) setCompiled((current) => ({ ...current, report: null }));
       return false;
     } finally {
@@ -439,23 +469,12 @@ export function Foundry(props: Props) {
     setCompiled({ pack: props.packId, report: shown, last: compile, thrown: null });
   };
 
-  const afterWrite = (result: { compile?: AutoCompile | undefined }) => {
+  const afterWrite = (result: { compile?: AutoCompile | undefined }, wroteTo = row?.key) => {
     showCompile(result.compile);
-    if (row?.section === "assets") setWrote({ id: row.id, rows: props.rows });
+    if (wroteTo?.startsWith("assets:"))
+      setWrote({ id: wroteTo.slice("assets:".length), rows: props.rows });
     startReload(() => router.refresh());
   };
-
-  const checkAi = useCallback(async (model: string) => {
-    try {
-      const query = model ? `?model=${encodeURIComponent(model)}` : "";
-      setAi(await call<AiStatus>(`/api/ai${query}`, "GET"));
-    } catch (error) {
-      const found = asNotice(error);
-      console.error(`[${found.code}] AI status: ${found.message}`);
-      setNotice(found);
-      setAi({ available: false, url: "", reason: `${found.code}: ${found.message}` });
-    }
-  }, []);
 
   const compile = () =>
     run("compile", async () => {
@@ -486,28 +505,36 @@ export function Foundry(props: Props) {
     });
 
   /** Run a write; resolves true when it succeeded (the page then reloads the pack). */
-  const write = (where: string, job: () => Promise<WriteBody>): Promise<boolean> =>
+  const write = (
+    where: string,
+    job: () => Promise<WriteBody>,
+    wroteTo?: string,
+  ): Promise<boolean> =>
     run(where, async () => {
-      afterWrite(await job());
+      afterWrite(await job(), wroteTo);
     });
 
   const saveStored = (target: Row, stored: unknown) =>
     write("save", () => saveRow(props.packId, target, stored, opened));
 
   const saveEntry = (target: Row, next: unknown, touched: readonly string[] = []) =>
-    write("save", async () => {
-      let stored: unknown;
-      try {
-        stored = storedValueFor(target, next, touched);
-      } catch (error) {
-        throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
-      }
-      return saveRow(props.packId, target, stored, opened);
-    });
+    write(
+      "save",
+      async () => {
+        let stored: unknown;
+        try {
+          stored = storedValueFor(target, next, touched);
+        } catch (error) {
+          throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
+        }
+        return saveRow(props.packId, target, stored, opened);
+      },
+      target.key,
+    );
 
   /** `from` is for a text kept outside the row's editor: it knows itself what it started from. */
   const authoringOp = (op: AuthoringOp, from: Opened = opened) =>
-    write(op.op, () => saveOp(props.packId, op, from));
+    write(op.op, () => saveOp(props.packId, op, from), "row" in op ? op.row : undefined);
 
   /** Send an edit of the open beat, with what it started from. */
   const sendBeat = async (op: BeatOp, from: unknown) => {
@@ -536,18 +563,16 @@ export function Foundry(props: Props) {
     mode: props.mode,
     busy,
     rows: props.rows,
-    ai,
-    aiModel,
     run,
     afterWrite,
     notify,
   };
 
-  // What stands on the easel. A beat, a pool or a cue has nothing to look at: it opens in Details.
+  // What a piece shows. A beat's entry, a pool or a cue has nothing to look at: it opens in Details.
   const subject = row && subjectOf(row, props.rows);
   const beat = props.beats.flatMap((group) => group.beats).find((item) => item.id === beatId);
   const binding = beat && props.authoring.bindings.find((item) => item.id === beat.id);
-  const surface = row ? (subject && !details ? "easel" : "piece") : beat ? "desk" : home;
+  const surface = row ? (subject && !details ? "alone" : "piece") : beat ? "desk" : home;
   // A save made among the artwork says how the pack stands in one line; the report is one step away.
   const brief =
     report !== null &&
@@ -580,7 +605,12 @@ export function Foundry(props: Props) {
   );
   const conversation = (
     <>
-      <Conversation tab={tab} setTab={setTab} pack={props.packId} row={row} />
+      <Conversation
+        tab={tab}
+        setTab={setTab}
+        pack={props.packId}
+        row={subject ?? props.rows.find((item) => item.key === standing) ?? row}
+      />
       {props.returnPack && (
         <button
           type="button"
@@ -593,6 +623,8 @@ export function Foundry(props: Props) {
       )}
     </>
   );
+  const session = (key: string) =>
+    tab?.pin?.pack === props.packId && tab.pin.row === key ? tab.session : undefined;
   /** The pack's own upkeep. Folded away among the artwork. */
   const tools = (
     <>
@@ -625,14 +657,6 @@ export function Foundry(props: Props) {
       <button type="button" disabled={busy} onClick={compile}>
         {busy ? "Working…" : "Compile"}
       </button>
-      <button
-        type="button"
-        onClick={() => void checkAi(aiModel)}
-        className="pill"
-        title={ai?.available ? `AI helper on (${ai.model})` : (ai?.reason ?? "AI helper")}
-      >
-        Gamefoundry: {ai === null ? "Connect" : ai.available ? "on" : "off"}
-      </button>
       <span className="pill" title={`PACKS_DIR: ${props.packsDir}`}>
         {compileStatus(compiled, props.autoCompile)}
       </span>
@@ -644,32 +668,8 @@ export function Foundry(props: Props) {
     </>
   );
 
-  const pieceView =
-    surface === "easel" && row && subject ? (
-      <div className="easel-layer" inert={studioOpen}>
-        <Easel
-          key={`${fresh.editor}:${row.key}`}
-          ctx={studio}
-          row={subject}
-          title={piece?.title ?? row.name}
-          words={piece?.words}
-          authoring={props.authoring}
-          opened={opened}
-          conversation={conversation}
-          authoringOp={authoringOp}
-          settled={settled}
-          direction={props.authoring.artDirection ?? props.baseAuthoring.artDirection ?? ""}
-          session={
-            tab?.pin?.pack === props.packId && tab.pin.row === subject.key ? tab.session : undefined
-          }
-          start={start?.key === row.key ? start.view : null}
-          onView={(view) => setStart({ key: row.key, view })}
-          onLeave={() => back?.go()}
-          onDetails={() => select(row.key, true)}
-          saveEntry={saveEntry}
-        />
-      </div>
-    ) : surface === "piece" && row ? (
+  const detailsView =
+    surface === "piece" && row ? (
       <div className="studio-shell" inert={studioOpen}>
         <main className="stage-area" aria-label="Center Stage">
           {row ? (
@@ -689,17 +689,6 @@ export function Foundry(props: Props) {
         <section className="inspector-col" aria-label="Inspector">
           {row ? (
             <>
-              {tab?.pin?.pack === props.packId && tab.pin.row === row.key && !row.suppressed && (
-                <BriefReview
-                  key={JSON.stringify([tab.session, props.packId, row.key])}
-                  target={tab.pin}
-                  session={tab.session}
-                  busy={busy}
-                  dirty={dirty}
-                  readOnly={row.readOnly}
-                  afterWrite={afterWrite}
-                />
-              )}
               <FocusEditor
                 // Not `tags` or the art direction: no editor shows them, and an import or the Studio
                 // drawer writes them while this one is open with unsaved edits and search results.
@@ -723,7 +712,7 @@ export function Foundry(props: Props) {
                   afterWrite,
                   notify,
                 }}
-                onClose={() => (subject ? select(row.key) : back?.go())}
+                onClose={() => (beat ? openBeat(beat.id) : subject ? select(row.key) : back?.go())}
                 onAction={(action) => storyAction(row, action)}
                 onBack={
                   returnTo === null
@@ -734,33 +723,11 @@ export function Foundry(props: Props) {
                 }
                 onOpenRow={row.section === "beats" ? (key) => openBound(row.key, key) : undefined}
               />
-              {!row.suppressed &&
-                row.kind === "atomic" &&
-                (row.detail === "image" || row.detail === "portrait") && (
-                  <Workbench
-                    expected={props.mode === "story" && !row.readOnly ? row.value : undefined}
-                    afterWrite={afterWrite}
-                    key={JSON.stringify([
-                      props.packId,
-                      row.key,
-                      tab?.session,
-                      row.readOnly,
-                      tab?.pin,
-                      (row.value as { prompt?: string }).prompt,
-                    ])}
-                    onAdd={() => select(row.key, false, "Create")}
-                    dirty={dirty}
-                    brief={(row.value as { prompt?: string }).prompt ?? null}
-                    pack={props.packId}
-                    row={row.key}
-                  />
-                )}
               <RowStudio
                 key={`studio:${row.key}:${JSON.stringify(row.value)}`}
                 ctx={studio}
                 row={row}
                 editable={!row.readOnly && row.editPath !== undefined}
-                authoringOp={authoringOp}
               />
             </>
           ) : null}
@@ -777,6 +744,8 @@ export function Foundry(props: Props) {
           ? { label: HOME_NAMES.wall, go: () => goHome("wall") }
           : undefined;
 
+  const toolbar = surface === "list" || (surface === "piece" && !beat);
+
   return (
     <div className={`foundry on-${surface}`}>
       <Header
@@ -786,15 +755,10 @@ export function Foundry(props: Props) {
         slot={setSlot}
         menu={surface === "beats" || surface === "wall" ? <Menu>{tools}</Menu> : undefined}
       >
-        {(surface === "beats" || surface === "wall" || surface === "desk") && conversation}
+        {!toolbar && conversation}
       </Header>
-      {(surface === "list" || (surface === "piece" && !beat)) && (
+      {toolbar && (
         <div className="topbar" role="toolbar" aria-label="Pack tools" inert={studioOpen}>
-          {surface === "piece" && row && subject && (
-            <button type="button" className="ghost" onClick={() => select(row.key)}>
-              Easel
-            </button>
-          )}
           {conversation}
           <span className="spacer" />
           {tools}
@@ -883,6 +847,8 @@ export function Foundry(props: Props) {
       {surface === "beats" && (
         <div className="home-layer" inert={studioOpen}>
           <BeatWall
+            packId={props.packId}
+            busy={busy}
             groups={props.beats}
             unused={props.unused}
             rows={props.rows}
@@ -908,12 +874,38 @@ export function Foundry(props: Props) {
         </div>
       )}
 
-      {!beat && pieceView}
+      {!beat && !subject && detailsView}
+
+      {!beat && row && subject && (
+        <div className="home-layer" inert={studioOpen}>
+          <PieceDesk
+            key={`${fresh.desk}:${row.key}`}
+            packId={props.packId}
+            row={subject}
+            title={piece?.title ?? row.name}
+            words={piece?.words}
+            rows={props.rows}
+            wall={props.wall}
+            onDetails={() => select(row.key, true)}
+            onPiece={() => goTo({ piece: row.key, beat: null, details: false })}
+            onBeat={openBeat}
+            ctx={studio}
+            opened={opened}
+            authoring={props.authoring}
+            saveEntry={saveEntry}
+            authoringOp={authoringOp}
+            session={session(subject.key)}
+            dropped={fresh.editor}
+          >
+            {detailsView ?? undefined}
+          </PieceDesk>
+        </div>
+      )}
 
       {beat && binding && (
         <div className="home-layer" inert={studioOpen}>
           <Desk
-            key={`${fresh.desk}:${beat.id}`}
+            key={`${fresh.desk}:${beat.id}:${start?.beat === beat.id ? `${start.variant} ${start.clip}` : ""}`}
             packId={props.packId}
             mode={props.mode}
             beat={beat}
@@ -931,17 +923,24 @@ export function Foundry(props: Props) {
             busy={busy}
             wrote={wrote}
             slot={slot}
-            tool={
-              details || !subject ? "details" : toolOf(start?.key === row?.key ? start?.view : null)
-            }
+            start={start?.beat === beat.id ? start : null}
+            session={session}
+            onPiece={setStanding}
             toolRow={row ? row.key : null}
-            onTool={(key, tool) => select(key, tool === "details", VIEW_OF[tool])}
+            ctx={studio}
+            opened={opened}
+            authoring={props.authoring}
+            dropped={fresh.editor}
+            saveEntry={saveEntry}
+            authoringOp={authoringOp}
+            onDetails={(key) => select(key, true)}
             onTimeline={() => openBeat(beat.id)}
+            onBeat={openBeat}
             send={sendBeat}
             settled={settled}
             onNotice={notify}
           >
-            {pieceView}
+            {detailsView}
           </Desk>
         </div>
       )}
@@ -990,11 +989,6 @@ export function Foundry(props: Props) {
           authoring={props.authoring}
           artKey={fresh.art}
           authoringOp={authoringOp}
-          onModel={(model) => {
-            setAiModel(model);
-            void checkAi(model);
-          }}
-          onRecheckAi={() => void checkAi(aiModel)}
         />
       </StudioDrawer>
     </div>

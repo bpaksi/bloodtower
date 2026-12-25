@@ -7,6 +7,7 @@ import {
   FIGURE_EVERY_MS,
   type Place,
   type StackLayer,
+  type Talk,
   type Timeline,
   travelLimit,
   visualLayer,
@@ -39,11 +40,29 @@ export const EFFECT_FADE_MS = 400;
 /** How dark the picture is under a placed fire, so that its light shows. */
 const FIRELIT = 0.78;
 
+/** A character's mouth on the picture (#1279). */
+export type SceneMouth = {
+  readonly id: string;
+  /** The mouths side by side. */
+  readonly strip: string;
+  readonly frames: number;
+  readonly talk: Talk;
+  /** Which of them shows. Left out while it is closed: the painting has a closed mouth. */
+  readonly frame?: number | undefined;
+};
+
 type Shared = { readonly id: string; readonly strength: number };
 type Masked = { readonly mask?: string | undefined };
 
 /** What changes the paint of the image it is on. */
 export type PaintEffect =
+  | (Shared & {
+      readonly kind: "mouth";
+      readonly strip: string;
+      readonly frames: number;
+      readonly frame: number;
+      readonly talk: Talk;
+    })
   | (Shared & Masked & { readonly kind: "light"; readonly place?: Place; readonly level: number })
   | (Shared & { readonly kind: "water"; readonly mask: string; readonly seconds: number })
   | (Shared &
@@ -153,6 +172,7 @@ export type SceneInput = {
   /** Off when frames are too slow: the images alone. */
   readonly effects?: boolean | undefined;
   readonly bats?: BatsConfig | undefined;
+  readonly mouths?: readonly SceneMouth[] | undefined;
 };
 
 const WHOLE: Place = { x: 0, y: 0, width: 1, height: 1 };
@@ -271,7 +291,14 @@ export function sceneAt(input: SceneInput): Scene {
     return level;
   };
 
-  const paint: PaintEffect[][] = stack.map(() => []);
+  // A mouth is laid on the paint before any light or water, and shows when effects are off too.
+  const paint: PaintEffect[][] = stack.map((_, index) =>
+    (input.mouths ?? []).flatMap(({ id, strip, frames, frame, talk }): PaintEffect[] =>
+      frame === undefined || index !== (layers.length === 0 ? 0 : talk.image)
+        ? []
+        : [{ kind: "mouth", id: `mouth ${id}`, strength: 1, strip, frames, frame, talk }],
+    ),
+  );
   const over: OverEffect[][] = stack.map(() => []);
   const glows: Glow[] = [];
   let ambient = 1;

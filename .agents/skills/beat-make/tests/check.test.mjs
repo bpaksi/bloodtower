@@ -46,7 +46,15 @@ const stack = (...files) => ({
   model: "claude-opus-5-6",
   note: "three distances",
 });
-const block = (...takes) => ({ artdesignTakes: 1, pack: "p", beat: "b", clip: "c", takes });
+const RUN = "k3f9k3f9k3f9";
+const block = (...takes) => ({
+  artdesignTakes: 1,
+  run: RUN,
+  pack: "p",
+  beat: "b",
+  clip: "c",
+  takes,
+});
 const single = (file) => ({ file, model: "m", note: "n" });
 const refuses = async (given, words) => {
   const problems = await check(folder, given);
@@ -77,13 +85,43 @@ describe("check", () => {
   it("refuses a wrong shape", async () => {
     await refuses([], /one JSON object/);
     await refuses({ ...block(single("voice.wav")), artdesignTakes: 2 }, /must be 1/);
-    await refuses({ ...block(single("voice.wav")), clip: "" }, /"clip" is missing/);
-    await refuses(block(), /1 to 8 takes/);
-    await refuses(block({ ...single("voice.wav"), files: [] }), /either "file" or "files"/);
+    await refuses({ ...block(single("voice.wav")), clip: "" }, /"clip" is not a name/);
+    await refuses(block(), /1 to 40 takes/);
+    await refuses(block({ ...single("voice.wav"), files: [] }), /exactly one of/);
     await refuses(block({ ...single("voice.wav"), note: "a\nb" }), /one line/);
     await refuses(block({ ...single("voice.wav"), final: true }), /"final" does not belong/);
     await refuses(block(stack("back.webp", "near.webp")), /3 or 4 images/);
     await refuses(block(stack(...Array(5).fill("near.webp"))), /3 or 4 images/);
+  });
+
+  it("needs the run it answers, and a clip for every take", async () => {
+    const { run, ...without } = block(single("voice.wav"));
+    assert.equal(run, RUN);
+    await refuses(without, /"run" is missing/);
+    const { clip, ...many } = block({ ...single("voice.wav"), clip: "a1" }, single("voice.wav"));
+    assert.equal(clip, "c");
+    await refuses(many, /^Take 2: "clip" is missing/);
+  });
+
+  it("takes a line in parts, and one image of a stack", async () => {
+    const { model, note } = single("");
+    const parts = (...list) => block({ parts: list, model, note });
+    const image = (file) => block({ image: { name: "Trees", file }, model, note });
+    const good = { part: "A", file: "voice.wav" };
+    assert.deepEqual(await check(folder, parts(good, { ...good, part: "B" })), []);
+    await refuses(parts(good, good), /same part/);
+    await refuses(parts({ ...good, words: "New words" }), /"words" does not belong/);
+    await refuses(parts({ ...good, file: "back.webp" }), /not a sound/);
+    assert.deepEqual(await check(folder, image("near.webp")), []);
+    await refuses(image("voice.wav"), /not a PNG or WebP/);
+  });
+
+  it("refuses a picture ArtDesign would find too big", async () => {
+    await writeFile(
+      join(folder, "huge.webp"),
+      Buffer.concat([webp(1920, 1080, false), Buffer.alloc(16 * 1024 * 1024)]),
+    );
+    await refuses(block(single("huge.webp")), /over 16 MB/);
   });
 
   it("refuses more travel than the spare edge", async () => {

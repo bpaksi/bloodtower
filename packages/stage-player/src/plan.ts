@@ -4,6 +4,7 @@ import {
   type CameraMove,
   type Presentation,
   type RuntimeAsset,
+  type RuntimeVoicePart,
   type StackLayer,
   selectFromPool,
   type Timeline,
@@ -26,6 +27,9 @@ export type StageMedia = {
   readonly stack?: readonly StackLayer[] | undefined;
   /** A picture's pan and zoom, when it has one. Only a backdrop plays it. */
   readonly camera?: CameraMove | undefined;
+  /** A recording's mouth map, and who speaks when in it. */
+  readonly map?: string | undefined;
+  readonly parts?: readonly RuntimeVoicePart[] | undefined;
 };
 
 export type StageSpeaker = { readonly character: string; readonly mood?: string | undefined };
@@ -58,8 +62,9 @@ export type StageLibrary = {
   /** The flight paths of the bats (`bats.json`), beside their sheets. Without it no bats fly. */
   readonly batsUrl?: string | undefined;
   /**
-   * A voice file's lip-sync timing, `undefined` when it has none; reject when it is broken. Left
-   * out (Bloodtower's board), a speaking mouth runs the talking cycle.
+   * An older voice file's `line.json`, `undefined` when it has none; reject when it is broken. A
+   * recording with a mouth map does not ask for it. With neither, a portrait's mouth runs the
+   * talking cycle, and a mouth in a scene stays closed.
    */
   readonly loadLineTiming?: ((file: string) => Promise<LineTiming | undefined>) | undefined;
   /** A portrait's calibrated mouth point, used when the speaker has no anchor mask. */
@@ -101,6 +106,13 @@ function media(id: string, file: string | undefined): StageMedia {
   return file === undefined ? { id } : { id, file };
 }
 
+/** A recording with what a mouth needs to follow it. */
+export const voiceMedia = (id: string, asset: RuntimeAsset & { type: "atomic" }): StageMedia => ({
+  ...media(id, asset.file),
+  ...(asset.mouth_map === undefined ? {} : { map: asset.mouth_map }),
+  ...(asset.parts === undefined ? {} : { parts: asset.parts }),
+});
+
 /** Sets the step's field for one atomic. Mouth sets only mean something through a character. */
 function addAtomic(
   step: Mutable<StageStep>,
@@ -123,7 +135,7 @@ function addAtomic(
       step.music = media(id, asset.file);
       return;
     case "voice":
-      step.voice = media(id, asset.file);
+      step.voice = voiceMedia(id, asset);
       return;
     case "sfx":
       step.sfx = media(id, asset.file);

@@ -16,6 +16,7 @@ const TYPES: Record<string, string> = {
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".m4a": "audio/mp4",
+  ".json": "application/json",
 };
 
 /** GET ?pack=<id>&file=<relative path>: one media file from a source pack folder. */
@@ -27,7 +28,7 @@ export async function GET(request: Request): Promise<Response> {
     if (!pack || !file) throw new GfError("GF_BAD_REQUEST", "pack and file are required.");
     const data = await readMedia(loadConfig(), pack, file);
     const expected = url.searchParams.get("revision");
-    if (expected && revision(file, data) !== expected)
+    if (expected && revision(file, data) !== expected.split(".")[0])
       throw new GfError("GF_MEDIA_READ", "Take changed. Reload to review it.");
     if (url.searchParams.get("size") === "small") {
       const small = await smallPicture(file, data);

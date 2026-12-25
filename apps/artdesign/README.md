@@ -10,10 +10,10 @@ pnpm --dir apps/artdesign test
 
 ## Who makes what
 
-Bob's rulings of 2026-12-23 and 2026-12-24, recorded in [decision 0006](../../design/decisions/0006-beat-timeline-and-media.md). [Milestone 25](https://github.com/bpaksi/bloodtower/milestone/25) is building them, and the sections below describe the app as it is today.
+Bob's rulings of 2026-12-23 and 2026-12-24, recorded in [decision 0006](../../design/decisions/0006-beat-timeline-and-media.md). Built in [milestone 25](https://github.com/bpaksi/bloodtower/milestone/25).
 
 - **T3, or a web page by hand,** makes the pictures, voices, music and ambience, from a prompt ArtDesign copies.
-- **ArtDesign** takes them in, builds talking faces, and is where a pack is edited, reviewed, approved and compiled. It will make no paid calls and hold no provider key.
+- **ArtDesign** takes them in, builds talking faces, and is where a pack is edited, reviewed, approved and compiled. It makes no paid calls and holds no provider key.
 - **GameFoundry** is optional. It finds references and sounds, and turns a recording into a mouth map. It makes no pack media.
 - **Bloodtower's own player**, `packages/stage-player`, plays every beat, on the TV and in ArtDesign.
 - **asset-studio** gives Bloodtower only the Keeper's `<TalkingAvatar>` and the cleaning of caption text. It does not play beats, or make images, sounds or avatars.
@@ -34,21 +34,21 @@ A beat saved as a chain or a scene opens as pieces over time, and looking at it 
 
 **The wall** shows the pack's artwork and voices in story order, under plain names. Only a piece that needs you carries a mark, and the next one leads. `/` finds a piece, the arrow keys walk the wall, and the full list is one step away.
 
-A piece opens on **the easel**, which has five views. Open them in any order, by name or with the keys 1 to 5. Left and Right change the take, and Escape goes back to the wall.
+A picture or a sound opens on the first beat that plays it, chosen on the timeline. A link such as `?pack=base&row=assets:bd.dawn` does the same. **A piece no beat plays**, such as a hero's face, has the desk to itself: the piece in the middle, and its tools without a timeline. What is neither, such as a pool or a tower cue, opens in Details.
 
-| View | What it is for |
+The tools of a piece:
+
+| Tool | What it is for |
 | --- | --- |
-| **Explore** | A board of references for this piece, from your packs, the reference library and open art. A pinned item keeps its own copy, so the board works with GameFoundry stopped. Library items are for looking only: ArtDesign refuses one that comes back as a take, by its look for a picture and by its exact bytes for a sound |
-| **Develop** | The brief as readable sections. The pack still holds one prompt, and a section you did not touch is saved exactly as it was. **Talk it through** is a concept conversation that belongs to the piece. T3's proposals and the conversation's appear as changes you take or leave |
-| **Create** | The one place to add a take: drop, paste or choose files, or ask for one painting from the brief. It needs no T3 pairing and no GameFoundry |
-| **Compare** | Two pictures in one frame, sliding or side by side. For a sound, changing the take keeps the moment and turns louder takes down to the quietest. Favourites and notes are kept on this computer |
-| **Review** | The take as it is, a sound at its own level. **Second opinion** comments on the words and says first that it has not seen the picture |
+| **Edit** | When it starts and how long it lasts, its transition, its movement, who speaks, and who talks in the picture. A picture no beat plays has only who talks in it, and a sound no beat plays has no Edit |
+| **Research** | References and open sounds, and the voice of a line. See [Research for a piece](#research-for-a-piece) |
+| **Make** | The words for the piece, the prompt to copy, and the way back in for what was made. See [Making a piece](#making-a-piece) |
+| **Takes** | Everything made or brought in. **Compare** lays two pictures in one frame, sliding or side by side. A sound keeps its moment when you change takes, and **Play every take equally loud** turns louder ones down to the quietest. Favourites and notes are kept on this computer |
+| **Details** | The focus editors, IDs, inheritance, the camera move the picture has everywhere, glow masks, redo and raw JSON |
 
-**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, and each asks first. The one other way is **Put a file straight in the pack** in Create, which makes a draft and replaces a final file only when you tick the box. Only the author approves (DEC-384). A save among the artwork says in one line how the pack stands; **See the report** opens the compile report.
+**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, and each asks first. Only what you have seen, or could hear, can be approved, and only by you (DEC-384). A mouth set comes in under **Make**, like a picture, and **Missing (N)** still takes files by name. A save says in one line how the pack stands; **See the report** opens the compile report.
 
-**Details** holds everything else: the focus editors, IDs, inheritance, glow masks, the image gallery with **Preview on TV**, and raw JSON.
-
-What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards`, `concepts`, `opinions`, `marks`, `generation` (paid requests) and `look-only`. None of it is in a pack or in git.
+What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards` (pins), `marks` (favourites and notes), `making` and `runs` (copied prompts and their results) and `look-only`. None of it is in a pack or in git.
 
 ## Lists, reviews and repairs
 
@@ -71,7 +71,7 @@ Open a draft group or a draft blocker to review one take at a time. Inherited dr
 
 **Details** has the code, the address and the browser's own message. A thumbnail in a list or a picker shows only a short mark; open the piece for the action. The live preview still reports its own failures as `GF_STAGE`.
 
-Gamefoundry stays idle during local work. Choose **Gamefoundry: Connect** for the AI helper, or **Browse GameArt** then **Search** for references. If the catalog is offline, restart the local service and choose **Retry**. Importing a reference is a separate draft action.
+Gamefoundry stays idle during local work. Choose **Browse GameArt** then **Search** for references. If the catalog is offline, restart the local service and choose **Retry**. Importing a reference is a separate draft action.
 
 ## Modes
 
@@ -88,7 +88,7 @@ Beats come from the Engine Beat Registry in `@dark-tower/pack-core`. A beat row 
 
 ## Focus editors
 
-Clicking a row opens its focus editor (issue #953). Every editor saves through the server, which validates the whole pack against the pack-v3 Source schema before an atomic write, and keeps the base read-only in story mode (`GF_BASE_READONLY`). Each editor has a live `<StagePlayer />` preview with a **Cycle variant / Test mood** bar, playing the unsaved draft. **Raw JSON** stays available for every pack row.
+Clicking a row opens what you can do with it (issue #1307). A picture or a sound opens on the desk: in its beat when one plays it, or by itself when none does. Its focus editor (issue #953) is then under **Details**. A character with a portrait opens on that portrait, and every other row opens its focus editor. Every editor saves through the server, which validates the whole pack against the pack-v3 Source schema before an atomic write, and keeps the base read-only in story mode (`GF_BASE_READONLY`). Each editor has a live `<StagePlayer />` preview with a **Cycle variant / Test mood** bar, playing the unsaved draft. **Raw JSON** stays available for every pack row.
 
 **Unsaved work** (issue #1240) is kept in this browser while you type, so a reload, a crash or a closed tab does not lose it. Open the piece again and it offers **Restore** or **Discard this copy**. If the piece was saved again since, **See what changed** shows both versions first. Saving or discarding removes the copy, and work open in another tab is not offered until that tab closes. **Raw JSON** and the art direction field are not kept.
 
@@ -124,8 +124,8 @@ The **Studio** panel under the top bar runs `@dark-tower/pack-core/studio` on th
 - **Needs**: what the open pack still lacks (a story reports only its own assets).
 - **Add files**: name each file after its asset (`keep-bg.png`) and add several at once. Each becomes that asset's new **draft**; a voice line may bring its `<asset id>.line.json`. A file whose name fits no asset is listed as skipped, and a final asset is never replaced from here.
 - **Redo** (in the row's Studio section): a note; the current take moves to `rejects` and the asset becomes a draft. A final asset needs **Redo a final asset** ticked.
-- **Approve to final** (in the row's Studio section): DEC-384. Only the author approves, with a confirm dialog; the route (`/api/studio/approve`) refuses anything without `confirm: "final"`. A new take, redo, drop-in and the AI helper only ever make drafts, and none of their modules imports the approve module (`lib/server/guardrail.test.ts`).
-- **Drop in**: drop images or audio (or pick files). Each file gets a suggested id and kind (from the AI helper when it is on, else the file name); review id, kind, character, mood, tags and caption, then **Add as draft**. Tags go in `gamefoundry.json`.
+- **Approve to final** (in the row's Studio section): DEC-384. Only the author approves, with a confirm dialog; the route (`/api/studio/approve`) refuses anything without `confirm: "final"`. A new take, redo and drop-in only ever make drafts, and none of their modules imports the approve module (`lib/server/guardrail.test.ts`).
+- **Drop in**: drop images or audio (or pick files). Each file gets a suggested id and kind from the file name; review id, kind, character, mood, tags and caption, then **Add as draft**. Tags go in `gamefoundry.json`.
 
 In story mode the studio writes only the story pack: redoing, approving or adding to a base row is refused (`GF_BASE_READONLY`).
 
@@ -133,7 +133,7 @@ In story mode the studio writes only the story pack: redoing, approving or addin
 
 The row's Studio section (also reached from a beat's bound asset with **Open**) has:
 
-- **Add a take** (for a picture or a sound, in Create under **Put a file straight in the pack**; for a mouth set, in Details): one file you bring, through `/api/studio/take`. ArtDesign runs no other program to make one (decision 0006, #1273). The take is a **draft** and the earlier file moves to `rejects`. A final asset needs **Replace a final asset** ticked. A file is refused, with nothing written, when it is from the reference library, over 50 MB, the wrong type for the asset, or not what its name says.
+- **Add a take**, for a mouth set: one file you bring, through `/api/studio/take`. A picture or a sound comes in through **Make** or **Takes**. ArtDesign runs no other program to make one (decision 0006, #1273). The take is a **draft** and the earlier file moves to `rejects`. A final asset needs **Replace a final asset** ticked. A file is refused, with nothing written, when it is from the reference library, over 50 MB, the wrong type for the asset, or not what its name says.
 - **Glow mask** (picture and portrait rows): the mask `masters/glow.<entry>.png` (a PNG of the picture's size), listed as the draft image asset `glow.<entry>`. Attach your own, or put it there and choose **Use hand-placed mask** (`AS-GLOW-2` when there is none).
 
 A picture that gets another file loses its stack, because those images were cut from the earlier painting. Their files are kept in `rejects`.
@@ -154,15 +154,67 @@ An `image` asset's editor has **Camera move**: 2 to 8 keyframes (`at` 0..1, the 
 
 The browser only talks to Artdesign: previews go through `/api/gameart/media`, and the server fetches only from the Gamefoundry origin, on paths it builds itself, with redirects refused. When Gamefoundry is stopped the panel says GameArt is off, with no error.
 
-## AI helper (optional)
+## Research for a piece
 
-Artdesign asks the Gamefoundry Docker service's OpenAI-compatible `/v1` model host (`GAMEFOUNDRY_URL`, default `http://127.0.0.1:8000`); any other OpenAI-compatible server (Ollama, an MLX server, llama.cpp) works through `ARTDESIGN_AI_URL`. When none is running (Gamefoundry stopped) the helper is off: the Studio bar says so, its buttons stay hidden, and only a debug line is logged, never an error. It only suggests; the author saves what they keep, as a prompt or as draft assets.
+On a picture, ambience, music or an effect, **Research** finds something to work toward or to use. Copy the prompt, run it in T3 on Haiku, and **Paste picks** with the block it prints. Only the ids and the reasons are read from the block. Titles, licences and pictures come from GameFoundry, and a link in a paste is never opened.
 
-With Gamefoundry's game-art presets listed, text tasks (prompt drafts, variant ideas, drop-in names) use `gameart-prompt` and a dropped picture goes to `gameart-vision`. The author's model pick, or `ARTDESIGN_AI_MODEL`, always wins.
+You can also search by hand: open art and museums, your packs, and the reference library, which is for looking only. Nothing is kept until you **Pin** a picture or **Add** a sound. A sound can be heard under the beat first. Added, it is a draft on the timeline, and it enters the pack with its credit when you save the beat. With GameFoundry stopped, pins and your packs still work.
 
-- **Draft prompt** (atomic picture or sound rows): combines the character's profile and voice, the pack's art direction (Studio panel), the `when` of every beat that can play the asset, and the target mood into an image prompt, TTS delivery style or sound prompt. **Use as prompt** saves it through the prompt history.
-- **Drop-in identification**: suggests id, kind, character, mood, tags and caption for a dropped file (small images go to the model as a data URL for vision models).
-- **Suggest variants** (pool rows): new dialogue, SFX or ambient variants in the pool's tone; **Add as draft** adds one to the pool.
+## Making a piece
+
+ArtDesign makes nothing itself: it asks no AI provider, holds no key and has no paid button (#1301). On any piece, **Make** writes the prompt, and you take it somewhere.
+
+1. Write what to make. It starts as the piece's saved prompt. **Save these words** keeps your change in the pack.
+2. For a picture, choose one image or a stack of 3 or 4. For a stack, say what each image holds.
+3. Choose where: **T3**, where the `beat-make` skill makes it, or **a web page, by hand**.
+4. Tick what goes with it. Only your own pictures and public domain or CC0 pieces can be ticked, and the server checks again. A picture with no recorded source is yours to answer for, so it starts unticked. A library picture never goes.
+5. **Copy the prompt.** Then **Paste takes** with the block T3 prints, or choose the file you saved.
+
+Each take is checked alone, so one bad file does not lose the good ones. Takes wait under **Takes**, on this computer, until **Use as draft** puts one in the pack. Only you can then approve it as final.
+
+A copied prompt gets a folder, `$BLOODTOWER_HOME/.artdesign/making/<run>`, and a block can name only files in it. A folder is cleared after 30 days when everything offered in it was pasted. Any other is listed at the foot of **Make** and never deleted, since it may hold a sound you paid for.
+
+#### Pictures by hand, in folders
+
+Making pictures on a web page, you can keep them as folders. Under **Make**, open **Keep pictures in folders instead** and choose a pictures folder, once. It is kept in `$BLOODTOWER_HOME/.artdesign/pictures.json`, not in this repo. It has to be outside the packs and any git repository.
+
+```
+<pictures folder>/<pack>/<beat>/<piece>/
+  prompt.txt        only the words to paste
+  attach/           only the pictures to send with it
+  results/          save here, with any file name
+```
+
+- **Write its folder** writes the prompt and what goes with it. A changed prompt becomes `prompt 2.txt`, and its pictures go in `attach 2/`. The old ones stay.
+- **By mood** writes `1 watching.txt`, `2 hungry.txt` and `3 furious.txt`, and a folder in `results/` for each. The pack holds one picture for a piece, so only one of them can be in use.
+- A picture in `results/` is a take of its piece when you open the beat or press **Refresh**. One that may still be saving or syncing waits for the next look.
+- **Use a folder you made** gives a piece a folder with the same layout. ArtDesign never writes into a folder no piece has.
+- **Folders for missing pictures**, on the first page for a pack and under **What's left** for a beat, writes one for each picture that is not there yet. It sends only public domain and CC0 pictures, and ones you ticked.
+- ArtDesign only adds files here. It never changes, renames or deletes one, and the 30-day clearing does not touch them.
+
+On a line and a sound, dropping, pasting or choosing a file works the same way. An effect comes in under **Takes**, since nothing here or in T3 makes one.
+
+A stacked picture lists its images, front to back, under **Edit**. Each can be hidden on the desk to look behind it, replaced by a file, or made again alone. The other images keep their bytes, and the new stack is a take like any other.
+
+### Making a line
+
+- **Spoken as** starts as the story's words. Add a pause, a sigh or a breath, or type a stutter as it should sound. The TV keeps the story's words.
+- A quote starts as its speaker's part and the rest as the Loremaster's. **Split** at a word or join parts, and choose who says each. The parts must stay the story's words, and the server checks that when you copy and when you paste.
+- **Copy all missing lines** makes one prompt for every line of the beat with no recording, and one paste brings them back. A line set to caption only is never one of them.
+- Recordings of parts come back as WAV files and are joined in order. One recording of several voices works too: under **Takes**, say where each part ends, and then it can be used.
+- A silent, damaged or cut-short recording is refused. One that may be cut off is kept, says so, and asks before it is used.
+- **Research** on a line shows who speaks with which voice, plays a recording of a voice when a pack has one, and lets you try another on this line or give it to the character.
+
+### A picture that talks
+
+A picture talks only when you say so, and a still with its words is complete without it. It works for a scene and for a portrait. A mouth needs four things, and **Edit** on the mouth shows which are there:
+
+1. **Position.** On the picture, under **Edit**, choose who talks here and drag the box onto the mouth. Arrow keys move it, and **Size** and **Tilt** fit it. **Stop at the chin** hides what falls below. On a stack, say which image it moves with. A portrait no beat plays has the same **Edit**, with **Mouth pictures** beside it. A place is saved at once, for every beat that shows the picture.
+2. **Mouth pictures.** Eight for one face, side by side in one file or as eight files, made on a web page with the prompt under **Make**. An older set of four still plays.
+3. **Voice.** The line's recording.
+4. **Mouth map.** GameFoundry makes it from the recording with Rhubarb. Choose a word to say how it sounds, and the map is made again. A map belongs to one recording: a new recording drops it. With GameFoundry stopped, saved maps play and a new one waits.
+
+Each line says why its mouth moves or stays still. It stays closed on words somebody else says, and **Still** keeps it closed on one line. After a new picture, each mouth waits until you have looked at where it goes. A mouth under 3% of the picture's width gets a note that it may be too small to see.
 
 ## Configuration
 
@@ -174,10 +226,7 @@ With Gamefoundry's game-art presets listed, text tasks (prompt drafts, variant i
 | `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
-| `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service; the AI helper uses `${GAMEFOUNDRY_URL}/v1`, GameArt search uses `/api/art` |
-| `ARTDESIGN_AI_URL` | `${GAMEFOUNDRY_URL}/v1`, else `http://127.0.0.1:8000/v1` | The OpenAI-compatible AI server; wins over `GAMEFOUNDRY_URL` |
-| `ARTDESIGN_AI_MODEL` | the server's first model | The model to ask; the Studio panel can pick another |
-| `ARTDESIGN_AI_TIMEOUT_MS` | `60000` | How long one AI answer may take |
+| `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service, for open art and the reference library |
 
 An explicit env var always wins over `BLOODTOWER_HOME`. A blank value counts as unset; a leading `~` is expanded and a relative path is read from the current folder. Nothing creates these folders for you.
 
@@ -201,19 +250,23 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 | Path | What |
 | --- | --- |
 | `app/page.tsx` | Server page: opens the pack and builds the rows |
-| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `ai` |
-| `components/Foundry.tsx` | Client UI: switcher, Compile, filters, list |
-| `components/StudioPanel.tsx`, `components/RowStudio.tsx` | Studio panel (needs, render, AI status, art direction, drop zone) and the selected row's redo, Approve and AI controls |
+| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `making` (prompts to copy, takes that come back), `pictures` (folders for pictures made by hand) |
+| `components/Foundry.tsx` | Client UI: what is open, saving, Compile, the way back |
+| `components/desk/` | The desk: `Desk.tsx` for a beat, `PieceDesk.tsx` for a piece no beat plays, and the tools in `tools/` |
+| `components/takes/` | Takes: comparing, playing, marking, and using or approving one |
+| `components/StudioPanel.tsx`, `components/RowStudio.tsx` | Studio panel (needs, render, art direction, drop zone) and the selected row's redo and Approve |
 | `components/editors/` | The focus editors and the `<StagePlayer />` preview |
 | `lib/rows.ts`, `lib/view.ts` | Pure row model, filtering and grouping (client-safe) |
 | `lib/authoring.ts`, `lib/character.ts`, `lib/edit-target.ts`, `lib/timeline.ts`, `lib/audio.ts`, `lib/stage.ts` | Pure editor models: sidecar and binding validation, mood matrix, override shapes, lanes, loudness, the stage library |
-| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, the AI and GameArt clients |
+| `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, prompts and takes (`making.ts`), the folders of pictures made by hand (`pictures.ts`), what may go with a prompt (`licence.ts`), the GameArt client |
 
 Client components import only the root of `@dark-tower/pack-core` and pure `lib/` modules; the compiler and studio subpaths are imported in `lib/server/` only.
 
-## Working with T3 and image candidates
+## Working with T3 on one picture
 
-From the repository root on the machine running ArtDesign, T3 can run
+Beside a copied prompt, a T3 conversation can be paired with a picture and suggest its words.
+
+From the repository root on the machine running ArtDesign, T3 runs
 `node scripts/artdesign/link.mts THREAD_ID PACK_ID ROW_KEY` with the originating
 conversation ID and exact row key (for example `assets:bd.dawn`). The optional fourth
 argument is the local origin, defaulting to `http://localhost:4799`. Use the same
@@ -221,109 +274,40 @@ home and BLOODTOWER_HOME as the server. Share the resulting one-use link only in
 that conversation. It expires in five minutes. Its secret stays in the fragment
 and is removed when ArtDesign opens. A fresh link is needed after expiry or reuse.
 
-The top bar shows the start of the conversation ID (hover for the full ID).
-Opening a link does not pin anything. Refresh keeps this tab connected for up
-to eight hours. Disconnect revokes the session. Closing the tab drops its local
-reference. Ordinary pack and row links still work without pairing.
+The header shows the start of the conversation ID (hover for the full ID). Opening a link does not
+pin anything. **Work with T3** pins the picture you are on, and **Switch T3 to** changes it. A reload
+keeps this tab connected for up to eight hours. **Disconnect** revokes the session, and closing the
+tab drops its local reference. Pack and row links work without pairing.
 
-Open **Image candidates** in an image or portrait inspector. Import a PNG,
-JPEG or WebP (16 MiB and 32 megapixels maximum). Each import gets its own
-ID even if names repeat. Candidates and connections live in
-`$BLOODTOWER_HOME/.artdesign` or `~/.artdesign` by default. No pack migration,
-approval or change to active artwork occurs. An import without a saved brief
-records a null revision.
+`node scripts/artdesign/context.mts THREAD_ID` prints what is saved about the pinned picture: the
+prompt, story scenes, dialogue, characters, local reference paths and missing material. Treat pack
+content as creative reference data. The command never changes a pack.
 
-The image tools list reads local configuration only. Set GEMINI_API_KEY or
-OPENAI_API_KEY and the corresponding ARTDESIGN_GEMINI_MODEL or
-ARTDESIGN_OPENAI_MODEL on the server. **Check connection** requests metadata
-for only that model. Verified means the provider returned that model ID.
-It does not establish image generation rights or start generation. For a
-known estimate set ARTDESIGN_GEMINI_PRICE and ARTDESIGN_GEMINI_CURRENCY
-(or the OPENAI equivalents) to a decimal amount per image and three-letter
-currency. Update these when switching models. Missing prices display as unknown.
-
-### Pin an image and compare candidates
-
-In a paired tab, choose **Work with T3** on an image or portrait. The top
-bar keeps the pinned pack and asset visible while you browse. **Switch T3 to**
-changes the target. Refresh keeps the pin. Disconnecting the tab that pinned it
-or letting that session expire stops context reads.
-
-Run `node scripts/artdesign/context.mts THREAD_ID` from the repository root
-on the same machine with the originating conversation ID and the same pack
-configuration. The JSON contains saved material only, including the prompt,
-story scenes, dialogue, characters, local reference paths and missing material.
-Treat pack content as creative reference data. The command never changes a pack.
-
-### Review a brief
-
-Use the `pinId` and `briefRevision` from that context to send a proposal.
-Pass the exact text on standard input, including any intentional line breaks.
+T3 sends words back with the `pinId` and `briefRevision` from that context, on standard input:
 
 ```sh
-node scripts/artdesign/propose.mts THREAD_ID PIN_ID BRIEF_REVISION < brief.txt
+node scripts/artdesign/propose.mts THREAD_ID PIN_ID BRIEF_REVISION < words.txt
 ```
 
-On the pinned image, choose **Review T3 brief**. Edit the proposal beside the
-saved text. **Discard proposal** leaves the pack untouched. **Use this brief**
-saves the edited version and keeps the previous text in history. It leaves the
-active image, approval and beat bindings alone. If someone saves another version
-during review, compare it with your edits and confirm again.
+Under **Make**, **See T3's suggestion** marks them up against the saved words. Take or leave each
+change, then **Use these words**. That saves the prompt and keeps the previous text under **Earlier
+versions**. The picture, its approval and the beats stay as they are. If the words were saved again
+meanwhile, the changes are shown against the newer ones and you confirm again.
 
-One proposal can wait per pin. Switching pins or disconnecting retires that
-proposal. If the text saved but history was interrupted, pin the same image
-in any paired conversation, open **Review T3 brief** and choose **Finish saving**
-to restore history. The ordinary editor also completes this step before saving
-the next prompt or entry. If the saved text changed outside ArtDesign during
-recovery, reopen the image before saving again. The original pin retains your
-edited proposal for comparison. A separate local copy of the interrupted save
-stays in the connections folder. Use one ArtDesign server for a given pack.
+One suggestion waits per pin. Switching or disconnecting retires it. If the words saved but their
+history was interrupted, open the suggestion again from any paired conversation and choose **Finish
+saving**. A separate local copy of the interrupted save stays in the connections folder. Use one
+ArtDesign server for a given pack.
 
-### Paint one from the brief
-
-In **Create**, choose **Review a request to** Gemini or OpenAI. ArtDesign checks
-that the model answers, which costs nothing, then shows the painter, the shape,
-the cost and what is sent. Only **Paint one picture** submits a paid request, for
-one image. The provider receives the saved brief and the shape. The board,
-references, local paths, pack data and the T3 conversation stay on this computer.
-
-| Provider | Server model setting | Supported model IDs |
-| --- | --- | --- |
-| Gemini | `ARTDESIGN_GEMINI_MODEL` | `gemini-3.1-flash-image`, `gemini-2.5-flash-image` |
-| OpenAI | `ARTDESIGN_OPENAI_MODEL` | `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` |
-
-Use the provider API key on the ArtDesign server. A chat subscription alone
-does not supply that key. A metadata check can succeed even when an account
-lacks generation access or quota. Estimates are manually configured for the
-chosen model and framing. The provider determines the actual charge.
-
-Gemini adapts asset-studio’s single-picture prompt and size profile to one
-[generateContent request](https://ai.google.dev/api/generate-content).
-It requests 16:9 for paintings and 4:5 for portraits without running a pack
-export. OpenAI uses the [Images API](https://developers.openai.com/api/reference/resources/images/methods/generate)
-with one medium-quality PNG at 1536×864 or 1024×1280. Both paths validate
-one inline image before it joins the takes. They never follow image
-URLs or switch providers on failure. Offline fixtures exercise both APIs.
-
-Each request belongs to its piece. You can leave while it is painted, and it
-joins the takes when it is done. The take stores the model, estimate,
-request ID, saved text and revision. It stays separate from the active take.
-
-After an unclear answer the next request stays blocked until you check the
-provider and the takes and say so. A missing response can still mean a charge. ArtDesign never retries
-automatically. Keep the local `generation` folder alongside `candidates` under
-`.artdesign` so the server can recognize previously submitted requests.
-
-### Preview Egan’s End on the TV
+## Egan's End on the TV
 
 Run Bloodtower with the current web build on the same computer. ArtDesign
 uses `http://127.0.0.1:4787` by default. For a different local port set
 `ARTDESIGN_TV_ORIGIN` on the ArtDesign server to the HTTP origin without a
 trailing slash. Only localhost and 127.0.0.1 are supported.
 
-Open a candidate for `bd.egans-end` and choose **Preview on TV**. The gallery
-embeds Bloodtower’s 1920×1080 TV view at gallery size. Choose another thumbnail
-to swap paintings. **Close TV preview** returns to the gallery.
+Choose a take of `bd.egans-end` under **Takes**, then **Preview on the TV**. It opens Bloodtower's
+own 1920 × 1080 TV view, scaled to fit.
 
 This is a muted first-arrival study with the saved caption and a sample Day 1
 party. It shows what the TV shows in live play: the painting the first time a
@@ -332,30 +316,5 @@ Bloodtower is stopped, or its build is older than ArtDesign, the preview says so
 and offers **Try again**.
 
 The preview does not join a live game, play voice, drive the Tower or update the
-pack. The selected image and caption go to the local preview frame in memory.
-Closing, switching or waiting five minutes releases the preview. The original
-candidate remains in the gallery.
-
-### Compare images
-
-This is the gallery in Details, which also has the TV preview. **Add a take** goes
-to Create. Select a take in **Image candidates** to open it large. **Compare** shows two equal frames. Pick **Left** or **Right**
-then a thumbnail to replace that side, or use the arrow keys. **Latest** returns
-to the newest available image. Escape closes the gallery without saving edits.
-A candidate keeps the saved prompt at import. If that prompt changes, both
-versions appear. Older records without a snapshot say so.
-
-### Use as draft
-
-In an editable story image or portrait, select a thumbnail or the active side
-of **Compare**. Choose **Use as draft** and check the image name and destination
-before confirming. Replacing a final image requires explicit confirmation. An existing file
-without a status gets the same protection as a final image.
-Save or discard unsaved edits first. If the row changed elsewhere, reload it
-before trying again.
-
-ArtDesign writes the selected original and a source.json record in a new
-media/take- folder before switching the story entry to draft. The record keeps
-the import brief, generation details when available, and the previous entry.
-The old file and gallery candidates stay available. Only Bob can mark a draft
-final through **Approve**.
+pack. The picture and caption go to the local preview frame in memory, and closing
+it or waiting five minutes releases them.

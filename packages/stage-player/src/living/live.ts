@@ -154,7 +154,7 @@ export class LivePicture {
     const { canvas } = this;
     const host = canvas.element.parentElement;
     this.askForBats(input.picture);
-    canvas.load(livingFiles(input.picture));
+    canvas.load([...livingFiles(input.picture), ...(input.mouths ?? []).map(({ strip }) => strip)]);
     if (host === null) return false;
     // For a page that waits until the picture has everything.
     host.toggleAttribute("data-loading", !canvas.ready || this.batsComing);

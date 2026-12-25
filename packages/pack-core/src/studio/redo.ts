@@ -1,4 +1,4 @@
-import { dropStack, rejectMasksOf, setAside } from "../stack.ts";
+import { dropFileData, rejectMasksOf, setAside } from "../stack.ts";
 import {
   markDraft,
   rawAtomic,
@@ -44,7 +44,7 @@ export async function recordRedo(
     setAside(entry, [file]);
     delete entry.file;
   }
-  dropStack(entry);
+  dropFileData(entry);
   rejectMasksOf(pack.raw, id);
   entry.redo = text;
   markDraft(entry);
