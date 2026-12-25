@@ -20,3 +20,11 @@ Flat briefs named `<plan-id>-step-<N>.md` predate this layout. They stay valid f
 `pnpm brief:lint` (part of `pnpm check`) fails a feature folder that is missing `plan.md`, `eval.md`, or `approval.md`; a `plan.md` missing a required heading or the single cutover line; an `eval.md` with no EV IDs, duplicate IDs, or an EV missing Requirement / Method / How / Pass evidence / Fails if; a `plan.md` whose `Mockup:` names a missing file; a `mockup.html` with no EV of method `screenshot`; and an `approval.md` with no approver/date. Templates and README are excluded from filled-file rules.
 
 Those folder and eval failures are the rules for this layout. They are not in `scripts/check-briefs.mjs` yet; that change is its own PR. Until it lands, the script still checks each flat `*.md` brief, and these templates, for the four headings and one cutover line. `EVAL-TEMPLATE.md` and `APPROVAL-TEMPLATE.md` carry a short HTML comment so that check keeps passing. Do not copy the comment into a feature file.
+
+## Archived raster images
+
+The 107 raster mockup, evidence, and `_style-base/assets/` images originally stored under `apps/bloodtower/plans/briefs/` have been moved out of the git repository to Bob's OneDrive backup folder:
+
+`/Users/bobpaksi/Library/CloudStorage/OneDrive-Personal/Backups/BloodTower/apps/bloodtower/plans/briefs/`
+
+See [../ARCHIVED-IMAGES.md](../ARCHIVED-IMAGES.md) for the full list of archived paths (verified in `non-runtime-images.sha256` at the backup root). `_style-base/icons.svg` remains in the repository for HTML brief mockups.
