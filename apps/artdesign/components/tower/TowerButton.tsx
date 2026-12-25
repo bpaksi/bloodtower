@@ -84,6 +84,11 @@ export function TowerButton() {
               {problem.message} {problem.fix} ({problem.code})
             </p>
           )}
+          {!lost && view?.trouble && (
+            <p role="alert">
+              {view.trouble.message} ({view.trouble.code})
+            </p>
+          )}
           {view && !lost && (
             <>
               <p>
@@ -129,6 +134,7 @@ export function TowerButton() {
               </div>
               <Settings
                 settings={view.settings}
+                ready={step === "ready"}
                 keep={(change) => void ask({ action: "set", ...change })}
               />
             </>
@@ -139,37 +145,54 @@ export function TowerButton() {
   );
 }
 
+/** The TV delay. It is kept once the slider is let go, and shown while it moves. */
+export function DelaySlider(props: { delayMs: number; keep: (delayMs: number) => void }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const done = () => {
+    if (drag !== null && drag !== props.delayMs) props.keep(drag);
+    setDrag(null);
+  };
+  const delay = drag ?? props.delayMs;
+  return (
+    <label>
+      <span>TV delay</span>
+      <input
+        type="range"
+        min={0}
+        max={DELAY_MAX_MS}
+        step={DELAY_STEP_MS}
+        value={delay}
+        aria-valuetext={`${delay} milliseconds`}
+        onChange={(event) => setDrag(Number(event.target.value))}
+        onPointerUp={done}
+        onKeyUp={done}
+        onBlur={done}
+      />
+      <output>{delay} ms</output>
+    </label>
+  );
+}
+
 function Settings(props: {
   settings: TowerSettings;
+  /** The test needs the Tower. */
+  ready: boolean;
   keep: (change: Partial<TowerSettings>) => void;
 }) {
   const { settings, keep } = props;
-  /** The delay under the pointer, kept once it is let go. */
-  const [drag, setDrag] = useState<number | null>(null);
-  const done = () => {
-    if (drag !== null && drag !== settings.delayMs) keep({ delayMs: drag });
-    setDrag(null);
-  };
-  const delay = drag ?? settings.delayMs;
   return (
     <div className="head-settings">
-      <label>
-        <span>TV delay</span>
-        <input
-          type="range"
-          min={0}
-          max={DELAY_MAX_MS}
-          step={DELAY_STEP_MS}
-          value={delay}
-          aria-valuetext={`${delay} milliseconds`}
-          onChange={(event) => setDrag(Number(event.target.value))}
-          onPointerUp={done}
-          onKeyUp={done}
-          onBlur={done}
-        />
-        <output>{delay} ms</output>
-      </label>
+      <DelaySlider delayMs={settings.delayMs} keep={(delayMs) => keep({ delayMs })} />
       <p>The Tower waits this long, for a TV that shows its picture late.</p>
+      <div className="head-actions">
+        <button
+          type="button"
+          disabled={!props.ready}
+          onClick={() => window.open("/play/delay", "artdesign-play")}
+        >
+          Test the delay
+        </button>
+      </div>
       <label>
         <span>Tower volume</span>
         <select

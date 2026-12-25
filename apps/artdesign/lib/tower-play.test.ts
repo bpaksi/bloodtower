@@ -17,7 +17,7 @@ const names = (steps: Named[]) => steps.map(({ name }) => name);
 const at = (cursor: ReturnType<typeof towerCursor<Named>>, ms: number) => {
   const { now, soon, missed } = cursor.look(ms);
   return {
-    now: names(now),
+    now: now.map(({ step }) => step.name),
     soon: soon.map(({ step, inMs }) => `${step.name}+${inMs}`),
     missed: names(missed),
   };

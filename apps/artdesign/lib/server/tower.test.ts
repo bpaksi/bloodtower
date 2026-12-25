@@ -2,7 +2,16 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createMockTower, createTowerSession, RadioHeldError } from "@dark-tower/tower/runtime";
+import {
+  createBeatLights,
+  createClipLane,
+  createMockTower,
+  createStateStore,
+  createTowerRecords,
+  createTowerSession,
+  RadioHeldError,
+  type TowerLog,
+} from "@dark-tower/tower/runtime";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TOWER_SETTINGS, type TowerView, towerWords } from "../tower-view.ts";
 import { createTowerDesk, readTowerSettings } from "./tower.ts";
@@ -23,18 +32,24 @@ function start(options: { fail?: "not-found"; held?: string; broken?: boolean } 
     ...(options.fail ? { failConnect: options.fail } : {}),
   });
   const seen: TowerView[] = [];
-  const open = vi.fn(async () => {
+  const open = vi.fn(async (log: TowerLog) => {
     if (options.broken) throw new Error("no native file");
-    return createTowerSession({
+    const session = createTowerSession({
       createAdapter: () => mock.adapter,
       ...(options.held
         ? { lock: { take: () => Promise.reject(new RadioHeldError(options.held, 1)) } }
         : {}),
     });
+    const lane = createClipLane({
+      session,
+      records: createTowerRecords(createStateStore()),
+      clientId: "test",
+    });
+    return { session, lights: createBeatLights({ tower: lane, log }) };
   });
   const desk = createTowerDesk({ root, practice: true, settings: TOWER_SETTINGS, open });
   const end = vi.fn();
-  desk.watch((view) => seen.push(view), end);
+  desk.watch("one", (view) => seen.push(view), end);
   const until = (step: TowerView["step"]) =>
     vi.waitFor(() => expect(desk.view().step).toBe(step), { timeout: 3000, interval: 5 });
   return { mock, desk, seen, open, end, until, steps: () => seen.map(({ step }) => step) };
@@ -144,6 +159,7 @@ it("puts the state in words", () => {
     since: 1000,
     settings: TOWER_SETTINGS,
     practice: false,
+    playing: null,
   };
   expect(towerWords(view, 5400)).toBe("Connecting, 4 s");
   expect(towerWords({ ...view, step: "ready" }, 5400)).toBe("Connected");

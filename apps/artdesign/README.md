@@ -223,8 +223,14 @@ Each line says why its mouth moves or stays still. It stays closed on words some
 - **One program at a time.** A Tower that Bloodtower holds says so here, and the other way round. Disconnect it there first.
 - **TV delay**, 0 to 500 ms, holds the Tower back for a TV that shows its picture late. **Tower volume** has the Tower's own four levels. Both are kept in `$BLOODTOWER_HOME/.artdesign/tower.json`, not in a pack.
 - **macOS asks once** whether the program that started ArtDesign may use Bluetooth. A refusal is undone in System Settings, Privacy & Security, Bluetooth.
+- **Playing a beat** on the desk sends its Tower clips as the picture reaches them: lights, sequences and sounds, never a drum. Pause, a jump, Stop and the end put the lights back. A sound cannot be stopped once it has begun. A clip more than a second late is left out, and the Tower's panel says so.
+- **One beat at a time.** The window that pressed Play last has the Tower, and the other says **Playing in another window**. A Tower that connects during a beat waits for the next Play.
+- **Full screen**, beside Play, opens the beat alone in a window for the TV, with what you have not saved yet. Space plays and pauses, F fills the screen. It plays once and holds its last picture, whatever the beat's ending: endings are followed in the game only. What goes wrong there also shows on the desk.
+- **Test the delay**, in the Tower's panel, opens a window that turns white every 2 seconds while the Tower lights up. Turn the delay until both come at once. It stops by itself after 2 minutes.
+- North is the Tower's own north. The game asks which way it faces and turns the lights; ArtDesign does not.
+- If the Mac sleeps or ArtDesign is killed while a beat has the lights on, they stay on. The next beat, or switching the Tower off, ends that.
 - `ARTDESIGN_TOWER=mock` gives a practice Tower that lives only in the computer. The browser tests always use it.
-- Stopping ArtDesign lets go of the Tower first, in 2 seconds at most.
+- Stopping ArtDesign puts the lights back and lets go of the Tower first, in 2 seconds at most.
 
 ## Configuration
 

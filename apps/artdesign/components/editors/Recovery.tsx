@@ -156,7 +156,11 @@ function holdPage(): void {
 }
 
 /** Keep a copy while the editor is dirty. False when this browser cannot. */
-export function useKept(piece: string, parts: Parts, dirty: boolean): boolean {
+export const useKept = (piece: string, parts: Parts, dirty: boolean): boolean =>
+  useCopy(piece, parts, dirty).kept;
+
+/** The same, with the name of the copy, for another window that is to read this very one. */
+export function useCopy(piece: string, parts: Parts, dirty: boolean) {
   const [key] = useState(() => copyKey(piece));
   const [kept, setKept] = useState(true);
   const had = useRef(false);
@@ -173,7 +177,7 @@ export function useKept(piece: string, parts: Parts, dirty: boolean): boolean {
     setKept(keep(key, JSON.parse(edits)));
   }, [piece, key, edits]);
   useEffect(() => () => endLive(piece, key), [piece, key]);
-  return kept;
+  return { kept, key };
 }
 
 /** The copies nobody is editing any more: from a page that is gone, or an editor this page closed. */

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { TowerSession } from "@dark-tower/tower/runtime";
+import type { BeatLights, TowerLog, TowerSession } from "@dark-tower/tower/runtime";
 import { errorText, GfError } from "../errors.ts";
 import {
   isDelay,
@@ -15,14 +15,22 @@ import {
 } from "../tower-view.ts";
 import { workRoot } from "./pair.ts";
 import { serialize } from "./serialize.ts";
+import { createTowerRuns, type TowerRuns } from "./tower-runs.ts";
 
-/** How long closing ArtDesign may wait for the Tower. */
+/** How long letting go may wait for the lights, and closing ArtDesign for the Tower. */
 export const CLOSE_MS = 2_000;
+
+/** The Tower, opened: its session, and the lights a beat changes on it. */
+export type OpenTower = { session: TowerSession; lights: BeatLights };
 
 export type TowerDesk = {
   view: () => TowerView;
   /** Tells a window everything from now on, the present state first. Returns how to stop. */
-  watch: (tell: (view: TowerView) => void, end?: () => void) => () => void;
+  watch: (window: string, tell: (view: TowerView) => void, end?: () => void) => () => void;
+  /** What a window that plays asks for. */
+  runs: Omit<TowerRuns, "arrive" | "end" | "playing">;
+  /** The full-screen window had a problem. It is logged here and told to the desk. */
+  stage: (window: string, code: string, message: string) => void;
   /** Answers once the attempt has begun. How it goes is told to every window. */
   connect: () => Promise<void>;
   /** Calibrate again after it failed. */
@@ -75,7 +83,7 @@ export function createTowerDesk(options: {
   practice: boolean;
   settings: TowerSettings;
   /** Called at the first Connect and never before, because it may load the Bluetooth library. */
-  open: () => Promise<TowerSession>;
+  open: (log: TowerLog) => Promise<OpenTower>;
   now?: () => number;
 }): TowerDesk {
   const { root, practice, open, now = Date.now } = options;
@@ -83,42 +91,92 @@ export function createTowerDesk(options: {
   let settings = options.settings;
   let opening: Promise<TowerSession> | undefined;
   let session: TowerSession | undefined;
+  let lights: BeatLights | undefined;
   let closed = false;
   /** Goes up with every Disconnect, so a Connect given up does not go on to calibrate. */
   let presses = 0;
-  let view: TowerView = { step: "off", since: now(), settings, practice };
+  /** Disconnect was pressed, and the lights are on their way back. */
+  let leaving = false;
+  let view: TowerView = { step: "off", since: now(), settings, practice, playing: null };
 
   const tell = (next: TowerView) => {
     view = next;
     for (const watcher of watchers.values()) watcher.tell(view);
   };
+  /** A new step. What went wrong before it is over, unless it brings its own. */
+  const go = (step: TowerStep, problem?: TowerView["problem"]) => {
+    const { problem: _, ...rest } = view;
+    tell({
+      ...rest,
+      step,
+      since: step === view.step ? view.since : now(),
+      ...(problem ? { problem } : {}),
+    });
+  };
   const problem = (code: string, message: string, fix?: string) => {
     console.error(`[${code}] Tower: ${message}`);
     return { code, message, ...(fix ? { fix } : {}) };
+  };
+  /** A beat's clips. What goes wrong with one is logged, and shown in the Tower's panel. */
+  const log: TowerLog = {
+    debug: () => {},
+    warn: (code, message) => {
+      console.warn(`[${code}] Tower: ${message}`);
+      tell({ ...view, trouble: { code, message } });
+    },
+    error: (code, message) => {
+      console.error(`[${code}] Tower: ${message}`);
+      tell({ ...view, trouble: { code, message } });
+    },
+  };
+  const runs = createTowerRuns({
+    // Lights may still go back while the Tower is being let go.
+    ready: () => session !== undefined && stepOf(session.status()) === "ready",
+    mayPlay: () => !leaving && !closed,
+    lights: () => lights,
+    log,
+    changed: () => {
+      const { trouble, ...rest } = view;
+      const playing = runs.playing();
+      tell({ ...rest, playing, ...(trouble && !playing ? { trouble } : {}) });
+    },
+    now,
+  });
+  /** The run's lights go back, but nobody waits longer than this for them. */
+  const settle = async () => {
+    let late: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      runs.end(),
+      new Promise<void>((resolve) => {
+        late = setTimeout(() => {
+          console.error("[GF_TOWER] The Tower's lights did not go back in time.");
+          resolve();
+        }, CLOSE_MS);
+      }),
+    ]);
+    clearTimeout(late);
   };
   const refresh = () => {
     if (!session) return;
     const status = session.status();
     const step = stepOf(status);
+    // Lost or let go: the run ends, and with no Tower its lights are forgotten.
+    if (step !== "ready") void runs.end();
     // Between connected and calibrating there is a moment that nobody needs to hear of.
     if (step === "uncalibrated" && !status.error) return;
-    tell({
+    go(
       step,
-      since: step === view.step ? view.since : now(),
-      settings,
-      practice,
-      ...(status.error
-        ? { problem: problem(status.error.code, status.error.message, status.error.actionable) }
-        : {}),
-    });
+      status.error && problem(status.error.code, status.error.message, status.error.actionable),
+    );
   };
 
   const getSession = () => {
-    opening ??= open().then(
+    opening ??= open(log).then(
       (made) => {
-        session = made;
-        made.subscribe(refresh);
-        return made;
+        session = made.session;
+        lights = made.lights;
+        session.subscribe(refresh);
+        return session;
       },
       (error: unknown) => {
         // The next Connect may try again.
@@ -139,24 +197,28 @@ export function createTowerDesk(options: {
       await tower.calibrate();
     } catch (error) {
       if (press !== presses) return;
-      tell({
-        step: session ? stepOf(session.status()) : "off",
-        since: now(),
-        settings,
-        practice,
-        problem: problem("connect-failed", `Could not connect: ${errorText(error)}`),
-      });
+      go(
+        session ? stepOf(session.status()) : "off",
+        problem("connect-failed", `Could not connect: ${errorText(error)}`),
+      );
     }
   };
 
   return {
     view: () => view,
-    watch: (listener, end) => {
+    runs,
+    stage: (window, code, message) => {
+      console.error(`[${code}] full-screen Play: ${message}`);
+      tell({ ...view, stage: { at: now(), window, code, message } });
+    },
+    watch: (window, listener, end) => {
       const id = Symbol();
+      const leave = runs.arrive(window);
       watchers.set(id, { tell: listener, ...(end ? { end } : {}) });
       listener(view);
       return () => {
         watchers.delete(id);
+        leave();
       };
     },
     connect: async () => {
@@ -164,7 +226,7 @@ export function createTowerDesk(options: {
       if (view.step !== "off") throw refuse("The Tower is already connected or on its way.");
       presses += 1;
       // Told at once, so a second press in any window is refused.
-      tell({ step: "connecting", since: now(), settings, practice });
+      go("connecting");
       void attempt(presses);
     },
     calibrate: async () => {
@@ -180,9 +242,17 @@ export function createTowerDesk(options: {
       if (view.step === "off" || view.step === "disconnecting")
         throw refuse("The Tower is not connected.");
       presses += 1;
-      const state = session?.status().state;
-      if (session && (state === "connected" || state === "connecting")) await session.disconnect();
-      else tell({ step: "off", since: now(), settings, practice });
+      leaving = true;
+      go("disconnecting");
+      try {
+        await settle();
+        const state = session?.status().state;
+        if (session && (state === "connected" || state === "connecting"))
+          await session.disconnect();
+      } finally {
+        leaving = false;
+        go("off");
+      }
     },
     set: async (change) => {
       const delayMs = change.delayMs ?? settings.delayMs;
@@ -201,7 +271,7 @@ export function createTowerDesk(options: {
       let late: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
-          session?.close(),
+          runs.end().then(() => session?.close()),
           new Promise<void>((resolve) => {
             late = setTimeout(() => {
               console.error("[GF_TOWER] The Tower did not let go in time.");
@@ -219,9 +289,17 @@ export function createTowerDesk(options: {
 }
 
 /** The Tower's session: the practice one, or the real one behind the lock. */
-async function openSession(practice: boolean): Promise<TowerSession> {
-  const { createAdapterEventList, createMockTower, createRadioLock, createTowerSession } =
-    await import("@dark-tower/tower/runtime");
+async function openTower(practice: boolean, log: TowerLog): Promise<OpenTower> {
+  const runtime = await import("@dark-tower/tower/runtime");
+  const { createAdapterEventList, createMockTower, createRadioLock, createTowerSession } = runtime;
+  const withLights = (session: TowerSession): OpenTower => {
+    const lane = runtime.createClipLane({
+      session,
+      records: runtime.createTowerRecords(runtime.createStateStore()),
+      clientId: "artdesign",
+    });
+    return { session, lights: runtime.createBeatLights({ tower: lane, log }) };
+  };
   const list = createAdapterEventList();
   const events: typeof list = {
     ...list,
@@ -232,11 +310,13 @@ async function openSession(practice: boolean): Promise<TowerSession> {
     },
   };
   if (practice)
-    return createTowerSession({ events, createAdapter: () => createMockTower().adapter });
+    return withLights(
+      createTowerSession({ events, createAdapter: () => createMockTower().adapter }),
+    );
   if (process.env.VITEST) throw new Error("A test must never reach for the real Tower.");
   const { BluetoothAdapterFactory, BluetoothPlatform } = await import("ultimatedarktower");
   const lock = createRadioLock({ program: "ArtDesign" });
-  return createTowerSession({
+  const session = createTowerSession({
     events,
     createAdapter: () => BluetoothAdapterFactory.create(BluetoothPlatform.NODE),
     lock: {
@@ -253,6 +333,7 @@ async function openSession(practice: boolean): Promise<TowerSession> {
       },
     },
   });
+  return withLights(session);
 }
 
 const kept = globalThis as typeof globalThis & { artdesignTower?: Promise<TowerDesk> };
@@ -266,7 +347,7 @@ export function towerDesk(): Promise<TowerDesk> {
       root,
       practice,
       settings: await readTowerSettings(root),
-      open: () => openSession(practice),
+      open: (log) => openTower(practice, log),
     });
     // Next waits for open requests before it exits. The windows' streams end last, so it waits for this.
     for (const signal of ["SIGINT", "SIGTERM"] as const)

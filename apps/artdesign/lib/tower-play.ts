@@ -9,12 +9,14 @@ export type Step = { readonly atMs: number } & (
 
 /** How far ahead steps get their timers: longer than a hidden window's slowest report, about 1 s. */
 export const AHEAD_MS = 1_500;
+/** How often a playing window says that it is still there. */
+export const ALIVE_MS = 1_000;
 /** A clip later than this is left out, as in the game. */
 export const LATE_MS = 1_000;
 
 export type Look<S> = {
-  /** Due already, in order. They are handled now. */
-  now: S[];
+  /** Due already, in order, and handled now. `inMs` is 0, or below it by how late one is. */
+  now: { step: S; inMs: number }[];
   /** To be sent in this many ms, unless a newer look comes first. Tell `sent` when one is. */
   soon: { step: S; inMs: number }[];
   /** Clips too late to send. */
@@ -35,7 +37,7 @@ export function towerCursor<S extends Step>(steps: readonly S[], fromMs: number)
 
   return {
     look(atMs: number): Look<S> {
-      const found: Look<S> = { now: first ? [first] : [], soon: [], missed: [] };
+      const found: Look<S> = { now: first ? [{ step: first, inMs: 0 }] : [], soon: [], missed: [] };
       first = undefined;
       for (const step of left) {
         const inMs = step.atMs - atMs;
@@ -46,7 +48,7 @@ export function towerCursor<S extends Step>(steps: readonly S[], fromMs: number)
         }
         left.delete(step);
         // Lights always go back, however late.
-        if (step.do === "restore" || inMs >= -LATE_MS) found.now.push(step);
+        if (step.do === "restore" || inMs >= -LATE_MS) found.now.push({ step, inMs });
         else found.missed.push(step);
       }
       return found;
