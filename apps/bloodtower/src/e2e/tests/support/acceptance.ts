@@ -77,6 +77,8 @@ export const startAcceptanceHost = async (
     fakeWait?: boolean;
     /** The day's moves stay on the TV until `endMoves`. Omitted, they go by themselves. */
     holdMoves?: boolean;
+    /** Keep the day's moves real 4 s timer when `fakeWait` is off. */
+    realMoves?: boolean;
     /** Keep the chapter card's real 4 s timer when `fakeWait` is off. */
     holdChapterCard?: boolean;
     graceMs?: number;
@@ -130,7 +132,7 @@ export const startAcceptanceHost = async (
       heldMoves.add(fire);
       return () => heldMoves.delete(fire);
     }
-    if (waitId.startsWith("moves-day-")) {
+    if (waitId.startsWith("moves-day-") && !options?.realMoves) {
       fire();
       return () => {};
     }
