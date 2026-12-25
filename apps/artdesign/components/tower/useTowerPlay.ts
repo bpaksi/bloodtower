@@ -15,12 +15,17 @@ let runs = 0;
 /** A run is begun before its clips are sent. A rest waits for nothing. */
 let inOrder: Promise<unknown> = Promise.resolve();
 
-/** A first report further than this from where Play began is an old one, from before the jump. */
+/**
+ * A first report further than this from where the beat can be by now is an old one, from before the
+ * jump. On a slow computer the first true one comes late, and is that much further on.
+ */
 const NEAR_MS = 500;
 
 type Run = {
   readonly run: number;
   readonly from: number;
+  /** When Play was pressed. */
+  readonly since: number;
   /** The TV delay that is in its steps. */
   readonly delayMs: number;
   readonly letGo: () => void;
@@ -132,6 +137,7 @@ export function useTowerPlay(options: {
       run.current = {
         run: id,
         from,
+        since: Date.now(),
         delayMs: view.settings.delayMs,
         letGo: holdTower(),
         cursor: towerCursor(steps, from),
@@ -147,7 +153,9 @@ export function useTowerPlay(options: {
   const time = useCallback(
     (ms: number) => {
       const own = run.current;
-      if (!own || (!own.moving && Math.abs(ms - own.from) > NEAR_MS)) return;
+      if (!own) return;
+      const on = ms - own.from;
+      if (!own.moving && (on < -NEAR_MS || on > Date.now() - own.since + NEAR_MS)) return;
       own.moving = true;
       look(own, ms);
     },
