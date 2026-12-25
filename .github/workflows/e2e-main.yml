@@ -2,7 +2,7 @@
 # job in check.yml, which runs the same steps on the pull request. This run is the record
 # on main. Scope uses the PR classifier after checkout so both sides
 # of renames and the entire push range are available. Manual runs always run in full.
-# The suite runs as 13 parallel shards (`--shard=N/13`), as in check.yml.
+# The suite runs as 16 parallel shards (`--shard=N/16`), as in check.yml.
 # Setup mirrors check.yml (Playwright container image, pnpm, .nvmrc node, frozen install).
 name: e2e-main
 
@@ -78,7 +78,7 @@ jobs:
       # One shard failing must not hide the others.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       # Root in the container, runner-owned workspace: see check.yml's e2e job.
@@ -105,15 +105,15 @@ jobs:
         with:
           name: bloodtower-e2e-packs
           path: apps/bloodtower/src/e2e/compiled-packs
-      - name: playwright e2e (shard ${{ matrix.shard }}/13)
+      - name: playwright e2e (shard ${{ matrix.shard }}/16)
         env:
           E2E_PREBUILT: "1"
           BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/compiled-packs
           # `--shard` cuts the listed tests into contiguous slices; these weights balance the
-          # 542-test suite across 13 shards (3 workers per 4-vCPU runner) from live 3-worker run
-          # 51809752760 (est. 177s-189s wall/shard).
-          PWTEST_SHARD_WEIGHTS: "70:40:32:39:34:31:33:18:40:68:28:51:58"
-        run: pnpm --dir apps/bloodtower e2e --shard=${{ matrix.shard }}/13 --workers=3
+          # 542-test suite across 16 shards (3 workers per 4-vCPU runner) from 2-run mean
+          # 3-worker timings (51809752760 + 51810942944; est. 134s-156s Playwright wall/shard).
+          PWTEST_SHARD_WEIGHTS: "61:36:31:23:32:31:25:24:23:17:35:60:30:24:47:43"
+        run: pnpm --dir apps/bloodtower e2e --shard=${{ matrix.shard }}/16 --workers=3
       - name: upload report
         if: failure()
         uses: actions/upload-artifact@v4
