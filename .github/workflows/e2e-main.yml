@@ -111,8 +111,8 @@ jobs:
           BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/compiled-packs
           # `--shard` cuts the listed tests into contiguous slices; these weights balance the
           # 542-test suite across 16 shards (2 workers per 4-vCPU runner = zero CPU contention)
-          # based on measured per-test durations from runs 51798477609 and 51794113634.
-          PWTEST_SHARD_WEIGHTS: "65:35:28:22:37:28:27:23:23:15:33:60:31:23:38:54"
+          # based on measured per-test durations from run 51807572556 (est. 174s-184s wall/shard).
+          PWTEST_SHARD_WEIGHTS: "67:34:31:30:34:21:25:22:20:17:37:58:30:23:47:46"
         run: pnpm --dir apps/bloodtower e2e --shard=${{ matrix.shard }}/16
       - name: upload report
         if: failure()

@@ -252,7 +252,7 @@ const startGame = async (
     seatTogether,
     fakeWait: extra.fakeWait,
     holdMoves: extra.holdMoves,
-    realMoves: extra.realMoves,
+    realMoves: extra.realMoves ?? true,
   });
   const context = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
   const pad = await context.newPage();

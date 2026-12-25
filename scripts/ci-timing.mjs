@@ -335,7 +335,7 @@ export const parseRunLogs = (logText) => {
     }
 
     // Suite (`pnpm check`) job logs.
-    if (jobName === "suite") {
+    if (jobName === "suite" || jobName === "suite-static") {
       if (timestamp) suiteMarks.suiteLastLine = timestamp;
       if (/^> bloodtower@\S+ check(?:\s|$)/.test(trimmed)) {
         suiteMarks.checkStart ??= timestamp;
