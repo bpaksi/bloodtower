@@ -14,7 +14,7 @@ import {
 } from "@dark-tower/tower/runtime";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TOWER_SETTINGS, type TowerView, towerWords } from "../tower-view.ts";
-import { createTowerDesk, holdExit, readTowerSettings } from "./tower.ts";
+import { CLOSE_MS, createTowerDesk, holdExit, readTowerSettings } from "./tower.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -186,4 +186,10 @@ it("puts the state in words", () => {
   expect(towerWords(view, 5400)).toBe("Connecting, 4 s");
   expect(towerWords({ ...view, step: "ready" }, 5400)).toBe("Connected");
   expect(towerWords({ ...view, step: "ready", practice: true }, 5400)).toBe("Practice Tower");
+});
+
+it("gives `pnpm dev` longer than the Tower needs, where Next would stop it after 100 ms", async () => {
+  const { scripts } = JSON.parse(await readFile("package.json", "utf8"));
+  const [, wait] = /^NEXT_EXIT_TIMEOUT_MS=(\d+) next dev/.exec(scripts.dev) ?? [];
+  expect(Number(wait)).toBeGreaterThan(CLOSE_MS);
 });
