@@ -112,9 +112,11 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
     requestAnimationFrame(frame);
     const { fetch } = window;
     window.fetch = (url, init) => {
-      const { clip } = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+      const { action, clip } = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
       const at = document.querySelector('[aria-label="Playhead"]')?.getAttribute("aria-valuenow");
       if (clip) seen[clip] = Number(at) / 1000;
+      // By the page's own clock: the test hears of a request later.
+      if (clip || action === "restore") seen[`${clip ?? action} at`] = performance.now() / 1000;
       return fetch(url, init);
     };
   });
@@ -157,11 +159,11 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   const near = 0.3 + (seen.frame ?? 0);
   for (const clip of ["wolves", "doorways"])
     expect(Math.abs((seen[clip] ?? 0) - 3.5)).toBeLessThan(near);
-  // The doorways last 13 s. On a slow computer the picture, and so this, can take longer. A clip that
-  // goes out late is put back on time, and lasts that much less.
-  const [, , doorways, restore] = asked;
-  const lasted = (restore?.at ?? 0) - (doorways?.at ?? 0);
-  expect(lasted).toBeGreaterThan(13 - near);
+  // The doorways last 13 s. One that goes out late is put back on time, and lasts that much less. On a
+  // slow computer the picture, and so this, can also take longer.
+  const late = Math.max(0, (seen.doorways ?? 0) - 3.5);
+  const lasted = (seen["restore at"] ?? 0) - (seen["doorways at"] ?? 0);
+  expect(lasted).toBeGreaterThan(13 - late - near);
   expect(lasted).toBeLessThan(16);
   await tower(page).click();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
