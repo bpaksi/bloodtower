@@ -25,8 +25,10 @@ export async function POST(request: Request): Promise<Response> {
     const seen = openedWith(body);
     const done = await serialize(async () => {
       if (op.op === "prompt") await recoverBrief(workRoot(), config, { pack, row: op.row });
-      // The beat may get another asset, and the game's flags name the one it had.
-      const flags = op.op === "beat.timeline" ? await keepPlaces(config, pack) : undefined;
+      // A beat may get other assets, and the game's flags name the ones it had.
+      const flags = ["beat.timeline", "variant", "binding.put"].includes(op.op)
+        ? await keepPlaces(config, pack)
+        : undefined;
       return { ...(await applyAuthoring(config, pack, op, seen)), ...(flags ? { flags } : {}) };
     });
     return Response.json({ ...(await saved(config, pack)), ...done });

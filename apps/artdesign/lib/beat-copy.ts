@@ -77,6 +77,20 @@ export const saved = (history: History, sent: Draft | null): History => ({
   last: undefined,
 });
 
+/** A beat saved as a copy of a shared one: where it goes on to itself, that is the copy, in every step. */
+export const goesOnAs = (history: History, old: string | undefined, now: string): History => {
+  const as = (draft: Draft | null) =>
+    old !== undefined &&
+    draft?.timeline.ending?.kind === "go-to" &&
+    draft.timeline.ending.beat === old
+      ? {
+          ...draft,
+          timeline: { ...draft.timeline, ending: { ...draft.timeline.ending, beat: now } },
+        }
+      : draft;
+  return old === now ? history : { ...history, entries: history.entries.map(as) };
+};
+
 /** What a save must find unchanged. A stored timeline is whole in itself; an older beat is not. */
 export function beganFrom(
   variant: BeatVariant | undefined,

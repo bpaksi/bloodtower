@@ -175,8 +175,10 @@ export function createTowerRuns(options: {
       if (current?.kind === "beat") throw new GfError("GF_TOWER", "A beat is playing.");
       const own =
         mine(window, run) ?? (run > windowOf(window).begun ? start(window, run, "try") : undefined);
+      const gone = () => new GfError("GF_TOWER", "The Tower is no longer connected.");
       const held = lights();
-      if (!own || !held) return "ended";
+      if (!ready() || !held) throw gone();
+      if (!own) return "ended";
       const from = now();
       let outcome: Awaited<ReturnType<typeof sendIn>> = "failed";
       await held.inTurn(async () => {
@@ -185,14 +187,14 @@ export function createTowerRuns(options: {
       // Told apart by a wider type: the lines above set it where the compiler does not look.
       const end = outcome as Awaited<ReturnType<typeof sendIn>>;
       if (end === "ok" || end === "same") return "sent";
+      // Its going ends the run as well, and the author has to hear why nothing happened.
+      if (!ready() || end === "not-now") throw gone();
       if (end === "ended") return "ended";
       throw new GfError(
         "GF_TOWER",
         end === "late"
           ? "The Tower was busy with something else. Try again."
-          : end === "failed"
-            ? "The Tower did not take it. Try again."
-            : "The Tower is no longer connected.",
+          : "The Tower did not take it. Try again.",
       );
     },
 

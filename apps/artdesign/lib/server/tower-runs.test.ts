@@ -315,7 +315,7 @@ it("says so when the Tower goes while a Try waits its turn", async () => {
   const asked = desk.runs.tryOut("one", 1, "a light", LEDGE).catch((error: Error) => error.message);
   mock.dropConnection();
   await wait(3000);
-  expect(await asked).not.toBe("sent");
+  expect(await asked).toBe("The Tower is no longer connected.");
   expect(ids()).toEqual(["lighting.set"]);
 });
 

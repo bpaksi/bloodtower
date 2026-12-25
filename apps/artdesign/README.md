@@ -231,7 +231,7 @@ The mark at the end of the ruler says what happens when the beat is over: **Hold
 
 With `?screenId=1` the game's screens have a **Flag** button. ArtDesign reads those flags from the game's data folder, and never writes there.
 
-- **The list of beats** shows how many are open on each beat, and **Only flagged beats** hides the rest. Flags on no beat of this pack are listed under the beats, with why. A story shows its own flags. The base pack shows the ones on its beats, from any story.
+- **The list of beats** shows how many are open on each beat, and **Only flagged beats** hides the rest. Flags on no beat of this pack are listed under the beats, with why. A flag stays with the version it was made on, also when others are turned off. A story shows its own flags. The base pack shows the ones on its beats, from any story.
 - **On the desk**, a flag is a mark on the ruler. Press it to go to that moment. **Flags** in the header lists all of them for this beat, also those with no known moment.
 - **Copy for T3** makes a prompt of the beat, what plays at that moment, and the flag's words. **Done** closes a flag, and `.artdesign/flags.json` remembers that on this Mac.
 

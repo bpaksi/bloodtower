@@ -3,6 +3,7 @@ import {
   beganFrom,
   begin,
   type Draft,
+  goesOnAs,
   isDirty,
   keptOf,
   nowOf,
@@ -61,6 +62,20 @@ describe("the undo steps of a beat", () => {
     expect(nowOf(now)).toBeNull();
     expect(isDirty(now)).toBe(true);
     expect(isDirty(redo(now))).toBe(false);
+  });
+
+  it("goes on to its own copy in every step, once a shared beat was saved as one", () => {
+    const to = (ms: number, beat: string): Draft => ({
+      timeline: { ...draft(ms).timeline, ending: { kind: "go-to", beat } },
+      pieces: {},
+    });
+    const edited = push(begin(to(1, "old").timeline), to(2, "old"), undefined, 0);
+    const now = goesOnAs(saved(edited, nowOf(edited)), "old", "copy");
+    expect(nowOf(now)).toEqual(to(2, "copy"));
+    expect(isDirty(now)).toBe(false);
+    expect(nowOf(undo(now))).toEqual(to(1, "copy"));
+    const other = push(begin(undefined), to(2, "next"), undefined, 0);
+    expect(goesOnAs(other, "old", "copy").entries).toEqual(other.entries);
   });
 
   it("adds no step for a change that changes nothing", () => {
