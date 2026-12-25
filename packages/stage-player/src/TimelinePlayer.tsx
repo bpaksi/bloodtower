@@ -25,7 +25,10 @@ import {
 import { errorText, isAbort, mediaErrorOf, type StageErrorCode } from "./errors.ts";
 import { type Frame, type FrameSound, frameAt, towerClipsBetween } from "./frame.ts";
 import { type MouthCue, mouthFrameOfShape, shapeAt } from "./lipsync.ts";
-import { type Pose, posesAt, poseTransform } from "./motion.ts";
+import { LivePicture, livingFiles } from "./living/live.ts";
+import { pagePace, type Quality } from "./living/quality.ts";
+import type { LivingPicture, SceneInput } from "./living/scene.ts";
+import { type Pose, posesAt, poseTransform, STILL } from "./motion.ts";
 import { mouthPosition, SpeakerFigure, useReducedMotion } from "./parts.tsx";
 import type { StageLibrary } from "./plan.ts";
 import { mouthFrame } from "./portrait.ts";
@@ -98,6 +101,8 @@ export type TimelinePlayerProps = {
   readonly cameraMoves?: boolean | undefined;
   /** Where a bed that is sounding already has got to, in seconds, so the same file carries on. */
   readonly resume?: ((url: string) => number | undefined) | undefined;
+  /** Draws living pictures this sharp, whatever the frames take. For tests and still pictures. */
+  readonly quality?: Quality | undefined;
   readonly className?: string | undefined;
 };
 
@@ -186,7 +191,7 @@ const sameShown = (a: Shown, b: Shown): boolean => JSON.stringify(a) === JSON.st
 
 const filesOf = (picture: CastPicture): string[] => [
   picture.url,
-  ...(picture.layers?.map((layer) => layer.url) ?? []),
+  ...(picture.living ? livingFiles(picture) : (picture.layers?.map((layer) => layer.url) ?? [])),
 ];
 
 export function TimelinePlayer(props: TimelinePlayerProps) {
@@ -277,6 +282,14 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const [shown, setShown] = useState<Shown>(NOTHING);
   const shownRef = useRef<Shown>(NOTHING);
 
+  /** An image of the stack is missing, so the whole painting is shown in its place. */
+  const isWhole = useCallback(
+    (picture: CastPicture): boolean =>
+      picture.layers === undefined ||
+      picture.layers.some(({ url }) => brokenRef.current.has(url) || lateRef.current.has(url)),
+    [brokenRef, lateRef],
+  );
+
   const posesOf = useCallback(
     (clipId: string, ms: number): Pose[] | undefined => {
       const now = latest.current;
@@ -284,9 +297,8 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       const clip = now.timeline.clips.find((one) => one.id === clipId);
       if (picture === undefined || clip?.track !== "picture") return undefined;
       if (now.cameraMoves === false) return undefined;
-      const flat =
-        picture.layers === undefined ||
-        picture.layers.some((l) => brokenRef.current.has(l.url) || lateRef.current.has(l.url));
+      // A living picture keeps the whole painting under its canvas, for when there is none.
+      const flat = picture.living || isWhole(picture);
       return posesAt(
         {
           timeline: now.timeline,
@@ -299,12 +311,55 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         ms,
       );
     },
-    [latest, castRef, brokenRef, lateRef],
+    [latest, castRef, isWhole],
+  );
+
+  // The living pictures laid out now, each with its canvas.
+  const lives = useRef(new Map<string, LivePicture>());
+  /** What a living picture shows `ms` into the beat. */
+  const sceneOf = useCallback(
+    (clipId: string, ms: number): SceneInput | undefined => {
+      const now = latest.current;
+      const picture = castRef.current.pictures.get(clipId);
+      const clip = now.timeline.clips.find((one) => one.id === clipId);
+      if (picture?.living !== true || clip?.track !== "picture") return undefined;
+      const shows: LivingPicture = isWhole(picture) ? { ...picture, layers: undefined } : picture;
+      return {
+        timeline: now.timeline,
+        clip,
+        picture: shows,
+        ms,
+        effectMs: ms,
+        cameraMoves: now.cameraMoves,
+        reducedMotion: now.reducedMotion,
+      };
+    },
+    [latest, castRef, isWhole],
+  );
+  /** A living picture on show changes by itself, so the drawing goes on after the end. */
+  const alive = useRef(false);
+  const drawLiving = useCallback(
+    (on: ReadonlyMap<string, unknown>, ms: number) => {
+      alive.current = false;
+      for (const [clipId, live] of lives.current) {
+        // One laid out for later is drawn once, so that it is ready.
+        if (!on.has(clipId) && live.drawn) continue;
+        const input = sceneOf(clipId, ms);
+        if (input === undefined) continue;
+        const moves = live.draw(input, {
+          quality: latest.current.quality,
+          measure: on.has(clipId) && clock.current.running && !document.hidden,
+        });
+        if (moves && on.has(clipId)) alive.current = true;
+      }
+    },
+    [latest, sceneOf],
   );
 
   /** Puts every element where it belongs `ms` into the beat. */
   const paint = useCallback(
     (frame: Frame, ms: number) => {
+      const { durationMs } = latest.current.timeline;
       const on = new Map(frame.pictures.map((one, index) => [one.clip.id, { ...one, index }]));
       for (const clipId of shownRef.current.pictures) {
         const el = elements.current.get(`picture ${clipId}`);
@@ -316,12 +371,13 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           one === undefined || one.uncovered >= 1
             ? ""
             : `inset(0 ${Math.round((1 - one.uncovered) * 10_000) / 100}% 0 0)`;
-        const poses = posesOf(clipId, ms);
+        const poses = posesOf(clipId, Math.min(ms, durationMs));
         poses?.forEach((pose, index) => {
           const image = el.children[index];
-          if (image instanceof HTMLElement) image.style.transform = poseTransform(pose);
+          if (image instanceof HTMLImageElement) image.style.transform = poseTransform(pose);
         });
       }
+      drawLiving(on, ms);
       const veil = elements.current.get("veil");
       if (veil !== undefined) {
         veil.style.opacity = String(frame.veil?.opacity ?? 0);
@@ -344,7 +400,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         if (shape !== undefined) mouth.dataset.mouthShape = shape;
       }
     },
-    [posesOf, castRef],
+    [latest, posesOf, castRef, drawLiving],
   );
 
   /** Levels every sound, starts and stops them with the clock, and puts right any that strayed. */
@@ -436,7 +492,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       shownRef.current = next;
       setShown(next);
     }
-    paint(frame, Math.min(ms, now.timeline.durationMs));
+    paint(frame, ms);
     sound(frame);
   }, [latest, read, frameNow, paint, sound]);
 
@@ -473,8 +529,14 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       }
     }
     show();
-    // The beds come back up after the last line, then nothing changes any more.
-    if (ended.current && clock.current.running && ms >= durationMs + BED_FADE_MS) {
+    // The beds come back up after the last line, then nothing changes any more, unless the picture
+    // that stays has effects.
+    if (
+      ended.current &&
+      clock.current.running &&
+      ms >= durationMs + BED_FADE_MS &&
+      !alive.current
+    ) {
       return false;
     }
     return clock.current.running;
@@ -497,7 +559,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     let live = true;
     const waiting = new Map<string, string>();
     const images = [...castRef.current.pictures].flatMap(([clipId, picture]) =>
-      filesOf(picture).map((url) => ({ clipId, url })),
+      filesOf(picture).map((url) => ({ clipId, url, living: picture.living })),
     );
     const done = () => {
       if (!live) return;
@@ -514,10 +576,12 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       setReady(true);
     };
     const timer = setTimeout(done, PRELOAD_MS);
-    for (const { clipId, url } of images) {
+    for (const { clipId, url, living } of images) {
       if (waiting.has(url)) continue;
       waiting.set(url, clipId);
       const image = new Image();
+      // Asked for the same way as the canvas will, so that it is fetched once.
+      if (living) image.crossOrigin = "anonymous";
       const settle = (why?: string) => {
         if (!live) return;
         waiting.delete(url);
@@ -603,6 +667,15 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     sound(frameNow(read()));
   }, [props.muted, props.volume, sound, frameNow, read]);
 
+  // Shows a moment that stands still once more, when a file of it has arrived.
+  const again = useCallback(() => {
+    const ms = read();
+    paint(frameNow(ms), ms);
+  }, [read, paint, frameNow]);
+
+  // A page that was slow in the last beat tries one step sharper in this one.
+  useEffect(() => pagePace.nextBeat(), []);
+
   const running = playing && ready;
   useEffect(() => {
     setClock(read(), running);
@@ -622,7 +695,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   // What was just laid out gets its place before the browser draws it.
   useLayoutEffect(() => {
     const ms = read();
-    paint(frameNow(ms), Math.min(ms, latest.current.timeline.durationMs));
+    paint(frameNow(ms), ms);
   });
 
   const line = shown.line === undefined ? undefined : cast.lines.get(shown.line);
@@ -698,7 +771,30 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
               .at(-1);
         const picture = last && castRef.current.pictures.get(last.id);
         let held: HeldMedia | undefined;
-        if (last !== undefined && picture !== undefined) {
+        const living = last && lives.current.get(last.id);
+        if (last !== undefined && picture !== undefined && living !== undefined) {
+          const at = performance.now();
+          const input = sceneOf(last.id, ms);
+          held = {
+            id: picture.id,
+            file: picture.media.file,
+            poses: posesOf(last.id, Math.min(ms, durationMs)) ?? [STILL],
+            living: input && {
+              picture: living,
+              quality: now.quality,
+              // The camera stops where it was. The effects go on.
+              now: () => {
+                const more = performance.now() - at;
+                return {
+                  ...input,
+                  ms: ms + more,
+                  effectMs: input.effectMs + more,
+                  cameraMs: Math.min(ms, durationMs),
+                };
+              },
+            },
+          };
+        } else if (last !== undefined && picture !== undefined) {
           const poses = posesOf(last.id, Math.min(ms, durationMs));
           const media =
             poses !== undefined && poses.length > 1
@@ -730,7 +826,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         return { picture: held, beds };
       },
     }),
-    [latest, castRef, read, frameNow, posesOf, holding],
+    [latest, castRef, read, frameNow, posesOf, sceneOf, holding],
   );
 
   // One function for each key: React lets go of an element when its ref function changes, and for a
@@ -756,6 +852,29 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       }
     });
 
+  const keepLive = (clipId: string) =>
+    stable(`living ${clipId}`, () => (el) => {
+      const old = lives.current.get(clipId);
+      if (el === null) {
+        old?.detach();
+        return;
+      }
+      const options = {
+        report: (message: string, code: StageErrorCode, url?: string) => {
+          if (url === undefined) reportOnce(message, code, clipId);
+          else brokenPicture(url, clipId, message);
+        },
+        onChange: () => {
+          if (!clock.current.running) again();
+        },
+        batsUrl: latest.current.library.batsUrl,
+      };
+      const live = old?.alive ? old : new LivePicture(options);
+      live.take(options);
+      lives.current.set(clipId, live);
+      live.attach(el);
+    });
+
   const speaker = shown.mouth === undefined ? undefined : cast.speakers.get(shown.mouth);
   return (
     <div
@@ -767,9 +886,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         {shown.pictures.map((clipId) => {
           const picture = cast.pictures.get(clipId);
           if (picture === undefined) return null;
-          const whole =
-            picture.layers === undefined ||
-            picture.layers.some((layer) => broken.has(layer.url) || late.has(layer.url));
+          const whole = picture.living || isWhole(picture);
           const urls = whole ? [picture.url] : (picture.layers?.map((layer) => layer.url) ?? []);
           return (
             <div
@@ -779,6 +896,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
               data-clip={clipId}
               data-asset-id={picture.id}
               data-images={urls.length}
+              data-living={picture.living ? "" : undefined}
             >
               {urls.map((url, index) => (
                 <img
@@ -787,10 +905,12 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
                   src={url}
                   alt=""
                   decoding="sync"
+                  crossOrigin={picture.living ? "anonymous" : undefined}
                   hidden={broken.has(url)}
                   onError={() => brokenPicture(url, clipId, "could not be loaded")}
                 />
               ))}
+              {picture.living && <div className="stage-living" ref={keepLive(clipId)} />}
             </div>
           );
         })}

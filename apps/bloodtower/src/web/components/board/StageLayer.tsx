@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { reportAudioStartRefused } from "../../lib/audio/audioError.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
+import { BATS_CONFIG_URL } from "../title/inkBats.ts";
 import { type StageTimelineNow, setStageLine, setStageTimeline } from "./stageTimeline.ts";
 
 /*
@@ -80,6 +81,7 @@ export const stageLibraryFor = (
 ): StageLibrary => ({
   assets: withoutCaptionText(manifest.assets),
   characters: manifest.characters,
+  batsUrl: BATS_CONFIG_URL,
   resolveUrl: (file) =>
     `${origin}/packs/${encodeURIComponent(packId)}/media/${file
       .split("/")
@@ -217,7 +219,8 @@ const logStageError = (message: string, code: StageErrorCode | typeof STAGE_MANI
     return;
   }
   void reportPageLog({
-    level: "error",
+    // A TV that cannot keep up draws less sharp. That is worth a line, not a toast.
+    level: code === "STAGE_SLOW" ? "warn" : "error",
     code: code.toLowerCase().replaceAll("_", "-"),
     message,
     source: "board",

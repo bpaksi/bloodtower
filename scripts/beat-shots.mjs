@@ -6,7 +6,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compilePack } from "../packages/pack-core/src/compiler/index.ts";
 import { clipWindow } from "../packages/pack-core/src/index.ts";
@@ -30,6 +30,7 @@ const E2E = join(ROOT, "apps", "bloodtower", "src", "e2e");
 const INSTALL = "pnpm --dir apps/bloodtower/src/e2e exec playwright install chromium";
 const SHOT_FILE = /^\d{2,}-\d+(?:\.\d+)?s\.png$/;
 const LONGEST_WAIT_MS = 30_000;
+const BAT_TYPES = { ".json": "application/json", ".webp": "image/webp", ".png": "image/png" };
 
 const refuse = (message) => new StudioError(STUDIO_CODE.shots, message);
 const usage = (message) => new StudioError(STUDIO_CODE.usage, `${message}\n${BEAT_USAGE}`);
@@ -132,6 +133,15 @@ async function openServer(packDir, cacheDir, beat) {
       {
         name: "beat",
         configureServer(vite) {
+          // The bats are the game's own, and no pack has them.
+          vite.middlewares.use("/landing", (request, response, next) => {
+            const name = new URL(request.url, "http://127.0.0.1").pathname.slice(1);
+            if (!/^(?:bats\/)?[\w-]+\.(?:json|webp|png)$/.test(name)) return next();
+            readFile(join(ROOT, "apps", "bloodtower", "public", "landing", name)).then((file) => {
+              response.setHeader("content-type", BAT_TYPES[extname(name)]);
+              response.end(file);
+            }, next);
+          });
           vite.middlewares.use("/beat.json", (_request, response) => {
             response.setHeader("content-type", "application/json");
             response.end(JSON.stringify(beat));

@@ -1,6 +1,9 @@
 // The beat playback controller: four persistent channels (backdrop, ambient, music, stage) driven
 // by beats and their steps. Pure functions over an immutable state, so the React player, the
 // engine and tests all step it the same way. Timers and media live in the caller.
+import type { LivePicture } from "./living/live.ts";
+import type { Quality } from "./living/quality.ts";
+import type { SceneInput } from "./living/scene.ts";
 import type { Pose } from "./motion.ts";
 import type { StageMedia, StageStep, StageTimeline, StageTransition } from "./plan.ts";
 
@@ -14,7 +17,17 @@ export const DUCK_GAIN = 0.3;
 export const BED_FADE_MS = 600;
 
 /** A picture a timeline left on show. With `poses` it stands where it was, image by image. */
-export type HeldMedia = StageMedia & { readonly poses?: readonly Pose[] | undefined };
+export type HeldMedia = StageMedia & {
+  readonly poses?: readonly Pose[] | undefined;
+  /** Its effects go on, on the canvas they were on. */
+  readonly living?: HeldLiving | undefined;
+};
+export type HeldLiving = {
+  readonly picture: LivePicture;
+  /** What it shows, now. */
+  readonly now: () => SceneInput;
+  readonly quality?: Quality | undefined;
+};
 
 export type BackdropState = {
   readonly media: HeldMedia;
