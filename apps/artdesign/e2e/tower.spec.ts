@@ -99,9 +99,17 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   const timeline = page.getByRole("region", { name: "Timeline" });
   const asked = listen(page);
   // Where the picture is as each clip goes out. A slow computer starts it late, and the clips with it.
+  // What can be read of it is as old as the last frame, so the longest frame is measured too.
   await page.evaluate(() => {
-    const seen: Record<string, number> = {};
+    const seen: Record<string, number> = { frame: 0 };
     Object.assign(window, { seen });
+    let last = performance.now();
+    const frame = (now: number) => {
+      seen.frame = Math.max(seen.frame ?? 0, (now - last) / 1000);
+      last = now;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
     const { fetch } = window;
     window.fetch = (url, init) => {
       const { clip } = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
@@ -134,6 +142,10 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
     headers: { origin: new URL(page.url()).origin },
   });
   await page.getByRole("slider", { name: "Playhead" }).press("Home");
+  // From here on: loading the page is no part of this.
+  await page.evaluate(() => {
+    (window as unknown as { seen: Record<string, number> }).seen.frame = 0;
+  });
   await timeline.getByRole("button", { name: "Play" }).click();
   await expect
     .poll(() => words(asked), { timeout: 30_000 })
@@ -142,13 +154,14 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   const seen = await page.evaluate(
     () => (window as unknown as { seen: Record<string, number> }).seen,
   );
+  const near = 0.3 + (seen.frame ?? 0);
   for (const clip of ["wolves", "doorways"])
-    expect(Math.abs((seen[clip] ?? 0) - 3.5)).toBeLessThan(0.6);
+    expect(Math.abs((seen[clip] ?? 0) - 3.5)).toBeLessThan(near);
   // The doorways last 13 s. On a slow computer the picture, and so this, can take longer. A clip that
-  // goes out late, as allowed above, is put back on time and lasts that much less.
+  // goes out late is put back on time, and lasts that much less.
   const [, , doorways, restore] = asked;
   const lasted = (restore?.at ?? 0) - (doorways?.at ?? 0);
-  expect(lasted).toBeGreaterThan(12);
+  expect(lasted).toBeGreaterThan(13 - near);
   expect(lasted).toBeLessThan(16);
   await tower(page).click();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
