@@ -12,6 +12,7 @@ Media is made in T3 or on a web page, taken in by ArtDesign, and approved there 
 | See what is missing or still a draft | ArtDesign's list, for the pack |
 | Choose references | ArtDesign copies a prompt that starts with `/beat-research`. Run it in T3 and paste the block back |
 | Make a voice, music, ambience or a moving stack | `/beat-make` in T3. ArtDesign copies its prompt under **Make**, and takes its block back there |
+| Build a whole beat, with ArtDesign closed | `/beat-build` in T3. It puts its drafts in the pack on a branch, and Bob reviews the beat in ArtDesign |
 | Make a new picture | A web page by hand, with the prompt ArtDesign copies under **Make**. Bring the file back there |
 | Use a take as the draft, approve it as final | The author, in ArtDesign |
 
