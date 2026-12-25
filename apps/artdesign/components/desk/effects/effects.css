@@ -1,0 +1,103 @@
+/* Effects you see, and what happens when the beat is over (#1327). */
+.slide label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.slide b {
+  font-variant-numeric: tabular-nums;
+}
+.slide input {
+  width: 100%;
+  accent-color: var(--ink);
+}
+.colour {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.colour input {
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.desk .place-box,
+.desk .place-corner {
+  position: absolute;
+  padding: 0;
+  touch-action: none;
+}
+.desk .place-box {
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: #ffffff14;
+  box-shadow: 0 0 0 1px #000a;
+  cursor: move;
+}
+.desk .place-corner {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 3px solid #1b1b1b;
+  border-radius: 50%;
+  background: var(--ink);
+  cursor: nwse-resize;
+}
+.desk .place-box:focus-visible,
+.desk .place-corner:focus-visible {
+  outline: 3px solid var(--accent);
+}
+/* The mask's white parts, as red over the painting. */
+.mask-over {
+  position: absolute;
+  inset: 0;
+  background: #ff5a3cb0;
+  mask: var(--mask) 0 0 / 100% 100% no-repeat;
+  mask-mode: luminance;
+}
+/* What happens at the end stands on the ruler, where the beat ends. */
+.desk .end-mark {
+  position: absolute;
+  top: 2px;
+  z-index: 3;
+  height: 23px;
+  max-width: 46%;
+  overflow: hidden;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px 0 0 6px;
+  border-right: 2px solid var(--ink);
+  background: var(--well);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-100%);
+}
+.desk .end-mark:hover {
+  background: #3d3d3d;
+}
+.desk .end-mark[aria-pressed="true"] {
+  outline: 2px solid #fff;
+}
+.next-beats {
+  max-height: 300px;
+  overflow: auto;
+}
+.desk-field select + .meta,
+.desk-field + .meta {
+  margin-top: 8px;
+}
+.desk-field .meta + .pill-button,
+.desk-field .meta + .beat-saves,
+.desk-field .beat-saves + select {
+  margin-top: 8px;
+}
+.desk-field em {
+  font-size: 13.5px;
+  font-style: normal;
+}

@@ -56,10 +56,10 @@ export const TOOL_NAMES: Record<Tool, string> = {
 
 /** What can be done with each kind of piece. */
 export const toolsOf = (track: Track, placed = false): readonly Tool[] =>
-  track === "camera" || track === "visual"
+  track === "camera" || (track === "visual" && !placed)
     ? ["edit"]
-    : track === "mouth" && placed
-      ? // Its mouth pictures, for the picture it is in.
+    : placed && (track === "mouth" || track === "visual")
+      ? // Its mouth pictures, for the picture it is in. An effect's mask, or its own picture.
         ["edit", "make", "takes", "details"]
       : track === "mouth" || track === "tower"
         ? ["edit", "details"]
@@ -141,6 +141,8 @@ export type PieceProps = {
   stackImages: (clip: Extract<BeatClip, { track: "picture" }>) => React.ReactNode;
   /** The panel of a Tower clip. */
   towerPanel: (clip: Extract<BeatClip, { track: "tower" }>) => React.ReactNode;
+  /** The panel of an effect you see. */
+  effectPanel: (clip: Extract<BeatClip, { track: "visual" }>) => React.ReactNode;
   /** What Make or Takes shows, when one of them is open. */
   children?: React.ReactNode;
 };
@@ -684,10 +686,7 @@ export function Piece(props: PieceProps & { tool: Tool; tools: readonly Tool[] }
       ) : clip.track === "mouth" ? (
         <Mouth {...props} clip={clip} />
       ) : clip.track === "visual" ? (
-        <p className="meta">
-          It is drawn on {namer.clip(clipOf(timeline, clip.picture) ?? clip, timeline)}. It cannot
-          be changed here yet. Remove takes it off.
-        </p>
+        props.effectPanel(clip)
       ) : (
         <>
           {state === "missing" && clip.track !== "tower" && (

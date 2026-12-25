@@ -231,6 +231,14 @@ const fitted = (clip: BeatClip): BeatClip =>
     ? { ...clip, fit: true }
     : clip;
 
+/** The pictures an effect can have of its own: where it shows, and a fire cut from another painting. */
+export const EFFECT_PARTS = ["mask", "art"] as const;
+export type EffectPart = (typeof EFFECT_PARTS)[number];
+export const isEffectPart = (value: unknown): value is EffectPart =>
+  value === "mask" || value === "art";
+/** What a part of an effect is called after its name: "Mist, its mask". */
+export const PART_NAMES: Record<EffectPart, string> = { mask: "its mask", art: "its own picture" };
+
 /** Every asset a clip plays. */
 export function refsOfClip(clip: BeatClip): string[] {
   switch (clip.track) {

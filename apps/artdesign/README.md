@@ -216,6 +216,17 @@ A picture talks only when you say so, and a still with its words is complete wit
 
 Each line says why its mouth moves or stays still. It stays closed on words somebody else says, and **Still** keeps it closed on one line. After a new picture, each mouth waits until you have looked at where it goes. A mouth under 3% of the picture's width gets a note that it may be too small to see.
 
+## Effects and the ending
+
+**Add layer** and then **Effects you see** puts light, mist, fire, sparks, water, a figure or bats on the picture at the playhead. What each kind can have comes from `VISUAL_RULES` in pack-core.
+
+- **Strength, speed and colour** change while the beat plays. **In front of** says which image of a stack the effect lies on, and nearer images hide it.
+- **Place** is a box on the painting. Drag it or its corner, or use the arrow keys, with Shift for bigger steps.
+- **A mask** is a black picture, white where the effect shows. Water and a figure always have one. Under **Make**, say what should be white, and then either copy the prompt for T3 on Claude Opus or draw it in any image editor. It has to be exactly as large as its painting. When the painting changes, its masks have to be made again, and a mask of the older painting is refused.
+- **Fire** moves the fire in the painting. With a picture of its own, a fire on black, it burns where there was none.
+
+The mark at the end of the ruler says what happens when the beat is over: **Hold**, **Loop** or **Go to** another beat. **See the ending** plays the last two seconds and what comes after. The Tower stops at the beat's end.
+
 ## The Tower
 
 **Tower**, at the top of every screen, connects the physical Tower to this Mac. Nothing happens to it without a press: **Connect** looks for it and calibrates it once, which turns its drums for about 20 seconds. A Tower that is lost stays lost until you press **Reconnect**.
