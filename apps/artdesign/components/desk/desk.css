@@ -266,7 +266,7 @@
 }
 .lanes {
   display: grid;
-  grid-template-columns: 138px minmax(0, 1fr);
+  grid-template-columns: 152px minmax(0, 1fr);
   min-width: 100%;
 }
 .lane-names {

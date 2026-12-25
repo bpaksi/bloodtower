@@ -31,7 +31,7 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 
 ### The Tower and the TV
 
-**Tower** stands in the header before GameFoundry, with its state in words. Its panel connects it, sets the TV delay and the volume, and tests the delay. Nothing physical happens without a press there or on Play. Without a Tower, the Tower row says "Skipped: no Tower connected" and the beat plays as before. **Full screen**, beside Play, opens the beat alone in its own window: black around it, no controls and no pointer while it plays, and nothing written over the picture.
+**Tower** stands in the header before GameFoundry, with its state in words. Its panel connects it, sets the TV delay and the volume, and tests the delay. Nothing physical happens without a press there or on Play. Without a Tower, the Tower row says "Skipped: no Tower connected" and the beat plays as before. The Tower has two rows, **Tower lights** and **Tower sounds**, so neither hides the other. A light clip is chosen on an unrolled Tower that also shows what the beat lights at the playhead; a pattern whose movement ArtDesign does not know is named, never invented. A sound is chosen from all of them, with the author's note before an AI's words, and an unknown length reads "Not timed", never zero. **Try it on the Tower** sends one clip at one press. **Full screen**, beside Play, opens the beat alone in its own window: black around it, no controls and no pointer while it plays, and nothing written over the picture.
 
 ### Two steps, always the same
 

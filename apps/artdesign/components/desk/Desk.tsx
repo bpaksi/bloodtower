@@ -2,7 +2,7 @@
 
 // The beat desk (DESIGN.md "The beat desk", #1297 to #1299): the beat's words on the left, the TV and
 // the timeline in the middle, and one piece on the right. Every panel is docked and keeps its size.
-import type { SourceAsset, Talk } from "@dark-tower/pack-core";
+import type { TowerPiece as Cue, SourceAsset, Talk } from "@dark-tower/pack-core";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -19,6 +19,8 @@ import {
   type BeatTimeline,
   clipOf,
   type DialogueClip,
+  LANE_NAMES,
+  laneOf,
   type PictureClip,
   recordedParts,
   refsOfClip,
@@ -26,8 +28,10 @@ import {
   spanOf,
   spokenWords,
   stateOfClip,
+  type TowerLane,
   TRACK_NAMES,
   type Track,
+  towerPieceIn,
   wordsOf,
 } from "../../lib/beat-timeline.ts";
 import {
@@ -71,11 +75,14 @@ import {
   removeClip,
   rowOf,
   setAsset,
+  setCue,
   setMouth,
   setTransition,
   splitClip,
   transitionMs,
 } from "../../lib/timeline-edit.ts";
+import { cueName, lightsAt } from "../../lib/tower-pieces.ts";
+import { soundLength, type TowerSound } from "../../lib/tower-sound.ts";
 import { asNotice, call } from "../api.ts";
 import { type Part, type Parts, Recovery, useCopy, valuesPart } from "../editors/Recovery.tsx";
 import { type Opened, useFollow } from "../opened.ts";
@@ -84,6 +91,7 @@ import type { SaveEntry } from "../takes/useTakeActions.ts";
 import { canEdit } from "../takes/useTakeActions.ts";
 import { useTower } from "../tower/useTower.ts";
 import { towerNote, useStageTrouble, useTowerPlay } from "../tower/useTowerPlay.ts";
+import { useTowerTry } from "../tower/useTowerTry.ts";
 import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Grip } from "./Grip.tsx";
@@ -111,10 +119,15 @@ import {
 } from "./tools/Talking.tsx";
 import { usePictures } from "./tools/usePictures.ts";
 import { LineVoices } from "./tools/Voices.tsx";
+import { FIRST_LIGHTS } from "./tower/TowerLights.tsx";
+import { TowerPiece } from "./tower/TowerPiece.tsx";
+import { SoundList } from "./tower/TowerSounds.tsx";
+import { useTowerSounds } from "./tower/useTowerSounds.ts";
 import { useBeat } from "./useBeat.ts";
 import { lengthRead, measure } from "./useLengths.ts";
 import { usePanels } from "./usePanels.ts";
 import "./desk.css";
+import "./tower/tower.css";
 
 const KIND_OF: Partial<Record<Track, string>> = {
   picture: "image",
@@ -218,7 +231,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     const first = rowsOfBeat(timeline, open.assets)[0]?.clips[0];
     return first ? { id: first.id } : null;
   });
-  const [panel, setPanel] = useState<"left" | "layers" | "lines" | null>(null);
+  const [panel, setPanel] = useState<"left" | "layers" | "lines" | "sounds" | null>(null);
   const [said, setSaid] = useState("");
   const [at, setAt] = useState(0);
   const [jump, setJump] = useState(0);
@@ -396,6 +409,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const lookup = useMemo(() => lookupIn(library), [library]);
   const tower = useTowerPlay({ timeline: shown, lookup, onNotice: props.onNotice });
   const { view: towerView } = useTower();
+  const tryOut = useTowerTry(playing);
   useStageTrouble(towerView, props.onNotice);
   const freeze = () => {
     setPlaying(false);
@@ -407,6 +421,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     tower.rest();
   };
   const start = (from: number) => {
+    tryOut.rest();
     setPlaying(true);
     tower.begin(from);
   };
@@ -489,6 +504,14 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       added.map(({ id }) => id),
     );
     const next: Draft = { timeline: filled, pieces: { ...open.pieces, ...pieces } };
+    // Every change of a cue makes another one. Those this step does not play stay with their own steps.
+    const played = usedPieces(next);
+    next.pieces = Object.fromEntries(
+      Object.entries(next.pieces).filter(
+        ([id, piece]) =>
+          Object.hasOwn(played, id) || piece.type !== "atomic" || piece.kind !== "tower_cue",
+      ),
+    );
     open.edit(next, tag);
     setSaid(result.said ?? "");
     if (result.select !== undefined) {
@@ -563,7 +586,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     scale = 1,
   ) => {
     const snap = how === "drag" || how === "drop" ? { playhead: at, zoom: scale } : undefined;
-    const result = moveClip(timeline, id, what, to, snap);
+    const result = moveClip(timeline, id, what, to, snap, open.assets);
     if (how === "drag") {
       stop();
       setDragged(result);
@@ -653,8 +676,40 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     [rows, timeline, props.played],
   );
 
-  const add = (track: Track, on: number, newRow = false) => {
+  /** A new cue for the Tower. One in the pack is never changed: another beat may play it. */
+  const cueFor = (
+    tower: Cue,
+    lore: string,
+  ): { id: string; pieces: Record<string, SourceAsset> } => {
+    let id: string;
+    do id = `beat.${binding.id}.tower-${Math.random().toString(36).slice(2, 7)}`;
+    while (Object.hasOwn(open.assets, id));
+    return {
+      id,
+      pieces: { [id]: { type: "atomic", kind: "tower_cue", status: "draft", tower, lore } },
+    };
+  };
+  const addSound = (sound: TowerSound) => {
     stop();
+    const { id, pieces } = cueFor({ kind: "sound", sound: sound.number }, sound.name);
+    const lengthMs = soundLength(sound);
+    apply(
+      addClip(timeline, { track: "tower", lane: "sound", ref: id, lengthMs }, at, {}, open.assets),
+      pieces,
+    );
+  };
+  const add = (track: Track, on: number, newRow = false, lane?: TowerLane) => {
+    stop();
+    if (track === "tower") {
+      if (lane === "sound") {
+        setPanel("sounds");
+        setSaid("");
+        return;
+      }
+      const { id, pieces } = cueFor(FIRST_LIGHTS, cueName(FIRST_LIGHTS));
+      apply(addClip(timeline, { track, lane: "lights", ref: id }, at, {}, open.assets), pieces);
+      return;
+    }
     if (track === "dialogue") {
       setPanel("lines");
       setSaid("");
@@ -696,7 +751,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     stop();
     if (chosen.join) return apply(setTransition(timeline, clip.id, "cut"));
     if (clip.track === "mouth") return apply(setMouth(timeline, clip.follows, undefined));
-    apply(removeClip(timeline, clip.id, namer.clip(clip, timeline)));
+    apply(removeClip(timeline, clip.id, namer.clip(clip, timeline), open.assets));
   };
   const split = () => {
     if (chosen && !locked) apply(splitClip(timeline, chosen.id, at));
@@ -812,11 +867,22 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       item.track !== "mouth" ? stateOf(item) : mouths === undefined ? null : stateOfAsset(mouths);
     return state === "missing" || state === "draft" ? [{ item, state }] : [];
   });
+  const rowName = (item: BeatClip) => {
+    const lane = laneOf(item, open.assets);
+    return lane ? LANE_NAMES[lane] : TRACK_NAMES[item.track];
+  };
   const count = (state: string) => left.filter((item) => item.state === state).length;
   const used = (track: Track) => timeline.clips.some((item) => item.track === track);
   const now = pictureAt(timeline, at);
   const still = now && !timeline.clips.some((c) => c.track === "camera" && c.picture === now.id);
-  const layers: { track: Track; title: string; note: string; row: number; fresh: boolean }[] = [];
+  const layers: {
+    track: Track;
+    lane?: TowerLane;
+    title: string;
+    note: string;
+    row: number;
+    fresh: boolean;
+  }[] = [];
   const next = (track: Track) =>
     Math.max(
       -1,
@@ -867,13 +933,72 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     });
   layers.push({
     track: "effects",
-    title: used("effects") ? "More effects" : "Effects",
+    title: used("effects") ? "More sound effects" : "Sound effects",
     note: used("effects")
       ? "Another row, for sounds that overlap"
       : "Single sounds, like a crow or a bell",
     row: next("effects"),
     fresh: used("effects"),
   });
+
+  const lanes = new Set(timeline.clips.map((item) => laneOf(item, open.assets)));
+  if (!lanes.has("lights"))
+    layers.push({
+      track: "tower",
+      lane: "lights",
+      title: "Tower lights",
+      note: "Any of its 24 lights, or a pattern of its own",
+      row: 0,
+      fresh: false,
+    });
+  if (!lanes.has("sound"))
+    layers.push({
+      track: "tower",
+      lane: "sound",
+      title: "Tower sounds",
+      note: "One of the Tower's own 113 sounds",
+      row: 0,
+      fresh: false,
+    });
+  const sounds = useTowerSounds(lanes.has("sound") || panel === "sounds");
+  const soundOfClip = (item: BeatClip): TowerSound | undefined => {
+    const piece = item.track === "tower" ? towerPieceIn(item.ref, open.assets) : undefined;
+    return piece?.kind === "sound"
+      ? sounds.sounds?.find(({ number }) => number === piece.sound)
+      : undefined;
+  };
+  const towerPanel = (item: Extract<BeatClip, { track: "tower" }>) => {
+    const piece = towerPieceIn(item.ref, open.assets);
+    const row = media.get(item.ref);
+    const change = (next: Cue, name: string, sound?: { lengthMs: number | undefined }) => {
+      stop();
+      const { id, pieces } = cueFor(next, name);
+      apply(setCue(timeline, item.id, id, sound), pieces);
+    };
+    return (
+      <TowerPiece
+        piece={piece}
+        name={namer.clip(item, timeline)}
+        locked={locked}
+        tower={tryOut}
+        sounds={sounds}
+        now={playing ? { showing: lightsAt(timeline, open.assets, at) } : undefined}
+        onChange={(next) => change(next, cueName(next))}
+        onSound={(sound) =>
+          change({ kind: "sound", sound: sound.number }, sound.name, {
+            lengthMs: soundLength(sound),
+          })
+        }
+        onLength={(lengthMs) => apply(setCue(timeline, item.id, item.ref, { lengthMs }))}
+        onRefuse={setSaid}
+        approval={
+          row?.status === "draft" && !Object.hasOwn(open.pieces, item.ref)
+            ? { row, ctx: props.ctx, saveEntry: props.saveEntry }
+            : undefined
+        }
+      />
+    );
+  };
 
   const choicesFor = (item: BeatClip): Choice[] => {
     const kind = KIND_OF[item.track];
@@ -1297,7 +1422,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
             >
               <span>
                 {namer.clip(item, timeline)}
-                <small>{TRACK_NAMES[item.track]}</small>
+                <small>{rowName(item)}</small>
               </span>
               <em className={`is-${state}`}>{STATE_NAMES[state]}</em>
             </button>
@@ -1323,9 +1448,9 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         <div className="big">
           {layers.map((item) => (
             <button
-              key={item.track}
+              key={`${item.track} ${item.lane ?? ""}`}
               type="button"
-              onClick={() => add(item.track, item.row, item.fresh)}
+              onClick={() => add(item.track, item.row, item.fresh, item.lane)}
             >
               {item.title}
               <small>{item.note}</small>
@@ -1336,6 +1461,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           {!used("mouth") && "A mouth row appears by itself when someone in the picture talks. "}A
           row goes away when nothing is left on it.
         </p>
+      </section>
+    ) : panel === "sounds" ? (
+      <section aria-label="Add a Tower sound">
+        <h2 className="side-title">Add a Tower sound</h2>
+        <SoundList all={sounds} tower={tryOut} locked={locked} onUse={addSound} />
       </section>
     ) : panel === "lines" ? (
       <section aria-label="Add a line">
@@ -1419,6 +1549,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         }}
         reasonOf={reasonOf}
         mouthNeeds={mouthNeeds}
+        towerPanel={towerPanel}
         talksHere={talksHere}
         tools={toolsFor(clip)}
         onPortrait={(character) => props.onDetails(`characters:${character}`)}
@@ -1593,7 +1724,15 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
               stackOf={(item) => stackOf(open.assets, item.ref).length}
               guessed={reading.guessed}
               chosen={panel === null ? chosen : null}
-              row={clip && panel === null ? { track: clip.track, row: rowOf(clip) } : null}
+              row={
+                clip && panel === null
+                  ? { track: clip.track, row: rowOf(clip), lane: laneOf(clip, open.assets) }
+                  : null
+              }
+              untimed={(item) => {
+                const sound = soundOfClip(item);
+                return sound !== undefined && soundLength(sound) === undefined;
+              }}
               at={at}
               playing={playing}
               locked={locked}
@@ -1614,7 +1753,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
               towerNote={towerNote(towerView)}
               onChange={change}
               onCancel={() => setDragged(null)}
-              onAdd={(track, on) => add(track, on)}
+              onAdd={({ track, row, lane }) => add(track, row, false, lane)}
               onLayers={() => {
                 setSaid("");
                 setPanel(panel === "layers" ? null : "layers");

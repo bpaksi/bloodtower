@@ -4,6 +4,7 @@
 // the state of its parts, in story order. What no beat uses hangs under one heading at the end.
 import { useMemo, useState } from "react";
 import type { BeatCard, BeatGroup } from "../../lib/beats.ts";
+import { type Leftover, leftoversOf } from "../../lib/leftovers.ts";
 import type { WallGroup } from "../../lib/names.ts";
 import type { Row } from "../../lib/rows.ts";
 import { MissingPictures } from "../desk/tools/PictureFolder.tsx";
@@ -49,8 +50,14 @@ export function BeatWall(props: {
   /** The pieces no beat plays, in the wall's own groups. */
   unused: readonly WallGroup[];
   rows: readonly Row[];
+  /** Assets some beat plays. */
+  played: ReadonlySet<string>;
+  /** Take a piece out of the pack for good. */
+  onRemove: (id: string) => void;
   onBeat: (id: string) => void;
   onPiece: (key: string) => void;
+  /** Every piece, by its title. */
+  wall: readonly WallGroup[];
   /** Every piece, used or not. */
   onPieces: () => void;
 }) {
@@ -58,6 +65,14 @@ export function BeatWall(props: {
   const { unused, rows } = props;
   const hung = useMemo(() => hang(unused, rows), [unused, rows]);
   const count = hung.reduce((sum, group) => sum + group.pieces.length, 0);
+  const leftovers = useMemo(() => {
+    const titles = new Map(
+      [...props.wall].flatMap(({ pieces }) =>
+        pieces.map(({ key, title }) => [key, title] as const),
+      ),
+    );
+    return leftoversOf(rows, props.played, (id) => titles.get(`assets:${id}`) ?? "a picture");
+  }, [rows, props.played, props.wall]);
   const missing = rows.some(
     (row) =>
       row.section === "assets" &&
@@ -100,6 +115,9 @@ export function BeatWall(props: {
             See every piece
           </button>
         </p>
+        {leftovers.length > 0 && (
+          <Leftovers all={leftovers} busy={props.busy} onRemove={props.onRemove} />
+        )}
         {shown &&
           hung.map((group) => (
             <section key={group.title} aria-label={group.title} className="beat-pieces">
@@ -109,5 +127,46 @@ export function BeatWall(props: {
           ))}
       </section>
     </main>
+  );
+}
+
+/** What a changed beat left behind. Each stops a release until it is removed, or a beat plays it again. */
+function Leftovers(props: {
+  all: readonly Leftover[];
+  busy: boolean;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <section aria-label="Left behind by changed beats" className="beat-left">
+      <h3>Left behind by changed beats</h3>
+      <p className="beat-note">
+        No beat of this pack uses these any more. A release waits until they are gone.
+      </p>
+      <ul>
+        {props.all.map(({ id, name, what }) => (
+          <li key={id}>
+            <span>
+              {name}
+              <small>{what}</small>
+            </span>
+            <button
+              type="button"
+              disabled={props.busy}
+              aria-label={`Remove ${name}`}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Remove “${name}” from the pack? It has no file, and it cannot be brought back. Nothing is removed while a pack still uses it.`,
+                  )
+                )
+                  props.onRemove(id);
+              }}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

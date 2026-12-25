@@ -14,6 +14,8 @@ import {
   type BeatClip,
   type BeatTimeline,
   clipOf,
+  LANE_NAMES,
+  laneOf,
   MOVES,
   type PieceState,
   spanOf,
@@ -137,6 +139,8 @@ export type PieceProps = {
   onStack: (picture: string) => void;
   /** The images of a picture's stack, to look at one by one. */
   stackImages: (clip: Extract<BeatClip, { track: "picture" }>) => React.ReactNode;
+  /** The panel of a Tower clip. */
+  towerPanel: (clip: Extract<BeatClip, { track: "tower" }>) => React.ReactNode;
   /** What Make or Takes shows, when one of them is open. */
   children?: React.ReactNode;
 };
@@ -343,7 +347,7 @@ function Movement(props: PieceProps & { clip: Extract<BeatClip, { track: "camera
   );
 }
 
-function Times(props: PieceProps & { start: number; end: number; noLength?: boolean }) {
+function Times(props: PieceProps & { start: number; end: number; noLength?: boolean | undefined }) {
   const { start, end, chosen, locked, onTime } = props;
   return (
     <>
@@ -648,7 +652,8 @@ export function Piece(props: PieceProps & { tool: Tool; tools: readonly Tool[] }
   const join = chosen.join === true && clip.track === "picture";
   const state = props.stateOf(clip);
   const { start, end } = spanOf(clip, timeline);
-  const kind = join ? "Transition" : TRACK_NAMES[clip.track];
+  const lane = laneOf(clip, props.assets);
+  const kind = join ? "Transition" : lane ? LANE_NAMES[lane] : TRACK_NAMES[clip.track];
   const title = join
     ? TRANSITION_NAMES[(clip.track === "picture" && clip.in?.kind) || "cut"]
     : clip.track === "mouth"
@@ -706,12 +711,11 @@ export function Piece(props: PieceProps & { tool: Tool; tools: readonly Tool[] }
               )}
             </div>
           )}
-          {clip.track === "tower" && (
-            <p className="meta">
-              Shown so you can see when it comes. The game fires it. Nothing here does.
-            </p>
+          {clip.track === "tower" && props.towerPanel(clip)}
+          <Times {...props} start={start} end={end} noLength={lane === "sound"} />
+          {lane === "sound" && (
+            <p className="meta">The Tower plays it to its end. It cannot be cut short.</p>
           )}
-          <Times {...props} start={start} end={end} />
           {sound &&
             (["fadeInMs", "fadeOutMs"] as const).map((side) => {
               const value = clip[side] ?? 0;

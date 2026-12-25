@@ -1,8 +1,8 @@
 // Taking a piece out of the pack for good (#1340). A draft Tower cue and an empty mask both stop a
 // release, whether a beat plays them or not, and neither has a file that would go with it. Nothing
 // else can be removed here, and nothing that any pack still names. Server-only.
-import { towerPieceSchema } from "@dark-tower/pack-core";
 import { errorText, GfError } from "../errors.ts";
+import { isRemovable } from "../leftovers.ts";
 import { isObject } from "../objects.ts";
 import type { Config } from "./config.ts";
 import { rawOf, writePack } from "./edit.ts";
@@ -15,16 +15,6 @@ const names = (value: unknown, id: string): boolean =>
     ? value.some((item) => names(item, id))
     : isObject(value) &&
       (Object.hasOwn(value, id) || Object.values(value).some((item) => names(item, id))));
-
-/** Only what nobody made a file for: a draft of what the Tower does, or a mask with no picture yet. */
-export const isRemovable = (asset: unknown): boolean =>
-  isObject(asset) &&
-  asset.type === "atomic" &&
-  asset.file === undefined &&
-  asset.status !== "final" &&
-  (asset.kind === "tower_cue"
-    ? asset.status === "draft" && towerPieceSchema.safeParse(asset.tower).success
-    : asset.kind === "image" && asset.mask_of !== undefined);
 
 export async function removePiece(config: Config, ws: Workspace, id: string): Promise<void> {
   const next = rawOf(ws);

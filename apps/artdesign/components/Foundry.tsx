@@ -851,6 +851,9 @@ export function Foundry(props: Props) {
             busy={busy}
             groups={props.beats}
             unused={props.unused}
+            wall={props.wall}
+            played={props.played}
+            onRemove={(id) => void authoringOp({ op: "piece.remove", id })}
             rows={props.rows}
             onBeat={openBeat}
             onPiece={(key) => open(props.packId, key)}
