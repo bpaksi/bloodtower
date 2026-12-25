@@ -17,3 +17,5 @@ Worth keeping from it:
 - **The figure** crosses behind the glass, never over the bars, once every 80 seconds.
 
 The campfire at full size is in `packs/workshop/art/`: the painting (`road.webp`), its four images back to front (`road-back`, `road-ground`, `road-trunks`, `road-stumps`) and the fire (`campfire.webp`, on black, for screen blending). The two trunks stand at 63% of the height and the two stumps at 90%.
+
+`player-beside-demo.webp` shows the demo on the left and the game's own player on the right at the same moments (#1321 to #1323).

@@ -77,6 +77,8 @@ export type TimelinePlayerProps = {
   readonly atKey?: string | number | undefined;
   /** The time, about 20 times a second while playing. */
   readonly onTime?: ((ms: number) => void) | undefined;
+  /** Play began: the pictures were there and the clock runs. Once. */
+  readonly onStart?: (() => void) | undefined;
   /** Play reached the end. Once for each time it gets there. */
   readonly onEnd?: (() => void) | undefined;
   /** Every problem, with its code and the clip it is about. Defaults to `console.error`. */
@@ -101,6 +103,14 @@ export type TimelinePlayerProps = {
   readonly cameraMoves?: boolean | undefined;
   /** Where a bed that is sounding already has got to, in seconds, so the same file carries on. */
   readonly resume?: ((url: string) => number | undefined) | undefined;
+  /** Start again at the end of a beat whose ending is a loop. Left out, every beat stops there. */
+  readonly loop?: boolean | undefined;
+  /** How often it has played through already, for a page that joins a loop late. */
+  readonly round?: number | undefined;
+  /** The clock ran while the pictures loaded, so it starts that much further on. */
+  readonly catchUp?: boolean | undefined;
+  /** The picture of the beat before lies under this one until its own is there. */
+  readonly over?: boolean | undefined;
   /** Draws living pictures this sharp, whatever the frames take. For tests and still pictures. */
   readonly quality?: Quality | undefined;
   readonly className?: string | undefined;
@@ -148,12 +158,18 @@ type Shown = {
 
 const NOTHING: Shown = { pictures: [], sounds: [] };
 
-function shownIn(timeline: Timeline, frame: Frame, ms: number): Shown {
+const isLoop = ({ timeline, loop }: Pick<TimelinePlayerProps, "timeline" | "loop">): boolean =>
+  loop === true && timeline.ending?.kind === "loop";
+
+function shownIn(timeline: Timeline, frame: Frame, ms: number, loop: boolean): Shown {
+  // How long until a clip starts, in the next round if it is over in this one.
+  const until = (startMs: number): number =>
+    startMs < ms && loop ? startMs + timeline.durationMs - ms : startMs - ms;
   const pictures = frame.pictures.map(({ clip }) => clip.id);
   const next = timeline.clips.flatMap((clip) =>
     clip.track === "picture" &&
-    clip.startMs >= ms &&
-    clip.startMs - ms <= PICTURE_AHEAD_MS &&
+    until(clip.startMs) >= 0 &&
+    until(clip.startMs) <= PICTURE_AHEAD_MS &&
     !pictures.includes(clip.id)
       ? [clip.id]
       : [],
@@ -173,14 +189,14 @@ function shownIn(timeline: Timeline, frame: Frame, ms: number): Shown {
       clip.track === "effects" ||
       clip.track === "ambience" ||
       clip.track === "music") &&
-    clip.startMs > ms &&
-    clip.startMs - ms <= SOUND_AHEAD_MS &&
+    until(clip.startMs) > 0 &&
+    until(clip.startMs) <= SOUND_AHEAD_MS &&
     !sounding.some((one) => one.clipId === clip.id)
       ? [{ clipId: clip.id, track: clip.track, soon: true as const }]
       : [],
   );
   return {
-    pictures: [...pictures, ...coming, ...next],
+    pictures: [...new Set([...pictures, ...coming, ...next])],
     sounds: [...sounding, ...soon],
     line: frame.line?.id,
     mouth: frame.mouth?.clip.id,
@@ -189,7 +205,8 @@ function shownIn(timeline: Timeline, frame: Frame, ms: number): Shown {
 
 const sameShown = (a: Shown, b: Shown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-const filesOf = (picture: CastPicture): string[] => [
+/** Every file a picture is drawn from. */
+export const filesOf = (picture: CastPicture): string[] => [
   picture.url,
   ...(picture.living ? livingFiles(picture) : (picture.layers?.map((layer) => layer.url) ?? [])),
 ];
@@ -259,6 +276,8 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     return running ? ms + (performance.now() - at) : ms;
   }, []);
   const ended = useRef(false);
+  /** How often a loop has come round. */
+  const round = useRef(props.round ?? 0);
   /** Tower clips up to here have been told. */
   const towerFrom = useRef((props.atMs ?? 0) - 0.5);
   /** Times given to `onTime`, with when, so one passed back is not taken for a jump. */
@@ -274,6 +293,9 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       const frame = frameAt(latest.current.timeline, ms, {
         reducedMotion: latest.current.reducedMotion,
         silent: silent.current,
+        loop: isLoop(latest.current),
+        round: round.current,
+        over: latest.current.over,
       });
       return holding.current ? { pictures: [], sounds: frame.sounds } : frame;
     },
@@ -318,7 +340,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const lives = useRef(new Map<string, LivePicture>());
   /** What a living picture shows `ms` into the beat. */
   const sceneOf = useCallback(
-    (clipId: string, ms: number): SceneInput | undefined => {
+    (clipId: string, ms: number, effectMs: number): SceneInput | undefined => {
       const now = latest.current;
       const picture = castRef.current.pictures.get(clipId);
       const clip = now.timeline.clips.find((one) => one.id === clipId);
@@ -329,12 +351,25 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         clip,
         picture: shows,
         ms,
-        effectMs: ms,
+        effectMs,
         cameraMoves: now.cameraMoves,
         reducedMotion: now.reducedMotion,
       };
     },
     [latest, castRef, isWhole],
+  );
+  /** The time a picture on show is at: past the end for one that stays from the last round. */
+  const pictureMs = useCallback(
+    (clipId: string, ms: number): number => {
+      const { clips, durationMs } = latest.current.timeline;
+      const clip = clips.find((one) => one.id === clipId);
+      const early = clip?.track === "picture" && clip.startMs > ms;
+      const last = clip !== undefined && clipsOn({ clips }, "picture").at(-1)?.id === clipId;
+      // The last picture leaves while the first one of this round comes in.
+      const leaving = last && clipsOn({ clips }, "picture")[0]?.id !== clipId;
+      return round.current > 0 && early && leaving ? ms + durationMs : ms;
+    },
+    [latest],
   );
   /** A living picture on show changes by itself, so the drawing goes on after the end. */
   const alive = useRef(false);
@@ -344,7 +379,8 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       for (const [clipId, live] of lives.current) {
         // One laid out for later is drawn once, so that it is ready.
         if (!on.has(clipId) && live.drawn) continue;
-        const input = sceneOf(clipId, ms);
+        const at = on.has(clipId) ? pictureMs(clipId, ms) : ms;
+        const input = sceneOf(clipId, at, round.current * latest.current.timeline.durationMs + ms);
         if (input === undefined) continue;
         const moves = live.draw(input, {
           quality: latest.current.quality,
@@ -353,7 +389,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         if (moves && on.has(clipId)) alive.current = true;
       }
     },
-    [latest, sceneOf],
+    [latest, sceneOf, pictureMs],
   );
 
   /** Puts every element where it belongs `ms` into the beat. */
@@ -371,7 +407,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           one === undefined || one.uncovered >= 1
             ? ""
             : `inset(0 ${Math.round((1 - one.uncovered) * 10_000) / 100}% 0 0)`;
-        const poses = posesOf(clipId, Math.min(ms, durationMs));
+        const poses = posesOf(clipId, Math.min(one ? pictureMs(clipId, ms) : ms, durationMs));
         poses?.forEach((pose, index) => {
           const image = el.children[index];
           if (image instanceof HTMLImageElement) image.style.transform = poseTransform(pose);
@@ -400,7 +436,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         if (shape !== undefined) mouth.dataset.mouthShape = shape;
       }
     },
-    [latest, posesOf, castRef, drawLiving],
+    [latest, posesOf, castRef, drawLiving, pictureMs],
   );
 
   /** Levels every sound, starts and stops them with the clock, and puts right any that strayed. */
@@ -487,7 +523,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     const now = latest.current;
     const ms = read();
     const frame = frameNow(ms);
-    const next = shownIn(now.timeline, frame, ms);
+    const next = shownIn(now.timeline, frame, ms, isLoop(now));
     if (!sameShown(next, shownRef.current)) {
       shownRef.current = next;
       setShown(next);
@@ -505,15 +541,28 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const tick = useCallback(() => {
     const now = latest.current;
     const { durationMs } = now.timeline;
-    const ms = read();
+    let ms = read();
     const at = performance.now();
-    if (clock.current.running && !ended.current) {
-      const reach = Math.min(ms, durationMs);
+    const passTower = (reach: number) => {
+      // The Tower speaks once in a beat, however often its loop comes round.
+      if (round.current > 0) return;
       for (const clip of towerClipsBetween(now.timeline, towerFrom.current, reach)) {
         const cue = castRef.current.cues.get(clip.id);
         if (cue !== undefined) now.onTowerCue?.(cue);
       }
       towerFrom.current = Math.max(towerFrom.current, reach);
+    };
+    if (clock.current.running && isLoop(now) && ms >= durationMs) {
+      passTower(durationMs);
+      round.current += Math.floor(ms / durationMs);
+      ms %= durationMs;
+      setClock(ms, true);
+      // A line or a sound as long as the beat plays again. The beds go straight on.
+      for (const voice of voices.current.values()) if (!voice.el.loop) voice.asked = false;
+    }
+    if (clock.current.running && !ended.current) {
+      const reach = Math.min(ms, durationMs);
+      passTower(reach);
       const done = ms >= durationMs;
       if (done || at - lastReport.current >= TIME_REPORT_MS) {
         lastReport.current = at;
@@ -540,7 +589,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       return false;
     }
     return clock.current.running;
-  }, [latest, read, show, castRef]);
+  }, [latest, read, show, castRef, setClock]);
 
   // One drawing loop, which rests once nothing changes any more. A jump or an edit wakes it.
   const raf = useRef(0);
@@ -631,6 +680,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     const { durationMs } = latest.current.timeline;
     const to = Math.min(Math.max(0, atMs), durationMs);
     setClock(to, clock.current.running);
+    round.current = 0;
     ended.current = to >= durationMs;
     towerFrom.current = to - 0.5;
     // What failed is asked for again, and told again if it fails again.
@@ -677,8 +727,17 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   useEffect(() => pagePace.nextBeat(), []);
 
   const running = playing && ready;
+  const mountedAt = useRef<number | undefined>(performance.now());
   useEffect(() => {
-    setClock(read(), running);
+    // The other pages did not wait for this one to load.
+    const waited =
+      running && latest.current.catchUp && mountedAt.current !== undefined
+        ? performance.now() - mountedAt.current
+        : 0;
+    const begins = running && mountedAt.current !== undefined;
+    if (running) mountedAt.current = undefined;
+    setClock(read() + waited, running);
+    if (begins) latest.current.onStart?.();
     if (running) wake();
     else show();
     const hidden = setInterval(() => {
@@ -690,7 +749,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       clearInterval(hidden);
       setClock(read(), false);
     };
-  }, [running, wake, tick, show, read, setClock]);
+  }, [running, wake, tick, show, read, setClock, latest]);
 
   // What was just laid out gets its place before the browser draws it.
   useLayoutEffect(() => {
@@ -764,21 +823,22 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         const { durationMs } = now.timeline;
         // During a transition, the picture coming in is the one that stays. One that never showed
         // does not.
+        const all = clipsOn(now.timeline, "picture");
         const last = holding.current
           ? undefined
-          : clipsOn(now.timeline, "picture")
-              .filter((clip) => clip.startMs <= ms)
-              .at(-1);
+          : (all.filter((clip) => clip.startMs <= ms).at(-1) ??
+            (round.current > 0 ? all.at(-1) : undefined));
+        const shownMs = last === undefined ? ms : pictureMs(last.id, ms);
         const picture = last && castRef.current.pictures.get(last.id);
         let held: HeldMedia | undefined;
         const living = last && lives.current.get(last.id);
         if (last !== undefined && picture !== undefined && living !== undefined) {
           const at = performance.now();
-          const input = sceneOf(last.id, ms);
+          const input = sceneOf(last.id, shownMs, round.current * durationMs + ms);
           held = {
             id: picture.id,
             file: picture.media.file,
-            poses: posesOf(last.id, Math.min(ms, durationMs)) ?? [STILL],
+            poses: posesOf(last.id, Math.min(shownMs, durationMs)) ?? [STILL],
             living: input && {
               picture: living,
               quality: now.quality,
@@ -787,15 +847,15 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
                 const more = performance.now() - at;
                 return {
                   ...input,
-                  ms: ms + more,
+                  ms: shownMs + more,
                   effectMs: input.effectMs + more,
-                  cameraMs: Math.min(ms, durationMs),
+                  cameraMs: Math.min(shownMs, durationMs),
                 };
               },
             },
           };
         } else if (last !== undefined && picture !== undefined) {
-          const poses = posesOf(last.id, Math.min(ms, durationMs));
+          const poses = posesOf(last.id, Math.min(shownMs, durationMs));
           const media =
             poses !== undefined && poses.length > 1
               ? picture.media
@@ -826,7 +886,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         return { picture: held, beds };
       },
     }),
-    [latest, castRef, read, frameNow, posesOf, sceneOf, holding],
+    [latest, castRef, read, frameNow, posesOf, sceneOf, pictureMs, holding],
   );
 
   // One function for each key: React lets go of an element when its ref function changes, and for a

@@ -60,7 +60,7 @@ import type {
   PackedLine,
   StageBeatView,
 } from "../../protocols/v2/index.ts";
-import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
+import { AUTO_ADVANCE_MS, TV_DELAY_STEPS } from "../../protocols/v2/views.ts";
 import { projectGameStats } from "../events/gameStats.ts";
 import { type PressKind, parseHostPayload } from "../events/kinds.ts";
 import type { EventStore } from "../events/store.ts";
@@ -80,6 +80,7 @@ import {
   packMediaFor,
 } from "./demoLine.ts";
 import { runShellEffects } from "./effects.ts";
+import type { Flag } from "./flags.ts";
 import { runNarrate } from "./narrate.ts";
 import { readNightSave, watchSaves } from "./nightSave.ts";
 import { shellCheckpointFromState } from "./shellCheckpoint.ts";
@@ -89,6 +90,7 @@ import {
   SaveUnreadableError,
 } from "./shellContinue.ts";
 import { createBeatResolver } from "./stageBeat.ts";
+import { createStageTower, type StageOn, type StageTimer } from "./stageTower.ts";
 
 export const GRACE_MS = 60_000;
 
@@ -145,6 +147,12 @@ export type CoreSessionOptions = {
    * Story board's StagePlayer. Omitted (a test with a built-in story): no beat is resolved.
    */
   packs?: () => readonly CompiledPack[];
+  /** How far the Tower's clips are held back for a TV that shows its picture late (#1325). */
+  tvDelayMs?: () => number;
+  /** An iPad set the TV delay. False when it was not saved for the next night. */
+  setTvDelayMs?: (ms: number) => boolean;
+  /** How a beat's Tower clips are timed. Omitted, `setTimeout`. */
+  stageTimer?: StageTimer;
 };
 
 export type CoreSession = {
@@ -193,6 +201,15 @@ export type CoreSession = {
    * is the wait's own; any other id is ignored with a debug line.
    */
   narrationEnded: (lineId: string) => void;
+  /** The board says that the beat `seq` began to show, or came to its end. Any other seq is ignored. */
+  stageMoment: (moment: "started" | "ended", seq: number) => void;
+  /** The beat on the TV, or the last one it had, and the story it is from (#1344). */
+  flagged: () => Pick<Flag, "story" | "beat">;
+  /**
+   * The beat on the TV for the badge, by the asset it began with. A flag names the one its endings
+   * had led to; the badge is only sent again with the next view, so that name would be out of date.
+   */
+  playtest: () => { beat: string; ref: string | null } | null;
   /**
    * TEST ONLY: set the test-seed markers on the running game (skulls, kingdom, sheets, ...).
    * Refused, logged as an error and thrown, unless the host was built with `allowTestSeed`.
@@ -293,7 +310,19 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   let stageBeat: StageBeatView | null = null;
   let beatResolver = createBeatResolver(options.seed);
   let unplacedLogged: PlayState | null = null;
-  const resolveBeats = (effects: readonly ShellEffect[]) => {
+  // What the beat's Tower clips do, and since when it is on the TV (#1325).
+  const stageTower = createStageTower({
+    tower: options.tower,
+    state: () => state,
+    gameId: () => gameIdOf(state),
+    delayMs: () => options.tvDelayMs?.() ?? 0,
+    now: options.clock.monoMs,
+    log: options.log,
+    timer: options.stageTimer,
+  });
+  const resolveBeats = (effects: readonly ShellEffect[], live: boolean) => {
+    const made: string[] = [];
+    let onStage: StageOn | null = null;
     const manifest = options.packs?.().find((pack) => pack.id === state.boundStoryId)?.manifest;
     for (const effect of effects) {
       if (effect.kind !== "beat") continue;
@@ -305,11 +334,19 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         continue;
       }
       try {
-        const { view, issues } = beatResolver.resolve(manifest, {
+        const { view, issues, timeline } = beatResolver.resolve(manifest, {
           beat: effect.beat,
           context: effect.context,
         });
         stageBeat = view;
+        made.push(effect.beat);
+        onStage = {
+          seq: view.seq,
+          beat: effect.beat,
+          timeline,
+          manifest,
+          picks: view.picks.assets,
+        };
         for (const issue of issues) {
           options.log.error(
             "stage-beat-asset",
@@ -321,6 +358,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         options.log.error("stage-beat", `${effect.beat}: ${message}`);
       }
     }
+    // One step can make several beats, and only the last is on the TV. A Continue starts none.
+    if (onStage && live) stageTower.begin(onStage, made);
     // A randomly placed quest that found no space is a pack problem: say so once a game.
     const play = state.play;
     if (play?.unplaced && play.unplaced.length > 0 && unplacedLogged !== play) {
@@ -879,7 +918,16 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       const parsed = shellEffectSchema.safeParse(effect);
       if (parsed.success) shellEffects.push(parsed.data);
     }
-    resolveBeats(shellEffects);
+    stageTower.afterStep(
+      before,
+      state,
+      shellEffects.some(
+        (effect) =>
+          effect.kind === "tower-command" &&
+          (effect.capabilityId === "tower.connect" || effect.capabilityId === "tower.calibrate"),
+      ),
+    );
+    resolveBeats(shellEffects, !continued);
     if (continued && (state.screen === "play" || state.screen === "pause")) {
       for (const effect of refreshOffersAfterRestore(state)) {
         const parsed = shellEffectSchema.safeParse(effect);
@@ -895,13 +943,23 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       // The TV rolls on the press. It never waits for the Tower to answer, or to fail.
       options.onChange();
     }
+    const toRun = shellEffects.filter((effect) => {
+      if (effect.kind === "view-refresh") return false;
+      if (effect.kind !== "tower-command" || !stageTower.leavesOut(effect)) return true;
+      options.log.debug(
+        "stage-tower-voice",
+        `The cue ${effect.capabilityId} is left out: its beat has its own Tower clip.`,
+      );
+      return false;
+    });
+    if (stageTower.busy() && toRun.some((effect) => effect.kind === "tower-command")) {
+      // The lights of the beat before go back first. The screens do not wait for that.
+      options.onChange();
+      await stageTower.settled();
+    }
     let outcomes: Awaited<ReturnType<typeof runShellEffects>>;
     try {
-      outcomes = await runShellEffects(
-        state,
-        shellEffects.filter((effect) => effect.kind !== "view-refresh"),
-        effectsCtx(),
-      );
+      outcomes = await runShellEffects(state, toRun, effectsCtx());
     } finally {
       // A game finished, was quit or was continued: every cached best and average may be out of
       // date (#637, PT-03). Cleared after the effects, so a read made while they ran is not kept,
@@ -1309,6 +1367,16 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   enqueue({ kind: "start-session", v: 1, sessionId: options.sessionId, seed: options.seed }, null);
   enqueue({ kind: "tower-snapshot", v: 1, tower: options.tower.snapshot() }, null);
 
+  const tvDelayOn = (panel: string | null) =>
+    panel === "tv-delay" ? { tvDelayMs: options.tvDelayMs?.() ?? 0 } : {};
+
+  /** For a page that opens while a timeline plays: how long ago it began. */
+  const stageClock = (seq: number): Pick<StageBeatView, "clock"> => {
+    const now = stageTower.now();
+    if (now?.seq !== seq || now.ref === null || now.elapsedMs === null) return {};
+    return { clock: { elapsedMs: Math.floor(now.elapsedMs) } };
+  };
+
   const heldHeroes = (deviceId: string) =>
     Object.entries(state.holdings)
       .filter(([, holder]) => holder === deviceId)
@@ -1468,6 +1536,22 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         enqueue(parsed.data, deviceId, deviceId);
         return;
       }
+      if (promptId === "tv-delay" && actionId === "set") {
+        const ms = TV_DELAY_STEPS.find((step) => step === args.ms);
+        const open = state.gearPanel === "tv-delay" && state.gearOwner === deviceId;
+        if (ms === undefined || !open) {
+          options.log.debug("tv-delay", "Ignored a TV delay with no open panel or no such step.");
+        } else if (options.setTvDelayMs?.(ms) === false) {
+          options.onDeviceError?.(
+            deviceId,
+            "invalid-state",
+            "The TV delay counts tonight, but it was not saved. (table-settings)",
+          );
+        }
+        bumpAcked(deviceId);
+        options.onChange();
+        return;
+      }
       if (promptId === DEMO_PROMPT_ID) {
         queueDemoLine(deviceId, actionId);
         return;
@@ -1515,9 +1599,11 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       const board = heldForPurse(project(view, { kind: "board" }));
       return {
         ...board,
-        ...(board.gear ? { gear: { ...board.gear, joinUrl: join.url } } : {}),
+        ...(board.gear
+          ? { gear: { ...board.gear, joinUrl: join.url, ...tvDelayOn(board.gear.panel) } }
+          : {}),
         ...(packedLine ? { packedLine } : {}),
-        ...(stageBeat ? { stage: stageBeat } : {}),
+        ...(stageBeat ? { stage: { ...stageBeat, ...stageClock(stageBeat.seq) } } : {}),
         levels: [
           {
             id: "join",
@@ -1529,7 +1615,10 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       };
     },
     projectDevice: (deviceId) => {
-      const view = heldForPurse(project(projectShellView(state), { kind: "device", deviceId }));
+      const shown = heldForPurse(project(projectShellView(state), { kind: "device", deviceId }));
+      const view = shown.gear
+        ? { ...shown, gear: { ...shown.gear, ...tvDelayOn(shown.gear.panel) } }
+        : shown;
       // The TV is not open yet: the iPad waits for it, as the TV waits for the first iPad (#1195).
       if (waitingForTv(state)) return { ...view, screen: "splash", shows: TV_WAIT_LINE };
       return nightSave ? { ...view, nightSave } : view;
@@ -1568,6 +1657,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       };
       beatResolver = createBeatResolver(options.seed);
       stageBeat = null;
+      stageTower.clear();
       options.onChange();
       return true;
     },
@@ -1696,6 +1786,29 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           );
         });
     },
+    stageMoment: (moment, seq) => stageTower[moment](seq),
+    playtest: () => {
+      const now = stageTower.now();
+      return now && stageBeat ? { beat: now.beat, ref: stageBeat.ref } : null;
+    },
+    flagged: () => {
+      const now = stageTower.now();
+      const packId = stageBeat?.packId ?? state.boundStoryId;
+      const pack = options.packs?.().find((row) => row.id === packId);
+      return {
+        story: pack ? { id: pack.id, version: pack.manifest.version } : null,
+        beat:
+          now && stageBeat
+            ? {
+                name: now.beat,
+                ref: now.ref ?? stageBeat.ref,
+                ms: now.ms === null ? null : Math.round(now.ms),
+                elapsedMs: now.elapsedMs === null ? null : Math.round(now.elapsedMs),
+                ended: now.ended,
+              }
+            : null,
+      };
+    },
     applyTestSeed: async (markers) => {
       if (!options.allowTestSeed) {
         const message = "The test seed is off on this host. It is for tests only.";
@@ -1719,6 +1832,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     endNight: async () => {
       const ending = applyQueue.then(() => {
         nightOver = true;
+        void stageTower.close();
         if (!state.sessionEnded || !endRecorded) {
           writeStateCheckpoint({ ...state, sessionEnded: true });
           endRecorded = true;
@@ -1736,6 +1850,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       }
     },
     cancelDisconnects: () => {
+      void stageTower.close();
       waitCancel?.();
       waitCancel = undefined;
       waitTimerFor = null;

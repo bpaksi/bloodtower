@@ -73,7 +73,14 @@ export type PlanOptions = {
   readonly variant?: number | undefined;
 };
 
-export type StageTimeline = { readonly id: string; readonly timeline: Timeline };
+export type StageTimeline = {
+  readonly id: string;
+  readonly timeline: Timeline;
+  /** Where to begin, for a page that joins a beat late. */
+  readonly join?: { readonly ms: number; readonly round: number } | undefined;
+  /** An ending led here, so the picture before it is under it. */
+  readonly over?: boolean | undefined;
+};
 
 export type StagePlan = {
   readonly steps: StageStep[];

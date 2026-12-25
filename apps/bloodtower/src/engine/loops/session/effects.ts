@@ -132,6 +132,8 @@ export const towerCommandEffectV1 = z.object({
   v: z.literal(1),
   capabilityId: z.string(),
   params: z.record(z.string(), z.unknown()),
+  /** The beats its moment can make. The host leaves it out when one of them has its own clip. */
+  beats: z.array(z.string().min(1).max(64)).min(1).max(4).optional(),
 });
 
 export const checkpointWriteEffectV1 = z.object({

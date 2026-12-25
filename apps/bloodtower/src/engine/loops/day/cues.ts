@@ -21,8 +21,12 @@ export const requestDayStartCue = (): void => {
   const shell = shellState();
   lastCueMood = publicMood(shell.play);
   if (!shell.towerLinked) return;
-  requestTowerCommand("sound.play-stateful", {
-    soundIndex: DAY_START_CUE_SOUND_INDEX,
-    volume: shell.keptVolume ?? DEFAULT_TOWER_VOLUME,
-  });
+  requestTowerCommand(
+    "sound.play-stateful",
+    {
+      soundIndex: DAY_START_CUE_SOUND_INDEX,
+      volume: shell.keptVolume ?? DEFAULT_TOWER_VOLUME,
+    },
+    ["day.dawn"],
+  );
 };

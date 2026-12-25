@@ -235,6 +235,23 @@ export function advance(state: StageState): StageState {
   return { ...applyStep(state, next, state.beatId ?? ""), index: state.index + 1 };
 }
 
+/** A timeline's ending leads to another one: it plays in the same beat, over what was left on show. */
+export function goTo(
+  state: StageState,
+  timeline: StageTimeline,
+  handover: Handover | undefined,
+): StageState {
+  return {
+    ...state,
+    backdrop:
+      handover?.picture === undefined
+        ? state.backdrop
+        : { media: handover.picture, transition: "cut" },
+    carried: [...state.carried, ...(handover?.beds ?? [])],
+    timeline,
+  };
+}
+
 /** A timeline reached its end. Its last picture stays, and its beds carry on. */
 export function timelineEnded(state: StageState): StageState {
   return state.timeline === undefined || state.finished ? state : { ...state, finished: true };

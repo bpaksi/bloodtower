@@ -6,6 +6,7 @@ import {
   type OfferedAction,
   OPENING_SKIP_PROMPT,
   type PieceCheckView,
+  TV_DELAY_STEPS,
 } from "bloodtower-protocols";
 import { Fragment, useState } from "react";
 import { leadAt } from "../../lib/questLeads.ts";
@@ -472,6 +473,22 @@ function GearDevicePanel({
           >
             Try another
           </button>
+        </div>
+      ) : null}
+      {gear.panel === "tv-delay" ? (
+        <div className="mt-6 flex flex-col gap-3" data-tv-delay={gear.tvDelayMs ?? "unavailable"}>
+          {TV_DELAY_STEPS.map((ms) => (
+            <button
+              key={ms}
+              type="button"
+              className="bt-secondary"
+              disabled={!live}
+              aria-pressed={gear.tvDelayMs === ms}
+              onClick={() => onAct("tv-delay", "set", { ms })}
+            >
+              {ms === 0 ? "No delay" : `${ms} ms`}
+            </button>
+          ))}
         </div>
       ) : null}
       {gear.panel === "look-up" ? (

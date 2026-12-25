@@ -171,7 +171,20 @@ export function LiveBoard() {
 
   return (
     <>
-      <StageLayer stage={over ? null : (state.stage ?? null)} muted={voice === 0} />
+      <StageLayer
+        stage={over ? null : (state.stage ?? null)}
+        muted={voice === 0}
+        onMoment={(moment, seq) => {
+          // The host starts the beat's clock by itself after a while, so a miss loses little.
+          if (client.current?.sendStageMoment(moment, seq)) return;
+          void reportPageLog({
+            level: "warn",
+            code: "stage-moment-unsent",
+            message: `The game was not told that beat ${seq} ${moment}: no connection.`,
+            source: "board",
+          });
+        }}
+      />
       <StoryToasts toasts={toasts} />
       {notice ? (
         <p className="bt-board-notice" role="status">

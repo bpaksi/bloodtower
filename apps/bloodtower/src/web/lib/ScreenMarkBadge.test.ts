@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
+  badgeBeat,
   badgeCopyText,
   badgeLabel,
   ScreenMarkBadge,
@@ -43,6 +44,23 @@ describe("ScreenMarkBadge (#867)", () => {
       "c4.09-battle#warn apps/bloodtower/src/web/components/board/BattleScene.tsx",
     );
     expect(badgeCopyText(null)).toBe("unavailable unavailable");
+  });
+
+  it("names the beat, and has a Flag only where the page can keep one (#1344)", () => {
+    expect(badgeBeat(null)).toBe("no beat");
+    expect(badgeBeat({ beat: "battle.start", ref: null })).toBe("battle.start");
+    expect(badgeBeat({ beat: "space.arrive", ref: "tl.road" })).toBe("space.arrive · tl.road");
+    const playtest = {
+      beat: { beat: "space.arrive", ref: "tl.road" },
+      flag: async () => null,
+    };
+    const on = renderToStaticMarkup(createElement(ScreenMarkBadge, { flag: "1", playtest }));
+    expect(on).toContain("space.arrive · tl.road");
+    expect(on).toContain('data-screen-badge-flag="idle"');
+    expect(badge("1")).not.toContain("data-screen-badge-flag");
+    expect(
+      renderToStaticMarkup(createElement(ScreenMarkBadge, { flag: undefined, playtest })),
+    ).toBe("");
   });
 
   it("after a failed copy, shows the text to select by hand with the error code", () => {

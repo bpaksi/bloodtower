@@ -156,10 +156,11 @@ const startOutcome = (end: GameEnd): OutcomeState => {
   if (lost) {
     cues.push("CUE-003");
     if (shell.towerLinked && !shell.towerWithout) {
-      requestTowerCommand("lighting.sequence", {
-        sequence: DEFEAT_LIGHT_SEQUENCE,
-        soundIndex: DEFEAT_SOUND_INDEX,
-      });
+      requestTowerCommand(
+        "lighting.sequence",
+        { sequence: DEFEAT_LIGHT_SEQUENCE, soundIndex: DEFEAT_SOUND_INDEX },
+        ["finale.ending"],
+      );
     }
   }
   // List the outcome in tonight's games at once so a host restart on the outcome scene lands on

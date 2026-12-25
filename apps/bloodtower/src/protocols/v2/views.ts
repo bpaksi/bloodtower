@@ -96,6 +96,11 @@ export const stageBeatSchema = z.strictObject({
   }),
   transitions: z.array(z.enum(["cut", "fade", "crossfade", "wait"])).max(16),
   /**
+   * How long ago this timeline began on the TV, once it has. A page that meets the beat for the
+   * first time joins it there. Left out before it began, and for a beat that is no timeline.
+   */
+  clock: z.strictObject({ elapsedMs: z.number().int().min(0) }).optional(),
+  /**
    * The host's draws for this beat (ADR 0005): the variant each pool gave, by pool asset id, and
    * each speaker's portrait, mouth set and anchor. The board pins them, so its StagePlayer plays
    * exactly these and never draws again.
@@ -1174,11 +1179,15 @@ const uniqueIds = (ids: string[], ctx: z.RefinementCtx, label: string) => {
   if (new Set(ids).size !== ids.length) issue(ctx, `A ${label} is listed twice.`);
 };
 
+/** How long the TV shows its picture after it should: the Tower waits that much too (#1325). */
+export const TV_DELAY_STEPS = [0, 100, 200, 300, 400, 500] as const;
+
 /** Gear panels the iPad can open. The Story board only displays them. */
 export const GEAR_PANELS = [
   "current-party",
   "game-board-setup",
   "volume",
+  "tv-delay",
   "look-up",
   "change-who-holds-whom",
   "join-another-ipad",
@@ -1316,6 +1325,8 @@ export const gearViewSchema = z.strictObject({
   owner: z.string().min(1).max(64).nullable(),
   picked: z.string().min(1).max(80).nullable(),
   volume: z.number().int().min(0).max(2),
+  /** Present only while the TV delay panel is open. */
+  tvDelayMs: z.number().int().min(0).max(500).optional(),
   pieceChecks: z.number().int().min(0).max(9999),
   opens: z.number().int().min(0).max(9999),
   card: z.string().min(1).max(80).nullable(),
@@ -1684,6 +1695,17 @@ export const deviceViewPayloadSchema = z
     countToStop: z.literal(true).optional(),
     /** Session over only (#1189): what the night left for the next one. */
     nightSave: nightSaveSchema.optional(),
+    /**
+     * The beat the TV plays, or the last one it played (#1344). Only for a page with the screen ID
+     * badge on. Null for no beat.
+     */
+    playtest: z
+      .strictObject({
+        beat: z.string().min(1).max(64),
+        ref: assetIdSchema.nullable(),
+      })
+      .nullable()
+      .optional(),
     /** Per-device broadcast counter stamped by the host (CU/17). Starts at 1 per device id in a host process. */
     seq: z.number().int().min(0).optional(),
     /** Count of presses from this device the host has finished handling (CU/17). */

@@ -153,3 +153,46 @@ it("passes a Tower clip once", () => {
   const ids = (from: number, to: number) => towerClipsBetween(cue, from, to).map((one) => one.id);
   expect([ids(0, 999), ids(999, 1000), ids(1000, 3000)]).toEqual([[], ["t"], []]);
 });
+
+describe("a loop that comes round (#1324)", () => {
+  const road = beat(
+    6000,
+    picture("a", 0, 3000, "through-black"),
+    picture("b", 3000, 3000),
+    bed("ambience", "wind", 0, 6000, { fadeInMs: 1000 }),
+    bed("music", "tune", 2000, 4000),
+  );
+  const level = (ms: number, round: number, id: string) =>
+    frameAt(road, ms, { loop: true, round }).sounds.find((one) => one.clip.id === id);
+
+  it("goes from the last picture to the first with no black", () => {
+    const frame = frameAt(road, 500, { loop: true, round: 1 });
+    expect(frame.veil).toBeUndefined();
+    expect(frame.pictures.map((one) => [one.clip.id, one.opacity])).toEqual([
+      ["b", 1],
+      ["a", 0.5],
+    ]);
+    expect(frameAt(road, 500, { loop: true }).veil?.color).toBe("black");
+  });
+
+  it("keeps the last picture on until the first one starts", () => {
+    const late = beat(4000, picture("a", 1000, 1000), picture("b", 2000, 2000));
+    expect(frameAt(late, 500).pictures).toEqual([]);
+    expect(frameAt(late, 500, { loop: true, round: 1 }).pictures.map((one) => one.clip.id)).toEqual(
+      ["b"],
+    );
+  });
+
+  it("plays a bed of the whole beat straight on, and fades out one that is not", () => {
+    expect(level(100, 0, "wind")?.gain).toBeCloseTo(0.1);
+    expect(level(100, 1, "wind")).toMatchObject({ gain: 1, offsetMs: 6100 });
+    expect(level(5700, 0, "tune")?.gain).toBeCloseTo(0.5);
+    expect(frameAt(road, 5700).sounds.find((one) => one.clip.id === "tune")?.gain).toBe(1);
+    expect(level(100, 1, "tune")).toBeUndefined();
+  });
+
+  it("goes to black from the beat before when there is one", () => {
+    expect(frameAt(road, 100).veil?.opacity).toBe(1);
+    expect(frameAt(road, 100, { over: true }).veil?.opacity).toBeCloseTo(0.2);
+  });
+});
