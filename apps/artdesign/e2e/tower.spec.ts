@@ -144,10 +144,11 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   );
   for (const clip of ["wolves", "doorways"])
     expect(Math.abs((seen[clip] ?? 0) - 3.5)).toBeLessThan(0.6);
-  // The doorways last 13 s. On a slow computer the picture, and so this, can take longer.
+  // The doorways last 13 s. On a slow computer the picture, and so this, can take longer. A clip that
+  // goes out late, as allowed above, is put back on time and lasts that much less.
   const [, , doorways, restore] = asked;
   const lasted = (restore?.at ?? 0) - (doorways?.at ?? 0);
-  expect(lasted).toBeGreaterThan(12.4);
+  expect(lasted).toBeGreaterThan(12);
   expect(lasted).toBeLessThan(16);
   await tower(page).click();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
@@ -164,6 +165,8 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
 test("full-screen Play shows the desk's unsaved beat alone, and takes the Tower", async ({
   page,
 }) => {
+  // Two windows, and one plays full screen: a computer without a graphics card draws a frame a second.
+  test.setTimeout(90_000);
   await page.goto(CAMPFIRE);
   await connect(page);
   const timeline = page.getByRole("region", { name: "Timeline" });
@@ -185,12 +188,11 @@ test("full-screen Play shows the desk's unsaved beat alone, and takes the Tower"
   await expect(timeline.getByText("Playing in another window")).toBeVisible();
   // Due 3 s in, and a slow computer begins late.
   await expect.poll(() => words(asked), { timeout: 15_000 }).toEqual(["play", "send doorways"]);
-  await tv.screenshot({ path: test.info().outputPath("playing.png") });
+  // Paused at once: a picture of it playing can take a slow computer longer than the beat has left.
+  await tv.keyboard.press("Space");
+  await expect.poll(() => words(asked).at(-1), { timeout: 15_000 }).toBe("rest");
   // The author's copy is only read.
   await expect(page.getByRole("button", { name: "Save the beat" })).toBeVisible();
-
-  await tv.keyboard.press("Space");
-  await expect.poll(() => words(asked).at(-1)).toBe("rest");
   // The workshop has no fire sound yet. The TV says so once it stands still, and the desk hears it.
   await expect(tv.getByRole("alert").first()).toContainText("amb.campfire");
   await tv.screenshot({ path: test.info().outputPath("paused.png") });
