@@ -7,10 +7,10 @@ Files in this folder:
 
 | File | What |
 | --- | --- |
-| `moodboard.png` | Existing art + palette swatches + font samples |
+| `moodboard.png` *(archived)* | Existing art + palette swatches + font samples — moved out of the repo to Bob's backup folder (`/Users/bobpaksi/Library/CloudStorage/OneDrive-Personal/Backups/BloodTower/docs/art-direction/moodboard.png`) |
 | `mocks/story-board-v4.1.html` | **Locked Story board reference** (v4.1, §4b): open it in a browser; `?state=`, `?groups=`, `?ids=1` pick what it shows |
-| `mocks/story-board-1920x1080.png` | Earlier Story board mock (before v4.1; layout superseded by §4b) |
-| `mocks/ipad-2048x1536.png` | iPad mock (one hunter tab) |
+| `mocks/story-board-1920x1080.png` *(archived)* | Earlier Story board mock (before v4.1; layout superseded by §4b) — moved to Bob's backup folder (`.../docs/art-direction/mocks/story-board-1920x1080.png`) |
+| `mocks/ipad-2048x1536.png` *(archived)* | iPad mock (one hunter tab) — moved to Bob's backup folder (`.../docs/art-direction/mocks/ipad-2048x1536.png`) |
 | `mocks/story-board.html`, `mocks/ipad.html`, `mocks/moodboard.html` | Static HTML/CSS source of the above (uses the real kit art by relative path) |
 | `mocks/render.py` | Playwright (python) renderer for the three PNGs |
 | `tokens.css` | Drop-in CSS tokens, frames and keyframes for Wright |
