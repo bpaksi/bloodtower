@@ -164,15 +164,18 @@ export function maskIssues(pack: MergedPack): CompileIssue[] {
 
 /**
  * EF-7: a mask with no picture yet, such as after its painting was replaced. A release refuses it.
- * A dev compile leaves the mask and its effects out, so the new painting still plays.
+ * One that names a file which is not there (`missing`) is the same. A dev compile leaves the mask and its effects out, so the new painting still plays.
  */
 export function withoutEmptyMasks(
   pack: MergedPack,
   mode: CompileMode,
+  missing: ReadonlySet<string>,
 ): { pack: MergedPack; issues: CompileIssue[] } {
   const empty = new Set(
     Object.entries(pack.assets).flatMap(([id, asset]) =>
-      asset.type === "atomic" && asset.mask_of !== undefined && asset.file === undefined
+      asset.type === "atomic" &&
+      asset.mask_of !== undefined &&
+      (asset.file === undefined || missing.has(id))
         ? [id]
         : [],
     ),

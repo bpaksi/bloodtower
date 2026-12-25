@@ -194,7 +194,8 @@ export async function checkSources(
     source.kind === "story" && base !== undefined
       ? mergePacks(base, source)
       : mergePacks(source as SourceBasePack);
-  const kept = withoutEmptyMasks(pack, mode);
+  const files = await mediaIssues(pack, dirs, mode);
+  const kept = withoutEmptyMasks(pack, mode, files.missing);
   const issues = [
     ...found,
     ...storyIssues(pack),
@@ -207,7 +208,6 @@ export async function checkSources(
   ];
   const runtime = runtimePackSchema.safeParse(runtimeOf(kept.pack));
   if (!runtime.success) issues.push(...schemaIssues(runtime.error, pack.id, "runtime-schema"));
-  const files = await mediaIssues(pack, dirs, mode);
   issues.push(...files.issues);
   return {
     ...(runtime.success ? { runtime: runtime.data } : {}),

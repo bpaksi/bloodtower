@@ -223,6 +223,17 @@ describe("compiling effects, masks and endings (decision 0007)", () => {
     expect(release.errors.map((item) => item.rule)).toEqual(["EF-7"]);
   });
 
+  it("treats a mask whose file is not there like one with no picture (EF-7)", async () => {
+    const pack = lit({ lamp: { ...lamp, file: "img/gone.png" } });
+    const dev = await compile(pack);
+    expect(dev.errors).toEqual([]);
+    expect(dev.warnings.map((item) => item.rule).sort()).toEqual(["A1-19", "EF-7"]);
+    expect(manifest().assets).not.toHaveProperty("lamp");
+    expect(manifest().assets.arrive).toMatchObject({ clips: { length: beat.clips.length } });
+    const release = await compile(pack, "release");
+    expect(release.errors.map((item) => item.rule).sort()).toEqual(["A1-19", "EF-7"]);
+  });
+
   it("does not light a story's own painting with the base's mask (EF-4)", async () => {
     write("src/pack.json", JSON.stringify(lit()));
     write("story/img/hall.png", solid());

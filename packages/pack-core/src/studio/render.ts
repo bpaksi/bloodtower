@@ -98,10 +98,21 @@ async function recordTake(pack: StudioPack, item: JobItem, file: string): Promis
   await saveStudioPack(pack);
 }
 
+/** After this no take can be recorded: every later save is refused the same way. */
+const packChanged = (error: unknown): boolean =>
+  error instanceof StudioError && error.code === STUDIO_CODE.changed;
+
+const stopped = (result: MakeResult, rest: readonly JobItem[]): MakeResult => {
+  const reason = "stopped, because pack.json was changed meanwhile";
+  result.skipped.push(...rest.map(({ id }) => ({ id, reason })));
+  return result;
+};
+
 /**
  * Render every asset this pack is missing with `renderer`. Each new file is recorded in
  * `pack.json` as a draft as soon as it is made, so a later failure keeps the earlier takes.
- * A failed asset is reported and the render goes on.
+ * A failed asset is reported and the render goes on, unless `pack.json` was changed by someone else:
+ * then nothing more could be recorded, so nothing more is made.
  */
 export async function renderPack(
   pack: StudioPack,
@@ -109,7 +120,8 @@ export async function renderPack(
   options: { only?: Only | undefined; dryRun?: boolean } = {},
 ): Promise<MakeResult> {
   const result: MakeResult = { made: [], failed: [], skipped: [] };
-  for (const item of await makeableItems(pack, options.only)) {
+  const items = await makeableItems(pack, options.only);
+  for (const [index, item] of items.entries()) {
     if (options.dryRun) {
       result.skipped.push({ id: item.id, reason: "dry run" });
       continue;
@@ -144,6 +156,7 @@ export async function renderPack(
         code: error instanceof StudioError ? error.code : STUDIO_CODE.renderFailed,
         message: errorText(error),
       });
+      if (packChanged(error)) return stopped(result, items.slice(index + 1));
     }
   }
   return result;
@@ -164,7 +177,8 @@ export async function importMedia(
     throw new StudioError(STUDIO_CODE.badImport, `cannot read ${from}: ${errorText(error)}`);
   }
   const result: MakeResult = { made: [], failed: [], skipped: [] };
-  for (const item of await makeableItems(pack, options.only)) {
+  const items = await makeableItems(pack, options.only);
+  for (const [index, item] of items.entries()) {
     const extensions = MEDIA_EXTENSIONS[item.kind] ?? [];
     try {
       const ext = await writtenFile(join(from, item.id), extensions);
@@ -189,6 +203,7 @@ export async function importMedia(
         code: error instanceof StudioError ? error.code : STUDIO_CODE.badImport,
         message: errorText(error),
       });
+      if (packChanged(error)) return stopped(result, items.slice(index + 1));
     }
   }
   return result;
