@@ -9,6 +9,7 @@ import {
   beganFrom,
   begin,
   type Draft,
+  goesOnAs,
   type History,
   isDirty,
   type Kept,
@@ -209,7 +210,10 @@ export function useBeat(input: {
     redo: useCallback(() => setHistory(redo), []),
     /** The pack holds this copy now. */
     saved: (ref: string | undefined) => {
-      setHistory((now) => savedAt(now, draft));
+      setHistory((now) => {
+        const next = savedAt(now, draft);
+        return ref === undefined || draft === null ? next : goesOnAs(next, variant?.ref, ref);
+      });
       for (const id of Object.keys(draft?.pieces ?? {})) written.current.set(id, rows);
       const pool = variant?.pool ?? input.pool;
       const at = variant === undefined ? -1 : refs.indexOf(variant.pool ?? variant.ref);
@@ -227,7 +231,9 @@ export function useBeat(input: {
         ref !== undefined && older !== undefined
           ? beganFrom({ ref }, next, older, storedValue).values
           : {};
-      if (ref !== undefined && draft !== null) held[ref] = draft.timeline;
+      if (ref !== undefined && draft !== null)
+        held[ref] =
+          nowOf(goesOnAs(begin(draft.timeline), variant?.ref, ref))?.timeline ?? draft.timeline;
       if (pool !== undefined && isObject(list) && Array.isArray(list.refs))
         held[pool] = {
           ...list,

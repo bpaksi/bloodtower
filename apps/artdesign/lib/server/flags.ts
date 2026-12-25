@@ -71,8 +71,8 @@ async function readGame(folder: string): Promise<Omit<Flags, "flags"> & { flags:
 
 /** What ArtDesign keeps: the flags that are done, and by pack the beats each flag was found on. */
 type Kept = { done: Record<string, true>; places: Record<string, Record<string, Places>> };
-/** By beat, which one of what it can play. */
-type Places = Record<string, number>;
+/** By beat: the asset the flag was last on, and all the beat could play when that was last looked at. */
+type Places = Record<string, { ref: string; refs: string[] }>;
 const keptFile = (root: string) => join(root, "flags.json");
 async function readKept(root: string): Promise<Kept> {
   const file = keptFile(root);
@@ -87,39 +87,55 @@ async function readKept(root: string): Promise<Kept> {
   }
 }
 
-/** Every beat that plays an asset, by that asset. */
-function playersOf(bindings: Workspace["active"]["bindings"], assets: Assets) {
-  const players = new Map<string, Places>();
-  for (const { id, refs } of bindings)
-    for (const [at, { ref }] of variantsOf(refs, assets).entries()) {
-      const places = players.get(ref) ?? {};
-      places[id] ??= at;
-      players.set(ref, places);
-    }
-  return players;
+/** What each beat can play, by beat. */
+const playedBy = (bindings: Workspace["active"]["bindings"], assets: Assets) =>
+  new Map(bindings.map(({ id, refs }) => [id, variantsOf(refs, assets).map(({ ref }) => ref)]));
+
+/**
+ * Where a flag stands now, to keep. The asset decides, first the one it was last on. Its place in the
+ * beat counts only when nothing but that asset changed there, which is what a save under a new name
+ * does. A version that was turned off is kept too: no other one takes its flags, and it may come back.
+ */
+function findPlaces(beats: ReadonlyMap<string, string[]>, was: Places, ref: string | undefined) {
+  const found: Places = {};
+  for (const [beat, old] of Object.entries(was)) {
+    const refs = beats.get(beat);
+    if (refs === undefined) continue;
+    const at = old.refs.indexOf(old.ref);
+    const renamed =
+      at >= 0 &&
+      refs.length === old.refs.length &&
+      refs.every((one, i) => i === at || one === old.refs[i]);
+    const now = [old.ref, ref, renamed ? refs[at] : undefined].find(
+      (one) => one !== undefined && refs.includes(one),
+    );
+    found[beat] = { ref: now ?? old.ref, refs };
+  }
+  if (ref !== undefined && !Object.values(found).some((one) => one.refs.includes(one.ref)))
+    for (const [beat, refs] of beats) if (refs.includes(ref)) found[beat] = { ref, refs };
+  return found;
 }
 
 /** Put each flag on its beat, and keep what was found. A later save can give the beat another asset. */
 async function place(root: string, ws: Workspace, flags: readonly Flag[]) {
   const pack = ws.active.id;
   const assets = assetsOf(ws.rows);
-  const here = playersOf(ws.active.bindings, assets);
+  const beats = playedBy(ws.active.bindings, assets);
   const kept = await readKept(root);
   const before = JSON.stringify(kept);
-  const beats = new Set(ws.active.bindings.map(({ id }) => id));
   const placed = flags.flatMap((flag): PlacedFlag[] => {
     const ref = flag.beat?.ref ?? undefined;
-    const was = kept.places[flag.id]?.[pack];
-    const known = was && Object.keys(was).some((beat) => beats.has(beat)) ? was : undefined;
-    const found = known ?? (ref === undefined ? undefined : here.get(ref));
+    const was = kept.places[flag.id]?.[pack] ?? {};
+    const found = findPlaces(beats, was, ref);
+    const places = Object.entries(found).flatMap(([beat, { ref: one, refs }]) =>
+      refs.includes(one) ? [{ beat, variant: refs.indexOf(one) }] : [],
+    );
+    const known = Object.keys(found).length > 0;
     // The base pack's beats are flagged from any story, and a story has only its own. A flag from
     // before any story began is shown with the base pack.
     const mine = flag.story?.id === pack;
-    if (!mine && (ws.mode === "story" || (found === undefined && flag.story !== null))) return [];
-    if (found && !known) kept.places[flag.id] = { ...kept.places[flag.id], [pack]: found };
-    const places = Object.entries(found ?? {}).flatMap(([beat, variant]) =>
-      beats.has(beat) ? [{ beat, variant }] : [],
-    );
+    if (!mine && (ws.mode === "story" || (!known && flag.story !== null))) return [];
+    if (known) kept.places[flag.id] = { ...kept.places[flag.id], [pack]: { ...was, ...found } };
     const inBase =
       ws.mode === "story" &&
       ref !== undefined &&
@@ -131,7 +147,9 @@ async function place(root: string, ws: Workspace, flags: readonly Flag[]) {
           ? "No beat was on the TV."
           : inBase
             ? "It is on a beat of the base pack. Open that pack to see it there."
-            : `Its beat, ${flag.beat.name}, is no longer in this pack.`;
+            : known
+              ? `Its beat, ${flag.beat.name}, no longer plays the version it was on.`
+              : `Its beat, ${flag.beat.name}, is no longer in this pack.`;
     return [{ ...flag, places, done: Object.hasOwn(kept.done, flag.id), ...(why ? { why } : {}) }];
   });
   if (JSON.stringify(kept) !== before) await writeWork(root, keptFile(root), kept);
@@ -153,8 +171,8 @@ export async function flagsFor(
 }
 
 /**
- * Before a save gives a beat another asset, find the flags on the one it had. The caller holds
- * `serialize`. A flag never stops a save, so what goes wrong comes back as words.
+ * Before a save gives a beat another asset, or turns one off, find the flags on the one it had. The
+ * caller holds `serialize`. A flag never stops a save, so what goes wrong comes back as words.
  */
 export async function keepPlaces(
   config: Config,
@@ -169,7 +187,7 @@ export async function keepPlaces(
   } catch (error) {
     const code = error instanceof GfError ? error.code : "GF_INTERNAL";
     console.error(`[${code}] flags before a save: ${errorText(error)}`);
-    return `The beat is saved, but its flags could not be read first, so one may have lost its beat. ${errorText(error)}`;
+    return `Saved, but the flags from play could not be read first, so one may have lost its beat. ${errorText(error)}`;
   }
 }
 

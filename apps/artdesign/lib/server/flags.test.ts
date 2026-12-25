@@ -116,6 +116,56 @@ describe("which beat", () => {
     await save("again", "hall-scene");
     expect((await read()).flags[0]?.places).toEqual([{ beat: "again", variant: 1 }]);
   });
+  describe("a beat with several versions", () => {
+    const pool = (...refs: string[]) =>
+      change(packs.baseDir, () => ({
+        beats: [beats[0], { id: "again", beat: "space.arrive", scope: {}, pool: { refs } }],
+      }));
+    const at = async () => (await read()).flags[0];
+
+    it("keeps to its version when another one goes, comes or moves", async () => {
+      pool("hall-line", "hall-scene", "hall-chain");
+      game(flag({ ref: "hall-scene" }));
+      expect((await at())?.places).toEqual([{ beat: "again", variant: 1 }]);
+      pool("hall-scene", "hall-chain");
+      expect((await at())?.places).toEqual([{ beat: "again", variant: 0 }]);
+      pool("hall-line", "hall-chain", "hall-scene");
+      expect((await at())?.places).toEqual([{ beat: "again", variant: 2 }]);
+    });
+    it("keeps to it after a save gave it a new asset, too", async () => {
+      game(flag({ ref: "hall-scene" }));
+      await read();
+      const { ref } = (await save("again", "hall-scene")) as { ref: string };
+      await keepPlaces(packs.config, "base", root, folder);
+      pool(ref);
+      expect((await at())?.places).toEqual([{ beat: "again", variant: 0 }]);
+    });
+    it("stays on the beat that was saved, though another one still plays the old asset", async () => {
+      pool("hall-line", "hall-chain");
+      game(flag({ ref: "hall-chain" }));
+      const both = [
+        { beat: "arrive", variant: 0 },
+        { beat: "again", variant: 1 },
+      ];
+      expect((await at())?.places).toEqual(both);
+      await save("arrive", "hall-chain");
+      expect((await at())?.places).toEqual(both);
+    });
+    it("goes to no other version when its own is off, can still be read, and comes back", async () => {
+      const story = { id: "ruined-keep", version: "0.1.0" };
+      game(flag({ ref: "hall-scene" }, { story }));
+      await read();
+      pool("hall-line");
+      expect(await at()).toMatchObject({
+        places: [],
+        why: "Its beat, space.arrive, no longer plays the version it was on.",
+      });
+      pool("hall-line", "hall-chain");
+      expect((await at())?.places).toEqual([]);
+      pool("hall-scene", "hall-line");
+      expect((await at())?.places).toEqual([{ beat: "again", variant: 0 }]);
+    });
+  });
   it("never stops a save, and says what went wrong", async () => {
     mkdirSync(join(folder, "flags.jsonl"), { recursive: true });
     expect(await keepPlaces(packs.config, "base", root, folder)).toContain("could not be read");
