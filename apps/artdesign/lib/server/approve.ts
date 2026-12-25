@@ -8,14 +8,14 @@ import { GfError } from "../errors.ts";
 import { assetOf, editableRow, saveAsset } from "./authoring.ts";
 import type { Config } from "./config.ts";
 import { openWorkspace } from "./packs.ts";
-import { assetRevision } from "./review.ts";
+import { assetRevision, isTowerCue } from "./review.ts";
 
 /** The confirmation the Approve button sends. Anything else is refused. */
 export const APPROVE_CONFIRM = "final";
 
 /**
  * Approve one draft media asset of the open pack to `final`. Refuses without the confirmation,
- * for an asset with no file, for an asset that is not a draft, and (story mode) for a base row.
+ * for an asset with no file unless it is a Tower cue, which needs none, for an asset that is not a draft, and (story mode) for a base row.
  */
 export async function approveAsset(
   config: Config,
@@ -33,7 +33,7 @@ export async function approveAsset(
   const ws = await openWorkspace(config, packId);
   const row = editableRow(ws, rowKey);
   const asset = assetOf(row, "atomic");
-  if (typeof asset.file !== "string") {
+  if (typeof asset.file !== "string" && !isTowerCue(asset)) {
     throw new GfError("GF_NOT_EDITABLE", `${row.id} has no file yet; there is nothing to approve.`);
   }
   if (asset.status !== "draft") {

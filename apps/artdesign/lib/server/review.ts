@@ -4,12 +4,16 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import type { StackLayer } from "@dark-tower/pack-core";
+import { type StackLayer, towerPieceSchema } from "@dark-tower/pack-core";
 import { compilePack } from "@dark-tower/pack-core/compiler";
 import { errorText, GfError } from "../errors.ts";
 import { isObject } from "../objects.ts";
 import { isPointer } from "./media-file.ts";
 import { resolveInside, type Workspace } from "./packs.ts";
+
+/** A cue that says what the Tower does. An old word for one says nothing an author can judge. */
+export const isTowerCue = (asset: Record<string, unknown>): boolean =>
+  asset.kind === "tower_cue" && towerPieceSchema.safeParse(asset.tower).success;
 
 export function revision(file: string, data: Buffer) {
   return createHash("sha256").update(file).update("\0").update(data).digest("hex");
@@ -25,12 +29,15 @@ export async function takeRevision(ws: Workspace, file: string) {
 
 /**
  * What an approval is for: a piece's file, and every image of the stack laid over it. The part before
- * the dot is the file's own, which is what the media route checks.
+ * the dot is the file's own, which is what the media route checks. A Tower cue has no file: its
+ * approval is for what it makes the Tower do.
  */
 export async function assetRevision(
   ws: Workspace,
-  asset: { file?: unknown; stack?: unknown },
+  asset: { kind?: unknown; tower?: unknown; file?: unknown; stack?: unknown },
 ): Promise<string> {
+  if (asset.kind === "tower_cue")
+    return revision("tower", Buffer.from(JSON.stringify(asset.tower)));
   const own = await takeRevision(ws, String(asset.file));
   if (!Array.isArray(asset.stack)) return own;
   const layers = [];
@@ -72,18 +79,15 @@ export async function releaseSnapshot(ws: Workspace) {
   });
   const revisions: Record<string, string> = {};
   for (const row of ws.rows) {
-    if (
-      row.section !== "assets" ||
-      row.status !== "draft" ||
-      !row.media ||
-      row.media.pack !== ws.active.id
-    )
-      continue;
+    if (row.section !== "assets" || row.status !== "draft" || row.suppressed) continue;
+    const value = isObject(row.value) ? row.value : {};
+    const cue = isTowerCue(value) && !row.readOnly;
+    if (!cue && row.media?.pack !== ws.active.id) continue;
     try {
-      revisions[row.key] = await assetRevision(ws, {
-        file: row.media.file,
-        stack: isObject(row.value) ? row.value.stack : undefined,
-      });
+      revisions[row.key] = await assetRevision(
+        ws,
+        cue ? value : { file: row.media?.file, stack: value.stack },
+      );
     } catch (error) {
       console.error("[GF_MEDIA_READ]", errorText(error));
       report.errors.push({

@@ -57,7 +57,8 @@ export type Workspace = {
   rows: Row[];
 };
 
-async function readRaw(dir: string): Promise<unknown> {
+/** A pack folder's pack.json, as it is stored. */
+export async function readPackFile(dir: string): Promise<unknown> {
   const file = join(dir, PACK_FILE);
   let text: string;
   try {
@@ -74,7 +75,7 @@ async function readRaw(dir: string): Promise<unknown> {
 
 async function summarize(dir: string): Promise<PackSummary> {
   try {
-    const raw = (await readRaw(dir)) as Record<string, unknown> | null;
+    const raw = (await readPackFile(dir)) as Record<string, unknown> | null;
     const str = (value: unknown) => (typeof value === "string" ? value : undefined);
     const kind = raw?.kind === "base" || raw?.kind === "story" ? raw.kind : undefined;
     return {
@@ -155,7 +156,7 @@ export async function readAuthoring(dir: string): Promise<Authoring> {
 }
 
 async function load(dir: string): Promise<Loaded<SourcePack>> {
-  const raw = await readRaw(dir);
+  const raw = await readPackFile(dir);
   const parsed = sourcePackSchema.safeParse(raw);
   if (!parsed.success) {
     const issues = parsed.error.issues
