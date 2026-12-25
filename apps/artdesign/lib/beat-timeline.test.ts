@@ -119,18 +119,18 @@ describe("an older beat as a timeline", () => {
   it("plays a composite's layers together and lets its sound finish", () => {
     const { timeline } = read("shout");
     expect(timeline.durationMs).toBe(9000);
-    expect(rowsOfBeat(timeline).map((row) => row.label)).toEqual([
+    expect(rowsOfBeat(timeline, assets).map((row) => row.label)).toEqual([
       "Picture",
       "Dialogue",
-      "Effects",
+      "Sound effects",
       "Tower",
     ]);
   });
 
   it("shows one row for one sound, and none for nothing", () => {
-    expect(rowsOfBeat(read("crow").timeline)).toHaveLength(1);
+    expect(rowsOfBeat(read("crow").timeline, assets)).toHaveLength(1);
     expect(read("none").stored).toBe("empty");
-    expect(rowsOfBeat(read(undefined).timeline)).toEqual([]);
+    expect(rowsOfBeat(read(undefined).timeline, assets)).toEqual([]);
     const bed = read("wind").timeline;
     expect(bed.durationMs).toBeGreaterThan(0);
     expect(bed.clips).toHaveLength(1);

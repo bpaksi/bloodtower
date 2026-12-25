@@ -2,18 +2,28 @@
 // one, or says in words why it cannot. Times move in tenths of a second and stick to the edges of
 // other pieces and to the playhead. Pure.
 
-import { transitionMs } from "@dark-tower/pack-core";
 import {
+  type Ending,
+  type PictureTransition,
+  type Place,
+  transitionMs,
+  VISUAL_RULES,
+  type VisualKind,
+} from "@dark-tower/pack-core";
+import {
+  type Assets,
   type BeatClip,
   type BeatTimeline,
   type CameraClip,
   clipOf,
   type DialogueClip,
+  laneOf,
   type Move,
   OLD_BED_FADE_MS,
   type PictureClip,
   type SoundClip,
   spanOf,
+  TOWER_CLIP_MS,
   type Track,
   type TransitionKind,
   type VisualClip,
@@ -59,6 +69,21 @@ export const inRow = (timeline: BeatTimeline, track: Track, row = 0): BeatClip[]
   timeline.clips
     .filter((clip) => clip.track === track && rowOf(clip) === row)
     .sort((a, b) => spanOf(a, timeline).start - spanOf(b, timeline).start);
+
+/**
+ * The other clips a clip shares its row with, so none may lie over another. Movements and effects of two
+ * pictures may, as the pictures do. A Tower sound is only a start, so it is in nobody's way.
+ */
+function matesOf(timeline: BeatTimeline, clip: BeatClip, assets: Assets): BeatClip[] {
+  const lane = laneOf(clip, assets);
+  if (lane === "sound") return [];
+  return inRow(timeline, clip.track, rowOf(clip)).filter(
+    (mate) =>
+      mate.id !== clip.id &&
+      laneOf(mate, assets) === lane &&
+      !("picture" in clip && "picture" in mate && mate.picture !== clip.picture),
+  );
+}
 
 export const picturesOf = (timeline: BeatTimeline): PictureClip[] =>
   inRow(timeline, "picture").filter((clip) => clip.track === "picture");
@@ -248,8 +273,6 @@ const done = (
 
 const GONE: Refused = { refused: "That piece is not on the timeline any more." };
 
-const EFFECT_STAYS = "An effect on a picture cannot be changed here yet. It can be removed.";
-
 export type Change = "move" | "start" | "end";
 export type Snap = { playhead: number; zoom: number };
 
@@ -263,29 +286,28 @@ export function moveClip(
   change: Change,
   to: number,
   snap?: Snap,
+  /** What each Tower clip does is in the piece it plays. */
+  assets: Assets = {},
 ): EditResult {
   const clip = clipOf(timeline, id);
   if (clip === undefined) return GONE;
   if (clip.track === "mouth") return { refused: "A mouth moves with its line. Move the line." };
-  if (clip.track === "visual") return { refused: EFFECT_STAYS };
+  const cue = laneOf(clip, assets) === "sound";
+  if (cue && change !== "move")
+    return { refused: "The Tower plays a sound to its end. Only its start can be moved." };
   const { start, end } = spanOf(clip, timeline);
   const length = end - start;
 
   let low = 0;
   let high = MOST_MS;
-  if (clip.track === "camera") {
+  if (clip.track === "camera" || clip.track === "visual") {
     const picture = clipOf(timeline, clip.picture);
     if (picture?.track !== "picture") return GONE;
     low = picture.startMs;
     high = picture.startMs + picture.durationMs;
   }
   // The clip was between these two, and it stays between them.
-  const mates = inRow(timeline, clip.track, rowOf(clip)).filter(
-    (mate) =>
-      mate.id !== id &&
-      // Movements of two pictures may overlap, as the pictures do.
-      !(clip.track === "camera" && mate.track === "camera" && mate.picture !== clip.picture),
-  );
+  const mates = matesOf(timeline, clip, assets);
   const before = mates.filter((mate) => middle(mate, timeline) < (start + end) / 2).at(-1);
   const after = mates.find((mate) => middle(mate, timeline) >= (start + end) / 2);
   if (before) {
@@ -310,7 +332,10 @@ export function moveClip(
         snap.playhead,
         ...timeline.clips
           .filter((other) => other.id !== id && !tied(other, id))
-          .flatMap((other) => Object.values(spanOf(other, timeline))),
+          .flatMap((other) => {
+            const { start, end } = spanOf(other, timeline);
+            return laneOf(other, assets) === "sound" ? [start] : [start, end];
+          }),
       ]
     : [];
   const stick = (at: number): number => {
@@ -325,7 +350,7 @@ export function moveClip(
     next.end = inTenths(stick(to), start + LEAST_MS, Math.max(start + LEAST_MS, high));
   } else {
     let at = stick(to);
-    if (at === to) at = stick(to + length) - length;
+    if (at === to && !cue) at = stick(to + length) - length;
     at = inTenths(at, low, Math.max(low, high - length));
     next = { start: at, end: at + length };
   }
@@ -334,10 +359,24 @@ export function moveClip(
   const moved: BeatClip =
     clip.track === "camera"
       ? { ...clip, fit: false, ...time }
-      : clip.track === "picture" || clip.track === "dialogue" || clip.track === "tower"
-        ? { ...clip, ...time }
-        : { ...clip, ...time, ...cappedFades(clip, time.durationMs) };
+      : clip.track === "visual"
+        ? movedEffect(clip, start, time, change)
+        : clip.track === "picture" || clip.track === "dialogue" || clip.track === "tower"
+          ? { ...clip, ...time }
+          : { ...clip, ...time, ...cappedFades(clip, time.durationMs) };
   return done(timeline, replace(timeline, moved), { select: id });
+}
+
+/** A figure's one pass goes with its clip, and stays inside it. */
+function movedEffect(
+  clip: VisualClip,
+  from: number,
+  time: { startMs: number; durationMs: number },
+  change: Change,
+): VisualClip {
+  if (clip.atMs === undefined) return { ...clip, ...time };
+  const at = clip.atMs + (change === "move" ? time.startMs - from : 0);
+  return { ...clip, ...time, atMs: clamp(at, time.startMs, time.startMs + time.durationMs - 1) };
 }
 
 const middle = (clip: BeatClip, timeline: BeatTimeline): number => {
@@ -357,10 +396,11 @@ export function splitClip(timeline: BeatTimeline, id: string, at: number): EditR
     return {
       refused:
         clip.track === "tower"
-          ? "A Tower cue is one moment, so it cannot be split."
+          ? "A Tower piece cannot be split. Add another one."
           : "A line is one recording, so it cannot be split.",
     };
-  if (clip.track === "visual") return { refused: EFFECT_STAYS };
+  if (clip.track === "visual" && clip.atMs !== undefined)
+    return { refused: "It passes once, so there is nothing to split." };
   const { start, end } = spanOf(clip, timeline);
   const cut = tenth(at);
   if (cut - start < LEAST_MS || end - cut < LEAST_MS)
@@ -383,10 +423,21 @@ export function splitClip(timeline: BeatTimeline, id: string, at: number): EditR
             { ...clip, ...a },
             { ...clip, id: second, ...b, in: undefined },
           ]
-        : [
-            { ...clip, ...a, ...cappedFades(clip, a.durationMs), fadeOutMs: undefined },
-            { ...clip, id: second, ...b, ...cappedFades(clip, b.durationMs), fadeInMs: undefined },
-          ];
+        : clip.track === "visual"
+          ? [
+              { ...clip, ...a },
+              { ...clip, id: second, ...b },
+            ]
+          : [
+              { ...clip, ...a, ...cappedFades(clip, a.durationMs), fadeOutMs: undefined },
+              {
+                ...clip,
+                id: second,
+                ...b,
+                ...cappedFades(clip, b.durationMs),
+                fadeInMs: undefined,
+              },
+            ];
   // Each half of a picture keeps the part of the movement that played over it, and its effects.
   const extra: BeatClip[] = [];
   const clips = timeline.clips.flatMap((other): BeatClip[] => {
@@ -434,11 +485,19 @@ const plain = <T extends object>(value: T): T =>
   Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 
 /** Take a clip off. Its row goes with the last piece on it. */
-export function removeClip(timeline: BeatTimeline, id: string, name: string): EditResult {
+export function removeClip(
+  timeline: BeatTimeline,
+  id: string,
+  name: string,
+  assets: Assets = {},
+): EditResult {
   const clip = clipOf(timeline, id);
   if (clip === undefined) return GONE;
   const next = { ...timeline, clips: timeline.clips.filter((other) => other.id !== id) };
-  const emptied = inRow(next, clip.track, rowOf(clip)).length === 0;
+  const lane = laneOf(clip, assets);
+  const emptied = !inRow(next, clip.track, rowOf(clip)).some(
+    (other) => laneOf(other, assets) === lane,
+  );
   return done(timeline, next, {
     select: null,
     said: emptied
@@ -456,7 +515,9 @@ export type NewPiece =
       voice?: string | undefined;
       lengthMs: number;
     }
-  | { track: "ambience" | "music" | "effects"; ref: string; lengthMs?: number | undefined };
+  | { track: "ambience" | "music" | "effects"; ref: string; lengthMs?: number | undefined }
+  /** Lights last. A sound is a start, and its length only says how long it is drawn. */
+  | { track: "tower"; lane: "lights" | "sound"; ref: string; lengthMs?: number | undefined };
 
 /**
  * Add a piece at the playhead. It shortens the piece it lands on, or goes to the next free place. A
@@ -467,6 +528,7 @@ export function addClip(
   piece: NewPiece,
   at: number,
   where: { row?: number | undefined; newRow?: boolean | undefined } = {},
+  assets: Assets = {},
 ): EditResult {
   const { track } = piece;
   const id = freshId(timeline, KIND[track]);
@@ -474,7 +536,11 @@ export function addClip(
 
   const rows = timeline.clips.filter((clip) => clip.track === track).map(rowOf);
   const row = where.newRow ? Math.max(-1, ...rows) + 1 : (where.row ?? 0);
-  const mates = inRow(timeline, track, row).filter(isTimed);
+  const mates = inRow(timeline, track, row)
+    .filter(isTimed)
+    .filter((mate) => track !== "tower" || laneOf(mate, assets) === piece.lane)
+    // A Tower sound is only a start, so there is room for it everywhere.
+    .filter(() => track !== "tower" || piece.lane !== "sound");
   const fills = track === "picture" || track === "ambience" || track === "music";
   const whole = Math.max(timeline.durationMs, 0) || EMPTY_BEAT_MS;
   let from = mates.length === 0 && fills ? 0 : tenth(clamp(at, 0, MOST_MS));
@@ -497,7 +563,13 @@ export function addClip(
   }
   const next = mates.find((clip) => clip.startMs >= from && clip.id !== under?.id);
   const wanted = "lengthMs" in piece && piece.lengthMs !== undefined ? piece.lengthMs : undefined;
-  const length = wanted ?? (track === "effects" ? NEW_EFFECT_MS : undefined);
+  const usual =
+    track === "effects" || track === "tower"
+      ? track === "tower" && piece.lane === "sound"
+        ? TOWER_CLIP_MS
+        : NEW_EFFECT_MS
+      : undefined;
+  const length = wanted ?? usual;
   if (length !== undefined && !fills) to = from + Math.max(LEAST_MS, length);
   if (next) to = Math.min(to, next.startMs);
   if (fills && to - from < LEAST_MS && !next) to = from + NEW_EFFECT_MS;
@@ -510,16 +582,18 @@ export function addClip(
       ? { id, track, ref: piece.ref, ...time }
       : track === "dialogue"
         ? plain({ id, track, caption: piece.caption, voice: piece.voice, ...time })
-        : {
-            id,
-            track,
-            ...(row === 0 ? {} : { row }),
-            ref: piece.ref,
-            ...time,
-            ...(fills
-              ? { fadeInMs: Math.min(OLD_BED_FADE_MS, Math.floor(time.durationMs / 2)) }
-              : {}),
-          };
+        : track === "tower"
+          ? { id, track, ref: piece.ref, ...time }
+          : {
+              id,
+              track,
+              ...(row === 0 ? {} : { row }),
+              ref: piece.ref,
+              ...time,
+              ...(fills
+                ? { fadeInMs: Math.min(OLD_BED_FADE_MS, Math.floor(time.durationMs / 2)) }
+                : {}),
+            };
   return done(timeline, { ...timeline, clips: [...clips, clip] }, { select: id });
 }
 
@@ -748,3 +822,128 @@ export function setAsset(
         : undefined,
   });
 }
+
+/** Another cue for a Tower clip. Lights keep their time. A sound is drawn as long as it lasts. */
+export function setCue(
+  timeline: BeatTimeline,
+  id: string,
+  ref: string,
+  sound?: { lengthMs: number | undefined } | undefined,
+): EditResult {
+  const clip = clipOf(timeline, id);
+  if (clip?.track !== "tower") return GONE;
+  const next: BeatClip = {
+    ...clip,
+    ref,
+    ...(sound ? { durationMs: Math.max(STEP_MS, sound.lengthMs ?? TOWER_CLIP_MS) } : {}),
+  };
+  return done(timeline, replace(timeline, next), { select: id });
+}
+
+/** Where a new effect stands until the author moves it. */
+const FIRST_PLACE: Partial<Record<VisualKind, Place>> = {
+  light: { x: 0.35, y: 0.3, width: 0.3, height: 0.4 },
+  fire: { x: 0.4, y: 0.45, width: 0.2, height: 0.4 },
+  sparks: { x: 0.35, y: 0.3, width: 0.3, height: 0.5 },
+  figure: { x: 0.3, y: 0.3, width: 0.4, height: 0.5 },
+};
+const MOST_ROWS = 16;
+
+/** Does this kind show nothing without a mask? */
+export const needsMask = (kind: VisualKind): boolean =>
+  VISUAL_RULES[kind].needs.some((group) => group.length === 1 && group[0] === "mask");
+
+/** The first row where nothing of the same picture is in the way, or undefined when all are taken. */
+function freeRow(timeline: BeatTimeline, clip: VisualClip): number | undefined {
+  const { start, end } = spanOf(clip, timeline);
+  for (let row = 0; row < MOST_ROWS; row++) {
+    const taken = matesOf(timeline, { ...clip, row }, {}).some((mate) => {
+      const span = spanOf(mate, timeline);
+      return span.start < end && span.end > start;
+    });
+    if (!taken) return row;
+  }
+  return undefined;
+}
+const onRow = (clip: VisualClip, row: number): VisualClip =>
+  plain({ ...clip, row: row === 0 ? undefined : row });
+const FULL: Refused = { refused: "This picture has as many rows of effects as it can hold." };
+
+/** Add an effect to the picture at the playhead, for as long as that picture. */
+export function addEffect(
+  timeline: BeatTimeline,
+  kind: VisualKind,
+  at: number,
+  mask?: string,
+): EditResult {
+  const picture = pictureAt(timeline, at) ?? picturesOf(timeline)[0];
+  if (picture === undefined) return { refused: "An effect needs a picture. Add one first." };
+  const clip: VisualClip = plain({
+    id: freshId(timeline, kind),
+    track: "visual" as const,
+    picture: picture.id,
+    kind,
+    mask,
+    place: FIRST_PLACE[kind],
+    strength: 1,
+    speed: 1,
+  });
+  const row = freeRow(timeline, clip);
+  if (row === undefined) return FULL;
+  return done(
+    timeline,
+    { ...timeline, clips: [...timeline.clips, onRow(clip, row)] },
+    { select: clip.id },
+  );
+}
+
+export type EffectChange = Partial<
+  Pick<
+    VisualClip,
+    "strength" | "speed" | "color" | "everyMs" | "atMs" | "over" | "place" | "foot" | "mask" | "art"
+  >
+> & {
+  /** As long as its picture, or with times of its own. */
+  fit?: boolean;
+};
+
+/** Change an effect. A field given as `undefined` is taken away. */
+export function setEffect(timeline: BeatTimeline, id: string, change: EffectChange): EditResult {
+  const clip = clipOf(timeline, id);
+  if (clip?.track !== "visual") return GONE;
+  const { fit, ...rest } = change;
+  let next: VisualClip = plain({ ...clip, ...rest });
+  if (fit === false && clip.startMs === undefined) {
+    const { start, end } = spanOf(clip, timeline);
+    next = { ...next, startMs: start, durationMs: end - start };
+  }
+  if (fit === true) {
+    next = plain({ ...next, startMs: undefined, durationMs: undefined });
+    // It is longer now, and may meet another one on its row.
+    const row = freeRow(timeline, next);
+    if (row === undefined) return FULL;
+    if (matesOf(timeline, next, {}).length > 0) next = onRow(next, row);
+  }
+  return done(timeline, replace(timeline, next), { select: id });
+}
+
+/** A place inside the painting, at least a hundredth of it wide and high. */
+export function placeInside({ x, y, width, height }: Place): Place {
+  const share = (value: number, low: number, high: number) =>
+    Math.round(clamp(value, low, high) * 1000) / 1000;
+  const w = share(width, 0.01, 1);
+  const h = share(height, 0.01, 1);
+  return { x: share(x, 0, 1 - w), y: share(y, 0, 1 - h), width: w, height: h };
+}
+
+/** What happens when the beat is over. Holding is what a beat with no ending does. */
+export function setEnding(timeline: BeatTimeline, ending: Ending): EditResult {
+  const { ending: _, ...rest } = timeline;
+  return { timeline: ending.kind === "hold" ? rest : { ...rest, ending } };
+}
+/** How the next beat's first picture comes in, for a Go to. */
+export const endingIn = (
+  kind: PictureTransition,
+  durationMs = NEW_TRANSITION_MS,
+): NonNullable<Extract<Ending, { kind: "go-to" }>["in"]> =>
+  kind === "cut" ? { kind } : { kind, durationMs: tenth(clamp(durationMs, STEP_MS, 4000)) };

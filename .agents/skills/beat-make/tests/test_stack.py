@@ -134,6 +134,38 @@ class StackTest(unittest.TestCase):
         self.assertLess(widths[0], widths[1])
         self.assertLess(widths[1], widths[2])
 
+    def mask(self, name, data):
+        path = os.path.join(self.out, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        said, sys.argv = io.StringIO(), ["stack.py", "mask", path, "--out", self.out]
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            code = stack.main()
+        return code, said.getvalue()
+
+    def test_a_mask_is_white_in_its_shapes_and_black_in_its_holes(self):
+        ground = {"edge": "soft", "feather": 10, "points": [[-150, 445], [1350, 445], [1350, 850], [-150, 850]]}
+        post = {"edge": "tight", "points": [[627, 400], [685, 400], [685, 560], [627, 560]]}
+        data = {"picture": "scene.png", "shapes": [ground], "holes": [post]}
+        code, said = self.mask("mask.json", data)
+        self.assertEqual(code, 0, said)
+        drawn = cv2.imread(os.path.join(self.out, "mask-1.png"), cv2.IMREAD_UNCHANGED)
+        self.assertEqual(drawn.shape, (stack.H, stack.W))
+        self.assertEqual(drawn[1000, 300], 255)
+        self.assertEqual(drawn[200, 300], 0)
+        self.assertEqual(drawn[850, 1050], 0)
+        self.assertTrue(os.path.exists(os.path.join(self.out, "mask-1-look.jpg")))
+        self.mask("mask.json", data)
+        self.assertTrue(os.path.exists(os.path.join(self.out, "mask-2.png")))
+
+    def test_refuses_a_mask_that_shows_nothing(self):
+        off = [[-100, -100], [-60, -100], [-60, -60]]
+        code, said = self.mask("empty.json", {"picture": "scene.png", "shapes": [{"edge": "soft", "feather": 1, "points": off}]})
+        self.assertEqual(code, 1)
+        self.assertIn("black almost everywhere", said)
+        code, said = self.mask("none.json", {"picture": "scene.png", "shapes": []})
+        self.assertIn("at least one shape", said)
+
     def test_grid_draws_the_whole_painting_and_six_parts(self):
         said = io.StringIO()
         with contextlib.redirect_stdout(said):

@@ -24,6 +24,7 @@ import { applyBeat, parseBeatOp } from "./beat.ts";
 import type { Config } from "./config.ts";
 import { isObject, type Opened, rawOf, refuseStale, rowOf, setIn, writePack } from "./edit.ts";
 import { openWorkspace, type Workspace } from "./packs.ts";
+import { removePiece } from "./remove-piece.ts";
 
 const isUnit = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
@@ -65,6 +66,8 @@ export function parseOp(body: Record<string, unknown>): AuthoringOp {
       return { op: "binding.put", binding: body.binding as StoredBinding };
     case "binding.delete":
       return { op: "binding.delete", id: str("id") };
+    case "piece.remove":
+      return { op: "piece.remove", id: str("id") };
     case "art":
       if (typeof body.text !== "string") {
         throw new GfError("GF_BAD_REQUEST", '"text" must be a string.');
@@ -75,7 +78,7 @@ export function parseOp(body: Record<string, unknown>): AuthoringOp {
       if (op !== undefined) return op;
       throw new GfError(
         "GF_BAD_REQUEST",
-        '"op" must be anchor, prompt, variant, binding.put, binding.delete, art, beat.timeline, beat.words or pack.style.',
+        '"op" must be anchor, prompt, variant, binding.put, binding.delete, piece.remove, art, beat.timeline, beat.words or pack.style.',
       );
     }
   }
@@ -153,11 +156,12 @@ export async function applyAuthoring(
     if (authoring !== undefined) await writeAuthoring(ws, authoring);
     return ref === undefined ? {} : { ref };
   }
-  await applyOther(ws, op, seen);
+  await applyOther(config, ws, op, seen);
   return {};
 }
 
 async function applyOther(
+  config: Config,
   ws: Workspace,
   op: Exclude<AuthoringOp, BeatOp>,
   seen: Opened | undefined,
@@ -169,6 +173,8 @@ async function applyOther(
   }
   const next: Authoring = structuredClone(ws.active.authoring);
   switch (op.op) {
+    case "piece.remove":
+      return removePiece(config, ws, op.id);
     case "anchor": {
       const row = editableRow(ws, op.row);
       const asset = assetOf(row, "atomic");

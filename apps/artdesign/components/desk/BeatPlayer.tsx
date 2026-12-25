@@ -18,6 +18,8 @@ export function BeatPlayer(props: {
   /** Counts the author's jumps, so the player tells one from the time it reported itself. */
   jump: number;
   playing: boolean;
+  /** Start again at the end of a beat that loops. */
+  loop?: boolean | undefined;
   /** The clip has nothing in it yet, and the desk says so. */
   missing: (clipId: string) => boolean;
   onTime: (ms: number) => void;
@@ -38,6 +40,7 @@ export function BeatPlayer(props: {
       timeline={props.timeline}
       library={library}
       playing={props.playing}
+      loop={props.loop}
       atMs={props.at}
       atKey={props.jump}
       onTime={props.onTime}

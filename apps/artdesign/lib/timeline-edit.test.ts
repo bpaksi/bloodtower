@@ -1,14 +1,28 @@
+import { timelineIssues, VISUAL_KINDS } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
-import { type BeatClip, type BeatTimeline, clipOf, rowsOfBeat, spanOf } from "./beat-timeline.ts";
+import {
+  type Assets,
+  type BeatClip,
+  type BeatTimeline,
+  clipOf,
+  rowsOfBeat,
+  spanOf,
+} from "./beat-timeline.ts";
 import {
   addClip,
+  addEffect,
   type Edited,
   type EditResult,
   fadeLongBed,
   inRow,
   moveClip,
+  needsMask,
+  placeInside,
   removeClip,
   setAsset,
+  setCue,
+  setEffect,
+  setEnding,
   setFade,
   setMouth,
   setMovement,
@@ -17,6 +31,14 @@ import {
   splitClip,
   transitionMs,
 } from "./timeline-edit.ts";
+
+const edited = (result: EditResult): BeatTimeline => {
+  if ("refused" in result) throw new Error(result.refused);
+  return result.timeline;
+};
+/** What the pack's rules say, without the assets, which these tests have none of. */
+const issues = (timeline: BeatTimeline) =>
+  timelineIssues(timeline, () => undefined).map(({ message }) => message);
 
 /** The approved example: two pictures, movements, two lines, a mouth, a bed and a crow. */
 const beat = (): BeatTimeline => ({
@@ -90,7 +112,7 @@ const beat = (): BeatTimeline => ({
 function sound(timeline: BeatTimeline): void {
   expect(new Set(timeline.clips.map((clip) => clip.id)).size).toBe(timeline.clips.length);
   let last = 0;
-  for (const { clips } of rowsOfBeat(timeline)) {
+  for (const { clips } of rowsOfBeat(timeline, {})) {
     clips.forEach((clip, i) => {
       const { start, end } = spanOf(clip, timeline);
       last = Math.max(last, end);
@@ -252,7 +274,7 @@ describe("adding, splitting and removing", () => {
 
   it("takes a row away with its last piece, and all that hung on a picture", () => {
     const { timeline, said } = ok(removeClip(beat(), "crow", "Crow"));
-    expect(rowsOfBeat(timeline).some((row) => row.track === "effects")).toBe(false);
+    expect(rowsOfBeat(timeline, {}).some((row) => row.track === "effects")).toBe(false);
     expect(said).toContain("row");
     const gone = ok(removeClip(beat(), "tomas", "Tomas")).timeline;
     expect(get(gone, "tomas-move")).toBeUndefined();
@@ -390,7 +412,7 @@ describe("a bed longer than its clip", () => {
   });
 });
 
-describe("effects on a picture (decision 0007), which the desk keeps and does not change yet", () => {
+describe("effects on a picture (decision 0007)", () => {
   const effect = (id: string, more: object = {}): BeatClip => ({
     id,
     track: "visual",
@@ -404,25 +426,93 @@ describe("effects on a picture (decision 0007), which the desk keeps and does no
     const plain = beat();
     return { ...plain, clips: [...plain.clips, ...effects] };
   };
-  const edited = (result: EditResult): BeatTimeline => {
-    if ("refused" in result) throw new Error(result.refused);
-    return result.timeline;
-  };
   const effects = (timeline: BeatTimeline) =>
     timeline.clips.filter((clip) => clip.track === "visual");
 
   it("has its own row, and lasts as long as its picture when it says no time", () => {
     const timeline = lit(effect("fog"));
-    expect(rowsOfBeat(timeline).map((row) => row.label)).toContain("Picture effect");
+    expect(rowsOfBeat(timeline, {}).map((row) => row.label)).toContain("Effects");
     const [fog] = effects(timeline);
     expect(fog && spanOf(fog, timeline)).toEqual({ start: 0, end: 15_000 });
   });
 
-  it("is not moved, trimmed or split, and can be removed", () => {
-    const timeline = lit(effect("fog"));
-    expect(moveClip(timeline, "fog", "move", 5000)).toHaveProperty("refused");
-    expect(splitClip(timeline, "fog", 5000)).toHaveProperty("refused");
+  const one = (timeline: BeatTimeline, id = "fog") => {
+    const clip = clipOf(timeline, id);
+    if (clip?.track !== "visual") throw new Error(`no effect ${id}`);
+    return clip;
+  };
+
+  it("is moved and trimmed inside its picture, and removed", () => {
+    const timeline = lit(effect("fog", { startMs: 2000, durationMs: 4000 }));
+    expect(one(edited(moveClip(timeline, "fog", "move", 5000)))).toMatchObject({ startMs: 5000 });
+    // The picture ends at 15 s and begins at 0.
+    expect(one(edited(moveClip(timeline, "fog", "move", 14_000)))).toMatchObject({
+      startMs: 11_000,
+      durationMs: 4000,
+    });
+    expect(one(edited(moveClip(timeline, "fog", "end", 20_000)))).toMatchObject({
+      startMs: 2000,
+      durationMs: 13_000,
+    });
     expect(effects(edited(removeClip(timeline, "fog", "Mist")))).toEqual([]);
+  });
+
+  it("goes in two at the playhead, and a figure that passes once does not", () => {
+    const next = edited(splitClip(lit(effect("fog")), "fog", 5000));
+    const halves = effects(next).map((clip) => spanOf(clip, next));
+    expect(halves).toEqual([
+      { start: 0, end: 5000 },
+      { start: 5000, end: 15_000 },
+    ]);
+    const passer = lit(effect("passer", { kind: "figure", atMs: 3000 }));
+    expect(splitClip(passer, "passer", 5000)).toHaveProperty("refused");
+  });
+
+  it("is added to the picture at the playhead, on a row of its own", () => {
+    const first = edited(addEffect(lit(), "mist", 20_000));
+    const second = edited(addEffect(first, "sparks", 20_000));
+    const elsewhere = edited(addEffect(second, "bats", 1000));
+    const added = effects(elsewhere);
+    expect(added.map(({ kind, picture, row }) => [kind, picture, row ?? 0])).toEqual([
+      ["mist", "tomas", 0],
+      ["sparks", "tomas", 1],
+      ["bats", "road", 0],
+    ]);
+    expect(issues(elsewhere)).toEqual(issues(lit()));
+    expect(addEffect({ type: "timeline", durationMs: 1000, clips: [] }, "mist", 0)).toHaveProperty(
+      "refused",
+    );
+  });
+
+  it("keeps the pack's rules for every kind, with a mask where one is needed", () => {
+    for (const kind of VISUAL_KINDS) {
+      const next = edited(addEffect(lit(), kind, 1000, needsMask(kind) ? "water.mask" : undefined));
+      const wrong = issues(next).filter((issue) => !issues(lit()).includes(issue));
+      expect(wrong, kind).toEqual([]);
+    }
+  });
+
+  it("has times of its own, or its picture's", () => {
+    const own = edited(setEffect(lit(effect("fog")), "fog", { fit: false }));
+    expect(one(own)).toMatchObject({ startMs: 0, durationMs: 15_000 });
+    const again = edited(setEffect(own, "fog", { fit: true, strength: 0.5 }));
+    expect(one(again).startMs).toBeUndefined();
+    expect(one(again).strength).toBe(0.5);
+    // A longer one goes to a free row, away from what stood next to it.
+    const pair = lit(
+      effect("fog", { startMs: 0, durationMs: 4000 }),
+      effect("rain", { startMs: 5000, durationMs: 4000 }),
+    );
+    expect(one(edited(setEffect(pair, "fog", { fit: true }))).row).toBe(1);
+  });
+
+  it("stays on the painting wherever its place is put", () => {
+    expect(placeInside({ x: 0.9, y: -1, width: 0.4, height: 0 })).toEqual({
+      x: 0.6,
+      y: 0,
+      width: 0.4,
+      height: 0.01,
+    });
   });
 
   it("stays as it is through an edit of another piece, and goes with its picture", () => {
@@ -491,4 +581,97 @@ describe("effects on a picture (decision 0007), which the desk keeps and does no
     const ids = next.clips.map((clip) => clip.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+});
+
+describe("the Tower's rows (#1340)", () => {
+  const assets = {
+    dim: { type: "atomic", kind: "tower_cue", tower: { kind: "lights", sequence: "dungeonIdle" } },
+    red: {
+      type: "atomic",
+      kind: "tower_cue",
+      tower: { kind: "lights", sequence: "angryStrobe01" },
+    },
+    wolves: { type: "atomic", kind: "tower_cue", tower: { kind: "sound", sound: 74 } },
+  } as unknown as Assets;
+  const tower = (id: string, ref: string, startMs: number, durationMs: number): BeatClip => ({
+    id,
+    track: "tower",
+    ref,
+    startMs,
+    durationMs,
+  });
+  const lit = (): BeatTimeline => ({
+    ...beat(),
+    clips: [
+      ...beat().clips,
+      tower("dim", "dim", 0, 5000),
+      tower("red", "red", 6000, 4000),
+      tower("howl", "wolves", 2000, 1000),
+    ],
+  });
+  const time = (timeline: BeatTimeline, id: string) => {
+    const clip = clipOf(timeline, id);
+    if (clip?.track !== "tower") throw new Error(`no cue ${id}`);
+    return [clip.startMs, clip.durationMs];
+  };
+
+  it("stops lights at lights, and lets a sound stand anywhere", () => {
+    expect(time(edited(moveClip(lit(), "dim", "end", 9000, undefined, assets)), "dim")).toEqual([
+      0, 6000,
+    ]);
+    expect(time(edited(moveClip(lit(), "howl", "move", 7000, undefined, assets)), "howl")).toEqual([
+      7000, 1000,
+    ]);
+    expect(moveClip(lit(), "howl", "end", 7000, undefined, assets)).toHaveProperty("refused");
+    expect(splitClip(lit(), "dim", 2000)).toHaveProperty("refused");
+  });
+
+  it("sticks to the edges of a movement and of a line", () => {
+    const snap = { playhead: 0, zoom: 1 };
+    // Tomas's movement starts at 16 s.
+    const next = edited(moveClip(lit(), "howl", "move", 16_100, snap, assets));
+    expect(time(next, "howl")[0]).toBe(16_000);
+    const line = clipOf(lit(), "line-1");
+    if (line?.track !== "dialogue") throw new Error("no line");
+    const near = edited(moveClip(lit(), "howl", "move", line.startMs + 90, snap, assets));
+    expect(time(near, "howl")[0]).toBe(line.startMs);
+  });
+
+  it("adds each kind to its own row, and says which row has gone with its last clip", () => {
+    const dark: BeatTimeline = { ...beat() };
+    const light = edited(
+      addClip(dark, { track: "tower", lane: "lights", ref: "dim" }, 3000, {}, assets),
+    );
+    const both = edited(
+      addClip(light, { track: "tower", lane: "sound", ref: "wolves" }, 3000, {}, assets),
+    );
+    expect(
+      rowsOfBeat(both, assets).flatMap(({ lane, clips }) => (lane ? [[lane, clips.length]] : [])),
+    ).toEqual([
+      ["lights", 1],
+      ["sound", 1],
+    ]);
+    const [cue] = rowsOfBeat(both, assets).find(({ lane }) => lane === "lights")?.clips ?? [];
+    expect(removeClip(both, cue?.id ?? "", "Dungeon idle", assets)).toHaveProperty(
+      "said",
+      expect.stringContaining("row"),
+    );
+  });
+
+  it("changes a cue and keeps where it stands", () => {
+    const next = edited(setCue(lit(), "dim", "red"));
+    expect(clipOf(next, "dim")).toMatchObject({ ref: "red", startMs: 0, durationMs: 5000 });
+    const timed = edited(setCue(lit(), "howl", "wolves", { lengthMs: 4200 }));
+    expect(time(timed, "howl")).toEqual([2000, 4200]);
+    // Nobody timed it, so it has the second that stands for a cue, and never zero.
+    expect(time(edited(setCue(timed, "howl", "wolves", { lengthMs: undefined })), "howl")).toEqual([
+      2000, 1000,
+    ]);
+  });
+});
+
+it("keeps an ending, and holds without one", () => {
+  const loop = edited(setEnding(beat(), { kind: "loop" }));
+  expect(loop.ending).toEqual({ kind: "loop" });
+  expect(edited(setEnding(loop, { kind: "hold" }))).toEqual(beat());
 });

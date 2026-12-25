@@ -216,6 +216,27 @@ A picture talks only when you say so, and a still with its words is complete wit
 
 Each line says why its mouth moves or stays still. It stays closed on words somebody else says, and **Still** keeps it closed on one line. After a new picture, each mouth waits until you have looked at where it goes. A mouth under 3% of the picture's width gets a note that it may be too small to see.
 
+## Effects and the ending
+
+**Add layer** and then **Effects you see** puts light, mist, fire, sparks, water, a figure or bats on the picture at the playhead. What each kind can have comes from `VISUAL_RULES` in pack-core.
+
+- **Strength, speed and colour** change while the beat plays. **In front of** says which image of a stack the effect lies on, and nearer images hide it.
+- **Place** is a box on the painting. Drag it or its corner, or use the arrow keys, with Shift for bigger steps.
+- **A mask** is a black picture, white where the effect shows. Water and a figure always have one. Under **Make**, say what should be white, and then either copy the prompt for T3 on Claude Opus or draw it in any image editor. It has to be exactly as large as its painting. When the painting changes, its masks have to be made again, and a mask of the older painting is refused.
+- **Fire** moves the fire in the painting. With a picture of its own, a fire on black, it burns where there was none.
+
+The mark at the end of the ruler says what happens when the beat is over: **Hold**, **Loop** or **Go to** another beat. **See the ending** plays the last two seconds and what comes after. The Tower stops at the beat's end.
+
+## Flags from play
+
+With `?screenId=1` the game's screens have a **Flag** button. ArtDesign reads those flags from the game's data folder, and never writes there.
+
+- **The list of beats** shows how many are open on each beat, and **Only flagged beats** hides the rest. Flags on no beat of this pack are listed under the beats, with why. A flag stays with the version it was made on, also when others are turned off. A story shows its own flags. The base pack shows the ones on its beats, from any story.
+- **On the desk**, a flag is a mark on the ruler. Press it to go to that moment. **Flags** in the header lists all of them for this beat, also those with no known moment.
+- **Copy for T3** makes a prompt of the beat, what plays at that moment, and the flag's words. **Done** closes a flag, and `.artdesign/flags.json` remembers that on this Mac.
+
+The game's folder is `ARTDESIGN_GAME_DATA`. Without it, it is `$BLOODTOWER_HOME/data`, or `apps/bloodtower/data` of this checkout. A game that was started with `DATA_DIR` or a `.wt.json` keeps its flags elsewhere, so ArtDesign has to be told where. The list names the folder it looked in when it finds nothing.
+
 ## The Tower
 
 **Tower**, at the top of every screen, connects the physical Tower to this Mac. Nothing happens to it without a press: **Connect** looks for it and calibrates it once, which turns its drums for about 20 seconds. A Tower that is lost stays lost until you press **Reconnect**.
@@ -224,6 +245,10 @@ Each line says why its mouth moves or stays still. It stays closed on words some
 - **TV delay**, 0 to 500 ms, holds the Tower back for a TV that shows its picture late. **Tower volume** has the Tower's own four levels. Both are kept in `$BLOODTOWER_HOME/.artdesign/tower.json`, not in a pack.
 - **macOS asks once** whether the program that started ArtDesign may use Bluetooth. A refusal is undone in System Settings, Privacy & Security, Bluetooth.
 - **Playing a beat** on the desk sends its Tower clips as the picture reaches them: lights, sequences and sounds, never a drum. Pause, a jump, Stop and the end put the lights back. A sound cannot be stopped once it has begun. A clip more than a second late is left out, and the Tower's panel says so.
+- **Tower lights** and **Tower sounds** are rows of their own on the timeline. A light clip is chosen on a drawing of the Tower, light by light or a whole row or side, or it is one of the Tower's own patterns. A sound has a start and no end to drag, because the Tower always plays it out.
+- **Finding a sound** searches all 113 by name, kind and description. Your own note comes first, and what only an AI heard says **AI listened, not approved**. A sound nobody timed says **Not timed** until you give it a length. Your notes and lengths are kept in `$BLOODTOWER_HOME/.artdesign/tower-sounds.json`; the cards are not changed.
+- **Try it on the Tower**, and the play button of a sound, send that one thing without playing the beat. A light stays until **Put the lights back**, Play, or leaving the clip. Neither works while a beat plays.
+- **Changing a clip makes a new cue**, since another beat may play the old one. The old one stays in the pack as a draft and stops a release, until you remove it under **Left behind by changed beats**, below the list of beats. A cue in use is approved in its panel.
 - **One beat at a time.** The window that pressed Play last has the Tower, and the other says **Playing in another window**. A Tower that connects during a beat waits for the next Play.
 - **Full screen**, beside Play, opens the beat alone in a window for the TV, with what you have not saved yet. Space plays and pauses, F fills the screen. It plays once and holds its last picture, whatever the beat's ending: endings are followed in the game only. What goes wrong there also shows on the desk.
 - **Test the delay**, in the Tower's panel, opens a window that turns white every 2 seconds while the Tower lights up. Turn the delay until both come at once. It stops by itself after 2 minutes.
@@ -243,6 +268,7 @@ Each line says why its mouth moves or stays still. It stays closed on words some
 | `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
+| `ARTDESIGN_GAME_DATA` | `$BLOODTOWER_HOME/data`, else `apps/bloodtower/data` | The game's data folder, for [flags from play](#flags-from-play) |
 | `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service, for open art and the reference library |
 
 An explicit env var always wins over `BLOODTOWER_HOME`. A blank value counts as unset; a leading `~` is expanded and a relative path is read from the current folder. Nothing creates these folders for you.

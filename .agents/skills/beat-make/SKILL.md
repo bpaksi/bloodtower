@@ -1,12 +1,12 @@
 ---
 name: beat-make
-description: Make one piece of a Bloodtower beat from the prompt ArtDesign copies - take a painting apart into a moving stack, or make a voice, music or ambience. Use when a prompt starts with /beat-make, or when someone in that thread asks for another take.
+description: Make one piece of a Bloodtower beat from the prompt ArtDesign copies - take a painting apart into a moving stack, draw the mask of an effect, or make a voice, music or ambience. Use when a prompt starts with /beat-make, or when someone in that thread asks for another take.
 allowed-tools: Bash, Read, Write
 ---
 
 # Beat make
 
-ArtDesign copies a prompt, you make the piece, and you end with one block the author pastes back. A stack is made by Claude Opus and costs nothing beyond the Claude plan. Voice, music and ambience are paid.
+ArtDesign copies a prompt, you make the piece, and you end with one block the author pastes back. A stack or a mask is made by Claude Opus and costs nothing beyond the Claude plan. Voice, music and ambience are paid.
 
 ## What the prompt gives you
 
@@ -29,6 +29,7 @@ Improve the request for its kind of piece, from the context and style only, and 
 | Asked for | Do |
 |---|---|
 | A stack: "take it apart", "parallax" | [A stack](#a-stack), on Claude Opus. On another model, say that Opus makes these and stop |
+| A mask: the bracket after the clip says `mask` | [A mask](#a-mask), on Claude Opus. On another model, say that Opus makes these and stop |
 | A voice, music or ambience | [A sound](#a-sound) |
 | A new picture, or mouth pictures | Not here yet (#1313). Say so, and point to ArtDesign's **A web page, by hand**. Never switch to another provider |
 
@@ -84,6 +85,31 @@ python3 -m venv ~/.cache/bloodtower-beat-make/venv
    **Judge it as it will be seen:** the whole picture, moving, on a TV across the room. A hole, a double, a flat cut or a missing part is a fault: fix it, and never offer it. A thin line or a soft patch that you only find by enlarging is not: offer the stack, and say where it is. After about six tries with a real fault left, refuse the painting and say what would not come right.
 4. Write the block with the images of the best folder, back to front, and their `travel` and `drift`. In your answer give the time and the difference at rest that `cut` printed.
 
+## A mask
+
+An effect such as mist, water or a glow shows where its mask is white. The first file that goes with it is the painting, and a second one is the mask it has now: look at both, and change what the request asks.
+
+1. Set up and draw the grid as for [a stack](#a-stack), steps **Set up once** and `grid`. The painting must be 1920 × 1080.
+2. Write `OUT/mask.json` with the shapes the effect shows in, on the same 1200 × 675 grid and with the same edges:
+
+   ```json
+   {
+     "picture": "given/1.webp",
+     "shapes": [{ "edge": "soft", "feather": 30, "points": [[0, 420], [600, 400], [1200, 430], [1200, 675], [0, 675]] }],
+     "holes": [{ "edge": "tight", "points": [[300, 380], [340, 380], [345, 600], [295, 600]] }]
+   }
+   ```
+
+   `soft` suits mist, light and most water. `tight` follows an edge in the painting, such as a window or a bank. `holes` stay black: what stands in front of the effect. Leave `holes` out when there are none.
+3. Draw it, and Read the picture it says to look at. The effect shows where the painting is red:
+
+   ```bash
+   ~/.cache/bloodtower-beat-make/venv/bin/python "$S/stack.py" mask OUT/mask.json --out OUT
+   ```
+
+   Red on something the effect should not touch, or a hard edge in open ground, is a fault: fix the shapes and draw again. Each try gets its own file.
+4. The take is one `file`: the `mask-….png`, never the picture to look at.
+
 ## A sound
 
 Write the improved words to `OUT/words.txt`: the exact line for a voice, or a description for music and ambience. Then ask for the estimate:
@@ -128,7 +154,7 @@ node "$S/check.mjs" --folder OUT OUT/block.json
 A take has exactly one of these:
 
 - `files`: a stack, back to front.
-- `file`: one sound or picture, such as `"file": "voice-1.wav"`.
+- `file`: one sound, picture or mask, such as `"file": "voice-1.wav"`.
 - `parts`: a line the prompt gives in lettered parts, `[{"part": "A", "file": "line-1-1.wav"}]`. Only the letter and the file: never the words or the speaker.
 - `image`: one image of a stack made again, `{"name": "Near trees", "file": "…"}`, with the name the prompt gives.
 

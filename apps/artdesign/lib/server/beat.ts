@@ -1,6 +1,6 @@
 // The beat desk's writes (#1297, #1299): a beat's timeline, its words and the pack's style. Server-only.
 // Every one is a single write of the open pack's pack.json, and a story never writes the base.
-import type { SourceAsset } from "@dark-tower/pack-core";
+import { type SourceAsset, towerPieceSchema } from "@dark-tower/pack-core";
 import {
   ASSET_ID,
   type Authoring,
@@ -17,6 +17,46 @@ import type { Workspace } from "./packs.ts";
 import { placeTakes } from "./place-takes.ts";
 
 const KINDS = new Set(["image", "voice", "caption", "ambient", "music", "sfx"]);
+
+/** A Tower cue is whole without a file, and a draft until the author approves it. Drums are not made here. */
+const isCue = (piece: Json): boolean => {
+  const { data } = towerPieceSchema.safeParse(piece.tower);
+  return (
+    piece.kind === "tower_cue" &&
+    piece.status === "draft" &&
+    piece.file === undefined &&
+    data !== undefined &&
+    data.kind !== "drums"
+  );
+};
+/** A piece with nothing in it yet, or with a take from the author's draft. */
+const isEmptyOrTaken = (piece: Json): boolean =>
+  KINDS.has(String(piece.kind)) &&
+  (takeOf(piece as unknown as SourceAsset) !== undefined ||
+    (piece.file === undefined && piece.status === undefined));
+
+/** What a timeline names that the pack does not have, where nobody but the desk would see it. */
+function goneFrom(
+  timeline: Json,
+  before: unknown,
+  has: (id: string) => boolean,
+): string | undefined {
+  const refs = (value: unknown): { id: string; what: string; at: unknown }[] =>
+    (isObject(value) && Array.isArray(value.clips) ? value.clips.filter(isObject) : []).flatMap(
+      (clip) =>
+        clip.track === "tower"
+          ? [{ id: String(clip.ref), what: "Tower clip", at: clip.startMs }]
+          : clip.track === "visual" && typeof clip.mask === "string"
+            ? [{ id: clip.mask, what: `mask of the ${clip.kind}`, at: clip.startMs }]
+            : [],
+    );
+  // A beat that named something the pack never had can still be saved.
+  const known = new Set(refs(before).map(({ id }) => id));
+  const gone = refs(timeline).find(({ id }) => !known.has(id) && !has(id));
+  if (gone === undefined) return undefined;
+  const when = typeof gone.at === "number" ? ` at ${(gone.at / 1000).toFixed(1)} s` : "";
+  return `The ${gone.what}${when} was removed from the pack. Choose it again, or take it off the timeline.`;
+}
 
 const text = (body: Json, name: string): string | undefined => {
   const value = body[name];
@@ -201,8 +241,7 @@ export async function applyBeat(
         ASSET_ID.test(id) &&
         isObject(piece) &&
         piece.type === "atomic" &&
-        KINDS.has(String(piece.kind)) &&
-        (takeOf(piece as SourceAsset) || (piece.file === undefined && piece.status === undefined));
+        (isCue(piece) || isEmptyOrTaken(piece));
       if (!ok) throw new GfError("GF_BAD_REQUEST", `"${id}" is not a new piece.`);
       const there = (Object.hasOwn(assets, id) ? assets[id] : undefined) as Json | undefined;
       // An empty piece saved before takes the sound that was found for it.
@@ -221,13 +260,24 @@ export async function applyBeat(
       fresh[id] = made;
       assets[id] = made;
     }
-    // The beat's own timeline is written again. One that others play too is left to them.
-    const uses = isTimeline && old !== undefined ? countOf({ ...raw, assets }, old) : 0;
+    const gone = goneFrom(op.timeline, mine, (id) => Object.hasOwn(assets, id) || rows.has(id));
+    if (gone !== undefined) throw new GfError("GF_PACK_INVALID", `Not saved. ${gone}`);
+    // The beat's own timeline is written again. One that others play too is left to them. A beat that
+    // goes on to this one, or this one to itself, only follows it: that is no second player of it.
+    const uses =
+      isTimeline && old !== undefined
+        ? countOf({ ...raw, assets }, old, (key) => key === "ending")
+        : 0;
     ref =
       isTimeline && old !== undefined && uses === 1
         ? old
         : timelineId(op.binding, (id) => rows.has(id) || Object.hasOwn(assets, id));
-    assets[ref] = op.timeline as unknown as SourceAsset;
+    // A copy that went on to itself still does.
+    const { ending } = op.timeline;
+    const itself = isObject(ending) && ending.beat === old && old !== ref;
+    assets[ref] = (itself
+      ? { ...op.timeline, ending: { ...ending, beat: ref } }
+      : op.timeline) as unknown as SourceAsset;
   }
   if (ref === undefined) {
     refs.splice(at, 1);
@@ -235,7 +285,9 @@ export async function applyBeat(
   } else refs[at] = ref;
   // Going back leaves no timeline behind that nothing plays.
   if (op.timeline === null && isTimeline && old !== undefined && old !== ref) {
-    if (old.startsWith("beat.") && countOf(raw, old) === 0) delete assets[old];
+    const { [old]: _, ...others } = assets;
+    if (old.startsWith("beat.") && countOf({ ...raw, assets: others }, old) === 0)
+      delete assets[old];
   }
   await placeTakes(ws, fresh, () => writePack(ws, raw));
   return { ref, authoring: moved };
@@ -262,11 +314,17 @@ function placeOf(
   return before.length === refs.length ? before.indexOf(op.ref) : -1;
 }
 
-/** How many times the pack names an asset. */
-function countOf(value: unknown, id: string): number {
+/** How many times the pack names an asset, without what stands under the keys to leave out. */
+function countOf(
+  value: unknown,
+  id: string,
+  leaveOut: (key: string) => boolean = () => false,
+): number {
   if (value === id) return 1;
-  if (Array.isArray(value)) return value.reduce((sum: number, item) => sum + countOf(item, id), 0);
-  return isObject(value)
-    ? Object.values(value).reduce((sum: number, item) => sum + countOf(item, id), 0)
-    : 0;
+  const inside = Array.isArray(value)
+    ? value
+    : isObject(value)
+      ? Object.entries(value).flatMap(([key, item]) => (leaveOut(key) ? [] : [item]))
+      : [];
+  return inside.reduce((sum: number, item) => sum + countOf(item, id, leaveOut), 0);
 }

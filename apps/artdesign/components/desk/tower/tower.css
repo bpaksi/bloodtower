@@ -1,0 +1,165 @@
+/* The Tower on the desk (#1340): the unrolled drawing, and its sounds. */
+.tower-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px 4px;
+  margin: 12px 0;
+  padding: 12px 24px 12px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.tower-row {
+  display: contents;
+}
+.desk .tower-all {
+  min-width: 0;
+  padding: 4px 2px;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.15;
+  white-space: normal;
+}
+.desk .tower-row .tower-all {
+  text-align: left;
+}
+.desk .tower-all:hover:not(:disabled) {
+  background: var(--well);
+  color: var(--ink);
+}
+.desk .tower-map button:disabled {
+  opacity: 1;
+}
+.desk .tower-light {
+  --glow: 1;
+  position: relative;
+  justify-self: center;
+  width: 30px;
+  height: 34px;
+  border: 1.5px solid #6a6a6a;
+  border-radius: 14px 14px 4px 4px;
+}
+/* A ledge light stands at the corner between two sides. */
+.tower-row[data-row="ledge"] .tower-light {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  transform: translateX(calc(50% + 16px));
+}
+.tower-row[data-row^="base"] .tower-light {
+  height: 18px;
+  border-radius: 4px;
+}
+.tower-light:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+.tower-light[data-style]::before {
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  background: #ffcf7a;
+  box-shadow: 0 0 9px #ffb74780;
+  opacity: var(--glow);
+  content: "";
+}
+.tower-light[data-style="off"]::before {
+  background: linear-gradient(45deg, #0000 46%, var(--ink) 46% 54%, #0000 54%);
+  box-shadow: none;
+}
+.tower-light[data-style="breathe50percent"]::before {
+  --glow: 0.5;
+}
+.tower-light[data-style^="breathe"]::before {
+  animation: tower-breathe 2.4s ease-in-out infinite alternate;
+}
+.tower-light[data-style="breatheFast"]::before {
+  animation-duration: 0.7s;
+}
+.tower-light[data-style="flicker"]::before {
+  animation: tower-flicker 1.1s steps(1) infinite;
+}
+@keyframes tower-breathe {
+  from {
+    opacity: 0.12;
+  }
+}
+@keyframes tower-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  18% {
+    opacity: 0.45;
+  }
+  31% {
+    opacity: 0.9;
+  }
+  52% {
+    opacity: 0.3;
+  }
+  64% {
+    opacity: 0.8;
+  }
+  83% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tower-light[data-style]::before {
+    animation: none;
+  }
+}
+.options.two-wide {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 8px;
+}
+.tower-sounds > * + * {
+  margin-top: 10px;
+}
+.tower-sounds input[type="search"],
+.sound-note input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+.sound small.mine {
+  color: var(--ink);
+}
+.sound i {
+  font-style: normal;
+  font-weight: 600;
+}
+.sound.one {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 10px;
+}
+.sound-note {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.sound-note label > span {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+.desk .sound-note textarea {
+  min-height: 60px;
+  font: inherit;
+}
+/* The Tower plays a sound to its end. One that nobody timed has no end to show. */
+.clip[data-whole]::before,
+.clip[data-whole]::after {
+  display: none;
+}
+.desk .clip[data-untimed] {
+  overflow: visible;
+  border-radius: 5px 0 0 5px;
+  background: linear-gradient(90deg, #3d3d3d 30%, #3d3d3d00);
+}
