@@ -17,6 +17,8 @@ export type EffectsContext = {
   clock: Clock;
   meta: { seed: string; packVersion: string; engineVersion: string };
   onViewRefresh: () => void;
+  /** Waits before each Tower command, and before nothing else: a save is never held up by it. */
+  beforeTower?: () => Promise<void>;
   /** When true, tower commands are not sent (event replay). */
   replaying?: boolean;
 };
@@ -160,6 +162,7 @@ export const runShellEffects = async (
         if (ctx.replaying) break;
         // The screens ("Calling the tower back...") show while the tower answers, not after.
         ctx.onViewRefresh();
+        await ctx.beforeTower?.();
         let result: "ok" | "failed" = "failed";
         try {
           result = await ctx.tower.runCapability(effect.capabilityId, effect.params, ctx.log);

@@ -214,6 +214,26 @@ describe("a beat's Tower clips (#1325)", () => {
     expect(sent.map((line) => line.split(" ")[0])).toEqual(["2500", "2500", "4000"]);
   });
 
+  it.each([
+    ["1.1 s after its own time is 0.6 s after the delayed one: sent", 3_100, 2],
+    ["1.1 s after the delayed time: left out", 3_600, 0],
+  ])("with a TV delay, %s", async (_name, freeAt, count) => {
+    tvDelay = 500;
+    play("still");
+    await pass(2_490);
+    let free = () => {};
+    hold = new Promise((resolve) => {
+      free = resolve;
+    });
+    await pass(freeAt - 2_490);
+    expect(sent).toEqual([]);
+    hold = undefined;
+    free();
+    await pass(300);
+    expect(sent).toHaveLength(count);
+    expect(logged.includes("warn stage-tower-late")).toBe(count === 0);
+  });
+
   it("leaves a clip out when the lane was held for more than a second, and says so", async () => {
     play("still");
     await pass(1_990);

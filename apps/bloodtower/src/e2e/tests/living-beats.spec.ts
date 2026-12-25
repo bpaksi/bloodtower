@@ -157,6 +157,25 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
   await paint(page, art("lake-water"), "#000000", [[...WATER, "#ffffff"]]);
   await paint(page, art("lake-glass"), "#000000", [[...GLASS, "#ffffff"]]);
 
+  // A blue person stands in front of a warm fire. Nothing else here is more blue than red.
+  const PERSON = [0.47, 0.4, 0.06, 0.4] as const;
+  const FIRE = { x: 0.35, y: 0.25, width: 0.3, height: 0.6 };
+  const flames: Box[] = Array.from({ length: 12 }, (_, at) => [
+    FIRE.x + (at * FIRE.width) / 12,
+    FIRE.y + (at % 3) * 0.08,
+    FIRE.width / 24,
+    FIRE.height,
+    at % 2 ? "#ffb040" : "#e06010",
+  ]);
+  await paint(page, art("camp"), "#806040", [...flames, [...PERSON, "#0000ff"]]);
+  await paint(page, art("camp-fire"), "#ffffff", [[...PERSON, "#000000"]]);
+  await paint(
+    page,
+    art("flames"),
+    "#000000",
+    Array.from({ length: 10 }, (_, at) => [at / 10, (at % 3) * 0.1, 0.06, 0.9, "#ffb040"]),
+  );
+
   const picture = { id: "p", track: "picture", startMs: 0, durationMs: 10_000 };
   const stack = {
     stack: [
@@ -193,6 +212,18 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
         strength,
       },
     ]);
+  const fire = (more: object) =>
+    beat("camp", [
+      {
+        id: "f",
+        track: "visual",
+        kind: "fire",
+        picture: "p",
+        mask: "camp.fire",
+        place: FIRE,
+        ...more,
+      },
+    ]);
   writeFileSync(
     join(pack, "pack.json"),
     JSON.stringify({
@@ -211,11 +242,16 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
         shown: effects(1),
         none: effects(0),
         plain: beat("lake", []),
+        camp: image("camp"),
+        "camp.fire": image("camp-fire", { mask_of: "camp" }),
+        flames: image("flames"),
+        painted: fire({}),
+        placed: fire({ art: "flames" }),
       },
     }),
   );
 
-  const [campfire, later, pan, push, shown, none, plain] = await Promise.all([
+  const [campfire, later, pan, push, shown, none, plain, painted, placed] = await Promise.all([
     shots(join(REPO, "packs/workshop"), "beat.campfire", "4s,8s"),
     shots(join(REPO, "packs/workshop"), "beat.campfire", "8s", "later"),
     shots(pack, "pan", "0s,5s,9.9s"),
@@ -223,8 +259,12 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
     shots(pack, "shown", "3s,5s"),
     shots(pack, "none", "3s"),
     shots(pack, "plain", "3s"),
+    shots(pack, "painted", "2s,3.3s,5s"),
+    shots(pack, "placed", "2s,3.3s,5s"),
   ]);
-  for (const one of [pan, push, shown, none, plain]) expect(one.problems).toEqual([]);
+  for (const one of [pan, push, shown, none, plain, painted, placed]) {
+    expect(one.problems).toEqual([]);
+  }
   // Nobody has made the campfire's own sound yet, and nothing else is wrong with it.
   expect(campfire.problems.filter((one) => !one.message.includes("amb.campfire"))).toEqual([]);
 
@@ -286,6 +326,29 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
   expect(
     Math.max(difference(first, still, glass), difference(second, still, glass)),
   ).toBeGreaterThan(10);
+  // The flames move, and the person in front of them keeps every pixel of their shape.
+  const near = (edge: number) => (x: number, y: number) =>
+    x > PERSON[0] - edge &&
+    x < PERSON[0] + PERSON[2] + edge &&
+    y > PERSON[1] - edge &&
+    y < PERSON[1] + PERSON[3] + edge;
+  const [person, round] = [near(-EDGE), near(EDGE)];
+  for (const { files } of [painted, placed]) {
+    const moments = await read(files);
+    const [one, two] = moments;
+    if (!one || !two) throw new Error("A picture of the fire is missing.");
+    expect(difference(one, two, (x, y) => !round(x, y))).toBeGreaterThan(40);
+    for (const pixels of moments) {
+      let wrong = 0;
+      for (let at = 0; at < pixels.length; at += 4) {
+        const x = (((at / 4) % WIDTH) + 0.5) / WIDTH;
+        const y = (Math.floor(at / 4 / WIDTH) + 0.5) / HEIGHT;
+        const blue = (pixels[at + 2] ?? 0) > (pixels[at] ?? 0);
+        if (person(x, y) ? !blue : blue && !round(x, y)) wrong += 1;
+      }
+      expect(wrong).toBe(0);
+    }
+  }
   // Strength 0 is the painting. The card and the browser round a colour each in their own way.
   expect(difference(still, painting, everywhere)).toBeLessThanOrEqual(2);
 });
@@ -403,12 +466,18 @@ test(
         text: "The mist is too thick.",
       });
 
+      // Nothing can be written where a folder stands: the badge says so with the code (0003).
+      rmSync(file);
+      mkdirSync(file);
+      await flag.click();
+      await expect(flag).toHaveText("Flag failed (flag-save)");
       await watcher.close();
 
       const codes = await board
         .locator("[data-error-code]")
         .evaluateAll((all) => all.map((row) => row.getAttribute("data-error-code")));
-      expect(codes.filter((code) => code !== "audio-start-refused")).toEqual([]);
+      const known = ["audio-start-refused", "flag-save"];
+      expect(codes.filter((code) => !known.includes(code ?? ""))).toEqual([]);
     } finally {
       await closeAll(game);
       packs.remove();

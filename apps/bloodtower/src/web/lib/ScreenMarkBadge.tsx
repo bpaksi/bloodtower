@@ -183,7 +183,11 @@ export function BadgeFlag({ screen, playtest }: { screen: string; playtest: Badg
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
-          <button type="submit" className="bt-screen-badge__copy" disabled={text.trim() === ""}>
+          <button
+            type="submit"
+            className="bt-screen-badge__copy"
+            disabled={text.trim() === "" || state.status === "saving"}
+          >
             {state.status === "noted" ? "Saved" : "Save"}
           </button>
         </form>
