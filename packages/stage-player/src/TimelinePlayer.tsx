@@ -398,6 +398,8 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   /** A living picture on show changes by itself, so the drawing goes on after the end. */
   const alive = useRef(false);
   const coveredRef = useRef(false);
+  /** The drawing loop draws this one, not a page that changed. */
+  const looping = useRef(false);
   const drawLiving = useCallback(
     (
       on: ReadonlyMap<string, unknown>,
@@ -415,7 +417,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           { ...input, mouths: mouthsOf(clipId) },
           {
             quality: latest.current.quality,
-            measure: on.has(clipId) && clock.current.running && !document.hidden,
+            measure: on.has(clipId) && looping.current && !document.hidden,
           },
         );
         if (moves && on.has(clipId)) alive.current = true;
@@ -699,8 +701,12 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const wake = useCallback(() => {
     if (raf.current !== 0 || !clock.current.running) return;
     const step = () => {
-      raf.current = tick() ? requestAnimationFrame(step) : 0;
+      looping.current = true;
+      const again = tick();
+      looping.current = false;
+      raf.current = again ? requestAnimationFrame(step) : 0;
     };
+    pagePace.rest();
     raf.current = requestAnimationFrame(step);
   }, [tick]);
 

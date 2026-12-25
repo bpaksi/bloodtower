@@ -431,6 +431,10 @@ test("without a graphics card the landing is its painting, and draws nothing", {
   page.on("request", (request) => {
     if (request.method() === "POST") logged.push(request.postData() ?? "");
   });
+  // The computer that runs this may have one.
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
   await page.goto("/");
   const painting = page.locator(".bt-shell-stage > img");
   await expect(painting).toBeVisible();

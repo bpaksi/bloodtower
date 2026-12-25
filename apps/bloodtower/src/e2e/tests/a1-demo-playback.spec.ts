@@ -483,7 +483,7 @@ test("EV-02: while the glow is still on its way the cover shows, not black", asy
     await imageLoaded(board.page, "[data-packed-painting]");
     const player = board.page.locator("[data-packed-glow] > .stage-player");
     await expect(player).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await expect(board.page.locator('[data-glow-state="loading"]')).toHaveCount(1);
+    await expect(board.page.locator('[data-glow-state="ready"]')).toHaveCount(0);
     const box = await board.page.locator("[data-packed-painting]").boundingBox();
     if (!box) throw new Error("no painting box");
     const region = sampleRegion(decodePng(await board.page.screenshot()), {

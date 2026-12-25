@@ -70,6 +70,13 @@ describe("the page's own pace", () => {
       }
     }
     expect(told).toEqual(["Frames are too slow. Living pictures are drawn 1600 wide."]);
+  });
+  it("does not count the time it rested", () => {
+    for (let at = 1; at < 20; at += 1) {
+      pagePace.rest();
+      expect(pagePace.frame(at * 900)).toBeUndefined();
+    }
+    expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
     pagePace.reset();
   });
 });

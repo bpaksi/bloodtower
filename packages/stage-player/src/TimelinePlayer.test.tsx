@@ -7,6 +7,7 @@ import { BED_FADE_MS, DUCK_GAIN } from "./controller.ts";
 import { CLOSE_MS } from "./living/canvas.ts";
 import { fakeCard } from "./living/gl.fixture.ts";
 import { forgetGpuTold } from "./living/live.ts";
+import { pagePace } from "./living/quality.ts";
 import { StagePlayer } from "./StagePlayer.tsx";
 import { PRELOAD_MS, TimelinePlayer, type TimelinePlayerProps } from "./TimelinePlayer.tsx";
 import { beat, bed, line, picture } from "./timeline.fixture.ts";
@@ -34,6 +35,12 @@ const assets: Record<string, RuntimeAsset> = {
   "img-pool": pool("img-c"),
   "img-stack": atom("image", "whole.webp", {
     stack: [layer("back", 0.02), layer("mid", 0.1), layer("front", 0.24)],
+  }),
+  "img-field": atom("image", "whole.webp", {
+    stack: [
+      layer("back", 0.02),
+      { ...layer("grass", 0.24), ground: { top: 0.5, far: 0.05, near: 0.24 } },
+    ],
   }),
   "snd-wind": atom("ambient", "wind.ogg"),
   "snd-rain": atom("ambient", "rain.ogg"),
@@ -761,6 +768,55 @@ describe("a living picture (#1321)", () => {
     const drawn = card.count("drawArrays");
     await pass(6000);
     expect(card.count("drawArrays")).toBe(drawn);
+  });
+
+  describe("on a slow computer", () => {
+    const codes: string[] = [];
+    const onError = (_message: string, code: string) => void codes.push(code);
+    beforeEach(() => {
+      codes.length = 0;
+      pagePace.reset();
+      fakeCard();
+      vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    });
+    afterEach(() => pagePace.reset());
+    /** The browser comes with a frame only this often. */
+    const every = (ms: number) => {
+      vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) =>
+        window.setTimeout(() => draw(performance.now()), ms),
+      );
+      vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
+    };
+
+    it("is drawn less sharp, with an effect or with a ground that only the camera moves", async () => {
+      every(60);
+      const drift = { id: "go", track: "camera", picture: "field", move: "drift-right" };
+      for (const timeline of [
+        beat(9000, picture("a", 0, 9000), mist("m")),
+        beat(9000, picture("field", 0, 9000), drift),
+      ]) {
+        pagePace.reset();
+        codes.length = 0;
+        const view = render(player({ timeline, onError, cameraMoves: true }));
+        await pass(3000);
+        expect(codes).toEqual(["STAGE_SLOW"]);
+        expect(pagePace.quality()).toEqual({ width: 1600, effects: true });
+        view.unmount();
+      }
+    });
+
+    it("keeps its effects when it stands still and its page changes now and then", async () => {
+      const timeline = beat(1000, picture("a", 0, 1000), mist("m"));
+      const still = () => player({ timeline, onError, reducedMotion: true });
+      const view = render(still());
+      await pass(4000);
+      for (let times = 0; times < 20; times += 1) {
+        view.rerender(still());
+        await pass(400);
+      }
+      expect(codes).toEqual([]);
+      expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
+    });
   });
 
   it("goes on where it was when the page gets another size", async () => {

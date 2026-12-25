@@ -108,6 +108,11 @@ export const pagePace = {
   /** A living picture was drawn at `now`. Returns what to log, when it changed the sharpness. */
   frame(now: number): string | undefined {
     const took = now - lastFrame;
+    // The first one of a run has none before it.
+    if (lastFrame === 0) {
+      lastFrame = now;
+      return undefined;
+    }
     // Two pictures of one frame, as in a crossfade.
     if (took < 4) return undefined;
     lastFrame = now;
@@ -116,6 +121,10 @@ export const pagePace = {
     return pace.step !== before.step || pace.display !== before.display
       ? paceText(pace)
       : undefined;
+  },
+  /** The drawing stops, or starts again: the time up to the next frame says nothing. */
+  rest(): void {
+    lastFrame = 0;
   },
   nextBeat(): void {
     pace = nextBeat(pace);

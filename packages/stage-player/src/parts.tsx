@@ -283,11 +283,12 @@ function HeldCanvas({
     picture.take({ report: (message, code) => report.current(message, code) });
     picture.attach(el);
     let raf = 0;
-    const step = () => {
-      const moves = picture.draw(now(), { quality, measure: !document.hidden });
+    const draw = (measure: boolean) => {
+      const moves = picture.draw(now(), { quality, measure });
       raf = moves ? requestAnimationFrame(step) : 0;
     };
-    step();
+    const step = () => draw(!document.hidden);
+    draw(false);
     return () => {
       cancelAnimationFrame(raf);
       picture.detach();
