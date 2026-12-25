@@ -48,6 +48,7 @@ import {
 } from "../../lib/beats.ts";
 import { timelineHeight } from "../../lib/desk-sizes.ts";
 import { endingProblems, nextBeats } from "../../lib/ending.ts";
+import { flagsOf, flagWords } from "../../lib/flags.ts";
 import {
   type LinePart,
   NARRATOR,
@@ -102,11 +103,13 @@ import { canEdit } from "../takes/useTakeActions.ts";
 import { useTower } from "../tower/useTower.ts";
 import { towerNote, useStageTrouble, useTowerPlay } from "../tower/useTowerPlay.ts";
 import { useTowerTry } from "../tower/useTowerTry.ts";
+import type { FlagsHere } from "../useFlags.ts";
 import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Ending, endingWords } from "./Ending.tsx";
 import { type Aim, EffectList, EffectPanel } from "./effects/EffectPanel.tsx";
 import { OnPicture } from "./effects/OnPicture.tsx";
+import { FlagList, flagAt } from "./Flags.tsx";
 import { Two } from "./fields.tsx";
 import { Grip } from "./Grip.tsx";
 import { type Choice, type OnSound, Piece, stackOf, Tabs, type Tool, toolsOf } from "./Piece.tsx";
@@ -144,6 +147,7 @@ import { useSight } from "./useSight.ts";
 import "./desk.css";
 import "./tower/tower.css";
 import "./effects/effects.css";
+import "./flags.css";
 
 const KIND_OF: Partial<Record<Track, string>> = {
   picture: "image",
@@ -163,6 +167,8 @@ export type DeskProps = {
   wall: readonly WallGroup[];
   /** Every beat of the pack, for one to go on to. */
   beats: readonly BeatGroup[];
+  /** What was flagged while playing. */
+  flags: FlagsHere;
   /** Does another beat draw from the same list? */
   shared: (pool: string) => boolean;
   /** Assets some beat already plays. */
@@ -250,8 +256,9 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     return first ? { id: first.id } : null;
   });
   const [panel, setPanel] = useState<
-    "left" | "layers" | "lines" | "sounds" | "effects" | "ending" | null
+    "left" | "layers" | "lines" | "sounds" | "effects" | "ending" | "flags" | null
   >(null);
+  const [flag, setFlag] = useState<string | null>(null);
   const [said, setSaid] = useState("");
   const [at, setAt] = useState(0);
   const [jump, setJump] = useState(0);
@@ -1181,6 +1188,17 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       );
   };
 
+  const flags = flagsOf(props.flags.all?.flags ?? [], beat.id, index);
+  const openFlags = flags.filter(({ done }) => !done);
+  const goToFlag = (id: string) => {
+    const found = flags.find((item) => item.id === id);
+    const moment = found && flagAt(found, timeline.durationMs);
+    setSaid("");
+    setFlag(id);
+    setPanel("flags");
+    if (moment !== undefined) seek(moment);
+  };
+
   const choicesFor = (item: BeatClip): Choice[] => {
     const kind = KIND_OF[item.track];
     return rows.flatMap((found) =>
@@ -1238,6 +1256,23 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           </small>
         </span>
       </button>
+      {flags.length > 0 && (
+        <button
+          type="button"
+          className="head-button"
+          aria-pressed={panel === "flags"}
+          onClick={() => {
+            if (props.toolRow !== null) props.onTimeline();
+            setFlag(null);
+            setPanel(panel === "flags" ? null : "flags");
+          }}
+        >
+          <span>
+            Flags
+            <small>{openFlags.length > 0 ? `${openFlags.length} open` : "All done"}</small>
+          </span>
+        </button>
+      )}
     </>
   );
 
@@ -1671,6 +1706,16 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           row goes away when nothing is left on it.
         </p>
       </section>
+    ) : panel === "flags" ? (
+      <FlagList
+        flags={flags}
+        here={props.flags}
+        beat={beat.id}
+        durationMs={timeline.durationMs}
+        unsaved={open.dirty}
+        chosen={flag}
+        onChoose={goToFlag}
+      />
     ) : panel === "effects" ? (
       <section aria-label="Add an effect you see">
         <h2 className="side-title">Add an effect</h2>
@@ -1993,6 +2038,20 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                 open: panel === "ending",
                 refused: endProblems.length > 0,
               }}
+              flags={openFlags.flatMap((item) => {
+                const moment = flagAt(item, shown.durationMs);
+                return moment === undefined
+                  ? []
+                  : [
+                      {
+                        id: item.id,
+                        at: moment,
+                        words: flagWords(item),
+                        chosen: panel === "flags" && flag === item.id,
+                      },
+                    ];
+              })}
+              onFlag={goToFlag}
               onEnding={() => {
                 setSaid("");
                 setPanel(panel === "ending" ? null : "ending");

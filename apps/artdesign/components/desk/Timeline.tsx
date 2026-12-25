@@ -92,6 +92,9 @@ export function Timeline(props: {
   /** What happens when the beat is over, in a word or two. */
   ending: { words: string; open: boolean; refused: boolean };
   onEnding: () => void;
+  /** Open flags from play whose moment is known. */
+  flags: readonly { id: string; at: number; words: string; chosen: boolean }[];
+  onFlag: (id: string) => void;
   /** Why the Tower's clips are not played here, if they are not. */
   towerNote: string | undefined;
   onChange: (
@@ -432,6 +435,18 @@ export function Timeline(props: {
                 </span>
               ))}
             </div>
+            {props.flags.map((flag) => (
+              <button
+                key={flag.id}
+                type="button"
+                className="flag-mark"
+                style={{ left: part(flag.at) }}
+                aria-pressed={flag.chosen}
+                title={flag.words}
+                aria-label={`Flag at ${(flag.at / 1000).toFixed(1)} seconds: ${flag.words}`}
+                onClick={() => props.onFlag(flag.id)}
+              />
+            ))}
             {timeline.clips.length > 0 && (
               <button
                 type="button"

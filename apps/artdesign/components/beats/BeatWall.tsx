@@ -4,17 +4,26 @@
 // the state of its parts, in story order. What no beat uses hangs under one heading at the end.
 import { useMemo, useState } from "react";
 import type { BeatCard, BeatGroup } from "../../lib/beats.ts";
+import { openIn } from "../../lib/flags.ts";
 import { type Leftover, leftoversOf } from "../../lib/leftovers.ts";
 import type { WallGroup } from "../../lib/names.ts";
 import type { Row } from "../../lib/rows.ts";
 import { MissingPictures } from "../desk/tools/PictureFolder.tsx";
 import { MediaPreview } from "../MediaPreview.tsx";
+import type { FlagsHere } from "../useFlags.ts";
 import { hang, Tiles } from "../Wall.tsx";
+import { FlagBar, LooseFlags } from "./WallFlags.tsx";
 import "./beats.css";
 
 export const STATE_WORDS = { missing: "missing", draft: "draft", final: "final" } as const;
 
-function Card({ beat, onOpen }: { beat: BeatCard; onOpen: (id: string) => void }) {
+function Card(props: {
+  beat: BeatCard;
+  /** Open flags from play. */
+  flags: number;
+  onOpen: (id: string) => void;
+}) {
+  const { beat, flags, onOpen } = props;
   return (
     <button type="button" className="beat-card" onClick={() => onOpen(beat.id)}>
       <span className="beat-pic">
@@ -28,6 +37,11 @@ function Card({ beat, onOpen }: { beat: BeatCard; onOpen: (id: string) => void }
           </span>
         )}
       </span>
+      {flags > 0 && (
+        <span className="flag-count">
+          {flags} {flags === 1 ? "flag" : "flags"}
+        </span>
+      )}
       <strong>{beat.title}</strong>
       <q>{beat.opening ?? beat.when}</q>
       <span className="beat-parts">
@@ -58,10 +72,21 @@ export function BeatWall(props: {
   onPiece: (key: string) => void;
   /** Every piece, by its title. */
   wall: readonly WallGroup[];
+  /** What was flagged while playing. */
+  flags: FlagsHere;
   /** Every piece, used or not. */
   onPieces: () => void;
 }) {
   const [shown, setShown] = useState(false);
+  const [only, setOnly] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const flagged = props.flags.all?.flags ?? [];
+  const groups = only
+    ? props.groups.flatMap((group) => {
+        const beats = group.beats.filter(({ id }) => openIn(flagged, id).length > 0);
+        return beats.length > 0 ? [{ ...group, beats }] : [];
+      })
+    : props.groups;
   const { unused, rows } = props;
   const hung = useMemo(() => hang(unused, rows), [unused, rows]);
   const count = hung.reduce((sum, group) => sum + group.pieces.length, 0);
@@ -88,16 +113,24 @@ export function BeatWall(props: {
           <MissingPictures pack={props.packId} busy={props.busy} />
         </div>
       )}
-      {props.groups.map((group) => (
+      <FlagBar here={props.flags} only={only} setOnly={setOnly} />
+      {only && groups.length === 0 && <p className="beat-note">No beat has an open flag.</p>}
+      {groups.map((group) => (
         <section key={group.title} aria-label={group.title}>
           <h2>{group.title}</h2>
           <div className="beat-row">
             {group.beats.map((beat) => (
-              <Card key={beat.id} beat={beat} onOpen={props.onBeat} />
+              <Card
+                key={beat.id}
+                beat={beat}
+                flags={openIn(flagged, beat.id).length}
+                onOpen={props.onBeat}
+              />
             ))}
           </div>
         </section>
       ))}
+      <LooseFlags here={props.flags} done={closed} setDone={setClosed} />
       <section aria-label="Pieces no beat uses">
         <h2>Pieces no beat uses</h2>
         <p className="beat-note">
