@@ -34,13 +34,13 @@ A beat saved as a chain or a scene opens as pieces over time, and looking at it 
 
 **The wall** shows the pack's artwork and voices in story order, under plain names. Only a piece that needs you carries a mark, and the next one leads. `/` finds a piece, the arrow keys walk the wall, and the full list is one step away.
 
-A picture or a sound opens on the first beat that plays it, chosen on the timeline. A link such as `?pack=base&row=assets:bd.dawn` does the same. **A piece no beat plays**, such as a hero's face, has the desk to itself: the piece in the middle, and the same tools without a timeline. What is neither, such as a pool or a tower cue, opens in Details.
+A picture or a sound opens on the first beat that plays it, chosen on the timeline. A link such as `?pack=base&row=assets:bd.dawn` does the same. **A piece no beat plays**, such as a hero's face, has the desk to itself: the piece in the middle, and its tools without a timeline. What is neither, such as a pool or a tower cue, opens in Details.
 
 The tools of a piece:
 
 | Tool | What it is for |
 | --- | --- |
-| **Edit** | When it starts and how long it lasts, its transition, its movement, who speaks. Only on a beat |
+| **Edit** | When it starts and how long it lasts, its transition, its movement, who speaks, and who talks in the picture. A picture no beat plays has only who talks in it, and a sound no beat plays has no Edit |
 | **Research** | References and open sounds, and the voice of a line. See [Research for a piece](#research-for-a-piece) |
 | **Make** | The words for the piece, the prompt to copy, and the way back in for what was made. See [Making a piece](#making-a-piece) |
 | **Takes** | Everything made or brought in. **Compare** lays two pictures in one frame, sliding or side by side. A sound keeps its moment when you change takes, and **Play every take equally loud** turns louder ones down to the quietest. Favourites and notes are kept on this computer |

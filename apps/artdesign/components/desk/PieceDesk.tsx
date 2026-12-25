@@ -7,7 +7,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
 import { recordedParts, spokenWords } from "../../lib/beat-timeline.ts";
 import { ALONE_CLIP, aloneBeat, aloneClip, assetsOf } from "../../lib/beats.ts";
-import { type LinePart, partsFit, startingParts } from "../../lib/line-parts.ts";
+import { type LinePart, NARRATOR, partsFit, startingParts } from "../../lib/line-parts.ts";
 import type { WallGroup } from "../../lib/names.ts";
 import { namerOf, STATE_NAMES } from "../../lib/piece-names.ts";
 import type { Row } from "../../lib/rows.ts";
@@ -163,7 +163,11 @@ export function PieceDesk(props: {
     }
     // Whose face it is comes first, then everybody who has a place on it.
     const faces = rows.flatMap((item) =>
-      item.section === "characters" && subjectOf(item, rows)?.key === row.key ? [item.id] : [],
+      item.section === "characters" &&
+      item.id !== NARRATOR &&
+      subjectOf(item, rows)?.key === row.key
+        ? [item.id]
+        : [],
     );
     return (
       <TalkPlaces

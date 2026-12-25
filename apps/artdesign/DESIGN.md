@@ -17,7 +17,7 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 - **The middle is the TV.** The picture shows the moment under the playhead, with the timeline below it.
 - **The right panel holds one piece.** Edit, Research, Make, Takes and Details act on the chosen picture, movement, line, mouth or sound, never on the whole beat.
 - **Every panel is docked and resizes**, by mouse and by keyboard. Nothing floats over the work.
-- **A piece no beat plays**, such as a hero's face, gets the same desk without a timeline. The piece fills the middle, and Edit is left out.
+- **A piece no beat plays**, such as a hero's face, gets the same desk without a timeline. The piece fills the middle. Edit is there only for a picture that has been made, to say who talks in it. A sound has none.
 - **Every way to a piece leads to the same place.** An old link, a list or the wall opens a piece on the first beat that plays it.
 - **One header, the same everywhere:** the way back, the name, what is left to do, and GameFoundry's state.
 

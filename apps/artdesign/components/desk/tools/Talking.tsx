@@ -367,6 +367,12 @@ export function TalkPlaces(
   return (
     <TalksHere
       {...rest}
+      save={async (who, talk) => {
+        const saved = await save(who, talk);
+        // Turned off while its box was on the picture: there is nothing left to place.
+        if (saved && talk.off && placing?.who === who) setPlacing(null);
+        return saved;
+      }}
       placing={placing}
       onPlace={(who, talk) => {
         onStart?.();

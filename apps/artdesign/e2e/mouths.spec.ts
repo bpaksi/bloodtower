@@ -231,12 +231,16 @@ test("a portrait no beat plays talks too, with its chin and its own mouth pictur
     expect(warden.chin).toBeGreaterThan(warden.y);
     expect(warden.off).toBeUndefined();
     if (width === 1200) break;
-    // Turned off, it keeps its place and asks for nothing.
+    // Turned off while its box is on the picture: the box goes, its place stays, and it asks for nothing.
+    await dock(page).getByRole("button", { name: "Move it" }).click();
+    await expect(box).toBeVisible();
     await dock(page)
       .getByRole("group", { name: "The Warden talks here" })
       .getByRole("button", { name: "No" })
       .click();
     await expect.poll(() => pack().assets["talk.head"].talks.warden.off).toBe(true);
+    await expect(box).toHaveCount(0);
+    expect(pack().assets["talk.head"].talks.warden.y).toBeCloseTo(0.41, 3);
   }
 
   await dock(page).getByRole("button", { name: "Mouth pictures" }).click();
