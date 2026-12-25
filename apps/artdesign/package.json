@@ -5,7 +5,7 @@
   "description": "artdesign: the pack, character, story, beat and asset authoring app. Opens the base pack (read/write) or a story pack over a read-only base, and compiles into PACKS_DIR.",
   "type": "module",
   "scripts": {
-    "dev": "next dev -p 4799",
+    "dev": "NEXT_EXIT_TIMEOUT_MS=3000 next dev -p 4799",
     "build": "next build",
     "start": "next start -p 4799",
     "typecheck": "next typegen && tsc --noEmit",
