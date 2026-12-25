@@ -93,6 +93,9 @@ export const measureMockup = async (
   page: Page,
   { brief, tab, device, name }: MockupShot,
 ): Promise<number> => {
+  // Informational only (never fails a test), and CI discards passing HTML reports.
+  // Set BT_MEASURE_MOCKUPS=1 to run it in CI when explicitly auditing mockups.
+  if (process.env.CI && process.env.BT_MEASURE_MOCKUPS !== "1") return 0;
   if (device === "board") await waitForBoardAnimationsSettled(page);
   await settlePageAnimations(page);
   const context = await browser.newContext({ viewport: { width: 2900, height: 1400 } });

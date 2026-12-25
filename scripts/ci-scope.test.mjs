@@ -5,11 +5,18 @@ import { fileURLToPath } from "node:url";
 import { classify, describe as describeScope, mainNeedsE2e } from "./ci-scope.mjs";
 
 const flags = (paths) => {
-  const { needs_full_ci, needs_cards, needs_packs, needs_e2e } = classify(paths);
-  return { needs_full_ci, needs_cards, needs_packs, needs_e2e };
+  const { needs_full_ci, needs_cards, needs_packs, needs_e2e, needs_artdesign_e2e } =
+    classify(paths);
+  return { needs_full_ci, needs_cards, needs_packs, needs_e2e, needs_artdesign_e2e };
 };
 
-const NONE = { needs_full_ci: false, needs_cards: false, needs_packs: false, needs_e2e: false };
+const NONE = {
+  needs_full_ci: false,
+  needs_cards: false,
+  needs_packs: false,
+  needs_e2e: false,
+  needs_artdesign_e2e: false,
+};
 
 describe("ci-scope", () => {
   it("runs only Gitleaks for docs and app icons", () => {
@@ -28,11 +35,12 @@ describe("ci-scope", () => {
     });
   });
 
-  it("runs the pack checks and the e2e suite for a pack-only change", () => {
+  it("runs the pack checks and both e2e suites for a pack-only change", () => {
     assert.deepEqual(flags(["packs/dracula/cast.yaml"]), {
       ...NONE,
       needs_packs: true,
       needs_e2e: true,
+      needs_artdesign_e2e: true,
     });
   });
 
@@ -42,14 +50,35 @@ describe("ci-scope", () => {
       needs_cards: true,
       needs_packs: true,
       needs_e2e: true,
+      needs_artdesign_e2e: true,
     });
   });
 
   it("runs pnpm check, and not the lite checks, once any path leaves the allowlist", () => {
     assert.deepEqual(
       flags(["apps/bloodtower/src/engine/step.ts", "design/game-design/cards/DEC-001.md"]),
-      { needs_full_ci: true, needs_cards: false, needs_packs: false, needs_e2e: true },
+      {
+        needs_full_ci: true,
+        needs_cards: false,
+        needs_packs: false,
+        needs_e2e: true,
+        needs_artdesign_e2e: false,
+      },
     );
+  });
+
+  it("scopes artdesign-e2e to artdesign, shared packages, packs, and root config", () => {
+    assert.deepEqual(flags(["apps/artdesign/src/app/page.tsx"]), {
+      ...NONE,
+      needs_full_ci: true,
+      needs_artdesign_e2e: true,
+    });
+    assert.deepEqual(flags(["apps/artdesign/README.md"]), {
+      ...NONE,
+      needs_full_ci: true,
+    });
+    assert.equal(classify(["packages/pack-core/src/index.ts"]).needs_artdesign_e2e, true);
+    assert.equal(classify(["apps/bloodtower/src/web/app/page.tsx"]).needs_artdesign_e2e, false);
   });
 
   it("runs the e2e suite for anything that can reach the Bloodtower build", () => {
@@ -135,9 +164,12 @@ describe("ci-scope", () => {
     assert.match(describeScope(classify(["docs/a.md"])), /Runs: Gitleaks only\.$/);
     assert.match(
       describeScope(classify(["packs/test/pack.yaml"])),
-      /Runs: the pack checks, the e2e suite\.$/,
+      /Runs: the pack checks, the e2e suite, the artdesign e2e suite\.$/,
     );
-    assert.match(describeScope(classify(["package.json"])), /Runs: pnpm check, the e2e suite\.$/);
+    assert.match(
+      describeScope(classify(["package.json"])),
+      /Runs: pnpm check, the e2e suite, the artdesign e2e suite\.$/,
+    );
   });
 
   it("prints name=value lines for GITHUB_OUTPUT from paths on stdin", () => {
@@ -145,11 +177,12 @@ describe("ci-scope", () => {
       input: "design/game-design/cards/Q-001.md\npacks/test/pack.yaml\n",
       encoding: "utf8",
     });
-    assert.deepEqual(out.trim().split("\n").slice(0, 4), [
+    assert.deepEqual(out.trim().split("\n").slice(0, 5), [
       "needs_full_ci=false",
       "needs_cards=true",
       "needs_packs=true",
       "needs_e2e=true",
+      "needs_artdesign_e2e=true",
     ]);
     assert.match(out, /^detail=Every changed path is docs/m);
   });

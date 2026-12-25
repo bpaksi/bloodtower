@@ -41,7 +41,7 @@ const TEST_STEP_PATTERNS = [
   /^card lint$/i,
   /^pack checks$/i,
   /^playwright e2e\b/i,
-  /^artdesign e2e$/i,
+  /^artdesign e2e(?:\s+\(shard \d+\/\d+\))?$/i,
 ];
 
 const ESC = String.fromCharCode(27);
@@ -203,7 +203,10 @@ export const parseRunLogs = (logText) => {
     if (!entry) {
       entry = {
         jobName,
-        suite: jobName === "artdesign-e2e" ? "artdesign" : "bloodtower",
+        suite:
+          jobName === "artdesign-e2e" || /^artdesign-e2e \(\d+\)$/.test(jobName)
+            ? "artdesign"
+            : "bloodtower",
         shard: null,
         shardTotal: null,
         workers: null,
@@ -239,14 +242,23 @@ export const parseRunLogs = (logText) => {
         fields[pair[1]] = pair[2];
       }
       timingMarkers.push({ jobName, timestamp, ...fields });
-      if (fields.weights && (jobName.startsWith("e2e (") || jobName === "artdesign-e2e")) {
+      if (
+        fields.weights &&
+        (jobName.startsWith("e2e (") ||
+          jobName === "artdesign-e2e" ||
+          /^artdesign-e2e \(\d+\)$/.test(jobName))
+      ) {
         ensureShard(jobName).shardWeights = fields.weights;
       }
       continue;
     }
 
-    // Playwright jobs: e2e (1..N) and artdesign-e2e.
-    if (/^e2e \(\d+\)$/.test(jobName) || jobName === "artdesign-e2e") {
+    // Playwright jobs: e2e (1..N) and artdesign-e2e (or artdesign-e2e (1..N)).
+    if (
+      /^e2e \(\d+\)$/.test(jobName) ||
+      jobName === "artdesign-e2e" ||
+      /^artdesign-e2e \(\d+\)$/.test(jobName)
+    ) {
       const shard = ensureShard(jobName);
       const runMatch =
         /^Running (\d+) tests? using (\d+) workers?(?:, shard (\d+) of (\d+))?$/.exec(trimmed);
@@ -685,21 +697,41 @@ export const analyzeRun = ({
           : null;
 
       if (shard.suite === "artdesign") {
-        artdesignE2e = {
-          jobName: shard.jobName,
-          workers: shard.workers,
-          listed: shard.listed,
-          passed: shard.passed,
-          failed: shard.failed,
-          skipped: shard.skipped,
-          flaky: shard.flaky,
-          playwrightWallSeconds: shard.playwrightWallSeconds,
-          sumTestSeconds: round2(shard.sumTestSeconds),
-          stepSeconds,
-        };
+        if (!artdesignE2e) {
+          artdesignE2e = {
+            jobName: shard.jobName,
+            workers: shard.workers,
+            listed: shard.listed ?? 0,
+            passed: shard.passed ?? 0,
+            failed: shard.failed ?? 0,
+            skipped: shard.skipped ?? 0,
+            flaky: shard.flaky ?? 0,
+            playwrightWallSeconds: shard.playwrightWallSeconds ?? 0,
+            sumTestSeconds: round2(shard.sumTestSeconds),
+            stepSeconds,
+          };
+        } else {
+          artdesignE2e.listed += shard.listed ?? 0;
+          artdesignE2e.passed += shard.passed ?? 0;
+          artdesignE2e.failed += shard.failed ?? 0;
+          artdesignE2e.skipped += shard.skipped ?? 0;
+          artdesignE2e.flaky += shard.flaky ?? 0;
+          artdesignE2e.playwrightWallSeconds = Math.max(
+            artdesignE2e.playwrightWallSeconds ?? 0,
+            shard.playwrightWallSeconds ?? 0,
+          );
+          artdesignE2e.sumTestSeconds = round2(artdesignE2e.sumTestSeconds + shard.sumTestSeconds);
+          if (stepSeconds !== null) {
+            artdesignE2e.stepSeconds = Math.max(artdesignE2e.stepSeconds ?? 0, stepSeconds);
+          }
+        }
         if (preTestSeconds !== null) {
           artdesignStartupEstimate = {
-            value: round2(preTestSeconds),
+            value: round2(
+              artdesignStartupEstimate
+                ? Math.max(artdesignStartupEstimate.value, preTestSeconds)
+                : preTestSeconds,
+            ),
             basis:
               "log timestamp delta from `artdesign e2e` step start to `Running N tests` (bundles temp pack copy, `next build`, and `next start`)",
           };
@@ -814,7 +846,11 @@ export const analyzeRun = ({
       if (name === "suite") {
         if (!nodeSummary) missingCounts.push("suite (node --test)");
         if (!vitestSummary) missingCounts.push("suite (Vitest)");
-      } else if (/^e2e \(\d+\)$/.test(name) || name === "artdesign-e2e") {
+      } else if (
+        /^e2e \(\d+\)$/.test(name) ||
+        name === "artdesign-e2e" ||
+        /^artdesign-e2e \(\d+\)$/.test(name)
+      ) {
         if (!parsedLogs.shards.some((s) => s.jobName === name && s.listed != null))
           missingCounts.push(name);
       }
@@ -1164,7 +1200,7 @@ export const formatMarkdownReport = (reports) => {
       }
       if (tc.bloodtowerE2e) {
         lines.push(
-          `| Bloodtower Playwright e2e (4 shards) | ${tc.bloodtowerE2e.listed} | ${tc.bloodtowerE2e.passed} | ${tc.bloodtowerE2e.skipped} | 0 | ${tc.bloodtowerE2e.failed} |`,
+          `| Bloodtower Playwright e2e (${o.e2eShards.length} shards) | ${tc.bloodtowerE2e.listed} | ${tc.bloodtowerE2e.passed} | ${tc.bloodtowerE2e.skipped} | 0 | ${tc.bloodtowerE2e.failed} |`,
         );
       }
       if (tc.artdesignE2e) {
