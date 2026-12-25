@@ -215,6 +215,31 @@ describe("pr-body-guard: backticks and $ in the body", () => {
       BLOCKED,
     );
     assert.equal(status(`gh pr create -R "$REPO" --title x --body ${sq(NO_SECTION)}`), BLOCKED);
+    assert.equal(
+      status(
+        `gh pr create -R https://github.com/bpaksi/bloodtower.git/ --title x --body ${sq(NO_SECTION)}`,
+      ),
+      BLOCKED,
+    );
+    // Flag values and post-`--` args must never be misread as `-R`/`--repo`.
+    assert.equal(
+      status(`gh pr create --title --repo=other/repo --body ${sq(NO_SECTION)}`),
+      BLOCKED,
+    );
+    assert.equal(status("gh pr create --title x --body -Rother/repo"), BLOCKED);
+    assert.equal(
+      status(`gh pr create --title x --body ${sq(NO_SECTION)} -- -R other/repo`),
+      BLOCKED,
+    );
+    // Shells and unquoted heredoc command substitutions must still be blocked.
+    assert.equal(
+      status(`bash <<'EOF'\ngh pr create --title x --body ${sq(NO_SECTION)}\nEOF`),
+      BLOCKED,
+    );
+    assert.equal(
+      status(`cat <<EOF\n$(gh pr create --title x --body ${sq(NO_SECTION)})\nEOF`),
+      BLOCKED,
+    );
   });
 
   it("skips Bloodtower For Bob enforcement when -R/--repo targets a companion repo", () => {
