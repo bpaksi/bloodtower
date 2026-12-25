@@ -191,7 +191,7 @@ jobs:
           # Run the independent static checks in parallel on the 4-core runner, then run workspace
           # unit tests sequentially (--workspace-concurrency=1 avoids Vitest 5s contention timeouts).
           tmp="$(mktemp -d)"
-          biome check . >"$tmp/biome.log" 2>&1 & p_biome=$!
+          pnpm lint >"$tmp/biome.log" 2>&1 & p_biome=$!
           pnpm check:repo >"$tmp/repo.log" 2>&1 & p_repo=$!
           pnpm -r --if-present typecheck >"$tmp/typecheck.log" 2>&1 & p_tc=$!
           pnpm pack:lint:all >"$tmp/pack.log" 2>&1 & p_pack=$!
@@ -258,7 +258,7 @@ jobs:
         run: |
           set -uo pipefail
           t0="$(date +%s)"
-          pnpm --dir apps/bloodtower build && pnpm -F bloodtower-server fixture:compile apps/bloodtower/src/e2e/.compiled-packs
+          pnpm --dir apps/bloodtower build && pnpm -F bloodtower-server fixture:compile "$GITHUB_WORKSPACE/apps/bloodtower/src/e2e/compiled-packs"
           rc=$?
           t1="$(date +%s)"
           secs=$((t1 - t0))
@@ -277,7 +277,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bloodtower-e2e-packs
-          path: apps/bloodtower/src/e2e/.compiled-packs
+          path: apps/bloodtower/src/e2e/compiled-packs
           retention-days: 1
 
   e2e:
@@ -321,11 +321,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: bloodtower-e2e-packs
-          path: apps/bloodtower/src/e2e/.compiled-packs
+          path: apps/bloodtower/src/e2e/compiled-packs
       - name: playwright e2e (shard ${{ matrix.shard }}/14)
         env:
           E2E_PREBUILT: "1"
-          BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/.compiled-packs
+          BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/compiled-packs
           SHARD: ${{ matrix.shard }}
           # `--shard` cuts the listed tests into contiguous slices; these weights balance the
           # 542-test suite across 14 shards (2 workers per 4-vCPU runner = zero CPU contention)

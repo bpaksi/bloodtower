@@ -50,7 +50,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       # Build once and share apps/bloodtower/src/web/out and compiled fixture packs across all e2e shards (#929).
       - name: build
-        run: pnpm --dir apps/bloodtower build && pnpm -F bloodtower-server fixture:compile apps/bloodtower/src/e2e/.compiled-packs
+        run: pnpm --dir apps/bloodtower build && pnpm -F bloodtower-server fixture:compile "$GITHUB_WORKSPACE/apps/bloodtower/src/e2e/compiled-packs"
       - name: upload web build
         uses: actions/upload-artifact@v4
         with:
@@ -61,7 +61,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bloodtower-e2e-packs
-          path: apps/bloodtower/src/e2e/.compiled-packs
+          path: apps/bloodtower/src/e2e/compiled-packs
           retention-days: 1
 
   e2e:
@@ -104,11 +104,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: bloodtower-e2e-packs
-          path: apps/bloodtower/src/e2e/.compiled-packs
+          path: apps/bloodtower/src/e2e/compiled-packs
       - name: playwright e2e (shard ${{ matrix.shard }}/14)
         env:
           E2E_PREBUILT: "1"
-          BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/.compiled-packs
+          BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/compiled-packs
           # `--shard` cuts the listed tests into contiguous slices; these weights balance the
           # 542-test suite across 14 shards (2 workers per 4-vCPU runner = zero CPU contention)
           # based on measured per-test durations from runs 51798477609 and 51794113634.
