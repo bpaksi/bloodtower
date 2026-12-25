@@ -1,10 +1,12 @@
 "use client";
 
-// The one header (DESIGN.md "The beat desk"): the way back, the name, what is left to do and
-// GameFoundry's state, at the same height and in the same order on every screen.
+// The one header (DESIGN.md "The beat desk"): the way back, the name, what is left to do, the
+// Tower's state and GameFoundry's, at the same height and in the same order on every screen.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { FoundryStatus } from "../lib/gamefoundry-status.ts";
 import { asNotice, call } from "./api.ts";
+import { TowerButton } from "./tower/TowerButton.tsx";
+import { usePop } from "./usePop.ts";
 import "./header.css";
 
 /** Stopping GameFoundry shows within 30 seconds: this wait, and the 4 seconds a check may take. */
@@ -35,6 +37,7 @@ export function Header(props: {
         {props.menu}
         {props.children}
         <div className="head-slot" ref={props.slot} />
+        <TowerButton />
         <Foundry />
       </div>
     </header>
@@ -47,10 +50,8 @@ const DOTS = { ready: "ok", partly: "draft", off: "off" } as const;
 function Foundry() {
   const [status, setStatus] = useState<FoundryStatus | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, root, button } = usePop();
   const [checking, setChecking] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
   /** Only the newest check counts, so a slow one cannot bring back an old answer. */
   const latest = useRef(0);
 
@@ -87,25 +88,6 @@ function Foundry() {
       document.removeEventListener("visibilitychange", back);
     };
   }, [check]);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent) {
-        if (event.key !== "Escape") return;
-        // Escape closes this alone, not the piece behind it.
-        event.stopPropagation();
-        button.current?.focus();
-      } else if (root.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    document.addEventListener("keydown", close, true);
-    document.addEventListener("pointerdown", close);
-    return () => {
-      document.removeEventListener("keydown", close, true);
-      document.removeEventListener("pointerdown", close);
-    };
-  }, [open]);
 
   const words = failed ? "Cannot be checked" : (status?.words ?? "Checking");
   return (

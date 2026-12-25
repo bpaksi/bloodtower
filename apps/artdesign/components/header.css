@@ -173,3 +173,63 @@
   color: inherit;
   font: inherit;
 }
+.head-pop > p {
+  margin: 10px 0 0;
+}
+.head-pop > p[role="alert"] {
+  color: var(--bad);
+}
+.head-actions {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0;
+}
+.head-actions button {
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #3a3a3a;
+  color: inherit;
+  font: inherit;
+}
+.head-settings {
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid #444;
+}
+.head-settings label {
+  display: grid;
+  grid-template-columns: 104px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.head-settings label > span {
+  color: var(--soft);
+}
+.head-settings input {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--ink);
+}
+.head-settings output {
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.head-settings p {
+  margin: 0;
+  color: var(--soft);
+  font-size: 13.5px;
+}
+.head-settings select {
+  height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #3a3a3a;
+  color: inherit;
+  font: inherit;
+}

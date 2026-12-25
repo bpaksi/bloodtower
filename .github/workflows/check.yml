@@ -373,6 +373,9 @@ jobs:
             echo "- \`artdesign-e2e\` (\`artdesign e2e\`, includes webServer build): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$rc"
+      # The e2e step above made the build. This looks up the Bluetooth library and never loads it.
+      - name: tower bundle
+        run: node scripts/check-tower-bundle.mjs
       - name: upload report
         if: failure()
         uses: actions/upload-artifact@v4
