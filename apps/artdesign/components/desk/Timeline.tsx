@@ -4,13 +4,16 @@
 // pieces themselves to choose, move and trim, by mouse or by keyboard.
 import { Fragment, useMemo, useRef, useState } from "react";
 import {
+  type Assets,
   type BeatClip,
   type BeatTimeline,
   type PictureClip,
   type PieceState,
+  rowKey,
   rowsOfBeat,
   spanOf,
   type TimelineRow,
+  type TowerLane,
   type Track,
 } from "../../lib/beat-timeline.ts";
 import { type Namer, STATE_NAMES, TRANSITION_NAMES } from "../../lib/piece-names.ts";
@@ -25,9 +28,18 @@ export const ONE: Record<Track, string> = {
   mouth: "a mouth",
   ambience: "ambience",
   music: "music",
-  effects: "an effect",
+  effects: "a sound effect",
   tower: "a Tower cue",
 };
+/** What one press of a row's + adds. Rows the desk cannot add to have none. */
+export const addsTo = ({ track, lane }: Pick<TimelineRow, "track" | "lane">): string | undefined =>
+  track === "mouth" || lane === "drums" || lane === "word"
+    ? undefined
+    : lane === "lights"
+      ? "lights"
+      : lane === "sound"
+        ? "a Tower sound"
+        : ONE[track];
 
 export const clock = (ms: number): string => {
   const tenths = Math.round(ms / 100);
@@ -51,6 +63,8 @@ const Turn = ({ again = false }: { again?: boolean }) => (
 
 export function Timeline(props: {
   timeline: BeatTimeline;
+  /** What each Tower clip does is in the piece it plays. */
+  assets: Assets;
   namer: Namer;
   stateOf: (clip: BeatClip) => PieceState | null;
   /** Why the pack's rules refuse a piece, by clip. */
@@ -62,7 +76,9 @@ export function Timeline(props: {
   stackOf: (clip: PictureClip) => number;
   guessed: ReadonlySet<string>;
   chosen: Chosen;
-  row: { track: Track; row: number } | null;
+  row: Pick<TimelineRow, "track" | "row" | "lane"> | null;
+  /** The piece plays a sound that nobody has timed, so where it ends is not known. */
+  untimed: (clip: BeatClip) => boolean;
   at: number;
   playing: boolean;
   locked: boolean;
@@ -73,6 +89,12 @@ export function Timeline(props: {
   onSeek: (ms: number) => void;
   onPlay: () => void;
   onFullScreen: () => void;
+  /** What happens when the beat is over, in a word or two. */
+  ending: { words: string; open: boolean; refused: boolean };
+  onEnding: () => void;
+  /** Open flags from play whose moment is known. */
+  flags: readonly { id: string; at: number; words: string; chosen: boolean }[];
+  onFlag: (id: string) => void;
   /** Why the Tower's clips are not played here, if they are not. */
   towerNote: string | undefined;
   onChange: (
@@ -84,7 +106,7 @@ export function Timeline(props: {
   ) => void;
   /** A drag was taken away, by a second finger or the system: nothing moved. */
   onCancel: () => void;
-  onAdd: (track: Track, row: number) => void;
+  onAdd: (row: Pick<TimelineRow, "track" | "row" | "lane">) => void;
   onLayers: () => void;
   onSplit: () => void;
   onRemove: () => void;
@@ -102,7 +124,7 @@ export function Timeline(props: {
     from: number;
     moved: boolean;
   } | null>(null);
-  const rows = useMemo(() => rowsOfBeat(timeline), [timeline]);
+  const rows = useMemo(() => rowsOfBeat(timeline, props.assets), [timeline, props.assets]);
   const noted = props.towerNote ? rows.findLast(({ track }) => track === "tower") : undefined;
   const total = viewMs(timeline);
   const part = (ms: number) => `${(ms / total) * 100}%`;
@@ -114,7 +136,7 @@ export function Timeline(props: {
   const step = [1, 2, 5, 10, 30, 60].find((s) => (total / 1000 / s) * 64 < 720 * zoom) ?? 60;
   const ticks = Array.from({ length: Math.ceil(total / 1000 / step) }, (_, i) => i * step);
 
-  const clipButton = (clip: BeatClip) => {
+  const clipButton = (clip: BeatClip, lane: TowerLane | undefined) => {
     const { start, end } = spanOf(clip, timeline);
     const state = props.stateOf(clip);
     const problem = props.problems.get(clip.id);
@@ -123,7 +145,10 @@ export function Timeline(props: {
     const sound = props.soundOf(clip);
     const images = clip.track === "picture" ? props.stackOf(clip) : 0;
     const pressed = chosen?.id === clip.id && !chosen.join;
-    const own = clip.track !== "mouth" && clip.track !== "visual" && !locked;
+    const own = clip.track !== "mouth" && !locked;
+    // The Tower plays a sound to its end, so only its start is the author's.
+    const whole = lane === "sound";
+    const untimed = whole && props.untimed(clip);
     const fades =
       "fadeInMs" in clip || "fadeOutMs" in clip
         ? { in: clip.fadeInMs ?? 0, out: clip.fadeOutMs ?? 0 }
@@ -131,7 +156,9 @@ export function Timeline(props: {
     const words = [
       name,
       state && STATE_NAMES[state].toLowerCase(),
-      `${(start / 1000).toFixed(1)} to ${(end / 1000).toFixed(1)} seconds`,
+      untimed
+        ? `from ${(start / 1000).toFixed(1)} seconds, not timed`
+        : `${(start / 1000).toFixed(1)} to ${(end / 1000).toFixed(1)} seconds`,
       props.guessed.has(clip.id) && "length is a guess",
       problem,
     ].filter(Boolean);
@@ -142,6 +169,8 @@ export function Timeline(props: {
         className={`clip ${state === "missing" ? "missing" : ""} ${problem ? "refused" : ""}`}
         data-clip={clip.id}
         data-track={clip.track}
+        data-whole={whole || undefined}
+        data-untimed={untimed || undefined}
         aria-pressed={pressed}
         aria-label={words.join(", ")}
         title={words.join(", ")}
@@ -163,8 +192,9 @@ export function Timeline(props: {
           if (event.button !== 0 || !own) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           const box = event.currentTarget.getBoundingClientRect();
-          const change =
-            event.clientX - box.left < EDGE_PX
+          const change = whole
+            ? "move"
+            : event.clientX - box.left < EDGE_PX
               ? "start"
               : box.right - event.clientX < EDGE_PX
                 ? "end"
@@ -233,6 +263,7 @@ export function Timeline(props: {
         {state && <i className={`clip-dot is-${state}`} />}
         <span className="clip-name">
           {name}
+          {untimed && <small>Not timed</small>}
           {state && state !== "final" && <small>{STATE_NAMES[state].toLowerCase()}</small>}
         </span>
         {images > 1 && <i className="stack-mark" title={`A stack of ${images} images`} />}
@@ -269,7 +300,7 @@ export function Timeline(props: {
       );
     });
 
-  const on = (row: TimelineRow) => props.row?.track === row.track && props.row.row === row.row;
+  const on = (row: TimelineRow) => props.row !== null && rowKey(props.row) === rowKey(row);
   return (
     <section className="score" aria-label="Timeline">
       <div className="score-bar">
@@ -341,18 +372,18 @@ export function Timeline(props: {
           <div className="lane-names">
             <div className="ruler-gap" />
             {rows.map((row) => (
-              <Fragment key={`${row.track}-${row.row}`}>
+              <Fragment key={rowKey(row)}>
                 <div className={`lane-name ${on(row) ? "on" : ""}`}>
                   <button type="button" aria-pressed={on(row)} onClick={() => props.onRow(row)}>
                     {row.label}
                   </button>
-                  {!["mouth", "tower", "visual"].includes(row.track) && !locked && (
+                  {addsTo(row) && !locked && (
                     <button
                       type="button"
                       className="lane-add"
-                      aria-label={`Add ${ONE[row.track]} to ${row.label}`}
-                      title={`Add ${ONE[row.track]} at the playhead`}
-                      onClick={() => props.onAdd(row.track, row.row)}
+                      aria-label={`Add ${addsTo(row)} to ${row.label}`}
+                      title={`Add ${addsTo(row)} at the playhead`}
+                      onClick={() => props.onAdd(row)}
                     >
                       +
                     </button>
@@ -404,10 +435,35 @@ export function Timeline(props: {
                 </span>
               ))}
             </div>
+            {props.flags.map((flag) => (
+              <button
+                key={flag.id}
+                type="button"
+                className="flag-mark"
+                style={{ left: part(flag.at) }}
+                aria-pressed={flag.chosen}
+                title={flag.words}
+                aria-label={`Flag at ${(flag.at / 1000).toFixed(1)} seconds: ${flag.words}`}
+                onClick={() => props.onFlag(flag.id)}
+              />
+            ))}
+            {timeline.clips.length > 0 && (
+              <button
+                type="button"
+                className={`end-mark ${props.ending.refused ? "refused" : ""}`}
+                style={{ left: part(timeline.durationMs) }}
+                aria-pressed={props.ending.open}
+                title="What happens when the beat is over"
+                aria-label={`When it ends: ${props.ending.words}`}
+                onClick={props.onEnding}
+              >
+                {props.ending.words}
+              </button>
+            )}
             {rows.map((row) => (
-              <Fragment key={`${row.track}-${row.row}`}>
-                <div className={`lane ${on(row) ? "on" : ""}`} data-lane={row.track}>
-                  {row.clips.map(clipButton)}
+              <Fragment key={rowKey(row)}>
+                <div className={`lane ${on(row) ? "on" : ""}`} data-lane={row.lane ?? row.track}>
+                  {row.clips.map((clip) => clipButton(clip, row.lane))}
                   {row.track === "picture" && joins()}
                 </div>
                 {row === noted && <p className="lane-note">{props.towerNote}</p>}

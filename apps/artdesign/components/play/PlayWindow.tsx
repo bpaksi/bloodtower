@@ -88,10 +88,9 @@ export function PlayWindow(props: {
       return;
     }
     const from = state === "paused" ? at : 0;
-    if (state !== "paused") {
-      setAt(0);
-      setJump((count) => count + 1);
-    }
+    // Also after a pause: the player can be further than the time it last told, on a slow computer.
+    setAt(from);
+    setJump((count) => count + 1);
     setState("playing");
     tower.begin(from);
   };

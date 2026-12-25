@@ -14,7 +14,11 @@ export type StudioContext = {
   run: (where: string, job: () => Promise<void>) => Promise<boolean>;
   /** After a write: show the compile-on-save result and reload the pack. */
   /** `row` is the piece that was written, when it is not the one that is open. */
-  afterWrite: (result: { compile?: AutoCompile | undefined }, row?: string) => void;
+  /** `flags`: what went wrong with the flags from play before the write, in words. */
+  afterWrite: (
+    result: { compile?: AutoCompile | undefined; flags?: string | undefined },
+    row?: string,
+  ) => void;
   notify: (notice: Notice) => void;
 };
 
