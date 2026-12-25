@@ -2,6 +2,7 @@
 
 // The Tower's state in this window (#1339). One stream for the whole window, however many parts show it.
 import { useSyncExternalStore } from "react";
+import { PAGE } from "../../lib/recovery.ts";
 import type { TowerView } from "../../lib/tower-view.ts";
 import { call } from "../api.ts";
 
@@ -20,7 +21,7 @@ const show = (next: TowerHere) => {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   if (!stream) {
-    stream = new EventSource("/api/tower");
+    stream = new EventSource(`/api/tower?window=${PAGE}`);
     stream.onmessage = ({ data }: MessageEvent<string>) =>
       show({ view: JSON.parse(data) as TowerView, lost: false });
     stream.onerror = () => {

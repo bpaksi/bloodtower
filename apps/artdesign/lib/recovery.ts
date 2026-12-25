@@ -99,6 +99,18 @@ export function drop(key: string): void {
   }
 }
 
+/** One copy by its name, for another window. It is only read: whatever it holds stays there. */
+export function copyAt(key: string): Edits | undefined {
+  if (!key.startsWith(PREFIX)) return undefined;
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    return isObject(kept) && isObject(kept.edits) ? (kept.edits as Edits) : undefined;
+  } catch (error) {
+    failed(`read ${key}`, error);
+    return undefined;
+  }
+}
+
 /** Every copy kept for a piece, newest first. One that cannot be read is removed. */
 export function copies(piece: string): Copy[] {
   const found: Copy[] = [];

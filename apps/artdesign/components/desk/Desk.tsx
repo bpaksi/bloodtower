@@ -52,7 +52,7 @@ import { pieceId, takeFile, takeUrl } from "../../lib/placed.ts";
 import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import type { Candidate } from "../../lib/server/candidates.ts";
-import { packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
+import { lookupIn, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import {
   atomicOf,
   fillMouths,
@@ -77,11 +77,13 @@ import {
   transitionMs,
 } from "../../lib/timeline-edit.ts";
 import { asNotice, call } from "../api.ts";
-import { type Part, type Parts, Recovery, useKept, valuesPart } from "../editors/Recovery.tsx";
+import { type Part, type Parts, Recovery, useCopy, valuesPart } from "../editors/Recovery.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
 import type { SaveEntry } from "../takes/useTakeActions.ts";
 import { canEdit } from "../takes/useTakeActions.ts";
+import { useTower } from "../tower/useTower.ts";
+import { towerNote, useStageTrouble, useTowerPlay } from "../tower/useTowerPlay.ts";
 import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Grip } from "./Grip.tsx";
@@ -376,7 +378,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const parts: Parts = { beat: timelinePart, words: wordsPart, make: wantsPart };
   const dirty = open.dirty || changedWords.length > 0 || typed;
   const piece = `${packId} beat ${beat.id} ${index}`;
-  const kept = useKept(piece, parts, dirty);
+  const { kept, key: copy } = useCopy(piece, parts, dirty);
   const { settled } = props;
   useLayoutEffect(() => {
     if (!dirty) settled();
@@ -391,10 +393,22 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     setDrafts(next);
   };
 
-  const stop = () => {
+  const lookup = useMemo(() => lookupIn(library), [library]);
+  const tower = useTowerPlay({ timeline: shown, lookup, onNotice: props.onNotice });
+  const { view: towerView } = useTower();
+  useStageTrouble(towerView, props.onNotice);
+  const freeze = () => {
     setPlaying(false);
     setUnder(false);
     until.current = null;
+  };
+  const stop = () => {
+    freeze();
+    tower.rest();
+  };
+  const start = (from: number) => {
+    setPlaying(true);
+    tower.begin(from);
   };
   const seek = (ms: number) => {
     stop();
@@ -403,8 +417,9 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const play = () => {
     if (playing) return stop();
     until.current = null;
-    if (at >= timeline.durationMs - 50) goTo(0);
-    setPlaying(true);
+    const over = at >= timeline.durationMs - 50;
+    if (over) goTo(0);
+    start(over ? 0 : at);
   };
   const hearUnder = (on: boolean) => {
     if (!on) {
@@ -412,17 +427,31 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       return;
     }
     until.current = null;
-    if (at >= timeline.durationMs - 3000) goTo(0);
+    const over = at >= timeline.durationMs - 3000;
+    if (over) goTo(0);
     setUnder(true);
-    setPlaying(true);
+    start(over ? 0 : at);
   };
   /** Play around a join, or a movement from its start. */
   const hear = (clip: BeatClip, join: boolean) => {
     const span = spanOf(clip, timeline);
     const long = clip.track === "picture" ? transitionMs(clip) : 0;
-    goTo(join ? Math.max(0, span.start - 1000) : span.start);
+    const from = join ? Math.max(0, span.start - 1000) : span.start;
+    goTo(from);
     until.current = join ? span.start + long + 1000 : span.end;
-    setPlaying(true);
+    start(from);
+  };
+  /** The same beat alone in its own window, for a TV. It plays there, and not here as well. */
+  const fullScreen = () => {
+    stop();
+    const query = new URLSearchParams({
+      pack: packId,
+      beat: beat.id,
+      variant: String(index),
+      ...(open.dirty ? { copy } : {}),
+    });
+    if (!window.open(`/play?${query}`, "artdesign-play"))
+      props.onNotice({ code: "GF_STAGE", message: "The browser did not open another window." });
   };
 
   const choose = (next: Chosen) => {
@@ -1503,9 +1532,15 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                     if (until.current !== null && ms >= until.current) {
                       goTo(until.current);
                       stop();
-                    } else setAt(ms);
+                    } else {
+                      setAt(ms);
+                      tower.time(ms);
+                    }
                   }}
-                  onEnd={stop}
+                  onEnd={() => {
+                    freeze();
+                    tower.end(shown.durationMs);
+                  }}
                   anchors={props.anchors}
                   jump={jump}
                   missing={(id) => {
@@ -1574,6 +1609,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
               }}
               onSeek={seek}
               onPlay={play}
+              onFullScreen={fullScreen}
+              towerNote={towerNote(towerView)}
               onChange={change}
               onCancel={() => setDragged(null)}
               onAdd={(track, on) => add(track, on)}

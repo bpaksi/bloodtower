@@ -32,6 +32,12 @@ export type TowerView = {
   /** Not the real Tower: the one the tests use. */
   practice: boolean;
   problem?: { code: string; message: string; fix?: string };
+  /** The window whose beat is on the Tower, and which press of Play it was. */
+  playing: { window: string; run: number } | null;
+  /** What last went wrong with a beat's clip. The next Play takes it away. */
+  trouble?: { code: string; message: string };
+  /** What went wrong in the full-screen window, for the desk to show. */
+  stage?: { at: number; window: string; code: string; message: string };
 };
 
 /** The state in words, for the button. `now` counts the seconds of a wait. */
