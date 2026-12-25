@@ -1,7 +1,7 @@
 ---
 type: idea
 title: "Each kingdom has its own feel: how its people look, behave and speak"
-status: open
+status: answered
 layer: core
 release: "1.1"
 by: "Bob, 2026-12-25"
