@@ -16,9 +16,12 @@
   "dependencies": {
     "@dark-tower/pack-core": "workspace:*",
     "@dark-tower/stage-player": "workspace:*",
+    "@dark-tower/tower": "workspace:*",
+    "@stoprocent/noble": "2.8.0",
     "next": "16.5.0",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "ultimatedarktower": "7.1.2"
   },
   "devDependencies": {
     "@playwright/test": "1.64.0",

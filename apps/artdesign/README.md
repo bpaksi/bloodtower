@@ -216,11 +216,22 @@ A picture talks only when you say so, and a still with its words is complete wit
 
 Each line says why its mouth moves or stays still. It stays closed on words somebody else says, and **Still** keeps it closed on one line. After a new picture, each mouth waits until you have looked at where it goes. A mouth under 3% of the picture's width gets a note that it may be too small to see.
 
+## The Tower
+
+**Tower**, at the top of every screen, connects the physical Tower to this Mac. Nothing happens to it without a press: **Connect** looks for it and calibrates it once, which turns its drums for about 20 seconds. A Tower that is lost stays lost until you press **Reconnect**.
+
+- **One program at a time.** A Tower that Bloodtower holds says so here, and the other way round. Disconnect it there first.
+- **TV delay**, 0 to 500 ms, holds the Tower back for a TV that shows its picture late. **Tower volume** has the Tower's own four levels. Both are kept in `$BLOODTOWER_HOME/.artdesign/tower.json`, not in a pack.
+- **macOS asks once** whether the program that started ArtDesign may use Bluetooth. A refusal is undone in System Settings, Privacy & Security, Bluetooth.
+- `ARTDESIGN_TOWER=mock` gives a practice Tower that lives only in the computer. The browser tests always use it.
+- Stopping ArtDesign lets go of the Tower first, in 2 seconds at most.
+
 ## Configuration
 
 | Env | Default | What |
 | --- | --- | --- |
 | `BLOODTOWER_HOME` | (none) | One root for every local folder (below). When set, it moves the two defaults that follow |
+| `ARTDESIGN_TOWER` | (none) | `mock` connects a practice Tower instead of the real one |
 | `ARTDESIGN_PACKS_ROOT` | `$BLOODTOWER_HOME/packs-src`, else `~/Development/Personal/BloodTower-Packs` | Source packs, one `bloodtower-pack-*` folder with a `pack.json` each |
 | `ARTDESIGN_BASE_DIR` | (none) | The base pack folder, when it lives outside the packs root |
 | `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
