@@ -20,6 +20,7 @@ import { Wave } from "./Wave.tsx";
 export const ONE: Record<Track, string> = {
   picture: "a picture",
   camera: "a movement",
+  visual: "an effect on a picture",
   dialogue: "a line",
   mouth: "a mouth",
   ambience: "ambience",
@@ -118,7 +119,7 @@ export function Timeline(props: {
     const sound = props.soundOf(clip);
     const images = clip.track === "picture" ? props.stackOf(clip) : 0;
     const pressed = chosen?.id === clip.id && !chosen.join;
-    const own = clip.track !== "mouth" && !locked;
+    const own = clip.track !== "mouth" && clip.track !== "visual" && !locked;
     const fades =
       "fadeInMs" in clip || "fadeOutMs" in clip
         ? { in: clip.fadeInMs ?? 0, out: clip.fadeOutMs ?? 0 }
@@ -332,7 +333,7 @@ export function Timeline(props: {
                 <button type="button" aria-pressed={on(row)} onClick={() => props.onRow(row)}>
                   {row.label}
                 </button>
-                {row.track !== "mouth" && row.track !== "tower" && !locked && (
+                {!["mouth", "tower", "visual"].includes(row.track) && !locked && (
                   <button
                     type="button"
                     className="lane-add"

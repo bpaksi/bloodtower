@@ -47,7 +47,7 @@ export const TOOL_NAMES: Record<Tool, string> = {
 
 /** What can be done with each kind of piece. */
 export const toolsOf = (track: Track): readonly Tool[] =>
-  track === "camera"
+  track === "camera" || track === "visual"
     ? ["edit"]
     : track === "mouth" || track === "tower"
       ? ["edit", "details"]
@@ -677,6 +677,11 @@ export function Piece(props: PieceProps & { tool: Tool }) {
         <Line {...props} clip={clip} />
       ) : clip.track === "mouth" ? (
         <Mouth {...props} clip={clip} />
+      ) : clip.track === "visual" ? (
+        <p className="meta">
+          It is drawn on {namer.clip(clipOf(timeline, clip.picture) ?? clip, timeline)}. It cannot
+          be changed here yet. Remove takes it off.
+        </p>
       ) : (
         <>
           {state === "missing" && clip.track !== "tower" && (

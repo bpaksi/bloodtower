@@ -83,6 +83,7 @@ export function namerOf(input: {
     if (item.track === "mouth") {
       return clipOf(timeline, item.follows) ? character(item.character) : "A mouth";
     }
+    if (item.track === "visual") return heading(item.kind);
     return asset(item.ref);
   };
   return { asset, character, clip };
@@ -99,7 +100,7 @@ export function problemsOf(
   const lookup = (id: string) => (Object.hasOwn(assets, id) ? assets[id] : undefined);
   for (const { clip, message } of timelineIssues(timeline, lookup)) {
     if (clip === undefined || problems.has(clip)) continue;
-    const said = message.replace(/^TL-\d+: clip \S+ /, "");
+    const said = message.replace(/^[A-Z]+-\d+: clip \S+ /, "");
     problems.set(
       clip,
       `This piece ${said.replace(/[\w.-]+(?=[\s,.])/g, (id) => names.get(id) ?? id)}`,

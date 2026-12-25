@@ -1,0 +1,33 @@
+# Workshop pack
+
+One beat, the campfire, that every living-beats slice is built and tested on ([decision 0007](../../design/decisions/0007-living-beats.md)). It is part of no story and the game never offers it: it is a base pack that no story extends, and nothing in setup compiles it.
+
+| When | Picture and sound | Tower |
+| --- | --- | --- |
+| 0 s | The forest road at night, still. Fire, sparks and mist move. Fire and wind are heard | |
+| 3 s | | The Shadow Wolves sound, and the doorway lights flicker |
+| 6 s | The camera pans across the trees | |
+| 16 s | Hold: the camera stops, and the fire, mist and sound go on | The lights go back |
+
+- Every picture and sound is a draft. The painting comes from the Ruined Keep pack, the fire from the Dracula pack and the wind from the base pack.
+- **The fire sound is missing.** No pack has one. Its prompt is in `pack.json`.
+- The trunks and the stumps stand at different depths, so they are two images.
+
+## Check it
+
+```sh
+pnpm pack:check packs/workshop --drafts   # drafts and missing media are warnings
+pnpm beat show packs/workshop
+```
+
+Without `--drafts` the check refuses it, as it should: a release holds no drafts.
+
+## Open it in ArtDesign
+
+From the repo root:
+
+```sh
+ARTDESIGN_BASE_DIR="$PWD/packs/workshop" ARTDESIGN_PACK=workshop ARTDESIGN_AUTO_COMPILE=0 pnpm --dir apps/artdesign dev
+```
+
+`ARTDESIGN_BASE_DIR` takes the place of any base folder already set there, so use this for the workshop only. `ARTDESIGN_AUTO_COMPILE=0` keeps a save from compiling the pack into the game's packs folder. Without it nothing breaks: the game lists stories, and this is not one.

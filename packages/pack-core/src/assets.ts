@@ -2,6 +2,7 @@ import { z } from "zod";
 import { assetIdSchema, idSchema, relativeFileSchema } from "./ids.ts";
 import { stackSchema } from "./stack.ts";
 import { timelineRefs, timelineSchema } from "./timeline.ts";
+import { towerPieceSchema } from "./tower-piece.ts";
 
 export const atomicKindSchema = z.enum([
   "image",
@@ -61,7 +62,7 @@ export function captionCapMessage(text: string, label = "a caption"): string | u
   return `${CAPTION_RULE}: ${label} is ${length} characters; at most ${CAPTION_MAX} (DEC-576). Split the line.`;
 }
 
-/** Which payload a kind carries: a media file, caption text, or a tower cue name. */
+/** Which payload a kind carries: a media file, caption text, or what the Tower does. */
 function payloadOf(kind: AtomicKind): "file" | "text" | "cue" {
   if (kind === "caption") return "text";
   if (kind === "tower_cue") return "cue";
@@ -76,6 +77,8 @@ function checkPayload(
     cue?: string;
     camera?: unknown;
     stack?: unknown;
+    mask_of?: unknown;
+    tower?: unknown;
   },
   ctx: z.RefinementCtx,
   fileRequired: boolean,
@@ -95,6 +98,13 @@ function checkPayload(
       message: `only an image can be a stack, not a ${value.kind}.`,
     });
   }
+  if (value.mask_of !== undefined && value.kind !== "image") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["mask_of"],
+      message: `only an image can be a mask, not a ${value.kind}.`,
+    });
+  }
   if (needs === "text" && value.text === undefined) {
     ctx.addIssue({ code: "custom", path: ["text"], message: "a caption needs `text`." });
   }
@@ -103,8 +113,15 @@ function checkPayload(
   if (capMessage !== undefined) {
     ctx.addIssue({ code: "custom", path: ["text"], message: capMessage });
   }
-  if (needs === "cue" && value.cue === undefined) {
-    ctx.addIssue({ code: "custom", path: ["cue"], message: "a tower_cue needs `cue`." });
+  if (needs === "cue" && value.cue === undefined && value.tower === undefined) {
+    ctx.addIssue({ code: "custom", path: ["cue"], message: "a tower_cue needs `tower` or `cue`." });
+  }
+  if (needs !== "cue" && value.tower !== undefined) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["tower"],
+      message: `only a tower_cue plays the Tower, not a ${value.kind}.`,
+    });
   }
   if (needs === "file" && fileRequired && value.file === undefined) {
     ctx.addIssue({
@@ -163,7 +180,10 @@ export const sourceAtomicSchema = z
     kind: atomicKindSchema,
     file: relativeFileSchema.optional(),
     text: z.string().optional(),
+    /** An older word for a piece (`CUE_PIECES`). `tower` wins when both are there. */
     cue: z.string().min(1).optional(),
+    /** What a `tower_cue` makes the Tower do (decision 0007). */
+    tower: towerPieceSchema.optional(),
     prompt: z.string().optional(),
     lore: z.string().optional(),
     status: assetStatusSchema.optional(),
@@ -172,6 +192,8 @@ export const sourceAtomicSchema = z
     camera: cameraMoveSchema.optional(),
     /** The picture as 3 or 4 images, back to front. `file` is still what shows without it. */
     stack: stackSchema.optional(),
+    /** The painting this image is a mask of: white where an effect shows (decision 0007). */
+    mask_of: assetIdSchema.optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, false));
 
@@ -183,8 +205,10 @@ export const runtimeAtomicSchema = z
     file: relativeFileSchema.optional(),
     text: z.string().optional(),
     cue: z.string().min(1).optional(),
+    tower: towerPieceSchema.optional(),
     camera: cameraMoveSchema.optional(),
     stack: stackSchema.optional(),
+    mask_of: assetIdSchema.optional(),
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, true));
 

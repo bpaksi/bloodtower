@@ -148,7 +148,8 @@ Tomb (map + view), Tower (level map + view) and Battle (foe + beats) render insi
 | Motion | Duration | Easing | Notes |
 | --- | --- | --- | --- |
 | Ink-in reveal (text, art, panels) | 900 ms (art 1200 ms) | `cubic-bezier(.22,.61,.36,1)` | Left-to-right `clip-path` wipe + blur 6px→0 + contrast 2.2→1. Stagger children 80 ms. |
-| Candle flicker (glows, seals, title glow) | 3.7 s loop | `steps(1,end)` | Opacity 0.86–1 at irregular stops; never smooth sine. |
+| Candlelight in paintings and the TV lantern | No loop | Smooth and uneven | Wavers, and gutters now and then; never an even sine. It lights the stone round it (Bob, 2026-12-24, [decision 0007](../../design/decisions/0007-living-beats.md)). |
+| Candle flicker on small glows (buttons, seals, title glow) | 3.7 s loop | `steps(1,end)` | Opacity 0.86–1 at irregular stops; never smooth sine. |
 | Page turn (scene change, tab change) | 700 ms | `cubic-bezier(.65,0,.35,1)` | `rotateY(-180deg)` from left spine with `perspective: 2000px`; shade gradient sweeps across. |
 | Badge pulse (choice waiting) | 2.4 s loop | ease-in-out | Candle glow 0→14px. Stops the instant the choice is locked. |
 | Cut-scene enter/exit | 1200 ms | ease-in / ease-out | Fade through `--bt-void`, never a white flash. |

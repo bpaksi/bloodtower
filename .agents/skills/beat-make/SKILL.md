@@ -58,7 +58,7 @@ python3 -m venv ~/.cache/bloodtower-beat-make/venv
          "mist": { "y": 330, "height": 110, "strength": 0.35, "colour": "#8b8a84" } },
        { "name": "Road and logs", "travel": 0.1, "shapes": [
          { "edge": "soft", "feather": 26, "points": [[-150, 335], [600, 412], [1350, 340], [1350, 850], [-150, 850]] } ] },
-       { "name": "Near trees", "travel": 0.24, "shapes": [
+       { "name": "Near trees", "travel": 0.1, "shapes": [
          { "edge": "tight", "points": [[136, -10], [203, -10], [200, 395], [95, 370]] },
          { "edge": "thin", "width": 14, "line": [[970, 44], [920, 52], [870, 80]] } ] }
      ]
@@ -72,7 +72,7 @@ python3 -m venv ~/.cache/bloodtower-beat-make/venv
    - `once` outlines what the painting has one of, such as the keep, a log or a stump. Holes are filled by copying the painting beside them, and these are never copied. Use it too when a copy brings in something wrong.
    - Each shape leaves its own hole, and the smallest is filled first. All the `soft` shapes of a layer count as one. A hole with nothing like it beside it becomes a plain blur, so keep shapes no wider than the thing.
    - A shape cannot have a hole in it. A window or an arch moves with its wall and keeps its own bit of sky, which looks right. Only cut round it when it is large.
-   - `travel` is how far it moves, as a share of the picture. The nearer, the more: about 0.02 for the back and up to 0.24 for the front. The most is 0.35, or 0.25 with `drift`. An image is enlarged by its travel from the bottom, so a tall near thing can lose its top: give it less travel, about 0.1.
+   - `travel` is how far it moves, as a share of the picture. The nearer, the more: about 0.02 for the back and up to 0.24 for the front. **A thing that stands on the ground never travels further than the ground it stands on**, or it slides over it: give it the ground's travel, as the trees above have. Only what does not touch the ground in the picture, such as a branch hanging in from the top, may pass faster. The most is 0.35, or 0.25 with `drift`. An image is enlarged by its travel from the bottom, so a tall near thing can lose its top: give it less travel, about 0.1.
 3. **Cut it, then look at every picture `look` lists** with Read:
 
    ```bash

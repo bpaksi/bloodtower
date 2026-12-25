@@ -1,7 +1,9 @@
 import { z } from "zod";
 import type { RuntimeAsset, SourceAsset } from "./assets.ts";
 import { assetIdSchema, idSchema } from "./ids.ts";
-import { travelLimit } from "./stack.ts";
+import { rootedText, rootedTravel, sameTravel, travelLimit } from "./stack.ts";
+import { TOWER_SOUND_GAP_MS, type TowerPiece, towerPieceOf } from "./tower-piece.ts";
+import { visualFields, visualLayer, visualShapeProblems, visualStands } from "./visual.ts";
 
 /*
  * A beat as a timeline (decision 0006): clips with a start and a length in milliseconds, on tracks.
@@ -12,6 +14,7 @@ import { travelLimit } from "./stack.ts";
 export const TRACKS = [
   "picture",
   "camera",
+  "visual",
   "dialogue",
   "mouth",
   "ambience",
@@ -21,8 +24,8 @@ export const TRACKS = [
 ] as const;
 export type Track = (typeof TRACKS)[number];
 
-/** The tracks that may have more than one row, so two sounds of one kind can play together. */
-export const ROW_TRACKS: ReadonlySet<Track> = new Set(["ambience", "effects"]);
+/** The tracks that may have more than one row, so two of one kind can play together. */
+export const ROW_TRACKS: ReadonlySet<Track> = new Set(["visual", "ambience", "effects"]);
 
 /** An hour: far past any beat, and small enough that a typing mistake is caught. */
 export const TIMELINE_MAX_MS = 3_600_000;
@@ -32,7 +35,7 @@ const startMs = z.number().int().nonnegative().max(TIMELINE_MAX_MS);
 const durationMs = z.number().int().positive().max(TIMELINE_MAX_MS);
 const fadeMs = z.number().int().nonnegative().max(TIMELINE_MAX_MS);
 
-/** Which row of its track a clip is on. Only ambience and effects may use one past 0. */
+/** Which row of its track a clip is on. Only `ROW_TRACKS` may use one past 0. */
 const base = { id: idSchema, row: z.number().int().nonnegative().max(15).optional() };
 const timed = { startMs, durationMs };
 
@@ -70,6 +73,17 @@ const cameraClipSchema = z.strictObject({
   strength: z.number().min(0).max(1).default(1),
   /** How far each image of a stack travels in this move, in place of the stack's own numbers. */
   travel: z.array(z.number().nonnegative().max(1)).min(3).max(4).optional(),
+});
+
+/** An effect you see, on one picture. With no times it lasts as long as that picture. */
+const visualClipSchema = z.strictObject({
+  ...base,
+  track: z.literal("visual"),
+  /** The id of the picture clip it belongs to. */
+  picture: idSchema,
+  startMs: startMs.optional(),
+  durationMs: durationMs.optional(),
+  ...visualFields,
 });
 
 /** A line: a voice, a caption, or both. */
@@ -112,6 +126,7 @@ const towerClipSchema = z.strictObject({
 export const timelineClipSchema = z.discriminatedUnion("track", [
   pictureClipSchema,
   cameraClipSchema,
+  visualClipSchema,
   dialogueClipSchema,
   mouthClipSchema,
   ambienceClipSchema,
@@ -122,11 +137,30 @@ export const timelineClipSchema = z.discriminatedUnion("track", [
 export type TimelineClip = z.infer<typeof timelineClipSchema>;
 export type ClipOf<T extends Track> = Extract<TimelineClip, { track: T }>;
 
+/** What happens at the end of a beat (decision 0007). Left out, it holds. */
+export const endingSchema = z.discriminatedUnion("kind", [
+  /** The camera stops. The effects and the ambience go on. */
+  z.strictObject({ kind: z.literal("hold") }),
+  /** The beat starts again. */
+  z.strictObject({ kind: z.literal("loop") }),
+  /** Another timeline plays, and then its own ending. */
+  z.strictObject({
+    kind: z.literal("go-to"),
+    beat: assetIdSchema,
+    in: pictureInSchema.optional(),
+  }),
+]);
+export type Ending = z.infer<typeof endingSchema>;
+
+/** A loop, or a ring of beats, lasts at least this long, so it cannot spin with no time in it. */
+export const RING_MIN_MS = 1_000;
+
 export const timelineSchema = z.strictObject({
   type: z.literal("timeline"),
   /** The length of the beat. */
   durationMs,
   clips: z.array(timelineClipSchema).max(TIMELINE_CLIPS_MAX),
+  ending: endingSchema.optional(),
 });
 export type Timeline = z.infer<typeof timelineSchema>;
 
@@ -147,7 +181,7 @@ export interface ClipWindow {
 }
 
 /**
- * When a clip runs. A movement with no times runs as long as its picture, and a mouth as long as
+ * When a clip runs. A movement or an effect with no times runs as long as its picture, and a mouth as long as
  * its line. `undefined` when the clip it depends on is missing or its times are incomplete.
  */
 export function clipWindow(
@@ -161,7 +195,8 @@ export function clipWindow(
   if (clip.startMs !== undefined && clip.durationMs !== undefined) {
     return { startMs: clip.startMs, endMs: clip.startMs + clip.durationMs };
   }
-  if (clip.track !== "camera" || clip.fit === false) return undefined;
+  if (clip.track !== "camera" && clip.track !== "visual") return undefined;
+  if (clip.track === "camera" && clip.fit === false) return undefined;
   if (clip.startMs !== undefined || clip.durationMs !== undefined) return undefined;
   const picture = clipsOn(timeline, "picture").find((other) => other.id === clip.picture);
   return picture && { startMs: picture.startMs, endMs: picture.startMs + picture.durationMs };
@@ -171,11 +206,17 @@ export function clipWindow(
 export const transitionMs = (clip: ClipOf<"picture">): number =>
   clip.in === undefined || clip.in.kind === "cut" ? 0 : clip.in.durationMs;
 
-/** Every asset id a timeline points at. */
+/**
+ * Every asset id a timeline plays. The beat it goes to next is not one: two beats that lead to each
+ * other are fine, and must not count as assets inside each other.
+ */
 export function timelineRefs(timeline: { readonly clips: readonly TimelineClip[] }): string[] {
   return timeline.clips.flatMap((clip) => {
     if (clip.track === "dialogue") {
       return [clip.caption, clip.voice].filter((ref): ref is string => ref !== undefined);
+    }
+    if (clip.track === "visual") {
+      return [clip.mask, clip.art].filter((ref): ref is string => ref !== undefined);
     }
     return "ref" in clip ? [clip.ref] : [];
   });
@@ -217,9 +258,29 @@ function reached(lookup: Lookup, ref: string, seen = new Set<string>()): [string
   return asset.refs.flatMap((id) => reached(lookup, id, seen));
 }
 
+/** The pieces a Tower clip can play, and the old words among them that stand for none. */
+function towerPieces(
+  lookup: Lookup,
+  clip: ClipOf<"tower">,
+): { pieces: TowerPiece[]; words: string[] } {
+  const cues = reached(lookup, clip.ref).flatMap(([, asset]) =>
+    asset.type === "atomic" && asset.kind === "tower_cue" ? [asset] : [],
+  );
+  return {
+    pieces: cues.flatMap((cue) => towerPieceOf(cue) ?? []),
+    words: cues.flatMap((cue) =>
+      towerPieceOf(cue) === undefined && cue.cue !== undefined ? [cue.cue] : [],
+    ),
+  };
+}
+
+/** A Tower clip's row: lights, sounds and drum moves each have one. An old word has its own. */
+const towerLane = (lookup: Lookup, clip: ClipOf<"tower">): TowerPiece["kind"] | "word" =>
+  towerPieces(lookup, clip).pieces[0]?.kind ?? "word";
+
 const seconds = (ms: number): string => `${Number((ms / 1000).toFixed(3))} s`;
 
-/** Every rule about how a timeline's clips fit together (decision 0006 lists them). */
+/** Every rule about how a timeline's clips fit together (decisions 0006 and 0007 list them). */
 export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssue[] {
   const issues: TimelineIssue[] = [];
   const indexOf = new Map(timeline.clips.map((clip, index) => [clip, index]));
@@ -279,8 +340,22 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
       case "camera":
         cameraIssues(clip);
         break;
+      case "visual":
+        visualIssues(clip);
+        break;
       default:
         kinds(clip, clip.ref, TRACK_KINDS[clip.track]);
+    }
+    if (clip.track === "tower") {
+      const lanes = new Set(towerPieces(lookup, clip).pieces.map((piece) => piece.kind));
+      if (lanes.size > 1) {
+        add(
+          "TW-5",
+          "tower-row",
+          clip,
+          `can draw ${[...lanes].join(" or ")} from ${clip.ref}. Each has its own row, so a pool holds one kind.`,
+        );
+      }
     }
     const window = clipWindow(timeline, clip);
     if (window !== undefined && window.endMs > timeline.durationMs && clip.track !== "mouth") {
@@ -332,10 +407,103 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
       }
       stack.forEach((layer, index) => {
         const spare = travelLimit(layer);
-        if ((clip.travel?.[index] ?? 0) <= spare) return;
-        add("TL-7", "movement", clip, `moves "${layer.name}" past its spare width of ${spare}.`);
+        const travel = clip.travel?.[index] ?? 0;
+        if (travel > spare) {
+          add("TL-7", "movement", clip, `moves "${layer.name}" past its spare width of ${spare}.`);
+        }
+        const rooted = rootedTravel(stack, layer);
+        if (rooted !== undefined && !sameTravel(travel, rooted)) {
+          issues.push({
+            rule: "ST-8",
+            code: "stack-rooted",
+            clip: clip.id,
+            path: `clips.${indexOf.get(clip)}`,
+            message: `ST-8: clip ${clip.id} moves "${layer.name}", which ${rootedText(travel, rooted)}`,
+          });
+        }
       });
     }
+  }
+
+  function visualIssues(clip: ClipOf<"visual">): void {
+    const effect = (rule: string, text: string) => add(rule, "effect", clip, text);
+    for (const text of visualShapeProblems(clip)) effect("EF-5", text);
+    if (clip.art !== undefined) image(clip, clip.art, "takes its fire from");
+    const mask = clip.mask === undefined ? undefined : image(clip, clip.mask, "has the mask");
+    const picture = pictures.find((other) => other.id === clip.picture);
+    if (picture === undefined) {
+      effect("EF-1", `is on ${clip.picture}, which is not a picture in this beat.`);
+      return;
+    }
+    const end = picture.startMs + picture.durationMs;
+    const window = clipWindow(timeline, clip);
+    if (window === undefined) {
+      effect("EF-2", "needs both a start and a length, or neither.");
+    } else {
+      if (window.startMs < picture.startMs || window.endMs > end) {
+        effect("EF-2", `runs outside its picture ${picture.id}.`);
+      }
+      if (clip.atMs !== undefined && (clip.atMs < window.startMs || clip.atMs >= window.endMs)) {
+        effect("EF-2", `passes at ${seconds(clip.atMs)}, when it is not playing.`);
+      }
+    }
+    if (mask !== undefined && mask.mask_of !== picture.ref) {
+      effect(
+        "EF-4",
+        lookup(picture.ref)?.type === "pool"
+          ? `has a mask, and ${picture.ref} is a pool. A mask fits one painting.`
+          : mask.mask_of === undefined
+            ? `has the mask ${clip.mask}, which does not say which painting it is for (\`mask_of\`).`
+            : `has the mask ${clip.mask}, which is for ${mask.mask_of} and not ${picture.ref}.`,
+      );
+    }
+    for (const [id, asset] of reached(lookup, picture.ref)) {
+      const stack = asset.type === "atomic" ? asset.stack : undefined;
+      if (clip.over !== undefined && clip.over >= (stack?.length ?? 0)) {
+        effect(
+          "EF-3",
+          stack === undefined
+            ? `is in front of image ${clip.over}, and ${id} is one picture. Leave \`over\` out.`
+            : `is in front of image ${clip.over}, and ${id} has ${stack.length}, counted from 0.`,
+        );
+        continue;
+      }
+      const layer = stack?.[visualLayer(clip, stack.length)];
+      if (clip.foot !== undefined && visualStands(clip) && layer?.ground === undefined) {
+        effect("EF-5", `has a \`foot\`, and it is not in front of a ground in ${id}.`);
+      }
+    }
+  }
+
+  /** The image an effect names, or an EF-4 issue. A missing id is reported with the pack's refs. */
+  function image(clip: TimelineClip, id: string, what: string): Atomic | undefined {
+    const asset = lookup(id);
+    if (asset === undefined) return undefined;
+    if (asset.type === "atomic" && asset.kind === "image") return asset;
+    const kind = asset.type === "atomic" ? asset.kind : asset.type;
+    add("EF-4", "effect", clip, `${what} ${id}, which is a ${kind} and not an image.`);
+    return undefined;
+  }
+
+  const { ending } = timeline;
+  if (ending?.kind === "go-to") {
+    const next = lookup(ending.beat);
+    if (next?.type !== "timeline") {
+      issues.push({
+        rule: "EN-1",
+        code: "timeline-ending",
+        path: "ending",
+        message: `EN-1: goes to ${ending.beat}, ${next === undefined ? "which does not exist" : `which is a ${next.type === "atomic" ? next.kind : next.type}, not a timeline`}.`,
+      });
+    }
+  }
+  if (ending?.kind === "loop" && timeline.durationMs < RING_MIN_MS) {
+    issues.push({
+      rule: "EN-2",
+      code: "timeline-ring",
+      path: "ending",
+      message: `EN-2: loops every ${seconds(timeline.durationMs)}. A loop lasts at least a second.`,
+    });
   }
 
   // Pictures: one may cover the one before it only while it comes in.
@@ -365,16 +533,24 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
     }
   });
 
-  // Every other track: one clip at a time on a row. Movements are held to one per picture, since
-  // the movements of two pictures overlap for as long as their pictures do.
+  // Every other track: one clip at a time on a row. Movements and
+  // effects are held to a row of their own picture, since those of two pictures overlap for as long
+  // as their pictures do.
   const rows = new Map<string, { clip: TimelineClip; window: ClipWindow }[]>();
   for (const clip of timeline.clips) {
     const window = clipWindow(timeline, clip);
     if (window === undefined || clip.track === "picture") continue;
+    const lane = clip.track === "tower" ? towerLane(lookup, clip) : undefined;
+    // A Tower sound has no known length, so its clip is a start and covers nothing.
+    if (lane === "sound") continue;
     const key =
       clip.track === "camera"
         ? `camera:${clip.picture}`
-        : `${clip.track}:${ROW_TRACKS.has(clip.track) ? (clip.row ?? 0) : 0}`;
+        : clip.track === "visual"
+          ? `visual:${clip.picture}:${clip.row ?? 0}`
+          : lane !== undefined
+            ? `tower:${lane}`
+            : `${clip.track}:${ROW_TRACKS.has(clip.track) ? (clip.row ?? 0) : 0}`;
     rows.set(key, [...(rows.get(key) ?? []), { clip, window }]);
   }
   for (const row of rows.values()) {
@@ -388,6 +564,64 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
     }
   }
   return issues;
+}
+
+/**
+ * What an author should know about a beat that still plays: Tower sounds that may cut each other off
+ * (TW-2), lights that change while a drum turns (TW-3) and old words that play nothing (TW-4).
+ * Kept apart from `timelineIssues`, since everything there is refused.
+ */
+export function timelineWarnings(timeline: Timeline, lookup: Lookup): TimelineIssue[] {
+  const warn = (rule: string, code: string, clip: TimelineClip, text: string): TimelineIssue => ({
+    rule,
+    code,
+    clip: clip.id,
+    path: `clips.${timeline.clips.indexOf(clip)}`,
+    message: `${rule}: clip ${clip.id} ${text}`,
+  });
+  const clips = clipsOn(timeline, "tower");
+  const on = (lane: TowerPiece["kind"]) => clips.filter((clip) => towerLane(lookup, clip) === lane);
+  const sounds = on("sound");
+  const lights = on("lights");
+  return [
+    ...sounds.flatMap((clip, index) => {
+      const before = sounds[index - 1];
+      if (before === undefined || clip.startMs - before.startMs >= TOWER_SOUND_GAP_MS) return [];
+      const gap = seconds(clip.startMs - before.startMs);
+      return [
+        warn(
+          "TW-2",
+          "tower-sounds",
+          clip,
+          `starts ${gap} after the Tower sound ${before.id}, and may cut it off.`,
+        ),
+      ];
+    }),
+    ...on("drums").flatMap((drum) => {
+      const end = drum.startMs + drum.durationMs;
+      const turning = (at: number) => at > drum.startMs && at < end;
+      return lights
+        .filter(
+          (light) =>
+            light.startMs === drum.startMs ||
+            turning(light.startMs) ||
+            turning(light.startMs + light.durationMs),
+        )
+        .map((light) =>
+          warn("TW-3", "tower-lights", light, `changes the lights while ${drum.id} turns a drum.`),
+        );
+    }),
+    ...clips.flatMap((clip) =>
+      towerPieces(lookup, clip).words.map((word) =>
+        warn(
+          "TW-4",
+          "tower-word",
+          clip,
+          `plays the old word "${word}", which stands for nothing the Tower does.`,
+        ),
+      ),
+    ),
+  ];
 }
 
 /** TL-9: a chain or composite that plays a timeline. Only a binding, or a pool it draws, may. */
@@ -414,6 +648,44 @@ export function nestedTimelineIssues(
           code: "timeline-nested",
           path: "",
           message: `TL-9: ${asset.type} ${id} plays ${inner[0]}, a timeline. Bind the beat to the timeline itself.`,
+        },
+      },
+    ];
+  });
+}
+
+/** EN-2: beats that only go to each other, with less than a second in the whole ring. */
+export function endingRingIssues(
+  assets: Readonly<Record<string, Asset>>,
+): { id: string; issue: TimelineIssue }[] {
+  const beat = (id: string) => {
+    const asset = Object.hasOwn(assets, id) ? assets[id] : undefined;
+    return asset?.type === "timeline" ? asset : undefined;
+  };
+  const done = new Set<string>();
+  return Object.keys(assets).flatMap((first) => {
+    const path: string[] = [];
+    let id: string | undefined = first;
+    while (id !== undefined && !done.has(id)) {
+      done.add(id);
+      path.push(id);
+      const ending: Ending | undefined = beat(id)?.ending;
+      id = ending?.kind === "go-to" ? ending.beat : undefined;
+    }
+    // Only a beat of this same walk closes a ring. One met on an earlier walk was judged there.
+    const start = id === undefined ? -1 : path.indexOf(id);
+    if (start === -1) return [];
+    const ring = path.slice(start);
+    const length = ring.reduce((sum, one) => sum + (beat(one)?.durationMs ?? 0), 0);
+    if (length >= RING_MIN_MS) return [];
+    return [
+      {
+        id: ring[0] as string,
+        issue: {
+          rule: "EN-2",
+          code: "timeline-ring",
+          path: "ending",
+          message: `EN-2: goes round ${[...ring, ring[0]].join(" → ")} in ${seconds(length)}. A ring of beats lasts at least a second.`,
         },
       },
     ];

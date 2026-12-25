@@ -18,7 +18,7 @@ Bob's rulings of 2026-12-23 and 2026-12-24, recorded in [decision 0006](../../de
 - **Bloodtower's own player**, `packages/stage-player`, plays every beat, on the TV and in ArtDesign.
 - **asset-studio** gives Bloodtower only the Keeper's `<TalkingAvatar>` and the cleaning of caption text. It does not play beats, or make images, sounds or avatars.
 
-**Parallax** is a picture made of 3 or 4 images laid over each other, all 1920 × 1080: a solid back, and nearer ones with a transparent background. Each travels its own distance while a movement on the timeline plays, so the near ones pass faster. It lasts as long as its picture unless changed, and reduced motion holds it still. The files, fields and limits are in decision 0006.
+**Parallax** is a picture made of 3 or 4 images laid over each other, all 1920 × 1080: a solid back, and nearer ones with a transparent background. Each travels its own distance while a movement on the timeline plays, so the near ones pass faster. What stands on the ground moves with the ground at its foot, never faster (decision 0007). It lasts as long as its picture unless changed, and reduced motion holds it still. The files, fields and limits are in decision 0006.
 
 ## The workspace
 
