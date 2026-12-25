@@ -175,6 +175,34 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   await disconnect(page);
 });
 
+test("a computer that stalls right at Pause still plays the rest on the Tower", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto(CAMPFIRE);
+  await connect(page);
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  const asked = listen(page);
+  await timeline.getByRole("button", { name: "Play" }).click();
+  const told = async () =>
+    Number(await page.getByRole("slider", { name: "Playhead" }).getAttribute("aria-valuenow"));
+  await expect.poll(told, { timeout: 15_000 }).toBeGreaterThan(300);
+  // The picture goes on by 0.8 s that the desk never hears of.
+  await timeline.getByRole("button", { name: "Stop" }).evaluate((button: HTMLButtonElement) => {
+    const from = performance.now();
+    while (performance.now() - from < 800);
+    button.click();
+  });
+  await expect.poll(() => words(asked)).toEqual(["play", "rest"]);
+  asked.length = 0;
+  await timeline.getByRole("button", { name: "Play" }).click();
+  await expect
+    .poll(() => words(asked), { timeout: 15_000 })
+    .toEqual(["play", "send wolves", "send doorways"]);
+  await timeline.getByRole("button", { name: "Stop" }).click();
+  await disconnect(page);
+});
+
 test("full-screen Play shows the desk's unsaved beat alone, and takes the Tower", async ({
   page,
 }) => {
