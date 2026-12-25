@@ -483,9 +483,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const play = () => {
     if (playing) return stop();
     until.current = null;
-    const over = at >= timeline.durationMs - 50;
-    if (over) goTo(0);
-    start(over ? 0 : at);
+    const from = at >= timeline.durationMs - 50 ? 0 : at;
+    // Also when it goes on: after a stall the player can be further than the time it last told.
+    goTo(from);
+    start(from);
   };
   const hearUnder = (on: boolean) => {
     if (!on) {
@@ -493,10 +494,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       return;
     }
     until.current = null;
-    const over = at >= timeline.durationMs - 3000;
-    if (over) goTo(0);
+    const from = at >= timeline.durationMs - 3000 ? 0 : at;
+    goTo(from);
     setUnder(true);
-    start(over ? 0 : at);
+    start(from);
   };
   /** Play around a join, or a movement from its start. */
   const hear = (clip: BeatClip, join: boolean) => {
