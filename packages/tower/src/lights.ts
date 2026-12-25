@@ -6,7 +6,6 @@ import {
   TOWER_SIDES,
   type TowerLights,
 } from "@dark-tower/pack-core";
-import { LIGHT_EFFECT_NUMBERS } from "@dark-tower/tower/runtime";
 import {
   getBaseLightIndexForSide,
   getLedgeLightIndexForSide,
@@ -15,6 +14,7 @@ import {
   TOWER_LAYERS,
   type TowerState,
 } from "ultimatedarktower";
+import { LIGHT_EFFECT_NUMBERS } from "./executor.ts";
 
 /*
  * The Tower's 24 lights by name (#1325): what each one shows, read from the library's own state,
