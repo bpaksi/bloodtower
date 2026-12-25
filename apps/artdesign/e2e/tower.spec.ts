@@ -183,7 +183,8 @@ test("full-screen Play shows the desk's unsaved beat alone, and takes the Tower"
   await start.click();
   await expect(tv.getByRole("button")).toHaveCount(0);
   await expect(timeline.getByText("Playing in another window")).toBeVisible();
-  await expect.poll(() => words(asked)).toEqual(["play", "send doorways"]);
+  // Due 3 s in, and a slow computer begins late.
+  await expect.poll(() => words(asked), { timeout: 15_000 }).toEqual(["play", "send doorways"]);
   await tv.screenshot({ path: test.info().outputPath("playing.png") });
   // The author's copy is only read.
   await expect(page.getByRole("button", { name: "Save the beat" })).toBeVisible();

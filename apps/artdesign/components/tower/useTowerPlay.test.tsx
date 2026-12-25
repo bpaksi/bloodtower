@@ -149,6 +149,20 @@ it("lights at once what should be on where Play begins, and takes no older time 
   expect(asked.find(({ body }) => body.clip === "b")?.body.dueAt).toBe(from);
 });
 
+it("plays on a slow computer, whose first word comes late", async () => {
+  render(<Player />);
+  await say();
+  play.begin(0);
+  // The last word from before the jump, and then one picture a second.
+  play.time(4000);
+  for (let at = 900; at < 3000; at += 1000) {
+    await vi.advanceTimersByTimeAsync(at === 900 ? 900 : 1000);
+    play.time(at);
+  }
+  await vi.advanceTimersByTimeAsync(500);
+  expect(said()).toEqual(["play 0", "send a 1000", "send b 2000"]);
+});
+
 it("asks nothing without a Tower, and leaves one that comes during the beat for the next Play", async () => {
   render(<Player />);
   await say({ step: "off" });
