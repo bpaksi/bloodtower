@@ -8,6 +8,10 @@ export const SLOW_FRAME_MS = 24;
 export const SLOW_WINDOW_MS = 2000;
 /** A frame this late is a stall, or a tab that was hidden. It says nothing of the drawing. */
 export const STALL_MS = 250;
+/** This many stalls in a row are the drawing after all, as without a graphics card. */
+export const STALLS = 4;
+/** So slow that fewer points do not help: the effects go at once. */
+export const HOPELESS_FRAME_MS = 72;
 /** A display that draws 24 times a second is slow by itself, and still good to look at. */
 export const DISPLAY_FRAME_MS = 42;
 
@@ -18,29 +22,42 @@ export type Pace = {
   readonly step: number;
   readonly frames: number;
   readonly spentMs: number;
+  /** Stalls in a row, up to now. */
+  readonly stalls: number;
   /** How long a frame took at full sharpness. */
   readonly fullMs?: number | undefined;
   /** The display is what is slow, so nothing is measured any more. */
   readonly display: boolean;
 };
 
-export const NEW_PACE: Pace = { step: 0, frames: 0, spentMs: 0, display: false };
+export const NEW_PACE: Pace = { step: 0, frames: 0, spentMs: 0, stalls: 0, display: false };
 
 export const qualityOf = ({ step }: Pace): Quality => ({
   width: WIDTHS[Math.min(step, WIDTHS.length - 1)] ?? WIDTHS[0],
   effects: step < WIDTHS.length,
 });
 
+const withoutEffects = (pace: Pace): Pace => ({
+  ...NEW_PACE,
+  step: WIDTHS.length,
+  fullMs: pace.fullMs,
+});
+
 /** The pace after one more frame. Inside a beat it only ever steps down. */
 export function afterFrame(pace: Pace, frameMs: number): Pace {
-  if (pace.display || pace.step >= WIDTHS.length || frameMs > STALL_MS) return pace;
+  if (pace.display || pace.step >= WIDTHS.length) return pace;
+  if (frameMs > STALL_MS) {
+    const stalls = pace.stalls + 1;
+    return stalls < STALLS ? { ...pace, stalls } : withoutEffects(pace);
+  }
   const frames = pace.frames + 1;
   const spentMs = pace.spentMs + frameMs;
-  if (spentMs < SLOW_WINDOW_MS) return { ...pace, frames, spentMs };
+  if (spentMs < SLOW_WINDOW_MS) return { ...pace, frames, spentMs, stalls: 0 };
   const average = spentMs / frames;
   const fullMs = pace.step === 0 ? average : pace.fullMs;
-  const fresh = { step: pace.step, frames: 0, spentMs: 0, fullMs, display: false };
+  const fresh = { ...NEW_PACE, step: pace.step, fullMs };
   if (average <= SLOW_FRAME_MS) return fresh;
+  if (average > HOPELESS_FRAME_MS) return withoutEffects(fresh);
   const last = pace.step === WIDTHS.length - 1;
   // Fewer points made it no faster, so the drawing is not what takes the time.
   if (last && fullMs !== undefined && average > fullMs * 0.92 && average <= DISPLAY_FRAME_MS) {
@@ -55,6 +72,7 @@ export const nextBeat = (pace: Pace): Pace => ({
   step: Math.max(0, pace.step - 1),
   frames: 0,
   spentMs: 0,
+  stalls: 0,
 });
 
 /** What a step down is called in the log. */

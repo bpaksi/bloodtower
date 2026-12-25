@@ -10,6 +10,7 @@ import {
   sourcePackSchema,
 } from "../source.ts";
 import {
+  backgroundIssues,
   type CompileMode,
   cycleIssues,
   draftIssues,
@@ -209,6 +210,7 @@ export async function checkSources(
     ...cycleIssues(pack),
     ...timelineCheckIssues(pack),
     ...maskIssues(pack),
+    ...backgroundIssues(source, base),
     ...talkIssues(pack),
     ...draftIssues(pack, mode),
     ...emptyPoolIssues(pack),

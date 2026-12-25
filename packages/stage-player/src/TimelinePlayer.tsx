@@ -26,6 +26,7 @@ import {
 import { errorText, isAbort, mediaErrorOf, type StageErrorCode } from "./errors.ts";
 import { type Frame, type FrameSound, frameAt, towerClipsBetween } from "./frame.ts";
 import { lineTiming, type MouthCue, mouthFrameOfShape, shapeAt, timingKey } from "./lipsync.ts";
+import type { PageSize } from "./living/bats.ts";
 import { LivePicture, livingFiles } from "./living/live.ts";
 import { pagePace, type Quality } from "./living/quality.ts";
 import type { LivingPicture, SceneInput, SceneMouth } from "./living/scene.ts";
@@ -96,6 +97,8 @@ export type TimelinePlayerProps = {
   readonly onLine?: ((line: TimelineLine | undefined) => void) | undefined;
   /** An ambience or music clip of this timeline starts to sound. */
   readonly onBed?: ((channel: BedChannel) => void) | undefined;
+  /** A picture of this timeline hides everything under it. Once. */
+  readonly onCovered?: (() => void) | undefined;
   /** Draw the captions (default). Off for a host that draws them itself. */
   readonly captions?: boolean | undefined;
   readonly seed?: string | undefined;
@@ -118,6 +121,11 @@ export type TimelinePlayerProps = {
   readonly catchUp?: boolean | undefined;
   /** The picture of the beat before lies under this one until its own is there. */
   readonly over?: boolean | undefined;
+  /**
+   * The size of the page, asked for each frame: bats then fly only where they fit it. A change of
+   * size replays nothing.
+   */
+  readonly page?: (() => PageSize) | undefined;
   /** Draws living pictures this sharp, whatever the frames take. For tests and still pictures. */
   readonly quality?: Quality | undefined;
   readonly className?: string | undefined;
@@ -369,6 +377,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         effectMs,
         cameraMoves: now.cameraMoves,
         reducedMotion: now.reducedMotion,
+        page: now.page?.(),
       };
     },
     [latest, castRef, isWhole],
@@ -388,6 +397,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   );
   /** A living picture on show changes by itself, so the drawing goes on after the end. */
   const alive = useRef(false);
+  const coveredRef = useRef(false);
   const drawLiving = useCallback(
     (
       on: ReadonlyMap<string, unknown>,
@@ -419,6 +429,13 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     (frame: Frame, ms: number) => {
       const { durationMs } = latest.current.timeline;
       const on = new Map(frame.pictures.map((one, index) => [one.clip.id, { ...one, index }]));
+      if (
+        !coveredRef.current &&
+        frame.pictures.some((one) => one.opacity >= 1 && one.uncovered >= 1)
+      ) {
+        coveredRef.current = true;
+        latest.current.onCovered?.();
+      }
       for (const clipId of shownRef.current.pictures) {
         const el = elements.current.get(`picture ${clipId}`);
         if (el === undefined) continue;

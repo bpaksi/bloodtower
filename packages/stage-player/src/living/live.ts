@@ -102,7 +102,8 @@ export class LivePicture {
 
   attach(host: HTMLElement): void {
     this.canvas.open();
-    host.append(this.canvas.element);
+    // A held picture's element may still have the canvas of the beat before.
+    host.replaceChildren(this.canvas.element);
     if (this.drawnOnce) host.dataset.drawn = "";
   }
 

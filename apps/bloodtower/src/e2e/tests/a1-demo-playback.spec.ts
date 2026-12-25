@@ -310,17 +310,17 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
     expect(paintingBox).not.toBeNull();
     expect(glowBox).toEqual(paintingBox);
     expect(paintingBox?.width).toBeGreaterThan(0);
-    // The painting is fitted with object-fit, the mask with mask-size: the same fit, the same place.
-    const paintingFit = await board.page
-      .locator("[data-packed-painting]")
-      .evaluate(
-        (node) => `${getComputedStyle(node).objectFit} ${getComputedStyle(node).objectPosition}`,
+    // The player fits the painting the same way, so the light lies on the paint.
+    const fits = await board.page
+      .locator("[data-packed-painting], [data-packed-glow] .stage-picture > img")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { objectFit, objectPosition } = getComputedStyle(node);
+          return `${objectFit} ${objectPosition}`;
+        }),
       );
-    const glowFit = await board.page.locator("[data-packed-glow]").evaluate((node) => {
-      const style = getComputedStyle(node);
-      return `${style.maskSize || style.webkitMaskSize} ${style.maskPosition || style.webkitMaskPosition}`;
-    });
-    expect(glowFit).toBe(paintingFit);
+    expect(fits).toHaveLength(2);
+    expect(fits[1]).toBe(fits[0]);
     await waitForBoardAnimationsSettled(board.page);
     const png = await shot(board.page, testInfo, "a1-8b-2-cover-and-glow");
     // The cover stays visible under the glow. asset-studio's fake mask is white over the left half,
@@ -353,7 +353,7 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
 
     // Files came by asset id from the host; no portrait or mouth was asked for.
     const byId = board.requests.filter((url) => url.includes("/packs/test/by-id/"));
-    // The mask is fetched twice (a load probe and the CSS mask), so compare the set of paths.
+    // The painting is asked for twice (the page's own and the player's), so compare the paths.
     expect(
       [...new Set(byId.map((url) => decodeURIComponent(new URL(url).pathname)))].sort(),
     ).toEqual(

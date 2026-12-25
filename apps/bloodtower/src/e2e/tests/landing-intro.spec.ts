@@ -88,9 +88,7 @@ test("#883 the screen ID badge stays on / after a failed copy, manual text inclu
   await expectStillOnLanding(page, "ID text click after a failed copy");
 });
 
-test("landing page has fire flicker, window silhouette, and the intro on request only", async ({
-  page,
-}, testInfo) => {
+test("the landing page has the intro on request only", async ({ page }, testInfo) => {
   const baseURL = testInfo.project.use.baseURL ?? "http://127.0.0.1:4788";
   // Headless Chromium builds omit proprietary H.264 decoding; stub media play() so the
   // playback state machine (manual start, return on its own) can be verified cleanly
@@ -107,16 +105,6 @@ test("landing page has fire flicker, window silhouette, and the intro on request
 
   await page.goto("/");
   await expect(page.locator('[data-screen="title"]')).toBeVisible();
-
-  // Backdrop fire flicker layers (a-d) and cloaked window silhouette are mounted and served.
-  await expect(page.locator(".bt-title-backdrop > .bt-title-window-glow")).toHaveCount(4);
-  const silhouette = page.locator(".bt-title-backdrop > [data-window-silhouette]");
-  await expect(silhouette).toHaveCount(1);
-  const silhouetteSrc = await silhouette.getAttribute("src");
-  expect(silhouetteSrc).toBe("/landing/window-mask/window-silhouette.svg");
-  const svgRes = await page.request.get(new URL(silhouetteSrc ?? "", baseURL).href);
-  expect(svgRes.status()).toBe(200);
-  expect(svgRes.headers()["content-type"]).toContain("image/svg+xml");
 
   // Intro movie does NOT autoplay on load.
   await expect(page.locator("[data-intro-popover]")).toHaveCount(0);

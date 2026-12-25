@@ -763,6 +763,25 @@ describe("a living picture (#1321)", () => {
     expect(card.count("drawArrays")).toBe(drawn);
   });
 
+  it("goes on where it was when the page gets another size", async () => {
+    const card = fakeCard();
+    const onStart = vi.fn();
+    const onTime = vi.fn();
+    const timeline = beat(9000, picture("a", 0, 9000), mist("m"));
+    const at = (width: number) =>
+      player({ timeline, onStart, onTime, page: () => ({ width, height: 800 }) });
+    const view = render(at(1200));
+    await pass(3000);
+    const made = card.count("createProgram");
+    view.rerender(at(700));
+    await pass(1000);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(card.count("createProgram")).toBe(made);
+    const times = onTime.mock.calls.map(([ms]) => ms as number);
+    expect(times).toEqual([...times].sort((one, two) => one - two));
+    expect(times.at(-1)).toBeGreaterThan(3500);
+  });
+
   it("shows the plain painting and one problem when there is no graphics card", async () => {
     fakeCard().absent = true;
     const onError = vi.fn();
@@ -829,6 +848,26 @@ describe("a living picture (#1321)", () => {
     view.unmount();
     await pass(CLOSE_MS);
     expect(card.live.get("Texture")).toBe(0);
+  });
+
+  it("leaves no canvas behind, however often one beat goes on into the next", async () => {
+    const card = fakeCard();
+    const own = {
+      ...library,
+      assets: { ...assets, "t.one": road, "t.two": road } as Record<string, RuntimeAsset>,
+    };
+    const show = (ref: string) => <StagePlayer library={own} beat={{ id: ref, ref }} cameraMoves />;
+    const view = render(show("t.one"));
+    await pass(1000);
+    for (const ref of ["t.two", "t.one", "t.two"]) {
+      view.rerender(show(ref));
+      await pass(1000);
+      expect(document.querySelectorAll("canvas")).toHaveLength(1);
+      expect(document.querySelector("[data-held] canvas")).toBeNull();
+      expect(document.querySelector("[data-held] img")).not.toBeNull();
+    }
+    await pass(CLOSE_MS);
+    expect(card.contextsLost).toBe(3);
   });
 
   it("survives StrictMode with one canvas", async () => {

@@ -29,8 +29,19 @@ describe("how sharp a living picture is drawn (#1321)", () => {
   });
 
   it("does not count a stall or a hidden tab", () => {
-    expect(afterFrame(NEW_PACE, 5000)).toBe(NEW_PACE);
+    expect(afterFrame(NEW_PACE, 5000).step).toBe(0);
     expect(run(afterFrame(run(NEW_PACE, 16.7, 1), 900), 16.7, 5).step).toBe(0);
+  });
+
+  it("leaves the effects out at once where nothing draws them fast enough", () => {
+    const none = { width: 1280, effects: false };
+    expect(qualityOf(run(NEW_PACE, 100, 2.1))).toEqual(none);
+    // Each frame alone could be a stall. Four in a row are a computer without a graphics card.
+    expect(run(NEW_PACE, 400, 1.2).step).toBe(0);
+    expect(qualityOf(run(NEW_PACE, 400, 1.6))).toEqual(none);
+    let now = NEW_PACE;
+    for (let at = 0; at < 20; at += 1) now = afterFrame(afterFrame(now, 400), 16.7);
+    expect(now.step).toBe(0);
   });
 
   it("takes a 30 Hz TV for what it is: full sharpness, effects on, no more measuring", () => {

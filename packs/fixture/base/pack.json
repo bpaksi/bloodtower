@@ -2167,6 +2167,818 @@
         }
       ],
       "ambient": "amb.wild"
+    },
+    "painting.shell": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.shell.webp",
+      "stack": [
+        {
+          "name": "Sky and valley",
+          "file": "assets/painting.shell.webp",
+          "travel": 0
+        },
+        {
+          "name": "Tower and crag",
+          "file": "assets/painting.shell~tower.webp",
+          "travel": 0.24
+        },
+        {
+          "name": "Lettering",
+          "file": "assets/painting.shell~lettering.webp",
+          "travel": 0.24
+        }
+      ]
+    },
+    "mask.shell-window": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/mask.shell-window.webp",
+      "mask_of": "painting.shell"
+    },
+    "beat.landing": {
+      "type": "timeline",
+      "durationMs": 20000,
+      "clips": [
+        {
+          "id": "p1",
+          "track": "picture",
+          "ref": "painting.shell",
+          "startMs": 0,
+          "durationMs": 20000
+        },
+        {
+          "id": "window",
+          "track": "visual",
+          "picture": "p1",
+          "row": 0,
+          "kind": "light",
+          "over": 1,
+          "mask": "mask.shell-window"
+        },
+        {
+          "id": "lantern-1",
+          "track": "visual",
+          "picture": "p1",
+          "row": 1,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6542,
+            "y": 0.5722,
+            "width": 0.0365,
+            "height": 0.0648
+          }
+        },
+        {
+          "id": "lantern-2",
+          "track": "visual",
+          "picture": "p1",
+          "row": 2,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.675,
+            "y": 0.5963,
+            "width": 0.0312,
+            "height": 0.0556
+          }
+        },
+        {
+          "id": "lantern-3",
+          "track": "visual",
+          "picture": "p1",
+          "row": 3,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.688,
+            "y": 0.6231,
+            "width": 0.0417,
+            "height": 0.0741
+          }
+        },
+        {
+          "id": "lantern-4",
+          "track": "visual",
+          "picture": "p1",
+          "row": 4,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.638,
+            "y": 0.6963,
+            "width": 0.0365,
+            "height": 0.0648
+          }
+        },
+        {
+          "id": "lantern-5",
+          "track": "visual",
+          "picture": "p1",
+          "row": 5,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6146,
+            "y": 0.713,
+            "width": 0.0365,
+            "height": 0.0648
+          }
+        },
+        {
+          "id": "lantern-6",
+          "track": "visual",
+          "picture": "p1",
+          "row": 6,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.588,
+            "y": 0.75,
+            "width": 0.0365,
+            "height": 0.0648
+          }
+        },
+        {
+          "id": "lantern-7",
+          "track": "visual",
+          "picture": "p1",
+          "row": 7,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.476,
+            "y": 0.8417,
+            "width": 0.0573,
+            "height": 0.1019
+          }
+        },
+        {
+          "id": "far-mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 9,
+          "kind": "mist",
+          "over": 0,
+          "place": {
+            "x": 0,
+            "y": 0.48,
+            "width": 1,
+            "height": 0.52
+          },
+          "color": "#97745c",
+          "strength": 0.85
+        },
+        {
+          "id": "near-mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 8,
+          "kind": "mist",
+          "over": 1,
+          "place": {
+            "x": 0,
+            "y": 0.7,
+            "width": 1,
+            "height": 0.3
+          },
+          "color": "#97745c",
+          "strength": 0.7
+        },
+        {
+          "id": "figure",
+          "track": "visual",
+          "picture": "p1",
+          "row": 10,
+          "kind": "figure",
+          "over": 1,
+          "mask": "mask.shell-window",
+          "place": {
+            "x": 0.6885,
+            "y": 0.2611,
+            "width": 0.0198,
+            "height": 0.0741
+          }
+        },
+        {
+          "id": "bats",
+          "track": "visual",
+          "picture": "p1",
+          "row": 11,
+          "kind": "bats",
+          "over": 0
+        }
+      ],
+      "ending": {
+        "kind": "loop"
+      }
+    },
+    "beat.tv-waiting": {
+      "type": "timeline",
+      "durationMs": 20000,
+      "clips": [
+        {
+          "id": "p1",
+          "track": "picture",
+          "ref": "painting.shell",
+          "startMs": 0,
+          "durationMs": 20000
+        },
+        {
+          "id": "window",
+          "track": "visual",
+          "picture": "p1",
+          "row": 0,
+          "kind": "light",
+          "over": 1,
+          "mask": "mask.shell-window",
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-1",
+          "track": "visual",
+          "picture": "p1",
+          "row": 1,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6542,
+            "y": 0.5722,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-2",
+          "track": "visual",
+          "picture": "p1",
+          "row": 2,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.675,
+            "y": 0.5963,
+            "width": 0.0312,
+            "height": 0.0556
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-3",
+          "track": "visual",
+          "picture": "p1",
+          "row": 3,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.688,
+            "y": 0.6231,
+            "width": 0.0417,
+            "height": 0.0741
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-4",
+          "track": "visual",
+          "picture": "p1",
+          "row": 4,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.638,
+            "y": 0.6963,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-5",
+          "track": "visual",
+          "picture": "p1",
+          "row": 5,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6146,
+            "y": 0.713,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-6",
+          "track": "visual",
+          "picture": "p1",
+          "row": 6,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.588,
+            "y": 0.75,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-7",
+          "track": "visual",
+          "picture": "p1",
+          "row": 7,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.476,
+            "y": 0.8417,
+            "width": 0.0573,
+            "height": 0.1019
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "far-mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 9,
+          "kind": "mist",
+          "over": 0,
+          "place": {
+            "x": 0,
+            "y": 0.48,
+            "width": 1,
+            "height": 0.52
+          },
+          "color": "#97745c",
+          "strength": 0.85
+        },
+        {
+          "id": "near-mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 8,
+          "kind": "mist",
+          "over": 1,
+          "place": {
+            "x": 0,
+            "y": 0.7,
+            "width": 1,
+            "height": 0.3
+          },
+          "color": "#97745c",
+          "strength": 0.7
+        }
+      ],
+      "ending": {
+        "kind": "loop"
+      }
+    },
+    "beat.tv-connected": {
+      "type": "timeline",
+      "durationMs": 2400,
+      "clips": [
+        {
+          "id": "p1",
+          "track": "picture",
+          "ref": "painting.shell",
+          "startMs": 0,
+          "durationMs": 2400
+        },
+        {
+          "id": "window",
+          "track": "visual",
+          "picture": "p1",
+          "row": 0,
+          "kind": "light",
+          "over": 1,
+          "mask": "mask.shell-window",
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-1",
+          "track": "visual",
+          "picture": "p1",
+          "row": 1,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6542,
+            "y": 0.5722,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-2",
+          "track": "visual",
+          "picture": "p1",
+          "row": 2,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.675,
+            "y": 0.5963,
+            "width": 0.0312,
+            "height": 0.0556
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-3",
+          "track": "visual",
+          "picture": "p1",
+          "row": 3,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.688,
+            "y": 0.6231,
+            "width": 0.0417,
+            "height": 0.0741
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-4",
+          "track": "visual",
+          "picture": "p1",
+          "row": 4,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.638,
+            "y": 0.6963,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-5",
+          "track": "visual",
+          "picture": "p1",
+          "row": 5,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6146,
+            "y": 0.713,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-6",
+          "track": "visual",
+          "picture": "p1",
+          "row": 6,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.588,
+            "y": 0.75,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "lantern-7",
+          "track": "visual",
+          "picture": "p1",
+          "row": 7,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.476,
+            "y": 0.8417,
+            "width": 0.0573,
+            "height": 0.1019
+          },
+          "strength": 0.25
+        },
+        {
+          "id": "far-mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 9,
+          "kind": "mist",
+          "over": 0,
+          "place": {
+            "x": 0,
+            "y": 0.48,
+            "width": 1,
+            "height": 0.52
+          },
+          "color": "#97745c",
+          "strength": 0.85
+        },
+        {
+          "id": "near-mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 8,
+          "kind": "mist",
+          "over": 1,
+          "place": {
+            "x": 0,
+            "y": 0.7,
+            "width": 1,
+            "height": 0.3
+          },
+          "color": "#97745c",
+          "strength": 0.7
+        },
+        {
+          "id": "window-flare",
+          "track": "visual",
+          "picture": "p1",
+          "row": 10,
+          "kind": "light",
+          "over": 1,
+          "mask": "mask.shell-window",
+          "strength": 1.6,
+          "startMs": 300,
+          "durationMs": 1500
+        },
+        {
+          "id": "lantern-flare-3",
+          "track": "visual",
+          "picture": "p1",
+          "row": 11,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.688,
+            "y": 0.6231,
+            "width": 0.0417,
+            "height": 0.0741
+          },
+          "strength": 1.6,
+          "startMs": 300,
+          "durationMs": 1500
+        },
+        {
+          "id": "lantern-flare-4",
+          "track": "visual",
+          "picture": "p1",
+          "row": 12,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.638,
+            "y": 0.6963,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 1.6,
+          "startMs": 300,
+          "durationMs": 1500
+        },
+        {
+          "id": "lantern-flare-5",
+          "track": "visual",
+          "picture": "p1",
+          "row": 13,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6146,
+            "y": 0.713,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 1.6,
+          "startMs": 300,
+          "durationMs": 1500
+        },
+        {
+          "id": "lantern-flare-6",
+          "track": "visual",
+          "picture": "p1",
+          "row": 14,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.588,
+            "y": 0.75,
+            "width": 0.0365,
+            "height": 0.0648
+          },
+          "strength": 1.6,
+          "startMs": 300,
+          "durationMs": 1500
+        },
+        {
+          "id": "lantern-flare-7",
+          "track": "visual",
+          "picture": "p1",
+          "row": 15,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.476,
+            "y": 0.8417,
+            "width": 0.0573,
+            "height": 0.1019
+          },
+          "strength": 1.6,
+          "startMs": 300,
+          "durationMs": 1500
+        }
+      ],
+      "ending": {
+        "kind": "go-to",
+        "beat": "beat.tv-idle",
+        "in": {
+          "kind": "crossfade",
+          "durationMs": 600
+        }
+      }
+    },
+    "beat.tv-idle": {
+      "type": "timeline",
+      "durationMs": 20000,
+      "clips": [
+        {
+          "id": "p1",
+          "track": "picture",
+          "ref": "painting.shell",
+          "startMs": 0,
+          "durationMs": 20000
+        },
+        {
+          "id": "window",
+          "track": "visual",
+          "picture": "p1",
+          "row": 0,
+          "kind": "light",
+          "over": 1,
+          "mask": "mask.shell-window"
+        },
+        {
+          "id": "lantern-1",
+          "track": "visual",
+          "picture": "p1",
+          "row": 1,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6542,
+            "y": 0.5722,
+            "width": 0.0365,
+            "height": 0.0648
+          }
+        },
+        {
+          "id": "lantern-2",
+          "track": "visual",
+          "picture": "p1",
+          "row": 2,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.675,
+            "y": 0.5963,
+            "width": 0.0312,
+            "height": 0.0556
+          }
+        },
+        {
+          "id": "lantern-3",
+          "track": "visual",
+          "picture": "p1",
+          "row": 3,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.688,
+            "y": 0.6231,
+            "width": 0.0417,
+            "height": 0.0741
+          }
+        },
+        {
+          "id": "lantern-4",
+          "track": "visual",
+          "picture": "p1",
+          "row": 4,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.638,
+            "y": 0.6963,
+            "width": 0.0365,
+            "height": 0.0648
+          }
+        },
+        {
+          "id": "lantern-5",
+          "track": "visual",
+          "picture": "p1",
+          "row": 5,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.6146,
+            "y": 0.713,
+            "width": 0.0365,
+            "height": 0.0648
+          }
+        },
+        {
+          "id": "lantern-6",
+          "track": "visual",
+          "picture": "p1",
+          "row": 6,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.588,
+            "y": 0.75,
+            "width": 0.0365,
+            "height": 0.0648
+          }
+        },
+        {
+          "id": "lantern-7",
+          "track": "visual",
+          "picture": "p1",
+          "row": 7,
+          "kind": "light",
+          "over": 1,
+          "place": {
+            "x": 0.476,
+            "y": 0.8417,
+            "width": 0.0573,
+            "height": 0.1019
+          }
+        },
+        {
+          "id": "far-mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 9,
+          "kind": "mist",
+          "over": 0,
+          "place": {
+            "x": 0,
+            "y": 0.48,
+            "width": 1,
+            "height": 0.52
+          },
+          "color": "#97745c",
+          "strength": 0.85
+        },
+        {
+          "id": "near-mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 8,
+          "kind": "mist",
+          "over": 1,
+          "place": {
+            "x": 0,
+            "y": 0.7,
+            "width": 1,
+            "height": 0.3
+          },
+          "color": "#97745c",
+          "strength": 0.7
+        },
+        {
+          "id": "figure",
+          "track": "visual",
+          "picture": "p1",
+          "row": 10,
+          "kind": "figure",
+          "over": 1,
+          "mask": "mask.shell-window",
+          "place": {
+            "x": 0.6885,
+            "y": 0.2611,
+            "width": 0.0198,
+            "height": 0.0741
+          }
+        },
+        {
+          "id": "bats",
+          "track": "visual",
+          "picture": "p1",
+          "row": 11,
+          "kind": "bats",
+          "over": 0
+        }
+      ],
+      "ending": {
+        "kind": "loop"
+      }
     }
   },
   "building_types": [
@@ -2715,6 +3527,38 @@
       "scope": {},
       "pool": {
         "refs": ["vo.narrator.battle-fall"]
+      }
+    },
+    {
+      "id": "shell-landing",
+      "beat": "shell.landing",
+      "scope": {},
+      "pool": {
+        "refs": ["beat.landing"]
+      }
+    },
+    {
+      "id": "shell-waiting",
+      "beat": "shell.waiting",
+      "scope": {},
+      "pool": {
+        "refs": ["beat.tv-waiting"]
+      }
+    },
+    {
+      "id": "shell-connected",
+      "beat": "shell.connected",
+      "scope": {},
+      "pool": {
+        "refs": ["beat.tv-connected"]
+      }
+    },
+    {
+      "id": "shell-idle",
+      "beat": "shell.idle",
+      "scope": {},
+      "pool": {
+        "refs": ["beat.tv-idle"]
       }
     }
   ]
