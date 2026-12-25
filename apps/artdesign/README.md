@@ -216,11 +216,28 @@ A picture talks only when you say so, and a still with its words is complete wit
 
 Each line says why its mouth moves or stays still. It stays closed on words somebody else says, and **Still** keeps it closed on one line. After a new picture, each mouth waits until you have looked at where it goes. A mouth under 3% of the picture's width gets a note that it may be too small to see.
 
+## The Tower
+
+**Tower**, at the top of every screen, connects the physical Tower to this Mac. Nothing happens to it without a press: **Connect** looks for it and calibrates it once, which turns its drums for about 20 seconds. A Tower that is lost stays lost until you press **Reconnect**.
+
+- **One program at a time.** A Tower that Bloodtower holds says so here, and the other way round. Disconnect it there first.
+- **TV delay**, 0 to 500 ms, holds the Tower back for a TV that shows its picture late. **Tower volume** has the Tower's own four levels. Both are kept in `$BLOODTOWER_HOME/.artdesign/tower.json`, not in a pack.
+- **macOS asks once** whether the program that started ArtDesign may use Bluetooth. A refusal is undone in System Settings, Privacy & Security, Bluetooth.
+- **Playing a beat** on the desk sends its Tower clips as the picture reaches them: lights, sequences and sounds, never a drum. Pause, a jump, Stop and the end put the lights back. A sound cannot be stopped once it has begun. A clip more than a second late is left out, and the Tower's panel says so.
+- **One beat at a time.** The window that pressed Play last has the Tower, and the other says **Playing in another window**. A Tower that connects during a beat waits for the next Play.
+- **Full screen**, beside Play, opens the beat alone in a window for the TV, with what you have not saved yet. Space plays and pauses, F fills the screen. It plays once and holds its last picture, whatever the beat's ending: endings are followed in the game only. What goes wrong there also shows on the desk.
+- **Test the delay**, in the Tower's panel, opens a window that turns white every 2 seconds while the Tower lights up. Turn the delay until both come at once. It stops by itself after 2 minutes.
+- North is the Tower's own north. The game asks which way it faces and turns the lights; ArtDesign does not.
+- If the Mac sleeps or ArtDesign is killed while a beat has the lights on, they stay on. The next beat, or switching the Tower off, ends that.
+- `ARTDESIGN_TOWER=mock` gives a practice Tower that lives only in the computer. The browser tests always use it.
+- Stopping ArtDesign puts the lights back and lets go of the Tower first, in 2 seconds at most.
+
 ## Configuration
 
 | Env | Default | What |
 | --- | --- | --- |
 | `BLOODTOWER_HOME` | (none) | One root for every local folder (below). When set, it moves the two defaults that follow |
+| `ARTDESIGN_TOWER` | (none) | `mock` connects a practice Tower instead of the real one |
 | `ARTDESIGN_PACKS_ROOT` | `$BLOODTOWER_HOME/packs-src`, else `~/Development/Personal/BloodTower-Packs` | Source packs, one `bloodtower-pack-*` folder with a `pack.json` each |
 | `ARTDESIGN_BASE_DIR` | (none) | The base pack folder, when it lives outside the packs root |
 | `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
