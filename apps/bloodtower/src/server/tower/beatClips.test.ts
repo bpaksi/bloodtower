@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
 import { compilePack } from "@dark-tower/pack-core/compiler";
+import { namedLights } from "@dark-tower/tower/runtime";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import { createStageTower, type StageTower } from "../core/stageTower.ts";
@@ -10,7 +11,6 @@ import { createHostLogger, type LogEntry } from "../log/hostLog.ts";
 import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { readCompiledPack } from "../pack/runtime.ts";
 import { type BloodtowerTower, createBloodtowerTower } from "./host.ts";
-import { namedLights } from "./lights.ts";
 
 // A beat's Tower clips on the real command lane, over the mock Tower and the library.
 

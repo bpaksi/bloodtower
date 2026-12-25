@@ -1,11 +1,11 @@
 import { join } from "node:path";
 import type { RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
+import { type LightName, type LightStyle, namedLights } from "@dark-tower/tower/runtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { type CompiledPack, readCompiledPack } from "../pack/runtime.ts";
 import { stepClock } from "../timing/clock.ts";
 import type { BloodtowerTower } from "../tower/host.ts";
-import { type LightName, type LightStyle, namedLights } from "../tower/lights.ts";
 import type { CoreSession } from "./session.ts";
 import { boardOf, type Seat, startDayOne, table } from "./tableKit.ts";
 
