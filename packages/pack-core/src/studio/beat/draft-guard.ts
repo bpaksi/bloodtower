@@ -54,25 +54,33 @@ function filesOf(entry: Json): string[] {
 }
 
 /** Run git in a folder, without the variables a git hook sets for its own repository. */
-function git(dir: string, args: readonly string[], input = ""): Promise<string> {
+function git(dir: string, args: readonly string[], input?: string): Promise<string> {
   const env = { ...process.env };
   for (const name of Object.keys(env)) if (name.startsWith("GIT_")) delete env[name];
   return new Promise((done, reject) => {
-    const child = spawn("git", ["-C", dir, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn("git", ["-C", dir, ...args], {
+      env,
+      // With nothing to say to it, there is no pipe that git could close before it is written to.
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    });
     const out: Buffer[] = [];
     let err = "";
-    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => {
+    let unread: Error | undefined;
+    child.stdout?.on("data", (chunk: Buffer) => out.push(chunk));
+    child.stderr?.on("data", (chunk: Buffer) => {
       err += chunk.toString();
     });
     child.on("error", reject);
     child.on("close", (code) =>
-      code === 0
+      code === 0 && unread === undefined
         ? done(Buffer.concat(out).toString("utf8"))
-        : reject(new Error(err.trim() || `git ${args[0]} exited ${code}`)),
+        : reject(new Error(err.trim() || unread?.message || `git ${args[0]} exited ${code}`)),
     );
-    child.stdin.on("error", reject);
-    child.stdin.end(input);
+    // Git left before it had read everything. Its own words, when it closes, say why.
+    child.stdin?.on("error", (error) => {
+      unread = error;
+    });
+    child.stdin?.end(input);
   });
 }
 
