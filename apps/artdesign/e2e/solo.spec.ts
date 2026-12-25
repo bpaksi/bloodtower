@@ -63,13 +63,13 @@ test("resume a deep link by keyboard without probing Gamefoundry", async ({ page
     if (/\/api\/(gameart|ai)/.test(r.url())) requests.push(r.url());
   });
   await page.goto(`/?pack=${BASE_ID}&row=assets:bd.dawn`);
-  const easel = page.getByRole("main", { name: "Easel" });
+  const piece = page.locator(".desk");
   const heading = page.getByRole("banner").getByRole("heading", { level: 1 });
-  await expect(easel).toBeVisible();
+  await expect(piece).toBeVisible();
   const title = await heading.textContent();
   await page.goto(`/?pack=${BASE_ID}#at=wall`);
-  await page.getByRole("button", { name: `Resume · ${title}` }).press("Enter");
-  await expect(easel).toBeVisible();
+  await page.getByRole("button", { name: /^Resume · / }).press("Enter");
+  await expect(piece).toBeVisible();
   await expect(heading).toHaveText(title ?? "");
   expect(requests).toEqual([]);
 });

@@ -162,7 +162,8 @@ export function setAside(entry: Entry, files: readonly string[]): void {
 
 /**
  * Take the stack off a stored picture that is getting another take: its images were cut from the
- * old one and would still show it. The files are kept in `rejects`.
+ * old one and would still show it. The files are kept in `rejects`. A mouth on it no longer moves
+ * with one image.
  */
 export function dropStack(entry: Entry): void {
   if (entry.stack === undefined) return;
@@ -173,7 +174,39 @@ export function dropStack(entry: Entry): void {
     files.filter((file) => typeof file === "string"),
   );
   delete entry.stack;
+  eachTalk(entry, ({ image: _i, ...kept }) => kept);
 }
+
+/**
+ * Everything that belongs to the file an asset had, off it: call it wherever another take goes in. A
+ * picture's stack goes, and each mouth placed on it waits for a look. A recording's mouth map goes, and
+ * its parts keep who says what and lose their times. Files are kept in `rejects`.
+ */
+export function dropFileData(entry: Entry): void {
+  dropStack(entry);
+  if (typeof entry.mouth_map === "string") setAside(entry, [entry.mouth_map]);
+  delete entry.mouth_map;
+  if (Array.isArray(entry.parts)) {
+    entry.parts = entry.parts.map((part) => {
+      if (!isEntry(part)) return part;
+      const { startMs: _s, endMs: _e, ...kept } = part;
+      return kept;
+    });
+  }
+  checkTalks(entry);
+}
+
+/** Change every mouth placed on a stored picture. */
+function eachTalk(entry: Entry, change: (talk: Entry) => Entry): void {
+  if (!isEntry(entry.talks)) return;
+  entry.talks = Object.fromEntries(
+    Object.entries(entry.talks).map(([who, talk]) => [who, isEntry(talk) ? change(talk) : talk]),
+  );
+}
+
+/** The picture is another one, or has new images: each mouth on it stays closed until a look. */
+export const checkTalks = (entry: Entry): void =>
+  eachTalk(entry, (talk) => ({ ...talk, check: true }));
 
 const isEntry = (value: unknown): value is Entry =>
   typeof value === "object" && value !== null && !Array.isArray(value);

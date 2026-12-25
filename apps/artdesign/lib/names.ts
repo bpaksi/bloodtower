@@ -51,7 +51,7 @@ export const heading = (id: unknown): string =>
 const LONGEST = 48;
 
 /** The opening of a saved sentence, when it is short enough to be a name. */
-const opening = (words: string | undefined): string | undefined => {
+export const opening = (words: string | undefined): string | undefined => {
   const lead = words?.split(/[,:;(]|\.(?=\s|$)/)[0]?.trim();
   return lead && lead.length <= LONGEST ? capital(lead) : undefined;
 };

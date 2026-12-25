@@ -195,6 +195,11 @@ export const readCompiledPack = (
       if ("rule" in image) issues.push(image);
       else addMedia(layer.file, image.file);
     }
+    if (asset.mouth_map !== undefined) {
+      const map = mediaFile(root, folder, asset.mouth_map, `assets.${id}.mouth_map`);
+      if ("rule" in map) issues.push(map);
+      else addMedia(asset.mouth_map, map.file);
+    }
   }
   let cover: string | undefined;
   if (manifest.cover !== undefined) {

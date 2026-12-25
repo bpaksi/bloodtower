@@ -1,7 +1,8 @@
-// A picture's stack is cut from one take. Whatever puts another file on the picture, the old stack
-// goes with it, or the TV would go on showing the earlier painting. Pure: the page's save and the
+// Some of what a piece holds belongs to its file: a picture's stack and the places of its mouths, a
+// recording's mouth map and the times of its parts. Whatever puts another file on the piece, that goes
+// with the old one, or the TV would show or move the wrong thing. Pure: the page's save and the
 // one door to pack.json both use it, so what the page thinks it saved is what was saved.
-import { dropStack } from "@dark-tower/pack-core";
+import { dropFileData, rejectMasksOf } from "@dark-tower/pack-core";
 import { isObject, type Json } from "./objects.ts";
 import { same } from "./recovery.ts";
 
@@ -11,14 +12,23 @@ const inside = (value: unknown): Json | undefined => {
   return "op" in value ? (isObject(value.value) ? value.value : undefined) : value;
 };
 
-/** `next`, without a stack that still belongs to the file `before` had. */
+const OF_THE_FILE = ["stack", "mouth_map", "parts", "talks"] as const;
+
+/** `next`, without what still belongs to the file `before` had. */
 export function freshStack<T>(before: unknown, next: T): T {
   const [was, now] = [inside(before), inside(next)];
-  if (was === undefined || now?.stack === undefined) return next;
-  if (was.file === now.file || !same(was.stack, now.stack)) return next;
+  if (was === undefined || now === undefined || was.file === now.file) return next;
+  const old = OF_THE_FILE.filter((key) => now[key] !== undefined && same(was[key], now[key]));
+  if (old.length === 0) return next;
   const copy = structuredClone(next);
   const entry = inside(copy);
-  if (entry !== undefined) dropStack(entry);
+  if (entry === undefined) return next;
+  // What came with the new file stays as it came.
+  const fresh = OF_THE_FILE.filter((key) => entry[key] !== undefined && !old.includes(key));
+  const came = fresh.map((key) => [key, entry[key]] as const);
+  for (const key of fresh) delete entry[key];
+  dropFileData(entry);
+  Object.assign(entry, Object.fromEntries(came));
   return copy;
 }
 
@@ -35,7 +45,10 @@ const entries = (pack: unknown): [string, unknown][] => {
   ];
 };
 
-/** A whole pack.json: every picture given another file loses its old stack. Mutates `next`. */
+/**
+ * A whole pack.json: every piece given another file loses what belonged to the old one, and the light
+ * masks cut from a replaced painting go to their rejects. Mutates `next`.
+ */
 export function freshStacks(before: unknown, next: Json): void {
   const was = new Map(entries(before));
   for (const [key, value] of entries(next)) {
@@ -44,5 +57,8 @@ export function freshStacks(before: unknown, next: Json): void {
       for (const name of Object.keys(value)) delete value[name];
       Object.assign(value, fresh);
     }
+    const [old, now] = [inside(was.get(key)), inside(value)];
+    if (old?.file !== undefined && now?.kind === "image" && old.file !== now.file)
+      rejectMasksOf(next, key.slice(key.indexOf(" ") + 1));
   }
 }

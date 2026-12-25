@@ -1,17 +1,17 @@
 import { AUDIO_KINDS } from "../../../lib/drop.ts";
 import { GfError } from "../../../lib/errors.ts";
-import { adopt } from "../../../lib/server/adopt.ts";
+import { adopt, flatten } from "../../../lib/server/adopt.ts";
 import { arrivalPreview } from "../../../lib/server/arrival.ts";
 import { type ReviewRequest, reviewBrief } from "../../../lib/server/brief.ts";
 import {
   addCandidate,
+  addMouths,
   addRecording,
   candidateImage,
   candidates,
 } from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { savedBrief, scope } from "../../../lib/server/context.ts";
-import { generate, generationState } from "../../../lib/server/generation.ts";
 import { errorResponse, jsonBody, saved, stringField, takeForm } from "../../../lib/server/http.ts";
 import { openWorkspace } from "../../../lib/server/packs.ts";
 import {
@@ -22,7 +22,6 @@ import {
   visiblePin,
   workRoot,
 } from "../../../lib/server/pair.ts";
-import { capability } from "../../../lib/server/providers.ts";
 import { serialize } from "../../../lib/server/serialize.ts";
 
 export async function POST(request: Request) {
@@ -58,14 +57,11 @@ export async function POST(request: Request) {
         );
         return Response.json(await saved(config, pack));
       });
-    if (action === "generation" || action === "generate") {
-      const target = { pack, row };
-      return Response.json(
-        action === "generation"
-          ? await generationState(root, config, target)
-          : await generate(root, config, target, body),
-      );
-    }
+    if (action === "flatten")
+      return await serialize(async () => {
+        await flatten(config, { pack, row }, body.expected, body.final === true);
+        return Response.json(await saved(config, pack));
+      });
     if (action === "review" || action === "discard" || action === "accept") {
       return await serialize(async () => {
         const tab = await connection(root, "resume", stringField(body, "key"), origin, "", "");
@@ -108,6 +104,11 @@ export async function POST(request: Request) {
         ),
       );
     }
+    if (entry.kind === "atomic" && entry.detail === "mouth_set") {
+      if (action === "list") return Response.json(await candidates(root, { pack, row }));
+      if (action === "import")
+        return Response.json(await addMouths(root, { pack, row }, await filesOf(body)));
+    }
     if (entry.kind !== "atomic" || !["image", "portrait"].includes(entry.detail ?? ""))
       throw new GfError("GF_BAD_REQUEST", "Choose an image asset.");
     if (action === "arrival")
@@ -120,20 +121,6 @@ export async function POST(request: Request) {
           pinAsset(root, stringField(body, "key"), origin, scope(config), { pack, row }),
         ),
       );
-    if (action === "tools" || action === "check") {
-      const selected = body.tool;
-      if (action === "check" && selected !== "Gemini" && selected !== "OpenAI")
-        throw new GfError("GF_BAD_REQUEST", "Select an image tool.");
-      const result = await Promise.all(
-        (["Gemini", "OpenAI"] as const).map((tool) =>
-          capability(tool, action === "check" && selected === tool),
-        ),
-      );
-      for (const item of result)
-        if (action === "check" && item.tool === selected && item.state !== "verified")
-          console.error("[GF_AI_OFFLINE]", item.tool, item.note);
-      return Response.json(result);
-    }
     if (action === "import" && body.file instanceof File) {
       const brief = savedBrief(entry);
       return Response.json(
@@ -154,6 +141,22 @@ export async function POST(request: Request) {
   }
 }
 
+/** One strip, or the mouths one by one as `file-0`, `file-1`… in the order they are shown. */
+async function filesOf(body: Record<string, unknown>) {
+  const files = Object.entries(body)
+    .filter(
+      (entry): entry is [string, File] =>
+        /^file(-\d+)?$/.test(entry[0]) && entry[1] instanceof File,
+    )
+    .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
+  return Promise.all(
+    files.map(async ([, file]) => ({
+      file: file.name,
+      bytes: Buffer.from(await file.arrayBuffer()),
+    })),
+  );
+}
+
 export async function GET(request: Request) {
   try {
     if (request.headers.get("sec-fetch-site") !== "same-origin")
@@ -162,7 +165,8 @@ export async function GET(request: Request) {
     const pack = query.get("pack") ?? "",
       row = query.get("row") ?? "";
     const ws = await openWorkspace(loadConfig(), pack);
-    if (!ws.rows.some((item) => item.key === row && !item.suppressed))
+    // A placed sound's piece is not in the pack until its beat is saved (#1305).
+    if (ws.rows.some((item) => item.key === row && item.suppressed))
       throw new GfError("GF_ROW_UNKNOWN", "Image unavailable.");
     return await candidateImage(
       workRoot(),

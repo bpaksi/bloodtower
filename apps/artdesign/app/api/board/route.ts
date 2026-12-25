@@ -24,6 +24,8 @@ function refOf(value: unknown): Ref {
     return { from: "packs", pack: ref.pack, row: ref.row };
   if ((ref.from === "library" || ref.from === "open") && Number.isSafeInteger(ref.id))
     return { from: ref.from, id: ref.id as number };
+  if (ref.from === "museum" && ref.museum === "artic" && /^\d{1,12}$/.test(String(ref.id)))
+    return { from: "museum", museum: "artic", id: String(ref.id) };
   throw new GfError("GF_BAD_REQUEST", "that is nothing the board can hold.");
 }
 

@@ -4,6 +4,7 @@ import {
   addClip,
   type Edited,
   type EditResult,
+  fadeLongBed,
   inRow,
   moveClip,
   removeClip,
@@ -309,7 +310,12 @@ describe("one piece's settings", () => {
   it("turns a line's mouth on and off", () => {
     const on = ok(setMouth(beat(), "line-1", { character: "tomas", mood: "sad" })).timeline;
     expect(on.clips.filter((clip) => clip.track === "mouth")).toHaveLength(2);
-    expect(ok(setMouth(beat(), "line-2", undefined)).timeline.clips).toHaveLength(8);
+    expect(get(on, "line-1")).not.toHaveProperty("still");
+    const off = ok(setMouth(on, "line-1", undefined)).timeline;
+    expect(off.clips).toHaveLength(beat().clips.length);
+    expect(get(off, "line-1")).toMatchObject({ still: true });
+    const again = ok(setMouth(off, "line-1", { character: "tomas" })).timeline;
+    expect(get(again, "line-1")).not.toHaveProperty("still");
   });
 
   it("keeps the start of a new take and says when it touches the next piece", () => {
@@ -361,6 +367,27 @@ it("holds after any run of edits", () => {
       timeline = result.timeline;
     }
   }
+});
+
+describe("a bed longer than its clip", () => {
+  const cut = (): BeatTimeline => ({
+    ...beat(),
+    clips: [
+      { id: "wind", track: "ambience", ref: "wind", startMs: 0, durationMs: 10_000 },
+      { id: "end", track: "music", ref: "low", startMs: 20_000, durationMs: 10_000 },
+    ],
+  });
+  it("fades out when it is cut before the beat ends, and only then", () => {
+    expect(get(fadeLongBed(cut(), "wind", 40_000), "wind")).toMatchObject({ fadeOutMs: 2000 });
+    // It loops, it is carried on past the beat, or its length is not known.
+    expect(fadeLongBed(cut(), "wind", 4000)).toEqual(cut());
+    expect(fadeLongBed(cut(), "end", 40_000)).toEqual(cut());
+    expect(fadeLongBed(cut(), "wind")).toEqual(cut());
+  });
+  it("leaves the author's own fade", () => {
+    const own = ok(setFade(cut(), "wind", "fadeOutMs", 500)).timeline;
+    expect(fadeLongBed(own, "wind", 40_000)).toEqual(own);
+  });
 });
 
 describe("effects on a picture (decision 0007), which the desk keeps and does not change yet", () => {

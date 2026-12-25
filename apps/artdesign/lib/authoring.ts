@@ -17,6 +17,8 @@ import { isObject } from "./objects.ts";
 import type { Row } from "./rows.ts";
 
 export const AUTHORING_FILE = "gamefoundry.json";
+/** What an asset the desk makes may be called. */
+export const ASSET_ID = /^[a-z0-9][a-z0-9._@~-]*$/;
 
 /**
  * A record's own value for `key`, or `undefined`. Ids such as `constructor` or `toString` are valid
@@ -76,7 +78,7 @@ export type Authoring = {
    * to `pack.json`'s `beats`, and an edit moves the legacy binding there.
    */
   bindings: StoredBinding[];
-  /** The pack's art direction, fed to the AI helper's prompt drafts. */
+  /** The pack's art direction. */
   artDirection?: string | undefined;
   /** Asset id → its drop-in tags. */
   tags?: Record<string, AssetTags> | undefined;

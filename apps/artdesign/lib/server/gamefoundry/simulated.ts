@@ -1,6 +1,7 @@
 // A SIMULATED GameFoundry for the tests, never used by the app. It answers in the shapes recorded in
-// `fixtures/`, and follows the published 0.2.0 contract for the requests that change something. Its
+// `fixtures/`, and follows the published 0.4.0 contract for the requests that change something. Its
 // pictures are drawn here: nothing in it comes from the real catalog or library.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
@@ -49,6 +50,14 @@ export type Simulated = {
   fails: "slow" | "unreachable" | null;
   /** Lose the answer to the next request that changes something, after it was carried out. */
   dropNext: boolean;
+  /** How long the first play of a sound takes. */
+  fetchMs: number;
+  /** The museum answers. */
+  museum: boolean;
+  /** Mouth maps: made, behind another one, or switched off. */
+  mouths: "ready" | "busy" | "off";
+  /** The words that came with each recording. */
+  spoken: string[];
   sessions: Map<string, Json>;
 };
 
@@ -60,6 +69,10 @@ export function simulated(): Simulated {
     model: false,
     fails: null,
     dropNext: false,
+    fetchMs: 0,
+    museum: true,
+    mouths: "ready",
+    spoken: [],
     sessions: new Map(),
   };
   const art = (id: number): Json => {
@@ -71,6 +84,63 @@ export function simulated(): Simulated {
     item.files[0].cached = downloaded.has(id);
     item.previewUrls = id === 3 ? [] : item.previewUrls;
     return item;
+  };
+  /** Open sounds: 21 is one file, 22 is a zip, 23 is share-alike, 24 is one ArtDesign cannot play. */
+  const opened = new Set<number>();
+  const heard = new Set<string>();
+  const sound = (id: number): Json => {
+    const item = art(id);
+    const packed = id === 22;
+    return {
+      ...item,
+      title: { 21: "Mild wind", 22: "Footsteps", 23: "Church bell" }[id] ?? `Open sound ${id}`,
+      modality: "sfx",
+      previewUrls: [],
+      licenses: id === 23 ? ["CC-BY-SA 3.0"] : ["CC0"],
+      attribution: {
+        ...item.attribution,
+        required: id === 23,
+        creditLine: `"Sound ${id}" by B. Maker`,
+        author: "B. Maker",
+        licenses: id === 23 ? ["CC-BY-SA 3.0"] : ["CC0"],
+      },
+      files: [
+        {
+          ...item.files[0],
+          name: packed ? "steps.zip" : `sound-${id}.${id === 24 ? "flac" : "wav"}`,
+          mediaType: packed ? "application/zip" : "audio/wav",
+          cached: heard.has(String(id)),
+        },
+      ],
+      sound: {
+        playable: true,
+        packed,
+        loop: false,
+        category: id === 21 ? "ambience" : "effects",
+        size: id === 21 ? "15.7 Mb" : "71 Kb",
+        seconds: null,
+        licence: { shareAlike: id === 23, gplOnly: false },
+      },
+    };
+  };
+  const inZip = ["boots/0.wav", "gravel/1.wav"];
+  const work = (id: string): Json => {
+    const pictureUrl = `https://www.artic.edu/iiif/2/fa81bfb9-5a07-5e3c-33b4-${id.padStart(12, "0")}/full/843,/0/default.jpg`;
+    return {
+      id,
+      museum: "artic",
+      title: `Museum piece ${id}`,
+      artist: "C. Painter",
+      date: "1883",
+      credit: "Art Institute of Chicago",
+      modality: "image",
+      url: `https://www.artic.edu/artworks/${id}`,
+      licenses: ["CC0"],
+      attribution: { creditLine: "" },
+      previewUrls: [pictureUrl],
+      pictureUrl,
+      files: [],
+    };
   };
   const kinds: [string, string][] = [
     ["png", "image"],
@@ -126,12 +196,17 @@ export function simulated(): Simulated {
       new Response(new Uint8Array(await bytes), { headers: { "content-type": "image/png" } });
     const wav = (seed: number) =>
       new Response(new Uint8Array(played(seed)), { headers: { "content-type": "audio/wav" } });
+    if (path === "/api/mouth-map" && request.method === "POST") return mouths(request);
     const body: Json = request.method === "GET" ? {} : ((await request.json()) as Json);
     if (path === "/health") {
       const health = recorded("health");
       health.modelHost = sim.model
         ? { available: true, url: "http://models.example/v1", models: ["example"] }
         : { available: true, url: "http://models.example/v1", models: [] };
+      health.mouthMap =
+        sim.mouths === "off"
+          ? { available: false, reason: "No Rhubarb at /opt/rhubarb" }
+          : { available: true, rhubarb: "1.14.0" };
       return Response.json(health);
     }
     if (path === "/api/references/search") {
@@ -143,10 +218,21 @@ export function simulated(): Simulated {
       return Response.json(page(q === "nothing" ? [] : found));
     }
     if (path === "/api/art/search") {
-      const ids = searchParams.get("type") === "audio" ? [4] : [1, 2, 3];
-      return Response.json(page(ids.map(art)));
+      const type = searchParams.get("type");
+      if (type === "ambience" || type === "effects" || type === "music") {
+        const ids = type === "ambience" ? [21] : type === "effects" ? [22, 23] : [];
+        return Response.json(page(ids.map(sound)));
+      }
+      return Response.json(page((type === "audio" ? [4] : [1, 2, 3]).map(art)));
     }
-    let match = path.match(/^\/api\/references\/items\/(\d+)$/);
+    if (path === "/api/museums/search")
+      return Response.json({
+        ...page(sim.museum ? [work("501")] : []),
+        errors: sim.museum ? [] : [{ museum: "artic", reason: "no answer from http://10.0.0.1" }],
+      });
+    let match = path.match(/^\/api\/museums\/artic\/works\/(\d+)$/);
+    if (match) return match[1] === "501" ? Response.json(work("501")) : missing();
+    match = path.match(/^\/api\/references\/items\/(\d+)$/);
     if (match) return Response.json(reference(Number(match[1])));
     match = path.match(/^\/api\/references\/files\/study-a\/items\/page-(\d+)\.png$/);
     if (match) return png(drawn(100 + Number(match[1])));
@@ -154,6 +240,40 @@ export function simulated(): Simulated {
     match = path.match(/^\/api\/art\/assets\/(\d+)(\/.*)?$/);
     if (match) {
       const id = Number(match[1]);
+      if (id > 90) return missing();
+      if (id > 20) {
+        if (!match[2]) return Response.json(sound(id));
+        if (match[2] === "/sounds") {
+          if (searchParams.get("open")) opened.add(id);
+          const open = opened.has(id);
+          return Response.json({
+            assetId: id,
+            sounds: open
+              ? inZip.map((name) => ({
+                  name,
+                  archive: "steps.zip",
+                  size: "9 Kb",
+                  mediaType: "audio/wav",
+                  cached: true,
+                  seconds: 1,
+                  streamUrl: "http://elsewhere.example/never-follow-this",
+                }))
+              : [],
+            archives: [
+              { name: "steps.zip", size: "71 Kb", state: open ? "open" : "closed", reason: null },
+            ],
+          });
+        }
+        if (id === 23)
+          return Response.json({ detail: "The site did not give the file." }, { status: 502 });
+        if (searchParams.get("fetch") !== "true") return missing();
+        const member = searchParams.get("member");
+        if (id === 22 && !inZip.includes(member ?? "")) return missing();
+        if (!heard.has(String(id)))
+          await new Promise((resolve) => setTimeout(resolve, sim.fetchMs));
+        heard.add(String(id));
+        return wav(id + (member ? inZip.indexOf(member) + 1 : 0));
+      }
       if (!match[2]) return Response.json(art(id));
       if (match[2] === "/cache" && request.method === "POST") {
         // Piece 3 stands for one whose site no longer has the file.
@@ -163,15 +283,39 @@ export function simulated(): Simulated {
       if (!downloaded.has(id)) return missing();
       return id === 4 ? wav(id) : png(drawn(id));
     }
-    if (path.startsWith("/api/concepts") || path.startsWith("/api/projects")) {
-      const answer = path.startsWith("/api/concepts")
-        ? concepts(path, body, request.method)
-        : project(path, body, request.method);
+    if (path.startsWith("/api/concepts")) {
+      const answer = concepts(path, body, request.method);
       if (request.method === "GET" || !sim.dropNext) return answer;
       sim.dropNext = false;
       return Response.json({ detail: "interrupted" }, { status: 503 });
     }
     return missing();
+  }
+
+  /** A map as long as the recording, one shape for every fifth of a second. */
+  async function mouths(request: Request): Promise<Response> {
+    const no = (status: number, detail: string) => Response.json({ detail }, { status });
+    const type = request.headers.get("content-type") ?? "";
+    if (!["audio/wav", "audio/ogg", "audio/mp4"].includes(type))
+      return no(415, "Send a WAV, OGG or M4A recording.");
+    if (sim.mouths === "off") return no(503, "Mouth maps are off.");
+    if (sim.mouths === "busy") return no(429, "Another mouth map is being made. Try again.");
+    const bytes = Buffer.from(await request.arrayBuffer());
+    if (bytes.length === 0) return no(400, "There is no recording.");
+    sim.spoken.push(decodeURIComponent(request.headers.get("mouth-map-words") ?? ""));
+    const seconds =
+      bytes.toString("latin1", 0, 4) === "RIFF"
+        ? Math.round(((bytes.length - 44) / bytes.readUInt32LE(28)) * 100) / 100
+        : 1;
+    const shapes = [];
+    for (let at = 0; at < seconds; at = Math.round((at + 0.2) * 100) / 100)
+      shapes.push({
+        shape: "XABCDEFGH"[shapes.length % 9],
+        start: at,
+        end: Math.min(seconds, Math.round((at + 0.2) * 100) / 100),
+      });
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    return Response.json({ shapes, seconds, sha256, rhubarb: "1.14.0" });
   }
 
   function concepts(path: string, body: Json, method: string): Response {
@@ -200,41 +344,6 @@ export function simulated(): Simulated {
     return Response.json(session);
   }
 
-  const projects = new Map<string, Json>();
-  function project(path: string, body: Json, method: string): Response {
-    if (path === "/api/projects") {
-      if (method === "GET")
-        return Response.json({ items: [...projects.values()], total: projects.size });
-      const made = {
-        id: `project-${projects.size + 1}`,
-        name: body.name,
-        artDirection: body.artDirection ?? {},
-      };
-      projects.set(made.id, made);
-      return Response.json(made, { status: 201 });
-    }
-    const [, id = "", rest] = path.match(/^\/api\/projects\/([^/]+)(?:\/(.+))?$/) ?? [];
-    const found = projects.get(id);
-    if (!found) return Response.json({ detail: "not found" }, { status: 404 });
-    if (rest === "art-direction") found.artDirection = body;
-    if (rest !== "critique") return Response.json(found);
-    return Response.json({
-      projectId: id,
-      subject: body.subject,
-      notes: body.notes,
-      citations: [],
-      critique: {
-        summary: thinks()
-          ? "The well and the sack compete."
-          : `Heuristic critique for '${body.subject}'.`,
-        findings: ["Two things ask to be seen first."],
-        recommendations: ["Let the sack fall into shadow."],
-        consistency: {},
-      },
-      modelUsed: thinks(),
-      fallbackReason: why("Model host unavailable; used deterministic critique"),
-    });
-  }
   return sim;
 }
 
@@ -247,6 +356,10 @@ export async function serveSimulated(sim: Simulated, port: number): Promise<() =
       const answer = await sim.handle(
         new Request(`http://127.0.0.1:${port}${incoming.url}`, {
           method: incoming.method ?? "GET",
+          headers: Object.entries(incoming.headersDistinct).map(([name, all]): [string, string] => [
+            name,
+            (all ?? []).join(", "),
+          ]),
           ...(incoming.method !== "GET" ? { body: Buffer.concat(chunks) } : {}),
         }),
       );

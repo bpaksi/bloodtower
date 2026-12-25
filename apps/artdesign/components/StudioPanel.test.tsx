@@ -33,8 +33,6 @@ it("adds each file to the asset it is named after, with a voice line's timing", 
       mode: "base",
       base: sourceBasePackSchema.parse(basePackJson()) as SourceBasePack,
     }),
-    ai: null,
-    aiModel: "",
     run: async (_where, job) => {
       await job();
       return true;
@@ -50,8 +48,6 @@ it("adds each file to the asset it is named after, with a voice line's timing", 
       authoring={emptyAuthoring()}
       artKey={0}
       authoringOp={vi.fn()}
-      onModel={vi.fn()}
-      onRecheckAi={vi.fn()}
     />,
   );
   const names = ["hall-voice.ogg", "hall-voice.line.json", "sage-portrait.png", "holiday.png"];

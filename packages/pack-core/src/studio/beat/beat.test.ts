@@ -422,3 +422,22 @@ describe("soundMs", () => {
     expect(soundMs(new Uint8Array())).toBeUndefined();
   });
 });
+
+it("takes a recording's map and times off with it, and asks for a look at a mouth on a new picture", async () => {
+  edit((pack) => {
+    const line = pack.assets["chapter-card.01~vo-01"] as Json;
+    line.mouth_map = "assets/line.mouth.json";
+    line.parts = [{ who: "narrator", words: "Once.", startMs: 0, endMs: 400 }];
+  });
+  // The old map is not one, so only a take that drops it can be added.
+  writeFileSync(join(story, "assets", "line.mouth.json"), "{}");
+  writeFileSync(join(root, "new.wav"), wav(900));
+  const id = "chapter-card.01~vo-01";
+  const { code, err } = await beat("add", "story", id, "--file", join(root, "new.wav"), "--final");
+  expect(err).toBe("");
+  expect(code).toBe(0);
+  const line = read().assets[id];
+  expect(line).toMatchObject({ parts: [{ who: "narrator", words: "Once." }] });
+  expect(line).not.toHaveProperty("mouth_map");
+  expect(line?.rejects).toContain("assets/line.mouth.json");
+});
