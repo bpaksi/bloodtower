@@ -21,6 +21,8 @@ Note: the 1981 tower slide is the tracked file `apps/burgomaster-funeral-poc/ass
 
 ## 1. Fonts (all free, SIL Open Font License 1.1, from github.com/google/fonts `ofl/`)
 
+The copyright notice and the OFL text ship beside the `.ttf` files (`OFL-*.txt` in each fonts folder). See [docs/licensing.md](../licensing.md).
+
 | Role | Family | Exact file | Use |
 | --- | --- | --- | --- |
 | Body, captions, VO subtitles | Cormorant Garamond | Upstream `CormorantGaramond[wght].ttf`, `CormorantGaramond-Italic[wght].ttf` (variable 300–700). `fetch-fonts.sh` saves `CormorantGaramond-VF.ttf` and `CormorantGaramond-Italic-VF.ttf`, and `tokens.css` loads those. | Captions italic 500; body roman 500. Never below 28 px on the Story board (TV rule, §4a) or on iPad. |
