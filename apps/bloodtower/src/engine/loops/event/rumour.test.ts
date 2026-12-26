@@ -7,6 +7,7 @@ import { closeDetours } from "../chapter/route.ts";
 import { configureDayClock } from "../day/clock.ts";
 import { completeQuest } from "../quest/quest.ts";
 import { configureQuests } from "../quest/store.ts";
+import { configureStoryPlay } from "../session/storyPlay.ts";
 import { forceEvent } from "./ledger.ts";
 import { DEFAULT_RUINED_KEEP_RUMOURS, settleEvent } from "./resolve.ts";
 import { eventTuningFrom } from "./rules.ts";
@@ -121,6 +122,27 @@ describe("1.0 Ruined Keep detour rumours (#1147, DEC-974)", () => {
       kind: "rumour",
       detourId: null,
       line: DEFAULT_RUINED_KEEP_RUMOURS.fallback,
+    });
+  });
+
+  it("uses pack-provided rumours forwarded by configureStoryPlay over built-in defaults", () => {
+    const play = makeRumourPlay([1, 2]);
+    const groupId = play.groups[0]!.id;
+    configureStoryPlay(play, {
+      quests: { chapters: [] },
+      chapters: null,
+      rumours: {
+        detours: { shrine: "Custom pack shrine rumour." },
+        fallback: "Custom pack fallback rumour.",
+      },
+    });
+    forceEvent(play, "people-rumour");
+    eventForGroup(play, "seed-rumour", groupId, eventTuningFrom());
+    const res = settleEvent(play, eventTuningFrom());
+    expect(res.result).toEqual({
+      kind: "rumour",
+      detourId: "shrine",
+      line: "Custom pack shrine rumour.",
     });
   });
 });
