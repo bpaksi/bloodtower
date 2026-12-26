@@ -46,9 +46,11 @@ const PACK_REPO_URL =
 /**
  * Whether `cwd` is in a clone of a pack repo, `bpaksi/bloodtower-pack-*`. Packs have no pull requests:
  * agents work on their `main` (Bob, 2026-12-25, docs/sdlc.md, Pack repos). Every address `origin`
- * reads from and pushes to has to be a pack's, so no other repo passes for one.
+ * reads from and pushes to has to be a pack's, so no other repo passes for one. A checkout that holds
+ * the game is never a pack, whatever its `origin` says.
  */
-export const isPackRepo = (cwd) => {
+const isPackRepo = (cwd) => {
+  if (existsSync(resolve(repoRoot(cwd) || "/", "apps/bloodtower"))) return false;
   const urls = [
     git(cwd || ".", ["remote", "get-url", "--all", "origin"]),
     git(cwd || ".", ["remote", "get-url", "--push", "--all", "origin"]),
@@ -57,12 +59,6 @@ export const isPackRepo = (cwd) => {
     (some) => some !== "" && some.split("\n").every((url) => PACK_REPO_URL.test(url)),
   );
 };
-
-/** Whether a git command's own options (`--git-dir`, `-c remote…`) may point it at another repo. */
-export const pointsElsewhere = (words, sub) =>
-  words
-    .slice(0, words.indexOf(sub))
-    .some((word) => /^(-c$|--git-dir|--work-tree|--config-env|GIT_\w+=)/.test(word));
 
 /** The branch name, `""` in a repo with no commits yet, or `UNKNOWN_BRANCH` when git cannot say. */
 export const currentBranch = (cwd) => {
@@ -594,4 +590,50 @@ export const findShellWrite = (command, cwd, isProtected, { discards = true } = 
     }
   }
   return undefined;
+};
+
+/** The remote a bare `git push` on `main` goes to in the repo at `cwd`. */
+export const defaultPushRemote = (cwd) => {
+  for (const key of ["branch.main.pushRemote", "remote.pushDefault", "branch.main.remote"]) {
+    const remote = git(cwd || ".", ["config", "--get", key]);
+    if (remote) return remote;
+  }
+  return "origin";
+};
+
+// What a line of plain pack work may hold. None of these changes the folder or the repo that a later
+// `git` in the same line runs in, as `pushd`, `export`, `env -C`, a loop or `git config` could.
+const PACK_PROGRAMS = new Set(["cat", "echo", "grep", "head", "ls", "pnpm", "tail", "true", "wc"]);
+const PACK_GIT = new Set([
+  ...["add", "checkout", "diff", "fetch", "lfs", "log", "ls-files", "mv", "restore", "rev-parse"],
+  ...["rm", "show", "status", "switch"],
+  ...["cherry-pick", "commit", "merge", "pull", "push", "revert"],
+]);
+
+/**
+ * Whether a whole shell command is plain work in a pack repo, so that it may change the pack's
+ * `main`. It is, only when nothing about it has to be guessed: `git …` or `git -C <folder> …` in a
+ * pack every time, after at most one `cd /a/pack/folder &&` at the very start. A line with anything
+ * else, such as a variable, a subshell, a loop or an unknown program, is judged by the usual rules.
+ */
+export const isPackWork = (command, cwd) => {
+  // These change what the shell runs, or what `splitCommands` reads. A message can come from a file.
+  if (/[$`\\]/.test(command)) return false;
+  const segments = splitCommands(command);
+  let dir = cwd || ".";
+  if (segments[0]?.words[0] === "cd") {
+    const { words, end } = segments.shift();
+    if (words.length !== 2 || !words[1].startsWith("/") || end !== "&&") return false;
+    dir = words[1];
+    if (!isPackRepo(dir)) return false;
+  }
+  return segments.every(({ words, scope }) => {
+    if (scope.length > 0) return false;
+    if (words[0] !== "git") return PACK_PROGRAMS.has(words[0]);
+    const elsewhere = words[1] === "-C";
+    if (elsewhere && !/^[\w./-]+$/.test(words[2] ?? "")) return false;
+    return (
+      PACK_GIT.has(words[elsewhere ? 3 : 1]) && isPackRepo(elsewhere ? resolve(dir, words[2]) : dir)
+    );
+  });
 };
