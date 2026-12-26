@@ -51,4 +51,4 @@ Back to the loop that called it (see ./plan.md).
 
 ## Audio ids
 
-- `snd.battle_start`: the horn, Tower sound 37 (SND-037, CUE-010). Played on the board when no tower is connected (Q-C4-14).
+- `snd.battle_start`: the sound a battle opens with (CUE-010). The board plays the running story's own, or the base pack's when the story has none. The Tower plays its sound 37 (SND-037).

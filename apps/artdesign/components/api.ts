@@ -1,7 +1,7 @@
 // Client helpers for the API routes. Every failure becomes a Notice with its error code.
 import { type AuthoringOp, type BeatOp, opTarget } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
-import type { ApiError, EditConflict } from "../lib/errors.ts";
+import type { ApiError, EditConflict, ErrorMore } from "../lib/errors.ts";
 import { freshStack } from "../lib/fresh-stack.ts";
 import type { Row } from "../lib/rows.ts";
 import type { Opened } from "./opened.ts";
@@ -10,6 +10,8 @@ export type Notice = {
   inline?: boolean;
   code: string;
   message: string;
+  /** Git's own words, or the files it is about (#1358). */
+  more?: ErrorMore | undefined;
   /** A refused save: the newer version, and how to say "keep mine" for the next save. */
   conflict?: (EditConflict & { target: string; keepMine: () => void }) | undefined;
 };
@@ -42,6 +44,7 @@ export async function call<T>(
     throw {
       code: apiError?.code ?? "GF_INTERNAL",
       message: apiError?.message ?? response.statusText,
+      ...(apiError?.more ? { more: apiError.more } : {}),
       ...(apiError?.conflict && onConflict
         ? {
             conflict: {

@@ -23,6 +23,7 @@ import type { Row } from "../rows.ts";
 import { applyBeat, parseBeatOp } from "./beat.ts";
 import type { Config } from "./config.ts";
 import { isObject, type Opened, rawOf, refuseStale, rowOf, setIn, writePack } from "./edit.ts";
+import { checkMoving } from "./pack-folder.ts";
 import { openWorkspace, type Workspace } from "./packs.ts";
 import { removePiece } from "./remove-piece.ts";
 
@@ -116,6 +117,7 @@ export async function writeAuthoring(ws: Workspace, next: Authoring): Promise<vo
   if (ws.mode === "story" && ws.active.dir === ws.base.dir) {
     throw new GfError("GF_BASE_READONLY", "story mode never writes the base pack.");
   }
+  checkMoving(ws.active.dir);
   const parsed = parseAuthoring(next);
   if (!parsed.ok) {
     throw new GfError("GF_AUTHORING_INVALID", `not saved: ${parsed.issues.join("; ")}`);

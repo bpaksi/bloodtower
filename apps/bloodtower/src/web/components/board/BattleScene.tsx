@@ -69,7 +69,7 @@ export const battleVariant = (scene: Scene): BattleVariant => {
   return scene.stage;
 };
 
-/** SND-037, the horn (CUE-010). The board plays it when no tower is linked (Q-C4-14). */
+/** The sound a battle opens with (CUE-010, Q-C4-14). A story can replace the base pack's. */
 export const HORN_ASSET_ID = "snd.battle_start";
 
 const nameOf = (scene: Scene, heroId: string | null): string =>
@@ -211,12 +211,24 @@ const stepLines = (scene: Scene): Line[] => {
 };
 
 /**
- * The horn plays once at the battle's start (CUE-010). It plays only on a battle this page saw
- * begin: a board that loads in the middle of one (a reload, a Continue) stays quiet. With no
- * tower the board speaker plays it (Q-C4-14); the file is not packed yet, so a refusal is a
- * warning, not an error. `data-cue-plays` counts the plays for the e2e.
+ * The battle's opening sound plays once at its start (CUE-010), from the running story's pack: a
+ * compiled story holds its own sound, or the base pack's when it has none. It plays only on a battle
+ * this page saw begin: a board that loads in the middle of one (a reload, a Continue) stays quiet.
+ * A refused play is a warning, not an error. `data-cue-plays` counts the plays for the e2e.
  */
-export function BattleHorn({ battleId, origin }: { battleId: string | null; origin?: string }) {
+export function BattleHorn({
+  battleId,
+  packId,
+  origin,
+}: {
+  battleId: string | null;
+  /** The running story's pack; null while no beat has said which it is. */
+  packId: string | null;
+  origin?: string;
+}) {
+  // The last pack named stays: a new address would cut off a sound that is playing.
+  const [soundPack, setSoundPack] = useState(packId);
+  if (packId !== null && packId !== soundPack) setSoundPack(packId);
   const seen = useRef<string | null | undefined>(undefined);
   const plays = useRef(0);
   const audio = useRef<HTMLAudioElement>(null);
@@ -234,7 +246,7 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
       void reportPageLog({
         level: "warn",
         code: "battle-horn",
-        message: `The horn ${HORN_ASSET_ID} did not play: ${detail}. It is not packed yet.`,
+        message: `The battle sound ${HORN_ASSET_ID} did not play: ${detail}`,
         source: "board",
       });
     });
@@ -246,7 +258,7 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
       data-battle-cue={HORN_ASSET_ID}
       data-cue-plays="0"
       preload="none"
-      src={packedFileUrl("base", HORN_ASSET_ID, origin ?? "")}
+      src={packedFileUrl(soundPack ?? "base", HORN_ASSET_ID, origin ?? "")}
     />
   );
 }

@@ -40,7 +40,7 @@ pnpm setup:machine                                  # uses $BLOODTOWER_HOME
 
 The root is `--root` when given, else `$BLOODTOWER_HOME`, read with the rules above. With neither, it changes nothing and exits non-zero.
 
-Before you run it: Node 22.13 or newer, pnpm 10, and git-lfs with `git lfs install` run once (so git reads the packs' media as clean).
+Before you run it: Node 22.13 or newer, pnpm 10, and git-lfs with `git lfs install` run once (so git reads the packs' media as clean). To publish packs from ArtDesign, git also needs a name and an email (`git config --global user.name`, `user.email`) and a sign-in to GitHub that works without asking. With the `gh` command signed in, ArtDesign shows the result of GitHub's check.
 
 Steps:
 

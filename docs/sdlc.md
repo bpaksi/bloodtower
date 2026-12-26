@@ -290,8 +290,28 @@ Branch protection on `main` requires the `check` status and an up-to-date branch
 
 **Pack repos (issue #1002).** The three pack repos, `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula`, have no pull requests (Bob, 2026-12-25: "we can't do PRs for the packs"). Work goes straight to each pack's `main`:
 
-- **What runs.** Each repo's `.github/workflows/check.yml` calls bloodtower's reusable `.github/workflows/pack-check.yml` with `uses:` on a pull request, until #1358 moves it to every push. Until then, run the check yourself before you push. It is pinned to a full bloodtower commit SHA that it also passes as `bloodtower-ref`. The two story repos also pass `base-repository: bpaksi/bloodtower-pack-base` and a full-SHA `base-ref`. When the base pack repo is private, a story repo also passes the secret `base-deploy-key`, a read-only deploy key of the base pack repo that it keeps as `BASE_PACK_DEPLOY_KEY`. The workflow runs Gitleaks 8.30.1 with bloodtower's `.gitleaks.toml`, then `pnpm pack:check` (the release compile plus the pack lint). The status is `check / pack-check`. While a pack repo is private on the free GitHub plan, branch protection can't require it, so nothing else stops a pack that fails. Run it locally from a bloodtower checkout: `pnpm pack:check <pack folder> [--base <base pack folder>]`. Add `--drafts` for a pack still being made, and `--since <commit or folder>` to refuse new media with no status and list what is newly final.
-- **Who changes a pack.** Bob, in ArtDesign, and agents when their task needs it. Pull first (`git pull --ff-only`), run `pnpm pack:check`, commit, and `git push origin main`. Agents add pictures and sounds as drafts; only Bob makes one final (DEC-384), and a release refuses drafts. Nobody reviews a change first, so a mistake is undone with a new commit.
+- **What runs.** On every push to a pack's `main`, its `.github/workflows/check.yml` calls bloodtower's reusable `.github/workflows/pack-check.yml`: Gitleaks 8.30.1 with bloodtower's `.gitleaks.toml`, then `pnpm pack:check`. It uses the game and the base pack as they are on `main` now (#1358), so a change in the game can turn a pack's check red. A full commit SHA in `bloodtower-ref` or `base-ref` pins one. A draft passes on a push. The push is compared with the last version whose check passed: new or changed media with no status counts as final, so it fails, and keeps failing until it has a status. What is newly final is listed. A pull request, for the few still open, gets the release check. ArtDesign shows the result in its Publish panel. While a pack repo is private on the free GitHub plan nothing can stop a push that fails, so run the check before you push: `pnpm pack:check <pack folder> [--base <base pack folder>] --drafts --since origin/main`. Without `--drafts` it is the release check.
+- **The file in each pack.** The name `check` matters: ArtDesign asks for it. The base pack leaves out `with` and `secrets`. The secret is a read-only deploy key of the base pack repo, needed while that repo is private.
+
+  ```yaml
+  name: check
+  on:
+    push:
+      branches: [main]
+  permissions:
+    actions: read
+    contents: read
+    pull-requests: read
+  jobs:
+    check:
+      uses: bpaksi/bloodtower/.github/workflows/pack-check.yml@main
+      with:
+        base-repository: bpaksi/bloodtower-pack-base
+      secrets:
+        base-deploy-key: ${{ secrets.BASE_PACK_DEPLOY_KEY }}
+  ```
+
+- **Who changes a pack.** Bob, in ArtDesign, where opening a pack gets the newest version and **Publish** puts the changes on `main` ([ArtDesign](../apps/artdesign/README.md#getting-and-publishing-a-pack)), and agents when their task needs it. An agent pulls first (`git pull --ff-only`), runs `pnpm pack:check`, commits, and pushes with `git push origin main`. Agents add pictures and sounds as drafts; only Bob makes one final (DEC-384), and a release refuses drafts. Nobody reviews a change first, so a mistake is undone with a new commit.
 - **What stays refused.** A force push, a reset or deletion of a pack's `main`, and an agent merging a pull request. The guards `no-main-commit` and `no-agent-merge` know a pack by the address of its `origin`, and allow plain lines only (`.agents/hooks/pack-work.mjs`): `git …`, `git -C <folder> …`, or one `cd <full path> &&` first, with everyday options and no variables, comments, loops or subshells. Anything else is judged as in this repo. A commit message with unusual characters goes in a file (`git commit -F`). The game's own `main` still changes only by merged PR.
 
 ### 5. Evidence per batch
