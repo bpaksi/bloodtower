@@ -1,4 +1,5 @@
 // PreToolUse (Bash): Claude never creates commits on main or moves it. Changes reach main by squash-merged PR.
+// In a pack repo (`bpaksi/bloodtower-pack-*`) commits go straight to main; it still may not be reset or deleted.
 // On every branch, a commit may not skip the pre-commit check.
 import {
   block,
@@ -7,6 +8,8 @@ import {
   currentBranch,
   folderAt,
   gitCommand,
+  isPackRepo,
+  pointsElsewhere,
   repoRoot,
   runGuard,
   UNKNOWN_BRANCH,
@@ -107,10 +110,12 @@ runGuard("no-main-commit", (input) => {
     const cwd = dir ? folderAt(folder, dir, input.cwd) : folder;
     const repo = repoRoot(cwd) || cwd;
     const here = branchIn(cwd);
+    // Read only for a command that would be refused: it asks git.
+    const inPack = (at) => !pointsElsewhere(words, sub) && isPackRepo(at);
     // When the folder is not certain, the command may run in one of these instead.
     const mayBeMain = others
       .map((other) => (dir ? folderAt(other, dir, input.cwd) : other))
-      .some((other) => branchIn(other) === "main");
+      .some((other) => branchIn(other) === "main" && !(COMMITTING.has(sub) && inPack(other)));
 
     if (sub === "checkout" || sub === "switch") {
       const next = branchAfterSwitch(sub, args, cwd);
@@ -129,7 +134,8 @@ runGuard("no-main-commit", (input) => {
       );
     }
     if (here === "main") {
-      if (COMMITTING.has(sub)) block(`git ${sub} would create commits on main. ${WHY}`);
+      if (COMMITTING.has(sub) && !inPack(cwd))
+        block(`git ${sub} would create commits on main. ${WHY}`);
       if (sub === "reset" && args.some((word) => RESET_MODES.has(word))) {
         block(`git reset would move main. ${WHY}`);
       }
@@ -148,7 +154,9 @@ runGuard("no-main-commit", (input) => {
     }
     if (
       (sub === "push" || sub === "fetch") &&
-      args.some((word) => /:(refs\/heads\/)?main$/.test(word))
+      args.some((word) => /:(refs\/heads\/)?main$/.test(word)) &&
+      // no-agent-merge decides about a push in a pack: where it goes, and that it is not forced.
+      !(sub === "push" && inPack(cwd))
     ) {
       block(`git ${sub} with a refspec ending in :main would move main. ${WHY}`);
     }

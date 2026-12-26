@@ -21,6 +21,7 @@ const ALLOWED = 0;
 let tmp;
 let onMain;
 let onBranch;
+let inPack;
 
 const gitIn = (dir, ...args) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
@@ -40,6 +41,8 @@ before(() => {
   tmp = mkdtempSync(join(tmpdir(), "no-agent-merge-"));
   onMain = makeRepo("main", "main");
   onBranch = makeRepo("branch", "plan/12-example");
+  inPack = makeRepo("pack", "main");
+  gitIn(inPack, "remote", "add", "origin", "https://github.com/bpaksi/bloodtower-pack-base.git");
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -237,6 +240,42 @@ describe("no-agent-merge in an agent session", () => {
       "env -i gh pr view 12",
       "timeout 120 git push -u origin plan/12-example",
     ]);
+  });
+});
+
+describe("no-agent-merge in a pack repo, which has no pull requests", () => {
+  for (const [expected, commands] of [
+    [
+      ALLOWED,
+      ["git push", "git push origin main", "git push origin HEAD:main", "git push -u origin main"],
+    ],
+    [
+      BLOCKED,
+      [
+        "git push --force",
+        "git push -f origin main",
+        "git push --force-with-lease origin main",
+        "git push origin +main",
+        "git push origin :main",
+        "git push origin --delete main",
+        "git push https://github.com/bpaksi/bloodtower.git HEAD:main",
+        "git push game main",
+        "git push --repo=game",
+        "git -c remote.origin.url=https://github.com/bpaksi/bloodtower.git push origin main",
+        "gh pr merge 12 --squash",
+      ],
+    ],
+  ]) {
+    for (const command of commands) {
+      it(`${expected === BLOCKED ? "blocks" : "allows"}: ${command}`, () => {
+        assert.equal(status(command, { cwd: inPack }), expected);
+      });
+    }
+  }
+
+  it("follows -C into a pack, and out of one to the game", () => {
+    assert.equal(status(`git -C ${inPack} push origin main`), ALLOWED);
+    assert.equal(status(`git -C ${onMain} push origin main`, { cwd: inPack }), BLOCKED);
   });
 });
 
