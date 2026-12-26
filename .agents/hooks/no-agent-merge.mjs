@@ -4,8 +4,8 @@
 // would accept), a `+refspec` or a target git resolves to main. It reads the command being run, not
 // text inside quoted arguments or a commit message, and looks past wrappers such as `timeout`,
 // `env -i`, `xargs` and `sudo -u <user>`.
-// A pack repo (`bpaksi/bloodtower-pack-*`) has no pull requests: there a push to `origin`'s main is
-// allowed, never a forced one.
+// A pack repo (`bpaksi/bloodtower-pack-*`) has no pull requests: there the few plain forms of a push
+// to main in `isPlainPush` are allowed.
 // It applies only inside an agent session, detected via scripts/agent-session.mjs (Claude,
 // Codex, Antigravity); the pre-push hook (scripts/pre-push-guard.mjs) backs it up for tools
 // that run no PreToolUse hooks.
@@ -15,10 +15,10 @@ import { isAgentSession } from "../../scripts/agent-session.mjs";
 import {
   block,
   currentBranch,
+  defaultPushRemote,
   folderAt,
   gitCommand,
-  isPackRepo,
-  pointsElsewhere,
+  isPackWork,
   runGuard,
   UNKNOWN_FOLDER,
   walkCommands,
@@ -215,11 +215,8 @@ const forceFlag = (word) => {
   return FORCE_FLAGS.find((flag) => flag.startsWith(name));
 };
 
-/**
- * Why this `git push` forces or targets main, or undefined. `branchAt()` reads the branch, and
- * `inPack()` says whether the folder is a pack's.
- */
-const pushBreaksRule = (args, branchAt, inPack) => {
+/** Why this `git push` forces or targets main, or undefined. `branchAt()` reads the branch. */
+const pushBreaksRule = (args, branchAt) => {
   const positional = [];
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
@@ -236,32 +233,35 @@ const pushBreaksRule = (args, branchAt, inPack) => {
       positional.push(word);
     }
   }
-  const [remote, ...refspecs] = positional;
-  const toPackMain = () =>
-    (remote === undefined || remote === "origin") &&
-    !args.some((word) => word.startsWith("--repo")) &&
-    inPack();
+  const [, ...refspecs] = positional;
   if (refspecs.some((spec) => spec.startsWith("+"))) {
     return "a +refspec force-pushes that ref";
   }
   const deleting = args.includes("--delete") || args.includes("-d");
   if (refspecs.length === 0) {
     // With no refspec git pushes the current branch.
-    if (!deleting && branchAt() === "main" && !toPackMain())
-      return "git push from main pushes main";
+    if (!deleting && branchAt() === "main") return "git push from main pushes main";
     return undefined;
   }
   const needsBranch = refspecs.some((spec) => destination(spec, "") === "");
   const branch = needsBranch ? branchAt() : "";
-  // `:main` deletes it, as `--delete main` does.
-  const removes = deleting || refspecs.some((spec) => spec.startsWith(":"));
-  if (refspecs.some((spec) => isMain(destination(spec, branch))) && (removes || !toPackMain())) {
+  if (refspecs.some((spec) => isMain(destination(spec, branch)))) {
     return "git push would change main on the remote";
   }
   return undefined;
 };
 
-const check = (command, cwd) => {
+const PLAIN_PUSH_FLAGS = new Set(["-u", "--set-upstream", "-q", "--quiet", "-v", "--dry-run"]);
+
+/** `git push` or `git push origin`, alone or with `main`, `HEAD` or `HEAD:main`, that goes to `origin`. */
+const isPlainPush = (args, folder) => {
+  const [remote = defaultPushRemote(folder), ...refs] = args.filter(
+    (word) => !PLAIN_PUSH_FLAGS.has(word),
+  );
+  return remote === "origin" && refs.length <= 1 && /^(|main|HEAD|HEAD:main)$/.test(refs[0] ?? "");
+};
+
+const check = (command, cwd, inPack = () => false) => {
   for (const { words, dir } of walkCommands(command, cwd)) {
     const { name, args } = unwrap(words);
     if (SHELLS.has(name)) {
@@ -278,9 +278,8 @@ const check = (command, cwd) => {
     if (git?.sub !== "push") continue;
     const folder = git.dir ? folderAt(dir, git.dir, cwd) : dir;
     const branchAt = () => (folder === UNKNOWN_FOLDER ? "" : currentBranch(folder));
-    const inPack = () =>
-      folder !== UNKNOWN_FOLDER && !pointsElsewhere(words, "push") && isPackRepo(folder);
-    const reason = pushBreaksRule(git.args, branchAt, inPack);
+    const reason = pushBreaksRule(git.args, branchAt);
+    if (reason && isPlainPush(git.args, folder) && inPack()) continue;
     if (reason) block(`${reason}. ${WHY}`);
   }
 };
@@ -297,6 +296,7 @@ const isEntrypoint = () => {
 if (isEntrypoint()) {
   runGuard("no-agent-merge", (input) => {
     if (!isAgentSession()) return;
-    check(input.tool_input?.command ?? "", input.cwd);
+    const command = input.tool_input?.command ?? "";
+    check(command, input.cwd, () => isPackWork(command, input.cwd));
   });
 }
