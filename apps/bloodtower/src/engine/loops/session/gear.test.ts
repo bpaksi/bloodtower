@@ -29,10 +29,12 @@ describe("gear panels", () => {
     });
     state = applyGear(state, { deviceId: "device-a", action: "keep-volume", volume: 0 });
     expect(state.towerVolume).toBe(0);
+    expect(state.keptVolume).toBe(0);
     state = applyGear(state, { deviceId: "device-a", action: "done" });
     expect(state.gearPanel).toBeNull();
     expect(state.gearPaused).toBe(false);
     expect(state.towerVolume).toBe(0);
+    expect(state.keptVolume).toBe(0);
     state = applyGear(state, { deviceId: "device-a", action: "open", item: "volume" });
     expect(state.towerVolume).toBe(0);
   });
