@@ -1,3 +1,4 @@
+import { eventRng } from "@dark-tower/rng";
 import {
   type GoldMap,
   gainPresent,
@@ -5,9 +6,12 @@ import {
   poolSides,
   poolTotal,
 } from "../../rules/purse/index.ts";
+import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { groupById } from "../chapter/playState.ts";
+import { availableDetours } from "../chapter/route.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
+import { tryShellState } from "../session/shellRef.ts";
 import type { EventTuning } from "./rules.ts";
 import {
   type EventOption,
@@ -163,6 +167,48 @@ const done = (event: OpenEvent, line: string, result: EventResult): void => {
   event.result = result;
 };
 
+/** Default 1.0 Ruined Keep rumour copy (#1147, DEC-974) used when pack.json omits `rumours`. */
+export const DEFAULT_RUINED_KEEP_RUMOURS = {
+  detours: {
+    shrine:
+      "A pilgrim whispers of a cracked shrine at Greater Tombstones — full healing there, or a blade sworn against the Warden.",
+    "last-stand":
+      "Riders speak of the Warden's sworn guard massing on the Grass Sea. Break them before the Tower, if you dare.",
+  } as Record<string, string>,
+  fallback: "A stranger leans close, then shakes their head. The roads hold no fresh word.",
+} as const;
+
+const resolveRumour = (
+  play: PlayState,
+  event: OpenEvent,
+): { kind: "rumour"; detourId?: string | null; line?: string | null } => {
+  const hasRoute = Boolean(tryChapters(play)?.plan.route);
+  const packRumours = play.content.rumours;
+  if (!hasRoute && !packRumours) return { kind: "rumour" };
+
+  const open = availableDetours(play);
+  if (open.length === 0) {
+    const fallback = packRumours?.fallback ?? DEFAULT_RUINED_KEEP_RUMOURS.fallback;
+    return { kind: "rumour", detourId: null, line: fallback };
+  }
+  const seed = tryShellState()?.seed ?? "rumour";
+  const rng = eventRng(`${seed}:rumour:${event.day}:${event.groupId}`, 0);
+  const chosen = open.length === 1 ? open[0] : rng.pick(open);
+  if (!chosen) {
+    return {
+      kind: "rumour",
+      detourId: null,
+      line: packRumours?.fallback ?? DEFAULT_RUINED_KEEP_RUMOURS.fallback,
+    };
+  }
+  const line =
+    packRumours?.detours?.[chosen.id] ??
+    DEFAULT_RUINED_KEEP_RUMOURS.detours[chosen.id] ??
+    packRumours?.fallback ??
+    DEFAULT_RUINED_KEEP_RUMOURS.fallback;
+  return { kind: "rumour", detourId: chosen.id, line };
+};
+
 /** Resolves an event that needs no choice: quiet, windfall, rumour, or a countered hazard. */
 export const settleEvent = (play: PlayState, tuning: EventTuning): OpenEvent => {
   const event = openEventOf(play);
@@ -177,8 +223,11 @@ export const settleEvent = (play: PlayState, tuning: EventTuning): OpenEvent => 
     const saver = counterHero(play, event);
     if (saver === null) throw new Error("A hazard with no counter needs a choice.");
     done(event, "cancelled by counter", { kind: "saved", counterHeroId: saver });
+  } else if (event.offer === "rumour") {
+    const rumour = resolveRumour(play, event);
+    done(event, rumour.detourId ? `rumour:${rumour.detourId}` : "rumour", rumour);
   } else {
-    done(event, event.offer ?? "quiet", event.offer ? { kind: "rumour" } : { kind: "quiet" });
+    done(event, event.offer ?? "quiet", { kind: "quiet" });
   }
   return event;
 };

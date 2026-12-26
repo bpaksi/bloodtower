@@ -1,4 +1,4 @@
-1953b6000f43445f  base/manifest.json
+d3c7eaf70cca03df  base/manifest.json
 e2700fe6754488a0  base/media/base/assets/anchor.narrator.png
 52028b2d588de9c3  base/media/base/assets/bats/bat-a-sheet.webp
 8cefdf3a19c2cd5a  base/media/base/assets/bats/bat-b-sheet.webp
@@ -72,7 +72,7 @@ a0791b3f7b738d80  base/media/base/audio/mus.battle.m4a
 a0791b3f7b738d80  base/media/base/audio/mus.dawn.m4a
 969db6b1c2bfd90e  base/media/base/audio/signature-bed.m4a
 00a8de1959fb6b35  dracula/assets/cover.png
-90c2a67664860c50  dracula/manifest.json
+e14a638bf72c7a07  dracula/manifest.json
 e2700fe6754488a0  dracula/media/base/assets/anchor.narrator.png
 52028b2d588de9c3  dracula/media/base/assets/bats/bat-a-sheet.webp
 8cefdf3a19c2cd5a  dracula/media/base/assets/bats/bat-b-sheet.webp
@@ -147,7 +147,7 @@ a0791b3f7b738d80  dracula/media/base/audio/mus.dawn.m4a
 969db6b1c2bfd90e  dracula/media/base/audio/signature-bed.m4a
 00a8de1959fb6b35  dracula/media/dracula/assets/cover.png
 c8fcef0055fc1c35  test/assets/painting.cover.webp
-fdcfa69df2faf5bd  test/manifest.json
+5e52d6b3c675d9fc  test/manifest.json
 e2700fe6754488a0  test/media/base/assets/anchor.narrator.png
 52028b2d588de9c3  test/media/base/assets/bats/bat-a-sheet.webp
 8cefdf3a19c2cd5a  test/media/base/assets/bats/bat-b-sheet.webp

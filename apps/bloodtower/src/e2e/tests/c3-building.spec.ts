@@ -285,7 +285,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
     const bazaar = await startGame(browser, testInfo, { seed: seedAt(BAZAAR) });
     try {
       await enterBuilding(bazaar.pad);
-      await expectPicks(bazaar.pad, ["Cleanse"]);
+      await expectPicks(bazaar.pad, ["Buy Healing potion", "Cleanse"]);
     } finally {
       await closeAll(bazaar.context, bazaar.session.host);
     }

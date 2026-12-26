@@ -9,6 +9,7 @@ import {
   trappedUnknown,
 } from "../day/skull.ts";
 import { openQuestTokens } from "../quest/store.ts";
+import { WARDEN_COPY, WARDEN_TOWER_ORIGIN, wardenSpaceLabel } from "../warden/rules.ts";
 import { reofferLoopPrompts } from "./reoffer.ts";
 import type { ShellState } from "./state.ts";
 
@@ -84,12 +85,13 @@ export const PHYSICAL_PIECE_KINDS_V1 = [
   "foes",
   "broken-seals",
   "quest-tokens",
+  "warden",
   "drums",
   "trapped-skulls",
 ] as const;
 
 export type PieceCheckStepId = (typeof PHYSICAL_PIECE_KINDS_V1)[number];
-export type PieceCheckStepNumber = "1" | "2" | "3" | "4" | "4a" | "5" | "6";
+export type PieceCheckStepNumber = "1" | "2" | "3" | "4" | "4a" | "4b" | "5" | "6";
 
 const STEP_NUMBER: Record<PieceCheckStepId, PieceCheckStepNumber> = {
   "hero-minis": "1",
@@ -97,6 +99,7 @@ const STEP_NUMBER: Record<PieceCheckStepId, PieceCheckStepNumber> = {
   foes: "3",
   "broken-seals": "4",
   "quest-tokens": "4a",
+  warden: "4b",
   drums: "5",
   "trapped-skulls": "6",
 };
@@ -110,6 +113,7 @@ export const PIECE_CHECK_COPY = {
   foes: "Set the foes back where they stood.",
   "broken-seals": "Mark the broken seals.",
   "quest-tokens": "Put the quest tokens back on their spaces.",
+  warden: WARDEN_COPY.pieceCheckTowerEdge,
   drumsTitle: "Turn the drums to the saved game",
   trappedSkulls: (count: number | null) =>
     count === null
@@ -179,6 +183,8 @@ export const buildPieceCheckSteps = (
   if (chapters && chapters.brokenSeals.length > 0) steps.push("broken-seals");
 
   if (openQuestTokens(play).length > 0) steps.push("quest-tokens");
+
+  if (play.warden?.status === "roaming" && play.warden.spaceId) steps.push("warden");
 
   if (towerInPlay) {
     const savedDrums = normalizeDrumPositions(state.drums);
@@ -497,6 +503,17 @@ export const buildPieceCheckView = (
 
   if (stepId === "quest-tokens") {
     return { ...base, questTokens: openQuestTokens(play) };
+  }
+
+  if (stepId === "warden") {
+    const spaceId = play.warden?.spaceId ?? WARDEN_TOWER_ORIGIN;
+    const label = wardenSpaceLabel(play.content.board, spaceId);
+    const line = label ? WARDEN_COPY.pieceCheck(label) : WARDEN_COPY.pieceCheckTowerEdge;
+    return {
+      ...base,
+      line,
+      warden: { spaceId, spaceName: label ?? "Beside the Tower" },
+    };
   }
 
   if (stepId === "drums") {

@@ -69,6 +69,7 @@ import type { EncounterLocal } from "../encounter/loop.ts";
 import {
   COPY as BUILDING_COPY,
   buildingModel,
+  buyPotionResult,
   corruptionName,
   rallyResult,
   virtueResult,
@@ -115,8 +116,17 @@ import {
 } from "../scene/vote.ts";
 import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
 import { tombLabel, tombSceneOf } from "../tomb/view.ts";
+import type { TowerLocal } from "../tower/loop.ts";
 import { activeLastChoice, TOWER_ACTION, TOWER_LOOP_ID, towerLabel } from "../tower/loop.ts";
 import { towerSceneOf } from "../tower/view.ts";
+import { WARDEN_COPY } from "../warden/rules.ts";
+import {
+  heroCanPickStrikeCorruption,
+  wardenFallenPromptId,
+  wardenStrikePromptId,
+  wardenThreatLine,
+  wardenTokenDonePromptId,
+} from "../warden/state.ts";
 import { checkTheBoard } from "./boardCheck.ts";
 import { BOARD_SET_UP_PROMPT, TOWER_LIST_DONE_PROMPT, TOWER_USE_ACTION } from "./enter.ts";
 import {
@@ -501,11 +511,80 @@ const buildDayPanels = (
   const corruptionHeroes = play.groups.flatMap((group) =>
     group.heroIds.map((heroId) => ({ heroId, panelHeroId: group.heroIds[0] ?? heroId })),
   );
+  const inTower = new Set(
+    state.loops.stack
+      .filter((frame) => frame.loopId === "tower")
+      .map((frame) => (frame.local as TowerLocal).groupId),
+  );
+  const wardenThreat = wardenThreatLine(play, inTower);
+  const token = play.warden?.pendingTokenMove ?? null;
+  const wardenToken = token
+    ? {
+        reason: token.reason,
+        title:
+          token.reason === "enter"
+            ? WARDEN_COPY.tokenEnterTitle
+            : token.reason === "return"
+              ? WARDEN_COPY.tokenReturnTitle
+              : WARDEN_COPY.tokenMoveTitle,
+        line:
+          token.reason === "enter"
+            ? WARDEN_COPY.tokenEnterLine
+            : token.reason === "return"
+              ? WARDEN_COPY.tokenReturnLine
+              : token.buildingSkull
+                ? WARDEN_COPY.tokenMoveBuildingLine(token.spaceName ?? token.toSpaceId ?? "")
+                : WARDEN_COPY.tokenMoveLine(token.spaceName ?? token.toSpaceId ?? ""),
+        promptId: wardenTokenDonePromptId(play.dayNumber, token.reason),
+      }
+    : null;
+  const fallen = play.warden?.pendingFallenCheck ?? null;
+  const wardenFallen = fallen
+    ? {
+        spaceName: fallen.spaceName,
+        prompt: WARDEN_COPY.fallenPrompt(fallen.spaceName),
+        yesPromptId: wardenFallenPromptId(fallen.day, "yes"),
+        noPromptId: wardenFallenPromptId(fallen.day, "no"),
+      }
+    : null;
+  const strike = play.warden?.pendingStrike ?? null;
+  const heldHeroes = new Set(
+    Object.entries(state.holdings)
+      .filter(([, deviceId]) => Boolean(deviceId && state.devices.has(deviceId)))
+      .map(([heroId]) => heroId),
+  );
+  const wardenStrike = strike
+    ? {
+        ...(state.boundStoryId ? { packId: state.boundStoryId } : {}),
+        spaceName: strike.spaceName,
+        title: WARDEN_COPY.strikeTitle,
+        line: WARDEN_COPY.strikeLine(strike.spaceName, strike.hpLoss),
+        hpLoss: strike.hpLoss,
+        heroes: strike.heroIds.map((heroId) => {
+          const canCorrupt = heroCanPickStrikeCorruption(play, heroId);
+          return {
+            heroId,
+            heroName: heroName(state, heroId),
+            canCorrupt,
+            picked: strike.choices[heroId] ?? null,
+            corruptPromptId: canCorrupt
+              ? wardenStrikePromptId(strike.day, heroId, "corruption")
+              : null,
+            hpPromptId: wardenStrikePromptId(strike.day, heroId, "hp"),
+            held: heldHeroes.has(heroId),
+          };
+        }),
+      }
+    : null;
   return {
     daysLeft: left,
     mood,
     // A count undone after its night closed is asked for again with the next drop (DEC-1006).
     threat: coming === null || questSkipsTonight ? coming : coming + clock.night.owed,
+    ...(wardenThreat ? { wardenThreat } : {}),
+    ...(wardenToken ? { wardenToken } : {}),
+    ...(wardenFallen ? { wardenFallen } : {}),
+    ...(wardenStrike ? { wardenStrike } : {}),
     phase,
     rolls,
     // Effects belong to the live day only: none once the day loop has left the stack.
@@ -692,13 +771,15 @@ const buildBuilding = (state: ShellState): BuildingPanelView | null => {
         ? QUEST_RESULT_LINE[done.quest?.phase ?? "rewards"]
         : done.pick === "rally"
           ? rallyResult(done.hp?.gained ?? 0)
-          : done.pick === "virtue-draw"
-            ? virtueResult(virtueName(done.tile ?? ""))
-            : done.pick === "cure"
-              ? BUILDING_COPY.cureResult
-              : done.pick === "rest"
-                ? BUILDING_COPY.restResult
-                : BUILDING_COPY.cleanseResult;
+          : done.pick === "buy-potion"
+            ? buyPotionResult(heroName(state, done.heroId ?? ""))
+            : done.pick === "virtue-draw"
+              ? virtueResult(virtueName(done.tile ?? ""))
+              : done.pick === "cure"
+                ? BUILDING_COPY.cureResult
+                : done.pick === "rest"
+                  ? BUILDING_COPY.restResult
+                  : BUILDING_COPY.cleanseResult;
     result = {
       pick: done.pick,
       line,

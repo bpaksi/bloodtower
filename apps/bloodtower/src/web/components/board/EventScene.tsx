@@ -43,9 +43,8 @@ export function eventWords(scene: Scene): string | null {
       if (scene.options.some((option) => option.optionId === "fight")) return EVENT_COPY.roadChoice;
       return scene.stage === "result" ? EVENT_COPY.road : EVENT_COPY.foes;
     case "people":
-      return scene.offer === "trick"
-        ? EVENT_COPY.trick(EVENT_COPY.hitPointsLabel(hit))
-        : EVENT_COPY.rumour;
+      if (scene.offer === "trick") return EVENT_COPY.trick(EVENT_COPY.hitPointsLabel(hit));
+      return result?.kind === "rumour" && result.line ? result.line : EVENT_COPY.rumour;
   }
 }
 

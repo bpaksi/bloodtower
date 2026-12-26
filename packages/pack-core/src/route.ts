@@ -11,9 +11,11 @@ export type StoryRoute = {
   detours: { id: string; chapter: number }[];
   /** The quest whose completion unlocks the Tower (the finale chapter's required quest). */
   unlockQuest: string;
+  /** The quest whose completion starts the Warden roaming the Board (DEC-791, DEC-1036). */
+  wardenRoamsAfter?: string;
 };
 
-/** DEC-967: Herald and Ambush, Barrow with Shrine optional, Lock with Last Stand optional. */
+/** DEC-967, DEC-1036: Herald and Ambush, Barrow with Shrine optional, Lock with Last Stand optional. */
 export const RUINED_KEEP_ROUTE: StoryRoute = {
   required: { 1: ["herald", "ambush"], 2: ["barrow"], 3: ["lock"] },
   detours: [
@@ -21,6 +23,7 @@ export const RUINED_KEEP_ROUTE: StoryRoute = {
     { id: "last-stand", chapter: 3 },
   ],
   unlockQuest: "lock",
+  wardenRoamsAfter: "barrow",
 };
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>

@@ -21,7 +21,7 @@ import type { StartedPlay } from "./storyPlay.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
-export const SHELL_ENGINE_VERSION = "0.0.0-skull-drops";
+export const SHELL_ENGINE_VERSION = "0.0.0-warden-bazaar";
 
 /** Engines that rolled the day's moves (before #1220). A day in their log is replayed with its roll. */
 export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
@@ -46,13 +46,19 @@ export const PRESSED_DROPS_VERSIONS: readonly string[] = [
   "0.0.0-skulls-counted",
 ];
 
+/** Engines from before #1161: The Warden did not roam in 1.0. */
+export const NO_WARDEN_VERSIONS: readonly string[] = [
+  ...PRESSED_DROPS_VERSIONS,
+  "0.0.0-skull-drops",
+];
+
 /**
  * Checkpoints written by these engines still load. C3-08 stores corruptions by ID, and a save with
  * only counts is refused, not migrated (DEC-895): every earlier version is gone from this list.
  */
 export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
-  ...PRESSED_DROPS_VERSIONS,
+  ...NO_WARDEN_VERSIONS,
 ];
 
 export type PauseCause = "disconnect" | "tower-lost";

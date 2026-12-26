@@ -14,6 +14,7 @@ import {
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import {
+  NO_WARDEN_VERSIONS,
   PRESSED_DROPS_VERSIONS,
   RECORDED_LANDINGS_VERSIONS,
   ROLLED_MOVES_VERSIONS,
@@ -21,6 +22,7 @@ import {
   UNASKED_SKULLS_VERSIONS,
 } from "../../engine/loops/session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
+import { ensureWardenOnUpgrade, withNoWarden } from "../../engine/loops/warden/state.ts";
 import { parseHostPayload } from "../events/kinds.ts";
 import type { AppendEventInput, EventStore, GameMeta } from "../events/store.ts";
 import type { HostLogger } from "../log/hostLog.ts";
@@ -91,13 +93,18 @@ export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVers
   const recorded = RECORDED_LANDINGS_VERSIONS.includes(engineVersion);
   // The host refreshed the offers when it continued that game, which moved it on to this rule.
   const pressed = PRESSED_DROPS_VERSIONS.includes(engineVersion);
+  const noWarden = NO_WARDEN_VERSIONS.includes(engineVersion);
   if (!recorded && stillRecording(state)) {
     if (pressed) withPressedDrops(() => refreshOffersAfterRestore(state));
     else refreshOffersAfterRestore(state);
   }
   if (!pressed && stillPressing(state)) refreshOffersAfterRestore(state);
+  if (!noWarden && state.play && state.play.warden === undefined) {
+    ensureWardenOnUpgrade(state.play);
+  }
   const stepped = () => stepShell(state, read);
-  const landed = recorded ? () => withRecordedLandings(stepped) : stepped;
+  const wardenGated = noWarden ? () => withNoWarden(stepped) : stepped;
+  const landed = recorded ? () => withRecordedLandings(wardenGated) : wardenGated;
   const step = pressed ? () => withPressedDrops(landed) : landed;
   const drawn = unasked ? () => withStoredSkullEvents(step) : step;
   return ROLLED_MOVES_VERSIONS.includes(engineVersion) ? withRolledMoves(drawn) : drawn();
@@ -299,6 +306,10 @@ export const continueShellFromCheckpoint = (
 
   const pending = shellEventsAfter(store, input.gameId, checkpoint.afterEventSeq);
   state = applyShellEvents(state, pending);
+  // Ensure old saves with zero trailing events still initialize Warden state on live Continue (#1161).
+  if (state.play && state.play.warden === undefined) {
+    ensureWardenOnUpgrade(state.play);
+  }
   if (state.pieceCheck) {
     // An in-flight drum rotate never survives a restart: never deadlock step 5 or auto-resend.
     if (state.pieceCheck.drumsTurning) {

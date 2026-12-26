@@ -18,6 +18,16 @@ import { openQuestAt } from "../quest/quest.ts";
 import { recordOffer } from "../session/shellRef.ts";
 import { TOWER_ACTION, type TowerDone, towerEnterPrompt } from "../tower/loop.ts";
 import { towerOpenAt } from "../tower/unlock.ts";
+import {
+  applyWardenStrikePick,
+  confirmWardenTokenMove,
+  heroCanPickStrikeCorruption,
+  maybeTriggerWardenEntryStrike,
+  parseWardenStrikePrompt,
+  parseWardenTokenDonePrompt,
+  wardenStrikePromptId,
+  wardenTokenDonePromptId,
+} from "../warden/state.ts";
 
 export type GroupTurnLocal = {
   groupId: string;
@@ -54,7 +64,9 @@ export type GroupTurnLocal = {
 export type ArrivalProbe = (play: PlayState, groupId: string, spaceId: string) => boolean;
 
 export const defaultArrivalProbe: ArrivalProbe = (play, groupId) =>
-  hasOpenEvent(play) || Boolean(groupById(play, groupId)?.insideBuilding);
+  hasOpenEvent(play) ||
+  Boolean(groupById(play, groupId)?.insideBuilding) ||
+  Boolean(play.warden?.pendingStrike);
 
 const undoOf = (local: GroupTurnLocal) => local.undo ?? [];
 
@@ -168,6 +180,37 @@ const offerEnter = (
     recordOffer(promptId, "enter");
   }
 };
+
+const offerWardenPrompts = (
+  play: PlayState,
+  ctx: { offerPrompt: (a: string, b: string) => void },
+): boolean => {
+  const token = play.warden?.pendingTokenMove;
+  if (token) {
+    const promptId = wardenTokenDonePromptId(play.dayNumber, token.reason);
+    ctx.offerPrompt(promptId, "continue");
+    recordOffer(promptId, "continue");
+    return true;
+  }
+  const strike = play.warden?.pendingStrike;
+  if (strike) {
+    for (const heroId of strike.pendingHeroIds) {
+      if (heroCanPickStrikeCorruption(play, heroId)) {
+        const corruptId = wardenStrikePromptId(strike.day, heroId, "corruption");
+        ctx.offerPrompt(corruptId, "choose");
+        recordOffer(corruptId, "choose");
+      }
+      const hpId = wardenStrikePromptId(strike.day, heroId, "hp");
+      ctx.offerPrompt(hpId, "choose");
+      recordOffer(hpId, "choose");
+    }
+    return true;
+  }
+  return false;
+};
+
+const hasPendingWarden = (play: PlayState): boolean =>
+  Boolean(play.warden?.pendingTokenMove || play.warden?.pendingStrike);
 
 const offerMoveMap = (
   local: GroupTurnLocal,
@@ -314,6 +357,15 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
       return { local: { ...local, encounterPending: true }, passComplete: false };
     }
 
+    // #1161 / #1164: hold the turn until Warden token confirmation or daytime strike picks finish.
+    if (hasPendingWarden(play)) {
+      if (!local.awaitingPress) {
+        offerWardenPrompts(play, ctx);
+        return { local: { ...local, awaitingPress: true }, passComplete: false };
+      }
+      return { local, passComplete: false };
+    }
+
     if (local.movesLeft <= 0) {
       if (
         local.landedOnBuildingWithNoMoves &&
@@ -346,11 +398,13 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
     return { local, passComplete: false };
   },
   exit: (local) => {
-    if (isGameLost(playState()) || local.gameWon) return true;
-    const group = groupById(playState(), local.groupId);
+    const play = playState();
+    if (isGameLost(play) || local.gameWon) return true;
+    if (hasPendingWarden(play)) return false;
+    const group = groupById(play, local.groupId);
     if (group?.insideBuilding || local.tower) return false;
     if (local.landedOnBuildingWithNoMoves && group && !group.insideBuilding) {
-      if (canEnterHere(playState(), group.spaceId)) return false;
+      if (canEnterHere(play, group.spaceId)) return false;
     }
     return (
       local.movesLeft <= 0 &&
@@ -376,6 +430,7 @@ export const applyWalk = (groupId: string, targetSpaceId: string): boolean => {
   group.cameFrom = group.spaceId;
   group.spaceId = targetSpaceId;
   endFirstMove(play);
+  maybeTriggerWardenEntryStrike(play, targetSpaceId);
   return true;
 };
 
@@ -441,9 +496,12 @@ export const endTurnNow = (local: GroupTurnLocal): GroupTurnLocal => {
   };
 };
 
-/** The group stands on the Board, between moves. Inside a building or the Tower it does not. */
+/** The group stands on the Board, between moves. Inside a building, Tower, or Warden step it does not. */
 export const isBetweenMoves = (play: PlayState, local: GroupTurnLocal): boolean =>
-  !local.encounterPending && !local.tower && !groupById(play, local.groupId)?.insideBuilding;
+  !local.encounterPending &&
+  !local.tower &&
+  !groupById(play, local.groupId)?.insideBuilding &&
+  !hasPendingWarden(play);
 
 export const handleGroupTurnPress = (
   local: GroupTurnLocal,
@@ -451,6 +509,18 @@ export const handleGroupTurnPress = (
   actionId: string,
   arrivalProbe: ArrivalProbe = defaultArrivalProbe,
 ): GroupTurnLocal => {
+  const tokenPress = parseWardenTokenDonePrompt(promptId);
+  if (actionId === "continue" && tokenPress) {
+    confirmWardenTokenMove(playState(), tokenPress.day, tokenPress.reason);
+    return { ...local, awaitingPress: false };
+  }
+
+  const strikePress = parseWardenStrikePrompt(promptId);
+  if (actionId === "choose" && strikePress) {
+    applyWardenStrikePick(playState(), strikePress.day, strikePress.heroId, strikePress.choice);
+    return { ...local, awaitingPress: false };
+  }
+
   // Regroup is the only step that splits or joins (DEC-640). A mid-turn press is refused.
   if (actionId === "split" || actionId === "join" || actionId === "regroup") {
     return { ...local, awaitingPress: false };

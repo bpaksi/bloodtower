@@ -219,4 +219,23 @@ describe("a story's shared start, first-move line and setup manifest (#1166, #11
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("forwards compiled pack rumours into story.play.rumours (#1147)", () => {
+    const root = mkdtempSync(join(tmpdir(), "story-rumours-"));
+    try {
+      for (const id of ["base", "test"])
+        cpSync(join(packsDir, id), join(root, id), { recursive: true });
+      const path = join(root, "test", "manifest.json");
+      const manifest = JSON.parse(readFileSync(path, "utf8"));
+      manifest.rumours = {
+        detours: { shrine: "Loaded shrine rumour." },
+        fallback: "Loaded fallback rumour.",
+      };
+      writeFileSync(path, JSON.stringify(manifest));
+      const story = loadStoryCatalog(root).stories.find((item) => item.card.id === "test");
+      expect(story?.play?.rumours).toEqual(manifest.rumours);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

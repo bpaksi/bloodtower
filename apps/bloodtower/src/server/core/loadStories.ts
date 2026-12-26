@@ -180,6 +180,7 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
     ...(Object.keys(bosses).length > 0 ? { bosses } : {}),
     ...(start ? { start } : {}),
     ...(manifest.first_move ? { firstMove: manifest.first_move } : {}),
+    ...(manifest.rumours ? { rumours: manifest.rumours } : {}),
     chapters: tuning
       ? {
           chapters: chapterQuests.map((chapter) => ({
