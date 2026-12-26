@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { SOURCE_FILE } from "../../compiler/compile.ts";
 import { errorText, isMediaKind, STUDIO_CODE, StudioError } from "../pack.ts";
 import { isFile } from "../single.ts";
@@ -18,9 +19,9 @@ export interface GuardItem {
 }
 
 export interface GuardReport {
-  /** New or changed media with no status. */
+  /** New or changed media, or a Tower cue, with no status. */
   refused: GuardItem[];
-  /** Media that is final now and was not, or whose file changed while it stayed final. */
+  /** What is final now and was not, or whose file or Tower piece changed while it stayed final. */
   finals: GuardItem[];
 }
 
@@ -28,12 +29,16 @@ const isJson = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const badSince = (message: string) => new StudioError(STUDIO_CODE.badSince, message);
 
-/** The pack's own media entries: its assets, and those it gives in place of its base's. */
+/** The pack's own media and Tower cues: its assets, and those it gives in place of its base's. */
 function mediaEntries(pack: unknown): Map<string, Json> {
   const found = new Map<string, Json>();
   if (!isJson(pack)) return found;
   const add = (id: string, entry: unknown) => {
-    if (isJson(entry) && filesOf(entry).length > 0 && isMediaKind(String(entry.kind))) {
+    if (!isJson(entry)) return;
+    if (
+      entry.kind === "tower_cue" ||
+      (filesOf(entry).length > 0 && isMediaKind(String(entry.kind)))
+    ) {
       found.set(id, entry);
     }
   };
@@ -44,6 +49,10 @@ function mediaEntries(pack: unknown): Map<string, Json> {
   }
   return found;
 }
+
+/** A cue has no file. What it does is what somebody approved. */
+const sameCue = (a: Json, b: Json) =>
+  a.kind !== "tower_cue" || isDeepStrictEqual([a.tower, a.cue], [b.tower, b.cue]);
 
 /** An entry's files: the media itself, then its stack's images. */
 function filesOf(entry: Json): string[] {
@@ -187,14 +196,17 @@ export async function draftGuard(
         (hashes.get(file) !== undefined && hashes.get(file) !== version.hashThen(file)),
     );
     const wasDraft = old?.status === "draft";
-    if (changed.length === 0 && !wasDraft) continue;
+    const other = old === undefined || !sameCue(entry, old);
+    if (changed.length === 0 && !other && !wasDraft) continue;
     if (entry.status === "draft") continue;
     const what =
       old === undefined
         ? "is new"
         : changed.length > 0
           ? `has a new ${changed.join(", ")}`
-          : "was a draft";
+          : other
+            ? "does something else on the Tower"
+            : "was a draft";
     if (entry.status === undefined) {
       report.refused.push({
         id,

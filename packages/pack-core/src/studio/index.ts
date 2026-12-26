@@ -13,6 +13,17 @@ export { type BeatCheck, checkBeat } from "./beat/check.ts";
 export { BEAT_USAGE, type BeatIo, beatArgs, parseMs, runBeat } from "./beat/cli.ts";
 export { draftGuard, type GuardItem, type GuardReport } from "./beat/draft-guard.ts";
 export { soundMs } from "./beat/duration.ts";
+export { compilerErrors, timelineId } from "./beat/edit.ts";
+export {
+  addEffect,
+  addTowerCue,
+  type ClipResult,
+  type EffectRequest,
+  type EndingRequest,
+  setEnding,
+  type TowerRequest,
+  type TowerResult,
+} from "./beat/living.ts";
 export {
   type BeatClip,
   type BeatPart,
@@ -20,6 +31,7 @@ export {
   type BeatReport,
   beatIds,
   beatText,
+  endingWords,
   findBeat,
   reportBeat,
   towerWords,

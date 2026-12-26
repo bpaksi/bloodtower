@@ -48,7 +48,7 @@ export const STUDIO_CODE = {
   badTiming: "PS-LINE-1",
   /** No beat with this id. */
   unknownBeat: "PS-BEAT-1",
-  /** A file `beat add` cannot use, or a place it cannot go. */
+  /** Something a `beat` command cannot put in, or a place it cannot go. */
   badAdd: "PS-BEAT-2",
   /** The compiler would refuse the pack with this edit. */
   refused: "PS-BEAT-3",

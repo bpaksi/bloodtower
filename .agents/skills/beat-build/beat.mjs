@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { compilerErrors } from "../../../packages/pack-core/src/studio/beat/add.ts";
+import { compilerErrors } from "../../../packages/pack-core/src/studio/beat/edit.ts";
 import { reachedFrom } from "../../../packages/pack-core/src/studio/beat/report.ts";
 import {
   loadStudioPack,
