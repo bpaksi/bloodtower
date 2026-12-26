@@ -1,12 +1,19 @@
 "use client";
 
-import { type BackgroundBeatId, backgroundBeat, clipsOn } from "@dark-tower/pack-core";
+import {
+  type BackgroundBeatId,
+  backgroundBeat,
+  clipsOn,
+  PLAY_BACKDROP_BEAT,
+  type PlayBackdropBeatId,
+  playBackdropBeat,
+} from "@dark-tower/pack-core";
 import { type StageLibrary, StagePlayer } from "@dark-tower/stage-player";
 import { useEffect, useMemo, useState } from "react";
 import { type BasePack, knownBasePack, loadBasePack } from "../../lib/basePack.ts";
 import { hasGraphicsCard } from "../../lib/graphicsCard.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
-import { logStageError } from "./StageLayer.tsx";
+import { logStageError, useLoadedStagePack } from "./StageLayer.tsx";
 
 /** The base pack, or the picture of a background, could not be read. A warning state shows. */
 export const SHELL_BACKDROP_LOAD = "shell-backdrop-load";
@@ -42,6 +49,123 @@ export function shellBeat(
   const file = picture?.type === "atomic" ? picture.file : undefined;
   if (file === undefined) return { why: `${found.ref} begins with no picture` };
   return { ref: found.ref, painting: library.resolveUrl?.(file) ?? file };
+}
+
+export type PlayShell =
+  | { readonly kind: "loading" }
+  | { readonly kind: "missing"; readonly failed: boolean }
+  | {
+      readonly kind: "beat";
+      readonly source: "story" | "base";
+      readonly library: StageLibrary;
+      readonly ref: string;
+      readonly painting: string;
+      readonly onPaintingError: () => void;
+    };
+
+/** The post-story TV backdrop timeline and its first picture: story binding first, then base (#1365). */
+export function playShellBeat({
+  manifest,
+  library,
+}: BasePack): { ref: string; painting: string; source: "story" | "base" } | { why: string } {
+  const found = playBackdropBeat(manifest);
+  if (found.ref === undefined) return { why: found.why };
+  const timeline = manifest.assets[found.ref];
+  const first = timeline?.type === "timeline" ? clipsOn(timeline, "picture")[0] : undefined;
+  const picture = first && manifest.assets[first.ref];
+  const file = picture?.type === "atomic" ? picture.file : undefined;
+  if (file === undefined) return { why: `${found.ref} begins with no picture` };
+  return {
+    ref: found.ref,
+    painting: library.resolveUrl?.(file) ?? file,
+    source: found.source,
+  };
+}
+
+/**
+ * Resolves the post-story TV backdrop beat (`shell.play`) from the active story pack when loaded,
+ * falling back to the base pack default (#1365).
+ */
+export function usePlayBackdrop(packId: string | null): PlayShell {
+  const stagePack = useLoadedStagePack(packId);
+  const [basePack, setBasePack] = useState<BasePack | "failed" | null>(knownBasePack);
+  const [broken, setBroken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (basePack !== null) return;
+    let live = true;
+    loadBasePack().then(
+      (loaded) => {
+        if (live) setBasePack(loaded);
+      },
+      (error: unknown) => {
+        if (!live) return;
+        const why = error instanceof Error ? error.message : String(error);
+        void reportPageLog({
+          level: "error",
+          code: SHELL_BACKDROP_LOAD,
+          message: `The play backdrop could not be read, so a fallback shows: ${why}`,
+          source: "board",
+        });
+        setBasePack("failed");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [basePack]);
+
+  const shell = useMemo((): PlayShell & { why?: string } => {
+    const active = stagePack ?? (basePack !== "failed" ? basePack : null);
+    if (active === null) {
+      return basePack === "failed" ? { kind: "missing", failed: true } : { kind: "loading" };
+    }
+    const found = playShellBeat(active);
+    if ("why" in found) return { kind: "missing", failed: false, why: found.why };
+    // Keep the cached base pack (both library and painting) when resolving the base default so
+    // loading a story pack without a `shell.play` override never restarts the backdrop beat or
+    // mixes a story-replaced painting with the base library.
+    const baseFound =
+      found.source === "base" && basePack !== null && basePack !== "failed"
+        ? playShellBeat(basePack)
+        : null;
+    const resolved = baseFound !== null && !("why" in baseFound) ? baseFound : found;
+    const resolvedLibrary =
+      baseFound !== null && !("why" in baseFound) && basePack !== null && basePack !== "failed"
+        ? basePack.library
+        : active.library;
+    if (resolved.painting === broken) return { kind: "missing", failed: true };
+    return {
+      kind: "beat",
+      source: resolved.source,
+      library: resolvedLibrary,
+      ref: resolved.ref,
+      painting: resolved.painting,
+      onPaintingError: () => {
+        void reportPageLog({
+          level: "error",
+          code: SHELL_BACKDROP_LOAD,
+          message: `The painting ${resolved.painting} of ${PLAY_BACKDROP_BEAT} could not be loaded, so a warning state shows.`,
+          source: "board",
+        });
+        setBroken(resolved.painting);
+      },
+    };
+  }, [stagePack, basePack, broken]);
+
+  const { why } = shell;
+  useEffect(() => {
+    if (why === undefined || told.has(why)) return;
+    told.add(why);
+    void reportPageLog({
+      level: "warn",
+      code: SHELL_BACKDROP_NONE,
+      message: `No post-story backdrop beat is bound: ${why}.`,
+      source: "board",
+    });
+  }, [why]);
+
+  return shell;
 }
 
 /** Told once for the page's life: three TV screens ask for the same beat. */
@@ -123,7 +247,16 @@ const pageSize = () => ({ width: window.innerWidth, height: window.innerHeight }
  * the paint at every size. The painting lies under the player, which shows nothing until it has all
  * its files. Without a graphics card there is only the painting.
  */
-export function ShellBackdrop({ shell, beat }: { shell: Shell; beat: BackgroundBeatId }) {
+export function ShellBackdrop({
+  shell,
+  beat,
+  paused = false,
+}: {
+  shell: Shell;
+  beat: BackgroundBeatId | PlayBackdropBeatId;
+  /** Freezes the outer beat's WebGL/RAF loop while an inner stage beat plays (#1365). */
+  paused?: boolean;
+}) {
   const moves = shell.kind === "beat" && hasGraphicsCard();
   const still = shell.kind === "beat" && !moves;
   useEffect(() => {
@@ -148,6 +281,7 @@ export function ShellBackdrop({ shell, beat }: { shell: Shell; beat: BackgroundB
       aria-hidden={isMissing ? undefined : "true"}
       data-shell={shell.kind}
       data-beat={beat}
+      data-paused={paused ? "true" : undefined}
     >
       {shell.kind === "missing" ? (
         <div
@@ -175,6 +309,7 @@ export function ShellBackdrop({ shell, beat }: { shell: Shell; beat: BackgroundB
               beat={{ id: beat, ref: shell.ref }}
               variant={0}
               muted
+              paused={paused}
               page={pageSize}
               onError={logStageError}
             />

@@ -84,7 +84,12 @@ describe("beat registry", () => {
       expect(beat.channels).toEqual(["backdrop"]);
     }
     expect(isBaseOnlyBeat("space.arrive")).toBe(false);
+    expect(isBaseOnlyBeat("shell.play")).toBe(false);
     expect(isBaseOnlyBeat("constructor")).toBe(false);
+    const play = getBeat("shell.play");
+    expect(play).toBeDefined();
+    expect(play?.channels).toEqual(["backdrop"]);
+    expect(play?.scopes).toEqual([]);
   });
 
   it("enumerates by category and channel", () => {

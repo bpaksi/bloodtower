@@ -1,39 +1,85 @@
 "use client";
 
+import { PLAY_BACKDROP_BEAT } from "@dark-tower/pack-core";
 import { type ReactNode, useEffect, useRef } from "react";
 import { BoardLantern } from "./BoardLantern.tsx";
-import { registerStageSlot, unregisterStageSlot } from "./StageLayer.tsx";
+import { type PlayShell, ShellBackdrop, usePlayBackdrop } from "./ShellBackdrop.tsx";
+import { registerStageSlot, unregisterStageSlot, useStagePlaying } from "./StageLayer.tsx";
 
 /**
- * Faded map + fog + dark-corners backdrop for all v4.1 play screens (#1056, game-look.md §4b).
- * No red map circles and no circles on the bottom corners. Startup screens keep `BoardBackdrop`.
+ * Post-story TV backdrop behind the bronze frame (#1365).
+ * Plays `shell.play` (story pack overrides base pack) and pauses/freezes it whenever an inner
+ * stage beat is actively playing inside the bronze frame. Falls back cleanly to the geometric
+ * v4.1 map + fog + dark corners when unbound or loading, and shows a warning when loading fails.
  */
-export function BoardBackdropV4() {
+export function BoardBackdropV4({
+  packId = null,
+  shell: providedShell,
+  paused: providedPaused,
+}: {
+  packId?: string | null;
+  /** Optional pre-resolved backdrop state (used by unit tests). */
+  shell?: PlayShell;
+  /** Optional explicit pause override; defaults to pausing whenever an inner stage beat plays. */
+  paused?: boolean;
+}) {
+  const hookShell = usePlayBackdrop(providedShell ? null : packId);
+  const stagePlaying = useStagePlaying();
+  const shell = providedShell ?? hookShell;
+  const paused = providedPaused ?? stagePlaying;
+  const failed = shell.kind === "missing" && shell.failed;
+
   return (
-    <div className="bt-board-backdrop bt-v4-backdrop" aria-hidden="true">
-      <svg
-        className="bt-v4-map"
-        viewBox="0 0 1920 1080"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-      >
-        <g fill="none" stroke="#c9b182" strokeWidth="3">
-          <path d="M-20 260 C 260 180 340 420 620 340 S 980 120 1260 240 S 1680 400 1940 300" />
-          <path d="M-20 760 C 220 690 420 880 700 800 S 1080 640 1380 780 S 1760 940 1940 820" />
-          <path d="M300 -20 C 380 200 240 380 330 560 S 200 900 280 1100" />
-          <path d="M1600 -20 C 1520 220 1720 440 1640 660 S 1780 920 1700 1100" />
-          <path
-            strokeDasharray="14 16"
-            d="M90 940 L 300 700 L 160 520 L 260 300 M 1660 190 L 1810 470 L 1700 690 L 1850 900"
-          />
-        </g>
-        <g fill="none" stroke="#c9b182" strokeWidth="2">
-          <path d="M70 140 l34 -52 34 52 M120 160 l28 -42 28 42 M1760 110 l34 -52 34 52 M1810 140 l28 -42 28 42 M120 860 l30 -46 30 46 M1780 800 l30 -46 30 46" />
-          <path d="M180 640 v-70 h14 v14 h14 v-14 h14 v70 z M1740 380 v-70 h14 v14 h14 v-14 h14 v70 z" />
-        </g>
-      </svg>
-      <div className="bt-v4-fog" aria-hidden="true" />
-      <div className="bt-v4-corners" aria-hidden="true" />
+    <div
+      className="bt-board-backdrop bt-v4-backdrop"
+      aria-hidden={failed ? undefined : "true"}
+      data-play-backdrop={shell.kind === "beat" ? shell.source : failed ? "failed" : "fallback"}
+      data-play-backdrop-paused={shell.kind === "beat" ? (paused ? "true" : "false") : undefined}
+    >
+      {shell.kind === "beat" ? (
+        <ShellBackdrop shell={shell} beat={PLAY_BACKDROP_BEAT} paused={paused} />
+      ) : (
+        <>
+          <svg
+            className="bt-v4-map"
+            viewBox="0 0 1920 1080"
+            preserveAspectRatio="xMidYMid slice"
+            aria-hidden="true"
+          >
+            <g fill="none" stroke="#c9b182" strokeWidth="3">
+              <path d="M-20 260 C 260 180 340 420 620 340 S 980 120 1260 240 S 1680 400 1940 300" />
+              <path d="M-20 760 C 220 690 420 880 700 800 S 1080 640 1380 780 S 1760 940 1940 820" />
+              <path d="M300 -20 C 380 200 240 380 330 560 S 200 900 280 1100" />
+              <path d="M1600 -20 C 1520 220 1720 440 1640 660 S 1780 920 1700 1100" />
+              <path
+                strokeDasharray="14 16"
+                d="M90 940 L 300 700 L 160 520 L 260 300 M 1660 190 L 1810 470 L 1700 690 L 1850 900"
+              />
+            </g>
+            <g fill="none" stroke="#c9b182" strokeWidth="2">
+              <path d="M70 140 l34 -52 34 52 M120 160 l28 -42 28 42 M1760 110 l34 -52 34 52 M1810 140 l28 -42 28 42 M120 860 l30 -46 30 46 M1780 800 l30 -46 30 46" />
+              <path d="M180 640 v-70 h14 v14 h14 v-14 h14 v70 z M1740 380 v-70 h14 v14 h14 v-14 h14 v70 z" />
+            </g>
+          </svg>
+          <div className="bt-v4-fog" aria-hidden="true" />
+          <div className="bt-v4-corners" aria-hidden="true" />
+          {failed ? (
+            <div
+              className="bt-shell-missing"
+              data-shell-missing="failed"
+              data-shell-warning-code="BT-SHELL-LOAD"
+            >
+              <p
+                className="bt-shell-missing-message"
+                role="alert"
+                data-play-backdrop-warning="BT-SHELL-LOAD"
+              >
+                Play backdrop artwork could not be loaded (BT-SHELL-LOAD).
+              </p>
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

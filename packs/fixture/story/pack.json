@@ -898,6 +898,37 @@
       "type": "pool",
       "refs": ["painting.ch1-the-roads", "painting.ch2-the-keep"]
     },
+    "beat.story-play": {
+      "type": "timeline",
+      "durationMs": 20000,
+      "clips": [
+        {
+          "id": "p1",
+          "track": "picture",
+          "ref": "bd.egans-end",
+          "startMs": 0,
+          "durationMs": 20000
+        },
+        {
+          "id": "mist",
+          "track": "visual",
+          "picture": "p1",
+          "row": 0,
+          "kind": "mist",
+          "place": {
+            "x": 0,
+            "y": 0.65,
+            "width": 1,
+            "height": 0.35
+          },
+          "color": "#97745c",
+          "strength": 0.55
+        }
+      ],
+      "ending": {
+        "kind": "loop"
+      }
+    },
     "tl.crossroads": {
       "type": "timeline",
       "durationMs": 8000,
@@ -1562,6 +1593,14 @@
       "pool": {
         "refs": ["painting.finale-win", "painting.finale-loss"],
         "mode": "random"
+      }
+    },
+    {
+      "id": "shell-play",
+      "beat": "shell.play",
+      "scope": {},
+      "pool": {
+        "refs": ["beat.story-play"]
       }
     }
   ],
