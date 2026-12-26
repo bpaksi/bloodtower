@@ -185,7 +185,7 @@ Correct it and look again. Stop after three rounds and say what is still wrong. 
 
 ## 8. Put it on the pack's `main`
 
-The packs have no pull requests (`docs/sdlc.md`, Pack repos). Commit only the beat's own files, everything new as a draft. Then, one command at a time and with the full path written out, because the guards refuse a variable here:
+The packs have no pull requests (`docs/sdlc.md`, Pack repos). Commit only the beat's own files, everything new as a draft. `git status --short` must then print nothing: the check reads the folder, and the push sends only what is committed. Then, one command at a time and with the full path written out, because the guards refuse a variable here:
 
 ```bash
 git -C /full/path/to/the/worktree pull --rebase origin main
@@ -193,11 +193,11 @@ pnpm pack:check /full/path/to/the/worktree --base /full/path/to/its/base --draft
 git -C /full/path/to/the/worktree push origin HEAD:main
 ```
 
-The check has to pass and list nothing as newly final. If the push is refused because `main` moved, start again at the pull. If the pull finds a conflict, somebody changed the same beat: stop and say so. Never force a push.
+The check has to pass and list nothing as newly final. If the push is refused because `main` moved, start again at the pull. If the pull finds a conflict, stop and say so: somebody changed the same beat, or another one, because all beats are in one `pack.json`. Never force a push.
 
 A pack in this repository, such as `packs/workshop`, is not one of these. It changes by pull request, like all else here.
 
-Bob sees it in ArtDesign once the pack folder there has been updated with `git pull --ff-only`.
+Bob sees it when the pack is next opened in ArtDesign, which gets the newest version. With unpublished work there, it comes in when Bob publishes. Never press **Publish** or call its route: that is Bob's.
 
 ## 9. Your answer
 

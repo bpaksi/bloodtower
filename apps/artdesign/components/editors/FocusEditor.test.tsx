@@ -17,6 +17,8 @@ import { relatedAssets, slugOf } from "./ImageEditor.tsx";
 import type { EditorContext } from "./parts.tsx";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+// Publish asks the server for itself: Publish.test.tsx, and publish.spec.ts in the browser.
+vi.mock("../Publish.tsx", () => ({ Publish: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const basePack = sourceBasePackSchema.parse(basePackJson()) as SourceBasePack;

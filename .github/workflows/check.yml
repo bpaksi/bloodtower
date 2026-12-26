@@ -401,6 +401,9 @@ jobs:
           cache: pnpm
       - name: pnpm install
         run: pnpm install --frozen-lockfile
+      # publish.spec.ts publishes a pack to a local repository, pictures included (#1358).
+      - name: git lfs
+        run: git lfs version || (apt-get update && apt-get install -y --no-install-recommends git-lfs)
       - name: artdesign e2e (shard ${{ matrix.shard }}/2)
         env:
           SHARD: ${{ matrix.shard }}

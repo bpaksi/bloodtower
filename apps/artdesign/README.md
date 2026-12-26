@@ -49,11 +49,40 @@ The tools of a piece:
 
 What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards` (pins), `marks` (favourites and notes), `making` and `runs` (copied prompts and their results) and `look-only`. None of it is in a pack or in git.
 
+## Getting and publishing a pack
+
+There are no pull requests for packs and no git commands (issue #1358). Each pack folder is a clone of its repository on GitHub, on the branch `main`.
+
+**Opening a pack** gets the newest version of it, and of the base under a story, when nothing in the folder is unpublished. The page does not wait for that. Without a connection, or with unpublished work, the folder stays as it is and **Publish** says so.
+
+**Publish**, in the header, shows how many changes are not on GitHub. Its panel lists them by piece: first media with no status, which the game takes for final, then what is newly final. The button there commits exactly that list and pushes it to `main`. An unsaved edit on the page is not in it. Files that are not part of a pack, such as `.DS_Store`, stay behind and are named.
+
+- **Somebody else published first:** their changes are brought in, piece by piece. A piece changed on both sides is a question with both versions side by side. A piece is its entry and its files together, so an approval never lands on another picture. Both versions stay in the history.
+- **Before the push** the whole pack is compiled as a check. A draft is fine. A mistake, or new media of yours with no status, stops it.
+- **When something fails**, the work is still in the folder and in the list, and **Publish** continues where it stopped. Nothing is ever forced.
+- **An update that a crash interrupted** is finished the next time the pack opens. When a file in its way may hold your work, nothing is touched until you press **Keep a copy and finish**. The copies are in `.artdesign-kept`, beside the pack folders.
+- **After it** GitHub checks the published version, and the panel shows the result when the `gh` command is signed in on this computer.
+
+A mistake is undone with a new change. The code is in `lib/server/sync.ts` and `publish.ts`, over `pack-folder.ts` (git) and `pack-changes.ts` (pieces). Only the Publish route may import `publish.ts`.
+
+| Code | What it means |
+|---|---|
+| `GF_SYNC_FOLDER` | The folder is not a plain clone on `main`, or another program is using its git |
+| `GF_SYNC_BUSY` | An update of the pack is still running |
+| `GF_SYNC_KEPT` | An interrupted update met a file that may hold your work, or kept a copy of it |
+| `GF_SYNC_OFFLINE` | GitHub cannot be reached |
+| `GF_SYNC_REFUSED` | GitHub does not accept the sign-in or the change |
+| `GF_SYNC_LFS` | A picture or a sound could not go through Git LFS |
+| `GF_SYNC_IDENTITY` | Git has no name or email here |
+| `GF_SYNC_STALE` | Something was saved while the pack was being published |
+| `GF_SYNC_CHECK` | The pack has a mistake, or media with no status |
+| `GF_SYNC` | Git failed in another way; its words are under Details |
+
 ## Lists, reviews and repairs
 
 Open a pack to see **Needs review**, **Browse all assets** and, after the first selection, **Resume**. The browser remembers one row per pack. A link with `?pack=base&row=assets:board.lantern` opens that item directly. Search stays visible. Open **Filters** for grouping, origin and status.
 
-**Preview updated** means a local development compile succeeded. **Release** returns to the latest local release check. **Check again** reads the saved pack and its base using the compiler’s release rules without copying media or writing a manifest. Blockers are grouped by owning pack. A successful check describes the saved files at that time. Pack history compares HEAD with the last fetched origin/main. It cannot see newer remote commits or tell whether uncommitted work has shipped. Another machine sees the change only after the pack changes are published and pulled.
+**Preview updated** means a local development compile succeeded. **Release** returns to the latest local release check. **Check again** reads the saved pack and its base using the compiler’s release rules without copying media or writing a manifest. Blockers are grouped by owning pack. A successful check describes the saved files at that time. Pack history compares HEAD with the last fetched origin/main. Another machine sees a change only after it is published.
 
 **Needs art** marks a picture or portrait that is still one flat colour, and whatever shows it. The home page lists them and **Release** names the count beside its result, because the compiler takes any file with no status as final. ArtDesign reads the pixels only: the mark changes no pack, status or release rule. Masks (`glow.*` and the assets a character's `anchor` slots name) are flat by design and left out. A picture it cannot open is listed with `GF_MEDIA_READ`.
 

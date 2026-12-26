@@ -30,6 +30,7 @@ import { useAnchors } from "./editors/StagePreview.tsx";
 import { Header } from "./Header.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
 import { type Opened, openedAt } from "./opened.ts";
+import { Publish } from "./Publish.tsx";
 import { draftGroups, Release, Review, type Snapshot, standInsOf } from "./Review.tsx";
 import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
@@ -596,6 +597,20 @@ export function Foundry(props: Props) {
     () => props.wall.flatMap((group) => group.pieces).find((item) => item.key === selected),
     [props.wall, selected],
   );
+  /** The page's own names, for the list of what is not published. */
+  const titles = useMemo(
+    () =>
+      new Map([
+        ...props.wall
+          .flatMap((group) => group.pieces)
+          .map(({ key, title }) => [key, title] as const),
+        ...props.beats
+          .flatMap((group) => group.beats)
+          .map(({ id, title }) => [`beats:${id}`, title] as const),
+      ]),
+    [props.wall, props.beats],
+  );
+  const refresh = () => startReload(() => router.refresh());
   const picker = (
     <select
       aria-label="Pack"
@@ -766,6 +781,7 @@ export function Foundry(props: Props) {
         menu={surface === "beats" || surface === "wall" ? <Menu>{tools}</Menu> : undefined}
       >
         {!toolbar && conversation}
+        <Publish pack={props.packId} rows={props.rows} titles={titles} onMoved={refresh} />
       </Header>
       {toolbar && (
         <div className="topbar" role="toolbar" aria-label="Pack tools" inert={studioOpen}>
