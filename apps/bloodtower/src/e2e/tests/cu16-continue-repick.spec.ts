@@ -157,7 +157,7 @@ const startAndPlayToDay2 = async (rig: Rig) => {
     'button[data-setting="party-size"][data-option="n-2"][data-action="set"]',
   );
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad1.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad1, "continue-game-settings", "continue");
   const pad2 = await rig.open();
   await holdHeroesFromTest(pad1, ["hero-a"]);
@@ -202,7 +202,7 @@ const expectOpenPick = async (pad: Page, text: { a: string; b: string }, count: 
   await expect(deviceMain(pad).locator("section[data-hero-panel]")).toHaveCount(2);
   const press = (name: string, state: string) =>
     state === "this iPad"
-      ? `Put back ${name}`
+      ? `Deselect ${name}`
       : state === "another iPad"
         ? `${name} is taken`
         : `Pick ${name}`;

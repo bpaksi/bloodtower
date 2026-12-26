@@ -160,16 +160,7 @@ function DoorPeek({ door, side }: { door: StoryDoor; side: "previous" | "next" }
   );
 }
 
-function VolumePanel({
-  line,
-  live,
-  currentVolume,
-}: {
-  line: string;
-  live: boolean;
-  currentVolume?: number;
-}) {
-  const currentText = currentVolume === undefined ? "unavailable" : `Volume ${currentVolume}`;
+function VolumePanel({ line, live }: { line: string; live: boolean }) {
   const text = (
     <>
       <p className="bt-kicker" data-volume-scope="tower">
@@ -177,7 +168,8 @@ function VolumePanel({
       </p>
       <p className="bt-startup-cue bt-volume-line">{line}</p>
       <p className="bt-startup-cue" data-volume-note="">
-        Sets the physical Tower’s speaker (not TV levels). Current Tower volume: {currentText}.
+        Sets the physical Tower’s speaker (not TV levels). Current Tower volume: unavailable until
+        kept.
       </p>
     </>
   );
@@ -197,7 +189,7 @@ function VolumePanel({
 function PickStoryPanel({ view }: { view: BoardView }) {
   const volume = volumeLine(view);
   if (volume) {
-    return <VolumePanel line={volume.line} live={volume.live} currentVolume={view.gear?.volume} />;
+    return <VolumePanel line={volume.line} live={volume.live} />;
   }
   const { focus, previous, next } = doorFrame(storyDoors(view));
   const wide = previous != null || next != null;

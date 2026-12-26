@@ -101,10 +101,11 @@ test.describe("#1095 one setting per iPad page and progressive TV subtitle", {
         one.locator('button[data-setting="party-size"][data-option="n-3"]'),
       ).toHaveAttribute("aria-pressed", "true");
 
-      // Pick 2 players, then Hints On -> advances straight to claim-heroes with no Continue.
+      // Pick 2 players, then Hints On -> TV shows full subtitle briefly before advancing to claim-heroes.
       await one.locator('button[data-setting="party-size"][data-option="n-2"]').tap();
       await expect(tv.locator("[data-settings-subtitle]")).toHaveText("2 players");
       await one.locator('button[data-setting="hints"][data-option="on"]').tap();
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("2 players · Hints on");
       await untilScreen(one, "claim-heroes");
       await expect(tv.locator("[data-join-corner]")).toHaveCount(1);
       await expect(tv.locator("[data-hero-carousel]")).toBeVisible();

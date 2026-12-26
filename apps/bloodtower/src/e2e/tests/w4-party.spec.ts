@@ -94,10 +94,10 @@ test(
       await board.goto("/board");
       await toSettings(page, session.host.joinCode);
       for (const [option, label] of [
-        ["n-1", "1"],
-        ["n-2", "2"],
-        ["n-3", "3"],
-        ["n-4", "4"],
+        ["n-1", "1 hero"],
+        ["n-2", "2 heroes"],
+        ["n-3", "3 heroes"],
+        ["n-4", "4 heroes"],
       ] as const) {
         const button = page.locator(
           `button[data-setting="party-size"][data-option="${option}"][data-action="set"]`,
@@ -109,13 +109,19 @@ test(
         "true",
       );
       await expect(deviceMain(page)).toContainText("Party size: 4");
-      await expect(page.locator('button[data-prompt-id="continue-game-settings"]')).toBeEnabled();
+      await expect(page.locator('button[data-prompt-id="continue-game-settings"]')).toHaveCount(0);
       await expect(board.getByText("This story has nothing to set.")).toHaveCount(0);
       await expect(board.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText(
         "4",
       );
 
+      // Picking 2 heroes advances to Hints and shows "2 players" in the TV subtitle (#1095).
       await page.locator('button[data-option="n-2"]').click();
+      await expect(page.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
+      await expect(board.locator("[data-settings-subtitle]")).toHaveText("2 players");
+
+      // Back returns to page 1 with 2 heroes visibly selected.
+      await page.getByRole("button", { name: "Back" }).click();
       await expect(page.locator('button[data-option="n-2"]')).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -125,17 +131,6 @@ test(
         "false",
       );
       await expect(deviceMain(page)).toContainText("Party size: 2");
-      await expect(board.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText(
-        "2",
-      );
-      // Choosing the size already chosen changes nothing: wait for the host's answer, then look.
-      const seqBeforeRepeat = (await readStatus(page)).seq ?? 0;
-      await page.locator('button[data-option="n-2"]').click();
-      await untilScreen(page, "game-settings", { afterSeq: seqBeforeRepeat });
-      await expect(deviceMain(page)).toContainText("Party size: 2");
-      await expect(board.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText(
-        "2",
-      );
       await expect(page.locator("[data-presentation='banner']")).toHaveCount(0);
     } finally {
       await context.close();
@@ -163,11 +158,16 @@ test(
       await expect(page.locator("[data-hero-panel] [data-pick-help]")).toHaveCount(0);
       await expect(page.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeVisible();
       await expect(page.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeDisabled();
-      const ids = await page
-        .locator("button[data-hunter]")
-        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-hunter")));
-      expect(ids).toEqual([...HEROES]);
+      // #1097: iPad join uses the carousel (Previous / Next, one focused hero at a time).
+      const focusHero = async (heroId: string) => {
+        for (let step = 0; step < HEROES.length; step += 1) {
+          if ((await page.locator(`button[data-hunter="${heroId}"]`).count()) > 0) return;
+          await page.locator('button[data-action="hero-next"]').click();
+        }
+        throw new Error(`Hero ${heroId} not found in carousel`);
+      };
       for (const [index, heroId] of HEROES.entries()) {
+        await focusHero(heroId);
         const button = page.locator(`button[data-hunter="${heroId}"]`);
         await expect(button).toHaveAttribute("data-action", "take");
         await expect(button).toHaveAccessibleName(`Pick ${NAMES[index]}`);
@@ -175,27 +175,32 @@ test(
       await expect(page.getByText(/hears this/)).toHaveCount(0);
       await noClaimWords(page);
 
+      await focusHero("hero-a");
       await page.locator('button[data-hunter="hero-a"]').click();
+      await focusHero("hero-b");
       await page.locator('button[data-hunter="hero-b"]').click();
       await expect(page.locator("[data-pick-status]")).toHaveText("2 of 2 picked");
       await expect(page.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeEnabled();
-      await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
-        "data-claim",
-        "yours",
-      );
       await expect(page.locator('button[data-hunter="hero-b"]')).toHaveAttribute(
         "data-claim",
         "yours",
       );
+      await focusHero("hero-a");
+      await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
+        "data-claim",
+        "yours",
+      );
       await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAccessibleName(
-        "Put back Halden",
+        "Deselect Halden",
       );
       for (const heroId of ["hero-c", "hero-d", "hero-e", "hero-f"]) {
+        await focusHero(heroId);
         const button = page.locator(`button[data-hunter="${heroId}"]`);
         await expect(button).toHaveAttribute("data-claim", "open");
         await expect(button).toBeDisabled();
       }
       // A third pick is refused: wait for the host's answer to it, then look.
+      await focusHero("hero-c");
       const seqBeforeTake = (await readStatus(page)).seq ?? 0;
       await sendTake(page, "hero-c");
       await untilScreen(page, "claim-heroes", { afterSeq: seqBeforeTake });
@@ -206,13 +211,15 @@ test(
       );
       await expect(page.locator("[data-presentation='banner']")).toHaveCount(0);
 
+      await focusHero("hero-a");
       await page.locator('button[data-hunter="hero-a"]').click();
       await expect(page.locator("[data-pick-status]")).toHaveText("1 of 2 picked");
       await expect(page.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeDisabled();
-      await expect(page.locator('button[data-hunter="hero-c"]')).toBeEnabled();
       await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAccessibleName(
         "Pick Halden",
       );
+      await focusHero("hero-c");
+      await expect(page.locator('button[data-hunter="hero-c"]')).toBeEnabled();
       await expect(page.locator("[data-presentation='banner']")).toHaveCount(0);
     } finally {
       await context.close();
@@ -258,13 +265,16 @@ test(
       );
       // The other iPad is told why its buttons are quiet.
       await expect(other.locator("[data-pick-help]")).toHaveText("The party is ready.");
+      await other.locator('button[data-action="hero-next"]').click();
       await expect(other.locator('button[data-hunter="hero-b"]')).toBeDisabled();
 
+      await page.locator('button[data-action="hero-next"]').click();
       await page.getByRole("button", { name: `Switch to ${NAMES[1]}` }).click();
       await expect(page.locator('button[data-hunter="hero-b"]')).toHaveAttribute(
         "data-claim",
         "yours",
       );
+      await page.locator('button[data-action="hero-prev"]').click();
       await expect(page.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
         "data-claim",
         "open",
@@ -340,6 +350,7 @@ test(
       );
       await expect(board.getByText("Who this iPad speaks for at the table")).toHaveCount(0);
       await page.locator('button[data-hunter="hero-a"]').click();
+      await page.locator('button[data-action="hero-next"]').click();
       await page.locator('button[data-hunter="hero-b"]').click();
       const frame = board.locator('[data-startup-panel="claim-heroes"]');
       await expect(frame.getByRole("heading", { level: 1 })).toHaveText("The party is ready");
@@ -357,14 +368,15 @@ test(
         await expect(row).toHaveAttribute("data-held", "false");
         await expect(row.getByText("Open", { exact: true })).toBeVisible();
       }
-      // CU/08: every pool hero has a card with class, fight, hit points and the pack's line. The
-      // values come from the pack and tuning, so Hero A (fighter) reads Fight 3, Hit points 12.
+      // CU/08 + #1097: TV shows portrait carousel and every pool hero's class, fight, HP, and ability.
       const cardA = frame.locator('[data-hero="hero-a"]');
       await expect(cardA.locator("[data-card-class]")).toHaveText("Fighter");
       await expect(cardA.locator("[data-card-fight]")).toHaveText("Fight 3");
       await expect(cardA.locator("[data-card-hp]")).toHaveText("Hit points 12");
       await expect(cardA.locator("[data-card-line]")).not.toHaveText("");
-      await expect(cardA.locator("[data-portrait-frame]")).toHaveCount(1);
+      await expect(
+        frame.locator("[data-hero-carousel] [data-portrait-frame]").first(),
+      ).toBeVisible();
       await expect(frame.locator("[data-hero] [data-card-line]")).toHaveCount(HEROES.length);
       await expect(frame.getByText(/waiting for a hero/i)).toHaveCount(0);
       await expect(frame.locator("[data-hero]").first()).not.toHaveAttribute("role", "button");
@@ -382,7 +394,9 @@ test(
       expect(fit.cards.every(Boolean)).toBe(true);
       await expect(frame.getByText("Claimed", { exact: true })).toHaveCount(0);
       await expect(frame.getByText("Unclaimed", { exact: true })).toHaveCount(0);
-      await expect(frame.locator("[data-join-code]")).toBeVisible();
+      await expect(
+        board.locator("[data-join-corner] [data-join-code], [data-join-corner]"),
+      ).toHaveCount(1);
       await expect(board.locator("[data-next-prompt]")).toHaveText(
         /Waiting for an iPad to set up the board\./,
       );
@@ -410,11 +424,14 @@ test("W4 the default party sits one hero on each citadel", async ({ browser }, t
     await throughTowerToClaim(page);
     await expect(page.locator("[data-pick-status]")).toHaveText("0 of 4 picked");
     await expect(page.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeDisabled();
-    for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {
+    for (const [idx, heroId] of (["hero-a", "hero-b", "hero-c", "hero-d"] as const).entries()) {
+      if (idx > 0) await page.locator('button[data-action="hero-next"]').click();
       await page.locator(`button[data-hunter="${heroId}"]`).click();
     }
     await expect(page.locator("[data-pick-status]")).toHaveText("4 of 4 picked");
+    await page.locator('button[data-action="hero-next"]').click();
     await expect(page.locator('button[data-hunter="hero-e"]')).toBeDisabled();
+    await page.locator('button[data-action="hero-next"]').click();
     await expect(page.locator('button[data-hunter="hero-f"]')).toBeDisabled();
     await act(page, "continue-claim-heroes", "continue");
     await finishSetup(page);
@@ -459,8 +476,9 @@ test("W4 N=2 seats hero-a on Arisilon and hero-e on Brynthia", async ({ browser 
     await page.locator('button[data-option="n-2"]').click();
     await expect(deviceMain(page)).toContainText("Party size: 2");
     await throughTowerToClaim(page);
-    await page.locator('button[data-hunter="hero-e"]').click();
     await page.locator('button[data-hunter="hero-a"]').click();
+    for (let i = 0; i < 4; i += 1) await page.locator('button[data-action="hero-next"]').click();
+    await page.locator('button[data-hunter="hero-e"]').click();
     await expect(page.locator("[data-pick-status]")).toHaveText("2 of 2 picked");
     await act(page, "continue-claim-heroes", "continue");
     await finishSetup(page);
@@ -534,6 +552,8 @@ test(
       );
       await again.locator('button[data-option="n-2"]').click();
       await expect(deviceMain(again)).toContainText("Party size: 2");
+      // #1095: Back from page 2 returns to page 1; Back from page 1 returns to pick-story.
+      await again.getByRole("button", { name: "Back" }).click();
       await act(again, "back-game-settings", "back");
       await expect(deviceMain(again)).toHaveAttribute("data-screen", "pick-story");
     } finally {

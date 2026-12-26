@@ -117,6 +117,7 @@ describe("Pick story opens on the volume step on the connect track (CU/11 EV-01,
       answer("ipad-0", "keep"),
     ).state;
     expect(done.keptVolume).toBe(2);
+    expect(done.towerVolume).toBe(2);
 
     // The next tower sound that takes a volume uses the kept one.
     bindShellState(done);
