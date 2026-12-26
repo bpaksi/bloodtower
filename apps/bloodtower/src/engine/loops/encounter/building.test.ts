@@ -86,7 +86,7 @@ describe("building menu (C3/13)", () => {
       )?.options.map((o) => o.label);
     expect(names("sanctuary")).toEqual(["Cure", "Cleanse"]);
     expect(names("village")).toEqual(["Rest", "Cleanse"]);
-    expect(names("bazaar")).toEqual(["Cleanse"]);
+    expect(names("bazaar")).toEqual(["Buy Healing potion", "Cleanse"]);
   });
 
   it("EV-03: an unaffordable pick is shown closed with its reason, not hidden", () => {

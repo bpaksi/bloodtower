@@ -12,6 +12,7 @@ import {
 import { ensurePicks } from "../encounter/picks.ts";
 import { forceEvent, forceEventLine } from "../event/ledger.ts";
 import { ensureQuests } from "../quest/store.ts";
+import type { WardenState } from "../warden/state.ts";
 import type { BoardGraph, KingdomId } from "./board.ts";
 import { citadelForKingdom } from "./board.ts";
 import { configureChapters, tryChapters } from "./chapters.ts";
@@ -24,6 +25,12 @@ export type StartAssignment = {
 /** The story pack's outcome lines (#684): the ids it declares, and those whose clip is packed. */
 export type PackNarration = { lines: readonly string[]; clips: readonly string[] };
 
+/** Optional detour rumour copy from the story pack (#1147, DEC-974). */
+export type PlayRumours = {
+  detours?: Record<string, string>;
+  fallback?: string;
+};
+
 export type PlayContent = {
   /** Absent in a save from before it and in a hand-made test content: no line is then named. */
   narration?: PackNarration;
@@ -34,6 +41,8 @@ export type PlayContent = {
    * before it and in a hand-made test content: the event then keeps its defaults.
    */
   tuning?: unknown;
+  /** Optional detour rumour lines from the story pack (#1147). */
+  rumours?: PlayRumours;
   start: StoryStart;
 };
 
@@ -90,6 +99,8 @@ export type PlayState = {
   lastSkull: { kingdom: KingdomId; spaceId: string; building: string | null } | null;
   /** Foes standing on the board, if any (DEC-710, C2-11). Absent in saves with none. */
   foes?: BoardFoe[];
+  /** 1.0 Ruined Keep Warden roaming state (DEC-1036). Absent on non-roaming stories and old saves. */
+  warden?: WardenState | null;
   /**
    * Split and Rejoin picked from the gear, in pick order (PT-18, Q4.2). They apply at the next
    * day start, before the moves are set. Absent on a checkpoint from before CU/04: nothing queued.

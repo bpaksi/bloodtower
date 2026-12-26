@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { assetMapSchema, sourceAssetSchema } from "./assets.ts";
+import { assetMapSchema, CAPTION_MAX, sourceAssetSchema } from "./assets.ts";
 import { beatBindingsSchema, styleSchema } from "./beats/binding.ts";
 import { campaignFields } from "./campaign.ts";
 import { buildingTypesSchema, questTypesSchema } from "./catalog.ts";
@@ -32,6 +32,13 @@ export const baseGameplayFields = {
   seal_boons: sealBoonsSchema.optional(),
 };
 
+/** Optional detour rumour lines (#1147, DEC-974): keyed by open detour quest id, plus fallback. */
+export const rumoursSchema = z.strictObject({
+  detours: z.record(idSchema, z.string().min(1).max(CAPTION_MAX)).optional(),
+  fallback: z.string().min(1).max(CAPTION_MAX).optional(),
+});
+export type PackRumours = z.infer<typeof rumoursSchema>;
+
 /**
  * Story-pack gameplay data: plain scenes, the items they give and the endings (C3-18), plus the
  * campaign and session structure (chapters, seals, setup, players, start).
@@ -44,6 +51,7 @@ export const storyGameplayFields = {
   scenes: z.array(plainSceneSchema).optional(),
   items: z.array(sceneItemSchema).optional(),
   endings: endingsSchema.optional(),
+  rumours: rumoursSchema.optional(),
 };
 
 const common = {

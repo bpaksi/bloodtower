@@ -34,6 +34,10 @@ export const COPY = {
   cure: "Cure",
   rest: "Rest",
   cleanse: "Cleanse",
+  buyPotion: "Buy Healing potion",
+  buyPotionWho: "Who carries the Healing potion?",
+  buyPotionSoldOut: "Sold out",
+  buyPotionShortGold: "Not enough gold",
   leave: "Leave",
   quest: "Quest",
   corruptionHero: "Who takes the corruption?",
@@ -50,6 +54,7 @@ export const COPY = {
 } as const;
 
 export const rallyResult = (healed: number): string => `Warriors join your ranks: +${healed}.`;
+export const buyPotionResult = (hero: string): string => `${hero} buys a Healing potion.`;
 export const virtueResult = (virtue: string): string => `You gain a virtue: ${virtue}.`;
 export const tileLabel = (index: number, count: number): string =>
   index === count - 1 && count > MAX_VIRTUE_TILES ? `Tile ${index + 1} (new)` : `Tile ${index + 1}`;
@@ -91,7 +96,7 @@ export type BuildingResult = {
 
 export type BuildingStep =
   | { kind: "menu" }
-  | { kind: "who"; pick: "rally" | "rest" | "cure" }
+  | { kind: "who"; pick: "rally" | "rest" | "cure" | "buy-potion" }
   | { kind: "corruption"; heroId: string }
   | { kind: "rest-moves"; heroId: string }
   | { kind: "give-back" }
@@ -187,6 +192,7 @@ const KIND_LABEL: Record<string, string> = {
   cure: COPY.cure,
   rest: COPY.rest,
   cleanse: COPY.cleanse,
+  "buy-potion": COPY.buyPotion,
 };
 
 const refusalReason = (
@@ -252,19 +258,27 @@ const menuOptions = (play: PlayState, local: BuildingLocal): BuildingOption[] | 
       reason = "Gold is not known.";
     } else if (entry.disabled) {
       reason =
-        kind === "cleanse" && cleansedHere(play, local.groupId)
-          ? refusalReason(entry, movesOf(local), 0, purse, price)
-          : kind === "cleanse" && movesOf(local) >= moves && purse >= price
-            ? "There are no skulls to clear."
-            : refusalReason(entry, movesOf(local), moves, purse, price);
+        kind === "buy-potion" && (entry.stock ?? 0) < 1
+          ? COPY.buyPotionSoldOut
+          : kind === "buy-potion" && movesOf(local) >= moves && purse < price
+            ? COPY.buyPotionShortGold
+            : kind === "cleanse" && cleansedHere(play, local.groupId)
+              ? refusalReason(entry, movesOf(local), 0, purse, price)
+              : kind === "cleanse" && movesOf(local) >= moves && purse >= price
+                ? "There are no skulls to clear."
+                : refusalReason(entry, movesOf(local), moves, purse, price);
     }
     const restLine = "tavern · +3 HP per move";
     const detail =
-      kind === "rest"
-        ? freePickPending(play, local.groupId)
-          ? `${costLine(kind, moves, null, false)} · ${restLine}`
-          : restLine
-        : costLine(kind, moves, price, free);
+      kind === "buy-potion"
+        ? (entry.stock ?? 0) < 1
+          ? COPY.buyPotionSoldOut
+          : `${price} gold · ${plural(moves, "move")} · ${entry.stock} left`
+        : kind === "rest"
+          ? freePickPending(play, local.groupId)
+            ? `${costLine(kind, moves, null, false)} · ${restLine}`
+            : restLine
+          : costLine(kind, moves, price, free);
     options.push({
       promptId: buildPromptId(local.groupId, serial, "pick", kind),
       actionId: "build",
@@ -317,13 +331,23 @@ export const buildingModel = (
   }
 
   if (step.kind === "who") {
-    const heroes = step.pick === "cure" ? cureTargets(play, group) : healTargets(play, group);
+    const heroes =
+      step.pick === "cure"
+        ? cureTargets(play, group)
+        : step.pick === "buy-potion"
+          ? [...(groupById(play, group)?.heroIds ?? [])]
+          : healTargets(play, group);
     if (step.pick === "cure") loadLive(play, group, movesOf(local));
     const purse = ensurePicks(play).purse[group] ?? 0;
     const known = purseKnown(play, group);
     return {
       ...base,
-      prompt: step.pick === "rest" ? COPY.restPrompt : COPY.curePick,
+      prompt:
+        step.pick === "rest"
+          ? COPY.restPrompt
+          : step.pick === "buy-potion"
+            ? COPY.buyPotionWho
+            : COPY.curePick,
       options: heroes.map((heroId) => {
         if (step.pick !== "cure") {
           return {

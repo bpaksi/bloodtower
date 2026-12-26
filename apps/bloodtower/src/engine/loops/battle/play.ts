@@ -17,6 +17,7 @@ import { BOSS_LINES, bossBeatLine, packedLine } from "../game/boardLines.ts";
 import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
+import { maybeTriggerWardenEntryStrike } from "../warden/state.ts";
 import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
 import { foeEntry, foeInput, GUARDIAN_NAMES, WARDEN, wardenInput } from "./foes.ts";
 import {
@@ -371,6 +372,7 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   if (group && close.spaceId !== group.spaceId) {
     group.cameFrom = group.spaceId;
     group.spaceId = close.spaceId;
+    maybeTriggerWardenEntryStrike(play, close.spaceId);
   }
   for (const row of close.log) clock.events.push({ kind: row.kind });
   // C5/08 EV-15: The Warden's fall is written once; `applied` keeps a restart from writing it twice.

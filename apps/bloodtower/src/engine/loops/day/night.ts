@@ -14,7 +14,13 @@ import { dropsThisNight } from "./rules.ts";
 import { pressesDrops } from "./skull.ts";
 
 /** The parts of the day in which its groups still play, so tonight's skulls are read from the count. */
-const BEFORE_CLOSE: readonly DayPhase[] = ["regroup", "roll", "groups", "event"];
+const BEFORE_CLOSE: readonly DayPhase[] = [
+  "regroup",
+  "roll",
+  "groups",
+  "event",
+  "warden-day-strike",
+];
 
 /** A new day: nothing is in yet, and a skull last night still missed is asked for again. */
 export const openNight = (clock: DayClock): void => {

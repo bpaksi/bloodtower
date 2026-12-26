@@ -1766,6 +1766,86 @@ export function CoreDeviceScreen({
                 ) : null}
               </section>
             ))}
+            {view.screen === "play" && view.table?.wardenToken ? (
+              <section className="mt-4" data-warden-token={view.table.wardenToken.reason}>
+                <h2 className="text-lg font-medium">{view.table.wardenToken.title}</h2>
+                <p className="mt-1">{view.table.wardenToken.line}</p>
+                <div className="mt-3 flex flex-col gap-3">
+                  <button
+                    type="button"
+                    className="bt-btn bt-btn-primary"
+                    disabled={!live}
+                    onClick={() => onAct(view.table!.wardenToken!.promptId, "continue")}
+                  >
+                    Done
+                  </button>
+                </div>
+              </section>
+            ) : null}
+            {view.screen === "play" && view.table?.wardenFallen ? (
+              <section className="mt-4" data-warden-fallen="">
+                <h2 className="text-lg font-medium">{view.table.wardenFallen.spaceName}</h2>
+                <p className="mt-1">{view.table.wardenFallen.prompt}</p>
+                <div className="mt-3 flex flex-col gap-3">
+                  <button
+                    type="button"
+                    className="bt-btn bt-btn-primary"
+                    disabled={!live}
+                    onClick={() => onAct(view.table!.wardenFallen!.yesPromptId, "record")}
+                  >
+                    Yes, it fell
+                  </button>
+                  <button
+                    type="button"
+                    className="bt-btn"
+                    disabled={!live}
+                    onClick={() => onAct(view.table!.wardenFallen!.noPromptId, "record")}
+                  >
+                    No, it stands
+                  </button>
+                </div>
+              </section>
+            ) : null}
+            {view.screen === "play" && view.table?.wardenStrike ? (
+              <section className="mt-4" data-warden-strike="">
+                <h2 className="text-lg font-medium">{view.table.wardenStrike.title}</h2>
+                <p className="mt-1">{view.table.wardenStrike.line}</p>
+                <div className="mt-3 flex flex-col gap-3">
+                  {view.table.wardenStrike.heroes
+                    .filter((h) => h.picked === null)
+                    .filter((h) => !h.held || view.heroes.some((mine) => mine.id === h.heroId))
+                    .map((h) => (
+                      <div
+                        key={h.heroId}
+                        className="flex flex-col gap-2"
+                        data-warden-strike-pick={h.heroId}
+                      >
+                        <p className="font-medium">
+                          {h.held ? h.heroName : `Pick for ${h.heroName}`}
+                        </p>
+                        {h.canCorrupt && h.corruptPromptId ? (
+                          <button
+                            type="button"
+                            className="bt-btn"
+                            disabled={!live}
+                            onClick={() => onAct(h.corruptPromptId!, "choose")}
+                          >
+                            Take a corruption
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="bt-btn bt-btn-primary"
+                          disabled={!live}
+                          onClick={() => onAct(h.hpPromptId, "choose")}
+                        >
+                          Lose {view.table!.wardenStrike!.hpLoss} hit points
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </section>
+            ) : null}
             {view.screen === "play" && view.table?.building ? (
               <PlaceMenu
                 building={view.table.building}
