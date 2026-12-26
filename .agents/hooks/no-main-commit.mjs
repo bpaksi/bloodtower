@@ -1,5 +1,5 @@
 // PreToolUse (Bash): Claude never creates commits on main or moves it. Changes reach main by squash-merged PR.
-// A pack repo (`bpaksi/bloodtower-pack-*`) has no pull requests, so plain work there may (`isPackWork`).
+// A pack repo (`bpaksi/bloodtower-pack-*`) has no pull requests, so plain work there may (pack-work.mjs).
 // On every branch, a commit may not skip the pre-commit check.
 import {
   block,
@@ -8,12 +8,12 @@ import {
   currentBranch,
   folderAt,
   gitCommand,
-  isPackWork,
   repoRoot,
   runGuard,
   UNKNOWN_BRANCH,
   walkCommands,
 } from "./lib.mjs";
+import { isPackWork } from "./pack-work.mjs";
 
 const WHY =
   "Work on a <type>/<app>-<slug> branch and open a PR; main changes only by merged PR (docs/sdlc.md).";

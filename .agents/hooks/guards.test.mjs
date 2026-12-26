@@ -343,6 +343,9 @@ describe("no-main-commit", () => {
       "git revert HEAD",
       "git push origin HEAD:main",
       "git switch main && git pull --ff-only",
+      "git commit -m 'it is $5 (or 6) # not {7}'",
+      "git commit -am x > /dev/null 2>&1; git status",
+      "git add .\ngit commit --amend --no-edit\n",
       'git add assets/*.webp && git commit -m "feat: a sound (#12)" | tail -3',
       "pnpm pack:check . && git commit -F /tmp/message.txt && git push origin main",
     ]);
@@ -359,6 +362,11 @@ describe("no-main-commit", () => {
       "LEFTHOOK=0 git commit -m x",
       "(git commit -m x)",
       "env git commit -m x",
+      "git commit -mfeat -n",
+      "git commit {-n,-m} x",
+      "git pull . +HEAD~1:main",
+      "git switch -C main HEAD~1 && git commit -m x",
+      "git commit -m x &",
     ]);
 
     it("does not reach another repo on main when the folder is not certain", () => {
@@ -368,6 +376,10 @@ describe("no-main-commit", () => {
         `cd ${pack}; git commit -m x`,
         `cd ${pack} | true; git commit -m x`,
         `git -C ${pack} status; git commit -m x`,
+        `cd ${pack} && git status & git commit -m x`,
+        `cd ${pack} 2>/no/such/x && git status; git commit -m x`,
+        `cd ${pack} && git status || git commit -m x`,
+        `cd\u00a0${pack} && git status; git commit -m x`,
       ]) {
         assert.equal(shell("no-main-commit", command, onMain), BLOCKED, command);
       }
@@ -380,6 +392,7 @@ describe("no-main-commit", () => {
         `export GIT_DIR=${onMain}/.git; git commit -m x`,
         `GIT_DIR=${onMain}/.git git commit -m x`,
         `git -C ${onMain} -C . commit -m x`,
+        `git status # Bob's picks\ncd ${onMain} # that's the game\ngit commit -m x`,
       ]) {
         assert.equal(shell("no-main-commit", command, pack), BLOCKED, command);
       }
