@@ -23,10 +23,12 @@
 #   e2e         pull requests only: the Playwright suite, when a changed path can reach the
 #               Bloodtower build (apps/bloodtower, packages, packs, root config, workflows).
 #               The app's own plans/, docs/ and markdown cannot, so they skip it.
-#               The suite is split into four parallel shards over one build per shard.
+#               The suite is split into 16 parallel shards over one shared web + fixture build.
 #               Pushes to main run it from e2e-main.yml.
-#   artdesign-e2e  pull requests only, when full CI or the pack checks run: artdesign's
-#               Playwright suite (apps/artdesign/e2e) on a temp copy of packs/fixture.
+#   artdesign-e2e  pull requests only, when a changed path can reach ArtDesign (apps/artdesign,
+#               packages, packs, root config, workflows): artdesign's Playwright suite
+#               (apps/artdesign/e2e) split into 2 parallel shards, each on its own temp copy of
+#               packs/fixture.
 #
 # Anything under apps/, including app docs and app asset folders, is full CI. A range that
 # cannot be diffed runs everything.
@@ -56,6 +58,7 @@ jobs:
       needs_cards: ${{ steps.scope.outputs.needs_cards }}
       needs_packs: ${{ steps.scope.outputs.needs_packs }}
       needs_e2e: ${{ steps.scope.outputs.needs_e2e }}
+      needs_artdesign_e2e: ${{ steps.scope.outputs.needs_artdesign_e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,8 +95,9 @@ jobs:
               echo "needs_cards=false"
               echo "needs_packs=false"
               echo "needs_e2e=true"
+              echo "needs_artdesign_e2e=true"
             } >> "$GITHUB_OUTPUT"
-            report "$1 Runs: pnpm check, the e2e suite."
+            report "$1 Runs: pnpm check, the e2e suite, the artdesign e2e suite."
             exit 0
           }
 
@@ -155,6 +159,39 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
 
+  suite-static:
+    needs: scope
+    if: needs.scope.outputs.needs_full_ci == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: pnpm setup
+        uses: pnpm/action-setup@v4
+      - name: node setup
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+      - name: static checks
+        shell: bash
+        run: |
+          set -uo pipefail
+          t0="$(date +%s)"
+          pnpm lint && pnpm check:repo && pnpm -r --if-present typecheck && pnpm pack:lint:all
+          rc=$?
+          t1="$(date +%s)"
+          secs=$((t1 - t0))
+          echo "ci-timing: job=suite-static phase=test seconds=${secs} exit=${rc}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "- \`suite-static\`: ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
+
   suite:
     needs: scope
     if: >-
@@ -174,16 +211,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      # Bluetooth headers for the native tower library; nothing in CI connects to a tower.
-      # Drop the unused packages.microsoft.com APT source first so transient 403s do not break apt-get update or playwright --with-deps.
-      - name: bluetooth and udev headers
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q 'packages\.microsoft\.com' "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update && sudo apt-get install -y libbluetooth-dev libudev-dev
+      # No bluetooth or udev headers: pnpm runs install scripts only for esbuild and lefthook
+      # (pnpm-workspace.yaml), so nothing here compiles the native tower library.
       - name: pnpm install
         run: pnpm install --frozen-lockfile
       - name: pnpm check
@@ -192,13 +221,13 @@ jobs:
         run: |
           set -uo pipefail
           t0="$(date +%s)"
-          pnpm check
+          pnpm -r --workspace-concurrency=1 --if-present test
           rc=$?
           t1="$(date +%s)"
           secs=$((t1 - t0))
           echo "ci-timing: job=suite phase=test seconds=${secs} exit=${rc}"
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            echo "- \`suite\` (\`pnpm check\`): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`suite\` (workspace unit tests): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$rc"
       - name: card lint
@@ -223,8 +252,7 @@ jobs:
   # bluetooth or udev headers: pnpm runs install scripts only for esbuild and lefthook
   # (pnpm-workspace.yaml), so nothing here compiles the native tower library.
   e2e-build:
-    needs: scope
-    if: github.event_name == 'pull_request' && needs.scope.outputs.needs_e2e == 'true'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -238,13 +266,13 @@ jobs:
           cache: pnpm
       - name: pnpm install
         run: pnpm install --frozen-lockfile
-      # Build once and share apps/bloodtower/src/web/out across all four e2e shards (#929).
+      # Build once and share apps/bloodtower/src/web/out and compiled fixture packs across all e2e shards (#929).
       - name: build
         shell: bash
         run: |
           set -uo pipefail
           t0="$(date +%s)"
-          pnpm --dir apps/bloodtower build
+          pnpm -F bloodtower-web build && pnpm -F bloodtower-server fixture:compile "$GITHUB_WORKSPACE/apps/bloodtower/src/e2e/compiled-packs"
           rc=$?
           t1="$(date +%s)"
           secs=$((t1 - t0))
@@ -259,6 +287,12 @@ jobs:
           name: bloodtower-web-out
           path: apps/bloodtower/src/web/out
           retention-days: 1
+      - name: upload compiled fixture packs
+        uses: actions/upload-artifact@v4
+        with:
+          name: bloodtower-e2e-packs
+          path: apps/bloodtower/src/e2e/compiled-packs
+          retention-days: 1
 
   e2e:
     needs: [scope, e2e-build]
@@ -268,12 +302,12 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.64.0-noble
       # Playwright's CI docs: Chromium can run out of shared memory without the host IPC.
       options: --ipc=host
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       # One shard failing must not hide the others.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       # The container runs as root and the workspace belongs to the runner's user. checkout's
@@ -290,35 +324,40 @@ jobs:
           cache: pnpm
       - name: pnpm install
         run: pnpm install --frozen-lockfile
-      # Download the shared static export from e2e-build; E2E_PREBUILT=1 skips rebuilding.
+      # Download the shared static export and compiled fixture packs from e2e-build;
+      # E2E_PREBUILT=1 and BT_E2E_PACKS_DIR skip rebuilding in every shard.
       - name: download web build
         uses: actions/download-artifact@v4
         with:
           name: bloodtower-web-out
           path: apps/bloodtower/src/web/out
-      - name: playwright e2e (shard ${{ matrix.shard }}/4)
+      - name: download compiled fixture packs
+        uses: actions/download-artifact@v4
+        with:
+          name: bloodtower-e2e-packs
+          path: apps/bloodtower/src/e2e/compiled-packs
+      - name: playwright e2e (shard ${{ matrix.shard }}/16)
         env:
           E2E_PREBUILT: "1"
+          BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/compiled-packs
           SHARD: ${{ matrix.shard }}
-          # `--shard` cuts the listed tests into contiguous slices; these weights set each slice's
-          # share of the count. Equal slices put the slow iPad c3-* specs in one shard. Set from
-          # the mean per-test times of eight green runs of the 512-test suite (Dec 15 to 16, e.g.
-          # PR run 49827739664 and main run 49831475678) so the slowest shard has about 740 s of
-          # tests where the old weights left about 850 s. docs/ci-timing.md has the numbers.
-          # Retune when one shard runs much longer than the others (see playwright.config.ts).
-          PWTEST_SHARD_WEIGHTS: "140:104:78:190"
+          # `--shard` cuts the listed tests into contiguous slices; these weights balance the
+          # 542-test suite across 16 shards (3 workers per 4-vCPU runner; 16 shards + 2 suite +
+          # 2 artdesign = 20 concurrent jobs max, 18 on Bloodtower PRs) from 4-run mean
+          # 3-worker timings (51809752760, 51810942944, 51812138742, 51813268675).
+          PWTEST_SHARD_WEIGHTS: "62:37:30:24:34:30:26:22:22:17:37:56:31:26:45:43"
         shell: bash
         run: |
           set -uo pipefail
-          echo "ci-timing: job=e2e-${SHARD} shard=${SHARD}/4 weights=${PWTEST_SHARD_WEIGHTS}"
+          echo "ci-timing: job=e2e-${SHARD} shard=${SHARD}/16 weights=${PWTEST_SHARD_WEIGHTS}"
           t0="$(date +%s)"
-          pnpm --dir apps/bloodtower e2e --shard="${SHARD}/4"
+          pnpm --dir apps/bloodtower e2e --shard="${SHARD}/16" --workers=3
           rc=$?
           t1="$(date +%s)"
           secs=$((t1 - t0))
-          echo "ci-timing: job=e2e-${SHARD} phase=test shard=${SHARD}/4 weights=${PWTEST_SHARD_WEIGHTS} seconds=${secs} exit=${rc}"
+          echo "ci-timing: job=e2e-${SHARD} phase=test shard=${SHARD}/16 weights=${PWTEST_SHARD_WEIGHTS} seconds=${secs} exit=${rc}"
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            echo "- \`e2e (${SHARD})\` (shard ${SHARD}/4, weights \`${PWTEST_SHARD_WEIGHTS}\`): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`e2e (${SHARD})\` (shard ${SHARD}/16, weights \`${PWTEST_SHARD_WEIGHTS}\`): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$rc"
       - name: upload report
@@ -331,20 +370,23 @@ jobs:
             apps/bloodtower/src/e2e/test-results
           retention-days: 7
 
-  # artdesign's Playwright suite (#997, #1024): one server on a temp copy of packs/fixture, one worker.
-  # It runs on pull requests that need full CI or touch packs (artdesign reads packages/,
-  # apps/artdesign and packs/fixture, and scripts/ci-scope.mjs has no artdesign flag yet).
-  # Same Playwright image as `e2e`; the suite builds the app itself (playwright.config.ts).
+  # artdesign's Playwright suite (#997, #1024): split into 2 parallel shards, each running one
+  # server on its own temp copy of packs/fixture with 1 worker. Scoped via needs_artdesign_e2e
+  # in scripts/ci-scope.mjs so Bloodtower-only PRs skip it.
   artdesign-e2e:
     needs: scope
     if: >-
       github.event_name == 'pull_request' &&
-      (needs.scope.outputs.needs_full_ci == 'true' || needs.scope.outputs.needs_packs == 'true')
+      needs.scope.outputs.needs_artdesign_e2e == 'true'
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.64.0-noble
       options: --ipc=host
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       # See the `e2e` job: the container runs as root and the workspace belongs to the runner's user.
@@ -359,28 +401,31 @@ jobs:
           cache: pnpm
       - name: pnpm install
         run: pnpm install --frozen-lockfile
-      - name: artdesign e2e
+      - name: artdesign e2e (shard ${{ matrix.shard }}/2)
+        env:
+          SHARD: ${{ matrix.shard }}
         shell: bash
         run: |
           set -uo pipefail
           t0="$(date +%s)"
-          pnpm --dir apps/artdesign e2e
+          pnpm --dir apps/artdesign e2e --shard="${SHARD}/2"
           rc=$?
           t1="$(date +%s)"
           secs=$((t1 - t0))
-          echo "ci-timing: job=artdesign-e2e phase=test seconds=${secs} exit=${rc}"
+          echo "ci-timing: job=artdesign-e2e-${SHARD} phase=test shard=${SHARD}/2 seconds=${secs} exit=${rc}"
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            echo "- \`artdesign-e2e\` (\`artdesign e2e\`, includes webServer build): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`artdesign-e2e (${SHARD})\` (shard ${SHARD}/2, includes webServer build): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$rc"
       # The e2e step above made the build. This looks up the Bluetooth library and never loads it.
       - name: tower bundle
+        if: matrix.shard == 1
         run: node scripts/check-tower-bundle.mjs
       - name: upload report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: artdesign-playwright-report
+          name: artdesign-playwright-report-${{ matrix.shard }}
           path: |
             apps/artdesign/e2e/playwright-report
             apps/artdesign/e2e/test-results
@@ -389,7 +434,7 @@ jobs:
   # The required status. `always()` matters: a skipped job counts as a pass for branch
   # protection, so this job must run and fail when an earlier job failed or was cancelled.
   check:
-    needs: [scope, suite, e2e-build, e2e, artdesign-e2e]
+    needs: [scope, suite-static, suite, e2e-build, e2e, artdesign-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -398,6 +443,7 @@ jobs:
         env:
           RUN_ID: ${{ github.run_id }}
           SCOPE_RESULT: ${{ needs.scope.result }}
+          SUITE_STATIC_RESULT: ${{ needs.suite-static.result }}
           SUITE_RESULT: ${{ needs.suite.result }}
           E2E_BUILD_RESULT: ${{ needs.e2e-build.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
@@ -405,12 +451,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT} artdesign_e2e=${AD_E2E_RESULT}"
+          echo "scope=${SCOPE_RESULT} suite_static=${SUITE_STATIC_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT} artdesign_e2e=${AD_E2E_RESULT}"
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
             {
               echo "## CI timing"
               echo
-              echo "Run \`${RUN_ID}\`: scope=${SCOPE_RESULT}, suite=${SUITE_RESULT}, e2e-build=${E2E_BUILD_RESULT}, e2e=${E2E_RESULT}, artdesign-e2e=${AD_E2E_RESULT}."
+              echo "Run \`${RUN_ID}\`: scope=${SCOPE_RESULT}, suite-static=${SUITE_STATIC_RESULT}, suite=${SUITE_RESULT}, e2e-build=${E2E_BUILD_RESULT}, e2e=${E2E_RESULT}, artdesign-e2e=${AD_E2E_RESULT}."
               echo
               echo "Repeatable timing report (queue, setup, build, test, slowest specs, test counts):"
               echo
@@ -420,14 +466,15 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           ok=true
-          # `suite`, `e2e-build`, `e2e` and `artdesign-e2e` are skipped when scope says they are not
+          # `suite-static`, `suite`, `e2e-build`, `e2e` and `artdesign-e2e` are skipped when scope says they are not
           # needed. They are also skipped when scope failed, which the first test catches.
           [ "$SCOPE_RESULT" = "success" ] || ok=false
+          case "$SUITE_STATIC_RESULT" in success | skipped) ;; *) ok=false ;; esac
           case "$SUITE_RESULT" in success | skipped) ;; *) ok=false ;; esac
           case "$E2E_BUILD_RESULT" in success | skipped) ;; *) ok=false ;; esac
           case "$E2E_RESULT" in success | skipped) ;; *) ok=false ;; esac
           case "$AD_E2E_RESULT" in success | skipped) ;; *) ok=false ;; esac
           if [ "$ok" != true ]; then
-            echo "::error::check failed: scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT} artdesign_e2e=${AD_E2E_RESULT}"
+            echo "::error::check failed: scope=${SCOPE_RESULT} suite_static=${SUITE_STATIC_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT} artdesign_e2e=${AD_E2E_RESULT}"
             exit 1
           fi

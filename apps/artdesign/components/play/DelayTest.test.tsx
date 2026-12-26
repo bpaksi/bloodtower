@@ -77,7 +77,7 @@ it("stops when the Tower goes", async () => {
   await say({});
   fireEvent.click(start());
   await wait(600);
-  await say({ playing: { window: PAGE, run: Number(asked[0]?.run) } });
+  await say({ playing: { window: PAGE, run: Number(asked[0]?.run), kind: "beat" } });
   await say({ step: "off" });
   await wait(5_000);
   expect(asked.at(-1)?.action).toBe("rest");

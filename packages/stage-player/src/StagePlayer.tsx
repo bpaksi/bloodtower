@@ -57,6 +57,7 @@ import {
   shapeAt,
   timingKey,
 } from "./lipsync.ts";
+import type { PageSize } from "./living/bats.ts";
 import { HeldPicture, reducedMotion, SpeakerFigure } from "./parts.tsx";
 import { planAsset, type StageLibrary, type StageMedia, type StageTimeline } from "./plan.ts";
 import { MOUTH_FRAME_MS, mouthFrame, OLD_MOUTH_FRAMES, resolveSpeaker } from "./portrait.ts";
@@ -106,6 +107,11 @@ export type StagePlayerProps = {
   readonly autoAdvance?: boolean | undefined;
   /** Show the preview controls (mute, step, replay, mood, variant). */
   readonly controls?: boolean | undefined;
+  /**
+   * The size of the page, asked for each frame: bats then fly only where they fit it. A change of
+   * size replays nothing.
+   */
+  readonly page?: (() => PageSize) | undefined;
   readonly className?: string | undefined;
   readonly onBeatEnd?: ((beatId: string) => void) | undefined;
   /** A step asks for a tower cue. The player never drives the tower itself. */
@@ -402,6 +408,8 @@ export function StagePlayer(props: StagePlayerProps) {
   const [mood, setMood] = useState<string | undefined>(props.mood);
   /** The play whose timeline has a voice speaking. */
   const [talkingPlay, setTalkingPlay] = useState<number>();
+  /** The play one of whose pictures hides the picture held under it. */
+  const [coveredPlay, setCoveredPlay] = useState<number>();
   const [replay, setReplay] = useState(0);
   useEffect(() => setMuted(props.muted ?? false), [props.muted]);
   useEffect(() => setVariant(props.variant ?? 0), [props.variant]);
@@ -695,6 +703,7 @@ export function StagePlayer(props: StagePlayerProps) {
 
   // A timeline's voice lowers the beds that are not its own too.
   const lowered = stage.voicePlaying || talkingPlay === playId;
+  const covered = coveredPlay === playId;
   const onPlayError = (message: string, code: StageErrorCode) => report.current(message, code);
   const bed = (channel: BedChannel) => {
     const state = stage[channel];
@@ -749,6 +758,7 @@ export function StagePlayer(props: StagePlayerProps) {
             key={`prev:${backdrop.previous.id}`}
             media={backdrop.previous}
             library={library}
+            covered={covered}
             transition={backdrop.transition}
             onError={onPlayError}
             leaving
@@ -759,6 +769,7 @@ export function StagePlayer(props: StagePlayerProps) {
             key={backdrop.media.id}
             media={backdrop.media}
             library={library}
+            covered={covered}
             transition={backdrop.transition}
             onError={onPlayError}
           />
@@ -826,7 +837,9 @@ export function StagePlayer(props: StagePlayerProps) {
           mood={mood}
           muted={muted}
           cameraMoves={props.cameraMoves === true}
+          page={props.page}
           resume={positionOf}
+          onCovered={() => setCoveredPlay(playId)}
           onBed={(channel) => dispatch({ type: "release", channel })}
           loop
           atMs={stage.timeline.join?.ms}

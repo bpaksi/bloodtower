@@ -1,5 +1,4 @@
-// How ink bats fly: the shape of `bats.json`, and where a bat is along its path. Pure. The title
-// page's `InkBats` and a beat's `bats` effect both fly by this (#1322).
+// How ink bats fly: the shape of `bats.json`, and where a bat is along its path. Pure (#1322).
 //
 // Paths are in the painting's own coordinates (x = px / 1920, y = px / 1080, y down), and were drawn
 // clear of the text and the buttons.
@@ -232,15 +231,35 @@ export type Bat = {
   readonly opacity: number;
 };
 
+/** The size of the page a picture fills, for a host whose own things lie over the painting. */
+export type PageSize = { readonly width: number; readonly height: number };
+
+/** At this shape or narrower a page is a tablet held upright. */
+const UPRIGHT_ASPECT = 3 / 4;
+
+/** Whether enough of a path is on the page, by the data's own rules. */
+export function pathFits(config: BatsConfig, path: BatPath, { width, height }: PageSize): boolean {
+  if (height <= 0 || width < config.schedule.disableBelowViewportWidthPx) return false;
+  const aspect = width / height;
+  return aspect >= path.minViewportAspect || (path.allowPortraitIpad && aspect <= UPRIGHT_ASPECT);
+}
+
 /**
  * The bat in the air `sinceMs` after its effect began, or `undefined` for an empty sky. One flies at
  * a time. `behind` says whether an image stands in front of it: without one, a path that goes behind
- * the tower is not flown. `pick` gives a steady number from 0 to 1 for each draw.
+ * the tower is not flown. `pick` gives a steady number from 0 to 1 for each draw. With `page`, the
+ * sky stays empty for a path that does not fit it: the draw is the same, so a page that changes size
+ * never moves a bat to another path.
  */
 export function batAt(
   config: BatsConfig,
   sinceMs: number,
-  options: { everyMs?: number | undefined; behind: boolean; pick: (index: number) => number },
+  options: {
+    everyMs?: number | undefined;
+    behind: boolean;
+    pick: (index: number) => number;
+    page?: PageSize | undefined;
+  },
 ): Bat | undefined {
   const paths = config.paths.filter((path) => options.behind || path.behindTowerU.length === 0);
   if (paths.length === 0) return undefined;
@@ -258,6 +277,7 @@ export function batAt(
   const path = paths[index];
   const seconds = (since % every) / 1000;
   if (path === undefined || seconds >= path.durationS) return undefined;
+  if (options.page !== undefined && !pathFits(config, path, options.page)) return undefined;
   const u = seconds / path.durationS;
   const at = pointAt(flattenPath(path), u);
   const bob = path.bobHeroPx.amplitude * Math.sin((seconds / path.bobHeroPx.periodS) * 2 * Math.PI);

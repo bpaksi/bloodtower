@@ -150,7 +150,13 @@ export const createBeatLights = <Log extends TowerLog>(options: {
     if (end !== "ok" && end !== "failed" && end !== "same") return end;
     if (command.capabilityId === "lighting.sequence") {
       // It ends by itself. The `rotation*` ones do not.
-      if (String(command.params.sequence).startsWith("rotation")) glow = before ?? new Map();
+      if (String(command.params.sequence).startsWith("rotation")) {
+        // What a beat lit itself is not from before it, and a second one keeps the first one's.
+        glow ??= new Map([
+          ...(before ?? []),
+          ...[...held].map(([name, light]) => [name, light.was ?? "off"] as const),
+        ]);
+      }
       return end;
     }
     if (!wanted) return end;

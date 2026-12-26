@@ -11,6 +11,7 @@ import {
   type Candidate,
   invalidCandidate,
   needsTimes,
+  openPicture,
   readCandidate,
   sha256,
   stackLayers,
@@ -83,6 +84,31 @@ async function samePainting(config: Config, row: Row, info: Candidate): Promise<
     );
 }
 
+/** A mask belongs to one painting too, and is exactly as large (EF-6). */
+async function maskFits(
+  root: string,
+  config: Config,
+  ws: Workspace,
+  painting: string,
+  info: Candidate,
+): Promise<void> {
+  const media = ws.rows.find((row) => row.key === `assets:${painting}`)?.media;
+  if (!media) return;
+  const bytes = await readMedia(config, media.pack, media.file);
+  // One from the piece's own page says nothing of a painting, so only its size can be checked.
+  if (info.made?.painting !== undefined && info.made.painting !== sha256(bytes))
+    throw new GfError(
+      "GF_NOT_EDITABLE",
+      "The painting changed after this mask was drawn on it. Make a new mask for the painting that is there now.",
+    );
+  const { width, height } = await openPicture(root, bytes);
+  if (info.width !== width || info.height !== height)
+    throw new GfError(
+      "GF_NOT_EDITABLE",
+      `This mask is ${info.width} × ${info.height}, and its painting is ${width} × ${height}. They have to be the same size.`,
+    );
+}
+
 // Caller serializes the entire operation, including the compile-on-save.
 export async function adopt(
   root: string,
@@ -107,6 +133,10 @@ export async function adopt(
     throw new GfError("GF_NOT_EDITABLE", "Only mouth pictures can be a mouth, and nothing else.");
   if (needsTimes(info))
     throw new GfError("GF_NOT_EDITABLE", "Say where each part of this line ends first.");
+  if (typeof asset.mask_of === "string") {
+    if (info.stack) throw new GfError("GF_NOT_EDITABLE", "A mask is one flat picture.");
+    await maskFits(root, config, ws, asset.mask_of, info);
+  }
   const files = info.stack ? await stackLayers(root, target, id) : [];
   if (info.stack) {
     if (asset.kind !== "image")

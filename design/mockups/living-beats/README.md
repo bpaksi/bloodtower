@@ -7,7 +7,7 @@ It is a reference for how things look and move, not code to copy as it stands.
 - `python3 build.py /tmp/demo.html` builds the page. Open it in a browser.
 - `demo.html.txt` is the source: one fragment shader for each painting, with shared `mist`, `flame` and `sparks` functions. It is kept as text so the code checks skip it.
 - `masks.py` cut the masks and lifted the fire out of the tavern painting. `stack.py` took the forest road apart. Both need Pillow, NumPy and OpenCV, and the first takes the packs' folder and a work folder.
-- `img/` holds the small pictures the page uses. They come from the landing page and the public base, Ruined Keep and Dracula packs.
+- `img/` *(archived)* held the 12 small WebP pictures the page uses (landing page, public base, Ruined Keep, and Dracula packs). Moved out of the repo to Bob's backup folder: `/Users/bobpaksi/Library/CloudStorage/OneDrive-Personal/Backups/BloodTower/design/mockups/living-beats/img/`. Copy that folder back locally to run `build.py`.
 
 Worth keeping from it:
 
@@ -18,4 +18,4 @@ Worth keeping from it:
 
 The campfire at full size is in `packs/workshop/art/`: the painting (`road.webp`), its four images back to front (`road-back`, `road-ground`, `road-trunks`, `road-stumps`) and the fire (`campfire.webp`, on black, for screen blending). The two trunks stand at 63% of the height and the two stumps at 90%.
 
-`player-beside-demo.webp` shows the demo on the left and the game's own player on the right at the same moments (#1321 to #1323).
+`player-beside-demo.webp` *(archived at `/Users/bobpaksi/Library/CloudStorage/OneDrive-Personal/Backups/BloodTower/design/mockups/living-beats/player-beside-demo.webp`)* shows the demo on the left and the game's own player on the right at the same moments (#1321 to #1323).
