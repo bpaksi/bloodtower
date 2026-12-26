@@ -21,6 +21,8 @@ import "@dark-tower/stage-player/styles/stage-player.css";
 | `motion.ts` | `posesAt`: where each image of a stack, or a flat picture, is at one moment. No pose shows an edge. |
 | `cast.ts` | `castTimeline`: the file each clip plays, with its pools drawn. |
 | `TimelinePlayer.tsx` | Plays one timeline from one clock. `<StagePlayer />` uses it for a beat that is a timeline, and ArtDesign's beat desk uses it alone. |
+| `TalkingFace.tsx` | The Keeper's talking face: a portrait with a whole picture for each mouth, by Rhubarb's timing. `avatar.ts` checks his files. It came from asset-studio (`talking-face.LICENSE`). |
+| `caption.ts` | The words of a line without its `[pause N]` markers. |
 | `StagePlayer.tsx` | The React component: timers, `<audio>` elements, volume ramps and the preview controls. |
 | `styles/stage-player.css` | Layer layout and the crossfade/fade keyframes. |
 

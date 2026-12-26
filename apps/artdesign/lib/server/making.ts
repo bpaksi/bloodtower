@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { mkdir, open, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, sep } from "node:path";
-import { type StackLayer, stackIssues } from "@dark-tower/pack-core";
+import { rootedTravel, type StackLayer, stackIssues } from "@dark-tower/pack-core";
 import {
   type EffectPart,
   isEffectPart,
@@ -789,7 +789,8 @@ export async function keepTake(take: PastedTake, keep: Keep): Promise<Candidate>
     for (const [at, image] of take.files.entries())
       layers.push({
         ...image,
-        travel: image.travel ?? travels[at] ?? 0,
+        // The ground and what stands on it have their travel worked out, never filled in.
+        travel: image.travel ?? rootedTravel(take.files, image) ?? travels[at] ?? 0,
         // No drift and a drift of nought are the same thing, and the pack has one way to say it.
         drift: image.drift || undefined,
         bytes: await read(image.file, PICTURE_MAX_BYTES),

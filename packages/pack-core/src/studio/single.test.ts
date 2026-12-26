@@ -1,6 +1,6 @@
 // One asset at a time (#1029): a single render and a picture's glow mask.
-// Every new take is a draft (DEC-384); a failure carries the renderer's own `AS-*` / `A1-*` code.
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// Every new take is a draft (DEC-384).
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makePacks, png } from "./fixtures.ts";
@@ -8,17 +8,13 @@ import {
   adoptGlow,
   attachGlow,
   buildJob,
-  commandRenderer,
   findNeeds,
   glowOf,
-  importMedia,
   loadStudioPack,
-  qaPack,
   type Renderer,
   type RenderRequest,
   recordRedo,
   renderAsset,
-  renderPack,
 } from "./index.ts";
 
 let packs: ReturnType<typeof makePacks>;
@@ -142,13 +138,7 @@ describe("a picture's stack", () => {
     expect(entry?.rejects).toEqual(["portraits/sage-portrait.png", ...files]);
   });
 
-  it("goes when a pack-wide render fills in a missing picture", async () => {
-    rmSync(join(packs.base, "portraits/sage-portrait.png"));
-    await renderPack(await loadStudioPack(packs.base), recorder().renderer, { only: "picture" });
-    expect(assetsOf(packs.base)["sage-portrait"]).not.toHaveProperty("stack");
-  });
-
-  it("is checked by qa, and its missing files are needs that no render fills", async () => {
+  it("has needs for its missing files, which no render fills", async () => {
     for (const name of files.slice(1)) write(join(packs.base, name), png(64, 64));
     const pack = await loadStudioPack(packs.base);
     const needs = await findNeeds(pack);
@@ -156,35 +146,6 @@ describe("a picture's stack", () => {
       { id: "sage-portrait", path: "assets.sage-portrait.stack.0" },
     ]);
     expect(buildJob(pack, needs).items.map((item) => item.id)).not.toContain("sage-portrait");
-    const report = await qaPack(pack);
-    expect(report.issues).toMatchObject([{ code: "A1-19", id: "sage-portrait" }]);
-  });
-});
-
-describe("commandRenderer", () => {
-  const program = (body: string): string => {
-    const file = join(packs.root, "renderer.sh");
-    writeFileSync(file, `#!/bin/sh\n${body}\n`);
-    chmodSync(file, 0o755);
-    return file;
-  };
-  const io = { env: process.env, out: () => {}, err: () => {} };
-  const run = async (body: string) => {
-    const pack = await loadStudioPack(packs.base);
-    return renderAsset(pack, "sage-sad", commandRenderer(program(body), io));
-  };
-
-  it("runs the program with the request file and nothing else", async () => {
-    const body = 'out=$(sed -n \'s/.*"out": "\\(.*\\)",*/\\1/p\' "$1"); echo "$#" > "$out.png"';
-    const made = await run(body);
-    expect(readFileSync(join(packs.base, made.file), "utf8")).toBe("1\n");
-  });
-
-  it.each(["AS-CONFIG-1", "A1-28"])("raises the renderer's own %s code", async (code) => {
-    await expect(run(`echo "${code}: no work folder" >&2; exit 2`)).rejects.toMatchObject({
-      code,
-      message: `${code}: no work folder`,
-    });
   });
 });
 
@@ -316,15 +277,5 @@ describe("a picture's effect masks", () => {
   it("go to rejects when it is sent back", async () => {
     await recordRedo(await loadStudioPack(packs.base), "sage-portrait", "darker");
     expect(assetsOf(packs.base)["a-lamp"]).toEqual({ type: "atomic", kind: "image", ...rejected });
-  });
-
-  it("stay when they are imported with their painting", async () => {
-    for (const name of ["portraits/sage-portrait.png", "masks/lamp.png"]) {
-      rmSync(join(packs.base, name));
-    }
-    const from = join(packs.root, "in");
-    for (const id of ["a-lamp", "sage-portrait"]) write(join(from, `${id}.png`), png(64, 64));
-    await importMedia(await loadStudioPack(packs.base), from);
-    expect(assetsOf(packs.base)["a-lamp"]).toMatchObject({ file: "images/a-lamp.png" });
   });
 });

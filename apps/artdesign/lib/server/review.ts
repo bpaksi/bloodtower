@@ -42,7 +42,10 @@ export async function assetRevision(
   if (!Array.isArray(asset.stack)) return own;
   const layers = [];
   for (const layer of asset.stack as StackLayer[])
-    layers.push([layer.name, layer.travel, layer.drift, await takeRevision(ws, layer.file)]);
+    layers.push([
+      ...[layer.name, layer.travel, layer.drift, layer.ground, layer.foot],
+      await takeRevision(ws, layer.file),
+    ]);
   return `${own}.${createHash("sha256").update(JSON.stringify(layers)).digest("hex")}`;
 }
 

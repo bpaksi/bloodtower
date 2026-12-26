@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { TowerMood } from "@dark-tower/pack-core";
+import type { Ground, TowerMood } from "@dark-tower/pack-core";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { GfError } from "../errors.ts";
 import type { Where } from "../make-prompt.ts";
@@ -69,6 +69,8 @@ export type StackFile = {
   name: string;
   travel: number;
   drift?: number | undefined;
+  ground?: Ground | undefined;
+  foot?: number | undefined;
   type: "png" | "webp";
   size: number;
   sha256: string;
@@ -167,6 +169,8 @@ export type LayerIn = {
   name: string;
   travel: number;
   drift?: number | undefined;
+  ground?: Ground | undefined;
+  foot?: number | undefined;
   /** What the file is called where it came from, to say which one is wrong. */
   file: string;
   bytes: Buffer;
@@ -219,11 +223,13 @@ export async function addStack(
       throw new GfError("GF_DROP_INVALID", `${layer.file} is over 16 MiB.`);
     const type = await layerOf(layer, at === 0);
     await refuseLookOnly(root, layer.bytes);
-    const { name, travel, drift, bytes } = layer;
+    const { name, travel, drift, ground, foot, bytes } = layer;
     stack.push({
       name,
       travel,
       ...(drift ? { drift } : {}),
+      ...(ground ? { ground } : {}),
+      ...(foot === undefined ? {} : { foot }),
       type,
       size: bytes.length,
       sha256: sha256(bytes),

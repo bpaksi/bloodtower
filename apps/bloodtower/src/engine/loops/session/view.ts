@@ -1199,7 +1199,7 @@ const buildHint = (state: ShellState): HintView | null => {
     caption: buildPlace(state) !== null,
     holdMs: AUTO_ADVANCE_MS,
     // TODO(CU/09): the narrator clips (Charon) are not recorded yet; `voiceId` stays null until
-    // asset-studio packs one per hint id, then it carries the hint id for the board to play.
+    // the pack has one per hint id, then it carries the hint id for the board to play.
     voiceId: null,
   };
 };

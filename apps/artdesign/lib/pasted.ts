@@ -1,5 +1,6 @@
 // The block a T3 skill prints for ArtDesign (#1301), read from whatever the author pasted. A block that
 // cannot be read is refused whole. One bad take in a good block is refused alone. Pure.
+import { type Ground, groundSchema } from "@dark-tower/pack-core";
 import { GfError } from "./errors.ts";
 import { isObject } from "./objects.ts";
 
@@ -8,6 +9,9 @@ export type StackImage = {
   file: string;
   travel?: number | undefined;
   drift?: number | undefined;
+  /** This image is the ground, or stands on it at `foot` (decision 0007). Then it needs no travel. */
+  ground?: Ground | undefined;
+  foot?: number | undefined;
 };
 /** What one take is made of. Files are named from the results folder. */
 export type TakeFiles =
@@ -91,11 +95,18 @@ function filesOf(take: Record<string, unknown>): TakeFiles | string {
         return "A stack has 3 or 4 images.";
       for (const item of files) {
         if (!isImage(item)) return "Each image of a stack needs a name and a file.";
-        const more = others(item, ["name", "file", "travel", "drift"]);
+        const more = others(item, ["name", "file", "travel", "drift", "ground", "foot"]);
         if (more.length > 0) return `“${more[0]}” does not belong in an image of a stack.`;
         for (const share of [item.travel, item.drift])
           if (share !== undefined && !(typeof share === "number" && share >= 0 && share <= 1))
             return `“${item.name}” has a travel or drift that is not a share of the picture.`;
+        if (
+          item.foot !== undefined &&
+          !(typeof item.foot === "number" && item.foot >= 0 && item.foot <= 1)
+        )
+          return `“${item.name}” has a foot that is not a height from 0 to 1.`;
+        if (item.ground !== undefined && !groundSchema.safeParse(item.ground).success)
+          return `“${item.name}” has a ground without its top, far and near as shares of the picture.`;
       }
       if (new Set(files.map((item) => item.name)).size < files.length)
         return "Two images of the stack have the same name.";
