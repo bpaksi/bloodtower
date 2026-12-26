@@ -297,9 +297,36 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
     await expect(waiting).toHaveText(new RegExp(`${heroName(now.hero)} is choosing`));
     await expect(
       board.locator(
-        "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img):not(.bt-scene-painting img)",
+        "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img):not(.bt-scene-painting img):not(.bt-v4-backdrop img)",
       ),
     ).toHaveCount(0);
+    // #1365: post-story TV backdrop uses the story pack's shell.play override and pauses while an
+    // inner stage beat plays inside the bronze frame, then resumes once idle.
+    await expect(board.locator(".bt-v4-backdrop")).toHaveAttribute("data-play-backdrop", "story");
+    await board.evaluate(() => {
+      const el = document.querySelector(".bt-v4-backdrop");
+      const seen: string[] = [];
+      if (el) {
+        const cur = el.getAttribute("data-play-backdrop-paused");
+        if (cur) seen.push(cur);
+        const obs = new MutationObserver(() => {
+          const next = el.getAttribute("data-play-backdrop-paused");
+          if (next && seen.at(-1) !== next) seen.push(next);
+        });
+        obs.observe(el, { attributes: true, attributeFilter: ["data-play-backdrop-paused"] });
+        (
+          window as unknown as {
+            __backdropPauseLog?: string[];
+            __backdropPauseObs?: MutationObserver;
+          }
+        ).__backdropPauseLog = seen;
+        (
+          window as unknown as {
+            __backdropPauseObs?: MutationObserver;
+          }
+        ).__backdropPauseObs = obs;
+      }
+    });
     await expect(board.locator("[data-still]")).toHaveCount(0);
     await expect(board.locator("[data-place]")).toHaveCount(0);
     await expect(board.locator("[data-waiting-dialog]")).toHaveCount(0);
@@ -354,6 +381,21 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
     expect(walked.hero).toBe(now.hero);
     await expect(device.locator("[data-move-map] button[data-action-id='end-turn']")).toBeVisible();
     await expect(board.locator("[data-waiting]")).toBeVisible();
+    await expect(board.locator(".bt-v4-backdrop")).toHaveAttribute(
+      "data-play-backdrop-paused",
+      "false",
+      { timeout: 15_000 },
+    );
+    const pauseLog = await board.evaluate(() => {
+      const win = window as unknown as {
+        __backdropPauseLog?: string[];
+        __backdropPauseObs?: MutationObserver;
+      };
+      win.__backdropPauseObs?.disconnect();
+      return win.__backdropPauseLog ?? [];
+    });
+    expect(pauseLog).toContain("true");
+    expect(pauseLog.at(-1)).toBe("false");
 
     const leftover = Number(walked.moves);
     expect(leftover).toBeGreaterThanOrEqual(1);
@@ -489,7 +531,7 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
           await expect(board.locator("[data-place]")).toHaveCount(0);
           await expect(
             board.locator(
-              "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img):not(.bt-scene-painting img)",
+              "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img):not(.bt-scene-painting img):not(.bt-v4-backdrop img)",
             ),
           ).toHaveCount(0);
         } else {

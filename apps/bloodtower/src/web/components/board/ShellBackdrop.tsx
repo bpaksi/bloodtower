@@ -122,27 +122,33 @@ export function usePlayBackdrop(packId: string | null): PlayShell {
     }
     const found = playShellBeat(active);
     if ("why" in found) return { kind: "missing", failed: false, why: found.why };
-    if (found.painting === broken) return { kind: "missing", failed: true };
-    // Keep the cached base library when resolving the base default so loading a story pack without
-    // a `shell.play` override does not restart the backdrop beat.
-    const resolvedLibrary =
+    // Keep the cached base pack (both library and painting) when resolving the base default so
+    // loading a story pack without a `shell.play` override never restarts the backdrop beat or
+    // mixes a story-replaced painting with the base library.
+    const baseFound =
       found.source === "base" && basePack !== null && basePack !== "failed"
+        ? playShellBeat(basePack)
+        : null;
+    const resolved = baseFound !== null && !("why" in baseFound) ? baseFound : found;
+    const resolvedLibrary =
+      baseFound !== null && !("why" in baseFound) && basePack !== null && basePack !== "failed"
         ? basePack.library
         : active.library;
+    if (resolved.painting === broken) return { kind: "missing", failed: true };
     return {
       kind: "beat",
-      source: found.source,
+      source: resolved.source,
       library: resolvedLibrary,
-      ref: found.ref,
-      painting: found.painting,
+      ref: resolved.ref,
+      painting: resolved.painting,
       onPaintingError: () => {
         void reportPageLog({
           level: "error",
           code: SHELL_BACKDROP_LOAD,
-          message: `The painting ${found.painting} of ${PLAY_BACKDROP_BEAT} could not be loaded, so a warning state shows.`,
+          message: `The painting ${resolved.painting} of ${PLAY_BACKDROP_BEAT} could not be loaded, so a warning state shows.`,
           source: "board",
         });
-        setBroken(found.painting);
+        setBroken(resolved.painting);
       },
     };
   }, [stagePack, basePack, broken]);

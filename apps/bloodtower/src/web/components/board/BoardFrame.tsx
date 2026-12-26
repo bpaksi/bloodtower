@@ -64,13 +64,19 @@ export function BoardBackdropV4({
           <div className="bt-v4-fog" aria-hidden="true" />
           <div className="bt-v4-corners" aria-hidden="true" />
           {failed ? (
-            <p
-              className="bt-shell-missing-message"
-              role="alert"
-              data-play-backdrop-warning="BT-SHELL-LOAD"
+            <div
+              className="bt-shell-missing"
+              data-shell-missing="failed"
+              data-shell-warning-code="BT-SHELL-LOAD"
             >
-              Play backdrop artwork could not be loaded (BT-SHELL-LOAD).
-            </p>
+              <p
+                className="bt-shell-missing-message"
+                role="alert"
+                data-play-backdrop-warning="BT-SHELL-LOAD"
+              >
+                Play backdrop artwork could not be loaded (BT-SHELL-LOAD).
+              </p>
+            </div>
           ) : null}
         </>
       )}
