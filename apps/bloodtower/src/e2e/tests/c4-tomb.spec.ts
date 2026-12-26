@@ -232,7 +232,7 @@ const startGame = async (
     `button[data-setting="party-size"][data-option="n-${party.length}"][data-action="set"]`,
   );
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [...party]);
   await act(pad, "continue-claim-heroes", "continue");

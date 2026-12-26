@@ -1,6 +1,7 @@
 "use client";
 
 import type { BoardView, PieceCheckView } from "bloodtower-protocols";
+import { useEffect, useState } from "react";
 import { joinWarning } from "../../lib/boardView";
 import { JoinQr } from "../../lib/qr";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
@@ -23,11 +24,18 @@ import {
   volumeLine,
   waitingFor,
 } from "../../lib/startupBoard";
+import { PortraitCard } from "../PortraitCard";
 import { BoardBackdrop } from "./BoardBackdrop.tsx";
 import { DialogFrame } from "./DialogFrame";
 import { GameStats } from "./GameStats.tsx";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
-import { HeroCard } from "./HeroCard";
+import {
+  HERO_UNAVAILABLE,
+  heroClassWord,
+  heroField,
+  heroPortraitSrc,
+  type PoolHero,
+} from "./HeroCard";
 import { SettingsStage } from "./SettingsStage.tsx";
 import { SetupListPanel } from "./SetupListPanel.tsx";
 import { SharedHelp } from "./SharedHelp.tsx";
@@ -153,7 +161,18 @@ function DoorPeek({ door, side }: { door: StoryDoor; side: "previous" | "next" }
 }
 
 function VolumePanel({ line, live }: { line: string; live: boolean }) {
-  const text = <p className="bt-startup-cue bt-volume-line">{line}</p>;
+  const text = (
+    <>
+      <p className="bt-kicker" data-volume-scope="tower">
+        Tower volume
+      </p>
+      <p className="bt-startup-cue bt-volume-line">{line}</p>
+      <p className="bt-startup-cue" data-volume-note="">
+        Sets the physical Tower’s speaker (not TV levels). Current Tower volume: unavailable until
+        kept.
+      </p>
+    </>
+  );
   return (
     <div data-startup-panel="volume" data-volume-live={live ? "true" : "false"}>
       {live ? (
@@ -169,7 +188,9 @@ function VolumePanel({ line, live }: { line: string; live: boolean }) {
 
 function PickStoryPanel({ view }: { view: BoardView }) {
   const volume = volumeLine(view);
-  if (volume) return <VolumePanel line={volume.line} live={volume.live} />;
+  if (volume) {
+    return <VolumePanel line={volume.line} live={volume.live} />;
+  }
   const { focus, previous, next } = doorFrame(storyDoors(view));
   const wide = previous != null || next != null;
   return (
@@ -246,6 +267,9 @@ function TowerChoicePanel({ view }: { view: BoardView }) {
         </p>
       ) : null}
       <p className="bt-startup-cue">{publicLine(view)}</p>
+      <p className="bt-startup-cue" data-tower-options="">
+        On an iPad: Select Tower, then Calibrate Tower — or Play without the Tower.
+      </p>
     </div>
   );
 }
@@ -267,9 +291,69 @@ function TowerWakePanel({ view }: { view: BoardView }) {
   );
 }
 
+const HERO_CAROUSEL_MS = 5_000;
+
+function HeroPeek({ hero, side }: { hero: PoolHero; side: "previous" | "next" }) {
+  return (
+    <aside
+      className="bt-carousel-peek bt-hero-carousel-peek"
+      data-carousel-side={side}
+      data-hero-peek={hero.id}
+      data-held={hero.held ? "true" : "false"}
+    >
+      <PortraitCard src={heroPortraitSrc(hero.id)} name={hero.name} label={hero.name} compact />
+      <p>{hero.name}</p>
+    </aside>
+  );
+}
+
+function HeroFocus({ hero }: { hero: PoolHero }) {
+  return (
+    <article
+      className="bt-carousel-focus bt-hero-carousel-focus"
+      data-hero-focus={hero.id}
+      data-held={hero.held ? "true" : "false"}
+      aria-current="true"
+    >
+      <PortraitCard src={heroPortraitSrc(hero.id)} name={hero.name} label={hero.name} />
+      <h2>{hero.name}</h2>
+      <p className="bt-claim-state" data-hero-claim-state="">
+        {hero.held ? "Picked" : "Open"}
+      </p>
+      <p className="bt-carousel-tagline" data-hero-bio="">
+        <span data-card-class="">{heroClassWord(hero.role)}</span> ·{" "}
+        <span data-card-fight="">{heroField("Fight", hero.fight)}</span> ·{" "}
+        <span data-card-hp="">{heroField("Hit points", hero.hitPoints)}</span> ·{" "}
+        <span data-card-line="">{hero.ability ?? HERO_UNAVAILABLE}</span>
+      </p>
+    </article>
+  );
+}
+
 function ClaimPanel({ view }: { view: BoardView }) {
-  const join = joinFromBoard(view);
   const ask = claimAsk(view);
+  const heroes = view.heroes;
+  const [focusIndex, setFocusIndex] = useState(0);
+
+  useEffect(() => {
+    if (heroes.length < 2) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    const timer = setInterval(() => {
+      setFocusIndex((index) => (index + 1) % heroes.length);
+    }, HERO_CAROUSEL_MS);
+    return () => clearInterval(timer);
+  }, [heroes.length]);
+
+  const safeIndex = heroes.length > 0 ? focusIndex % heroes.length : 0;
+  const focused = heroes[safeIndex] ?? null;
+  const previous =
+    heroes.length > 2 ? (heroes[(safeIndex - 1 + heroes.length) % heroes.length] ?? null) : null;
+  const next = heroes.length > 1 ? (heroes[(safeIndex + 1) % heroes.length] ?? null) : null;
+
   return (
     <div data-startup-panel="claim-heroes" data-party-full={ask.left === 0 ? "true" : "false"}>
       <p className="bt-kicker">The party</p>
@@ -277,10 +361,33 @@ function ClaimPanel({ view }: { view: BoardView }) {
       <p className="bt-startup-progress" data-claim-count="" data-claim-left={ask.left}>
         {claimCount(view)}
       </p>
-      {join ? <JoinBlock code={join.code} url={join.url} large /> : null}
-      <ul className="bt-hunter-roster">
-        {view.heroes.map((hero) => (
-          <HeroCard key={hero.id} hero={hero} />
+      {focused ? (
+        <div
+          className={previous || next ? "bt-carousel bt-hero-carousel" : "bt-door bt-hero-carousel"}
+          data-hero-carousel=""
+        >
+          {previous ? <HeroPeek hero={previous} side="previous" /> : null}
+          <HeroFocus hero={focused} />
+          {next ? <HeroPeek hero={next} side="next" /> : null}
+        </div>
+      ) : null}
+      <ul className="bt-hunter-roster bt-hero-roster-strip">
+        {heroes.map((hero) => (
+          <li
+            key={hero.id}
+            className="bt-hero-roster-pill"
+            data-hero={hero.id}
+            data-held={hero.held ? "true" : "false"}
+          >
+            <span>{hero.name}</span>
+            <span className="bt-claim-state">{hero.held ? "Picked" : "Open"}</span>
+            <span className="bt-visually-hidden">
+              <span data-card-class="">{heroClassWord(hero.role)}</span>{" "}
+              <span data-card-fight="">{heroField("Fight", hero.fight)}</span>{" "}
+              <span data-card-hp="">{heroField("Hit points", hero.hitPoints)}</span>{" "}
+              <span data-card-line="">{hero.ability ?? HERO_UNAVAILABLE}</span>
+            </span>
+          </li>
         ))}
       </ul>
     </div>

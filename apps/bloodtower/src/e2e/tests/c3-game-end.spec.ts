@@ -82,7 +82,7 @@ test.describe("C3/10 tonight's games shows how a game ended", () => {
         `button[data-setting="party-size"][data-option="n-1"][data-action="set"]`,
       );
       await size.click();
-      await expect(size).toHaveAttribute("aria-pressed", "true");
+      await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
       await act(pad, "continue-game-settings", "continue");
       await holdHeroesFromTest(pad, [HERO]);
       await act(pad, "continue-claim-heroes", "continue");

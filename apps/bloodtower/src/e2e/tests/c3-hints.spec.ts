@@ -31,8 +31,10 @@ const openSettings = async (browser: Browser, testInfo: TestInfo) => {
   await pad.goto(`/join?code=${session.host.joinCode}`);
   await enterWithoutTower(pad);
   await act(pad, "continue-pick-story-test", "continue");
-  // The press is taken before the Game settings view is on screen; wait for it before reading rows.
+  // The press is taken before the Game settings view is on screen; wait for it, then step past
+  // party-size to the Hints page (#1095: one setting per iPad page).
   await untilScreen(pad, "game-settings");
+  await pad.locator('button[data-setting="party-size"][data-option="n-4"]').click();
   await expect(pad.locator('main.bt-device div[data-setting="hints"]')).toBeVisible();
   return { session, context, pad, board };
 };
@@ -78,17 +80,12 @@ const walkIntoBuilding = async (pad: Page, board: Page) => {
   throw new Error("Never reached a building.");
 };
 
-test("EV-01 EV-14 Hints is a Game settings row, on by default, mirrored on the board", async ({
+test("EV-01 EV-14 Hints is a Game settings page, on by default, mirrored on the board", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(120_000);
   const { session, context, pad, board } = await openSettings(browser, testInfo);
   try {
-    const rows = pad.locator("main.bt-device div[data-setting]");
-    const ids = await rows.evaluateAll((nodes) =>
-      nodes.map((node) => node.getAttribute("data-setting")),
-    );
-    expect(ids.indexOf("hints")).toBeGreaterThan(ids.indexOf("party-size"));
     const on = pad.locator('button[data-setting="hints"][data-option="on"]');
     const off = pad.locator('button[data-setting="hints"][data-option="off"]');
     await expect(on).toHaveText("On");
@@ -96,15 +93,12 @@ test("EV-01 EV-14 Hints is a Game settings row, on by default, mirrored on the b
     await expect(on).toHaveAttribute("aria-pressed", "true");
     const mirror = board.locator('[data-setting="hints"] [data-setting-value]');
     await expect(mirror).toHaveText("On");
-    await off.click();
-    await expect(off).toHaveAttribute("aria-pressed", "true");
-    await expect(mirror).toHaveText("Off");
-    await on.click();
-    await expect(mirror).toHaveText("On");
     await pad.screenshot({ path: testInfo.outputPath("settings-ipad.png") });
     await board.screenshot({ path: testInfo.outputPath("settings-board.png") });
 
-    // Set at setup only: no Hints control anywhere in the gear once the game runs.
+    // Picking On advances out of Game settings; set at setup only (no Hints control in gear).
+    await on.click();
+    await expect(board.locator("[data-settings-subtitle]")).toHaveText("4 players · Hints on");
     await beginPlay(pad);
     await pad.locator('[data-action="menu"]').click();
     await expect(pad.locator("[data-menu]")).not.toContainText("Hints");
@@ -150,7 +144,7 @@ test("EV-05 with Hints off no hint shows and the step is on at once", async ({
   const { session, context, pad, board } = await openSettings(browser, testInfo);
   try {
     await pad.locator('button[data-setting="hints"][data-option="off"]').click();
-    await expect(board.locator('[data-setting="hints"] [data-setting-value]')).toHaveText("Off");
+    await expect(board.locator("[data-settings-subtitle]")).toHaveText("4 players · Hints off");
     await beginPlay(pad);
     await walkIntoBuilding(pad, board);
     await expect(pad.locator('button[data-action-id="leave"]:enabled')).toHaveCount(1);

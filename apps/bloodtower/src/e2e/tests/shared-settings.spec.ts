@@ -66,85 +66,50 @@ const open = async (browser: Browser, testInfo: TestInfo) => {
 };
 
 const stage = (tv: Page) => tv.locator("[data-setting-focus]");
-const party = (pad: Page) => pad.getByRole("slider", { name: "Party size" });
-const hints = (pad: Page) => pad.getByRole("switch", { name: "Hints" });
 
-test.describe("#1180 shared settings", { tag: "@ipad-only" }, () => {
-  test("two iPads, touch and keys, and the TV tell one story", async ({ browser }, testInfo) => {
+test.describe("#1095 one setting per iPad page and progressive TV subtitle", {
+  tag: "@ipad-only",
+}, () => {
+  test("one setting per page, selected state, no Continue, Back stays, and TV subtitle fills in", async ({
+    browser,
+  }, testInfo) => {
     test.setTimeout(90_000);
-    const { one, two, tv, close } = await open(browser, testInfo);
+    const { one, tv, close } = await open(browser, testInfo);
     try {
-      // The TV opens on the party, with every size the story allows.
-      await expect(stage(tv)).toHaveAttribute("data-setting", "party-size");
-      await expect(stage(tv).locator(".bt-dial-numeral")).toHaveText(["1", "2", "3", "4"]);
+      // Page 1: Party size only, no Continue button, TV shows story header with no unchosen subtitle.
+      await expect(one.locator('.bt-pick[data-setting="party-size"]')).toBeVisible();
+      await expect(one.locator('.bt-pick[data-setting="hints"]')).toHaveCount(0);
+      await expect(one.locator('button[data-prompt-id="continue-game-settings"]')).toHaveCount(0);
       await expect(tv.locator("[data-settings-story]")).not.toBeEmpty();
-      await expect(party(one)).toHaveAttribute("aria-valuetext", "4 heroes");
-      await expect(party(one)).toHaveAttribute("aria-valuemin", "1");
-      await expect(party(one)).toHaveAttribute("aria-valuemax", "4");
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveCount(0);
+      await expect(stage(tv)).toHaveAttribute("data-setting", "party-size");
       await shoot(tv, testInfo, "tv-party.png");
       await shoot(one, testInfo, "ipad-landscape.png");
-      await shoot(two, testInfo, "ipad-portrait.png");
 
-      // Touch: two quick steps down are two steps, on this iPad at once and then everywhere.
-      const down = one.locator('[data-dial-step="down"]');
-      await down.tap();
-      await down.tap();
-      await expect(party(one)).toHaveAttribute("aria-valuenow", "2");
-      await expect(stage(tv).locator("[data-setting-value]")).toHaveText("2");
-      await expect(party(two)).toHaveAttribute("aria-valuenow", "2");
-
-      // Keys on the other iPad: a step, both ends, and no step past the story's limits.
-      await party(two).focus();
-      await two.keyboard.press("ArrowRight");
-      await expect(stage(tv).locator("[data-setting-value]")).toHaveText("3");
-      await two.keyboard.press("End");
-      await two.keyboard.press("ArrowRight");
-      await expect(stage(tv).locator("[data-setting-value]")).toHaveText("4");
-      await two.keyboard.press("Home");
-      await two.keyboard.press("ArrowLeft");
-      await expect(stage(tv).locator("[data-setting-value]")).toHaveText("1");
-      await expect(party(one)).toHaveAttribute("aria-valuetext", "1 hero");
-      await expect(one.locator('[data-dial-step="down"]')).toBeDisabled();
-
-      // A finger drawn along the dial, from the first stop to the third.
-      const box = await one.locator(".bt-dial-stage").boundingBox();
-      const to = await one.locator('button[data-option="n-3"]').boundingBox();
-      if (!box || !to) throw new Error("No dial.");
-      await one.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.7);
-      await one.mouse.down();
-      await one.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-      await one.mouse.up();
-      await expect(stage(tv).locator("[data-setting-value]")).toHaveText("3");
-      await expect(party(two)).toHaveAttribute("aria-valuenow", "3");
-
-      // Reaching for Hints brings it forward on the TV before anything in it changes.
-      await hints(two).focus();
+      // Picking 3 players advances to page 2 (Hints) and fills the TV subtitle.
+      await one.locator('button[data-setting="party-size"][data-option="n-3"]').tap();
+      await expect(one.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
+      await expect(one.locator('.bt-pick[data-setting="party-size"]')).toHaveCount(0);
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("3 players");
       await expect(stage(tv)).toHaveAttribute("data-setting", "hints");
-      await expect(stage(tv).locator('[data-stage-option="on"]')).toHaveAttribute(
-        "data-chosen",
-        "true",
-      );
-      await expect(one.locator('.bt-pick[data-setting="hints"]')).toHaveAttribute(
-        "data-on-tv",
-        "true",
-      );
-      await two.keyboard.press("Space");
-      await expect(hints(two)).toHaveAttribute("aria-checked", "false");
-      await expect(stage(tv).locator("[data-setting-value]")).toHaveText("Off");
-      await expect(hints(one)).toHaveAttribute("aria-checked", "false");
-      await expect(tv.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText("3");
       await shoot(tv, testInfo, "tv-hints.png");
-      await hints(one).tap();
-      await expect(stage(tv).locator("[data-setting-value]")).toHaveText("On");
 
-      // On to the party and Back: what the table chose is still chosen, on all three.
-      await act(one, "continue-game-settings", "continue");
-      await untilScreen(two, "claim-heroes");
-      await two.locator('button[data-action="back"]').click();
-      await untilScreen(one, "game-settings");
-      await expect(party(one)).toHaveAttribute("aria-valuenow", "3");
-      await expect(party(two)).toHaveAttribute("aria-valuenow", "3");
-      await expect(tv.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText("3");
+      // Back returns to page 1 with 3 players visibly selected.
+      await one.getByRole("button", { name: "Back" }).tap();
+      await expect(one.locator('.bt-pick[data-setting="party-size"]')).toBeVisible();
+      await expect(
+        one.locator('button[data-setting="party-size"][data-option="n-3"]'),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Pick 2 players, then Hints On -> TV shows full subtitle briefly before advancing to claim-heroes.
+      await one.locator('button[data-setting="party-size"][data-option="n-2"]').tap();
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("2 players");
+      await one.locator('button[data-setting="hints"][data-option="on"]').tap();
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("2 players · Hints on");
+      await untilScreen(one, "claim-heroes");
+      await expect(tv.locator("[data-join-corner]")).toHaveCount(1);
+      await expect(tv.locator("[data-hero-carousel]")).toBeVisible();
+      await shoot(tv, testInfo, "tv-claim-carousel.png");
     } finally {
       await close();
     }

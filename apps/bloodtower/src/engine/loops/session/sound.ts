@@ -80,6 +80,9 @@ export const answerVolume = (
   }
   if (own.played === null) return;
   state.keptVolume = own.played;
+  if (own.played === 0 || own.played === 1 || own.played === 2) {
+    state.towerVolume = own.played;
+  }
   state.sound = { ...state.sound, [deviceId]: { ...own, phase: "done" } };
 };
 

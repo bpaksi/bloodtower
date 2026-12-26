@@ -8,7 +8,7 @@ import {
   type PieceCheckView,
   TV_DELAY_STEPS,
 } from "bloodtower-protocols";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { leadAt } from "../../lib/questLeads.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { SKULL_COUNT_PROMPT } from "../../lib/skullCount.ts";
@@ -433,17 +433,27 @@ function GearDevicePanel({
       ) : null}
       {gear.panel === "volume" ? (
         <div className="mt-6 flex flex-col gap-3">
-          {([0, 1, 2] as const).map((level) => (
-            <button
-              key={level}
-              type="button"
-              className="bt-secondary"
-              disabled={!live}
-              onClick={() => send("pick", { pick: `Volume ${level}`, volume: level })}
-            >
-              {`Volume ${level}`}
-            </button>
-          ))}
+          <p className="text-base text-[var(--bt-muted)]" data-volume-scope="tower">
+            Tower volume — sets the physical Tower’s speaker (not TV levels). Current Tower volume:{" "}
+            {gear.volume === undefined ? "unavailable" : `Volume ${gear.volume}`}.
+            {gear.picked ? ` Selected to test: ${gear.picked}.` : ""}
+          </p>
+          {([0, 1, 2] as const).map((level) => {
+            const picked = gear.picked === `Volume ${level}`;
+            return (
+              <button
+                key={level}
+                type="button"
+                className="bt-secondary"
+                aria-pressed={picked}
+                data-selected={picked ? "true" : "false"}
+                disabled={!live}
+                onClick={() => send("pick", { pick: `Volume ${level}`, volume: level })}
+              >
+                {`Volume ${level}`}
+              </button>
+            );
+          })}
           <button
             type="button"
             className="bt-secondary"
@@ -471,7 +481,7 @@ function GearDevicePanel({
             disabled={!live}
             onClick={() => send("try-another")}
           >
-            Try another
+            Play another level
           </button>
         </div>
       ) : null}
@@ -1081,7 +1091,7 @@ function HeroPick({
   const swap = !yours && !taken && partyFull && canSwap;
   const action = yours ? "release" : swap ? "swap" : "take";
   const label = yours
-    ? `Put back ${hero.name}`
+    ? `Deselect ${hero.name}`
     : taken
       ? `${hero.name} is taken`
       : swap
@@ -1095,6 +1105,7 @@ function HeroPick({
       data-action="take"
       data-hold={action}
       data-claim={hero.claim ?? "open"}
+      data-selected={yours ? "true" : "false"}
       aria-pressed={yours}
       disabled={!live || taken || (partyFull && !yours && !swap)}
       onClick={() => onHold(hero.id, action)}
@@ -1126,10 +1137,44 @@ export function CoreDeviceScreen({
   /** The step "A building fell" was opened on, its day and Done press; null while it is closed. */
   const [fellStep, setFellStep] = useState<string | null>(null);
   if (fellStep !== null && !view.table?.fallenPick) setFellStep(null);
+  /** The Tower volume level pressed on this iPad during the startup volume step (#1094). */
+  const [selectedVolume, setSelectedVolume] = useState<string | null>(null);
+  /** Which game-setting page this iPad is on (#1095): one setting per page. */
+  const [settingPage, setSettingPage] = useState(0);
+  const [settingAdvancing, setSettingAdvancing] = useState(false);
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const cancelSettingAdvance = () => {
+    if (advanceTimerRef.current !== null) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    setSettingAdvancing(false);
+  };
+  if (settingPage !== 0 && view.screen !== "game-settings") {
+    setSettingPage(0);
+  }
+  if (settingAdvancing && view.screen !== "game-settings") {
+    cancelSettingAdvance();
+  }
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current !== null) clearTimeout(advanceTimerRef.current);
+    };
+  }, []);
+  /** Which hero is focused in the iPad join carousel (#1097). */
+  const [heroIndex, setHeroIndex] = useState(0);
+  if (heroIndex !== 0 && view.screen !== "claim-heroes") {
+    setHeroIndex(0);
+  }
   const volumes = view.actions.filter((action) => action.actionId === "volume-play");
   const keep = view.actions.find((action) => action.actionId === "volume-keep");
   const tryAnother = view.actions.find((action) => action.actionId === "volume-again");
   const soundStep = view.screen === "pick-story" && volumes.length > 0;
+  if (selectedVolume !== null && !soundStep) {
+    setSelectedVolume(null);
+  }
   const actions = drawnActions(view).filter((action) => !isSoundAction(action));
   const onSessionScreen = view.screen === "session";
   // The session screen draws its own Back inside the question; Pick story's Continue has its own place.
@@ -1178,7 +1223,13 @@ export function CoreDeviceScreen({
   const abandon = actions.find((action) => action.promptId === "menu-abandon" && action.open);
   const isPinned = (action: OfferedAction) =>
     action.actionId === "continue" || action.label.trim().toLowerCase() === "cancel";
-  const pinned = body.filter(isPinned);
+  const settingsList = view.settings ?? [];
+  const pagedSettings = view.screen === "game-settings" && settingsList.length > 0;
+  const settingsContinue = pagedSettings
+    ? body.find((action) => action.actionId === "continue")
+    : undefined;
+  // #1095: Game settings has no Continue button when settings are shown one per page.
+  const pinned = pagedSettings ? [] : body.filter(isPinned);
   const acting = view.table?.groups.find((group) => group.heroId === view.table?.actingHeroId);
   const inside = acting?.inside === true;
   const skullActions = view.screen === "play" ? actions.filter(isSkullButton) : [];
@@ -1206,6 +1257,14 @@ export function CoreDeviceScreen({
   const party = pickMatch ? Number(pickMatch[2]) : 0;
   const partyFull = pickMatch != null && party > 0 && seated >= party;
   const towerRoll = body.find((action) => action.promptId.startsWith("tower-spin-"));
+  const towerActionLabel = (action: OfferedAction): string => {
+    if (action.promptId === "tower-connect") return "Select Tower";
+    if (action.promptId === "tower-calibrate" && action.actionId === "tower-calibrate") {
+      return "Calibrate Tower";
+    }
+    if (action.actionId === "play-without-tower") return "Play without the Tower";
+    return action.label;
+  };
   const renderAction = (action: OfferedAction) => {
     const icon = action.actionId === "walk" ? "" : iconFor(action.actionId);
     // #1192: a space with a quest on it says which, on the way there and at its door.
@@ -1241,7 +1300,7 @@ export function CoreDeviceScreen({
             {icon}
           </span>
         ) : null}
-        {action.label}
+        {towerActionLabel(action)}
         {lead ? (
           <span className="bt-lead-name" data-lead={lead.questId}>
             {lead.name}
@@ -1317,6 +1376,12 @@ export function CoreDeviceScreen({
 
   if (soundStep) {
     // Pick story opens on the volume step on the connect track (DEC-903). No iPad plays sound.
+    // On the startup volume step, no volume has been kept yet; never show the engine's unconfirmed
+    // default as a current kept volume (#1094).
+    const chosenLabel =
+      selectedVolume !== null
+        ? (volumes.find((action) => action.promptId === selectedVolume)?.label ?? selectedVolume)
+        : null;
     return (
       <main
         {...screenMark(DEVICE_SCREEN, "pick-story-sound", { volumes: volumes.length })}
@@ -1330,27 +1395,43 @@ export function CoreDeviceScreen({
           {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
           {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
           <>
+            <p className="bt-kicker" data-volume-scope="tower">
+              Tower volume
+            </p>
             <p className="mt-2 text-lg" data-step-instruction="">
               {VOLUME_LINE}
             </p>
+            <p className="mt-2 text-base text-[var(--bt-muted)]" data-volume-state="" role="status">
+              Sets the physical Tower’s speaker (not TV levels). Current Tower volume: unavailable.
+              {/* @bt-visual-ignore: chosen volume updates after pressing a level */}
+              {chosenLabel ? ` Chosen to test: ${chosenLabel}.` : " Press a level to hear it."}
+            </p>
             <div className="mt-6 flex flex-col gap-3">
-              {volumes.map((action) => (
-                <button
-                  key={action.promptId}
-                  type="button"
-                  className="bt-secondary"
-                  data-prompt-id={action.promptId}
-                  data-action-id={action.actionId}
-                  data-action={action.actionId}
-                  disabled={!live}
-                  onClick={() => onAct(action.promptId, action.actionId)}
-                >
-                  {action.label}
-                </button>
-              ))}
+              {volumes.map((action) => {
+                const picked = selectedVolume === action.promptId;
+                return (
+                  <button
+                    key={action.promptId}
+                    type="button"
+                    className="bt-secondary"
+                    data-prompt-id={action.promptId}
+                    data-action-id={action.actionId}
+                    data-action={action.actionId}
+                    aria-pressed={picked}
+                    data-selected={picked ? "true" : "false"}
+                    disabled={!live}
+                    onClick={() => {
+                      setSelectedVolume(action.promptId);
+                      onAct(action.promptId, action.actionId);
+                    }}
+                  >
+                    {action.label}
+                  </button>
+                );
+              })}
             </div>
             <div className="mt-6 flex gap-3">
-              {/* @bt-visual-ignore: Keep and Try another are the host's offered buttons */}
+              {/* @bt-visual-ignore: Keep and Play another level are the host's offered buttons */}
               {keep ? (
                 <button
                   type="button"
@@ -1364,7 +1445,7 @@ export function CoreDeviceScreen({
                   {keep.label}
                 </button>
               ) : null}
-              {/* @bt-visual-ignore: Keep and Try another are the host's offered buttons */}
+              {/* @bt-visual-ignore: Keep and Play another level are the host's offered buttons */}
               {tryAnother ? (
                 <button
                   type="button"
@@ -1373,9 +1454,12 @@ export function CoreDeviceScreen({
                   data-action-id={tryAnother.actionId}
                   data-action={tryAnother.actionId}
                   disabled={!live}
-                  onClick={() => onAct(tryAnother.promptId, tryAnother.actionId)}
+                  onClick={() => {
+                    setSelectedVolume(null);
+                    onAct(tryAnother.promptId, tryAnother.actionId);
+                  }}
                 >
-                  {tryAnother.label}
+                  Play another level
                 </button>
               ) : null}
             </div>
@@ -1713,7 +1797,34 @@ export function CoreDeviceScreen({
             ) : null}
             {/* @bt-visual-ignore: the settings are the "game-settings" look */}
             {view.screen === "game-settings" && view.settings ? (
-              <SettingsPicker view={view} live={live} onAct={onAct} />
+              <SettingsPicker
+                view={view}
+                pageIndex={settingPage}
+                live={live && !settingAdvancing}
+                onAct={onAct}
+                onAdvance={() => {
+                  if (settingAdvancing) return;
+                  if (settingPage < settingsList.length - 1) {
+                    setSettingAdvancing(true);
+                    setSettingPage((page) => page + 1);
+                    // Short lock prevents a double-tap on page 1 from also selecting page 2.
+                    advanceTimerRef.current = setTimeout(() => {
+                      setSettingAdvancing(false);
+                      advanceTimerRef.current = null;
+                    }, 220);
+                  } else if (settingsContinue) {
+                    setSettingAdvancing(true);
+                    // Brief pause so the TV visibly displays the final choice in its subtitle (#1095).
+                    // Always clear the lock when the timer fires so a disconnect never strands the iPad.
+                    const { promptId, actionId } = settingsContinue;
+                    advanceTimerRef.current = setTimeout(() => {
+                      advanceTimerRef.current = null;
+                      setSettingAdvancing(false);
+                      if (liveRef.current) onAct(promptId, actionId);
+                    }, 550);
+                  }
+                }}
+              />
             ) : null}
             {acting?.fallen && showMoveMap ? <FallenNote building={acting.building} /> : null}
             {view.table ? (
@@ -1732,40 +1843,141 @@ export function CoreDeviceScreen({
                 ))}
               </ul>
             ) : null}
-            {view.heroes.map((hero) => (
-              <section
-                key={hero.id}
-                className="mt-4"
-                data-hero-panel={hero.id}
-                hidden={ownHead || view.chance?.rolling === true}
-              >
-                <h2 className="text-lg font-medium">{hero.name}</h2>
-                {picking ? (
-                  <p className="text-[var(--bt-muted)]" data-claim-state={hero.claim ?? "open"}>
-                    {hero.claim === "yours"
-                      ? "this iPad"
-                      : hero.claim === "taken"
-                        ? "another iPad"
-                        : "unclaimed"}
-                  </p>
-                ) : null}
-                {hero.lines.map((line) => (
-                  <p key={line.id} className="text-[var(--bt-muted)]" data-private-line={line.id}>
-                    {line.text}
-                  </p>
+            {pickParty && view.heroes.length > 0
+              ? (() => {
+                  const safeHeroIndex = heroIndex % view.heroes.length;
+                  const focusedHero = view.heroes[safeHeroIndex];
+                  if (!focusedHero) return null;
+                  const myHeroes = view.heroes.filter((h) => h.claim === "yours");
+                  return (
+                    <div className="mt-4 flex flex-col gap-3" data-hero-carousel="">
+                      <section
+                        key={focusedHero.id}
+                        className="bt-card"
+                        data-hero-panel={focusedHero.id}
+                        data-claim={focusedHero.claim ?? "open"}
+                      >
+                        <p className="bt-kicker">
+                          Hero {safeHeroIndex + 1} of {view.heroes.length}
+                        </p>
+                        <h2 className="text-2xl font-semibold">{focusedHero.name}</h2>
+                        <p
+                          className="mt-1 text-[var(--bt-muted)]"
+                          data-claim-state={focusedHero.claim ?? "open"}
+                        >
+                          {focusedHero.claim === "yours"
+                            ? "Selected on this iPad"
+                            : focusedHero.claim === "taken"
+                              ? "Taken by another iPad"
+                              : "Available"}
+                        </p>
+                        {focusedHero.lines.map((line) => (
+                          <p
+                            key={line.id}
+                            className="mt-2 text-[var(--bt-muted)]"
+                            data-private-line={line.id}
+                          >
+                            {line.text}
+                          </p>
+                        ))}
+                        {onHold ? (
+                          <HeroPick
+                            hero={focusedHero}
+                            live={live}
+                            partyFull={partyFull}
+                            canSwap={mine === 1}
+                            onHold={onHold}
+                          />
+                        ) : null}
+                      </section>
+                      {view.heroes.length > 1 ? (
+                        <div className="bt-story-nav">
+                          <button
+                            type="button"
+                            className="bt-secondary"
+                            data-action="hero-prev"
+                            disabled={!live}
+                            onClick={() =>
+                              setHeroIndex(
+                                (index) => (index - 1 + view.heroes.length) % view.heroes.length,
+                              )
+                            }
+                          >
+                            Previous
+                          </button>
+                          <button
+                            type="button"
+                            className="bt-secondary"
+                            data-action="hero-next"
+                            disabled={!live}
+                            onClick={() =>
+                              setHeroIndex((index) => (index + 1) % view.heroes.length)
+                            }
+                          >
+                            Next
+                          </button>
+                        </div>
+                      ) : null}
+                      {myHeroes.length > 0 && onHold ? (
+                        <div className="mt-2 flex flex-col gap-2" data-selected-heroes="">
+                          <p className="bt-kicker">Your picks</p>
+                          {myHeroes.map((held) => (
+                            <button
+                              key={held.id}
+                              type="button"
+                              className="bt-secondary"
+                              data-deselect-hero={held.id}
+                              data-selected="true"
+                              aria-pressed="true"
+                              disabled={!live}
+                              onClick={() => onHold(held.id, "release")}
+                            >
+                              Deselect {held.name}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })()
+              : view.heroes.map((hero) => (
+                  <section
+                    key={hero.id}
+                    className="mt-4"
+                    data-hero-panel={hero.id}
+                    hidden={ownHead || view.chance?.rolling === true}
+                  >
+                    <h2 className="text-lg font-medium">{hero.name}</h2>
+                    {picking ? (
+                      <p className="text-[var(--bt-muted)]" data-claim-state={hero.claim ?? "open"}>
+                        {hero.claim === "yours"
+                          ? "this iPad"
+                          : hero.claim === "taken"
+                            ? "another iPad"
+                            : "unclaimed"}
+                      </p>
+                    ) : null}
+                    {hero.lines.map((line) => (
+                      <p
+                        key={line.id}
+                        className="text-[var(--bt-muted)]"
+                        data-private-line={line.id}
+                      >
+                        {line.text}
+                      </p>
+                    ))}
+                    {onHold && picking ? (
+                      <HeroPick
+                        hero={hero}
+                        live={live}
+                        partyFull={partyFull}
+                        // With one hero here and the party full, another hero takes its place.
+                        canSwap={pickParty && mine === 1}
+                        onHold={onHold}
+                      />
+                    ) : null}
+                  </section>
                 ))}
-                {onHold && picking ? (
-                  <HeroPick
-                    hero={hero}
-                    live={live}
-                    partyFull={partyFull}
-                    // With one hero here and the party full, another hero takes its place.
-                    canSwap={pickParty && mine === 1}
-                    onHold={onHold}
-                  />
-                ) : null}
-              </section>
-            ))}
             {view.screen === "play" && view.table?.wardenToken ? (
               <section className="mt-4" data-warden-token={view.table.wardenToken.reason}>
                 <h2 className="text-lg font-medium">{view.table.wardenToken.title}</h2>
@@ -1972,7 +2184,25 @@ export function CoreDeviceScreen({
               <StoryNav doors={view.doors} live={live} onAct={onAct} />
             ) : null}
             {scrolling.length > 0 ? (
-              <div className="mt-6 flex flex-col gap-3">{scrolling.map(renderAction)}</div>
+              <div className="mt-6 flex flex-col gap-3">
+                {scrolling.map((action) => (
+                  <Fragment key={`${action.promptId}:${action.actionId}`}>
+                    {renderAction(action)}
+                    {action.promptId === "tower-connect" &&
+                    (view.screen === "tower-choice" || view.screen === "tower-wake") &&
+                    !scrolling.some((row) => row.promptId === "tower-calibrate") ? (
+                      <button
+                        type="button"
+                        className="bt-secondary"
+                        data-tower-step="calibrate-pending"
+                        disabled
+                      >
+                        Calibrate Tower
+                      </button>
+                    ) : null}
+                  </Fragment>
+                ))}
+              </div>
             ) : null}
             <SkullPresses
               actions={skullActions}
@@ -1996,7 +2226,16 @@ export function CoreDeviceScreen({
         quit={quit}
         abandon={abandon}
         countToStop={view.countToStop === true}
-        onAct={onAct}
+        onAct={(promptId, actionId, args) => {
+          if (pagedSettings && actionId === "back") {
+            cancelSettingAdvance();
+            if (settingPage > 0) {
+              setSettingPage((page) => Math.max(0, page - 1));
+              return;
+            }
+          }
+          onAct(promptId, actionId, args);
+        }}
         helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}
         menu={menuContext(view)}
         help={view.help}

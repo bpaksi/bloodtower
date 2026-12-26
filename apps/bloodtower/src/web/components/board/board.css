@@ -2707,6 +2707,50 @@
   width: 2.75rem;
 }
 
+/* #1097: TV portrait carousel on claim-heroes — large centered portrait with bio and claimed state below. */
+.bt-board[data-screen="claim-heroes"] .bt-hero-carousel {
+  margin-top: 0.25rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-focus {
+  padding-block: 0.5rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-focus [data-portrait-frame] {
+  height: clamp(6.5rem, 15vh, 9.5rem);
+  width: clamp(5.25rem, 12vh, 7.6rem);
+  margin: 0 auto 0.3rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-peek [data-portrait-frame] {
+  height: clamp(3.75rem, 9vh, 5.25rem);
+  width: clamp(3rem, 7.2vh, 4.2rem);
+  margin: 0 auto 0.25rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-roster-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem 0.75rem;
+  margin-top: 0.3rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-roster-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgb(138 104 40 / 0.45);
+  font-size: clamp(0.85rem, 1.1vw, 1rem);
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-roster-pill[data-held="true"] {
+  border-color: var(--bt-candle, #c9a85a);
+  background: rgb(201 168 90 / 0.16);
+}
+
 .bt-board[data-board-mode="startup"] .bt-carousel-plate {
   margin-block: 6px;
 }
@@ -4649,25 +4693,14 @@
 }
 .bt-board[data-screen="claim-heroes"] [data-startup-panel] {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr;
+  justify-items: center;
   align-items: center;
-}
-.bt-board[data-screen="claim-heroes"] .bt-startup-join {
-  grid-column: 2;
-  grid-row: 1 / 4;
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 1rem;
-}
-.bt-board[data-screen="claim-heroes"] .bt-qr-lg {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  width: calc(min(16vh, 12vw) * var(--bt-art-scale));
 }
 .bt-board[data-screen="claim-heroes"] .bt-hunter-roster {
   grid-column: 1 / -1;
-  margin-top: 2vh;
-  gap: 0.6vw;
+  margin-top: 0.45rem;
+  gap: 0.35rem 0.75rem;
 }
 .bt-board[data-screen="claim-heroes"] [data-portrait-card] {
   flex-direction: column;
