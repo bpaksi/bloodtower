@@ -11,6 +11,8 @@ import { buildRows } from "../lib/rows.ts";
 import { Foundry } from "./Foundry.tsx";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+// Publish asks the server for itself: Publish.test.tsx, and publish.spec.ts in the browser.
+vi.mock("./Publish.tsx", () => ({ Publish: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const HALL = "bd.hall";

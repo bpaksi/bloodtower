@@ -8,6 +8,19 @@ import { errorText, GfError } from "../errors.ts";
 import type { Config } from "./config.ts";
 import { resolveMediaFile } from "./packs.ts";
 
+export const MEDIA_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".ogg": "audio/ogg",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".json": "application/json",
+};
+
 /** The small text file git leaves in place of media it has not downloaded. */
 export const isPointer = (data: Buffer): boolean =>
   data.subarray(0, 42).toString("latin1").startsWith("version https://git-lfs.github.com/spec/");
