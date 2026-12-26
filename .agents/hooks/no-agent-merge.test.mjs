@@ -258,6 +258,15 @@ describe("no-agent-merge in a pack repo, which has no pull requests", () => {
         "git push origin +main",
         "git push origin :main",
         "git push origin --delete main",
+        "git push --delet origin main",
+        "git push -qd origin main",
+        "git push origin main other",
+        "git push --rep=https://github.com/bpaksi/bloodtower.git",
+        "git push --rep game",
+        "bash -c 'git push origin main'",
+        "timeout 60 git push origin main",
+        "git config remote.origin.url /game; git push origin main",
+        "git remote set-url origin /game && git push origin main",
         "git push https://github.com/bpaksi/bloodtower.git HEAD:main",
         "git push game main",
         "git push --repo=game",
@@ -275,7 +284,43 @@ describe("no-agent-merge in a pack repo, which has no pull requests", () => {
 
   it("follows -C into a pack, and out of one to the game", () => {
     assert.equal(status(`git -C ${inPack} push origin main`), ALLOWED);
+    assert.equal(status(`cd ${inPack} && git push origin main`), ALLOWED);
     assert.equal(status(`git -C ${onMain} push origin main`, { cwd: inPack }), BLOCKED);
+  });
+
+  it("does not reach the game when the folder is not certain", () => {
+    for (const command of [
+      `cd /nope && cd ${inPack}; git push origin main`,
+      `cd ${inPack}; git push origin main`,
+      `git -C ${inPack} status; git push origin main`,
+    ]) {
+      assert.equal(status(command, { cwd: onMain }), BLOCKED, command);
+    }
+    for (const command of [
+      `for r in ${onMain} ${inPack}; do cd "$r"; git push origin main; done`,
+      `pushd ${onMain} && git push origin main`,
+      `{ cd ${onMain}; git push origin main; }`,
+      `env -C ${onMain} git push origin main`,
+      `export GIT_DIR=${onMain}/.git; git push origin main`,
+      `git -C ${onMain} -C . push origin main`,
+    ]) {
+      assert.equal(status(command, { cwd: inPack }), BLOCKED, command);
+    }
+  });
+
+  it("refuses a pack whose pushes go somewhere else", () => {
+    const pack = (name, key, value) => {
+      const dir = makeRepo(name, "main");
+      gitIn(dir, "remote", "add", "origin", "https://github.com/bpaksi/bloodtower-pack-base.git");
+      gitIn(dir, "config", key, value);
+      return dir;
+    };
+    const byDefault = pack("by-default", "remote.pushDefault", "game");
+    assert.equal(status("git push", { cwd: byDefault }), BLOCKED);
+    assert.equal(status("git push origin main", { cwd: byDefault }), ALLOWED);
+    const game = "https://github.com/bpaksi/bloodtower.git";
+    const byAddress = pack("by-address", "remote.origin.pushurl", game);
+    assert.equal(status("git push origin main", { cwd: byAddress }), BLOCKED);
   });
 });
 

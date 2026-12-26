@@ -342,6 +342,9 @@ describe("no-main-commit", () => {
       "git merge origin/main",
       "git revert HEAD",
       "git push origin HEAD:main",
+      "git switch main && git pull --ff-only",
+      'git add assets/*.webp && git commit -m "feat: a sound (#12)" | tail -3',
+      "pnpm pack:check . && git commit -F /tmp/message.txt && git push origin main",
     ]);
     cases("no-main-commit", inPack, BLOCKED, [
       "git commit --no-verify -m x",
@@ -350,7 +353,43 @@ describe("no-main-commit", () => {
       "git update-ref refs/heads/main HEAD",
       "git fetch . feat/x:main",
       `git -C ${"$"}{HERE} commit -m x`,
+      "git rebase --onto HEAD~1 HEAD",
+      "git config core.hooksPath /dev/null && git commit -m x",
+      "git remote set-url origin /game && git commit -m x",
+      "LEFTHOOK=0 git commit -m x",
+      "(git commit -m x)",
+      "env git commit -m x",
     ]);
+
+    it("does not reach another repo on main when the folder is not certain", () => {
+      for (const command of [
+        `cd /nope && cd ${pack}; git commit -m x`,
+        `false && cd ${pack}; git commit -m x`,
+        `cd ${pack}; git commit -m x`,
+        `cd ${pack} | true; git commit -m x`,
+        `git -C ${pack} status; git commit -m x`,
+      ]) {
+        assert.equal(shell("no-main-commit", command, onMain), BLOCKED, command);
+      }
+      for (const command of [
+        `for r in ${onMain} ${pack}; do cd "$r"; git commit -m x; done`,
+        `pushd ${onMain} && git commit -m x`,
+        `{ cd ${onMain}; git commit -m x; }`,
+        `cd ${onMain} && git commit -m x`,
+        `(cd ${onMain} && git commit -m x)`,
+        `export GIT_DIR=${onMain}/.git; git commit -m x`,
+        `GIT_DIR=${onMain}/.git git commit -m x`,
+        `git -C ${onMain} -C . commit -m x`,
+      ]) {
+        assert.equal(shell("no-main-commit", command, pack), BLOCKED, command);
+      }
+    });
+
+    it("never takes a checkout of the game for a pack, whatever its origin says", () => {
+      const posing = withOrigin("posing", packUrl);
+      mkdirSync(join(posing, "apps/bloodtower"), { recursive: true });
+      assert.equal(shell("no-main-commit", "git commit -m x", posing), BLOCKED);
+    });
 
     it("follows -C and cd into it, and back out to a repo on main", () => {
       assert.equal(shell("no-main-commit", `git -C ${pack} pull`, onFeature), ALLOWED);
