@@ -182,7 +182,7 @@ const openTable = async (browser: Browser, testInfo: TestInfo, session: Acceptan
 };
 
 const hostFor = (testInfo: TestInfo, seed: string) =>
-  startAcceptanceHost(testInfo, { seed, lanHost: REACHABLE_JOIN });
+  startAcceptanceHost(testInfo, { seed, lanHost: REACHABLE_JOIN, holdChapterCard: true });
 
 test("W7 acting iPad move map spends one space and loses leftover moves", async ({
   browser,

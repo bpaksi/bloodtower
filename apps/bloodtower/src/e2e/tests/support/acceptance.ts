@@ -77,6 +77,10 @@ export const startAcceptanceHost = async (
     fakeWait?: boolean;
     /** The day's moves stay on the TV until `endMoves`. Omitted, they go by themselves. */
     holdMoves?: boolean;
+    /** Keep the day's moves real 4 s timer when `fakeWait` is off. */
+    realMoves?: boolean;
+    /** Keep the chapter card's real 4 s timer when `fakeWait` is off. */
+    holdChapterCard?: boolean;
     graceMs?: number;
     /** The TV's time with the starting purse (#1185). Omitted, too short to wait for. */
     purseRevealMs?: number;
@@ -119,15 +123,20 @@ export const startAcceptanceHost = async (
     },
   };
   const fake = options?.fakeWait ? createWaitClock() : null;
-  // The day's moves have their own wait (#1220). On the fake clock they are read at once, so a test
-  // that moves the clock for another wait is not stopped at each day's start.
+  // The day's moves have their own wait (#1220). Unless a test explicitly holds them, end them
+  // immediately so setup does not burn 4 real seconds per day in every spec. Same for chapter
+  // cards when not running on a fake clock or explicitly holding them.
   const heldMoves = new Set<() => void>();
   const waitTimer = (fire: () => void, ms: number, waitId: string): (() => void) => {
     if (waitId.startsWith("moves-day-") && options?.holdMoves) {
       heldMoves.add(fire);
       return () => heldMoves.delete(fire);
     }
-    if (waitId.startsWith("moves-day-") && fake) {
+    if (waitId.startsWith("moves-day-") && (fake || !options?.realMoves)) {
+      fire();
+      return () => {};
+    }
+    if (waitId.startsWith("chapter-card-") && !fake && !options?.holdChapterCard) {
       fire();
       return () => {};
     }
