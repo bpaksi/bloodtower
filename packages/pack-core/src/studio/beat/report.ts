@@ -32,6 +32,8 @@ export interface BeatClip {
   endMs?: number | undefined;
   /** What it does, in words, when its pieces do not say it. */
   what?: string | undefined;
+  /** An effect's own settings, as the beat has them. */
+  effect?: Omit<ClipOf<"visual">, "id" | "track" | "row" | "startMs" | "durationMs"> | undefined;
   pieces: BeatPiece[];
 }
 
@@ -151,7 +153,17 @@ function clipWords(pack: StudioPack, clip: TimelineClip): string | undefined {
       return [
         `${clip.kind} on ${clip.picture}`,
         clip.over === undefined ? "in front of everything" : `in front of image ${clip.over}`,
+        ...(clip.place === undefined
+          ? []
+          : [`at ${[clip.place.x, clip.place.y, clip.place.width, clip.place.height].join(":")}`]),
+        ...(clip.foot === undefined ? [] : [`foot ${clip.foot}`]),
+        ...(clip.mask === undefined ? [] : [`mask ${clip.mask}`]),
+        ...(clip.art === undefined ? [] : [`art ${clip.art}`]),
+        ...(clip.color === undefined ? [] : [`color ${clip.color}`]),
         `strength ${clip.strength}`,
+        ...(clip.speed === 1 ? [] : [`speed ${clip.speed}`]),
+        ...(clip.everyMs === undefined ? [] : [`every ${clip.everyMs / 1000} s`]),
+        ...(clip.atMs === undefined ? [] : [`passes once at ${clip.atMs / 1000} s`]),
       ].join(", ");
     case "mouth":
       return `${clip.character}${clip.mood === undefined ? "" : ` (${clip.mood})`} says ${clip.follows}`;
@@ -177,6 +189,15 @@ const refsOfClip = (clip: TimelineClip): (string | undefined)[] =>
         ? [(clip as ClipOf<"picture">).ref]
         : [];
 
+const effectOf = ({
+  id: _id,
+  track: _track,
+  row: _row,
+  startMs: _start,
+  durationMs: _length,
+  ...effect
+}: ClipOf<"visual">) => effect;
+
 function timelinePart(pack: StudioPack, asset: string, timeline: Timeline): BeatPart {
   const clips = timeline.clips.map((clip): BeatClip => {
     const window = clipWindow(timeline, clip);
@@ -187,6 +208,7 @@ function timelinePart(pack: StudioPack, asset: string, timeline: Timeline): Beat
       ...(clip.row ? { row: clip.row } : {}),
       ...(window ?? {}),
       ...(what === undefined ? {} : { what }),
+      ...(clip.track === "visual" ? { effect: effectOf(clip) } : {}),
       pieces: refsOfClip(clip).flatMap((ref) => pieces(pack, ref)),
     };
   });
@@ -314,12 +336,17 @@ const pieceLine = (piece: BeatPiece): string =>
     .filter((word) => word !== undefined)
     .join("  ");
 
-const endingWords = (ending: Ending | undefined): string =>
-  ending === undefined || ending.kind === "hold"
-    ? "then holds"
-    : ending.kind === "loop"
-      ? "then starts again"
-      : `then goes to ${ending.beat}`;
+/** What a beat does at its end: "holds", "starts again" or "goes to beat.road with a flash of 1 s". */
+export const endingWords = (ending: Ending | undefined): string => {
+  if (ending === undefined || ending.kind === "hold") return "holds";
+  if (ending.kind === "loop") return "starts again";
+  const how = ending.in;
+  const comes =
+    how === undefined || how.kind === "cut"
+      ? ""
+      : ` with a ${how.kind} of ${how.durationMs / 1000} s`;
+  return `goes to ${ending.beat}${comes}`;
+};
 
 /** The report as a page of text. */
 export function beatText(report: BeatReport): string {
@@ -336,7 +363,7 @@ export function beatText(report: BeatReport): string {
     const length =
       part.durationMs === undefined
         ? ""
-        : `, ${part.durationMs / 1000} s, ${endingWords(part.ending)}`;
+        : `, ${part.durationMs / 1000} s, then ${endingWords(part.ending)}`;
     lines.push("", `  ${part.asset} (${part.type}${length})`);
     for (const clip of part.clips) {
       const time = clip.startMs === undefined ? "" : `${at(clip.startMs)} to ${at(clip.endMs)} s  `;

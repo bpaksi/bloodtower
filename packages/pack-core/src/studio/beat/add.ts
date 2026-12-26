@@ -4,12 +4,9 @@ import { constants } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm, rmdir } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { type AtomicKind, atomicKindSchema } from "../../assets.ts";
-import { checkSources } from "../../compiler/compile.ts";
 import { type ImageSize, imageSize } from "../../compiler/image-size.ts";
-import type { CompileIssue } from "../../compiler/issues.ts";
 import { MEDIA_EXTENSIONS } from "../../compiler/media.ts";
 import { assetIdSchema } from "../../ids.ts";
-import { sourcePackSchema } from "../../source.ts";
 import {
   checkTalks,
   dropFileData,
@@ -18,7 +15,7 @@ import {
   rejectMasksOf,
   setAside,
 } from "../../stack.ts";
-import { clipsOn, type Timeline } from "../../timeline.ts";
+import { clipsOn } from "../../timeline.ts";
 import { targetFor } from "../job.ts";
 import { lineTimingFile, readLineJson } from "../line.ts";
 import {
@@ -29,13 +26,10 @@ import {
   STUDIO_CODE,
   StudioError,
   type StudioPack,
-  saveStudioPack,
 } from "../pack.ts";
 import { isFile, refuseFinal } from "../single.ts";
 import { soundMs } from "./duration.ts";
-import { findBeat } from "./report.ts";
-
-type Json = Record<string, unknown>;
+import { bad, editable, freeClipId, isJson, type Json, ownTimeline, saveEdit } from "./edit.ts";
 
 /** One image of a stack to add, back to front. */
 export interface AddLayer {
@@ -88,10 +82,6 @@ export interface AddResult {
     | { timeline: string; id: string; track: string; startMs: number; durationMs: number }
     | undefined;
 }
-
-const bad = (message: string) => new StudioError(STUDIO_CODE.badAdd, message);
-const isJson = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const TRACK_OF: Partial<
   Record<AtomicKind, "picture" | "dialogue" | "ambience" | "music" | "effects">
@@ -190,25 +180,8 @@ function place(
   if (want === undefined) return undefined;
   const track = TRACK_OF[kind];
   if (track === undefined) throw bad(`a ${kind} has no place of its own on a timeline.`);
-  const timelines = findBeat(pack, want.beat).refs.filter(
-    (ref) => pack.merged.assets[ref]?.type === "timeline",
-  );
-  const [ref, ...more] = timelines;
-  if (ref === undefined) {
-    throw bad(`${want.beat} is not a timeline yet. Its first edit in ArtDesign makes it one.`);
-  }
-  if (more.length > 0) {
-    throw bad(`${want.beat} draws one of ${timelines.join(", ")}. Name the one you mean.`);
-  }
-  const own = isJson(pack.raw.assets) ? pack.raw.assets[ref] : undefined;
-  const overrides = isJson(pack.raw.overrides) ? pack.raw.overrides.assets : undefined;
-  const change = isJson(overrides) ? overrides[ref] : undefined;
-  const raw = own ?? (isJson(change) && change.op === "replace" ? change.value : undefined);
-  if (!isJson(raw) || !Array.isArray(raw.clips)) {
-    throw bad(`${ref} belongs to the base pack, and a story never writes to its base.`);
-  }
-  const timeline = pack.merged.assets[ref] as Timeline;
-  const clips = raw.clips as Json[];
+  const { ref, timeline, raw } = ownTimeline(pack, want.beat);
+  const { clips } = raw;
 
   const { atMs } = want;
   if (atMs === undefined) {
@@ -244,9 +217,7 @@ function place(
         ? Math.min(measured ?? left, left)
         : (measured ?? left));
   const stem = request.id.replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+|-+$/g, "") || "clip";
-  const used = new Set(clips.map((clip) => clip.id));
-  let id = stem;
-  for (let n = 2; used.has(id); n++) id = `${stem}-${n}`;
+  const id = freeClipId(clips, stem);
   const caption =
     want.caption ??
     (Object.hasOwn(pack.merged.assets, `${request.id}.caption`)
@@ -265,24 +236,9 @@ function place(
   return { timeline: ref, id, track, startMs: atMs, durationMs };
 }
 
-/** What the compiler would refuse in this pack, as it is in memory. */
-export async function compilerErrors(pack: StudioPack, raw: Json): Promise<CompileIssue[]> {
-  const parsed = sourcePackSchema.safeParse(raw);
-  if (!parsed.success) {
-    const first = parsed.error.issues[0];
-    throw new StudioError(
-      STUDIO_CODE.refused,
-      `the pack would not be valid: ${first?.path.map(String).join(".")}: ${first?.message}`,
-    );
-  }
-  const { issues } = await checkSources(parsed.data, pack.base, pack.dirs, "dev");
-  return issues.filter((item) => item.severity === "error");
-}
-
 /** Copy a file into the pack as a draft take of one piece, and place it when asked. */
 export async function addPiece(opened: StudioPack, request: AddRequest): Promise<AddResult> {
-  // The caller's pack stays as it is on disk until the save.
-  const pack: StudioPack = { ...opened, raw: structuredClone(opened.raw) };
+  const pack = editable(opened);
   const { id, file, layers } = request;
   if (file === undefined && layers === undefined) throw bad("give a --file, or a stack's --layer.");
   const { entry, kind } = entryFor(pack, request);
@@ -352,16 +308,7 @@ export async function addPiece(opened: StudioPack, request: AddRequest): Promise
 
     // The timeline may name a piece the merged view does not have yet, so it is placed on the raw one.
     const clip = place(pack, request, kind, measured.durationMs);
-    const key = (item: CompileIssue) => `${item.rule} ${item.path} ${item.message}`;
-    const old = new Set((await compilerErrors(opened, opened.raw)).map(key));
-    const fresh = (await compilerErrors(pack, pack.raw)).filter((item) => !old.has(key(item)));
-    if (fresh.length > 0) {
-      throw new StudioError(
-        STUDIO_CODE.refused,
-        `the compiler would refuse this, so nothing was saved:\n  ${fresh.map((item) => item.message).join("\n  ")}`,
-      );
-    }
-    await saveStudioPack(pack);
+    await saveEdit(opened, pack);
     const now = (Array.isArray(entry.rejects) ? entry.rejects : []) as string[];
     return {
       id,

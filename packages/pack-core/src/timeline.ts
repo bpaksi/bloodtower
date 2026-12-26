@@ -204,6 +204,32 @@ export function clipWindow(
   return picture && { startMs: picture.startMs, endMs: picture.startMs + picture.durationMs };
 }
 
+/** Rows of effects on one picture. */
+const VISUAL_ROWS = 16;
+
+/** The first row of its picture where no other effect is in the way, or `undefined` when all are taken. */
+export function freeVisualRow(
+  timeline: { readonly clips: readonly TimelineClip[] },
+  clip: ClipOf<"visual">,
+): number | undefined {
+  const window = clipWindow(timeline, clip);
+  if (window === undefined) return 0;
+  const taken = new Set(
+    clipsOn(timeline, "visual").flatMap((other) => {
+      const at = clipWindow(timeline, other);
+      return other.id !== clip.id &&
+        other.picture === clip.picture &&
+        at !== undefined &&
+        at.startMs < window.endMs &&
+        at.endMs > window.startMs
+        ? [other.row ?? 0]
+        : [];
+    }),
+  );
+  for (let row = 0; row < VISUAL_ROWS; row++) if (!taken.has(row)) return row;
+  return undefined;
+}
+
 /** How long a picture takes to come in: 0 for a cut. */
 export const transitionMs = (clip: ClipOf<"picture">): number =>
   clip.in === undefined || clip.in.kind === "cut" ? 0 : clip.in.durationMs;

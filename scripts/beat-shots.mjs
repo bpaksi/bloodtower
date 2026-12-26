@@ -13,8 +13,8 @@ import { clipWindow } from "../packages/pack-core/src/index.ts";
 import {
   BEAT_USAGE,
   beatArgs,
+  endingWords,
   errorText,
-  findBeat,
   lineTimingFile,
   loadStudioPack,
   parseMs,
@@ -22,6 +22,7 @@ import {
   reportBeat,
   STUDIO_CODE,
   StudioError,
+  timelineId as timelineOf,
 } from "../packages/pack-core/src/studio/index.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -55,20 +56,56 @@ export function defaultMoments(timeline) {
   return [...moments].sort((a, b) => a - b);
 }
 
-/** The one timeline a beat plays. A chain has no clock, so it has no moments to stand at. */
-function timelineOf(pack, beat) {
-  const { refs } = findBeat(pack, beat);
-  const timelines = refs.filter((ref) => pack.merged.assets[ref]?.type === "timeline");
-  if (timelines.length === 0) {
-    throw refuse(
-      `${beat} is not a timeline yet, so it has no moments to stand at. Its first edit in ArtDesign makes it one.`,
-    );
-  }
-  if (timelines.length > 1) {
-    throw refuse(`${beat} draws one of ${timelines.join(", ")}. Name the one you mean.`);
-  }
-  return timelines[0];
+/** An effect that shows only now and then, so a shot may have it on and nothing to see. */
+const CROSSES = new Set(["figure", "bats"]);
+
+/**
+ * Every effect that is on at a moment, and whether it was drawn. `pictures` is what the page says is
+ * on show, and `problems` what the player told. One that is not drawn always says why.
+ */
+export function effectsAt(timeline, atMs, pictures, problems = []) {
+  return timeline.clips.flatMap((clip) => {
+    if (clip.track !== "visual") return [];
+    const window = clipWindow(timeline, clip);
+    if (window === undefined || atMs < window.startMs || atMs >= window.endMs) return [];
+    const shown = pictures.find((one) => one.clip === clip.picture);
+    const bats =
+      clip.kind === "bats" ? problems.find((one) => /\bbats\b/.test(one.message)) : undefined;
+    const why =
+      shown === undefined
+        ? `its picture ${clip.picture} is not on show`
+        : shown.living !== true
+          ? "the picture was drawn without its effects"
+          : bats?.message;
+    return [
+      {
+        clip: clip.id,
+        kind: clip.kind,
+        drawn: why === undefined,
+        ...(why === undefined ? {} : { why }),
+        ...(CROSSES.has(clip.kind) ? { crosses: true } : {}),
+      },
+    ];
+  });
 }
+
+/** A shot's effects in a few words, or nothing when it has none. */
+export function effectWords(effects) {
+  const name = ({ clip, kind }) => (clip === kind ? kind : `${clip} (${kind})`);
+  const drawn = effects.filter((one) => one.drawn);
+  return [
+    ...(drawn.length === 0
+      ? []
+      : [
+          `effects: ${drawn.map((one) => `${name(one)}${one.crosses ? " now and then" : ""}`).join(", ")}`,
+        ]),
+    ...effects.filter((one) => !one.drawn).map((one) => `NOT DRAWN: ${name(one)}, ${one.why}`),
+  ].join("  ");
+}
+
+/** What stands above the sheet. */
+export const sheetTitle = (beat, id, { durationMs, ending }) =>
+  `${beat} (${id}, ${durationMs / 1000} s, then it ${endingWords(ending)})`;
 
 /** Where a compiled media file came from: `media/<pack>/<file>`. */
 function sourceOf(pack, file) {
@@ -168,7 +205,8 @@ async function drawSheet(context, folder, title, shots) {
     shots.map(async (shot) => {
       const image = (await readFile(join(folder, shot.file))).toString("base64");
       const about = [`${shot.atMs / 1000} s`, ...shot.pictures.map((one) => one.clip)].join("  ");
-      return `<figure><img src="data:image/png;base64,${image}"><figcaption>${html(about)}</figcaption></figure>`;
+      const effects = effectWords(shot.effects);
+      return `<figure><img src="data:image/png;base64,${image}"><figcaption>${html(effects === "" ? about : `${about}\n${effects}`)}</figcaption></figure>`;
     }),
   );
   const page = await context.newPage();
@@ -250,17 +288,31 @@ export async function takeShots(pack, beat, { moments, out, size }) {
       ...(await page.evaluate(() => window.problems)),
       ...failures.map((message) => ({ code: "PAGE", message })),
     ];
-    await drawSheet(context, folder, `${beat} (${timelineId}, ${durationMs / 1000} s)`, shots);
+    for (const shot of shots) {
+      shot.effects = effectsAt(timeline, shot.atMs, shot.pictures, problems);
+    }
+    await drawSheet(context, folder, sheetTitle(beat, timelineId, timeline), shots);
     const { parts } = await reportBeat(pack, timelineId);
     const tower = parts[0].clips
       .filter((clip) => clip.track === "tower")
-      .map(({ id, startMs, what, pieces }) => ({
+      .map(({ id, startMs, endMs, what, pieces }) => ({
         clip: id,
         atMs: startMs,
+        durationMs: endMs - startMs,
         cue: pieces[0]?.id,
         what,
       }));
-    const report = { beat, timeline: timelineId, durationMs, size, shots, tower, problems };
+    const ending = timeline.ending ?? { kind: "hold" };
+    const report = {
+      beat,
+      timeline: timelineId,
+      durationMs,
+      ending,
+      size,
+      shots,
+      tower,
+      problems,
+    };
     await writeFile(join(folder, "shots.json"), `${JSON.stringify(report, null, 2)}\n`);
     return { folder, ...report };
   } finally {
@@ -300,11 +352,17 @@ async function run(argv, io) {
   for (const shot of report.shots) {
     const shown = shot.pictures.map((one) => `${one.clip} ${Math.round(one.opacity * 100)}%`);
     const caption = shot.caption === undefined ? [] : [JSON.stringify(shot.caption)];
-    io.out(`${shot.file}  ${[...shown, ...caption].join("  ")}\n`);
+    const effects = effectWords(shot.effects);
+    io.out(
+      `${shot.file}  ${[...shown, ...caption, ...(effects === "" ? [] : [effects])].join("  ")}\n`,
+    );
   }
   for (const one of report.tower) {
-    io.out(`not sent to the Tower: ${one.clip} at ${one.atMs / 1000} s, ${one.what ?? one.cue}\n`);
+    io.out(
+      `not sent to the Tower: ${one.clip} at ${one.atMs / 1000} s for ${one.durationMs / 1000} s, ${one.what ?? one.cue}\n`,
+    );
   }
+  io.out(`after ${report.durationMs / 1000} s it ${endingWords(report.ending)}\n`);
   for (const one of report.problems) io.out(`problem  ${one.code}: ${one.message}\n`);
   io.out(`${report.shots.length} pictures and sheet.png in ${report.folder}\n`);
   return failed ? 1 : 0;
