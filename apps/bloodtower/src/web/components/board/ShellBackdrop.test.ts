@@ -10,10 +10,22 @@ import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { Standby } from "../device/Standby.tsx";
 import { KeeperSeal, reportKeeperPortraitError } from "../title/TitleScreen.tsx";
 import { BoardBackdrop, GLOW_BEATS, nextTowerGlowState } from "./BoardBackdrop.tsx";
+import { BoardBackdropV4 } from "./BoardFrame.tsx";
 import { glowLibrary } from "./GlowPainting.tsx";
 import { KEEPER_BASE_URL, keeperBaseUrl } from "./keeperLines.ts";
-import { type Shell, ShellBackdrop, shellBeat } from "./ShellBackdrop.tsx";
-import { stageLibraryFor } from "./StageLayer.tsx";
+import {
+  type PlayShell,
+  playShellBeat,
+  type Shell,
+  ShellBackdrop,
+  shellBeat,
+} from "./ShellBackdrop.tsx";
+import {
+  isStagePlaying,
+  setStagePlaying,
+  stageLibraryFor,
+  subscribeStagePlaying,
+} from "./StageLayer.tsx";
 import { TowerStill } from "./StartupBoard.tsx";
 
 const WEB = resolve(import.meta.dirname, "../..");
@@ -117,6 +129,91 @@ describe("the beat behind a page (#1330, #1331)", () => {
     );
     expect(missingStandby).toContain('data-standby-missing="unbound"');
     expect(missingStandby).toContain("BT-SHELL-NONE");
+  });
+
+  it("resolves post-story TV backdrop (base default and story override) and pauses when covered (#1365)", () => {
+    const baseManifest = fixture();
+    const basePack = packOf(baseManifest);
+    expect(playShellBeat(basePack)).toEqual({
+      ref: "beat.tv-idle",
+      painting: "http://host/packs/base/media/assets/painting.shell.webp",
+      source: "base",
+    });
+
+    // Story pack overrides shell.play with its own beat.
+    const storySource = sourcePackSchema.parse(
+      JSON.parse(readFileSync(join(REPO, "packs/fixture/story/pack.json"), "utf8")),
+    );
+    if (storySource.kind !== "story") throw new Error("not a story pack");
+    const mergedStory = {
+      ...baseManifest,
+      id: storySource.id,
+      assets: { ...baseManifest.assets, ...storySource.assets },
+      beats: { story: storySource.beats, base: baseManifest.beats.base },
+    } as unknown as RuntimePack;
+    const storyPack = {
+      manifest: mergedStory,
+      library: stageLibraryFor(storySource.id, mergedStory, "http://host"),
+    };
+    expect(playShellBeat(storyPack)).toEqual({
+      ref: "beat.story-play",
+      painting: "http://host/packs/test/media/assets/bd.egans-end.webp",
+      source: "story",
+    });
+
+    // Active play backdrop renders ShellBackdrop and pauses when an inner stage beat is playing.
+    const storyShell: PlayShell = {
+      kind: "beat",
+      source: "story",
+      library: storyPack.library,
+      ref: "beat.story-play",
+      painting: "http://host/packs/test/media/assets/bd.egans-end.webp",
+      onPaintingError: () => {},
+    };
+    const running = renderToStaticMarkup(
+      createElement(BoardBackdropV4, { shell: storyShell, paused: false }),
+    );
+    expect(running).toContain('data-play-backdrop="story"');
+    expect(running).toContain('data-play-backdrop-paused="false"');
+    expect(running).toContain('data-beat="shell.play"');
+    expect(running).not.toContain('data-paused="true"');
+
+    const paused = renderToStaticMarkup(
+      createElement(BoardBackdropV4, { shell: storyShell, paused: true }),
+    );
+    expect(paused).toContain('data-play-backdrop="story"');
+    expect(paused).toContain('data-play-backdrop-paused="true"');
+    expect(paused).toContain('data-paused="true"');
+
+    // StageLayer's stagePlaying store tracks inner stage beat playback and notifies listeners.
+    const seen: boolean[] = [];
+    const unsubscribe = subscribeStagePlaying(() => seen.push(isStagePlaying()));
+    try {
+      expect(isStagePlaying()).toBe(false);
+      setStagePlaying(true);
+      expect(isStagePlaying()).toBe(true);
+      setStagePlaying(false);
+      expect(isStagePlaying()).toBe(false);
+      expect(seen).toEqual([true, false]);
+    } finally {
+      unsubscribe();
+      setStagePlaying(false);
+    }
+
+    // Unbound / loading falls back cleanly to geometric BoardBackdropV4; load failure shows alert.
+    const fallback = renderToStaticMarkup(
+      createElement(BoardBackdropV4, { shell: { kind: "missing", failed: false } }),
+    );
+    expect(fallback).toContain('data-play-backdrop="fallback"');
+    expect(fallback).toContain("bt-v4-map");
+    expect(fallback).not.toContain("BT-SHELL-LOAD");
+
+    const failed = renderToStaticMarkup(
+      createElement(BoardBackdropV4, { shell: { kind: "missing", failed: true } }),
+    );
+    expect(failed).toContain('data-play-backdrop="failed"');
+    expect(failed).toContain("BT-SHELL-LOAD");
+    expect(failed).toContain('role="alert"');
   });
 });
 

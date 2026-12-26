@@ -242,6 +242,14 @@ const SPECS: Record<string, Spec> = {
     "The TV shows its startup screens and the Tower is connected.",
     "The title painting with its window, mist and bats.",
   ),
+  "shell.play": {
+    when: "A story is active and the TV shows the play board behind the bronze frame.",
+    pacing: "non-blocking",
+    channels: ["backdrop"],
+    expectedKinds: ["image"],
+    baseDefault: "Neutral play-board backdrop behind the bronze frame.",
+    scopes: [],
+  },
 };
 
 const BEATS: readonly BeatTemplate[] = Object.entries(SPECS).map(([id, spec]) => ({
