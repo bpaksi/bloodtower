@@ -15,25 +15,25 @@
       "stageCss": "A stage box placed over the backdrop and sized as the cover image reproduces this exactly: width: max(100vw, 100vh*16/9); height: max(100vh, 100vw*9/16); left: calc((100vw - max(100vw, 100vh*16/9)) * 0.72) in the portrait media query, else 0; top: 0 (py is 0.5 only in the portrait query: top: calc((100vh - max(100vh, 100vw*9/16)) * 0.5)). Inside it, an <svg viewBox=\"0 0 1920 1080\" width=\"100%\" height=\"100%\"> uses hero px or percentages directly. For a fixed/inset-0 backdrop, 100dvh vs 100vh must match whatever the backdrop uses."
     },
     "visibleHeroByViewport": {
-      "16:9 1920x1080": [0.0, 0.0, 1.0, 1.0],
-      "16:9 1280x720": [0.0, 0.0, 1.0, 1.0],
-      "16:10 1440x900": [0.0, 0.0, 0.9, 1.0],
-      "4:3 1024x768": [0.0, 0.0, 0.75, 1.0],
-      "iPad landscape 1180x820": [0.0, 0.0, 0.8095, 1.0],
-      "iPad portrait 820x1180": [0.4386, 0.0, 0.8294, 1.0],
-      "iPad portrait 768x1024": [0.4163, 0.0, 0.8381, 1.0],
-      "21:9 2560x1080": [0.0, 0.0, 1.0, 0.75],
-      "4K 3840x2160": [0.0, 0.0, 1.0, 1.0],
-      "phone 390x844": [0.5329, 0.0, 0.7928, 1.0]
+      "16:9 1920x1080": [0, 0, 1, 1],
+      "16:9 1280x720": [0, 0, 1, 1],
+      "16:10 1440x900": [0, 0, 0.9, 1],
+      "4:3 1024x768": [0, 0, 0.75, 1],
+      "iPad landscape 1180x820": [0, 0, 0.8095, 1],
+      "iPad portrait 820x1180": [0.4386, 0, 0.8294, 1],
+      "iPad portrait 768x1024": [0.4163, 0, 0.8381, 1],
+      "21:9 2560x1080": [0, 0, 1, 0.75],
+      "4K 3840x2160": [0, 0, 1, 1],
+      "phone 390x844": [0.5329, 0, 0.7928, 1]
     }
   },
   "sprites": {
     "bat-a": {
-      "webp": "/landing/bats/bat-a-sheet.webp",
+      "webp": "bat-a-sheet.webp",
       "note": "Long-eared, pointed wings, the larger bat."
     },
     "bat-b": {
-      "webp": "/landing/bats/bat-b-sheet.webp",
+      "webp": "bat-b-sheet.webp",
       "note": "Smaller, rounder wings, flatter flap."
     },
     "frame": {
@@ -62,18 +62,18 @@
   },
   "uiKeepOut": {
     "marginCssPx": 24,
-    "source": "Title screen (TitleScreen.tsx, title-screen.css): the .bt-title-shell block at the upper-left holds the banner, Keeper, kicker, the Story board / Hunter ('Enter the join code from the board') cards and the Sound / Play intro / Replay buttons. Measured in headless Chrome with the real CSS and fonts at each viewport below. The title page has no QR code: the QR and join code are on the Story board lobby (/board), which is a centred dialog over the same hero and is not covered by this layer.",
+    "source": "Title screen (TitleScreen.tsx, title-screen.css): the .bt-title-shell block at the upper-left holds the banner, Keeper, kicker, the Story board / Hero ('Enter the join code from the board') cards and the Sound / Play intro / Replay buttons. Measured in headless Chrome with the real CSS and fonts at each viewport below. The title page has no QR code: the QR and join code are on the Story board lobby (/board), which is a centred dialog over the same hero and is not covered by this layer.",
     "rectsHeroNormalized": {
       "16:9 1920x1080": [0.0021, 0.0037, 0.4938, 0.5799],
       "16:9 1280x720": [0.0013, 0.0022, 0.4638, 0.9004],
       "16:10 1440x900": [0.0025, 0.0044, 0.5925, 0.6888],
-      "4:3 1024x768": [0.0, 0.0, 0.431, 0.8443],
-      "iPad landscape 1180x820": [0.0, 0.0, 0.6473, 0.6859],
-      "iPad portrait 820x1180": [0.4349, 0.0, 0.6714, 0.6009],
-      "iPad portrait 768x1024": [0.4115, 0.0, 0.684, 0.6838],
+      "4:3 1024x768": [0, 0, 0.431, 0.8443],
+      "iPad landscape 1180x820": [0, 0, 0.6473, 0.6859],
+      "iPad portrait 820x1180": [0.4349, 0, 0.6714, 0.6009],
+      "iPad portrait 768x1024": [0.4115, 0, 0.684, 0.6838],
       "21:9 2560x1080": [0.0016, 0.0028, 0.3703, 0.4349],
       "4K 3840x2160": [0.001, 0.0019, 0.2469, 0.29],
-      "phone 390x844": [0.5249, 0.0, 0.8008, 0.8955]
+      "phone 390x844": [0.5249, 0, 0.8008, 0.8955]
     },
     "rectFormat": "[x0, y0, x1, y1] in normalized hero coordinates, including the 24px margin",
     "result": "Every path stays at hero x >= 0.69 and y between 0.06 and 0.44 including the sprite's extent. The widest UI keep-out reaches hero x 0.684 (iPad portrait 768x1024). No path touches any keep-out rectangle at any listed viewport except the phone 390x844, where the shell fills the screen: bats are disabled there (disableBelowViewportWidthPx)."
@@ -90,7 +90,7 @@
       "id": "emerge",
       "sprite": "bat-a",
       "note": "Leaves from behind the tower, climbs across the moon, goes off the right edge.",
-      "durationS": 9.0,
+      "durationS": 9,
       "lengthHeroPx": 724,
       "speedHeroPxPerS": 80,
       "motion": "constant speed along the curve (arc-length paced: offset-distance 0%->100% linear, or SVG animateMotion calcMode=\"paced\"); the bat sprite never rotates to the heading, only banks by rotateDegByU",
@@ -111,15 +111,15 @@
       "scaleByU": [[0, 0.78], [0.35, 0.72], [0.7, 0.55], [1, 0.45]],
       "opacityByU": [[0, 0.95], [1, 0.95]],
       "rotateDegByU": [
-        [0.0, -1.5],
-        [0.12, -6.0],
+        [0, -1.5],
+        [0.12, -6],
         [0.25, -12],
         [0.38, -11.1],
         [0.5, -7.1],
         [0.62, -5.4],
         [0.75, -4.1],
         [0.88, -3.4],
-        [1.0, -2.5]
+        [1, -2.5]
       ],
       "flipX": false,
       "flap": {
@@ -129,8 +129,8 @@
         "glideFrame": 6,
         "glideU": [[0.52, 0.6]]
       },
-      "behindTowerU": [[0.0, 0.133]],
-      "fullyHiddenU": [[0.0, 0.043]],
+      "behindTowerU": [[0, 0.133]],
+      "fullyHiddenU": [[0, 0.043]],
       "bobHeroPx": {
         "amplitude": 3,
         "periodS": 1.3,
@@ -152,15 +152,15 @@
         "phone 390x844": 0.263
       },
       "uiConflictByViewport": {
-        "16:9 1920x1080": 0.0,
-        "16:9 1280x720": 0.0,
-        "16:10 1440x900": 0.0,
-        "4:3 1024x768": 0.0,
-        "iPad landscape 1180x820": 0.0,
-        "iPad portrait 820x1180": 0.0,
-        "iPad portrait 768x1024": 0.0,
-        "21:9 2560x1080": 0.0,
-        "4K 3840x2160": 0.0,
+        "16:9 1920x1080": 0,
+        "16:9 1280x720": 0,
+        "16:10 1440x900": 0,
+        "4:3 1024x768": 0,
+        "iPad landscape 1180x820": 0,
+        "iPad portrait 820x1180": 0,
+        "iPad portrait 768x1024": 0,
+        "21:9 2560x1080": 0,
+        "4K 3840x2160": 0,
         "phone 390x844": 0.292
       },
       "extentsHeroPx": {
@@ -194,15 +194,15 @@
       "scaleByU": [[0, 0.46], [0.5, 0.58], [1, 0.74]],
       "opacityByU": [[0, 0.95], [1, 0.95]],
       "rotateDegByU": [
-        [0.0, -4.6],
-        [0.12, -5.0],
+        [0, -4.6],
+        [0.12, -5],
         [0.25, -2.7],
         [0.38, 3.4],
         [0.5, -6.1],
         [0.62, -4.2],
         [0.75, 3.4],
         [0.88, 1.7],
-        [1.0, 0.7]
+        [1, 0.7]
       ],
       "flipX": false,
       "flap": {
@@ -212,8 +212,8 @@
         "glideFrame": 6,
         "glideU": [[0.4, 0.5]]
       },
-      "behindTowerU": [[0.827, 1.0]],
-      "fullyHiddenU": [[0.91, 1.0]],
+      "behindTowerU": [[0.827, 1]],
+      "fullyHiddenU": [[0.91, 1]],
       "bobHeroPx": {
         "amplitude": 3,
         "periodS": 1.3,
@@ -235,15 +235,15 @@
         "phone 390x844": 0.278
       },
       "uiConflictByViewport": {
-        "16:9 1920x1080": 0.0,
-        "16:9 1280x720": 0.0,
-        "16:10 1440x900": 0.0,
-        "4:3 1024x768": 0.0,
-        "iPad landscape 1180x820": 0.0,
-        "iPad portrait 820x1180": 0.0,
-        "iPad portrait 768x1024": 0.0,
-        "21:9 2560x1080": 0.0,
-        "4K 3840x2160": 0.0,
+        "16:9 1920x1080": 0,
+        "16:9 1280x720": 0,
+        "16:10 1440x900": 0,
+        "4:3 1024x768": 0,
+        "iPad landscape 1180x820": 0,
+        "iPad portrait 820x1180": 0,
+        "iPad portrait 768x1024": 0,
+        "21:9 2560x1080": 0,
+        "4K 3840x2160": 0,
         "phone 390x844": 0.3
       },
       "extentsHeroPx": {
@@ -256,7 +256,7 @@
       "id": "turn",
       "sprite": "bat-a",
       "note": "Far-off bat that wanders in over the right sky, turns around and leaves the way it came.",
-      "durationS": 9.0,
+      "durationS": 9,
       "lengthHeroPx": 733,
       "speedHeroPxPerS": 81,
       "motion": "constant speed along the curve (arc-length paced: offset-distance 0%->100% linear, or SVG animateMotion calcMode=\"paced\"); the bat sprite never rotates to the heading, only banks by rotateDegByU",
@@ -277,7 +277,7 @@
       "scaleByU": [[0, 0.4], [0.5, 0.46], [1, 0.4]],
       "opacityByU": [[0, 0.85], [1, 0.85]],
       "rotateDegByU": [
-        [0.0, 3.9],
+        [0, 3.9],
         [0.12, -2.1],
         [0.25, -0.2],
         [0.38, 8.2],
@@ -285,7 +285,7 @@
         [0.62, 2.3],
         [0.75, -4.3],
         [0.88, -4.4],
-        [1.0, -4.0]
+        [1, -4]
       ],
       "flipX": false,
       "flap": {
@@ -309,25 +309,25 @@
         "16:9 1920x1080": 0.715,
         "16:9 1280x720": 0.715,
         "16:10 1440x900": 0.172,
-        "4:3 1024x768": 0.0,
-        "iPad landscape 1180x820": 0.0,
-        "iPad portrait 820x1180": 0.0,
-        "iPad portrait 768x1024": 0.0,
+        "4:3 1024x768": 0,
+        "iPad landscape 1180x820": 0,
+        "iPad portrait 820x1180": 0,
+        "iPad portrait 768x1024": 0,
         "21:9 2560x1080": 0.715,
         "4K 3840x2160": 0.715,
-        "phone 390x844": 0.0
+        "phone 390x844": 0
       },
       "uiConflictByViewport": {
-        "16:9 1920x1080": 0.0,
-        "16:9 1280x720": 0.0,
-        "16:10 1440x900": 0.0,
-        "4:3 1024x768": 0.0,
-        "iPad landscape 1180x820": 0.0,
-        "iPad portrait 820x1180": 0.0,
-        "iPad portrait 768x1024": 0.0,
-        "21:9 2560x1080": 0.0,
-        "4K 3840x2160": 0.0,
-        "phone 390x844": 0.0
+        "16:9 1920x1080": 0,
+        "16:9 1280x720": 0,
+        "16:10 1440x900": 0,
+        "4:3 1024x768": 0,
+        "iPad landscape 1180x820": 0,
+        "iPad portrait 820x1180": 0,
+        "iPad portrait 768x1024": 0,
+        "21:9 2560x1080": 0,
+        "4K 3840x2160": 0,
+        "phone 390x844": 0
       },
       "extentsHeroPx": {
         "minX": 1691,
