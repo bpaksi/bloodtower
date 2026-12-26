@@ -20,6 +20,7 @@ import {
   KEEPER_LINE_IDS,
   KEEPER_LINE_TEXT,
   type KeeperLineId,
+  keeperBaseUrl,
   keeperCaption,
 } from "./keeperLines.ts";
 
@@ -65,9 +66,13 @@ export function KeeperScene({
   const [captionsEnabled, setCaptionsEnabled] = useState(() => readBoardCaptionsEnabled());
   const plateRef = useRef<HTMLDivElement>(null);
 
+  const [baseUrl, setBaseUrl] = useState(KEEPER_BASE_URL);
+
   useEffect(() => {
+    const resolved = keeperBaseUrl();
+    setBaseUrl(resolved);
     let cancelled = false;
-    void fetch(`${KEEPER_BASE_URL}manifest.json`)
+    void fetch(`${resolved}manifest.json`)
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
@@ -75,7 +80,7 @@ export function KeeperScene({
       .then((json: unknown) => {
         const parsed = avatarManifestSchema.parse(json);
         if (cancelled) return;
-        preloadMouths(parsed, KEEPER_BASE_URL);
+        preloadMouths(parsed, resolved);
         setManifest(parsed);
       })
       .catch((error: unknown) => {
@@ -149,7 +154,7 @@ export function KeeperScene({
           lineId={lineId}
           scriptText={scriptText}
           audioPath={manifestLine?.audio}
-          baseUrl={KEEPER_BASE_URL}
+          baseUrl={baseUrl}
           enabled={captionsEnabled}
           plateRef={plateRef}
         />
@@ -182,7 +187,7 @@ export function KeeperScene({
         className="bt-keeper-avatar"
         manifest={manifest}
         lineId={lineId}
-        baseUrl={KEEPER_BASE_URL}
+        baseUrl={baseUrl}
         onError={fail}
         onEnd={() => onLineEnded?.(keeperLine)}
       />

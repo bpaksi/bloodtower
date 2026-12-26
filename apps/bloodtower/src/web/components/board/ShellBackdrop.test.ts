@@ -2,12 +2,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { BACKGROUND_BEATS, type RuntimePack, sourcePackSchema } from "@dark-tower/pack-core";
 import { planAsset } from "@dark-tower/stage-player";
+import type { LogPayload } from "bloodtower-protocols";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { Standby } from "../device/Standby.tsx";
+import { KeeperSeal, reportKeeperPortraitError } from "../title/TitleScreen.tsx";
 import { BoardBackdrop, GLOW_BEATS, nextTowerGlowState } from "./BoardBackdrop.tsx";
 import { glowLibrary } from "./GlowPainting.tsx";
+import { KEEPER_BASE_URL, keeperBaseUrl } from "./keeperLines.ts";
 import { type Shell, ShellBackdrop, shellBeat } from "./ShellBackdrop.tsx";
 import { stageLibraryFor } from "./StageLayer.tsx";
 import { TowerStill } from "./StartupBoard.tsx";
@@ -203,9 +207,62 @@ it("the TV lantern wavers smoothly, and small glows keep their steps (#1335)", (
   expect(css).toMatch(/bt-candle [^;]*steps\(/u);
 });
 
-it("the flicker, mist, bat code, and legacy landing stills are gone (#1335, #72, #1361)", () => {
+it("resolves base-pack Keeper and bats URLs from the compiled base pack (#1362, #1364)", () => {
+  expect(KEEPER_BASE_URL).toBe("/packs/base/media/media/base/assets/keeper/");
+  expect(keeperBaseUrl("http://host")).toBe(
+    "http://host/packs/base/media/media/base/assets/keeper/",
+  );
+
+  // SSR renders nothing until mount (avoids hydration mismatch under pnpm dev).
+  expect(
+    renderToStaticMarkup(
+      createElement(KeeperSeal, { src: null, broken: false, onError: () => {} }),
+    ),
+  ).toBe("");
+  const loadedKeeper = renderToStaticMarkup(
+    createElement(KeeperSeal, {
+      src: `${keeperBaseUrl("http://host")}portrait.png`,
+      broken: false,
+      onError: () => {},
+    }),
+  );
+  expect(loadedKeeper).toContain(
+    'src="http://host/packs/base/media/media/base/assets/keeper/portrait.png"',
+  );
+
+  // Missing Keeper portrait renders a warning badge and logs keeper-portrait.
+  const brokenKeeper = renderToStaticMarkup(
+    createElement(KeeperSeal, { src: null, broken: true, onError: () => {} }),
+  );
+  expect(brokenKeeper).toContain('data-keeper-portrait-missing=""');
+  expect(brokenKeeper).toContain("BT-KEEPER-LOAD");
+  const logged: LogPayload[] = [];
+  const clear = setPageLogSocket((entry) => {
+    logged.push(entry);
+    return true;
+  });
+  try {
+    reportKeeperPortraitError();
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.code).toBe("keeper-portrait");
+  } finally {
+    clear();
+  }
+
+  const manifest = fixture();
+  expect(stageLibraryFor("base", manifest, "http://host").batsUrl).toBe(
+    "http://host/packs/base/media/assets/bats/bats.json",
+  );
+  const withoutBats = { ...manifest, assets: { ...manifest.assets } };
+  delete withoutBats.assets["data.bats"];
+  expect(stageLibraryFor("story", withoutBats, "http://host").batsUrl).toBe(
+    "http://host/packs/base/media/media/base/assets/bats/bats.json",
+  );
+});
+
+it("the flicker, mist, bat code, legacy landing stills, and moved app media are gone (#1335, #72, #1361-#1364)", () => {
   const gone =
-    /bt-title-window-flicker|bt-window-flicker|bt-window-flare|bt-motion-flicker|bt-packed-glow-flicker|bt-window-glow|bt-title-mist|bt-title-bats|TitleMist|InkBats|window-mask|window-glow|window-silhouette|tower-mask|\/landing\/hero\.webp|\/landing\/title-hero\.jpg/u;
+    /bt-title-window-flicker|bt-window-flicker|bt-window-flare|bt-motion-flicker|bt-packed-glow-flicker|bt-window-glow|bt-title-mist|bt-title-bats|TitleMist|InkBats|window-mask|window-glow|window-silhouette|tower-mask|\/landing\/hero\.webp|\/landing\/title-hero\.jpg|\/avatars\/keeper\/|\/audio\/signature\/|\/landing\/bats/u;
   const files = ["app", "components", "lib", "styles"].flatMap((folder) =>
     readdirSync(join(WEB, folder), { recursive: true, encoding: "utf8" })
       .filter((file) => /\.(tsx?|css)$/u.test(file) && !/\.test\.tsx?$/u.test(file))

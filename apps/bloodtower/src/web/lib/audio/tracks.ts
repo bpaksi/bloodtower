@@ -1,7 +1,8 @@
 /**
- * Which files the board plays. The signature sounds are app-level (`public/audio/signature`).
- * Each pack's moods are its files under `packs/<id>/audio/`, served at `/packs/<id>/audio/<file>`.
- * `frames` is the loop length N at 48 kHz (see loopPoints.ts). One-shots have no `frames`.
+ * Which files the board plays. The signature sounds live in the base pack (`packs/base/audio/`,
+ * #1363), served at `/packs/base/audio/<file>`. Each story pack's moods are served at
+ * `/packs/<id>/audio/<file>`. `frames` is the loop length N at 48 kHz (see loopPoints.ts).
+ * One-shots have no `frames`.
  */
 
 export interface AudioFile {
@@ -12,7 +13,7 @@ export interface AudioFile {
 export type Mood = "startup" | "night-1" | "night-2" | "waiting";
 
 const signature = (file: string, frames?: number): AudioFile => ({
-  url: `/audio/signature/${file}`,
+  url: `/packs/base/audio/${file}`,
   ...(frames === undefined ? {} : { frames }),
 });
 

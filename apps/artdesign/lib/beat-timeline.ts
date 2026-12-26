@@ -173,6 +173,7 @@ class Reader {
       caption: "caption",
       tower_cue: "tower",
       mouth_set: undefined,
+      data: undefined,
     } as const;
     const name = field[asset.kind];
     if (name !== undefined) step[name] = id;

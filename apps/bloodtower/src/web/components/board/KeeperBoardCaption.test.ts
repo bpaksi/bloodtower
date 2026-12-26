@@ -11,7 +11,7 @@ describe("KeeperBoardCaption", () => {
         lineId: "ts-keeper-001",
         scriptText: "Light them if you can. [pause 0.5] The key is at the bottom.",
         audioPath: "lines/ts-keeper-001.m4a",
-        baseUrl: "/avatars/keeper/",
+        baseUrl: "/packs/base/media/media/base/assets/keeper/",
         enabled: true,
         plateRef: { current: null },
       }),

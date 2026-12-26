@@ -56,11 +56,11 @@ for (const [title, missing, says] of [
     try {
       const board = await tv.newPage();
       const device = await pad.newPage();
-      await board.route("**/avatars/keeper/lines/*.m4a", (route) =>
+      await board.route("**/assets/keeper/lines/*.m4a", (route) =>
         route.fulfill({ contentType: "audio/wav", body: silence() }),
       );
       if (missing !== undefined) {
-        await board.route(`**/avatars/keeper/lines/ts-keeper-001.${missing}`, (route) =>
+        await board.route(`**/assets/keeper/lines/ts-keeper-001.${missing}`, (route) =>
           route.fulfill({ status: 404, body: "Not found." }),
         );
       }
