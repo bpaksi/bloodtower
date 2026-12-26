@@ -1,40 +1,47 @@
-# Reusable pack check (#1001), for pack repos. A pack repo calls it on every pull request:
+# Reusable pack check (#1001), for pack repos. A pack repo calls it on every push to its `main`
+# (#1358), as `.github/workflows/check.yml` with `name: check` (ArtDesign asks for that name):
 #
+#   name: check
 #   on:
-#     pull_request:
+#     push:
+#       branches: [main]
 #   permissions:
+#     actions: read
 #     contents: read
 #     pull-requests: read
 #   jobs:
-#     pack-check:
-#       uses: bpaksi/bloodtower/.github/workflows/pack-check.yml@<bloodtower commit sha>
+#     check:
+#       uses: bpaksi/bloodtower/.github/workflows/pack-check.yml@main
 #       with:
-#         bloodtower-ref: <the same bloodtower commit sha>
 #         # A story pack also names the base pack repo it extends:
 #         base-repository: bpaksi/<base pack repo>
-#         base-ref: <base pack commit sha>
 #       secrets:
 #         # Only when the base pack repo is private: a read-only deploy key of that repo.
 #         base-deploy-key: ${{ secrets.BASE_PACK_DEPLOY_KEY }}
 #
 # It runs two checks:
-#   1. Gitleaks 8.30.1 over the pull request's commits, with bloodtower's own rules
-#      (`.gitleaks.toml` at `bloodtower-ref`), as bloodtower's check.yml runs it.
+#   1. Gitleaks 8.30.1 over the new commits, with bloodtower's own rules (`.gitleaks.toml` at
+#      `bloodtower-ref`), as bloodtower's check.yml runs it.
 #   2. `pnpm pack:check` (scripts/pack-check.mjs) from bloodtower at `bloodtower-ref`: the pack-core
-#      compiler in release mode plus the pack lint on the pack, against the base pack for a story.
-#      Any compile error fails the job; warnings are listed in the job summary.
+#      compiler plus the pack lint on the pack, against the base pack for a story. Any error fails
+#      the job; warnings are listed in the job summary.
+#      - On a push the pack is still being made, so a draft is fine. The pack is compared with the last
+#        version whose check passed (scripts/pack-check-since.mjs): new or changed media with no status
+#        counts as final and fails, until it has one. What is newly final is listed.
+#      - On a pull request it is the release check: a draft fails.
 #
-# Refs are full commit SHAs, never branches, so a pack's check does not change under it when
-# bloodtower or the base pack moves. The job checks that and fails on anything else.
+# Refs left empty mean `main`: a pack is checked with the game and the base as they are now (Bob,
+# #1358). A full commit SHA pins one. Anything else is refused.
 name: pack-check
 
 on:
   workflow_call:
     inputs:
       bloodtower-ref:
-        description: The bloodtower commit (full SHA) whose compiler and lint check the pack.
-        required: true
+        description: The bloodtower commit (full SHA) whose compiler and lint check the pack. Empty for main.
+        required: false
         type: string
+        default: ""
       pack-path:
         description: The pack folder in the calling repo (or a folder of packs), relative to its root.
         required: false
@@ -46,7 +53,7 @@ on:
         type: string
         default: ""
       base-ref:
-        description: The base pack repo commit (full SHA). Needed with base-repository.
+        description: The base pack repo commit (full SHA). Empty for its main.
         required: false
         type: string
         default: ""
@@ -61,6 +68,8 @@ on:
         required: false
 
 permissions:
+  # The last version whose check passed (scripts/pack-check-since.mjs).
+  actions: read
   contents: read
   # gitleaks-action lists the pull request's commits. Comments stay off (see the step).
   pull-requests: read
@@ -70,7 +79,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: pinned refs
+      - name: refs
+        id: refs
         env:
           BLOODTOWER_REF: ${{ inputs.bloodtower-ref }}
           BASE_REPOSITORY: ${{ inputs.base-repository }}
@@ -79,18 +89,20 @@ jobs:
         run: |
           set -euo pipefail
           sha='^[0-9a-f]{40}$'
-          if ! [[ "$BLOODTOWER_REF" =~ $sha ]]; then
-            echo "::error::bloodtower-ref must be a full commit SHA, not '${BLOODTOWER_REF}'."
+          if [ -n "$BLOODTOWER_REF" ] && ! [[ "$BLOODTOWER_REF" =~ $sha ]]; then
+            echo "::error::bloodtower-ref must be a full commit SHA, or empty for main, not '${BLOODTOWER_REF}'."
             exit 1
           fi
-          if [ -n "$BASE_REPOSITORY" ] && ! [[ "$BASE_REF" =~ $sha ]]; then
-            echo "::error::base-ref must be a full commit SHA when base-repository is set, not '${BASE_REF}'."
+          if [ -n "$BASE_REF" ] && ! [[ "$BASE_REF" =~ $sha ]]; then
+            echo "::error::base-ref must be a full commit SHA, or empty for main, not '${BASE_REF}'."
             exit 1
           fi
           if [ -z "$BASE_REPOSITORY" ] && [ -n "$BASE_REF" ]; then
             echo "::error::base-ref is set but base-repository is empty."
             exit 1
           fi
+          echo "bloodtower=${BLOODTOWER_REF:-main}" >> "$GITHUB_OUTPUT"
+          echo "base=${BASE_REF:-main}" >> "$GITHUB_OUTPUT"
       # The pack repo at the workspace root, so gitleaks reads its history.
       # Pack images live in Git LFS: without `lfs: true` the compiler reads pointer files (#1012).
       - name: checkout pack
@@ -102,7 +114,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: bpaksi/bloodtower
-          ref: ${{ inputs.bloodtower-ref }}
+          ref: ${{ steps.refs.outputs.bloodtower }}
           path: .pack-check/bloodtower
           persist-credentials: false
       - name: checkout base pack
@@ -111,7 +123,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.base-repository }}
-          ref: ${{ inputs.base-ref }}
+          ref: ${{ steps.refs.outputs.base }}
           path: .pack-check/base
           # Empty for a public base pack: checkout then uses the calling repo's own token.
           ssh-key: ${{ secrets.base-deploy-key }}
@@ -145,16 +157,33 @@ jobs:
       - name: pnpm install
         working-directory: .pack-check/bloodtower
         run: pnpm install --frozen-lockfile
+      - name: what a push is compared with
+        id: since
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACK_REPO: ${{ github.workspace }}
+          CHECK_WORKFLOW: ${{ github.workflow }}
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit="$(node .pack-check/bloodtower/scripts/pack-check-since.mjs)"
+          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
       - name: pack check
         working-directory: .pack-check/bloodtower
         env:
           PACK_DIR: ${{ github.workspace }}/${{ inputs.pack-path }}
           BASE_DIR: ${{ inputs.base-repository != '' && format('{0}/.pack-check/base/{1}', github.workspace, inputs.base-path) || '' }}
+          EVENT: ${{ github.event_name }}
+          SINCE: ${{ steps.since.outputs.commit }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -n "$BASE_DIR" ]; then
-            pnpm pack:check "$PACK_DIR" --base "$BASE_DIR"
-          else
-            pnpm pack:check "$PACK_DIR"
+          args=("$PACK_DIR")
+          if [ -n "$BASE_DIR" ]; then args+=(--base "$BASE_DIR"); fi
+          if [ "$EVENT" = push ]; then
+            args+=(--drafts)
+            if [ -n "$SINCE" ]; then args+=(--since "$SINCE"); fi
           fi
+          pnpm pack:check "${args[@]}"

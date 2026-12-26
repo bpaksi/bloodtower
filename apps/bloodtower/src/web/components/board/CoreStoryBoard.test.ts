@@ -876,6 +876,22 @@ describe("Story board v4.1 shell (#1056)", () => {
     expect(staged("day.dawn")).toContain("data-travel=");
   });
 
+  it("a battle opens with the story's own sound, not the base pack's", () => {
+    const battleSound = (stage: unknown) =>
+      /data-battle-cue="snd\.battle_start"[^>]*src="[^"]*(\/packs\/[^"]+)"/.exec(
+        html({ ...playView(), stage: stage as BoardView["stage"] }),
+      )?.[1];
+    const stage = { beat: "battle.start", context: {}, stage: { captions: [] } };
+    expect(battleSound({ ...stage, packId: "ruined-keep" })).toBe(
+      "/packs/ruined-keep/by-id/snd.battle_start",
+    );
+    expect(battleSound({ ...stage, packId: "dracula" })).toBe(
+      "/packs/dracula/by-id/snd.battle_start",
+    );
+    // No beat has said which story it is, so the base pack's sound stands in.
+    expect(battleSound(undefined)).toBe("/packs/base/by-id/snd.battle_start");
+  });
+
   it("turn 1 shows the first-move line and who moves first, over the arrival's own words (DEC-963)", () => {
     const view = playView();
     const stage = (game_start: boolean) =>

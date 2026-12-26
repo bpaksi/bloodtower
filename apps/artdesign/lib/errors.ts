@@ -46,11 +46,25 @@ export const ERROR_CODES = {
   GF_LICENCE: "That piece may not go with a prompt.",
   GF_BAD_REQUEST: "The request is malformed.",
   GF_EDIT_CONFLICT: "This piece changed after you opened it.",
+  GF_SYNC: "Git could not do that.",
+  GF_SYNC_FOLDER: "This pack folder is not ready to get or publish changes.",
+  GF_SYNC_BUSY: "This pack is being brought up to date or published.",
+  GF_SYNC_KEPT:
+    "An update of this pack was interrupted, and a file in it is not what was expected.",
+  GF_SYNC_OFFLINE: "GitHub cannot be reached.",
+  GF_SYNC_REFUSED: "GitHub refused it.",
+  GF_SYNC_LFS: "Git LFS, which keeps the pictures and sounds, cannot do its part.",
+  GF_SYNC_IDENTITY: "Git does not know who you are.",
+  GF_SYNC_STALE: "Something was saved while the pack was being published.",
+  GF_SYNC_CHECK: "The pack has a mistake that has to be corrected first.",
   GF_INTERNAL: "An unexpected server error.",
   GF_NETWORK: "The server could not be reached.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
+
+/** More about a failure: git's own words, and the files it is about. */
+export type ErrorMore = { details?: string | undefined; files?: string[] | undefined };
 
 /** What a refused save ran into: the fields both sides changed, and what is stored now. */
 export type EditConflict = { fields: string[]; stored: unknown };
@@ -58,15 +72,17 @@ export type EditConflict = { fields: string[]; stored: unknown };
 export class GfError extends Error {
   readonly code: ErrorCode;
   readonly conflict: EditConflict | undefined;
+  readonly more: ErrorMore | undefined;
   constructor(
     code: ErrorCode,
     message: string,
-    options?: { cause?: unknown; conflict?: EditConflict },
+    options?: { cause?: unknown; conflict?: EditConflict; more?: ErrorMore },
   ) {
     super(message, options);
     this.name = "GfError";
     this.code = code;
     this.conflict = options?.conflict;
+    this.more = options?.more;
   }
 }
 
@@ -75,5 +91,10 @@ export const errorText = (error: unknown): string =>
 
 /** The JSON an API route sends for a failure: `{ error: { code, message } }`. */
 export type ApiError = {
-  error: { code: string; message: string; conflict?: EditConflict | undefined };
+  error: {
+    code: string;
+    message: string;
+    conflict?: EditConflict | undefined;
+    more?: ErrorMore | undefined;
+  };
 };

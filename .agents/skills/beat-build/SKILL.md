@@ -21,7 +21,7 @@ You build one beat in a pack folder. It opens in ArtDesign like any other, where
 
 You need the pack folder, the beat, and the base pack's folder if it is a story. If the beat is not named, list them and ask which.
 
-Work in a worktree of the **pack's** repository, on a branch of its own, never in a folder where ArtDesign or somebody else is working. If its media are small text files instead of pictures, run `git lfs pull`. Read the README of the pack and of its base, and keep their rules: here every media asset has a `prompt` and a `lore`, and a voice line has its `<id>.caption`.
+Work in a worktree of the **pack's** repository, on a branch of its own made from the newest `origin/main`, never in a folder where ArtDesign or somebody else is working. If its media are small text files instead of pictures, run `git lfs pull`. Read the README of the pack and of its base, and keep their rules: here every media asset has a `prompt` and a `lore`, and a voice line has its `<id>.caption`.
 
 In the commands below, run from the bloodtower repository's root with full paths:
 
@@ -183,12 +183,27 @@ git -C "$PACK" diff --stat
 
 Correct it and look again. Stop after three rounds and say what is still wrong. If shots cannot be taken, say so: then nobody has looked at the beat.
 
-## 8. Your answer
+## 8. Put it on the pack's `main`
+
+The packs have no pull requests (`docs/sdlc.md`, Pack repos). Commit only the beat's own files, everything new as a draft. `git status --short` must then print nothing: the check reads the folder, and the push sends only what is committed. Then, one command at a time and with the full path written out, because the guards refuse a variable here:
+
+```bash
+git -C /full/path/to/the/worktree pull --rebase origin main
+pnpm pack:check /full/path/to/the/worktree --base /full/path/to/its/base --drafts --since origin/main
+git -C /full/path/to/the/worktree push origin HEAD:main
+```
+
+The check has to pass and list nothing as newly final. If the push is refused because `main` moved, start again at the pull. If the pull finds a conflict, stop and say so: somebody changed the same beat, or another one, because all beats are in one `pack.json`. Never force a push.
+
+A pack in this repository, such as `packs/workshop`, is not one of these. It changes by pull request, like all else here.
+
+Bob sees it when the pack is next opened in ArtDesign, which gets the newest version. With unpublished work there, it comes in when Bob publishes. Never press **Publish** or call its route: that is Bob's.
+
+## 9. Your answer
 
 1. The sheet of shots, as a picture, and the beat in one or two sentences.
 2. What you added, each a **draft**, and what you left as it was.
 3. What is missing, each with the prompt to make it from.
 4. **"I have not heard any sound."** Then where to listen first: the first line, and each bed under it.
 5. How long it took, and what was paid.
-
-Leave the change on its branch, for a pull request in the pack's repository. Commit only the beat's own files. Never merge it. Bob opens the beat in ArtDesign from there.
+6. That it is on the pack's `main`, or why it is not.
