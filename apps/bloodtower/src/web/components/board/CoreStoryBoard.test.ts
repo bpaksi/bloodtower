@@ -876,7 +876,7 @@ describe("Story board v4.1 shell (#1056)", () => {
     expect(staged("day.dawn")).toContain("data-travel=");
   });
 
-  it.fails("a battle opens with the story's own sound, not the base pack's", () => {
+  it("a battle opens with the story's own sound, not the base pack's", () => {
     const battleSound = (stage: unknown) =>
       /data-battle-cue="snd\.battle_start"[^>]*src="[^"]*(\/packs\/[^"]+)"/.exec(
         html({ ...playView(), stage: stage as BoardView["stage"] }),
