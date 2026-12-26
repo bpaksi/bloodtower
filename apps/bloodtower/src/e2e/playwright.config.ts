@@ -80,6 +80,7 @@ export default defineConfig({
   testIgnore: ignored,
   outputDir: "./test-results",
   fullyParallel: true,
+  retries: process.env.CI ? 1 : 0,
   forbidOnly: Boolean(process.env.CI),
   reporter: [
     ["list"],
