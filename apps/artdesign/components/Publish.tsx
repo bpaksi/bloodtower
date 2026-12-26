@@ -3,6 +3,7 @@
 // Getting the newest version of a pack when it opens, and the one button that publishes it (#1358). The
 // page never waits for this: it draws from the folder, and GitHub is asked beside it.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isObject } from "../lib/objects.ts";
 import type { Row } from "../lib/rows.ts";
 import type {
   CheckRun,
@@ -42,7 +43,10 @@ type Props = {
 
 /** Without the ones the author has given a status since. */
 const stillUnmarked = (keys: string[], { changes }: SyncState): string[] =>
-  keys.filter((key) => !changes.some((item) => item.key === key && item.mark !== "unmarked"));
+  keys.filter(
+    (key) =>
+      !changes.some((item) => item.key === key && item.mark !== "unmarked" && !item.stillUnmarked),
+  );
 
 const troubleFrom = (error: unknown): Trouble => {
   const { code, message, more } = asNotice(error);
@@ -191,7 +195,8 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
         ),
       );
       setQuestions(result.questions);
-      setAskedOf(result.state.seen);
+      // Not `result.state`: something may have been saved since the questions were worked out.
+      setAskedOf(seen);
       if (result.outcome === "changed")
         setSaid("The list has changed since you opened it. Look at it again, then publish.");
       if (result.outcome === "nothing") setSaid("There was nothing to publish.");
@@ -477,6 +482,7 @@ function Side(props: {
           return typeof words === "string" ? words : "";
         };
         const status = statusWords(value);
+        const plain = plainWords(value, props.name);
         return (
           <div key={key}>
             {question.pieces.length > 1 && <b>{props.name(key)}</b>}
@@ -486,7 +492,8 @@ function Side(props: {
               <>
                 {status && <small>{status}</small>}
                 {text(value) && <p>{text(value)}</p>}
-                {text(value) === text(valueOn(question, other, key)) && (
+                {plain}
+                {!plain && text(value) === text(valueOn(question, other, key)) && (
                   <details>
                     <summary>As it is stored</summary>
                     <pre>{JSON.stringify(value, null, 1)}</pre>
@@ -499,6 +506,22 @@ function Side(props: {
       })}
     </div>
   );
+}
+
+/** A setting, an order or a piece left out, in words. Undefined for an entry. */
+function plainWords(value: unknown, name: (key: string) => string) {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    return <p>{value === true ? "On" : value === false ? "Off" : value}</p>;
+  if (Array.isArray(value) && value.every((item) => typeof item === "string"))
+    return (
+      <ol>
+        {value.map((id) => (
+          <li key={id}>{name(`beats:${id}`)}</li>
+        ))}
+      </ol>
+    );
+  if (isObject(value) && value.op === "suppress") return <p>Left out of this story.</p>;
+  return undefined;
 }
 
 const Heard = ({ url, file }: { url: string; file: string }) =>

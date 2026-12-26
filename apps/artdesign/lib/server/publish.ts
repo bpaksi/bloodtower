@@ -132,7 +132,7 @@ async function bringTogether(
   const stale = () =>
     new GfError(
       "GF_SYNC_STALE",
-      "Something in this pack was saved while it was being published. Nothing went to GitHub, and all your work is here. Look at the list and publish again.",
+      "The list has changed while the pack was being published: something was saved, or the newer version brought files of yours into it. Nothing went to GitHub, and all your work is here. Look at the list and publish again.",
     );
   if (!(await untouched(ours))) throw stale();
   let commit = ours;
