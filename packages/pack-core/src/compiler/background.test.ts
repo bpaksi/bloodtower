@@ -5,6 +5,8 @@ import {
   BACKGROUND_BEATS,
   type BackgroundBeatId,
   backgroundBeat,
+  PLAY_BACKDROP_BEAT,
+  playBackdropBeat,
   type RuntimePack,
   sourcePackSchema,
 } from "../index.ts";
@@ -68,8 +70,8 @@ const swap = (id: string) => ({
 });
 
 describe("BG-1: a story leaves the game's backgrounds alone", () => {
-  it("lets a story change what no background shows, and bind its own beats", () => {
-    const beats = [bind("space.arrive", "own")];
+  it("lets a story change what no background shows, and bind its own beats including shell.play", () => {
+    const beats = [bind("space.arrive", "own"), bind(PLAY_BACKDROP_BEAT, "own")];
     expect(ofStory({ ...swap("other"), assets: { own: ASSETS.other }, beats })).toEqual([]);
   });
 
@@ -164,5 +166,43 @@ describe("backgroundBeat", () => {
         (id: BackgroundBeatId) => backgroundBeat({ ...both, beats: { story, base: [] } }, id).ref,
       ),
     ).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe("playBackdropBeat (#1365)", () => {
+  const pack = (assets: object = {}, beats: { story?: object[]; base?: object[] } = {}) => {
+    const source = base(assets, beats.base ?? []);
+    return {
+      assets: source.assets,
+      beats: {
+        story: beats.story ?? [],
+        base: source.beats,
+      },
+    } as unknown as RuntimePack;
+  };
+
+  it("resolves story binding first, then falls back to base", () => {
+    const storyBeat = beat();
+    const withBoth = pack(
+      { "story-beat": storyBeat },
+      {
+        story: [bind(PLAY_BACKDROP_BEAT, "story-beat")],
+        base: [bind(PLAY_BACKDROP_BEAT, "idle")],
+      },
+    );
+    expect(playBackdropBeat(withBoth)).toEqual({ ref: "story-beat", source: "story" });
+
+    const baseOnly = pack({}, { base: [bind(PLAY_BACKDROP_BEAT, "idle")] });
+    expect(playBackdropBeat(baseOnly)).toEqual({ ref: "idle", source: "base" });
+  });
+
+  it("reports why when unbound or pointing at a non-timeline", () => {
+    expect(playBackdropBeat(pack()).why).toContain("neither the story nor the base pack binds");
+    expect(
+      playBackdropBeat(pack({}, { story: [bind(PLAY_BACKDROP_BEAT, "tower")] })).why,
+    ).toContain("which is no beat");
+    expect(playBackdropBeat(pack({}, { base: [bind(PLAY_BACKDROP_BEAT, "tower")] })).why).toContain(
+      "which is no beat",
+    );
   });
 });

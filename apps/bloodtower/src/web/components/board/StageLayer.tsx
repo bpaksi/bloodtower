@@ -71,6 +71,62 @@ const subscribeStageSlot = (listener: () => void) => {
 const getStageSlot = () => stageSlot;
 const getServerStageSlot = () => null;
 
+/** Compiled pack manifest + library currently loaded by `StageLayer`, shared with `BoardBackdropV4` (#1365). */
+export type LoadedStagePack = {
+  readonly packId: string;
+  readonly manifest: RuntimePack;
+  readonly library: StageLibrary;
+};
+
+let loadedStagePack: LoadedStagePack | null = null;
+const loadedPackListeners = new Set<() => void>();
+
+export function setLoadedStagePack(next: LoadedStagePack | null): void {
+  if (loadedStagePack === next) return;
+  loadedStagePack = next;
+  for (const listener of loadedPackListeners) listener();
+}
+
+const subscribeLoadedStagePack = (listener: () => void) => {
+  loadedPackListeners.add(listener);
+  return () => {
+    loadedPackListeners.delete(listener);
+  };
+};
+
+/** Returns the story pack already loaded by `StageLayer` when it matches `packId`. */
+export function useLoadedStagePack(packId: string | null): LoadedStagePack | null {
+  const current = useSyncExternalStore(
+    subscribeLoadedStagePack,
+    () => loadedStagePack,
+    () => null,
+  );
+  return packId !== null && current?.packId === packId ? current : null;
+}
+
+/** True while an inner stage beat is actively playing inside the bronze frame (#1365). */
+let stagePlaying = false;
+const stagePlayingListeners = new Set<() => void>();
+
+export function setStagePlaying(playing: boolean): void {
+  if (stagePlaying === playing) return;
+  stagePlaying = playing;
+  for (const listener of stagePlayingListeners) listener();
+}
+
+export const isStagePlaying = (): boolean => stagePlaying;
+
+export const subscribeStagePlaying = (listener: () => void) => {
+  stagePlayingListeners.add(listener);
+  return () => {
+    stagePlayingListeners.delete(listener);
+  };
+};
+
+export function useStagePlaying(): boolean {
+  return useSyncExternalStore(subscribeStagePlaying, isStagePlaying, () => false);
+}
+
 type Loaded = { packId: string; manifest: RuntimePack } | null;
 
 const withoutCaptionText = (
@@ -310,6 +366,11 @@ export function StageLayer({
     [loaded],
   );
 
+  useEffect(() => {
+    if (!loaded || !library) return;
+    setLoadedStagePack({ packId: loaded.packId, manifest: loaded.manifest, library });
+  }, [loaded, library]);
+
   // One library per beat, stable while that beat shows (a new library replays the beat).
   const seq = stage?.seq ?? null;
   const picks = stage?.picks ?? null;
@@ -319,6 +380,17 @@ export function StageLayer({
     const own = stage.context.game_start ? silentArrivalLibrary(library, stage.ref) : library;
     return pinnedStageLibrary(own, picks);
   }, [library, seq]);
+
+  const activeStageBeat =
+    stage !== null && stage.ref !== null && pinned !== null && loaded?.packId === stage.packId;
+  useEffect(() => {
+    if (!activeStageBeat || seq === null) {
+      setStagePlaying(false);
+      return;
+    }
+    setStagePlaying(true);
+    return () => setStagePlaying(false);
+  }, [activeStageBeat, seq]);
 
   // Only the first view of a beat says whether it is already under way. This page plays it from
   // there, plus what it spends loading; on a page that has the beat, a later clock changes nothing.
@@ -370,7 +442,10 @@ export function StageLayer({
         cameraMoves
         onError={logStageError}
         onBeatStart={() => onMoment?.("started", stage.seq)}
-        onBeatEnd={() => onMoment?.("ended", stage.seq)}
+        onBeatEnd={() => {
+          setStagePlaying(false);
+          onMoment?.("ended", stage.seq);
+        }}
         onTimeline={(now) =>
           setStageTimeline(now === undefined ? null : nowOf(stage.seq, now.timeline))
         }

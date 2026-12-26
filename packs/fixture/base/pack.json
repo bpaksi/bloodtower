@@ -3698,6 +3698,14 @@
       "pool": {
         "refs": ["beat.tv-idle"]
       }
+    },
+    {
+      "id": "shell-play",
+      "beat": "shell.play",
+      "scope": {},
+      "pool": {
+        "refs": ["beat.tv-idle"]
+      }
     }
   ]
 }

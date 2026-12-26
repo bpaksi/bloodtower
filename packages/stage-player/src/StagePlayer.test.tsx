@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DUCK_GAIN, VISUAL_STEP_MS } from "./controller.ts";
+import type { StageLibrary } from "./plan.ts";
 import { MOUTH_FRAME_MS } from "./portrait.ts";
 import { BED_FADE_MS, StagePlayer, TRANSITION_MS } from "./StagePlayer.tsx";
 
@@ -558,5 +559,47 @@ describe("StagePlayer", () => {
       expect.stringContaining("NotAllowedError"),
       "STAGE_MEDIA_PLAY",
     );
+  });
+
+  it("pauses and resumes a timeline beat when paused toggles (#1365)", async () => {
+    const raf = vi.spyOn(globalThis, "requestAnimationFrame").mockReturnValue(42);
+    const caf = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => undefined);
+    const tlLibrary: StageLibrary = {
+      assets: {
+        pic: { type: "atomic", kind: "image", file: "pic.webp" },
+        loop: {
+          type: "timeline",
+          durationMs: 4000,
+          clips: [{ id: "p1", track: "picture", ref: "pic", startMs: 0, durationMs: 4000 }],
+          ending: { kind: "loop" },
+        },
+      },
+      characters: {},
+    };
+    const { container, rerender } = render(
+      <StagePlayer library={tlLibrary} beat={{ id: "shell.play", ref: "loop" }} paused />,
+    );
+    expect(container.querySelector("[data-stage-player]")?.getAttribute("data-paused")).toBe(
+      "true",
+    );
+    expect(raf).not.toHaveBeenCalled();
+
+    rerender(
+      <StagePlayer library={tlLibrary} beat={{ id: "shell.play", ref: "loop" }} paused={false} />,
+    );
+    expect(container.querySelector("[data-stage-player]")?.getAttribute("data-paused")).toBeNull();
+    // Advance past PRELOAD_MS so the timeline starts in jsdom where Image.onload doesn't fire.
+    await act(async () => {
+      vi.advanceTimersByTime(4500);
+    });
+    expect(raf).toHaveBeenCalled();
+
+    rerender(<StagePlayer library={tlLibrary} beat={{ id: "shell.play", ref: "loop" }} paused />);
+    expect(container.querySelector("[data-stage-player]")?.getAttribute("data-paused")).toBe(
+      "true",
+    );
+    expect(caf).toHaveBeenCalledWith(42);
+    raf.mockRestore();
+    caf.mockRestore();
   });
 });

@@ -239,7 +239,7 @@ export function CoreStoryBoard({
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
     >
-      <BoardBackdropV4 />
+      <BoardBackdropV4 packId={view.stage?.packId ?? null} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">

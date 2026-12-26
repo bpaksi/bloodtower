@@ -101,6 +101,8 @@ export type StagePlayerProps = {
   /** Simulated mood for every speaker: `""` shows the default, `undefined` the authored mood. */
   readonly mood?: string | undefined;
   readonly muted?: boolean | undefined;
+  /** Freeze the timeline clock and WebGL/RAF loop without unmounting (#1365). */
+  readonly paused?: boolean | undefined;
   /** Play a timeline's movements, and the camera moves saved on pictures. Off unless asked. */
   readonly cameraMoves?: boolean | undefined;
   /** Step through the chain on its own timing (default). Off, it waits for "Step". */
@@ -751,6 +753,7 @@ export function StagePlayer(props: StagePlayerProps) {
       data-stage-player=""
       data-beat={stage.beatId}
       data-step={stage.index}
+      data-paused={props.paused ? "true" : undefined}
     >
       <div className="stage-backdrop" data-channel="backdrop">
         {backdrop?.previous?.poses !== undefined && (
@@ -831,7 +834,7 @@ export function StagePlayer(props: StagePlayerProps) {
           ref={timelineHandle}
           timeline={stage.timeline.timeline}
           library={library}
-          playing
+          playing={props.paused !== true}
           seed={seed}
           variant={variant}
           mood={mood}
