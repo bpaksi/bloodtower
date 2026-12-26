@@ -50,6 +50,8 @@ export default defineConfig({
       // Every config variable is set, so no default under the home folder is used.
       HOME: ws.home,
       BLOODTOWER_HOME: ws.home,
+      // So the game's flags are read from `data` in there.
+      ARTDESIGN_GAME_DATA: "",
       ARTDESIGN_TV_ORIGIN: "http://127.0.0.1:4787",
       ARTDESIGN_PACKS_ROOT: ws.packsRoot,
       ARTDESIGN_BASE_DIR: "",

@@ -92,6 +92,8 @@ export type AuthoringOp =
   | { op: "binding.put"; binding: StoredBinding }
   | { op: "binding.delete"; id: string }
   | { op: "art"; text: string }
+  /** Take a draft Tower cue or an empty mask that nothing uses out of the pack. */
+  | { op: "piece.remove"; id: string }
   | BeatOp;
 
 /** An edit made on the beat desk. What it started from goes with it (`opened`), and is all checked. */
@@ -146,6 +148,12 @@ export function opTarget(
         what: "The art direction",
         value: authoring.artDirection ?? "",
         next: op.text.trim(),
+      };
+    case "piece.remove":
+      return {
+        what: "This piece",
+        value: rows.find((item) => item.key === `assets:${op.id}`)?.value ?? null,
+        next: null,
       };
     case "binding.put":
       return {

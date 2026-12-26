@@ -71,7 +71,10 @@ export function statesOf(rows: readonly Row[], pieces: Assets = {}): (id: string
   );
   return (id) => {
     const row = byId.get(id);
-    if (Object.hasOwn(pieces, id) && takeOf(pieces[id])) return "draft";
+    const piece = Object.hasOwn(pieces, id) ? pieces[id] : undefined;
+    // A Tower cue is whole without a file.
+    if (piece && (takeOf(piece) || (piece.type === "atomic" && piece.kind === "tower_cue")))
+      return "draft";
     return row === undefined || row.standIn || row.suppressed ? "missing" : row.status;
   };
 }
@@ -335,7 +338,7 @@ function cardOf(
   let picture: Media | undefined;
   let line: string | undefined;
   for (const { timeline } of readings) {
-    for (const { track, clips } of rowsOfBeat(timeline)) {
+    for (const { track, clips } of rowsOfBeat(timeline, look.assets)) {
       for (const clip of clips) {
         const state = stateOfClip(clip, timeline, look.stateOf);
         const known = parts.get(track);

@@ -3,6 +3,7 @@
   stack.py grid painting.webp --out <results folder>   enlarged crops with grid lines to outline from
   stack.py cut  outlines.json --out <results folder>   cut it, write the images
   stack.py look <folder that cut wrote>                pictures to look at
+  stack.py mask mask.json --out <results folder>       white where an effect shows, black elsewhere
 
 The outlines are rough, on a 1200 x 675 grid. This tightens them to the painting,
 cuts from the front to the back, fills what each cut hid and measures the result
@@ -504,6 +505,49 @@ def grid(args):
         print(path)
 
 
+def read_mask(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except OSError as error:
+        raise Refusal(f"The outlines cannot be read: {error.strerror}.") from error
+    except json.JSONDecodeError as error:
+        raise Refusal(f"The outlines are not JSON: {error}.") from error
+    if not isinstance(data, dict) or not isinstance(data.get("picture"), str):
+        raise Refusal('The outlines need a "picture".')
+    read_shapes("The mask", data.get("shapes"))
+    if data.get("holes", []) != []:
+        read_shapes("The holes", data["holes"])
+    return data
+
+
+def draw_mask(args):
+    """White where the shapes are, black where the holes are and everywhere else."""
+    data = read_mask(args.outlines)
+    painting = open_painting(os.path.join(os.path.dirname(os.path.abspath(args.outlines)), data["picture"]))
+    if not os.path.isdir(args.out):
+        raise Refusal(f"The results folder does not exist: {args.out}")
+    alpha = matte_of(painting, data["shapes"])
+    if data.get("holes"):
+        alpha = alpha * (1 - matte_of(painting, data["holes"]))
+    share = float(alpha.mean())
+    if share < 0.0005:
+        raise Refusal("The mask is black almost everywhere, so the effect would not show. Fix the outlines.")
+    number_ = 1
+    while os.path.exists(os.path.join(args.out, f"mask-{number_}.png")):
+        number_ += 1
+    path = os.path.join(args.out, f"mask-{number_}.png")
+    if not cv2.imwrite(path, np.round(alpha * 255).astype(np.uint8)):
+        raise Refusal(f"Could not write {path}.")
+    print(f"Mask: {path}, {share * 100:.1f}% of the picture")
+    tint = painting.astype(np.float32) * 0.45
+    tint += np.float32([60, 90, 255]) * 0.55 * alpha[..., None] + painting * 0.55 * (1 - alpha[..., None])
+    look_at = os.path.join(args.out, f"mask-{number_}-look.jpg")
+    if not cv2.imwrite(look_at, np.clip(tint, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90]):
+        raise Refusal(f"Could not write {look_at}.")
+    print(f"Look at: {look_at}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Take a painting apart into a stack.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -518,6 +562,10 @@ def main():
     looking = commands.add_parser("look")
     looking.add_argument("folder")
     looking.set_defaults(run=look)
+    masking = commands.add_parser("mask")
+    masking.add_argument("outlines")
+    masking.add_argument("--out", required=True)
+    masking.set_defaults(run=draw_mask)
     args = parser.parse_args()
     try:
         args.run(args)

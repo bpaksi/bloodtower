@@ -87,7 +87,7 @@ test("a bed from T3 and one from a web page are takes, and the join is heard alo
 test("the effects track says where effects come from, and takes a file", async ({ page }) => {
   await page.getByRole("button", { name: "Add layer" }).click();
   await dock(page)
-    .getByRole("button", { name: /^(More effects|Effects)/ })
+    .getByRole("button", { name: /^(More sound effects|Sound effects)/ })
     .click();
   await expect(dock(page)).toContainText("Nothing here or in T3 makes an effect");
   await expect(dock(page).getByRole("button", { name: /Research one/ })).toBeVisible();
