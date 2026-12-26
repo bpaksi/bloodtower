@@ -111,6 +111,41 @@ const titleStrip = (shell: Shell): CSSProperties =>
     "--bt-shell-painting": shell.kind === "beat" ? `url("${shell.painting}")` : "none",
   }) as CSSProperties;
 
+/** Logs a missing base-pack Keeper portrait on the title screen (decision 0003, #1362). */
+export const reportKeeperPortraitError = (): void => {
+  void reportPageLog({
+    level: "error",
+    code: "keeper-portrait",
+    message: "The Keeper portrait could not be loaded from the base pack.",
+    source: "board",
+    screen: "title",
+  });
+};
+
+/** Base-pack Keeper portrait in the title seal, set after mount so SSR/dev origins match (#1362). */
+export function KeeperSeal({
+  src,
+  broken,
+  onError,
+}: {
+  src: string | null;
+  broken: boolean;
+  onError: () => void;
+}) {
+  if (broken) {
+    return (
+      <span className="bt-title-keeper-missing" role="status" data-keeper-portrait-missing="">
+        Keeper missing (BT-KEEPER-LOAD)
+      </span>
+    );
+  }
+  if (src === null) return null;
+  return (
+    // biome-ignore lint/performance/noImgElement: base-pack Keeper portrait on the session host
+    <img src={src} alt="The Keeper" width={64} height={64} onError={onError} />
+  );
+}
+
 /** Opening title. The banner box stays open until Illusionist records a lockup path. */
 export function TitleScreen() {
   const shell = useShellBackdrop("shell.landing");
@@ -120,12 +155,16 @@ export function TitleScreen() {
   const [introOpen, setIntroOpen] = useState(false);
   const [introState, setIntroState] = useState<IntroState>("idle");
   const [introError, setIntroError] = useState<string | null>(null);
+  const [keeperPortraitSrc, setKeeperPortraitSrc] = useState<string | null>(null);
   const [keeperPortraitBroken, setKeeperPortraitBroken] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const introButtonRef = useRef<HTMLButtonElement | null>(null);
   // Only the Mac at the TV plays sound, so only it draws the switch.
   const [mac, setMac] = useState(false);
-  useEffect(() => setMac(macPointer()), []);
+  useEffect(() => {
+    setMac(macPointer());
+    setKeeperPortraitSrc(`${keeperBaseUrl()}portrait.png`);
+  }, []);
 
   const unlockMac = () => {
     if (!macPointer()) return;
@@ -242,26 +281,14 @@ export function TitleScreen() {
         <p className="bt-title-kicker">Return to Dark Tower</p>
         <div className="bt-title-seal">
           <BloodTowerBanner />
-          {/* @bt-visual-ignore: hides broken Keeper portrait on base-pack load failure, not a screen variant */}
-          {keeperPortraitBroken ? null : (
-            // biome-ignore lint/performance/noImgElement: base-pack Keeper portrait on the session host
-            <img
-              src={`${keeperBaseUrl()}portrait.png`}
-              alt="The Keeper"
-              width={64}
-              height={64}
-              onError={() => {
-                setKeeperPortraitBroken(true);
-                void reportPageLog({
-                  level: "error",
-                  code: "keeper-portrait",
-                  message: "The Keeper portrait could not be loaded from the base pack.",
-                  source: "board",
-                  screen: "title",
-                });
-              }}
-            />
-          )}
+          <KeeperSeal
+            src={keeperPortraitSrc}
+            broken={keeperPortraitBroken}
+            onError={() => {
+              setKeeperPortraitBroken(true);
+              reportKeeperPortraitError();
+            }}
+          />
         </div>
         <p className="bt-title-omen">
           “We left a light in the window.

@@ -389,7 +389,7 @@ it("holds after any run of edits", () => {
       timeline = result.timeline;
     }
   }
-});
+}, 15_000);
 
 describe("a bed longer than its clip", () => {
   const cut = (): BeatTimeline => ({

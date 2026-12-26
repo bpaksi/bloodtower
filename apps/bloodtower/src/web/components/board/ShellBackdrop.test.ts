@@ -2,10 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { BACKGROUND_BEATS, type RuntimePack, sourcePackSchema } from "@dark-tower/pack-core";
 import { planAsset } from "@dark-tower/stage-player";
+import type { LogPayload } from "bloodtower-protocols";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { Standby } from "../device/Standby.tsx";
+import { KeeperSeal, reportKeeperPortraitError } from "../title/TitleScreen.tsx";
 import { BoardBackdrop, GLOW_BEATS, nextTowerGlowState } from "./BoardBackdrop.tsx";
 import { glowLibrary } from "./GlowPainting.tsx";
 import { KEEPER_BASE_URL, keeperBaseUrl } from "./keeperLines.ts";
@@ -209,6 +212,42 @@ it("resolves base-pack Keeper and bats URLs from the compiled base pack (#1362, 
   expect(keeperBaseUrl("http://host")).toBe(
     "http://host/packs/base/media/media/base/assets/keeper/",
   );
+
+  // SSR renders nothing until mount (avoids hydration mismatch under pnpm dev).
+  expect(
+    renderToStaticMarkup(
+      createElement(KeeperSeal, { src: null, broken: false, onError: () => {} }),
+    ),
+  ).toBe("");
+  const loadedKeeper = renderToStaticMarkup(
+    createElement(KeeperSeal, {
+      src: `${keeperBaseUrl("http://host")}portrait.png`,
+      broken: false,
+      onError: () => {},
+    }),
+  );
+  expect(loadedKeeper).toContain(
+    'src="http://host/packs/base/media/media/base/assets/keeper/portrait.png"',
+  );
+
+  // Missing Keeper portrait renders a warning badge and logs keeper-portrait.
+  const brokenKeeper = renderToStaticMarkup(
+    createElement(KeeperSeal, { src: null, broken: true, onError: () => {} }),
+  );
+  expect(brokenKeeper).toContain('data-keeper-portrait-missing=""');
+  expect(brokenKeeper).toContain("BT-KEEPER-LOAD");
+  const logged: LogPayload[] = [];
+  const clear = setPageLogSocket((entry) => {
+    logged.push(entry);
+    return true;
+  });
+  try {
+    reportKeeperPortraitError();
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.code).toBe("keeper-portrait");
+  } finally {
+    clear();
+  }
 
   const manifest = fixture();
   expect(stageLibraryFor("base", manifest, "http://host").batsUrl).toBe(

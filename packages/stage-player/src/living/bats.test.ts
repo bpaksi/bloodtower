@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 // The shipped flight paths: what `bats.json` may hold, which paths a page has room for, and that a
 // page that changes size never moves a bat to another path (#877, #1330).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type BatPath,
   batAt,
@@ -18,6 +19,8 @@ import {
   pathFits,
   pointAt,
 } from "./bats.ts";
+import { fakeCard } from "./gl.fixture.ts";
+import { LivePicture } from "./live.ts";
 
 const BATS_DIR = resolve(import.meta.dirname, "../../../../packs/fixture/base/assets/bats");
 const raw: unknown = JSON.parse(readFileSync(resolve(BATS_DIR, "bats.json"), "utf8"));
@@ -150,5 +153,107 @@ describe("the paths a page has room for", () => {
       expect(at(ms, { width: 1024, height: 768 })).toBeUndefined();
     }
     expect(empty).toBeGreaterThan(0);
+  });
+});
+
+describe("missing bats config or sprite sheet (#1364)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const clip = {
+    id: "p",
+    track: "picture" as const,
+    ref: "painting.shell",
+    startMs: 0,
+    durationMs: 10_000,
+  };
+  const batsClip = {
+    id: "bats",
+    track: "visual" as const,
+    kind: "bats" as const,
+    picture: "p",
+    strength: 1,
+    speed: 1,
+  };
+  const batsInput = {
+    timeline: { type: "timeline" as const, durationMs: 10_000, clips: [clip, batsClip] },
+    clip,
+    picture: {
+      url: "http://host/packs/base/media/media/base/assets/painting.shell.webp",
+      visuals: [{ clip: batsClip }],
+    },
+    ms: 1000,
+    effectMs: 1000,
+    page: { width: 1920, height: 1080 },
+  };
+
+  it("reports STAGE_PICTURE and continues when bats.json returns 404", async () => {
+    fakeCard();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 404 })),
+    );
+    const reports: Array<{ message: string; code: string }> = [];
+    const live = new LivePicture({
+      batsUrl: "http://host/packs/base/media/media/base/assets/bats/missing-bats.json",
+      report: (message, code) => reports.push({ message, code }),
+    });
+    live.draw(batsInput, { measure: false });
+    await new Promise((done) => setTimeout(done, 0));
+    await new Promise((done) => setTimeout(done, 0));
+
+    expect(reports).toContainEqual(
+      expect.objectContaining({
+        code: "STAGE_PICTURE",
+        message: expect.stringContaining("missing-bats.json"),
+      }),
+    );
+  });
+
+  it("reports STAGE_PICTURE when a bat sprite sheet fails to load", async () => {
+    fakeCard();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(raw)),
+    );
+    const failedUrls: string[] = [];
+    class FailingImage {
+      crossOrigin = "";
+      naturalWidth = 0;
+      naturalHeight = 0;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(value: string) {
+        queueMicrotask(() => {
+          if (value.includes("bat-")) {
+            failedUrls.push(value);
+            this.onerror?.();
+          } else {
+            this.naturalWidth = 1920;
+            this.naturalHeight = 1080;
+            this.onload?.();
+          }
+        });
+      }
+    }
+    vi.stubGlobal("Image", FailingImage);
+
+    const reports: Array<{ message: string; code: string; url?: string | undefined }> = [];
+    const live = new LivePicture({
+      batsUrl: "http://host/packs/base/media/media/base/assets/bats/bats.json",
+      report: (message, code, url) => reports.push({ message, code, url }),
+    });
+    live.draw(batsInput, { measure: false });
+    await new Promise((done) => setTimeout(done, 10));
+
+    expect(failedUrls.some((url) => url.endsWith("/assets/bats/bat-a-sheet.webp"))).toBe(true);
+    expect(reports).toContainEqual(
+      expect.objectContaining({
+        code: "STAGE_PICTURE",
+        url: expect.stringContaining("bat-a-sheet.webp"),
+      }),
+    );
   });
 });
