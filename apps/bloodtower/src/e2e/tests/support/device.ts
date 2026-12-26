@@ -165,32 +165,44 @@ export const act = async (
   }
 
   // #1095: Game settings has one setting per page and no Continue button; picking the active
-  // option on each remaining page advances through settings to claim-heroes.
+  // option on each remaining page advances through settings to claim-heroes. If a prior pick
+  // already triggered auto-advance off game-settings, wait for it and return.
   if (promptId === "continue-game-settings" && actionId === "continue") {
     const main = deviceMain(pad);
-    await expect
-      .poll(async () => main.getAttribute("data-screen"), { timeout: remaining() })
-      .toBe("game-settings");
+    const currentScreen = await main.getAttribute("data-screen");
+    if (currentScreen && currentScreen !== "game-settings") {
+      const diag = await readDiag(pad);
+      return diag.seq ?? 0;
+    }
     if ((await button.count()) === 0) {
       for (let guard = 0; guard < 16; guard += 1) {
         if ((await main.getAttribute("data-screen")) !== "game-settings") break;
-        const choice = main.locator('button[data-action="set"][aria-pressed="true"]').first();
-        const fallback = main.locator('button[data-action="set"]').first();
-        const target = (await choice.count()) > 0 ? choice : fallback;
-        await expect(target).toBeEnabled({ timeout: remaining() });
-        const before = await readDiag(pad);
-        const startAcked = before.acked ?? 0;
+        const enabledChoices = main.locator('button[data-action="set"]:not([disabled])');
+        if ((await enabledChoices.count()) === 0) {
+          // A pick is already auto-advancing (e.g. 550ms subtitle hold on the last setting).
+          await expect
+            .poll(
+              async () =>
+                (await main.getAttribute("data-screen")) !== "game-settings" ||
+                (await enabledChoices.count()) > 0,
+              { timeout: remaining() },
+            )
+            .toBe(true);
+          continue;
+        }
+        const choice = main
+          .locator('button[data-action="set"][aria-pressed="true"]:not([disabled])')
+          .first();
+        const target = (await choice.count()) > 0 ? choice : enabledChoices.first();
         await target.click({ timeout: remaining() });
-        await pad.waitForFunction(
-          (targetAcked: number) => {
-            const el = document.querySelector("main.bt-device");
-            if (!el) return false;
-            const ackedRaw = el.getAttribute("data-acked");
-            return ackedRaw !== null && /^\d+$/.test(ackedRaw) && Number(ackedRaw) > targetAcked;
-          },
-          startAcked,
-          { timeout: remaining() },
-        );
+        await expect
+          .poll(
+            async () =>
+              (await main.getAttribute("data-screen")) !== "game-settings" ||
+              (await enabledChoices.count()) > 0,
+            { timeout: remaining() },
+          )
+          .toBe(true);
       }
       await expect(main).not.toHaveAttribute("data-screen", "game-settings", {
         timeout: remaining(),

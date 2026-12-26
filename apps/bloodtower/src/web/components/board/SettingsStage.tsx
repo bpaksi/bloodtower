@@ -66,11 +66,13 @@ export function SettingsStage({ view }: { view: BoardView }) {
   const [chosenIds, setChosenIds] = useState<string[]>([]);
   const prevStoryRef = useRef<string | undefined>(view.storyTitle);
   const prevValuesRef = useRef<Record<string, string>>({});
+  const seenFocusRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (prevStoryRef.current !== view.storyTitle) {
       prevStoryRef.current = view.storyTitle;
       prevValuesRef.current = Object.fromEntries(settings.map((row) => [row.id, row.optionId]));
+      seenFocusRef.current = view.settingFocus;
       setChosenIds([]);
       return;
     }
@@ -87,6 +89,13 @@ export function SettingsStage({ view }: { view: BoardView }) {
       }
       prevValuesRef.current[row.id] = row.optionId;
     }
+    // On the last setting (e.g. Hints), a repeat broadcast at the same focus means the player
+    // picked an option (including the default value like Hints On): show it in the subtitle.
+    const lastRow = settings.at(-1);
+    if (lastRow && focusedIndex === settings.length - 1 && seenFocusRef.current === lastRow.id) {
+      newlyChosen.push(lastRow.id);
+    }
+    seenFocusRef.current = view.settingFocus ?? focused?.id;
     if (newlyChosen.length > 0) {
       setChosenIds((current) => {
         const next = new Set(current);
@@ -100,7 +109,7 @@ export function SettingsStage({ view }: { view: BoardView }) {
         return changed ? [...next] : current;
       });
     }
-  }, [view.storyTitle, settings, focusedIndex]);
+  }, [view.storyTitle, view.settingFocus, settings, focusedIndex, focused?.id]);
 
   if (!focused) {
     return (

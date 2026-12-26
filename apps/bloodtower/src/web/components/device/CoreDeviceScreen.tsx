@@ -8,7 +8,7 @@ import {
   type PieceCheckView,
   TV_DELAY_STEPS,
 } from "bloodtower-protocols";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { leadAt } from "../../lib/questLeads.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { SKULL_COUNT_PROMPT } from "../../lib/skullCount.ts";
@@ -1141,9 +1141,19 @@ export function CoreDeviceScreen({
   const [selectedVolume, setSelectedVolume] = useState<string | null>(null);
   /** Which game-setting page this iPad is on (#1095): one setting per page. */
   const [settingPage, setSettingPage] = useState(0);
+  const [settingAdvancing, setSettingAdvancing] = useState(false);
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   if (settingPage !== 0 && view.screen !== "game-settings") {
     setSettingPage(0);
   }
+  if (settingAdvancing && view.screen !== "game-settings") {
+    setSettingAdvancing(false);
+  }
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current !== null) clearTimeout(advanceTimerRef.current);
+    };
+  }, []);
   /** Which hero is focused in the iPad join carousel (#1097). */
   const [heroIndex, setHeroIndex] = useState(0);
   if (heroIndex !== 0 && view.screen !== "claim-heroes") {
@@ -1357,8 +1367,8 @@ export function CoreDeviceScreen({
 
   if (soundStep) {
     // Pick story opens on the volume step on the connect track (DEC-903). No iPad plays sound.
-    const currentTowerVolume =
-      view.gear?.volume === undefined ? "unavailable" : `Volume ${view.gear.volume}`;
+    // On the startup volume step, no volume has been kept yet; never show the engine's unconfirmed
+    // default as a current kept volume (#1094).
     const chosenLabel =
       selectedVolume !== null
         ? (volumes.find((action) => action.promptId === selectedVolume)?.label ?? selectedVolume)
@@ -1383,8 +1393,7 @@ export function CoreDeviceScreen({
               {VOLUME_LINE}
             </p>
             <p className="mt-2 text-base text-[var(--bt-muted)]" data-volume-state="" role="status">
-              Sets the physical Tower’s speaker (not TV levels). Current Tower volume:{" "}
-              {currentTowerVolume}.
+              Sets the physical Tower’s speaker (not TV levels). Current Tower volume: unavailable.
               {/* @bt-visual-ignore: chosen volume updates after pressing a level */}
               {chosenLabel ? ` Chosen to test: ${chosenLabel}.` : " Press a level to hear it."}
             </p>
@@ -1782,13 +1791,26 @@ export function CoreDeviceScreen({
               <SettingsPicker
                 view={view}
                 pageIndex={settingPage}
-                live={live}
+                live={live && !settingAdvancing}
                 onAct={onAct}
                 onAdvance={() => {
+                  if (settingAdvancing) return;
                   if (settingPage < settingsList.length - 1) {
+                    setSettingAdvancing(true);
                     setSettingPage((page) => page + 1);
+                    // Short lock prevents a double-tap on page 1 from also selecting page 2.
+                    advanceTimerRef.current = setTimeout(() => {
+                      setSettingAdvancing(false);
+                      advanceTimerRef.current = null;
+                    }, 220);
                   } else if (settingsContinue) {
-                    onAct(settingsContinue.promptId, settingsContinue.actionId);
+                    setSettingAdvancing(true);
+                    // Brief pause so the TV visibly displays the final choice in its subtitle (#1095).
+                    const { promptId, actionId } = settingsContinue;
+                    advanceTimerRef.current = setTimeout(() => {
+                      advanceTimerRef.current = null;
+                      onAct(promptId, actionId);
+                    }, 550);
                   }
                 }}
               />

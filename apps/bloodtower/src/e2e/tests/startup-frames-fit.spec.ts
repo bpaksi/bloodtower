@@ -161,11 +161,9 @@ test("Story board startup screens fit at 1920x1080 and the join QR resizes (SCR-
     await expect(device.locator("main.bt-device")).toHaveAttribute("data-screen", "claim-heroes");
     await holdHeroesFromTest(device, ["hero-a"]);
     await expect(board.locator('[data-startup-panel="claim-heroes"]')).toHaveCount(1);
-    // Claim heroes shows the full join QR again, larger than the corner one (DEC-274).
-    const claimQr = await qrBox(board.locator("[data-join-code] .bt-qr"), "claim-heroes");
-    expect(claimQr.height, "claim-heroes QR larger than corner QR").toBeGreaterThan(
-      cornerQr.height,
-    );
+    // #1097: Claim heroes keeps the join QR in the bottom corner alongside the portrait carousel.
+    await expect(board.locator("[data-join-corner]")).toHaveCount(1);
+    await expect(board.locator("[data-hero-carousel]")).toBeVisible();
   } finally {
     await boardContext.close();
     await deviceContext.close();
