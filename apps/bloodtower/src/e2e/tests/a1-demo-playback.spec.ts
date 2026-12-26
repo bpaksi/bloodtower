@@ -336,7 +336,7 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
     expect(fits[1]).toBe(fits[0]);
     await waitForBoardAnimationsSettled(board.page);
     const png = await shot(board.page, testInfo, "a1-8b-2-cover-and-glow");
-    // The cover stays visible under the glow. asset-studio's fake mask is white over the left half,
+    // The cover stays visible under the glow. The fixture's mask is white over the left half,
     // so that half is where an opaque glow would hide the painting: sample it above the caption.
     if (!paintingBox) throw new Error("no painting box");
     const region = sampleRegion(decodePng(png), {
