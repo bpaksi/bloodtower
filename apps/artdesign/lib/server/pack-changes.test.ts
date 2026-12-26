@@ -202,12 +202,56 @@ describe("mergePacks", () => {
       style: "ink",
       name: "Renamed",
       overrides: { quests: {} },
-      beats: [{ id: "two", refs: ["b"] }, { id: "one" }, { id: "three" }],
+      beats: [{ id: "two", refs: ["b"] }, { id: "three" }, { id: "one" }],
     });
   });
 
   it("gives back a version that nobody else changed, as it was", () => {
     const { merged } = mergePacks(base, base, base);
     expect(JSON.stringify(merged.docs["pack.json"])).toBe(JSON.stringify(base.docs["pack.json"]));
+  });
+});
+
+describe("the order of the beats", () => {
+  const beats = (commit: string, ids: string) =>
+    version(commit, {}, {}, { beats: [...ids].map((id) => ({ id })) });
+  const order = (was: string, mine: string, theirs: string, keep?: "mine" | "theirs") => {
+    const sides = [beats("b", was), beats("m", mine), beats("t", theirs)] as const;
+    const first = mergePacks(...sides);
+    const [question] = first.questions;
+    if (question && !keep) return question.key;
+    const result = question
+      ? mergePacks(...sides, {
+          [question.key]: {
+            keep: keep ?? "mine",
+            mine: question.mine.id,
+            theirs: question.theirs.id,
+          },
+        })
+      : first;
+    return (pack(result.merged).beats as Entry[]).map(({ id }) => id).join("");
+  };
+
+  it("puts what each side added where it stood", () => {
+    expect(order("ac", "ac", "abc")).toBe("abc");
+    expect(order("ac", "abc", "ac")).toBe("abc");
+    expect(order("ac", "xac", "acy")).toBe("xacy");
+    expect(order("abc", "ac", "abcd")).toBe("acd");
+  });
+
+  it("is that of the side that moved something, and a question when both did", () => {
+    expect(order("abc", "cab", "abxc")).toBe("cabx");
+    expect(order("abc", "abxc", "cab")).toBe("cabx");
+    expect(order("abc", "cab", "cab")).toBe("cab");
+    expect(order("abc", "cab", "bac")).toBe("setting:order.beats");
+    expect(order("abc", "cab", "bac", "mine")).toBe("cab");
+    expect(order("abc", "cab", "bac", "theirs")).toBe("bac");
+  });
+
+  it("is in the list beside other changes", () => {
+    expect(changesOf(beats("b", "ab"), beats("n", "bca")).map((change) => change.key)).toEqual([
+      "beats:c",
+      "setting:order.beats",
+    ]);
   });
 });

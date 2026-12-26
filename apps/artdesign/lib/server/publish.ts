@@ -77,7 +77,15 @@ function checkNamed(dir: string, version: PackVersion): void {
     );
 }
 
-function checkMerged(docs: PackVersion["docs"]): void {
+function checkMerged(files: ReadonlyMap<string, string>, docs: PackVersion["docs"]): void {
+  // A file here and a folder there: git would keep only one of them.
+  for (const file of files.keys())
+    for (let at = file.indexOf("/"); at !== -1; at = file.indexOf("/", at + 1))
+      if (files.has(file.slice(0, at)))
+        throw wrong(
+          `${file.slice(0, at)} is a file in one version and a folder in the other (${file}). Rename yours, then publish again. Nothing was changed.`,
+          [file.slice(0, at), file],
+        );
   const parsed = sourcePackSchema.safeParse(docs[PACK]);
   if (!parsed.success)
     throw wrong(
@@ -140,7 +148,7 @@ async function bringTogether(
       if (!base || !mine || !theirs) throw new GfError("GF_SYNC", "A version is missing.");
       const { questions, merged } = mergePacks(base, mine, theirs, choices);
       if (questions.length > 0) return { questions };
-      checkMerged(merged.docs);
+      checkMerged(merged.files, merged.docs);
       const tree = await buildTree(dir, merged.files, merged.docs, [mine, theirs]);
       // The author's commit first: the check on GitHub reads the first line of parents for secrets.
       commit = await commitTree(

@@ -49,7 +49,12 @@ export function gitBytes(
   Object.assign(env, options.env);
   const name = args.find((arg, at) => !arg.startsWith("-") && args[at - 1] !== "-c") ?? "";
   return new Promise((done, fail) => {
-    const child = spawn("git", ["-C", dir, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn("git", ["-C", dir, ...args], {
+      env,
+      stdio: ["pipe", "pipe", "pipe"],
+      // A group of its own, so that a time limit also ends the ssh or the git-lfs it waits for.
+      detached: options.timeout !== undefined,
+    });
     if (child.pid !== undefined) options.started?.(child.pid);
     const out: Buffer[] = [];
     let said = "";
@@ -57,7 +62,12 @@ export function gitBytes(
     const timer = options.timeout
       ? setTimeout(() => {
           late = true;
-          child.kill();
+          try {
+            if (child.pid !== undefined) process.kill(-child.pid);
+          } catch (error) {
+            // It ended in this moment, and `close` says how.
+            console.error(`[GF_SYNC] stop git ${name}: ${errorText(error)}`);
+          }
         }, options.timeout)
       : undefined;
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
