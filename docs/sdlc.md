@@ -135,9 +135,12 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 | root | `pnpm card-id <PREFIX> [count]` | reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
 | root | `pnpm beat show <pack> [beat] [--base <folder>] [--json]` | One beat of a Source Pack folder in story order: words, clips with their times, and what is missing or a draft. A story needs `--base` |
 | root | `pnpm beat add <pack> <asset id> --file <file> [--kind <kind>] [--layer …] [--beat <beat> --at 3s]` | Copies a file into the pack as a draft take, and places it on the beat's timeline at its measured length. Never writes to a story's base pack, and never `final` |
-| root | `pnpm beat check <pack> [beat] [--since <commit or folder>]` | The compiler's rules on one beat. `--since` refuses new media with no status and lists what is newly final |
-| root | `pnpm beat shots <pack> <beat> [--at 0s,3.5s] [--out <folder>] [--size 1280x720]` | Pictures of a beat at chosen moments, one sheet of them, and `shots.json` saying what was on show. Tower clips are only listed |
-| root | `pnpm pack:lint <pack folder>` | checks one pack. A story's media is made in T3, then taken in and approved in ArtDesign (`bt-assets` skill). The `assets:*` scripts are left over from the older asset-studio way: do not use them to make media |
+| root | `pnpm beat effect <pack> <beat> <kind> --picture <clip> [--place …] [--mask <id>] [--at 3s] …` | Puts light, mist, fire, sparks, water, a figure or bats on a picture of the beat, for as long as that picture or for a time of its own |
+| root | `pnpm beat tower <pack> <beat> <cue id> --at 3s [--for 5s] [--sound n \| --sequence <name> \| --lights <file>]` | Puts a Tower cue on the beat. A new cue is a draft, and one that is there is never changed. Nothing is sent to a Tower |
+| root | `pnpm beat ending <pack> <beat> hold \| loop \| go-to <beat> [--in crossfade --in-for 1s]` | What happens at the end of the beat |
+| root | `pnpm beat check <pack> [beat] [--since <commit or folder>]` | The compiler's rules on one beat. `--since` refuses new media and Tower cues with no status, and lists what is newly final |
+| root | `pnpm beat shots <pack> <beat> [--at 0s,3.5s] [--out <folder>] [--size 1280x720]` | Pictures of a beat at chosen moments, one sheet of them, and `shots.json` saying what was on show, which effects were drawn and how the beat ends. Tower clips are only listed |
+| root | `pnpm pack:lint <pack folder>` | checks one pack. A story's media is made in T3, then taken in and approved in ArtDesign (`bt-assets` skill). |
 | root | `pnpm cleanup:worktrees [--apply]` | report the local worktrees and branches whose work is on `origin/main`; with `--apply` remove them (see §8) |
 | root | `pnpm land <branch>` | optional local recheck: rebase on `main`, rerun `pnpm check`, fast-forward the local `main`. Not the merge path; PRs are. Refuses inside an agent session. |
 | root | `pnpm -F <app> <script>` | one app's script (same as running it inside the app folder) |
@@ -150,7 +153,6 @@ Explicit maintenance only; read-only, no commands that write:
 - Group them by pack and asset type (for example "Base pack hero portraits"), not one issue per asset. For each group, check whether an open `kind:art` or `kind:story` issue already covers it, and file only the groups none covers. Pictures and voiced lines are `kind:art` for Illusionist; a line with no final text is `kind:story` for Loremaster first.
 - Assets blocked on Bob's art hold get `plan:hitl`. Dracula waits for 1.2 (DEC-812), so its assets don't go into the 1.0 plan.
 - Only Bob sets an asset to `final` (Gamefoundry's Approve, DEC-384). A PR that adds or makes an asset leaves it `draft` or `missing`.
-- Don't run the `pnpm assets:*` scripts to check: they need an asset-studio work folder and write job files.
 
 ## App README template
 

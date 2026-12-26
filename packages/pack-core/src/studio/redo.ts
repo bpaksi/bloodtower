@@ -18,7 +18,7 @@ export interface RedoResult {
 
 /**
  * Record a redo note on one of this pack's media assets: the current take moves to `rejects`,
- * the note goes in `redo` and the asset becomes a draft, so the next render makes a new take.
+ * the note goes in `redo` and the asset becomes a draft, until a new take is approved.
  * A final asset is the person's decision, so redoing it needs `final: true`. Never approves
  * anything (DEC-384).
  */
@@ -37,7 +37,7 @@ export async function recordRedo(
   if (wasFinal && options.final !== true) {
     throw new StudioError(
       STUDIO_CODE.isFinal,
-      `${id} is final. Redoing it drops it from the next release and the next render makes it again. To redo it anyway, pass --final.`,
+      `${id} is final. Redoing it drops it from the next release until a new take is approved. To do that anyway, tick the final box.`,
     );
   }
   if (file !== undefined) {

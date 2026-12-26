@@ -6,6 +6,7 @@ import { after, before, describe, it } from "node:test";
 import {
   checkD38Names,
   checkEngineConstraints,
+  checkGonePackages,
   checkImports,
   checkPackCorePurity,
 } from "./check-imports.mjs";
@@ -181,6 +182,30 @@ describe("checkImports", () => {
     assert.deepEqual(errors, [
       'packages/shared/bad.ts: a shared package imports "one-protocols" from an app (one).',
     ]);
+  });
+});
+
+describe("checkGonePackages", () => {
+  before(() => {
+    root = mkdtempSync(join(tmpdir(), "dark-tower-gone-"));
+  });
+
+  it("fails on asset-studio in an import, a package.json and next.config.ts", () => {
+    // Split, so that this file does not name it either.
+    const player = `@${"asset-studio"}/player`;
+    write("package.json", manifest({}));
+    write("packages/shared/ok.ts", "// asset-studio made this once.\n");
+    assert.deepEqual(checkGonePackages(root), []);
+    write("apps/one/a.tsx", `import { A } from "${player}";\n`);
+    write("apps/one/package.json", manifest({ dependencies: { [player]: "0.5.0" } }));
+    write("apps/one/next.config.ts", `export default { transpilePackages: ["${player}"] };\n`);
+    write("package.json", manifest({ devDependencies: { [player]: "0.5.0" } }));
+    assert.deepEqual(
+      checkGonePackages(root)
+        .map((error) => error.split(":")[0])
+        .sort(),
+      ["apps/one/a.tsx", "apps/one/next.config.ts", "apps/one/package.json", "package.json"],
+    );
   });
 });
 

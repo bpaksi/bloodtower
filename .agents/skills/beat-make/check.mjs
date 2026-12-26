@@ -101,7 +101,7 @@ function stackProblems(files) {
       problems.push(`${at} needs a "name" and a "file".`);
       continue;
     }
-    for (const name of extras(image, ["name", "file", "travel", "drift"]))
+    for (const name of extras(image, ["name", "file", "travel", "drift", "ground", "foot"]))
       problems.push(`"${name}" does not belong in ${at}.`);
     const { travel, drift } = image;
     const most = drift ? DRIFTING_TRAVEL_MAX : TRAVEL_MAX;
@@ -109,9 +109,39 @@ function stackProblems(files) {
       problems.push(`${at}: "travel" must be 0 to ${most}.`);
     if (drift !== undefined && !(typeof drift === "number" && drift >= 0 && drift <= DRIFT_MAX))
       problems.push(`${at}: "drift" must be 0 to ${DRIFT_MAX}.`);
+    problems.push(...rootProblems(image, files).map((problem) => `${at}: ${problem}`));
   }
   if (new Set(files.map((image) => image?.name)).size !== files.length)
     problems.push("two images have the same name.");
+  return problems;
+}
+
+const share = (value, most) => typeof value === "number" && value >= 0 && value <= most;
+
+/** The ground, and what stands on it (ST-7 and ST-8 of the pack). Their travel is worked out. */
+function rootProblems(image, files) {
+  const { ground, foot, travel, drift } = image;
+  if (ground === undefined && foot === undefined) return [];
+  const problems = [];
+  if (ground !== undefined && foot !== undefined) problems.push("the ground has no foot.");
+  if (travel !== undefined)
+    problems.push('leave "travel" out. The pack works it out from the ground.');
+  if (drift) problems.push('it is rooted, so it has no "drift".');
+  if (foot !== undefined && !share(foot, 1)) problems.push('"foot" must be a height from 0 to 1.');
+  const first = files.find((other) => other?.ground !== undefined);
+  if (foot !== undefined && !first) problems.push("it has a foot, and no image is the ground.");
+  if (ground === undefined) return problems;
+  if (first !== image) problems.push("it is a second ground, and a stack has one.");
+  if (
+    !isObject(ground) ||
+    extras(ground, ["top", "far", "near"]).length ||
+    !share(ground.top, 0.99) ||
+    !share(ground.far, TRAVEL_MAX) ||
+    !share(ground.near, TRAVEL_MAX)
+  )
+    problems.push(`"ground" needs "top" 0 to 0.99, and "far" and "near" 0 to ${TRAVEL_MAX}.`);
+  else if (ground.far > ground.near)
+    problems.push('"far" is more than "near", and ground does the opposite.');
   return problems;
 }
 

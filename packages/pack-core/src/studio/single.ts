@@ -17,7 +17,21 @@ import {
   type StudioPack,
   saveStudioPack,
 } from "./pack.ts";
-import type { Renderer } from "./render.ts";
+
+/** What a renderer is asked to make: write one file at `out` plus one of `extensions`. */
+export interface RenderRequest {
+  item: JobItem;
+  /** Set for a voice line: where to write its lip-sync `line.json`, when the renderer has one. */
+  timing?: string | undefined;
+  /** Absolute path of the new file, without its extension. */
+  out: string;
+  /** The extensions this kind may use, e.g. `.png`. */
+  extensions: readonly string[];
+  packDir: string;
+}
+
+/** Makes one asset. Throws (or rejects) when it cannot. */
+export type Renderer = (request: RenderRequest) => Promise<void>;
 
 export interface SingleResult {
   id: string;

@@ -79,6 +79,7 @@ test("shows a beat's crossfade, caption, mouth and both ends of a movement (#131
   const out = join(root, "shots");
   const report = JSON.parse(readFileSync(join(out, "shots.json"), "utf8")) as Report;
   expect(report.problems).toEqual([]);
+  expect(stdout).toContain("after 8 s it holds");
   // Start, middle and end of each picture and each transition.
   expect(report.shots.map((shot) => shot.atMs)).toEqual([
     0, 250, 499, 2000, 3000, 3500, 3999, 5500, 7999,
@@ -116,7 +117,20 @@ test("shows a beat's crossfade, caption, mouth and both ends of a movement (#131
 
   // The Tower clip is told, and that is all.
   expect(report.tower).toMatchObject([{ clip: "wolves", cue: "cue.crossroads" }]);
-  expect(stdout).toContain("not sent to the Tower: wolves at 2.5 s, Tower sound 74");
+  expect(stdout).toContain("not sent to the Tower: wolves at 2.5 s for 1 s, Tower sound 74");
+});
+
+test("names each effect, and says why one was not drawn (#1328)", async () => {
+  test.setTimeout(120_000);
+  rmSync(join(root, "base", "assets", "mask.shell-window.webp"));
+  const { stdout } = await run(
+    process.execPath,
+    [join(REPO, "scripts/beat.mjs"), "shots", "base", "beat.landing", "--at", "1s", "--out", "out"],
+    { cwd: root, env: { ...process.env, INIT_CWD: root } },
+  );
+  expect(stdout).toMatch(/effects: .*lantern-1 \(light\).*far-mist \(mist\)/);
+  expect(stdout).toMatch(/NOT DRAWN: window \(light\), .*mask\.shell-window has no picture yet/);
+  expect(stdout).toMatch(/NOT DRAWN: figure, /);
 });
 
 test("says why a beat cannot be shown, and leaves other files alone (#1315)", async () => {

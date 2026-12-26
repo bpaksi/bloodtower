@@ -1,15 +1,16 @@
 // A voice line's lip-sync timing, `line.json` (#1031). It sits beside the take's audio file
 // (`voice/x.2.wav` has `voice/x.2.line.json`), so a redo or a swapped take keeps its own timing.
 //
-// The schema mirrors `lineJsonSchema` of `@asset-studio/formats` 0.5.0 (MIT), so a file that passes
-// here plays in asset-studio's players. Keep the two in step.
+// Packs hold such files from before a recording had a mouth map (`talk.ts`), and `stage-player` still
+// plays them. Nothing writes new ones here.
+// The schema is asset-studio's (MIT, Copyright (c) 2026 asset-studio contributors).
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { z } from "zod";
 import { captionShownText } from "../assets.ts";
 import { errorText, STUDIO_CODE, StudioError } from "./pack.ts";
 
-/** asset-studio's mouth shapes. */
+/** The older mouth shapes, by name. */
 export const MOUTH_SHAPES = [
   "REST",
   "MBP",

@@ -2,7 +2,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makePacks, storyPack } from "./fixtures.ts";
-import { buildJob, findNeeds, JOB_FORMAT, loadStudioPack, writeJob } from "./index.ts";
+import { buildJob, findNeeds, JOB_FORMAT, loadStudioPack } from "./index.ts";
 
 let packs: ReturnType<typeof makePacks>;
 beforeEach(() => {
@@ -120,13 +120,5 @@ describe("buildJob", () => {
       slots: [{ character: "sage", mood: "sad", slot: "portrait" }],
     });
     expect(job.gaps.map((gap) => gap.gap)).toContain("pool-empty");
-  });
-
-  it("writes the job as JSON, whole", async () => {
-    const pack = await loadStudioPack(packs.base);
-    const job = buildJob(pack, await findNeeds(pack));
-    const file = join(packs.root, "work", "base.studio-job.json");
-    await writeJob(file, job);
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(job);
   });
 });
