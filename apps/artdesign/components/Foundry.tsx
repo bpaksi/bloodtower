@@ -35,6 +35,7 @@ import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
 import type { StudioContext } from "./studio-context.ts";
+import { useFlags } from "./useFlags.ts";
 import { Wall } from "./Wall.tsx";
 
 export type PackOption = {
@@ -78,7 +79,7 @@ type Props = {
   autoCompile: boolean;
 };
 
-type WriteBody = { compile?: AutoCompile | undefined };
+type WriteBody = Parameters<StudioContext["afterWrite"]>[0];
 
 /** How `saveOp` names the art direction, which is edited in the Studio drawer. */
 const ART_TARGET = "art:";
@@ -469,8 +470,16 @@ export function Foundry(props: Props) {
     setCompiled({ pack: props.packId, report: shown, last: compile, thrown: null });
   };
 
-  const afterWrite = (result: { compile?: AutoCompile | undefined }, wroteTo = row?.key) => {
+  const afterWrite = (result: WriteBody, wroteTo = row?.key) => {
     showCompile(result.compile);
+    const { flags } = result;
+    // Beside what the compile said just now. `run` took away anything older.
+    if (flags)
+      setNotice((now) =>
+        now
+          ? { ...now, message: `${now.message} ${flags}` }
+          : { code: "GF_GAME_DATA", message: flags },
+      );
     if (wroteTo?.startsWith("assets:"))
       setWrote({ id: wroteTo.slice("assets:".length), rows: props.rows });
     startReload(() => router.refresh());
@@ -537,6 +546,7 @@ export function Foundry(props: Props) {
     write(op.op, () => saveOp(props.packId, op, from), "row" in op ? op.row : undefined);
 
   /** Send an edit of the open beat, with what it started from. */
+  const flags = useFlags(props.packId, props.rows);
   const sendBeat = async (op: BeatOp, from: unknown) => {
     const target = `${op.op}:${"binding" in op ? op.binding : ""}`;
     let done: { ref?: string | undefined } = {};
@@ -851,6 +861,10 @@ export function Foundry(props: Props) {
             busy={busy}
             groups={props.beats}
             unused={props.unused}
+            wall={props.wall}
+            played={props.played}
+            flags={flags}
+            onRemove={(id) => void authoringOp({ op: "piece.remove", id })}
             rows={props.rows}
             onBeat={openBeat}
             onPiece={(key) => open(props.packId, key)}
@@ -913,6 +927,8 @@ export function Foundry(props: Props) {
             style={styleOf(binding, props.packStyle)}
             rows={props.rows}
             wall={props.wall}
+            beats={props.beats}
+            flags={flags}
             shared={(pool) =>
               props.authoring.bindings.some(
                 (other) => other.id !== binding.id && other.refs.includes(pool),

@@ -265,14 +265,47 @@ describe("Foundry compile status", () => {
   });
 });
 
-it("resumes only existing rows from this pack, asking for nothing but GameFoundry's status", async () => {
+it("says that the flags could not be read when a version is turned off, alone, with others, and beside a failed compile", async () => {
+  const flags = "Saved, but the flags from play could not be read first.";
+  let compile: object = { status: "off" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url === "/api/authoring" || url === "/api/entry"
+        ? Response.json({ ok: true, compile, ...(url === "/api/authoring" ? { flags } : {}) })
+        : Response.json({ available: false, url: "x", reason: "off" }),
+    ),
+  );
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const off = async (more: () => void = () => {}) => {
+    shell("assets:greetings");
+    fireEvent.click(screen.getAllByRole("button", { name: "Disable" })[0] as HTMLElement);
+    more();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+    const said = screen.getAllByRole("alert").map((item) => item.textContent ?? "");
+    cleanup();
+    return said.join(" ");
+  };
+  expect(await off()).toContain(flags);
+  const move = () => {
+    fireEvent.click(screen.getAllByRole("button", { name: / down$/ })[0] as HTMLElement);
+  };
+  expect(await off(move)).toContain(flags);
+  compile = { status: "error", error: { code: "GF_COMPILE", message: "No room." } };
+  const both = await off();
+  expect(both).toContain("No room.");
+  expect(both).toContain(flags);
+});
+
+it("resumes only existing rows from this pack, asking for nothing but GameFoundry's status and the flags", async () => {
   localStorage.setItem("artdesign.resume.base", "assets:foe.troll");
   const { rerender } = render(foundry({ listed: false }));
   expect(await screen.findByRole("button", { name: /Resume · Troll/ })).toBeTruthy();
   localStorage.setItem("artdesign.resume.other", "assets:removed");
   rerender(foundry({ packId: "other", listed: false }));
   expect(screen.queryByText(/Resume ·/)).toBeNull();
-  for (const [url] of vi.mocked(fetch).mock.calls) expect(url).toBe("/api/gamefoundry");
+  for (const [url] of vi.mocked(fetch).mock.calls)
+    expect(url).toMatch(/^\/api\/(gamefoundry$|flags\?pack=)/);
   localStorage.clear();
 });
 

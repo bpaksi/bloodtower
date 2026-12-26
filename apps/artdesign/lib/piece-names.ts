@@ -69,7 +69,12 @@ export function namerOf(input: {
   );
   const asset = (id: string): string => {
     const piece = Object.hasOwn(input.pieces, id) ? input.pieces[id] : undefined;
-    if (piece?.type === "atomic") return opening(piece.lore) ?? NEW[piece.kind] ?? "New piece";
+    if (piece?.type === "atomic")
+      return (
+        opening(piece.lore) ??
+        (piece.mask_of === undefined ? NEW[piece.kind] : "New mask") ??
+        "New piece"
+      );
     return titles.get(id) ?? heading(id.replace(/^[^.]*\./, "").split("~")[0]);
   };
   const character = (id: string): string =>
