@@ -170,11 +170,14 @@ export async function adopt(
       checkTalks(next);
       for (const [at, layer] of files.entries())
         await writeFile(join(dir, layerName(at, layer.type)), layer.bytes, { flag: "wx" });
-      next.stack = info.stack.map(({ name: called, travel, drift, type }, at) => ({
+      next.stack = info.stack.map(({ name: called, travel, drift, ground, foot, type }, at) => ({
         name: called,
         file: path(layerName(at, type)),
-        travel,
+        // The pack works out the travel of the ground and of what stands on it (ST-8).
+        ...(ground || foot !== undefined ? {} : { travel }),
         ...(drift === undefined ? {} : { drift }),
+        ...(ground ? { ground } : {}),
+        ...(foot === undefined ? {} : { foot }),
       }));
     }
     // A stack is laid over the painting it was cut from, and that one stays.

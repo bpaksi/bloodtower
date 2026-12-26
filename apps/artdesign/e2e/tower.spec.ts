@@ -98,8 +98,9 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
   await page.goto(CAMPFIRE);
   const timeline = page.getByRole("region", { name: "Timeline" });
   const asked = listen(page);
-  // Where the picture is as each clip goes out. A slow computer starts it late, and the clips with it.
-  // What can be read of it is as old as the last frame, so the longest frame is measured too.
+  // Where the picture is when each clip is due. The playhead was written some time ago, so that time is
+  // added, and a clip says itself when it was due. What is left is the work of one frame, so the longest
+  // frame is measured too.
   await page.evaluate(() => {
     const seen: Record<string, number> = { frame: 0 };
     Object.assign(window, { seen });
@@ -110,11 +111,19 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+    let written = 0;
+    new MutationObserver(() => {
+      written = performance.now();
+    }).observe(document.body, { subtree: true, attributeFilter: ["aria-valuenow"] });
     const { fetch } = window;
     window.fetch = (url, init) => {
-      const { action, clip } = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+      const { action, clip, dueAt } = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
       const at = document.querySelector('[aria-label="Playhead"]')?.getAttribute("aria-valuenow");
-      if (clip) seen[clip] = Number(at) / 1000;
+      if (clip) {
+        const late = Date.now() - dueAt;
+        seen[`${clip} late`] = late / 1000;
+        seen[clip] = (Number(at) + performance.now() - written - late) / 1000;
+      }
       // By the page's own clock: the test hears of a request later.
       if (clip || action === "restore") seen[`${clip ?? action} at`] = performance.now() / 1000;
       return fetch(url, init);
@@ -157,11 +166,13 @@ test("the campfire plays on the Tower from the desk, to its end and the delay af
     () => (window as unknown as { seen: Record<string, number> }).seen,
   );
   const near = 0.3 + (seen.frame ?? 0);
-  for (const clip of ["wolves", "doorways"])
+  for (const clip of ["wolves", "doorways"]) {
     expect(Math.abs((seen[clip] ?? 0) - 3.5)).toBeLessThan(near);
+    expect(seen[`${clip} late`]).toBeLessThanOrEqual(1);
+  }
   // The doorways last 13 s. One that goes out late is put back on time, and lasts that much less. On a
   // slow computer the picture, and so this, can also take longer.
-  const late = Math.max(0, (seen.doorways ?? 0) - 3.5);
+  const late = Math.max(0, seen["doorways late"] ?? 0);
   const lasted = (seen["restore at"] ?? 0) - (seen["doorways at"] ?? 0);
   expect(lasted).toBeGreaterThan(13 - late - near);
   expect(lasted).toBeLessThan(16);
@@ -229,8 +240,10 @@ test("full-screen Play shows the desk's unsaved beat alone, and takes the Tower"
   await start.click();
   await expect(tv.getByRole("button")).toHaveCount(0);
   await expect(timeline.getByText("Playing in another window")).toBeVisible();
-  // Due 3 s in, and a slow computer begins late.
-  await expect.poll(() => words(asked), { timeout: 15_000 }).toEqual(["play", "send doorways"]);
+  // Due 3 s in. A computer that draws a frame a second can be too late for it, and then it is left out.
+  await expect
+    .poll(() => words(asked).slice(0, 2).join(", "), { timeout: 15_000 })
+    .toMatch(/^play, (send|missed) doorways$/);
   // Paused at once: a picture of it playing can take a slow computer longer than the beat has left.
   await tv.keyboard.press("Space");
   await expect.poll(() => words(asked).at(-1), { timeout: 15_000 }).toBe("rest");

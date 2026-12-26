@@ -9,7 +9,7 @@ import {
 } from "../../lib/boardCaptions.ts";
 
 /**
- * Script captions for the Keeper plate. Sits outside TalkingAvatar so flex overflow
+ * Script captions for the Keeper plate. Sits outside TalkingFace so flex overflow
  * on the player cannot clip the line. Times cues from a sibling `.vtt` when present.
  */
 export function KeeperBoardCaption({

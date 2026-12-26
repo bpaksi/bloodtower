@@ -1,12 +1,17 @@
-// `pnpm beat show|add|check` (#1315): one beat of a Source Pack folder, from a terminal.
+// `pnpm beat show|add|effect|tower|ending|check` (#1315, #1328): one beat of a Source Pack folder, from a terminal.
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { type AtomicKind, atomicKindSchema } from "../../assets.ts";
 import type { CompileIssue } from "../../compiler/issues.ts";
+import type { Ending } from "../../timeline.ts";
+import type { TowerPiece } from "../../tower-piece.ts";
+import { type Place, VISUAL_KINDS, type VisualKind } from "../../visual.ts";
 import { errorText, loadStudioPack, STUDIO_CODE, StudioError } from "../pack.ts";
 import { type AddLayer, addPiece } from "./add.ts";
 import { checkBeat } from "./check.ts";
 import { draftGuard } from "./draft-guard.ts";
-import { beatIds, beatText, reportBeat } from "./report.ts";
+import { addEffect, addTowerCue, setEnding } from "./living.ts";
+import { beatIds, beatText, endingWords, reportBeat } from "./report.ts";
 
 export interface BeatIo {
   cwd: string;
@@ -21,8 +26,17 @@ export const BEAT_USAGE = `Usage: pnpm beat <command> <pack folder> …  (a stor
         [--layer "<file>;name=Road;ground=0.5:0.04:0.26"]  (3 or 4, back to front; or travel=, foot=, drift=)
         [--mask-of <painting>] [--beat <beat> [--at 3s] [--for 2s] [--row 1] [--caption <asset id>]]
         Copy a file in as a draft take, and place it at its measured length.
+  effect <pack> <beat> <light|mist|fire|sparks|water|figure|bats> --picture <clip>
+        [--over n] [--mask <asset id>] [--art <asset id>] [--place x:y:width:height] [--foot n]
+        [--color "#6b6254"] [--strength n] [--speed n] [--every 80s] [--pass 12s] [--row n]
+        [--at 3s [--for 5s]]
+        Put an effect on a picture, for as long as the picture. With --at, from then until the picture ends.
+  tower <pack> <beat> <cue id> --at 3s [--for 5s] [--sound n | --sequence <name> | --lights <json file>]
+        Put a Tower cue on the beat. A new id needs one of the three, and is a draft. Nothing is sent to a Tower.
+  ending <pack> <beat> hold | loop | go-to <beat> [--in crossfade --in-for 1s]
+        What happens at the end of the beat.
   check <pack> [beat] [--since <commit or folder>] [--json]
-        The compiler's rules on the beat. --since also refuses new media with no status.
+        The compiler's rules on the beat. --since also refuses new media and Tower cues with no status.
   shots <pack> <beat> [--at 0s,3.5s] [--out <folder>] [--size 1280x720]
         Pictures of the beat at chosen moments, and one sheet of them in order.
 `;
@@ -97,6 +111,51 @@ function parseLayer(text: string, cwd: string): AddLayer {
   }
   if (file === "" || layer.name === "") throw usage(`--layer "${text}" needs a file and a name.`);
   return layer;
+}
+
+/** A plain number, such as 0.5. What it may be is the pack's own rule. */
+function parseNumber(text: string, flag: string): number {
+  const value = Number(text);
+  if (text.trim() === "" || !Number.isFinite(value)) {
+    throw usage(`${flag} is a number, not "${text}".`);
+  }
+  return value;
+}
+
+function parsePlace(text: string): Place {
+  const parts = text.split(":").map((part) => parseNumber(part, "--place"));
+  const [x, y, width, height, ...more] = parts;
+  if (
+    x === undefined ||
+    y === undefined ||
+    width === undefined ||
+    height === undefined ||
+    more.length > 0
+  ) {
+    throw usage(
+      "--place is <x>:<y>:<width>:<height> as shares of the picture, such as 0.4:0.37:0.2:0.5.",
+    );
+  }
+  return { x, y, width, height };
+}
+
+/** What a new Tower cue does, from the one flag that says so. */
+async function towerPieceFrom(args: BeatArgs, cwd: string): Promise<TowerPiece | undefined> {
+  const given = ["--sound", "--sequence", "--lights"].filter((flag) => args.value(flag));
+  if (given.length > 1)
+    throw usage(`a cue does one thing, so not ${given.join(" and ")} together.`);
+  const sound = args.value("--sound");
+  if (sound !== undefined) return { kind: "sound", sound: parseNumber(sound, "--sound") };
+  // The names are checked where the cue is made, by the pack's own rule.
+  const sequence = args.value("--sequence");
+  if (sequence !== undefined) return { kind: "lights", sequence } as TowerPiece;
+  const file = args.value("--lights");
+  if (file === undefined) return undefined;
+  try {
+    return { kind: "lights", lights: JSON.parse(await readFile(resolve(cwd, file), "utf8")) };
+  } catch (error) {
+    throw usage(`cannot read the lights in ${file}: ${errorText(error)}`);
+  }
 }
 
 const issueLine = (item: CompileIssue) => `${item.severity}  ${item.path}  ${item.message}\n`;
@@ -207,6 +266,114 @@ async function run(argv: readonly string[], io: BeatIo): Promise<number> {
         `on ${clip.timeline}: ${clip.track} clip ${clip.id}, from ${clip.startMs / 1000} s for ${clip.durationMs / 1000} s\n`,
       );
     }
+    return 0;
+  }
+
+  const timeOf = (args: BeatArgs, flag: string) => {
+    const text = args.value(flag);
+    return text === undefined ? undefined : parseMs(text, flag);
+  };
+  const say = (args: BeatArgs, result: unknown, text: string) =>
+    io.out(args.has("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${text}\n`);
+  const span = (one: { startMs?: number | undefined; durationMs?: number | undefined }) =>
+    one.startMs === undefined
+      ? "as long as its picture"
+      : `from ${one.startMs / 1000} s for ${Number(one.durationMs) / 1000} s`;
+
+  if (command === "effect") {
+    const numbers = ["--over", "--foot", "--strength", "--speed", "--row"];
+    const times = ["--every", "--pass", "--at", "--for"];
+    const args = beatArgs(
+      rest,
+      ["--base", "--picture", "--mask", "--art", "--place", "--color", ...numbers, ...times],
+      ["--json"],
+    );
+    count(args, 3);
+    const [, beat, kind] = args.positional;
+    if (beat === undefined || kind === undefined) throw usage("a beat and an effect are needed.");
+    if (!(VISUAL_KINDS as readonly string[]).includes(kind)) {
+      throw usage(`an effect is ${VISUAL_KINDS.join(", ")}, not "${kind}".`);
+    }
+    const picture = args.value("--picture");
+    if (picture === undefined) throw usage("say which picture clip it is on with --picture.");
+    const number = (flag: string) => {
+      const text = args.value(flag);
+      return text === undefined ? undefined : parseNumber(text, flag);
+    };
+    const place = args.value("--place");
+    const result = await addEffect(await open(args), {
+      beat,
+      kind: kind as VisualKind,
+      picture,
+      over: number("--over"),
+      mask: args.value("--mask"),
+      art: args.value("--art"),
+      place: place === undefined ? undefined : parsePlace(place),
+      foot: number("--foot"),
+      color: args.value("--color"),
+      strength: number("--strength"),
+      speed: number("--speed"),
+      everyMs: timeOf(args, "--every"),
+      passMs: timeOf(args, "--pass"),
+      startMs: timeOf(args, "--at"),
+      forMs: timeOf(args, "--for"),
+      row: number("--row"),
+    });
+    const name = result.id === kind ? kind : `${result.id} (${kind})`;
+    const row = result.row === 0 ? "" : `, row ${result.row}`;
+    say(args, result, `on ${result.timeline}: ${name} on ${picture}, ${span(result)}${row}`);
+    return 0;
+  }
+
+  if (command === "tower") {
+    const args = beatArgs(
+      rest,
+      ["--base", "--at", "--for", "--sound", "--sequence", "--lights"],
+      ["--json"],
+    );
+    count(args, 3);
+    const [, beat, cue] = args.positional;
+    if (beat === undefined || cue === undefined) throw usage("a beat and a cue id are needed.");
+    const startMs = timeOf(args, "--at");
+    if (startMs === undefined) throw usage("say when it starts with --at.");
+    const result = await addTowerCue(await open(args), {
+      beat,
+      cue,
+      piece: await towerPieceFrom(args, io.cwd),
+      startMs,
+      forMs: timeOf(args, "--for"),
+    });
+    const made = result.made ? `draft  ${cue}: ${result.what}\n` : "";
+    say(
+      args,
+      result,
+      `${made}on ${result.timeline}: ${result.id}, ${result.what}, ${span(result)}. Nothing was sent to a Tower.`,
+    );
+    return 0;
+  }
+
+  if (command === "ending") {
+    const args = beatArgs(rest, ["--base", "--in", "--in-for"], ["--json"]);
+    const [, beat, kind, to] = args.positional;
+    count(args, 4);
+    if (beat === undefined || kind === undefined) throw usage("a beat and an ending are needed.");
+    if (kind !== "hold" && kind !== "loop" && kind !== "go-to") {
+      throw usage(`an ending is hold, loop or go-to, not "${kind}".`);
+    }
+    const transition = args.value("--in");
+    const inMs = timeOf(args, "--in-for");
+    if (transition === undefined && inMs !== undefined) throw usage("--in-for also needs --in.");
+    const result = await setEnding(await open(args), {
+      beat,
+      kind: kind satisfies Ending["kind"],
+      to,
+      in: transition === undefined ? undefined : { kind: transition, durationMs: inMs },
+    });
+    say(
+      args,
+      result,
+      `${result.timeline} ${endingWords(result.ending)}. Before, it ${endingWords(result.before)}.`,
+    );
     return 0;
   }
 

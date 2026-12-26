@@ -4,6 +4,7 @@
 
 import {
   type Ending,
+  freeVisualRow,
   type PictureTransition,
   type Place,
   transitionMs,
@@ -847,24 +848,11 @@ const FIRST_PLACE: Partial<Record<VisualKind, Place>> = {
   sparks: { x: 0.35, y: 0.3, width: 0.3, height: 0.5 },
   figure: { x: 0.3, y: 0.3, width: 0.4, height: 0.5 },
 };
-const MOST_ROWS = 16;
 
 /** Does this kind show nothing without a mask? */
 export const needsMask = (kind: VisualKind): boolean =>
   VISUAL_RULES[kind].needs.some((group) => group.length === 1 && group[0] === "mask");
 
-/** The first row where nothing of the same picture is in the way, or undefined when all are taken. */
-function freeRow(timeline: BeatTimeline, clip: VisualClip): number | undefined {
-  const { start, end } = spanOf(clip, timeline);
-  for (let row = 0; row < MOST_ROWS; row++) {
-    const taken = matesOf(timeline, { ...clip, row }, {}).some((mate) => {
-      const span = spanOf(mate, timeline);
-      return span.start < end && span.end > start;
-    });
-    if (!taken) return row;
-  }
-  return undefined;
-}
 const onRow = (clip: VisualClip, row: number): VisualClip =>
   plain({ ...clip, row: row === 0 ? undefined : row });
 const FULL: Refused = { refused: "This picture has as many rows of effects as it can hold." };
@@ -888,7 +876,7 @@ export function addEffect(
     strength: 1,
     speed: 1,
   });
-  const row = freeRow(timeline, clip);
+  const row = freeVisualRow(timeline, clip);
   if (row === undefined) return FULL;
   return done(
     timeline,
@@ -920,7 +908,7 @@ export function setEffect(timeline: BeatTimeline, id: string, change: EffectChan
   if (fit === true) {
     next = plain({ ...next, startMs: undefined, durationMs: undefined });
     // It is longer now, and may meet another one on its row.
-    const row = freeRow(timeline, next);
+    const row = freeVisualRow(timeline, next);
     if (row === undefined) return FULL;
     if (matesOf(timeline, next, {}).length > 0) next = onRow(next, row);
   }
