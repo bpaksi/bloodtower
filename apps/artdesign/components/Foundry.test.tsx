@@ -277,10 +277,12 @@ it("says that the flags could not be read when a version is turned off, alone, w
     ),
   );
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const off = async (more: () => void = () => {}) => {
+  const off = async (more: (press: () => void) => void = () => {}) => {
     shell("assets:greetings");
-    fireEvent.click(screen.getAllByRole("button", { name: "Disable" })[0] as HTMLElement);
-    more();
+    const press = () =>
+      fireEvent.click(screen.getAllByRole("button", { name: "Disable" })[0] as HTMLElement);
+    press();
+    more(press);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     const said = screen.getAllByRole("alert").map((item) => item.textContent ?? "");
     cleanup();
@@ -291,6 +293,8 @@ it("says that the flags could not be read when a version is turned off, alone, w
     fireEvent.click(screen.getAllByRole("button", { name: / down$/ })[0] as HTMLElement);
   };
   expect(await off(move)).toContain(flags);
+  // Both versions, so the save is two writes.
+  expect(await off((press) => press())).toContain(flags);
   compile = { status: "error", error: { code: "GF_COMPILE", message: "No room." } };
   const both = await off();
   expect(both).toContain("No room.");
