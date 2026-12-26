@@ -4,6 +4,7 @@
   stack.py cut  outlines.json --out <results folder>   cut it, write the images
   stack.py look <folder that cut wrote>                pictures to look at
   stack.py mask mask.json --out <results folder>       white where an effect shows, black elsewhere
+  stack.py lift fire.json --out <results folder>       a painted fire on black, for the fire effect
 
 The outlines are rough, on a 1200 x 675 grid. This tightens them to the painting,
 cuts from the front to the back, fills what each cut hid and measures the result
@@ -32,6 +33,8 @@ DRIFT_SPARE = 0.1
 # The most a stack may differ from its painting at rest, in steps of 0 to 255.
 MEAN_LIMIT = 3.0
 TILE_LIMIT = 12.0
+# How near its foot the lowest part of a standing thing has to come, as a share of the height.
+FOOT_REACH = 0.03
 
 
 class Refusal(Exception):
@@ -45,15 +48,7 @@ def number(value, name, low, high):
 
 
 def read_outlines(path):
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except OSError as error:
-        raise Refusal(f"The outlines cannot be read: {error.strerror}.") from error
-    except json.JSONDecodeError as error:
-        raise Refusal(f"The outlines are not JSON: {error}.") from error
-    if not isinstance(data, dict) or not isinstance(data.get("picture"), str):
-        raise Refusal('The outlines need a "picture".')
+    data = read_json(path)
     layers = data.get("layers")
     if not isinstance(layers, list) or not 3 <= len(layers) <= 4:
         raise Refusal("A stack has 3 or 4 images.")
@@ -67,7 +62,7 @@ def read_outlines(path):
         names.add(name)
         drift = layer.get("drift", 0)
         number(drift, f'"{name}" drift', 0, MAX_DRIFT)
-        number(layer.get("travel"), f'"{name}" travel', 0, MAX_DRIFTING_TRAVEL if drift else MAX_TRAVEL)
+        read_movement(name, layer, drift)
         if index == 0:
             if "shapes" in layer or "mist" in layer:
                 raise Refusal("The first image is the back. It is whatever the others leave, so it has no shapes.")
@@ -84,6 +79,12 @@ def read_outlines(path):
                 raise Refusal(f'"{name}" mist colour must look like #96a0a5.')
         else:
             read_shapes(name, layer["shapes"])
+    grounds = [layer["name"] for layer in layers if "ground" in layer]
+    if len(grounds) > 1:
+        raise Refusal(f'"{grounds[1]}" is a second ground, and a stack has one.')
+    for layer in layers:
+        if "foot" in layer and not grounds:
+            raise Refusal(f'"{layer["name"]}" has a foot, and no image of the stack is the ground.')
     if sum("shapes" in layer for layer in layers) < 1:
         raise Refusal("At least one image must be cut from the painting.")
     if not isinstance(data.get("once", []), list):
@@ -91,6 +92,30 @@ def read_outlines(path):
     for points in data.get("once", []):
         read_points("once", points)
     return data
+
+
+def read_movement(name, layer, drift):
+    """How an image moves: its own travel, or the ground, or a foot on it. The same rules as the pack's."""
+    if sum(key in layer for key in ("travel", "ground", "foot")) != 1:
+        raise Refusal(f'"{name}" needs one of these: a travel, or a ground, or a foot.')
+    if "travel" in layer:
+        number(layer["travel"], f'"{name}" travel', 0, MAX_DRIFTING_TRAVEL if drift else MAX_TRAVEL)
+        return
+    if drift:
+        raise Refusal(f'"{name}" is rooted, so it does not drift by itself.')
+    if "mist" in layer:
+        raise Refusal(f'"{name}" is mist, so it needs a travel. It is not the ground and stands on nothing.')
+    if "foot" in layer:
+        number(layer["foot"], f'"{name}" foot', 0, 1)
+        return
+    ground = layer["ground"]
+    if not isinstance(ground, dict) or set(ground) != {"top", "far", "near"}:
+        raise Refusal(f'"{name}" ground needs a top, a far and a near.')
+    number(ground["top"], f'"{name}" ground top', 0, 0.99)
+    number(ground["far"], f'"{name}" ground far', 0, MAX_TRAVEL)
+    number(ground["near"], f'"{name}" ground near', 0, MAX_TRAVEL)
+    if ground["far"] > ground["near"]:
+        raise Refusal(f'"{name}" moves more far away than near, and ground does the opposite.')
 
 
 def read_points(name, points, least=3):
@@ -103,7 +128,8 @@ def read_points(name, points, least=3):
         number(point[1], f'A point of "{name}", y,', -200, GRID_H + 200)
 
 
-def read_shapes(name, shapes):
+def read_shapes(name, shapes, effect=False):
+    """`effect` allows what only the shapes of a mask may have: `bright` and `inset`."""
     if not isinstance(shapes, list) or not shapes:
         raise Refusal(f'"{name}" needs at least one shape.')
     for shape in shapes:
@@ -120,13 +146,21 @@ def read_shapes(name, shapes):
         number(shape.get("rim", 2), f'"{name}" rim', -4, 6)
         if "rim" in shape and (shape["edge"] != "tight" or not isinstance(shape["rim"], int)):
             raise Refusal(f'"rim" is a whole number, for a tight shape only ("{name}").')
+        if not effect and ("bright" in shape or "inset" in shape):
+            raise Refusal(f'"bright" and "inset" are for the shapes of a mask only ("{name}").')
+        if not isinstance(shape.get("bright", False), bool):
+            raise Refusal(f'"bright" is true or false ("{name}").')
+        number(shape.get("inset", 0), f'"{name}" inset', 0, 40)
 
 
-def open_painting(path):
+def open_painting(path, larger=False):
+    """The painting as BGR. `larger` also takes a bigger one of the same shape, as it is."""
     try:
         with Image.open(path) as picture:
-            if picture.size != (W, H):
-                raise Refusal(f"The painting is {picture.width} x {picture.height}. It must be {W} x {H}.")
+            width, height = picture.size
+            same_shape = larger and width >= W and abs(width * H - height * W) <= W
+            if picture.size != (W, H) and not same_shape:
+                raise Refusal(f"The painting is {width} x {height}. It must be {W} x {H}.")
             rgb = np.array(picture.convert("RGB"))
     except OSError as error:
         raise Refusal(f"The painting cannot be read: {error}.") from error
@@ -196,6 +230,13 @@ def thin_matte(image, zone):
     return dark * blur(cv2.dilate(zone, disc(5)), 3).astype(np.float32) / 255
 
 
+def lit(image):
+    """How much each pixel is a light in the painting: bright, and warm rather than white."""
+    smooth = blur(image, 1.5).astype(np.float32)
+    blue, red = smooth[..., 0], smooth[..., 2]
+    return np.clip((red - 105) / 70, 0, 1) * np.clip((red - blue - 35) / 40, 0, 1)
+
+
 def once_mask(outlines):
     mask = np.zeros((H, W), np.float32)
     for points in outlines:
@@ -215,6 +256,11 @@ def matte_of(image, shapes):
             feather = shape.get("feather", 20) * SCALE / 2
             pad = int(feather * 3) + 1
             part = blur(drawn_mask(shape, pad), feather)[pad:-pad, pad:-pad].astype(np.float32) / 255
+        if shape.get("inset"):
+            # In from the bank, but not from the picture's own edge.
+            part = cv2.erode(part, disc(max(1, round(shape["inset"] * SCALE))))
+        if shape.get("bright"):
+            part = part * lit(image)
         alpha = np.maximum(alpha, part)
     alpha[alpha < 0.02] = 0
     alpha[alpha > 0.98] = 1
@@ -325,6 +371,38 @@ def mist_image(mist):
     return np.full((H, W, 3), bgr, np.uint8), alpha
 
 
+def root_shapes(name, foot, parts):
+    """A soft patch of ground round each thing's roots, so it does not end in a hard line there."""
+    at = foot * H
+    seen = np.max([part for _, part in parts], axis=0) > 0.5
+    rows = np.nonzero(seen.any(axis=1))[0]
+    if len(rows) == 0:
+        return []
+    if rows[-1] < at - FOOT_REACH * H:
+        raise Refusal(
+            f'"{name}" has its foot at {foot}, and its shapes end at {rows[-1] / H:.2f}. '
+            "Draw it down to where it touches the ground, or move the foot."
+        )
+    given = np.max([part for shape, part in parts if shape["edge"] == "soft"] or [np.zeros((H, W))], axis=0)
+    shapes = []
+    for shape, part in parts:
+        if shape["edge"] != "tight":
+            continue
+        low = max(0, round(at - 2 * FOOT_REACH * H))
+        band = (part[low : min(H, round(at + 2 * FOOT_REACH * H))] > 0.5).any(axis=0)
+        # Two trunks in one outline each have their own roots.
+        count, _, stats, _ = cv2.connectedComponentsWithStats(band.astype(np.uint8)[None])
+        for left, _, width, _, _ in stats[1:count]:
+            middle, down = left + width / 2, min(H - 1, round(at))
+            if width < 6 or given[down, min(W - 1, int(middle))] > 0.5:
+                continue
+            across, tall = width * 0.75 + 30, FOOT_REACH * H + 8
+            turn = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+            points = np.stack([middle + across * np.cos(turn), at + tall * np.sin(turn)], axis=1) / SCALE
+            shapes.append({"edge": "soft", "feather": 18, "points": points.tolist()})
+    return shapes
+
+
 def separate(painting, layers, once):
     """From the front to the back: what each image shows, and how much of it."""
     images = [None] * len(layers)
@@ -335,6 +413,8 @@ def separate(painting, layers, once):
             images[index] = mist_image(layer["mist"])
             continue
         parts = [(shape, matte_of(under, [shape])) for shape in layer["shapes"]]
+        if "foot" in layer:
+            parts += [(shape, matte_of(under, [shape])) for shape in root_shapes(layer["name"], layer["foot"], parts)]
         alpha = np.max([part for _, part in parts], axis=0)
         if not (alpha > 0.5).any():
             raise Refusal(f'Nothing was found inside the outlines of "{layer["name"]}".')
@@ -384,19 +464,50 @@ def load(path):
     return rgba[..., 2::-1], rgba[..., 3:] / 255
 
 
+def travel_at(ground, y):
+    """How far the ground travels at the height `y`: `groundTravelAt` in pack-core's stack.ts."""
+    part = np.clip((y - ground["top"]) / (1 - ground["top"]), 0, 1)
+    return ground["far"] + (ground["near"] - ground["far"]) * part
+
+
+def sources(layer, ground, across):
+    """Which point of an image shows at each point of the screen, as the player draws it.
+
+    An image is enlarged about the middle of the picture, by its travel. The ground does so row by
+    row, and what stands on it as the ground does at its foot (`toScreen` in stage-player's ground.ts).
+    """
+    y = (np.arange(H) + 0.5) / H
+    x = (np.arange(W) + 0.5) / W
+    if "ground" in layer:
+        # Rows only spread apart, so the way back is the same line read the other way.
+        rows = np.linspace(-0.5, 1.5, 4 * H)
+        travel = travel_at(ground, rows)
+        from_y = np.interp(y, (rows - 0.5) * (1 + travel) + 0.5, rows)
+        travel = travel_at(ground, from_y)
+        grow = 1 + travel
+    else:
+        travel = travel_at(ground, layer["foot"]) if "foot" in layer else layer["travel"]
+        grow = 1 + travel + (DRIFT_SPARE if layer.get("drift") else 0)
+        from_y = (y - 0.5) / grow + 0.5
+        travel, grow = np.full(H, travel), np.full(H, grow)
+    from_x = (x[None, :] - 0.5 - across * travel[:, None]) / grow[:, None] + 0.5
+    return from_x, from_y
+
+
 def compose(folder, layers, across=0.0, mist=True):
     """The stack at one point of a full movement. -0.5 and 0.5 are its two ends."""
     canvas = np.zeros((H, W, 3), np.float32)
+    ground = next((layer["ground"] for layer in layers if "ground" in layer), None)
     for layer in layers:
         if layer.get("mist") and not mist:
             continue
         image, alpha = load(os.path.join(folder, layer["file"]))
         if across:
-            grow = 1 + layer["travel"] + (DRIFT_SPARE if layer.get("drift") else 0)
-            # Grow from the bottom centre, so things keep standing on the ground.
-            move = np.float32([[grow, 0, (1 - grow) * W / 2 + across * layer["travel"] * W], [0, grow, (1 - grow) * H]])
-            image = cv2.warpAffine(image, move, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-            alpha = cv2.warpAffine(alpha, move, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[..., None]
+            from_x, from_y = sources(layer, ground, across)
+            map_x = (from_x * W - 0.5).astype(np.float32)
+            map_y = np.repeat((from_y * H - 0.5).astype(np.float32)[:, None], W, axis=1)
+            image = cv2.remap(image, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            alpha = cv2.remap(alpha, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[..., None]
         canvas = image * alpha + canvas * (1 - alpha)
     return canvas
 
@@ -432,7 +543,8 @@ def cut(args):
     folder = new_folder(args.out)
     layers = []
     for index, (layer, (image, alpha)) in enumerate(zip(data["layers"], images)):
-        entry = {"name": layer["name"], "file": file_name(index, layer["name"]), "travel": layer["travel"]}
+        entry = {"name": layer["name"], "file": file_name(index, layer["name"])}
+        entry.update({key: layer[key] for key in ("travel", "ground", "foot") if key in layer})
         if layer.get("drift"):
             entry["drift"] = layer["drift"]
         if "mist" in layer:
@@ -446,7 +558,8 @@ def cut(args):
     print(f"Folder: {folder}")
     for entry in layers:
         size = os.path.getsize(os.path.join(folder, entry["file"])) // 1024
-        print(f"  {entry['file']}  {size} KB  travel {entry['travel']}")
+        how = next(f"{key} {json.dumps(entry[key])}" for key in ("travel", "ground", "foot") if key in entry)
+        print(f"  {entry['file']}  {size} KB  {how}")
     print(f"At rest, without mist: {rest['mean']} of 255 on average. Worst spot {rest['worst']} at {rest['worstAt']}.")
     print(f"Time: {record['seconds']} s")
     if rest["mean"] > MEAN_LIMIT or rest["worst"] > TILE_LIMIT:
@@ -479,7 +592,9 @@ def grid(args):
     """The whole painting and six enlarged parts, with the outline grid drawn on them."""
     if not os.path.isdir(args.out):
         raise Refusal(f"The results folder does not exist: {args.out}")
-    painting = open_painting(args.picture)
+    painting = open_painting(args.picture, larger=True)
+    if painting.shape[1] != W:
+        painting = cv2.resize(painting, (W, H), interpolation=cv2.INTER_AREA)
     folder = os.path.join(args.out, "grid")
     os.makedirs(folder, exist_ok=True)
     views = [("whole", 0, 0, GRID_W, GRID_H, 100)]
@@ -505,7 +620,7 @@ def grid(args):
         print(path)
 
 
-def read_mask(path):
+def read_json(path):
     try:
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
@@ -515,37 +630,113 @@ def read_mask(path):
         raise Refusal(f"The outlines are not JSON: {error}.") from error
     if not isinstance(data, dict) or not isinstance(data.get("picture"), str):
         raise Refusal('The outlines need a "picture".')
-    read_shapes("The mask", data.get("shapes"))
+    return data
+
+
+def read_mask(path):
+    data = read_json(path)
+    read_shapes("The mask", data.get("shapes"), effect=True)
     if data.get("holes", []) != []:
         read_shapes("The holes", data["holes"])
     return data
+
+
+def free_number(out, name):
+    """The first number no file of this name has, so nothing is written over."""
+    if not os.path.isdir(out):
+        raise Refusal(f"The results folder does not exist: {out}")
+    number_ = 1
+    while os.path.exists(os.path.join(out, name.format(number_))):
+        number_ += 1
+    return number_
+
+
+def write_picture(path, image, *how):
+    if not cv2.imwrite(path, np.clip(np.round(image), 0, 255).astype(np.uint8), list(how)):
+        raise Refusal(f"Could not write {path}.")
+
+
+def outline_view(painting, alpha):
+    """The mask's edge as a thin line on the painting, enlarged. A wide mask is shown in two halves."""
+    edge = (alpha >= alpha.max() / 2).astype(np.uint8)
+    rows, columns = np.nonzero(edge.any(axis=1))[0], np.nonzero(edge.any(axis=0))[0]
+    pad = 30
+    top, bottom = max(0, rows[0] - pad), min(H, rows[-1] + pad + 1)
+    left, right = max(0, columns[0] - pad), min(W, columns[-1] + pad + 1)
+    half = (left + right) // 2
+    spans = [(left, half), (half, right)] if right - left > W // 2 else [(left, right)]
+    views = []
+    for x0, x1 in spans:
+        size = min(8.0, 1600 / (x1 - x0), 1600 / (bottom - top))
+        view = cv2.resize(painting[top:bottom, x0:x1], None, fx=size, fy=size, interpolation=cv2.INTER_CUBIC)
+        shape = cv2.resize(edge[top:bottom, x0:x1], (view.shape[1], view.shape[0]), interpolation=cv2.INTER_NEAREST)
+        lines, _ = cv2.findContours(shape, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+        views.append(cv2.drawContours(view, lines, -1, (255, 255, 0), 1))
+    width = max(view.shape[1] for view in views)
+    return np.vstack([cv2.copyMakeBorder(view, 0, 8, 0, width - view.shape[1], cv2.BORDER_CONSTANT) for view in views])
 
 
 def draw_mask(args):
     """White where the shapes are, black where the holes are and everywhere else."""
     data = read_mask(args.outlines)
     painting = open_painting(os.path.join(os.path.dirname(os.path.abspath(args.outlines)), data["picture"]))
-    if not os.path.isdir(args.out):
-        raise Refusal(f"The results folder does not exist: {args.out}")
+    number_ = free_number(args.out, "mask-{}.png")
     alpha = matte_of(painting, data["shapes"])
     if data.get("holes"):
         alpha = alpha * (1 - matte_of(painting, data["holes"]))
     share = float(alpha.mean())
-    if share < 0.0005:
-        raise Refusal("The mask is black almost everywhere, so the effect would not show. Fix the outlines.")
-    number_ = 1
-    while os.path.exists(os.path.join(args.out, f"mask-{number_}.png")):
-        number_ += 1
+    # About 200 pixels: smaller than one lit window far away.
+    if share < 0.0001:
+        dark = " Nothing in a bright shape is lit in the painting." if any(shape.get("bright") for shape in data["shapes"]) else ""
+        raise Refusal(f"The mask is black almost everywhere, so the effect would not show. Fix the outlines.{dark}")
     path = os.path.join(args.out, f"mask-{number_}.png")
-    if not cv2.imwrite(path, np.round(alpha * 255).astype(np.uint8)):
-        raise Refusal(f"Could not write {path}.")
-    print(f"Mask: {path}, {share * 100:.1f}% of the picture")
+    write_picture(path, alpha * 255)
+    print(f"Mask: {path}, {share * 100:.2f}% of the picture")
     tint = painting.astype(np.float32) * 0.45
     tint += np.float32([60, 90, 255]) * 0.55 * alpha[..., None] + painting * 0.55 * (1 - alpha[..., None])
-    look_at = os.path.join(args.out, f"mask-{number_}-look.jpg")
-    if not cv2.imwrite(look_at, np.clip(tint, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90]):
-        raise Refusal(f"Could not write {look_at}.")
-    print(f"Look at: {look_at}")
+    for name, picture in (("look", tint), ("edges", outline_view(painting, alpha))):
+        look_at = os.path.join(args.out, f"mask-{number_}-{name}.jpg")
+        write_picture(look_at, picture, cv2.IMWRITE_JPEG_QUALITY, 90)
+        print(f"Look at: {look_at}")
+
+
+def lift(args):
+    """The flames of a painted fire on black, faded out at all four sides. The painting is only read."""
+    data = read_json(args.outlines)
+    box = data.get("box")
+    if not isinstance(box, list) or len(box) != 4:
+        raise Refusal('The fire needs a "box": [left, top, right, bottom].')
+    left, top, right, bottom = [
+        number(value, f"The box's {side}", 0, most)
+        for value, side, most in zip(box, ("left", "top", "right", "bottom"), (GRID_W, GRID_H) * 2)
+    ]
+    if right - left < 10 or bottom - top < 10:
+        raise Refusal("The box is [left, top, right, bottom], and at least 10 wide and 10 high.")
+    if left <= 0 or top <= 0 or right >= GRID_W or bottom >= GRID_H:
+        raise Refusal("The box touches the edge of the picture, so the fire would be cut off. Choose a fire with room round it.")
+    read_points("The fire", data.get("points"))
+    painting = open_painting(os.path.join(os.path.dirname(os.path.abspath(args.outlines)), data["picture"]), larger=True)
+    number_ = free_number(args.out, "fire-{}.webp")
+    scale = painting.shape[1] / GRID_W
+    x0, y0, x1, y1 = [round(value * scale) for value in (left, top, right, bottom)]
+    part = painting[y0:y1, x0:x1].astype(np.float32)
+    high, wide = part.shape[:2]
+    outline = np.zeros((high, wide), np.uint8)
+    points = np.array(data["points"], np.float64) * scale - [x0, y0]
+    cv2.fillPoly(outline, [np.round(points).astype(np.int32)], 255)
+    blue, red = part[..., 0], part[..., 2]
+    if ((red > 180) & (red - blue > 60) & (outline > 0)).mean() < 0.005:
+        raise Refusal("There is no flame inside the outline: nothing there is bright and warm. Fix the box and the outline.")
+    soft = blur(outline, max(1.0, 0.03 * wide)).astype(np.float32) / 255
+    down, across = np.linspace(0, 1, high)[:, None], np.linspace(0, 1, wide)[None, :]
+    fade = 1.0
+    for at in (down, 1 - down, across, 1 - across):
+        fade = fade * np.clip(at / 0.12, 0, 1)
+    shown = part * (np.clip((red - 125) / 85, 0, 1) * soft * fade)[..., None]
+    path = os.path.join(args.out, f"fire-{number_}.webp")
+    rgb = cv2.cvtColor(np.clip(shown, 0, 255).astype(np.uint8), cv2.COLOR_BGR2RGB)
+    Image.fromarray(rgb).save(path, quality=90, method=5)
+    print(f"Fire: {path}, {wide} x {high}")
 
 
 def main():
@@ -566,6 +757,10 @@ def main():
     masking.add_argument("outlines")
     masking.add_argument("--out", required=True)
     masking.set_defaults(run=draw_mask)
+    lifting = commands.add_parser("lift")
+    lifting.add_argument("outlines")
+    lifting.add_argument("--out", required=True)
+    lifting.set_defaults(run=lift)
     args = parser.parse_args()
     try:
         args.run(args)
