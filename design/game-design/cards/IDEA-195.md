@@ -17,4 +17,4 @@ Use two markers for The Herald and The Ambush. Reveal The Raiders’ Market when
 
 Carry an open Shrine marker forward. In The Old Domain mark the Hold and the Tip. Reveal the Vault when the Hold falls. In The Broken Oath mark the Altars and the threatened village. Release both before the final chapter.
 
-If the Captain still lives, resolve his marker before replacing it with The Lock. Allow room for The Last Stand. Reveal no timed side lead until there is a free marker. Its clock starts on reveal.
+If the Captain still lives, resolve his marker before replacing it with The Lock. Allow room for The Last Stand. Reveal no timed side lead until there is a free marker. Its clock starts on reveal. Close an expired Tip or side lead before changing chapters.
