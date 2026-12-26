@@ -8,6 +8,7 @@ import {
   removeCorruption,
   temptedExtra,
 } from "../../rules/corruption/index.ts";
+import { POTION } from "../../rules/items/index.ts";
 import {
   gainOnSheets,
   payFromSheets,
@@ -20,6 +21,7 @@ import type { PlayState } from "../chapter/playState.ts";
 import { groupById, nextPlayRng } from "../chapter/playState.ts";
 import {
   ensureClock,
+  heroCount,
   heroSheet,
   isFallen,
   menuSkulls,
@@ -32,13 +34,16 @@ import { openQuestAt } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { storyHeroRole, tryShellState } from "../session/shellRef.ts";
 
-/** Prices and amounts for the 1.0 picks. Defaults match packs/base/tuning.yaml (DEC-703). */
+/** Prices and amounts for the 1.0 picks. Defaults match packs/base/tuning.yaml (DEC-703, DEC-1037). */
 export type PickTuning = {
   rally: { gold: number; moves: number };
   cure: { gold: number; moves: number; corruption: number };
   restHitPoints: number;
   virtueDraw: number;
   cleanse: { gold: number; moves: number };
+  bazaarPotion: number;
+  bazaarStock: number;
+  perHeroAboveTwo: number;
 };
 
 export const BASE_PICK_TUNING: PickTuning = {
@@ -47,6 +52,9 @@ export const BASE_PICK_TUNING: PickTuning = {
   restHitPoints: 3,
   virtueDraw: 10,
   cleanse: { gold: 0, moves: 1 },
+  bazaarPotion: 8,
+  bazaarStock: 2,
+  perHeroAboveTwo: 0,
 };
 
 /** Reads the `gold` block of a tuning file; missing keys keep the base numbers. */
@@ -55,6 +63,9 @@ export const pickTuningFrom = (gold?: {
   sanctuary_cure?: { gold: number; moves: number; corruption: number };
   tavern_rest?: { hit_points: number };
   virtue_draw?: number;
+  bazaar_potion?: number;
+  bazaar_stock?: number;
+  per_hero_above_two?: number;
 }): PickTuning => ({
   rally: gold?.citadel_rally
     ? { gold: gold.citadel_rally.gold, moves: gold.citadel_rally.moves }
@@ -63,6 +74,9 @@ export const pickTuningFrom = (gold?: {
   restHitPoints: gold?.tavern_rest?.hit_points ?? BASE_PICK_TUNING.restHitPoints,
   virtueDraw: gold?.virtue_draw ?? BASE_PICK_TUNING.virtueDraw,
   cleanse: BASE_PICK_TUNING.cleanse,
+  bazaarPotion: gold?.bazaar_potion ?? BASE_PICK_TUNING.bazaarPotion,
+  bazaarStock: gold?.bazaar_stock ?? BASE_PICK_TUNING.bazaarStock,
+  perHeroAboveTwo: gold?.per_hero_above_two ?? BASE_PICK_TUNING.perHeroAboveTwo,
 });
 
 /** The 1.0 virtue pool the draw picks from (seeded): the 8 pool tiles of DEC-934. */
@@ -92,7 +106,7 @@ export const BASE_HERO_ROLES: Readonly<Record<string, string>> = {
   "hero-f": "bard",
 };
 
-export type PickKind = "rally" | "virtue-draw" | "cure" | "rest" | "cleanse";
+export type PickKind = "rally" | "virtue-draw" | "cure" | "rest" | "cleanse" | "buy-potion";
 
 export type PickEvent = {
   kind: PickKind;
@@ -140,6 +154,8 @@ export type PicksStore = {
   cleansed?: Record<string, string[]>;
   /** Hero roles known for this game (heroId -> role), synced from the story or configured. */
   heroRoles?: Record<string, string>;
+  /** Remaining Healing potion stock per Bazaar spaceId this chapter (DEC-975, #1163). */
+  bazaarStock?: Record<string, number>;
   log: PickEvent[];
 };
 
@@ -148,8 +164,11 @@ const stores = new WeakMap<PlayState, PicksStore>();
 export const ensurePicks = (play: PlayState): PicksStore => {
   const existing = stores.get(play);
   if (existing) return existing;
+  const rawGold = (
+    play.content.tuning as { gold?: Parameters<typeof pickTuningFrom>[0] } | undefined
+  )?.gold;
   const created: PicksStore = {
-    tuning: BASE_PICK_TUNING,
+    tuning: pickTuningFrom(rawGold),
     chapter: 1,
     purse: {},
     moves: {},
@@ -157,10 +176,22 @@ export const ensurePicks = (play: PlayState): PicksStore => {
     tiles: {},
     giveBack: {},
     freeCures: [],
+    bazaarStock: {},
     log: [],
   };
   stores.set(play, created);
   return created;
+};
+
+/** Remaining Healing potion stock at one Bazaar space this chapter (DEC-975). */
+export const bazaarStockAt = (play: PlayState, spaceId: string): number => {
+  const store = ensurePicks(play);
+  return store.bazaarStock?.[spaceId] ?? store.tuning.bazaarStock;
+};
+
+/** Refreshes every Bazaar's stock to `tuning.bazaarStock` (2) at the start of a new chapter. */
+export const refreshBazaarStock = (play: PlayState): void => {
+  ensurePicks(play).bazaarStock = {};
 };
 
 export const configurePicks = (
@@ -185,6 +216,7 @@ export type PickRefusal =
   | "not-offered"
   | "no-moves"
   | "no-gold"
+  | "sold-out"
   | "no-target"
   | "feverish"
   | "cleansed"
@@ -199,6 +231,8 @@ export type MenuEntry = {
   label: string;
   /** Gold the pick would take, after Silver Tongue; null when it has no price. */
   price: number | null;
+  /** Remaining Bazaar stock for `buy-potion`; absent for other picks. */
+  stock?: number;
   /** Offered but pressing does nothing (UI-043, DEC-693). */
   disabled: boolean;
 };
@@ -207,7 +241,7 @@ const ABOVE_CLEANSE: Record<string, readonly string[]> = {
   citadel: ["Rally", "Virtue draw"],
   sanctuary: ["Cure"],
   village: ["Rest"],
-  bazaar: [],
+  bazaar: ["Buy Healing potion"],
 };
 
 const LABEL_TO_KIND: Record<string, PickKind> = {
@@ -216,6 +250,7 @@ const LABEL_TO_KIND: Record<string, PickKind> = {
   Cure: "cure",
   Rest: "rest",
   Cleanse: "cleanse",
+  "Buy Healing potion": "buy-potion",
 };
 
 /** A quarter off, rounded up so 5 becomes 4 (DEC-681, P-003). */
@@ -260,11 +295,15 @@ const isBard = (play: PlayState, heroId: string): boolean => {
 const hasBard = (play: PlayState, groupId: string): boolean =>
   Boolean(groupById(play, groupId)?.heroIds.some((heroId) => isBard(play, heroId)));
 
-const basePrice = (store: PicksStore, kind: PickKind): number => {
+const basePrice = (play: PlayState, store: PicksStore, kind: PickKind): number => {
   if (kind === "rally") return store.tuning.rally.gold;
   if (kind === "virtue-draw") return store.tuning.virtueDraw;
   if (kind === "cure") return store.tuning.cure.gold;
   if (kind === "cleanse") return store.tuning.cleanse.gold;
+  if (kind === "buy-potion") {
+    const extra = Math.max(0, heroCount(play) - 2) * store.tuning.perHeroAboveTwo;
+    return store.tuning.bazaarPotion + extra;
+  }
   return 0;
 };
 
@@ -337,7 +376,7 @@ export const pickPrice = (
 ): number => {
   const store = ensurePicks(play);
   if (kind === "cure" && heroId && freeCureAvailable(play, heroId)) return 0;
-  const base = kind === "cure" ? cureBase(play, store, heroId) : basePrice(store, kind);
+  const base = kind === "cure" ? cureBase(play, store, heroId) : basePrice(play, store, kind);
   // DEC-896: free cure, base, Silver Tongue, then Tempted's +2 once, never discounted.
   const haggled = hasBard(play, groupId) && base > 0 ? silverTonguePrice(base) : base;
   return haggled + temptedExtra(play, groupId, haggled);
@@ -416,14 +455,15 @@ export const openMenu = (
   if (isFallen(play, here.space.id) && !questOpenAt(play, here.space.id)) {
     return { ok: false, reason: "fallen" };
   }
+  const space = here.space;
   const store = ensurePicks(play);
   const clock = ensureClock(play);
   // Entering asks for the count, so a menu has one; with none there is nothing it can Cleanse.
-  const skulls = menuSkulls(play, here.space.id) ?? 0;
+  const skulls = menuSkulls(play, space.id) ?? 0;
   const labels = buildingMenu(
-    ABOVE_CLEANSE[here.space.building] ?? [],
+    ABOVE_CLEANSE[space.building ?? ""] ?? [],
     skulls,
-    questOpenAt(play, here.space.id),
+    questOpenAt(play, space.id),
   );
   const entries: MenuEntry[] = labels.map((label) => {
     // Listed while a quest is open; greyed with no move left (DEC-948) or no hero present (DEC-957).
@@ -442,14 +482,17 @@ export const openMenu = (
     const price = Math.min(...heroPrices);
     const moves = store.moves[groupId] ?? 0;
     const purse = store.purse[groupId] ?? 0;
+    const stock = kind === "buy-potion" ? bazaarStockAt(play, space.id) : undefined;
     return {
       id: kind,
       label,
       price,
+      ...(stock !== undefined ? { stock } : {}),
       // Cleanse on a building with no skulls has nothing to remove (still listed, EV-06).
       disabled:
         moves < movesNeeded(play, groupId, kind) ||
         purse < price ||
+        (stock !== undefined && stock < 1) ||
         (kind === "cleanse" &&
           (skulls < 1 || cleansedHere(play, groupId) || cleanseBlocked(play, groupId, skulls))),
     };
@@ -517,10 +560,13 @@ export const applyPick = (
   if (!group) return { ok: false, reason: "unknown-group" };
   const heroId = options.heroId ?? group.heroIds[0];
   if (
-    (kind === "cure" || kind === "rest" || kind === "rally") &&
+    (kind === "cure" || kind === "rest" || kind === "rally" || kind === "buy-potion") &&
     (!heroId || !group.heroIds.includes(heroId))
   ) {
     return { ok: false, reason: "no-target" };
+  }
+  if (kind === "buy-potion" && bazaarStockAt(play, spaceId) < 1) {
+    return { ok: false, reason: "sold-out" };
   }
   if (kind === "cleanse" && cleansedHere(play, groupId)) return { ok: false, reason: "cleansed" };
   const skulls = menuSkulls(play, spaceId) ?? 0;
@@ -549,6 +595,14 @@ export const applyPick = (
     tiles.push(tile);
     store.tiles[groupId] = tiles;
     if (tiles.length > MAX_VIRTUE_TILES) store.giveBack[groupId] = true;
+  } else if (kind === "buy-potion") {
+    const stock = bazaarStockAt(play, spaceId);
+    const sheet = heroSheet(clock, heroId as string);
+    setHeroSheet(play, heroId as string, {
+      ...sheet,
+      items: [...(sheet.items ?? []), POTION],
+    });
+    store.bazaarStock = { ...store.bazaarStock, [spaceId]: Math.max(0, stock - 1) };
   } else {
     // Cleanse: -1 skull, +1 supply, the day reads "+1 day" (DEC-377, DEC-686).
     returnSkull(play, spaceId);
@@ -815,5 +869,8 @@ export const restorePicksStore = (play: PlayState, saved: PicksStore): void => {
   if (typeof saved !== "object" || saved === null || !Array.isArray(saved.log)) {
     throw new Error("The checkpoint's building picks are not readable.");
   }
-  stores.set(play, structuredClone(saved));
+  const cloned = structuredClone(saved);
+  cloned.tuning = { ...BASE_PICK_TUNING, ...cloned.tuning };
+  cloned.bazaarStock = cloned.bazaarStock ? { ...cloned.bazaarStock } : {};
+  stores.set(play, cloned);
 };

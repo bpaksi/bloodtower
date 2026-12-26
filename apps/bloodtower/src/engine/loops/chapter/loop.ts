@@ -13,6 +13,7 @@ import {
   skullsMayBeInside,
   stopRecording,
 } from "../day/skull.ts";
+import { refreshBazaarStock } from "../encounter/picks.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { recordOffer, requestCheckpoint, shellState } from "../session/shellRef.ts";
 import { towerTriggerFired } from "../tower/unlock.ts";
@@ -196,6 +197,8 @@ const enterChapter = (play: PlayState, store: ChapterStore, chapter: number): vo
   // #675: a foe a retreat or fall left standing belongs to the chapter it was fought in; the board
   // is set again for the next one (Set the table) and its foes start at the new level.
   if (play.standingFoes?.length) play.standingFoes = [];
+  // DEC-975, #1163: refresh every Bazaar's Healing potion stock to 2 at each new chapter start.
+  refreshBazaarStock(play);
   const quests = ensureQuests(play);
   for (const quest of def.quests) {
     store.tokens[quest.spaceId] = quest.id;

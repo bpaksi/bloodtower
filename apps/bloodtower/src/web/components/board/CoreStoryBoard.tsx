@@ -464,7 +464,7 @@ export function CoreStoryBoard({
         !table.skullsNote &&
         !paused &&
         !holding ? (
-          <DayPanel table={table} />
+          <DayPanel table={table} storyId={view.stage?.packId ?? undefined} />
         ) : null}
         {showMove &&
         table?.virtue &&

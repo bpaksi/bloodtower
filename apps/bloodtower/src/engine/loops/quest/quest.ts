@@ -5,6 +5,7 @@ import { markQuestWon } from "../day/clock.ts";
 import { earnGold, ensurePicks, presentGold, spendGold } from "../encounter/picks.ts";
 import { eventTuningFrom } from "../event/rules.ts";
 import { type PlainScene, type SceneOption, visibleOptions } from "../scene/scene.ts";
+import { onQuestCompletedForWarden } from "../warden/state.ts";
 import { ensureQuests, type QuestDef, type QuestProgress, type QuestStore } from "./store.ts";
 
 /*
@@ -149,6 +150,7 @@ export const completeQuest = (play: PlayState, groupId: string, questId: string)
   store.done.push(questId);
   delete store.progress[questId];
   markQuestWon(play);
+  onQuestCompletedForWarden(play, questId);
 };
 
 /**

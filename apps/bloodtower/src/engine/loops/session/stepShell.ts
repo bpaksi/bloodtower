@@ -55,6 +55,7 @@ import {
   takeTowerRefusal,
 } from "../tower/loop.ts";
 import { applyTowerTestSeed } from "../tower/testSeed.ts";
+import { isWardenPrompt } from "../warden/state.ts";
 import { beatsBetween, snapshotBeats } from "./beats.ts";
 import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
@@ -1252,6 +1253,9 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       const before = playFingerprint(next);
       const skullBefore = next.play?.lastSkull;
       updatePlayFrameOnPress(next.loops.stack, e.promptId, e.actionId, e.deviceId);
+      if (isWardenPrompt(e.promptId) && next.play && next.activeGameId) {
+        requestCheckpoint(next.activeGameId, next.play.dayNumber);
+      }
       if (parseEventChoicePrompt(e.promptId)) {
         // C3/12: a pick the scene did not take is an error to log, never a silent no-op.
         const top = next.loops.stack.at(-1);

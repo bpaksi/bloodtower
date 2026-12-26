@@ -157,6 +157,7 @@ function runtimeOf(pack: MergedPack): unknown {
     scenes: pack.scenes,
     items: pack.items,
     endings: pack.endings,
+    rumours: pack.rumours,
     playable: pack.playable,
     tagline: pack.tagline,
     engine_min: pack.engine_min,

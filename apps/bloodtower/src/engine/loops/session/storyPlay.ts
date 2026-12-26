@@ -1,5 +1,11 @@
 import { type ChapterPlan, configureChapters } from "../chapter/chapters.ts";
-import type { FirstMove, PackNarration, PlayState, StoryStart } from "../chapter/playState.ts";
+import type {
+  FirstMove,
+  PackNarration,
+  PlayRumours,
+  PlayState,
+  StoryStart,
+} from "../chapter/playState.ts";
 import { BASE_TUNING } from "../day/rules.ts";
 import {
   configureQuests,
@@ -27,6 +33,8 @@ export type StoryPlayData = {
   start?: StoryStart;
   /** The pack's first-move line (DEC-963), and its TV wording for one hero. */
   firstMove?: FirstMove & { solo?: string };
+  /** Optional detour rumour lines from the story pack (#1147, DEC-974). */
+  rumours?: PlayRumours;
 };
 
 /** Where a story started and its first-move line, kept from the press that started it. */
@@ -115,6 +123,7 @@ export const configureStoryPlay = (
 ): void => {
   if (!data) return;
   if (data.narration) play.content = { ...play.content, narration: data.narration };
+  if (data.rumours) play.content = { ...play.content, rumours: data.rumours };
   if (data.tuning !== undefined) {
     play.content = { ...play.content, tuning: data.tuning };
     configureQuests(play, { tuning: { questGold: questGoldFromTuning(data.tuning) } });

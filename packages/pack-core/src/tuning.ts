@@ -209,6 +209,10 @@ export const tuningSchema = z
         hit_points: intSchema,
       }),
       virtue_draw: intSchema,
+      /** DEC-975, DEC-1037 (#1159): 1.0 Bazaar Healing potion tuning keys (optional for backwards compatibility). */
+      bazaar_potion: positiveIntSchema.optional(),
+      bazaar_stock: positiveIntSchema.optional(),
+      per_hero_above_two: z.number().int().nonnegative().optional(),
       /** C3-08 (DEC-895): required, no defaults. Losses are magnitudes; the extra is added to a buy. */
       corruption: z.strictObject({
         cruel_loss: positiveIntSchema,
