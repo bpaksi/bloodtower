@@ -229,9 +229,11 @@ export function TitleScreen() {
         <ShellBackdrop shell={shell} beat="shell.landing" />
       </div>
       {/* @bt-visual-ignore: an error over the same landing, in its own text; a broken pack, not screen state */}
-      {shell.kind === "missing" && shell.failed ? (
-        <p className="bt-title-fault" role="alert">
-          The landing picture could not be read (BT-LANDING-LOAD).
+      {shell.kind === "missing" ? (
+        <p className="bt-title-fault" role={shell.failed ? "alert" : "status"}>
+          {shell.failed
+            ? "The landing picture could not be read (BT-LANDING-LOAD)."
+            : "Base pack has no landing beat (BT-LANDING-NONE)."}
         </p>
       ) : null}
       <div className="bt-title-shell bt-ink-in">

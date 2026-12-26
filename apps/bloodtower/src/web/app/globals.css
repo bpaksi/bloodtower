@@ -695,13 +695,25 @@ button:has(> :is(.bt-lead-name, .bt-why)) {
 .bt-standby-art {
   position: absolute;
   inset: 0;
-  background:
-    var(
-      --bt-standby-painting,
-      radial-gradient(ellipse at 70% 20%, rgb(42 29 20 / 0.85), rgb(11 8 6 / 0.98) 72%)
-    )
-    71% top / cover no-repeat;
+  background: radial-gradient(ellipse at 70% 20%, rgb(42 29 20 / 0.85), rgb(11 8 6 / 0.98) 72%);
   animation: bt-standby-in 1.6s ease-out both;
+}
+
+.bt-standby-art-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 71% top;
+}
+
+.bt-standby-warning {
+  margin: 0.5rem 0 0;
+  font-family: var(--bt-font-label);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bt-parchment-dark);
 }
 
 .bt-standby-art::after {

@@ -46,10 +46,19 @@ export const failPainting = (
   return [...failed, file];
 };
 
+/** Warning replacement rendered when a pack scene painting fails to load (#1361). */
+export function MissingPainting({ code }: { code: string }) {
+  return (
+    <div className="bt-scene-painting-missing" data-painting-missing={code} role="status">
+      <span>Missing artwork ({code})</span>
+    </div>
+  );
+}
+
 /**
  * A painting that fills the art frame behind a scene. A new one fades in over the last, so the
  * frame never goes empty between two places. One that cannot be loaded is logged with the scene's
- * own code (decision 0003), and the web build's painting takes its place.
+ * own code (decision 0003), and a warning replacement takes its place.
  */
 export function ScenePainting({
   file,
@@ -90,14 +99,7 @@ export function ScenePainting({
       {stack.map((shown) => {
         const src = paintingSrc(failed, shown);
         return src === null ? (
-          <div
-            key={shown}
-            className="bt-scene-painting-missing"
-            data-painting-missing={code}
-            role="status"
-          >
-            <span>Missing artwork ({code})</span>
-          </div>
+          <MissingPainting key={shown} code={code} />
         ) : (
           // biome-ignore lint/performance/noImgElement: pack art is a static file on the session host
           <img

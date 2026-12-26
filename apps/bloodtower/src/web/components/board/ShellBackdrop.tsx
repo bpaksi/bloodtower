@@ -136,13 +136,29 @@ export function ShellBackdrop({ shell, beat }: { shell: Shell; beat: BackgroundB
       source: "board",
     });
   }, [still]);
+  const isMissing = shell.kind === "missing";
+  const missingCode = shell.kind === "missing" && shell.failed ? "BT-SHELL-LOAD" : "BT-SHELL-NONE";
+  const missingText =
+    shell.kind === "missing" && shell.failed
+      ? `Base pack artwork could not be loaded (${missingCode}).`
+      : `Base pack has no backdrop beat for ${beat} (${missingCode}).`;
   return (
-    <div className="bt-shell-backdrop" aria-hidden="true" data-shell={shell.kind} data-beat={beat}>
+    <div
+      className="bt-shell-backdrop"
+      aria-hidden={isMissing ? undefined : "true"}
+      data-shell={shell.kind}
+      data-beat={beat}
+    >
       {shell.kind === "missing" ? (
         <div
           className="bt-shell-missing"
           data-shell-missing={shell.failed ? "failed" : "unbound"}
-        />
+          data-shell-warning-code={missingCode}
+        >
+          <p className="bt-shell-missing-message" role={shell.failed ? "alert" : "status"}>
+            {missingText}
+          </p>
+        </div>
       ) : null}
       {shell.kind === "beat" ? (
         <div className="bt-shell-stage">
