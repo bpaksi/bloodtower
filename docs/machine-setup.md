@@ -42,6 +42,16 @@ The root is `--root` when given, else `$BLOODTOWER_HOME`, read with the rules ab
 
 Before you run it: Node 22.13 or newer, pnpm 10, and git-lfs with `git lfs install` run once (so git reads the packs' media as clean). To publish packs from ArtDesign, git also needs a name and an email (`git config --global user.name`, `user.email`) and a sign-in to GitHub that works without asking. With the `gh` command signed in, ArtDesign shows the result of GitHub's check.
 
+**Reading the result.** Each step ends in one line, and the last lines repeat them with the verdict:
+
+| Colour | Step | Verdict | What it means |
+| --- | --- | --- | --- |
+| Green | `✓ Repos: OK` | `SUCCESS` | All went well |
+| Yellow | `! Repos: 1 left as it was` | `DONE, but 1 repo(s) were not updated.` | A repo was skipped. The list above the result says why. Warnings, a pack's too, are also yellow |
+| Red | `✗ Packs: FAILED, 1 error(s)` | `FAILED with 1 error(s).` | Something failed, and the command exits non-zero |
+
+Run from `<root>/bloodtower` itself, it never updates that folder: it skips its pull and its `pnpm install`, and says so in yellow. That is fine when you ran `git pull --ff-only && pnpm install` there first.
+
 Steps:
 
 1. **Tools.** Node, pnpm and git-lfs. A missing one, or one that is there but fails to run (its real error is shown), stops the run before anything changes. An older Node is a warning.
@@ -49,7 +59,7 @@ Steps:
 3. **Repos.** Clones `bpaksi/bloodtower` into `bloodtower/` and the three `bpaksi/bloodtower-pack-*` repos into `packs-src/`, then runs `git lfs pull` in each pack repo. A repo already there is fetched and, when clean and only behind, fast-forwarded. It is never reset, checked out or merged. It is skipped and reported when it has uncommitted or untracked changes, unpushed commits, a branch with no upstream, a detached HEAD or a diverged branch, when it is not the expected repo, or when it is the checkout the command runs from. The dry run applies the same rules against the upstream as last fetched. A git error in one repo is reported and that repo is skipped; the run goes on. A clone that fails after making its folder removes that folder.
 4. **Install.** `pnpm install --frozen-lockfile` in `bloodtower/`.
 5. **Packs.** Release-compiles base, ruined-keep and dracula with pack-core's `compilePack` into `packs/<pack id>/`. A pack that fails (a draft asset, missing media) is reported and the others still compile. A skipped pack repo is not compiled (nor are the stories when the base repo is skipped), so its compiled pack stays as it was.
-6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR` and `ARTDESIGN_PACKS_ROOT` pointing under the root, plus `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` (the optional Gamefoundry service, below), only when the file is missing. Values are single-quoted, so a root with a space works in a shell profile. Paths and a local URL only; it never holds a secret. It never overwrites an existing file: on a machine that already has one, rename `GAMEFOUNDRY_PACKS_ROOT` to `ARTDESIGN_PACKS_ROOT`, add `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` and delete the `PACK_STUDIO_RENDERER` line, by hand.
+6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR` and `ARTDESIGN_PACKS_ROOT` pointing under the root, plus `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` (the optional Gamefoundry service, below), only when the file is missing. Values are single-quoted, so a root with a space works in a shell profile. Paths and a local URL only; it never holds a secret. The file is an example to copy lines from: nothing reads it. It holds this machine's own paths, so leave it in the root and out of git. In `bloodtower/` it would count as an untracked change, and the repo would be skipped. The command never overwrites an existing file: on a machine that already has one, rename `GAMEFOUNDRY_PACKS_ROOT` to `ARTDESIGN_PACKS_ROOT`, add `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` and delete the `PACK_STUDIO_RENDERER` line, by hand.
 7. **Table.** Warns when port 4787 (Bloodtower), 3000 (the web page in `pnpm dev`) or 4799 (artdesign, `apps/artdesign`) is busy, or when `bloodtower/` has no build yet. Then prints how to start Bloodtower and artdesign (`pnpm --dir apps/artdesign dev`), and what the TV (`/board`) and the iPads (`/join`) open.
 
 It exits non-zero for no root, a missing or broken tool, a failed clone, fetch, git query, `git lfs pull`, install or release compile. Skipped repos and warnings do not fail it. The end of the output lists every skipped repo with its reason and every error again. A rerun with nothing new upstream and nothing skipped ends with "Nothing changed." A port that cannot be checked (EACCES, say) is a warning with its error, not "busy". `--root` needs a folder: `--root --dry-run` is refused.
