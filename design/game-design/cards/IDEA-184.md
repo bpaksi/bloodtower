@@ -6,6 +6,7 @@ layer: optional
 release: "1.1"
 by: "Codex, 2026-12-26"
 links:
+  - { rel: refines, to: DEC-1032 }
   - { rel: part-of, to: AREA-126 }
   - { rel: refines, to: DEC-777 }
   - { rel: refines, to: DEC-982 }
@@ -20,4 +21,4 @@ Try a dungeon token beside the current Tomb’s quest marker until cleared. Stan
 
 Try one caravan by the grain at The Barrow. Take it to the table edge when the Signet is won. At The Lock slide it past the quest marker as the road home opens. The Signet holder still has to be present and choose Turn the Signet. Walk away changes nothing. This is a prop test for DEC-982, without caravan movement rules.
 
-Keep warriors, spirit, heroic tests and the other special tokens boxed. Do not ask the table to count health or gold twice.
+IDEA-190 and IDEA-191 give the other markers specific uses. Leave heroic tests boxed. Keep health and gold in the app.
