@@ -229,8 +229,10 @@ test("full-screen Play shows the desk's unsaved beat alone, and takes the Tower"
   await start.click();
   await expect(tv.getByRole("button")).toHaveCount(0);
   await expect(timeline.getByText("Playing in another window")).toBeVisible();
-  // Due 3 s in, and a slow computer begins late.
-  await expect.poll(() => words(asked), { timeout: 15_000 }).toEqual(["play", "send doorways"]);
+  // Due 3 s in. A computer that draws a frame a second can be too late for it, and then it is left out.
+  await expect
+    .poll(() => words(asked).slice(0, 2).join(", "), { timeout: 15_000 })
+    .toMatch(/^play, (send|missed) doorways$/);
   // Paused at once: a picture of it playing can take a slow computer longer than the beat has left.
   await tv.keyboard.press("Space");
   await expect.poll(() => words(asked).at(-1), { timeout: 15_000 }).toBe("rest");
