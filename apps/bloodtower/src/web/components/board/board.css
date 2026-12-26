@@ -5246,3 +5246,12 @@
   color: #8a1e14;
   font-weight: 700;
 }
+
+.bt-warden-portrait {
+  display: block;
+  max-height: 22vh;
+  max-width: 100%;
+  width: auto;
+  margin: 0 auto 0.5rem;
+  object-fit: contain;
+}

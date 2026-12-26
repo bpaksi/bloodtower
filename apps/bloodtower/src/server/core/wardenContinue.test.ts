@@ -15,6 +15,7 @@ import {
 import { completeQuest } from "../../engine/loops/quest/quest.ts";
 import { configureQuests } from "../../engine/loops/quest/store.ts";
 import { initialShellState, SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
+import { projectShellView } from "../../engine/loops/session/view.ts";
 import { WARDEN_TOWER_ORIGIN } from "../../engine/loops/warden/rules.ts";
 import {
   applyWardenStrikePick,
@@ -177,6 +178,10 @@ describe("Warden Continue and old-save upgrade (#1161, #1164)", () => {
     expect(resumedPlay.warden?.pendingStrike?.choices).toEqual({ "hero-a": "hp" });
     expect(heroSheet(ensureClock(resumedPlay), "hero-a").hp?.hp).toBe(5);
     expect(wardenStrikePromptId(2, "hero-b", "hp")).toBe("warden-strike--2--hero-b--hp");
+
+    // After host restart + Continue (no `stage` beat replayed), projected board view still carries `packId` for `por.warden`.
+    const view = projectShellView(resumed.state);
+    expect(view.table?.wardenStrike?.packId).toBe(resumed.state.boundStoryId);
 
     const done = applyWardenStrikePick(resumedPlay, 2, "hero-b", "hp");
     expect(done.ok).toBe(true);

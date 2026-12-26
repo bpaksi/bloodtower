@@ -555,6 +555,7 @@ const buildDayPanels = (
   );
   const wardenStrike = strike
     ? {
+        ...(state.boundStoryId ? { packId: state.boundStoryId } : {}),
         spaceName: strike.spaceName,
         title: WARDEN_COPY.strikeTitle,
         line: WARDEN_COPY.strikeLine(strike.spaceName, strike.hpLoss),
