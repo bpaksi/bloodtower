@@ -208,6 +208,7 @@ export function changesOf(before: PackVersion, now: PackVersion): Change[] {
         key,
         what: was === undefined ? "new" : is === undefined ? "removed" : "changed",
         ...(newly && (status === "final" || status === "unmarked") ? { mark: status } : {}),
+        ...(!newly && status === "unmarked" ? { stillUnmarked: true as const } : {}),
       });
     }
     // A file nothing names is a thing of its own.
@@ -237,7 +238,7 @@ const keysOf = (value: unknown): string[] =>
       : [];
 
 /**
- * The order of the side that changed it, else theirs. What only the other side has goes behind the entry
+ * The order of the side that changed it, else theirs. What only the other side has goes behind all that
  * it stood behind there: the game plays the first of two beats that fit equally well.
  */
 function ordered(
@@ -251,10 +252,29 @@ function ordered(
   const [made, other] = first === "mine" ? [[...own], now] : [[...now], own];
   other.forEach((key, at) => {
     if (made.includes(key)) return;
-    const behind = other.slice(0, at).findLast((before) => made.includes(before));
-    made.splice(behind === undefined ? 0 : made.indexOf(behind) + 1, 0, key);
+    const last = Math.max(-1, ...other.slice(0, at).map((before) => made.indexOf(before)));
+    made.splice(last + 1, 0, key);
   });
   return made;
+}
+
+/**
+ * No order suits both sides: both moved entries, or one moved them and the other put a new one between.
+ * The game plays the first of two beats that fit equally well, so nobody may guess here.
+ */
+function clash(was: string[], own: string[], now: string[]): boolean {
+  if (moved(was, own) && moved(was, now)) return moved(own, now);
+  const listOf = (ids: string[]) => ids.map((id) => ({ id }));
+  const made = ordered(listOf(was), listOf(own), listOf(now));
+  return [own, now].some((side) =>
+    side.some(
+      (key, at) =>
+        !was.includes(key) &&
+        side.some(
+          (next, then) => at < then !== made.indexOf(key) < made.indexOf(next) && at !== then,
+        ),
+    ),
+  );
 }
 
 /** Put one document together from what was taken. `all` holds every atom of the three versions. */
@@ -382,7 +402,7 @@ export function mergePacks(
       string[],
       string[],
     ];
-    if (!moved(a, b) || !moved(a, c) || !moved(b, c)) continue;
+    if (!clash(a, b, c)) continue;
     const key = orderKey(name);
     const side = (ids: string[], commit: string) => ({
       id: createHash("sha256").update(JSON.stringify(ids)).digest("hex"),

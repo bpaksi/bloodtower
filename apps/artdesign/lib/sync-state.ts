@@ -7,6 +7,8 @@ export type Change = {
   what: "new" | "changed" | "removed";
   /** Now final, or media with no status, which the game takes for final (DEC-384). */
   mark?: "final" | "unmarked" | undefined;
+  /** It had no status before either, and still has none. */
+  stillUnmarked?: true | undefined;
 };
 
 /** One side of a question: what the piece is there. */

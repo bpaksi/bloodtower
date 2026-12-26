@@ -211,6 +211,26 @@ describe("publishing", () => {
     expect(at.author.read("img/a\tb.md")).toBe("tab");
   });
 
+  it("does not take a save that landed while the question was worked out", async () => {
+    say("Mine.");
+    otherSays("Theirs.");
+    const shown = await seen();
+    const first = await publish({}, shown);
+    at.author.edit((pack) => {
+      pack.assets.door.status = "final";
+    });
+    const second = await publish(keep("mine", first.questions), shown);
+    expect(second.outcome).toBe("changed");
+    expect(onGitHub().assets.door.status).toBe("draft");
+    // Without a save, the list that was sent still stands, though its commit is made by now.
+    at.author.edit((pack) => {
+      pack.assets.door.status = "draft";
+    });
+    expect(await publish(keep("mine", first.questions), shown)).toMatchObject({
+      outcome: "published",
+    });
+  });
+
   it("takes nothing but what was shown", async () => {
     say("One.");
     const shown = await seen();

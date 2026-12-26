@@ -202,7 +202,7 @@ describe("mergePacks", () => {
       style: "ink",
       name: "Renamed",
       overrides: { quests: {} },
-      beats: [{ id: "two", refs: ["b"] }, { id: "three" }, { id: "one" }],
+      beats: [{ id: "two", refs: ["b"] }, { id: "one" }, { id: "three" }],
     });
   });
 
@@ -240,8 +240,13 @@ describe("the order of the beats", () => {
   });
 
   it("is that of the side that moved something, and a question when both did", () => {
-    expect(order("abc", "cab", "abxc")).toBe("cabx");
-    expect(order("abc", "abxc", "cab")).toBe("cabx");
+    expect(order("abc", "cab", "abc")).toBe("cab");
+    expect(order("abc", "cab", "xabc")).toBe("xcab");
+    expect(order("abc", "bac", "abcx")).toBe("bacx");
+    // Somebody put x before c, and c is first now.
+    expect(order("abc", "cab", "abxc")).toBe("setting:order.beats");
+    expect(order("abc", "abxc", "cab")).toBe("setting:order.beats");
+    expect(order("abc", "cab", "abxc", "theirs")).toBe("abxc");
     expect(order("abc", "cab", "cab")).toBe("cab");
     expect(order("abc", "cab", "bac")).toBe("setting:order.beats");
     expect(order("abc", "cab", "bac", "mine")).toBe("cab");

@@ -295,3 +295,57 @@ it("forgets what had no status once the author has given it one", async () => {
   await open();
   expect(screen.queryByText(/Came from GitHub with no status/)).toBeNull();
 });
+
+it("keeps to the list it sent when something is saved while the question is worked out", async () => {
+  answers.open = () => state({ changes: three.slice(0, 1) });
+  const question: Question = {
+    key: "assets:welcome",
+    pieces: ["assets:welcome"],
+    mine: words("m", "Mine."),
+    theirs: words("t", "Theirs."),
+  };
+  // The answer's own state already holds the save, which the panel does not show beside a question.
+  answers.publish = () =>
+    Response.json({
+      outcome: "questions",
+      questions: [question],
+      state: state({ changes: three, seen: "a.NEW" }),
+    });
+  render(page());
+  await later();
+  await open();
+  await go(/^Publish 1 change$/);
+  fireEvent.click(screen.getByRole("radio", { name: /Yours/ }));
+  await go(/^Publish with these choices$/);
+  expect(sent.findLast(({ url }) => url === "/api/publish")?.body.seen).toBe("a.b");
+});
+
+it("keeps the warning when only the words of a piece with no status change", async () => {
+  answers.open = () => state({ unmarked: ["assets:door"] });
+  const view = render(page());
+  await later();
+  answers.look = () =>
+    state({ changes: [{ key: "assets:door", what: "changed", stillUnmarked: true }] });
+  view.rerender(page([]));
+  await later();
+  await open();
+  expect(screen.getByText(/Came from GitHub with no status/)).toBeTruthy();
+});
+
+it("asks about an order, a setting and a piece left out in words", async () => {
+  await asking({
+    key: "setting:order.beats",
+    pieces: ["setting:order.beats"],
+    mine: { id: "m", value: ["one", "two"], commit: "m", files: [] },
+    theirs: { id: "t", value: ["two", "one"], commit: "t", files: [] },
+  });
+  expect(screen.getByRole("group", { name: "The order of the beats" })).toBeTruthy();
+  const lists = [...document.querySelectorAll(".publish-side ol")].map((list) =>
+    [...list.children].map((item) => item.textContent),
+  );
+  expect(lists).toEqual([
+    ["One", "Two"],
+    ["Two", "One"],
+  ]);
+  expect(screen.queryByText("As it is stored")).toBeNull();
+});
