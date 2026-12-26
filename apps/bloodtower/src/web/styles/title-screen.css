@@ -245,10 +245,6 @@
 }
 
 @media (max-aspect-ratio: 3 / 4) {
-  .bt-title-backdrop .bt-shell-plain {
-    background-position: 72% center;
-  }
-
   .bt-title-backdrop .bt-shell-stage {
     left: calc((100cqw - max(100cqw, calc(100cqh * 16 / 9))) * 0.72);
     top: calc((100cqh - max(100cqh, calc(100cqw * 9 / 16))) * 0.5);
@@ -324,8 +320,7 @@
     position: absolute;
     inset: auto 0 0;
     height: 36vw;
-    background:
-      var(--bt-shell-painting, url("/landing/title-hero.jpg")) center bottom / 150% auto no-repeat;
+    background: var(--bt-shell-painting, none) center bottom / 150% auto no-repeat;
     mask-image: linear-gradient(transparent, black 20%);
     pointer-events: none;
   }

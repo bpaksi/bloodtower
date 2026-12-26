@@ -1,9 +1,12 @@
+"use client";
+
 import type { NightSave } from "bloodtower-protocols";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useShellBackdrop } from "../board/ShellBackdrop.tsx";
 
 /**
- * The iPad when there is nothing to do on it (#1195, #1189): the landing's painting and a few words,
- * so the iPad and the TV show the same hill before the night, after it, and when the game is lost.
+ * The iPad when there is nothing to do on it (#1195, #1189): the base pack's shell painting and a
+ * few words, so the iPad and the TV show the same hill before the night, after it, and when lost.
  */
 export type StandbyKind = "joining" | "waiting-tv" | "lost" | "farewell";
 
@@ -56,9 +59,14 @@ export function Standby({
 }) {
   const copy = COPY[kind];
   const saved = nightSaveLine(save);
+  const shell = useShellBackdrop("shell.waiting");
+  const artStyle: CSSProperties | undefined =
+    shell.kind === "beat"
+      ? ({ "--bt-standby-painting": `url("${shell.painting}")` } as CSSProperties)
+      : undefined;
   return (
     <div className="bt-standby" data-standby={kind}>
-      <div className="bt-standby-art" aria-hidden="true" />
+      <div className="bt-standby-art" style={artStyle} aria-hidden="true" />
       <div className="bt-standby-words" role={kind === "lost" ? "alert" : "status"}>
         <p className="bt-kicker">{copy.kicker}</p>
         <h1>{copy.title}</h1>
