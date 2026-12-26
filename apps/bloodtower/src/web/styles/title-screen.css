@@ -128,7 +128,17 @@
 }
 .bt-title-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 1vw;
+}
+.bt-title-fullscreen-note {
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 0.75rem;
+  font-size: clamp(0.9rem, 1.1vw, 1.2rem);
+  color: #f6d495;
+  background: rgb(11 8 6 / 0.72);
+  border-radius: 0.4rem;
 }
 .bt-title-controls .bt-title-sound {
   background: none;

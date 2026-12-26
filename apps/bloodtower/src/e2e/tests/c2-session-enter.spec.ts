@@ -32,7 +32,7 @@ const TOWER_ROWS = [
   "Calibrate the Tower. Drop no skulls while it turns.",
   "Light one side, then tap the kingdom it faces.",
 ];
-const CONNECT = ["Connect the Tower", "Play without the Tower"];
+const CONNECT = ["Select Tower", "Calibrate Tower", "Play without the Tower"];
 
 /** The Tower's list on the TV: every row in words, with where the table is on it. */
 const expectTowerList = async (board: Page, ...states: ("done" | "now" | "next")[]) => {
@@ -169,9 +169,10 @@ test("base board setup shows its steps and waits for one press", async ({ browse
     await expect(board.page.locator("[data-join-corner]")).toHaveCount(1);
     await expect
       .poll(() => bodyLabels(padA.page))
-      .toEqual(["Use the Tower", "Play without the Tower"]);
+      .toEqual(["Select Tower", "Calibrate Tower", "Play without the Tower"]);
     await expect(bodyButtons(padA.page).nth(0)).toHaveClass(/bt-primary/);
-    await expect(bodyButtons(padA.page).nth(1)).toHaveClass(/bt-secondary/);
+    await expect(bodyButtons(padA.page).nth(1)).toBeDisabled();
+    await expect(bodyButtons(padA.page).nth(2)).toHaveClass(/bt-secondary/);
     for (const text of ["Continue", "Play"]) {
       await expect(padA.page.getByRole("button", { name: text, exact: true })).toHaveCount(0);
     }
@@ -237,7 +238,7 @@ test("a failed connect or calibrate asks again; nothing physical happens without
     await press(pad.page, "tower-connect");
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "tower-wake");
     await expect(board.page.locator("[data-tower-progress]")).not.toBeEmpty();
-    await expect.poll(() => bodyLabels(pad.page)).toEqual(["Calibrate the Tower"]);
+    await expect.poll(() => bodyLabels(pad.page)).toEqual(["Calibrate Tower"]);
     await expectTowerList(board.page, "done", "done", "now", "next");
     await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(["connect"]));
     await expect(board.page.locator("main button")).toHaveCount(0);
@@ -433,7 +434,7 @@ test("the splash no longer offers Continue or the Tower", async ({ browser }, te
 });
 
 const VOLUME_LINE = "How loud should the tower be? Press one to hear it.";
-const VOLUME_ROWS = ["Volume 0", "Volume 1", "Volume 2", "Keep", "Try another"];
+const VOLUME_ROWS = ["Volume 0", "Volume 1", "Volume 2", "Keep", "Play another level"];
 
 /** Counts every audio start in a context, from before any page script runs (EV-05). */
 const countAudioStarts = (page: Page) =>
@@ -560,7 +561,7 @@ test("Play without Tower: no volume step, no volume line, the story list at once
     for (const pad of [padA, padB]) {
       const stories = pad.page.locator('button[data-prompt-id^="continue-pick-story-"]').first();
       await expect(stories).toBeVisible();
-      for (const name of ["Volume 0", "Volume 1", "Volume 2", "Keep", "Try another"]) {
+      for (const name of ["Volume 0", "Volume 1", "Volume 2", "Keep", "Play another level"]) {
         await expect(pad.page.getByRole("button", { name, exact: true })).toHaveCount(0);
       }
       expect(await bodyText(pad.page)).not.toContain("Enable");
