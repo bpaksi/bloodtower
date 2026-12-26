@@ -1,6 +1,5 @@
 import { type AtomicKind, spokenLines } from "../assets.ts";
 import type { SourceCharacter } from "../character.ts";
-import { writeAtomic } from "../compiler/media.ts";
 import type { Need } from "./needs.ts";
 import { atomicOf, ownsAsset, type StudioPack } from "./pack.ts";
 
@@ -16,13 +15,6 @@ export const KIND_DIR: Partial<Record<AtomicKind, string>> = {
   ambient: "ambient",
   music: "music",
 };
-
-/** `--only voice` and `--only picture`: which kinds each makes. */
-export const ONLY_KINDS: Record<"voice" | "picture", readonly AtomicKind[]> = {
-  voice: ["voice", "sfx", "ambient", "music"],
-  picture: ["image", "portrait", "mouth_set"],
-};
-export type Only = keyof typeof ONLY_KINDS;
 
 /** Who says a voiced asset, and how, for one mood. */
 export interface JobSpeaker {
@@ -68,7 +60,7 @@ export interface StudioJob {
   gaps: Need[];
 }
 
-/** The gaps a render or an import can fill: an asset of this pack with no usable file. */
+/** The gaps a new file can fill: an asset of this pack with no usable file. */
 export const isMakeable = (need: Need): need is Need & { id: string } =>
   need.id !== undefined && (need.gap === "media-missing" || need.gap === "file-missing");
 
@@ -183,7 +175,3 @@ export function buildJob(pack: StudioPack, needs: Need[]): StudioJob {
     gaps: needs,
   };
 }
-
-/** Write the job as JSON, whole: a reader never sees half of it. */
-export const writeJob = (file: string, job: StudioJob): Promise<void> =>
-  writeAtomic(file, `${JSON.stringify(job, null, 2)}\n`);

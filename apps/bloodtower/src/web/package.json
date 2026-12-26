@@ -11,8 +11,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@asset-studio/formats": "0.5.0",
-    "@asset-studio/player": "0.5.0",
     "@base-ui/react": "1.9.0",
     "@dark-tower/pack-core": "workspace:*",
     "@dark-tower/stage-player": "workspace:*",

@@ -1,4 +1,4 @@
-// The Node-only headless asset studio: `@dark-tower/pack-core/studio`. It reads and writes
+// The Node-only part that works on a pack's files: `@dark-tower/pack-core/studio`. It reads and writes
 // pack-v3 Source Pack folders, so it is never exported from the package root. Nothing in it
 // approves an asset: every take it records is a draft (DEC-384).
 
@@ -24,7 +24,6 @@ export {
   reportBeat,
   towerWords,
 } from "./beat/report.ts";
-export { COMMANDS, RENDERER_ENV, runStudio, type StudioIo } from "./cli.ts";
 export { adoptGlow, attachGlow, type Glow, glowId, glowOf } from "./glow.ts";
 export {
   buildJob,
@@ -34,11 +33,8 @@ export {
   type JobSlot,
   type JobSpeaker,
   KIND_DIR,
-  ONLY_KINDS,
-  type Only,
   type StudioJob,
   targetFor,
-  writeJob,
 } from "./job.ts";
 export {
   type LineJson,
@@ -59,16 +55,5 @@ export {
   saveStudioPack,
 } from "./pack.ts";
 export { AI_SIZES } from "./picture-profile.ts";
-export { type QaIssue, type QaReport, qaPack } from "./qa.ts";
 export { type RedoResult, recordRedo } from "./redo.ts";
-export {
-  commandRenderer,
-  type Failure,
-  importMedia,
-  type MakeResult,
-  makeableItems,
-  type Renderer,
-  type RenderRequest,
-  renderPack,
-} from "./render.ts";
-export { renderAsset, type SingleResult } from "./single.ts";
+export { type Renderer, type RenderRequest, renderAsset, type SingleResult } from "./single.ts";

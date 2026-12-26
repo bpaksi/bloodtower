@@ -747,7 +747,7 @@
   overflow: hidden;
 }
 
-/* TalkingAvatar inlines width:100%; height:auto on the portrait. Pin every
+/* TalkingFace inlines width:100%; height:auto on the portrait. Pin every
    frame to this flex slot so the layout box cannot outgrow the board. */
 .bt-keeper [data-talking-avatar] > div {
   position: relative;
