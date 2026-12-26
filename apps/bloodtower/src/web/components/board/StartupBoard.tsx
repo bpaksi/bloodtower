@@ -31,7 +31,7 @@ import { HeroCard } from "./HeroCard";
 import { SettingsStage } from "./SettingsStage.tsx";
 import { SetupListPanel } from "./SetupListPanel.tsx";
 import { SharedHelp } from "./SharedHelp.tsx";
-import { useShellBackdrop } from "./ShellBackdrop.tsx";
+import { type Shell, useShellBackdrop } from "./ShellBackdrop.tsx";
 import { SkullCountPanel } from "./SkullCountPanel.tsx";
 
 /**
@@ -210,6 +210,28 @@ function TableJoinPanel({ view }: { view: BoardView }) {
   );
 }
 
+/** Base-pack tower still for the tower-choice dialog, with loading and warning states (#1361). */
+export function TowerStill({ shell }: { shell: Shell }) {
+  if (shell.kind === "beat") {
+    return (
+      // biome-ignore lint/performance/noImgElement: base-pack painting served from the session host
+      <img className="bt-tower-still" src={shell.painting} alt="" onError={shell.onPaintingError} />
+    );
+  }
+  if (shell.kind === "loading") {
+    return <div className="bt-tower-still bt-tower-still-loading" aria-hidden="true" />;
+  }
+  return (
+    <div
+      className="bt-tower-still bt-tower-still-missing"
+      role={shell.failed ? "alert" : "status"}
+      data-tower-still-missing={shell.failed ? "failed" : "unbound"}
+    >
+      Base pack artwork unavailable ({shell.failed ? "BT-SHELL-LOAD" : "BT-SHELL-NONE"})
+    </div>
+  );
+}
+
 function TowerChoicePanel({ view }: { view: BoardView }) {
   const status = towerChoiceStatus(view);
   const shell = useShellBackdrop("shell.waiting");
@@ -217,18 +239,7 @@ function TowerChoicePanel({ view }: { view: BoardView }) {
     <div data-startup-panel="tower-choice">
       <p className="bt-kicker">Tonight</p>
       <h1 className="bt-startup-title">The Tower</h1>
-      {shell.kind === "beat" ? (
-        // biome-ignore lint/performance/noImgElement: base-pack painting served from the session host
-        <img className="bt-tower-still" src={shell.painting} alt="" />
-      ) : (
-        <div
-          className="bt-tower-still bt-tower-still-missing"
-          role="status"
-          data-tower-still-missing=""
-        >
-          Base pack artwork unavailable
-        </div>
-      )}
+      <TowerStill shell={shell} />
       {status ? (
         <p className="bt-tower-status" role="status" data-tower-status="">
           {status}

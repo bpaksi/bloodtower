@@ -396,13 +396,11 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
         "data-travel-moves",
         moves ?? "",
       );
-      const stand = board.locator(".bt-travel img[data-stand-in]");
-      await expect(stand).toHaveCount(1);
-      await expect
-        .poll(() => stand.evaluate((img) => (img as HTMLImageElement).naturalWidth))
-        .toBeGreaterThan(0);
+      const missing = board.locator('.bt-travel [data-painting-missing="travel-painting"]');
+      await expect(missing).toHaveCount(1);
+      await expect(missing).toContainText("travel-painting");
       await expect(board.locator('[data-error-code="travel-painting"]')).toHaveCount(1);
-      expect(await stand.evaluate((img) => getComputedStyle(img).animationName)).toBe("none");
+      expect(await missing.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
       await expectFits(game, "travel-no-art");
     } finally {
       await closeAll(game);

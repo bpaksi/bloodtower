@@ -1156,9 +1156,29 @@
 .bt-shell-missing {
   position: absolute;
   inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 1.25rem 1.5rem;
   background:
     repeating-linear-gradient(-45deg, rgb(142 27 27 / 0.1) 0 12px, transparent 12px 24px),
     radial-gradient(ellipse at center, rgb(42 29 20 / 0.55), var(--bt-void) 76%);
+}
+
+.bt-shell-missing-message {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgb(11 8 6 / 0.82);
+  border: 1px solid rgb(142 27 27 / 0.55);
+}
+
+.bt-title-backdrop .bt-shell-missing-message {
+  display: none;
 }
 
 .bt-scene-painting-missing {
@@ -1177,19 +1197,6 @@
     repeating-linear-gradient(-45deg, rgb(142 27 27 / 0.12) 0 10px, transparent 10px 20px),
     var(--bt-void);
   border: 1px solid rgb(142 27 27 / 0.45);
-}
-
-.bt-tower-still-missing {
-  display: grid;
-  place-items: center;
-  color: var(--bt-parchment-dark);
-  font-family: var(--bt-font-label);
-  font-size: 0.85rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  background:
-    repeating-linear-gradient(-45deg, rgb(142 27 27 / 0.12) 0 10px, transparent 10px 20px),
-    var(--bt-void);
 }
 
 .bt-shell-stage {
@@ -2823,6 +2830,27 @@
   object-position: left center;
   border: 3px double var(--bt-iron-gall);
   filter: sepia(0.25) contrast(1.05);
+}
+
+.bt-tower-still.bt-tower-still-loading {
+  background: var(--bt-void);
+  filter: none;
+}
+
+.bt-tower-still.bt-tower-still-missing {
+  display: grid;
+  place-items: center;
+  padding: 0.75rem;
+  text-align: center;
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background:
+    repeating-linear-gradient(-45deg, rgb(142 27 27 / 0.12) 0 10px, transparent 10px 20px),
+    var(--bt-void);
+  filter: none;
 }
 
 .bt-status-strip {
