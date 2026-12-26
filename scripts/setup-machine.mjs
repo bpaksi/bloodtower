@@ -13,6 +13,10 @@
 // runs from are reported and skipped, and a skipped pack repo is not compiled. A clean repo that
 // is behind is fetched and fast-forwarded only. The dry run applies the same skip rules.
 //
+// Each step ends in one line: ✓ green when it went well, ! yellow when a repo was left as it is, ✗ red
+// when something failed. The last lines repeat them, with the verdict. Colours are for a terminal
+// only (NO_COLOR and FORCE_COLOR are followed), so every line also says it in words.
+//
 // Exit 1 for no root, a missing or broken Node, pnpm or git-lfs, a failed clone, fetch, git query,
 // `git lfs pull`, install or release compile. A busy port, an old Node and a missing Bloodtower
 // build are warnings only.
@@ -30,6 +34,7 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { styleText } from "node:util";
 import { compilePack } from "../packages/pack-core/src/compiler/index.ts";
 import { bloodtowerHome } from "./wt.mjs";
 
@@ -148,7 +153,10 @@ const real = (path) => {
  */
 const inspect = (dir, url, selfRepo) => {
   if (selfRepo && real(dir) === real(selfRepo)) {
-    return { skip: "it is the checkout this command runs from" };
+    return {
+      skip: "it is the checkout this command runs from",
+      todo: "To update it, run there: git pull --ff-only && pnpm install",
+    };
   }
   const top = tryGit(dir, "rev-parse", "--show-toplevel");
   const origin = tryGit(dir, "remote", "get-url", "origin");
@@ -233,7 +241,7 @@ const manifests = (packsDir) => {
 /**
  * Bring `root` to a ready game-testing table. Every side effect outside git goes through `exec`
  * (`pnpm install`, `git lfs pull`), `compile`, `probe` and `portFree`, so tests can stand in for
- * them. Returns `{ exitCode, changed }`; every line goes to `log`.
+ * them. Returns `{ exitCode, changed }`; every line goes to `log`, coloured by `paint(style, text)`.
  */
 export async function setupMachine({
   root,
@@ -245,6 +253,7 @@ export async function setupMachine({
   portFree = defaultPortFree,
   selfRepo = fileURLToPath(new URL("..", import.meta.url)),
   log = console.log,
+  paint = (_style, text) => text,
 }) {
   const would = dryRun ? "would " : "";
   const failures = [];
@@ -252,11 +261,41 @@ export async function setupMachine({
   let changed = false;
   const fail = (line) => {
     failures.push(line);
-    log(`error: ${line}`);
+    log(paint("red", `error: ${line}`));
   };
   const warn = (line) => {
     warnings.push(line);
-    log(`warning: ${line}`);
+    log(paint("yellow", `warning: ${line}`));
+  };
+
+  /** Skipped repos, why, and what the person can do; they are listed again at the end. */
+  const skipped = new Map();
+  /** One line for each finished step, said again at the end. */
+  const results = [];
+  let left = 0;
+  let failedBefore = 0;
+  /** End a step: red when it had an error, yellow when it left something as it was, else green. */
+  const endStep = (name) => {
+    const errors = failures.length - failedBefore;
+    const line =
+      errors > 0
+        ? paint("red", `✗ ${name}: FAILED, ${errors} error(s)`)
+        : left > 0
+          ? paint("yellow", `! ${name}: ${left} left as it was`)
+          : paint("green", `✓ ${name}: OK`);
+    results.push(line);
+    log(`  ${line}`);
+    failedBefore = failures.length;
+    left = 0;
+  };
+  /** Something was left as it was, because its repo was skipped. */
+  const leave = (line) => {
+    left++;
+    log(paint("yellow", `  ${line}`));
+  };
+  const verdict = () => {
+    log("\nResult");
+    for (const line of results) log(`  ${line}`);
   };
 
   log(`setup:machine into ${root}${dryRun ? " (dry run: nothing changes)" : ""}`);
@@ -278,7 +317,11 @@ export async function setupMachine({
       warn(`Node ${version} is older than ${MIN_NODE.join(".")}, which the repo wants.`);
     }
   }
-  if (failures.length > 0) return { exitCode: 1, changed };
+  endStep("Tools");
+  if (failures.length > 0) {
+    log(paint(["red", "bold"], "\nFAILED before anything was changed. Fix the errors above."));
+    return { exitCode: 1, changed };
+  }
 
   // 2. Folders.
   log("\n2. Folders");
@@ -295,14 +338,14 @@ export async function setupMachine({
     }
   }
 
+  endStep("Folders");
+
   // 3. Repos: clone, or fetch and fast-forward, or skip.
   log("\n3. Repos");
   const ready = new Set();
-  /** Skipped repos and why; they are listed again at the end. */
-  const skipped = new Map();
-  const skip = (repo, reason) => {
-    skipped.set(repo, reason);
-    log(`  skip ${repo.dir}: ${reason}. Left as it is.`);
+  const skip = (repo, reason, todo) => {
+    skipped.set(repo, { reason, todo });
+    leave(`skip ${repo.dir}: ${reason}. Left as it is.`);
   };
   for (const repo of REPOS) {
     const dir = join(root, repo.dir);
@@ -329,7 +372,7 @@ export async function setupMachine({
       } else {
         const state = inspect(dir, url, selfRepo);
         if (state.skip) {
-          skip(repo, state.skip);
+          skip(repo, state.skip, state.todo);
           continue;
         }
         if (!dryRun) {
@@ -372,7 +415,7 @@ export async function setupMachine({
     } catch (error) {
       // An unexpected git failure (a corrupt index, say): report it, leave this repo, go on.
       fail(`git failed in ${repo.dir}: ${errorText(error)}`);
-      skipped.set(repo, "git failed (see the error above)");
+      skipped.set(repo, { reason: "git failed (see the error above)" });
       continue;
     }
     if (repo.pack) {
@@ -384,6 +427,8 @@ export async function setupMachine({
     }
   }
 
+  endStep("Repos");
+
   // 4. Install.
   log("\n4. Install");
   for (const repo of REPOS.filter((item) => item.install)) {
@@ -393,7 +438,7 @@ export async function setupMachine({
       continue;
     }
     if (!ready.has(repo)) {
-      log(`  no pnpm install in ${repo.dir}: it was skipped or not cloned`);
+      leave(`no pnpm install in ${repo.dir}: it was skipped or not cloned`);
       continue;
     }
     try {
@@ -404,6 +449,8 @@ export async function setupMachine({
     }
   }
 
+  endStep("Install");
+
   // 5. Release compile, base first. A failing pack does not stop the others.
   log("\n5. Packs");
   const packsDir = join(root, "packs");
@@ -413,12 +460,12 @@ export async function setupMachine({
     const sourceDir = join(root, repo.dir);
     // A skipped folder may not be the pack at all; never compile it over a good compiled pack.
     if (skipped.has(repo)) {
-      log(`  no release compile of ${repo.dir}: it was skipped; packs/ left as it is`);
+      leave(`no release compile of ${repo.dir}: it was skipped; packs/ left as it is`);
       continue;
     }
     if (repo !== PACK_REPOS[0] && skipped.has(PACK_REPOS[0])) {
-      log(
-        `  no release compile of ${repo.dir}: its base pack repo was skipped; packs/ left as it is`,
+      leave(
+        `no release compile of ${repo.dir}: its base pack repo was skipped; packs/ left as it is`,
       );
       continue;
     }
@@ -438,7 +485,7 @@ export async function setupMachine({
         mode: "release",
       });
       for (const item of result.warnings)
-        log(`  warning ${repo.dir}: ${item.path} ${item.message}`);
+        log(paint("yellow", `  warning ${repo.dir}: ${item.path} ${item.message}`));
       if (!result.ok) {
         for (const item of result.errors) {
           fail(`release compile of ${repo.dir}: ${item.rule} at ${item.path}: ${item.message}`);
@@ -455,11 +502,13 @@ export async function setupMachine({
       ) {
         changed = true;
       }
-      log(`  compiled ${repo.dir} into packs/${result.packId}/`);
+      log(paint("green", `  compiled ${repo.dir} into packs/${result.packId}/`));
     } catch (error) {
       fail(`release compile of ${repo.dir} failed: ${errorText(error)}`);
     }
   }
+
+  endStep("Packs");
 
   // 6. Env template: written only when missing.
   log("\n6. Env template");
@@ -473,6 +522,8 @@ export async function setupMachine({
       changed = true;
     }
   }
+
+  endStep("Env template");
 
   // 7. Table checks: warnings only.
   log("\n7. Table");
@@ -501,19 +552,33 @@ export async function setupMachine({
     ].join("\n"),
   );
 
-  // The summary repeats what needs a person, so it is not lost above the install output.
+  // The end repeats what needs a person, so it is not lost above the install output.
   if (skipped.size > 0) {
-    log(`Skipped, left as they are (${skipped.size}):`);
-    for (const [repo, reason] of skipped) log(`  ${repo.dir}: ${reason}`);
+    log(paint("yellow", `Skipped, left as they are (${skipped.size}):`));
+    for (const [repo, { reason, todo }] of skipped) {
+      log(paint("yellow", `  ${repo.dir}: ${reason}`));
+      if (todo) log(`    ${todo}`);
+    }
+  }
+  if (warnings.length > 0) {
+    log(paint("yellow", `Warnings (${warnings.length}):`));
+    for (const line of warnings) log(paint("yellow", `  ${line}`));
   }
   if (failures.length > 0) {
-    log(`Errors (${failures.length}):`);
-    for (const line of failures) log(`  ${line}`);
-    log(`Finished with ${failures.length} error(s) and ${warnings.length} warning(s).`);
+    log(paint("red", `Errors (${failures.length}):`));
+    for (const line of failures) log(paint("red", `  ${line}`));
+  }
+  verdict();
+  if (failures.length > 0) {
+    log(paint(["red", "bold"], `FAILED with ${failures.length} error(s).`));
     return { exitCode: 1, changed };
   }
   if (!dryRun && !changed && skipped.size === 0) log("Nothing changed.");
-  log(`Done${warnings.length > 0 ? ` with ${warnings.length} warning(s)` : ""}.`);
+  if (skipped.size > 0) {
+    log(paint(["yellow", "bold"], `DONE, but ${skipped.size} repo(s) were not updated.`));
+  } else {
+    log(paint(["green", "bold"], dryRun ? "SUCCESS (dry run: nothing changed)" : "SUCCESS"));
+  }
   return { exitCode: 0, changed };
 }
 
@@ -531,6 +596,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     process.exit(1);
   }
-  const { exitCode } = await setupMachine({ root, dryRun: args.dryRun });
+  const { exitCode } = await setupMachine({ root, dryRun: args.dryRun, paint: styleText });
   process.exit(exitCode);
 }
