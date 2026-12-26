@@ -52,6 +52,34 @@ describe("DEC-384 guardrail", () => {
     expect(importers).toEqual(["app/api/studio/approve/route.ts"]);
   });
 
+  it("only the Publish route imports publish.ts (#1358)", () => {
+    const importers = all
+      .filter((path) => /from\s+["'][^"']*\/publish\.ts["']/.test(text(path)))
+      .map(rel);
+    expect(importers).toEqual(["app/api/publish/route.ts"]);
+    const callers = all.filter((path) => /["'`]\/api\/publish["'`]/.test(text(path))).map(rel);
+    expect(callers).toEqual(["components/Publish.tsx"]);
+  });
+
+  it("git here never forces, resets, stashes or cleans (#1358)", () => {
+    const code = (path: string) => text(path).replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
+    const users = all.filter((path) => /\/git\.ts["']/.test(text(path)));
+    expect(users.map(rel).sort()).toEqual([
+      "lib/server/check-run.ts",
+      "lib/server/pack-folder.ts",
+      "lib/server/publish.ts",
+      "lib/server/sync.ts",
+    ]);
+    for (const path of users) {
+      expect(code(path), rel(path)).not.toMatch(
+        /["'`](--force[\w-]*|--hard|--mirror|--no-verify|reset|stash|clean|rebase|checkout|restore|switch)["'`]/,
+      );
+      // The one in `recover`, for files that are known to be a half-written update.
+      const forced = code(path).match(/["'`]-f["'`]/g)?.length ?? 0;
+      expect(forced, rel(path)).toBe(rel(path) === "lib/server/pack-folder.ts" ? 1 : 0);
+    }
+  });
+
   it("no studio, drop-in or making module sets status final", () => {
     for (const path of NEVER_FINAL) {
       expect(SETS_FINAL.test(text(join(app, path))), path).toBe(false);
