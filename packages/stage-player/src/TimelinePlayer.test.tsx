@@ -7,6 +7,7 @@ import { BED_FADE_MS, DUCK_GAIN } from "./controller.ts";
 import { CLOSE_MS } from "./living/canvas.ts";
 import { fakeCard } from "./living/gl.fixture.ts";
 import { forgetGpuTold } from "./living/live.ts";
+import { pagePace } from "./living/quality.ts";
 import { StagePlayer } from "./StagePlayer.tsx";
 import { PRELOAD_MS, TimelinePlayer, type TimelinePlayerProps } from "./TimelinePlayer.tsx";
 import { beat, bed, line, picture } from "./timeline.fixture.ts";
@@ -34,6 +35,12 @@ const assets: Record<string, RuntimeAsset> = {
   "img-pool": pool("img-c"),
   "img-stack": atom("image", "whole.webp", {
     stack: [layer("back", 0.02), layer("mid", 0.1), layer("front", 0.24)],
+  }),
+  "img-field": atom("image", "whole.webp", {
+    stack: [
+      layer("back", 0.02),
+      { ...layer("grass", 0.24), ground: { top: 0.5, far: 0.05, near: 0.24 } },
+    ],
   }),
   "snd-wind": atom("ambient", "wind.ogg"),
   "snd-rain": atom("ambient", "rain.ogg"),
@@ -763,6 +770,86 @@ describe("a living picture (#1321)", () => {
     expect(card.count("drawArrays")).toBe(drawn);
   });
 
+  describe("on a slow computer", () => {
+    const codes: string[] = [];
+    const onError = (_message: string, code: string) => void codes.push(code);
+    beforeEach(() => {
+      codes.length = 0;
+      pagePace.reset();
+      fakeCard();
+      vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    });
+    afterEach(() => pagePace.reset());
+    /** The browser comes with a frame only this often. */
+    const every = (ms: number) => {
+      vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) =>
+        window.setTimeout(() => draw(performance.now()), ms),
+      );
+      vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
+    };
+
+    it("is drawn less sharp, with an effect or with a ground that only the camera moves", async () => {
+      every(60);
+      const drift = { id: "go", track: "camera", picture: "field", move: "drift-right" };
+      for (const timeline of [
+        beat(9000, picture("a", 0, 9000), mist("m")),
+        beat(9000, picture("field", 0, 9000), drift),
+      ]) {
+        pagePace.reset();
+        codes.length = 0;
+        const view = render(player({ timeline, onError, cameraMoves: true }));
+        await pass(3000);
+        expect(codes).toEqual(["STAGE_SLOW"]);
+        expect(pagePace.quality()).toEqual({ width: 1600, effects: true });
+        view.unmount();
+      }
+    });
+
+    it("keeps its effects when it stands still and its page changes now and then", async () => {
+      const timeline = beat(1000, picture("a", 0, 1000), mist("m"));
+      const still = () => player({ timeline, onError, reducedMotion: true });
+      const view = render(still());
+      await pass(4000);
+      for (let times = 0; times < 20; times += 1) {
+        view.rerender(still());
+        await pass(400);
+      }
+      expect(codes).toEqual([]);
+      expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
+    });
+
+    it("keeps the effects of a background that loops and stands still", async () => {
+      every(60);
+      const timeline = {
+        ...beat(1000, picture("a", 0, 1000), mist("m")),
+        ending: { kind: "loop" as const },
+      };
+      render(player({ timeline, loop: true, onError, reducedMotion: true }));
+      await pass(12_000);
+      expect(codes).toEqual([]);
+      expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
+    });
+  });
+
+  it("goes on where it was when the page gets another size", async () => {
+    const card = fakeCard();
+    const onStart = vi.fn();
+    const onTime = vi.fn();
+    const timeline = beat(9000, picture("a", 0, 9000), mist("m"));
+    const at = (width: number) =>
+      player({ timeline, onStart, onTime, page: () => ({ width, height: 800 }) });
+    const view = render(at(1200));
+    await pass(3000);
+    const made = card.count("createProgram");
+    view.rerender(at(700));
+    await pass(1000);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(card.count("createProgram")).toBe(made);
+    const times = onTime.mock.calls.map(([ms]) => ms as number);
+    expect(times).toEqual([...times].sort((one, two) => one - two));
+    expect(times.at(-1)).toBeGreaterThan(3500);
+  });
+
   it("shows the plain painting and one problem when there is no graphics card", async () => {
     fakeCard().absent = true;
     const onError = vi.fn();
@@ -829,6 +916,26 @@ describe("a living picture (#1321)", () => {
     view.unmount();
     await pass(CLOSE_MS);
     expect(card.live.get("Texture")).toBe(0);
+  });
+
+  it("leaves no canvas behind, however often one beat goes on into the next", async () => {
+    const card = fakeCard();
+    const own = {
+      ...library,
+      assets: { ...assets, "t.one": road, "t.two": road } as Record<string, RuntimeAsset>,
+    };
+    const show = (ref: string) => <StagePlayer library={own} beat={{ id: ref, ref }} cameraMoves />;
+    const view = render(show("t.one"));
+    await pass(1000);
+    for (const ref of ["t.two", "t.one", "t.two"]) {
+      view.rerender(show(ref));
+      await pass(1000);
+      expect(document.querySelectorAll("canvas")).toHaveLength(1);
+      expect(document.querySelector("[data-held] canvas")).toBeNull();
+      expect(document.querySelector("[data-held] img")).not.toBeNull();
+    }
+    await pass(CLOSE_MS);
+    expect(card.contextsLost).toBe(3);
   });
 
   it("survives StrictMode with one canvas", async () => {

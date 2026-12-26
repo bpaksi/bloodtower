@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Flight paths for the animated ink bats on the title page (issue #877). Registered to /landing/hero.webp, not to the viewport.",
+  "about": "Flight paths of the ink bats, for every beat with a bats effect (packages/stage-player/src/living/bats.ts, issues #877 and #1330). In shares of the painting they were drawn for, /landing/hero.webp, and not of the page.",
   "image": {
     "src": "/landing/hero.webp",
     "width": 1920,
@@ -59,17 +59,6 @@
     "reducedMotion": "no bats at all (do not mount the layer)",
     "disableBelowViewportWidthPx": 700,
     "note": "With only one bat in the air and 45-120 s of empty sky between passes, a viewer sees about one bat a minute for 8-9 s. Tune only the gap; do not add paths."
-  },
-  "layers": {
-    "bats": "Put the bat stage above the painting and below the ::after dark gradient so bats get the same darkening and vignette as the sky.",
-    "towerCutout": {
-      "mask": "/landing/bats/tower-mask.png",
-      "size": [1920, 1080],
-      "format": "8-bit gray+alpha (LA); tower opaque, everything else transparent; about 1px feather",
-      "use": "Draw a copy of the hero (same cover crop and filter) clipped by this mask (mask-image, mask-size cover, mask-position like the backdrop) ABOVE the bat stage. Bats then pass behind the tower. Paths never cross the tower except in behindTowerU, so a single always-on foreground layer is enough: no z-index swap per segment.",
-      "coversHeroPx": [1228, 14, 1535, 640],
-      "fadesOutBelowHeroY": "600-630 (the crag base, where no path goes)"
-    }
   },
   "uiKeepOut": {
     "marginCssPx": 24,

@@ -262,6 +262,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     const session = await startAcceptanceHost(testInfo, {
       seed: SEED,
       lanHost: () => "192.0.2.10",
+      realMoves: true,
     });
     const contexts: BrowserContext[] = [];
     try {
@@ -300,7 +301,11 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     testInfo: TestInfo,
     keepPad1: boolean,
   ) => {
-    const first = await startAcceptanceHost(testInfo, { seed: SEED, lanHost: () => "192.0.2.10" });
+    const first = await startAcceptanceHost(testInfo, {
+      seed: SEED,
+      lanHost: () => "192.0.2.10",
+      realMoves: true,
+    });
     const { databasePath } = first;
     const contexts: BrowserContext[] = [];
     let noted: Awaited<ReturnType<typeof noteGame>>;
@@ -327,6 +332,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
       databasePath,
       seed: SEED,
       lanHost: () => "192.0.2.10",
+      realMoves: true,
     });
     const contexts: BrowserContext[] = [];
     const rig = await rigFor(browser, restarted.baseURL, restarted.host.joinCode, contexts);

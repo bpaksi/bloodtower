@@ -341,6 +341,9 @@ export class LivingCanvas {
     return effectFiles(effect).every((url) => this.images.has(url));
   }
 
+  /** The last `draw` had something new to draw. A scene that stands still is drawn once. */
+  drew = false;
+
   /**
    * Draws a scene, `width` × `height` points large. Returns false when it cannot: an image has not
    * arrived, or there is no graphics card.
@@ -349,7 +352,8 @@ export class LivingCanvas {
     if (this.broken || this.closed || width < 1 || height < 1) return false;
     if (scene.images.some(({ url }) => !this.images.has(url))) return false;
     const key = scene.moving ? "" : JSON.stringify([scene, width, height]);
-    if (key !== "" && key === this.drawn) return true;
+    this.drew = key === "" || key !== this.drawn;
+    if (!this.drew) return true;
     const gl = this.context();
     if (gl === undefined) return false;
     try {

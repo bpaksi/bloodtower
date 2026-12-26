@@ -21,7 +21,6 @@ import { createPortal } from "react-dom";
 import { reportAudioStartRefused } from "../../lib/audio/audioError.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
-import { BATS_CONFIG_URL } from "../title/inkBats.ts";
 import { type StageTimelineNow, setStageLine, setStageTimeline } from "./stageTimeline.ts";
 
 /*
@@ -37,6 +36,9 @@ import { type StageTimelineNow, setStageLine, setStageTimeline } from "./stageTi
  * happens on its own (Tower safety); the host plays tower effects from the engine. Every error is
  * logged with its code, and the host's echo toasts it (decision 0003).
  */
+
+/** The bats' flight paths, beside their sheets. */
+const BATS_CONFIG_URL = "/landing/bats.json";
 
 export const STAGE_MANIFEST_LOAD = "stage-manifest-load";
 
@@ -239,7 +241,10 @@ export const timelineNow = (
   return nowOf(stage.seq, at?.timeline ?? plan.timeline.timeline);
 };
 
-const logStageError = (message: string, code: StageErrorCode | typeof STAGE_MANIFEST_LOAD) => {
+export const logStageError = (
+  message: string,
+  code: StageErrorCode | typeof STAGE_MANIFEST_LOAD,
+) => {
   // The next beat took a sound off the stage before it started: the player already moved on, so
   // nothing is lost (decision 0003: an expected, fully recovered outcome is a debug line).
   if (code === "STAGE_MEDIA_PLAY" && /removed from the document/i.test(message)) {

@@ -8,6 +8,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { closeAll, startGame, WAIT_MS } from "./support/battle.ts";
 import { actOn, deviceMain } from "./support/device.ts";
 import { editedPacks } from "./support/packs.ts";
+import { type Pixels, pixelsOf } from "./support/pixels.ts";
 
 /**
  * Living beats (#1321 to #1325, #1344) in a real browser. The pictures are taken by `pnpm beat
@@ -24,8 +25,6 @@ type Report = {
   shots: { atMs: number; file: string }[];
   problems: { code: string; message: string }[];
 };
-/** Colours of a picture, 4 bytes a pixel. */
-type Pixels = Uint8Array;
 type Color = [r: number, g: number, b: number];
 type Box = [x: number, y: number, width: number, height: number, color: string];
 
@@ -55,28 +54,6 @@ const paint = async (page: Page, file: string, fill: string | null, boxes: reado
     { fill, boxes: [...boxes], width: WIDTH, height: HEIGHT },
   );
   writeFileSync(file, Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
-};
-
-const pixelsOf = async (page: Page, file: string): Promise<Pixels> => {
-  const text = await page.evaluate(async (base64) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${base64}`;
-    await image.decode();
-    const canvas = Object.assign(document.createElement("canvas"), {
-      width: image.naturalWidth,
-      height: image.naturalHeight,
-    });
-    const pen = canvas.getContext("2d");
-    if (!pen) throw new Error("No 2d canvas.");
-    pen.drawImage(image, 0, 0);
-    const { data } = pen.getImageData(0, 0, canvas.width, canvas.height);
-    let out = "";
-    for (let at = 0; at < data.length; at += 8192) {
-      out += String.fromCharCode(...data.subarray(at, at + 8192));
-    }
-    return btoa(out);
-  }, readFileSync(file).toString("base64"));
-  return new Uint8Array(Buffer.from(text, "base64"));
 };
 
 const shots = async (pack: string, beat: string, at: string, name = beat) => {
@@ -385,7 +362,8 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
   // Nobody has made the campfire's own sound yet, and nothing else is wrong with it.
   expect(campfire.problems.filter((one) => !one.message.includes("amb.campfire"))).toEqual([]);
 
-  const read = (files: string[]) => Promise.all(files.map((file) => pixelsOf(page, file)));
+  const read = (files: string[]) =>
+    Promise.all(files.map((file) => pixelsOf(page, readFileSync(file))));
   const [early, late] = await read(campfire.files);
   const [again] = await read(later.files);
   if (!early || !late || !again) throw new Error("A picture of the campfire is missing.");

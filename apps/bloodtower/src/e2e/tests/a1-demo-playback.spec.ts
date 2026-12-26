@@ -290,6 +290,19 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
   try {
     const board = await openBoard(browser, session.baseURL, testInfo);
     contexts.push(board.context);
+    // The voice waits until the pictures are checked: on a slow machine the short line would
+    // otherwise be over first. It then plays and ends by itself.
+    let letVoiceGo = () => {};
+    const picturesChecked = new Promise<void>((resolve) => {
+      letVoiceGo = resolve;
+    });
+    await board.page.route(
+      (url) => decodeURIComponent(url.pathname).endsWith(`/by-id/${LINE_ID}`),
+      async (route) => {
+        await picturesChecked;
+        await route.continue();
+      },
+    );
     const pad = await openPad(browser, session.baseURL, session.host.joinCode);
     contexts.push(pad.context);
 
@@ -310,17 +323,17 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
     expect(paintingBox).not.toBeNull();
     expect(glowBox).toEqual(paintingBox);
     expect(paintingBox?.width).toBeGreaterThan(0);
-    // The painting is fitted with object-fit, the mask with mask-size: the same fit, the same place.
-    const paintingFit = await board.page
-      .locator("[data-packed-painting]")
-      .evaluate(
-        (node) => `${getComputedStyle(node).objectFit} ${getComputedStyle(node).objectPosition}`,
+    // The player fits the painting the same way, so the light lies on the paint.
+    const fits = await board.page
+      .locator("[data-packed-painting], [data-packed-glow] .stage-picture > img")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { objectFit, objectPosition } = getComputedStyle(node);
+          return `${objectFit} ${objectPosition}`;
+        }),
       );
-    const glowFit = await board.page.locator("[data-packed-glow]").evaluate((node) => {
-      const style = getComputedStyle(node);
-      return `${style.maskSize || style.webkitMaskSize} ${style.maskPosition || style.webkitMaskPosition}`;
-    });
-    expect(glowFit).toBe(paintingFit);
+    expect(fits).toHaveLength(2);
+    expect(fits[1]).toBe(fits[0]);
     await waitForBoardAnimationsSettled(board.page);
     const png = await shot(board.page, testInfo, "a1-8b-2-cover-and-glow");
     // The cover stays visible under the glow. asset-studio's fake mask is white over the left half,
@@ -334,6 +347,8 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
     });
     expect(region.nearWhite, JSON.stringify(region)).toBeLessThan(0.02);
     expect(region.lumaSpread, JSON.stringify(region)).toBeGreaterThan(12);
+
+    letVoiceGo();
 
     // EV-01: the audio element for that id starts once and ends once.
     await expect
@@ -353,7 +368,7 @@ test("EV-01, EV-02, EV-06: the packed line plays once with the locked caption ov
 
     // Files came by asset id from the host; no portrait or mouth was asked for.
     const byId = board.requests.filter((url) => url.includes("/packs/test/by-id/"));
-    // The mask is fetched twice (a load probe and the CSS mask), so compare the set of paths.
+    // The painting is asked for twice (the page's own and the player's), so compare the paths.
     expect(
       [...new Set(byId.map((url) => decodeURIComponent(new URL(url).pathname)))].sort(),
     ).toEqual(
@@ -438,6 +453,46 @@ test("EV-02: with no glow packed the cover shows alone", async ({ browser }, tes
     await shot(board.page, testInfo, "a1-8b-2-cover-no-glow");
     expect(board.requests.filter((url) => url.includes("glow.cover"))).toEqual([]);
     expect(board.requests.filter((url) => PORTRAIT_REQUEST.test(url))).toEqual([]);
+  } finally {
+    for (const context of contexts) await context.close();
+    await session.host.close();
+  }
+});
+
+test("EV-02: while the glow is still on its way the cover shows, not black", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const session = await startDemoHost(packed, "slow-glow");
+  const contexts: BrowserContext[] = [];
+  try {
+    const board = await openBoard(browser, session.baseURL, testInfo);
+    contexts.push(board.context);
+    // The mask never answers, nor does the voice, so the line can't end while the pixels are read.
+    await board.page.route(
+      (url) =>
+        ["glow.cover", LINE_ID].some((id) =>
+          decodeURIComponent(url.pathname).endsWith(`/by-id/${id}`),
+        ),
+      () => {},
+    );
+    const pad = await openPad(browser, session.baseURL, session.host.joinCode);
+    contexts.push(pad.context);
+
+    await sendDemo(pad.page, "play");
+    await imageLoaded(board.page, "[data-packed-painting]");
+    const player = board.page.locator("[data-packed-glow] > .stage-player");
+    await expect(player).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(board.page.locator('[data-glow-state="ready"]')).toHaveCount(0);
+    const box = await board.page.locator("[data-packed-painting]").boundingBox();
+    if (!box) throw new Error("no painting box");
+    const region = sampleRegion(decodePng(await board.page.screenshot()), {
+      x: box.x + box.width * 0.05,
+      y: box.y + box.height * 0.05,
+      width: box.width * 0.4,
+      height: box.height * 0.55,
+    });
+    expect(region.lumaSpread, JSON.stringify(region)).toBeGreaterThan(12);
   } finally {
     for (const context of contexts) await context.close();
     await session.host.close();

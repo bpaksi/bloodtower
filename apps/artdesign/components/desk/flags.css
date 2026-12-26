@@ -1,0 +1,62 @@
+/* Flags from play on the desk (#1345). */
+.flags ul {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.flags li {
+  padding: 12px 14px;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  background: var(--well);
+}
+.flags li[data-chosen] {
+  border-color: var(--ink);
+}
+.flags li[data-done] q {
+  color: var(--soft);
+}
+.flags q {
+  font: 400 17px / 1.45 var(--story);
+  overflow-wrap: anywhere;
+  quotes: none;
+}
+.flags small {
+  display: block;
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 13.5px;
+}
+.flags .beat-saves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.desk .flags .pill-button {
+  background: #333;
+}
+/* A flag stands on the ruler, its pole at the moment. All of its box can be pressed. */
+.desk .flag-mark {
+  position: absolute;
+  top: 3px;
+  z-index: 4;
+  width: 18px;
+  height: 25px;
+  margin-left: -1px;
+  padding: 0;
+  background: none;
+}
+.flag-mark::before {
+  position: absolute;
+  inset: 0 3px 0 0;
+  background: var(--draft);
+  clip-path: polygon(0 0, 100% 6px, 2px 12px, 2px 100%, 0 100%);
+  content: "";
+}
+.flag-mark:hover::before,
+.flag-mark[aria-pressed="true"]::before {
+  background: #fff;
+}

@@ -213,6 +213,8 @@ type HeldPictureProps = {
   readonly library: StageLibrary;
   readonly transition: string | undefined;
   readonly leaving?: boolean;
+  /** A picture hides it now, so its canvas is given back. The flat images stay. */
+  readonly covered: boolean;
   readonly onError: (message: string, code: StageErrorCode) => void;
 };
 
@@ -222,6 +224,7 @@ export function HeldPicture({
   library,
   transition,
   leaving = false,
+  covered,
   onError,
 }: HeldPictureProps) {
   const files = media.stack?.map((layer) => layer.file) ?? [media.file ?? ""];
@@ -254,7 +257,9 @@ export function HeldPicture({
           />
         );
       })}
-      {media.living !== undefined && <HeldCanvas living={media.living} onError={onError} />}
+      {media.living !== undefined && !covered ? (
+        <HeldCanvas living={media.living} onError={onError} />
+      ) : null}
     </div>
   );
 }
@@ -278,11 +283,12 @@ function HeldCanvas({
     picture.take({ report: (message, code) => report.current(message, code) });
     picture.attach(el);
     let raf = 0;
-    const step = () => {
-      const moves = picture.draw(now(), { quality, measure: !document.hidden });
+    const draw = (measure: boolean) => {
+      const moves = picture.draw(now(), { quality, measure });
       raf = moves ? requestAnimationFrame(step) : 0;
     };
-    step();
+    const step = () => draw(!document.hidden);
+    draw(false);
     return () => {
       cancelAnimationFrame(raf);
       picture.detach();

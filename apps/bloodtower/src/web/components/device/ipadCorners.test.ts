@@ -52,7 +52,17 @@ describe("DEC-233 theme B iPad corners", () => {
 });
 
 const CORNER_DIR = join(APP_ROOT, "public/ipad/corners");
-const ART_DIR = join(APP_ROOT, "plans/briefs/CU/18-corner-medallions/art");
+/**
+ * Approved CU/18 corner art SHA-256 digests (DEC-706, ART-080, UI-032).
+ * Source brief art under `plans/briefs/CU/18-corner-medallions/art/` was archived to Bob's
+ * OneDrive backup (`/Users/bobpaksi/Library/CloudStorage/OneDrive-Personal/Backups/BloodTower/`).
+ */
+const APPROVED_CORNER_SHA256: Record<"tl" | "tr" | "bl" | "br", string> = {
+  tl: "eec80b6723fd8dd59380a94298bc85e6d50d52f34ca75361b4aa96d5a20262d3",
+  tr: "caaa4fe09fcc748c35f7e1a72e4c2118fe865e508359b0f6d9e9bf99fcbf71cf",
+  bl: "3b3ec69ac59f1d594296a948bebfd770707abc7adacb89de575f4cf3663b6b9a",
+  br: "63217735d964355c1d44e2525533ba30fbbea9052553240d47c2c22ad22ede5a",
+};
 const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 /** Width, height, bit depth and colour type from a PNG's IHDR chunk. */
 const pngHeader = (path: string) => {
@@ -70,12 +80,11 @@ const pngHeader = (path: string) => {
 describe("CU/18 corner medallions (DEC-706, ART-080, UI-032)", () => {
   it("EV-01: the four corner PNGs are the approved art, 480x480 RGBA, in place", () => {
     const hashes = new Set<string>();
-    for (const corner of ["tl", "tr", "bl", "br"]) {
+    for (const corner of ["tl", "tr", "bl", "br"] as const) {
       const served = join(CORNER_DIR, `corner-${corner}.png`);
-      expect(sha256(served), `corner-${corner}.png`).toBe(
-        sha256(join(ART_DIR, `corner-${corner}.png`)),
-      );
-      hashes.add(sha256(served));
+      const digest = sha256(served);
+      expect(digest, `corner-${corner}.png`).toBe(APPROVED_CORNER_SHA256[corner]);
+      hashes.add(digest);
       // Colour type 6 is RGBA.
       expect(pngHeader(served)).toEqual({ width: 480, height: 480, bitDepth: 8, colourType: 6 });
     }

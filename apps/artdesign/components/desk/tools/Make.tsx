@@ -3,7 +3,7 @@
 // Make (#1301): write what the piece should be, copy the prompt, and bring back what was made. Research
 // and Make work alike. Nothing here asks a provider, and nothing enters the pack.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import type { Track } from "../../../lib/beat-timeline.ts";
+import type { EffectPart, Track } from "../../../lib/beat-timeline.ts";
 import type { LinePart } from "../../../lib/line-parts.ts";
 import type { Where } from "../../../lib/make-prompt.ts";
 import type { Candidate } from "../../../lib/server/candidates.ts";
@@ -62,6 +62,18 @@ const STACK_WAYS: readonly Way[] = [
   { where: "t3", name: "T3, on Claude Opus", note: "Your Claude plan. No image generator needed" },
   { where: "hand", name: "By hand", note: "Any image editor, one file for each distance" },
 ];
+/** For an effect's own pictures. A mask is a black picture, white where the effect shows. */
+const PART_WAYS: Record<EffectPart, readonly Way[]> = {
+  mask: [
+    {
+      where: "t3",
+      name: "T3, on Claude Opus",
+      note: "Your Claude plan. No image generator needed",
+    },
+    { where: "hand", name: "By hand", note: "Any image editor, white on black" },
+  ],
+  art: [{ where: "hand", name: HAND, note: "ChatGPT or Gemini, in your own account" }],
+};
 const RECORDINGS = ".wav,.mp3,.ogg,.m4a,audio/*";
 const PICTURES = "image/png,image/jpeg,image/webp";
 
@@ -82,6 +94,8 @@ export function Make(props: {
   beat: string;
   clip: string;
   track: Track;
+  /** Which picture of an effect it is. */
+  part?: EffectPart | undefined;
   name: string;
   /** What the pack has written for it. */
   saved: string;
@@ -107,14 +121,16 @@ export function Make(props: {
 }) {
   const { line } = props;
   const parts = line?.parts;
-  const { pack, beat, clip, track, making, saved } = props;
+  const { pack, beat, clip, track, part, making, saved } = props;
+  const mask = part === "mask";
   const picture = track === "picture";
   const again = picture && props.drawn ? making.again : undefined;
   const stack =
     picture && !props.flat && props.drawn && again === undefined ? making.stack : undefined;
   const labels = stack ? LAYERS[stack] : [];
-  const ways =
-    stack || again !== undefined
+  const ways = part
+    ? PART_WAYS[part]
+    : stack || again !== undefined
       ? STACK_WAYS
       : (WAYS[track === "ambience" ? "music" : track] ?? []);
   const open = ways.filter((way) => !way.off);
@@ -149,6 +165,7 @@ export function Make(props: {
       clip,
       stack: stack !== undefined,
       again: again !== undefined,
+      part,
     }).then(
       (list) => live && setOffers(list),
       (error) => live && say("what may go with the prompt", error),
@@ -156,7 +173,7 @@ export function Make(props: {
     return () => {
       live = false;
     };
-  }, [pack, beat, clip, stack !== undefined, again !== undefined, props.version, say]);
+  }, [pack, beat, clip, part, stack !== undefined, again !== undefined, props.version, say]);
   useEffect(() => {
     let live = true;
     cleared ??= call<Old[]>("/api/making", "POST", { action: "old" });
@@ -184,11 +201,13 @@ export function Make(props: {
         ? undefined
         : "This line has no written words to speak."
       : !want.trim()
-        ? "Write what to make first."
-        : (stack || again !== undefined) && painting && !ticked(painting)
+        ? mask
+          ? "Write what should be white first."
+          : "Write what to make first."
+        : (mask || stack || again !== undefined) && painting && !ticked(painting)
           ? painting.may
-            ? "A stack is cut from the picture, so tick it."
-            : `This picture cannot be taken apart. ${painting.why}`
+            ? `A ${mask ? "mask" : "stack"} is cut from the picture, so tick it.`
+            : `This picture cannot be ${mask ? "masked" : "taken apart"}. ${painting.why}`
           : undefined;
   const ask = (action: "read" | "copy", every = false) =>
     call<{ run?: string; prompt: string }>("/api/making", "POST", {
@@ -200,6 +219,7 @@ export function Make(props: {
       want: want.trim(),
       files: offers.filter(ticked).map((item) => item.key),
       ...(again === undefined ? {} : { again }),
+      ...(part ? { part } : {}),
       ...(parts ? { parts } : {}),
       ...(every ? { others } : {}),
       ...(stack
@@ -260,7 +280,15 @@ export function Make(props: {
       const body = new FormData();
       const run = making.run === undefined ? {} : { run: making.run };
       const spoken = parts ? { parts: JSON.stringify(parts) } : {};
-      for (const [key, value] of Object.entries({ pack, beat, clip, ...run, ...spoken, ...form }))
+      for (const [key, value] of Object.entries({
+        pack,
+        beat,
+        clip,
+        ...(part ? { part } : {}),
+        ...run,
+        ...spoken,
+        ...form,
+      }))
         body.set(key, value);
       const take = await call<Candidate>("/api/making", "POST", body);
       setFiles({});
@@ -305,8 +333,10 @@ export function Make(props: {
   }, []);
 
   const off = working || props.busy;
-  const accept = picture ? PICTURES : RECORDINGS;
-  const what = picture ? "picture" : "recording";
+  const accept = picture || part ? PICTURES : RECORDINGS;
+  const what = mask ? "mask" : picture || part ? "picture" : "recording";
+  /** Made from the painting itself, so by Opus or in an image editor. */
+  const cut = mask || stack !== undefined || again !== undefined;
   /** One flat picture made by hand has a folder of its own, once the author chose where. */
   const folders = picture && hand && !stack && again === undefined;
   const steps = (
@@ -324,10 +354,10 @@ export function Make(props: {
           <small>
             {copied}
             {hand
-              ? stack || again !== undefined
+              ? cut
                 ? "Use it in your image editor"
                 : "Paste it into the web page"
-              : `Run it in T3 on ${stack || again !== undefined ? "Opus" : "Haiku"}`}
+              : `Run it in T3 on ${cut ? "Opus" : "Haiku"}`}
           </small>
         </span>
       </button>
@@ -511,11 +541,19 @@ export function Make(props: {
         />
       )}
       <label className="desk-field">
-        <span>{track === "dialogue" ? "How it is said" : "What to make"}</span>
+        <span>
+          {track === "dialogue" ? "How it is said" : mask ? "What should be white" : "What to make"}
+        </span>
         <textarea
           value={want}
           maxLength={5000}
-          placeholder={track === "dialogue" ? "Such as: low and tired, almost to himself" : ""}
+          placeholder={
+            track === "dialogue"
+              ? "Such as: low and tired, almost to himself"
+              : mask
+                ? "Such as: the two lit windows"
+                : ""
+          }
           onChange={(event) => change({ want: event.target.value })}
         />
       </label>

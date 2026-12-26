@@ -1144,147 +1144,60 @@
 }
 
 /*
- * Candle flicker in the painting's lit windows and lanterns (R3-UI-02, visuals step 2). Four
- * layers, one per light group (the tower window, two lantern runs, the lamp post), each a 1920x1080
- * glow PNG sized and placed exactly like the backdrop so the lights stay on the painting at every
- * size. They are children of the backdrop, which the ::after dark gradient paints over, and the
- * backdrop's filter makes it a stacking context, so the glow stays in the painting and never lies
- * over a dialog, the visual layer or the play page. The image, duration and delay of each group
- * come from boardWindowMask.ts.
- *
- * Flash safety: every stop below changes a layer once, 6 changes per cycle, at most 2.1 a second
- * for the fastest group (2.9s). Each layer's opacity moves 0.62 to 1 over a small area.
+ * What stands behind a page of the game's own (ShellBackdrop.tsx): a beat of the base pack, or the
+ * web build's plain painting. The player's box has the painting's shape and covers the element it is
+ * in from the left top, as the plain painting does.
  */
-.bt-board .bt-window-glow {
+.bt-shell-backdrop {
   position: absolute;
   inset: 0;
-  background-position: left top;
-  background-size: cover;
-  background-repeat: no-repeat;
-  mix-blend-mode: screen;
+  container-type: size;
+  overflow: hidden;
   pointer-events: none;
-  animation-name: bt-window-flicker;
-  animation-timing-function: steps(1, end);
-  animation-iteration-count: infinite;
-  transition:
-    opacity 350ms ease-out,
-    filter 350ms ease-out;
 }
 
-/* #878: hold dim while the Dark Tower is disconnected, flare once on connect, then flicker. */
-.bt-board > .bt-board-backdrop[data-tower-glow="dim"] .bt-window-glow {
-  animation: none;
-  opacity: 0.22;
-  filter: brightness(0.75);
+.bt-shell-plain {
+  position: absolute;
+  inset: 0;
+  background: url("/landing/title-hero.jpg") left top / cover no-repeat;
 }
 
-.bt-board > .bt-board-backdrop[data-tower-glow="flare"] .bt-window-glow {
-  animation: bt-window-flare 1.2s ease-out 1 both;
+.bt-shell-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max(100cqw, calc(100cqh * 16 / 9));
+  height: max(100cqh, calc(100cqw * 9 / 16));
 }
 
-@keyframes bt-window-flare {
-  0% {
-    opacity: 0.22;
-    filter: brightness(0.75);
-  }
-  35% {
-    opacity: 1;
-    filter: brightness(1.35) saturate(1.2);
-  }
-  100% {
-    opacity: 0.92;
-    filter: brightness(1);
-  }
+.bt-shell-stage > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-/* Stepped and uneven, never a sine (game-look section 5). */
-@keyframes bt-window-flicker {
-  0% {
-    opacity: 1;
-  }
-  17% {
-    opacity: 0.78;
-  }
-  29% {
-    opacity: 0.96;
-  }
-  52% {
-    opacity: 0.62;
-  }
-  61% {
-    opacity: 0.9;
-  }
-  83% {
-    opacity: 0.72;
-  }
-  100% {
-    opacity: 1;
-  }
+/* The painting shows through until the player has its own. */
+.bt-shell-stage > .stage-player,
+:is(.bt-motion-glow, [data-packed-glow]) > .stage-player {
+  background: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .bt-board .bt-window-glow {
-    animation: none;
-    transition: none;
-    filter: none;
-    opacity: 0.9;
-  }
-
-  .bt-board > .bt-board-backdrop[data-tower-glow="dim"] .bt-window-glow {
-    animation: none;
-    filter: none;
-    opacity: 0.22;
-  }
-
-  .bt-board > .bt-board-backdrop[data-tower-glow="flare"] .bt-window-glow {
-    animation: none;
-    filter: none;
-    opacity: 0.9;
-  }
-}
-
-/*
- * grey-stair.04 motion still. One glow, about 1.4 Hz (one step per 0.7 s), not a strobe.
- * Reduced motion holds a steady glow. The landing window mask is not this layer.
- */
+/* grey-stair.04: the painting, and its light drawn over it (GlowPainting.tsx). */
 .bt-motion-still {
   position: relative;
 }
 
-.bt-motion-still img {
+.bt-motion-still > img {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.bt-motion-still .bt-motion-glow {
+.bt-motion-glow {
   position: absolute;
   inset: 0;
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  animation-name: bt-motion-flicker;
-  animation-duration: 0.7s;
-  animation-timing-function: steps(1, end);
-  animation-iteration-count: infinite;
-}
-
-@keyframes bt-motion-flicker {
-  0% {
-    opacity: 0.95;
-  }
-  100% {
-    opacity: 0.62;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bt-motion-still .bt-motion-glow {
-    animation: none;
-    opacity: 0.9;
-  }
 }
 
 /*
@@ -3169,62 +3082,6 @@
   object-position: center;
 }
 
-.bt-packed-glow {
-  /* glow.cover is a luminance mask (DEC-401): white lets the warm light through, black hides it.
-     Same box and fit as the painting (cover, centred), so the light stays on the windows. The light
-     is a warm colour screened at most 0.5 over the painting, so even a mask that is all white only
-     warms the cover and never hides it. */
-  background: radial-gradient(circle, var(--bt-candle), var(--bt-flame));
-  -webkit-mask-image: var(--bt-glow-mask);
-  mask-image: var(--bt-glow-mask);
-  -webkit-mask-size: cover;
-  mask-size: cover;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  mask-mode: luminance;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  opacity: 0.45;
-  animation-name: bt-packed-glow-flicker;
-  animation-duration: 3.4s;
-  animation-timing-function: steps(1, end);
-  animation-iteration-count: infinite;
-}
-
-/* The window flicker's steps, scaled to at most 0.5. Stepped, never a sine (game-look section 5). */
-@keyframes bt-packed-glow-flicker {
-  0% {
-    opacity: 0.5;
-  }
-  17% {
-    opacity: 0.39;
-  }
-  29% {
-    opacity: 0.48;
-  }
-  52% {
-    opacity: 0.31;
-  }
-  61% {
-    opacity: 0.45;
-  }
-  83% {
-    opacity: 0.36;
-  }
-  100% {
-    opacity: 0.5;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bt-packed-glow {
-    animation: none;
-    opacity: 0.45;
-  }
-}
-
 /* Caption over the lower third, on a dark band so it stays legible on any painting. */
 .bt-packed-caption {
   position: relative;
@@ -4375,7 +4232,7 @@
 .bt-v4-lantern.is-lit .bt-v4-lantern-glow,
 .bt-v4-lantern.is-lit .bt-v4-lantern-flame,
 .bt-v4-lantern.is-lit .bt-v4-lantern-halo {
-  animation: bt-v4-flicker 2.3s steps(1, end) infinite;
+  animation: bt-v4-flicker 4.6s ease-in-out infinite;
   transform-origin: 30px 88px;
 }
 
@@ -4695,7 +4552,18 @@
 
 /* Leave the lit tower visible beside the invitation. */
 .bt-board[data-board-mode="startup"] > .bt-board-backdrop {
-  background-image: linear-gradient(transparent 48%, #0c0806 77%), url("/landing/title-hero.jpg");
+  background: var(--bt-void);
+}
+.bt-board[data-board-mode="startup"] > .bt-board-backdrop::after {
+  background:
+    linear-gradient(
+      125deg,
+      rgb(11 8 6 / 0.82) 0%,
+      rgb(11 8 6 / 0.55) 38%,
+      rgb(11 8 6 / 0.2) 70%,
+      rgb(11 8 6 / 0.45) 100%
+    ),
+    linear-gradient(transparent 48%, #0c0806 77%);
 }
 .bt-board[data-screen="table-join"] .bt-startup-stage > [data-startup-dialog] {
   background: radial-gradient(ellipse, #26140fea, #0b0806ed);

@@ -2,7 +2,7 @@
 # job in check.yml, which runs the same steps on the pull request. This run is the record
 # on main. Scope uses the PR classifier after checkout so both sides
 # of renames and the entire push range are available. Manual runs always run in full.
-# The suite runs as four parallel shards (`--shard=N/4`), as in check.yml.
+# The suite runs as 16 parallel shards (`--shard=N/16`), as in check.yml.
 # Setup mirrors check.yml (Playwright container image, pnpm, .nvmrc node, frozen install).
 name: e2e-main
 
@@ -48,14 +48,20 @@ jobs:
           cache: pnpm
       - name: pnpm install
         run: pnpm install --frozen-lockfile
-      # Build once and share apps/bloodtower/src/web/out across all four e2e shards (#929).
+      # Build once and share apps/bloodtower/src/web/out and compiled fixture packs across all e2e shards (#929).
       - name: build
-        run: pnpm --dir apps/bloodtower build
+        run: pnpm -F bloodtower-web build && pnpm -F bloodtower-server fixture:compile "$GITHUB_WORKSPACE/apps/bloodtower/src/e2e/compiled-packs"
       - name: upload web build
         uses: actions/upload-artifact@v4
         with:
           name: bloodtower-web-out
           path: apps/bloodtower/src/web/out
+          retention-days: 1
+      - name: upload compiled fixture packs
+        uses: actions/upload-artifact@v4
+        with:
+          name: bloodtower-e2e-packs
+          path: apps/bloodtower/src/e2e/compiled-packs
           retention-days: 1
 
   e2e:
@@ -67,12 +73,12 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.64.0-noble
       options: --ipc=host
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       # One shard failing must not hide the others.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       # Root in the container, runner-owned workspace: see check.yml's e2e job.
@@ -87,23 +93,27 @@ jobs:
           cache: pnpm
       - name: pnpm install
         run: pnpm install --frozen-lockfile
-      # Download the shared static export from e2e-build; E2E_PREBUILT=1 skips rebuilding.
+      # Download the shared static export and compiled fixture packs from e2e-build;
+      # E2E_PREBUILT=1 and BT_E2E_PACKS_DIR skip rebuilding in every shard.
       - name: download web build
         uses: actions/download-artifact@v4
         with:
           name: bloodtower-web-out
           path: apps/bloodtower/src/web/out
-      - name: playwright e2e (shard ${{ matrix.shard }}/4)
+      - name: download compiled fixture packs
+        uses: actions/download-artifact@v4
+        with:
+          name: bloodtower-e2e-packs
+          path: apps/bloodtower/src/e2e/compiled-packs
+      - name: playwright e2e (shard ${{ matrix.shard }}/16)
         env:
           E2E_PREBUILT: "1"
-          # `--shard` cuts the listed tests into contiguous slices; these weights set each slice's
-          # share of the count. Equal slices put the slow iPad c3-* specs in one shard. Set from
-          # the mean per-test times of eight green runs of the 512-test suite (Dec 15 to 16, e.g.
-          # PR run 49827739664 and main run 49831475678) so the slowest shard has about 740 s of
-          # tests where the old weights left about 850 s. docs/ci-timing.md has the numbers.
-          # Retune when one shard runs much longer than the others (see playwright.config.ts).
-          PWTEST_SHARD_WEIGHTS: "140:104:78:190"
-        run: pnpm --dir apps/bloodtower e2e --shard=${{ matrix.shard }}/4
+          BT_E2E_PACKS_DIR: ${{ github.workspace }}/apps/bloodtower/src/e2e/compiled-packs
+          # `--shard` cuts the listed tests into contiguous slices; these weights balance the
+          # 542-test suite across 16 shards (3 workers per 4-vCPU runner) from 4-run mean
+          # 3-worker timings (51809752760, 51810942944, 51812138742, 51813268675).
+          PWTEST_SHARD_WEIGHTS: "62:37:30:24:34:30:26:22:22:17:37:56:31:26:45:43"
+        run: pnpm --dir apps/bloodtower e2e --shard=${{ matrix.shard }}/16 --workers=3
       - name: upload report
         if: failure()
         uses: actions/upload-artifact@v4

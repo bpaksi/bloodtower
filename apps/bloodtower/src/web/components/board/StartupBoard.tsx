@@ -860,7 +860,7 @@ function SessionOverBoard({ view }: { view: BoardView }) {
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
     >
-      <BoardBackdrop towerConnected={Boolean(view.gear?.towerConnected)} />
+      <BoardBackdrop towerConnected={view.gear?.towerConnected} />
       <div className="bt-farewell" data-farewell="">
         <p className="bt-farewell-title">Until the next night</p>
         <p className="bt-farewell-line">The light in the window stays lit.</p>
@@ -900,7 +900,7 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
     >
-      <BoardBackdrop towerConnected={Boolean(view.gear?.towerConnected)} />
+      <BoardBackdrop towerConnected={view.gear?.towerConnected} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">

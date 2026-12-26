@@ -121,3 +121,77 @@
   height: auto;
   background: none;
 }
+
+.beat-left {
+  max-width: 640px;
+  margin-top: 22px;
+}
+.beat-left h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.beat-left ul {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.beat-left li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 8px;
+  background: var(--dock);
+}
+.beat-left small {
+  display: block;
+  color: var(--soft);
+}
+.beat-left button {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--well);
+  color: inherit;
+  font: inherit;
+}
+
+/* Flags from play (#1345) */
+.flag-bar {
+  color: var(--soft);
+}
+.flag-bar p {
+  margin: 0;
+}
+.flag-bar button {
+  height: 34px;
+  margin-left: 8px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+}
+.flag-bar button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #151515;
+}
+.flag-count {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #151515;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.beat-card {
+  position: relative;
+}
