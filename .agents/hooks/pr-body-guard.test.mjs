@@ -185,4 +185,82 @@ describe("pr-body-guard: backticks and $ in the body", () => {
     // A single-quoted body inside the script stays literal.
     assert.equal(status(`bash -c ${sq(`gh pr create --title x --body ${sq(body())}`)}`), ALLOWED);
   });
+
+  it("does not block heredocs paired with non-create gh pr commands, even with create/new in body", () => {
+    assert.equal(
+      status(
+        "cat > /tmp/r.md <<'EOF'\nAdvisor verdict on the new head (create follow-up)\nEOF\ngh pr comment 1352 --body-file /tmp/r.md",
+      ),
+      ALLOWED,
+    );
+    assert.equal(
+      status("cat > /tmp/b.md <<'EOF'\nUpdated body\nEOF\ngh pr edit 1352 --body-file /tmp/b.md"),
+      ALLOWED,
+    );
+    assert.equal(
+      status("python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['gh', 'pr', 'list'])\nEOF"),
+      ALLOWED,
+    );
+  });
+
+  it("still blocks ANSI-C split create/new and Bloodtower -R forms", () => {
+    assert.equal(status(`gh pr c$'reate' --title t --body ${sq(NO_SECTION)}`), BLOCKED);
+    assert.equal(status(`gh pr n$'ew' --title t --body ${sq(NO_SECTION)}`), BLOCKED);
+    assert.equal(
+      status(`gh pr create -R=bpaksi/bloodtower --title x --body ${sq(NO_SECTION)}`),
+      BLOCKED,
+    );
+    assert.equal(
+      status(`gh pr create -R git@github.com:bpaksi/bloodtower --title x --body ${sq(NO_SECTION)}`),
+      BLOCKED,
+    );
+    assert.equal(status(`gh pr create -R "$REPO" --title x --body ${sq(NO_SECTION)}`), BLOCKED);
+    assert.equal(
+      status(
+        `gh pr create -R https://github.com/bpaksi/bloodtower.git/ --title x --body ${sq(NO_SECTION)}`,
+      ),
+      BLOCKED,
+    );
+    // Flag values and post-`--` args must never be misread as `-R`/`--repo`.
+    assert.equal(
+      status(`gh pr create --title --repo=other/repo --body ${sq(NO_SECTION)}`),
+      BLOCKED,
+    );
+    assert.equal(status("gh pr create --title x --body -Rother/repo"), BLOCKED);
+    assert.equal(
+      status(`gh pr create --title x --body ${sq(NO_SECTION)} -- -R other/repo`),
+      BLOCKED,
+    );
+    // Shells and unquoted heredoc command substitutions must still be blocked.
+    assert.equal(
+      status(`bash <<'EOF'\ngh pr create --title x --body ${sq(NO_SECTION)}\nEOF`),
+      BLOCKED,
+    );
+    assert.equal(
+      status(`cat <<EOF\n$(gh pr create --title x --body ${sq(NO_SECTION)})\nEOF`),
+      BLOCKED,
+    );
+  });
+
+  it("skips Bloodtower For Bob enforcement when -R/--repo targets a companion repo", () => {
+    assert.equal(
+      status(`gh pr create -R bpaksi/bloodtower-pack-base --title x --body ${sq(NO_SECTION)}`),
+      ALLOWED,
+    );
+    assert.equal(
+      status(
+        `gh -R bpaksi/bloodtower-pack-ruined-keep pr create --title x --body ${sq(NO_SECTION)}`,
+      ),
+      ALLOWED,
+    );
+    assert.equal(
+      status(`gh pr create --repo=bpaksi/gamefoundry --title x --body ${sq(NO_SECTION)}`),
+      ALLOWED,
+    );
+    // Still enforces Bloodtower when -R names bpaksi/bloodtower.
+    assert.equal(
+      status(`gh pr create -R bpaksi/bloodtower --title x --body ${sq(NO_SECTION)}`),
+      BLOCKED,
+    );
+  });
 });

@@ -28,7 +28,7 @@ Include:
 Run `node scripts/bt-build.mjs reviewers` with `gate: "Advisor"`, the current
 `risk`, `author` (driverKind/model), fresh `orchestrator_capabilities`
 `providers`, and any `unavailable` targets. Use only targets returned from the
-`advisor` pool in `../SKILL.md` (Claude Opus 5.6, Codex Astra).
+`advisor` pool in `../SKILL.md` (Claude Opus 5.6, Codex Astra, Gemini Neon).
 
 - Skip the coding agent that wrote the PR. Prefer a different provider. Same
   provider, different session, only when usage limits leave no other choice.
@@ -76,5 +76,10 @@ the PR opens (and on each fix round):
 Advisor (<provider> / <model> on <machine>, <session id>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>
 ```
 
-- If the original Advisor is unavailable for the PR head, park the PR with the
-  missing `Advisor` gate and SHA. Absence is never approval.
+- If the original Advisor hits a usage limit, fails without a verdict, or
+  remains stuck in `starting` with no activity for more than 5 minutes,
+  automatically cancel it (`task_cancel`) and fail over to the next available
+  model in the `advisor` pool, passing the approved plan link and any prior
+  findings. Record the failover on the PR comment and continue without asking
+  Bob. Park the PR with the missing `Advisor` gate and SHA only if every model
+  in the `advisor` pool is unavailable. Absence is never approval.
