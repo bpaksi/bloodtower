@@ -102,7 +102,8 @@ export class LivePicture {
 
   attach(host: HTMLElement): void {
     this.canvas.open();
-    host.append(this.canvas.element);
+    // A held picture's element may still have the canvas of the beat before.
+    host.replaceChildren(this.canvas.element);
     if (this.drawnOnce) host.dataset.drawn = "";
   }
 
@@ -145,7 +146,9 @@ export class LivePicture {
 
   /**
    * Draws one moment. Says whether the next moment is another picture. With `measure` the time since
-   * the last frame counts towards the sharpness.
+   * the last frame counts towards the sharpness. That is for a frame of a loop that runs. One that
+   * is drawn because its page changed comes whenever it comes. A loop over a scene that stands
+   * still draws nothing, and then its frames do not count either.
    */
   draw(
     input: SceneInput,
@@ -170,7 +173,7 @@ export class LivePicture {
         host.dataset.drawn = "";
       }
       if (options.measure && options.quality === undefined) {
-        const slower = pagePace.frame(performance.now());
+        const slower = pagePace.frame(performance.now(), canvas.drew);
         if (slower !== undefined) this.options.report(`stage-player: ${slower}`, "STAGE_SLOW");
       }
     } else if (this.drawnOnce && !canvas.unable) {

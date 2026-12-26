@@ -20,27 +20,18 @@
   z-index: 0;
   isolation: isolate;
   background-color: rgb(11 8 6);
-  background-image: url("/landing/title-hero.jpg"), url("/landing/hero.webp");
-  background-repeat: no-repeat, no-repeat;
-  background-size: cover, cover;
-  background-position:
-    left top,
-    left top;
 }
 
-.bt-title-backdrop::before {
+/* The page's background, a beat or the plain painting (ShellBackdrop.tsx), under the paper grain. */
+.bt-title-backdrop > .bt-shell-backdrop {
+  filter: sepia(0.12) contrast(1.05);
+}
+
+.bt-title-backdrop > .bt-shell-backdrop::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 0;
-  background-image: var(--bt-grain), url("/landing/title-hero.jpg");
-  background-repeat: repeat, no-repeat;
-  background-size: auto, cover;
-  background-position:
-    0 0,
-    left top;
-  filter: sepia(0.12) contrast(1.05);
-  pointer-events: none;
+  background-image: var(--bt-grain);
 }
 
 .bt-title-backdrop::after {
@@ -56,275 +47,6 @@
     transparent 78%
   );
   pointer-events: none;
-}
-
-.bt-title-window-silhouette {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: left top;
-  mix-blend-mode: multiply;
-  pointer-events: none;
-  opacity: 0.68;
-}
-
-.bt-title-window-glow {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background-position: left top;
-  background-size: cover;
-  background-repeat: no-repeat;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  animation-name: bt-title-window-flicker;
-  animation-timing-function: steps(1, end);
-  animation-iteration-count: infinite;
-}
-
-/*
- * Ink bats (#877), mounted by InkBats.tsx only while a bat is in the air. The layers sit above
- * the painting and below the window glow, so the glow still lights the tower over them.
- * The stage is the hero painting drawn the way the backdrop draws it: `cover`, with `left top`
- * and, at 3 / 4 or narrower, `72% center`. A path point in hero px (viewBox 1920 x 1080) is then
- * where the painting has that point. inkBats.ts (`heroToViewport`) repeats the numbers and
- * inkBats.test.ts keeps the two in step.
- */
-.bt-title-bats {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  container-type: size;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.bt-title-bats-stage {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: max(100cqw, calc(100cqh * 16 / 9));
-  height: max(100cqh, calc(100cqw * 9 / 16));
-}
-
-.bt-title-bats-stage > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.bt-bat-bob {
-  animation-name: bt-bat-bob;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-
-@keyframes bt-bat-bob {
-  from {
-    transform: translateY(calc(var(--bt-bat-bob) * -1));
-  }
-  to {
-    transform: translateY(var(--bt-bat-bob));
-  }
-}
-
-/*
- * Drifting valley and lower-sky mist (#686). Two 200%-wide seamlessly repeating ribbons drift
- * sideways at slow prime-ratio periods (62s and 84s, within 40-90s). Capped below 0.35 opacity
- * and masked to the ground and lower sky; `.bt-title-mist-tower` redraws the tower above the mist
- * so the tower and lit windows stay completely clear and pixel-identical.
- */
-.bt-title-mist {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0.32;
-  -webkit-mask-image:
-    linear-gradient(
-      to top,
-      rgb(0 0 0 / 1) 0%,
-      rgb(0 0 0 / 0.85) 26%,
-      rgb(0 0 0 / 0.45) 46%,
-      transparent 64%
-    ),
-    url("/landing/window-mask/window-mask.png");
-  mask-image:
-    linear-gradient(
-      to top,
-      rgb(0 0 0 / 1) 0%,
-      rgb(0 0 0 / 0.85) 26%,
-      rgb(0 0 0 / 0.45) 46%,
-      transparent 64%
-    ),
-    url("/landing/window-mask/window-mask.png");
-  mask-mode: alpha, luminance;
-  -webkit-mask-composite: source-out;
-  mask-composite: subtract;
-  -webkit-mask-repeat: no-repeat, no-repeat;
-  mask-repeat: no-repeat, no-repeat;
-  -webkit-mask-size: cover, cover;
-  mask-size: cover, cover;
-  -webkit-mask-position:
-    left top,
-    left top;
-  mask-position:
-    left top,
-    left top;
-}
-
-.bt-title-mist-layer {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 200%;
-  height: 70%;
-  pointer-events: none;
-  will-change: transform;
-  background-repeat: repeat-x;
-  background-size: 50% 100%;
-  background-position: 0 100%;
-}
-
-.bt-title-mist-layer--far {
-  opacity: 0.72;
-  background-image:
-    radial-gradient(ellipse 36% 42% at 18% 72%, rgb(214 196 172 / 0.55) 0%, transparent 72%),
-    radial-gradient(ellipse 42% 38% at 54% 64%, rgb(198 176 154 / 0.48) 0%, transparent 70%),
-    radial-gradient(ellipse 34% 46% at 84% 76%, rgb(214 196 172 / 0.52) 0%, transparent 72%);
-  animation: bt-title-mist-drift 84s linear infinite;
-}
-
-.bt-title-mist-layer--near {
-  opacity: 0.85;
-  background-image:
-    radial-gradient(ellipse 32% 34% at 12% 84%, rgb(228 212 190 / 0.6) 0%, transparent 70%),
-    radial-gradient(ellipse 38% 36% at 46% 80%, rgb(212 192 168 / 0.52) 0%, transparent 68%),
-    radial-gradient(ellipse 36% 32% at 78% 86%, rgb(228 212 190 / 0.58) 0%, transparent 70%);
-  animation: bt-title-mist-drift 62s linear infinite;
-}
-
-.bt-title-mist[data-paused="true"] .bt-title-mist-layer {
-  animation-play-state: paused;
-}
-
-@keyframes bt-title-mist-drift {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-.bt-title-mist-tower {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background-image: var(--bt-grain), url("/landing/title-hero.jpg");
-  background-repeat: repeat, no-repeat;
-  background-size: auto, cover;
-  background-position:
-    0 0,
-    left top;
-  filter: sepia(0.12) contrast(1.05);
-  -webkit-mask-image:
-    url("/landing/bats/tower-mask.png"), url("/landing/window-mask/window-mask.png"),
-    url("/landing/window-mask/window-mask.png"), url("/landing/window-mask/window-mask.png"),
-    url("/landing/window-mask/window-mask.png");
-  mask-image:
-    url("/landing/bats/tower-mask.png"), url("/landing/window-mask/window-mask.png"),
-    url("/landing/window-mask/window-mask.png"), url("/landing/window-mask/window-mask.png"),
-    url("/landing/window-mask/window-mask.png");
-  mask-mode: alpha, luminance, luminance, luminance, luminance;
-  -webkit-mask-composite: source-over;
-  mask-composite: add;
-  -webkit-mask-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
-  mask-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
-  -webkit-mask-size: cover, cover, cover, cover, cover;
-  mask-size: cover, cover, cover, cover, cover;
-  -webkit-mask-position:
-    left top,
-    left top,
-    left top,
-    left top,
-    left top;
-  mask-position:
-    left top,
-    left top,
-    left top,
-    left top,
-    left top;
-  pointer-events: none;
-}
-
-/* The tower again, over the bats: the painting cut out by the tower mask, same crop and filter. */
-.bt-title-bats-tower {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background-image: var(--bt-grain), url("/landing/title-hero.jpg");
-  background-repeat: repeat, no-repeat;
-  background-size: auto, cover;
-  background-position:
-    0 0,
-    left top;
-  filter: sepia(0.12) contrast(1.05);
-  -webkit-mask-image: url("/landing/bats/tower-mask.png");
-  mask-image: url("/landing/bats/tower-mask.png");
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: cover;
-  mask-size: cover;
-  -webkit-mask-position: left top;
-  mask-position: left top;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bt-title-mist,
-  .bt-title-mist-tower,
-  .bt-title-bats,
-  .bt-title-bats-tower {
-    display: none;
-  }
-}
-
-@keyframes bt-title-window-flicker {
-  0% {
-    opacity: 1;
-  }
-  17% {
-    opacity: 0.78;
-  }
-  29% {
-    opacity: 0.96;
-  }
-  52% {
-    opacity: 0.62;
-  }
-  61% {
-    opacity: 0.9;
-  }
-  83% {
-    opacity: 0.72;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bt-title-window-glow {
-    animation: none;
-    opacity: 0.9;
-  }
 }
 
 .bt-title-shell {
@@ -500,6 +222,19 @@
   outline: 2px solid var(--bt-candle, #f5c451);
 }
 
+/* Off the words at every size: the top right corner, or above the lettering on an upright page. */
+.bt-title-fault {
+  position: absolute;
+  z-index: 1;
+  top: 1rem;
+  right: 1rem;
+  margin: 0;
+  max-width: 22rem;
+  padding: 0.4rem 0.8rem;
+  background: #170b07cc;
+  font-size: 1.15rem;
+}
+
 .bt-intro-error {
   position: absolute;
   inset: 40% 10% auto;
@@ -510,55 +245,13 @@
 }
 
 @media (max-aspect-ratio: 3 / 4) {
-  .bt-title-backdrop {
-    background-position:
-      72% center,
-      72% center;
-  }
-
-  .bt-title-backdrop::before {
-    background-position:
-      0 0,
-      72% center;
-  }
-
-  .bt-title-mist-tower {
-    background-position:
-      0 0,
-      72% center;
-    -webkit-mask-position:
-      72% center,
-      72% center,
-      72% center,
-      72% center,
-      72% center;
-    mask-position:
-      72% center,
-      72% center,
-      72% center,
-      72% center,
-      72% center;
-  }
-
-  .bt-title-window-silhouette {
-    object-position: 72% center;
-  }
-
-  .bt-title-window-glow {
+  .bt-title-backdrop .bt-shell-plain {
     background-position: 72% center;
   }
 
-  .bt-title-bats-stage {
+  .bt-title-backdrop .bt-shell-stage {
     left: calc((100cqw - max(100cqw, calc(100cqh * 16 / 9))) * 0.72);
     top: calc((100cqh - max(100cqh, calc(100cqw * 9 / 16))) * 0.5);
-  }
-
-  .bt-title-bats-tower {
-    background-position:
-      0 0,
-      72% center;
-    -webkit-mask-position: 72% center;
-    mask-position: 72% center;
   }
 
   .bt-title-backdrop::after {
@@ -615,6 +308,12 @@
   }
 }
 @media (max-aspect-ratio: 6 / 5) {
+  .bt-title-fault {
+    inset: auto 1rem calc(36vw + 1rem);
+    margin: 0 auto;
+    width: fit-content;
+    text-align: center;
+  }
   .bt-title-backdrop {
     bottom: 0;
     height: auto;
@@ -625,7 +324,8 @@
     position: absolute;
     inset: auto 0 0;
     height: 36vw;
-    background: url("/landing/title-hero.jpg") center bottom / 150% auto no-repeat;
+    background:
+      var(--bt-shell-painting, url("/landing/title-hero.jpg")) center bottom / 150% auto no-repeat;
     mask-image: linear-gradient(transparent, black 20%);
     pointer-events: none;
   }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BACKGROUND_BEATS, isBaseOnlyBeat } from "./background.ts";
 import {
   BEAT_CHANNELS,
   BEAT_SCOPE_DIMENSIONS,
@@ -72,6 +73,18 @@ describe("beat registry", () => {
       expect(isBeatId(key)).toBe(false);
     }
     expect(isBeatId("boss.reveal")).toBe(true);
+  });
+
+  it("keeps the game's own backgrounds for the base pack", () => {
+    const own = listBeats().filter((beat) => beat.baseOnly);
+    expect(own.map((beat) => beat.id)).toEqual([...BACKGROUND_BEATS]);
+    for (const beat of own) {
+      expect(isBaseOnlyBeat(beat.id)).toBe(true);
+      expect(beat.scopes).toEqual([]);
+      expect(beat.channels).toEqual(["backdrop"]);
+    }
+    expect(isBaseOnlyBeat("space.arrive")).toBe(false);
+    expect(isBaseOnlyBeat("constructor")).toBe(false);
   });
 
   it("enumerates by category and channel", () => {

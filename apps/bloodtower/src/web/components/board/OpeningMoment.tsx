@@ -9,7 +9,9 @@ import { fetchCameraTrack, packTrackStillUrl } from "../../lib/packCamera.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { portraitUrl } from "../../lib/portrait.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
+import { GlowPainting } from "./GlowPainting.tsx";
 import { KeeperScene } from "./KeeperScene.tsx";
+import { logStageError } from "./StageLayer.tsx";
 
 const PACK_ID = "test";
 
@@ -166,11 +168,9 @@ function MotionStill() {
     <div className="bt-motion-still" data-motion-still="">
       {/* biome-ignore lint/performance/noImgElement: the painting is a pack file on the session host. */}
       <img alt="" src={painting} />
-      <div
-        className="bt-motion-glow"
-        data-motion-glow=""
-        style={{ backgroundImage: `url("${mask}")` }}
-      />
+      <div className="bt-motion-glow" data-motion-glow="">
+        <GlowPainting painting={painting} mask={mask} onError={logStageError} />
+      </div>
     </div>
   );
 }

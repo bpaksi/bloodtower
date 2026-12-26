@@ -1,19 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import type { Channel } from "../../lib/audio/levels.ts";
 import { macPointer } from "../../lib/audio/macPointer.ts";
 import { useOpenBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
-import { WINDOW_GLOWS } from "../board/boardWindowMask.ts";
+import { type Shell, ShellBackdrop, useShellBackdrop } from "../board/ShellBackdrop.tsx";
 import { SoundDialog } from "../board/SoundDialog.tsx";
 import "../../styles/title-screen.css";
 import { BLOOD_TOWER_BANNER_SRC } from "./banner.ts";
-import { InkBats } from "./InkBats.tsx";
-import { INTRO_CAPTIONS_URL, INTRO_MOVIE_URL, WINDOW_SILHOUETTE_URL } from "./introMovie.ts";
-import { TitleMist } from "./TitleMist.tsx";
+import { INTRO_CAPTIONS_URL, INTRO_MOVIE_URL } from "./introMovie.ts";
 
 type IntroState = "idle" | "playing" | "paused" | "error";
 
@@ -103,8 +101,20 @@ const unlocksAudio = (event: Event) => {
   return false;
 };
 
+/**
+ * On an upright page the crown and the lettering are a second piece of the painting (`::after` in
+ * `title-screen.css`). It is the beat's own, dark until that is known, and unset for the plain one.
+ */
+const titleStrip = (shell: Shell): CSSProperties | undefined =>
+  shell.kind === "plain"
+    ? undefined
+    : ({
+        "--bt-shell-painting": shell.kind === "beat" ? `url("${shell.painting}")` : "none",
+      } as CSSProperties);
+
 /** Opening title. The banner box stays open until Illusionist records a lockup path. */
 export function TitleScreen() {
+  const shell = useShellBackdrop("shell.landing");
   const audio = useStoryAudio();
   const openBoard = useOpenBoard();
   const [soundOpen, setSoundOpen] = useState(false);
@@ -215,31 +225,17 @@ export function TitleScreen() {
       {...screenMark(TITLE_SCREEN, titleVariant(introOpen, soundOpen), { intro: introState })}
       className="bt-title-page"
       data-screen="title"
+      style={titleStrip(shell)}
     >
       <div className="bt-title-backdrop" aria-hidden="true">
-        <TitleMist />
-        <img
-          className="bt-title-window-silhouette"
-          src={WINDOW_SILHOUETTE_URL}
-          alt=""
-          aria-hidden="true"
-          data-window-silhouette=""
-        />
-        <InkBats />
-        {WINDOW_GLOWS.map((glow) => (
-          <div
-            key={glow.group}
-            className="bt-title-window-glow"
-            data-group={glow.group}
-            aria-hidden="true"
-            style={{
-              backgroundImage: `url("${glow.url}")`,
-              animationDuration: `${glow.durationS}s`,
-              animationDelay: `${glow.delayS}s`,
-            }}
-          />
-        ))}
+        <ShellBackdrop shell={shell} beat="shell.landing" />
       </div>
+      {/* @bt-visual-ignore: an error over the same landing, in its own text; a broken pack, not screen state */}
+      {shell.kind === "plain" && shell.failed ? (
+        <p className="bt-title-fault" role="alert">
+          The landing picture could not be read (BT-LANDING-LOAD).
+        </p>
+      ) : null}
       <div className="bt-title-shell bt-ink-in">
         <p className="bt-title-kicker">Return to Dark Tower</p>
         <div className="bt-title-seal">
