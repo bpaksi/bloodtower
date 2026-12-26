@@ -77,6 +77,7 @@ const startGame = async (
     databasePath: options.databasePath,
     lanHost: () => "192.0.2.10",
     seatTogether: !apart,
+    realMoves: true,
   });
   const context = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
   const pad = await context.newPage();

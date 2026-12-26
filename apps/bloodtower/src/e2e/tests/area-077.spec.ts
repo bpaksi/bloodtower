@@ -227,7 +227,10 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
   browser,
 }, testInfo) => {
   test.setTimeout(300_000);
-  const session = await startAcceptanceHost(testInfo, { seed: "area-077-cold" });
+  const session = await startAcceptanceHost(testInfo, {
+    seed: "area-077-cold",
+    holdChapterCard: true,
+  });
   const { databasePath } = session;
   let gameId = "";
   const context = await browser.newContext({ baseURL: session.baseURL });
@@ -513,7 +516,10 @@ test("AREA-077 continue after a walk stays in play when the tower was never conn
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const session = await startAcceptanceHost(testInfo, { seed: "area-077-continue" });
+  const session = await startAcceptanceHost(testInfo, {
+    seed: "area-077-continue",
+    holdChapterCard: true,
+  });
   const { databasePath } = session;
   const context = await browser.newContext({ baseURL: session.baseURL });
   const device = await context.newPage();
@@ -584,7 +590,10 @@ test("AREA-077 a connected tower pauses on drop and a never-connected one does n
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const cold = await startAcceptanceHost(testInfo, { seed: "area-077-off" });
+  const cold = await startAcceptanceHost(testInfo, {
+    seed: "area-077-off",
+    holdChapterCard: true,
+  });
   const coldContext = await browser.newContext({ baseURL: cold.baseURL });
   const coldDevice = await coldContext.newPage();
   try {
@@ -602,7 +611,10 @@ test("AREA-077 a connected tower pauses on drop and a never-connected one does n
     await cold.host.close();
   }
 
-  const linked = await startAcceptanceHost(testInfo, { seed: "area-077-on" });
+  const linked = await startAcceptanceHost(testInfo, {
+    seed: "area-077-on",
+    holdChapterCard: true,
+  });
   const context = await browser.newContext({ baseURL: linked.baseURL });
   const device = await context.newPage();
   try {
@@ -630,7 +642,10 @@ test("AREA-077 Done for tonight idles a connected tower once and replay does not
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const session = await startAcceptanceHost(testInfo, { seed: "area-077-idle" });
+  const session = await startAcceptanceHost(testInfo, {
+    seed: "area-077-idle",
+    holdChapterCard: true,
+  });
   const context = await browser.newContext({ baseURL: session.baseURL });
   const board = await context.newPage();
   const device = await context.newPage();
@@ -672,6 +687,7 @@ test("AREA-077 a refused idle ends the session anyway and toasts once", async ({
   const session = await startAcceptanceHost(testInfo, {
     databasePath,
     seed: "area-077-idle-fail",
+    holdChapterCard: true,
   });
   const context = await browser.newContext({ baseURL: session.baseURL });
   const board = await context.newPage();
@@ -700,7 +716,10 @@ test("AREA-077 New game keeps the quit autosave until the story starts and sends
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const session = await startAcceptanceHost(testInfo, { seed: "area-077-new" });
+  const session = await startAcceptanceHost(testInfo, {
+    seed: "area-077-new",
+    holdChapterCard: true,
+  });
   const context = await browser.newContext({ baseURL: session.baseURL });
   const device = await context.newPage();
   try {

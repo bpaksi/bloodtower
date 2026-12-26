@@ -2,10 +2,11 @@
 // `scope` job in .github/workflows/check.yml: paths come in on stdin, one per line, and the
 // answers go out as `name=value` lines for $GITHUB_OUTPUT.
 //
-//   needs_full_ci  a path outside the lite allowlist changed: run `pnpm check`
-//   needs_cards    lite change that touches the design cards: run `pnpm check:cards`
-//   needs_packs    lite change that touches a story pack: run `pnpm check:packs`
-//   needs_e2e      a path that can reach the Bloodtower build changed: run the Playwright suite
+//   needs_full_ci          a path outside the lite allowlist changed: run `pnpm check`
+//   needs_cards            lite change that touches the design cards: run `pnpm check:cards`
+//   needs_packs            lite change that touches a story pack: run `pnpm check:packs`
+//   needs_e2e              a path that can reach the Bloodtower build changed: run the Bloodtower e2e suite
+//   needs_artdesign_e2e    a path that can reach ArtDesign changed: run the ArtDesign e2e suite
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -35,26 +36,30 @@ const E2E_SAFE_TREES = [
 const under = (path, tree) => path === tree || path.startsWith(`${tree}/`);
 
 /** Another app's folder. Apps never import each other (scripts/check-imports.mjs). */
-const otherApp = (path) => under(path, "apps") && !under(path, "apps/bloodtower");
+const otherApp = (path, app) => under(path, "apps") && !under(path, `apps/${app}`);
 
 const rootMarkdown = (path) => !path.includes("/") && path.endsWith(".md");
 
 /**
- * Bloodtower's own plans, notes and markdown. The web build, the host and the e2e tests read
- * none of them (checked 2026-11-11). Of the 61 changes to the app merged since 2026-10-28, 23
- * touched nothing else.
+ * An app's own plans, notes and markdown. Its web build, host and e2e tests read none of them.
  * They still run `pnpm check`, which holds the brief lint.
  */
-const bloodtowerDocs = (path) =>
-  under(path, "apps/bloodtower/plans") ||
-  under(path, "apps/bloodtower/docs") ||
-  (under(path, "apps/bloodtower") && path.endsWith(".md"));
+const appDocs = (path, app) =>
+  under(path, `apps/${app}/plans`) ||
+  under(path, `apps/${app}/docs`) ||
+  (under(path, `apps/${app}`) && path.endsWith(".md"));
 
 const e2eSafe = (path) =>
   E2E_SAFE_TREES.some((tree) => under(path, tree)) ||
-  otherApp(path) ||
+  otherApp(path, "bloodtower") ||
   rootMarkdown(path) ||
-  bloodtowerDocs(path);
+  appDocs(path, "bloodtower");
+
+const artdesignE2eSafe = (path) =>
+  E2E_SAFE_TREES.some((tree) => under(path, tree)) ||
+  otherApp(path, "artdesign") ||
+  rootMarkdown(path) ||
+  appDocs(path, "artdesign");
 
 /** `paths` is every path the change touches. Blank entries are ignored. */
 export const classify = (paths) => {
@@ -66,6 +71,7 @@ export const classify = (paths) => {
     needs_cards: !full && changed.some((path) => under(path, CARDS_TREE)),
     needs_packs: !full && changed.some((path) => under(path, PACKS_TREE)),
     needs_e2e: changed.some((path) => !e2eSafe(path)),
+    needs_artdesign_e2e: changed.some((path) => !artdesignE2eSafe(path)),
     count: changed.length,
     outside,
   };
@@ -78,6 +84,7 @@ export const describe = (scope) => {
     scope.needs_cards && "the card lint",
     scope.needs_packs && "the pack checks",
     scope.needs_e2e && "the e2e suite",
+    scope.needs_artdesign_e2e && "the artdesign e2e suite",
   ].filter(Boolean);
   const why = scope.needs_full_ci
     ? "A changed path is outside the docs/design/packs allowlist."
@@ -106,7 +113,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "-
   console.log(`needs_e2e=${mainNeedsE2e(process.env.BEFORE, process.env.GITHUB_SHA)}`);
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const scope = classify(readFileSync(0, "utf8").split("\n"));
-  for (const name of ["needs_full_ci", "needs_cards", "needs_packs", "needs_e2e"]) {
+  for (const name of [
+    "needs_full_ci",
+    "needs_cards",
+    "needs_packs",
+    "needs_e2e",
+    "needs_artdesign_e2e",
+  ]) {
     console.log(`${name}=${scope[name]}`);
   }
   console.log(`detail=${describe(scope)}`);
