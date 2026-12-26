@@ -1143,11 +1143,20 @@ export function CoreDeviceScreen({
   const [settingPage, setSettingPage] = useState(0);
   const [settingAdvancing, setSettingAdvancing] = useState(false);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const cancelSettingAdvance = () => {
+    if (advanceTimerRef.current !== null) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    setSettingAdvancing(false);
+  };
   if (settingPage !== 0 && view.screen !== "game-settings") {
     setSettingPage(0);
   }
   if (settingAdvancing && view.screen !== "game-settings") {
-    setSettingAdvancing(false);
+    cancelSettingAdvance();
   }
   useEffect(() => {
     return () => {
@@ -1806,10 +1815,12 @@ export function CoreDeviceScreen({
                   } else if (settingsContinue) {
                     setSettingAdvancing(true);
                     // Brief pause so the TV visibly displays the final choice in its subtitle (#1095).
+                    // Always clear the lock when the timer fires so a disconnect never strands the iPad.
                     const { promptId, actionId } = settingsContinue;
                     advanceTimerRef.current = setTimeout(() => {
                       advanceTimerRef.current = null;
-                      onAct(promptId, actionId);
+                      setSettingAdvancing(false);
+                      if (liveRef.current) onAct(promptId, actionId);
                     }, 550);
                   }
                 }}
@@ -2216,9 +2227,12 @@ export function CoreDeviceScreen({
         abandon={abandon}
         countToStop={view.countToStop === true}
         onAct={(promptId, actionId, args) => {
-          if (pagedSettings && settingPage > 0 && actionId === "back") {
-            setSettingPage((page) => Math.max(0, page - 1));
-            return;
+          if (pagedSettings && actionId === "back") {
+            cancelSettingAdvance();
+            if (settingPage > 0) {
+              setSettingPage((page) => Math.max(0, page - 1));
+              return;
+            }
           }
           onAct(promptId, actionId, args);
         }}

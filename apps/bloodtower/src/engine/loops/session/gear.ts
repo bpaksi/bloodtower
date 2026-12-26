@@ -148,7 +148,10 @@ export const applyGear = (state: ShellState, event: GearEvent): ShellState => {
 
   if (event.action === "keep-volume") {
     const volume = isVolume(event.volume) ? event.volume : next.gearPreviewVolume;
-    if (isVolume(volume)) next.towerVolume = volume;
+    if (isVolume(volume)) {
+      next.towerVolume = volume;
+      next.keptVolume = volume;
+    }
     if (owns) next.gearPicked = `Volume ${next.towerVolume}`;
     return next;
   }
