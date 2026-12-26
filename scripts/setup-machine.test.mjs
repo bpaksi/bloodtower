@@ -122,6 +122,7 @@ const run = async (root, remotes, options = {}) => {
     selfRepo: options.selfRepo ?? repoRoot,
     dryRun: options.dryRun ?? false,
     log: (line) => lines.push(line),
+    ...(options.paint ? { paint: options.paint } : {}),
   });
   return { ...result, lines, text: lines.join("\n"), calls };
 };
@@ -683,6 +684,79 @@ describe("setupMachine", () => {
       const result = await run(root, own, { selfRepo: self });
       assert.match(result.text, /skip.*bloodtower.*runs from/);
       assert.equal(git(self, "rev-parse", "HEAD"), head);
+    });
+  });
+
+  describe("says how it went, in words and in colour", () => {
+    // The style in front of its text, as `[green]…`, so a test reads both.
+    const paint = (style, text) => `[${[style].flat().join(" ")}]${text}`;
+    const warned = async ({ sourceDir }) => ({
+      ok: true,
+      packId: sourceDir.split("-").at(-1),
+      errors: [],
+      warnings: [{ path: "assets.x", message: "plays nothing" }],
+    });
+    const STEPS = ["Folders", "Repos", "Install", "Packs", "Env template"];
+
+    test("green for each step and at the end, and yellow for a pack's warnings", async () => {
+      const root = join(freshDir("green"), "home");
+      const { lines, text } = await run(root, remotes, { paint, compile: warned });
+      for (const step of ["Tools", ...STEPS])
+        assert.ok(lines.includes(`  [green]✓ ${step}: OK`), step);
+      assert.equal(lines.at(-1), "[green bold]SUCCESS");
+      assert.match(
+        text,
+        /\[yellow\] {2}warning packs-src\/bloodtower-pack-base: assets\.x plays nothing/,
+      );
+      assert.doesNotMatch(text, /\[red/);
+    });
+
+    test("yellow, never green, for a repo that was left as it is, with what to do", async () => {
+      const root = join(freshDir("yellow"), "home");
+      await run(root, remotes, { compile: warned });
+      const selfRepo = join(root, "bloodtower");
+      const result = await run(root, remotes, { paint, compile: warned, selfRepo });
+      assert.equal(result.exitCode, 0);
+      assert.ok(result.lines.includes("  [yellow]! Repos: 1 left as it was"));
+      assert.ok(result.lines.includes("  [yellow]! Install: 1 left as it was"));
+      assert.ok(result.lines.includes("  [green]✓ Packs: OK"));
+      assert.match(result.text, /run there: git pull --ff-only && pnpm install/);
+      assert.equal(result.lines.at(-1), "[yellow bold]DONE, but 1 repo(s) were not updated.");
+    });
+
+    test("red for the step that failed and at the end, and the next steps are judged alone", async () => {
+      const root = join(freshDir("red"), "home");
+      const result = await run(root, remotes, {
+        paint,
+        compile: warned,
+        exec: (command) => {
+          if (command === "pnpm") throw new Error("install broke");
+        },
+      });
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.lines.includes("  [red]✗ Install: FAILED, 1 error(s)"));
+      assert.ok(result.lines.includes("  [green]✓ Packs: OK"));
+      assert.equal(result.lines.at(-1), "[red bold]FAILED with 1 error(s).");
+    });
+
+    test("red when a tool is missing, before anything is changed", async () => {
+      const root = join(freshDir("red-tool"), "home");
+      const probe = (tool) => (tool === "pnpm" ? undefined : okProbe(tool));
+      const { lines } = await run(root, remotes, { paint, probe });
+      assert.ok(lines.includes("  [red]✗ Tools: FAILED, 1 error(s)"));
+      assert.match(lines.at(-1), /^\[red bold\]\nFAILED before anything was changed/);
+    });
+
+    test("no colour codes when the output is not a terminal, unless asked for", () => {
+      const dry = (env) =>
+        spawnSync(process.execPath, [script, "--dry-run", "--root", freshDir("plain")], {
+          encoding: "utf8",
+          env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env },
+        }).stdout;
+      const plain = dry({});
+      assert.match(plain, /^SUCCESS|^FAILED/m);
+      assert.ok(!plain.includes("\u001b["));
+      assert.ok(dry({ FORCE_COLOR: "1" }).includes("\u001b["));
     });
   });
 
