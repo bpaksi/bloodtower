@@ -4,8 +4,8 @@
 // would accept), a `+refspec` or a target git resolves to main. It reads the command being run, not
 // text inside quoted arguments or a commit message, and looks past wrappers such as `timeout`,
 // `env -i`, `xargs` and `sudo -u <user>`.
-// A pack repo (`bpaksi/bloodtower-pack-*`) has no pull requests: there the few plain forms of a push
-// to main in `isPlainPush` are allowed.
+// A pack repo (`bpaksi/bloodtower-pack-*`) has no pull requests: there a
+// plain push to main is allowed (pack-work.mjs), never a forced one.
 // It applies only inside an agent session, detected via scripts/agent-session.mjs (Claude,
 // Codex, Antigravity); the pre-push hook (scripts/pre-push-guard.mjs) backs it up for tools
 // that run no PreToolUse hooks.
@@ -15,14 +15,13 @@ import { isAgentSession } from "../../scripts/agent-session.mjs";
 import {
   block,
   currentBranch,
-  defaultPushRemote,
   folderAt,
   gitCommand,
-  isPackWork,
   runGuard,
   UNKNOWN_FOLDER,
   walkCommands,
 } from "./lib.mjs";
+import { isPackWork } from "./pack-work.mjs";
 
 const WHY =
   "Agents never merge and never force-push or push to main (AGENTS.md, Rules). Push your own branch and open a PR; the merge-policy workflow or Bob merges it.";
@@ -251,16 +250,6 @@ const pushBreaksRule = (args, branchAt) => {
   return undefined;
 };
 
-const PLAIN_PUSH_FLAGS = new Set(["-u", "--set-upstream", "-q", "--quiet", "-v", "--dry-run"]);
-
-/** `git push` or `git push origin`, alone or with `main`, `HEAD` or `HEAD:main`, that goes to `origin`. */
-const isPlainPush = (args, folder) => {
-  const [remote = defaultPushRemote(folder), ...refs] = args.filter(
-    (word) => !PLAIN_PUSH_FLAGS.has(word),
-  );
-  return remote === "origin" && refs.length <= 1 && /^(|main|HEAD|HEAD:main)$/.test(refs[0] ?? "");
-};
-
 const check = (command, cwd, inPack = () => false) => {
   for (const { words, dir } of walkCommands(command, cwd)) {
     const { name, args } = unwrap(words);
@@ -279,8 +268,7 @@ const check = (command, cwd, inPack = () => false) => {
     const folder = git.dir ? folderAt(dir, git.dir, cwd) : dir;
     const branchAt = () => (folder === UNKNOWN_FOLDER ? "" : currentBranch(folder));
     const reason = pushBreaksRule(git.args, branchAt);
-    if (reason && isPlainPush(git.args, folder) && inPack()) continue;
-    if (reason) block(`${reason}. ${WHY}`);
+    if (reason && !inPack()) block(`${reason}. ${WHY}`);
   }
 };
 
