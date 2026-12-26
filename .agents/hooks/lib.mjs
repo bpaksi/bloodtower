@@ -40,6 +40,30 @@ export const repoRoot = (cwd) => git(cwd || ".", ["rev-parse", "--show-toplevel"
 /** What `currentBranch` returns when git gives no answer, so a guard can refuse instead of guessing. */
 export const UNKNOWN_BRANCH = "(unknown)";
 
+const PACK_REPO_URL =
+  /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)bpaksi\/bloodtower-pack-[a-z0-9-]+?(?:\.git)?\/?$/;
+
+/**
+ * Whether `cwd` is in a clone of a pack repo, `bpaksi/bloodtower-pack-*`. Packs have no pull requests:
+ * agents work on their `main` (Bob, 2026-12-25, docs/sdlc.md, Pack repos). Every address `origin`
+ * reads from and pushes to has to be a pack's, so no other repo passes for one.
+ */
+export const isPackRepo = (cwd) => {
+  const urls = [
+    git(cwd || ".", ["remote", "get-url", "--all", "origin"]),
+    git(cwd || ".", ["remote", "get-url", "--push", "--all", "origin"]),
+  ];
+  return urls.every(
+    (some) => some !== "" && some.split("\n").every((url) => PACK_REPO_URL.test(url)),
+  );
+};
+
+/** Whether a git command's own options (`--git-dir`, `-c remote…`) may point it at another repo. */
+export const pointsElsewhere = (words, sub) =>
+  words
+    .slice(0, words.indexOf(sub))
+    .some((word) => /^(-c$|--git-dir|--work-tree|--config-env|GIT_\w+=)/.test(word));
+
 /** The branch name, `""` in a repo with no commits yet, or `UNKNOWN_BRANCH` when git cannot say. */
 export const currentBranch = (cwd) => {
   const name = git(cwd || ".", ["rev-parse", "--abbrev-ref", "HEAD"]);
