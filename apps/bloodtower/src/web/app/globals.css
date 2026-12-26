@@ -695,7 +695,12 @@ button:has(> :is(.bt-lead-name, .bt-why)) {
 .bt-standby-art {
   position: absolute;
   inset: 0;
-  background: url("/landing/hero.webp") 71% top / cover no-repeat;
+  background:
+    var(
+      --bt-standby-painting,
+      radial-gradient(ellipse at 70% 20%, rgb(42 29 20 / 0.85), rgb(11 8 6 / 0.98) 72%)
+    )
+    71% top / cover no-repeat;
   animation: bt-standby-in 1.6s ease-out both;
 }
 

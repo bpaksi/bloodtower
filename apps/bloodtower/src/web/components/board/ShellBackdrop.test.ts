@@ -47,13 +47,14 @@ describe("the beat behind a page (#1330, #1331)", () => {
     });
   });
 
-  it("draws nothing while loading, the plain painting without a beat, and else the player", () => {
+  it("draws nothing while loading, a warning replacement without a beat, and else the player", () => {
     const draw = (shell: Shell) =>
       renderToStaticMarkup(createElement(ShellBackdrop, { shell, beat: "shell.landing" }));
     expect(draw({ kind: "loading" })).toBe(
       '<div class="bt-shell-backdrop" aria-hidden="true" data-shell="loading" data-beat="shell.landing"></div>',
     );
-    expect(draw({ kind: "plain", failed: false })).toContain('class="bt-shell-plain"');
+    expect(draw({ kind: "missing", failed: false })).toContain('class="bt-shell-missing"');
+    expect(draw({ kind: "missing", failed: true })).toContain('data-shell-missing="failed"');
     const { library } = packOf(fixture());
     const beat = draw({
       kind: "beat",
@@ -64,7 +65,7 @@ describe("the beat behind a page (#1330, #1331)", () => {
     });
     expect(beat).toContain('src="/p.webp"');
     expect(beat).toContain("stage-player");
-    expect(beat).not.toContain("bt-shell-plain");
+    expect(beat).not.toContain("bt-shell-missing");
   });
 });
 
@@ -155,9 +156,9 @@ it("the TV lantern wavers smoothly, and small glows keep their steps (#1335)", (
   expect(css).toMatch(/bt-candle [^;]*steps\(/u);
 });
 
-it("the flicker, mist and bat code that beats replaced is gone (#1335, #72)", () => {
+it("the flicker, mist, bat code, and legacy landing stills are gone (#1335, #72, #1361)", () => {
   const gone =
-    /bt-title-window-flicker|bt-window-flicker|bt-window-flare|bt-motion-flicker|bt-packed-glow-flicker|bt-window-glow|bt-title-mist|bt-title-bats|TitleMist|InkBats|window-mask|window-glow|window-silhouette|tower-mask/u;
+    /bt-title-window-flicker|bt-window-flicker|bt-window-flare|bt-motion-flicker|bt-packed-glow-flicker|bt-window-glow|bt-title-mist|bt-title-bats|TitleMist|InkBats|window-mask|window-glow|window-silhouette|tower-mask|\/landing\/hero\.webp|\/landing\/title-hero\.jpg/u;
   const files = ["app", "components", "lib", "styles"].flatMap((folder) =>
     readdirSync(join(WEB, folder), { recursive: true, encoding: "utf8" })
       .filter((file) => /\.(tsx?|css)$/u.test(file) && !/\.test\.tsx?$/u.test(file))

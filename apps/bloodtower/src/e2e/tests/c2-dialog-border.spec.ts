@@ -160,9 +160,10 @@ test(
               `${screen}: v4.1 bronze frame shell`,
             ).toBeVisible();
           } else {
-            expect(geo.background, `${screen}: landing painting on the board`).toContain(
-              "/landing/hero.webp",
-            );
+            await expect(
+              board.locator(".bt-board-backdrop .bt-shell-backdrop"),
+              `${screen}: base-pack shell backdrop on startup screens`,
+            ).toHaveCount(1);
           }
           const boardArea = geo.board.width * geo.board.height;
           for (const frame of geo.frames) {
