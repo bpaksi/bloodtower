@@ -8,6 +8,12 @@
 | Status | Building 1.0 in four milestones, C2 to C5: [plans/1.0-milestones.md](plans/1.0-milestones.md). C1 was signed off on 2026-10-31. C2 (session shell) and C3 (a full game, The Ruined Keep) are in progress; the A1 asset adapter's steps 1 to 8 are merged. Each plan's Results section is the record. |
 | Disposable? | No. |
 
+## Homage to *Return to Dark Tower*
+
+This app is a fan-made game for the physical *Return to Dark Tower* tower. *Return to Dark Tower* is © Restoration Games. We honour that game and the nights it makes possible. We are not Restoration Games, we are not endorsed by them, and this app is not a copy of their product.
+
+The TV, the iPad, and the packs use original Bloodtower pictures and sound, or open-source material with the credit its licence requires. Restoration Games artwork, card scans, board photos, rulebook pages, app screens, music, and sound do not go in this app. The repo licence record is [docs/licensing.md](../../docs/licensing.md). The fonts this app ships are SIL Open Font License 1.1; the copyright notice and licence sit beside the `.ttf` files.
+
 The Mac runs this host. The Story board is display-only at `/board`. Hero devices use `/join` and `/device`. Those pages open `/ws` on this host. The tower is `@dark-tower/tower` (mock in CI and e2e). Nothing connects, calibrates, or reconnects until a joined device wins that press, and no light or drum is sent automatically.
 
 With the mock Tower (`MOCK=1`), drop a skull into it with `curl -X POST http://localhost:<port>/mock/skull`.
