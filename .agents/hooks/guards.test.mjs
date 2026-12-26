@@ -322,6 +322,110 @@ describe("no-main-commit", () => {
     assert.equal(shell("no-main-commit", "git status", tmp), ALLOWED);
   });
 
+  describe("in a pack repo, which has no pull requests", () => {
+    const packUrl = "https://github.com/bpaksi/bloodtower-pack-base.git";
+    const withOrigin = (name, url, pushUrl) => {
+      const dir = makeRepo(name, "main");
+      gitIn(dir, "remote", "add", "origin", url);
+      if (pushUrl) gitIn(dir, "remote", "set-url", "--push", "origin", pushUrl);
+      return dir;
+    };
+    let pack;
+    before(() => {
+      pack = withOrigin("pack", packUrl);
+    });
+    const inPack = (hook, command) => shell(hook, command, pack);
+
+    cases("no-main-commit", inPack, ALLOWED, [
+      "git pull --ff-only",
+      "git add . && git commit -m x",
+      "git merge origin/main",
+      "git revert HEAD",
+      "git push origin HEAD:main",
+      "git switch main && git pull --ff-only",
+      "git commit -m 'it is $5 (or 6) # not {7}'",
+      "git commit -am x > /dev/null 2>&1; git status",
+      "git add .\ngit commit --amend --no-edit\n",
+      'git add assets/*.webp && git commit -m "feat: a sound (#12)" | tail -3',
+      "pnpm pack:check . && git commit -F /tmp/message.txt && git push origin main",
+    ]);
+    cases("no-main-commit", inPack, BLOCKED, [
+      "git commit --no-verify -m x",
+      "git reset --hard HEAD~1",
+      "git branch -D main",
+      "git update-ref refs/heads/main HEAD",
+      "git fetch . feat/x:main",
+      `git -C ${"$"}{HERE} commit -m x`,
+      "git rebase --onto HEAD~1 HEAD",
+      "git config core.hooksPath /dev/null && git commit -m x",
+      "git remote set-url origin /game && git commit -m x",
+      "LEFTHOOK=0 git commit -m x",
+      "(git commit -m x)",
+      "env git commit -m x",
+      "git commit -mfeat -n",
+      "git commit {-n,-m} x",
+      "git pull . +HEAD~1:main",
+      "git switch -C main HEAD~1 && git commit -m x",
+      "git commit -m x &",
+    ]);
+
+    it("does not reach another repo on main when the folder is not certain", () => {
+      for (const command of [
+        `cd /nope && cd ${pack}; git commit -m x`,
+        `false && cd ${pack}; git commit -m x`,
+        `cd ${pack}; git commit -m x`,
+        `cd ${pack} | true; git commit -m x`,
+        `git -C ${pack} status; git commit -m x`,
+        `cd ${pack} && git status & git commit -m x`,
+        `cd ${pack} 2>/no/such/x && git status; git commit -m x`,
+        `cd ${pack} && git status || git commit -m x`,
+        `cd\u00a0${pack} && git status; git commit -m x`,
+      ]) {
+        assert.equal(shell("no-main-commit", command, onMain), BLOCKED, command);
+      }
+      for (const command of [
+        `for r in ${onMain} ${pack}; do cd "$r"; git commit -m x; done`,
+        `pushd ${onMain} && git commit -m x`,
+        `{ cd ${onMain}; git commit -m x; }`,
+        `cd ${onMain} && git commit -m x`,
+        `(cd ${onMain} && git commit -m x)`,
+        `export GIT_DIR=${onMain}/.git; git commit -m x`,
+        `GIT_DIR=${onMain}/.git git commit -m x`,
+        `git -C ${onMain} -C . commit -m x`,
+        `git status # Bob's picks\ncd ${onMain} # that's the game\ngit commit -m x`,
+      ]) {
+        assert.equal(shell("no-main-commit", command, pack), BLOCKED, command);
+      }
+    });
+
+    it("never takes a checkout of the game for a pack, whatever its origin says", () => {
+      const posing = withOrigin("posing", packUrl);
+      mkdirSync(join(posing, "apps/bloodtower"), { recursive: true });
+      assert.equal(shell("no-main-commit", "git commit -m x", posing), BLOCKED);
+    });
+
+    it("follows -C and cd into it, and back out to a repo on main", () => {
+      assert.equal(shell("no-main-commit", `git -C ${pack} pull`, onFeature), ALLOWED);
+      assert.equal(shell("no-main-commit", `cd ${pack} && git commit -m x`, onMain), ALLOWED);
+      assert.equal(shell("no-main-commit", `git -C ${onMain} commit -m x`, pack), BLOCKED);
+      const elsewhere = `git --git-dir=${onMain}/.git commit -m x`;
+      assert.equal(shell("no-main-commit", elsewhere, pack), BLOCKED);
+    });
+
+    it("takes no other repo for a pack", () => {
+      const game = "https://github.com/bpaksi/bloodtower.git";
+      for (const [name, url, pushUrl] of [
+        ["game", game],
+        ["someone-else", "https://github.com/other/bloodtower-pack-base.git"],
+        ["look-alike", "https://example.com/github.com/bpaksi/bloodtower-pack-base.git"],
+        ["pushes-to-the-game", packUrl, game],
+      ]) {
+        const dir = withOrigin(name, url, pushUrl);
+        assert.equal(shell("no-main-commit", "git commit -m x", dir), BLOCKED, name);
+      }
+    });
+  });
+
   it("allows the first commit in a repo that has none yet", () => {
     const empty = join(tmp, "empty");
     mkdirSync(empty);

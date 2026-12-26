@@ -1,4 +1,5 @@
 // PreToolUse (Bash): Claude never creates commits on main or moves it. Changes reach main by squash-merged PR.
+// A pack repo (`bpaksi/bloodtower-pack-*`) has no pull requests, so plain work there may (pack-work.mjs).
 // On every branch, a commit may not skip the pre-commit check.
 import {
   block,
@@ -12,6 +13,7 @@ import {
   UNKNOWN_BRANCH,
   walkCommands,
 } from "./lib.mjs";
+import { isPackWork } from "./pack-work.mjs";
 
 const WHY =
   "Work on a <type>/<app>-<slug> branch and open a PR; main changes only by merged PR (docs/sdlc.md).";
@@ -83,6 +85,12 @@ const branchAfterSwitch = (sub, args, cwd) => {
 
 runGuard("no-main-commit", (input) => {
   const command = input.tool_input?.command ?? "";
+  // Asked only about a command that would be refused.
+  let packWork;
+  const inPack = () => {
+    packWork ??= isPackWork(command, input.cwd);
+    return packWork;
+  };
   // The branch of each repo the command touches, read once and then moved by `git checkout` and
   // `git switch`, so it is right at each step. `dir` already follows `cd`.
   const branches = new Map();
@@ -118,18 +126,20 @@ runGuard("no-main-commit", (input) => {
       continue;
     }
 
-    if (here === UNKNOWN_BRANCH && COMMITTING.has(sub)) {
+    if (here === UNKNOWN_BRANCH && COMMITTING.has(sub) && !inPack()) {
       block(
         `git ${sub}: git could not say which branch this is, so it may be main. Run it from the repo folder or with git -C <path>. ${WHY}`,
       );
     }
-    if (mayBeMain && here !== "main" && COMMITTING.has(sub)) {
+    if (mayBeMain && here !== "main" && COMMITTING.has(sub) && !inPack()) {
       block(
         `git ${sub}: the folder this runs in is not certain, and one it may run in is on main. Run it from the repo folder or with git -C <path>. ${WHY}`,
       );
     }
     if (here === "main") {
-      if (COMMITTING.has(sub)) block(`git ${sub} would create commits on main. ${WHY}`);
+      if (COMMITTING.has(sub) && !inPack()) {
+        block(`git ${sub} would create commits on main. ${WHY}`);
+      }
       if (sub === "reset" && args.some((word) => RESET_MODES.has(word))) {
         block(`git reset would move main. ${WHY}`);
       }
@@ -148,7 +158,9 @@ runGuard("no-main-commit", (input) => {
     }
     if (
       (sub === "push" || sub === "fetch") &&
-      args.some((word) => /:(refs\/heads\/)?main$/.test(word))
+      args.some((word) => /:(refs\/heads\/)?main$/.test(word)) &&
+      // no-agent-merge reads a pack's push more closely.
+      !(sub === "push" && inPack())
     ) {
       block(`git ${sub} with a refspec ending in :main would move main. ${WHY}`);
     }
