@@ -48,11 +48,16 @@ window.fetch = async (...request) => {
   }
 };
 
+const resolveShotUrl = (file: string) => `/${file.split("/").map(encodeURIComponent).join("/")}`;
+const batsAsset = beat.assets["data.bats"];
 const library: StageLibrary = {
   assets: beat.assets,
   characters: beat.characters,
-  batsUrl: "/landing/bats.json",
-  resolveUrl: (file) => `/${file.split("/").map(encodeURIComponent).join("/")}`,
+  batsUrl:
+    batsAsset?.type === "atomic" && batsAsset.file !== undefined
+      ? resolveShotUrl(batsAsset.file)
+      : "/bats/bats.json",
+  resolveUrl: resolveShotUrl,
   loadLineTiming: async (file) => own(beat.timings, file),
 };
 

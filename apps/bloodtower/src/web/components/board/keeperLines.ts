@@ -1,9 +1,14 @@
 import { displayCaption } from "../../lib/caption.ts";
+import { pageServerOrigin } from "../../lib/serverOrigin.ts";
 
-/** README F-10 Keeper lines. Line ids live in the avatar manifest, not the pack schema. */
+/** README F-10 Keeper lines. Line ids live in the base pack's Keeper avatar manifest (#1362). */
 export const KEEPER_MOMENT_ID = "grey-stair.03";
 
-export const KEEPER_BASE_URL = "/avatars/keeper/";
+export const KEEPER_BASE_URL = "/packs/base/media/media/base/assets/keeper/";
+
+/** Base-pack Keeper folder URL, anchored to the session host for cross-origin dev. */
+export const keeperBaseUrl = (origin: string = pageServerOrigin()): string =>
+  `${origin}${KEEPER_BASE_URL}`;
 
 export const KEEPER_LINE_IDS = ["ts-keeper-001", "ts-keeper-002", "ts-keeper-003"] as const;
 

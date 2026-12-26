@@ -2979,6 +2979,144 @@
       "ending": {
         "kind": "loop"
       }
+    },
+    "amb.signature-bed": {
+      "type": "atomic",
+      "kind": "ambient",
+      "file": "audio/signature-bed.m4a",
+      "status": "final"
+    },
+    "mus.motif-soft": {
+      "type": "atomic",
+      "kind": "music",
+      "file": "audio/motif-soft.m4a",
+      "status": "final"
+    },
+    "snd.motif-sting": {
+      "type": "atomic",
+      "kind": "sfx",
+      "file": "audio/motif-sting.m4a",
+      "status": "final"
+    },
+    "data.bats": {
+      "type": "atomic",
+      "kind": "data",
+      "file": "assets/bats/bats.json",
+      "status": "final"
+    },
+    "img.bats-a": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bats/bat-a-sheet.webp",
+      "status": "final"
+    },
+    "img.bats-b": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/bats/bat-b-sheet.webp",
+      "status": "final"
+    },
+    "data.keeper-manifest": {
+      "type": "atomic",
+      "kind": "data",
+      "file": "assets/keeper/manifest.json",
+      "status": "final"
+    },
+    "data.keeper-anchor": {
+      "type": "atomic",
+      "kind": "data",
+      "file": "assets/keeper/anchor.json",
+      "status": "final"
+    },
+    "por.keeper": {
+      "type": "atomic",
+      "kind": "portrait",
+      "file": "assets/keeper/portrait.png",
+      "status": "final"
+    },
+    "img.keeper-mouth-ah": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/keeper/mouths/AH.png",
+      "status": "final"
+    },
+    "img.keeper-mouth-cons-ee": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/keeper/mouths/CONS-EE.png",
+      "status": "final"
+    },
+    "img.keeper-mouth-eh-ae": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/keeper/mouths/EH-AE.png",
+      "status": "final"
+    },
+    "img.keeper-mouth-fv": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/keeper/mouths/FV.png",
+      "status": "final"
+    },
+    "img.keeper-mouth-mbp": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/keeper/mouths/MBP.png",
+      "status": "final"
+    },
+    "img.keeper-mouth-oh-er": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/keeper/mouths/OH-ER.png",
+      "status": "final"
+    },
+    "img.keeper-mouth-oo-w": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/keeper/mouths/OO-W.png",
+      "status": "final"
+    },
+    "img.keeper-mouth-rest": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/keeper/mouths/REST.png",
+      "status": "final"
+    },
+    "vo.keeper-001": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/keeper/lines/ts-keeper-001.m4a",
+      "status": "final"
+    },
+    "vo.keeper-002": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/keeper/lines/ts-keeper-002.m4a",
+      "status": "final"
+    },
+    "vo.keeper-003": {
+      "type": "atomic",
+      "kind": "voice",
+      "file": "assets/keeper/lines/ts-keeper-003.m4a",
+      "status": "final"
+    },
+    "data.keeper-001": {
+      "type": "atomic",
+      "kind": "data",
+      "file": "assets/keeper/lines/ts-keeper-001.json",
+      "status": "final"
+    },
+    "data.keeper-002": {
+      "type": "atomic",
+      "kind": "data",
+      "file": "assets/keeper/lines/ts-keeper-002.json",
+      "status": "final"
+    },
+    "data.keeper-003": {
+      "type": "atomic",
+      "kind": "data",
+      "file": "assets/keeper/lines/ts-keeper-003.json",
+      "status": "final"
     }
   },
   "building_types": [

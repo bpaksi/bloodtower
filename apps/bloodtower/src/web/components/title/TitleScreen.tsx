@@ -7,6 +7,7 @@ import { useOpenBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
+import { keeperBaseUrl } from "../board/keeperLines.ts";
 import { type Shell, ShellBackdrop, useShellBackdrop } from "../board/ShellBackdrop.tsx";
 import { SoundDialog } from "../board/SoundDialog.tsx";
 import "../../styles/title-screen.css";
@@ -119,6 +120,7 @@ export function TitleScreen() {
   const [introOpen, setIntroOpen] = useState(false);
   const [introState, setIntroState] = useState<IntroState>("idle");
   const [introError, setIntroError] = useState<string | null>(null);
+  const [keeperPortraitBroken, setKeeperPortraitBroken] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const introButtonRef = useRef<HTMLButtonElement | null>(null);
   // Only the Mac at the TV plays sound, so only it draws the switch.
@@ -240,7 +242,26 @@ export function TitleScreen() {
         <p className="bt-title-kicker">Return to Dark Tower</p>
         <div className="bt-title-seal">
           <BloodTowerBanner />
-          <img src="/avatars/keeper/portrait.png" alt="The Keeper" width={64} height={64} />
+          {/* @bt-visual-ignore: hides broken Keeper portrait on base-pack load failure, not a screen variant */}
+          {keeperPortraitBroken ? null : (
+            // biome-ignore lint/performance/noImgElement: base-pack Keeper portrait on the session host
+            <img
+              src={`${keeperBaseUrl()}portrait.png`}
+              alt="The Keeper"
+              width={64}
+              height={64}
+              onError={() => {
+                setKeeperPortraitBroken(true);
+                void reportPageLog({
+                  level: "error",
+                  code: "keeper-portrait",
+                  message: "The Keeper portrait could not be loaded from the base pack.",
+                  source: "board",
+                  screen: "title",
+                });
+              }}
+            />
+          )}
         </div>
         <p className="bt-title-omen">
           “We left a light in the window.

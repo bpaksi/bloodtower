@@ -19,8 +19,8 @@ import {
   pointAt,
 } from "./bats.ts";
 
-const PUBLIC = resolve(import.meta.dirname, "../../../../apps/bloodtower/public");
-const raw: unknown = JSON.parse(readFileSync(resolve(PUBLIC, "landing/bats.json"), "utf8"));
+const BATS_DIR = resolve(import.meta.dirname, "../../../../packs/fixture/base/assets/bats");
+const raw: unknown = JSON.parse(readFileSync(resolve(BATS_DIR, "bats.json"), "utf8"));
 const config = parseBatsConfig(raw);
 const { uiKeepOut } = raw as {
   uiKeepOut: { rectsHeroNormalized: Record<string, [number, number, number, number]> };
@@ -39,11 +39,11 @@ const flown = (page: { width: number; height: number }) =>
   config.paths.filter((one) => pathFits(config, one, page)).map((one) => one.id);
 
 describe("bats.json", () => {
-  it("names three paths whose sheets are in the web build", () => {
+  it("names three paths whose sheets are in the base pack", () => {
     expect(config.paths.map((one) => one.id)).toEqual(["emerge", "return", "turn"]);
     for (const { sprite } of config.paths) {
       const sheet = config.sprites[sprite]?.webp ?? "";
-      expect(readFileSync(resolve(PUBLIC, sheet.slice(1))).toString("latin1", 0, 4)).toBe("RIFF");
+      expect(readFileSync(resolve(BATS_DIR, sheet)).toString("latin1", 0, 4)).toBe("RIFF");
     }
   });
 

@@ -16,10 +16,10 @@ import { reportPageLog } from "../../lib/pageLog.ts";
 import { AssetIdLabel } from "./AssetIdLabel.tsx";
 import { KeeperBoardCaption } from "./KeeperBoardCaption.tsx";
 import {
-  KEEPER_BASE_URL,
   KEEPER_LINE_IDS,
   KEEPER_LINE_TEXT,
   type KeeperLineId,
+  keeperBaseUrl,
   keeperCaption,
 } from "./keeperLines.ts";
 
@@ -65,9 +65,11 @@ export function KeeperScene({
   const [captionsEnabled, setCaptionsEnabled] = useState(() => readBoardCaptionsEnabled());
   const plateRef = useRef<HTMLDivElement>(null);
 
+  const baseUrl = keeperBaseUrl();
+
   useEffect(() => {
     let cancelled = false;
-    void fetch(`${KEEPER_BASE_URL}manifest.json`)
+    void fetch(`${baseUrl}manifest.json`)
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
@@ -75,7 +77,7 @@ export function KeeperScene({
       .then((json: unknown) => {
         const parsed = avatarManifestSchema.parse(json);
         if (cancelled) return;
-        preloadMouths(parsed, KEEPER_BASE_URL);
+        preloadMouths(parsed, baseUrl);
         setManifest(parsed);
       })
       .catch((error: unknown) => {
@@ -90,7 +92,7 @@ export function KeeperScene({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [baseUrl]);
 
   // The talking face makes its own audio element and has no level of its own.
   useLayoutEffect(() => {
@@ -149,7 +151,7 @@ export function KeeperScene({
           lineId={lineId}
           scriptText={scriptText}
           audioPath={manifestLine?.audio}
-          baseUrl={KEEPER_BASE_URL}
+          baseUrl={baseUrl}
           enabled={captionsEnabled}
           plateRef={plateRef}
         />
@@ -182,7 +184,7 @@ export function KeeperScene({
         className="bt-keeper-avatar"
         manifest={manifest}
         lineId={lineId}
-        baseUrl={KEEPER_BASE_URL}
+        baseUrl={baseUrl}
         onError={fail}
         onEnd={() => onLineEnded?.(keeperLine)}
       />

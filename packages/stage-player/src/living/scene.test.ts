@@ -12,7 +12,7 @@ import { type LivingPicture, type SceneInput, STILL_SECONDS, sceneAt } from "./s
 const bats = parseBatsConfig(
   JSON.parse(
     readFileSync(
-      new URL("../../../../apps/bloodtower/public/landing/bats.json", import.meta.url),
+      new URL("../../../../packs/fixture/base/assets/bats/bats.json", import.meta.url),
       "utf8",
     ),
   ),

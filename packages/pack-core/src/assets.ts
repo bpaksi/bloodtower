@@ -21,6 +21,7 @@ export const atomicKindSchema = z.enum([
   "music",
   "tower_cue",
   "caption",
+  "data",
 ]);
 export type AtomicKind = z.infer<typeof atomicKindSchema>;
 

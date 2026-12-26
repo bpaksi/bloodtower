@@ -9,7 +9,7 @@ import {
 } from "./mixer.ts";
 import type { AudioFile } from "./tracks.ts";
 
-const bed: AudioFile = { url: "/audio/signature/signature-bed.m4a", frames: 5_472_000 };
+const bed: AudioFile = { url: "/packs/base/audio/signature-bed.m4a", frames: 5_472_000 };
 const startup: AudioFile = { url: "/packs/test/audio/startup-ambient.m4a", frames: 4_608_000 };
 const waiting: AudioFile = { url: "/packs/test/audio/pg-music.m4a", frames: 7_200_000 };
 

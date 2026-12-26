@@ -211,14 +211,17 @@ async function openServer(packDir, cacheDir, beat) {
       {
         name: "beat",
         configureServer(vite) {
-          // The bats are the game's own, and no pack has them.
-          vite.middlewares.use("/landing", (request, response, next) => {
+          // Serve the base pack's bats config and sprite sheets for packs without their own.
+          vite.middlewares.use("/bats", (request, response, next) => {
             const name = new URL(request.url, "http://127.0.0.1").pathname.slice(1);
-            if (!/^(?:bats\/)?[\w-]+\.(?:json|webp|png)$/.test(name)) return next();
-            readFile(join(ROOT, "apps", "bloodtower", "public", "landing", name)).then((file) => {
-              response.setHeader("content-type", BAT_TYPES[extname(name)]);
-              response.end(file);
-            }, next);
+            if (!/^[\w-]+\.(?:json|webp|png)$/.test(name)) return next();
+            readFile(join(ROOT, "packs", "fixture", "base", "assets", "bats", name)).then(
+              (file) => {
+                response.setHeader("content-type", BAT_TYPES[extname(name)]);
+                response.end(file);
+              },
+              next,
+            );
           });
           vite.middlewares.use("/beat.json", (_request, response) => {
             response.setHeader("content-type", "application/json");
