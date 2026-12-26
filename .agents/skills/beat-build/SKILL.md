@@ -144,7 +144,7 @@ pnpm -s beat effect "$PACK" "$BEAT" mist --picture road --over 1 --place 0:0.6:1
 # From 4 s until the picture ends, or --for 3s.
 pnpm -s beat effect "$PACK" "$BEAT" light --picture road --mask mask.road-lamp --at 4s --base "$BASE"
 # A new cue, always a draft. A cue that is there needs only its id and --at.
-pnpm -s beat tower "$PACK" "$BEAT" tower.wolves --at 3s --sound 74 --base "$BASE"
+pnpm -s beat tower "$PACK" "$BEAT" tower.far-wolves --at 3s --sound 74 --base "$BASE"
 pnpm -s beat tower "$PACK" "$BEAT" tower.dread --at 6s --for 4s --sequence dungeonIdle --base "$BASE"
 pnpm -s beat ending "$PACK" "$BEAT" go-to chapter-4 --in crossfade --in-for 1s --base "$BASE"
 ```

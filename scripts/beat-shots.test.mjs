@@ -23,16 +23,20 @@ const road = { clip: "road", opacity: 1, living: true };
 
 describe("effectsAt", () => {
   it("lists each effect that is on, up to the moment it ends", () => {
-    const at = (ms) => effectsAt(timeline, ms, [road]).map((one) => one.clip);
+    const at = (ms) => effectsAt(timeline, timeline, ms, [road]).map((one) => one.clip);
     assert.deepEqual(at(1999), ["fire", "bats"]);
     assert.deepEqual(at(2000), ["fire", "far", "bats"]);
     assert.deepEqual(at(5000), ["fire", "bats"]);
-    assert.ok(effectsAt(timeline, 0, [road]).every((one) => one.drawn));
+    assert.ok(effectsAt(timeline, timeline, 0, [road]).every((one) => one.drawn));
   });
 
   it("says why one was not drawn", () => {
     const why = (pictures, problems) =>
-      effectsAt(timeline, 0, pictures, problems).map((one) => [one.clip, one.drawn, one.why]);
+      effectsAt(timeline, timeline, 0, pictures, problems).map((one) => [
+        one.clip,
+        one.drawn,
+        one.why,
+      ]);
     const flat = "the picture was drawn without its effects";
     assert.deepEqual(why([{ ...road, living: false }]), [
       ["fire", false, flat],
@@ -47,14 +51,38 @@ describe("effectsAt", () => {
   });
 });
 
+it("names an effect the compiler left out, one at no strength, and one the card had no room for", () => {
+  const water = { id: "water", track: "visual", kind: "water", picture: "road", mask: "mask.pond" };
+  const own = { ...timeline, clips: [...timeline.clips, water] };
+  const last = (written, played, problems) =>
+    effectsAt(written, played, 0, [road], problems).find((one) => one.clip === "water");
+  assert.match(last(own, timeline).why, /its mask mask\.pond has no picture yet/);
+  assert.equal(last(own, own).drawn, true);
+  const weak = { ...timeline, clips: [timeline.clips[0], { ...water, strength: 0 }] };
+  assert.equal(last(weak, weak).why, "its strength is 0");
+  const message =
+    "stage-player: `/road.webp water` has more masked effects than the card can draw.";
+  assert.equal(last(own, own, [{ message }]).why, message);
+  const lost = "stage-player: picture `/media/p/pond.png` could not be loaded.";
+  const [found] = effectsAt(own, own, 0, [road], [{ message: lost }], (id) =>
+    id === "mask.pond" ? "/media/p/pond.png" : undefined,
+  ).filter((one) => !one.drawn);
+  assert.deepEqual([found.clip, found.why], ["water", lost]);
+});
+
+it("keeps the effects on at the beat's last moment, where it holds", () => {
+  const at = effectsAt(timeline, timeline, 10_000, [road]).map((one) => one.clip);
+  assert.deepEqual(at, ["fire", "bats"]);
+});
+
 it("puts a shot's effects in words", () => {
   assert.equal(effectWords([]), "");
   assert.equal(
-    effectWords(effectsAt(timeline, 3000, [road])),
+    effectWords(effectsAt(timeline, timeline, 3000, [road])),
     "effects: fire, far (mist), bats now and then",
   );
   assert.match(
-    effectWords(effectsAt(timeline, 3000, [])),
+    effectWords(effectsAt(timeline, timeline, 3000, [])),
     /^NOT DRAWN: fire, its picture road is not on show {2}NOT DRAWN: far \(mist\)/,
   );
 });

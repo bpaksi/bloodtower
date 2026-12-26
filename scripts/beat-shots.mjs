@@ -22,7 +22,7 @@ import {
   reportBeat,
   STUDIO_CODE,
   StudioError,
-  timelineId as timelineOf,
+  timelineId,
 } from "../packages/pack-core/src/studio/index.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -56,27 +56,68 @@ export function defaultMoments(timeline) {
   return [...moments].sort((a, b) => a - b);
 }
 
+/** The one timeline a beat plays. A chain has no clock, so it has no moments to stand at. */
+function timelineOf(pack, beat) {
+  try {
+    return timelineId(pack, beat);
+  } catch (error) {
+    throw error instanceof StudioError && error.code === STUDIO_CODE.badAdd
+      ? refuse(error.message)
+      : error;
+  }
+}
+
 /** An effect that shows only now and then, so a shot may have it on and nothing to see. */
 const CROSSES = new Set(["figure", "bats"]);
 
+/** Where the page fetches a compiled asset's file, as its `resolveUrl` says it. */
+const urlIn = (assets) => (id) =>
+  assets[id]?.file === undefined
+    ? undefined
+    : `/${assets[id].file.split("/").map(encodeURIComponent).join("/")}`;
+
 /**
- * Every effect that is on at a moment, and whether it was drawn. `pictures` is what the page says is
- * on show, and `problems` what the player told. One that is not drawn always says why.
+ * What the player told about one effect: no bats, a mask or a fire that did not load, or more effects
+ * than the graphics card can draw.
  */
-export function effectsAt(timeline, atMs, pictures, problems = []) {
+const toldOf = (clip, problems, urlOf) =>
+  problems.find(
+    ({ message }) =>
+      (clip.kind === "bats" && /\bbats\b/.test(message)) ||
+      [clip.mask, clip.art].some((id) => id && message.includes(`\`${urlOf(id)}\``)) ||
+      (message.includes("more masked effects") && message.includes(` ${clip.id}\``)),
+  )?.message;
+
+/**
+ * Every effect that is on at a moment, and whether it was drawn. `timeline` is the pack's own, and
+ * `played` the compiled one, which leaves out an effect whose mask has no picture. `pictures` is what
+ * the page says is on show, and `problems` what the player told. One that is not drawn always says why.
+ */
+export function effectsAt(
+  timeline,
+  played,
+  atMs,
+  pictures,
+  problems = [],
+  urlOf = () => undefined,
+) {
+  const kept = new Set(played.clips.map((clip) => clip.id));
+  // At its last moment the beat holds, and the effects that ran to the end stay on.
+  const over = (endMs) => atMs >= endMs && !(atMs === timeline.durationMs && endMs === atMs);
   return timeline.clips.flatMap((clip) => {
     if (clip.track !== "visual") return [];
     const window = clipWindow(timeline, clip);
-    if (window === undefined || atMs < window.startMs || atMs >= window.endMs) return [];
+    if (window === undefined || atMs < window.startMs || over(window.endMs)) return [];
     const shown = pictures.find((one) => one.clip === clip.picture);
-    const bats =
-      clip.kind === "bats" ? problems.find((one) => /\bbats\b/.test(one.message)) : undefined;
-    const why =
-      shown === undefined
-        ? `its picture ${clip.picture} is not on show`
-        : shown.living !== true
-          ? "the picture was drawn without its effects"
-          : bats?.message;
+    const why = !kept.has(clip.id)
+      ? `the game leaves it out, since ${clip.mask === undefined ? "the compiler did" : `its mask ${clip.mask} has no picture yet`}`
+      : clip.strength === 0
+        ? "its strength is 0"
+        : shown === undefined
+          ? `its picture ${clip.picture} is not on show`
+          : shown.living !== true
+            ? "the picture was drawn without its effects"
+            : toldOf(clip, problems, urlOf);
     return [
       {
         clip: clip.id,
@@ -226,8 +267,8 @@ async function drawSheet(context, folder, title, shots) {
  * Returns the report that is also written to `shots.json`.
  */
 export async function takeShots(pack, beat, { moments, out, size }) {
-  const timelineId = timelineOf(pack, beat);
-  const { durationMs } = pack.merged.assets[timelineId];
+  const ref = timelineOf(pack, beat);
+  const { durationMs } = pack.merged.assets[ref];
   const late = moments?.find((ms) => ms > durationMs);
   if (late !== undefined) {
     throw refuse(
@@ -248,7 +289,7 @@ export async function takeShots(pack, beat, { moments, out, size }) {
       throw refuse(`the pack does not compile, so it cannot be played:\n${lines.join("\n")}`);
     }
     const manifest = JSON.parse(await readFile(join(compiled.outPath, "manifest.json"), "utf8"));
-    const timeline = manifest.assets[timelineId];
+    const timeline = manifest.assets[ref];
     const { server, origin } = await openServer(compiled.outPath, join(work, "vite"), {
       timeline,
       assets: manifest.assets,
@@ -289,10 +330,17 @@ export async function takeShots(pack, beat, { moments, out, size }) {
       ...failures.map((message) => ({ code: "PAGE", message })),
     ];
     for (const shot of shots) {
-      shot.effects = effectsAt(timeline, shot.atMs, shot.pictures, problems);
+      shot.effects = effectsAt(
+        pack.merged.assets[ref],
+        timeline,
+        shot.atMs,
+        shot.pictures,
+        problems,
+        urlIn(manifest.assets),
+      );
     }
-    await drawSheet(context, folder, sheetTitle(beat, timelineId, timeline), shots);
-    const { parts } = await reportBeat(pack, timelineId);
+    await drawSheet(context, folder, sheetTitle(beat, ref, timeline), shots);
+    const { parts } = await reportBeat(pack, ref);
     const tower = parts[0].clips
       .filter((clip) => clip.track === "tower")
       .map(({ id, startMs, endMs, what, pieces }) => ({
@@ -305,7 +353,7 @@ export async function takeShots(pack, beat, { moments, out, size }) {
     const ending = timeline.ending ?? { kind: "hold" };
     const report = {
       beat,
-      timeline: timelineId,
+      timeline: ref,
       durationMs,
       ending,
       size,
