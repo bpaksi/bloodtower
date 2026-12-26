@@ -6,6 +6,7 @@ import {
   applyLabels,
   autoMerges,
   BOB_AFTER_REVERT,
+  carryForwardAncestors,
   classify,
   cleanMergeAncestors,
   digestWindow,
@@ -1599,6 +1600,111 @@ describe("merge-policy clean-merge approval carry-forward (#923)", () => {
 
     const dirtyGit = (args) => (args[0] === "merge-tree" ? "f".repeat(40) : git(args));
     assert.deepEqual(cleanMergeAncestors(HEAD, dirtyGit), []);
+  });
+
+  it("carryForwardAncestors carries forward verified non-sensitive test-only follow-up commits", () => {
+    const OLDER = "e".repeat(40);
+    const makeGit = (nameStatus, diffText) => (args) => {
+      if (args[0] === "rev-list" && args[4] === HEAD) return `${HEAD} ${OLD}`;
+      if (args[0] === "rev-list" && args[4] === OLD) return `${OLD} ${OLDER}`;
+      if (args[0] === "diff-tree" && args[6] === HEAD) return nameStatus;
+      if (args[0] === "diff-tree" && args[6] === OLD)
+        return "M\tapps/bloodtower/src/web/Screen.tsx";
+      if (args[0] === "diff" && args[2] === HEAD) return diffText;
+      throw new Error(`unexpected git ${args.join(" ")}`);
+    };
+
+    // Safe e2e helper fix carries forward approval from OLD and stops at production commit OLD.
+    assert.deepEqual(
+      carryForwardAncestors(
+        HEAD,
+        makeGit(
+          "M\tapps/bloodtower/src/e2e/tests/helpers.ts",
+          "diff --git a/apps/bloodtower/src/e2e/tests/helpers.ts b/apps/bloodtower/src/e2e/tests/helpers.ts\n--- a/apps/bloodtower/src/e2e/tests/helpers.ts\n+++ b/apps/bloodtower/src/e2e/tests/helpers.ts\n@@ -1 +1 @@\n-const tries = 3;\n+const tries = 6;\n",
+        ),
+      ),
+      [OLD],
+    );
+
+    // Production file touched -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(HEAD, makeGit("M\tapps/bloodtower/src/web/Screen.tsx", "")),
+      [],
+    );
+
+    // Sensitive test file (tower) -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(
+        HEAD,
+        makeGit("M\tapps/bloodtower/src/server/tower/connect.test.ts", ""),
+      ),
+      [],
+    );
+
+    // Deleted test file -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(HEAD, makeGit("D\tapps/bloodtower/src/web/Screen.test.ts", "")),
+      [],
+    );
+
+    // Added it.skip -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(
+        HEAD,
+        makeGit(
+          "M\tapps/bloodtower/src/web/Screen.test.ts",
+          'diff --git a/apps/bloodtower/src/web/Screen.test.ts b/apps/bloodtower/src/web/Screen.test.ts\n--- a/apps/bloodtower/src/web/Screen.test.ts\n+++ b/apps/bloodtower/src/web/Screen.test.ts\n@@ -1 +1 @@\n-it("works", () => {});\n+it.skip("works", () => {});\n',
+        ),
+      ),
+      [],
+    );
+
+    // Removed test case -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(
+        HEAD,
+        makeGit(
+          "M\tapps/bloodtower/src/web/Screen.test.ts",
+          'diff --git a/apps/bloodtower/src/web/Screen.test.ts b/apps/bloodtower/src/web/Screen.test.ts\n--- a/apps/bloodtower/src/web/Screen.test.ts\n+++ b/apps/bloodtower/src/web/Screen.test.ts\n@@ -1,2 +1 @@\n-it("old case", () => {});\n',
+        ),
+      ),
+      [],
+    );
+
+    // Critical/auth test path -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(HEAD, makeGit("M\tapps/bloodtower/src/server/auth.test.ts", "")),
+      [],
+    );
+
+    // Added test.only / it.fails -> does not carry forward.
+    assert.deepEqual(
+      carryForwardAncestors(
+        HEAD,
+        makeGit(
+          "M\tapps/bloodtower/src/web/Screen.test.ts",
+          'diff --git a/apps/bloodtower/src/web/Screen.test.ts b/apps/bloodtower/src/web/Screen.test.ts\n--- a/apps/bloodtower/src/web/Screen.test.ts\n+++ b/apps/bloodtower/src/web/Screen.test.ts\n@@ -1 +1 @@\n-test("works", () => {});\n+test.only("works", () => {});\n',
+        ),
+      ),
+      [],
+    );
+    assert.deepEqual(
+      carryForwardAncestors(
+        HEAD,
+        makeGit(
+          "M\tapps/bloodtower/src/web/Screen.test.ts",
+          'diff --git a/apps/bloodtower/src/web/Screen.test.ts b/apps/bloodtower/src/web/Screen.test.ts\n--- a/apps/bloodtower/src/web/Screen.test.ts\n+++ b/apps/bloodtower/src/web/Screen.test.ts\n@@ -1 +1 @@\n-it("works", () => {});\n+it.fails("works", () => {});\n',
+        ),
+      ),
+      [],
+    );
+
+    // Unreadable diff (git diff throws) -> fails closed.
+    const failingDiffGit = (args) => {
+      if (args[0] === "diff") throw new Error("git diff failed");
+      return makeGit("M\tapps/bloodtower/src/e2e/tests/helpers.ts", "")(args);
+    };
+    assert.deepEqual(carryForwardAncestors(HEAD, failingDiffGit), []);
   });
 });
 
