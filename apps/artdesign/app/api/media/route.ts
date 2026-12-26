@@ -2,22 +2,9 @@ import { extname } from "node:path";
 import { GfError } from "../../../lib/errors.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { errorResponse } from "../../../lib/server/http.ts";
-import { readMedia } from "../../../lib/server/media-file.ts";
+import { MEDIA_TYPES, readMedia } from "../../../lib/server/media-file.ts";
 import { revision } from "../../../lib/server/review.ts";
 import { smallPicture } from "../../../lib/server/small-picture.ts";
-
-const TYPES: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".ogg": "audio/ogg",
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".m4a": "audio/mp4",
-  ".json": "application/json",
-};
 
 /** GET ?pack=<id>&file=<relative path>: one media file from a source pack folder. */
 export async function GET(request: Request): Promise<Response> {
@@ -38,7 +25,7 @@ export async function GET(request: Request): Promise<Response> {
         });
       }
     }
-    const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
+    const type = MEDIA_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
     const size = data.length;
     const headers = new Headers({
       "content-type": type,
