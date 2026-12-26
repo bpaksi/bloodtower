@@ -37,8 +37,8 @@ import { type StageTimelineNow, setStageLine, setStageTimeline } from "./stageTi
  * logged with its code, and the host's echo toasts it (decision 0003).
  */
 
-/** The bats' flight paths, beside their sheets. */
-const BATS_CONFIG_URL = "/landing/bats.json";
+/** Default base-pack URL for the ink bats' flight paths (`data.bats`, #1364). */
+const BASE_BATS_CONFIG_URL = "/packs/base/media/media/base/assets/bats/bats.json";
 
 export const STAGE_MANIFEST_LOAD = "stage-manifest-load";
 
@@ -88,16 +88,24 @@ export const stageLibraryFor = (
   packId: string,
   manifest: RuntimePack,
   origin: string = pageServerOrigin(),
-): StageLibrary => ({
-  assets: withoutCaptionText(manifest.assets),
-  characters: manifest.characters,
-  batsUrl: BATS_CONFIG_URL,
-  resolveUrl: (file) =>
+): StageLibrary => {
+  const resolveUrl = (file: string) =>
     `${origin}/packs/${encodeURIComponent(packId)}/media/${file
       .split("/")
       .map(encodeURIComponent)
-      .join("/")}`,
-});
+      .join("/")}`;
+  const batsAsset = manifest.assets["data.bats"];
+  const batsUrl =
+    batsAsset?.type === "atomic" && batsAsset.file !== undefined
+      ? resolveUrl(batsAsset.file)
+      : `${origin}${BASE_BATS_CONFIG_URL}`;
+  return {
+    assets: withoutCaptionText(manifest.assets),
+    characters: manifest.characters,
+    batsUrl,
+    resolveUrl,
+  };
+};
 
 /** A pool that can only give `ref` (or nothing, for an empty draw). */
 const onlyPool = (ref: string | null, base?: Pool): Pool => ({

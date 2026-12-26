@@ -260,7 +260,7 @@ test("W5 the opening plays its four moments by itself before any walk", async ({
   const { context: boardContext, board } = await openBoard(browser, session.baseURL);
   const keeperUrls: string[] = [];
   board.on("response", (response) => {
-    if (response.url().includes("/avatars/keeper/") && response.ok())
+    if (response.url().includes("/assets/keeper/") && response.ok())
       keeperUrls.push(response.url());
   });
   try {
@@ -315,7 +315,7 @@ test("W5 the opening plays its four moments by itself before any walk", async ({
         await expect(board.locator("[data-keeper-plate]")).toHaveCount(1);
         await expect(board.locator("[data-board-caption]").first()).not.toHaveText("");
         await expect.poll(() => keeperUrls.length).toBeGreaterThan(0);
-        expect(keeperUrls.every((url) => url.includes("/avatars/keeper/"))).toBe(true);
+        expect(keeperUrls.every((url) => url.includes("/assets/keeper/"))).toBe(true);
       }
 
       if (id === "grey-stair.04") {

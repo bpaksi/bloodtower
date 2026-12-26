@@ -147,6 +147,7 @@ function addAtomic(
       if (asset.cue !== undefined) step.towerCue = { id, cue: asset.cue };
       return;
     case "mouth_set":
+    case "data":
       return;
   }
 }
