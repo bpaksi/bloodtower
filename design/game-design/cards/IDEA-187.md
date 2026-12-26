@@ -15,7 +15,7 @@ links:
   - { rel: refines, to: DEC-792 }
   - { rel: refines, to: DEC-968 }
 ---
-Insert two chapters before The Tower. In The Old Domain, hear The Deserter’s Tip in time for a free bold entry against the first foe in The Oathsworn Hold. Miss it and enter normally. At the Hold try the local Champion tile instead of the guardian’s loot card. It takes a virtue slot. The Warden’s Vault pays one treasure in place of its ordinary card.
+Insert two chapters before The Tower. In The Old Domain, hear The Deserter’s Tip in time for the bold first strike even on a guarded entry against the first foe in The Oathsworn Hold. Miss it and enter normally. At the Hold try the local Champion tile instead of the guardian’s loot card. It takes a virtue slot. The Warden’s Vault pays one treasure in place of its ordinary card.
 
 In The Broken Oath, clear The Three Altars. Give The Warden Rides two days including its opening day. Intercept the riders or place two skulls on the named village and close the threat. Never wait for a failed deadline to be won.
 

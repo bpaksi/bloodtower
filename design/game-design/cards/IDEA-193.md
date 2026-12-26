@@ -19,6 +19,6 @@ The Market ledger records a second order for the grain. Seed the culprit. The he
 |---|---|---|---|
 | Herald | Village seal, also used by the trader | Red cord from the herald’s satchel | One skull on Egan’s End |
 | Trader | Scales, also used by the fence | A split brass weight | One skull on Dayside |
-| Fence | Village seal | The fence’s three crooked cuts | One standing raider at Dayside |
+| Fence | Scales, also used by the trader | The fence’s three crooked cuts | One standing raider at Dayside |
 
-Ask at the sanctuary to compare clues. Accusation stays a separate choice at the suspect’s building. Shops keep trading through a replacement. If a target building has fallen, use the standing raider consequence instead.
+Ask at the sanctuary to compare clues. Accuse for one move at the suspect’s building. A correct accusation stops the trick and pays one potion. A wrong one removes that person for the chapter. Shops keep trading through a replacement. If a target building has fallen, use the standing raider consequence instead.
