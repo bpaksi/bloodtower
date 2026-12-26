@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "about": "Flight paths of the ink bats, for every beat with a bats effect (packages/stage-player/src/living/bats.ts, issues #877 and #1330). In shares of the painting they were drawn for, /landing/hero.webp, and not of the page.",
+  "about": "Flight paths of the ink bats, for every beat with a bats effect (packages/stage-player/src/living/bats.ts, issues #877 and #1330). In shares of the 1920x1080 base-pack shell painting, and not of the page.",
   "image": {
-    "src": "/landing/hero.webp",
+    "src": "base-pack:painting.shell.webp",
     "width": 1920,
     "height": 1080
   },

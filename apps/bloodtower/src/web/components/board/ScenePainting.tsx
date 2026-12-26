@@ -4,17 +4,12 @@ import { useEffect, useState } from "react";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 
-/** The web build's own painting: it stands in when a pack's picture is missing. */
-export const FALLBACK_PAINTING = "/landing/hero.webp";
-
 const urlOf = (file: string): string =>
   /^(\/|https?:|blob:)/.test(file) ? file : packStillImageUrl(file);
 
-/** The image to show for a painting, or null when it and the stand-in both failed. */
-export const paintingSrc = (failed: readonly string[], file: string): string | null => {
-  if (!failed.includes(file)) return urlOf(file);
-  return failed.includes(FALLBACK_PAINTING) ? null : FALLBACK_PAINTING;
-};
+/** The image to show for a painting, or null when it failed (a warning replacement shows instead). */
+export const paintingSrc = (failed: readonly string[], file: string): string | null =>
+  failed.includes(file) ? null : urlOf(file);
 
 /**
  * A picture this narrow is a pack's placeholder file for art nobody has painted yet. It loads, so
@@ -28,35 +23,42 @@ const reported = new Set<string>();
 
 /**
  * Records the image that just failed for `file`, and logs it once with the scene's own code
- * (decision 0003). The stand-in can fail too: that is a second error, and nothing shows.
+ * (decision 0003). No playable stand-in art shows; a warning replacement takes its place.
  */
 export const failPainting = (
   code: string,
   failed: readonly string[],
   file: string,
-  /** What shows in its place, when that is not the stand-in. */
+  /** What shows in its place, when another pack picture takes over. */
   instead?: string,
 ): readonly string[] => {
-  const lost = failed.includes(file) ? FALLBACK_PAINTING : file;
-  if (failed.includes(lost)) return failed;
-  if (!reported.has(`${code} ${lost}`)) {
-    reported.add(`${code} ${lost}`);
-    const then =
-      lost === FALLBACK_PAINTING ? "No picture shows." : (instead ?? "A stand-in shows.");
+  if (failed.includes(file)) return failed;
+  if (!reported.has(`${code} ${file}`)) {
+    reported.add(`${code} ${file}`);
+    const then = instead ?? "No picture shows.";
     void reportPageLog({
       level: "error",
       code,
-      message: `The painting ${lost} could not be loaded from ${urlOf(lost)}. ${then}`,
+      message: `The painting ${file} could not be loaded from ${urlOf(file)}. ${then}`,
       source: "board",
     });
   }
-  return [...failed, lost];
+  return [...failed, file];
 };
+
+/** Warning replacement rendered when a pack scene painting fails to load (#1361). */
+export function MissingPainting({ code }: { code: string }) {
+  return (
+    <div className="bt-scene-painting-missing" data-painting-missing={code} role="status">
+      <span>Missing artwork ({code})</span>
+    </div>
+  );
+}
 
 /**
  * A painting that fills the art frame behind a scene. A new one fades in over the last, so the
  * frame never goes empty between two places. One that cannot be loaded is logged with the scene's
- * own code (decision 0003), and the web build's painting takes its place.
+ * own code (decision 0003), and a warning replacement takes its place.
  */
 export function ScenePainting({
   file,
@@ -96,13 +98,14 @@ export function ScenePainting({
     >
       {stack.map((shown) => {
         const src = paintingSrc(failed, shown);
-        return src === null ? null : (
+        return src === null ? (
+          <MissingPainting key={shown} code={code} />
+        ) : (
           // biome-ignore lint/performance/noImgElement: pack art is a static file on the session host
           <img
             key={shown}
             src={src}
             alt=""
-            data-stand-in={failed.includes(shown) ? "" : undefined}
             onLoad={(event) => {
               if (!onLost || shown !== file || !isUnpainted(event.currentTarget.naturalWidth)) {
                 return;

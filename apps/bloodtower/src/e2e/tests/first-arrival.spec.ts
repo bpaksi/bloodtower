@@ -4,7 +4,9 @@ import { expect, type Page, test } from "@playwright/test";
 import { closeAll, startGame, WAIT_MS } from "./support/battle.ts";
 
 /** A painting at its real size. The fixture pack's own pictures are 32 px placeholders. */
-const PICTURE = readFileSync(join(import.meta.dirname, "../../web/public/landing/hero.webp"));
+const PICTURE = readFileSync(
+  join(import.meta.dirname, "../../../../../packs/fixture/base/assets/painting.shell.webp"),
+);
 const PLACEHOLDER = readFileSync(
   join(import.meta.dirname, "../../../../../packs/fixture/story/assets/place-village.jpg"),
 );

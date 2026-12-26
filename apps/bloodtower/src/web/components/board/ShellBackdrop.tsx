@@ -8,9 +8,9 @@ import { hasGraphicsCard } from "../../lib/graphicsCard.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { logStageError } from "./StageLayer.tsx";
 
-/** The base pack, or the picture of a background, could not be read. The plain painting shows. */
+/** The base pack, or the picture of a background, could not be read. A warning state shows. */
 export const SHELL_BACKDROP_LOAD = "shell-backdrop-load";
-/** The base pack has no beat for this page. The plain painting shows, and nothing is broken. */
+/** The base pack has no beat for this page. A warning state shows. */
 export const SHELL_BACKDROP_NONE = "shell-backdrop-none";
 /** No graphics card, so the painting stands still. Nothing is broken. */
 export const SHELL_BACKDROP_STILL = "shell-backdrop-still";
@@ -18,8 +18,8 @@ export const SHELL_BACKDROP_STILL = "shell-backdrop-still";
 export type Shell =
   /** The answer is not there yet: the page is dark, so it never flashes a picture the pack changed. */
   | { readonly kind: "loading" }
-  /** The web build's own painting. `failed` when it should have been the pack's. */
-  | { readonly kind: "plain"; readonly failed: boolean }
+  /** No base-pack beat is available; a warning replacement shows instead of playable fallback art. */
+  | { readonly kind: "missing"; readonly failed: boolean }
   | {
       readonly kind: "beat";
       readonly library: StageLibrary;
@@ -68,7 +68,7 @@ export function useShellBackdrop(beat: BackgroundBeatId): Shell {
         void reportPageLog({
           level: "error",
           code: SHELL_BACKDROP_LOAD,
-          message: `The background could not be read, so the plain painting shows: ${why}`,
+          message: `The background could not be read, so a warning state shows: ${why}`,
           source: "board",
         });
         setPack("failed");
@@ -81,10 +81,10 @@ export function useShellBackdrop(beat: BackgroundBeatId): Shell {
 
   const shell = useMemo((): Shell & { why?: string } => {
     if (pack === null) return { kind: "loading" };
-    if (pack === "failed") return { kind: "plain", failed: true };
+    if (pack === "failed") return { kind: "missing", failed: true };
     const found = shellBeat(pack, beat);
-    if ("why" in found) return { kind: "plain", failed: false, why: found.why };
-    if (found.painting === broken) return { kind: "plain", failed: true };
+    if ("why" in found) return { kind: "missing", failed: false, why: found.why };
+    if (found.painting === broken) return { kind: "missing", failed: true };
     return {
       kind: "beat",
       library: pack.library,
@@ -93,7 +93,7 @@ export function useShellBackdrop(beat: BackgroundBeatId): Shell {
         void reportPageLog({
           level: "error",
           code: SHELL_BACKDROP_LOAD,
-          message: `The painting ${found.painting} of ${beat} could not be loaded, so the plain one shows.`,
+          message: `The painting ${found.painting} of ${beat} could not be loaded, so a warning state shows.`,
           source: "board",
         });
         setBroken(found.painting);
@@ -108,7 +108,7 @@ export function useShellBackdrop(beat: BackgroundBeatId): Shell {
     void reportPageLog({
       level: "warn",
       code: SHELL_BACKDROP_NONE,
-      message: `The plain painting shows: ${why}.`,
+      message: `No base-pack backdrop beat is bound: ${why}.`,
       source: "board",
     });
   }, [why]);
@@ -136,9 +136,30 @@ export function ShellBackdrop({ shell, beat }: { shell: Shell; beat: BackgroundB
       source: "board",
     });
   }, [still]);
+  const isMissing = shell.kind === "missing";
+  const missingCode = shell.kind === "missing" && shell.failed ? "BT-SHELL-LOAD" : "BT-SHELL-NONE";
+  const missingText =
+    shell.kind === "missing" && shell.failed
+      ? `Base pack artwork could not be loaded (${missingCode}).`
+      : `Base pack has no backdrop beat for ${beat} (${missingCode}).`;
   return (
-    <div className="bt-shell-backdrop" aria-hidden="true" data-shell={shell.kind} data-beat={beat}>
-      {shell.kind === "plain" ? <div className="bt-shell-plain" /> : null}
+    <div
+      className="bt-shell-backdrop"
+      aria-hidden={isMissing ? undefined : "true"}
+      data-shell={shell.kind}
+      data-beat={beat}
+    >
+      {shell.kind === "missing" ? (
+        <div
+          className="bt-shell-missing"
+          data-shell-missing={shell.failed ? "failed" : "unbound"}
+          data-shell-warning-code={missingCode}
+        >
+          <p className="bt-shell-missing-message" role={shell.failed ? "alert" : "status"}>
+            {missingText}
+          </p>
+        </div>
+      ) : null}
       {shell.kind === "beat" ? (
         <div className="bt-shell-stage">
           {/* biome-ignore lint/performance/noImgElement: a pack file on the session host. */}

@@ -278,19 +278,15 @@ test("the crown and the lettering are whole on a 4:3 iPad, and are the pack's on
     expect(pale).toBeGreaterThan(30);
 
     await upright.close();
-    const plain = await context.newPage();
-    await plain.setViewportSize({ width: 820, height: 1180 });
-    await withPack(plain, (pack) => {
+    const missing = await context.newPage();
+    await missing.setViewportSize({ width: 820, height: 1180 });
+    await withPack(missing, (pack) => {
       pack.beats.base = pack.beats.base.filter((one) => one.beat !== "shell.landing");
     });
-    await openLanding(plain);
-    await expect(plain.locator('.bt-shell-backdrop[data-shell="plain"]')).toHaveCount(1);
-    expect(await strip(plain)).toContain("/landing/title-hero.jpg");
-    expect(
-      await plain
-        .locator(".bt-shell-plain")
-        .evaluate((element) => getComputedStyle(element).backgroundImage),
-    ).toContain("/landing/title-hero.jpg");
+    await openLanding(missing);
+    await expect(missing.locator('.bt-shell-backdrop[data-shell="missing"]')).toHaveCount(1);
+    expect(await strip(missing)).toBe("none");
+    await expect(missing.locator(".bt-shell-missing")).toBeVisible();
   } finally {
     await context.close();
   }
@@ -300,31 +296,36 @@ const FAULTS: {
   name: string;
   spoil: (page: Page) => Promise<unknown>;
   code: string;
-  told: boolean;
+  faultText: string;
+  boardCode: string;
 }[] = [
   {
     name: "no base pack",
     spoil: (page) => page.route(MANIFEST, (route) => route.fulfill({ status: 404, body: "" })),
     code: "shell-backdrop-load",
-    told: true,
+    faultText: LANDING_FAULT,
+    boardCode: "BT-SHELL-LOAD",
   },
   {
     name: "a broken base pack",
     spoil: (page) => page.route(MANIFEST, (route) => route.fulfill({ body: "{ not json" })),
     code: "shell-backdrop-load",
-    told: true,
+    faultText: LANDING_FAULT,
+    boardCode: "BT-SHELL-LOAD",
   },
   {
     name: "a base pack that never answers",
     spoil: (page) => page.route(MANIFEST, () => {}),
     code: "shell-backdrop-load",
-    told: true,
+    faultText: LANDING_FAULT,
+    boardCode: "BT-SHELL-LOAD",
   },
   {
     name: "a painting that does not load",
     spoil: (page) => page.route("**/packs/base/**/painting.shell.webp", (route) => route.abort()),
     code: "shell-backdrop-load",
-    told: true,
+    faultText: LANDING_FAULT,
+    boardCode: "BT-SHELL-LOAD",
   },
   {
     name: "a base pack from before these beats",
@@ -333,12 +334,13 @@ const FAULTS: {
         pack.beats.base = pack.beats.base.filter((one) => !one.beat.startsWith("shell."));
       }),
     code: "shell-backdrop-none",
-    told: false,
+    faultText: "Base pack has no landing beat (BT-LANDING-NONE).",
+    boardCode: "BT-SHELL-NONE",
   },
 ];
 
-for (const { name, spoil, code, told } of FAULTS) {
-  test(`${name}: the landing shows its plain painting and opens the game`, {
+for (const { name, spoil, code, faultText, boardCode } of FAULTS) {
+  test(`${name}: the landing shows its warning replacement and opens the game`, {
     tag: "@desktop-only",
   }, async ({ page }) => {
     const logged: string[] = [];
@@ -352,17 +354,15 @@ for (const { name, spoil, code, told } of FAULTS) {
     await page.locator("[data-sound-dialog]").getByRole("button", { name: "Continue" }).click();
 
     const backdrop = page.locator(".bt-shell-backdrop");
-    await expect(backdrop).toHaveAttribute("data-shell", "plain", { timeout: 15_000 });
-    await expect(page.locator(".bt-shell-plain")).toBeVisible();
-    await expect(page.locator(".bt-title-fault")).toHaveText(told ? [LANDING_FAULT] : []);
+    await expect(backdrop).toHaveAttribute("data-shell", "missing", { timeout: 15_000 });
+    await expect(page.locator(".bt-shell-missing")).toBeVisible();
+    await expect(page.locator(".bt-title-fault")).toHaveText([faultText]);
     // It covers no words and no button, whatever the page's shape.
-    for (const [width, height] of told
-      ? ([
-          [1440, 900],
-          [820, 1180],
-          [390, 844],
-        ] as const)
-      : []) {
+    for (const [width, height] of [
+      [1440, 900],
+      [820, 1180],
+      [390, 844],
+    ] as const) {
       await page.setViewportSize({ width, height });
       const fault = await page.locator(".bt-title-fault").boundingBox();
       if (!fault) throw new Error("The error has no box.");
@@ -381,9 +381,12 @@ for (const { name, spoil, code, told } of FAULTS) {
     await expect.poll(() => logged.filter((body) => body.includes(code)).length).toBe(1);
     await page.getByRole("link", { name: /Story board/i }).click();
     await expect(page).toHaveURL(/\/board$/);
-    await expect(page.locator(".bt-board-backdrop .bt-shell-plain")).toBeVisible({
+    await expect(page.locator(".bt-board-backdrop .bt-shell-missing")).toBeVisible({
       timeout: 15_000,
     });
+    await expect(page.locator(".bt-board-backdrop .bt-shell-missing-message")).toContainText(
+      boardCode,
+    );
   });
 }
 

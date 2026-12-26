@@ -103,14 +103,12 @@ const unlocksAudio = (event: Event) => {
 
 /**
  * On an upright page the crown and the lettering are a second piece of the painting (`::after` in
- * `title-screen.css`). It is the beat's own, dark until that is known, and unset for the plain one.
+ * `title-screen.css`). It is the beat's own, and `none` while loading or when the pack is missing.
  */
-const titleStrip = (shell: Shell): CSSProperties | undefined =>
-  shell.kind === "plain"
-    ? undefined
-    : ({
-        "--bt-shell-painting": shell.kind === "beat" ? `url("${shell.painting}")` : "none",
-      } as CSSProperties);
+const titleStrip = (shell: Shell): CSSProperties =>
+  ({
+    "--bt-shell-painting": shell.kind === "beat" ? `url("${shell.painting}")` : "none",
+  }) as CSSProperties;
 
 /** Opening title. The banner box stays open until Illusionist records a lockup path. */
 export function TitleScreen() {
@@ -231,9 +229,11 @@ export function TitleScreen() {
         <ShellBackdrop shell={shell} beat="shell.landing" />
       </div>
       {/* @bt-visual-ignore: an error over the same landing, in its own text; a broken pack, not screen state */}
-      {shell.kind === "plain" && shell.failed ? (
-        <p className="bt-title-fault" role="alert">
-          The landing picture could not be read (BT-LANDING-LOAD).
+      {shell.kind === "missing" ? (
+        <p className="bt-title-fault" role={shell.failed ? "alert" : "status"}>
+          {shell.failed
+            ? "The landing picture could not be read (BT-LANDING-LOAD)."
+            : "Base pack has no landing beat (BT-LANDING-NONE)."}
         </p>
       ) : null}
       <div className="bt-title-shell bt-ink-in">
