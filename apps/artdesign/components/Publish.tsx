@@ -13,7 +13,16 @@ import type {
   Trouble,
   Version,
 } from "../lib/sync-state.ts";
-import { countOf, inOrder, MARKS, nameOf, shortState, WHAT } from "../lib/sync-words.ts";
+import {
+  countOf,
+  entryIn,
+  inOrder,
+  MARKS,
+  nameOf,
+  shortState,
+  statusWords,
+  WHAT,
+} from "../lib/sync-words.ts";
 import { asNotice, call } from "./api.ts";
 import { usePop } from "./usePop.ts";
 
@@ -31,6 +40,10 @@ type Props = {
   onMoved: () => void;
 };
 
+/** Without the ones the author has given a status since. */
+const stillUnmarked = (keys: string[], { changes }: SyncState): string[] =>
+  keys.filter((key) => !changes.some((item) => item.key === key && item.mark !== "unmarked"));
+
 const troubleFrom = (error: unknown): Trouble => {
   const { code, message, more } = asNotice(error);
   console.error(`[${code}] publish: ${message}`);
@@ -43,6 +56,8 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
   const [working, setWorking] = useState<"open" | "publish" | null>(null);
   const [failed, setFailed] = useState<Trouble | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
+  /** The list the questions are about. A newer one was not on show, so it is not published with them. */
+  const [askedOf, setAskedOf] = useState<string | null>(null);
   const [picks, setPicks] = useState<Record<string, "mine" | "theirs">>({});
   const [said, setSaid] = useState<string | null>(null);
   /** Came from GitHub with no status, since this pack was opened. */
@@ -57,7 +72,7 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
 
   const take = useCallback((next: SyncState) => {
     setState(next);
-    if (next.unmarked.length > 0) setUnmarked((now) => [...new Set([...now, ...next.unmarked])]);
+    setUnmarked((now) => stillUnmarked([...new Set([...now, ...next.unmarked])], next));
     if (next.moved) moved.current();
   }, []);
 
@@ -100,8 +115,9 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
     try {
       const next = await call<SyncState>("/api/sync", "POST", { pack, action: "look" });
       // A look does not know what the last fetch found out.
-      if (mine === latest.current)
-        setState((now) => ({ ...next, trouble: next.trouble ?? now?.trouble ?? null }));
+      if (mine !== latest.current) return;
+      setState((now) => ({ ...next, trouble: next.trouble ?? now?.trouble ?? null }));
+      setUnmarked((now) => stillUnmarked(now, next));
     } catch (error) {
       if (mine === latest.current) setFailed(troubleFrom(error));
     }
@@ -144,7 +160,8 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
   }, [asked, pack]);
 
   const publish = async () => {
-    if (!state?.seen || working) return;
+    const seen = questions.length > 0 ? askedOf : state?.seen;
+    if (!seen || working) return;
     const mine = ++latest.current;
     setWorking("publish");
     setFailed(null);
@@ -158,7 +175,7 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
       const result = await call<PublishResult>("/api/publish", "POST", {
         pack,
         confirm: "publish",
-        seen: state.seen,
+        seen,
         choices,
       });
       if (mine !== latest.current) return;
@@ -174,6 +191,7 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
         ),
       );
       setQuestions(result.questions);
+      setAskedOf(result.state.seen);
       if (result.outcome === "changed")
         setSaid("The list has changed since you opened it. Look at it again, then publish.");
       if (result.outcome === "nothing") setSaid("There was nothing to publish.");
@@ -184,7 +202,11 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
         moved.current();
       }
     } catch (error) {
-      if (mine === latest.current) setFailed(troubleFrom(error));
+      if (mine === latest.current) {
+        setFailed(troubleFrom(error));
+        // The newer version may be in the folder already.
+        moved.current();
+      }
     } finally {
       if (mine === latest.current) setWorking(null);
     }
@@ -263,7 +285,7 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
                   key={question.key}
                   question={question}
                   pack={pack}
-                  name={question.pieces.map(name).join(", ")}
+                  name={name}
                   pick={picks[question.key]}
                   onPick={(side) => setPicks({ ...picks, [question.key]: side })}
                 />
@@ -384,14 +406,14 @@ function Checked({ check }: { check: CheckRun | null }) {
 function Ask(props: {
   question: Question;
   pack: string;
-  name: string;
+  name: (key: string) => string;
   pick: "mine" | "theirs" | undefined;
   onPick: (side: "mine" | "theirs") => void;
 }) {
-  const { question, pack } = props;
+  const { question } = props;
   return (
     <fieldset className="publish-ask">
-      <legend>{props.name}</legend>
+      <legend>{question.pieces.map(props.name).join(", ")}</legend>
       {(["mine", "theirs"] as const).map((side) => (
         <label key={side}>
           <span>
@@ -403,11 +425,7 @@ function Ask(props: {
             />{" "}
             {side === "mine" ? "Yours" : "The one on GitHub"}
           </span>
-          <Side
-            version={question[side]}
-            other={question[side === "mine" ? "theirs" : "mine"]}
-            pack={pack}
-          />
+          <Side question={question} side={side} pack={props.pack} name={props.name} />
         </label>
       ))}
     </fieldset>
@@ -417,43 +435,102 @@ function Ask(props: {
 const PICTURE = /\.(png|jpe?g|webp|gif)$/i;
 const SOUND = /\.(wav|mp3|m4a|ogg)$/i;
 
-const wordsOf = (value: unknown): string => {
-  const entry =
-    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
-  if (!entry) return value === undefined ? "" : String(value);
-  return typeof entry.text === "string" ? entry.text : "";
-};
-const written = (value: unknown): string => JSON.stringify(value, null, 1) ?? "";
-const statusIn = (value: unknown): string => {
-  const status = (value as { status?: unknown } | null)?.status;
-  return typeof status === "string" ? status : "no status";
-};
+/** What one side has of one piece: nothing when it is removed there. */
+const valueOn = ({ pieces }: Question, { value }: Version, key: string): unknown =>
+  pieces.length === 1 ? value : ((value as Record<string, unknown> | null)?.[key] ?? null);
 
-function Side({ version, other, pack }: { version: Version; other: Version; pack: string }) {
-  if (version.value === null) return <p>Removed.</p>;
+function Side(props: {
+  question: Question;
+  side: "mine" | "theirs";
+  pack: string;
+  name: (key: string) => string;
+}) {
+  const { question, pack } = props;
+  const version = question[props.side];
+  const other = question[props.side === "mine" ? "theirs" : "mine"];
   const url = (file: string) =>
     `/api/publish/version?${new URLSearchParams({ pack, commit: version.commit, file })}`;
-  const media = version.files.filter((file) => PICTURE.test(file) || SOUND.test(file)).slice(0, 6);
-  const words = wordsOf(version.value);
+  // A file that no entry names, such as a README.
+  if (question.pieces.every((key) => key.startsWith("file:"))) {
+    const [file] = version.files;
+    if (!file) return <p>Removed.</p>;
+    return (
+      <div className="publish-side">
+        {PICTURE.test(file) || SOUND.test(file) ? (
+          <Heard url={url(file)} file={file} />
+        ) : (
+          <TextFile url={url(file)} />
+        )}
+      </div>
+    );
+  }
   return (
     <div className="publish-side">
-      {media.map((file) =>
-        PICTURE.test(file) ? (
-          // biome-ignore lint/performance/noImgElement: one version of local pack media, served raw.
-          <img key={file} src={url(file)} alt={file} />
-        ) : (
-          // biome-ignore lint/a11y/useMediaCaption: one version of a raw voice or sound file.
-          <audio key={file} src={url(file)} controls preload="none" />
-        ),
-      )}
-      {media.length > 0 && <small>{statusIn(version.value)}</small>}
-      {words && <p>{words}</p>}
-      {(media.length === 0 && !words) || wordsOf(other.value) === words ? (
-        <details>
-          <summary>As it is stored</summary>
-          <pre>{written(version.value)}</pre>
-        </details>
-      ) : null}
+      {version.value !== null &&
+        version.files
+          .filter((file) => PICTURE.test(file) || SOUND.test(file))
+          .map((file) => <Heard key={file} url={url(file)} file={file} />)}
+      {question.pieces.map((key) => {
+        const value = valueOn(question, version, key);
+        const text = (from: unknown) => {
+          const words = entryIn(from)?.text;
+          return typeof words === "string" ? words : "";
+        };
+        const status = statusWords(value);
+        return (
+          <div key={key}>
+            {question.pieces.length > 1 && <b>{props.name(key)}</b>}
+            {value === null ? (
+              <p>Removed.</p>
+            ) : (
+              <>
+                {status && <small>{status}</small>}
+                {text(value) && <p>{text(value)}</p>}
+                {text(value) === text(valueOn(question, other, key)) && (
+                  <details>
+                    <summary>As it is stored</summary>
+                    <pre>{JSON.stringify(value, null, 1)}</pre>
+                  </details>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
+}
+
+const Heard = ({ url, file }: { url: string; file: string }) =>
+  PICTURE.test(file) ? (
+    // biome-ignore lint/performance/noImgElement: one version of local pack media, served raw.
+    <img src={url} alt={file} />
+  ) : (
+    // biome-ignore lint/a11y/useMediaCaption: one version of a raw voice or sound file.
+    <audio src={url} controls preload="none" />
+  );
+
+/** A text file as it is in one version. */
+function TextFile({ url }: { url: string }) {
+  const [text, setText] = useState("Loading…");
+  useEffect(() => {
+    let gone = false;
+    const load = async () => {
+      try {
+        const response = await fetch(url);
+        const found = await response.text();
+        if (!response.ok) throw { code: "GF_SYNC", message: found };
+        if (!gone) setText(found);
+      } catch (error) {
+        const { code, message } = asNotice(error);
+        console.error(`[${code}] ${url}: ${message}`);
+        if (!gone) setText(`It cannot be shown (${code}).`);
+      }
+    };
+    void load();
+    return () => {
+      gone = true;
+    };
+  }, [url]);
+  return <pre>{text}</pre>;
 }

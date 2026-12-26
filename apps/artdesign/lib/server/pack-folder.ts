@@ -12,6 +12,7 @@ import {
   mkdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   utimes,
@@ -56,6 +57,14 @@ export function told(error: unknown): GfError {
       "GF_SYNC_FOLDER",
       "Another program is using this pack's git folder. Close it, or wait until it is done, and try again. Nothing was changed.",
     );
+  if (/untracked working tree files would be|would lose untracked files/i.test(said)) {
+    const files = said.split("\n").flatMap((line) => (/^\t/.test(line) ? [line.trim()] : []));
+    return new GfError(
+      "GF_SYNC_FOLDER",
+      `The newer version on GitHub brings ${files.join(", ") || "a file"}, and this folder has its own file with that name, which was never published. Nothing was overwritten. Rename or move yours, then try again.`,
+      { cause: error, more: { ...more, files } },
+    );
+  }
   if (
     /git-lfs|git lfs|'lfs' is not a git command|smudge filter|clean filter|Object does not exist|\[404\]/i.test(
       said,
@@ -133,7 +142,9 @@ export async function versionAt(dir: string, commit: string): Promise<PackVersio
   const files = new Map<string, string>();
   const docs: PackVersion["docs"] = {};
   for (const line of parts(await git(dir, ["ls-tree", "-r", "-z", "--full-tree", commit]))) {
-    const [meta = "", file = ""] = line.split("\t");
+    // Only the first tab: a file's name may hold one.
+    const tab = line.indexOf("\t");
+    const [meta, file] = [line.slice(0, tab), line.slice(tab + 1)];
     const [mode, , id = ""] = meta.split(" ");
     if (file === PACK || file === SIDECAR) {
       try {
@@ -393,12 +404,17 @@ export async function moveTo(dir: string, from: string, to: string): Promise<voi
   let noted: Promise<void> = Promise.resolve();
   try {
     // No time limit: stopped halfway, it leaves half of the files.
-    await git(dir, ["merge", "--ff-only", "--no-stat", to], {
+    await git(dir, ["merge", "--ff-only", "--no-overwrite-ignore", "--no-stat", to], {
       started: (pid) => {
         noted = processOf(pid)
-          .then((began) =>
-            writeFile(file, JSON.stringify({ ...note, pid, ...(began ? { began } : {}) })),
-          )
+          .then(async (began) => {
+            // Beside it, then renamed: git is at work, so the note must never be half written.
+            await writeFile(
+              `${file}.new`,
+              JSON.stringify({ ...note, pid, ...(began ? { began } : {}) }),
+            );
+            await rename(`${file}.new`, file);
+          })
           .catch((error: unknown) => {
             console.error(`[GF_SYNC] cannot write ${file}: ${errorText(error)}`);
           });

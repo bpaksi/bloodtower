@@ -166,6 +166,19 @@ const does = (atom: Atom | undefined): unknown => {
   return [file, stack, tower, cue];
 };
 
+const common = (a: readonly string[], b: readonly string[]) => a.filter((key) => b.includes(key));
+/** Entries that both have stand in another order. What was added or removed does not count. */
+const moved = (was: readonly string[], is: readonly string[]) =>
+  !isDeepStrictEqual(common(was, is), common(is, was));
+
+/** `pack.json:beats` is the list, and the order of it is a thing of its own: the game reads it. */
+const orderKey = (name: string) => `setting:order.${name.slice(name.indexOf(":") + 1)}`;
+function idsOf(version: PackVersion, name: string): string[] {
+  const at = name.indexOf(":");
+  const body = version.docs[name.slice(0, at) as Doc];
+  return keysOf(isObject(body) ? body[name.slice(at + 1)] : undefined);
+}
+
 /** What `now` has that `before` has not, piece by piece. */
 export function changesOf(before: PackVersion, now: PackVersion): Change[] {
   const listed = listsById([before, now]);
@@ -205,6 +218,10 @@ export function changesOf(before: PackVersion, now: PackVersion): Change[] {
           what: !old.has(key) ? "new" : !own.has(key) ? "removed" : "changed",
         });
   }
+  for (const name of listed) {
+    const [was, is] = [before, now].map((version) => idsOf(version, name)) as [string[], string[]];
+    if (moved(was, is)) changes.push({ key: orderKey(name), what: "changed" });
+  }
   const rank = (change: Change) =>
     change.mark === "unmarked" ? 0 : change.mark === "final" ? 1 : 2;
   return changes.sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key));
@@ -219,12 +236,25 @@ const keysOf = (value: unknown): string[] =>
       ? Object.keys(value)
       : [];
 
-/** Their order, or mine when only I changed it. What the other side added goes last. */
-function ordered(base: unknown, mine: unknown, theirs: unknown): string[] {
+/**
+ * The order of the side that changed it, else theirs. What only the other side has goes behind the entry
+ * it stood behind there: the game plays the first of two beats that fit equally well.
+ */
+function ordered(
+  base: unknown,
+  mine: unknown,
+  theirs: unknown,
+  pick?: "mine" | "theirs",
+): string[] {
   const [was, own, now] = [keysOf(base), keysOf(mine), keysOf(theirs)];
-  const common = (a: string[], b: string[]) => a.filter((key) => b.includes(key));
-  const unmoved = isDeepStrictEqual(common(now, was), common(was, now));
-  return [...new Set(unmoved ? [...own, ...now] : [...now, ...own])];
+  const first = pick ?? (moved(was, own) && !moved(was, now) ? "mine" : "theirs");
+  const [made, other] = first === "mine" ? [[...own], now] : [[...now], own];
+  other.forEach((key, at) => {
+    if (made.includes(key)) return;
+    const behind = other.slice(0, at).findLast((before) => made.includes(before));
+    made.splice(behind === undefined ? 0 : made.indexOf(behind) + 1, 0, key);
+  });
+  return made;
 }
 
 /** Put one document together from what was taken. `all` holds every atom of the three versions. */
@@ -233,6 +263,7 @@ function build(
   sides: readonly [unknown, unknown, unknown],
   taken: Atoms,
   all: readonly Atoms[],
+  picks: ReadonlyMap<string, "mine" | "theirs">,
 ): unknown {
   const at = (body: unknown, path: readonly string[]): unknown =>
     path.reduce<unknown>(
@@ -261,7 +292,9 @@ function build(
     if (below.length === 0 && (kept === undefined || path.length === 0)) return undefined;
     if (below.some((atom) => atom.spot?.list && atom.spot.path.length === path.length + 1)) {
       const byKey = new Map(below.map((atom) => [atom.spot?.path.at(-1), atom.value]));
-      return ordered(was, here, there).flatMap((id) => (byKey.has(id) ? [byKey.get(id)] : []));
+      return ordered(was, here, there, picks.get(`${doc}:${path.join(".")}`)).flatMap((id) =>
+        byKey.has(id) ? [byKey.get(id)] : [],
+      );
     }
     if (Array.isArray(kept)) return [];
     const made: Json = {};
@@ -342,15 +375,43 @@ export function mergePacks(
       theirs: side(c, now, theirs.commit),
     });
   }
+  const picks = new Map<string, "mine" | "theirs">();
+  for (const name of listed) {
+    const [a, b, c] = [base, mine, theirs].map((version) => idsOf(version, name)) as [
+      string[],
+      string[],
+      string[],
+    ];
+    if (!moved(a, b) || !moved(a, c) || !moved(b, c)) continue;
+    const key = orderKey(name);
+    const side = (ids: string[], commit: string) => ({
+      id: createHash("sha256").update(JSON.stringify(ids)).digest("hex"),
+      value: ids,
+      commit,
+      files: [],
+    });
+    const question = {
+      key,
+      pieces: [key],
+      mine: side(b, mine.commit),
+      theirs: side(c, theirs.commit),
+    };
+    const chosen = Object.hasOwn(choices, key) ? choices[key] : undefined;
+    if (chosen?.mine === question.mine.id && chosen.theirs === question.theirs.id)
+      picks.set(name, chosen.keep);
+    else questions.push(question);
+  }
   const files = new Map<string, string>();
   for (const [key, atom] of taken) if (!atom.spot) files.set(key.slice(5), String(atom.value));
   const docs: Merged["docs"] = {};
   for (const doc of DOCS) {
-    const made = build(doc, [base.docs[doc], mine.docs[doc], theirs.docs[doc]], taken, [
-      was,
-      own,
-      now,
-    ]);
+    const made = build(
+      doc,
+      [base.docs[doc], mine.docs[doc], theirs.docs[doc]],
+      taken,
+      [was, own, now],
+      picks,
+    );
     if (made !== undefined) docs[doc] = made;
   }
   return { questions, merged: { files, docs } };

@@ -41,8 +41,8 @@ beforeEach(() => {
   };
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init: { body?: string }) => {
-      const body = init.body ? JSON.parse(init.body) : {};
+    vi.fn(async (url: string, init?: { body?: string }) => {
+      const body = init?.body ? JSON.parse(init.body) : {};
       sent.push({ url, body });
       if (url.startsWith("/api/sync/check")) return Response.json(answers.check());
       if (url === "/api/sync")
@@ -215,4 +215,83 @@ it("is quiet about a folder that is not on GitHub", async () => {
   const panel = await open();
   expect(panel.queryByText(/GitHub's check/)).toBeNull();
   expect(panel.getByRole("button", { name: "Publish" })).toHaveProperty("disabled", true);
+});
+
+const asking = async (question: Question) => {
+  answers.open = () => state({ changes: three.slice(0, 1) });
+  answers.publish = () =>
+    Response.json({ outcome: "questions", questions: [question], state: answers.open() });
+  const view = render(page());
+  await later();
+  await open();
+  await go(/^Publish 1 change$/);
+  return view;
+};
+const words = (id: string, text: string) => ({ id, value: { text }, commit: id, files: [] });
+
+it("never publishes a change that came while it was asking", async () => {
+  const view = await asking({
+    key: "assets:welcome",
+    pieces: ["assets:welcome"],
+    mine: words("m", "Mine."),
+    theirs: words("t", "Theirs."),
+  });
+  answers.look = () => state({ changes: three, seen: "a.NEW" });
+  view.rerender(page([]));
+  await later();
+  fireEvent.click(screen.getByRole("radio", { name: /Yours/ }));
+  answers.publish = () =>
+    Response.json({ outcome: "changed", questions: [], state: answers.look() });
+  await go(/^Publish with these choices$/);
+  expect(sent.findLast(({ url }) => url === "/api/publish")?.body.seen).toBe("a.b");
+  expect(screen.getByRole("status").textContent).toContain("The list has changed");
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
+});
+
+it("names the status of a story's own version, and of each piece that shares a file", async () => {
+  const entry = (status?: string) => ({ file: "a.png", ...(status ? { status } : {}) });
+  await asking({
+    key: "assets:door",
+    pieces: ["assets:door", "overrides.assets:hall"],
+    mine: {
+      id: "m",
+      value: {
+        "assets:door": entry("final"),
+        "overrides.assets:hall": { op: "replace", value: entry("draft") },
+      },
+      commit: "m",
+      files: ["a.png"],
+    },
+    theirs: { id: "t", value: { "assets:door": entry() }, commit: "t", files: ["a.png"] },
+  });
+  const [mine, theirs] = [...document.querySelectorAll(".publish-side")].map((side) =>
+    [...side.querySelectorAll("small, p")].map((item) => item.textContent),
+  );
+  expect(mine).toEqual(["Final", "Draft"]);
+  expect(theirs).toEqual(["No status: the game takes it for final", "Removed."]);
+});
+
+it("shows both versions of a file that no piece uses", async () => {
+  const side = (id: string) => ({ id, value: null, commit: id, files: ["README.md"] });
+  await asking({
+    key: "file:README.md",
+    pieces: ["file:README.md"],
+    mine: side("m"),
+    theirs: { ...side("t"), files: [] },
+  });
+  expect(screen.getAllByText("Removed.")).toHaveLength(1);
+  expect(
+    sent.some(({ url }) => url === "/api/publish/version?pack=base&commit=m&file=README.md"),
+  ).toBe(true);
+});
+
+it("forgets what had no status once the author has given it one", async () => {
+  answers.open = () => state({ unmarked: ["assets:door"] });
+  const view = render(page());
+  await later();
+  answers.look = () => state({ changes: three.slice(1, 2) });
+  view.rerender(page([]));
+  await later();
+  await open();
+  expect(screen.queryByText(/Came from GitHub with no status/)).toBeNull();
 });

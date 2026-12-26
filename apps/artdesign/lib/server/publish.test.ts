@@ -161,6 +161,56 @@ describe("publishing", () => {
     await settled();
   });
 
+  it("keeps the order somebody else gave the beats, which the game reads", async () => {
+    const beat = (id: string) => ({
+      id,
+      beat: "space.arrive",
+      scope: {},
+      pool: { refs: ["welcome"] },
+    });
+    at.other.edit((pack) => {
+      pack.beats = [beat("old"), beat("last")];
+    });
+    at.other.push();
+    await openPack(at.config, "base");
+    at.other.edit((pack) => {
+      pack.beats.unshift(beat("better"));
+    });
+    at.other.push();
+    say("Come in.");
+    expect(await publish()).toMatchObject({ outcome: "published" });
+    expect(onGitHub().beats.map(({ id }: Json) => id)).toEqual(["better", "old", "last"]);
+  });
+
+  it("asks about a file that no piece uses, and shows both versions", async () => {
+    at.author.write("README.md", "mine");
+    at.other.write("README.md", "theirs");
+    at.other.push();
+    const { questions } = await publish();
+    const [question] = questions;
+    expect(question).toMatchObject({ key: "file:README.md", pieces: ["file:README.md"] });
+    for (const side of ["mine", "theirs"] as const) {
+      const [file] = question?.[side].files ?? [];
+      const bytes = await fileAt(at.author.dir, question?.[side].commit ?? "", file ?? "");
+      expect(bytes.toString()).toBe(side);
+    }
+  });
+
+  it("refuses a file and a folder of one name, and keeps a tab in a name", async () => {
+    at.author.write("notes/a.md", "mine");
+    at.author.write("img/a\tb.md", "tab");
+    at.other.write("notes", "theirs");
+    at.other.push();
+    await expect(publish()).rejects.toMatchObject({
+      code: "GF_SYNC_CHECK",
+      more: { files: ["notes", "notes/a.md"] },
+    });
+    at.author.git("mv", "notes/a.md", "a.md");
+    expect(await publish()).toMatchObject({ outcome: "published" });
+    await settled();
+    expect(at.author.read("img/a\tb.md")).toBe("tab");
+  });
+
   it("takes nothing but what was shown", async () => {
     say("One.");
     const shown = await seen();

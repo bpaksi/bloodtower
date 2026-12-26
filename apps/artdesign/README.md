@@ -57,7 +57,7 @@ There are no pull requests for packs and no git commands (issue #1358). Each pac
 
 **Publish**, in the header, shows how many changes are not on GitHub. Its panel lists them by piece: first media with no status, which the game takes for final, then what is newly final. The button there commits exactly that list and pushes it to `main`. An unsaved edit on the page is not in it. Files that are not part of a pack, such as `.DS_Store`, stay behind and are named.
 
-- **Somebody else published first:** their changes are brought in, piece by piece. A piece changed on both sides is a question with both versions side by side. A piece is its entry and its files together, so an approval never lands on another picture. Both versions stay in the history.
+- **Somebody else published first:** their changes are brought in, piece by piece. A piece changed on both sides is a question with both versions side by side. A piece is its entry and its files together, so an approval never lands on another picture. Both versions stay in the history. A beat somebody added stays behind the beat it was put behind, because the game reads the order; when both moved beats, that is a question too.
 - **Before the push** the whole pack is compiled as a check. A draft is fine. A mistake, or new media of yours with no status, stops it.
 - **When something fails**, the work is still in the folder and in the list, and **Publish** continues where it stopped. Nothing is ever forced.
 - **An update that a crash interrupted** is finished the next time the pack opens. When a file in its way may hold your work, nothing is touched until you press **Keep a copy and finish**. The copies are in `.artdesign-kept`, beside the pack folders.
@@ -67,7 +67,7 @@ A mistake is undone with a new change. The code is in `lib/server/sync.ts` and `
 
 | Code | What it means |
 |---|---|
-| `GF_SYNC_FOLDER` | The folder is not a plain clone on `main`, or another program is using its git |
+| `GF_SYNC_FOLDER` | The folder is not a plain clone on `main`, another program is using its git, or a file of yours that was never published stands where the newer version brings one |
 | `GF_SYNC_BUSY` | An update of the pack is still running |
 | `GF_SYNC_KEPT` | An interrupted update met a file that may hold your work, or kept a copy of it |
 | `GF_SYNC_OFFLINE` | GitHub cannot be reached |

@@ -72,6 +72,24 @@ describe("opening a pack", () => {
     expect(at.author.read(".DS_Store")).toBe("finder");
   });
 
+  it("never writes over a file that git ignores or was not told about", async () => {
+    at.other.write(".gitignore", "wip/\n");
+    at.other.push();
+    await open();
+    at.author.write("wip/sketch.png", picture("mine"));
+    at.author.write("todo.txt", "mine");
+    at.other.write(".gitignore", "");
+    at.other.write("wip/sketch.png", picture("theirs"));
+    at.other.write("todo.txt", "theirs");
+    at.other.push();
+    const before = at.author.files();
+    const state = await open();
+    expect(state).toMatchObject({ moved: false, trouble: { code: "GF_SYNC_FOLDER" } });
+    expect(state.trouble?.files).toEqual(["todo.txt", "wip/sketch.png"]);
+    expect(at.author.files()).toEqual(before);
+    expect(existsSync(join(at.author.dir, ".git", NOTE))).toBe(false);
+  });
+
   it("names a picture that came with no status", async () => {
     at.other.write("img/new.png", picture("new"));
     at.other.edit((pack) => {
