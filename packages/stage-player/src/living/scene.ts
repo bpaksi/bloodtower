@@ -14,7 +14,7 @@ import {
   visualTravel,
 } from "@dark-tower/pack-core";
 import { FLAT_TRAVEL, type Pose, posesAt, STILL } from "../motion.ts";
-import { type Bat, type BatsConfig, batAt } from "./bats.ts";
+import { type Bat, type BatsConfig, batAt, type PageSize } from "./bats.ts";
 import { candleLevel, type Figure, figureAt, figurePass, fireLevel, pick } from "./curves.ts";
 import type { Placement, Point } from "./ground.ts";
 
@@ -172,6 +172,8 @@ export type SceneInput = {
   /** Off when frames are too slow: the images alone. */
   readonly effects?: boolean | undefined;
   readonly bats?: BatsConfig | undefined;
+  /** The page, when bats fly only where they fit it. */
+  readonly page?: PageSize | undefined;
   readonly mouths?: readonly SceneMouth[] | undefined;
 };
 
@@ -409,6 +411,7 @@ export function sceneAt(input: SceneInput): Scene {
           everyMs: effect.everyMs,
           behind: layer < count - 1,
           pick: (index) => pick(index, visual.order),
+          page: input.page,
         });
         if (bat !== undefined) overs.push({ ...shared, kind: "bat", placement, bat });
         break;

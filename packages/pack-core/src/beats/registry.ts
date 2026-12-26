@@ -36,6 +36,8 @@ export type BeatTemplate = {
   /** What the base pack plays when nothing more specific is bound. */
   readonly baseDefault: string;
   readonly scopes: readonly BeatScopeDimension[];
+  /** The game shows it before any story is on, so only the base pack binds it (BG-1). */
+  readonly baseOnly?: true;
 };
 
 type Spec = Omit<BeatTemplate, "id" | "category">;
@@ -43,6 +45,17 @@ type Spec = Omit<BeatTemplate, "id" | "category">;
 const GEO: readonly BeatScopeDimension[] = ["space", "building_type", "kingdom", "terrain"];
 const QUEST: readonly BeatScopeDimension[] = ["quest", "quest_type", "kingdom", "terrain"];
 const STATE: readonly BeatScopeDimension[] = ["chapter", "first_visit"];
+
+/** A background of the game's own pages: pictures and effects, no sound, no Tower. */
+const background = (when: string, baseDefault: string): Spec => ({
+  when,
+  pacing: "non-blocking",
+  channels: ["backdrop"],
+  expectedKinds: ["image"],
+  baseDefault,
+  scopes: [],
+  baseOnly: true,
+});
 
 const SPECS: Record<string, Spec> = {
   "space.arrive": {
@@ -213,6 +226,22 @@ const SPECS: Record<string, Spec> = {
     baseDefault: "Ending card with a closing theme.",
     scopes: ["chapter", "character"],
   },
+  "shell.landing": background(
+    "The landing page is open, before a story is chosen.",
+    "The title painting with its window, mist and bats.",
+  ),
+  "shell.waiting": background(
+    "The TV shows its startup screens and the Tower is not connected.",
+    "The title painting with its lights low.",
+  ),
+  "shell.connected": background(
+    "The Tower connects while the TV shows its startup screens. It ends with a Go to the idle beat.",
+    "The lights flare once and settle.",
+  ),
+  "shell.idle": background(
+    "The TV shows its startup screens and the Tower is connected.",
+    "The title painting with its window, mist and bats.",
+  ),
 };
 
 const BEATS: readonly BeatTemplate[] = Object.entries(SPECS).map(([id, spec]) => ({

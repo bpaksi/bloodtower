@@ -12,14 +12,14 @@ Operational reference for `bt-build` builders running fast local Playwright chec
 
 1. **Inspect isolation and command (dry run):**
    ```sh
-   pnpm --dir apps/bloodtower e2e:target --spec board-tower-flare --project desktop --dry-run
+   pnpm --dir apps/bloodtower e2e:target --spec shell-backdrops --project desktop --dry-run
    ```
    Confirm `.wt.json` is detected (in a worktree), `e2ePort` matches `.wt.json`, `dataDir` is inside `<worktree>/.wt-data/e2e`, `packsDir` is scoped to `e2ePort`, and `tower: mock only (MOCK=1)`.
 
 2. **Run a focused Story board spec (`desktop` 1440x900) and a second viewport (`ipad` 820x1180 or `phone` 390x844):**
    ```sh
    # Story board (desktop)
-   pnpm --dir apps/bloodtower e2e:target --spec board-tower-flare --project desktop
+   pnpm --dir apps/bloodtower e2e:target --spec shell-backdrops --project desktop
 
    # Second viewport (iPad; use --prebuilt when apps/bloodtower/src/web/out was just built)
    pnpm --dir apps/bloodtower e2e:target --spec smoke --project ipad --prebuilt

@@ -1,4 +1,4 @@
-4f199e27fdd60505  base/manifest.json
+0be2c6637da3ce98  base/manifest.json
 e2700fe6754488a0  base/media/base/assets/anchor.narrator.png
 f7477337b0525031  base/media/base/assets/bd.citadel.webp
 f7477337b0525031  base/media/base/assets/bd.dawn.webp
@@ -14,7 +14,11 @@ a0791b3f7b738d80  base/media/base/assets/finale-loss.tower~vo-01.m4a
 f7477337b0525031  base/media/base/assets/glyph-keep.webp
 f7477337b0525031  base/media/base/assets/glyph-road.webp
 f7477337b0525031  base/media/base/assets/glyph-warden.webp
+a826937256c1e500  base/media/base/assets/mask.shell-window.webp
 e2700fe6754488a0  base/media/base/assets/mouth.narrator.png
+43215127be23b3aa  base/media/base/assets/painting.shell.webp
+1f1b0382fcb12c6c  base/media/base/assets/painting.shell~lettering.webp
+2cbb853c9d6c8116  base/media/base/assets/painting.shell~tower.webp
 f7477337b0525031  base/media/base/assets/painting.terrain-desert.webp
 f7477337b0525031  base/media/base/assets/painting.terrain-forest.webp
 f7477337b0525031  base/media/base/assets/painting.terrain-grasslands.webp
@@ -45,7 +49,7 @@ a0791b3f7b738d80  base/media/base/audio/amb.wild.m4a
 a0791b3f7b738d80  base/media/base/audio/mus.battle.m4a
 a0791b3f7b738d80  base/media/base/audio/mus.dawn.m4a
 00a8de1959fb6b35  dracula/assets/cover.png
-1c77bd86e685bb94  dracula/manifest.json
+74a0c346b0f45616  dracula/manifest.json
 e2700fe6754488a0  dracula/media/base/assets/anchor.narrator.png
 f7477337b0525031  dracula/media/base/assets/bd.citadel.webp
 f7477337b0525031  dracula/media/base/assets/bd.dawn.webp
@@ -61,7 +65,11 @@ a0791b3f7b738d80  dracula/media/base/assets/finale-loss.tower~vo-01.m4a
 f7477337b0525031  dracula/media/base/assets/glyph-keep.webp
 f7477337b0525031  dracula/media/base/assets/glyph-road.webp
 f7477337b0525031  dracula/media/base/assets/glyph-warden.webp
+a826937256c1e500  dracula/media/base/assets/mask.shell-window.webp
 e2700fe6754488a0  dracula/media/base/assets/mouth.narrator.png
+43215127be23b3aa  dracula/media/base/assets/painting.shell.webp
+1f1b0382fcb12c6c  dracula/media/base/assets/painting.shell~lettering.webp
+2cbb853c9d6c8116  dracula/media/base/assets/painting.shell~tower.webp
 f7477337b0525031  dracula/media/base/assets/painting.terrain-desert.webp
 f7477337b0525031  dracula/media/base/assets/painting.terrain-forest.webp
 f7477337b0525031  dracula/media/base/assets/painting.terrain-grasslands.webp
@@ -93,7 +101,7 @@ a0791b3f7b738d80  dracula/media/base/audio/mus.battle.m4a
 a0791b3f7b738d80  dracula/media/base/audio/mus.dawn.m4a
 00a8de1959fb6b35  dracula/media/dracula/assets/cover.png
 c8fcef0055fc1c35  test/assets/painting.cover.webp
-659e99e00f0ad458  test/manifest.json
+c8385fe2c83e7a71  test/manifest.json
 e2700fe6754488a0  test/media/base/assets/anchor.narrator.png
 f7477337b0525031  test/media/base/assets/bd.citadel.webp
 f7477337b0525031  test/media/base/assets/bd.dawn.webp
@@ -109,7 +117,11 @@ a0791b3f7b738d80  test/media/base/assets/finale-loss.tower~vo-01.m4a
 f7477337b0525031  test/media/base/assets/glyph-keep.webp
 f7477337b0525031  test/media/base/assets/glyph-road.webp
 f7477337b0525031  test/media/base/assets/glyph-warden.webp
+a826937256c1e500  test/media/base/assets/mask.shell-window.webp
 e2700fe6754488a0  test/media/base/assets/mouth.narrator.png
+43215127be23b3aa  test/media/base/assets/painting.shell.webp
+1f1b0382fcb12c6c  test/media/base/assets/painting.shell~lettering.webp
+2cbb853c9d6c8116  test/media/base/assets/painting.shell~tower.webp
 f7477337b0525031  test/media/base/assets/painting.terrain-desert.webp
 f7477337b0525031  test/media/base/assets/painting.terrain-forest.webp
 f7477337b0525031  test/media/base/assets/painting.terrain-grasslands.webp
