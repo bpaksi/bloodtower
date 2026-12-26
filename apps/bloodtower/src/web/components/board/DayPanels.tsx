@@ -206,7 +206,8 @@ export function DayPanel({ table, storyId }: { table: Table; storyId?: string })
   }
   if (table.wardenStrike) {
     const strike = table.wardenStrike;
-    const portrait = storyId ? portraitUrl(storyId, "por.warden") : null;
+    const packId = strike.packId ?? storyId;
+    const portrait = packId ? portraitUrl(packId, "por.warden") : null;
     return (
       <DialogFrame
         size="compact"

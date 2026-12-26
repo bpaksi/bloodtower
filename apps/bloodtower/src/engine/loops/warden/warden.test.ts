@@ -27,6 +27,7 @@ import { type DayLocal, dayLoop } from "../day/loop.ts";
 import { countSkull } from "../day/night.ts";
 import { handleDayPress } from "../day/press.ts";
 import { BASE_TUNING } from "../day/rules.ts";
+import { eventState } from "../event/state.ts";
 import { completeQuest } from "../quest/quest.ts";
 import { configureQuests } from "../quest/store.ts";
 import { bindShellState } from "../session/shellRef.ts";
@@ -483,12 +484,24 @@ describe("Warden 1.0 roaming (DEC-1013, DEC-1016, DEC-1036)", () => {
       expect(heroSheet(ensureClock(play), "hero-a").hp?.hp).toBe(5);
       expect(ensureClock(play).effects).toContain(WARDEN_COPY.effectStrike("North Ring"));
 
-      // 2. Daytime event-battle retreat strike (`warden-day-strike`) returns to `groups` so g2 still plays.
+      // 2. Daytime event-battle retreat enters `warden-day-strike` from `event` (day/loop.ts) and returns to `groups` so g2 still plays.
       play.dayNumber = 2;
+      eventState(play).open = {
+        groupId: "g1",
+        day: 2,
+        type: "foes",
+        hazard: null,
+        offer: null,
+        status: "battle",
+        log: [],
+      };
       startWardenStrikeAt(play, "N-ring");
       let dayLocal: DayLocal = {
-        phase: "warden-day-strike",
+        phase: "event",
         groupIndex: 1,
+        eventStage: "choose",
+        eventGroup: "g1",
+        battleChild: true,
         awaitingPress: false,
         awaitingChild: false,
         skullPlaced: false,
@@ -500,10 +513,11 @@ describe("Warden 1.0 roaming (DEC-1013, DEC-1016, DEC-1036)", () => {
         startChild: (id: string) => {
           startedChild = id;
         },
-        getParentResult: () => undefined,
+        getParentResult: () => ({ kind: "retreated" }),
         effects: [],
       } as never;
 
+      // Transition from `event` battle resolution into `warden-day-strike` via day/loop.ts:400.
       dayLocal = dayLoop.body(dayLocal, dayCtx).local;
       expect(dayLocal.phase).toBe("warden-day-strike");
       dayLocal = handleDayPress(dayLocal, wardenStrikePromptId(2, "hero-a", "hp"), "choose");

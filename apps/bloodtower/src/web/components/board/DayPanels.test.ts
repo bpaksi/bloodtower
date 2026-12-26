@@ -13,10 +13,11 @@ const baseTable = {
 } as Table;
 
 describe("DayPanels Warden words and strike Portrait (UI-053, UI-054, #1164, #1165)", () => {
-  it("renders Warden strike Reveal with his existing Portrait asset (por.warden)", () => {
+  it("renders Warden strike Reveal with his existing Portrait asset (por.warden), even without storyId (Continue)", () => {
     const table: Table = {
       ...baseTable,
       wardenStrike: {
+        packId: "ruined-keep",
         spaceName: "Muted Forest",
         title: "The Warden strikes",
         line: "The Warden strikes at Muted Forest. Take a corruption, or lose 5 hit points.",
@@ -34,7 +35,7 @@ describe("DayPanels Warden words and strike Portrait (UI-053, UI-054, #1164, #11
         ],
       },
     };
-    const html = renderToStaticMarkup(createElement(DayPanel, { table, storyId: "ruined-keep" }));
+    const html = renderToStaticMarkup(createElement(DayPanel, { table }));
     expect(html).toContain('data-day-panel="warden-strike"');
     expect(html).toContain('data-warden-portrait=""');
     expect(html).toContain("/packs/ruined-keep/asset/por.warden");

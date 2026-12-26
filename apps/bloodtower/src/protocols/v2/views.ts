@@ -1107,6 +1107,7 @@ const tableBandSchema = z.strictObject({
   /** UI-054: Warden Board strike Reveal and per-hero picks (#1164). */
   wardenStrike: z
     .strictObject({
+      packId: z.string().min(1).max(80).optional(),
       spaceName: z.string().min(1).max(120),
       title: z.string().min(1).max(120),
       line: z.string().min(1).max(200),
