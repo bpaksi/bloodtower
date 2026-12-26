@@ -1,3 +1,5 @@
+export * from "./avatar.ts";
+export * from "./caption.ts";
 export * from "./cast.ts";
 export * from "./controller.ts";
 export * from "./frame.ts";
@@ -7,4 +9,5 @@ export { stripTransform } from "./parts.tsx";
 export * from "./plan.ts";
 export * from "./portrait.ts";
 export * from "./StagePlayer.tsx";
+export * from "./TalkingFace.tsx";
 export * from "./TimelinePlayer.tsx";

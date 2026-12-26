@@ -1,7 +1,11 @@
 "use client";
 
-import { type AvatarManifest, avatarManifestSchema } from "@asset-studio/formats";
-import { mouthFiles, TalkingAvatar } from "@asset-studio/player";
+import {
+  type AvatarManifest,
+  avatarManifestSchema,
+  mouthFiles,
+  TalkingFace,
+} from "@dark-tower/stage-player";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   readBoardCaptionsEnabled,
@@ -28,6 +32,9 @@ const preloadMouths = (manifest: AvatarManifest, baseUrl: string) => {
     image.src = `${baseUrl}${file}`;
   }
 };
+
+const report = (code: "keeper-manifest" | "keeper-face", message: string) =>
+  void reportPageLog({ level: "error", code, message, source: "board", screen: "board" });
 
 const FallbackCaption = ({ lineId, enabled }: { lineId: KeeperLineId; enabled: boolean }) => {
   if (!enabled) return null;
@@ -72,15 +79,12 @@ export function KeeperScene({
         setManifest(parsed);
       })
       .catch((error: unknown) => {
-        void reportPageLog({
-          level: "error",
-          code: "keeper-manifest",
-          message: `The Keeper manifest could not be read. ${
+        report(
+          "keeper-manifest",
+          `The Keeper manifest could not be read. ${
             error instanceof Error ? error.message : String(error)
           }`,
-          source: "board",
-          screen: "board",
-        });
+        );
         if (!cancelled) setFailed(true);
       });
     return () => {
@@ -88,7 +92,7 @@ export function KeeperScene({
     };
   }, []);
 
-  // The avatar player makes its own audio element and has no level of its own.
+  // The talking face makes its own audio element and has no level of its own.
   useLayoutEffect(() => {
     const element = plateRef.current?.querySelector("audio");
     if (element) element.volume = Math.min(1, Math.max(0, volume));
@@ -113,7 +117,14 @@ export function KeeperScene({
   }, [toggleCaptions]);
 
   const lineId = KEEPER_LINE_IDS[keeperLine] ?? KEEPER_LINE_IDS[0];
-  const fail = useCallback(() => setFailed(true), []);
+  // One bad recording is refused by the element and by play(). It is one error.
+  const told = useRef(false);
+  const fail = useCallback((error: Error) => {
+    setFailed(true);
+    if (told.current) return;
+    told.current = true;
+    report("keeper-face", `The Keeper cannot speak his line. ${error.message}`);
+  }, []);
   const manifestLine = manifest?.lines.find((entry) => entry.line_id === lineId) ?? undefined;
   const scriptText = manifestLine?.text ?? (lineId ? KEEPER_LINE_TEXT[lineId as KeeperLineId] : "");
 
@@ -166,7 +177,7 @@ export function KeeperScene({
 
   return (
     <div className="bt-keeper" data-keeper-plate="" ref={plateRef}>
-      <TalkingAvatar
+      <TalkingFace
         key={keeperLine}
         className="bt-keeper-avatar"
         manifest={manifest}

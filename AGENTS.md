@@ -110,7 +110,7 @@ Bloodtower is a workspace of small apps around the *Return to Dark Tower* physic
 
 - **Root:** `pnpm install`, `pnpm check` (Biome, static checks, hook tests, typecheck, unit tests, pack lint), `pnpm build`, `pnpm check:cards`, `pnpm check:packs`, `pnpm cleanup:worktrees [--apply]`
 - **`apps/bloodtower`:** `pnpm dev`, `pnpm build && pnpm start`, `pnpm e2e`
-- Full command list (`assets:*`, `wt`, `card-id`, `land`): [docs/sdlc.md](docs/sdlc.md#commands)
+- Full command list (`beat`, `wt`, `card-id`, `land`): [docs/sdlc.md](docs/sdlc.md#commands)
 
 ### Play surfaces & code conventions
 

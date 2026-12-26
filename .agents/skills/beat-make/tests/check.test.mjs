@@ -134,6 +134,25 @@ describe("check", () => {
     assert.deepEqual(await check(folder, block(wide)), []);
   });
 
+  it("takes a ground and what stands on it, as the pack does", async () => {
+    const ground = { top: 0.5, far: 0.04, near: 0.24 };
+    const rooted = (road, trees) => {
+      const take = stack("back.webp", "near.webp", "front.png");
+      take.files[1] = { name: "Road", file: "near.webp", ...road };
+      take.files[2] = { name: "Trees", file: "front.png", ...trees };
+      return block(take);
+    };
+    assert.deepEqual(await check(folder, rooted({ ground }, { foot: 0.7 })), []);
+    await refuses(rooted({ ground }, { foot: 0.7, travel: 0.2 }), /image 3: leave "travel" out/);
+    await refuses(rooted({ travel: 0.1 }, { foot: 0.7 }), /no image is the ground/);
+    await refuses(rooted({ ground }, { ground }), /image 3: it is a second ground/);
+    await refuses(rooted({ ground, foot: 1 }, { foot: 0.7 }), /the ground has no foot/);
+    await refuses(rooted({ ground }, { foot: 0.7, drift: 0.01 }), /it is rooted/);
+    await refuses(rooted({ ground }, { foot: 1.2 }), /a height from 0 to 1/);
+    await refuses(rooted({ ground: { ...ground, near: 0.4 } }, { foot: 0.7 }), /0 to 0\.35/);
+    await refuses(rooted({ ground: { ...ground, near: 0.02 } }, { foot: 0.7 }), /the opposite/);
+  });
+
   it("refuses a missing file, a wrong size and a wrong type", async () => {
     await refuses(block(single("gone.webp")), /cannot be read \(ENOENT\)/);
     await refuses(block(single("small.webp")), /880 x 495, not 1920 x 1080/);

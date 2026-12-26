@@ -186,12 +186,6 @@ importers:
 
   apps/bloodtower/src/web:
     dependencies:
-      '@asset-studio/formats':
-        specifier: 0.5.0
-        version: 0.5.0
-      '@asset-studio/player':
-        specifier: 0.5.0
-        version: 0.5.0(react@19.3.0)
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -338,6 +332,9 @@ importers:
       react-dom:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@testing-library/dom':
         specifier: 10.4.2
@@ -449,16 +446,6 @@ packages:
 
   '@asamuzakjp/nwsapi@2.3.9':
     resolution: {integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==}
-
-  '@asset-studio/formats@0.5.0':
-    resolution: {integrity: sha512-Q1JbhUoDbVIqvP+e6bPWvL3nJSaQLWl3Argr4OjjsPjPhmhvXBVGYnF7W7QzW8H9xjmt9270D3LXA3QylfVLsw==}
-    engines: {node: '>=22'}
-
-  '@asset-studio/player@0.5.0':
-    resolution: {integrity: sha512-b6SQZIrZhjoz5oRwG0q3VEPIEHO26yzeQA3iltNokTSOWWi/vVJrS6UVX4ofQLT64Hccpc1S7M3dQBsem2t3qg==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      react: ^18.0.0 || ^19.0.0
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -3662,15 +3649,6 @@ snapshots:
   '@asamuzakjp/generational-cache@1.0.1': {}
 
   '@asamuzakjp/nwsapi@2.3.9': {}
-
-  '@asset-studio/formats@0.5.0':
-    dependencies:
-      zod: 4.6.7
-
-  '@asset-studio/player@0.5.0(react@19.3.0)':
-    dependencies:
-      '@asset-studio/formats': 0.5.0
-      react: 19.3.0
 
   '@babel/code-frame@7.29.7':
     dependencies:

@@ -56,7 +56,7 @@ It exits non-zero for no root, a missing or broken tool, a failed clone, fetch, 
 
 ### No renderer
 
-Nothing here makes a picture or a sound (#1273). ArtDesign takes a file you bring, and asset-studio is not cloned or built. ArtDesign no longer reads `PACK_STUDIO_RENDERER`, so a machine that sets it can drop that line, and an `asset-studio/` folder from an earlier run can stay or go.
+Nothing here makes a picture or a sound (#1273). ArtDesign takes a file you bring. Nothing reads `PACK_STUDIO_RENDERER` any more, so a machine that sets it can drop that line, and an `asset-studio/` folder from an earlier run can go.
 
 ### Gamefoundry (optional Docker service)
 
