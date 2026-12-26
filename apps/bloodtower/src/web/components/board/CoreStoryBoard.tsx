@@ -520,7 +520,10 @@ export function CoreStoryBoard({
         {hint && !hint.caption && !paused ? <HintScroll hint={hint} /> : null}
       </BoardFrame>
 
-      <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
+      <BattleHorn
+        battleId={battle && !paused ? battle.battleId : null}
+        packId={view.stage?.packId ?? null}
+      />
       {/* #463: a press step's voiced line (a quest's or the Warden's opening, the last choice). */}
       <BoardLineCue
         cue={boardCueOf({
