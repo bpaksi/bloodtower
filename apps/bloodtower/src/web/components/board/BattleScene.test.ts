@@ -15,13 +15,7 @@ import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { BattleScene, beatLine } from "./BattleScene.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
 import { FOE_PAINTING, FoePanel, foePaintingFile } from "./FoePanel.tsx";
-import {
-  FALLBACK_PAINTING,
-  failPainting,
-  isUnpainted,
-  paintingSrc,
-  ScenePainting,
-} from "./ScenePainting.tsx";
+import { failPainting, isUnpainted, paintingSrc, ScenePainting } from "./ScenePainting.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
 
 /** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
@@ -619,7 +613,7 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     if (!painting || paintings.length > 1) throw new Error("Expected one foe painting.");
     const { file, code } = painting.props as { file: string; code: string };
     const failed = failPainting(code, [], file);
-    expect(paintingSrc(failed, file)).toBe(FALLBACK_PAINTING);
+    expect(paintingSrc(failed, file)).toBeNull();
     expect(code).toBe(FOE_PAINTING);
 
     expect(logged).toHaveLength(1);
@@ -649,7 +643,7 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     ]);
   });
 
-  it("logs a stand-in that fails too, shows nothing then, and says each only once", () => {
+  it("logs a missing painting once, returns null (warning replacement), and never falls back to hero.webp", () => {
     const logged: LogPayload[] = [];
     clearSocket = setPageLogSocket((entry) => {
       logged.push(entry);
@@ -659,12 +653,11 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     const twice = failPainting("travel-painting", once, "painting.lost.webp");
     expect(paintingSrc(twice, "painting.lost.webp")).toBeNull();
     expect(logged.map((entry) => entry.message)).toEqual([
-      expect.stringContaining("painting.lost.webp"),
-      expect.stringMatching(/hero\.webp.*No picture shows/),
+      expect.stringMatching(/painting\.lost\.webp.*No picture shows/),
     ]);
     // The scene comes back with the same picture still missing.
     failPainting("travel-painting", [], "painting.lost.webp");
-    expect(logged).toHaveLength(2);
+    expect(logged).toHaveLength(1);
   });
 
   it("logs an error and shows a toast when a place still fails to load", () => {

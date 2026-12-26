@@ -5,10 +5,12 @@ import { planAsset } from "@dark-tower/stage-player";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Standby } from "../device/Standby.tsx";
 import { BoardBackdrop, GLOW_BEATS, nextTowerGlowState } from "./BoardBackdrop.tsx";
 import { glowLibrary } from "./GlowPainting.tsx";
 import { type Shell, ShellBackdrop, shellBeat } from "./ShellBackdrop.tsx";
 import { stageLibraryFor } from "./StageLayer.tsx";
+import { TowerStill } from "./StartupBoard.tsx";
 
 const WEB = resolve(import.meta.dirname, "../..");
 const REPO = resolve(WEB, "../../../..");
@@ -47,13 +49,21 @@ describe("the beat behind a page (#1330, #1331)", () => {
     });
   });
 
-  it("draws nothing while loading, the plain painting without a beat, and else the player", () => {
+  it("draws nothing while loading, an accessible warning with code without a beat, and else the player", () => {
     const draw = (shell: Shell) =>
       renderToStaticMarkup(createElement(ShellBackdrop, { shell, beat: "shell.landing" }));
     expect(draw({ kind: "loading" })).toBe(
       '<div class="bt-shell-backdrop" aria-hidden="true" data-shell="loading" data-beat="shell.landing"></div>',
     );
-    expect(draw({ kind: "plain", failed: false })).toContain('class="bt-shell-plain"');
+    const unbound = draw({ kind: "missing", failed: false });
+    expect(unbound).toContain('class="bt-shell-missing"');
+    expect(unbound).toContain('data-shell-missing="unbound"');
+    expect(unbound).toContain("BT-SHELL-NONE");
+    expect(unbound).not.toContain('aria-hidden="true"');
+    const failed = draw({ kind: "missing", failed: true });
+    expect(failed).toContain('data-shell-missing="failed"');
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain("BT-SHELL-LOAD");
     const { library } = packOf(fixture());
     const beat = draw({
       kind: "beat",
@@ -64,7 +74,45 @@ describe("the beat behind a page (#1330, #1331)", () => {
     });
     expect(beat).toContain('src="/p.webp"');
     expect(beat).toContain("stage-player");
-    expect(beat).not.toContain("bt-shell-plain");
+    expect(beat).not.toContain("bt-shell-missing");
+  });
+
+  it("renders TowerStill and Standby loading, beat, and missing-pack warning states (#1361)", () => {
+    const { library } = packOf(fixture());
+    const beatShell: Shell = {
+      kind: "beat",
+      library,
+      ref: "beat.tv-waiting",
+      painting: "/packs/base/media/assets/painting.shell.webp",
+      onPaintingError: () => {},
+    };
+    const loadingTower = renderToStaticMarkup(
+      createElement(TowerStill, { shell: { kind: "loading" } }),
+    );
+    expect(loadingTower).toContain("bt-tower-still-loading");
+    expect(loadingTower).not.toContain("Base pack artwork unavailable");
+
+    const beatTower = renderToStaticMarkup(createElement(TowerStill, { shell: beatShell }));
+    expect(beatTower).toContain('src="/packs/base/media/assets/painting.shell.webp"');
+
+    const missingTower = renderToStaticMarkup(
+      createElement(TowerStill, { shell: { kind: "missing", failed: true } }),
+    );
+    expect(missingTower).toContain('data-tower-still-missing="failed"');
+    expect(missingTower).toContain("BT-SHELL-LOAD");
+
+    const beatStandby = renderToStaticMarkup(
+      createElement(Standby, { kind: "waiting-tv", shell: beatShell }),
+    );
+    expect(beatStandby).toContain('class="bt-standby-art-img"');
+    expect(beatStandby).toContain('src="/packs/base/media/assets/painting.shell.webp"');
+    expect(beatStandby).not.toContain("data-standby-missing");
+
+    const missingStandby = renderToStaticMarkup(
+      createElement(Standby, { kind: "waiting-tv", shell: { kind: "missing", failed: false } }),
+    );
+    expect(missingStandby).toContain('data-standby-missing="unbound"');
+    expect(missingStandby).toContain("BT-SHELL-NONE");
   });
 });
 
@@ -155,9 +203,9 @@ it("the TV lantern wavers smoothly, and small glows keep their steps (#1335)", (
   expect(css).toMatch(/bt-candle [^;]*steps\(/u);
 });
 
-it("the flicker, mist and bat code that beats replaced is gone (#1335, #72)", () => {
+it("the flicker, mist, bat code, and legacy landing stills are gone (#1335, #72, #1361)", () => {
   const gone =
-    /bt-title-window-flicker|bt-window-flicker|bt-window-flare|bt-motion-flicker|bt-packed-glow-flicker|bt-window-glow|bt-title-mist|bt-title-bats|TitleMist|InkBats|window-mask|window-glow|window-silhouette|tower-mask/u;
+    /bt-title-window-flicker|bt-window-flicker|bt-window-flare|bt-motion-flicker|bt-packed-glow-flicker|bt-window-glow|bt-title-mist|bt-title-bats|TitleMist|InkBats|window-mask|window-glow|window-silhouette|tower-mask|\/landing\/hero\.webp|\/landing\/title-hero\.jpg/u;
   const files = ["app", "components", "lib", "styles"].flatMap((folder) =>
     readdirSync(join(WEB, folder), { recursive: true, encoding: "utf8" })
       .filter((file) => /\.(tsx?|css)$/u.test(file) && !/\.test\.tsx?$/u.test(file))
