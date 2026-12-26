@@ -4,6 +4,7 @@ import type { BoardView } from "bloodtower-protocols";
 import { useEffect, useState } from "react";
 import { CORRUPTION_LOSS_LIMIT } from "../../../engine/loops/day/rules.ts";
 import { rollLine } from "../../../engine/views/day.ts";
+import { portraitUrl } from "../../lib/portrait.ts";
 import { DialogFrame } from "./DialogFrame";
 
 type Table = NonNullable<BoardView["table"]>;
@@ -174,7 +175,7 @@ export function ThreatBar({ table }: { table: Table }) {
 }
 
 /** Groups card, the day's moves, skull, Warden and effects panels. One at a time. */
-export function DayPanel({ table }: { table: Table }) {
+export function DayPanel({ table, storyId }: { table: Table; storyId?: string }) {
   const phase = table.phase ?? null;
   const card = useGroupsCard(phase === "roll" ? table.groupsCard : null);
   if (table.wardenToken) {
@@ -205,6 +206,7 @@ export function DayPanel({ table }: { table: Table }) {
   }
   if (table.wardenStrike) {
     const strike = table.wardenStrike;
+    const portrait = storyId ? portraitUrl(storyId, "por.warden") : null;
     return (
       <DialogFrame
         size="compact"
@@ -212,6 +214,14 @@ export function DayPanel({ table }: { table: Table }) {
         id="warden-strike"
         data-day-panel="warden-strike"
       >
+        {portrait ? (
+          <img
+            className="bt-warden-portrait"
+            data-warden-portrait=""
+            src={portrait}
+            alt="The Warden"
+          />
+        ) : null}
         <h2 data-warden-strike-title="">{strike.title}</h2>
         <p data-warden-strike-line="">{strike.line}</p>
         <ul data-warden-strike-heroes="">

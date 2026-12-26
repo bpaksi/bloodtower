@@ -7,7 +7,7 @@ import {
   restoreChapters,
   snapshotChapters,
 } from "../chapter/chapters.ts";
-import { initPlayState, type PlayState } from "../chapter/playState.ts";
+import { bindPlayState, initPlayState, type PlayState } from "../chapter/playState.ts";
 import { availableDetours, closeDetours } from "../chapter/route.ts";
 import {
   clockLog,
@@ -23,10 +23,14 @@ import {
   setBuildingSkulls,
   setHeroSheet,
 } from "../day/clock.ts";
+import { type DayLocal, dayLoop } from "../day/loop.ts";
 import { countSkull } from "../day/night.ts";
+import { handleDayPress } from "../day/press.ts";
 import { BASE_TUNING } from "../day/rules.ts";
 import { completeQuest } from "../quest/quest.ts";
 import { configureQuests } from "../quest/store.ts";
+import { bindShellState } from "../session/shellRef.ts";
+import { initialShellState } from "../session/state.ts";
 import { pickWardenTarget, WARDEN_COPY, WARDEN_TOWER_ORIGIN, wardenNextStep } from "./rules.ts";
 import {
   applyWardenFallenAnswer,
@@ -39,7 +43,9 @@ import {
   runWardenNightMove,
   startWardenStrikeAt,
   wardenBoardCheckRow,
+  wardenStrikePromptId,
   wardenThreatLine,
+  wardenTokenDonePromptId,
   withNoWarden,
 } from "./state.ts";
 
@@ -421,5 +427,91 @@ describe("Warden 1.0 roaming (DEC-1013, DEC-1016, DEC-1036)", () => {
     expect(play.warden?.pendingStrike).toBeNull();
     expect(isGameLost(play)).toBe(false);
     expect(onQuestCompletedForWarden).toBeTypeOf("function");
+  });
+
+  it("dayLoop executes nightly Warden move -> token Done -> night strike -> effects, and event-retreat warden-day-strike returns to groups", () => {
+    const play = makePlay({
+      route: RUINED_KEEP_ROUTE,
+      groups: [
+        { id: "g1", heroIds: ["hero-a"], spaceId: "N-ring", insideBuilding: false, order: 0 },
+        { id: "g2", heroIds: ["hero-b"], spaceId: "E-bldg", insideBuilding: false, order: 1 },
+      ],
+    });
+    setHeroSheet(play, "hero-a", { helpingVirtues: 0, corruptions: 0, hp: { hp: 10, max: 10 } });
+    setHeroSheet(play, "hero-b", { helpingVirtues: 0, corruptions: 0, hp: { hp: 10, max: 10 } });
+
+    const shell = initialShellState({ sessionId: "s-day-warden", seed: "seed-day-warden" });
+    shell.play = play;
+    bindShellState(shell);
+    bindPlayState(play);
+    try {
+      completeQuest(play, "g1", "barrow");
+      confirmWardenTokenMove(play, 1, "enter");
+
+      const offered: Array<{ promptId: string; actionId: string }> = [];
+      const ctx = {
+        offerPrompt: (promptId: string, actionId: string) => offered.push({ promptId, actionId }),
+        startChild: () => {},
+        getParentResult: () => undefined,
+        effects: [],
+      } as never;
+
+      // 1. Nightly Warden move onto g1's space (N-ring) -> warden-token -> Done -> warden-strike -> HP pick -> effects.
+      let local: DayLocal = {
+        phase: "warden-move",
+        groupIndex: 2,
+        awaitingPress: false,
+        awaitingChild: false,
+        skullPlaced: false,
+        skullsLeft: 0,
+      };
+      local = dayLoop.body(local, ctx).local;
+      expect(local.phase).toBe("warden-token");
+      expect(offered.some((o) => o.promptId === wardenTokenDonePromptId(1, "move"))).toBe(true);
+
+      local = handleDayPress(local, wardenTokenDonePromptId(1, "move"), "continue");
+      offered.length = 0;
+      local = dayLoop.body(local, ctx).local;
+      expect(local.phase).toBe("warden-strike");
+      expect(offered.some((o) => o.promptId === wardenStrikePromptId(1, "hero-a", "hp"))).toBe(
+        true,
+      );
+
+      local = handleDayPress(local, wardenStrikePromptId(1, "hero-a", "hp"), "choose");
+      local = dayLoop.body(local, ctx).local;
+      expect(local.phase).toBe("effects");
+      expect(heroSheet(ensureClock(play), "hero-a").hp?.hp).toBe(5);
+      expect(ensureClock(play).effects).toContain(WARDEN_COPY.effectStrike("North Ring"));
+
+      // 2. Daytime event-battle retreat strike (`warden-day-strike`) returns to `groups` so g2 still plays.
+      play.dayNumber = 2;
+      startWardenStrikeAt(play, "N-ring");
+      let dayLocal: DayLocal = {
+        phase: "warden-day-strike",
+        groupIndex: 1,
+        awaitingPress: false,
+        awaitingChild: false,
+        skullPlaced: false,
+        skullsLeft: 0,
+      };
+      let startedChild: string | null = null;
+      const dayCtx = {
+        offerPrompt: () => {},
+        startChild: (id: string) => {
+          startedChild = id;
+        },
+        getParentResult: () => undefined,
+        effects: [],
+      } as never;
+
+      dayLocal = dayLoop.body(dayLocal, dayCtx).local;
+      expect(dayLocal.phase).toBe("warden-day-strike");
+      dayLocal = handleDayPress(dayLocal, wardenStrikePromptId(2, "hero-a", "hp"), "choose");
+      dayLocal = dayLoop.body(dayLocal, dayCtx).local;
+      expect(dayLocal.phase).toBe("groups");
+      expect(startedChild).toBe("group-turn");
+    } finally {
+      bindPlayState(null);
+    }
   });
 });

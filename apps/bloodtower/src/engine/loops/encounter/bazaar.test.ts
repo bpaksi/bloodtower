@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { POTION, useItem } from "../../rules/items/index.ts";
+import { tuningRoot } from "../battle/fixtures.ts";
+import { battleLoop } from "../battle/play.ts";
 import { buildBoardGraph } from "../chapter/board.ts";
-import { initPlayState, type PlayState } from "../chapter/playState.ts";
+import { type ChapterPlan, configureChapters } from "../chapter/chapters.ts";
+import { chapterLoop } from "../chapter/loop.ts";
+import { bindPlayState, initPlayState, type PlayState } from "../chapter/playState.ts";
 import {
   configureDayClock,
   ensureClock,
@@ -9,6 +13,10 @@ import {
   recordVisit,
   setHeroSheet,
 } from "../day/clock.ts";
+import { configureQuests } from "../quest/store.ts";
+import { TEST_STORY } from "../session/pack.ts";
+import { bindShellState } from "../session/shellRef.ts";
+import { initialShellState } from "../session/state.ts";
 import { buildingModel, COPY } from "./menu.ts";
 import {
   applyPick,
@@ -165,7 +173,23 @@ describe("Bazaar 1.0 Healing potion (DEC-975, DEC-1037, #1162, #1163)", () => {
     }
   });
 
-  it("reads pack tuning and restores old saves without NaN prices while preserving stock", () => {
+  it("reads pack tuning and restores old saves without NaN prices while preserving stock across Continue", () => {
+    // 1. Default stock (2) -> buy 1 -> stock is 1 -> restore onto a fresh play -> must stay 1 (not reset to default 2).
+    const defaultPlay = makeBazaarPlay([{ id: "hero-a", role: "fighter", gold: 20 }]);
+    const defaultGroup = defaultPlay.groups[0]!.id;
+    loadLive(defaultPlay, defaultGroup, 2);
+    expect(bazaarStockAt(defaultPlay, "N-bazaar")).toBe(2);
+    expect(
+      applyPick(defaultPlay, "seed-c", defaultGroup, "buy-potion", { heroId: "hero-a" }).ok,
+    ).toBe(true);
+    expect(bazaarStockAt(defaultPlay, "N-bazaar")).toBe(1);
+
+    const savedDefault = picksSaved(defaultPlay);
+    const freshPlay = makeBazaarPlay([{ id: "hero-a", role: "fighter", gold: 12 }]);
+    restorePicksStore(freshPlay, savedDefault);
+    expect(bazaarStockAt(freshPlay, "N-bazaar")).toBe(1);
+
+    // 2. Pack tuning + old save lacking new tuning keys restores cleanly without NaN.
     const play = makeBazaarPlay([{ id: "hero-a", role: "fighter", gold: 20 }], {
       bazaar_potion: 9,
       bazaar_stock: 3,
@@ -178,7 +202,6 @@ describe("Bazaar 1.0 Healing potion (DEC-975, DEC-1037, #1162, #1163)", () => {
 
     applyPick(play, "seed-2", groupId, "buy-potion", { heroId: "hero-a" });
     const saved = picksSaved(play);
-    // Simulate an old save lacking the new tuning fields.
     const oldSaved = structuredClone(saved) as unknown as Record<string, unknown>;
     const oldTuning = { ...(saved.tuning as Record<string, unknown>) };
     delete oldTuning.bazaarPotion;
@@ -190,5 +213,70 @@ describe("Bazaar 1.0 Healing potion (DEC-975, DEC-1037, #1162, #1163)", () => {
     expect(Number.isNaN(pickPrice(play, groupId, "buy-potion"))).toBe(false);
     expect(pickPrice(play, groupId, "buy-potion")).toBe(8);
     expect(bazaarStockAt(play, "N-bazaar")).toBe(2);
+  });
+
+  it("refreshes Bazaar stock in chapterLoop.enter (fresh chapter only, not resumed) and allows drinking bought potion in battle", () => {
+    const play = makeBazaarPlay([{ id: "hero-a", role: "fighter", gold: 20, hp: 5, max: 10 }]);
+    const groupId = play.groups[0]!.id;
+    const shell = initialShellState({ sessionId: "s-bazaar", seed: "seed-bazaar" });
+    shell.boundStoryId = TEST_STORY.card.id;
+    shell.stories = [
+      {
+        ...TEST_STORY,
+        heroes: TEST_STORY.heroes.map((h) => ({
+          ...h,
+          card: { ...(h.card ?? { role: "fighter", summary: "" }), fight: 2 },
+        })),
+      },
+    ];
+    shell.play = play;
+    bindShellState(shell);
+    bindPlayState(play);
+    try {
+      configureQuests(play, {});
+      const plan: ChapterPlan = {
+        chapters: [
+          { id: "c1", index: 1, kingdoms: ["N"], quests: [] },
+          { id: "c2", index: 2, kingdoms: ["N"], quests: [] },
+        ],
+        seals: [],
+        sealBreakMin: 0,
+        foeLevel: { chapter1: 1, perChapter: 1 },
+      };
+      const store = configureChapters(play, plan, { startChapter: 1 });
+      store.entered = [1];
+
+      // Buy both potions in chapter 1 -> stock hits 0.
+      loadLive(play, groupId, 2);
+      expect(applyPick(play, "seed-bazaar", groupId, "buy-potion", { heroId: "hero-a" }).ok).toBe(
+        true,
+      );
+      expect(applyPick(play, "seed-bazaar", groupId, "buy-potion", { heroId: "hero-a" }).ok).toBe(
+        true,
+      );
+      expect(bazaarStockAt(play, "N-bazaar")).toBe(0);
+
+      // Resumed chapter 1 does NOT refresh stock.
+      store.resumed = true;
+      chapterLoop.enter({} as never);
+      expect(bazaarStockAt(play, "N-bazaar")).toBe(0);
+
+      // Fresh chapter 2 enter DOES refresh stock back to 2.
+      store.current = 2;
+      store.resumed = false;
+      chapterLoop.enter({} as never);
+      expect(bazaarStockAt(play, "N-bazaar")).toBe(2);
+
+      // Enter a real battle and drink the bought Healing potion.
+      play.content.tuning = tuningRoot();
+      play.childInput = { kind: "battle", groupId, canRetreat: true, disaster: false };
+      const battleLocal = battleLoop.enter({} as never);
+      expect(battleLocal.groupId).toBe(groupId);
+      const drank = useItem(play, groupId, "hero-a", POTION);
+      expect(drank.ok).toBe(true);
+      if (drank.ok) expect(drank.hp).toBeGreaterThan(5);
+    } finally {
+      bindPlayState(null);
+    }
   });
 });
