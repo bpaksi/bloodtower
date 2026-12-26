@@ -164,6 +164,42 @@ export const act = async (
     }
   }
 
+  // #1095: Game settings has one setting per page and no Continue button; picking the active
+  // option on each remaining page advances through settings to claim-heroes.
+  if (promptId === "continue-game-settings" && actionId === "continue") {
+    const main = deviceMain(pad);
+    await expect
+      .poll(async () => main.getAttribute("data-screen"), { timeout: remaining() })
+      .toBe("game-settings");
+    if ((await button.count()) === 0) {
+      for (let guard = 0; guard < 16; guard += 1) {
+        if ((await main.getAttribute("data-screen")) !== "game-settings") break;
+        const choice = main.locator('button[data-action="set"][aria-pressed="true"]').first();
+        const fallback = main.locator('button[data-action="set"]').first();
+        const target = (await choice.count()) > 0 ? choice : fallback;
+        await expect(target).toBeEnabled({ timeout: remaining() });
+        const before = await readDiag(pad);
+        const startAcked = before.acked ?? 0;
+        await target.click({ timeout: remaining() });
+        await pad.waitForFunction(
+          (targetAcked: number) => {
+            const el = document.querySelector("main.bt-device");
+            if (!el) return false;
+            const ackedRaw = el.getAttribute("data-acked");
+            return ackedRaw !== null && /^\d+$/.test(ackedRaw) && Number(ackedRaw) > targetAcked;
+          },
+          startAcked,
+          { timeout: remaining() },
+        );
+      }
+      await expect(main).not.toHaveAttribute("data-screen", "game-settings", {
+        timeout: remaining(),
+      });
+      const after = await readDiag(pad);
+      return after.seq ?? 0;
+    }
+  }
+
   try {
     await expect(button).toBeEnabled({ timeout: remaining() });
     const before = await readDiag(pad);

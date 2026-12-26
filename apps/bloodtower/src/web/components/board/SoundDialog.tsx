@@ -17,11 +17,13 @@ const LABELS: Record<Channel, string> = {
  */
 export function SoundDialog({
   levels,
+  muted = false,
   onLevelChange,
   onTest,
   onContinue,
 }: {
   levels: Levels;
+  muted?: boolean;
   onLevelChange: (channel: Channel, level: number) => void;
   onTest: (channel: Channel) => void;
   onContinue: () => void;
@@ -36,15 +38,23 @@ export function SoundDialog({
         aria-labelledby="bt-sound-title"
         data-sound-dialog=""
       >
-        <h2 id="bt-sound-title">Sound</h2>
-        <p className="bt-sound-note">
-          Levels stay on this Mac. Tower volume is set in Connect Tower.
+        <h2 id="bt-sound-title">TV levels</h2>
+        <p className="bt-sound-note" data-volume-scope="tv">
+          Sets TV Music, Ambient, and Voice levels on this Mac. Tower speaker volume is set on an
+          iPad after connecting the Tower.
         </p>
+        {muted ? (
+          <p className="bt-sound-note" role="status" data-sound-muted-note="">
+            TV sound is muted. Turn Sound on to hear changes.
+          </p>
+        ) : null}
         {CHANNELS.map((channel) => {
           const percent = Math.round(levels[channel] * 100);
           return (
             <div className="bt-sound-row" key={channel}>
-              <label htmlFor={`bt-sound-${channel}`}>{LABELS[channel]}</label>
+              <label htmlFor={`bt-sound-${channel}`}>
+                {LABELS[channel]} <span data-level-percent={channel}>{percent}%</span>
+              </label>
               <input
                 id={`bt-sound-${channel}`}
                 type="range"

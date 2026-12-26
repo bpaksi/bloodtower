@@ -94,8 +94,12 @@ for (const size of [1, 2, 3, 4] as const) {
         `button[data-setting="party-size"][data-option="n-${size}"][data-action="set"]`,
       );
       await option.tap();
-      await expect(option).toHaveAttribute("aria-pressed", "true");
-      await act(first, "continue-game-settings", "continue");
+      // #1095: picking party-size advances to the Hints page; picking Off advances to claim-heroes.
+      const hintsOff = first.locator(
+        'button[data-setting="hints"][data-option="off"][data-action="set"]',
+      );
+      await expect(hintsOff).toBeVisible();
+      await hintsOff.tap();
       await expect(deviceMain(first)).toHaveAttribute("data-screen", "claim-heroes");
 
       const pads = [first];
@@ -106,17 +110,23 @@ for (const size of [1, 2, 3, 4] as const) {
         await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes");
         // As on Bob's iPad: no wake lock off a secure context, so the keep-awake notice shows.
         await expect(pad.locator("[data-wake-notice]")).toBeVisible();
+        // #1097: step the iPad hero carousel to this player's hero, then tap Pick.
+        for (let step = 0; step < index; step += 1) {
+          await pad.locator('button[data-action="hero-next"]').tap();
+        }
         await expect(hunter(pad, heroId)).toBeEnabled();
         await hunter(pad, heroId).tap();
-        await expect(claimState(pad, heroId)).toHaveText("this iPad");
+        await expect(claimState(pad, heroId)).toHaveText("Selected on this iPad");
         await expect(hunter(pad, heroId)).toHaveAttribute("aria-pressed", "true");
+        await expect(hunter(pad, heroId)).toContainText("Deselect");
       }
-      for (const [index, pad] of pads.entries()) {
-        for (const [other, heroId] of HEROES.slice(0, size).entries()) {
-          if (other === index) continue;
-          await expect(claimState(pad, heroId)).toHaveText("another iPad");
-        }
-      }
+      // #1097: verify Deselect works before Continue, then pick again.
+      const firstHero = HEROES[0];
+      await hunter(first, firstHero).tap();
+      await expect(claimState(first, firstHero)).toHaveText("Available");
+      await hunter(first, firstHero).tap();
+      await expect(claimState(first, firstHero)).toHaveText("Selected on this iPad");
+
       await expect(
         first.locator('button[data-prompt-id="continue-claim-heroes"][data-action-id="continue"]'),
       ).toBeEnabled();
