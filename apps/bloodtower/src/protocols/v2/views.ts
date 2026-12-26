@@ -443,7 +443,11 @@ const eventResultSchema = z.discriminatedUnion("kind", [
     counterHeroId: heroIdSchema,
     counterName: z.string().min(1).max(80),
   }),
-  z.strictObject({ kind: z.literal("rumour") }),
+  z.strictObject({
+    kind: z.literal("rumour"),
+    detourId: z.string().nullable().optional(),
+    line: z.string().nullable().optional(),
+  }),
   z.strictObject({ kind: z.literal("hit-points"), amount: z.number().int().min(-99).max(99) }),
   z.strictObject({ kind: z.literal("lose-turn") }),
   z.strictObject({ kind: z.literal("went-around"), amount: z.number().int().min(-99).max(99) }),
@@ -1078,6 +1082,51 @@ const tableBandSchema = z.strictObject({
   daysLeft: z.number().int().min(0).max(99).nullable().optional(),
   /** The coming night's drop only (Q-C3-19). */
   threat: z.number().int().min(0).max(9).nullable().optional(),
+  /** 1.0 Ruined Keep Warden roaming threat bar words (UI-053, #1165). */
+  wardenThreat: z.string().min(1).max(160).nullable().optional(),
+  /** MEC-034 .27: pending physical Warden token confirmation (#1161, #1164). */
+  wardenToken: z
+    .strictObject({
+      reason: z.enum(["enter", "move", "return"]),
+      title: z.string().min(1).max(120),
+      line: z.string().min(1).max(200),
+      promptId: z.string().min(1).max(120),
+    })
+    .nullable()
+    .optional(),
+  /** DEC-1003: unknown-count Warden arrival skull fallen check (#1161). */
+  wardenFallen: z
+    .strictObject({
+      spaceName: z.string().min(1).max(120),
+      prompt: z.string().min(1).max(200),
+      yesPromptId: z.string().min(1).max(120),
+      noPromptId: z.string().min(1).max(120),
+    })
+    .nullable()
+    .optional(),
+  /** UI-054: Warden Board strike Reveal and per-hero picks (#1164). */
+  wardenStrike: z
+    .strictObject({
+      spaceName: z.string().min(1).max(120),
+      title: z.string().min(1).max(120),
+      line: z.string().min(1).max(200),
+      hpLoss: z.number().int().min(1).max(20),
+      heroes: z
+        .array(
+          z.strictObject({
+            heroId: heroIdSchema,
+            heroName: z.string().min(1).max(80),
+            canCorrupt: z.boolean(),
+            picked: z.enum(["corruption", "hp"]).nullable(),
+            corruptPromptId: z.string().min(1).max(120).nullable(),
+            hpPromptId: z.string().min(1).max(120),
+            held: z.boolean(),
+          }),
+        )
+        .max(8),
+    })
+    .nullable()
+    .optional(),
   /** Public Tower mood from the skull reserve (DEC-971). Null when the reserve is unknown. */
   mood: z.enum(["watching", "hungry", "furious"]).nullable().optional(),
   phase: z.enum(DAY_PHASES).nullable().optional(),
@@ -1403,6 +1452,7 @@ export const PIECE_CHECK_STEP_IDS = [
   "foes",
   "broken-seals",
   "quest-tokens",
+  "warden",
   "drums",
   "trapped-skulls",
 ] as const;
@@ -1423,7 +1473,7 @@ const pieceCheckDrumSchema = z.strictObject({
 
 export const pieceCheckViewSchema = z.strictObject({
   stepId: z.enum(PIECE_CHECK_STEP_IDS),
-  stepNumber: z.enum(["1", "2", "3", "4", "4a", "5", "6"]),
+  stepNumber: z.enum(["1", "2", "3", "4", "4a", "4b", "5", "6"]),
   stepIndex: z.number().int().min(0).max(15),
   stepCount: z.number().int().min(1).max(16),
   title: z.string().min(1).max(120).nullable(),
@@ -1455,6 +1505,12 @@ export const pieceCheckViewSchema = z.strictObject({
     .optional(),
   /** Skulls landed that nobody reported (DEC-1003): a building not listed is not known, never 0. */
   skullCounts: z.literal("unavailable").optional(),
+  warden: z
+    .strictObject({
+      spaceId: z.string().min(1).max(80),
+      spaceName: z.string().min(1).max(80),
+    })
+    .optional(),
   foes: z
     .array(
       z.strictObject({

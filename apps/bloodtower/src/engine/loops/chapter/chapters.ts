@@ -1,4 +1,4 @@
-import type { PackTowerUnlock, StoryRoute } from "@dark-tower/pack-core";
+import { type PackTowerUnlock, type StoryRoute, storyRouteOf } from "@dark-tower/pack-core";
 import type { TowerRecord } from "../tower/record.ts";
 import type { KingdomId } from "./board.ts";
 import type { PlayState } from "./playState.ts";
@@ -223,6 +223,16 @@ export const snapshotChapters = (play: PlayState): string => JSON.stringify(ensu
 export const restoreChapters = (play: PlayState, saved: string): ChapterStore => {
   const restored = JSON.parse(saved) as ChapterStore;
   restored.resumed = true;
+  // Backfill `wardenRoamsAfter` for Ruined Keep saves created before `0.0.0-warden-bazaar` (#1161).
+  if (restored.plan.route && !restored.plan.route.wardenRoamsAfter) {
+    const inferred = storyRouteOf(restored.plan.chapters);
+    if (inferred?.wardenRoamsAfter) {
+      restored.plan = {
+        ...restored.plan,
+        route: { ...restored.plan.route, wardenRoamsAfter: inferred.wardenRoamsAfter },
+      };
+    }
+  }
   stores.set(play, restored);
   return restored;
 };

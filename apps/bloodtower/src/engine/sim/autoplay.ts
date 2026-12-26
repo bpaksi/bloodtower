@@ -1,6 +1,7 @@
 import type { Rng } from "@dark-tower/rng";
 import { parseFellPrompt } from "../loops/day/skull.ts";
 import type { ShellState } from "../loops/session/state.ts";
+import { parseWardenFallenPrompt } from "../loops/warden/state.ts";
 
 /**
  * One of the open presses, at random. Never "a building fell": the simulator has no Board to see it
@@ -10,7 +11,12 @@ export const pickPress = (
   state: ShellState,
   rng: Rng,
 ): { promptId: string; actionId: string } | null => {
-  const open = state.offered.filter((offer) => offer.open && !parseFellPrompt(offer.promptId));
+  const open = state.offered.filter((offer) => {
+    if (!offer.open || parseFellPrompt(offer.promptId)) return false;
+    const wardenFallen = parseWardenFallenPrompt(offer.promptId);
+    if (wardenFallen && wardenFallen.answer === "yes") return false;
+    return true;
+  });
   if (open.length === 0) return null;
   const choice = rng.pick(open);
   return { promptId: choice.promptId, actionId: choice.actionId };

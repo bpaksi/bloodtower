@@ -16,6 +16,14 @@ import {
 import { skullNoBuildingEffect } from "../session/effects.ts";
 import { recordOffer, requestCheckpoint, shellState, storyHeroRole } from "../session/shellRef.ts";
 import {
+  heroCanPickStrikeCorruption,
+  runWardenNightMove,
+  startWardenStrikeAt,
+  wardenFallenPromptId,
+  wardenStrikePromptId,
+  wardenTokenDonePromptId,
+} from "../warden/state.ts";
+import {
   checkChapter,
   type DayLoss,
   ensureClock,
@@ -57,6 +65,16 @@ export type DayPhase =
   /** Only from before #1222: the table recorded where each skull landed. */
   | "skull-place"
   | "skull-sim"
+  /** MEC-034 .23: The Warden's nightly move (1.0 Ruined Keep, DEC-1036). */
+  | "warden-move"
+  /** MEC-034 .27: Table confirms moving the Warden's physical token. */
+  | "warden-token"
+  /** DEC-1003: Unknown-count arrival skull asks whether the building fell. */
+  | "warden-fallen"
+  /** DEC-775: Nightly Warden Board strike picks (returns to `check`). */
+  | "warden-strike"
+  /** DEC-775: Daytime event-battle retreat strike picks (returns to `groups`, in `BEFORE_CLOSE`). */
+  | "warden-day-strike"
   | "effects"
   | "event"
   | "check"
@@ -255,7 +273,7 @@ const afterDrops = (local: DayLocal): DayLocal => {
   if (!toPlace) noteNode(play, ".33");
   return {
     ...local,
-    phase: toPlace ? "skull-put" : "check",
+    phase: toPlace ? "skull-put" : "warden-move",
     awaitingPress: false,
     awaitingChild: false,
     skullPlaced: false,
@@ -269,12 +287,17 @@ const startClose = (local: DayLocal, effects: LoopContext<DayLocal>["effects"]):
   const play = playState();
   const shell = shellState();
   const clock = ensureClock(play);
-  // DEC-644: the adversary's move, MEC-034 .23, does not run in 1.0.
   if (clock.questsWon > 0 && clock.tuning.questSkips) {
     clock.night.due = 0;
     recordSkippedDrop(play);
     noteNode(play, ".33");
-    return { ...local, phase: "check", awaitingPress: false, awaitingChild: false, skullsLeft: 0 };
+    return {
+      ...local,
+      phase: "warden-move",
+      awaitingPress: false,
+      awaitingChild: false,
+      skullsLeft: 0,
+    };
   }
   const heroes = heroCount(play);
   // DEC-912: any night but a won-quest night is counted, then tonight's drop is read from the count.
@@ -373,16 +396,19 @@ const eventScene = (
     open.log.push(`battle ${finished.kind}`);
     const gameId = shell.activeGameId ?? shell.autosave?.gameId;
     if (gameId) requestCheckpoint(gameId, play.dayNumber);
+    // If the event battle's retreat landed on the Warden's space, resolve the daytime strike before the next group.
+    const nextPhase: DayPhase = play.warden?.pendingStrike ? "warden-day-strike" : "groups";
     return dayLoop.body(
       {
         ...local,
-        phase: "groups",
+        phase: nextPhase,
         eventStage: undefined,
         eventGroup: null,
         eventPicked: null,
         wait: null,
         waitDone: false,
         battleChild: false,
+        awaitingPress: false,
       },
       ctx,
     );
@@ -546,6 +572,27 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
 
     if (local.phase === "event") return eventScene(local, ctx);
 
+    if (local.phase === "warden-day-strike") {
+      const strike = play.warden?.pendingStrike;
+      if (!strike || clock.outcome?.lost === true) {
+        return dayLoop.body({ ...local, phase: "groups", awaitingPress: false }, ctx);
+      }
+      if (!local.awaitingPress) {
+        for (const heroId of strike.pendingHeroIds) {
+          if (heroCanPickStrikeCorruption(play, heroId)) {
+            const corruptId = wardenStrikePromptId(strike.day, heroId, "corruption");
+            ctx.offerPrompt(corruptId, "choose");
+            recordOffer(corruptId, "choose");
+          }
+          const hpId = wardenStrikePromptId(strike.day, heroId, "hp");
+          ctx.offerPrompt(hpId, "choose");
+          recordOffer(hpId, "choose");
+        }
+        return { local: { ...local, awaitingPress: true }, passComplete: false };
+      }
+      return { local, passComplete: false };
+    }
+
     // A save from before #1222 stopped while its skulls were being recorded. They are out of the
     // Tower, so the table puts them on the Board; Done takes the ones still due from the reserve.
     if (local.phase === "skull-place" && !recordsLandings()) {
@@ -583,7 +630,7 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
         return { local: { ...local, awaitingPress: true }, passComplete: false };
       }
       noteNode(play, ".33");
-      local = { ...local, phase: "check", awaitingPress: false, skullPlaced: false };
+      local = { ...local, phase: "warden-move", awaitingPress: false, skullPlaced: false };
     }
 
     // The Tower senses each skull, or the table says it is in; nobody presses for the drop (DEC-1004).
@@ -632,7 +679,7 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
       }
       if (!local.waitDone) return { local, passComplete: false };
       noteNode(play, ".33");
-      local = { ...local, phase: "check", wait: null, waitDone: false };
+      local = { ...local, phase: "warden-move", wait: null, waitDone: false };
     }
 
     if (local.phase === "skull-put") {
@@ -648,7 +695,7 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
       local = { ...spendNight(local), awaitingPress: false, skullPlaced: false };
       if (clock.outcome?.lost === true) return dayLoop.body(local, ctx);
       noteNode(play, ".33");
-      local = { ...local, phase: "check" };
+      local = { ...local, phase: "warden-move" };
     }
 
     if (local.phase === "skull-place") {
@@ -663,13 +710,99 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
       const more = local.skullsLeft > 0 && clock.supply > 0 && clock.outcome?.lost !== true;
       if (!more) {
         noteNode(play, ".33");
-        local = { ...local, phase: "check", awaitingPress: false };
+        local = { ...local, phase: "warden-move", awaitingPress: false };
       } else if (!local.awaitingPress) {
         offerSkullPlacement(play.dayNumber, ctx);
         return {
           local: { ...local, awaitingPress: true, skullPlaced: false },
           passComplete: false,
         };
+      } else {
+        return { local, passComplete: false };
+      }
+    }
+
+    // MEC-034 .23: The Warden's nightly move (1.0 Ruined Keep, DEC-1036).
+    if (local.phase === "warden-move") {
+      if (clock.outcome?.lost === true) {
+        local = { ...local, phase: "check", awaitingPress: false };
+      } else {
+        const outcome = runWardenNightMove(play);
+        if (outcome.kind !== "none") noteNode(play, ".23");
+        if (outcome.kind === "moved" && !outcome.lost) {
+          local = { ...local, phase: "warden-token", awaitingPress: false };
+        } else {
+          local = { ...local, phase: "check", awaitingPress: false };
+        }
+      }
+    }
+
+    if (local.phase === "warden-token") {
+      if (clock.outcome?.lost === true) {
+        local = { ...local, phase: "check", awaitingPress: false };
+      } else if (play.warden?.pendingTokenMove) {
+        if (!local.awaitingPress) {
+          const promptId = wardenTokenDonePromptId(
+            play.dayNumber,
+            play.warden.pendingTokenMove.reason,
+          );
+          ctx.offerPrompt(promptId, "continue");
+          recordOffer(promptId, "continue");
+          return { local: { ...local, awaitingPress: true }, passComplete: false };
+        }
+        return { local, passComplete: false };
+      } else if (play.warden?.pendingFallenCheck) {
+        local = { ...local, phase: "warden-fallen", awaitingPress: false };
+      } else {
+        const spaceId = play.warden?.spaceId;
+        if (spaceId && startWardenStrikeAt(play, spaceId)) {
+          local = { ...local, phase: "warden-strike", awaitingPress: false };
+        } else {
+          local = { ...local, phase: "check", awaitingPress: false };
+        }
+      }
+    }
+
+    if (local.phase === "warden-fallen") {
+      if (clock.outcome?.lost === true) {
+        local = { ...local, phase: "check", awaitingPress: false };
+      } else if (play.warden?.pendingFallenCheck) {
+        if (!local.awaitingPress) {
+          const yesId = wardenFallenPromptId(play.dayNumber, "yes");
+          const noId = wardenFallenPromptId(play.dayNumber, "no");
+          ctx.offerPrompt(yesId, "record");
+          recordOffer(yesId, "record");
+          ctx.offerPrompt(noId, "record");
+          recordOffer(noId, "record");
+          return { local: { ...local, awaitingPress: true }, passComplete: false };
+        }
+        return { local, passComplete: false };
+      } else {
+        const spaceId = play.warden?.spaceId;
+        if (spaceId && startWardenStrikeAt(play, spaceId)) {
+          local = { ...local, phase: "warden-strike", awaitingPress: false };
+        } else {
+          local = { ...local, phase: "check", awaitingPress: false };
+        }
+      }
+    }
+
+    if (local.phase === "warden-strike") {
+      const strike = play.warden?.pendingStrike;
+      if (!strike || clock.outcome?.lost === true) {
+        local = { ...local, phase: "check", awaitingPress: false };
+      } else if (!local.awaitingPress) {
+        for (const heroId of strike.pendingHeroIds) {
+          if (heroCanPickStrikeCorruption(play, heroId)) {
+            const corruptId = wardenStrikePromptId(strike.day, heroId, "corruption");
+            ctx.offerPrompt(corruptId, "choose");
+            recordOffer(corruptId, "choose");
+          }
+          const hpId = wardenStrikePromptId(strike.day, heroId, "hp");
+          ctx.offerPrompt(hpId, "choose");
+          recordOffer(hpId, "choose");
+        }
+        return { local: { ...local, awaitingPress: true }, passComplete: false };
       } else {
         return { local, passComplete: false };
       }

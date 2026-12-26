@@ -15,7 +15,10 @@ type QuestOption = NonNullable<NonNullable<BuildingPanel["quest"]>["options"]>[n
 export const QUEST_PAD_COPY = {
   /** #1192: what a choice costs or gives beyond gold and items, by quest and option (DEC-838). */
   outcome: {
-    "shrine/leave-the-shrine": "Everyone here heals fully. You leave without the blade.",
+    "shrine/pray-at-the-altar":
+      "Take the oath-blade (+3 wild against the Warden). No healing here.",
+    "shrine/leave-the-shrine":
+      "Everyone here heals fully (saves an 8-gold Bazaar potion). You leave without the blade.",
     "lock/walk-away": "Ends your turn. The gate waits.",
     "last-stand/rally-the-guard": "Ends your turn. They hold the field.",
   } as Record<string, string>,

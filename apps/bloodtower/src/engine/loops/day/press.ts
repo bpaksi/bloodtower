@@ -1,5 +1,13 @@
 import { playState } from "../chapter/playState.ts";
 import { eventOptions, eventTuningFrom, refreshLedger } from "../event/index.ts";
+import {
+  applyWardenFallenAnswer,
+  applyWardenStrikePick,
+  confirmWardenTokenMove,
+  parseWardenFallenPrompt,
+  parseWardenStrikePrompt,
+  parseWardenTokenDonePrompt,
+} from "../warden/state.ts";
 import { isGameLost } from "./clock.ts";
 import { type DayLocal, parseEventChoicePrompt } from "./loop.ts";
 import { applyFellPress, applySkullRecord, parseSkullRecordPrompt } from "./skull.ts";
@@ -23,6 +31,31 @@ export const handleDayPress = (local: DayLocal, promptId: string, actionId: stri
       open.some((option) => option.id === press.optionId && option.enabled)
     ) {
       return { ...local, eventPicked: press.optionId };
+    }
+    return local;
+  }
+  if (local.phase === "warden-token" && actionId === "continue") {
+    const press = parseWardenTokenDonePrompt(promptId);
+    if (press && confirmWardenTokenMove(playState(), press.day, press.reason)) {
+      return { ...local, awaitingPress: false };
+    }
+    return local;
+  }
+  if (local.phase === "warden-fallen" && actionId === "record") {
+    const press = parseWardenFallenPrompt(promptId);
+    if (press && applyWardenFallenAnswer(playState(), press.day, press.answer)) {
+      return { ...local, awaitingPress: false };
+    }
+    return local;
+  }
+  if (
+    (local.phase === "warden-strike" || local.phase === "warden-day-strike") &&
+    actionId === "choose"
+  ) {
+    const press = parseWardenStrikePrompt(promptId);
+    if (press) {
+      applyWardenStrikePick(playState(), press.day, press.heroId, press.choice);
+      return { ...local, awaitingPress: false };
     }
     return local;
   }

@@ -53,6 +53,8 @@ export type DayLogEvent =
   | { kind: "fallen"; spaceId: string }
   /** The table counted the Board before it was put away; the rest are inside the Tower (#1223). */
   | { kind: "counted"; skulls: Record<string, number>; held: number }
+  /** DEC-1016, #1161: The Warden arrived at a standing building and placed 1 skull from the supply. */
+  | { kind: "warden-arrival-skull"; spaceId: string }
   | { kind: "skip-drop" };
 
 export type DayLoss =
@@ -448,6 +450,29 @@ export const reportFallen = (play: PlayState, spaceId: string): boolean => {
   clock.events.push({ kind: "building-fell" });
   settleLoss(clock);
   return true;
+};
+
+/**
+ * DEC-1016, #1161: The Warden arrived at a standing building and placed 1 skull from the supply.
+ * Always spends 1 from `clock.supply`. Branches on `knownSkulls` (never `landingsUnknown`) so a
+ * building entered today advances its real count, and keeps out of `nightDrops`/`night.taken`.
+ */
+export const recordWardenArrivalSkull = (
+  play: PlayState,
+  spaceId: string,
+): { spent: boolean; fell: boolean; known: number | null } => {
+  const clock = ensureClock(play);
+  if (clock.outcome?.lost === true) return { spent: false, fell: false, known: null };
+  if (!play.content.board.spaceById.get(spaceId)?.building || isFallen(play, spaceId)) {
+    return { spent: false, fell: false, known: null };
+  }
+  if (!spendSupply(clock)) return { spent: false, fell: false, known: null };
+  const known = knownSkulls(clock, spaceId);
+  if (known !== null) clock.skulls[spaceId] = known + 1;
+  clock.log.push({ kind: "warden-arrival-skull", spaceId });
+  clock.events.push({ kind: "warden-arrival-skull" });
+  settleLoss(clock);
+  return { spent: true, fell: (clock.skulls[spaceId] ?? 0) >= 4, known };
 };
 
 /** Before #1222 only: the table said the skull stayed inside. */

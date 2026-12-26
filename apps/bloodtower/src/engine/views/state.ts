@@ -156,7 +156,7 @@ export type EventSceneView = {
     | { kind: "quiet" }
     | { kind: "windfall"; gold: number }
     | { kind: "saved"; counterHeroId: string; counterName: string }
-    | { kind: "rumour" }
+    | { kind: "rumour"; detourId?: string | null; line?: string | null }
     | { kind: "hit-points"; amount: number }
     | { kind: "lose-turn" }
     | { kind: "went-around"; amount: number }

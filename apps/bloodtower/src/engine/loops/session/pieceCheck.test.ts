@@ -309,6 +309,15 @@ describe("piece check from a save (C2-11)", () => {
         });
         chapters.brokenSeals.push("road-seal");
         configureQuests(play, { bySpace: { [space.id]: "open-q" } });
+        play.warden = {
+          status: "roaming",
+          spaceId: space.id,
+          targetGroupId: null,
+          targetSpaceId: null,
+          daysToTarget: null,
+          struckDay: null,
+          returnedDay: null,
+        };
         ensureClock(play).held = 1;
       },
     });
@@ -322,6 +331,7 @@ describe("piece check from a save (C2-11)", () => {
       foes: built.includes("foes"),
       "broken-seals": built.includes("broken-seals"),
       "quest-tokens": built.includes("quest-tokens"),
+      warden: built.includes("warden"),
       drums: built.includes("drums"),
       "trapped-skulls": built.includes("trapped-skulls"),
     };
