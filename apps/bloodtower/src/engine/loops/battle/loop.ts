@@ -10,7 +10,9 @@ import {
   type BattleTuning,
   fallGoldLoss,
   foeWounds,
+  type RoughOdds,
   rewardGold,
+  roughOdds,
   roundOdds,
   wonRoundCut,
 } from "../../rules/battle/index.ts";
@@ -694,7 +696,15 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
   note(s, "round.card", { round: s.round, card: card?.id ?? null, lands: !won });
   if (won) {
     const cut = wonRoundCut(s.tuning, strength);
-    note(s, "round.result", { round: s.round, won: true, strength, cut, counted, ignored });
+    note(s, "round.result", {
+      round: s.round,
+      won: true,
+      strength,
+      cut,
+      attackers: attackers.map((h) => h.id),
+      counted,
+      ignored,
+    });
     cutFoe(s, cut);
     // DEC-907: the cut comes first. A foe the cut leaves gone is won at once and Spines never fires.
     if (settle(s, ports)) return;
@@ -703,6 +713,12 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
     if (!card) throw new Error(`Round ${s.round} has no revealed card to land.`);
     const guard = guardOf(s) ?? null;
     const { hits, regrown } = landCard(s, card, guard, () => pickTarget(s, standing(s)));
+    const shieldedHeroIds =
+      guard && card.effect === "sweep" && hits.length > 0
+        ? standing(s)
+            .filter((h) => h.id !== guard.id)
+            .map((h) => h.id)
+        : [];
     note(s, "round.result", {
       round: s.round,
       won: false,
@@ -714,6 +730,7 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
       hits,
       regrown,
       guarded: Boolean(guard) && hits.length > 0,
+      ...(shieldedHeroIds.length > 0 ? { shieldedHeroIds } : {}),
     });
     applyHits(s, hits, ports);
     if (hits.length > 0) landTrait(s, card, ports);
@@ -763,6 +780,35 @@ const advance = (s: BattleState, ports: BattlePorts): void => {
     toChoice(s);
   }
   if (s.node === "actions" && waitingFor(s).length === 0) resolveRound(s, ports);
+};
+
+/**
+ * Current round strength across standing heroes (shared by live odds and spend total so they never
+ * drift). Picks are read only while `node === "actions"`; at `choice` every standing hero counts as
+ * unpicked (attacking). Spenders contribute only their card's Wild (DEC-461, DEC-484).
+ */
+export const roundActiveStrength = (
+  s: BattleState,
+): { fight: number; wild: number; spendHeroIds: string[]; total: number } => {
+  let fight = 0;
+  let wild = 0;
+  const spendHeroIds: string[] = [];
+  for (const hero of standing(s)) {
+    const action = s.node === "actions" ? s.picks[hero.id] : undefined;
+    if (action?.kind === "spend") {
+      wild += hero.spendable?.find((card) => card.id === action.item)?.wild ?? 0;
+      spendHeroIds.push(hero.id);
+    } else if (!action || action.kind === "attack") {
+      fight += roundStrength(hero).strength;
+    }
+  }
+  return { fight, wild, spendHeroIds, total: fight + wild };
+};
+
+/** DEC-312: rough read of the current round's odds from live picks and standing heroes. */
+export const roundOddsRead = (s: BattleState): RoughOdds => {
+  const { total } = roundActiveStrength(s);
+  return roughOdds(s.tuning, roundOdds(s.tuning, total, s.foe.level, standing(s).length));
 };
 
 export const waitingFor = (s: BattleState): string[] =>
