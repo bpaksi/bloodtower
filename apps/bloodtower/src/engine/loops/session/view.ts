@@ -1956,6 +1956,13 @@ const projectGameView = (state: ShellState, stats: GameStatsInput | null): ViewS
           storyTitle: title,
           settingFocus:
             settings.find((row) => row.id === state.settingFocus)?.id ?? settings[0]?.id,
+          ...(state.chosenSettings.length > 0
+            ? {
+                chosenSettingIds: settings
+                  .filter((row) => state.chosenSettings.includes(row.id))
+                  .map((row) => row.id),
+              }
+            : {}),
         }
       : {}),
     help: state.sharedHelp ? { screen: state.sharedHelp.screen, by: state.sharedHelp.by } : null,
