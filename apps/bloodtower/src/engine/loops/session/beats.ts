@@ -1,11 +1,16 @@
 import type { BeatContext } from "@dark-tower/pack-core";
+import type { TrapKind, TrapStance } from "../../rules/trap/index.ts";
 import type { BattleLocal } from "../battle/play.ts";
 import type { BoardSpace } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import type { GameLocal } from "../game/loop.ts";
 import { ensureQuests } from "../quest/store.ts";
+import type { TombHint } from "../tomb/layout.ts";
 import type { TombLocal } from "../tomb/loop.ts";
+import { TOWER_LEVELS, type TowerLevel } from "../tower/deal.ts";
+import type { TowerLocal } from "../tower/loop.ts";
+import { nextRoom, roomsOf, towerRecordOf } from "../tower/record.ts";
 import type { ShellEffect } from "./effects.ts";
 import type { ShellState } from "./state.ts";
 
@@ -34,7 +39,23 @@ type BattleSnap = {
   questType: string | null;
   spaceId: string | null;
 };
-type TombSnap = { questId: string; at: string; heard: number | null; hint: string | null };
+type TombSnap = {
+  questId: string;
+  at: string;
+  step: TombLocal["step"]["kind"];
+  trap: TrapKind | null;
+  stance: TrapStance | null;
+  heard: number | null;
+  hint: TombHint | null;
+};
+
+export type TowerSnapView = "door" | "shrine" | "stairs" | "trap" | "battle" | "warden";
+
+export type TowerSnap = {
+  level: TowerLevel;
+  view: TowerSnapView;
+  roomKey: string;
+};
 
 export type BeatSnapshot = {
   /** The play object this was read from: a diff across two plays (Continue) is not a beat. */
@@ -48,7 +69,7 @@ export type BeatSnapshot = {
   battle: BattleSnap | null;
   battles: { won: number; retreated: number; fallen: number };
   tomb: TombSnap | null;
-  tower: boolean;
+  tower: TowerSnap | null;
   /** A group's turn is open. */
   turn: boolean;
   /** The finale's ending is showing (the game's outcome scene). */
@@ -63,6 +84,35 @@ const frame = <T>(state: ShellState, loopId: string): T | undefined =>
 /** The Tower's adversary is the story's Warden character (C5/08). */
 export const TOWER_BOSS = "warden";
 
+/** Derives the Tower's active level and room view for beat emission, or null outside room play. */
+const towerSnapOf = (play: PlayState, tower: TowerLocal | undefined): TowerSnap | null => {
+  if (!tower || tower.step.kind === "last-choice") return null;
+  const record = towerRecordOf(play);
+  if (!record) return { level: "basement", view: "door", roomKey: "0-0" };
+  const rooms = roomsOf(record);
+  const at = (key: string | undefined) => rooms.find((row) => row.key === key);
+  const next = nextRoom(record) ?? rooms.at(-1);
+  if (!next) return null;
+  const levelOf = (level: number): TowerLevel => TOWER_LEVELS[level] ?? "basement";
+  if (tower.step.kind === "battle") {
+    return { level: levelOf(next.level), view: "battle", roomKey: next.key };
+  }
+  const sprung = at(tower.sprung?.room);
+  if (sprung) return { level: levelOf(sprung.level), view: "trap", roomKey: sprung.key };
+  if (record.climbPending) {
+    const beaten = rooms[rooms.findIndex((row) => row.key === next.key) - 1] ?? next;
+    return { level: levelOf(beaten.level), view: "stairs", roomKey: beaten.key };
+  }
+  if (next.kind === "warden" && record.found.includes(next.key)) {
+    return { level: levelOf(next.level), view: "warden", roomKey: next.key };
+  }
+  const latest = at(record.found.at(-1));
+  if (latest?.kind === "shrine" && !record.rested.includes(latest.key)) {
+    return { level: levelOf(latest.level), view: "shrine", roomKey: latest.key };
+  }
+  return { level: levelOf(next.level), view: "door", roomKey: next.key };
+};
+
 /** Reads what the beats are made of, or null before play. Copies; never mutates. */
 export const snapshotBeats = (state: ShellState): BeatSnapshot | null => {
   const play = state.play;
@@ -71,6 +121,7 @@ export const snapshotBeats = (state: ShellState): BeatSnapshot | null => {
   const chapters = tryChapters(play);
   const battle = frame<BattleLocal>(state, "battle");
   const tomb = frame<TombLocal>(state, "tomb");
+  const tower = frame<TowerLocal>(state, "tower");
   const game = frame<GameLocal>(state, "game");
   const groupOf = (groupId: string) => play.groups.find((group) => group.id === groupId);
   const battleQuest =
@@ -113,11 +164,14 @@ export const snapshotBeats = (state: ShellState): BeatSnapshot | null => {
       ? {
           questId: tomb.questId,
           at: String(tomb.at),
+          step: tomb.step.kind,
+          trap: tomb.step.kind === "trap" ? tomb.step.trap : null,
+          stance: tomb.step.kind === "trap" ? tomb.step.stance : null,
           heard: tomb.heard?.serial ?? null,
           hint: tomb.heard?.hint ?? null,
         }
       : null,
-    tower: state.loops.stack.some((row) => row.loopId === "tower"),
+    tower: towerSnapOf(play, tower),
     turn: state.loops.stack.some((row) => row.loopId === "group-turn"),
     ending: Boolean(game?.phase === "outcome" && game.outcome && game.end?.reason !== undefined),
     choice: state.loops.stack.some((row) => row.loopId === "tower-end"),
@@ -180,7 +234,15 @@ export const beatsBetween = (
   const fresh =
     !before && after.day <= 1 && after.chaptersWon === 0 && (after.play.visited ?? []).length === 0;
   if (fresh) {
-    before = { ...after, entered: [], groups: {}, battle: null, tomb: null, seals: [] };
+    before = {
+      ...after,
+      entered: [],
+      groups: {},
+      battle: null,
+      tomb: null,
+      tower: null,
+      seals: [],
+    };
   }
   if (!before || before.play !== after.play) return [];
   const play = after.play;
@@ -242,27 +304,101 @@ export const beatsBetween = (
     }
   }
 
+  const tombCtxOf = (questId: string): BeatContext => {
+    const spaceId = Object.entries(ensureQuests(play).bySpace).find(
+      ([, quest]) => quest === questId,
+    )?.[0];
+    return {
+      ...spaceCtx(spaceId),
+      quest: questId,
+      quest_type: "tomb",
+    };
+  };
+
   if (after.tomb && (!before.tomb || before.tomb.questId !== after.tomb.questId)) {
     const first = visit(play, `dungeon:${after.tomb.questId}`);
-    const spaceId = Object.entries(ensureQuests(play).bySpace).find(
-      ([, quest]) => quest === after.tomb?.questId,
-    )?.[0];
     push("dungeon.enter", {
-      ...spaceCtx(spaceId),
-      quest: after.tomb.questId,
-      quest_type: "tomb",
+      ...tombCtxOf(after.tomb.questId),
       first_visit: first,
     });
   } else if (after.tomb && before.tomb) {
-    if (after.tomb.at !== before.tomb.at) push("dungeon.corridor", { quest: after.tomb.questId });
+    const tombCtx = tombCtxOf(after.tomb.questId);
+    const moved = after.tomb.at !== before.tomb.at;
+    const stepChanged = after.tomb.step !== before.tomb.step;
+    if (moved) {
+      if (after.tomb.at === "exit") {
+        const first = visit(play, `dungeon-exit:${after.tomb.questId}`);
+        push("dungeon.exit", { ...tombCtx, first_visit: first });
+      } else if (after.tomb.step !== "trap") {
+        push("dungeon.corridor", tombCtx);
+      }
+    }
+    if (stepChanged || (moved && after.tomb.step === "trap")) {
+      if (after.tomb.step === "threshold") {
+        const first = visit(play, `dungeon-threshold:${after.tomb.questId}`);
+        push("dungeon.threshold", { ...tombCtx, first_visit: first });
+      } else if (after.tomb.step === "trap") {
+        push("dungeon.trap", {
+          ...tombCtx,
+          ...(after.tomb.trap ? { phase: after.tomb.trap } : {}),
+          ...(after.tomb.stance ? { mood: after.tomb.stance } : {}),
+        });
+      } else if (after.tomb.step === "signet") {
+        const first = visit(play, `dungeon-signet:${after.tomb.questId}`);
+        push("dungeon.signet", { ...tombCtx, first_visit: first });
+      }
+    }
     if (after.tomb.heard !== null && after.tomb.heard !== before.tomb.heard) {
-      push(after.tomb.hint === "nothing" ? "dungeon.listen.quiet" : "dungeon.listen.danger", {
-        quest: after.tomb.questId,
-      });
+      const listenBeat =
+        after.tomb.hint === "nothing"
+          ? "dungeon.listen.quiet"
+          : after.tomb.hint === "trap"
+            ? "dungeon.listen.trap"
+            : "dungeon.listen.danger";
+      push(listenBeat, tombCtx);
     }
   }
 
-  if (after.tower && !before.tower) push("finale.approach", {});
+  const pushTowerView = (snap: TowerSnap) => {
+    switch (snap.view) {
+      case "door": {
+        const first = visit(play, `tower-level:${snap.level}`);
+        push("tower.door", { phase: snap.level, first_visit: first });
+        break;
+      }
+      case "trap":
+        push("tower.trap", { phase: snap.level });
+        break;
+      case "shrine": {
+        const first = visit(play, `tower-shrine:${snap.roomKey}`);
+        push("tower.shrine", { phase: snap.level, first_visit: first });
+        break;
+      }
+      case "stairs":
+        push("tower.stairs", { phase: snap.level });
+        break;
+      case "warden": {
+        const first = visit(play, "tower-warden:arrive");
+        push("tower.warden.arrive", { boss: TOWER_BOSS, phase: snap.level, first_visit: first });
+        break;
+      }
+      case "battle":
+        break;
+    }
+  };
+
+  if (after.tower && !before.tower) {
+    push("finale.approach", {});
+    pushTowerView(after.tower);
+  } else if (
+    after.tower &&
+    before.tower &&
+    (after.tower.view !== before.tower.view ||
+      after.tower.roomKey !== before.tower.roomKey ||
+      after.tower.level !== before.tower.level)
+  ) {
+    pushTowerView(after.tower);
+  }
 
   const battleCtx = (battle: BattleSnap): BeatContext => ({
     ...spaceCtx(battle.spaceId),
