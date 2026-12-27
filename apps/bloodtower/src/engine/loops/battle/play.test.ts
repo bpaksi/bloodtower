@@ -21,6 +21,8 @@ import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
 import { projectShellView } from "../session/view.ts";
+import { TOWER_TUNING } from "../tower/fixtures.ts";
+import { openTower } from "../tower/record.ts";
 import { tuningRoot } from "./fixtures.ts";
 import * as battlePlay from "./play.ts";
 import { type BattleContext, type BattleLocal, openBattleSilence, towerCueParams } from "./play.ts";
@@ -1122,11 +1124,46 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
         groupId: "hero-a",
         canRetreat: true,
         disaster: false,
+        tomb: { stance: "bold", usedSpells: {}, fight: "barrow:3" },
+      };
+      const barrowRoomLocal = battlePlay.battleLoop.enter({} as never);
+      expect(barrowRoomLocal.place).toBe("The Barrow");
+
+      first.play.childInput = {
+        kind: "battle",
+        groupId: "hero-a",
+        canRetreat: true,
+        disaster: false,
+        tomb: { stance: "bold", usedSpells: {}, fight: "crypt:1" },
+      };
+      const tombRoomLocal = battlePlay.battleLoop.enter({} as never);
+      expect(tombRoomLocal.place).toBe("The Tomb");
+
+      configureChapters(
+        first.play,
+        {
+          sealBreakMin: 0,
+          foeLevel: { chapter1: 1, perChapter: 1 },
+          seals: [],
+          chapters: [{ id: "c1", index: 1, kingdoms: ["N"], quests: [] }],
+        },
+        { startChapter: 1 },
+      );
+      first.play.content = {
+        ...first.play.content,
+        tuning: { ...(first.play.content.tuning as Record<string, unknown>), tower: TOWER_TUNING },
+      };
+      openTower(first.play, first.seed);
+      first.play.childInput = {
+        kind: "battle",
+        groupId: "hero-a",
+        canRetreat: true,
+        disaster: false,
         tower: { usedSpells: {}, fight: "tower:1" },
       };
       const towerLocal = battlePlay.battleLoop.enter({} as never);
-      expect(towerLocal.battleId).toBe("hero-a-day-1-b3");
-      expect(towerLocal.place).toBe("The Tower");
+      expect(towerLocal.battleId).toBe("hero-a-day-1-b5");
+      expect(towerLocal.place).toBe("The Tower · basement");
 
       first.play.childInput = {
         kind: "battle",
@@ -1136,7 +1173,7 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
         tower: { usedSpells: {}, fight: "tower:warden", warden: { countLevel: 5 } },
       };
       const wardenLocal = battlePlay.battleLoop.enter({} as never);
-      expect(wardenLocal.battleId).toBe("hero-a-day-1-b4");
+      expect(wardenLocal.battleId).toBe("hero-a-day-1-b6");
       expect(wardenLocal.place).toBe("The Tower · battlements");
     } finally {
       clearShellState();
@@ -1144,33 +1181,53 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
   });
 
   it("updates live odds and pickKind/pickWild during actions, respects Cursed cap, and ignores stale picks at next round choice", () => {
+    // Cursed cap band shift at level 4: 10 +1 Advantages on hero-c gives 12/(12+8)=0.60 (Even) capped
+    // vs 18/(18+8)=0.692 (Good) uncapped.
+    const cursedState = toBattle("~test-battle:level=4");
+    const cursedHero = battleFrameOf(cursedState).local.battle.heroes.find(
+      (h) => h.id === "hero-c",
+    );
+    if (!cursedHero) throw new Error("Missing hero-c.");
+    cursedHero.advantages = Array.from({ length: 10 }, (_, i) => ({
+      id: `adv-${i + 1}`,
+      value: 1,
+    }));
+    expect(battleOf(cursedState)?.heroes.find((h) => h.heroId === "hero-c")?.fight).toBe(12);
+    expect(battleOf(cursedState)?.odds).toBe("Good");
+    cursedHero.cursed = true;
+    expect(battleOf(cursedState)?.heroes.find((h) => h.heroId === "hero-c")?.fight).toBe(6);
+    expect(battleOf(cursedState)?.odds).toBe("Even");
+
     const state = toBattle("~test-battle:level=3+rolls=l");
     const local = battleFrameOf(state).local;
     const heroA = local.battle.heroes.find((h) => h.id === "hero-a");
     const heroB = local.battle.heroes.find((h) => h.id === "hero-b");
-    const heroC = local.battle.heroes.find((h) => h.id === "hero-c");
-    if (!heroA || !heroB || !heroC) throw new Error("Missing heroes.");
+    if (!heroA || !heroB) throw new Error("Missing heroes.");
     heroA.canGuard = true;
     heroB.spendable = [{ id: "tomas_map", wild: 5 }];
-    // Cursed hero with 6 +1 Advantages: only 4 count -> fight 2 + 4 = 6, party total = 12 -> 12/(12+6) = 0.667 -> Good.
-    heroC.cursed = true;
-    heroC.advantages = Array.from({ length: 6 }, (_, i) => ({ id: `adv-${i + 1}`, value: 1 }));
-    expect(battleOf(state)?.heroes.find((h) => h.heroId === "hero-c")?.fight).toBe(6);
-    expect(battleOf(state)?.odds).toBe("Good");
-
-    heroC.cursed = false;
-    heroC.advantages = [];
     // At choice, all 4 standing heroes attack (total fight = 8, level 3, 4 heroes => 8/(8+6)=0.571 => Even).
     expect(battleOf(state)?.odds).toBe("Even");
 
-    // Enter round 1 actions.
+    // Enter round 1 actions: odds stay visible during actions (Even).
     let s = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
-    // Hero A picks Guard -> strength drops to 6 -> 6/(6+6)=0.50 (Even); pickKind is "guard", pickWild absent.
+    expect(battleOf(s)?.stage).toBe("actions");
+    expect(battleOf(s)?.odds).toBe("Even");
+
+    // Hero A picks Guard (total 6 -> 6/12 = 0.50 Even), then Hero C casts Fireball (total 4 -> 4/10 = 0.40 -> Grim).
     s = step(s, press(offer(s, "hero-a--r1--guard").promptId, "battle", state.holdings["hero-a"]));
     const heroAView = battleOf(s)?.heroes.find((h) => h.heroId === "hero-a");
     expect(heroAView?.pickKind).toBe("guard");
     expect(heroAView?.pickWild).toBeUndefined();
-    // Hero B spends Tomas's Map (+5 Wild instead of 2 fight -> total 9 -> 9/15 = 0.60 Even).
+    expect(battleOf(s)?.odds).toBe("Even");
+
+    s = step(
+      s,
+      press(offer(s, "hero-c--r1--spell-fireball").promptId, "battle", state.holdings["hero-c"]),
+    );
+    expect(battleOf(s)?.heroes.find((h) => h.heroId === "hero-c")?.pickKind).toBe("spell");
+    expect(battleOf(s)?.odds).toBe("Grim");
+
+    // Hero B spends Tomas's Map (+5 Wild instead of 2 fight -> total 7 -> 7/13 = 0.538 -> back to Even).
     s = step(
       s,
       press(offer(s, "hero-b--r1--spend-tomas_map").promptId, "battle", state.holdings["hero-b"]),
@@ -1179,11 +1236,9 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
       pickKind: "spend",
       pickWild: 5,
     });
-    // Hero C casts Fireball, Hero D casts Lightning -> resolves round 1 (lost).
-    s = step(
-      s,
-      press(offer(s, "hero-c--r1--spell-fireball").promptId, "battle", state.holdings["hero-c"]),
-    );
+    expect(battleOf(s)?.odds).toBe("Even");
+
+    // Hero D casts Lightning -> resolves round 1 (lost).
     s = step(
       s,
       press(offer(s, "hero-d--r1--spell-lightning").promptId, "battle", state.holdings["hero-d"]),
@@ -1226,6 +1281,7 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
       guarded: true,
       shieldedHeroIds: ["hero-b", "hero-c", "hero-d"],
     });
+    expect(() => project(projectShellView(s), { kind: "board" })).not.toThrow();
 
     // Guarded single-target Strike -> guarded true, NO shieldedHeroIds
     const singleState = toBattle("~test-battle:level=2+rolls=l");
@@ -1256,17 +1312,14 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
       kind: "round-won",
       attackers: ALL,
     });
+    expect(() => project(projectShellView(s3), { kind: "board" })).not.toThrow();
   });
 
   it("emits spell-kill beat ahead of Warden phase beats (crossing both lines), with uncancelled caster and wardUsed", () => {
     const state = toBattle("~test-battle:level=5+wounds=6+rolls=w");
     const local = battleFrameOf(state).local;
-    // Turn foe into a Ward-holding Warden starting at 18 wounds (phase lines 12 and 6), currently at 6 ->
-    // wait: give 18 starting wounds, currently at 13 wounds? We want one 4-damage spell to cross BOTH
-    // lines (e.g. start=9 -> lines at 6 and 3; current wounds=4, Ward cancels Magic Missile (2) and
-    // Fireball (4) cuts 4 -> 0, crossing both lines 6->3->0? Better: start=9 -> lines at 6 and 3;
-    // current wounds=7, 2x4=8 spell damage (Lightning + Fireball), Ward cancels Magic Missile (2),
-    // surviving 8 cuts 7 -> 0, crossing BOTH lines 6 and 3!).
+    // Warden with start=9 (phase lines 6 and 3) at 7 wounds: Ward cancels Magic Missile (2), while
+    // Fireball + Lightning cut 8 -> 0, crossing both phase lines in one spell kill.
     local.battle.foe.boss = { start: 9 };
     local.battle.foe.wounds = 7;
     local.battle.foe.ward = true;
@@ -1305,6 +1358,7 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
       attackers: [],
       wardCancelled: { heroId: "hero-a", spell: "magic_missile" },
     });
+    expect(() => project(projectShellView(s), { kind: "board" })).not.toThrow();
     // Beat 2: boss-phase 2
     s = endWait(s);
     expect(battleOf(s)?.beat).toMatchObject({ kind: "boss-phase", phase: 2 });
