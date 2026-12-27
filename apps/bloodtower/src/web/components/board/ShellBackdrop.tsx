@@ -38,7 +38,7 @@ export type Shell =
 
 /** The timeline of a page and its first picture, or why the plain painting shows. */
 export function shellBeat(
-  { manifest, library }: BasePack,
+  { manifest, library }: Pick<BasePack, "manifest" | "library">,
   beat: BackgroundBeatId,
 ): { ref: string; painting: string } | { why: string } {
   const found = backgroundBeat(manifest, beat);
@@ -67,7 +67,9 @@ export type PlayShell =
 export function playShellBeat({
   manifest,
   library,
-}: BasePack): { ref: string; painting: string; source: "story" | "base" } | { why: string } {
+}: Pick<BasePack, "manifest" | "library">):
+  | { ref: string; painting: string; source: "story" | "base" }
+  | { why: string } {
   const found = playBackdropBeat(manifest);
   if (found.ref === undefined) return { why: found.why };
   const timeline = manifest.assets[found.ref];
@@ -172,12 +174,10 @@ export function usePlayBackdrop(packId: string | null): PlayShell {
 const told = new Set<string>();
 
 /**
- * What a page of the game's own shows behind its words (#1330, #1331): a beat of the base pack,
- * never the story's. The page itself never waits for it.
+ * Reads the base pack once for the page, sharing `knownBasePack` / `loadBasePack`.
  */
-export function useShellBackdrop(beat: BackgroundBeatId): Shell {
+export function useBasePack(): BasePack | "failed" | null {
   const [pack, setPack] = useState<BasePack | "failed" | null>(knownBasePack);
-  const [broken, setBroken] = useState<string | null>(null);
 
   useEffect(() => {
     if (pack !== null) return;
@@ -202,6 +202,17 @@ export function useShellBackdrop(beat: BackgroundBeatId): Shell {
       live = false;
     };
   }, [pack]);
+
+  return pack;
+}
+
+/**
+ * What a page of the game's own shows behind its words (#1330, #1331): a beat of the base pack,
+ * never the story's. The page itself never waits for it.
+ */
+export function useShellBackdrop(beat: BackgroundBeatId): Shell {
+  const pack = useBasePack();
+  const [broken, setBroken] = useState<string | null>(null);
 
   const shell = useMemo((): Shell & { why?: string } => {
     if (pack === null) return { kind: "loading" };

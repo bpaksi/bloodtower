@@ -5,6 +5,8 @@ import {
   BACKGROUND_BEATS,
   type BackgroundBeatId,
   backgroundBeat,
+  INTRO_BEAT,
+  introBeat,
   PLAY_BACKDROP_BEAT,
   playBackdropBeat,
   type RuntimePack,
@@ -204,5 +206,235 @@ describe("playBackdropBeat (#1365)", () => {
     expect(playBackdropBeat(pack({}, { base: [bind(PLAY_BACKDROP_BEAT, "tower")] })).why).toContain(
       "which is no beat",
     );
+  });
+});
+
+describe("shell.intro (#1333): BG-1, BG-2, and introBeat", () => {
+  const voice = { type: "atomic", kind: "voice", file: "vo.ogg" };
+  const caption = { type: "atomic", kind: "caption", text: "I left a light on." };
+  const music = { type: "atomic", kind: "music", file: "bed.ogg" };
+  const cue = { type: "atomic", kind: "tower_cue", cue: "flare" };
+  const introLine = {
+    id: "d1",
+    track: "dialogue",
+    startMs: 500,
+    durationMs: 2000,
+    voice: "vo",
+    caption: "cap",
+  };
+  const introMusic = { id: "m1", track: "music", ref: "bed", startMs: 0, durationMs: 4000 };
+  const introSfx = { id: "s1", track: "effects", ref: "bell", startMs: 1000, durationMs: 500 };
+  const introTimeline = (clips: object[] = [introLine, introMusic, introSfx], ending?: object) => ({
+    type: "timeline",
+    durationMs: 4000,
+    clips: [picture, light, ...clips],
+    ...(ending ? { ending } : {}),
+  });
+
+  const introBase = (assets: object = {}, beats: object[] = []) =>
+    base(
+      {
+        vo: voice,
+        cap: caption,
+        bed: music,
+        cue,
+        intro: introTimeline(),
+        ...assets,
+      },
+      [...BEATS, ...beats],
+    );
+
+  it("BG-1 refuses a story that binds shell.intro or overrides an asset it reaches", () => {
+    const withIntro = introBase({}, [bind(INTRO_BEAT, "intro")]);
+    const storyBind = story({ assets: { own: ASSETS.other }, beats: [bind(INTRO_BEAT, "own")] });
+    expect(backgroundIssues(storyBind, withIntro).map((i) => `${i.rule} ${i.path}`)).toEqual([
+      "BG-1 beats.0",
+    ]);
+    const storyOverride = story({
+      overrides: { assets: { vo: { op: "replace", value: voice } } },
+    });
+    expect(backgroundIssues(storyOverride, withIntro).map((i) => `${i.rule} ${i.path}`)).toEqual([
+      "BG-1 overrides.assets.vo",
+    ]);
+  });
+
+  it("BG-2 allows dialogue, music, ambience, effects, hold ending, and go-to shell.landing", () => {
+    const holdIssues = backgroundIssues(introBase({}, [bind(INTRO_BEAT, "intro")]), undefined);
+    expect(holdIssues).toEqual([]);
+
+    const goToLanding = introTimeline([introLine, introMusic, introSfx], {
+      kind: "go-to",
+      beat: "idle",
+    });
+    const goToIssues = backgroundIssues(
+      introBase({ intro: goToLanding }, [bind(INTRO_BEAT, "intro")]),
+      undefined,
+    );
+    expect(goToIssues).toEqual([]);
+  });
+
+  it("BG-2 refuses tower clips, looping intro, and non-landing cycles", () => {
+    const withTower = introTimeline([
+      { id: "t1", track: "tower", ref: "cue", startMs: 0, durationMs: 500 },
+    ]);
+    const towerMsg = backgroundIssues(
+      introBase({ intro: withTower }, [bind(INTRO_BEAT, "intro")]),
+      undefined,
+    ).map((i) => i.message);
+    expect(towerMsg).toEqual([
+      "BG-2: shell-intro: intro has a tower clip. shell.intro cannot drive the Tower.",
+    ]);
+
+    const looping = introTimeline([], { kind: "loop" });
+    const loopMsg = backgroundIssues(
+      introBase({ intro: looping }, [bind(INTRO_BEAT, "intro")]),
+      undefined,
+    ).map((i) => i.message);
+    expect(loopMsg).toEqual([
+      "BG-2: shell-intro: intro loops. shell.intro must end with hold or go-to shell.landing.",
+    ]);
+
+    const partA = introTimeline([], { kind: "go-to", beat: "part-b" });
+    const partB = introTimeline([], { kind: "go-to", beat: "part-a" });
+    const cycleMsg = backgroundIssues(
+      introBase({ "part-a": partA, "part-b": partB }, [bind(INTRO_BEAT, "part-a")]),
+      undefined,
+    ).map((i) => i.message);
+    expect(cycleMsg).toEqual([
+      "BG-2: shell-intro: shell.intro loops through part-a and never ends. End with hold or go-to shell.landing.",
+    ]);
+  });
+
+  it("introBeat resolves ready, draft (including speaker pools and incompleteBeats), missing, and ignores story", () => {
+    const makeRuntime = (
+      assets: object = {},
+      beats: object[] = [bind("shell.landing", "idle"), bind(INTRO_BEAT, "intro")],
+      extra: Partial<RuntimePack> = {},
+    ): RuntimePack => {
+      const parsed = sourcePackSchema.parse({
+        format: "pack-v3",
+        kind: "base",
+        id: "base",
+        version: "1.0.0",
+        name: "Base",
+        assets: {
+          ...ASSETS,
+          vo: voice,
+          cap: caption,
+          bed: music,
+          cue,
+          intro: introTimeline(),
+          ...assets,
+        },
+        characters: extra.characters ?? {},
+        beats: [],
+      });
+      if (parsed.kind !== "base") throw new Error("not a base");
+      return {
+        assets: parsed.assets,
+        characters: parsed.characters,
+        beats: { story: [], base: beats },
+        ...(extra.incompleteBeats ? { incompleteBeats: extra.incompleteBeats } : {}),
+      } as unknown as RuntimePack;
+    };
+
+    expect(introBeat(makeRuntime())).toEqual({ kind: "ready", ref: "intro", landingRef: "idle" });
+    expect(introBeat(makeRuntime({}, []))).toMatchObject({ kind: "missing" });
+
+    // Story binding is never read.
+    const storyOnly = {
+      ...makeRuntime({}, []),
+      beats: { story: [bind(INTRO_BEAT, "intro")], base: [] },
+    } as unknown as RuntimePack;
+    expect(introBeat(storyOnly)).toMatchObject({ kind: "missing" });
+
+    // Draft atomic asset reached by intro triggers fallback.
+    expect(introBeat(makeRuntime({ vo: { ...voice, status: "draft" } }))).toMatchObject({
+      kind: "draft",
+      ref: "intro",
+      drafts: ["vo"],
+    });
+
+    // Draft in shell.landing does NOT block shell.intro when intro goes to shell.landing.
+    const landingDraft = makeRuntime({
+      other: { ...ASSETS.other, status: "draft" },
+      idle: {
+        type: "timeline",
+        durationMs: 4000,
+        clips: [{ id: "lp", track: "picture", ref: "other", startMs: 0, durationMs: 4000 }],
+        ending: { kind: "loop" },
+      },
+      intro: introTimeline([], { kind: "go-to", beat: "idle" }),
+    });
+    expect(introBeat(landingDraft)).toEqual({ kind: "ready", ref: "intro", landingRef: "idle" });
+
+    // incompleteBeats marker from compiler (e.g., dropped empty mask) triggers fallback.
+    expect(introBeat(makeRuntime({}, undefined, { incompleteBeats: [INTRO_BEAT] }))).toMatchObject({
+      kind: "draft",
+      ref: "intro",
+    });
+
+    // Draft character portrait referenced via mouth clip triggers fallback.
+    const withMouth = introTimeline([
+      introLine,
+      { id: "mo1", track: "mouth", follows: "d1", character: "keeper" },
+    ]);
+    const keeper = {
+      name: "Keeper",
+      voice: { voice: "v", moods: {} },
+      presentation: {
+        default: {
+          portrait: { type: "pool", refs: ["kp"], mode: "shuffle-bag", replace: false },
+          mouths: { type: "pool", refs: [], mode: "shuffle-bag", replace: false },
+          anchor: { type: "pool", refs: [], mode: "shuffle-bag", replace: false },
+        },
+        moods: {},
+      },
+    };
+    const draftPortrait = makeRuntime(
+      {
+        intro: withMouth,
+        kp: { type: "atomic", kind: "portrait", file: "kp.png", status: "draft" },
+      },
+      undefined,
+      { characters: { keeper } as unknown as RuntimePack["characters"] },
+    );
+    expect(introBeat(draftPortrait)).toMatchObject({
+      kind: "draft",
+      drafts: ["kp"],
+    });
+
+    // Empty portrait pool is unfinished unless the speaker's mouth is placed on the picture itself.
+    const emptyPortraitKeeper = {
+      ...keeper,
+      presentation: {
+        default: {
+          portrait: { type: "pool", refs: [], mode: "shuffle-bag", replace: false },
+          mouths: { type: "pool", refs: [], mode: "shuffle-bag", replace: false },
+          anchor: { type: "pool", refs: [], mode: "shuffle-bag", replace: false },
+        },
+        moods: {},
+      },
+    };
+    expect(
+      introBeat(
+        makeRuntime({ intro: withMouth }, undefined, {
+          characters: { keeper: emptyPortraitKeeper } as unknown as RuntimePack["characters"],
+        }),
+      ),
+    ).toMatchObject({ kind: "draft", drafts: ["character:keeper"] });
+
+    // Mouth placed directly on the picture: empty portrait pool is NOT unfinished.
+    const talkingTower = {
+      ...ASSETS.tower,
+      talks: { keeper: { x: 0.4, y: 0.4, width: 0.1 } },
+    };
+    expect(
+      introBeat(
+        makeRuntime({ tower: talkingTower, intro: withMouth }, undefined, {
+          characters: { keeper: emptyPortraitKeeper } as unknown as RuntimePack["characters"],
+        }),
+      ),
+    ).toEqual({ kind: "ready", ref: "intro", landingRef: "idle" });
   });
 });

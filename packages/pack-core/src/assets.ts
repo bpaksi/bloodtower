@@ -248,7 +248,11 @@ export const sourceAtomicSchema = z
   })
   .superRefine((value, ctx) => checkPayload(value, ctx, false));
 
-/** Runtime atomic: no authoring text; media is always a relative file. */
+/**
+ * Runtime atomic: no authoring text; media is always a relative file.
+ * `status: "draft"` is retained only in dev compiles so runtime gates (such as `shell.intro`)
+ * can fall back while any piece is still a draft; final assets and release compiles omit it.
+ */
 export const runtimeAtomicSchema = z
   .strictObject({
     type: z.literal("atomic"),
@@ -257,6 +261,7 @@ export const runtimeAtomicSchema = z
     text: z.string().optional(),
     cue: z.string().min(1).optional(),
     tower: towerPieceSchema.optional(),
+    status: assetStatusSchema.optional(),
     camera: cameraMoveSchema.optional(),
     stack: stackSchema.optional(),
     mask_of: assetIdSchema.optional(),

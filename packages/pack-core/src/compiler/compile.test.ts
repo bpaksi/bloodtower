@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runtimePackSchema } from "../index.ts";
+import { INTRO_BEAT, introBeat, runtimePackSchema } from "../index.ts";
 import { type CompileOptions, compilePack } from "./index.ts";
 import { writeAtomic } from "./media.ts";
 
@@ -169,13 +169,96 @@ describe("full compile", () => {
     expect(existsSync(join(root, "out/base/media/base/vo/hall-take1.ogg"))).toBe(false);
   });
 
-  it("strips authoring-only metadata: profiles, prompts, lore, status, redo notes, rejects", async () => {
+  it("strips authoring-only metadata on final assets: profiles, prompts, lore, status, redo notes, rejects", async () => {
     await compilePack(opts());
     const text = readFileSync(join(root, "out/base/manifest.json"), "utf8");
     for (const field of ["profile", "prompt", "lore", "status", "redo", "rejects"]) {
       expect(text).not.toContain(`"${field}"`);
     }
     expect(text).not.toContain("an old elf");
+  });
+
+  it("retains status: draft in dev compiles and marks shell.intro incomplete for draft portraits, empty masks, and missing files", async () => {
+    const withIntro = (extraAssets: Record<string, unknown>, extraClips: unknown[] = []) => {
+      const base = basePack();
+      const introTl = {
+        type: "timeline",
+        durationMs: 4000,
+        clips: [
+          { id: "p1", track: "picture", ref: "hall-bg", startMs: 0, durationMs: 4000 },
+          ...extraClips,
+        ],
+      };
+      return {
+        ...base,
+        assets: {
+          ...base.assets,
+          "hall-bg": { type: "atomic", kind: "image", file: "img/sage.png" },
+          ...extraAssets,
+          "intro-tl": introTl,
+        },
+        beats: [{ id: "shell-intro", beat: INTRO_BEAT, pool: { refs: ["intro-tl"] } }],
+      };
+    };
+
+    // (a) Draft character portrait reached via mouth clip.
+    const draftBase = withIntro(
+      {
+        "sage-portrait": { ...basePack().assets["sage-portrait"], status: "draft" },
+        "intro-cap": { type: "atomic", kind: "caption", text: "Hello." },
+      },
+      [
+        {
+          id: "d1",
+          track: "dialogue",
+          startMs: 0,
+          durationMs: 1000,
+          voice: "hall-voice",
+          caption: "intro-cap",
+        },
+        { id: "m1", track: "mouth", follows: "d1", character: "sage" },
+      ],
+    );
+    writePack("src/base", draftBase);
+    const resDraft = await compilePack(opts({ mode: "dev" }));
+    expect(resDraft.ok).toBe(true);
+    const manifestDraft = runtimePackSchema.parse(manifestOf("base"));
+    expect(manifestDraft.assets["sage-portrait"]).toMatchObject({ status: "draft" });
+    expect(manifestDraft.incompleteBeats).toEqual([INTRO_BEAT]);
+    expect(introBeat(manifestDraft)).toMatchObject({ kind: "draft" });
+
+    // (b) Empty mask dropped by withoutEmptyMasks still marks shell.intro incomplete.
+    const maskBase = withIntro(
+      { "empty-mask": { type: "atomic", kind: "image", mask_of: "hall-bg" } },
+      [{ id: "v1", track: "visual", picture: "p1", kind: "light", mask: "empty-mask" }],
+    );
+    writePack("src/base", maskBase);
+    const resMask = await compilePack(opts({ mode: "dev" }));
+    expect(resMask.ok).toBe(true);
+    const manifestMask = runtimePackSchema.parse(manifestOf("base"));
+    expect(manifestMask.assets["empty-mask"]).toBeUndefined();
+    expect(manifestMask.incompleteBeats).toEqual([INTRO_BEAT]);
+    expect(introBeat(manifestMask)).toMatchObject({ kind: "draft" });
+
+    // (c) Missing media file with status: "final" still marks shell.intro incomplete in dev.
+    const missingBase = withIntro({
+      "hall-bg": { type: "atomic", kind: "image", file: "img/missing.png", status: "final" },
+    });
+    writePack("src/base", missingBase);
+    const resMissing = await compilePack(opts({ mode: "dev" }));
+    expect(resMissing.ok).toBe(true);
+    const manifestMissing = runtimePackSchema.parse(manifestOf("base"));
+    expect(manifestMissing.assets["hall-bg"]).toMatchObject({ status: "draft" });
+    expect(manifestMissing.incompleteBeats).toEqual([INTRO_BEAT]);
+    expect(introBeat(manifestMissing)).toMatchObject({ kind: "draft" });
+
+    // (d) All final and present: shell.intro is ready and incompleteBeats is omitted.
+    writePack("src/base", withIntro({}));
+    const resReady = await compilePack(opts({ mode: "dev" }));
+    expect(resReady.ok).toBe(true);
+    const manifestReady = runtimePackSchema.parse(manifestOf("base"));
+    expect(manifestReady.incompleteBeats).toBeUndefined();
+    expect(introBeat(manifestReady)).toEqual({ kind: "ready", ref: "intro-tl" });
   });
 
   it("compiles a story pack over its base: merged, overridden, pools appended", async () => {
