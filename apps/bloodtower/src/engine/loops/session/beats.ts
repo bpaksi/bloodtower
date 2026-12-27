@@ -88,12 +88,16 @@ export const TOWER_BOSS = "warden";
 const towerSnapOf = (play: PlayState, tower: TowerLocal | undefined): TowerSnap | null => {
   if (!tower || tower.step.kind === "last-choice") return null;
   const record = towerRecordOf(play);
-  if (!record) return { level: "basement", view: "door", roomKey: "0-0" };
+  if (!record) throw new Error("The Tower loop runs and the game has no Tower.");
   const rooms = roomsOf(record);
   const at = (key: string | undefined) => rooms.find((row) => row.key === key);
   const next = nextRoom(record) ?? rooms.at(-1);
   if (!next) return null;
-  const levelOf = (level: number): TowerLevel => TOWER_LEVELS[level] ?? "basement";
+  const levelOf = (level: number): TowerLevel => {
+    const name = TOWER_LEVELS[level];
+    if (!name) throw new Error(`The Tower has no level ${level + 1}.`);
+    return name;
+  };
   if (tower.step.kind === "battle") {
     return { level: levelOf(next.level), view: "battle", roomKey: next.key };
   }
@@ -389,7 +393,10 @@ export const beatsBetween = (
 
   if (after.tower && !before.tower) {
     push("finale.approach", {});
-    pushTowerView(after.tower);
+    // Only the step's last beat reaches the TV (server/core/session.ts), so entering at a closed
+    // door keeps `finale.approach` on stage; resuming directly into stairs, Warden, shrine, or trap
+    // follows with that state's beat.
+    if (after.tower.view !== "door") pushTowerView(after.tower);
   } else if (
     after.tower &&
     before.tower &&

@@ -163,7 +163,6 @@ describe("beats from a step (#954)", () => {
       "chapter.start",
       "day.dawn",
       "finale.approach",
-      "tower.door",
       "seal.break",
       "finale.choice",
       "finale.ending",
@@ -265,15 +264,40 @@ describe("beats from a step (#954)", () => {
     expect(exitBeats[0]?.context).toMatchObject({ quest: "barrow", first_visit: true });
   });
 
-  it("Tower assault: emits level-scoped beats for door, trap, shrine, stairs, and Warden arrival", () => {
+  it("Tower assault: keeps finale.approach last on door entry, emits non-door resume beats, and emits level-scoped transitions", () => {
     const { play } = setUp();
     const idle = snapshotOf(play);
     const basementDoor = snapshotOf(play, {
       tower: { level: "basement", view: "door", roomKey: "0-0" },
     });
+    // Entering at a door keeps finale.approach as the step's last beat so it reaches the TV.
     const entered = beatsBetween(shell, idle, basementDoor);
-    expect(entered.map((beat) => beat.beat)).toEqual(["finale.approach", "tower.door"]);
-    expect(entered[1]?.context).toMatchObject({ phase: "basement", first_visit: true });
+    expect(entered.map((beat) => beat.beat)).toEqual(["finale.approach"]);
+    expect(entered.at(-1)?.beat).toBe("finale.approach");
+
+    // Re-entering directly onto pending stairs or the opened Warden room follows with that beat.
+    const resumeStairs = beatsBetween(
+      shell,
+      idle,
+      snapshotOf(play, { tower: { level: "basement", view: "stairs", roomKey: "0-2" } }),
+    );
+    expect(resumeStairs.map((beat) => beat.beat)).toEqual(["finale.approach", "tower.stairs"]);
+    expect(resumeStairs.at(-1)?.context).toMatchObject({ phase: "basement" });
+
+    const resumeWarden = beatsBetween(
+      shell,
+      idle,
+      snapshotOf(play, { tower: { level: "tower", view: "warden", roomKey: "2-2" } }),
+    );
+    expect(resumeWarden.map((beat) => beat.beat)).toEqual([
+      "finale.approach",
+      "tower.warden.arrive",
+    ]);
+    expect(resumeWarden.at(-1)?.context).toMatchObject({
+      boss: "warden",
+      phase: "tower",
+      first_visit: true,
+    });
 
     const basementTrap = snapshotOf(play, {
       tower: { level: "basement", view: "trap", roomKey: "0-0" },
@@ -311,7 +335,7 @@ describe("beats from a step (#954)", () => {
     expect(main2Beats.map((beat) => beat.beat)).toEqual(["tower.door"]);
     expect(main2Beats[0]?.context).toMatchObject({ phase: "main", first_visit: false });
 
-    // Summit Warden arrival.
+    // Summit Warden arrival (second time after resume above -> first_visit is false).
     const wardenArrive = snapshotOf(play, {
       tower: { level: "tower", view: "warden", roomKey: "2-2" },
     });
@@ -320,18 +344,33 @@ describe("beats from a step (#954)", () => {
     expect(wardenBeats[0]?.context).toMatchObject({
       boss: "warden",
       phase: "tower",
-      first_visit: true,
+      first_visit: false,
     });
   });
 
-  it("snapshotBeats reads Tomb trap/stance and Tower level/view states, returning null during last-choice", () => {
+  it("snapshotBeats reads Tomb trap/stance and all Tower views (door, trap, shrine, stairs, warden, battle, last-choice) and throws if Tower record is missing", () => {
     const { play, groupId } = setUp();
-    configureChapters(play, {
+    const stateWith = (stack: { loopId: string; local: unknown }[]) =>
+      ({
+        play,
+        eventSeq: 9,
+        loops: { stack },
+      }) as unknown as ShellState;
+
+    // Missing Tower record throws loudly rather than inventing a fallback level.
+    expect(() =>
+      snapshotBeats(
+        stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 0 } }]),
+      ),
+    ).toThrow(/has no Tower/);
+
+    const chapters = configureChapters(play, {
       chapters: [{ id: "ch-1", index: 1, kingdoms: ["N"], quests: [] }],
       seals: [],
       sealBreakMin: 1,
       foeLevel: { chapter1: 1, perChapter: 1 },
-    }).tower = {
+    });
+    chapters.tower = {
       levels: [
         ["trap", "shrine", "stair_guard"],
         ["guard", "shrine", "stair_guard"],
@@ -345,12 +384,6 @@ describe("beats from a step (#954)", () => {
       battles: 0,
       climbPending: false,
     };
-    const stateWith = (stack: { loopId: string; local: unknown }[]) =>
-      ({
-        play,
-        eventSeq: 9,
-        loops: { stack },
-      }) as unknown as ShellState;
 
     const tombSnap = snapshotBeats(
       stateWith([
@@ -403,11 +436,56 @@ describe("beats from a step (#954)", () => {
     );
     expect(trapSnap?.tower).toEqual({ level: "basement", view: "trap", roomKey: "0-0" });
 
+    // Stairs: basement stair guard cleared, climbPending true -> basement stairs (0-2).
+    chapters.tower = {
+      ...chapters.tower,
+      found: ["0-0", "0-1", "0-2"],
+      cleared: ["0-0", "0-1", "0-2"],
+      rested: ["0-1"],
+      climbPending: true,
+    };
+    const stairsSnap = snapshotBeats(
+      stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 3 } }]),
+    );
+    expect(stairsSnap?.tower).toEqual({ level: "basement", view: "stairs", roomKey: "0-2" });
+
+    // Door on main once climbed.
+    chapters.tower = { ...chapters.tower, climbPending: false };
+    const mainDoorSnap = snapshotBeats(
+      stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 4 } }]),
+    );
+    expect(mainDoorSnap?.tower).toEqual({ level: "main", view: "door", roomKey: "1-0" });
+
+    // Battle state in Tower.
+    const battleSnap = snapshotBeats(
+      stateWith([
+        {
+          loopId: "tower",
+          local: { groupId, step: { kind: "battle", started: true }, serial: 5 },
+        },
+      ]),
+    );
+    expect(battleSnap?.tower).toEqual({ level: "main", view: "battle", roomKey: "1-0" });
+
+    // Opened Warden room at the summit (2-2).
+    chapters.tower = {
+      ...chapters.tower,
+      found: ["0-0", "0-1", "0-2", "1-0", "1-1", "1-2", "2-0", "2-1", "2-2"],
+      cleared: ["0-0", "0-1", "0-2", "1-0", "1-1", "1-2", "2-0", "2-1"],
+      rested: ["0-1", "1-1"],
+      climbPending: false,
+    };
+    const wardenSnap = snapshotBeats(
+      stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 6 } }]),
+    );
+    expect(wardenSnap?.tower).toEqual({ level: "tower", view: "warden", roomKey: "2-2" });
+
+    // Last choice returns null so no spurious Tower view beat fires.
     const lastChoiceSnap = snapshotBeats(
       stateWith([
         {
           loopId: "tower",
-          local: { groupId, step: { kind: "last-choice", vote: {} }, serial: 3 },
+          local: { groupId, step: { kind: "last-choice", vote: {} }, serial: 7 },
         },
       ]),
     );
