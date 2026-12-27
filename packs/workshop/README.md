@@ -2,6 +2,10 @@
 
 One beat, the campfire, that every living-beats slice is built and tested on ([decision 0007](../../design/decisions/0007-living-beats.md)). It is part of no story and the game never offers it: it is a base pack that no story extends, and nothing in setup compiles it.
 
+## Artwork licence
+
+This workshop holds **no** *Return to Dark Tower* pictures or sound, and **no** open-source artwork. Every file is original Bloodtower work copied or cut from the story packs. The inventory is [../ARTWORK.md](../ARTWORK.md).
+
 | When | Picture and sound | Tower |
 | --- | --- | --- |
 | 0 s | The forest road at night, still. Fire, sparks and mist move. Fire and wind are heard | |
