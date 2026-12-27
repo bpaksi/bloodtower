@@ -1,10 +1,10 @@
 # Workshop pack
 
-One beat, the campfire, that every living-beats slice is built and tested on ([decision 0007](../../design/decisions/0007-living-beats.md)). It is part of no story and the game never offers it: it is a base pack that no story extends, and nothing in setup compiles it.
+The campfire beat is what every living-beats slice is built and tested on ([decision 0007](../../design/decisions/0007-living-beats.md)). A second draft beat, `village-ambush`, is a glow and parallax prototype. The pack is part of no story and the game never offers it: it is a base pack that no story extends, and nothing in setup compiles it.
 
 ## Artwork licence
 
-This workshop holds **no** *Return to Dark Tower* pictures or sound, and **no** open-source artwork. Every file is original Bloodtower work copied or cut from the story packs. The inventory is [../ARTWORK.md](../ARTWORK.md).
+This workshop holds **no** *Return to Dark Tower* pictures or sound, and **no** open-source artwork. Every file is original Bloodtower work: copies or cuts from the story packs, or generated workshop drafts. The inventory is [../ARTWORK.md](../ARTWORK.md).
 
 | When | Picture and sound | Tower |
 | --- | --- | --- |
@@ -13,9 +13,9 @@ This workshop holds **no** *Return to Dark Tower* pictures or sound, and **no** 
 | 6 s | The camera pans across the trees | |
 | 16 s | Hold: the camera stops, and the fire, mist and sound go on | The lights go back |
 
-- Every picture and sound is a draft. The painting comes from the Ruined Keep pack, the fire from the Dracula pack and the wind from the base pack.
+- Every picture and sound is a draft. The campfire painting comes from the Ruined Keep pack, the fire from the Dracula pack and the wind from the base pack. The village-ambush pictures were generated for this workshop.
 - **The fire sound is missing.** No pack has one. Its prompt is in `pack.json`.
-- The trunks and the stumps stand at different depths, so they are two images.
+- The trunks and the stumps stand at different depths, so they are two images. The village stack is sky, ground, raiders and foreground.
 
 ## Check it
 
