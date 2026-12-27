@@ -3,7 +3,13 @@ import type { RuntimeAsset, SourceAsset } from "./assets.ts";
 import { assetIdSchema, idSchema } from "./ids.ts";
 import { rootedText, rootedTravel, sameTravel, travelLimit } from "./stack.ts";
 import { TOWER_SOUND_GAP_MS, type TowerPiece, towerPieceOf } from "./tower-piece.ts";
-import { visualFields, visualLayer, visualShapeProblems, visualStands } from "./visual.ts";
+import {
+  foeSlotSchema,
+  visualFields,
+  visualLayer,
+  visualShapeProblems,
+  visualStands,
+} from "./visual.ts";
 
 /*
  * A beat as a timeline (decision 0006): clips with a start and a length in milliseconds, on tracks.
@@ -54,6 +60,8 @@ const pictureClipSchema = z.strictObject({
   track: z.literal("picture"),
   ref: assetIdSchema,
   in: pictureInSchema.optional(),
+  /** Optional dynamic foe compositing anchor, scale, shadow and lighting tint for this scene. */
+  foeSlot: foeSlotSchema.optional(),
 });
 
 export const CAMERA_MOVES = ["drift-right", "drift-left", "push-in", "pull-out", "rise"] as const;
@@ -373,6 +381,21 @@ export function timelineIssues(timeline: Timeline, lookup: Lookup): TimelineIssu
         break;
       default:
         kinds(clip, clip.ref, TRACK_KINDS[clip.track]);
+        if (clip.track === "picture" && clip.foeSlot?.over !== undefined) {
+          for (const [id, asset] of reached(lookup, clip.ref)) {
+            const stack = asset.type === "atomic" ? asset.stack : undefined;
+            if (clip.foeSlot.over >= (stack?.length ?? 0)) {
+              add(
+                "EF-3",
+                "foe-slot",
+                clip,
+                stack === undefined
+                  ? `places its foe in front of image ${clip.foeSlot.over}, and ${id} is one picture. Leave \`foeSlot.over\` out.`
+                  : `places its foe in front of image ${clip.foeSlot.over}, and ${id} has ${stack.length}, counted from 0.`,
+              );
+            }
+          }
+        }
     }
     if (clip.track === "tower") {
       const lanes = new Set(towerPieces(lookup, clip).pieces.map((piece) => piece.kind));

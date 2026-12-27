@@ -10,6 +10,7 @@ import {
 } from "./talk.ts";
 import { timelineRefs, timelineSchema } from "./timeline.ts";
 import { towerPieceSchema } from "./tower-piece.ts";
+import { FOE_EFFECTS_MAX, foeEffectSchema } from "./visual.ts";
 
 export const atomicKindSchema = z.enum([
   "image",
@@ -91,6 +92,7 @@ function checkPayload(
     mouth_map?: unknown;
     frames?: unknown;
     talks?: unknown;
+    foeEffects?: unknown;
   },
   ctx: z.RefinementCtx,
   fileRequired: boolean,
@@ -115,6 +117,13 @@ function checkPayload(
       code: "custom",
       path: ["mask_of"],
       message: `only an image can be a mask, not a ${value.kind}.`,
+    });
+  }
+  if (value.foeEffects !== undefined && value.kind !== "image") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["foeEffects"],
+      message: `only an image can carry foeEffects, not a ${value.kind}.`,
     });
   }
   const only = (
@@ -231,6 +240,8 @@ export const sourceAtomicSchema = z
     stack: stackSchema.optional(),
     /** The painting this image is a mask of: white where an effect shows (decision 0007). */
     mask_of: assetIdSchema.optional(),
+    /** Procedural foe-owned visual effects carried by a transparent foe image (#1410). */
+    foeEffects: z.array(foeEffectSchema).max(FOE_EFFECTS_MAX).optional(),
     /** Who says what in this recording, in order (decision 0006). */
     parts: z.array(voicePartSchema).min(1).max(VOICE_PARTS_MAX).optional(),
     ...talkFields,
@@ -249,6 +260,7 @@ export const runtimeAtomicSchema = z
     camera: cameraMoveSchema.optional(),
     stack: stackSchema.optional(),
     mask_of: assetIdSchema.optional(),
+    foeEffects: z.array(foeEffectSchema).max(FOE_EFFECTS_MAX).optional(),
     parts: z.array(runtimeVoicePartSchema).min(1).max(VOICE_PARTS_MAX).optional(),
     ...talkFields,
   })

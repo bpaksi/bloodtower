@@ -254,3 +254,47 @@ export const spriteShader = (ground: boolean): string => `${COMMON}
 uniform sampler2D D;uniform vec4 R,C;uniform vec2 at;uniform float turn;
 void main(){vec2 p=${placed(ground)};vec2 d=(p-R.xy)*vec2(asp,1.);float c=cos(turn),s=sin(turn);
  d=vec2(c*d.x+s*d.y,c*d.y-s*d.x)/R.zw+at;vec4 b=texture2D(D,C.xy+clamp(d,0.,1.)*C.zw)*box(d);gl_FragColor=b*min(1.,S);}`;
+
+/** Soft elliptical ground contact shadow beneath a composited foe (#1410). */
+export const foeShadowShader = (ground: boolean): string => `${COMMON}
+uniform vec4 R;uniform float blur;
+void main(){vec2 p=${placed(ground)};vec2 d=(p-R.xy)/max(R.zw*.5,vec2(1e-4));
+ float r=dot(d,d);float fall=mix(4.2,1.1,clamp(blur,0.,1.));
+ float a=clamp(exp(-r*fall)*smoothstep(1.6,.2,r)*S,0.,1.);gl_FragColor=vec4(0.,0.,0.,a);}`;
+
+/** Transparent painted foe anchored bottom-center at R.xy with size R.zw, tinted and lit by scene (#1410). */
+export const foeShader = (ground: boolean, glows: number): string => `${COMMON}
+uniform sampler2D D;uniform vec4 R;uniform vec4 tint;uniform vec2 grade;uniform float amb;
+${glowUniforms(glows)}const vec3 wm=vec3(1.,.56,.25);
+void main(){vec2 p=${placed(ground)};vec2 q=vec2((p.x-R.x)/max(R.z,1e-4)+.5,1.-(R.y-p.y)/max(R.w,1e-4));
+ float inBox=box(q);if(inBox<=0.){gl_FragColor=vec4(0.);return;}
+ vec4 c=texture2D(D,clamp(q,0.,1.));if(c.a<=.002){gl_FragColor=vec4(0.);return;}
+ vec3 rgb=c.rgb/max(c.a,1e-4);
+ rgb=(rgb-.5)*grade.y+.5;rgb=clamp(rgb*grade.x,0.,1.);
+ rgb=mix(rgb,rgb*tint.rgb,clamp(tint.a,0.,1.));
+ rgb*=amb;
+ ${
+   glows === 0
+     ? ""
+     : `for(int i=0;i<${glows};i++){vec2 d=(whole(gp[i])-ga[i].xy)*vec2(asp,1.)/gk[i].x;
+  rgb+=wm*ga[i].z*ga[i].w*.45*exp(-length(d)*2.4);}`
+ }
+ gl_FragColor=vec4(clamp(rgb,0.,1.)*c.a,c.a);}`;
+
+/** Procedural foe-owned visual effect (0=glow, 1=aura, 2=smoke, 3=sparks) inside box R (#1410). */
+export const foeEffectShader = (ground: boolean): string => `${COMMON}
+uniform vec4 R;uniform vec3 col;uniform float kind;
+void main(){vec2 p=${placed(ground)};vec2 q=(p-R.xy)/max(R.zw,vec2(1e-4));
+ if(box(q)<=0.){gl_FragColor=vec4(0.);return;}
+ vec2 c=q-.5;float pulse=.82+.18*sin(t*2.6);
+ if(kind<.5){float g=exp(-dot(c,c)*10.)*pulse*S;gl_FragColor=vec4(col*g,0.);return;}
+ if(kind<1.5){float r=length(c);float w=fbm(q*3.5+vec2(0.,-t*.35));
+  float a=smoothstep(.52,.18,r)*smoothstep(.15,.75,w)*.55*pulse*S;gl_FragColor=vec4(col*a,a);return;}
+ if(kind<2.5){float w=fbm(vec2(q.x*3.+sin(q.y*5.+t*.5)*.2,q.y*3.5+t*.45));
+  float a=smoothstep(.35,.78,w)*smoothstep(0.,.25,q.y)*smoothstep(1.,.2,q.y)*smoothstep(.5,.15,abs(c.x))*.55*S;
+  gl_FragColor=vec4(col*a,a);return;}
+ vec3 acc=vec3(0.);
+ for(int i=0;i<8;i++){float f=float(i),r=fract(t*(.22+.14*h1(f*3.+1.))+h1(f*7.+2.));
+  vec2 sp=vec2(.5+(h1(f*11.+3.)-.5)*.7,1.-r);vec2 d=(q-sp)*vec2(1.,1.4);
+  acc+=col*exp(-dot(d,d)*90.)*(1.-r)*smoothstep(0.,.1,r);}
+ gl_FragColor=vec4(acc*S,0.);}`;
