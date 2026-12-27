@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_BEATS, isBaseOnlyBeat } from "./background.ts";
+import { beatBindingsSchema } from "./binding.ts";
 import {
   BEAT_CHANNELS,
   BEAT_SCOPE_DIMENSIONS,
@@ -20,6 +21,18 @@ describe("beat registry", () => {
       "day.dawn",
       "dungeon.enter",
       "dungeon.corridor",
+      "dungeon.listen.quiet",
+      "dungeon.listen.trap",
+      "dungeon.listen.danger",
+      "dungeon.trap",
+      "dungeon.threshold",
+      "dungeon.signet",
+      "dungeon.exit",
+      "tower.door",
+      "tower.trap",
+      "tower.shrine",
+      "tower.stairs",
+      "tower.warden.arrive",
       "boss.reveal",
       "boss.phase_change",
       "boss.defeat",
@@ -27,7 +40,7 @@ describe("beat registry", () => {
     ]) {
       expect(ids).toContain(id);
     }
-    for (const prefix of ["dungeon.listen.", "battle.", "chapter.", "finale."]) {
+    for (const prefix of ["dungeon.listen.", "tower.", "battle.", "chapter.", "finale."]) {
       expect(ids.some((id) => id.startsWith(prefix))).toBe(true);
     }
   });
@@ -98,5 +111,81 @@ describe("beat registry", () => {
     expect(beatsByCategory("constructor")).toEqual([]);
     expect(beatsForChannel("music").length).toBeGreaterThan(0);
     expect(beatsForChannel("music").every((b) => b.channels.includes("music"))).toBe(true);
+  });
+
+  it("validates pack bindings for all new Tomb and Tower crawl beats with their scopes", () => {
+    const bindings = [
+      {
+        id: "tomb-listen-trap",
+        beat: "dungeon.listen.trap",
+        scope: { quest: "barrow", quest_type: "tomb" },
+        pool: { refs: ["snd.listen-trap"] },
+      },
+      {
+        id: "tomb-trap-pit",
+        beat: "dungeon.trap",
+        scope: { quest: "barrow", quest_type: "tomb", phase: "pit", mood: "on-guard" },
+        pool: { refs: ["painting.trap-pit"] },
+      },
+      {
+        id: "tomb-threshold",
+        beat: "dungeon.threshold",
+        scope: { quest: "barrow", quest_type: "tomb" },
+        guard: { first_visit: true },
+        pool: { refs: ["painting.keep-sealed-door"] },
+      },
+      {
+        id: "tomb-signet",
+        beat: "dungeon.signet",
+        scope: { quest: "barrow" },
+        pool: { refs: ["item.signet"] },
+      },
+      {
+        id: "tomb-exit",
+        beat: "dungeon.exit",
+        scope: { quest: "barrow" },
+        pool: { refs: ["painting.exit"] },
+      },
+      {
+        id: "tower-basement-door",
+        beat: "tower.door",
+        scope: { phase: "basement" },
+        guard: { first_visit: true },
+        pool: { refs: ["painting.tower-basement"] },
+      },
+      {
+        id: "tower-main-trap",
+        beat: "tower.trap",
+        scope: { phase: "main" },
+        pool: { refs: ["painting.tower-trap"] },
+      },
+      {
+        id: "tower-main-shrine",
+        beat: "tower.shrine",
+        scope: { phase: "main" },
+        pool: { refs: ["painting.tower-shrine"] },
+      },
+      {
+        id: "tower-basement-stairs",
+        beat: "tower.stairs",
+        scope: { phase: "basement" },
+        pool: { refs: ["painting.tower-stairs"] },
+      },
+      {
+        id: "tower-warden-arrive",
+        beat: "tower.warden.arrive",
+        scope: { boss: "warden", phase: "tower" },
+        guard: { first_visit: true },
+        pool: { refs: ["foe.warden"] },
+      },
+    ];
+    expect(() => beatBindingsSchema.parse(bindings)).not.toThrow();
+    expect(beatsByCategory("tower").map((b) => b.id)).toEqual([
+      "tower.door",
+      "tower.trap",
+      "tower.shrine",
+      "tower.stairs",
+      "tower.warden.arrive",
+    ]);
   });
 });

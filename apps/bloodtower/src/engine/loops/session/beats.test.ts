@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { configureChapters } from "../chapter/chapters.ts";
 import { questPlay } from "../quest/fixtures.ts";
-import { type BeatSnapshot, beatsBetween } from "./beats.ts";
+import { type BeatSnapshot, beatsBetween, snapshotBeats } from "./beats.ts";
 import { placementCandidates, placeQuests } from "./placement.ts";
 import { PROVING_GROUNDS_BOARD } from "./playContent.ts";
 import type { ShellState } from "./state.ts";
@@ -26,7 +27,7 @@ const snapshotOf = (
   battle: null,
   battles: { won: 0, retreated: 0, fallen: 0 },
   tomb: null,
-  tower: false,
+  tower: null,
   turn: false,
   ending: false,
   choice: false,
@@ -153,7 +154,7 @@ describe("beats from a step (#954)", () => {
       entered: [1, 2],
       chaptersWon: 1,
       seals: ["seal-a"],
-      tower: true,
+      tower: { level: "basement", view: "door", roomKey: "0-0" },
       choice: true,
       ending: true,
     });
@@ -166,6 +167,329 @@ describe("beats from a step (#954)", () => {
       "finale.choice",
       "finale.ending",
     ]);
+  });
+
+  it("Tomb crawl: listens distinguish quiet, trap, and danger; traps, threshold, signet, and exit emit beats", () => {
+    const { play } = setUp();
+    const tombBase = {
+      questId: "barrow",
+      at: "0",
+      step: "room" as const,
+      trap: null,
+      stance: null,
+      heard: null,
+      hint: null,
+    };
+    const enterSnap = snapshotOf(play, { tomb: tombBase });
+    const entered = beatsBetween(shell, snapshotOf(play), enterSnap);
+    expect(entered.map((beat) => beat.beat)).toEqual(["dungeon.enter"]);
+    expect(entered[0]?.context).toMatchObject({
+      quest: "barrow",
+      quest_type: "tomb",
+      first_visit: true,
+    });
+
+    // Listen cues: quiet, trap, and danger emit distinct beat IDs.
+    const quietSnap = snapshotOf(play, {
+      tomb: { ...tombBase, heard: 1, hint: "nothing" },
+    });
+    expect(beatsBetween(shell, enterSnap, quietSnap).map((beat) => beat.beat)).toEqual([
+      "dungeon.listen.quiet",
+    ]);
+
+    const trapListenSnap = snapshotOf(play, {
+      tomb: { ...tombBase, heard: 2, hint: "trap" },
+    });
+    expect(beatsBetween(shell, quietSnap, trapListenSnap).map((beat) => beat.beat)).toEqual([
+      "dungeon.listen.trap",
+    ]);
+
+    const dangerListenSnap = snapshotOf(play, {
+      tomb: { ...tombBase, heard: 3, hint: "battle" },
+    });
+    expect(beatsBetween(shell, trapListenSnap, dangerListenSnap).map((beat) => beat.beat)).toEqual([
+      "dungeon.listen.danger",
+    ]);
+
+    // Stepping into a trap room emits dungeon.trap with kind and stance (no spurious corridor beat).
+    const trapRoomSnap = snapshotOf(play, {
+      tomb: {
+        ...tombBase,
+        at: "1",
+        step: "trap",
+        trap: "pit",
+        stance: "on-guard",
+      },
+    });
+    const trapBeats = beatsBetween(shell, dangerListenSnap, trapRoomSnap);
+    expect(trapBeats.map((beat) => beat.beat)).toEqual(["dungeon.trap"]);
+    expect(trapBeats[0]?.context).toMatchObject({
+      quest: "barrow",
+      quest_type: "tomb",
+      phase: "pit",
+      mood: "on-guard",
+    });
+
+    // Moving to an ordinary room emits dungeon.corridor.
+    const roomTwoSnap = snapshotOf(play, {
+      tomb: { ...tombBase, at: "2", step: "room" },
+    });
+    expect(beatsBetween(shell, trapRoomSnap, roomTwoSnap).map((beat) => beat.beat)).toEqual([
+      "dungeon.corridor",
+    ]);
+
+    // Threshold before the guardian, then signet after victory, then exit.
+    const thresholdSnap = snapshotOf(play, {
+      tomb: { ...tombBase, at: "2", step: "threshold" },
+    });
+    const thresholdBeats = beatsBetween(shell, roomTwoSnap, thresholdSnap);
+    expect(thresholdBeats.map((beat) => beat.beat)).toEqual(["dungeon.threshold"]);
+    expect(thresholdBeats[0]?.context).toMatchObject({ quest: "barrow", first_visit: true });
+
+    const battleSnap = snapshotOf(play, {
+      tomb: { ...tombBase, at: "3", step: "battle" },
+    });
+    const signetSnap = snapshotOf(play, {
+      tomb: { ...tombBase, at: "3", step: "signet" },
+    });
+    expect(beatsBetween(shell, battleSnap, signetSnap).map((beat) => beat.beat)).toEqual([
+      "dungeon.signet",
+    ]);
+
+    const exitSnap = snapshotOf(play, {
+      tomb: { ...tombBase, at: "exit", step: "room" },
+    });
+    const exitBeats = beatsBetween(shell, signetSnap, exitSnap);
+    expect(exitBeats.map((beat) => beat.beat)).toEqual(["dungeon.exit"]);
+    expect(exitBeats[0]?.context).toMatchObject({ quest: "barrow", first_visit: true });
+  });
+
+  it("Tower assault: keeps finale.approach last on door entry, emits non-door resume beats, and emits level-scoped transitions", () => {
+    const { play } = setUp();
+    const idle = snapshotOf(play);
+    const basementDoor = snapshotOf(play, {
+      tower: { level: "basement", view: "door", roomKey: "0-0" },
+    });
+    // Entering at a door keeps finale.approach as the step's last beat so it reaches the TV.
+    const entered = beatsBetween(shell, idle, basementDoor);
+    expect(entered.map((beat) => beat.beat)).toEqual(["finale.approach"]);
+    expect(entered.at(-1)?.beat).toBe("finale.approach");
+
+    // Re-entering directly onto pending stairs or the opened Warden room follows with that beat.
+    const resumeStairs = beatsBetween(
+      shell,
+      idle,
+      snapshotOf(play, { tower: { level: "basement", view: "stairs", roomKey: "0-2" } }),
+    );
+    expect(resumeStairs.map((beat) => beat.beat)).toEqual(["finale.approach", "tower.stairs"]);
+    expect(resumeStairs.at(-1)?.context).toMatchObject({ phase: "basement" });
+
+    const resumeWarden = beatsBetween(
+      shell,
+      idle,
+      snapshotOf(play, { tower: { level: "tower", view: "warden", roomKey: "2-2" } }),
+    );
+    expect(resumeWarden.map((beat) => beat.beat)).toEqual([
+      "finale.approach",
+      "tower.warden.arrive",
+    ]);
+    expect(resumeWarden.at(-1)?.context).toMatchObject({
+      boss: "warden",
+      phase: "tower",
+      first_visit: true,
+    });
+
+    const basementTrap = snapshotOf(play, {
+      tower: { level: "basement", view: "trap", roomKey: "0-0" },
+    });
+    const trapBeats = beatsBetween(shell, basementDoor, basementTrap);
+    expect(trapBeats.map((beat) => beat.beat)).toEqual(["tower.trap"]);
+    expect(trapBeats[0]?.context).toMatchObject({ phase: "basement" });
+
+    const basementShrine = snapshotOf(play, {
+      tower: { level: "basement", view: "shrine", roomKey: "0-1" },
+    });
+    const shrineBeats = beatsBetween(shell, basementTrap, basementShrine);
+    expect(shrineBeats.map((beat) => beat.beat)).toEqual(["tower.shrine"]);
+    expect(shrineBeats[0]?.context).toMatchObject({ phase: "basement", first_visit: true });
+
+    const basementStairs = snapshotOf(play, {
+      tower: { level: "basement", view: "stairs", roomKey: "0-2" },
+    });
+    const stairsBeats = beatsBetween(shell, basementShrine, basementStairs);
+    expect(stairsBeats.map((beat) => beat.beat)).toEqual(["tower.stairs"]);
+    expect(stairsBeats[0]?.context).toMatchObject({ phase: "basement" });
+
+    const mainDoor = snapshotOf(play, {
+      tower: { level: "main", view: "door", roomKey: "1-0" },
+    });
+    const mainBeats = beatsBetween(shell, basementStairs, mainDoor);
+    expect(mainBeats.map((beat) => beat.beat)).toEqual(["tower.door"]);
+    expect(mainBeats[0]?.context).toMatchObject({ phase: "main", first_visit: true });
+
+    // A second door on main is no longer first_visit for that level.
+    const mainDoor2 = snapshotOf(play, {
+      tower: { level: "main", view: "door", roomKey: "1-1" },
+    });
+    const main2Beats = beatsBetween(shell, mainDoor, mainDoor2);
+    expect(main2Beats.map((beat) => beat.beat)).toEqual(["tower.door"]);
+    expect(main2Beats[0]?.context).toMatchObject({ phase: "main", first_visit: false });
+
+    // Summit Warden arrival (second time after resume above -> first_visit is false).
+    const wardenArrive = snapshotOf(play, {
+      tower: { level: "tower", view: "warden", roomKey: "2-2" },
+    });
+    const wardenBeats = beatsBetween(shell, mainDoor2, wardenArrive);
+    expect(wardenBeats.map((beat) => beat.beat)).toEqual(["tower.warden.arrive"]);
+    expect(wardenBeats[0]?.context).toMatchObject({
+      boss: "warden",
+      phase: "tower",
+      first_visit: false,
+    });
+  });
+
+  it("snapshotBeats reads Tomb trap/stance and all Tower views (door, trap, shrine, stairs, warden, battle, last-choice) and throws if Tower record is missing", () => {
+    const { play, groupId } = setUp();
+    const stateWith = (stack: { loopId: string; local: unknown }[]) =>
+      ({
+        play,
+        eventSeq: 9,
+        loops: { stack },
+      }) as unknown as ShellState;
+
+    // Missing Tower record throws loudly rather than inventing a fallback level.
+    expect(() =>
+      snapshotBeats(
+        stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 0 } }]),
+      ),
+    ).toThrow(/has no Tower/);
+
+    const chapters = configureChapters(play, {
+      chapters: [{ id: "ch-1", index: 1, kingdoms: ["N"], quests: [] }],
+      seals: [],
+      sealBreakMin: 1,
+      foeLevel: { chapter1: 1, perChapter: 1 },
+    });
+    chapters.tower = {
+      levels: [
+        ["trap", "shrine", "stair_guard"],
+        ["guard", "shrine", "stair_guard"],
+        ["guard", "trap", "warden"],
+      ],
+      guardLevel: 2,
+      found: ["0-0", "0-1"],
+      cleared: ["0-0", "0-1"],
+      rested: [],
+      standing: {},
+      battles: 0,
+      climbPending: false,
+    };
+
+    const tombSnap = snapshotBeats(
+      stateWith([
+        {
+          loopId: "tomb",
+          local: {
+            groupId,
+            questId: "barrow",
+            at: 1,
+            step: {
+              kind: "trap",
+              trap: "falling-rocks",
+              stance: "bold",
+              applied: null,
+              wait: null,
+              waitDone: false,
+            },
+            heard: { direction: "ahead", hint: "trap", serial: 4 },
+          },
+        },
+      ]),
+    );
+    expect(tombSnap?.tomb).toEqual({
+      questId: "barrow",
+      at: "1",
+      step: "trap",
+      trap: "falling-rocks",
+      stance: "bold",
+      heard: 4,
+      hint: "trap",
+    });
+
+    const shrineSnap = snapshotBeats(
+      stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 1 } }]),
+    );
+    expect(shrineSnap?.tower).toEqual({ level: "basement", view: "shrine", roomKey: "0-1" });
+
+    const trapSnap = snapshotBeats(
+      stateWith([
+        {
+          loopId: "tower",
+          local: {
+            groupId,
+            step: { kind: "room" },
+            serial: 2,
+            sprung: { room: "0-0", lost: {} },
+          },
+        },
+      ]),
+    );
+    expect(trapSnap?.tower).toEqual({ level: "basement", view: "trap", roomKey: "0-0" });
+
+    // Stairs: basement stair guard cleared, climbPending true -> basement stairs (0-2).
+    chapters.tower = {
+      ...chapters.tower,
+      found: ["0-0", "0-1", "0-2"],
+      cleared: ["0-0", "0-1", "0-2"],
+      rested: ["0-1"],
+      climbPending: true,
+    };
+    const stairsSnap = snapshotBeats(
+      stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 3 } }]),
+    );
+    expect(stairsSnap?.tower).toEqual({ level: "basement", view: "stairs", roomKey: "0-2" });
+
+    // Door on main once climbed.
+    chapters.tower = { ...chapters.tower, climbPending: false };
+    const mainDoorSnap = snapshotBeats(
+      stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 4 } }]),
+    );
+    expect(mainDoorSnap?.tower).toEqual({ level: "main", view: "door", roomKey: "1-0" });
+
+    // Battle state in Tower.
+    const battleSnap = snapshotBeats(
+      stateWith([
+        {
+          loopId: "tower",
+          local: { groupId, step: { kind: "battle", started: true }, serial: 5 },
+        },
+      ]),
+    );
+    expect(battleSnap?.tower).toEqual({ level: "main", view: "battle", roomKey: "1-0" });
+
+    // Opened Warden room at the summit (2-2).
+    chapters.tower = {
+      ...chapters.tower,
+      found: ["0-0", "0-1", "0-2", "1-0", "1-1", "1-2", "2-0", "2-1", "2-2"],
+      cleared: ["0-0", "0-1", "0-2", "1-0", "1-1", "1-2", "2-0", "2-1"],
+      rested: ["0-1", "1-1"],
+      climbPending: false,
+    };
+    const wardenSnap = snapshotBeats(
+      stateWith([{ loopId: "tower", local: { groupId, step: { kind: "room" }, serial: 6 } }]),
+    );
+    expect(wardenSnap?.tower).toEqual({ level: "tower", view: "warden", roomKey: "2-2" });
+
+    // Last choice returns null so no spurious Tower view beat fires.
+    const lastChoiceSnap = snapshotBeats(
+      stateWith([
+        {
+          loopId: "tower",
+          local: { groupId, step: { kind: "last-choice", vote: {} }, serial: 7 },
+        },
+      ]),
+    );
+    expect(lastChoiceSnap?.tower).toBeNull();
   });
 
   it("a new game's first step is its chapter.start; a Continue replays nothing", () => {
