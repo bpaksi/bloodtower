@@ -1,6 +1,15 @@
 // Which file each clip of a timeline plays: its pools drawn, its speakers resolved. Pure.
-import type { CameraMove, ClipOf, StackLayer, Talk, Timeline, Track } from "@dark-tower/pack-core";
+import type {
+  CameraMove,
+  ClipOf,
+  FoeSlot,
+  StackLayer,
+  Talk,
+  Timeline,
+  Track,
+} from "@dark-tower/pack-core";
 import { clipsOn, TRACK_KINDS } from "@dark-tower/pack-core";
+import type { ResolvedFoe, StageFoe } from "./frame.ts";
 import type { LivingVisual } from "./living/scene.ts";
 import {
   type PlanOptions,
@@ -25,6 +34,8 @@ export type CastPicture = {
   readonly living: boolean;
   /** Where characters have their mouths on it, by character. */
   readonly talks?: Readonly<Record<string, Talk>> | undefined;
+  /** Optional dynamic foe compositing slot authored on this picture clip (#1410). */
+  readonly foeSlot?: FoeSlot | undefined;
 };
 
 export type CastSound = { readonly id: string; readonly url: string; readonly media: StageMedia };
@@ -167,6 +178,7 @@ export function castTimeline(
             timeline.clips.some((one) => one.track === "visual" && one.picture === clip.id) ||
             asset.stack?.some((layer) => layer.ground !== undefined) === true,
           talks: asset.talks,
+          foeSlot: clip.foeSlot,
         });
         break;
       }
@@ -214,6 +226,49 @@ export function castTimeline(
     }
   }
   return { pictures, sounds, lines, speakers, faces, cues, issues };
+}
+
+/** Resolves an optional runtime foe independently of `castTimeline` so mid-beat swaps never restart audio or clocks. */
+export function castFoe(
+  foe: StageFoe | undefined,
+  library: StageLibrary,
+  options: PlanOptions = {},
+): { readonly foe?: ResolvedFoe | undefined; readonly issues: readonly CastIssue[] } {
+  if (foe === undefined) return { issues: [] };
+  const issues: CastIssue[] = [];
+  const problems: string[] = [];
+  const found = resolveAsset(library, foe.ref, options, problems);
+  for (const message of problems) issues.push({ clipId: foe.id, code: "STAGE_ASSET", message });
+  if (found === undefined) return { issues };
+  const { id, asset } = found;
+  if (asset.type !== "atomic" || asset.kind !== "image") {
+    const what = asset.type === "atomic" ? asset.kind : asset.type;
+    issues.push({
+      clipId: foe.id,
+      code: "STAGE_ASSET",
+      message: `stage-player: foe \`${id}\` is a ${what}, not image.`,
+    });
+    return { issues };
+  }
+  if (asset.file === undefined) {
+    issues.push({
+      clipId: foe.id,
+      code: "STAGE_ASSET",
+      message: `stage-player: foe image \`${id}\` has no file to play.`,
+    });
+    return { issues };
+  }
+  const url = library.resolveUrl?.(asset.file) ?? asset.file;
+  return {
+    foe: {
+      id: foe.id,
+      assetId: id,
+      url,
+      file: asset.file,
+      effects: asset.foeEffects ?? [],
+    },
+    issues,
+  };
 }
 
 /** The stage channel a track's bed belongs to. */

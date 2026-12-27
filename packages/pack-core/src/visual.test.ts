@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   endingRingIssues,
+  foeEffectSchema,
+  foeSlotSchema,
   groundTravelAt,
   refsOf,
   rejectMasksOf,
+  runtimeAtomicSchema,
   type SourceAsset,
   type StackLayer,
   sourceAssetSchema,
+  sourceAtomicSchema,
   stackIssues,
   stackSchema,
   type Timeline,
@@ -332,5 +336,97 @@ describe("a replaced painting's masks", () => {
     });
     expect(pack.assets.water.file).toBe("water.png");
     expect(pack.assets.empty).not.toHaveProperty("status");
+  });
+});
+
+describe("dynamic foe compositing schema (#1410)", () => {
+  it("validates foeSlot defaults, bounds, shadow, and tint", () => {
+    const parsed = foeSlotSchema.parse({});
+    expect(parsed).toEqual({ anchor: { x: 0.5, y: 0.88 }, scale: 0.75 });
+    expect(
+      foeSlotSchema.safeParse({
+        anchor: { x: 0.45, y: 0.9 },
+        scale: 0.8,
+        over: 1,
+        shadow: { opacity: 0.6, width: 0.35, height: 0.09, blur: 0.4, offsetY: 0.02 },
+        tint: { color: "#1c2838", strength: 0.4, brightness: 0.85, contrast: 1.1 },
+      }).success,
+    ).toBe(true);
+    expect(foeSlotSchema.safeParse({ anchor: { x: 1.2, y: 0.5 } }).success).toBe(false);
+    expect(foeSlotSchema.safeParse({ scale: 0 }).success).toBe(false);
+    expect(foeSlotSchema.safeParse({ scale: 3.5 }).success).toBe(false);
+    expect(foeSlotSchema.safeParse({ tint: { color: "blue" } }).success).toBe(false);
+  });
+
+  it("checks foeSlot.over against picture stack length (EF-3)", () => {
+    const withSlot = (ref: string, over: number) =>
+      timelineSchema.parse({
+        type: "timeline",
+        durationMs: 4000,
+        clips: [
+          {
+            id: "p1",
+            track: "picture",
+            startMs: 0,
+            durationMs: 4000,
+            ref,
+            foeSlot: { over },
+          },
+        ],
+      });
+    // Flat picture (`tavern`) rejects `foeSlot.over`
+    expect(timelineIssues(withSlot("tavern", 0), lookup).map((i) => `${i.rule} ${i.code}`)).toEqual(
+      ["EF-3 timeline-foe-slot"],
+    );
+    // 4-layer stack (`road`) accepts 0..3; 3-layer stack rejects 3; schema rejects 4
+    expect(timelineIssues(withSlot("road", 1), lookup)).toEqual([]);
+    expect(timelineIssues(withSlot("road", 3), lookup)).toEqual([]);
+    const threeLookup = (id: string) =>
+      id === "tri"
+        ? sourceAssetSchema.parse({
+            type: "atomic",
+            kind: "image",
+            file: "tri.webp",
+            stack: rooted.slice(0, 3),
+          })
+        : lookup(id);
+    expect(
+      timelineIssues(withSlot("tri", 3), threeLookup).map((i) => `${i.rule} ${i.code}`),
+    ).toEqual(["EF-3 timeline-foe-slot"]);
+    expect(foeSlotSchema.safeParse({ over: 4 }).success).toBe(false);
+  });
+
+  it("allows procedural foeEffects on image assets only", () => {
+    expect(
+      foeEffectSchema.parse({
+        kind: "glow",
+        place: { x: 0.4, y: 0.15, width: 0.2, height: 0.1 },
+        color: "#66ffcc",
+      }),
+    ).toMatchObject({ kind: "glow", strength: 1, speed: 1 });
+    expect(
+      sourceAtomicSchema.safeParse({
+        type: "atomic",
+        kind: "image",
+        file: "wight.png",
+        foeEffects: [{ kind: "aura", color: "#44aa88" }],
+      }).success,
+    ).toBe(true);
+    expect(
+      runtimeAtomicSchema.safeParse({
+        type: "atomic",
+        kind: "image",
+        file: "wight.png",
+        foeEffects: [{ kind: "smoke" }, { kind: "sparks", speed: 1.5 }],
+      }).success,
+    ).toBe(true);
+    expect(
+      sourceAtomicSchema.safeParse({
+        type: "atomic",
+        kind: "sfx",
+        file: "hit.wav",
+        foeEffects: [{ kind: "glow" }],
+      }).success,
+    ).toBe(false);
   });
 });

@@ -148,6 +148,20 @@ test("the landing page has the intro on request only", async ({ page }, testInfo
   await playBtn.click();
   await popover.locator('[data-action="intro-close"]').click();
   await expect(popover).toHaveCount(0);
+
+  // #1092: Full screen button stays on `/` and reports when the browser blocks full screen.
+  const fsBtn = page.locator('[data-action="fullscreen"]');
+  await expect(fsBtn).toBeVisible();
+  await expect(fsBtn).toHaveText("Full screen");
+  await page.evaluate(() => {
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      configurable: true,
+      value: () => Promise.reject(new Error("blocked in test")),
+    });
+  });
+  await fsBtn.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("[data-fullscreen-status]")).toContainText(/blocked/i);
   await playBtn.click();
   await expect(popover).toBeVisible();
   await page.keyboard.press("Escape");

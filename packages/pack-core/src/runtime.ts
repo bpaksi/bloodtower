@@ -30,6 +30,11 @@ export const runtimePackSchema = z
     ...storyGameplayFields,
     /** Beat bindings by layer: pass `beats` straight to `resolveBeat` (story before base). */
     beats: runtimeBeatLayersSchema,
+    /**
+     * Base-only beats whose source had draft, missing-file, or empty-mask pieces in a dev compile
+     * (omitted when empty and in release compiles).
+     */
+    incompleteBeats: z.array(z.string().min(1)).optional(),
   })
   .superRefine(checkClosedRefs);
 

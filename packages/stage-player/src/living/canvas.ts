@@ -6,6 +6,9 @@ import { coverFit, type Placement, type Point, toScreen } from "./ground.ts";
 import type { Glow, OverEffect, PaintEffect, Scene, SceneImage } from "./scene.ts";
 import {
   flamesShader,
+  foeEffectShader,
+  foeShader,
+  foeShadowShader,
   GLOWS_MAX,
   imageShader,
   mistShader,
@@ -99,6 +102,8 @@ const effectFiles = (effect: PaintEffect | OverEffect): string[] =>
     "mask" in effect ? effect.mask : undefined,
     effect.kind === "mouth" ? effect.strip : undefined,
     effect.kind === "flames" ? effect.art : undefined,
+    effect.kind === "foe" ? effect.url : undefined,
+    effect.kind === "foe-shadow" || effect.kind === "foe-effect" ? effect.foeUrl : undefined,
   ].filter((url): url is string => url !== undefined);
 
 export class LivingCanvas {
@@ -653,6 +658,82 @@ export class LivingCanvas {
         set.float("C", bat.frame / frames, 0, 1 / frames, 1);
         set.float("at", ANCHOR_X / FRAME_WIDTH, ANCHOR_Y / FRAME_HEIGHT);
         set.float("turn", (bat.degrees * Math.PI) / 180);
+        break;
+      }
+      case "foe-shadow": {
+        // Hide the shadow whenever the foe's own texture is missing or failed to load.
+        if (this.textureOf(gl, effect.foeUrl) === undefined) return;
+        over();
+        const cx = effect.anchor.x;
+        const cy = effect.anchor.y + effect.offsetY;
+        const set = start(foeShadowShader(ground), {
+          left: cx - effect.width * 0.75,
+          right: cx + effect.width * 0.75,
+          top: cy - effect.height * 0.75,
+          bottom: cy + effect.height * 0.75,
+        });
+        set.float("R", cx, cy, effect.width, effect.height);
+        set.float("blur", effect.blur);
+        break;
+      }
+      case "foe": {
+        const tex = this.textureOf(gl, effect.url);
+        if (tex === undefined) return;
+        over();
+        const foeAspect = tex.height > 0 ? tex.width / tex.height : 1;
+        const height = effect.scale;
+        const width = (height * foeAspect) / Math.max(aspect, 1e-4);
+        const set = start(foeShader(ground, glows.length), {
+          left: effect.anchor.x - width * 0.5,
+          right: effect.anchor.x + width * 0.5,
+          top: effect.anchor.y - height,
+          bottom: effect.anchor.y,
+        });
+        set.texture("D", tex);
+        set.float("R", effect.anchor.x, effect.anchor.y, width, height);
+        const tint = effect.tint;
+        set.float(
+          "tint",
+          tint?.color[0] ?? 1,
+          tint?.color[1] ?? 1,
+          tint?.color[2] ?? 1,
+          tint?.strength ?? 0,
+        );
+        set.float("grade", tint?.brightness ?? 1, tint?.contrast ?? 1);
+        break;
+      }
+      case "foe-effect": {
+        const tex = this.textureOf(gl, effect.foeUrl);
+        if (tex === undefined) return;
+        const foeAspect = tex.height > 0 ? tex.width / tex.height : 1;
+        const foeH = effect.scale;
+        const foeW = (foeH * foeAspect) / Math.max(aspect, 1e-4);
+        const boxX = effect.anchor.x - foeW * 0.5 + effect.place.x * foeW;
+        const boxY = effect.anchor.y - foeH + effect.place.y * foeH;
+        const boxW = effect.place.width * foeW;
+        const boxH = effect.place.height * foeH;
+        if (effect.effectKind === "glow" || effect.effectKind === "sparks") {
+          gl.blendFunc(gl.ONE, gl.ONE);
+        } else {
+          over();
+        }
+        const set = start(foeEffectShader(ground), {
+          left: boxX,
+          right: boxX + boxW,
+          top: boxY,
+          bottom: boxY + boxH,
+        });
+        set.float("R", boxX, boxY, boxW, boxH);
+        set.float("col", ...effect.color);
+        const kindIndex =
+          effect.effectKind === "glow"
+            ? 0
+            : effect.effectKind === "aura"
+              ? 1
+              : effect.effectKind === "smoke"
+                ? 2
+                : 3;
+        set.float("kind", kindIndex);
         break;
       }
     }

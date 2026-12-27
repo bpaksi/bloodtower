@@ -521,7 +521,8 @@ export function CoreStoryBoard({
       </BoardFrame>
 
       <BattleHorn
-        battleId={battle && !paused ? battle.battleId : null}
+        battleId={battle ? battle.battleId : null}
+        paused={paused !== null}
         packId={view.stage?.packId ?? null}
       />
       {/* #463: a press step's voiced line (a quest's or the Warden's opening, the last choice). */}

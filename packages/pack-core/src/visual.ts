@@ -32,6 +32,63 @@ export type Place = z.infer<typeof placeSchema>;
 
 const everyMs = z.number().int().min(1_000).max(3_600_000);
 
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, "a color is # and six hex digits.");
+
+/** A point inside the painting, normalized 0..1 from the top left corner. */
+export const anchorSchema = z.strictObject({
+  x: share,
+  y: share,
+});
+export type Anchor = z.infer<typeof anchorSchema>;
+
+/** Ground contact shadow ellipse beneath a composited foe's feet. */
+export const foeShadowSchema = z.strictObject({
+  opacity: share.default(0.55),
+  width: share.positive().default(0.32),
+  height: share.positive().default(0.08),
+  blur: share.default(0.35),
+  offsetY: z.number().min(-0.2).max(0.2).default(0),
+});
+export type FoeShadow = z.infer<typeof foeShadowSchema>;
+
+/** Environment lighting and color grading applied to a composited foe. */
+export const foeTintSchema = z.strictObject({
+  color: hexColor,
+  strength: share.default(0.35),
+  brightness: z.number().min(0.2).max(2).default(1),
+  contrast: z.number().min(0.2).max(2).default(1),
+});
+export type FoeTint = z.infer<typeof foeTintSchema>;
+
+/** Where and how an encounter environment beat composites an independent transparent foe. */
+export const foeSlotSchema = z.strictObject({
+  /** Bottom-center foot anchor of the foe in painting-normalized coordinates (0..1). */
+  anchor: anchorSchema.default({ x: 0.5, y: 0.88 }),
+  /** Foe rendered height as a share of the painting's height (0.05..3). */
+  scale: z.number().min(0.05).max(3).default(0.75),
+  /** Stack image index the foe stands in front of (0 at back). Left out: in front of the last image. */
+  over: z.number().int().nonnegative().max(3).optional(),
+  shadow: foeShadowSchema.optional(),
+  tint: foeTintSchema.optional(),
+});
+export type FoeSlot = z.infer<typeof foeSlotSchema>;
+
+/** Procedural foe-owned visual effects carried by a transparent foe image (no external asset refs). */
+export const FOE_EFFECT_KINDS = ["glow", "aura", "smoke", "sparks"] as const;
+export type FoeEffectKind = (typeof FOE_EFFECT_KINDS)[number];
+
+export const foeEffectSchema = z.strictObject({
+  kind: z.enum(FOE_EFFECT_KINDS),
+  /** Box in foe-local normalized coordinates (0..1). Defaults to the full foe box. */
+  place: placeSchema.optional(),
+  color: hexColor.optional(),
+  strength: z.number().min(0).max(2).default(1),
+  speed: z.number().positive().max(4).default(1),
+});
+export type FoeEffect = z.infer<typeof foeEffectSchema>;
+
+export const FOE_EFFECTS_MAX = 8;
+
 /** The fields of an effect besides its track, id, row and times. */
 export const visualFields = {
   kind: z.enum(VISUAL_KINDS),
@@ -45,10 +102,7 @@ export const visualFields = {
   /** A fire cut from another painting, on black. Without it the painted fire moves. */
   art: assetIdSchema.optional(),
   /** The colour of mist. */
-  color: z
-    .string()
-    .regex(/^#[0-9a-f]{6}$/i, "a color is # and six hex digits.")
-    .optional(),
+  color: hexColor.optional(),
   /** 0 is the untouched painting, 1 the approved look, 2 the most. */
   strength: z.number().min(0).max(2).default(1),
   /** 1 is the approved speed. */
