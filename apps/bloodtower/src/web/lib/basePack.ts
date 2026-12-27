@@ -1,6 +1,7 @@
 import type { RuntimePack } from "@dark-tower/pack-core";
 import type { StageLibrary } from "@dark-tower/stage-player";
 import { stageLibraryFor } from "../components/board/StageLayer.tsx";
+import { introLibraryFor } from "../components/title/introMovie.ts";
 import { pageServerOrigin } from "./serverOrigin.ts";
 
 /** The compiled base pack, which dresses the game's own pages whatever story is on. */
@@ -8,6 +9,8 @@ export type BasePack = {
   readonly manifest: RuntimePack;
   /** One object for the page's life: a new library would start a beat again. */
   readonly library: StageLibrary;
+  /** Same base pack with cleaned caption text preserved for `shell.intro` (#1333). */
+  readonly introLibrary: StageLibrary;
 };
 
 /** A page does not stay dark for longer than this. */
@@ -28,7 +31,11 @@ const read = async (): Promise<BasePack> => {
     throw new Error(`${url} is no compiled pack`);
   }
   const pack = manifest as RuntimePack;
-  return { manifest: pack, library: stageLibraryFor("base", pack) };
+  return {
+    manifest: pack,
+    library: stageLibraryFor("base", pack),
+    introLibrary: introLibraryFor(pack),
+  };
 };
 
 /** Reads the base pack once. After a failure the next caller asks again. */

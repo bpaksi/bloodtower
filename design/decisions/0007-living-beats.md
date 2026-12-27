@@ -131,11 +131,12 @@ A `tower_cue` asset may say what the Tower does, in `tower`:
 
 This replaces "never fires the Tower, in a preview or on the TV" in 0006.
 
-### Backgrounds of the game's own pages
-- Four ids in the Beat Registry are the base pack's alone: `shell.landing` (the landing page), and `shell.waiting`, `shell.connected` and `shell.idle` (the TV's startup screens with no Tower, as it connects, and after). The pages play them from the base pack, whatever story is on. The engine never fires them.
-- In a browser without a graphics card these backgrounds are their painting alone, still from the start.
+### Backgrounds and intro of the game's own pages
+- Five ids in the Beat Registry are the base pack's alone: four backgrounds — `shell.landing` (the landing page), and `shell.waiting`, `shell.connected` and `shell.idle` (the TV's startup screens with no Tower, as it connects, and after) — plus `shell.intro` (the full-screen info movie played from **Play intro** on the landing page). The pages play them from the base pack, whatever story is on. The engine never fires them.
+- In a browser without a graphics card the four backgrounds are their painting alone, still from the start.
 - `shell.connected` ends with a Go to the idle beat, so the player does the change and no page times it.
-- They hold pictures and effects only. A page with no such beat, or with a base pack it cannot read, shows the plain painting of the web build and logs why. It always opens.
+- The four backgrounds hold pictures and effects only. A page with no such beat, or with a base pack it cannot read, shows a warning state and logs why. It always opens.
+- `shell.intro` may also carry voiced lines, captions, music, ambience and sound effects, but never a `tower` clip, and its ending must either hold or go to `shell.landing` (never loop). While `shell.intro` is unbound or any piece it reaches is still a draft, missing a file, or an empty mask, the landing page falls back to the legacy intro movie.
 
 ### asset-studio
 Bloodtower stops using asset-studio, and then the repository is archived. Until that work is done, 0006's row for it describes what is still in use.
@@ -158,8 +159,8 @@ These add to the rules in 0006.
 | EN-2 | A loop, or a ring of beats that only go to each other, that is shorter than a second in all |
 | TW-1 | A light, sequence, sound or side the Tower does not have, a sequence the Tower's own list holds back, no light at all, or one light named twice |
 | TW-5 | A Tower clip whose pool mixes lights, sounds and drum moves, since each has its own row |
-| BG-1 | A story that binds one of the game's own backgrounds, or that changes, removes or adds to an asset one of them shows |
-| BG-2 | A background bound twice, or with a flag, or to anything but one timeline with a picture, or one that shows a pool or has a line, a sound or a Tower clip in it or in a beat it leads to |
+| BG-1 | A story that binds one of the game's base-only beats (`shell.landing`, `shell.waiting`, `shell.connected`, `shell.idle`, `shell.intro`), or that changes, removes or adds to an asset one of them shows |
+| BG-2 | A base-only beat bound twice, with a flag, or to anything but one timeline with a picture; for the four backgrounds, a pool or any clip other than `picture`, `camera` or `visual` in it or a beat it leads to; for `shell.intro`, any `tower` clip or any ending that loops instead of holding or going to `shell.landing` |
 
 Three are warnings and block nothing: TW-2, a sound within 1.5 seconds of the one before it, TW-3, lights that change while a drum turns, and TW-4, an old `cue` word that stands for no piece.
 
