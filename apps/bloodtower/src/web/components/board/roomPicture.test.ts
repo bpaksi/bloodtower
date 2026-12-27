@@ -1,20 +1,20 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
-import type { StageLibrary } from "@dark-tower/stage-player";
+import { assetIdSchema, type RuntimeAsset, type RuntimePack } from "@dark-tower/pack-core";
+import { planAsset, type StageLibrary } from "@dark-tower/stage-player";
 import type { BattleScene, StageRoomView, TombScene } from "bloodtower-protocols";
 import { describe, expect, it } from "vitest";
 import { atmosphereLibrary } from "./LivePicture.tsx";
 import { battleRoomOf, foeInRoom, roomPictureOf, tombRoomOf, towerRoomOf } from "./roomPicture.ts";
 import {
-  bedsOf,
   drawnByPanel,
   holdStagePlaying,
   isStagePlaying,
-  type RoomBeds,
-  roomBedsAfter,
+  PANEL_COVER,
+  roomBedsNow,
+  type StageBed,
   setStagePlaying,
-  soundOnlyLibrary,
+  soundOnlyBeat,
   stageLibraryFor,
 } from "./StageLayer.tsx";
 import { tombFacing } from "./TombBoard.tsx";
@@ -84,7 +84,8 @@ describe("one scene, two players: a panel draws it and the stage sounds it", () 
   });
 
   it("gives the stage the sound, the lines and the Tower's clips only", () => {
-    const heard = soundOnlyLibrary(library, "room");
+    const { library: heard, ref } = soundOnlyBeat(library, "room");
+    expect(ref).toBe("room");
     for (const id of ["room", "after"]) {
       expect(tracksOf(heard, id)).toEqual([
         "picture",
@@ -95,13 +96,11 @@ describe("one scene, two players: a panel draws it and the stage sounds it", () 
         "tower",
       ]);
     }
-    expect(soundOnlyLibrary(library, "bd.1")).toBe(library);
-    expect(soundOnlyLibrary(library, null)).toBe(library);
   });
 
   it("puts black in place of the pictures, and every library knows it: it is still on the stage as the next beat comes on", () => {
     const real = stageLibraryFor("test", { assets: library.assets } as unknown as RuntimePack, "");
-    const beat = soundOnlyLibrary(real, "room").assets.room;
+    const beat = soundOnlyBeat(real, "room").library.assets.room;
     const [cover] = beat?.type === "timeline" ? beat.clips : [];
     const black = cover?.track === "picture" ? real.assets[cover.ref] : undefined;
     const file = black?.type === "atomic" ? (black.file ?? "") : "";
@@ -109,20 +108,56 @@ describe("one scene, two players: a panel draws it and the stage sounds it", () 
     expect(real.resolveUrl?.("one.webp")).toBe("/packs/test/media/one.webp");
   });
 
-  it("rests the TV's own bed while a room's sounds, under a Listen and a fight too (#1409)", () => {
-    const rests = (...beats: [string, ("ambient" | "music")[]][]) =>
-      beats.reduce<RoomBeds>((held, [beat, brings]) => roomBedsAfter(held, beat, brings), new Map())
-        .size > 0;
-    expect(bedsOf(soundOnlyLibrary(library, "room"), "room")).toEqual(["ambient", "music"]);
-    expect(bedsOf(library, "bare")).toEqual([]);
-    const corridor: [string, ["ambient"]] = ["dungeon.corridor", ["ambient"]];
+  it("lets the picture before it go for a beat of steps too, and for one with nothing bound", () => {
+    const steps = {
+      ...library,
+      assets: {
+        ...library.assets,
+        vo: { type: "atomic", kind: "voice", file: "vo.wav" },
+        wind: { type: "atomic", kind: "ambient", file: "wind.wav" },
+        fight: { type: "chain", steps: [{ ref: "vo", transition: "cut" }], ambient: "wind" },
+      } as unknown as Record<string, RuntimeAsset>,
+    };
+    const played = (ref: string | null) => {
+      const real = stageLibraryFor("test", { assets: steps.assets } as unknown as RuntimePack, "");
+      const beat = soundOnlyBeat(real, ref);
+      const { steps: plan, issues } = planAsset(beat.library, beat.ref);
+      expect(issues).toEqual([]);
+      expect(plan[0]).toMatchObject({ backdrop: { id: PANEL_COVER }, durationMs: 0 });
+      return plan;
+    };
+    expect(played("fight")[0]?.ambient?.id).toBe("wind");
+    expect(played("fight")[1]?.voice?.id).toBe("vo");
+    expect(played("vo")[1]?.voice?.id).toBe("vo");
+    expect(played(null)).toHaveLength(1);
+    // A pack's own asset can never have the cover's name.
+    expect(assetIdSchema.safeParse(PANEL_COVER).success).toBe(false);
+  });
+
+  it("rests the TV's own bed only while a room's really sounds (#1409)", () => {
+    const own = (id: string, sounds = true): StageBed => ({ id, kept: false, sounds });
+    const kept = (id: string, sounds = true): StageBed => ({ id, kept: true, sounds });
+    const rests = (...beats: [string, ...StageBed[]][]) => {
+      let held: ReadonlyMap<string, boolean> = new Map();
+      let sounds = false;
+      for (const [beat, ...beds] of beats) ({ held, sounds } = roomBedsNow(held, beat, beds));
+      return sounds;
+    };
+    const corridor: [string, StageBed] = ["dungeon.corridor", own("wind")];
     expect(rests(corridor)).toBe(true);
-    expect(rests(corridor, ["dungeon.listen.danger", []], ["battle.start", ["music"]])).toBe(true);
-    expect(rests(["battle.start", ["music"]], ["battle.victory", ["music"]])).toBe(false);
-    // Back on the road its sounds go on until another place brings its own.
-    expect(rests(corridor, ["day.end", []])).toBe(true);
-    expect(rests(corridor, ["space.arrive", ["ambient"]])).toBe(false);
-    expect(rests(["dungeon.enter", ["ambient"]], ["dungeon.exit", []])).toBe(false);
+    // Its own bed is still to come, or is over.
+    expect(rests(["dungeon.corridor", own("wind", false)])).toBe(false);
+    expect(rests(corridor, ["dungeon.corridor", own("wind", false)])).toBe(false);
+    // It sounds on under a fight's end, also one whose own bed comes later: until that one starts.
+    expect(rests(corridor, ["battle.victory", kept("wind"), own("song", false)])).toBe(true);
+    expect(rests(corridor, ["battle.victory", kept("wind"), own("wind", false)])).toBe(true);
+    expect(rests(corridor, ["battle.victory", kept("wind", false), own("song")])).toBe(false);
+    // Between two elements of the same bed neither sounds, and it is a room's again after.
+    expect(rests(corridor, ["day.end", kept("wind", false)], ["day.end", kept("wind")])).toBe(true);
+    // The road's bed is not a room's, also when it sounds on into one.
+    expect(rests(["space.arrive", own("birds")])).toBe(false);
+    expect(rests(["space.arrive", own("birds")], ["tower.door", kept("birds")])).toBe(false);
+    expect(rests(corridor, ["dungeon.exit", kept("wind", false)])).toBe(false);
   });
 
   it("does so for the crawls and the battles, and leaves every other beat whole", () => {

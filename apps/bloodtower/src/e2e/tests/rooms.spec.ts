@@ -91,15 +91,34 @@ test("a level's own room, and its foe standing in it, beside the floor plan", as
     await shoot(testInfo, "live-basement-battle", pad, board);
 
     // A page that opens in the fight shows the same room: the host kept it.
-    await board.reload();
-    await expect(art).toHaveAttribute("data-foe-art", "cutout", { timeout: WAIT_MS });
-    await expect(board.locator("[data-blow-cue]")).toHaveAttribute("data-cue-plays", "0");
+    const late = await board.context().newPage();
+    await drawWithoutCard(late);
+    await late.goto("/board");
+    await expect(late.locator("[data-tower] [data-foe-painting]")).toHaveAttribute(
+      "data-foe-art",
+      "cutout",
+      { timeout: WAIT_MS },
+    );
+    await expect(late.locator("[data-blow-cue]")).toHaveAttribute("data-cue-plays", "0");
+    await late.close();
 
     await actOn(pad, chooseButton(pad, "fight"));
     await attackAll(game);
     await expect(board.locator("[data-blow-cue]")).toHaveAttribute("data-cue-plays", "1", {
       timeout: WAIT_MS,
     });
+    // The fight's end has a bed of its own much later: until then the room's sounds on, alone.
+    const victory = board.locator('.bt-stage-layer[data-beat="battle.victory"] [data-timeline]');
+    await expect
+      .poll(
+        async () => {
+          if ((await victory.count()) === 0) tick(game, 1_000);
+          return victory.count();
+        },
+        { timeout: WAIT_MS, intervals: [500] },
+      )
+      .toBe(1);
+    await expect.poll(() => beds(board)).toEqual(["amb.forest"]);
     await expect
       .poll(
         async () => {

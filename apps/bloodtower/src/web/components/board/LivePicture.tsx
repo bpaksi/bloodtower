@@ -69,24 +69,33 @@ export function atmosphereLibrary(painting: string, sparks: boolean): StageLibra
   return { assets };
 }
 
-/** The shape of a picture, for one that must keep its top. Null until it is known. */
-function useShape(url: string | null): number | null {
-  const [shape, setShape] = useState<{ url: string; ratio: number } | null>(null);
+const NO_PICTURES: readonly string[] = [];
+
+/**
+ * The shape of the tallest of some pictures. A frame of that shape shows each of them up to its top:
+ * a wider one loses only its sides. Null until one is known.
+ */
+function useTallest(urls: readonly string[]): number | null {
+  const [shapes, setShapes] = useState<ReadonlyMap<string, number>>(new Map());
   useEffect(() => {
-    if (url === null) return;
-    const image = new Image();
-    image.onload = () => {
-      if (image.naturalHeight > 0) {
-        setShape({ url, ratio: image.naturalWidth / image.naturalHeight });
-      }
-    };
-    // One that does not load is the player's and the still's to tell.
-    image.src = url;
+    const images = urls.map((url) => {
+      const image = new Image();
+      image.onload = () => {
+        const { naturalWidth, naturalHeight } = image;
+        if (naturalHeight > 0) {
+          setShapes((old) => new Map([...old, [url, naturalWidth / naturalHeight]]));
+        }
+      };
+      // One that does not load is the player's and the still's to tell.
+      image.src = url;
+      return image;
+    });
     return () => {
-      image.onload = null;
+      for (const image of images) image.onload = null;
     };
-  }, [url]);
-  return shape?.url === url ? shape.ratio : null;
+  }, [urls]);
+  const known = urls.flatMap((url) => shapes.get(url) ?? []);
+  return known.length === 0 ? null : Math.min(...known);
 }
 
 export function LivePicture({
@@ -96,7 +105,7 @@ export function LivePicture({
   beatRef,
   elapsedMs = 0,
   foe,
-  headOf = null,
+  headOf = NO_PICTURES,
   under,
   fallback,
 }: {
@@ -109,8 +118,11 @@ export function LivePicture({
   beatRef: string;
   elapsedMs?: number;
   foe?: StageFoe | undefined;
-  /** The address of its picture, when that is a figure whose head must stay in the frame. */
-  headOf?: string | null;
+  /**
+   * The addresses of its pictures, when they are of a figure whose head must stay in the frame. Keep
+   * it stable: a new list measures them again.
+   */
+  headOf?: readonly string[];
   /** The still that shows under it while its own pictures load. */
   under: ReactNode;
   /** What shows when it cannot be drawn. Left out: `under`. */
@@ -119,7 +131,7 @@ export function LivePicture({
   const [lost, setLost] = useState<string | null>(null);
   // Read once: a later clock of the same picture starts nothing again.
   const [joined] = useState(() => (elapsedMs >= JOIN_AFTER_MS ? { playKey, elapsedMs } : null));
-  const shape = useShape(headOf);
+  const shape = useTallest(headOf);
   const draws = hasGraphicsCard();
   const live = lost !== playKey && draws;
   useEffect(() => {
@@ -136,7 +148,7 @@ export function LivePicture({
       className="bt-live-picture"
       data-live-picture={id}
       data-live={live ? "playing" : "still"}
-      data-framed={headOf === null ? undefined : "top"}
+      data-framed={headOf.length === 0 ? undefined : "top"}
       style={shape === null ? undefined : ({ "--picture-shape": shape } as CSSProperties)}
     >
       {live ? under : (fallback ?? under)}
@@ -184,7 +196,7 @@ export function RoomLivePicture({
       beatRef={picture.ref}
       elapsedMs={picture.elapsedMs}
       foe={foe}
-      headOf={head ? picture.still : null}
+      headOf={head ? picture.pictures : undefined}
       under={under}
       fallback={fallback}
     />

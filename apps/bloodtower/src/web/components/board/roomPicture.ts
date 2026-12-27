@@ -18,6 +18,8 @@ export type RoomPicture = {
   readonly elapsedMs: number;
   /** The address of its first picture, which stands under it. */
   readonly still: string;
+  /** The addresses of all its pictures. */
+  readonly pictures: readonly string[];
   /** Every picture of it has a place for a foe. */
   readonly foeSlot: boolean;
 };
@@ -46,7 +48,7 @@ export const roomPictureOf = (library: StageLibrary, room: StageRoomView): RoomP
   if (ref === null) return null;
   const lookup = lookupIn(pinned);
   const assets: Record<string, RuntimeAsset> = { ...pinned.assets };
-  let still: string | null = null;
+  const pictures: string[] = [];
   let foeSlot = true;
   for (const id of beatsFrom(lookup, ref)) {
     const beat = assets[id];
@@ -61,12 +63,13 @@ export const roomPictureOf = (library: StageLibrary, room: StageRoomView): RoomP
       if (clip.foeSlot === undefined) foeSlot = false;
       let picture = lookup(clip.ref);
       if (picture?.type === "pool") picture = lookup(picture.refs[0] ?? "");
-      if (still === null && picture?.type === "atomic" && picture.file !== undefined) {
-        still = pinned.resolveUrl?.(picture.file) ?? picture.file;
+      if (picture?.type === "atomic" && picture.file !== undefined) {
+        pictures.push(pinned.resolveUrl?.(picture.file) ?? picture.file);
       }
     }
   }
-  if (still === null) return null;
+  const [still] = pictures;
+  if (still === undefined) return null;
   return {
     library: { ...pinned, assets },
     beat: room.beat,
@@ -74,6 +77,7 @@ export const roomPictureOf = (library: StageLibrary, room: StageRoomView): RoomP
     seq: room.seq,
     elapsedMs: room.clock.elapsedMs,
     still,
+    pictures,
     foeSlot,
   };
 };

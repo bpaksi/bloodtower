@@ -165,9 +165,12 @@ const withoutCaptionText = (
 
 /**
  * One black dot over the whole stage: a held picture of the beat before would be drawn for nobody.
- * Every library has it, because it is still on the stage as the beat after it comes on.
+ * Every library has it, because it is still on the stage as the beat after it comes on. No pack can
+ * have an asset of this name: `#` is not in the grammar of an id.
  */
-const PANEL_COVER = "panel.cover";
+export const PANEL_COVER = "#panel-cover";
+/** The cover alone, for a beat the story binds nothing to. */
+const COVER_BEAT = "#panel-beat";
 const BLACK =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='9'%3E%3Crect width='16' height='9'/%3E%3C/svg%3E";
 
@@ -325,13 +328,28 @@ export const drawnByPanel = (beat: string): boolean =>
   ["finale.approach", "battle.start", "boss.reveal", "boss.phase_change"].includes(beat);
 
 /**
- * The library with black in place of the pictures of a timeline, and of every one its endings lead
- * to. The black lies behind the panel that draws them, and lets the picture before it go.
+ * A panel's beat as the stage plays it: black in place of the pictures of a timeline, and of every one
+ * its endings lead to. The black lies behind the panel that draws them, and lets the picture before it
+ * go. A beat of steps, or one with nothing bound, begins with a step of black that takes no time.
  */
-export const soundOnlyLibrary = (library: StageLibrary, ref: string | null): StageLibrary => {
-  const start = ref === null ? undefined : planAsset(library, ref).timeline?.id;
-  if (start === undefined) return library;
+export const soundOnlyBeat = (
+  library: StageLibrary,
+  ref: string | null,
+): { library: StageLibrary; ref: string } => {
   const assets: Record<string, RuntimeAsset> = { ...library.assets };
+  const start = ref === null ? undefined : planAsset(library, ref).timeline?.id;
+  if (ref === null || start === undefined) {
+    const asset = ref !== null && Object.hasOwn(assets, ref) ? assets[ref] : undefined;
+    const cover = { ref: PANEL_COVER, transition: "cut" as const, durationMs: 0 };
+    assets[COVER_BEAT] =
+      asset?.type === "chain"
+        ? { ...asset, steps: [cover, ...asset.steps] }
+        : {
+            type: "chain",
+            steps: ref === null ? [cover] : [cover, { ref, transition: "cut" as const }],
+          };
+    return { library: { ...library, assets }, ref: COVER_BEAT };
+  }
   for (const id of beatsFrom(lookupIn(library), start)) {
     const beat = assets[id];
     if (beat?.type !== "timeline") continue;
@@ -352,7 +370,7 @@ export const soundOnlyLibrary = (library: StageLibrary, ref: string | null): Sta
       ],
     };
   }
-  return { ...library, assets };
+  return { library: { ...library, assets }, ref };
 };
 
 /** What the board needs to know of the timeline that plays now. */
@@ -381,40 +399,72 @@ export const timelineNow = (
   return nowOf(stage.seq, at?.timeline ?? plan.timeline.timeline);
 };
 
-type BedChannel = "ambient" | "music";
-/** The rooms' beds that sound now: the beat that brought each, by channel. */
-export type RoomBeds = ReadonlyMap<BedChannel, string>;
-
-/** The beds a beat brings, as a timeline or as steps. */
-export const bedsOf = (library: StageLibrary, ref: string | null): BedChannel[] => {
-  if (ref === null) return [];
-  const plan = planAsset(library, ref);
-  const clips = plan.timeline?.timeline.clips ?? [];
-  const brings = (channel: BedChannel, track: "ambience" | "music") =>
-    clips.some((clip) => clip.track === track) ||
-    plan.steps.some((step) => step[channel] !== undefined);
-  return [
-    ...(brings("ambient", "ambience") ? (["ambient"] as const) : []),
-    ...(brings("music", "music") ? (["music"] as const) : []),
-  ];
+/** An ambience or a music on the stage. */
+export type StageBed = {
+  readonly id: string;
+  /** It goes on from a beat before, or belongs to steps: the player keeps it from beat to beat. */
+  readonly kept: boolean;
+  /** Heard now: not one that is still to come, that ended, or that fades out. */
+  readonly sounds: boolean;
 };
 
 /**
- * The rooms' beds after a beat, by the StagePlayer's own rule: a bed sounds on under every later beat
- * that brings none on its channel, a Listen or a fight, and `x.exit` ends what `x.enter` began.
+ * Whether a room's bed sounds now, and which of the beds on the stage are a room's. A bed is a room's
+ * when a panel's beat brought it, and it stays so under every later beat that lets it sound on.
  */
-export const roomBedsAfter = (
-  held: RoomBeds,
+export const roomBedsNow = (
+  held: ReadonlyMap<string, boolean>,
   beat: string,
-  brings: readonly BedChannel[],
-): RoomBeds => {
-  const closed = beat.endsWith(".exit") ? beat.replace(/exit$/, "enter") : null;
-  const now = new Map([...held].filter(([, owner]) => owner !== closed));
-  for (const channel of brings) {
-    if (drawnByPanel(beat)) now.set(channel, beat);
-    else now.delete(channel);
+  beds: readonly StageBed[],
+): { held: ReadonlyMap<string, boolean>; sounds: boolean } => {
+  const now = new Map<string, boolean>();
+  let sounds = false;
+  for (const bed of beds) {
+    const room = bed.kept ? (held.get(bed.id) ?? drawnByPanel(beat)) : drawnByPanel(beat);
+    if (bed.kept || bed.sounds) now.set(bed.id, room);
+    else if (!now.has(bed.id) && held.has(bed.id)) now.set(bed.id, held.get(bed.id) === true);
+    if (bed.sounds && room) sounds = true;
   }
-  return now;
+  return { held: now, sounds };
+};
+
+const BEDS = ["ambient", "ambience", "music"]
+  .map((channel) => `audio[data-channel="${channel}"]`)
+  .join(", ");
+/** From one beat to the next a bed changes its element, which takes a moment to start. */
+const BED_GAP_MS = 300;
+
+/** Rests the TV's own bed while one of a room sounds on `layer`, by what its elements really do. */
+const watchRoomBeds = (layer: HTMLElement): (() => void) => {
+  let held: ReadonlyMap<string, boolean> = new Map();
+  let gap: ReturnType<typeof setTimeout> | undefined;
+  const look = () => {
+    const beat = layer.querySelector<HTMLElement>("[data-stage-player]")?.dataset.beat ?? "";
+    const beds = [...layer.querySelectorAll<HTMLAudioElement>(BEDS)].map((audio) => ({
+      id: audio.dataset.assetId ?? "",
+      kept: audio.dataset.status !== undefined,
+      sounds: audio.dataset.status !== "fading-out" && !audio.paused && audio.error === null,
+    }));
+    const next = roomBedsNow(held, beat, beds);
+    held = next.held;
+    if (next.sounds) {
+      clearTimeout(gap);
+      gap = undefined;
+      setRoomBed(true);
+    } else gap ??= setTimeout(() => setRoomBed(false), BED_GAP_MS);
+  };
+  const seen = new MutationObserver(look);
+  seen.observe(layer, { childList: true, subtree: true, attributeFilter: ["data-status"] });
+  // These do not bubble, but they can be caught on the way down.
+  const events = ["play", "pause", "ended", "error"] as const;
+  for (const event of events) layer.addEventListener(event, look, true);
+  look();
+  return () => {
+    seen.disconnect();
+    for (const event of events) layer.removeEventListener(event, look, true);
+    clearTimeout(gap);
+    setRoomBed(false);
+  };
 };
 
 export const logStageError = (
@@ -491,7 +541,9 @@ export function StageLayer({
     if (!library || !stage || !picks) return null;
     const own = stage.context.game_start ? silentArrivalLibrary(library, stage.ref) : library;
     const mine = pinnedStageLibrary(own, picks);
-    return drawnByPanel(stage.beat) ? soundOnlyLibrary(mine, stage.ref) : mine;
+    return drawnByPanel(stage.beat)
+      ? soundOnlyBeat(mine, stage.ref)
+      : { library: mine, ref: stage.ref };
   }, [library, seq]);
 
   const activeStageBeat =
@@ -523,41 +575,32 @@ export function StageLayer({
       : elapsedMs + performance.now() - atMs;
   };
 
-  const ref = stage?.ref ?? null;
   // Before the browser draws, so nothing of the beat before shows under this one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `elapsedNow` is read as the beat comes on, and not again.
   useLayoutEffect(() => {
     if (!pinned || seq === null) return;
-    setStageTimeline(timelineNow(pinned, { seq, ref }, elapsedNow()));
+    setStageTimeline(timelineNow(pinned.library, { seq, ref: pinned.ref }, elapsedNow()));
     return () => setStageTimeline(null);
-  }, [pinned, seq, ref]);
+  }, [pinned, seq]);
 
-  const roomBeds = useRef<RoomBeds>(new Map());
-  const beat = stage?.beat ?? null;
-  useEffect(() => {
-    // With no player on the page nothing it left sounds either.
-    roomBeds.current =
-      pinned && beat !== null && seq !== null
-        ? roomBedsAfter(roomBeds.current, beat, bedsOf(pinned, ref))
-        : new Map();
-    setRoomBed(roomBeds.current.size > 0);
-  }, [pinned, beat, seq, ref]);
-  useEffect(() => () => setRoomBed(false), []);
+  const [layerNode, setLayerNode] = useState<HTMLElement | null>(null);
+  useEffect(() => (layerNode ? watchRoomBeds(layerNode) : undefined), [layerNode]);
 
   const slot = useSyncExternalStore(subscribeStageSlot, getStageSlot, getServerStageSlot);
 
   if (!stage || !pinned || loaded?.packId !== stage.packId) return null;
   const layer = (
     <div
+      ref={setLayerNode}
       className={slot ? "bt-stage-layer bt-stage-layer--framed" : "bt-stage-layer"}
       data-beat={stage.beat}
       data-binding={stage.binding ?? ""}
     >
       <StagePlayer
-        library={pinned}
+        library={pinned.library}
         beat={{
           id: stage.beat,
-          ref: stage.ref ?? undefined,
+          ref: pinned.ref ?? undefined,
           key: stage.seq,
           elapsedMs: elapsedNow(),
         }}
@@ -573,11 +616,6 @@ export function StageLayer({
         }}
         onTimeline={(now) => {
           setStageTimeline(now === undefined ? null : nowOf(stage.seq, now.timeline));
-          if (now === undefined) return;
-          // An ending may lead to a beat with a bed of its own.
-          const brings = bedsOf(pinned, now.id);
-          roomBeds.current = roomBedsAfter(roomBeds.current, stage.beat, brings);
-          setRoomBed(roomBeds.current.size > 0);
         }}
         onLine={(line) => {
           const caption = line?.captionId && loaded.manifest.assets[line.captionId];

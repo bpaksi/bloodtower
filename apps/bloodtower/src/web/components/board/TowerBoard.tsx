@@ -161,6 +161,7 @@ export const WARDEN_PAINTING = wardenPaintingFile(1);
 /** The Warden before the fight: his arrival's own beat, or his painting with mist and sparks. */
 function WardenPainting({ picture }: { picture: RoomPicture | null }) {
   const library = useMemo(() => atmosphereLibrary(packStillImageUrl(WARDEN_PAINTING), true), []);
+  const headOf = useMemo(() => [packStillImageUrl(WARDEN_PAINTING)], []);
   const painting = <ScenePainting file={WARDEN_PAINTING} code={FOE_PAINTING} />;
   return (
     <figure
@@ -181,7 +182,7 @@ function WardenPainting({ picture }: { picture: RoomPicture | null }) {
           playKey="warden"
           library={library}
           beatRef="beat"
-          headOf={packStillImageUrl(WARDEN_PAINTING)}
+          headOf={headOf}
           under={painting}
         />
       )}

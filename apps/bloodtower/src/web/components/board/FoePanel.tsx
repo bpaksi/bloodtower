@@ -80,6 +80,11 @@ function FoeArt({
     () => (file ? atmosphereLibrary(packStillImageUrl(file), sparks) : null),
     [file, sparks],
   );
+  const isBoss = Boolean(foe.boss);
+  const headOf = useMemo(
+    () => (file && isBoss ? [packStillImageUrl(file)] : undefined),
+    [file, isBoss],
+  );
   const painting = file ? <ScenePainting file={file} code={FOE_PAINTING} /> : null;
   const figure = (art: string, picture: ReactNode) => (
     <figure
@@ -133,7 +138,7 @@ function FoeArt({
         playKey={file}
         library={library}
         beatRef="beat"
-        headOf={foe.boss ? packStillImageUrl(file) : null}
+        headOf={headOf}
         under={painting}
       />
     ) : null,
