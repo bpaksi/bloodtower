@@ -1,7 +1,12 @@
 import type { BattleBeatKind, BattleScene } from "../../../protocols/v2/views.ts";
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition, LoopFrame } from "../../loop/types.ts";
-import { battleTuningFrom, foeWounds } from "../../rules/battle/index.ts";
+import {
+  battleTuningFrom,
+  DEFAULT_ODDS_BANDS,
+  foeWounds,
+  oddsBandsOf,
+} from "../../rules/battle/index.ts";
 import type { GoldMap, RewardCard } from "../../rules/battle/reward.ts";
 import { type Advantage, roundStrength } from "../../rules/battle/strength.ts";
 import { CURSED_ADVANTAGE_LIMIT, countedAdvantages } from "../../rules/corruption/cursed.ts";
@@ -9,6 +14,7 @@ import { itemName } from "../../rules/items/index.ts";
 import { poolSides, seatOrder } from "../../rules/purse/index.ts";
 import { GUARD_VIRTUE } from "../../rules/virtues/index.ts";
 import { questItemName } from "../../views/questItems.ts";
+import { spaceName } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, peekClock, setHeroSheet } from "../day/clock.ts";
@@ -17,6 +23,8 @@ import { BOSS_LINES, bossBeatLine, packedLine } from "../game/boardLines.ts";
 import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
+import { TOWER_LEVELS } from "../tower/deal.ts";
+import { nextRoom, towerRecordOf } from "../tower/record.ts";
 import { maybeTriggerWardenEntryStrike } from "../warden/state.ts";
 import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
 import { foeEntry, foeInput, GUARDIAN_NAMES, WARDEN, wardenInput } from "./foes.ts";
@@ -37,6 +45,8 @@ import {
   pickFor,
   resumeClock,
   revealedCard,
+  roundActiveStrength,
+  roundOddsRead,
   type SpellId,
   type SpendCard,
   startBattle,
@@ -83,6 +93,18 @@ export type BattleBeat = {
   swept?: { heroId: string; hit: number }[];
   /** A Howl landed: the wounds the foe regrew, in place of a hit. */
   regrown?: number;
+  /** Heroes who attacked on a won round, seat order (empty on a spell kill). */
+  attackers?: string[];
+  /** A guarding hero intercepted this lost round's attack (DEC-319). */
+  guarded?: boolean;
+  /** Other standing heroes shielded when a Guard intercepted a Sweep (DEC-319, DEC-557). */
+  shieldedHeroIds?: string[];
+  /** Total wounds cut by spells in this round (DEC-123, DEC-643). */
+  spellCut?: number;
+  /** Weakest spell cancelled by the foe's Ward this round (DEC-908). */
+  wardCancelled?: { heroId: string; spell: SpellId };
+  /** True when spells alone felled the foe before a roll or card (DEC-643). */
+  bySpell?: true;
   /** The Tower's adversary: the phase his painting shows on this beat (C5/08). */
   phase?: number;
   /**
@@ -117,6 +139,10 @@ export type BattleEnd = {
 export type BattleWait = { id: string; maxMs: number; lineId: string | null };
 
 export type BattleLocal = {
+  /** Monotonic per-battle id persisted at enter; absent on saves from before #1399. */
+  battleId?: string;
+  /** Where the battle began, in words; absent on saves from before #1399. */
+  place?: string;
   groupId: string;
   battle: BattleState;
   /** The battle's foe, for the board (DEC-579). */
@@ -424,7 +450,10 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
   // not yet shown leaves the phase these rows started in. A new way to change phase must log one.
   const boss = local.battle.foe.boss !== undefined;
   let phase = local.battle.phases - rows.filter((row) => row.kind === "boss.phase").length + 1;
-  for (const row of rows) {
+  let pendingSpell: { total: number; cancelled?: { heroId: string; spell: SpellId } } | null = null;
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (!row) continue;
     // DEC-461: a spent card leaves the hero for the rest of the game.
     if (row.kind === "item.spent") {
       const items = ensureQuests(playState()).items;
@@ -432,17 +461,64 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
       items[heroId] = (items[heroId] ?? []).filter((id) => id !== row.data.item);
     }
     let beat: Omit<BattleBeat, "wait" | "waitDone"> | null = null;
-    if (row.kind === "round.result") {
+    if (row.kind === "round.spells") {
+      const total = Number(row.data.total ?? 0);
+      const cuts = (row.data.cuts ?? []) as { heroId: string; spell: SpellId; cut: number }[];
+      const rawCancelled = row.data.cancelled as
+        | { heroId: string; spell: SpellId }
+        | null
+        | undefined;
+      const wardCancelled = rawCancelled
+        ? { heroId: rawCancelled.heroId, spell: rawCancelled.spell }
+        : undefined;
+      // DEC-643: look ahead to see if spells alone felled the foe before any roll/result, so the
+      // spell-strike beat stands ahead of every boss-phase and victory beat triggered by the cut.
+      let spellKilled = false;
+      if (total > 0) {
+        for (const ahead of rows.slice(i + 1)) {
+          if (ahead.kind === "round.result") break;
+          if (ahead.kind === "battle.close" && ahead.data.kind === "won") {
+            spellKilled = true;
+            break;
+          }
+        }
+      }
+      if (spellKilled) {
+        beat = {
+          kind: "round-won",
+          round: local.battle.round,
+          heroId: cuts[0]?.heroId ?? null,
+          cut: total,
+          hit: null,
+          attackers: [],
+          spellCut: total,
+          ...(wardCancelled ? { wardCancelled } : {}),
+          bySpell: true,
+        };
+        pendingSpell = null;
+      } else if (total > 0 || wardCancelled) {
+        pendingSpell = { total, ...(wardCancelled ? { cancelled: wardCancelled } : {}) };
+      }
+    } else if (row.kind === "round.result") {
       const won = row.data.won === true;
       const round = Number(row.data.round);
       const hits = (row.data.hits ?? []) as { heroId: string; amount: number }[];
       const regrown = typeof row.data.regrown === "number" ? row.data.regrown : null;
+      const attackers = Array.isArray(row.data.attackers)
+        ? (row.data.attackers as string[])
+        : undefined;
+      const guarded = row.data.guarded === true ? true : undefined;
+      const shieldedHeroIds =
+        Array.isArray(row.data.shieldedHeroIds) && row.data.shieldedHeroIds.length > 0
+          ? (row.data.shieldedHeroIds as string[])
+          : undefined;
       beat = {
         kind: won ? "round-won" : "round-lost",
         round,
         // "{hero} struck for {N}": the first hero in seat order who attacked, else the first standing.
         heroId: won
-          ? (local.battle.heroes.find((h) => local.battle.picks[h.id]?.kind === "attack")?.id ??
+          ? (attackers?.[0] ??
+            local.battle.heroes.find((h) => local.battle.picks[h.id]?.kind === "attack")?.id ??
             local.battle.heroes.find((h) => !h.out)?.id ??
             null)
           : typeof row.data.heroId === "string"
@@ -454,7 +530,13 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
           ? { swept: hits.map((h) => ({ heroId: h.heroId, hit: h.amount })) }
           : {}),
         ...(regrown === null ? {} : { regrown }),
+        ...(won && attackers ? { attackers } : {}),
+        ...(!won && guarded ? { guarded } : {}),
+        ...(!won && shieldedHeroIds ? { shieldedHeroIds } : {}),
+        ...(pendingSpell && pendingSpell.total > 0 ? { spellCut: pendingSpell.total } : {}),
+        ...(pendingSpell?.cancelled ? { wardCancelled: pendingSpell.cancelled } : {}),
       };
+      pendingSpell = null;
       const counted = row.data.counted as Record<string, string[]> | undefined;
       const ignored = (row.data.ignored ?? {}) as Record<string, string[]>;
       next = {
@@ -707,6 +789,38 @@ const takeFoe = (
   };
 };
 
+/** Where a battle takes place, in words (no map on TV). */
+const resolveBattlePlace = (
+  play: PlayState,
+  opts: {
+    groupId: string;
+    boss: boolean;
+    tower?: boolean;
+    tombRoom?: boolean;
+    guardianOf?: string;
+    tombQuestId?: string;
+  },
+  stack?: readonly { loopId: string; local: unknown }[],
+): string | undefined => {
+  if (opts.boss) return "The Tower · battlements";
+  if (opts.tower) {
+    const record = towerRecordOf(play);
+    const room = record ? nextRoom(record) : null;
+    const levelName = room ? TOWER_LEVELS[room.level] : undefined;
+    return levelName ? `The Tower · ${levelName}` : "The Tower";
+  }
+  if (opts.guardianOf === "barrow") return "The Barrow · burial vault";
+  if (opts.tombRoom) {
+    const tombFrame = stack?.find((row) => row.loopId === "tomb")?.local as
+      | { questId?: string }
+      | undefined;
+    const questId = opts.tombQuestId ?? opts.guardianOf ?? tombFrame?.questId;
+    return questId === "barrow" ? "The Barrow" : "The Tomb";
+  }
+  const group = groupById(play, opts.groupId);
+  return group ? spaceName(play.content.board, group.spaceId) : undefined;
+};
+
 export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
   id: BATTLE_LOOP_ID,
   enter: () => {
@@ -776,7 +890,20 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       ]);
     }
     syncHeroes(play, battle);
+    const clock = ensureClock(play);
+    clock.events.push({ kind: "battle.started" });
+    const battleCount = clock.events.filter((entry) => entry.kind === "battle.started").length;
+    const place = resolveBattlePlace(play, {
+      groupId: input.groupId,
+      boss: Boolean(battle.foe.boss),
+      tower: Boolean(tower),
+      tombRoom: Boolean(tomb),
+      guardianOf: tomb?.guardianOf,
+      tombQuestId: tomb?.fight?.split(":")[0],
+    });
     return takeBeats({
+      battleId: `${input.groupId}-day-${play.dayNumber}-b${battleCount}`,
+      ...(place ? { place } : {}),
       groupId: input.groupId,
       battle,
       foeName: entry.name,
@@ -1063,7 +1190,14 @@ export const applyBattleSilence = (stack: LoopFrame[], key: string): boolean => 
 /** A Continue starts the silence clock at 0 and offers everything again (DEC-675, Bob 2026-11-14). */
 export const restoreBattleFrame = (local: BattleLocal): BattleLocal => ({
   ...local,
-  battle: { ...local.battle, silence: { elapsed: 0, paused: false } },
+  battle: {
+    ...local.battle,
+    tuning: {
+      ...local.battle.tuning,
+      oddsBands: local.battle.tuning.oddsBands ?? { ...DEFAULT_ODDS_BANDS },
+    },
+    silence: { elapsed: 0, paused: false },
+  },
   refusal: null,
 });
 
@@ -1083,20 +1217,8 @@ const pickLabelOf = (hero: BattleHero, battle: BattleState): string | null => {
  */
 const spendTotalOf = (s: BattleState): { spendTotal?: BattleScene["spendTotal"] } => {
   if (s.node !== "actions") return {};
-  let fight = 0;
-  let wild = 0;
-  const heroIds: string[] = [];
-  for (const hero of s.heroes) {
-    if (hero.out) continue;
-    const action = s.picks[hero.id];
-    if (action?.kind === "spend") {
-      wild += hero.spendable?.find((card) => card.id === action.item)?.wild ?? 0;
-      heroIds.push(hero.id);
-    } else if (!action || action.kind === "attack") {
-      fight += roundStrength(hero).strength;
-    }
-  }
-  return heroIds.length > 0 ? { spendTotal: { fight, wild, heroIds } } : {};
+  const { fight, wild, spendHeroIds } = roundActiveStrength(s);
+  return spendHeroIds.length > 0 ? { spendTotal: { fight, wild, heroIds: spendHeroIds } } : {};
 };
 
 /**
@@ -1172,8 +1294,25 @@ export const battleSceneOf = (
     promptId: battlePickForPrompt(row.heroId, s.round),
     shownTo: s.heroes.filter((h) => row.shownOn.includes(h.deviceId)).map((h) => h.id),
   }));
+  const place =
+    local.place ??
+    resolveBattlePlace(
+      play,
+      {
+        groupId: local.groupId,
+        boss: Boolean(s.foe.boss),
+        tower: local.tower,
+        tombRoom: s.tombRoom,
+        guardianOf: local.guardianOf,
+      },
+      stack,
+    );
+  const showOdds =
+    !beat && (s.node === "choice" || s.node === "actions") && s.heroes.some((h) => !h.out);
+  const bands = oddsBandsOf(s.tuning);
   return {
-    battleId: `${local.groupId}-day-${play.dayNumber}`,
+    battleId: local.battleId ?? `${local.groupId}-day-${play.dayNumber}`,
+    ...(place ? { place } : {}),
     groupId: local.groupId,
     stage: beat
       ? "beat"
@@ -1185,6 +1324,7 @@ export const battleSceneOf = (
             ? "retreat-guard"
             : "choice",
     round: s.round,
+    ...(showOdds ? { odds: roundOddsRead(s) } : {}),
     canRetreat: s.canRetreat,
     guard: s.node === "retreat-guard" ? (s.retreatGuard ?? null) : null,
     foe: {
@@ -1196,6 +1336,9 @@ export const battleSceneOf = (
       wounds: s.foe.wounds,
       start: local.foeStart,
       traits: local.traits.slice(0, 2),
+      ward: s.foe.ward,
+      wardUsed: s.foe.wardUsed,
+      colossus: s.foe.colossus,
       ...(s.foe.boss ? { boss: bossViewOf(s, beat, play) } : {}),
     },
     ...(beat ? {} : { ...attackOf(s), ...firstStrikeOf(s) }),
@@ -1206,6 +1349,11 @@ export const battleSceneOf = (
       const cursed = hero.cursed === true;
       const round = lastRow(hero.id);
       const split = countedAdvantages(advantages);
+      const activePick = !beat && s.node === "actions" ? s.picks[hero.id] : undefined;
+      const pickWild =
+        activePick?.kind === "spend"
+          ? hero.spendable?.find((card) => card.id === activePick.item)?.wild
+          : undefined;
       return {
         heroId: hero.id,
         name: nameOf(hero.id),
@@ -1214,6 +1362,9 @@ export const battleSceneOf = (
         corruptions: hero.corruptions,
         picked: Boolean(s.picks[hero.id]),
         pickLabel: pickLabelOf(hero, s),
+        ...(activePick ? { pickKind: activePick.kind } : {}),
+        ...(pickWild !== undefined && pickWild > 0 ? { pickWild } : {}),
+        fight: roundStrength(hero).strength,
         canGuard: hero.canGuard,
         spells: hero.spells.map((id) => ({
           id,
@@ -1256,6 +1407,12 @@ export const battleSceneOf = (
           hit: beat.hit,
           ...(beat.swept ? { swept: beat.swept } : {}),
           ...(beat.regrown === undefined ? {} : { regrown: beat.regrown }),
+          ...(beat.attackers ? { attackers: beat.attackers } : {}),
+          ...(beat.guarded ? { guarded: beat.guarded } : {}),
+          ...(beat.shieldedHeroIds ? { shieldedHeroIds: beat.shieldedHeroIds } : {}),
+          ...(beat.spellCut === undefined ? {} : { spellCut: beat.spellCut }),
+          ...(beat.wardCancelled ? { wardCancelled: beat.wardCancelled } : {}),
+          ...(beat.bySpell ? { bySpell: beat.bySpell } : {}),
           ...(beat.phase === undefined ? {} : { phase: beat.phase }),
           ...(beat.show === undefined ? {} : { show: beat.show }),
           holdMs: beat.wait.maxMs,
@@ -1292,6 +1449,14 @@ export const battleSceneOf = (
         }
       : null,
     horn: s.horn,
+    spellCuts: { ...s.tuning.spellCut },
+    oddsTuning: {
+      minPercent: s.tuning.oddsMinPercent,
+      maxPercent: s.tuning.oddsMaxPercent,
+      heroesDivisor: s.tuning.heroesDivisor,
+      grimMax: bands.grimMax,
+      evenMax: bands.evenMax,
+    },
     lastRound: local.last,
   };
 };
