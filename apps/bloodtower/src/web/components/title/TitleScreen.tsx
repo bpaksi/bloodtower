@@ -13,7 +13,7 @@ import {
   type Shell,
   ShellBackdrop,
   useBasePack,
-  useShellBackdrop,
+  useShellBackdropFromPack,
 } from "../board/ShellBackdrop.tsx";
 import { SoundDialog } from "../board/SoundDialog.tsx";
 import { logStageError } from "../board/StageLayer.tsx";
@@ -165,7 +165,7 @@ export function KeeperSeal({
 /** Opening title. The banner box stays open until Illusionist records a lockup path. */
 export function TitleScreen() {
   const basePack = useBasePack();
-  const shell = useShellBackdrop("shell.landing");
+  const shell = useShellBackdropFromPack(basePack, "shell.landing");
   const audio = useStoryAudio();
   const openBoard = useOpenBoard();
   const [soundOpen, setSoundOpen] = useState(false);
