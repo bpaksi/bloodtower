@@ -26,6 +26,7 @@ export const MEDIA_EXTENSIONS: Partial<Record<AtomicKind, readonly string[]>> = 
   sfx: SOUND_EXT,
   ambient: SOUND_EXT,
   music: SOUND_EXT,
+  data: [".json"],
 };
 
 /** The size header of a JPEG can sit after large metadata, so read this much. */

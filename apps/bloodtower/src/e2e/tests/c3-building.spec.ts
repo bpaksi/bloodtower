@@ -131,7 +131,7 @@ const startGame = async (
     `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
   );
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad, "continue-game-settings", "continue");
   if (pad2) {
     await holdHeroesFromTest(pad, FOUR.slice(0, -1));
@@ -285,7 +285,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
     const bazaar = await startGame(browser, testInfo, { seed: seedAt(BAZAAR) });
     try {
       await enterBuilding(bazaar.pad);
-      await expectPicks(bazaar.pad, ["Cleanse"]);
+      await expectPicks(bazaar.pad, ["Buy Healing potion", "Cleanse"]);
     } finally {
       await closeAll(bazaar.context, bazaar.session.host);
     }

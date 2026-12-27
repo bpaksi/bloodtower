@@ -35,10 +35,9 @@ describe("DEC-233 theme B iPad corners", () => {
     expect(board).not.toContain("data-ipad-corner");
   });
 
-  it("serves the #220 JPEG unchanged", () => {
-    const served = readFileSync(join(APP_ROOT, "public/ipad/b-engraved-ipad-move-map.jpg"));
-    expect(createHash("sha256").update(served).digest("hex")).toBe(
-      "92625a3660c9bffe189c66ca13636b75b9c56e2c7b890bd3ca4c7f8488dc4f6f",
+  it("no longer ships the unused #220 weekend mock JPEG (#1361)", () => {
+    expect(readdirSync(join(APP_ROOT, "public/ipad"))).not.toContain(
+      "b-engraved-ipad-move-map.jpg",
     );
   });
 

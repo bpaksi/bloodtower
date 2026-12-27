@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { reportAudioStartRefused } from "../../lib/audio/audioError.ts";
 import {
   afterVoiceMs,
@@ -10,6 +10,8 @@ import {
 } from "../../lib/audio/packedLine.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { AssetIdLabel } from "./AssetIdLabel.tsx";
+import { GlowPainting } from "./GlowPainting.tsx";
+import { logStageError } from "./StageLayer.tsx";
 
 /** The voice could not be fetched or decoded. The caption stays; the error is logged and toasted. */
 export const PACKED_LINE_AUDIO = "packed-line-audio";
@@ -94,31 +96,6 @@ export function PackedLineScene({
     });
   }, []);
 
-  // The mask is a CSS mask image, so its load is watched here: the e2e and the log need to know.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one mask per mount.
-  useEffect(() => {
-    if (!line.glow || typeof Image === "undefined") return;
-    let live = true;
-    const probe = new Image();
-    probe.onload = () => {
-      if (live) setGlowState("ready");
-    };
-    probe.onerror = () => {
-      if (!live) return;
-      setGlowState("failed");
-      void reportPageLog({
-        level: "error",
-        code: PACKED_LINE_GLOW,
-        message: `The glow mask ${line.glow} could not be loaded. The cover shows without it.`,
-        source: "board",
-      });
-    };
-    probe.src = packedFileUrl(line.packId, line.glow, origin);
-    return () => {
-      live = false;
-    };
-  }, []);
-
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -145,15 +122,31 @@ export function PackedLineScene({
             alt=""
           />
           {line.glow ? (
-            // The mask is grayscale light (DEC-401): white where windows glow, black elsewhere. It
-            // masks a warm light layer by luminance; it is never drawn as a picture itself.
             <div
-              className="bt-packed-layer bt-packed-glow"
+              className="bt-packed-layer"
               data-packed-glow={line.glow}
               data-glow-state={glowState}
               aria-hidden="true"
-              style={{ "--bt-glow-mask": `url("${url(line.glow)}")` } as CSSProperties}
-            />
+            >
+              <GlowPainting
+                painting={url(line.painting)}
+                mask={url(line.glow)}
+                onStart={() => setGlowState((now) => (now === "failed" ? now : "ready"))}
+                onError={(message, code) => {
+                  if (code !== "STAGE_PICTURE") {
+                    logStageError(message, code);
+                    return;
+                  }
+                  setGlowState("failed");
+                  void reportPageLog({
+                    level: "error",
+                    code: PACKED_LINE_GLOW,
+                    message: `The glow mask ${line.glow} could not be loaded. The cover shows without it. ${message}`,
+                    source: "board",
+                  });
+                }}
+              />
+            </div>
           ) : null}
         </div>
       ) : null}

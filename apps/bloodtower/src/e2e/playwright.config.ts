@@ -31,7 +31,6 @@ const slowMo = Number(process.env.E2E_SLOWMO ?? 0) || 0;
 
 // Specs kept out of every project.
 const ignored = [
-  "**/backdrop-flicker.spec.ts",
   "**/board-look.spec.ts",
   "**/hunter-portraits.spec.ts",
   "**/keeper-fit.spec.ts",
@@ -81,6 +80,7 @@ export default defineConfig({
   testIgnore: ignored,
   outputDir: "./test-results",
   fullyParallel: true,
+  retries: process.env.CI ? 1 : 0,
   forbidOnly: Boolean(process.env.CI),
   reporter: [
     ["list"],

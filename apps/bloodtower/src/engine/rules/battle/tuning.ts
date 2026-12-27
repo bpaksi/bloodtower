@@ -5,11 +5,17 @@
  * without `battle.silent_seat_seconds` is an error, never a quiet default.
  */
 
+export const DEFAULT_ODDS_BANDS = { grimMax: 0.42, evenMax: 0.64 } as const;
+
+export type OddsBands = { grimMax: number; evenMax: number };
+
 export type BattleTuning = {
   perLevel: number;
   perExtraHero: number;
   oddsMinPercent: number;
   oddsMaxPercent: number;
+  /** DEC-312 rough odds cutoffs (`Grim` < grimMax, `Even` < evenMax, else `Good`). */
+  oddsBands: OddsBands;
   heroesDivisor: number;
   wonRoundMinimum: number;
   /** DEC-557, DEC-688: how much bigger than a Claw a trait card hits. */
@@ -46,6 +52,27 @@ const phaseLinesFrom = (value: unknown): { n: number; d: number }[] =>
         { n: 1, d: 3 },
       ];
 
+const oddsBandsFrom = (odds: Record<string, unknown>): OddsBands => {
+  const rawGrim = odds.grim_max_percent;
+  const rawEven = odds.even_max_percent;
+  if (rawGrim === undefined && rawEven === undefined) return { ...DEFAULT_ODDS_BANDS };
+  const check = (value: unknown, fallback: number, name: string): number => {
+    if (value === undefined) return fallback;
+    if (typeof value !== "number" || !Number.isInteger(value) || value <= 0 || value >= 100) {
+      throw new Error(`battle.round_odds.${name} must be an integer between 1 and 99.`);
+    }
+    return value;
+  };
+  const grimPct = check(rawGrim, Math.round(DEFAULT_ODDS_BANDS.grimMax * 100), "grim_max_percent");
+  const evenPct = check(rawEven, Math.round(DEFAULT_ODDS_BANDS.evenMax * 100), "even_max_percent");
+  if (grimPct >= evenPct) {
+    throw new Error(
+      "battle.round_odds.grim_max_percent must be less than battle.round_odds.even_max_percent.",
+    );
+  }
+  return { grimMax: grimPct / 100, evenMax: evenPct / 100 };
+};
+
 export const battleTuningFrom = (source?: unknown): BattleTuning => {
   const root = rec(source);
   const battle = rec(root.battle);
@@ -68,6 +95,7 @@ export const battleTuningFrom = (source?: unknown): BattleTuning => {
     perExtraHero: whole(rec(battle.foe_count).per_extra_hero, 1),
     oddsMinPercent: whole(odds.min_percent, 10),
     oddsMaxPercent: whole(odds.max_percent, 90),
+    oddsBands: oddsBandsFrom(odds),
     heroesDivisor: Math.max(1, whole(odds.heroes_divisor, 2)),
     wonRoundMinimum: whole(won.minimum, 2),
     traitExtraHitPoints: whole(battle.trait_extra_hit_points, 1),

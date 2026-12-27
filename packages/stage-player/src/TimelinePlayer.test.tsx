@@ -7,6 +7,7 @@ import { BED_FADE_MS, DUCK_GAIN } from "./controller.ts";
 import { CLOSE_MS } from "./living/canvas.ts";
 import { fakeCard } from "./living/gl.fixture.ts";
 import { forgetGpuTold } from "./living/live.ts";
+import { pagePace } from "./living/quality.ts";
 import { StagePlayer } from "./StagePlayer.tsx";
 import { PRELOAD_MS, TimelinePlayer, type TimelinePlayerProps } from "./TimelinePlayer.tsx";
 import { beat, bed, line, picture } from "./timeline.fixture.ts";
@@ -34,6 +35,12 @@ const assets: Record<string, RuntimeAsset> = {
   "img-pool": pool("img-c"),
   "img-stack": atom("image", "whole.webp", {
     stack: [layer("back", 0.02), layer("mid", 0.1), layer("front", 0.24)],
+  }),
+  "img-field": atom("image", "whole.webp", {
+    stack: [
+      layer("back", 0.02),
+      { ...layer("grass", 0.24), ground: { top: 0.5, far: 0.05, near: 0.24 } },
+    ],
   }),
   "snd-wind": atom("ambient", "wind.ogg"),
   "snd-rain": atom("ambient", "rain.ogg"),
@@ -763,6 +770,86 @@ describe("a living picture (#1321)", () => {
     expect(card.count("drawArrays")).toBe(drawn);
   });
 
+  describe("on a slow computer", () => {
+    const codes: string[] = [];
+    const onError = (_message: string, code: string) => void codes.push(code);
+    beforeEach(() => {
+      codes.length = 0;
+      pagePace.reset();
+      fakeCard();
+      vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    });
+    afterEach(() => pagePace.reset());
+    /** The browser comes with a frame only this often. */
+    const every = (ms: number) => {
+      vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) =>
+        window.setTimeout(() => draw(performance.now()), ms),
+      );
+      vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
+    };
+
+    it("is drawn less sharp, with an effect or with a ground that only the camera moves", async () => {
+      every(60);
+      const drift = { id: "go", track: "camera", picture: "field", move: "drift-right" };
+      for (const timeline of [
+        beat(9000, picture("a", 0, 9000), mist("m")),
+        beat(9000, picture("field", 0, 9000), drift),
+      ]) {
+        pagePace.reset();
+        codes.length = 0;
+        const view = render(player({ timeline, onError, cameraMoves: true }));
+        await pass(3000);
+        expect(codes).toEqual(["STAGE_SLOW"]);
+        expect(pagePace.quality()).toEqual({ width: 1600, effects: true });
+        view.unmount();
+      }
+    });
+
+    it("keeps its effects when it stands still and its page changes now and then", async () => {
+      const timeline = beat(1000, picture("a", 0, 1000), mist("m"));
+      const still = () => player({ timeline, onError, reducedMotion: true });
+      const view = render(still());
+      await pass(4000);
+      for (let times = 0; times < 20; times += 1) {
+        view.rerender(still());
+        await pass(400);
+      }
+      expect(codes).toEqual([]);
+      expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
+    });
+
+    it("keeps the effects of a background that loops and stands still", async () => {
+      every(60);
+      const timeline = {
+        ...beat(1000, picture("a", 0, 1000), mist("m")),
+        ending: { kind: "loop" as const },
+      };
+      render(player({ timeline, loop: true, onError, reducedMotion: true }));
+      await pass(12_000);
+      expect(codes).toEqual([]);
+      expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
+    });
+  });
+
+  it("goes on where it was when the page gets another size", async () => {
+    const card = fakeCard();
+    const onStart = vi.fn();
+    const onTime = vi.fn();
+    const timeline = beat(9000, picture("a", 0, 9000), mist("m"));
+    const at = (width: number) =>
+      player({ timeline, onStart, onTime, page: () => ({ width, height: 800 }) });
+    const view = render(at(1200));
+    await pass(3000);
+    const made = card.count("createProgram");
+    view.rerender(at(700));
+    await pass(1000);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(card.count("createProgram")).toBe(made);
+    const times = onTime.mock.calls.map(([ms]) => ms as number);
+    expect(times).toEqual([...times].sort((one, two) => one - two));
+    expect(times.at(-1)).toBeGreaterThan(3500);
+  });
+
   it("shows the plain painting and one problem when there is no graphics card", async () => {
     fakeCard().absent = true;
     const onError = vi.fn();
@@ -829,6 +916,26 @@ describe("a living picture (#1321)", () => {
     view.unmount();
     await pass(CLOSE_MS);
     expect(card.live.get("Texture")).toBe(0);
+  });
+
+  it("leaves no canvas behind, however often one beat goes on into the next", async () => {
+    const card = fakeCard();
+    const own = {
+      ...library,
+      assets: { ...assets, "t.one": road, "t.two": road } as Record<string, RuntimeAsset>,
+    };
+    const show = (ref: string) => <StagePlayer library={own} beat={{ id: ref, ref }} cameraMoves />;
+    const view = render(show("t.one"));
+    await pass(1000);
+    for (const ref of ["t.two", "t.one", "t.two"]) {
+      view.rerender(show(ref));
+      await pass(1000);
+      expect(document.querySelectorAll("canvas")).toHaveLength(1);
+      expect(document.querySelector("[data-held] canvas")).toBeNull();
+      expect(document.querySelector("[data-held] img")).not.toBeNull();
+    }
+    await pass(CLOSE_MS);
+    expect(card.contextsLost).toBe(3);
   });
 
   it("survives StrictMode with one canvas", async () => {
@@ -969,5 +1076,349 @@ describe("endings (#1324)", () => {
     render(show("img-a", { onBeatStart }));
     await pass(20);
     expect(onBeatStart).toHaveBeenCalledExactlyOnceWith("img-a");
+  });
+});
+
+describe("dynamic foe compositing (#1410)", () => {
+  const foeAssets: Record<string, RuntimeAsset> = {
+    ...assets,
+    "foe-wight": atom("image", "wight.png", {
+      foeEffects: [
+        {
+          kind: "glow",
+          place: { x: 0.4, y: 0.15, width: 0.2, height: 0.1 },
+          color: "#66ffcc",
+          strength: 1,
+          speed: 1,
+        },
+      ],
+    }),
+    "foe-skeleton": atom("image", "skeleton.png", {
+      foeEffects: [{ kind: "aura", color: "#9988ff", strength: 0.9, speed: 1 }],
+    }),
+    "t.tomb": beat(
+      4000,
+      {
+        ...picture("a", 0, 4000),
+        ref: "img-stack",
+        foeSlot: {
+          anchor: { x: 0.5, y: 0.88 },
+          scale: 0.75,
+          over: 1,
+          tint: { color: "#1c2838", strength: 0.45, brightness: 0.85, contrast: 1.1 },
+        },
+      },
+      bed("ambience", "wind", 0, 4000),
+    ),
+    "t.cave": beat(4000, {
+      ...picture("b", 0, 4000),
+      ref: "img-b",
+      foeSlot: {
+        anchor: { x: 0.42, y: 0.9 },
+        scale: 0.65,
+        tint: { color: "#3d2614", strength: 0.35, brightness: 0.95, contrast: 1 },
+      },
+    }),
+    "t.living-foe": beat(
+      4000,
+      {
+        ...picture("a", 0, 4000),
+        ref: "img-stack",
+        foeSlot: { anchor: { x: 0.5, y: 0.88 }, scale: 0.75, over: 2 },
+      },
+      { id: "v1", track: "visual", picture: "a", kind: "mist" },
+    ),
+  };
+  const foeLib = { ...library, assets: foeAssets };
+
+  it("renders the same transparent foe across two environments with alpha-masked tint and foreground stack img after carrier", async () => {
+    const view = render(
+      <TimelinePlayer
+        timeline={foeAssets["t.tomb"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "wight", ref: "foe-wight" }}
+      />,
+    );
+    await pass(60);
+    const pic = view.container.querySelector(".stage-picture");
+    // Direct children: back <img>, mid <img>, .stage-foe-carrier (after index 1), front <img>!
+    const children = [...(pic?.children ?? [])];
+    expect(children.map((el) => el.tagName)).toEqual(["IMG", "IMG", "DIV", "IMG"]);
+    expect(children[2]?.getAttribute("data-composite-layer")).toBe("foe-stack");
+
+    const tint = view.container.querySelector<HTMLElement>("[data-foe-tint]");
+    expect(tint?.getAttribute("data-foe-tint")).toBe("#1c2838");
+    expect(tint?.style.maskImage).toContain("/p/wight.png");
+    const foeImg = view.container.querySelector<HTMLImageElement>(".stage-foe-image");
+    expect(foeImg?.getAttribute("src")).toBe("/p/wight.png");
+    expect(foeImg?.style.filter).toBe("brightness(0.85) contrast(1.1)");
+    expect(view.container.querySelector("[data-composite-layer='foe-shadow']")).not.toBeNull();
+    expect(view.container.querySelector("[data-foe-effect='glow']")).not.toBeNull();
+
+    // Switch to Cave environment with the same wight file -> different tint & anchor!
+    view.rerender(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "wight", ref: "foe-wight" }}
+      />,
+    );
+    await pass(60);
+    expect(view.container.querySelector(".stage-foe-image")?.getAttribute("src")).toBe(
+      "/p/wight.png",
+    );
+    expect(view.container.querySelector("[data-foe-tint]")?.getAttribute("data-foe-tint")).toBe(
+      "#3d2614",
+    );
+  });
+
+  it("hides shadow, foe, and foe-effects when foe is omitted, invalid, or fails to load", async () => {
+    const onError = vi.fn();
+    const view = render(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "wight", ref: "foe-wight" }}
+        onError={onError}
+      />,
+    );
+    await pass(60);
+    expect(view.container.querySelector("[data-composite-layer='foe']")).not.toBeNull();
+
+    // Omitting foe removes shadow, foe, and effects cleanly.
+    view.rerender(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={undefined}
+        onError={onError}
+      />,
+    );
+    await pass(40);
+    expect(view.container.querySelector("[data-composite-layer='foe']")).toBeNull();
+    expect(view.container.querySelector("[data-composite-layer='foe-shadow']")).toBeNull();
+    expect(view.container.querySelector("[data-composite-layer='foe-effects']")).toBeNull();
+
+    // Invalid ref reports STAGE_ASSET and leaves zero shadow/effects.
+    view.rerender(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "bad", ref: "snd-wind" }}
+        onError={onError}
+      />,
+    );
+    await pass(40);
+    expect(onError).toHaveBeenCalledWith(
+      expect.stringContaining("not image"),
+      "STAGE_ASSET",
+      "bad",
+    );
+    expect(view.container.querySelector("[data-composite-layer='foe-shadow']")).toBeNull();
+
+    // Broken foe image reports STAGE_PICTURE and hides shadow + effects.
+    loads = { "skeleton.png": "error" };
+    view.rerender(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "broken-foe", ref: "foe-skeleton" }}
+        onError={onError}
+      />,
+    );
+    await pass(60);
+    expect(onError).toHaveBeenCalledWith(
+      expect.stringContaining("skeleton.png"),
+      "STAGE_PICTURE",
+      "broken-foe",
+    );
+    expect(view.container.querySelector("[data-composite-layer='foe']")).toBeNull();
+    expect(view.container.querySelector("[data-composite-layer='foe-shadow']")).toBeNull();
+    expect(view.container.querySelector("[data-composite-layer='foe-effects']")).toBeNull();
+  });
+
+  it("clamps foe carrier to index 0 on GPU-less living picture fallback and marks reducedMotion", async () => {
+    const view = render(
+      <TimelinePlayer
+        timeline={foeAssets["t.living-foe"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        reducedMotion
+        foe={{ id: "wight", ref: "foe-wight" }}
+      />,
+    );
+    await pass(60);
+    // Living picture renders 1 fallback <img> in jsdom; over=2 clamps to 0 so carrier still mounts!
+    expect(view.container.querySelector("[data-composite-layer='foe-stack']")).not.toBeNull();
+    expect(
+      view.container.querySelector("[data-foe-effect='glow']")?.getAttribute("data-reduced-motion"),
+    ).toBe("true");
+  });
+
+  it("swaps foe mid-beat without restarting audio beds or resetting the timeline clock", async () => {
+    const times: number[] = [];
+    const view = render(
+      <TimelinePlayer
+        timeline={foeAssets["t.tomb"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "wight", ref: "foe-wight" }}
+        onTime={(ms) => times.push(ms)}
+      />,
+    );
+    await pass(300);
+    const windPlaysBefore = plays.filter((src) => src.endsWith("wind.ogg")).length;
+    const clockBefore = times.at(-1) ?? 0;
+    expect(clockBefore).toBeGreaterThan(100);
+
+    view.rerender(
+      <TimelinePlayer
+        timeline={foeAssets["t.tomb"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "skeleton", ref: "foe-skeleton" }}
+        onTime={(ms) => times.push(ms)}
+      />,
+    );
+    await pass(200);
+    expect(view.container.querySelector(".stage-foe-image")?.getAttribute("src")).toBe(
+      "/p/skeleton.png",
+    );
+    // Audio bed did NOT restart and clock moved monotonically forward.
+    expect(plays.filter((src) => src.endsWith("wind.ogg")).length).toBe(windPlaysBefore);
+    expect(times.at(-1) ?? 0).toBeGreaterThan(clockBefore);
+  });
+
+  it("holds the outgoing beat's foe on handover even when beat and foe change together (and with cameraMoves off)", async () => {
+    // Keep the next beat's picture loading so HeldPicture stays visible during handover.
+    loads = { "b.webp": "never" };
+    const view = render(
+      <StagePlayer
+        library={foeLib}
+        beat={{ id: "tomb", ref: "t.tomb" }}
+        foe={{ id: "wight", ref: "foe-wight" }}
+        cameraMoves={false}
+      />,
+    );
+    await pass(120);
+    expect(view.container.querySelector(".stage-foe-image")?.getAttribute("src")).toBe(
+      "/p/wight.png",
+    );
+
+    // Change BOTH beat and foe in the exact same rerender -> HeldPicture must keep wight, NOT skeleton or undefined!
+    view.rerender(
+      <StagePlayer
+        library={foeLib}
+        beat={{ id: "cave", ref: "t.cave" }}
+        foe={{ id: "skeleton", ref: "foe-skeleton" }}
+        cameraMoves={false}
+      />,
+    );
+    await pass(40);
+    const held = view.container.querySelector("[data-held]");
+    expect(held).not.toBeNull();
+    expect(held?.querySelector(".stage-foe-image")?.getAttribute("src")).toBe("/p/wight.png");
+  });
+
+  it("scales DOM foe-effect opacity by strength and kind base opacity (including strength: 0 and reducedMotion)", async () => {
+    const scaledAssets: Record<string, RuntimeAsset> = {
+      ...foeAssets,
+      "foe-scaled": atom("image", "wight.png", {
+        foeEffects: [
+          { kind: "smoke", strength: 0, speed: 1 },
+          { kind: "smoke", strength: 1, speed: 1 },
+          { kind: "aura", strength: 1, speed: 1 },
+        ],
+      }),
+    };
+    const view = render(
+      <TimelinePlayer
+        timeline={scaledAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={{ ...foeLib, assets: scaledAssets }}
+        playing
+        reducedMotion
+        foe={{ id: "scaled", ref: "foe-scaled" }}
+      />,
+    );
+    await pass(60);
+    const effects = [...view.container.querySelectorAll<HTMLElement>("[data-foe-effect]")];
+    expect(effects).toHaveLength(3);
+    // strength: 0 -> opacity 0; smoke at 1 -> 0.5; aura at 1 -> 0.45.
+    expect(effects[0]?.style.opacity).toBe("0");
+    expect(effects[0]?.style.getPropertyValue("--foe-effect-opacity")).toBe("0");
+    expect(effects[1]?.style.opacity).toBe("0.5");
+    expect(effects[1]?.style.getPropertyValue("--foe-effect-opacity")).toBe("0.5");
+    expect(effects[2]?.style.opacity).toBe("0.45");
+    expect(effects[2]?.style.getPropertyValue("--foe-effect-opacity")).toBe("0.45");
+  });
+
+  it("clamps foe carrier to index 0 on late-stack fallback and in HeldPicture handover, and wakes loop on late foe swap after beat end", async () => {
+    // Late stack layer `front.webp` forces whole-painting fallback (1 rendered <img>) even with over=2.
+    loads = { "front.webp": "never", "b.webp": "never" };
+    const overTwoAssets: Record<string, RuntimeAsset> = {
+      ...foeAssets,
+      "t.over2": beat(1000, {
+        ...picture("a", 0, 1000),
+        ref: "img-stack",
+        foeSlot: { anchor: { x: 0.5, y: 0.88 }, scale: 0.75, over: 2 },
+      }),
+    };
+    const overTwoLib = { ...foeLib, assets: overTwoAssets };
+    const view = render(
+      <StagePlayer
+        library={overTwoLib}
+        beat={{ id: "tomb", ref: "t.over2" }}
+        foe={{ id: "wight", ref: "foe-wight" }}
+      />,
+    );
+    await pass(PRELOAD_MS + 100);
+    // Whole-painting fallback renders 1 <img> + clamped foe carrier at index 0.
+    const pic = view.container.querySelector(".stage-picture");
+    expect(pic?.querySelectorAll(":scope > img")).toHaveLength(1);
+    expect(pic?.querySelector("[data-composite-layer='foe-stack']")).not.toBeNull();
+
+    // Hand over to next beat while whole-painting fallback is active -> HeldPicture clamps over=2 to 0 too!
+    view.rerender(
+      <StagePlayer library={overTwoLib} beat={{ id: "cave", ref: "t.cave" }} foe={undefined} />,
+    );
+    await pass(40);
+    const held = view.container.querySelector("[data-held]");
+    expect(held?.querySelectorAll(":scope > img")).toHaveLength(1);
+    expect(held?.querySelector(".stage-foe-image")?.getAttribute("src")).toBe("/p/wight.png");
+
+    // Verify a foe swapped after a beat has ended and rested still wakes the draw loop and repaints.
+    loads = {};
+    const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame");
+    const shortView = render(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={undefined}
+      />,
+    );
+    // Let the 4s beat finish and its RAF loop rest past BED_FADE_MS.
+    await pass(4000 + BED_FADE_MS + 200);
+    const rafCallsBefore = rafSpy.mock.calls.length;
+    shortView.rerender(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "wight", ref: "foe-wight" }}
+      />,
+    );
+    await pass(60);
+    expect(rafSpy.mock.calls.length).toBeGreaterThan(rafCallsBefore);
+    expect(shortView.container.querySelector(".stage-foe-image")?.getAttribute("src")).toBe(
+      "/p/wight.png",
+    );
+    rafSpy.mockRestore();
   });
 });

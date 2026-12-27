@@ -488,7 +488,7 @@ Options:
   -h, --help             Show this help
 
 Examples:
-  pnpm --dir apps/bloodtower e2e:target --spec board-tower-flare --project desktop
+  pnpm --dir apps/bloodtower e2e:target --spec shell-backdrops --project desktop
   pnpm --dir apps/bloodtower e2e:target --spec smoke --project ipad
   pnpm --dir apps/bloodtower e2e:target --spec smoke --project phone,ipad --dry-run`;
 

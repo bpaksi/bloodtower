@@ -156,7 +156,7 @@ export type EventSceneView = {
     | { kind: "quiet" }
     | { kind: "windfall"; gold: number }
     | { kind: "saved"; counterHeroId: string; counterName: string }
-    | { kind: "rumour" }
+    | { kind: "rumour"; detourId?: string | null; line?: string | null }
     | { kind: "hit-points"; amount: number }
     | { kind: "lose-turn" }
     | { kind: "went-around"; amount: number }
@@ -272,6 +272,35 @@ export type TableBand = {
   daysLeft?: number | null;
   /** The coming night's drop only (Q-C3-19). */
   threat?: number | null;
+  wardenThreat?: string | null;
+  wardenToken?: {
+    reason: "enter" | "move" | "return";
+    title: string;
+    line: string;
+    promptId: string;
+  } | null;
+  wardenFallen?: {
+    spaceName: string;
+    prompt: string;
+    yesPromptId: string;
+    noPromptId: string;
+  } | null;
+  wardenStrike?: {
+    packId?: string;
+    spaceName: string;
+    title: string;
+    line: string;
+    hpLoss: number;
+    heroes: {
+      heroId: string;
+      heroName: string;
+      canCorrupt: boolean;
+      picked: "corruption" | "hp" | null;
+      corruptPromptId: string | null;
+      hpPromptId: string;
+      held: boolean;
+    }[];
+  } | null;
   /** Public Tower mood from the skull reserve (DEC-971). Null when the reserve is unknown. */
   mood?: "watching" | "hungry" | "furious" | null;
   phase?: DayPhaseView | null;
@@ -373,6 +402,8 @@ export type ViewState = {
   settings?: ViewSetting[];
   /** Game settings only (#1180): the row the TV has in focus, and the story the rows belong to. */
   settingFocus?: string;
+  /** Game settings only (#1095): setting ids explicitly picked on an iPad this pass. */
+  chosenSettingIds?: string[];
   storyTitle?: string;
   /** The help on the TV, and the iPad that asked for it (#1180). */
   help?: SharedHelp | null;

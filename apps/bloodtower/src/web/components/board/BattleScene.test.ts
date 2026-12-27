@@ -12,16 +12,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { pushErrorToast } from "../../lib/errorToasts.ts";
 import { setPageLogSocket } from "../../lib/pageLog.ts";
-import { BattleScene, beatLine } from "./BattleScene.tsx";
+import { BattleHorn, BattleScene, beatLine, nextHornPlay } from "./BattleScene.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
 import { FOE_PAINTING, FoePanel, foePaintingFile } from "./FoePanel.tsx";
-import {
-  FALLBACK_PAINTING,
-  failPainting,
-  isUnpainted,
-  paintingSrc,
-  ScenePainting,
-} from "./ScenePainting.tsx";
+import { failPainting, isUnpainted, paintingSrc, ScenePainting } from "./ScenePainting.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
 
 /** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
@@ -619,7 +613,7 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     if (!painting || paintings.length > 1) throw new Error("Expected one foe painting.");
     const { file, code } = painting.props as { file: string; code: string };
     const failed = failPainting(code, [], file);
-    expect(paintingSrc(failed, file)).toBe(FALLBACK_PAINTING);
+    expect(paintingSrc(failed, file)).toBeNull();
     expect(code).toBe(FOE_PAINTING);
 
     expect(logged).toHaveLength(1);
@@ -649,7 +643,7 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     ]);
   });
 
-  it("logs a stand-in that fails too, shows nothing then, and says each only once", () => {
+  it("logs a missing painting once, returns null (warning replacement), and never falls back to hero.webp", () => {
     const logged: LogPayload[] = [];
     clearSocket = setPageLogSocket((entry) => {
       logged.push(entry);
@@ -659,12 +653,11 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     const twice = failPainting("travel-painting", once, "painting.lost.webp");
     expect(paintingSrc(twice, "painting.lost.webp")).toBeNull();
     expect(logged.map((entry) => entry.message)).toEqual([
-      expect.stringContaining("painting.lost.webp"),
-      expect.stringMatching(/hero\.webp.*No picture shows/),
+      expect.stringMatching(/painting\.lost\.webp.*No picture shows/),
     ]);
     // The scene comes back with the same picture still missing.
     failPainting("travel-painting", [], "painting.lost.webp");
-    expect(logged).toHaveLength(2);
+    expect(logged).toHaveLength(1);
   });
 
   it("logs an error and shows a toast when a place still fails to load", () => {
@@ -714,5 +707,96 @@ describe("a pack's placeholder picture (#1168)", () => {
   it("is a file a few pixels wide, never a painting or a drawing with no size", () => {
     expect([1, 32, 64].map(isUnpainted)).toEqual([true, true, true]);
     expect([0, 65, 1920].map(isUnpainted)).toEqual([false, false, false]);
+  });
+});
+
+describe("BattleHorn transition rules (#1399)", () => {
+  it("stays quiet on initial mount (Continue/reload), even when mounted paused and later unpaused", () => {
+    const mounted = nextHornPlay(undefined, "hero-a-day-1-b1", false);
+    expect(mounted).toEqual({ seen: "hero-a-day-1-b1", play: false });
+
+    const mountedPaused = nextHornPlay(undefined, "hero-a-day-1-b1", true);
+    expect(mountedPaused).toEqual({ seen: "hero-a-day-1-b1", play: false });
+    expect(nextHornPlay(mountedPaused.seen, "hero-a-day-1-b1", false)).toEqual({
+      seen: "hero-a-day-1-b1",
+      play: false,
+    });
+  });
+
+  it("plays once on a new battle, never replays on pause/unpause or transient null, and plays on a second battle", () => {
+    let state = nextHornPlay(undefined, null, false);
+    expect(state).toEqual({ seen: null, play: false });
+
+    // First battle starts unpaused -> plays once.
+    state = nextHornPlay(state.seen, "hero-a-day-1-b1", false);
+    expect(state).toEqual({ seen: "hero-a-day-1-b1", play: true });
+
+    // Pause -> unpause mid-battle -> never replays.
+    state = nextHornPlay(state.seen, "hero-a-day-1-b1", true);
+    expect(state).toEqual({ seen: "hero-a-day-1-b1", play: false });
+    state = nextHornPlay(state.seen, "hero-a-day-1-b1", false);
+    expect(state).toEqual({ seen: "hero-a-day-1-b1", play: false });
+
+    // Transient null -> same battleId -> never replays.
+    state = nextHornPlay(state.seen, null, false);
+    expect(state).toEqual({ seen: "hero-a-day-1-b1", play: false });
+    state = nextHornPlay(state.seen, "hero-a-day-1-b1", false);
+    expect(state).toEqual({ seen: "hero-a-day-1-b1", play: false });
+
+    // Second battle on the same day -> plays once.
+    state = nextHornPlay(state.seen, "hero-a-day-1-b2", false);
+    expect(state).toEqual({ seen: "hero-a-day-1-b2", play: true });
+  });
+
+  it("defers a brand-new battle first seen while paused and plays once when unpaused", () => {
+    const idle = nextHornPlay(undefined, null, false);
+    const seenPaused = nextHornPlay(idle.seen, "hero-a-day-1-b1", true);
+    expect(seenPaused).toEqual({ seen: null, play: false });
+
+    const unpaused = nextHornPlay(seenPaused.seen, "hero-a-day-1-b1", false);
+    expect(unpaused).toEqual({ seen: "hero-a-day-1-b1", play: true });
+
+    const repeated = nextHornPlay(unpaused.seen, "hero-a-day-1-b1", false);
+    expect(repeated).toEqual({ seen: "hero-a-day-1-b1", play: false });
+  });
+
+  it("CoreStoryBoard keeps passing battleId and passes paused=true to BattleHorn while paused", () => {
+    const findHorn = (
+      node: ReactNode,
+    ): ReactElement<{ battleId: string | null; paused?: boolean }> | null => {
+      if (!node || typeof node !== "object") return null;
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const hit = findHorn(item);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      const el = node as ReactElement<{
+        children?: ReactNode;
+        battleId?: string | null;
+        paused?: boolean;
+      }>;
+      if (el.type === BattleHorn) {
+        return el as ReactElement<{ battleId: string | null; paused?: boolean }>;
+      }
+      return el.props?.children ? findHorn(el.props.children) : null;
+    };
+    const pausedView = {
+      screen: "pause",
+      levels: [],
+      heroes: [],
+      narration: null,
+      actions: [],
+      table: {
+        chapter: "Chapter 1",
+        day: 1,
+        groups: [],
+        battle: scene({ battleId: "hero-a-day-1-b1" }),
+      },
+    } as unknown as BoardView;
+    const horn = findHorn(CoreStoryBoard({ view: pausedView }));
+    expect(horn?.props.battleId).toBe("hero-a-day-1-b1");
+    expect(horn?.props.paused).toBe(true);
   });
 });

@@ -157,7 +157,7 @@ const startAndPlayToDay2 = async (rig: Rig) => {
     'button[data-setting="party-size"][data-option="n-2"][data-action="set"]',
   );
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad1.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad1, "continue-game-settings", "continue");
   const pad2 = await rig.open();
   await holdHeroesFromTest(pad1, ["hero-a"]);
@@ -202,7 +202,7 @@ const expectOpenPick = async (pad: Page, text: { a: string; b: string }, count: 
   await expect(deviceMain(pad).locator("section[data-hero-panel]")).toHaveCount(2);
   const press = (name: string, state: string) =>
     state === "this iPad"
-      ? `Put back ${name}`
+      ? `Deselect ${name}`
       : state === "another iPad"
         ? `${name} is taken`
         : `Pick ${name}`;
@@ -262,6 +262,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     const session = await startAcceptanceHost(testInfo, {
       seed: SEED,
       lanHost: () => "192.0.2.10",
+      realMoves: true,
     });
     const contexts: BrowserContext[] = [];
     try {
@@ -300,7 +301,11 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     testInfo: TestInfo,
     keepPad1: boolean,
   ) => {
-    const first = await startAcceptanceHost(testInfo, { seed: SEED, lanHost: () => "192.0.2.10" });
+    const first = await startAcceptanceHost(testInfo, {
+      seed: SEED,
+      lanHost: () => "192.0.2.10",
+      realMoves: true,
+    });
     const { databasePath } = first;
     const contexts: BrowserContext[] = [];
     let noted: Awaited<ReturnType<typeof noteGame>>;
@@ -327,6 +332,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
       databasePath,
       seed: SEED,
       lanHost: () => "192.0.2.10",
+      realMoves: true,
     });
     const contexts: BrowserContext[] = [];
     const rig = await rigFor(browser, restarted.baseURL, restarted.host.joinCode, contexts);

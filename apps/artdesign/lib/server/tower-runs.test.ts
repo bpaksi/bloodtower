@@ -118,7 +118,7 @@ it("sends a last sound that waits for the Tower before the beat's end rests it",
   desk.runs.play("one", 2);
   desk.runs.finish("one", 1);
   await wait(100);
-  expect(desk.view().playing).toEqual({ window: "one", run: 2 });
+  expect(desk.view().playing).toEqual({ window: "one", run: 2, kind: "beat" });
 });
 
 it("puts the lights back on a pause, a new Play, another window, a closed one and a Disconnect", async () => {
@@ -184,7 +184,7 @@ it("leaves the newer run alone when a rest for an older one comes late", async (
   desk.runs.rest("one", 1);
   await wait(1000);
   expect(lights()).toBeGreaterThan(0);
-  expect(desk.view().playing).toEqual({ window: "one", run: 2 });
+  expect(desk.view().playing).toEqual({ window: "one", run: 2, kind: "beat" });
   expect(() => desk.runs.play("one", 2)).toThrow("old one");
 });
 
@@ -265,4 +265,86 @@ it("logs the full-screen window's problem and tells the desk", () => {
   desk.stage("one", "GF_STAGE", "A picture is gone.");
   expect(desk.view().stage).toMatchObject({ window: "one", message: "A picture is gone." });
   expect(console.error).toHaveBeenCalledTimes(1);
+});
+
+const tries = async (run: number, command: unknown = LIT, window = "one") => {
+  const asked = desk.runs.tryOut(window, run, "a light", command).catch((error: Error) => error);
+  await wait(700);
+  const end = await asked;
+  return end instanceof Error ? end.message : end;
+};
+const ROTATION = { capabilityId: "lighting.sequence", params: { sequence: "rotationAllDrums" } };
+
+it("tries one light or sound with one command each, and says when the Tower took it", async () => {
+  expect(await tries(1)).toBe("sent");
+  expect(desk.view().playing).toEqual({ window: "one", run: 1, kind: "try" });
+  // The old light goes back in the same command, and a sound leaves the light alone.
+  expect(await tries(1, LEDGE)).toBe("sent");
+  const lit = lights();
+  expect(await tries(1, SOUND)).toBe("sent");
+  expect(lights()).toBe(lit);
+  expect(ids()).toEqual(["lighting.set", "lighting.set", "sound.play-stateful"]);
+  expect(await tries(1, ROTATION)).toBe("sent");
+  expect(await tries(1)).toBe("sent");
+  expect(sent).toHaveLength(5);
+  // It stays lit for as long as its window says that it is there.
+  for (let second = 0; second < 8; second += 1) {
+    desk.runs.alive("one", 1);
+    await wait(1000);
+  }
+  expect(sent).toHaveLength(5);
+  desk.runs.rest("one", 1);
+  await wait(3000);
+  expect(lights()).toBe(0);
+  expect(desk.view().playing).toBeNull();
+});
+
+it("sends nothing for a Try with no Tower, and says why", async () => {
+  await desk.disconnect().catch(() => {});
+  await wait(3000);
+  sent = [];
+  expect(await tries(1)).toBe("No Tower is connected.");
+  expect(sent).toEqual([]);
+  await expect(desk.runs.tryOut("one", 2, "x", { capabilityId: "seals.break" })).rejects.toThrow(
+    "cannot ask that",
+  );
+});
+
+it("says so when the Tower goes while a Try waits its turn", async () => {
+  await tries(1);
+  const asked = desk.runs.tryOut("one", 1, "a light", LEDGE).catch((error: Error) => error.message);
+  mock.dropConnection();
+  await wait(3000);
+  expect(await asked).toBe("The Tower is no longer connected.");
+  expect(ids()).toEqual(["lighting.set"]);
+});
+
+it("leaves a playing beat alone, here and in another window", async () => {
+  await light();
+  expect(await tries(2)).toBe("A beat is playing.");
+  expect(await tries(1, LIT, "two")).toBe("A beat is playing.");
+  expect(desk.view().playing).toEqual({ window: "one", run: 1, kind: "beat" });
+  expect(sent).toHaveLength(1);
+  // And a beat takes the Tower from a Try.
+  desk.runs.rest("one", 1);
+  await wait(1000);
+  expect(await tries(2, LEDGE)).toBe("sent");
+  desk.runs.play("two", 1);
+  await wait(1000);
+  expect(lights()).toBe(0);
+  expect(desk.view().playing).toEqual({ window: "two", run: 1, kind: "beat" });
+});
+
+it("lets the newest window try, and the first one again after it", async () => {
+  expect(await tries(1)).toBe("sent");
+  const first = lights();
+  expect(await tries(1, LEDGE, "two")).toBe("sent");
+  // The first window's light went back, and its run is over: it says so and sends nothing.
+  expect(ids()).toEqual(["lighting.set", "lighting.set", "lighting.set"]);
+  expect(await tries(1)).toBe("ended");
+  expect(sent).toHaveLength(3);
+  expect(desk.view().playing?.window).toBe("two");
+  expect(await tries(2)).toBe("sent");
+  expect(lights()).toBe(first);
+  expect(desk.view().playing).toEqual({ window: "one", run: 2, kind: "try" });
 });

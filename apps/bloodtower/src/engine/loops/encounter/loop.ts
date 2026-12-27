@@ -172,6 +172,7 @@ const REFUSALS: Record<PickRefusal, string> = {
   "not-offered": "That pick is not offered at this building.",
   "no-moves": "There are not enough moves left for that.",
   "no-gold": "There is not enough gold for that.",
+  "sold-out": "Sold out.",
   "no-target": "No hero can take that pick now.",
   feverish: "A Feverish hero stops the Cleanse at three skulls.",
   cleansed: "Cleanse is not possible now.",
@@ -288,7 +289,11 @@ const applyLive = (local: EncounterLocal, pick: Apply): EncounterLocal => {
     ...(pick.kind === "virtue-draw" && result.event.tile ? { tile: result.event.tile } : {}),
     ...(result.free ? { free: true } : {}),
   };
-  const auto = pick.kind === "rally" || pick.kind === "virtue-draw" || pick.kind === "cleanse";
+  const auto =
+    pick.kind === "rally" ||
+    pick.kind === "virtue-draw" ||
+    pick.kind === "cleanse" ||
+    pick.kind === "buy-potion";
   return toResult(moved, { ...fields, auto });
 };
 
@@ -297,6 +302,14 @@ const startPick = (local: EncounterLocal, kind: PickKind): EncounterLocal => {
   const play = playState();
   const group = local.groupId;
   if (kind === "virtue-draw" || kind === "cleanse") return applyLive(local, { kind });
+  if (kind === "buy-potion") {
+    const heroes = groupById(play, group)?.heroIds ?? [];
+    if (heroes.length === 0) return refused(local, REFUSALS["no-target"]);
+    const only = heroes.length === 1 ? heroes[0] : undefined;
+    return only
+      ? applyLive(local, { kind, heroId: only })
+      : toStep(local, { kind: "who", pick: "buy-potion" });
+  }
   if (kind === "rally") {
     const heroes = healTargets(play, group);
     if (heroes.length === 0) return refused(local, "No hero's hit points are known.");
@@ -604,9 +617,14 @@ export const handleBuildingPress = (local: EncounterLocal, promptId: string): En
     const heroes =
       step.pick === "cure"
         ? cureTargets(playState(), local.groupId)
-        : healTargets(playState(), local.groupId);
+        : step.pick === "buy-potion"
+          ? [...(groupById(playState(), local.groupId)?.heroIds ?? [])]
+          : healTargets(playState(), local.groupId);
     if (!heroes.includes(press.arg)) return refused(local, REFUSALS["no-target"]);
     if (step.pick === "rally") return applyLive(local, { kind: "rally", heroId: press.arg });
+    if (step.pick === "buy-potion") {
+      return applyLive(local, { kind: "buy-potion", heroId: press.arg });
+    }
     if (step.pick === "rest") return toStep(local, { kind: "rest-moves", heroId: press.arg });
     return afterCureHero(local, press.arg);
   }

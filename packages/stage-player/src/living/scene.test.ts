@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
-import { type Place, type RuntimeAsset, type StackLayer, travelLimit } from "@dark-tower/pack-core";
+import {
+  type FoeSlot,
+  foeSlotSchema,
+  groundTravelAt,
+  type Place,
+  type RuntimeAsset,
+  type StackLayer,
+  travelLimit,
+} from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
 import { castTimeline } from "../cast.ts";
+import type { ResolvedFoe } from "../frame.ts";
 import { posesAt } from "../motion.ts";
 import { beat, picture } from "../timeline.fixture.ts";
 import { parseBatsConfig } from "./bats.ts";
@@ -12,7 +21,7 @@ import { type LivingPicture, type SceneInput, STILL_SECONDS, sceneAt } from "./s
 const bats = parseBatsConfig(
   JSON.parse(
     readFileSync(
-      new URL("../../../../apps/bloodtower/public/landing/bats.json", import.meta.url),
+      new URL("../../../../packs/fixture/base/assets/bats/bats.json", import.meta.url),
       "utf8",
     ),
   ),
@@ -326,5 +335,125 @@ describe("the campfire itself (#1342)", () => {
     expect(cast.issues.filter((issue) => issue.clipId !== "fire-sound")).toEqual([]);
     expect(cast.pictures.get("road")).toMatchObject({ living: true });
     expect(cast.pictures.get("road")?.visuals).toHaveLength(5);
+  });
+});
+
+describe("dynamic foe compositing in living scenes (#1410)", () => {
+  const wight: ResolvedFoe = {
+    id: "wight-1",
+    assetId: "foe.wight",
+    url: "/p/wight.png",
+    file: "wight.png",
+    effects: [
+      {
+        kind: "glow",
+        place: { x: 0.4, y: 0.15, width: 0.2, height: 0.1 },
+        color: "#66ffcc",
+        strength: 1.2,
+        speed: 1.5,
+      },
+      { kind: "aura", color: "#3377aa", strength: 0.8, speed: 1 },
+    ],
+  };
+
+  function foeInput(
+    ms: number,
+    slot: FoeSlot,
+    clips: Record<string, unknown>[],
+    opts: Partial<SceneInput> & { flat?: boolean; durationMs?: number } = {},
+  ): SceneInput {
+    const base = input(ms, clips, opts);
+    const clip = { ...base.clip, foeSlot: slot };
+    const timeline = { ...base.timeline, clips: [clip, ...base.timeline.clips.slice(1)] };
+    return { ...base, timeline, clip };
+  }
+
+  it("draws 7-layer stack in strict order with foreground stack images and frontmost effects over the foe", () => {
+    const slot = foeSlotSchema.parse({
+      anchor: { x: 0.5, y: 0.82 },
+      scale: 0.72,
+      over: 1,
+      tint: { color: "#1c2838", strength: 0.4, brightness: 0.9, contrast: 1.05 },
+    });
+    const scene = sceneAt(
+      foeInput(
+        2000,
+        slot,
+        [effect("env-mist", "mist", { over: 1 }), effect("fg-mist", "mist", { over: 3, row: 1 })],
+        { foe: wight },
+      ),
+    );
+    expect(scene.images.map((img) => img.url)).toEqual(["sky", "road", "trunks", "stumps"]);
+    expect(kinds(scene)).toEqual([
+      [],
+      ["mist", "foe-shadow", "foe", "foe-effect", "foe-effect"],
+      [],
+      ["mist"],
+    ]);
+  });
+
+  it("places frontmost effects (omitted over) after the foe even on a flat 1-layer painting", () => {
+    const slot = foeSlotSchema.parse({ anchor: { x: 0.5, y: 0.85 }, scale: 0.75 });
+    const scene = sceneAt(
+      foeInput(
+        1000,
+        slot,
+        [effect("candles", "light", { place }), effect("drifting-mist", "mist", { row: 1 })],
+        { flat: true, foe: wight },
+      ),
+    );
+    expect(kinds(scene)).toEqual([
+      ["light", "foe-shadow", "foe", "foe-effect", "foe-effect", "mist"],
+    ]);
+  });
+
+  it("locks foe pose to groundTravelAt(anchor.y) under a camera move", () => {
+    const slot = foeSlotSchema.parse({ anchor: { x: 0.5, y: 0.8 }, scale: 0.7, over: 1 });
+    const move = { id: "cam", track: "camera", picture: "a", move: "drift-right" };
+    const built = foeInput(8000, slot, [move], { foe: wight });
+    const scene = sceneAt(built);
+    const foeOver = scene.images[1]?.over.find((e) => e.kind === "foe");
+    expect(foeOver?.placement.kind).toBe("flat");
+    const expectedTravel = Math.min(
+      groundTravelAt(stack[1]?.ground as NonNullable<StackLayer["ground"]>, 0.8),
+      travelLimit({}),
+    );
+    const [expectedPose] = posesAt(
+      {
+        timeline: built.timeline,
+        clip: built.clip,
+        layers: [{ travel: expectedTravel }],
+      },
+      8000,
+    );
+    if (foeOver?.placement.kind === "flat") {
+      expect(foeOver.placement.pose.x).toBeCloseTo(expectedPose?.x ?? 0, 5);
+    }
+  });
+
+  it("marks scene.moving true for foe-only animated effects, freezes under reducedMotion, and keeps foe+shadow when effects are off", () => {
+    const slot = foeSlotSchema.parse({ anchor: { x: 0.5, y: 0.85 }, scale: 0.75 });
+    const animated = sceneAt(foeInput(4000, slot, [], { flat: true, foe: wight }));
+    expect(animated.moving).toBe(true);
+    expect(animated.seconds).toBeGreaterThan(0);
+    const fx = animated.images[0]?.over.find((e) => e.kind === "foe-effect");
+    expect(fx?.kind === "foe-effect" ? fx.seconds : 0).toBeGreaterThan(STILL_SECONDS);
+
+    const reduced = sceneAt(
+      foeInput(4000, slot, [], { flat: true, foe: wight, reducedMotion: true }),
+    );
+    expect(reduced.moving).toBe(false);
+    const reducedFx = reduced.images[0]?.over.find((e) => e.kind === "foe-effect");
+    expect(reducedFx?.kind === "foe-effect" ? reducedFx.seconds : -1).toBe(STILL_SECONDS);
+
+    const lowQuality = sceneAt(
+      foeInput(4000, slot, [effect("m", "mist")], { flat: true, foe: wight, effects: false }),
+    );
+    expect(kinds(lowQuality)).toEqual([["foe-shadow", "foe"]]);
+    expect(lowQuality.moving).toBe(false);
+
+    const empty = sceneAt(foeInput(4000, slot, [], { flat: true, foe: undefined }));
+    expect(kinds(empty)).toEqual([[]]);
+    expect(empty.moving).toBe(false);
   });
 });

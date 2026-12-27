@@ -19,7 +19,7 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 - **Every panel is docked and resizes**, by mouse and by keyboard. Nothing floats over the work.
 - **A piece no beat plays**, such as a hero's face, gets the same desk without a timeline. The piece fills the middle. Edit is there only for a picture that has been made, to say who talks in it. A sound has none.
 - **Every way to a piece leads to the same place.** An old link, a list or the wall opens a piece on the first beat that plays it.
-- **One header, the same everywhere:** the way back, the name, what is left to do, and GameFoundry's state.
+- **One header, the same everywhere:** the way back, the name, what is left to do, Publish, the Tower's state and GameFoundry's.
 
 ### The timeline
 
@@ -29,9 +29,21 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 - **Movement has its own row and its own time.** It starts out as long as its picture and follows it. A stack shows parallax, and a flat picture says that it moves as one.
 - **Mouths fill in by themselves** from the lines and pictures. A mouth shows its four parts: position, mouth pictures, voice and mouth map. Each line says why its mouth moves or stays still.
 
+### Effects you see, and the end
+
+An effect belongs to one picture and has a row under it. It starts as long as its picture. The panel shows only what the kind takes, and **a change shows while the beat plays**: the playhead goes on, and one drag of a slider is one step to undo. A place is a box on the painting, moved by mouse or arrow keys. A mask is a piece of its own, with Make, Takes and approval like any picture, and it is shown in red over its painting. What stands on the ground moves with the ground and says so.
+
+**When it ends** stands on the ruler, where the beat ends: Hold, Loop or Go to, with beats by title. **See the ending** plays the last two seconds and three more. The playhead never leaves the beat.
+
+### Flags from play
+
+What a player flagged in the game stands where the work is done: a number on the beat's card, a mark on the ruler at its moment, and its words in the right panel. **Done** puts it away and it can be brought back. A flag never vanishes without a word: one whose beat is shorter, or gone, or was never known says so.
+
 ### The Tower and the TV
 
-**Tower** stands in the header before GameFoundry, with its state in words. Its panel connects it, sets the TV delay and the volume, and tests the delay. Nothing physical happens without a press there or on Play. Without a Tower, the Tower row says "Skipped: no Tower connected" and the beat plays as before. **Full screen**, beside Play, opens the beat alone in its own window: black around it, no controls and no pointer while it plays, and nothing written over the picture.
+**Publish** stands in the header first, with the number of changes that are not on GitHub (#1358). Its panel is a list by the pieces' own names, never of files or commits, and what needs the author stands first: no status, then now final. A piece that changed here and on GitHub is shown twice, side by side, and nothing is published until each has a choice. Git's own words are under Details.
+
+**Tower** stands in the header before GameFoundry, with its state in words. Its panel connects it, sets the TV delay and the volume, and tests the delay. Nothing physical happens without a press there or on Play. Without a Tower, the Tower row says "Skipped: no Tower connected" and the beat plays as before. The Tower has two rows, **Tower lights** and **Tower sounds**, so neither hides the other. A light clip is chosen on an unrolled Tower that also shows what the beat lights at the playhead; a pattern whose movement ArtDesign does not know is named, never invented. A sound is chosen from all of them, with the author's note before an AI's words, and an unknown length reads "Not timed", never zero. **Try it on the Tower** sends one clip at one press. **Full screen**, beside Play, opens the beat alone in its own window: black around it, no controls and no pointer while it plays, and nothing written over the picture.
 
 ### Two steps, always the same
 

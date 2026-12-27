@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./bats": "./src/living/bats.ts",
+    "./caption": "./src/caption.ts",
     "./styles/*": "./styles/*"
   },
   "scripts": {
@@ -16,7 +17,8 @@
   "dependencies": {
     "@dark-tower/pack-core": "workspace:*",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",

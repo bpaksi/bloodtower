@@ -40,6 +40,26 @@ export const repoRoot = (cwd) => git(cwd || ".", ["rev-parse", "--show-toplevel"
 /** What `currentBranch` returns when git gives no answer, so a guard can refuse instead of guessing. */
 export const UNKNOWN_BRANCH = "(unknown)";
 
+const PACK_REPO_URL =
+  /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)bpaksi\/bloodtower-pack-[a-z0-9-]+?(?:\.git)?\/?$/;
+
+/**
+ * Whether `cwd` is in a clone of a pack repo, `bpaksi/bloodtower-pack-*`. Packs have no pull requests:
+ * agents work on their `main` (Bob, 2026-12-25, docs/sdlc.md, Pack repos). Every address `origin`
+ * reads from and pushes to has to be a pack's, so no other repo passes for one. A checkout that holds
+ * the game is never a pack, whatever its `origin` says.
+ */
+export const isPackRepo = (cwd) => {
+  if (existsSync(resolve(repoRoot(cwd) || "/", "apps/bloodtower"))) return false;
+  const urls = [
+    git(cwd || ".", ["remote", "get-url", "--all", "origin"]),
+    git(cwd || ".", ["remote", "get-url", "--push", "--all", "origin"]),
+  ];
+  return urls.every(
+    (some) => some !== "" && some.split("\n").every((url) => PACK_REPO_URL.test(url)),
+  );
+};
+
 /** The branch name, `""` in a repo with no commits yet, or `UNKNOWN_BRANCH` when git cannot say. */
 export const currentBranch = (cwd) => {
   const name = git(cwd || ".", ["rev-parse", "--abbrev-ref", "HEAD"]);
@@ -570,4 +590,13 @@ export const findShellWrite = (command, cwd, isProtected, { discards = true } = 
     }
   }
   return undefined;
+};
+
+/** The remote a bare `git push` on `main` goes to in the repo at `cwd`. */
+export const defaultPushRemote = (cwd) => {
+  for (const key of ["branch.main.pushRemote", "remote.pushDefault", "branch.main.remote"]) {
+    const remote = git(cwd || ".", ["config", "--get", key]);
+    if (remote) return remote;
+  }
+  return "origin";
 };

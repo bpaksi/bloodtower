@@ -148,6 +148,19 @@ export const checkPackCorePurity = (root) => {
   return errors;
 };
 
+/** asset-studio is gone (#1336): nothing imports it, depends on it or has Next build it. */
+export const checkGonePackages = (root) => {
+  const gone = /["']@asset-studio\//;
+  return ["apps", "packages", "scripts", ".agents"]
+    .flatMap((dir) => walk(join(root, dir), (name) => SOURCE.test(name) || name === "package.json"))
+    .concat(join(root, "package.json"))
+    .filter((file) => existsSync(file) && gone.test(readFileSync(file, "utf8")))
+    .map(
+      (file) =>
+        `${relative(root, file)}: names an @asset-studio package. Use packages/stage-player.`,
+    );
+};
+
 /** Returns one message per violation. An empty list means there are none. */
 export const checkImports = (root) => {
   const appsDir = join(root, "apps");
@@ -189,6 +202,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     ...checkEngineConstraints(root),
     ...checkD38Names(root),
     ...checkPackCorePurity(root),
+    ...checkGonePackages(root),
   ];
   for (const error of errors) console.error(error);
   if (errors.length > 0) {

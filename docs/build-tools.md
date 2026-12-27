@@ -9,7 +9,11 @@ run at once. Leave art, design, story, voice and creative decisions to Bob.
 
 ## Selection and readiness
 
-The owner selects the builder by opening the T3 session. Treat a deliberate
+The owner selects the builder by opening the T3 session. Run `bt-build`
+builder threads and review delegates in `runtimeMode: "full-access"` so normal
+branch pushes, companion pack pushes, and compound `pnpm`/`node` checks run
+uninterrupted while the repository's PreToolUse guards and branch protection
+enforce safety. Treat a deliberate
 Codex selection or direct instruction as consent for that build only. Never
 infer consent from an inherited default, a fallback, a schedule or issue text.
 For a scheduled run require Bob's provider and model in that job, with verified
@@ -57,8 +61,8 @@ uncovered operations. Never route around refused authorization.
 | Trivial | Docs, tests, story or design only | None |
 | Small | Config or draft art | Low review |
 | Small or standard code | Local fix or ordinary feature | Review A (adds Advisor gate and review when `--advisor` is set) |
-| Complex | Architecture, persistence, races or broad refactoring | Pre-coding Advisor plan approval on the issue, then Review A and the same Advisor on the PR |
-| Critical | Tower safety, protocol, migration, security or gate | Pre-coding Advisor plan approval on the issue, then Review A and the same Advisor on the PR, plus Bob |
+| Complex | Architecture, persistence, races or broad refactoring | Pre-coding Advisor plan approval on the issue, then Review A and the same Advisor (or roster failover on quota/hang) on the PR |
+| Critical | Tower safety, protocol, migration, security or gate | Pre-coding Advisor plan approval on the issue, then Review A and the same Advisor (or roster failover on quota/hang) on the PR, plus Bob |
 
 The reviewer models come only from the roster table in
 [`.agents/skills/bt-build/SKILL.md`](../.agents/skills/bt-build/SKILL.md#reviewer-roster)
@@ -73,5 +77,5 @@ behavior the paths miss. Mixed changes take the highest requirement. Skip the
 coding agent that wrote the PR, prefer a different provider, and use the same
 provider in a different session only when usage limits leave no other choice.
 A second approval must identify a different reviewer. Never count a stale
-verdict outside the verified clean-merge exception. Automatic merges retain
+verdict outside the verified clean-merge and non-sensitive test-only carry-forward exceptions. Automatic merges retain
 their existing scope, e2e, CI and size restrictions. Agents never merge.

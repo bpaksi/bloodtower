@@ -34,7 +34,7 @@ export type EventResult =
   | { kind: "quiet" }
   | { kind: "windfall"; gold: number }
   | { kind: "saved"; counterHeroId: string }
-  | { kind: "rumour" }
+  | { kind: "rumour"; detourId?: string | null; line?: string | null }
   | { kind: "hit-points"; amount: number }
   | { kind: "lose-turn" }
   | { kind: "went-around"; amount: number }

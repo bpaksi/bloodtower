@@ -16,10 +16,13 @@ import { enterWithoutEvents } from "../session/enterKit.ts";
 import type { ShellEvent } from "../session/events.ts";
 import { endStats } from "../session/hub.ts";
 import { TEST_STORY } from "../session/pack.ts";
+import { bindShellState, clearShellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
 import { projectShellView } from "../session/view.ts";
+import { TOWER_TUNING } from "../tower/fixtures.ts";
+import { openTower } from "../tower/record.ts";
 import { tuningRoot } from "./fixtures.ts";
 import * as battlePlay from "./play.ts";
 import { type BattleContext, type BattleLocal, openBattleSilence, towerCueParams } from "./play.ts";
@@ -1080,5 +1083,364 @@ describe("Ruined Keep #1150 the ordinary foe's deck is the Ruined Keep's alone (
     expect(cardsOf(state).map((card) => card.name)).toEqual(
       Array.from({ length: 8 }, (_, i) => `Strike ${i + 1}`),
     );
+  });
+});
+
+describe("#1399 battle engine & protocol enrichment (place, live odds, beat attribution, unique battleId)", () => {
+  const battleFrameOf = (state: ShellState) => {
+    const frame = state.loops.stack.find((row) => row.loopId === "battle");
+    if (!frame) throw new Error("No battle frame.");
+    return frame as { loopId: string; local: BattleLocal };
+  };
+
+  it("populates place in words, live odds, preview inputs, and monotonic battleId across same-day battles", () => {
+    const first = toBattle("~test-battle:level=2");
+    const view1 = battleOf(first);
+    expect(view1?.place).toBe("The Tundra");
+    // 4 heroes x 2 fight = 8 vs level 2 (8/(8+4) = 0.667 >= 0.64 -> Good).
+    expect(view1?.odds).toBe("Good");
+    expect(view1?.battleId).toBe("hero-a-day-1-b1");
+    expect(view1?.spellCuts).toEqual({ magic_missile: 2, lightning: 4, fireball: 4 });
+    expect(view1?.oddsTuning).toMatchObject({ grimMax: 0.42, evenMax: 0.64 });
+    expect(view1?.heroes.every((h) => h.fight === 2 && h.pickKind === undefined)).toBe(true);
+
+    // Subsequent battles on the same day for the same group get distinct monotonic battleIds and places.
+    if (!first.play) throw new Error("No play state.");
+    bindShellState(first);
+    try {
+      first.play.childInput = {
+        kind: "battle",
+        groupId: "hero-a",
+        canRetreat: true,
+        disaster: false,
+        tomb: { stance: "bold", guardianOf: "barrow", usedSpells: {}, fight: "barrow:2" },
+      };
+      const barrowLocal = battlePlay.battleLoop.enter({} as never);
+      expect(barrowLocal.battleId).toBe("hero-a-day-1-b2");
+      expect(barrowLocal.place).toBe("The Barrow · burial vault");
+
+      first.play.childInput = {
+        kind: "battle",
+        groupId: "hero-a",
+        canRetreat: true,
+        disaster: false,
+        tomb: { stance: "bold", usedSpells: {}, fight: "barrow:3" },
+      };
+      const barrowRoomLocal = battlePlay.battleLoop.enter({} as never);
+      expect(barrowRoomLocal.place).toBe("The Barrow");
+
+      first.play.childInput = {
+        kind: "battle",
+        groupId: "hero-a",
+        canRetreat: true,
+        disaster: false,
+        tomb: { stance: "bold", usedSpells: {}, fight: "crypt:1" },
+      };
+      const tombRoomLocal = battlePlay.battleLoop.enter({} as never);
+      expect(tombRoomLocal.place).toBe("The Tomb");
+
+      configureChapters(
+        first.play,
+        {
+          sealBreakMin: 0,
+          foeLevel: { chapter1: 1, perChapter: 1 },
+          seals: [],
+          chapters: [{ id: "c1", index: 1, kingdoms: ["N"], quests: [] }],
+        },
+        { startChapter: 1 },
+      );
+      first.play.content = {
+        ...first.play.content,
+        tuning: { ...(first.play.content.tuning as Record<string, unknown>), tower: TOWER_TUNING },
+      };
+      openTower(first.play, first.seed);
+      first.play.childInput = {
+        kind: "battle",
+        groupId: "hero-a",
+        canRetreat: true,
+        disaster: false,
+        tower: { usedSpells: {}, fight: "tower:1" },
+      };
+      const towerLocal = battlePlay.battleLoop.enter({} as never);
+      expect(towerLocal.battleId).toBe("hero-a-day-1-b5");
+      expect(towerLocal.place).toBe("The Tower · basement");
+
+      first.play.childInput = {
+        kind: "battle",
+        groupId: "hero-a",
+        canRetreat: true,
+        disaster: false,
+        tower: { usedSpells: {}, fight: "tower:warden", warden: { countLevel: 5 } },
+      };
+      const wardenLocal = battlePlay.battleLoop.enter({} as never);
+      expect(wardenLocal.battleId).toBe("hero-a-day-1-b6");
+      expect(wardenLocal.place).toBe("The Tower · battlements");
+    } finally {
+      clearShellState();
+    }
+  });
+
+  it("updates live odds and pickKind/pickWild during actions, respects Cursed cap, and ignores stale picks at next round choice", () => {
+    // Cursed cap band shift at level 4: 10 +1 Advantages on hero-c gives 12/(12+8)=0.60 (Even) capped
+    // vs 18/(18+8)=0.692 (Good) uncapped.
+    const cursedState = toBattle("~test-battle:level=4");
+    const cursedHero = battleFrameOf(cursedState).local.battle.heroes.find(
+      (h) => h.id === "hero-c",
+    );
+    if (!cursedHero) throw new Error("Missing hero-c.");
+    cursedHero.advantages = Array.from({ length: 10 }, (_, i) => ({
+      id: `adv-${i + 1}`,
+      value: 1,
+    }));
+    expect(battleOf(cursedState)?.heroes.find((h) => h.heroId === "hero-c")?.fight).toBe(12);
+    expect(battleOf(cursedState)?.odds).toBe("Good");
+    cursedHero.cursed = true;
+    expect(battleOf(cursedState)?.heroes.find((h) => h.heroId === "hero-c")?.fight).toBe(6);
+    expect(battleOf(cursedState)?.odds).toBe("Even");
+
+    const state = toBattle("~test-battle:level=3+rolls=l");
+    const local = battleFrameOf(state).local;
+    const heroA = local.battle.heroes.find((h) => h.id === "hero-a");
+    const heroB = local.battle.heroes.find((h) => h.id === "hero-b");
+    if (!heroA || !heroB) throw new Error("Missing heroes.");
+    heroA.canGuard = true;
+    heroB.spendable = [{ id: "tomas_map", wild: 5 }];
+    // At choice, all 4 standing heroes attack (total fight = 8, level 3, 4 heroes => 8/(8+6)=0.571 => Even).
+    expect(battleOf(state)?.odds).toBe("Even");
+
+    // Enter round 1 actions: odds stay visible during actions (Even).
+    let s = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+    expect(battleOf(s)?.stage).toBe("actions");
+    expect(battleOf(s)?.odds).toBe("Even");
+
+    // Hero A picks Guard (total 6 -> 6/12 = 0.50 Even), then Hero C casts Fireball (total 4 -> 4/10 = 0.40 -> Grim).
+    s = step(s, press(offer(s, "hero-a--r1--guard").promptId, "battle", state.holdings["hero-a"]));
+    const heroAView = battleOf(s)?.heroes.find((h) => h.heroId === "hero-a");
+    expect(heroAView?.pickKind).toBe("guard");
+    expect(heroAView?.pickWild).toBeUndefined();
+    expect(battleOf(s)?.odds).toBe("Even");
+
+    s = step(
+      s,
+      press(offer(s, "hero-c--r1--spell-fireball").promptId, "battle", state.holdings["hero-c"]),
+    );
+    expect(battleOf(s)?.heroes.find((h) => h.heroId === "hero-c")?.pickKind).toBe("spell");
+    expect(battleOf(s)?.odds).toBe("Grim");
+
+    // Hero B spends Tomas's Map (+5 Wild instead of 2 fight -> total 7 -> 7/13 = 0.538 -> back to Even).
+    s = step(
+      s,
+      press(offer(s, "hero-b--r1--spend-tomas_map").promptId, "battle", state.holdings["hero-b"]),
+    );
+    expect(battleOf(s)?.heroes.find((h) => h.heroId === "hero-b")).toMatchObject({
+      pickKind: "spend",
+      pickWild: 5,
+    });
+    expect(battleOf(s)?.odds).toBe("Even");
+
+    // Hero D casts Lightning -> resolves round 1 (lost).
+    s = step(
+      s,
+      press(offer(s, "hero-d--r1--spell-lightning").promptId, "battle", state.holdings["hero-d"]),
+    );
+    // On the round-lost beat: pickKind/pickWild are omitted, spellCut = 8 is recorded, and guarded is true.
+    const lostBeat = battleOf(s);
+    expect(lostBeat?.stage).toBe("beat");
+    expect(lostBeat?.beat).toMatchObject({ kind: "round-lost", guarded: true, spellCut: 8 });
+    expect(
+      lostBeat?.heroes.every((h) => h.pickKind === undefined && h.pickWild === undefined),
+    ).toBe(true);
+
+    // Advance past round 1 beat to round 2 choice: stale round-1 picks (guard/spend/spells) must NOT
+    // make round 2 choice odds Grim — all standing heroes count as unpicked (attacking -> 8/(8+6) = Even).
+    const r2Choice = endWait(s);
+    expect(battleOf(r2Choice)?.stage).toBe("choice");
+    expect(battleOf(r2Choice)?.odds).toBe("Even");
+    expect(battleOf(r2Choice)?.heroes.every((h) => h.pickKind === undefined)).toBe(true);
+  });
+
+  it("populates shieldedHeroIds only on guarded Sweep (not single-target) and attackers on won round", () => {
+    // Guarded Sweep
+    const sweepState = toBattle("~test-battle:level=2+rolls=l");
+    const sweepLocal = battleFrameOf(sweepState).local;
+    const guardHero = sweepLocal.battle.heroes[0];
+    if (!guardHero) throw new Error("Missing hero.");
+    guardHero.canGuard = true;
+    sweepLocal.battle.cards[0] = { id: "sweep-test", name: "Sweep", hit: null, effect: "sweep" };
+    sweepLocal.battle.deck[0] = "sweep-test";
+    let s = step(
+      sweepState,
+      press(offer(sweepState, "--fight").promptId, "battle", holderOf(sweepState)),
+    );
+    s = step(s, press(offer(s, "hero-a--r1--guard").promptId, "battle", s.holdings["hero-a"]));
+    for (const id of ["hero-b", "hero-c", "hero-d"]) {
+      s = step(s, press(offer(s, `${id}--r1--attack`).promptId, "battle", s.holdings[id]));
+    }
+    expect(battleOf(s)?.beat).toMatchObject({
+      kind: "round-lost",
+      guarded: true,
+      shieldedHeroIds: ["hero-b", "hero-c", "hero-d"],
+    });
+    expect(() => project(projectShellView(s), { kind: "board" })).not.toThrow();
+
+    // Guarded single-target Strike -> guarded true, NO shieldedHeroIds
+    const singleState = toBattle("~test-battle:level=2+rolls=l");
+    const singleGuard = battleFrameOf(singleState).local.battle.heroes[0];
+    if (!singleGuard) throw new Error("Missing hero.");
+    singleGuard.canGuard = true;
+    let s2 = step(
+      singleState,
+      press(offer(singleState, "--fight").promptId, "battle", holderOf(singleState)),
+    );
+    s2 = step(s2, press(offer(s2, "hero-a--r1--guard").promptId, "battle", s2.holdings["hero-a"]));
+    for (const id of ["hero-b", "hero-c", "hero-d"]) {
+      s2 = step(s2, press(offer(s2, `${id}--r1--attack`).promptId, "battle", s2.holdings[id]));
+    }
+    expect(battleOf(s2)?.beat?.guarded).toBe(true);
+    expect(battleOf(s2)?.beat?.shieldedHeroIds).toBeUndefined();
+
+    // Multi-attacker won round -> attackers lists all attacking heroes
+    const winState = toBattle("~test-battle:level=2+rolls=w");
+    let s3 = step(
+      winState,
+      press(offer(winState, "--fight").promptId, "battle", holderOf(winState)),
+    );
+    for (const id of ALL) {
+      s3 = step(s3, press(offer(s3, `${id}--r1--attack`).promptId, "battle", s3.holdings[id]));
+    }
+    expect(battleOf(s3)?.beat).toMatchObject({
+      kind: "round-won",
+      attackers: ALL,
+    });
+    expect(() => project(projectShellView(s3), { kind: "board" })).not.toThrow();
+  });
+
+  it("emits spell-kill beat ahead of Warden phase beats (crossing both lines), with uncancelled caster and wardUsed", () => {
+    const state = toBattle("~test-battle:level=5+wounds=6+rolls=w");
+    const local = battleFrameOf(state).local;
+    // Warden with start=9 (phase lines 6 and 3) at 7 wounds: Ward cancels Magic Missile (2), while
+    // Fireball + Lightning cut 8 -> 0, crossing both phase lines in one spell kill.
+    local.battle.foe.boss = { start: 9 };
+    local.battle.foe.wounds = 7;
+    local.battle.foe.ward = true;
+    local.battle.foe.wardUsed = false;
+    const [h0, h1, h2] = local.battle.heroes;
+    if (!h0 || !h1 || !h2) throw new Error("Missing heroes.");
+    h0.spells = ["magic_missile", "fireball"];
+    h1.spells = ["fireball"];
+    h2.spells = ["lightning"];
+    expect(battleOf(state)?.foe).toMatchObject({ ward: true, wardUsed: false });
+
+    let s = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+    s = step(
+      s,
+      press(offer(s, "hero-a--r1--spell-magic_missile").promptId, "battle", s.holdings["hero-a"]),
+    );
+    s = step(
+      s,
+      press(offer(s, "hero-b--r1--spell-fireball").promptId, "battle", s.holdings["hero-b"]),
+    );
+    s = step(
+      s,
+      press(offer(s, "hero-c--r1--spell-lightning").promptId, "battle", s.holdings["hero-c"]),
+    );
+    s = step(s, press(offer(s, "hero-d--r1--attack").promptId, "battle", s.holdings["hero-d"]));
+
+    // Beat 1: spell-kill beat in Phase 1, heroId = hero-b (first uncancelled caster), wardCancelled = hero-a Magic Missile
+    expect(battleOf(s)?.foe).toMatchObject({ ward: true, wardUsed: true });
+    expect(battleOf(s)?.beat).toMatchObject({
+      kind: "round-won",
+      bySpell: true,
+      phase: 1,
+      heroId: "hero-b",
+      cut: 8,
+      spellCut: 8,
+      attackers: [],
+      wardCancelled: { heroId: "hero-a", spell: "magic_missile" },
+    });
+    expect(() => project(projectShellView(s), { kind: "board" })).not.toThrow();
+    // Beat 2: boss-phase 2
+    s = endWait(s);
+    expect(battleOf(s)?.beat).toMatchObject({ kind: "boss-phase", phase: 2 });
+    // Beat 3: boss-phase 3
+    s = endWait(s);
+    expect(battleOf(s)?.beat).toMatchObject({ kind: "boss-phase", phase: 3 });
+    // Beat 4: victory
+    s = endWait(s);
+    expect(battleOf(s)?.beat).toMatchObject({ kind: "victory", phase: 3 });
+  });
+
+  it("does not emit a false spell-kill beat when spells cross a Warden phase line and Strike finishes the foe", () => {
+    const state = toBattle("~test-battle:level=5+wounds=5+rolls=w");
+    const local = battleFrameOf(state).local;
+    // start=9 -> lines at 6 and 3; wounds=7. Fireball cuts 4 -> 3 (crosses both lines without killing),
+    // then 3 attackers with fight 6 cut 3 -> 0 via Strike.
+    local.battle.foe.boss = { start: 9 };
+    local.battle.foe.wounds = 7;
+    local.battle.foe.ward = false;
+
+    let s = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+    s = step(
+      s,
+      press(offer(s, "hero-a--r1--spell-fireball").promptId, "battle", s.holdings["hero-a"]),
+    );
+    for (const id of ["hero-b", "hero-c", "hero-d"]) {
+      s = step(s, press(offer(s, `${id}--r1--attack`).promptId, "battle", s.holdings[id]));
+    }
+    const kinds: Array<{
+      kind: string;
+      bySpell?: boolean;
+      spellCut?: number;
+      attackers?: string[];
+    }> = [];
+    while (battleOf(s)?.beat) {
+      const b = battleOf(s)?.beat;
+      if (!b) break;
+      kinds.push({
+        kind: b.kind,
+        ...(b.bySpell ? { bySpell: b.bySpell } : {}),
+        ...(b.spellCut !== undefined ? { spellCut: b.spellCut } : {}),
+        ...(b.attackers ? { attackers: b.attackers } : {}),
+      });
+      if (b.kind === "reward") break;
+      s = endWait(s);
+    }
+    // No false spell-kill beat: boss-phase 2, boss-phase 3, then single round-won (not bySpell), victory, reward.
+    expect(kinds.filter((k) => k.kind === "round-won")).toEqual([
+      { kind: "round-won", spellCut: 4, attackers: ["hero-b", "hero-c", "hero-d"] },
+    ]);
+    expect(kinds.map((k) => k.kind)).toEqual([
+      "boss-phase",
+      "boss-phase",
+      "round-won",
+      "victory",
+      "reward",
+    ]);
+  });
+
+  it("restores a pre-#1399 checkpoint missing oddsBands, battleId, and place without crashing or mutating", () => {
+    const state = toBattle("~test-battle:level=2");
+    const parsed = deserializeShellState(JSON.parse(JSON.stringify(serializeShellState(state))));
+    const frame = parsed.loops.stack.find((row) => row.loopId === "battle");
+    if (!frame) throw new Error("No battle frame.");
+    const rawLocal = frame.local as Record<string, unknown>;
+    delete rawLocal.battleId;
+    delete rawLocal.place;
+    const rawBattle = rawLocal.battle as { tuning: Record<string, unknown> };
+    delete rawBattle.tuning.oddsBands;
+    const beforeTuning = rawBattle.tuning;
+
+    const restored = battlePlay.restoreBattleFrame(frame.local as BattleLocal);
+    // Pure spread: original loaded tuning object was not mutated.
+    expect(beforeTuning.oddsBands).toBeUndefined();
+    expect(restored.battle.tuning.oddsBands).toEqual({ grimMax: 0.42, evenMax: 0.64 });
+
+    frame.local = restored;
+    refreshOffersAfterRestore(parsed);
+    const view = project(projectShellView(parsed), { kind: "board" });
+    expect(view.table?.battle).toBeTruthy();
+    expect(view.table?.battle?.battleId).toBe("hero-a-day-1");
+    expect(view.table?.battle?.place).toBe("The Tundra");
+    expect(view.table?.battle?.odds).toBe("Good");
   });
 });

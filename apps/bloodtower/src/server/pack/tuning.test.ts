@@ -127,6 +127,9 @@ const DEC_703 = {
     sanctuary_cure: { gold: 10, moves: 1, corruption: 1, first_each_chapter: "free" },
     tavern_rest: { hit_points: 3 },
     virtue_draw: 10,
+    bazaar_potion: 8,
+    bazaar_stock: 2,
+    per_hero_above_two: 0,
     corruption: {
       cruel_loss: 2,
       greedy_loss: 2,

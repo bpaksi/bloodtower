@@ -182,7 +182,7 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
     `button[data-setting="party-size"][data-option="n-${partySize}"][data-action="set"]`,
   );
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad, "continue-game-settings", "continue");
   if (pad2 && layout === "four-pads") {
     // One hero each, in seat order: iPad A holds hero-a, B hero-b, C hero-c, D hero-d.

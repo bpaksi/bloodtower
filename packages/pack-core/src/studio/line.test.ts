@@ -1,17 +1,14 @@
-// Lip-sync timing (#1031): a voice take's `line.json` sits beside its audio file, in the shape
-// `@asset-studio/formats` 0.5.0 calls `LineJson`.
+// Lip-sync timing (#1031): an older voice take's `line.json` sits beside its audio file.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makePacks } from "./fixtures.ts";
 import {
-  importMedia,
   lineTimingFile,
   loadStudioPack,
   parseLineJson,
   type Renderer,
   renderAsset,
-  renderPack,
 } from "./index.ts";
 
 let packs: ReturnType<typeof makePacks>;
@@ -49,7 +46,7 @@ const speaks =
   };
 
 describe("parseLineJson", () => {
-  it("accepts asset-studio's line.json", () => {
+  it("accepts a line.json", () => {
     expect(parseLineJson(line())).toEqual(line());
   });
 
@@ -124,40 +121,5 @@ describe("voice renders and line.json", () => {
     expect(readFileSync(join(packs.base, "voice/hall-voice-2.2.line.json"), "utf8")).toBe(
       "earlier",
     );
-  });
-
-  it("a pack render records timing, and drops a stale file the renderer did not write", async () => {
-    mkdirSync(join(packs.base, "voice"), { recursive: true });
-    writeFileSync(join(packs.base, "voice/hall-voice-1.line.json"), "stale");
-    const pack = await loadStudioPack(packs.base);
-    const result = await renderPack(pack, speaks(undefined), { only: "voice" });
-    expect(result.failed).toEqual([]);
-    expect(result.made.map((made) => made.id)).toContain("hall-voice-1");
-    expect(existsSync(join(packs.base, "voice/hall-voice-1.line.json"))).toBe(false);
-  });
-
-  it("a pack render fails an asset whose timing is invalid and leaves it missing", async () => {
-    const pack = await loadStudioPack(packs.base);
-    const result = await renderPack(pack, speaks({ lineId: "x" }), { only: "voice" });
-    expect(result.made).toEqual([]);
-    expect(result.failed).toContainEqual(
-      expect.objectContaining({ id: "hall-voice-1", code: "PS-LINE-1" }),
-    );
-    expect(assetsOf(packs.base)["hall-voice-1"]?.file).toBeUndefined();
-    // No audio is left for a later render to take for its own.
-    expect(existsSync(join(packs.base, "voice/hall-voice-1.ogg"))).toBe(false);
-    const next = await renderPack(pack, async () => {}, { only: "voice" });
-    expect(next.made).toEqual([]);
-  });
-
-  it("imports the line.json that comes with an imported line", async () => {
-    const from = join(packs.root, "from");
-    mkdirSync(from);
-    writeFileSync(join(from, "hall-voice-1.wav"), "take");
-    writeFileSync(join(from, "hall-voice-1.line.json"), JSON.stringify(line()));
-    const pack = await loadStudioPack(packs.base);
-    const result = await importMedia(pack, from, { only: "voice" });
-    expect(result.made.map((made) => made.id)).toEqual(["hall-voice-1"]);
-    expect(existsSync(join(packs.base, "voice/hall-voice-1.line.json"))).toBe(true);
   });
 });

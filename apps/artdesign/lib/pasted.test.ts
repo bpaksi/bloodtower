@@ -44,6 +44,9 @@ it("reads every kind of take, and one clip for all of them", () => {
 });
 
 it("keeps the good takes beside the bad ones, and says what is wrong with each", () => {
+  const stack = (more: object) => ({
+    files: ["Sky", "Road", "Trees"].map((name) => ({ name, file: "s.png", ...more })),
+  });
   const cases: [object, RegExp][] = [
     [{ file: "a.png", files: [] }, /exactly one of/],
     [{}, /exactly one of/],
@@ -52,6 +55,9 @@ it("keeps the good takes beside the bad ones, and says what is wrong with each",
       { files: ["Sky", "Sky", "Road"].map((name) => ({ name, file: "s.png" })) },
       /have the same name/,
     ],
+    [stack({ foot: 1.2 }), /foot that is not a height/],
+    [stack({ foot: "low" }), /foot that is not a height/],
+    [stack({ ground: { top: 0.4 } }), /ground without its top, far and near/],
     [{ parts: [{ part: "a", file: "a.wav", words: "W-winter" }] }, /“words” does not belong/],
     [{ parts: [{ part: "a", file: "a.wav", who: "tomas" }] }, /“who” does not belong/],
     [{ file: "a.png", status: "final" }, /“status” does not belong/],

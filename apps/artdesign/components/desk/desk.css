@@ -212,6 +212,7 @@
 /* The timeline */
 .score {
   display: grid;
+  container-type: inline-size;
   grid-template-rows: 54px minmax(0, 1fr);
   min-height: 0;
   background: var(--dock);
@@ -254,6 +255,24 @@
   width: 84px;
   accent-color: var(--ink);
 }
+/* On a narrow desk the slider says enough without its word. */
+@container (max-width: 600px) {
+  .score-bar {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .score-bar time {
+    min-width: 58px;
+    margin-left: 2px;
+  }
+  .score-bar label {
+    gap: 0;
+    font-size: 0;
+  }
+  .score-bar input {
+    width: 56px;
+  }
+}
 .desk select {
   height: 34px;
   padding: 0 8px;
@@ -266,7 +285,7 @@
 }
 .lanes {
   display: grid;
-  grid-template-columns: 138px minmax(0, 1fr);
+  grid-template-columns: 152px minmax(0, 1fr);
   min-width: 100%;
 }
 .lane-names {

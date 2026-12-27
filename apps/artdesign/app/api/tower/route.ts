@@ -53,7 +53,8 @@ export async function GET(request: Request): Promise<Response> {
 /**
  * POST { action }. For the Tower itself: "connect", "calibrate", "disconnect", or "set" with a
  * delayMs or a volume. For a beat, with { window, run }: "play", "send", "restore", "flash",
- * "alive", "missed", "finish" and "rest". And "stage", a problem in the full-screen window.
+ * "alive", "missed", "finish" and "rest", and "try" for one light or sound, whose answer says in
+ * `outcome` whether the Tower took it. And "stage", a problem in the full-screen window.
  */
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -89,6 +90,11 @@ export async function POST(request: Request): Promise<Response> {
           numberField(body, "dueAt"),
         );
         break;
+      case "try": {
+        const clip = stringField(body, "clip").slice(0, 120);
+        const outcome = await desk.runs.tryOut(...from(), clip, body.command);
+        return Response.json({ ...desk.view(), outcome });
+      }
       case "restore":
         desk.runs.restore(...from());
         break;

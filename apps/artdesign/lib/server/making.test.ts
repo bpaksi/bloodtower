@@ -464,6 +464,60 @@ describe("a stack", () => {
     await expect(start({ again: "Moon", files: [] })).rejects.toThrow();
   });
 
+  it("keeps its ground and what stands on it, from the paste to the pack and with one image made again", async () => {
+    const ground = { top: 0.4, far: 0.02, near: 0.2 };
+    const rooted = [
+      { name: "Sky", file: "1.png", travel: 0.02 },
+      { name: "Road", file: "2.png", ground },
+      { name: "Trees", file: "3.png", foot: 0.7 },
+    ];
+    const { run } = await made();
+    const clip = await clipFor("picture");
+    const [sliding, footless, take] = await paste(
+      block(run, clip, [
+        { files: rooted.map((one, at) => (at === 2 ? { ...one, travel: 0.3 } : one)), ...by },
+        { files: rooted.map(({ ground: _, ...one }) => one), ...by },
+        { files: rooted, ...by },
+      ]),
+    );
+    expect(sliding?.why).toMatch(/"Trees" travels 0.3, and the ground takes it 0.11/);
+    expect(footless?.why).toMatch(/no image of the stack is the ground/);
+    await adopt(packs.root, packs.config, target, take?.take?.id ?? "", entry(), false);
+    const written = [
+      { name: "Sky", file: expect.any(String), travel: 0.02 },
+      { name: "Road", file: expect.any(String), ground },
+      { name: "Trees", file: expect.any(String), foot: 0.7 },
+    ];
+    expect(entry().stack).toEqual(written);
+    const { errors } = await compileOpenPack(packs.config, PACK);
+    expect(errors.map((issue) => issue.path)).toEqual(["assets.wind.file"]);
+
+    // Approved with this ground, and not with another.
+    const seen = async () =>
+      (await releaseSnapshot(await openWorkspace(packs.config, PACK))).revisions[target.row];
+    const before = await seen();
+    const pack = read();
+    pack.assets["keep-bg"].stack[1].ground = { ...ground, near: 0.1 };
+    writeFileSync(file(), JSON.stringify(pack));
+    expect(await seen()).not.toBe(before);
+    pack.assets["keep-bg"].stack[1].ground = ground;
+    writeFileSync(file(), JSON.stringify(pack));
+
+    const hand = await bringTake(packs.root, packs.config, {
+      pack: PACK,
+      beat: "road",
+      clip,
+      file: new File([new Uint8Array(await paint(1920, 1080, "#040", true))], "n.png"),
+      layer: "Trees",
+    });
+    const old = entry().stack.map((layer: { file: string }) => layer.file);
+    const { rows } = await openWorkspace(packs.config, PACK);
+    const now = rows.find((row) => row.key === target.row)?.value;
+    await adopt(packs.root, packs.config, target, hand.id, now, false);
+    expect(entry().stack).toEqual(written);
+    expect(entry().stack[2].file).not.toBe(old[2]);
+  });
+
   it("can be brought in by hand, one file for each image", async () => {
     const clip = await clipFor("picture");
     const image = (bytes: Buffer) => new File([new Uint8Array(bytes)], "same name.png");
@@ -544,4 +598,105 @@ it("clears old results only when everything in them was pasted", async () => {
     true,
     false,
   ]);
+});
+
+describe("a mask", () => {
+  const mask = { pack: PACK, row: "assets:lake" };
+  const masks = () => candidates(packs.root, mask);
+  beforeEach(() =>
+    change((pack) => {
+      pack.assets.lake = { type: "atomic", kind: "image", mask_of: "keep-bg" };
+      pack.assets.road.clips.push({
+        id: "w1",
+        track: "visual",
+        kind: "water",
+        picture: "p1",
+        mask: "lake",
+        strength: 1,
+        speed: 1,
+      });
+    }),
+  );
+  const water = (more: Partial<Ask> = {}) =>
+    start({
+      clip: "w1",
+      part: "mask",
+      want: "The lake, and not the shore",
+      files: ["piece:assets:keep-bg"],
+      ...more,
+    });
+  const use = async (id: string) => {
+    const { value } = (await openWorkspace(packs.config, PACK)).rows.find(
+      (row) => row.key === mask.row,
+    ) ?? { value: undefined };
+    return adopt(packs.root, packs.config, mask, id, value, false);
+  };
+
+  it("is asked for with its painting, and says what a mask is", async () => {
+    await expect(water({ files: [] })).rejects.toThrow(/drawn on “.*”, so it has to go/);
+    const { prompt, folder } = await water();
+    expect(prompt).toContain("Clip: w1 (mask, Water, its mask)");
+    expect(prompt).toContain("The lake, and not the shore");
+    expect(prompt).toContain("white where the effect shows");
+    expect(readFileSync(join(folder, "given/1.png"))).toEqual(painting);
+    const list = await offered(packs.root, packs.config, {
+      pack: PACK,
+      beat: "road",
+      clip: "w1",
+      stack: false,
+      part: "mask",
+    });
+    expect(list.map(({ key, needed }) => [key, needed])).toEqual([["piece:assets:keep-bg", true]]);
+  });
+
+  it("is refused in another size than its painting, pasted or brought in", async () => {
+    const { run, put } = await water();
+    put("small.png", small);
+    put("lake.png", near);
+    const results = await paste(
+      block(run, "w1", [
+        { ...by, file: "small.png" },
+        { ...by, file: "lake.png" },
+      ]),
+    );
+    expect(results[0]?.why).toMatch(/800 × 450, and its painting is 1920 × 1080/);
+    expect(results[1]?.take?.made?.painting).toBeDefined();
+    expect((await masks()).length).toBe(1);
+    await expect(
+      bringTake(packs.root, packs.config, {
+        pack: PACK,
+        beat: "road",
+        clip: "w1",
+        part: "mask",
+        file: new File([new Uint8Array(small)], "small.png"),
+      }),
+    ).rejects.toThrow(/same size/);
+  });
+
+  it("goes into the pack as a draft, and the present one goes with the next prompt", async () => {
+    const take = await bringTake(packs.root, packs.config, {
+      pack: PACK,
+      beat: "road",
+      clip: "w1",
+      part: "mask",
+      file: new File([new Uint8Array(near)], "lake.png"),
+    });
+    await use(take.id);
+    expect(read().assets.lake).toMatchObject({ mask_of: "keep-bg", status: "draft" });
+    const { prompt } = await water({ files: ["piece:assets:keep-bg", "piece:assets:lake"] });
+    expect(prompt).toContain("The mask it has now");
+  });
+
+  it("cannot be used once its painting is another one, also of the same size", async () => {
+    const take = await bringTake(packs.root, packs.config, {
+      pack: PACK,
+      beat: "road",
+      clip: "w1",
+      part: "mask",
+      file: new File([new Uint8Array(near)], "lake.png"),
+    });
+    writeFileSync(join(packs.storyDir, "img/keep.png"), await paint(1920, 1080, "#654"));
+    await expect(use(take.id)).rejects.toThrow(/painting changed after this mask/);
+    expect(read().assets.lake.file).toBeUndefined();
+  });
 });
