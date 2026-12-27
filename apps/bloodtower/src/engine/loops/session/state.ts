@@ -195,6 +195,8 @@ export type ShellState = {
   setSerial: number;
   /** The Game settings row the TV has in focus (#1180), or null for the first. Not kept. */
   settingFocus: string | null;
+  /** Game settings explicitly picked on an iPad this pass (#1095). Not kept in saves. */
+  chosenSettings: string[];
   /**
    * Help on the TV (#1180): the sheet, the iPad that asked, and the screen it was asked on. It goes
    * when that screen does, when its iPad leaves, or when any iPad closes it. Not kept.
@@ -355,6 +357,7 @@ export const initialShellState = (input: {
     settingValues: {},
     setSerial: 0,
     settingFocus: null,
+    chosenSettings: [],
     sharedHelp: null,
     skullCount: null,
     devices: new Set(),

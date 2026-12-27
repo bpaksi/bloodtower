@@ -216,4 +216,85 @@ describe("party size and pick heroes", () => {
     expect(current.focusStoryId).toBe("dracula");
     expect(current.settingValues).toEqual({});
   });
+
+  it("tracks chosenSettingIds only on explicit set-setting picks (#1095)", () => {
+    boot();
+    enter();
+    run([press("continue-pick-story-test", "continue")]);
+    expect(current.screen).toBe("game-settings");
+    expect(projectShellView(current).chosenSettingIds).toBeUndefined();
+
+    // Focusing a setting, another iPad joining, or opening/closing Help does not mark it chosen.
+    current = stepShell(current, {
+      kind: "focus-setting",
+      v: 1,
+      deviceId: "ipad-0",
+      settingId: "hints",
+    }).state;
+    current = stepShell(current, { kind: "device-join", v: 1, deviceId: "ipad-1" }).state;
+    current = stepShell(current, {
+      kind: "shared-help",
+      v: 1,
+      deviceId: "ipad-1",
+      screen: "story-settings",
+    }).state;
+    current = stepShell(current, {
+      kind: "shared-help",
+      v: 1,
+      deviceId: "ipad-1",
+      screen: null,
+    }).state;
+    current = stepShell(current, {
+      kind: "gear",
+      v: 1,
+      deviceId: "ipad-1",
+      action: "open",
+      item: "lookup",
+    }).state;
+    current = stepShell(current, {
+      kind: "gear",
+      v: 1,
+      deviceId: "ipad-1",
+      action: "done",
+    }).state;
+    expect(projectShellView(current).chosenSettingIds).toBeUndefined();
+
+    // Picking Party size records party-size; focusing Hints does not record hints.
+    current = stepShell(current, {
+      kind: "set-setting",
+      v: 1,
+      deviceId: "ipad-0",
+      settingId: "party-size",
+      optionId: "n-3",
+    }).state;
+    current = stepShell(current, {
+      kind: "focus-setting",
+      v: 1,
+      deviceId: "ipad-0",
+      settingId: "hints",
+    }).state;
+    expect(projectShellView(current).chosenSettingIds).toEqual(["party-size"]);
+
+    // Picking the default Hints On records hints without bumping setSerial.
+    const serialBefore = current.setSerial;
+    const defaultPick = stepShell(current, {
+      kind: "set-setting",
+      v: 1,
+      deviceId: "ipad-0",
+      settingId: "hints",
+      optionId: "on",
+    });
+    current = defaultPick.state;
+    expect(current.setSerial).toBe(serialBefore);
+    expect(defaultPick.effects.some((effect) => effect.kind === "view-refresh")).toBe(true);
+    expect(projectShellView(current).chosenSettingIds).toEqual(["party-size", "hints"]);
+
+    // Back from claim-heroes keeps chosenSettingIds; Back to pick-story clears it.
+    run([press("continue-game-settings", "continue")]);
+    expect(current.screen).toBe("claim-heroes");
+    run([press("back-claim-heroes", "back")]);
+    expect(projectShellView(current).chosenSettingIds).toEqual(["party-size", "hints"]);
+    run([press("back-game-settings", "back"), press("continue-pick-story-test", "continue")]);
+    expect(projectShellView(current).chosenSettingIds).toBeUndefined();
+  });
 });

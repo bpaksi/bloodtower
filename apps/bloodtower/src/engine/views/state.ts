@@ -402,6 +402,8 @@ export type ViewState = {
   settings?: ViewSetting[];
   /** Game settings only (#1180): the row the TV has in focus, and the story the rows belong to. */
   settingFocus?: string;
+  /** Game settings only (#1095): setting ids explicitly picked on an iPad this pass. */
+  chosenSettingIds?: string[];
   storyTitle?: string;
   /** The help on the TV, and the iPad that asked for it (#1180). */
   help?: SharedHelp | null;

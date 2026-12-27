@@ -1642,6 +1642,8 @@ export const boardViewPayloadSchema = z
     storyTitle: z.string().min(1).max(120).optional(),
     settings: z.array(settingSchema).max(8).optional(),
     settingFocus: z.string().min(1).max(64).optional(),
+    /** Game settings only (#1095): setting ids explicitly picked on an iPad this pass. */
+    chosenSettingIds: z.array(z.string().min(1).max(64)).max(8).optional(),
     /** Help an iPad put on the TV (#1180). */
     /** The TV shows the words and has no use for whose iPad asked. */
     help: sharedHelpSchema.omit({ by: true }).optional(),
