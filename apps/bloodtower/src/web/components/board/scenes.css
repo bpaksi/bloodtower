@@ -84,6 +84,26 @@
   overflow: hidden;
 }
 
+/* The still shows through until the player has every picture of its own. */
+.bt-live-canvas > .stage-player {
+  background: none;
+}
+
+/*
+ * A player always crops round the middle. One whose picture is taller than the frame takes the
+ * picture's own shape here, from the top, so the foot is cut and never the head (#1412).
+ */
+.bt-live-picture[data-framed="top"] {
+  overflow: hidden;
+}
+
+.bt-live-picture[data-framed="top"] > .bt-live-canvas {
+  inset: 0 0 auto;
+  width: 100%;
+  min-height: 100%;
+  aspect-ratio: var(--picture-shape, auto);
+}
+
 /* The still under it is covered, so its own drift would be work nobody sees. */
 .bt-live-picture[data-live="playing"] > .bt-scene-painting img {
   animation: none;
@@ -789,6 +809,10 @@
   scale: 1.1;
   transform-origin: 50% 42%;
   animation: bt-lunge-live 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.bt-battle[data-boss][data-battle-beat="round-lost"] .bt-live-canvas {
+  transform-origin: 50% 0;
 }
 
 @keyframes bt-lunge-live {

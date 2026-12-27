@@ -43,7 +43,7 @@ const lost = (error: unknown): void => {
   // The next blow asks for it again.
   bytes = null;
   void reportPageLog({
-    level: "warn",
+    level: "error",
     code: HIT_SOUND_LOST,
     message: `The battle's hit sound did not play: ${error instanceof Error ? error.message : String(error)}`,
     source: "board",

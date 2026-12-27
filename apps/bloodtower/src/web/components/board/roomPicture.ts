@@ -114,7 +114,8 @@ const TOWER_ROOM_BEATS: Record<TowerScene["view"], readonly string[]> = {
   shrine: ["tower.shrine"],
   stairs: ["tower.stairs"],
   trap: ["tower.trap"],
-  battle: ["tower.door", "finale.approach"],
+  // A guard may stand behind the next door of a shrine they did not rest at: no beat between.
+  battle: ["tower.door", "finale.approach", "tower.shrine"],
   warden: ["tower.warden.arrive"],
 };
 

@@ -1,17 +1,21 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RuntimeAsset } from "@dark-tower/pack-core";
+import type { RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
 import type { StageLibrary } from "@dark-tower/stage-player";
 import type { BattleScene, StageRoomView, TombScene } from "bloodtower-protocols";
 import { describe, expect, it } from "vitest";
 import { atmosphereLibrary } from "./LivePicture.tsx";
 import { battleRoomOf, foeInRoom, roomPictureOf, tombRoomOf, towerRoomOf } from "./roomPicture.ts";
 import {
+  bedsOf,
   drawnByPanel,
   holdStagePlaying,
   isStagePlaying,
+  type RoomBeds,
+  roomBedsAfter,
   setStagePlaying,
   soundOnlyLibrary,
+  stageLibraryFor,
 } from "./StageLayer.tsx";
 import { tombFacing } from "./TombBoard.tsx";
 
@@ -82,10 +86,43 @@ describe("one scene, two players: a panel draws it and the stage sounds it", () 
   it("gives the stage the sound, the lines and the Tower's clips only", () => {
     const heard = soundOnlyLibrary(library, "room");
     for (const id of ["room", "after"]) {
-      expect(tracksOf(heard, id)).toEqual(["dialogue", "ambience", "music", "effects", "tower"]);
+      expect(tracksOf(heard, id)).toEqual([
+        "picture",
+        "dialogue",
+        "ambience",
+        "music",
+        "effects",
+        "tower",
+      ]);
     }
     expect(soundOnlyLibrary(library, "bd.1")).toBe(library);
     expect(soundOnlyLibrary(library, null)).toBe(library);
+  });
+
+  it("puts black in place of the pictures, and every library knows it: it is still on the stage as the next beat comes on", () => {
+    const real = stageLibraryFor("test", { assets: library.assets } as unknown as RuntimePack, "");
+    const beat = soundOnlyLibrary(real, "room").assets.room;
+    const [cover] = beat?.type === "timeline" ? beat.clips : [];
+    const black = cover?.track === "picture" ? real.assets[cover.ref] : undefined;
+    const file = black?.type === "atomic" ? (black.file ?? "") : "";
+    expect(real.resolveUrl?.(file)).toMatch(/^data:image/);
+    expect(real.resolveUrl?.("one.webp")).toBe("/packs/test/media/one.webp");
+  });
+
+  it("rests the TV's own bed while a room's sounds, under a Listen and a fight too (#1409)", () => {
+    const rests = (...beats: [string, ("ambient" | "music")[]][]) =>
+      beats.reduce<RoomBeds>((held, [beat, brings]) => roomBedsAfter(held, beat, brings), new Map())
+        .size > 0;
+    expect(bedsOf(soundOnlyLibrary(library, "room"), "room")).toEqual(["ambient", "music"]);
+    expect(bedsOf(library, "bare")).toEqual([]);
+    const corridor: [string, ["ambient"]] = ["dungeon.corridor", ["ambient"]];
+    expect(rests(corridor)).toBe(true);
+    expect(rests(corridor, ["dungeon.listen.danger", []], ["battle.start", ["music"]])).toBe(true);
+    expect(rests(["battle.start", ["music"]], ["battle.victory", ["music"]])).toBe(false);
+    // Back on the road its sounds go on until another place brings its own.
+    expect(rests(corridor, ["day.end", []])).toBe(true);
+    expect(rests(corridor, ["space.arrive", ["ambient"]])).toBe(false);
+    expect(rests(["dungeon.enter", ["ambient"]], ["dungeon.exit", []])).toBe(false);
   });
 
   it("does so for the crawls and the battles, and leaves every other beat whole", () => {
@@ -119,6 +156,10 @@ describe("a view never wears another view's picture", () => {
     expect(towerRoomOf({ view: "battle", levelName: "basement" }, door)).toBe(door);
     expect(towerRoomOf({ view: "door", levelName: "main" }, door)).toBeNull();
     expect(towerRoomOf({ view: "shrine", levelName: "basement" }, door)).toBeNull();
+    // Straight from a shrine into a fight: the room they came from stays behind the foe.
+    const shrine = room({ beat: "tower.shrine", phase: "basement" });
+    expect(towerRoomOf({ view: "battle", levelName: "basement" }, shrine)).toBe(shrine);
+    expect(towerRoomOf({ view: "door", levelName: "basement" }, shrine)).toBeNull();
     const approach = room({ beat: "finale.approach" });
     expect(towerRoomOf({ view: "door", levelName: "basement" }, approach)).toBe(approach);
   });

@@ -33,6 +33,8 @@ export function HitCue({ scene, volume }: { scene: BattleScene; volume: number }
     const previous = seen.current;
     seen.current = key;
     if (previous === undefined || key === null || kind === null || previous === key) return;
+    // A muted board plays nothing, so it counts nothing.
+    if (volume === 0) return;
     plays.current += 1;
     mark.current?.setAttribute("data-cue-plays", String(plays.current));
     playHitCue(kind, volume, spoken);

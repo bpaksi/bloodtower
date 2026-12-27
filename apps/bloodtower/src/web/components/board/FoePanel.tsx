@@ -111,7 +111,10 @@ function FoeArt({
     );
   }
   if (room && foe.boss) {
-    return figure("beat", <RoomLivePicture picture={room} under={roomStill} fallback={painting} />);
+    return figure(
+      "beat",
+      <RoomLivePicture picture={room} head under={roomStill} fallback={painting} />,
+    );
   }
   if (room && !guardian && place !== "road") {
     return figure(
@@ -130,6 +133,7 @@ function FoeArt({
         playKey={file}
         library={library}
         beatRef="beat"
+        headOf={foe.boss ? packStillImageUrl(file) : null}
         under={painting}
       />
     ) : null,

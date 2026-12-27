@@ -7,8 +7,9 @@ import {
   type StageLibrary,
   StagePlayer,
 } from "@dark-tower/stage-player";
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { hasGraphicsCard } from "../../lib/graphicsCard.ts";
+import { reportPageLog } from "../../lib/pageLog.ts";
 import type { RoomPicture } from "./roomPicture.ts";
 import { holdStagePlaying, logStageError } from "./StageLayer.tsx";
 
@@ -22,6 +23,21 @@ import { holdStagePlaying, logStageError } from "./StageLayer.tsx";
 const JOIN_AFTER_MS = 1_500;
 
 const BEAT_MS = 60_000;
+
+/** This TV cannot draw living pictures at all. Once a page: it is the TV's, not the picture's. */
+export const LIVE_PICTURE_STILL = "live-picture-still";
+let stillTold = false;
+
+const tellStill = (): void => {
+  if (stillTold) return;
+  stillTold = true;
+  void reportPageLog({
+    level: "info",
+    code: LIVE_PICTURE_STILL,
+    message: "This browser has no graphics card to draw with, so rooms and foes stand still.",
+    source: "board",
+  });
+};
 
 /** A painting as the smallest living beat: mist over it, and sparks where a fire would throw them. */
 export function atmosphereLibrary(painting: string, sparks: boolean): StageLibrary {
@@ -53,6 +69,26 @@ export function atmosphereLibrary(painting: string, sparks: boolean): StageLibra
   return { assets };
 }
 
+/** The shape of a picture, for one that must keep its top. Null until it is known. */
+function useShape(url: string | null): number | null {
+  const [shape, setShape] = useState<{ url: string; ratio: number } | null>(null);
+  useEffect(() => {
+    if (url === null) return;
+    const image = new Image();
+    image.onload = () => {
+      if (image.naturalHeight > 0) {
+        setShape({ url, ratio: image.naturalWidth / image.naturalHeight });
+      }
+    };
+    // One that does not load is the player's and the still's to tell.
+    image.src = url;
+    return () => {
+      image.onload = null;
+    };
+  }, [url]);
+  return shape?.url === url ? shape.ratio : null;
+}
+
 export function LivePicture({
   id,
   playKey,
@@ -60,6 +96,7 @@ export function LivePicture({
   beatRef,
   elapsedMs = 0,
   foe,
+  headOf = null,
   under,
   fallback,
 }: {
@@ -72,6 +109,8 @@ export function LivePicture({
   beatRef: string;
   elapsedMs?: number;
   foe?: StageFoe | undefined;
+  /** The address of its picture, when that is a figure whose head must stay in the frame. */
+  headOf?: string | null;
   /** The still that shows under it while its own pictures load. */
   under: ReactNode;
   /** What shows when it cannot be drawn. Left out: `under`. */
@@ -80,7 +119,12 @@ export function LivePicture({
   const [lost, setLost] = useState<string | null>(null);
   // Read once: a later clock of the same picture starts nothing again.
   const [joined] = useState(() => (elapsedMs >= JOIN_AFTER_MS ? { playKey, elapsedMs } : null));
-  const live = lost !== playKey && hasGraphicsCard();
+  const shape = useShape(headOf);
+  const draws = hasGraphicsCard();
+  const live = lost !== playKey && draws;
+  useEffect(() => {
+    if (!draws) tellStill();
+  }, [draws]);
   useEffect(() => (live ? holdStagePlaying() : undefined), [live]);
   const failed = (message: string, code: StageErrorCode) => {
     logStageError(`${id}: ${message}`, code);
@@ -88,7 +132,13 @@ export function LivePicture({
     if (code !== "STAGE_SLOW") setLost(playKey);
   };
   return (
-    <div className="bt-live-picture" data-live-picture={id} data-live={live ? "playing" : "still"}>
+    <div
+      className="bt-live-picture"
+      data-live-picture={id}
+      data-live={live ? "playing" : "still"}
+      data-framed={headOf === null ? undefined : "top"}
+      style={shape === null ? undefined : ({ "--picture-shape": shape } as CSSProperties)}
+    >
       {live ? under : (fallback ?? under)}
       {live ? (
         <div className="bt-live-canvas" data-foe-cutout={foe?.ref}>
@@ -115,11 +165,14 @@ export function LivePicture({
 export function RoomLivePicture({
   picture,
   foe,
+  head = false,
   under,
   fallback,
 }: {
   picture: RoomPicture;
   foe?: StageFoe | undefined;
+  /** It shows a figure whose head must stay in the frame. */
+  head?: boolean;
   under: ReactNode;
   fallback?: ReactNode;
 }) {
@@ -131,6 +184,7 @@ export function RoomLivePicture({
       beatRef={picture.ref}
       elapsedMs={picture.elapsedMs}
       foe={foe}
+      headOf={head ? picture.still : null}
       under={under}
       fallback={fallback}
     />

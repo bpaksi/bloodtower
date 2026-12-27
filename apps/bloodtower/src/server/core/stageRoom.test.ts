@@ -1,8 +1,13 @@
-import type { RuntimePack } from "@dark-tower/pack-core";
+import { join } from "node:path";
+import type { RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
 import type { StageBeatView } from "bloodtower-protocols";
 import { describe, expect, it } from "vitest";
 import type { ShellState } from "../../engine/loops/session/state.ts";
+import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
+import { readCompiledPack } from "../pack/runtime.ts";
+import { loadStoryCatalog } from "./loadStories.ts";
 import { hasPictures, type MadeBeat, roomAfter, roomView, stageKeeps } from "./stageRoom.ts";
+import { boardOf, goOn, startDayOne, table } from "./tableKit.ts";
 
 /* The room the heroes stand in, kept on the TV while a Listen or a battle has the stage (#1409). */
 
@@ -24,6 +29,7 @@ const manifest = {
 
 const stateIn = (...loops: string[]) =>
   ({ loops: { stack: loops.map((loopId) => ({ loopId, local: {} })) } }) as unknown as ShellState;
+const inFight = (state: ShellState) => state.loops.stack.some((row) => row.loopId === "battle");
 const TOMB = stateIn("game", "tomb");
 const TOMB_FIGHT = stateIn("game", "tomb", "battle");
 const TOWER = stateIn("game", "tower");
@@ -72,6 +78,13 @@ describe("the room a crawl stands in", () => {
       [TOMB, unbound("battle.victory")],
     );
     expect(room?.beat).toBe("dungeon.corridor");
+  });
+
+  it("stays the Warden's arrival when he comes back wounded, in a phase with no beat", () => {
+    const back = made("boss.reveal", null, "2");
+    expect(
+      walk([TOWER, made("tower.warden.arrive")], [TOWER_FIGHT, back, made("battle.start")])?.beat,
+    ).toBe("tower.warden.arrive");
   });
 
   it("goes when the next room has no picture, so no room wears another's", () => {
@@ -131,5 +144,65 @@ describe("which beat of a step has the stage", () => {
     expect(lastOf(made("boss.reveal"), made("battle.start"))).toBe("boss.reveal");
     const spoken = { ...made("boss.reveal"), timeline: null };
     expect(lastOf(spoken, made("battle.start"))).toBe("battle.start");
+  });
+});
+
+const catalog = loadStoryCatalog(FIXTURE_PACKS_DIR);
+
+/** A table that fights on the road on day 1, in a story with a picture for it. */
+const roadFight = () => {
+  const { pack } = readCompiledPack(join(FIXTURE_PACKS_DIR, "test"), "test");
+  if (!pack) throw new Error("The fixture did not compile.");
+  const clip = { id: "p", track: "picture", ref: "foe.level-1", startMs: 0, durationMs: 900 };
+  const assets = {
+    ...pack.manifest.assets,
+    "t.fight": { type: "timeline", durationMs: 900, clips: [clip] },
+  } as unknown as Record<string, RuntimeAsset>;
+  const story = [{ id: "t-fight", beat: "battle.start", scope: {}, pool: { refs: ["t.fight"] } }];
+  const manifest = {
+    ...pack.manifest,
+    assets,
+    beats: { story, base: [] },
+  } as unknown as RuntimePack;
+  return table({
+    allowTestSeed: true,
+    playContent: catalog.defaultPlay as NonNullable<typeof catalog.defaultPlay>,
+    packs: () => [{ ...pack, manifest }],
+  });
+};
+
+describe("the room at the table", () => {
+  it("is on the TV in the fight, and gone after a quit and a Continue into the same fight", async () => {
+    const own = roadFight();
+    const session = await own.boot(catalog.stories);
+    const seat = await startDayOne(session);
+    await session.applyTestSeed("~test-event:foes~test-at:N-the-tundra");
+    const fighting = () => inFight(session.state());
+    for (let guard = 0; guard < 20 && !fighting(); guard += 1) {
+      // The chapter card and the day's moves each have a wait of their own.
+      const [wait] = own.timers;
+      if (wait) {
+        own.timers.delete(wait);
+        wait.fire();
+        await session.whenIdle();
+        continue;
+      }
+      const open = session.state().offered.filter((offer) => offer.open);
+      const row =
+        open.find((offer) => offer.promptId.endsWith("--fight")) ??
+        open.find((offer) => offer.actionId === "end-turn");
+      if (!row) throw new Error("Nothing is on offer before the fight.");
+      await seat.act(row.promptId, row.actionId);
+    }
+    expect(boardOf(session).stageRoom).toMatchObject({ beat: "battle.start", ref: "t.fight" });
+
+    await seat.act("menu-quit", "quit-story");
+    expect(session.state().screen).toBe("session");
+    expect(boardOf(session).stageRoom).toBeUndefined();
+
+    const again = await own.boot(catalog.stories);
+    await goOn(again);
+    expect(inFight(again.state())).toBe(true);
+    expect(boardOf(again).stageRoom).toBeUndefined();
   });
 });

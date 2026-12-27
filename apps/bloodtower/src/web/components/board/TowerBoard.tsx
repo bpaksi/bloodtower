@@ -171,6 +171,7 @@ function WardenPainting({ picture }: { picture: RoomPicture | null }) {
       {picture ? (
         <RoomLivePicture
           picture={picture}
+          head
           under={<ScenePainting file={picture.still} code={TOWER_PICTURE} still />}
           fallback={painting}
         />
@@ -180,6 +181,7 @@ function WardenPainting({ picture }: { picture: RoomPicture | null }) {
           playKey="warden"
           library={library}
           beatRef="beat"
+          headOf={packStillImageUrl(WARDEN_PAINTING)}
           under={painting}
         />
       )}

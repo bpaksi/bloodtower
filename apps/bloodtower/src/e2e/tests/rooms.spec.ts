@@ -48,9 +48,9 @@ const start = async (
   ...[browser, testInfo, options]: Parameters<typeof startGame>
 ): Promise<Game> => {
   const game = await startGame(browser, testInfo, {
+    onBoard: drawWithoutCard,
     ...options,
     packsDir: packs.packsDir,
-    onBoard: drawWithoutCard,
   });
   await actOn(game.pad, press(game.pad, "enter"));
   await expect(game.board.locator("[data-tower]")).toBeVisible({ timeout: WAIT_MS });
@@ -130,6 +130,15 @@ test("the Warden has the whole TV, and each phase its own beat", async ({ browse
     const his = await board.locator("[data-tower-painting]").boundingBox();
     expect(Math.abs((his?.width ?? 0) - (frame?.width ?? 0))).toBeLessThan(4);
     expect(Math.abs((his?.height ?? 0) - (frame?.height ?? 0))).toBeLessThan(4);
+    // His picture is taller than the frame: it is laid from the top, so his feet are cut, not his head.
+    const drawn = board.locator("[data-tower-painting] .bt-live-canvas");
+    await expect
+      .poll(async () => {
+        const box = await drawn.boundingBox();
+        return box === null ? null : Math.round((box.height / box.width) * 100);
+      })
+      .toBe(100);
+    expect(Math.abs(((await drawn.boundingBox())?.y ?? 0) - (his?.y ?? 0))).toBeLessThan(2);
     await shoot(testInfo, "live-warden-arrival", pad, board);
 
     await actOn(pad, press(pad, "fight"));
@@ -152,3 +161,69 @@ test("the Warden has the whole TV, and each phase its own beat", async ({ browse
     await closeAll(game);
   }
 });
+
+// The first TV has no graphics card: the panel shows its paintings. The second thinks it has one, and
+// drawing with it fails: the player shows its own pictures without the card, the foe among them.
+for (const { tv, tries, code, foe } of [
+  {
+    tv: "has no graphics card",
+    tries: false,
+    code: "live-picture-still",
+    foe: '[data-live="still"] .bt-foe-figure img',
+  },
+  {
+    tv: "cannot draw with its card",
+    tries: true,
+    code: "stage-gpu",
+    foe: "[data-foe-cutout] .stage-foe-carrier img",
+  },
+]) {
+  test(`#1403: a TV that ${tv} still shows the room and its foe, and says so once`, async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const logged: string[] = [];
+    const game = await start(browser, testInfo, {
+      seed: guardFirst(),
+      onChapterCard: "~test-tower-open",
+      onBoard: async (page) => {
+        // The page's log goes by the socket, or by a request while it has none.
+        page.on("websocket", (socket) =>
+          socket.on("framesent", ({ payload }) => logged.push(String(payload))),
+        );
+        page.on("request", (request) => {
+          if (request.method() === "POST") logged.push(request.postData() ?? "");
+        });
+        await page.addInitScript(() => {
+          HTMLCanvasElement.prototype.getContext = () => null;
+        });
+        if (tries) await drawWithoutCard(page);
+      },
+    });
+    const { board, pad } = game;
+    const panel = board.locator("[data-foe-painting]");
+    const loaded = (within: string) =>
+      panel
+        .locator(within)
+        .evaluateAll(
+          (images) =>
+            images.length > 0 &&
+            images.every((image) => (image as HTMLImageElement).naturalWidth > 0),
+        );
+    try {
+      const room = board.locator('[data-tower] [data-live-picture="tower.door"]');
+      await expect(room).toHaveAttribute("data-live", tries ? "playing" : "still", {
+        timeout: WAIT_MS,
+      });
+      await game.session.host.applyTestSeed("~test-battle:wounds=1+rolls=wwwwwwww");
+      await actOn(pad, press(pad, "open"));
+      await expect.poll(() => loaded(foe), { timeout: WAIT_MS }).toBe(true);
+      expect(await loaded(".bt-scene-painting img")).toBe(true);
+      await expect(panel.locator("canvas:visible")).toHaveCount(0);
+      await expect.poll(() => logged.filter((line) => line.includes(code)).length).toBe(1);
+      await shoot(testInfo, `basement-battle-${code}`, pad, board);
+    } finally {
+      await closeAll(game);
+    }
+  });
+}

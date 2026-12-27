@@ -21,7 +21,12 @@ import { createPortal } from "react-dom";
 import { reportAudioStartRefused } from "../../lib/audio/audioError.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
-import { type StageTimelineNow, setStageLine, setStageTimeline } from "./stageTimeline.ts";
+import {
+  type StageTimelineNow,
+  setRoomBed,
+  setStageLine,
+  setStageTimeline,
+} from "./stageTimeline.ts";
 
 /*
  * The Story board's StagePlayer (#956): the host resolves each engine beat against the bound
@@ -158,6 +163,14 @@ const withoutCaptionText = (
     ]),
   );
 
+/**
+ * One black dot over the whole stage: a held picture of the beat before would be drawn for nobody.
+ * Every library has it, because it is still on the stage as the beat after it comes on.
+ */
+const PANEL_COVER = "panel.cover";
+const BLACK =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='9'%3E%3Crect width='16' height='9'/%3E%3C/svg%3E";
+
 /** The library a compiled pack gives the StagePlayer, with its media on the host's pack route. */
 export const stageLibraryFor = (
   packId: string,
@@ -165,17 +178,22 @@ export const stageLibraryFor = (
   origin: string = pageServerOrigin(),
 ): StageLibrary => {
   const resolveUrl = (file: string) =>
-    `${origin}/packs/${encodeURIComponent(packId)}/media/${file
-      .split("/")
-      .map(encodeURIComponent)
-      .join("/")}`;
+    file === BLACK
+      ? file
+      : `${origin}/packs/${encodeURIComponent(packId)}/media/${file
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")}`;
   const batsAsset = manifest.assets["data.bats"];
   const batsUrl =
     batsAsset?.type === "atomic" && batsAsset.file !== undefined
       ? resolveUrl(batsAsset.file)
       : `${origin}${BASE_BATS_CONFIG_URL}`;
   return {
-    assets: withoutCaptionText(manifest.assets),
+    assets: {
+      ...withoutCaptionText(manifest.assets),
+      [PANEL_COVER]: { type: "atomic", kind: "image", file: BLACK },
+    },
     characters: manifest.characters,
     batsUrl,
     resolveUrl,
@@ -306,7 +324,10 @@ export const drawnByPanel = (beat: string): boolean =>
   /^(dungeon|tower)\./.test(beat) ||
   ["finale.approach", "battle.start", "boss.reveal", "boss.phase_change"].includes(beat);
 
-/** The library with the pictures taken out of a timeline, and of every one its endings lead to. */
+/**
+ * The library with black in place of the pictures of a timeline, and of every one its endings lead
+ * to. The black lies behind the panel that draws them, and lets the picture before it go.
+ */
 export const soundOnlyLibrary = (library: StageLibrary, ref: string | null): StageLibrary => {
   const start = ref === null ? undefined : planAsset(library, ref).timeline?.id;
   if (start === undefined) return library;
@@ -316,10 +337,19 @@ export const soundOnlyLibrary = (library: StageLibrary, ref: string | null): Sta
     if (beat?.type !== "timeline") continue;
     assets[id] = {
       ...beat,
-      clips: beat.clips.filter(
-        ({ track }) =>
-          track !== "picture" && track !== "camera" && track !== "visual" && track !== "mouth",
-      ),
+      clips: [
+        {
+          id: PANEL_COVER,
+          track: "picture",
+          ref: PANEL_COVER,
+          startMs: 0,
+          durationMs: beat.durationMs,
+        },
+        ...beat.clips.filter(
+          ({ track }) =>
+            track !== "picture" && track !== "camera" && track !== "visual" && track !== "mouth",
+        ),
+      ],
     };
   }
   return { ...library, assets };
@@ -331,7 +361,7 @@ const nowOf = (seq: number, timeline: Timeline): StageTimelineNow => {
   return {
     seq,
     lines: clips.some((clip) => clip.track === "dialogue"),
-    picture: clips.some((clip) => clip.track === "picture"),
+    picture: clips.some((clip) => clip.track === "picture" && clip.ref !== PANEL_COVER),
     line: null,
   };
 };
@@ -349,6 +379,42 @@ export const timelineNow = (
   if (plan?.timeline === undefined) return null;
   const at = positionAt(lookupIn(library), plan.timeline.id, elapsedMs);
   return nowOf(stage.seq, at?.timeline ?? plan.timeline.timeline);
+};
+
+type BedChannel = "ambient" | "music";
+/** The rooms' beds that sound now: the beat that brought each, by channel. */
+export type RoomBeds = ReadonlyMap<BedChannel, string>;
+
+/** The beds a beat brings, as a timeline or as steps. */
+export const bedsOf = (library: StageLibrary, ref: string | null): BedChannel[] => {
+  if (ref === null) return [];
+  const plan = planAsset(library, ref);
+  const clips = plan.timeline?.timeline.clips ?? [];
+  const brings = (channel: BedChannel, track: "ambience" | "music") =>
+    clips.some((clip) => clip.track === track) ||
+    plan.steps.some((step) => step[channel] !== undefined);
+  return [
+    ...(brings("ambient", "ambience") ? (["ambient"] as const) : []),
+    ...(brings("music", "music") ? (["music"] as const) : []),
+  ];
+};
+
+/**
+ * The rooms' beds after a beat, by the StagePlayer's own rule: a bed sounds on under every later beat
+ * that brings none on its channel, a Listen or a fight, and `x.exit` ends what `x.enter` began.
+ */
+export const roomBedsAfter = (
+  held: RoomBeds,
+  beat: string,
+  brings: readonly BedChannel[],
+): RoomBeds => {
+  const closed = beat.endsWith(".exit") ? beat.replace(/exit$/, "enter") : null;
+  const now = new Map([...held].filter(([, owner]) => owner !== closed));
+  for (const channel of brings) {
+    if (drawnByPanel(beat)) now.set(channel, beat);
+    else now.delete(channel);
+  }
+  return now;
 };
 
 export const logStageError = (
@@ -466,6 +532,18 @@ export function StageLayer({
     return () => setStageTimeline(null);
   }, [pinned, seq, ref]);
 
+  const roomBeds = useRef<RoomBeds>(new Map());
+  const beat = stage?.beat ?? null;
+  useEffect(() => {
+    // With no player on the page nothing it left sounds either.
+    roomBeds.current =
+      pinned && beat !== null && seq !== null
+        ? roomBedsAfter(roomBeds.current, beat, bedsOf(pinned, ref))
+        : new Map();
+    setRoomBed(roomBeds.current.size > 0);
+  }, [pinned, beat, seq, ref]);
+  useEffect(() => () => setRoomBed(false), []);
+
   const slot = useSyncExternalStore(subscribeStageSlot, getStageSlot, getServerStageSlot);
 
   if (!stage || !pinned || loaded?.packId !== stage.packId) return null;
@@ -493,9 +571,14 @@ export function StageLayer({
           setStagePlaying(false);
           onMoment?.("ended", stage.seq);
         }}
-        onTimeline={(now) =>
-          setStageTimeline(now === undefined ? null : nowOf(stage.seq, now.timeline))
-        }
+        onTimeline={(now) => {
+          setStageTimeline(now === undefined ? null : nowOf(stage.seq, now.timeline));
+          if (now === undefined) return;
+          // An ending may lead to a beat with a bed of its own.
+          const brings = bedsOf(pinned, now.id);
+          roomBeds.current = roomBedsAfter(roomBeds.current, stage.beat, brings);
+          setRoomBed(roomBeds.current.size > 0);
+        }}
         onLine={(line) => {
           const caption = line?.captionId && loaded.manifest.assets[line.captionId];
           setStageLine(

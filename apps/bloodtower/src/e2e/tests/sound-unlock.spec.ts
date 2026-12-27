@@ -21,6 +21,7 @@ declare global {
     __btAudio?: {
       contextState: AudioContextState | null;
       ambientPlaying: boolean;
+      bed: string | null;
       gains: { music: number; ambient: number; voice: number };
       muted: boolean;
       duck: number;

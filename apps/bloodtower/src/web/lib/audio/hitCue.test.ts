@@ -70,7 +70,7 @@ describe("the hit sound", () => {
     open(false);
     playHitCue("won", 1, false);
     await settle();
-    expect(logs).toMatchObject([{ level: "warn", code: HIT_SOUND_LOST }]);
+    expect(logs).toMatchObject([{ level: "error", code: HIT_SOUND_LOST }]);
     open();
     playHitCue("lost", 1, false);
     await settle();

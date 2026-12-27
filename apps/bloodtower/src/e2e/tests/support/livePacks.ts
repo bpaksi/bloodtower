@@ -33,7 +33,7 @@ const ROOMS = {
   "live.trap": room("painting.trap-pit", "amb.wild"),
   "live.basement": room("painting.keep-crypt~ahead-corridor", "amb.forest"),
   "live.main": room("painting.ch2-the-keep", "amb.mountains"),
-  "live.arrival": room("foe.warden~phase-1", "amb.wild"),
+  "live.arrival": room("live.tall-warden", "amb.wild"),
   "live.warden-1": room("foe.warden~phase-1", "amb.wild"),
   "live.warden-2": room("foe.warden~phase-2", "amb.forest"),
 } as const;
@@ -57,6 +57,12 @@ export const livePacks = () =>
       beats: { id: string; beat: string; scope: object; pool: { refs: string[] } }[];
     };
     Object.assign(pack.assets, ROOMS);
+    // As wide as it is high: taller than the TV's frame, so something of it must be cut.
+    pack.assets["live.tall-warden"] = {
+      type: "atomic",
+      kind: "image",
+      file: "assets/anchor.warden.png",
+    };
     for (const level of [1, 2, 3, 4]) {
       pack.assets[`foe.level-${level}~cutout`] = {
         type: "atomic",
@@ -81,12 +87,20 @@ export const drawWithoutCard = async (page: Page): Promise<void> => {
   await page.addInitScript(() => Object.assign(window, { __btDrawWithoutCard: true }));
 };
 
-/** The sounds that loop on the board now, by asset. One bed at a time is the rule. */
+/**
+ * The beds the board asks for now: the stage's looping sounds by asset, and the TV's own signature
+ * bed, which plays outside the page's elements. Asked, since a test machine may have no sound to play. One at a time is the rule.
+ */
 export const beds = (board: Page) =>
-  board
-    .locator(
-      'audio:is([data-channel="ambient"], [data-channel="ambience"]):not([data-status="fading-out"])',
-    )
-    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-asset-id")));
+  board.evaluate(() => [
+    ...[
+      ...document.querySelectorAll<HTMLAudioElement>(
+        'audio:is([data-channel="ambient"], [data-channel="ambience"])',
+      ),
+    ]
+      .filter((node) => node.dataset.status !== "fading-out")
+      .map((node) => node.dataset.assetId),
+    ...(window.__btAudio?.bed ? ["signature"] : []),
+  ]);
 
 export const canvases = (board: Page) => board.locator(".bt-v4-art canvas").count();
