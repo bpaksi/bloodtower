@@ -22,6 +22,31 @@
         { "name": "Stumps", "file": "art/road-stumps.webp", "foot": 0.9 }
       ]
     },
+    "painting.village-ambush": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "art/village-ambush.webp",
+      "status": "draft",
+      "lore": "Parallax and glow prototype: village lane with separately generated cutout raiders and foreground framing.",
+      "stack": [
+        { "name": "Storm sky and hills", "file": "art/village-back.webp", "travel": 0.02 },
+        {
+          "name": "Village cottages and road",
+          "file": "art/village-ground.webp",
+          "ground": { "top": 0.42, "far": 0.05, "near": 0.25 }
+        },
+        { "name": "Raiders", "file": "art/village-foe.webp", "foot": 0.82 },
+        { "name": "Fence and stone wall", "file": "art/village-fore.webp", "foot": 0.96 }
+      ]
+    },
+    "mask.village-windows": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "art/village-windows-mask.png",
+      "mask_of": "painting.village-ambush",
+      "status": "draft",
+      "lore": "Glow mask for the two lit amber cottage windows."
+    },
     "fire.campfire": {
       "type": "atomic",
       "kind": "image",
@@ -175,6 +200,89 @@
         }
       ],
       "ending": { "kind": "hold" }
+    },
+    "beat.village-ambush": {
+      "type": "timeline",
+      "durationMs": 16000,
+      "clips": [
+        {
+          "id": "village",
+          "track": "picture",
+          "ref": "painting.village-ambush",
+          "startMs": 0,
+          "durationMs": 16000
+        },
+        {
+          "id": "pan",
+          "track": "camera",
+          "picture": "village",
+          "startMs": 0,
+          "durationMs": 16000,
+          "move": "drift-right"
+        },
+        {
+          "id": "far-mist",
+          "track": "visual",
+          "kind": "mist",
+          "picture": "village",
+          "over": 0,
+          "place": { "x": 0, "y": 0.26, "width": 1, "height": 0.42 },
+          "color": "#6b6254",
+          "strength": 0.9
+        },
+        {
+          "id": "window-glow",
+          "track": "visual",
+          "row": 1,
+          "kind": "light",
+          "picture": "village",
+          "over": 1,
+          "mask": "mask.village-windows",
+          "strength": 1.7
+        },
+        {
+          "id": "road-fire",
+          "track": "visual",
+          "row": 2,
+          "kind": "fire",
+          "picture": "village",
+          "over": 1,
+          "art": "fire.campfire",
+          "place": { "x": 0.21, "y": 0.47, "width": 0.14, "height": 0.3 },
+          "foot": 0.75,
+          "strength": 1.1
+        },
+        {
+          "id": "road-sparks",
+          "track": "visual",
+          "row": 3,
+          "kind": "sparks",
+          "picture": "village",
+          "over": 1,
+          "place": { "x": 0.17, "y": 0.24, "width": 0.24, "height": 0.51 },
+          "foot": 0.75,
+          "strength": 1.2
+        },
+        {
+          "id": "near-mist",
+          "track": "visual",
+          "row": 4,
+          "kind": "mist",
+          "picture": "village",
+          "over": 2,
+          "place": { "x": 0, "y": 0.68, "width": 1, "height": 0.32 },
+          "color": "#6b6254",
+          "strength": 0.85
+        },
+        {
+          "id": "wind",
+          "track": "ambience",
+          "ref": "amb.wind",
+          "startMs": 0,
+          "durationMs": 16000
+        }
+      ],
+      "ending": { "kind": "hold" }
     }
   },
   "beats": [
@@ -185,6 +293,14 @@
       "pool": { "refs": ["beat.campfire"] },
       "context": "Night on the forest road. A campfire burns by the wayside and nobody is there. Wolves call, and the light at the Tower's doors wavers.",
       "notes": "Every living-beats slice is built and tested on this beat."
+    },
+    {
+      "id": "village-ambush",
+      "beat": "battle.start",
+      "scope": {},
+      "pool": { "refs": ["beat.village-ambush"] },
+      "context": "Raiders block a dark village lane at night. Cottage windows glow warmly while mist drifts behind and in front of them.",
+      "notes": "Prototype testing cutout-foe stacking over a parallax village ground with window glow masks, firelight rim-lighting, and layered mist."
     }
   ]
 }
