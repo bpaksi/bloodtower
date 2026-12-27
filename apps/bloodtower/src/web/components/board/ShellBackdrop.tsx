@@ -207,11 +207,13 @@ export function useBasePack(): BasePack | "failed" | null {
 }
 
 /**
- * What a page of the game's own shows behind its words (#1330, #1331): a beat of the base pack,
- * never the story's. The page itself never waits for it.
+ * Resolves a base-pack backdrop beat from an already-loaded `useBasePack()` state so a page
+ * that also reads the base pack for `shell.intro` never registers two failure loggers (#1333).
  */
-export function useShellBackdrop(beat: BackgroundBeatId): Shell {
-  const pack = useBasePack();
+export function useShellBackdropFromPack(
+  pack: BasePack | "failed" | null,
+  beat: BackgroundBeatId,
+): Shell {
   const [broken, setBroken] = useState<string | null>(null);
 
   const shell = useMemo((): Shell & { why?: string } => {
@@ -248,6 +250,14 @@ export function useShellBackdrop(beat: BackgroundBeatId): Shell {
     });
   }, [why]);
   return shell;
+}
+
+/**
+ * What a page of the game's own shows behind its words (#1330, #1331): a beat of the base pack,
+ * never the story's. The page itself never waits for it.
+ */
+export function useShellBackdrop(beat: BackgroundBeatId): Shell {
+  return useShellBackdropFromPack(useBasePack(), beat);
 }
 
 const pageSize = () => ({ width: window.innerWidth, height: window.innerHeight });
