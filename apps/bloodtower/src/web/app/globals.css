@@ -1250,10 +1250,12 @@ button:has(> :is(.bt-lead-name, .bt-why)) {
   margin-top: 0.75rem;
 }
 
-.bt-device .bt-choice-list [aria-pressed="true"] {
+.bt-device .bt-choice-list [aria-pressed="true"],
+.bt-device button[data-selected="true"] {
   background-color: #5e1212;
   background-image: none;
   color: #fff4d6;
+  border-color: var(--bt-candle, #f5c451);
 }
 
 .bt-help-shared {

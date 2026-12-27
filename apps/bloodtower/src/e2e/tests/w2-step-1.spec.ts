@@ -164,7 +164,7 @@ test(
       await expectStep(page, "Tower", "Use the Tower tonight?");
       const primary = mainOf(page).locator('[data-primary="true"]');
       await expect(primary).toHaveCount(1);
-      await expect(primary).toHaveAccessibleName("Use the Tower");
+      await expect(primary).toHaveAccessibleName("Select Tower");
       await expect(primary).toHaveAttribute("data-prompt-id", "tower-connect");
       const skip = mainOf(page).locator('[data-action="play-without-tower"]');
       await expect(skip).toHaveCount(1);

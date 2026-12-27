@@ -79,7 +79,7 @@ const opensBoard = (event: Event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (
     target?.closest(
-      '[data-action="sound"], [data-action="sound-toggle"], [data-sound-dialog], .bt-sound-backdrop',
+      '[data-action="sound"], [data-action="sound-toggle"], [data-action="fullscreen"], [data-fullscreen-status], [data-sound-dialog], .bt-sound-backdrop',
     )
   ) {
     return false;
@@ -155,6 +155,8 @@ export function TitleScreen() {
   const [introOpen, setIntroOpen] = useState(false);
   const [introState, setIntroState] = useState<IntroState>("idle");
   const [introError, setIntroError] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenNote, setFullscreenNote] = useState<string | null>(null);
   const [keeperPortraitSrc, setKeeperPortraitSrc] = useState<string | null>(null);
   const [keeperPortraitBroken, setKeeperPortraitBroken] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -164,6 +166,12 @@ export function TitleScreen() {
   useEffect(() => {
     setMac(macPointer());
     setKeeperPortraitSrc(`${keeperBaseUrl()}portrait.png`);
+    const syncFullscreen = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    syncFullscreen();
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
   }, []);
 
   const unlockMac = () => {
@@ -253,6 +261,49 @@ export function TitleScreen() {
       unlockMac();
     } else if (audio.running) audio.setMuted(true);
     else unlockMac();
+  };
+
+  const toggleFullscreen = () => {
+    setFullscreenNote(null);
+    const root = document.documentElement;
+    if (document.fullscreenElement) {
+      if (typeof document.exitFullscreen !== "function") {
+        setFullscreenNote("Full screen cannot be exited by this browser.");
+        return;
+      }
+      document.exitFullscreen().catch((error: unknown) => {
+        void reportPageLog({
+          level: "warn",
+          code: "fullscreen-exit",
+          message: `Exit full screen failed. ${error instanceof Error ? error.message : String(error)}`,
+          source: "board",
+          screen: "title",
+        });
+        setFullscreenNote("Could not leave full screen in this browser.");
+      });
+      return;
+    }
+    if (document.fullscreenEnabled === false || typeof root.requestFullscreen !== "function") {
+      void reportPageLog({
+        level: "warn",
+        code: "fullscreen-unavailable",
+        message: "Full screen API is unavailable or disabled in this browser.",
+        source: "board",
+        screen: "title",
+      });
+      setFullscreenNote("Full screen is not available in this browser.");
+      return;
+    }
+    root.requestFullscreen().catch((error: unknown) => {
+      void reportPageLog({
+        level: "warn",
+        code: "fullscreen-blocked",
+        message: `Full screen request was blocked. ${error instanceof Error ? error.message : String(error)}`,
+        source: "board",
+        screen: "title",
+      });
+      setFullscreenNote("Full screen was blocked by this browser.");
+    });
   };
 
   const onLevelChange = (channel: Channel, level: number) => {
@@ -348,7 +399,23 @@ export function TitleScreen() {
           <button type="button" className="bt-title-sound" data-action="sound" onClick={openSound}>
             Levels
           </button>
+          <button
+            type="button"
+            className="bt-title-sound"
+            data-action="fullscreen"
+            aria-pressed={isFullscreen}
+            onClick={toggleFullscreen}
+          >
+            {/* @bt-visual-ignore: browser fullscreen state, not screen variant */}
+            {isFullscreen ? "Exit full screen" : "Full screen"}
+          </button>
         </div>
+        {/* @bt-visual-ignore: browser capability notice shown only when Full screen is blocked */}
+        {fullscreenNote ? (
+          <p className="bt-title-fullscreen-note" role="status" data-fullscreen-status="">
+            {fullscreenNote}
+          </p>
+        ) : null}
       </div>
       {introOpen ? (
         <div
@@ -425,6 +492,7 @@ export function TitleScreen() {
       {soundOpen ? (
         <SoundDialog
           levels={audio.levels}
+          muted={audio.muted}
           onLevelChange={onLevelChange}
           onTest={(channel) => {
             if (!macPointer()) return;
