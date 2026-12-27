@@ -443,7 +443,11 @@ const eventResultSchema = z.discriminatedUnion("kind", [
     counterHeroId: heroIdSchema,
     counterName: z.string().min(1).max(80),
   }),
-  z.strictObject({ kind: z.literal("rumour") }),
+  z.strictObject({
+    kind: z.literal("rumour"),
+    detourId: z.string().nullable().optional(),
+    line: z.string().nullable().optional(),
+  }),
   z.strictObject({ kind: z.literal("hit-points"), amount: z.number().int().min(-99).max(99) }),
   z.strictObject({ kind: z.literal("lose-turn") }),
   z.strictObject({ kind: z.literal("went-around"), amount: z.number().int().min(-99).max(99) }),
@@ -605,6 +609,12 @@ const battleHeroSchema = z.strictObject({
   picked: z.boolean(),
   /** What the pick is, for the summary line "{hero}: {action}" (Copy `pick.summary`). */
   pickLabel: z.string().min(1).max(60).nullable(),
+  /** Committed pick kind while `stage === "actions"` (for iPad local odds preview, #1399/#1401). */
+  pickKind: z.enum(["attack", "guard", "spell", "spend"]).optional(),
+  /** Wild value of the committed `spend` card while `stage === "actions"`. */
+  pickWild: z.number().int().min(1).max(99).optional(),
+  /** Effective attack strength of this hero (fight + counted Advantages, Cursed cap applied). */
+  fight: z.number().int().min(0).max(999).optional(),
   canGuard: z.boolean(),
   spells: z
     .array(
@@ -654,6 +664,23 @@ const battleBeatSchema = z.strictObject({
     .optional(),
   /** A lost round whose card was a Howl: the wounds the foe regrew (DEC-557). */
   regrown: z.number().int().min(0).max(999).optional(),
+  /** All heroes who attacked on a won round, in seat order (empty on a spell kill). */
+  attackers: z.array(heroIdSchema).max(16).optional(),
+  /** True when a guarding hero intercepted a lost round's attack (DEC-319, DEC-556). */
+  guarded: z.boolean().optional(),
+  /** Other standing heroes shielded when a Guard intercepted a Sweep (DEC-319, DEC-557). */
+  shieldedHeroIds: z.array(heroIdSchema).max(16).optional(),
+  /** Total wounds cut by spells in this round (DEC-123, DEC-643). */
+  spellCut: z.number().int().min(0).max(999).optional(),
+  /** The weakest spell cancelled by the foe's Ward this round (DEC-908). */
+  wardCancelled: z
+    .strictObject({
+      heroId: heroIdSchema,
+      spell: z.enum(["magic_missile", "lightning", "fireball"]),
+    })
+    .optional(),
+  /** True when spells alone felled the foe before a roll or card (DEC-643). */
+  bySpell: z.literal(true).optional(),
   /**
    * The Tower's adversary only (C5/08): the phase his painting shows while this beat is on, so the
    * painting changes with the "boss-phase" beat and not before it.
@@ -719,10 +746,14 @@ const battleEndSchema = z.strictObject({
 export const battleSceneSchema = z.strictObject({
   /** One id per battle, so the board plays the horn once per battle, never on a reload. */
   battleId: z.string().min(1).max(120),
+  /** Where the battle is happening, in words (no map on TV). */
+  place: z.string().min(1).max(120).optional(),
   groupId: z.string().min(1).max(80),
   /** `choice`: Fight or Retreat; `actions`: the round picks; `beat`: a result shows; `closed`: over. */
   stage: z.enum(["choice", "actions", "retreat-guard", "beat", "closed"]),
   round: z.number().int().min(0).max(999),
+  /** DEC-312: rough read of the current round's odds in words, never a percent. */
+  odds: z.enum(["Grim", "Even", "Good"]).optional(),
   canRetreat: z.boolean(),
   /** DEC-680: the guard asked whether they cover a retreat's last attack, in `retreat-guard`. */
   guard: heroIdSchema.nullable(),
@@ -739,6 +770,11 @@ export const battleSceneSchema = z.strictObject({
     start: z.number().int().min(0).max(999),
     /** Two chips from DEC-068's set, read from the foe entry (DEC-579). */
     traits: z.array(z.string().min(1).max(20)).max(2),
+    /** DEC-908: whether this foe has Ward and whether it has already cancelled a spell. */
+    ward: z.boolean().optional(),
+    wardUsed: z.boolean().optional(),
+    /** DEC-553: Colossus halves each surviving spell cut, rounded down. */
+    colossus: z.boolean().optional(),
     /** The Tower's adversary only: the phase and what is left of their deck (DEC-567, DEC-909). */
     boss: z
       .strictObject({
@@ -817,6 +853,24 @@ export const battleSceneSchema = z.strictObject({
   end: battleEndSchema.nullable(),
   /** The horn plays once at the battle's start (CUE-010). */
   horn: z.boolean(),
+  /** Flat spell cut values from battle tuning (for iPad local Finisher preview). */
+  spellCuts: z
+    .strictObject({
+      magic_missile: z.number().int().min(0).max(99),
+      lightning: z.number().int().min(0).max(99),
+      fireball: z.number().int().min(0).max(99),
+    })
+    .optional(),
+  /** Round odds parameters from battle tuning (for iPad local preview without duplicating constants). */
+  oddsTuning: z
+    .strictObject({
+      minPercent: z.number().int().min(0).max(100),
+      maxPercent: z.number().int().min(0).max(100),
+      heroesDivisor: z.number().int().min(1).max(99),
+      grimMax: z.number().min(0).max(1),
+      evenMax: z.number().min(0).max(1),
+    })
+    .optional(),
   /** The one standing Cursed hero's last round, for the dimmed row, or null. */
   lastRound: z
     .strictObject({
@@ -1078,6 +1132,52 @@ const tableBandSchema = z.strictObject({
   daysLeft: z.number().int().min(0).max(99).nullable().optional(),
   /** The coming night's drop only (Q-C3-19). */
   threat: z.number().int().min(0).max(9).nullable().optional(),
+  /** 1.0 Ruined Keep Warden roaming threat bar words (UI-053, #1165). */
+  wardenThreat: z.string().min(1).max(160).nullable().optional(),
+  /** MEC-034 .27: pending physical Warden token confirmation (#1161, #1164). */
+  wardenToken: z
+    .strictObject({
+      reason: z.enum(["enter", "move", "return"]),
+      title: z.string().min(1).max(120),
+      line: z.string().min(1).max(200),
+      promptId: z.string().min(1).max(120),
+    })
+    .nullable()
+    .optional(),
+  /** DEC-1003: unknown-count Warden arrival skull fallen check (#1161). */
+  wardenFallen: z
+    .strictObject({
+      spaceName: z.string().min(1).max(120),
+      prompt: z.string().min(1).max(200),
+      yesPromptId: z.string().min(1).max(120),
+      noPromptId: z.string().min(1).max(120),
+    })
+    .nullable()
+    .optional(),
+  /** UI-054: Warden Board strike Reveal and per-hero picks (#1164). */
+  wardenStrike: z
+    .strictObject({
+      packId: z.string().min(1).max(80).optional(),
+      spaceName: z.string().min(1).max(120),
+      title: z.string().min(1).max(120),
+      line: z.string().min(1).max(200),
+      hpLoss: z.number().int().min(1).max(20),
+      heroes: z
+        .array(
+          z.strictObject({
+            heroId: heroIdSchema,
+            heroName: z.string().min(1).max(80),
+            canCorrupt: z.boolean(),
+            picked: z.enum(["corruption", "hp"]).nullable(),
+            corruptPromptId: z.string().min(1).max(120).nullable(),
+            hpPromptId: z.string().min(1).max(120),
+            held: z.boolean(),
+          }),
+        )
+        .max(8),
+    })
+    .nullable()
+    .optional(),
   /** Public Tower mood from the skull reserve (DEC-971). Null when the reserve is unknown. */
   mood: z.enum(["watching", "hungry", "furious"]).nullable().optional(),
   phase: z.enum(DAY_PHASES).nullable().optional(),
@@ -1403,6 +1503,7 @@ export const PIECE_CHECK_STEP_IDS = [
   "foes",
   "broken-seals",
   "quest-tokens",
+  "warden",
   "drums",
   "trapped-skulls",
 ] as const;
@@ -1423,7 +1524,7 @@ const pieceCheckDrumSchema = z.strictObject({
 
 export const pieceCheckViewSchema = z.strictObject({
   stepId: z.enum(PIECE_CHECK_STEP_IDS),
-  stepNumber: z.enum(["1", "2", "3", "4", "4a", "5", "6"]),
+  stepNumber: z.enum(["1", "2", "3", "4", "4a", "4b", "5", "6"]),
   stepIndex: z.number().int().min(0).max(15),
   stepCount: z.number().int().min(1).max(16),
   title: z.string().min(1).max(120).nullable(),
@@ -1455,6 +1556,12 @@ export const pieceCheckViewSchema = z.strictObject({
     .optional(),
   /** Skulls landed that nobody reported (DEC-1003): a building not listed is not known, never 0. */
   skullCounts: z.literal("unavailable").optional(),
+  warden: z
+    .strictObject({
+      spaceId: z.string().min(1).max(80),
+      spaceName: z.string().min(1).max(80),
+    })
+    .optional(),
   foes: z
     .array(
       z.strictObject({
@@ -1585,6 +1692,8 @@ export const boardViewPayloadSchema = z
     storyTitle: z.string().min(1).max(120).optional(),
     settings: z.array(settingSchema).max(8).optional(),
     settingFocus: z.string().min(1).max(64).optional(),
+    /** Game settings only (#1095): setting ids explicitly picked on an iPad this pass. */
+    chosenSettingIds: z.array(z.string().min(1).max(64)).max(8).optional(),
     /** Help an iPad put on the TV (#1180). */
     /** The TV shows the words and has no use for whose iPad asked. */
     help: sharedHelpSchema.omit({ by: true }).optional(),

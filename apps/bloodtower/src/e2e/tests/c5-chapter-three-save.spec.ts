@@ -60,7 +60,7 @@ const startGame = async (pad: Page) => {
   await act(pad, "continue-pick-story-test", "continue");
   const size = pad.locator('button[data-setting="party-size"][data-option="n-1"]');
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, ["hero-a"]);
   await act(pad, "continue-claim-heroes", "continue");

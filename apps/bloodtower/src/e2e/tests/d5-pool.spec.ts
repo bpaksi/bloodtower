@@ -56,7 +56,7 @@ test.describe("D5 the pool pays", { tag: "@ipad-only" }, () => {
         `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
       );
       await size.click();
-      await expect(size).toHaveAttribute("aria-pressed", "true");
+      await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
       await act(pad, "continue-game-settings", "continue");
       await holdHeroesFromTest(pad, [...FOUR]);
       await act(pad, "continue-claim-heroes", "continue");

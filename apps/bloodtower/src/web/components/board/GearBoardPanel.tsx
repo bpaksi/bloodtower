@@ -112,7 +112,15 @@ export function GearBoardPanel({ gear }: { gear: GearView }) {
           stands. It costs no moves and nothing starts.
         </p>
       ) : null}
-      {gear.panel === "volume" ? <p>How loud should the tower be? Press one to hear it.</p> : null}
+      {gear.panel === "volume" ? (
+        <>
+          <p data-volume-scope="tower">
+            Sets the physical Tower’s speaker (not TV levels). Current Tower volume:{" "}
+            {gear.volume === undefined ? "unavailable" : `Volume ${gear.volume}`}.
+          </p>
+          <p>How loud should the tower be? Press one to hear it.</p>
+        </>
+      ) : null}
       {gear.panel === "tv-delay" ? (
         <>
           <p>Does the Tower come before the picture? Hold it back until they fit.</p>

@@ -1,7 +1,10 @@
+import { refsOf, type SourceAsset } from "../assets.ts";
+import { INTRO_BEAT, isBaseOnlyBeat } from "../beats/background.ts";
 import { campaignTowerUnlockIssues } from "../campaign.ts";
 import { flagCoverageIssues, type LintStory, type PackIssue, questShapeIssues } from "../lint.ts";
 import type { Quest } from "../quest.ts";
 import { sceneDataIssues } from "../scenes.ts";
+import type { SourceBasePack, SourcePack } from "../source.ts";
 import { NARRATOR_ID, partProblems } from "../talk.ts";
 import {
   endingRingIssues,
@@ -216,6 +219,149 @@ export function talkIssues(pack: MergedPack): CompileIssue[] {
         return found;
       }),
     ];
+  });
+}
+
+/** Every asset these reach, themselves included: pictures, masks, art, and where endings go. */
+function reachedFrom(assets: Record<string, SourceAsset>, refs: readonly string[]): Set<string> {
+  const reached = new Set<string>();
+  const open = [...refs];
+  for (let id = open.pop(); id !== undefined; id = open.pop()) {
+    if (reached.has(id) || !Object.hasOwn(assets, id)) continue;
+    reached.add(id);
+    const asset = assets[id];
+    if (asset === undefined) continue;
+    open.push(...refsOf(asset));
+    if (asset.type === "timeline" && asset.ending?.kind === "go-to") open.push(asset.ending.beat);
+  }
+  return reached;
+}
+
+const BACKGROUND_TRACKS = ["picture", "camera", "visual"];
+
+/**
+ * The backgrounds of the game's own pages (decision 0007). BG-1: a story leaves them and all they
+ * show alone, so it is judged by the story's own source and not by the merged pack. BG-2: each has
+ * one binding to one timeline of pictures and effects, so none can speak or reach the Tower.
+ */
+export function backgroundIssues(
+  source: SourcePack,
+  base: SourceBasePack | undefined,
+): CompileIssue[] {
+  const add = (rule: string, path: string, text: string) =>
+    issue("error", rule, "beat-background", source.id, path, `${rule}: ${text}`);
+  if (source.kind === "story") {
+    const shown = reachedFrom(
+      base?.assets ?? {},
+      (base?.beats ?? []).flatMap((one) => (isBaseOnlyBeat(one.beat) ? one.pool.refs : [])),
+    );
+    const touched = (where: string, entries: object, does: string) =>
+      Object.keys(entries).flatMap((id) =>
+        shown.has(id)
+          ? [add("BG-1", `${where}.${id}`, `a story ${does} ${id}, a base-only beat of the game.`)]
+          : [],
+      );
+    return [
+      ...source.beats.flatMap(({ id, beat }, index) =>
+        isBaseOnlyBeat(beat)
+          ? [add("BG-1", `beats.${index}`, `${id}: only the base pack binds ${beat}.`)]
+          : [],
+      ),
+      ...touched("overrides.assets", source.overrides.assets, "cannot change"),
+      ...touched("assets", source.assets, "cannot add to"),
+    ];
+  }
+  const { assets } = source;
+  const seen = new Set<string>();
+  const landingRef = source.beats.find((one) => one.beat === "shell.landing")?.pool.refs[0];
+  return source.beats.flatMap(({ id, beat, guard, pool }, index) => {
+    if (!isBaseOnlyBeat(beat)) return [];
+    const isIntro = beat === INTRO_BEAT;
+    const wrong = (text: string) => add("BG-2", `beats.${index}`, `${id}: ${text}`);
+    const found: CompileIssue[] = [];
+    if (seen.has(beat)) found.push(wrong(`${beat} is bound twice, and it has one beat.`));
+    seen.add(beat);
+    // The format itself refuses the other guards.
+    if (guard?.flag !== undefined) found.push(wrong(`${beat} plays before a game has flags.`));
+    const [ref] = pool.refs;
+    if (pool.refs.length !== 1 || ref === undefined) {
+      found.push(wrong(`${beat} plays one beat, and this names ${pool.refs.length}.`));
+    }
+    // A name the pack does not have is reported with its other references.
+    const first = ref !== undefined && Object.hasOwn(assets, ref) ? assets[ref] : undefined;
+    if (first !== undefined && first.type !== "timeline") {
+      found.push(wrong(`${ref} is no timeline.`));
+    }
+    if (first?.type === "timeline" && !first.clips.some((clip) => clip.track === "picture")) {
+      found.push(wrong(`${ref} has no picture.`));
+    }
+    if (isIntro) {
+      const stopAt = landingRef !== undefined && landingRef !== ref ? landingRef : undefined;
+      const reached = new Set<string>();
+      const open = [...pool.refs];
+      for (let cur = open.pop(); cur !== undefined; cur = open.pop()) {
+        if (reached.has(cur) || !Object.hasOwn(assets, cur)) continue;
+        reached.add(cur);
+        const asset = assets[cur];
+        if (asset === undefined) continue;
+        open.push(...refsOf(asset));
+        if (
+          asset.type === "timeline" &&
+          asset.ending?.kind === "go-to" &&
+          asset.ending.beat !== stopAt
+        ) {
+          open.push(asset.ending.beat);
+        }
+      }
+      for (const reachedId of reached) {
+        const asset = Object.hasOwn(assets, reachedId) ? assets[reachedId] : undefined;
+        if (asset?.type !== "timeline") continue;
+        for (const clip of asset.clips) {
+          if (clip.track === "tower") {
+            found.push(wrong(`${reachedId} has a tower clip. ${beat} cannot drive the Tower.`));
+          }
+        }
+      }
+      if (ref !== undefined && first?.type === "timeline") {
+        const visited = new Set<string>();
+        let cur: string | undefined = ref;
+        while (cur !== undefined) {
+          if (visited.has(cur)) {
+            found.push(
+              wrong(
+                `${beat} loops through ${cur} and never ends. End with hold or go-to shell.landing.`,
+              ),
+            );
+            break;
+          }
+          visited.add(cur);
+          const tl: SourceAsset | undefined = Object.hasOwn(assets, cur) ? assets[cur] : undefined;
+          if (tl?.type !== "timeline") break;
+          if (tl.ending === undefined || tl.ending.kind === "hold") break;
+          if (tl.ending.kind === "loop") {
+            found.push(wrong(`${cur} loops. ${beat} must end with hold or go-to shell.landing.`));
+            break;
+          }
+          if (stopAt !== undefined && tl.ending.beat === stopAt) break;
+          cur = tl.ending.beat;
+        }
+      }
+      return found;
+    }
+    for (const reached of reachedFrom(assets, pool.refs)) {
+      const asset = Object.hasOwn(assets, reached) ? assets[reached] : undefined;
+      if (asset?.type === "pool") {
+        found.push(wrong(`${reached} is a pool, and a background shows one picture.`));
+      }
+      if (asset?.type !== "timeline") continue;
+      for (const clip of asset.clips) {
+        if (BACKGROUND_TRACKS.includes(clip.track)) continue;
+        found.push(
+          wrong(`${reached} has a ${clip.track} clip. A background has pictures and effects only.`),
+        );
+      }
+    }
+    return found;
   });
 }
 

@@ -15,8 +15,7 @@ Bob's rulings of 2026-12-23 and 2026-12-24, recorded in [decision 0006](../../de
 - **T3, or a web page by hand,** makes the pictures, voices, music and ambience, from a prompt ArtDesign copies.
 - **ArtDesign** takes them in, builds talking faces, and is where a pack is edited, reviewed, approved and compiled. It makes no paid calls and holds no provider key.
 - **GameFoundry** is optional. It finds references and sounds, and turns a recording into a mouth map. It makes no pack media.
-- **Bloodtower's own player**, `packages/stage-player`, plays every beat, on the TV and in ArtDesign.
-- **asset-studio** gives Bloodtower only the Keeper's `<TalkingAvatar>` and the cleaning of caption text. It does not play beats, or make images, sounds or avatars.
+- **Bloodtower's own player**, `packages/stage-player`, plays every beat, on the TV and in ArtDesign. The Keeper's talking face is in there too.
 
 **Parallax** is a picture made of 3 or 4 images laid over each other, all 1920 × 1080: a solid back, and nearer ones with a transparent background. Each travels its own distance while a movement on the timeline plays, so the near ones pass faster. What stands on the ground moves with the ground at its foot, never faster (decision 0007). It lasts as long as its picture unless changed, and reduced motion holds it still. The files, fields and limits are in decision 0006.
 
@@ -50,11 +49,40 @@ The tools of a piece:
 
 What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards` (pins), `marks` (favourites and notes), `making` and `runs` (copied prompts and their results) and `look-only`. None of it is in a pack or in git.
 
+## Getting and publishing a pack
+
+There are no pull requests for packs and no git commands (issue #1358). Each pack folder is a clone of its repository on GitHub, on the branch `main`.
+
+**Opening a pack** gets the newest version of it, and of the base under a story, when nothing in the folder is unpublished. The page does not wait for that. Without a connection, or with unpublished work, the folder stays as it is and **Publish** says so.
+
+**Publish**, in the header, shows how many changes are not on GitHub. Its panel lists them by piece: first media with no status, which the game takes for final, then what is newly final. The button there commits exactly that list and pushes it to `main`. An unsaved edit on the page is not in it. Files that are not part of a pack, such as `.DS_Store`, stay behind and are named.
+
+- **Somebody else published first:** their changes are brought in, piece by piece. A piece changed on both sides is a question with both versions side by side. A piece is its entry and its files together, so an approval never lands on another picture. Both versions stay in the history. A beat somebody added stays behind the beats it was put behind, because the game reads the order; when no order suits both sides, that is a question too.
+- **Before the push** the whole pack is compiled as a check. A draft is fine. A mistake, or new media of yours with no status, stops it.
+- **When something fails**, the work is still in the folder and in the list, and **Publish** continues where it stopped. Nothing is ever forced.
+- **An update that a crash interrupted** is finished the next time the pack opens. When a file in its way may hold your work, nothing is touched until you press **Keep a copy and finish**. The copies are in `.artdesign-kept`, beside the pack folders.
+- **After it** GitHub checks the published version, and the panel shows the result when the `gh` command is signed in on this computer.
+
+A mistake is undone with a new change. The code is in `lib/server/sync.ts` and `publish.ts`, over `pack-folder.ts` (git) and `pack-changes.ts` (pieces). Only the Publish route may import `publish.ts`.
+
+| Code | What it means |
+|---|---|
+| `GF_SYNC_FOLDER` | The folder is not a plain clone on `main`, another program is using its git, or a file of yours that was never published stands where the newer version brings one |
+| `GF_SYNC_BUSY` | An update of the pack is still running |
+| `GF_SYNC_KEPT` | An interrupted update met a file that may hold your work, or kept a copy of it |
+| `GF_SYNC_OFFLINE` | GitHub cannot be reached |
+| `GF_SYNC_REFUSED` | GitHub does not accept the sign-in or the change |
+| `GF_SYNC_LFS` | A picture or a sound could not go through Git LFS |
+| `GF_SYNC_IDENTITY` | Git has no name or email here |
+| `GF_SYNC_STALE` | Something was saved while the pack was being published |
+| `GF_SYNC_CHECK` | The pack has a mistake, or media with no status |
+| `GF_SYNC` | Git failed in another way; its words are under Details |
+
 ## Lists, reviews and repairs
 
 Open a pack to see **Needs review**, **Browse all assets** and, after the first selection, **Resume**. The browser remembers one row per pack. A link with `?pack=base&row=assets:board.lantern` opens that item directly. Search stays visible. Open **Filters** for grouping, origin and status.
 
-**Preview updated** means a local development compile succeeded. **Release** returns to the latest local release check. **Check again** reads the saved pack and its base using the compiler’s release rules without copying media or writing a manifest. Blockers are grouped by owning pack. A successful check describes the saved files at that time. Pack history compares HEAD with the last fetched origin/main. It cannot see newer remote commits or tell whether uncommitted work has shipped. Another machine sees the change only after the pack changes are published and pulled.
+**Preview updated** means a local development compile succeeded. **Release** returns to the latest local release check. **Check again** reads the saved pack and its base using the compiler’s release rules without copying media or writing a manifest. Blockers are grouped by owning pack. A successful check describes the saved files at that time. Pack history compares HEAD with the last fetched origin/main. Another machine sees a change only after it is published.
 
 **Needs art** marks a picture or portrait that is still one flat colour, and whatever shows it. The home page lists them and **Release** names the count beside its result, because the compiler takes any file with no status as final. ArtDesign reads the pixels only: the mark changes no pack, status or release rule. Masks (`glow.*` and the assets a character's `anchor` slots name) are flat by design and left out. A picture it cannot open is listed with `GF_MEDIA_READ`.
 
@@ -216,6 +244,27 @@ A picture talks only when you say so, and a still with its words is complete wit
 
 Each line says why its mouth moves or stays still. It stays closed on words somebody else says, and **Still** keeps it closed on one line. After a new picture, each mouth waits until you have looked at where it goes. A mouth under 3% of the picture's width gets a note that it may be too small to see.
 
+## Effects and the ending
+
+**Add layer** and then **Effects you see** puts light, mist, fire, sparks, water, a figure or bats on the picture at the playhead. What each kind can have comes from `VISUAL_RULES` in pack-core.
+
+- **Strength, speed and colour** change while the beat plays. **In front of** says which image of a stack the effect lies on, and nearer images hide it.
+- **Place** is a box on the painting. Drag it or its corner, or use the arrow keys, with Shift for bigger steps.
+- **A mask** is a black picture, white where the effect shows. Water and a figure always have one. Under **Make**, say what should be white, and then either copy the prompt for T3 on Claude Opus or draw it in any image editor. It has to be exactly as large as its painting. When the painting changes, its masks have to be made again, and a mask of the older painting is refused.
+- **Fire** moves the fire in the painting. With a picture of its own, a fire on black, it burns where there was none.
+
+The mark at the end of the ruler says what happens when the beat is over: **Hold**, **Loop** or **Go to** another beat. **See the ending** plays the last two seconds and what comes after. The Tower stops at the beat's end.
+
+## Flags from play
+
+With `?screenId=1` the game's screens have a **Flag** button. ArtDesign reads those flags from the game's data folder, and never writes there.
+
+- **The list of beats** shows how many are open on each beat, and **Only flagged beats** hides the rest. Flags on no beat of this pack are listed under the beats, with why. A flag stays with the version it was made on, also when others are turned off. A story shows its own flags. The base pack shows the ones on its beats, from any story.
+- **On the desk**, a flag is a mark on the ruler. Press it to go to that moment. **Flags** in the header lists all of them for this beat, also those with no known moment.
+- **Copy for T3** makes a prompt of the beat, what plays at that moment, and the flag's words. **Done** closes a flag, and `.artdesign/flags.json` remembers that on this Mac.
+
+The game's folder is `ARTDESIGN_GAME_DATA`. Without it, it is `$BLOODTOWER_HOME/data`, or `apps/bloodtower/data` of this checkout. A game that was started with `DATA_DIR` or a `.wt.json` keeps its flags elsewhere, so ArtDesign has to be told where. The list names the folder it looked in when it finds nothing.
+
 ## The Tower
 
 **Tower**, at the top of every screen, connects the physical Tower to this Mac. Nothing happens to it without a press: **Connect** looks for it and calibrates it once, which turns its drums for about 20 seconds. A Tower that is lost stays lost until you press **Reconnect**.
@@ -224,6 +273,10 @@ Each line says why its mouth moves or stays still. It stays closed on words some
 - **TV delay**, 0 to 500 ms, holds the Tower back for a TV that shows its picture late. **Tower volume** has the Tower's own four levels. Both are kept in `$BLOODTOWER_HOME/.artdesign/tower.json`, not in a pack.
 - **macOS asks once** whether the program that started ArtDesign may use Bluetooth. A refusal is undone in System Settings, Privacy & Security, Bluetooth.
 - **Playing a beat** on the desk sends its Tower clips as the picture reaches them: lights, sequences and sounds, never a drum. Pause, a jump, Stop and the end put the lights back. A sound cannot be stopped once it has begun. A clip more than a second late is left out, and the Tower's panel says so.
+- **Tower lights** and **Tower sounds** are rows of their own on the timeline. A light clip is chosen on a drawing of the Tower, light by light or a whole row or side, or it is one of the Tower's own patterns. A sound has a start and no end to drag, because the Tower always plays it out.
+- **Finding a sound** searches all 113 by name, kind and description. Your own note comes first, and what only an AI heard says **AI listened, not approved**. A sound nobody timed says **Not timed** until you give it a length. Your notes and lengths are kept in `$BLOODTOWER_HOME/.artdesign/tower-sounds.json`; the cards are not changed.
+- **Try it on the Tower**, and the play button of a sound, send that one thing without playing the beat. A light stays until **Put the lights back**, Play, or leaving the clip. Neither works while a beat plays.
+- **Changing a clip makes a new cue**, since another beat may play the old one. The old one stays in the pack as a draft and stops a release, until you remove it under **Left behind by changed beats**, below the list of beats. A cue in use is approved in its panel.
 - **One beat at a time.** The window that pressed Play last has the Tower, and the other says **Playing in another window**. A Tower that connects during a beat waits for the next Play.
 - **Full screen**, beside Play, opens the beat alone in a window for the TV, with what you have not saved yet. Space plays and pauses, F fills the screen. It plays once and holds its last picture, whatever the beat's ending: endings are followed in the game only. What goes wrong there also shows on the desk.
 - **Test the delay**, in the Tower's panel, opens a window that turns white every 2 seconds while the Tower lights up. Turn the delay until both come at once. It stops by itself after 2 minutes.
@@ -243,6 +296,7 @@ Each line says why its mouth moves or stays still. It stays closed on words some
 | `ARTDESIGN_PACK` | `base` | The pack opened when the URL names none |
 | `PACKS_DIR` | `$BLOODTOWER_HOME/packs`, else `~/BloodTower/packs` | Where Compile writes runtime packs |
 | `ARTDESIGN_AUTO_COMPILE` | on | `0`, `false`, `off` or `no` switches compile on save off |
+| `ARTDESIGN_GAME_DATA` | `$BLOODTOWER_HOME/data`, else `apps/bloodtower/data` | The game's data folder, for [flags from play](#flags-from-play) |
 | `GAMEFOUNDRY_URL` | `http://127.0.0.1:8000` | The Gamefoundry service, for open art and the reference library |
 
 An explicit env var always wins over `BLOODTOWER_HOME`. A blank value counts as unset; a leading `~` is expanded and a relative path is read from the current folder. Nothing creates these folders for you.

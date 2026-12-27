@@ -747,7 +747,7 @@
   overflow: hidden;
 }
 
-/* TalkingAvatar inlines width:100%; height:auto on the portrait. Pin every
+/* TalkingFace inlines width:100%; height:auto on the portrait. Pin every
    frame to this flex slot so the layout box cannot outgrow the board. */
 .bt-keeper [data-talking-avatar] > div {
   position: relative;
@@ -1069,14 +1069,12 @@
   }
 }
 
-/* The landing painting is the board's permanent background (R3-UI-01). Start-up dialogs sit on it. */
+/* The board's startup backdrop container (R3-UI-01). ShellBackdrop draws the base pack's beat inside it. */
 .bt-board > .bt-board-backdrop {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background-image: url("/landing/hero.webp");
-  background-size: cover;
-  background-position: left top;
+  background-color: var(--bt-void);
   filter: sepia(0.12) contrast(1.05);
   pointer-events: none;
 }
@@ -1144,147 +1142,99 @@
 }
 
 /*
- * Candle flicker in the painting's lit windows and lanterns (R3-UI-02, visuals step 2). Four
- * layers, one per light group (the tower window, two lantern runs, the lamp post), each a 1920x1080
- * glow PNG sized and placed exactly like the backdrop so the lights stay on the painting at every
- * size. They are children of the backdrop, which the ::after dark gradient paints over, and the
- * backdrop's filter makes it a stacking context, so the glow stays in the painting and never lies
- * over a dialog, the visual layer or the play page. The image, duration and delay of each group
- * come from boardWindowMask.ts.
- *
- * Flash safety: every stop below changes a layer once, 6 changes per cycle, at most 2.1 a second
- * for the fastest group (2.9s). Each layer's opacity moves 0.62 to 1 over a small area.
+ * What stands behind a page of the game's own (ShellBackdrop.tsx): a beat of the base pack, or a
+ * dark warning replacement when no base-pack beat is available.
  */
-.bt-board .bt-window-glow {
+.bt-shell-backdrop {
   position: absolute;
   inset: 0;
-  background-position: left top;
-  background-size: cover;
-  background-repeat: no-repeat;
-  mix-blend-mode: screen;
+  container-type: size;
+  overflow: hidden;
   pointer-events: none;
-  animation-name: bt-window-flicker;
-  animation-timing-function: steps(1, end);
-  animation-iteration-count: infinite;
-  transition:
-    opacity 350ms ease-out,
-    filter 350ms ease-out;
 }
 
-/* #878: hold dim while the Dark Tower is disconnected, flare once on connect, then flicker. */
-.bt-board > .bt-board-backdrop[data-tower-glow="dim"] .bt-window-glow {
-  animation: none;
-  opacity: 0.22;
-  filter: brightness(0.75);
+.bt-shell-missing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 1.25rem 1.5rem;
+  background:
+    repeating-linear-gradient(-45deg, rgb(142 27 27 / 0.1) 0 12px, transparent 12px 24px),
+    radial-gradient(ellipse at center, rgb(42 29 20 / 0.55), var(--bt-void) 76%);
 }
 
-.bt-board > .bt-board-backdrop[data-tower-glow="flare"] .bt-window-glow {
-  animation: bt-window-flare 1.2s ease-out 1 both;
+.bt-shell-missing-message {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgb(11 8 6 / 0.82);
+  border: 1px solid rgb(142 27 27 / 0.55);
 }
 
-@keyframes bt-window-flare {
-  0% {
-    opacity: 0.22;
-    filter: brightness(0.75);
-  }
-  35% {
-    opacity: 1;
-    filter: brightness(1.35) saturate(1.2);
-  }
-  100% {
-    opacity: 0.92;
-    filter: brightness(1);
-  }
+.bt-title-backdrop .bt-shell-missing-message {
+  display: none;
 }
 
-/* Stepped and uneven, never a sine (game-look section 5). */
-@keyframes bt-window-flicker {
-  0% {
-    opacity: 1;
-  }
-  17% {
-    opacity: 0.78;
-  }
-  29% {
-    opacity: 0.96;
-  }
-  52% {
-    opacity: 0.62;
-  }
-  61% {
-    opacity: 0.9;
-  }
-  83% {
-    opacity: 0.72;
-  }
-  100% {
-    opacity: 1;
-  }
+.bt-scene-painting-missing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-size: 0.9rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background:
+    repeating-linear-gradient(-45deg, rgb(142 27 27 / 0.12) 0 10px, transparent 10px 20px),
+    var(--bt-void);
+  border: 1px solid rgb(142 27 27 / 0.45);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .bt-board .bt-window-glow {
-    animation: none;
-    transition: none;
-    filter: none;
-    opacity: 0.9;
-  }
-
-  .bt-board > .bt-board-backdrop[data-tower-glow="dim"] .bt-window-glow {
-    animation: none;
-    filter: none;
-    opacity: 0.22;
-  }
-
-  .bt-board > .bt-board-backdrop[data-tower-glow="flare"] .bt-window-glow {
-    animation: none;
-    filter: none;
-    opacity: 0.9;
-  }
+.bt-shell-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max(100cqw, calc(100cqh * 16 / 9));
+  height: max(100cqh, calc(100cqw * 9 / 16));
 }
 
-/*
- * grey-stair.04 motion still. One glow, about 1.4 Hz (one step per 0.7 s), not a strobe.
- * Reduced motion holds a steady glow. The landing window mask is not this layer.
- */
+.bt-shell-stage > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The painting shows through until the player has its own. */
+.bt-shell-stage > .stage-player,
+:is(.bt-motion-glow, [data-packed-glow]) > .stage-player {
+  background: none;
+}
+
+/* grey-stair.04: the painting, and its light drawn over it (GlowPainting.tsx). */
 .bt-motion-still {
   position: relative;
 }
 
-.bt-motion-still img {
+.bt-motion-still > img {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.bt-motion-still .bt-motion-glow {
+.bt-motion-glow {
   position: absolute;
   inset: 0;
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  animation-name: bt-motion-flicker;
-  animation-duration: 0.7s;
-  animation-timing-function: steps(1, end);
-  animation-iteration-count: infinite;
-}
-
-@keyframes bt-motion-flicker {
-  0% {
-    opacity: 0.95;
-  }
-  100% {
-    opacity: 0.62;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bt-motion-still .bt-motion-glow {
-    animation: none;
-    opacity: 0.9;
-  }
 }
 
 /*
@@ -2757,6 +2707,50 @@
   width: 2.75rem;
 }
 
+/* #1097: TV portrait carousel on claim-heroes — large centered portrait with bio and claimed state below. */
+.bt-board[data-screen="claim-heroes"] .bt-hero-carousel {
+  margin-top: 0.25rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-focus {
+  padding-block: 0.5rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-focus [data-portrait-frame] {
+  height: clamp(6.5rem, 15vh, 9.5rem);
+  width: clamp(5.25rem, 12vh, 7.6rem);
+  margin: 0 auto 0.3rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-peek [data-portrait-frame] {
+  height: clamp(3.75rem, 9vh, 5.25rem);
+  width: clamp(3rem, 7.2vh, 4.2rem);
+  margin: 0 auto 0.25rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-roster-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem 0.75rem;
+  margin-top: 0.3rem;
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-roster-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgb(138 104 40 / 0.45);
+  font-size: clamp(0.85rem, 1.1vw, 1rem);
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-hero-roster-pill[data-held="true"] {
+  border-color: var(--bt-candle, #c9a85a);
+  background: rgb(201 168 90 / 0.16);
+}
+
 .bt-board[data-board-mode="startup"] .bt-carousel-plate {
   margin-block: 6px;
 }
@@ -2882,6 +2876,27 @@
   filter: sepia(0.25) contrast(1.05);
 }
 
+.bt-tower-still.bt-tower-still-loading {
+  background: var(--bt-void);
+  filter: none;
+}
+
+.bt-tower-still.bt-tower-still-missing {
+  display: grid;
+  place-items: center;
+  padding: 0.75rem;
+  text-align: center;
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background:
+    repeating-linear-gradient(-45deg, rgb(142 27 27 / 0.12) 0 10px, transparent 10px 20px),
+    var(--bt-void);
+  filter: none;
+}
+
 .bt-status-strip {
   display: flex;
   flex-wrap: wrap;
@@ -2896,14 +2911,10 @@
 
 /*
  * DEC-705: every Story board dialog keeps at least 5% of the board on each side.
- * The painting is the board element's own background so the border can be measured on main.
  * At 3840 the root font is twice the 1920 size, so the frame's rem type and width double.
  */
 .bt-board {
   background-color: var(--bt-void);
-  background-image: url("/landing/hero.webp");
-  background-size: cover;
-  background-position: left top;
 }
 
 @media (min-width: 1920px) {
@@ -3167,62 +3178,6 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-}
-
-.bt-packed-glow {
-  /* glow.cover is a luminance mask (DEC-401): white lets the warm light through, black hides it.
-     Same box and fit as the painting (cover, centred), so the light stays on the windows. The light
-     is a warm colour screened at most 0.5 over the painting, so even a mask that is all white only
-     warms the cover and never hides it. */
-  background: radial-gradient(circle, var(--bt-candle), var(--bt-flame));
-  -webkit-mask-image: var(--bt-glow-mask);
-  mask-image: var(--bt-glow-mask);
-  -webkit-mask-size: cover;
-  mask-size: cover;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  mask-mode: luminance;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  opacity: 0.45;
-  animation-name: bt-packed-glow-flicker;
-  animation-duration: 3.4s;
-  animation-timing-function: steps(1, end);
-  animation-iteration-count: infinite;
-}
-
-/* The window flicker's steps, scaled to at most 0.5. Stepped, never a sine (game-look section 5). */
-@keyframes bt-packed-glow-flicker {
-  0% {
-    opacity: 0.5;
-  }
-  17% {
-    opacity: 0.39;
-  }
-  29% {
-    opacity: 0.48;
-  }
-  52% {
-    opacity: 0.31;
-  }
-  61% {
-    opacity: 0.45;
-  }
-  83% {
-    opacity: 0.36;
-  }
-  100% {
-    opacity: 0.5;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bt-packed-glow {
-    animation: none;
-    opacity: 0.45;
-  }
 }
 
 /* Caption over the lower third, on a dark band so it stays legible on any painting. */
@@ -4375,7 +4330,7 @@
 .bt-v4-lantern.is-lit .bt-v4-lantern-glow,
 .bt-v4-lantern.is-lit .bt-v4-lantern-flame,
 .bt-v4-lantern.is-lit .bt-v4-lantern-halo {
-  animation: bt-v4-flicker 2.3s steps(1, end) infinite;
+  animation: bt-v4-flicker 4.6s ease-in-out infinite;
   transform-origin: 30px 88px;
 }
 
@@ -4695,7 +4650,18 @@
 
 /* Leave the lit tower visible beside the invitation. */
 .bt-board[data-board-mode="startup"] > .bt-board-backdrop {
-  background-image: linear-gradient(transparent 48%, #0c0806 77%), url("/landing/title-hero.jpg");
+  background: var(--bt-void);
+}
+.bt-board[data-board-mode="startup"] > .bt-board-backdrop::after {
+  background:
+    linear-gradient(
+      125deg,
+      rgb(11 8 6 / 0.82) 0%,
+      rgb(11 8 6 / 0.55) 38%,
+      rgb(11 8 6 / 0.2) 70%,
+      rgb(11 8 6 / 0.45) 100%
+    ),
+    linear-gradient(transparent 48%, #0c0806 77%);
 }
 .bt-board[data-screen="table-join"] .bt-startup-stage > [data-startup-dialog] {
   background: radial-gradient(ellipse, #26140fea, #0b0806ed);
@@ -4727,25 +4693,14 @@
 }
 .bt-board[data-screen="claim-heroes"] [data-startup-panel] {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr;
+  justify-items: center;
   align-items: center;
-}
-.bt-board[data-screen="claim-heroes"] .bt-startup-join {
-  grid-column: 2;
-  grid-row: 1 / 4;
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 1rem;
-}
-.bt-board[data-screen="claim-heroes"] .bt-qr-lg {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  width: calc(min(16vh, 12vw) * var(--bt-art-scale));
 }
 .bt-board[data-screen="claim-heroes"] .bt-hunter-roster {
   grid-column: 1 / -1;
-  margin-top: 2vh;
-  gap: 0.6vw;
+  margin-top: 0.45rem;
+  gap: 0.35rem 0.75rem;
 }
 .bt-board[data-screen="claim-heroes"] [data-portrait-card] {
   flex-direction: column;
@@ -5323,4 +5278,13 @@
 .bt-count-problem {
   color: #8a1e14;
   font-weight: 700;
+}
+
+.bt-warden-portrait {
+  display: block;
+  max-height: 22vh;
+  max-width: 100%;
+  width: auto;
+  margin: 0 auto 0.5rem;
+  object-fit: contain;
 }

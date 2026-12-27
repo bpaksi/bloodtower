@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// `pnpm beat <show|add|check|shots> …` (#1315): work on one beat of a pack without ArtDesign open.
-// `show`, `add` and `check` are pack-core's; `shots` plays the beat in a local browser and is loaded
+// `pnpm beat <show|add|effect|tower|ending|check|shots> …` (#1315): work on one beat of a pack without ArtDesign open.
+// All but `shots` are pack-core's. `shots` plays the beat in a local browser and is loaded
 // only when it is asked for, since the others need no browser.
 import { BEAT_USAGE, runBeat } from "../packages/pack-core/src/studio/index.ts";
 

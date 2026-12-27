@@ -97,7 +97,7 @@ const openTable = async (browser: Browser, testInfo: TestInfo, session: Acceptan
 };
 
 const hostFor = (testInfo: TestInfo, seed: string) =>
-  startAcceptanceHost(testInfo, { seed, lanHost: REACHABLE_JOIN });
+  startAcceptanceHost(testInfo, { seed, lanHost: REACHABLE_JOIN, holdChapterCard: true });
 
 test("CU/05 Back undoes a tap, repeats, and is gone at the turn start (EV-05, EV-09, EV-26)", async ({
   browser,

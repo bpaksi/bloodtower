@@ -15,22 +15,39 @@ import {
   useRef,
   useState,
 } from "react";
-import { BED_CHANNEL, type Cast, type CastPicture, type CastSound, castTimeline } from "./cast.ts";
+import {
+  BED_CHANNEL,
+  type Cast,
+  type CastPicture,
+  type CastSound,
+  castFoe,
+  castTimeline,
+} from "./cast.ts";
 import {
   BED_FADE_MS,
   type BedChannel,
   type CarriedBed,
   type Handover,
+  type HeldFoe,
   type HeldMedia,
 } from "./controller.ts";
 import { errorText, isAbort, mediaErrorOf, type StageErrorCode } from "./errors.ts";
-import { type Frame, type FrameSound, frameAt, towerClipsBetween } from "./frame.ts";
+import {
+  type Frame,
+  type FrameSound,
+  frameAt,
+  resolveFoeComposite,
+  type StageFoe,
+  towerClipsBetween,
+} from "./frame.ts";
 import { lineTiming, type MouthCue, mouthFrameOfShape, shapeAt, timingKey } from "./lipsync.ts";
+import type { PageSize } from "./living/bats.ts";
 import { LivePicture, livingFiles } from "./living/live.ts";
 import { pagePace, type Quality } from "./living/quality.ts";
 import type { LivingPicture, SceneInput, SceneMouth } from "./living/scene.ts";
 import { type Pose, posesAt, poseTransform, STILL } from "./motion.ts";
 import {
+  FoeOnPicture,
   MouthOnPicture,
   mouthPosition,
   SpeakerFigure,
@@ -96,6 +113,8 @@ export type TimelinePlayerProps = {
   readonly onLine?: ((line: TimelineLine | undefined) => void) | undefined;
   /** An ambience or music clip of this timeline starts to sound. */
   readonly onBed?: ((channel: BedChannel) => void) | undefined;
+  /** A picture of this timeline hides everything under it. Once. */
+  readonly onCovered?: (() => void) | undefined;
   /** Draw the captions (default). Off for a host that draws them itself. */
   readonly captions?: boolean | undefined;
   readonly seed?: string | undefined;
@@ -118,8 +137,15 @@ export type TimelinePlayerProps = {
   readonly catchUp?: boolean | undefined;
   /** The picture of the beat before lies under this one until its own is there. */
   readonly over?: boolean | undefined;
+  /**
+   * The size of the page, asked for each frame: bats then fly only where they fit it. A change of
+   * size replays nothing.
+   */
+  readonly page?: (() => PageSize) | undefined;
   /** Draws living pictures this sharp, whatever the frames take. For tests and still pictures. */
   readonly quality?: Quality | undefined;
+  /** Optional transparent foe composited dynamically into picture clips with a `foeSlot` (#1410). */
+  readonly foe?: StageFoe | undefined;
   readonly className?: string | undefined;
 };
 
@@ -230,6 +256,12 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   );
   const castRef = useLatest(cast);
 
+  const foeCast = useMemo(
+    () => castFoe(props.foe, library, { seed, variant }),
+    [props.foe, library, seed, variant],
+  );
+  const foeRef = useLatest(foeCast.foe);
+
   // An edit makes a new cast. A problem that was already told is not told again.
   const told = useRef(new Set<string>());
   const report = useCallback(
@@ -252,6 +284,9 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   useEffect(() => {
     for (const { message, code, clipId } of cast.issues) reportOnce(message, code, clipId);
   }, [cast, reportOnce]);
+  useEffect(() => {
+    for (const { message, code, clipId } of foeCast.issues) reportOnce(message, code, clipId);
+  }, [foeCast, reportOnce]);
 
   // Pictures that did not load, by address.
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
@@ -361,6 +396,11 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
       const clip = now.timeline.clips.find((one) => one.id === clipId);
       if (picture?.living !== true || clip?.track !== "picture") return undefined;
       const shows: LivingPicture = isWhole(picture) ? { ...picture, layers: undefined } : picture;
+      const resolvedFoe = foeRef.current;
+      const usableFoe =
+        resolvedFoe !== undefined && !brokenRef.current.has(resolvedFoe.url)
+          ? resolvedFoe
+          : undefined;
       return {
         timeline: now.timeline,
         clip,
@@ -369,9 +409,11 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         effectMs,
         cameraMoves: now.cameraMoves,
         reducedMotion: now.reducedMotion,
+        page: now.page?.(),
+        foe: usableFoe,
       };
     },
-    [latest, castRef, isWhole],
+    [latest, castRef, isWhole, foeRef, brokenRef],
   );
   /** The time a picture on show is at: past the end for one that stays from the last round. */
   const pictureMs = useCallback(
@@ -388,6 +430,9 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   );
   /** A living picture on show changes by itself, so the drawing goes on after the end. */
   const alive = useRef(false);
+  const coveredRef = useRef(false);
+  /** The drawing loop draws this one, not a page that changed. */
+  const looping = useRef(false);
   const drawLiving = useCallback(
     (
       on: ReadonlyMap<string, unknown>,
@@ -405,7 +450,7 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           { ...input, mouths: mouthsOf(clipId) },
           {
             quality: latest.current.quality,
-            measure: on.has(clipId) && clock.current.running && !document.hidden,
+            measure: on.has(clipId) && looping.current && !document.hidden,
           },
         );
         if (moves && on.has(clipId)) alive.current = true;
@@ -419,6 +464,13 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     (frame: Frame, ms: number) => {
       const { durationMs } = latest.current.timeline;
       const on = new Map(frame.pictures.map((one, index) => [one.clip.id, { ...one, index }]));
+      if (
+        !coveredRef.current &&
+        frame.pictures.some((one) => one.opacity >= 1 && one.uncovered >= 1)
+      ) {
+        coveredRef.current = true;
+        latest.current.onCovered?.();
+      }
       for (const clipId of shownRef.current.pictures) {
         const el = elements.current.get(`picture ${clipId}`);
         if (el === undefined) continue;
@@ -443,6 +495,22 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           const image = images.length > 1 ? (talk.image ?? 0) : 0;
           const pose = posesOf(clipId, at, { image, y: talk.y })?.[image];
           if (pose !== undefined) carrier.style.transform = poseTransform(pose);
+        }
+        const foeCarrier = elements.current.get(`foe-carrier ${clipId}`);
+        const foeSlot = castRef.current.pictures.get(clipId)?.foeSlot;
+        if (foeCarrier !== undefined && foeSlot !== undefined) {
+          if (images.length <= 1) {
+            // Whole-painting fallback uses the single rendered image's pose (not groundTravelAt).
+            const fallbackPose = poses?.[0];
+            foeCarrier.style.transform =
+              fallbackPose === undefined ? "" : poseTransform(fallbackPose);
+          } else {
+            const foeImage = Math.min(foeSlot.over ?? images.length - 1, images.length - 1);
+            const foePose = posesOf(clipId, at, { image: foeImage, y: foeSlot.anchor.y })?.[
+              foeImage
+            ];
+            if (foePose !== undefined) foeCarrier.style.transform = poseTransform(foePose);
+          }
         }
       }
       const veil = elements.current.get("veil");
@@ -682,8 +750,12 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
   const wake = useCallback(() => {
     if (raf.current !== 0 || !clock.current.running) return;
     const step = () => {
-      raf.current = tick() ? requestAnimationFrame(step) : 0;
+      looping.current = true;
+      const again = tick();
+      looping.current = false;
+      raf.current = again ? requestAnimationFrame(step) : 0;
     };
+    pagePace.rest();
     raf.current = requestAnimationFrame(step);
   }, [tick]);
 
@@ -693,9 +765,15 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     if (!began || ready) return;
     let live = true;
     const waiting = new Map<string, string>();
-    const images = [...castRef.current.pictures].flatMap(([clipId, picture]) =>
-      filesOf(picture).map((url) => ({ clipId, url, living: picture.living })),
-    );
+    const needsFoe = [...castRef.current.pictures.values()].some((p) => p.foeSlot !== undefined);
+    const images = [
+      ...[...castRef.current.pictures].flatMap(([clipId, picture]) =>
+        filesOf(picture).map((url) => ({ clipId, url, living: picture.living })),
+      ),
+      ...(needsFoe && foeRef.current !== undefined
+        ? [{ clipId: foeRef.current.id, url: foeRef.current.url, living: true }]
+        : []),
+    ];
     const done = () => {
       if (!live) return;
       live = false;
@@ -808,6 +886,39 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     const ms = read();
     paint(frameNow(ms), ms);
   }, [read, paint, frameNow]);
+
+  // Mid-beat foe swap: preload/repaint and wake the loop without touching clock or audio beds.
+  const swappedFoe = foeCast.foe;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: swapping the foe updates only the foe layer.
+  useLayoutEffect(() => {
+    show();
+    wake();
+  }, [swappedFoe, show, wake]);
+  useEffect(() => {
+    if (!ready || swappedFoe === undefined || brokenRef.current.has(swappedFoe.url)) return;
+    let live = true;
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    const done = () => {
+      if (!live) return;
+      again();
+      wake();
+    };
+    image.onload = () => {
+      if (typeof image.decode !== "function") done();
+      else
+        image
+          .decode()
+          .then(done, () => brokenPicture(swappedFoe.url, swappedFoe.id, "cannot be decoded"));
+    };
+    image.onerror = () => {
+      if (live) brokenPicture(swappedFoe.url, swappedFoe.id, "could not be loaded");
+    };
+    image.src = swappedFoe.url;
+    return () => {
+      live = false;
+    };
+  }, [ready, swappedFoe, again, wake, brokenPicture, brokenRef]);
 
   // A page that was slow in the last beat tries one step sharper in this one.
   useEffect(() => pagePace.nextBeat(), []);
@@ -922,13 +1033,42 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         const picture = last && castRef.current.pictures.get(last.id);
         let held: HeldMedia | undefined;
         const living = last && lives.current.get(last.id);
+        const resolvedFoe = foeRef.current;
+        const activeHeldFoe =
+          resolvedFoe !== undefined && !brokenRef.current.has(resolvedFoe.url)
+            ? resolvedFoe
+            : undefined;
+        const makeHeldFoe = (
+          clipId: string,
+          pic: CastPicture,
+          imageCount: number,
+        ): HeldFoe | undefined => {
+          if (activeHeldFoe === undefined || pic.foeSlot === undefined) return undefined;
+          const clamped = Math.min(pic.foeSlot.over ?? imageCount - 1, Math.max(0, imageCount - 1));
+          const pose =
+            imageCount <= 1
+              ? (posesOf(clipId, Math.min(shownMs, durationMs))?.[0] ?? STILL)
+              : (posesOf(clipId, Math.min(shownMs, durationMs), {
+                  image: clamped,
+                  y: pic.foeSlot.anchor.y,
+                })?.[clamped] ?? STILL);
+          return {
+            foe: activeHeldFoe,
+            slot: pic.foeSlot,
+            pose,
+            ratio: ratios.get(clipId),
+            reducedMotion: now.reducedMotion,
+          };
+        };
         if (last !== undefined && picture !== undefined && living !== undefined) {
           const at = performance.now();
           const input = sceneOf(last.id, shownMs, round.current * durationMs + ms);
+          const heldFoe = makeHeldFoe(last.id, picture, 1);
           held = {
             id: picture.id,
             file: picture.media.file,
             poses: posesOf(last.id, Math.min(shownMs, durationMs)) ?? [STILL],
+            ...(heldFoe === undefined ? {} : { foe: heldFoe }),
             living: input && {
               picture: living,
               quality: now.quality,
@@ -945,12 +1085,21 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
             },
           };
         } else if (last !== undefined && picture !== undefined) {
-          const poses = posesOf(last.id, Math.min(shownMs, durationMs));
+          const whole = isWhole(picture);
+          const imageCount = whole ? 1 : (picture.layers?.length ?? 1);
+          const rawPoses = posesOf(last.id, Math.min(shownMs, durationMs));
+          const heldFoe = makeHeldFoe(last.id, picture, imageCount);
+          const poses =
+            rawPoses ??
+            (heldFoe === undefined ? undefined : Array.from({ length: imageCount }, () => STILL));
           const media =
             poses !== undefined && poses.length > 1
               ? picture.media
               : { id: picture.id, file: picture.media.file };
-          held = poses === undefined ? media : { ...media, poses };
+          held =
+            poses === undefined
+              ? media
+              : { ...media, poses, ...(heldFoe === undefined ? {} : { foe: heldFoe }) };
         }
         const beds: CarriedBed[] = frame.sounds.flatMap((one): CarriedBed[] => {
           const { clip } = one;
@@ -976,7 +1125,20 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
         return { picture: held, beds };
       },
     }),
-    [latest, castRef, read, frameNow, posesOf, sceneOf, pictureMs, holding],
+    [
+      latest,
+      castRef,
+      read,
+      frameNow,
+      posesOf,
+      sceneOf,
+      pictureMs,
+      holding,
+      foeRef,
+      brokenRef,
+      ratios,
+      isWhole,
+    ],
   );
 
   // One function for each key: React lets go of an element when its ref function changes, and for a
@@ -1015,7 +1177,11 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           else brokenPicture(url, clipId, message);
         },
         onChange: () => {
-          if (!clock.current.running) again();
+          // Repaint and wake whenever the draw loop is idle (paused or resting after beat end).
+          if (raf.current === 0) {
+            again();
+            wake();
+          }
         },
         batsUrl: latest.current.library.batsUrl,
       };
@@ -1026,6 +1192,8 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     });
 
   const speaker = shown.mouth === undefined ? undefined : cast.speakers.get(shown.mouth);
+  const activeFoe =
+    foeCast.foe !== undefined && !broken.has(foeCast.foe.url) ? foeCast.foe : undefined;
   return (
     <div
       className={["stage-timeline", props.className].filter(Boolean).join(" ")}
@@ -1038,6 +1206,10 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
           if (picture === undefined) return null;
           const whole = picture.living || isWhole(picture);
           const urls = whole ? [picture.url] : (picture.layers?.map((layer) => layer.url) ?? []);
+          const foeComposite = resolveFoeComposite(picture.foeSlot, activeFoe, {
+            imageCount: urls.length,
+            reducedMotion,
+          });
           return (
             <div
               key={`${clipId} ${urls.join(" ")}`}
@@ -1066,6 +1238,24 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
                     }}
                     onError={() => brokenPicture(url, clipId, "could not be loaded")}
                   />
+                  {activeFoe !== undefined &&
+                    foeComposite !== undefined &&
+                    index === foeComposite.slotOver && (
+                      <div
+                        ref={keep(`foe-carrier ${clipId}`)}
+                        className="stage-carrier stage-foe-carrier"
+                        data-composite-layer="foe-stack"
+                      >
+                        <FoeOnPicture
+                          foe={activeFoe}
+                          composite={foeComposite}
+                          ratio={ratios.get(clipId)}
+                          onError={(failedUrl) =>
+                            brokenPicture(failedUrl, activeFoe.id, "could not be loaded")
+                          }
+                        />
+                      </div>
+                    )}
                   {[...(cast.faces.get(clipId) ?? [])].flatMap(([who, placed]) =>
                     // Between the images, so a nearer one covers the mouth.
                     index !== (whole ? 0 : placed.talk.image)

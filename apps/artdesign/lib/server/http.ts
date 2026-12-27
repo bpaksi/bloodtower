@@ -33,10 +33,22 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   GF_DROP_INVALID: 422,
   GF_LOOK_ONLY: 403,
   GF_TOWER: 409,
+  GF_SOUND_CARDS: 422,
+  GF_WORK_FILE: 500,
+  GF_GAME_DATA: 422,
   GF_PASTE: 422,
   GF_LICENCE: 403,
   GF_AI_OFFLINE: 503,
   GF_AI_RESPONSE: 502,
+  GF_SYNC_FOLDER: 409,
+  GF_SYNC_BUSY: 409,
+  GF_SYNC_KEPT: 409,
+  GF_SYNC_OFFLINE: 503,
+  GF_SYNC_REFUSED: 502,
+  GF_SYNC_LFS: 502,
+  GF_SYNC_IDENTITY: 409,
+  GF_SYNC_STALE: 409,
+  GF_SYNC_CHECK: 422,
 };
 
 /** Log the error with its code and turn it into `{ error: { code, message } }`. */
@@ -46,7 +58,12 @@ export function errorResponse(error: unknown, where: string): Response {
   const message = errorText(error);
   console.error(`[${code}] ${where}: ${message}`);
   const body: ApiError = {
-    error: { code, message, ...(gf?.conflict ? { conflict: gf.conflict } : {}) },
+    error: {
+      code,
+      message,
+      ...(gf?.conflict ? { conflict: gf.conflict } : {}),
+      ...(gf?.more ? { more: gf.more } : {}),
+    },
   };
   return Response.json(body, { status: STATUS[code] ?? 500 });
 }

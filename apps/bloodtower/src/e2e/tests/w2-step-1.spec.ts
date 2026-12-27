@@ -51,10 +51,11 @@ test("W2 landing shows an open Blood Tower banner and a Sound control", async ({
   const headings = await page.getByRole("heading").allTextContents();
   expect(headings.map((text) => text.trim())).not.toContain("Blood Tower");
 
-  const backdrop = await page
-    .locator(".bt-title-backdrop")
-    .evaluate((el) => getComputedStyle(el).backgroundImage);
-  expect(backdrop).toContain("/landing/hero.webp");
+  // Behind it stands the base pack's landing beat (#1330).
+  await expect(page.locator(".bt-title-backdrop .bt-shell-stage > img")).toHaveAttribute(
+    "src",
+    /\/packs\/base\//,
+  );
 
   await expect(page.getByRole("link", { name: /Story board/i })).toHaveAttribute("href", "/board");
   await expect(page.getByRole("link", { name: /Hunter/i })).toHaveAttribute("href", "/join");
@@ -163,7 +164,7 @@ test(
       await expectStep(page, "Tower", "Use the Tower tonight?");
       const primary = mainOf(page).locator('[data-primary="true"]');
       await expect(primary).toHaveCount(1);
-      await expect(primary).toHaveAccessibleName("Use the Tower");
+      await expect(primary).toHaveAccessibleName("Select Tower");
       await expect(primary).toHaveAttribute("data-prompt-id", "tower-connect");
       const skip = mainOf(page).locator('[data-action="play-without-tower"]');
       await expect(skip).toHaveCount(1);

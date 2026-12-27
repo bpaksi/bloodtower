@@ -95,7 +95,7 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
     >
-      <BoardBackdrop towerConnected={Boolean(view.gear?.towerConnected)} />
+      <BoardBackdrop towerConnected={view.gear?.towerConnected} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">

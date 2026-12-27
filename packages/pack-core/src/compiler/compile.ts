@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SourceAsset } from "../assets.ts";
+import { INTRO_BEAT, introUnfinishedAssets } from "../beats/background.ts";
 import type { SourceBeatBinding } from "../beats/binding.ts";
 import { type RuntimePack, runtimePackSchema } from "../runtime.ts";
 import {
@@ -10,6 +11,7 @@ import {
   sourcePackSchema,
 } from "../source.ts";
 import {
+  backgroundIssues,
   type CompileMode,
   cycleIssues,
   draftIssues,
@@ -101,14 +103,24 @@ async function readSource(dir: string, issues: CompileIssue[]): Promise<SourcePa
   return undefined;
 }
 
-/** Drop authoring-only fields: prompts, lore, review status, redo notes and rejected drafts. */
-function runtimeAsset(id: string, asset: SourceAsset, pack: MergedPack): unknown {
+/**
+ * Drop authoring-only fields: prompts, lore, final review status, redo notes and rejected drafts.
+ * Draft/missing-file status is retained in dev compiles so runtime gates (such as `shell.intro`)
+ * can fall back while pieces are unfinished.
+ */
+function runtimeAsset(
+  id: string,
+  asset: SourceAsset,
+  pack: MergedPack,
+  missing: ReadonlySet<string>,
+): unknown {
   if (asset.type !== "atomic") return asset;
-  const { prompt: _p, lore: _l, status: _s, redo: _r, rejects: _x, ...rest } = asset;
+  const { prompt: _p, lore: _l, status, redo: _r, rejects: _x, ...rest } = asset;
   const { file, stack, parts, mouth_map, ...kept } = rest;
   const owner = pack.assetOwner[id] ?? pack.id;
   return {
     ...kept,
+    ...(status === "draft" || missing.has(id) ? { status: "draft" } : {}),
     ...(file === undefined ? {} : { file: mediaPath(owner, file) }),
     ...(stack === undefined
       ? {}
@@ -130,7 +142,11 @@ const runtimeBinding = ({
 }: SourceBeatBinding) => kept;
 
 /** The runtime pack: flat, stripped, media paths inside the compiled folder. Not yet validated. */
-function runtimeOf(pack: MergedPack): unknown {
+function runtimeOf(
+  pack: MergedPack,
+  missing: ReadonlySet<string>,
+  incompleteBeats: readonly string[],
+): unknown {
   return {
     format: "pack-v3-runtime",
     id: pack.id,
@@ -142,7 +158,10 @@ function runtimeOf(pack: MergedPack): unknown {
       Object.entries(pack.characters).map(([id, { profile: _profile, ...kept }]) => [id, kept]),
     ),
     assets: Object.fromEntries(
-      Object.entries(pack.assets).map(([id, asset]) => [id, runtimeAsset(id, asset, pack)]),
+      Object.entries(pack.assets).map(([id, asset]) => [
+        id,
+        runtimeAsset(id, asset, pack, missing),
+      ]),
     ),
     quests: pack.quests,
     cover: pack.cover,
@@ -156,6 +175,7 @@ function runtimeOf(pack: MergedPack): unknown {
     scenes: pack.scenes,
     items: pack.items,
     endings: pack.endings,
+    rumours: pack.rumours,
     playable: pack.playable,
     tagline: pack.tagline,
     engine_min: pack.engine_min,
@@ -171,6 +191,7 @@ function runtimeOf(pack: MergedPack): unknown {
       story: pack.beats.story.map(runtimeBinding),
       base: pack.beats.base.map(runtimeBinding),
     },
+    ...(incompleteBeats.length > 0 ? { incompleteBeats } : {}),
   };
 }
 
@@ -202,6 +223,8 @@ export async function checkSources(
       ? mergePacks(base, source)
       : mergePacks(source as SourceBasePack);
   const files = await mediaIssues(pack, dirs, mode);
+  // Check unfinished intro pieces BEFORE `withoutEmptyMasks` drops empty masks and their clips.
+  const incompleteBeats = introUnfinishedAssets(pack, files.missing).length > 0 ? [INTRO_BEAT] : [];
   const kept = withoutEmptyMasks(pack, mode, files.missing);
   const issues = [
     ...found,
@@ -209,12 +232,13 @@ export async function checkSources(
     ...cycleIssues(pack),
     ...timelineCheckIssues(pack),
     ...maskIssues(pack),
+    ...backgroundIssues(source, base),
     ...talkIssues(pack),
     ...draftIssues(pack, mode),
     ...emptyPoolIssues(pack),
     ...kept.issues,
   ];
-  const runtime = runtimePackSchema.safeParse(runtimeOf(kept.pack));
+  const runtime = runtimePackSchema.safeParse(runtimeOf(kept.pack, files.missing, incompleteBeats));
   if (!runtime.success) issues.push(...schemaIssues(runtime.error, pack.id, "runtime-schema"));
   issues.push(...files.issues);
   return {

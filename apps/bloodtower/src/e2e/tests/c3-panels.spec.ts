@@ -77,6 +77,7 @@ const startGame = async (
     databasePath: options.databasePath,
     lanHost: () => "192.0.2.10",
     seatTogether: !apart,
+    realMoves: true,
   });
   const context = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
   const pad = await context.newPage();
@@ -105,7 +106,7 @@ const startGame = async (
     `button[data-setting="party-size"][data-option="n-4"][data-action="set"]`,
   );
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad, "continue-game-settings", "continue");
   if (pad2) {
     await holdHeroesFromTest(pad, FOUR.slice(0, -1));

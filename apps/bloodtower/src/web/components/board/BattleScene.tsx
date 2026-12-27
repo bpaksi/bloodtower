@@ -69,7 +69,7 @@ export const battleVariant = (scene: Scene): BattleVariant => {
   return scene.stage;
 };
 
-/** SND-037, the horn (CUE-010). The board plays it when no tower is linked (Q-C4-14). */
+/** The sound a battle opens with (CUE-010, Q-C4-14). A story can replace the base pack's. */
 export const HORN_ASSET_ID = "snd.battle_start";
 
 const nameOf = (scene: Scene, heroId: string | null): string =>
@@ -211,19 +211,54 @@ const stepLines = (scene: Scene): Line[] => {
 };
 
 /**
- * The horn plays once at the battle's start (CUE-010). It plays only on a battle this page saw
- * begin: a board that loads in the middle of one (a reload, a Continue) stays quiet. With no
- * tower the board speaker plays it (Q-C4-14); the file is not packed yet, so a refusal is a
- * warning, not an error. `data-cue-plays` counts the plays for the e2e.
+ * Pure transition for `BattleHorn`:
+ * - Initial mount (`seen === undefined`): records `battleId` without playing (reload/Continue quiet,
+ *   even when mounted while paused).
+ * - `battleId === null` or unchanged `battleId === seen`: never replays (keeps last `seen` across
+ *   transient `null` and pause/unpause).
+ * - New `battleId` while `paused === true`: defers without marking seen, so unpausing plays once.
  */
-export function BattleHorn({ battleId, origin }: { battleId: string | null; origin?: string }) {
+export const nextHornPlay = (
+  seen: string | null | undefined,
+  battleId: string | null,
+  paused: boolean,
+): { seen: string | null; play: boolean } => {
+  if (seen === undefined) return { seen: battleId, play: false };
+  if (battleId === null || battleId === seen) return { seen, play: false };
+  if (paused) return { seen, play: false };
+  return { seen: battleId, play: true };
+};
+
+/**
+ * The battle's opening sound plays once at its start (CUE-010), from the running story's pack: a
+ * compiled story holds its own sound, or the base pack's when it has none. It plays only on a battle
+ * this page saw begin: a board that loads in the middle of one (a reload, a Continue) stays quiet,
+ * and pausing/unpausing never replays it. A refused play is a warning, not an error.
+ * `data-cue-plays` counts the plays for the e2e.
+ */
+export function BattleHorn({
+  battleId,
+  paused = false,
+  packId,
+  origin,
+}: {
+  battleId: string | null;
+  /** True while a pause overlay is up: never replays on unpause, and defers an unseen battle until unpaused. */
+  paused?: boolean;
+  /** The running story's pack; null while no beat has said which it is. */
+  packId: string | null;
+  origin?: string;
+}) {
+  // The last pack named stays: a new address would cut off a sound that is playing.
+  const [soundPack, setSoundPack] = useState(packId);
+  if (packId !== null && packId !== soundPack) setSoundPack(packId);
   const seen = useRef<string | null | undefined>(undefined);
   const plays = useRef(0);
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => {
-    const previous = seen.current;
-    seen.current = battleId;
-    if (previous === undefined || battleId === null || previous === battleId) return;
+    const step = nextHornPlay(seen.current, battleId, paused);
+    seen.current = step.seen;
+    if (!step.play) return;
     plays.current += 1;
     const node = audio.current;
     if (!node) return;
@@ -234,11 +269,11 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
       void reportPageLog({
         level: "warn",
         code: "battle-horn",
-        message: `The horn ${HORN_ASSET_ID} did not play: ${detail}. It is not packed yet.`,
+        message: `The battle sound ${HORN_ASSET_ID} did not play: ${detail}`,
         source: "board",
       });
     });
-  }, [battleId]);
+  }, [battleId, paused]);
   return (
     // biome-ignore lint/a11y/useMediaCaption: a one-shot sound cue has no speech to caption
     <audio
@@ -246,7 +281,7 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
       data-battle-cue={HORN_ASSET_ID}
       data-cue-plays="0"
       preload="none"
-      src={packedFileUrl("base", HORN_ASSET_ID, origin ?? "")}
+      src={packedFileUrl(soundPack ?? "base", HORN_ASSET_ID, origin ?? "")}
     />
   );
 }

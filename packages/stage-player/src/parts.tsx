@@ -2,6 +2,7 @@
 // The pieces <StagePlayer /> and <TimelinePlayer /> both draw.
 import {
   type CSSProperties,
+  Fragment,
   type Ref,
   useLayoutEffect,
   useRef,
@@ -10,6 +11,7 @@ import {
 } from "react";
 import type { HeldLiving, HeldMedia } from "./controller.ts";
 import type { StageErrorCode } from "./errors.ts";
+import { type FoeCompositeState, type ResolvedFoe, resolveFoeComposite } from "./frame.ts";
 import { mouthPointMask } from "./lipsync.ts";
 import { poseTransform } from "./motion.ts";
 import type { StageLibrary } from "./plan.ts";
@@ -213,8 +215,129 @@ type HeldPictureProps = {
   readonly library: StageLibrary;
   readonly transition: string | undefined;
   readonly leaving?: boolean;
+  /** A picture hides it now, so its canvas is given back. The flat images stay. */
+  readonly covered: boolean;
   readonly onError: (message: string, code: StageErrorCode) => void;
 };
+
+const percent = (share: number): string => `${Math.round(share * 1_000_000) / 10_000}%`;
+
+type FoeOnPictureProps = {
+  readonly foe: ResolvedFoe;
+  readonly composite: FoeCompositeState;
+  /** The painting's width over its height (defaults to 16/9 until loaded). */
+  readonly ratio?: number | undefined;
+  readonly onError?: ((url: string) => void) | undefined;
+};
+
+const FOE_EFFECT_BASE_OPACITY: Readonly<Record<string, number>> = {
+  glow: 0.85,
+  aura: 0.45,
+  smoke: 0.5,
+  sparks: 0.9,
+};
+
+/**
+ * Dynamic transparent foe layered in painting-normalized coordinates (#1410):
+ * Layer 3 (`foe-shadow`), Layer 4 (`foe` with alpha-masked environment tint),
+ * and Layer 5 (`foe-effects`). Mounted inside `.stage-carrier` so camera poses and
+ * `object-fit: cover` stay locked to the painting in non-16:9 viewports.
+ */
+export function FoeOnPicture({ foe, composite, ratio, onError }: FoeOnPictureProps) {
+  const { anchor, scale, shadow, tint, filterCss, effects, reducedMotion } = composite;
+  const shadowBlurPx = Math.round(shadow.blur * 24 * 100) / 100;
+  return (
+    <div
+      className="stage-face stage-foe-face"
+      data-fit="cover"
+      style={{ "--ratio": ratio ?? WIDE } as CSSProperties}
+    >
+      {shadow.opacity > 0 && (
+        <div
+          className="stage-foe-shadow"
+          data-composite-layer="foe-shadow"
+          data-foe-id={foe.id}
+          style={{
+            left: percent(anchor.x),
+            top: percent(anchor.y + shadow.offsetY),
+            width: percent(shadow.width),
+            height: percent(shadow.height),
+            opacity: shadow.opacity,
+            filter: shadowBlurPx > 0 ? `blur(${shadowBlurPx}px)` : undefined,
+          }}
+        />
+      )}
+      <div
+        className="stage-foe-box"
+        data-composite-layer="foe"
+        data-foe-id={foe.id}
+        data-foe-asset={foe.assetId}
+        style={{
+          left: percent(anchor.x),
+          top: percent(anchor.y),
+          height: percent(scale),
+        }}
+      >
+        <img
+          className="stage-foe-image"
+          src={foe.url}
+          alt=""
+          decoding="sync"
+          style={filterCss === undefined ? undefined : { filter: filterCss }}
+          onError={() => onError?.(foe.url)}
+        />
+        {tint !== undefined && tint.strength > 0 && (
+          <div
+            className="stage-foe-tint"
+            data-foe-tint={tint.color}
+            style={{
+              backgroundColor: tint.color,
+              opacity: tint.strength,
+              maskImage: cssUrl(foe.url),
+              WebkitMaskImage: cssUrl(foe.url),
+            }}
+          />
+        )}
+        {effects.length > 0 && (
+          <div
+            className="stage-foe-effects"
+            data-composite-layer="foe-effects"
+            data-reduced-motion={reducedMotion ? "true" : undefined}
+          >
+            {effects.map((effect, index) => {
+              const place = effect.place ?? { x: 0, y: 0, width: 1, height: 1 };
+              const baseOpacity = FOE_EFFECT_BASE_OPACITY[effect.kind] ?? 0.5;
+              const opacity =
+                Math.round(Math.min(1, Math.max(0, baseOpacity * effect.strength)) * 10_000) /
+                10_000;
+              return (
+                <div
+                  // biome-ignore lint/suspicious/noArrayIndexKey: foe effects have a fixed authored order.
+                  key={`${effect.kind}-${index}`}
+                  className={`stage-foe-effect stage-foe-effect--${effect.kind}`}
+                  data-foe-effect={effect.kind}
+                  data-reduced-motion={reducedMotion ? "true" : undefined}
+                  style={
+                    {
+                      left: percent(place.x),
+                      top: percent(place.y),
+                      width: percent(place.width),
+                      height: percent(place.height),
+                      opacity,
+                      "--foe-effect-color": effect.color,
+                      "--foe-effect-opacity": String(opacity),
+                      "--foe-effect-duration": `${Math.round((3000 / effect.speed) * 10) / 10}ms`,
+                    } as CSSProperties
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** A picture a timeline left on show, every image where it was. */
 export function HeldPicture({
@@ -222,9 +345,17 @@ export function HeldPicture({
   library,
   transition,
   leaving = false,
+  covered,
   onError,
 }: HeldPictureProps) {
   const files = media.stack?.map((layer) => layer.file) ?? [media.file ?? ""];
+  const heldComposite =
+    media.foe === undefined
+      ? undefined
+      : resolveFoeComposite(media.foe.slot, media.foe.foe, {
+          imageCount: files.length,
+          reducedMotion: media.foe.reducedMotion,
+        });
   return (
     <div
       className="stage-layer stage-picture"
@@ -235,26 +366,52 @@ export function HeldPicture({
     >
       {files.map((file, index) => {
         const pose = media.poses?.[index];
+        const showFoe =
+          media.foe !== undefined &&
+          heldComposite !== undefined &&
+          index === heldComposite.slotOver;
         return (
-          <img
-            // biome-ignore lint/suspicious/noArrayIndexKey: the images of a stack have an order, and two may share a file.
-            key={index}
-            src={library.resolveUrl?.(file) ?? file}
-            alt=""
-            decoding="sync"
-            crossOrigin={media.living === undefined ? undefined : "anonymous"}
-            style={pose && { transform: poseTransform(pose) }}
-            onError={(event) => {
-              event.currentTarget.hidden = true;
-              onError(
-                `stage-player: picture \`${file}\` of \`${media.id}\` could not be loaded.`,
-                "STAGE_PICTURE",
-              );
-            }}
-          />
+          // biome-ignore lint/suspicious/noArrayIndexKey: the images of a stack have an order, and two may share a file.
+          <Fragment key={index}>
+            <img
+              src={library.resolveUrl?.(file) ?? file}
+              alt=""
+              decoding="sync"
+              crossOrigin={media.living === undefined ? undefined : "anonymous"}
+              style={pose && { transform: poseTransform(pose) }}
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+                onError(
+                  `stage-player: picture \`${file}\` of \`${media.id}\` could not be loaded.`,
+                  "STAGE_PICTURE",
+                );
+              }}
+            />
+            {showFoe && media.foe !== undefined && heldComposite !== undefined && (
+              <div
+                className="stage-carrier stage-foe-carrier"
+                data-composite-layer="foe-stack"
+                style={{ transform: poseTransform(media.foe.pose) }}
+              >
+                <FoeOnPicture
+                  foe={media.foe.foe}
+                  composite={heldComposite}
+                  ratio={media.foe.ratio}
+                  onError={(brokenUrl) =>
+                    onError(
+                      `stage-player: foe picture \`${brokenUrl}\` could not be loaded.`,
+                      "STAGE_PICTURE",
+                    )
+                  }
+                />
+              </div>
+            )}
+          </Fragment>
         );
       })}
-      {media.living !== undefined && <HeldCanvas living={media.living} onError={onError} />}
+      {media.living !== undefined && !covered ? (
+        <HeldCanvas living={media.living} onError={onError} />
+      ) : null}
     </div>
   );
 }
@@ -278,11 +435,12 @@ function HeldCanvas({
     picture.take({ report: (message, code) => report.current(message, code) });
     picture.attach(el);
     let raf = 0;
-    const step = () => {
-      const moves = picture.draw(now(), { quality, measure: !document.hidden });
+    const draw = (measure: boolean) => {
+      const moves = picture.draw(now(), { quality, measure });
       raf = moves ? requestAnimationFrame(step) : 0;
     };
-    step();
+    const step = () => draw(!document.hidden);
+    draw(false);
     return () => {
       cancelAnimationFrame(raf);
       picture.detach();

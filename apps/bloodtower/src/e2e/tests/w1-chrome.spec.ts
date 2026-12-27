@@ -734,7 +734,8 @@ test(
 
       await resetActs(page);
       await openMenu(page);
-      const point = await outsidePoint(page, pick);
+      const nextBtn = page.locator('button[data-action="hero-next"]');
+      const point = await outsidePoint(page, nextBtn);
       await page.touchscreen.tap(point.x, point.y);
       await expect(page.locator("[data-menu]")).toHaveCount(0);
       await expect(page.locator('[data-action="menu"]')).toHaveAttribute("aria-expanded", "false");

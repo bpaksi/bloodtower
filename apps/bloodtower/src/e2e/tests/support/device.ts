@@ -164,6 +164,54 @@ export const act = async (
     }
   }
 
+  // #1095: Game settings has one setting per page and no Continue button; picking the active
+  // option on each remaining page advances through settings to claim-heroes. If a prior pick
+  // already triggered auto-advance off game-settings, wait for it and return.
+  if (promptId === "continue-game-settings" && actionId === "continue") {
+    const main = deviceMain(pad);
+    const currentScreen = await main.getAttribute("data-screen");
+    if (currentScreen && currentScreen !== "game-settings") {
+      const diag = await readDiag(pad);
+      return diag.seq ?? 0;
+    }
+    if ((await button.count()) === 0) {
+      for (let guard = 0; guard < 16; guard += 1) {
+        if ((await main.getAttribute("data-screen")) !== "game-settings") break;
+        const enabledChoices = main.locator('button[data-action="set"]:not([disabled])');
+        if ((await enabledChoices.count()) === 0) {
+          // A pick is already auto-advancing (e.g. 550ms subtitle hold on the last setting).
+          await expect
+            .poll(
+              async () =>
+                (await main.getAttribute("data-screen")) !== "game-settings" ||
+                (await enabledChoices.count()) > 0,
+              { timeout: remaining() },
+            )
+            .toBe(true);
+          continue;
+        }
+        const choice = main
+          .locator('button[data-action="set"][aria-pressed="true"]:not([disabled])')
+          .first();
+        const target = (await choice.count()) > 0 ? choice : enabledChoices.first();
+        await target.click({ timeout: remaining() });
+        await expect
+          .poll(
+            async () =>
+              (await main.getAttribute("data-screen")) !== "game-settings" ||
+              (await enabledChoices.count()) > 0,
+            { timeout: remaining() },
+          )
+          .toBe(true);
+      }
+      await expect(main).not.toHaveAttribute("data-screen", "game-settings", {
+        timeout: remaining(),
+      });
+      const after = await readDiag(pad);
+      return after.seq ?? 0;
+    }
+  }
+
   try {
     await expect(button).toBeEnabled({ timeout: remaining() });
     const before = await readDiag(pad);

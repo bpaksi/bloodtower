@@ -29,8 +29,26 @@ describe("how sharp a living picture is drawn (#1321)", () => {
   });
 
   it("does not count a stall or a hidden tab", () => {
-    expect(afterFrame(NEW_PACE, 5000)).toBe(NEW_PACE);
+    expect(afterFrame(NEW_PACE, 5000).step).toBe(0);
     expect(run(afterFrame(run(NEW_PACE, 16.7, 1), 900), 16.7, 5).step).toBe(0);
+  });
+
+  it("leaves the effects out early where nothing draws them fast enough", () => {
+    const none = { width: 1280, effects: false };
+    // Once may be a page that loads. It keeps its effects when it runs well after that.
+    const once = run(NEW_PACE, 100, 2.1);
+    expect(qualityOf(run(once, 16.7, 20))).toEqual({ width: 1600, effects: true });
+    expect(qualityOf(run(once, 100, 2.1))).toEqual(none);
+    // Each frame alone could be a stall. Two seconds of them, and at least four, are a computer
+    // without a graphics card.
+    expect(run(NEW_PACE, 260, 1.8).step).toBe(0);
+    expect(run(NEW_PACE, 400, 1.6).step).toBe(0);
+    expect(qualityOf(run(NEW_PACE, 400, 2))).toEqual(none);
+    expect(run(NEW_PACE, 1500, 4.5).step).toBe(0);
+    expect(qualityOf(run(NEW_PACE, 1500, 6))).toEqual(none);
+    let now = NEW_PACE;
+    for (let at = 0; at < 20; at += 1) now = afterFrame(afterFrame(now, 400), 16.7);
+    expect(now.step).toBe(0);
   });
 
   it("takes a 30 Hz TV for what it is: full sharpness, effects on, no more measuring", () => {
@@ -47,11 +65,29 @@ describe("the page's own pace", () => {
     const told: string[] = [];
     for (let at = 1000; at < 4000; at += 50) {
       for (const now of [at, at + 1]) {
-        const text = pagePace.frame(now);
+        const text = pagePace.frame(now, true);
         if (text !== undefined) told.push(text);
       }
     }
     expect(told).toEqual(["Frames are too slow. Living pictures are drawn 1600 wide."]);
+  });
+  it("counts a frame that drew one of two pictures, and none that drew nothing", () => {
+    for (let at = 1000; at < 20_000; at += 60) expect(pagePace.frame(at, false)).toBeUndefined();
+    const told: string[] = [];
+    for (let at = 20_000; at < 23_000; at += 60) {
+      for (const [now, drew] of [[at, false] as const, [at + 1, true] as const]) {
+        const text = pagePace.frame(now, drew);
+        if (text !== undefined) told.push(text);
+      }
+    }
+    expect(told).toHaveLength(1);
+  });
+  it("does not count the time it rested", () => {
+    for (let at = 1; at < 20; at += 1) {
+      pagePace.rest();
+      expect(pagePace.frame(at * 900, true)).toBeUndefined();
+    }
+    expect(pagePace.quality()).toEqual({ width: 1920, effects: true });
     pagePace.reset();
   });
 });

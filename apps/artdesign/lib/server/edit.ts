@@ -11,6 +11,7 @@ import { isObject, type Json } from "../objects.ts";
 import type { Row } from "../rows.ts";
 import type { Config } from "./config.ts";
 import { mergeEdits, plain } from "./merge.ts";
+import { checkMoving } from "./pack-folder.ts";
 import { openWorkspace, PACK_FILE, type Workspace } from "./packs.ts";
 
 export { isObject, type Json };
@@ -45,6 +46,7 @@ export async function writePack(ws: Workspace, next: Json): Promise<void> {
   if (ws.mode === "story" && ws.active.dir === ws.base.dir) {
     throw new GfError("GF_BASE_READONLY", "story mode never writes the base pack.");
   }
+  checkMoving(ws.active.dir);
   freshStacks(ws.active.raw, next);
   const parsed = sourcePackSchema.safeParse(next);
   if (!parsed.success) {

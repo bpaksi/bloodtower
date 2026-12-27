@@ -47,10 +47,12 @@ export const capturePair = async (
     { page: board, role: "storyboard" as const, png: names.board },
     ...pads.map((page, index) => ({ page, role: "device" as const, png: names.pads[index] ?? "" })),
   ];
+  const skipPngInCi = Boolean(process.env.CI && !process.env.BT_SHOTS_DIR);
   const shots: ShotPicture[] = [];
   for (const { page, role, png } of pages) {
     const marks = await page.evaluate(readScreenMarks);
-    shots.push({ shot: pageShot(role, marks, png), body: await page.screenshot() });
+    const body = skipPngInCi ? Buffer.alloc(0) : await page.screenshot();
+    shots.push({ shot: pageShot(role, marks, png), body });
   }
 
   const [boardShot, ...padShots] = shots.map(({ shot }) => shot);
@@ -71,6 +73,7 @@ export const capturePair = async (
   const missing = await recordShots(row, shots, {
     dir: process.env.BT_SHOTS_DIR,
     attach: async (name, body) => {
+      if (skipPngInCi) return;
       await testInfo.attach(name, { body, contentType: "image/png" });
     },
   });

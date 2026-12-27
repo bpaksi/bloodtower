@@ -55,6 +55,7 @@ import {
   takeTowerRefusal,
 } from "../tower/loop.ts";
 import { applyTowerTestSeed } from "../tower/testSeed.ts";
+import { isWardenPrompt } from "../warden/state.ts";
 import { beatsBetween, snapshotBeats } from "./beats.ts";
 import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
@@ -429,6 +430,9 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
   }
 };
 
+const withChosen = (chosen: string[], settingId: string): string[] =>
+  chosen.includes(settingId) ? chosen : [...chosen, settingId];
+
 /** Brings a Game settings row forward on the TV and changes nothing else (#1180). */
 const focusOnly = (
   state: ShellState,
@@ -438,6 +442,27 @@ const focusOnly = (
   if (state.settingFocus === settingId) return withEffects(state, effects);
   effects.push({ kind: "view-refresh", v: 1 });
   return withEffects({ ...state, settingFocus: settingId, eventSeq: state.eventSeq + 1 }, effects);
+};
+
+/** Records a setting pick whose value already matches the current setting (#1095). */
+const markSettingChosen = (
+  state: ShellState,
+  settingId: string,
+  effects: Parameters<typeof withEffects>[1],
+) => {
+  const alreadyFocused = state.settingFocus === settingId;
+  const alreadyChosen = state.chosenSettings.includes(settingId);
+  if (alreadyFocused && alreadyChosen) return withEffects(state, effects);
+  effects.push({ kind: "view-refresh", v: 1 });
+  return withEffects(
+    {
+      ...state,
+      settingFocus: settingId,
+      chosenSettings: withChosen(state.chosenSettings, settingId),
+      eventSeq: state.eventSeq + 1,
+    },
+    effects,
+  );
 };
 
 const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult => {
@@ -869,7 +894,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     }
     if (e.optionId !== HINTS_ON && e.optionId !== HINTS_OFF) return withEffects(state, effects);
     if ((state.settingValues[HINTS_SETTING_ID] ?? HINTS_ON) === e.optionId) {
-      return focusOnly(state, e.settingId, effects);
+      return markSettingChosen(state, e.settingId, effects);
     }
     effects.push({ kind: "view-refresh", v: 1 });
     return withEffects(
@@ -877,6 +902,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         ...state,
         settingValues: { ...state.settingValues, [HINTS_SETTING_ID]: e.optionId },
         settingFocus: e.settingId,
+        chosenSettings: withChosen(state.chosenSettings, e.settingId),
         setSerial: state.setSerial + 1,
         eventSeq: eventSeq + 1,
       },
@@ -901,11 +927,12 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       return withEffects(state, effects);
     }
     const current = state.settingValues[e.settingId] ?? setting.default;
-    if (current === e.optionId) return focusOnly(state, e.settingId, effects);
+    if (current === e.optionId) return markSettingChosen(state, e.settingId, effects);
     const next = {
       ...state,
       settingValues: { ...state.settingValues, [e.settingId]: e.optionId },
       settingFocus: e.settingId,
+      chosenSettings: withChosen(state.chosenSettings, e.settingId),
       setSerial: state.setSerial + 1,
       eventSeq: eventSeq + 1,
     };
@@ -1252,6 +1279,9 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       const before = playFingerprint(next);
       const skullBefore = next.play?.lastSkull;
       updatePlayFrameOnPress(next.loops.stack, e.promptId, e.actionId, e.deviceId);
+      if (isWardenPrompt(e.promptId) && next.play && next.activeGameId) {
+        requestCheckpoint(next.activeGameId, next.play.dayNumber);
+      }
       if (parseEventChoicePrompt(e.promptId)) {
         // C3/12: a pick the scene did not take is an error to log, never a silent no-op.
         const top = next.loops.stack.at(-1);

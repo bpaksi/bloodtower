@@ -1,12 +1,14 @@
 // The desk's writes (issues #1297, #1299): what they refuse, and that a refusal writes nothing.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { BeatOp } from "../authoring.ts";
+import type { AuthoringOp, BeatOp } from "../authoring.ts";
 import { GfError } from "../errors.ts";
+import { APPROVE_CONFIRM, approveAsset } from "./approve.ts";
 import { applyAuthoring, parseOp } from "./authoring.ts";
 import { timelineId } from "./beat.ts";
 import { openWorkspace } from "./packs.ts";
+import { releaseSnapshot } from "./review.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
 
 const beats = [
@@ -206,7 +208,7 @@ const save = (change: Partial<Extract<BeatOp, { op: "beat.timeline" }>> = {}): B
     pieces: { "beat.arrive.picture-1": { type: "atomic", kind: "image" } },
     ...change,
   });
-const apply = (op: BeatOp, seen?: { opened: unknown; over?: unknown }, pack = "base") =>
+const apply = (op: AuthoringOp, seen?: { opened: unknown; over?: unknown }, pack = "base") =>
   applyAuthoring(packs.config, pack, op, seen);
 
 describe("a saved timeline", () => {
@@ -314,4 +316,234 @@ it("gives a story its own style, and never touches the base's", async () => {
   await apply({ op: "pack.style", text: "Ash." }, { opened: "" }, "ruined-keep");
   expect(JSON.parse(bytes()[1] ?? "").style).toBe("Ash.");
   expect(bytes()[0]).toBe(before);
+});
+
+const cue = (tower: object, more: object = {}) => ({
+  type: "atomic",
+  kind: "tower_cue",
+  status: "draft",
+  tower,
+  ...more,
+});
+const LIT = { kind: "lights", sequence: "dungeonIdle" };
+const HOWL = { kind: "sound", sound: 74 };
+/** The beat with one light on the Tower, which plays `ref`. */
+const lit = (ref: string) => ({
+  ...pictures(5000),
+  clips: [
+    ...pictures(5000).clips,
+    { id: "light-1", track: "tower" as const, ref, startMs: 3000, durationMs: 1000 },
+  ],
+});
+const change = (dir: string, by: (raw: ReturnType<typeof base>) => void) => {
+  const file = join(dir, "pack.json");
+  const raw = JSON.parse(readFileSync(file, "utf8"));
+  by(raw);
+  writeFileSync(file, JSON.stringify(raw));
+};
+const messageOf = async (run: () => Promise<unknown>) => {
+  const before = bytes();
+  try {
+    await run();
+  } catch (error) {
+    expect(bytes()).toEqual(before);
+    if (error instanceof GfError) return `${error.code} ${error.message}`;
+    throw error;
+  }
+  return "written";
+};
+const remove = (id: string, pack = "base") => apply({ op: "piece.remove", id }, undefined, pack);
+
+describe("a Tower cue (#1340)", () => {
+  const first = () =>
+    apply(
+      save({
+        timeline: lit("beat.arrive.tower-a"),
+        pieces: {
+          "beat.arrive.picture-1": { type: "atomic", kind: "image" },
+          "beat.arrive.tower-a": cue(LIT),
+        },
+      }),
+    );
+  const again = (ref: string, pieces = {}) =>
+    apply(save({ ref: "beat.arrive", timeline: lit(ref), pieces }));
+
+  it("is written as a draft with its beat, and only when the Tower knows it", async () => {
+    await first();
+    expect(base().assets["beat.arrive.tower-a"]).toEqual(cue(LIT));
+    for (const wrong of [
+      cue(LIT, { status: "final" }),
+      cue({ kind: "lights", sequence: "disco" }),
+      cue({ kind: "sound", sound: 114 }),
+      cue({ kind: "drums", top: "north" }),
+      cue(LIT, { file: "x.ogg" }),
+      { type: "atomic", kind: "tower_cue", status: "draft", cue: "battle-flash" },
+    ])
+      expect(
+        await refused(save({ ref: "beat.arrive", pieces: { "beat.arrive.tower-b": wrong } })),
+      ).toBe("GF_BAD_REQUEST");
+  });
+
+  it("stays in the pack when another takes its place, so an undo after a save still finds it", async () => {
+    await first();
+    await again("beat.arrive.tower-b", { "beat.arrive.tower-b": cue(HOWL) });
+    expect(base().assets["beat.arrive.tower-a"]).toEqual(cue(LIT));
+    await again("beat.arrive.tower-a");
+    expect(base().assets["beat.arrive"].clips[1].ref).toBe("beat.arrive.tower-a");
+  });
+
+  it("is approved or removed, and then stops no release", async () => {
+    await first();
+    await again("beat.arrive.tower-b", { "beat.arrive.tower-b": cue(HOWL) });
+    const look = async () => {
+      const found = await releaseSnapshot(await openWorkspace(packs.config, "base"));
+      return {
+        revisions: found.revisions,
+        drafts: found.errors.flatMap(({ code, path }) =>
+          code === "asset-draft" && path.includes("tower-") ? [path] : [],
+        ),
+      };
+    };
+    const { revisions, drafts } = await look();
+    expect(drafts).toEqual(["assets.beat.arrive.tower-a", "assets.beat.arrive.tower-b"]);
+    const row = "assets:beat.arrive.tower-b";
+    const approve = (revision: string | undefined) =>
+      approveAsset(packs.config, "base", row, APPROVE_CONFIRM, revision);
+    // Another cue's revision, or one from before a change in another window.
+    expect(await messageOf(() => approve(revisions["assets:beat.arrive.tower-a"]))).toContain(
+      "GF_APPROVE_CONFIRM",
+    );
+    await approve(revisions[row]);
+    expect(base().assets["beat.arrive.tower-b"].status).toBe("final");
+    await remove("beat.arrive.tower-a");
+    expect(base().assets["beat.arrive.tower-a"]).toBeUndefined();
+    expect((await look()).drafts).toEqual([]);
+  });
+
+  it("is not saved onto a beat after it was removed, and the clip is named", async () => {
+    await first();
+    await again("beat.arrive.tower-b", { "beat.arrive.tower-b": cue(HOWL) });
+    await remove("beat.arrive.tower-a");
+    expect(await messageOf(() => again("beat.arrive.tower-a"))).toBe(
+      "GF_PACK_INVALID Not saved. The Tower clip at 3.0 s was removed from the pack. Choose it again, or take it off the timeline.",
+    );
+  });
+
+  it("is not removed while anything names it, in any pack", async () => {
+    await first();
+    const id = "beat.arrive.tower-a";
+    expect(await messageOf(() => remove(id))).toContain("still uses this piece");
+    await again("beat.arrive.tower-b", { "beat.arrive.tower-b": cue(HOWL) });
+    const story = (by: (raw: ReturnType<typeof base>) => void) => () => {
+      const file = join(packs.storyDir, "pack.json");
+      const was = readFileSync(file, "utf8");
+      change(packs.storyDir, by);
+      return () => writeFileSync(file, was);
+    };
+    const sidecar = (more: object) => () => {
+      const file = join(packs.storyDir, "gamefoundry.json");
+      writeFileSync(
+        file,
+        JSON.stringify({
+          version: 1,
+          anchors: {},
+          history: {},
+          disabled: {},
+          bindings: [],
+          ...more,
+        }),
+      );
+      return () => rmSync(file);
+    };
+    const ways: [string, () => () => void][] = [
+      ["a story's timeline", story((raw) => (raw.assets.mine = lit(id)))],
+      ["a story's pool", story((raw) => (raw.assets.mine = { type: "pool", refs: [id] }))],
+      [
+        "a story's override",
+        story((raw) => (raw.overrides.assets[id] = { op: "replace", value: cue(HOWL) })),
+      ],
+      ["a variant switched off", sidecar({ disabled: { greetings: [id] } })],
+      [
+        "an old binding",
+        sidecar({
+          bindings: [{ id: "old", beat: "day.dawn", scope: {}, refs: [id], priority: 0 }],
+        }),
+      ],
+      ["a pack that cannot be read", story((raw) => (raw.kind = "neither"))],
+    ];
+    for (const [name, make] of ways) {
+      const undo = make();
+      expect(await messageOf(() => remove(id)), name).toMatch(/Nothing was removed/);
+      undo();
+    }
+    expect(await messageOf(() => remove(id, "ruined-keep"))).toContain("GF_BASE_READONLY");
+    await remove(id);
+    expect(base().assets[id]).toBeUndefined();
+  });
+
+  it("is the only kind that can be removed, with an empty mask", async () => {
+    change(packs.baseDir, (raw) => {
+      raw.assets.done = cue(LIT, { status: "final" });
+      raw.assets.water = { type: "atomic", kind: "image", mask_of: "keep-bg" };
+      raw.assets.drawn = { type: "atomic", kind: "image", mask_of: "keep-bg", file: "img/m.png" };
+    });
+    for (const id of ["done", "drawn", "gate-sfx", "hall-voice", "hall-chain"])
+      expect(await messageOf(() => remove(id)), id).toContain("GF_NOT_EDITABLE");
+    expect(await messageOf(() => remove("nothing"))).toContain("GF_ROW_UNKNOWN");
+    await remove("water");
+    expect(base().assets.water).toBeUndefined();
+  });
+
+  it("is not removed when it changed since the wall showed it", async () => {
+    change(packs.baseDir, (raw) => (raw.assets.loose = cue(HOWL)));
+    expect(
+      await messageOf(() => apply({ op: "piece.remove", id: "loose" }, { opened: cue(LIT) })),
+    ).toContain("GF_EDIT_CONFLICT");
+  });
+});
+
+describe("a beat that others go on to (#1327)", () => {
+  const goTo = (beat: string) => ({
+    ...pictures(5000),
+    ending: { kind: "go-to" as const, beat },
+  });
+  const other = (raw: ReturnType<typeof base>) => {
+    raw.assets.before = goTo("beat.arrive");
+    raw.beats[1].pool.refs = ["before"];
+  };
+
+  it("keeps its name when it is saved, so they reach the new version", async () => {
+    await apply(save());
+    change(packs.baseDir, other);
+    expect(await apply(save({ ref: "beat.arrive", timeline: pictures(9000), pieces: {} }))).toEqual(
+      { ref: "beat.arrive" },
+    );
+    expect(base().assets.before.ending.beat).toBe("beat.arrive");
+    expect(base().assets["beat.arrive"].durationMs).toBe(9000);
+  });
+
+  it("is not deleted while one does", async () => {
+    await apply(save());
+    change(packs.baseDir, other);
+    await apply(back({ ref: "beat.arrive", restore: "hall-chain" }));
+    expect(base().assets["beat.arrive"]).toBeTruthy();
+  });
+
+  it("goes on to itself after a save too, and a copy to the copy", async () => {
+    await apply(save());
+    const itself = (durationMs: number) =>
+      save({
+        ref: "beat.arrive",
+        timeline: { ...goTo("beat.arrive"), durationMs },
+        pieces: {},
+      });
+    expect(await apply(itself(6000))).toEqual({ ref: "beat.arrive" });
+    change(packs.baseDir, (raw) => (raw.beats[1].pool.refs = ["beat.arrive"]));
+    expect(await apply(itself(7000))).toEqual({ ref: "beat.arrive~2" });
+    expect(base().assets["beat.arrive~2"].ending.beat).toBe("beat.arrive~2");
+    expect(base().assets["beat.arrive"].ending.beat).toBe("beat.arrive");
+    // Alone, it is gone when the beat goes back.
+    await apply(back({ ref: "beat.arrive~2", restore: "hall-chain" }));
+    expect(base().assets["beat.arrive~2"]).toBeUndefined();
+  });
 });

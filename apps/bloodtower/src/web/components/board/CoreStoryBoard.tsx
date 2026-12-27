@@ -239,7 +239,7 @@ export function CoreStoryBoard({
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
     >
-      <BoardBackdropV4 />
+      <BoardBackdropV4 packId={view.stage?.packId ?? null} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">
@@ -464,7 +464,7 @@ export function CoreStoryBoard({
         !table.skullsNote &&
         !paused &&
         !holding ? (
-          <DayPanel table={table} />
+          <DayPanel table={table} storyId={view.stage?.packId ?? undefined} />
         ) : null}
         {showMove &&
         table?.virtue &&
@@ -520,7 +520,11 @@ export function CoreStoryBoard({
         {hint && !hint.caption && !paused ? <HintScroll hint={hint} /> : null}
       </BoardFrame>
 
-      <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
+      <BattleHorn
+        battleId={battle ? battle.battleId : null}
+        paused={paused !== null}
+        packId={view.stage?.packId ?? null}
+      />
       {/* #463: a press step's voiced line (a quest's or the Warden's opening, the last choice). */}
       <BoardLineCue
         cue={boardCueOf({

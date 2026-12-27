@@ -4,6 +4,7 @@ import type { BoardView } from "bloodtower-protocols";
 import { useEffect, useState } from "react";
 import { CORRUPTION_LOSS_LIMIT } from "../../../engine/loops/day/rules.ts";
 import { rollLine } from "../../../engine/views/day.ts";
+import { portraitUrl } from "../../lib/portrait.ts";
 import { DialogFrame } from "./DialogFrame";
 
 type Table = NonNullable<BoardView["table"]>;
@@ -148,6 +149,7 @@ export function HeroCorruptionMarks({ table, heroId }: { table: Table; heroId: s
 
 export function ThreatBar({ table }: { table: Table }) {
   const threat = table.threat;
+  const warden = table.wardenThreat ?? null;
   return (
     <div className="bt-threat" id="threat" data-threat={threat ?? "unavailable"}>
       <span className="bt-label">threat</span>
@@ -162,14 +164,81 @@ export function ThreatBar({ table }: { table: Table }) {
           <span data-threat-count>{threat} coming</span>
         </span>
       )}
+      {warden ? (
+        <span className="bt-threat-warden" data-warden-threat="">
+          {" · "}
+          {warden}
+        </span>
+      ) : null}
     </div>
   );
 }
 
-/** Groups card, the day's moves, skull and effects panels. One at a time, chosen by `table.phase`. */
-export function DayPanel({ table }: { table: Table }) {
+/** Groups card, the day's moves, skull, Warden and effects panels. One at a time. */
+export function DayPanel({ table, storyId }: { table: Table; storyId?: string }) {
   const phase = table.phase ?? null;
   const card = useGroupsCard(phase === "roll" ? table.groupsCard : null);
+  if (table.wardenToken) {
+    return (
+      <DialogFrame
+        size="compact"
+        className="bt-ink-in"
+        id="warden-token"
+        data-day-panel="warden-token"
+      >
+        <h2 data-warden-token-title="">{table.wardenToken.title}</h2>
+        <p data-warden-token-line="">{table.wardenToken.line}</p>
+      </DialogFrame>
+    );
+  }
+  if (table.wardenFallen) {
+    return (
+      <DialogFrame
+        size="compact"
+        className="bt-ink-in"
+        id="warden-fallen"
+        data-day-panel="warden-fallen"
+      >
+        <h2 data-warden-fallen-title="">{table.wardenFallen.spaceName}</h2>
+        <p data-warden-fallen-prompt="">{table.wardenFallen.prompt}</p>
+      </DialogFrame>
+    );
+  }
+  if (table.wardenStrike) {
+    const strike = table.wardenStrike;
+    const packId = strike.packId ?? storyId;
+    const portrait = packId ? portraitUrl(packId, "por.warden") : null;
+    return (
+      <DialogFrame
+        size="compact"
+        className="bt-ink-in"
+        id="warden-strike"
+        data-day-panel="warden-strike"
+      >
+        {portrait ? (
+          <img
+            className="bt-warden-portrait"
+            data-warden-portrait=""
+            src={portrait}
+            alt="The Warden"
+          />
+        ) : null}
+        <h2 data-warden-strike-title="">{strike.title}</h2>
+        <p data-warden-strike-line="">{strike.line}</p>
+        <ul data-warden-strike-heroes="">
+          {strike.heroes.map((hero) => (
+            <li key={hero.heroId} data-warden-strike-hero={hero.heroId}>
+              {hero.picked === "corruption"
+                ? `${hero.heroName} takes a corruption.`
+                : hero.picked === "hp"
+                  ? `${hero.heroName} loses ${strike.hpLoss} hit points.`
+                  : `${hero.heroName}: waiting…`}
+            </li>
+          ))}
+        </ul>
+      </DialogFrame>
+    );
+  }
   if (card) return <GroupsCardPanel card={card} />;
   if (phase === "roll") {
     return (

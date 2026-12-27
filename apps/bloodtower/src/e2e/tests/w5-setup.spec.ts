@@ -260,7 +260,7 @@ test("W5 the opening plays its four moments by itself before any walk", async ({
   const { context: boardContext, board } = await openBoard(browser, session.baseURL);
   const keeperUrls: string[] = [];
   board.on("response", (response) => {
-    if (response.url().includes("/avatars/keeper/") && response.ok())
+    if (response.url().includes("/assets/keeper/") && response.ok())
       keeperUrls.push(response.url());
   });
   try {
@@ -315,24 +315,14 @@ test("W5 the opening plays its four moments by itself before any walk", async ({
         await expect(board.locator("[data-keeper-plate]")).toHaveCount(1);
         await expect(board.locator("[data-board-caption]").first()).not.toHaveText("");
         await expect.poll(() => keeperUrls.length).toBeGreaterThan(0);
-        expect(keeperUrls.every((url) => url.includes("/avatars/keeper/"))).toBe(true);
+        expect(keeperUrls.every((url) => url.includes("/assets/keeper/"))).toBe(true);
       }
 
       if (id === "grey-stair.04") {
         if (motionReady()) {
           const glow = board.locator("[data-motion-still] [data-motion-glow]");
           await expect(glow).toBeVisible({ timeout: 15_000 });
-          await expect
-            .poll(() => glow.evaluate((node) => getComputedStyle(node).animationName))
-            .toBe("bt-motion-flicker");
-          const paint = await glow.evaluate((node) => getComputedStyle(node).backgroundImage);
-          expect(paint).toContain("grey-stair-04-glow");
-          expect(paint).not.toMatch(/window-mask|\/landing\//);
-          await board.emulateMedia({ reducedMotion: "reduce" });
-          await expect
-            .poll(() => glow.evaluate((node) => getComputedStyle(node).animationName))
-            .toBe("none");
-          await board.emulateMedia({ reducedMotion: "no-preference" });
+          await expect(glow.locator(".stage-living[data-drawn]")).toBeVisible({ timeout: 15_000 });
         } else {
           await assertUnavailableStill(board);
           await expect(board.locator("[data-motion-still], [data-motion-glow]")).toHaveCount(0);

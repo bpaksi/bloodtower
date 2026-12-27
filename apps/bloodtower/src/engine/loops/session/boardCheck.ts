@@ -7,6 +7,7 @@ import { detourRows } from "../chapter/route.ts";
 import { captureClock, knownSkulls } from "../day/clock.ts";
 import { openQuestTokens } from "../quest/store.ts";
 import type { TowerLocal } from "../tower/loop.ts";
+import { wardenBoardCheckRow } from "../warden/state.ts";
 import type { ShellState } from "./state.ts";
 
 /*
@@ -81,7 +82,11 @@ export const checkTheBoard = (
         inTower: inside,
       };
     }),
-    warden: { onBoard: false, line: WARDEN_ABSENT_LINE },
+    warden: wardenBoardCheckRow(play, inTower, (groupId) => {
+      const group = play.groups.find((g) => g.id === groupId);
+      if (!group) return groupId;
+      return group.heroIds.map(nameOf).join(" & ");
+    }),
     quests,
     buildings: board.spaces
       .filter((space) => Boolean(space.building))

@@ -36,6 +36,8 @@ export type BeatTemplate = {
   /** What the base pack plays when nothing more specific is bound. */
   readonly baseDefault: string;
   readonly scopes: readonly BeatScopeDimension[];
+  /** The game shows it before any story is on, so only the base pack binds it (BG-1). */
+  readonly baseOnly?: true;
 };
 
 type Spec = Omit<BeatTemplate, "id" | "category">;
@@ -43,6 +45,17 @@ type Spec = Omit<BeatTemplate, "id" | "category">;
 const GEO: readonly BeatScopeDimension[] = ["space", "building_type", "kingdom", "terrain"];
 const QUEST: readonly BeatScopeDimension[] = ["quest", "quest_type", "kingdom", "terrain"];
 const STATE: readonly BeatScopeDimension[] = ["chapter", "first_visit"];
+
+/** A background of the game's own pages: pictures and effects, no sound, no Tower. */
+const background = (when: string, baseDefault: string): Spec => ({
+  when,
+  pacing: "non-blocking",
+  channels: ["backdrop"],
+  expectedKinds: ["image"],
+  baseDefault,
+  scopes: [],
+  baseOnly: true,
+});
 
 const SPECS: Record<string, Spec> = {
   "space.arrive": {
@@ -91,7 +104,7 @@ const SPECS: Record<string, Spec> = {
     channels: ["backdrop", "ambient"],
     expectedKinds: ["image", "ambient"],
     baseDefault: "Torch-lit corridor loop.",
-    scopes: ["space", "kingdom", "terrain", "chapter", "mood"],
+    scopes: ["space", "kingdom", "terrain", "quest", "quest_type", "chapter", "mood"],
   },
   "dungeon.listen.quiet": {
     when: "A hero listens at a door and hears nothing.",
@@ -99,7 +112,15 @@ const SPECS: Record<string, Spec> = {
     channels: ["ambient", "stage"],
     expectedKinds: ["sfx", "caption"],
     baseDefault: "Silence with a distant drip.",
-    scopes: ["space", "kingdom", "terrain", "character"],
+    scopes: ["space", "kingdom", "terrain", "quest", "quest_type", "character"],
+  },
+  "dungeon.listen.trap": {
+    when: "A hero listens at a door and hears signs of a trap beyond it.",
+    pacing: "non-blocking",
+    channels: ["ambient", "stage"],
+    expectedKinds: ["sfx", "caption"],
+    baseDefault: "A taut latch click and loose grit.",
+    scopes: ["space", "kingdom", "terrain", "quest", "quest_type", "character"],
   },
   "dungeon.listen.danger": {
     when: "A hero listens at a door and hears enemies beyond it.",
@@ -107,7 +128,79 @@ const SPECS: Record<string, Spec> = {
     channels: ["ambient", "stage"],
     expectedKinds: ["sfx", "caption"],
     baseDefault: "Muffled growls and scraping.",
-    scopes: ["space", "kingdom", "terrain", "character"],
+    scopes: ["space", "kingdom", "terrain", "quest", "quest_type", "character"],
+  },
+  "dungeon.trap": {
+    when: "The party enters a dungeon trap room and triggers its hazard.",
+    pacing: "blocking",
+    channels: ["backdrop", "stage", "ipad"],
+    expectedKinds: ["image", "sfx", "tower_cue"],
+    baseDefault: "Sudden pit collapse or falling stones with a sharp sting.",
+    scopes: [...QUEST, "mood", "phase", "chapter"],
+  },
+  "dungeon.threshold": {
+    when: "The party reaches the barred door before a dungeon guardian.",
+    pacing: "blocking",
+    channels: ["backdrop", "ambient", "music", "stage"],
+    expectedKinds: ["image", "ambient", "sfx", "voice"],
+    baseDefault: "Barred crypt doorway with a low brooding chord.",
+    scopes: [...QUEST, ...STATE],
+  },
+  "dungeon.signet": {
+    when: "The dungeon guardian falls and the party claims its relic.",
+    pacing: "blocking",
+    channels: ["backdrop", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "sfx"],
+    baseDefault: "Dark crypt chamber lit around the guardian's relic.",
+    scopes: [...QUEST, ...STATE],
+  },
+  "dungeon.exit": {
+    when: "The party finds the open doorway leading out of the dungeon.",
+    pacing: "non-blocking",
+    channels: ["backdrop", "ambient", "stage"],
+    expectedKinds: ["image", "ambient", "sfx"],
+    baseDefault: "Daylight spilling into the exit doorway.",
+    scopes: [...QUEST, ...STATE],
+  },
+  "tower.door": {
+    when: "The party stands before the next closed door on a Tower assault level.",
+    pacing: "non-blocking",
+    channels: ["backdrop", "ambient", "music"],
+    expectedKinds: ["image", "ambient", "music"],
+    baseDefault: "Iron-bound Tower door with the level's atmosphere bed.",
+    scopes: ["phase", "mood", "chapter", "first_visit"],
+  },
+  "tower.trap": {
+    when: "A Tower assault room springs a trap against the party.",
+    pacing: "blocking",
+    channels: ["backdrop", "stage", "ipad"],
+    expectedKinds: ["image", "sfx", "tower_cue"],
+    baseDefault: "Grinding iron trap impact with an angry Tower flash.",
+    scopes: ["phase", "mood", "chapter"],
+  },
+  "tower.shrine": {
+    when: "The party opens a quiet shrine room inside the Tower.",
+    pacing: "non-blocking",
+    channels: ["backdrop", "ambient", "music", "stage"],
+    expectedKinds: ["image", "ambient", "music", "sfx"],
+    baseDefault: "Candlelit sanctuary offering a moment of respite.",
+    scopes: ["phase", "mood", "chapter", "first_visit"],
+  },
+  "tower.stairs": {
+    when: "The stair guard falls and the stairs to the next Tower level open.",
+    pacing: "non-blocking",
+    channels: ["backdrop", "ambient", "stage"],
+    expectedKinds: ["image", "ambient", "sfx"],
+    baseDefault: "Stone stairway ascending through shifting iron chains.",
+    scopes: ["phase", "mood", "chapter"],
+  },
+  "tower.warden.arrive": {
+    when: "The party opens the summit chamber and faces The Warden before battle.",
+    pacing: "blocking",
+    channels: ["backdrop", "ambient", "music", "stage", "ipad"],
+    expectedKinds: ["image", "music", "voice", "tower_cue"],
+    baseDefault: "Storm-swept summit with broken chains and The Warden waiting.",
+    scopes: ["boss", "phase", "chapter", "first_visit"],
   },
   "battle.start": {
     when: "A battle begins and the board hands over to the fight screen.",
@@ -212,6 +305,39 @@ const SPECS: Record<string, Spec> = {
     expectedKinds: ["image", "music", "voice"],
     baseDefault: "Ending card with a closing theme.",
     scopes: ["chapter", "character"],
+  },
+  "shell.landing": background(
+    "The landing page is open, before a story is chosen.",
+    "The title painting with its window, mist and bats.",
+  ),
+  "shell.waiting": background(
+    "The TV shows its startup screens and the Tower is not connected.",
+    "The title painting with its lights low.",
+  ),
+  "shell.connected": background(
+    "The Tower connects while the TV shows its startup screens. It ends with a Go to the idle beat.",
+    "The lights flare once and settle.",
+  ),
+  "shell.idle": background(
+    "The TV shows its startup screens and the Tower is connected.",
+    "The title painting with its window, mist and bats.",
+  ),
+  "shell.intro": {
+    when: "The player presses Play intro on the landing page, before a story is chosen.",
+    pacing: "blocking",
+    channels: ["backdrop", "ambient", "music", "stage"],
+    expectedKinds: ["image", "music", "voice", "sfx", "caption"],
+    baseDefault: "The full-screen info movie beat, ending by returning to the landing page.",
+    scopes: [],
+    baseOnly: true,
+  },
+  "shell.play": {
+    when: "A story is active and the TV shows the play board behind the bronze frame.",
+    pacing: "non-blocking",
+    channels: ["backdrop"],
+    expectedKinds: ["image"],
+    baseDefault: "Neutral play-board backdrop behind the bronze frame.",
+    scopes: [],
   },
 };
 

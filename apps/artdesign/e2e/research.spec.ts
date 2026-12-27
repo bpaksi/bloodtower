@@ -176,7 +176,7 @@ test("a zip opens to its sounds, and one is placed as an effect at the playhead"
   await page.goto(beatUrl("herald-village"));
   await page.getByRole("button", { name: "Add layer" }).click();
   await dock(page)
-    .getByRole("button", { name: /^(More effects|Effects)/ })
+    .getByRole("button", { name: /^(More sound effects|Sound effects)/ })
     .click();
   await tab(page, "Research").click();
   await dock(page).getByRole("searchbox", { name: "Search" }).fill("steps");

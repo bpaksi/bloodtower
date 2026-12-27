@@ -5,14 +5,14 @@ description: Get the pictures, voices, music and sounds of a Bloodtower story ma
 
 # Bloodtower assets
 
-Media is made in T3 or on a web page, taken in by ArtDesign, and approved there by a person (design decision 0006). Bloodtower's own player plays the beats. asset-studio makes nothing.
+Media is made in T3 or on a web page, taken in by ArtDesign, and approved there by a person (design decision 0006). Bloodtower's own player plays the beats.
 
 | Step | Where |
 |---|---|
 | See what is missing or still a draft | ArtDesign's list, for the pack |
 | Choose references | ArtDesign copies a prompt that starts with `/beat-research`. Run it in T3 and paste the block back |
 | Make a voice, music, ambience or a moving stack | `/beat-make` in T3. ArtDesign copies its prompt under **Make**, and takes its block back there |
-| Build a whole beat, with ArtDesign closed | `/beat-build` in T3. It puts its drafts in the pack on a branch, and Bob reviews the beat in ArtDesign |
+| Build a whole beat, with ArtDesign closed | `/beat-build` in T3. It puts its drafts on the pack's `main`, and Bob reviews the beat in ArtDesign |
 | Make a new picture | A web page by hand, with the prompt ArtDesign copies under **Make**. Bring the file back there |
 | Use a take as the draft, approve it as final | The author, in ArtDesign |
 
@@ -27,4 +27,3 @@ Media is made in T3 or on a web page, taken in by ArtDesign, and approved there 
 - Never mark an asset final or approve one for the author. Only a person approves, in ArtDesign (DEC-384).
 - Never ask for, read, copy or pass an API key. Use only what the person has already set.
 - Never make a paid request without a yes for that request, or for one priced list that names it. Never retry one by yourself.
-- Never use asset-studio's own commands or `pnpm assets:*` to make a story's media. Those commands are left over from the older way.

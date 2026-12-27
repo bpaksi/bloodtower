@@ -242,7 +242,7 @@ const startGame = async (
   /** Connect track with the mock tower: the gear Volume item is enabled only then (DEC-903). */
   withTower = false,
   /** C3/20: seed markers added to the game seed, and the fake clock for the effects wait. */
-  extra: { markers?: string; fakeWait?: boolean; holdMoves?: boolean } = {},
+  extra: { markers?: string; fakeWait?: boolean; holdMoves?: boolean; realMoves?: boolean } = {},
 ) => {
   // A LAN join address keeps the loopback warning off the board's band in the EV-06 shots.
   const session = await startAcceptanceHost(testInfo, {
@@ -252,6 +252,7 @@ const startGame = async (
     seatTogether,
     fakeWait: extra.fakeWait,
     holdMoves: extra.holdMoves,
+    realMoves: extra.realMoves ?? !extra.fakeWait,
   });
   const context = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
   const pad = await context.newPage();
@@ -288,7 +289,7 @@ const startGame = async (
     `button[data-setting="party-size"][data-option="n-${heroes.length}"][data-action="set"]`,
   );
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad, "continue-game-settings", "continue");
   if (pad2) {
     await holdHeroesFromTest(pad, heroes.slice(0, -1));
@@ -1026,6 +1027,9 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       TWO,
       undefined,
       true,
+      false,
+      false,
+      { realMoves: true },
     );
     try {
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");

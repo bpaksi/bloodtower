@@ -1,6 +1,17 @@
-import type { BattleTuning } from "./tuning.ts";
+import { type BattleTuning, DEFAULT_ODDS_BANDS, type OddsBands } from "./tuning.ts";
 
 export * from "./tuning.ts";
+
+export type RoughOdds = "Grim" | "Even" | "Good";
+
+/** Safe read of `oddsBands` so checkpoints saved before #1399 never crash on Continue (DEC-675). */
+export const oddsBandsOf = (t: BattleTuning): OddsBands => t.oddsBands ?? DEFAULT_ODDS_BANDS;
+
+/** DEC-312: rough odds read in words, never a percent. */
+export const roughOdds = (t: BattleTuning, probability: number): RoughOdds => {
+  const { grimMax, evenMax } = oddsBandsOf(t);
+  return probability < grimMax ? "Grim" : probability < evenMax ? "Even" : "Good";
+};
 
 /** MEC-024, DEC-678: 4 a level, +1 per hero present after the first. A lone foe's wounds too. */
 export const foeWounds = (t: BattleTuning, level: number, heroesPresent: number): number =>

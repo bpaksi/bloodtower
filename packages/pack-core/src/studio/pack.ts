@@ -36,25 +36,19 @@ export const STUDIO_CODE = {
   changed: "PS-PACK-5",
   /** Not an atomic media asset of this pack. */
   unknownId: "PS-ID-1",
-  /** The asset is final; redoing it needs `--final`. */
+  /** The asset is final; a new take needs a yes. */
   isFinal: "PS-REDO-1",
-  /** No renderer is set. */
-  noRenderer: "PS-RENDER-1",
   /** The renderer failed or wrote no file for an asset. */
   renderFailed: "PS-RENDER-2",
-  /** The import folder cannot be read. */
-  badImport: "PS-IMPORT-1",
-  /** A media file is larger than `--max-kb`. */
-  tooLarge: "PS-QA-1",
   /** Bad command-line arguments. */
   usage: "PS-USAGE-1",
   /** A glow mask that is not a PNG of its picture's size. */
   badGlow: "PS-GLOW-1",
-  /** A voice take's `line.json` cannot be read or is not asset-studio's shape. */
+  /** A voice take's `line.json` cannot be read or does not have its shape. */
   badTiming: "PS-LINE-1",
   /** No beat with this id. */
   unknownBeat: "PS-BEAT-1",
-  /** A file `beat add` cannot use, or a place it cannot go. */
+  /** Something a `beat` command cannot put in, or a place it cannot go. */
   badAdd: "PS-BEAT-2",
   /** The compiler would refuse the pack with this edit. */
   refused: "PS-BEAT-3",

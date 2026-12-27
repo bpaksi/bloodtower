@@ -266,7 +266,7 @@ export type Write =
       once?: boolean | undefined;
     };
 
-type Written = { compile?: AutoCompile | undefined };
+type Written = Parameters<EditorContext["afterWrite"]>[0];
 
 /** Send one write to its route. Throws a Notice. */
 export async function send(ctx: EditorContext, write: Write): Promise<Written> {
@@ -324,22 +324,26 @@ async function sendAll(ctx: EditorContext, writes: readonly Write[]): Promise<bo
   }
   return ctx.run("save", async () => {
     let compile: AutoCompile | undefined;
+    let flags: string | undefined;
     const written: (() => void)[] = [];
     for (const write of writes) {
       try {
-        compile = (await send(ctx, write)).compile ?? compile;
+        const result = await send(ctx, write);
+        compile = result.compile ?? compile;
+        flags = result.flags ?? flags;
       } catch (error) {
         const found = asNotice(error);
         const earlier = compileProblem(compile);
-        throw earlier === undefined
+        const also = [earlier && `compile on save also: ${earlier}`, flags].filter(Boolean);
+        throw also.length === 0
           ? found
-          : { ...found, message: `${found.message} (compile on save also: ${earlier})` };
+          : { ...found, message: `${found.message} (${also.join("; ")})` };
       }
       if (write.kind === "authoring" && write.once) write.done?.();
       else if (write.done) written.push(write.done);
     }
     for (const done of written) done();
-    ctx.afterWrite({ compile });
+    ctx.afterWrite({ compile, flags });
   });
 }
 

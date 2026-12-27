@@ -14,7 +14,7 @@ Run one or more specs on specific Playwright projects without running the whole 
 
 ```sh
 # Focused Story board check (desktop 1440x900)
-pnpm --dir apps/bloodtower e2e:target --spec board-tower-flare --project desktop
+pnpm --dir apps/bloodtower e2e:target --spec shell-backdrops --project desktop
 
 # Second viewport check (iPad 820x1180)
 pnpm --dir apps/bloodtower e2e:target --spec smoke --project ipad
@@ -23,7 +23,7 @@ pnpm --dir apps/bloodtower e2e:target --spec smoke --project ipad
 pnpm --dir apps/bloodtower e2e:target --spec w3-pick-story --project ipad,phone
 
 # Preview isolation settings and exact Playwright command without launching browsers
-pnpm --dir apps/bloodtower e2e:target --spec board-tower-flare --project desktop --dry-run
+pnpm --dir apps/bloodtower e2e:target --spec shell-backdrops --project desktop --dry-run
 
 # Inspect all runnable specs, allowed projects, ignored specs, and worktree isolation
 pnpm --dir apps/bloodtower e2e:target --list
@@ -74,7 +74,7 @@ Parallel worktrees share a machine without colliding on ports, SQLite state, or 
 Check isolation before running any live browser test:
 
 ```sh
-pnpm --dir apps/bloodtower e2e:target --spec board-tower-flare --project desktop --dry-run --json
+pnpm --dir apps/bloodtower e2e:target --spec shell-backdrops --project desktop --dry-run --json
 ```
 
 Verify that:

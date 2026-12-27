@@ -92,7 +92,7 @@ const startGame = async (
     `button[data-setting="party-size"][data-option="n-${heroes.length}"][data-action="set"]`,
   );
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, [...heroes]);
   await act(pad, "continue-claim-heroes", "continue");
@@ -128,6 +128,10 @@ const boardMarkup = (board: Page) =>
     copy.querySelector("[data-board-lantern]")?.classList.remove("is-flare");
     // The Keeper may still be speaking: the mouth runs on its own timer too.
     for (const mouth of copy.querySelectorAll("[data-mouth-frame]")) mouth.remove();
+    // Ambient/voice audio status can flip asynchronously during the snapshot.
+    for (const audio of copy.querySelectorAll("audio[data-status]")) {
+      audio.removeAttribute("data-status");
+    }
     return copy.outerHTML;
   });
 

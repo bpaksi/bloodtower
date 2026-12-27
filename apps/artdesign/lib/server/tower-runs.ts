@@ -7,6 +7,7 @@ import { validateCommand } from "@dark-tower/tower";
 import type { BeatLights, TowerLog } from "@dark-tower/tower/runtime";
 import { GfError } from "../errors.ts";
 import { ALIVE_MS, LATE_MS } from "../tower-play.ts";
+import type { TowerPlaying } from "../tower-view.ts";
 
 /** A window that says nothing for this long has stopped, crashed or gone to sleep. */
 export const SILENT_MS = 5 * ALIVE_MS;
@@ -24,9 +25,7 @@ const FLASH: TowerLights = {
   ),
 };
 
-type Run = {
-  readonly window: string;
-  readonly run: number;
+type Run = TowerPlaying & {
   over: boolean;
   silent?: ReturnType<typeof setTimeout>;
 };
@@ -94,9 +93,18 @@ export function createTowerRuns(options: {
     return current;
   };
 
+  /** What a clip stands for. Anything but lights and sounds the Tower knows is refused. */
+  const commandFrom = (command: unknown, name: string): TowerCommand => {
+    const { capabilityId, params } = (command ?? {}) as Partial<TowerCommand>;
+    if (typeof capabilityId !== "string" || !ALLOWED.includes(capabilityId))
+      throw new GfError("GF_BAD_REQUEST", "A beat cannot ask that of the Tower.");
+    if (!validateCommand(capabilityId, params).ok)
+      throw new GfError("GF_BAD_REQUEST", `The Tower does not know that command (${name}).`);
+    return command as TowerCommand;
+  };
   const sendIn = async (own: Run, command: TowerCommand, name: string, dueAt: number) => {
     const held = lights();
-    if (own.over || !held) return;
+    if (own.over || !held) return "ended";
     const end = await held.sendClip(command, () => {
       if (own.over) return "ended";
       if (!ready()) return "not-now";
@@ -105,10 +113,25 @@ export function createTowerRuns(options: {
     if (end === "late") log.warn("tower-late", `The Tower was busy, so ${name} was left out.`);
     else if (end !== "ok" && end !== "failed")
       log.debug("tower-skip", `${name} was not sent (${end}).`);
+    return end;
+  };
+  /** A new run in this window. The one before it is over, and its lights go back first. */
+  const start = (window: string, run: number, kind: Run["kind"]): Run | undefined => {
+    const own = windowOf(window);
+    own.begun = run;
+    void end();
+    // Stopped before it was heard of, or no Tower to play on. Both are quiet.
+    if (run <= own.ended || !ready() || !mayPlay()) return undefined;
+    const begun: Run = { window, run, kind, over: false };
+    current = begun;
+    listen(begun);
+    changed();
+    return begun;
   };
 
   return {
-    playing: () => current && { window: current.window, run: current.run },
+    playing: (): TowerPlaying | null =>
+      current && { window: current.window, run: current.run, kind: current.kind },
 
     /** A window listens. Returns how it leaves. */
     arrive: (name: string): (() => void) => {
@@ -131,28 +154,58 @@ export function createTowerRuns(options: {
     },
 
     play: (window: string, run: number): void => {
-      const own = windowOf(window);
-      if (run <= own.begun) throw new GfError("GF_BAD_REQUEST", "That Play is an old one.");
-      own.begun = run;
-      void end();
-      // Stopped before it was heard of, or no Tower to play on. Both are quiet.
-      if (run <= own.ended || !ready() || !mayPlay()) return;
-      current = { window, run, over: false };
-      listen(current);
-      changed();
+      if (run <= windowOf(window).begun)
+        throw new GfError("GF_BAD_REQUEST", "That Play is an old one.");
+      start(window, run, "beat");
+    },
+
+    /**
+     * One light or sound on its own (#1340). It answers when the Tower has taken it, and says "ended"
+     * when its run is over: the window left it, or another one took the Tower. The first one of a
+     * window begins the run, and the later ones go out inside it, so each is one command.
+     */
+    tryOut: async (
+      window: string,
+      run: number,
+      name: string,
+      command: unknown,
+    ): Promise<"sent" | "ended"> => {
+      const known = commandFrom(command, name);
+      if (!ready() || !mayPlay()) throw new GfError("GF_TOWER", "No Tower is connected.");
+      if (current?.kind === "beat") throw new GfError("GF_TOWER", "A beat is playing.");
+      const own =
+        mine(window, run) ?? (run > windowOf(window).begun ? start(window, run, "try") : undefined);
+      const gone = () => new GfError("GF_TOWER", "The Tower is no longer connected.");
+      const held = lights();
+      if (!ready() || !held) throw gone();
+      if (!own) return "ended";
+      const from = now();
+      let outcome: Awaited<ReturnType<typeof sendIn>> = "failed";
+      await held.inTurn(async () => {
+        outcome = await sendIn(own, known, name, from);
+      });
+      // Told apart by a wider type: the lines above set it where the compiler does not look.
+      const end = outcome as Awaited<ReturnType<typeof sendIn>>;
+      if (end === "ok" || end === "same") return "sent";
+      // Its going ends the run as well, and the author has to hear why nothing happened.
+      if (!ready() || end === "not-now") throw gone();
+      if (end === "ended") return "ended";
+      throw new GfError(
+        "GF_TOWER",
+        end === "late"
+          ? "The Tower was busy with something else. Try again."
+          : "The Tower did not take it. Try again.",
+      );
     },
 
     /** Takes a clip. Answers at once: the Tower may need longer than the beat has. */
     send: (window: string, run: number, clip: string, command: unknown, dueAt: number): void => {
-      const { capabilityId, params } = (command ?? {}) as Partial<TowerCommand>;
-      if (typeof capabilityId !== "string" || !ALLOWED.includes(capabilityId))
-        throw new GfError("GF_BAD_REQUEST", "A beat cannot ask that of the Tower.");
-      const found = validateCommand(capabilityId, params);
-      if (!found.ok)
-        throw new GfError("GF_BAD_REQUEST", `The Tower does not know that command (${clip}).`);
+      const known = commandFrom(command, clip);
       const own = mine(window, run);
       if (!own) return;
-      void lights()?.inTurn(() => sendIn(own, command as TowerCommand, `clip ${clip}`, dueAt));
+      void lights()?.inTurn(async () => {
+        await sendIn(own, known, `clip ${clip}`, dueAt);
+      });
     },
 
     /** The lights of the clips so far go back, and the beat goes on. */

@@ -21,6 +21,7 @@ const ALLOWED = 0;
 let tmp;
 let onMain;
 let onBranch;
+let inPack;
 
 const gitIn = (dir, ...args) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
@@ -40,6 +41,8 @@ before(() => {
   tmp = mkdtempSync(join(tmpdir(), "no-agent-merge-"));
   onMain = makeRepo("main", "main");
   onBranch = makeRepo("branch", "plan/12-example");
+  inPack = makeRepo("pack", "main");
+  gitIn(inPack, "remote", "add", "origin", "https://github.com/bpaksi/bloodtower-pack-base.git");
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -237,6 +240,87 @@ describe("no-agent-merge in an agent session", () => {
       "env -i gh pr view 12",
       "timeout 120 git push -u origin plan/12-example",
     ]);
+  });
+});
+
+describe("no-agent-merge in a pack repo, which has no pull requests", () => {
+  for (const [expected, commands] of [
+    [
+      ALLOWED,
+      ["git push", "git push origin main", "git push origin HEAD:main", "git push -u origin main"],
+    ],
+    [
+      BLOCKED,
+      [
+        "git push --force",
+        "git push -f origin main",
+        "git push --force-with-lease origin main",
+        "git push origin +main",
+        "git push origin :main",
+        "git push origin --delete main",
+        "git push --delet origin main",
+        "git push -qd origin main",
+        "git push origin main other",
+        "git push --rep=https://github.com/bpaksi/bloodtower.git",
+        "git push --rep game",
+        "bash -c 'git push origin main'",
+        "timeout 60 git push origin main",
+        "git config remote.origin.url /game; git push origin main",
+        "git remote set-url origin /game && git push origin main",
+        "git push https://github.com/bpaksi/bloodtower.git HEAD:main",
+        "git push game main",
+        "git push --repo=game",
+        "git -c remote.origin.url=https://github.com/bpaksi/bloodtower.git push origin main",
+        "gh pr merge 12 --squash",
+      ],
+    ],
+  ]) {
+    for (const command of commands) {
+      it(`${expected === BLOCKED ? "blocks" : "allows"}: ${command}`, () => {
+        assert.equal(status(command, { cwd: inPack }), expected);
+      });
+    }
+  }
+
+  it("follows -C into a pack, and out of one to the game", () => {
+    assert.equal(status(`git -C ${inPack} push origin main`), ALLOWED);
+    assert.equal(status(`cd ${inPack} && git push origin main`), ALLOWED);
+    assert.equal(status(`git -C ${onMain} push origin main`, { cwd: inPack }), BLOCKED);
+  });
+
+  it("does not reach the game when the folder is not certain", () => {
+    for (const command of [
+      `cd /nope && cd ${inPack}; git push origin main`,
+      `cd ${inPack}; git push origin main`,
+      `git -C ${inPack} status; git push origin main`,
+    ]) {
+      assert.equal(status(command, { cwd: onMain }), BLOCKED, command);
+    }
+    for (const command of [
+      `for r in ${onMain} ${inPack}; do cd "$r"; git push origin main; done`,
+      `pushd ${onMain} && git push origin main`,
+      `{ cd ${onMain}; git push origin main; }`,
+      `env -C ${onMain} git push origin main`,
+      `export GIT_DIR=${onMain}/.git; git push origin main`,
+      `git -C ${onMain} -C . push origin main`,
+    ]) {
+      assert.equal(status(command, { cwd: inPack }), BLOCKED, command);
+    }
+  });
+
+  it("refuses a pack whose pushes go somewhere else", () => {
+    const pack = (name, key, value) => {
+      const dir = makeRepo(name, "main");
+      gitIn(dir, "remote", "add", "origin", "https://github.com/bpaksi/bloodtower-pack-base.git");
+      gitIn(dir, "config", key, value);
+      return dir;
+    };
+    const byDefault = pack("by-default", "remote.pushDefault", "game");
+    assert.equal(status("git push", { cwd: byDefault }), BLOCKED);
+    assert.equal(status("git push origin main", { cwd: byDefault }), ALLOWED);
+    const game = "https://github.com/bpaksi/bloodtower.git";
+    const byAddress = pack("by-address", "remote.origin.pushurl", game);
+    assert.equal(status("git push origin main", { cwd: byAddress }), BLOCKED);
   });
 });
 
