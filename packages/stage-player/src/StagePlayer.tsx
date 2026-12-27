@@ -48,6 +48,7 @@ import {
   voiceEnded,
 } from "./controller.ts";
 import { errorText, isAbort, mediaErrorOf, type StageErrorCode } from "./errors.ts";
+import type { StageFoe } from "./frame.ts";
 import {
   LIPSYNC_TICK_MS,
   lineTiming,
@@ -114,6 +115,8 @@ export type StagePlayerProps = {
    * size replays nothing.
    */
   readonly page?: (() => PageSize) | undefined;
+  /** Optional runtime transparent foe composited into the active beat's `foeSlot` (#1410). */
+  readonly foe?: StageFoe | undefined;
   readonly className?: string | undefined;
   readonly onBeatEnd?: ((beatId: string) => void) | undefined;
   /** A step asks for a tower cue. The player never drives the tower itself. */
@@ -151,12 +154,18 @@ function arriving(timeline: Timeline, into: PictureIn | undefined): Timeline {
   };
 }
 
-type PlayerState = { readonly stage: StageState; readonly playId: number };
+type PlayerState = {
+  readonly stage: StageState;
+  readonly playId: number;
+  /** Beat identity currently mounted in TimelinePlayer (#1410). */
+  readonly beatIdentity?: string | undefined;
+};
 
 type Action =
   | {
       readonly type: "start";
       readonly beatId: string;
+      readonly beatIdentity: string;
       readonly exits?: string | undefined;
       readonly steps: StageState["steps"];
       readonly timeline?: StageTimeline | undefined;
@@ -180,6 +189,7 @@ function reducer(state: PlayerState, action: Action): PlayerState {
     case "start":
       return {
         playId: state.playId + 1,
+        beatIdentity: action.beatIdentity,
         stage: startBeat(state.stage, {
           beatId: action.beatId,
           steps: action.steps,
@@ -190,7 +200,11 @@ function reducer(state: PlayerState, action: Action): PlayerState {
       };
     case "go-to":
       return action.playId === state.playId
-        ? { playId: state.playId + 1, stage: goTo(state.stage, action.timeline, action.handover) }
+        ? {
+            ...state,
+            playId: state.playId + 1,
+            stage: goTo(state.stage, action.timeline, action.handover),
+          }
         : state;
     case "timeline-ended":
       return action.playId === state.playId
@@ -401,10 +415,14 @@ function CarriedAudio({ bed, url, gain, muted, onGone, onPlayError }: CarriedAud
 
 export function StagePlayer(props: StagePlayerProps) {
   const { library, beat, seed, autoAdvance = true, controls = false } = props;
-  const [{ stage, playId }, dispatch] = useReducer(reducer, undefined, () => ({
-    stage: initialStageState(),
-    playId: 0,
-  }));
+  const [{ stage, playId, beatIdentity: activeBeatIdentity }, dispatch] = useReducer(
+    reducer,
+    undefined,
+    (): PlayerState => ({
+      stage: initialStageState(),
+      playId: 0,
+    }),
+  );
   const [muted, setMuted] = useState(props.muted ?? false);
   const [variant, setVariant] = useState(props.variant ?? 0);
   const [mood, setMood] = useState<string | undefined>(props.mood);
@@ -452,10 +470,21 @@ export function StagePlayer(props: StagePlayerProps) {
   const beatRef = beat?.ref;
   const beatExits = beat?.exits;
   const beatKey = beat?.key;
+  const beatIdentity =
+    beatId === undefined ? undefined : `${beatId}|${beatRef ?? ""}|${String(beatKey ?? "")}`;
   const elapsed = useLatest(beat?.elapsedMs);
+  const latestFoe = useLatest(props.foe);
+  // Keep the outgoing beat's foe intact during renders where `beat` and `foe` change together,
+  // so `handover()` captures the outgoing beat's foe before the new beat commits (#1410).
+  const lastSameBeatFoe = useRef<StageFoe | undefined>(props.foe);
+  const sameBeat = beatIdentity !== undefined && beatIdentity === activeBeatIdentity;
+  if (sameBeat) {
+    lastSameBeatFoe.current = props.foe;
+  }
+  const activeTimelineFoe = sameBeat ? props.foe : lastSameBeatFoe.current;
   // biome-ignore lint/correctness/useExhaustiveDependencies: beat.key and Replay are the triggers that re-run the same beat.
   useEffect(() => {
-    if (beatId === undefined) return;
+    if (beatId === undefined || beatIdentity === undefined) return;
     const plan =
       beatRef === undefined
         ? { steps: [], issues: [] }
@@ -466,9 +495,12 @@ export function StagePlayer(props: StagePlayerProps) {
       plan.timeline === undefined || elapsed.current === undefined
         ? undefined
         : positionAt(assetOf, plan.timeline.id, elapsed.current);
+    const handover = timelineHandle.current?.handover(playingBeat.current);
+    lastSameBeatFoe.current = latestFoe.current;
     dispatch({
       type: "start",
       beatId,
+      beatIdentity,
       exits: beatExits,
       steps: plan.steps,
       timeline:
@@ -476,7 +508,7 @@ export function StagePlayer(props: StagePlayerProps) {
           ? plan.timeline
           : { id: now.ref, timeline: now.timeline, join: { ms: now.ms, round: now.round } },
       // Read before the timeline goes: its picture stays up and its beds play on.
-      handover: timelineHandle.current?.handover(playingBeat.current),
+      handover,
     });
     playingBeat.current = beatId;
   }, [
@@ -485,11 +517,13 @@ export function StagePlayer(props: StagePlayerProps) {
     beatRef,
     beatExits,
     beatKey,
+    beatIdentity,
     seed,
     variant,
     replay,
     report,
     elapsed,
+    latestFoe,
     assetOf,
   ]);
 
@@ -841,6 +875,7 @@ export function StagePlayer(props: StagePlayerProps) {
           muted={muted}
           cameraMoves={props.cameraMoves === true}
           page={props.page}
+          foe={activeTimelineFoe}
           resume={positionOf}
           onCovered={() => setCoveredPlay(playId)}
           onBed={(channel) => dispatch({ type: "release", channel })}
