@@ -170,7 +170,6 @@
     var(--foe-effect-color, #59b8e6) 0%,
     transparent 74%
   );
-  opacity: 0.45;
 }
 
 .stage-foe-effect--smoke {
@@ -179,7 +178,6 @@
     var(--foe-effect-color, #38333d) 0%,
     transparent 75%
   );
-  opacity: 0.5;
 }
 
 .stage-foe-effect--sparks {
@@ -193,15 +191,16 @@
 
 .stage-foe-effect[data-reduced-motion="true"] {
   animation: none;
+  opacity: var(--foe-effect-opacity, 0.5);
 }
 
 @keyframes stage-foe-pulse {
   0%,
   100% {
-    opacity: 0.72;
+    opacity: calc(var(--foe-effect-opacity, 0.5) * 0.72);
   }
   50% {
-    opacity: 1;
+    opacity: var(--foe-effect-opacity, 0.5);
   }
 }
 

@@ -765,13 +765,14 @@ export function TimelinePlayer(props: TimelinePlayerProps) {
     if (!began || ready) return;
     let live = true;
     const waiting = new Map<string, string>();
+    const needsFoe = [...castRef.current.pictures.values()].some((p) => p.foeSlot !== undefined);
     const images = [
       ...[...castRef.current.pictures].flatMap(([clipId, picture]) =>
         filesOf(picture).map((url) => ({ clipId, url, living: picture.living })),
       ),
-      ...(foeRef.current === undefined
-        ? []
-        : [{ clipId: foeRef.current.id, url: foeRef.current.url, living: true }]),
+      ...(needsFoe && foeRef.current !== undefined
+        ? [{ clipId: foeRef.current.id, url: foeRef.current.url, living: true }]
+        : []),
     ];
     const done = () => {
       if (!live) return;

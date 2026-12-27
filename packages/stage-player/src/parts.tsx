@@ -230,6 +230,13 @@ type FoeOnPictureProps = {
   readonly onError?: ((url: string) => void) | undefined;
 };
 
+const FOE_EFFECT_BASE_OPACITY: Readonly<Record<string, number>> = {
+  glow: 0.85,
+  aura: 0.45,
+  smoke: 0.5,
+  sparks: 0.9,
+};
+
 /**
  * Dynamic transparent foe layered in painting-normalized coordinates (#1410):
  * Layer 3 (`foe-shadow`), Layer 4 (`foe` with alpha-masked environment tint),
@@ -299,6 +306,10 @@ export function FoeOnPicture({ foe, composite, ratio, onError }: FoeOnPicturePro
           >
             {effects.map((effect, index) => {
               const place = effect.place ?? { x: 0, y: 0, width: 1, height: 1 };
+              const baseOpacity = FOE_EFFECT_BASE_OPACITY[effect.kind] ?? 0.5;
+              const opacity =
+                Math.round(Math.min(1, Math.max(0, baseOpacity * effect.strength)) * 10_000) /
+                10_000;
               return (
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: foe effects have a fixed authored order.
@@ -312,8 +323,9 @@ export function FoeOnPicture({ foe, composite, ratio, onError }: FoeOnPicturePro
                       top: percent(place.y),
                       width: percent(place.width),
                       height: percent(place.height),
+                      opacity,
                       "--foe-effect-color": effect.color,
-                      "--foe-effect-strength": effect.strength,
+                      "--foe-effect-opacity": String(opacity),
                       "--foe-effect-duration": `${Math.round((3000 / effect.speed) * 10) / 10}ms`,
                     } as CSSProperties
                   }

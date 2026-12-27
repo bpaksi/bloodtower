@@ -1325,4 +1325,100 @@ describe("dynamic foe compositing (#1410)", () => {
     expect(held).not.toBeNull();
     expect(held?.querySelector(".stage-foe-image")?.getAttribute("src")).toBe("/p/wight.png");
   });
+
+  it("scales DOM foe-effect opacity by strength and kind base opacity (including strength: 0 and reducedMotion)", async () => {
+    const scaledAssets: Record<string, RuntimeAsset> = {
+      ...foeAssets,
+      "foe-scaled": atom("image", "wight.png", {
+        foeEffects: [
+          { kind: "smoke", strength: 0, speed: 1 },
+          { kind: "smoke", strength: 1, speed: 1 },
+          { kind: "aura", strength: 1, speed: 1 },
+        ],
+      }),
+    };
+    const view = render(
+      <TimelinePlayer
+        timeline={scaledAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={{ ...foeLib, assets: scaledAssets }}
+        playing
+        reducedMotion
+        foe={{ id: "scaled", ref: "foe-scaled" }}
+      />,
+    );
+    await pass(60);
+    const effects = [...view.container.querySelectorAll<HTMLElement>("[data-foe-effect]")];
+    expect(effects).toHaveLength(3);
+    // strength: 0 -> opacity 0; smoke at 1 -> 0.5; aura at 1 -> 0.45.
+    expect(effects[0]?.style.opacity).toBe("0");
+    expect(effects[0]?.style.getPropertyValue("--foe-effect-opacity")).toBe("0");
+    expect(effects[1]?.style.opacity).toBe("0.5");
+    expect(effects[1]?.style.getPropertyValue("--foe-effect-opacity")).toBe("0.5");
+    expect(effects[2]?.style.opacity).toBe("0.45");
+    expect(effects[2]?.style.getPropertyValue("--foe-effect-opacity")).toBe("0.45");
+  });
+
+  it("clamps foe carrier to index 0 on late-stack fallback and in HeldPicture handover, and wakes loop on late foe swap after beat end", async () => {
+    // Late stack layer `front.webp` forces whole-painting fallback (1 rendered <img>) even with over=2.
+    loads = { "front.webp": "never", "b.webp": "never" };
+    const overTwoAssets: Record<string, RuntimeAsset> = {
+      ...foeAssets,
+      "t.over2": beat(1000, {
+        ...picture("a", 0, 1000),
+        ref: "img-stack",
+        foeSlot: { anchor: { x: 0.5, y: 0.88 }, scale: 0.75, over: 2 },
+      }),
+    };
+    const overTwoLib = { ...foeLib, assets: overTwoAssets };
+    const view = render(
+      <StagePlayer
+        library={overTwoLib}
+        beat={{ id: "tomb", ref: "t.over2" }}
+        foe={{ id: "wight", ref: "foe-wight" }}
+      />,
+    );
+    await pass(PRELOAD_MS + 100);
+    // Whole-painting fallback renders 1 <img> + clamped foe carrier at index 0.
+    const pic = view.container.querySelector(".stage-picture");
+    expect(pic?.querySelectorAll(":scope > img")).toHaveLength(1);
+    expect(pic?.querySelector("[data-composite-layer='foe-stack']")).not.toBeNull();
+
+    // Hand over to next beat while whole-painting fallback is active -> HeldPicture clamps over=2 to 0 too!
+    view.rerender(
+      <StagePlayer library={overTwoLib} beat={{ id: "cave", ref: "t.cave" }} foe={undefined} />,
+    );
+    await pass(40);
+    const held = view.container.querySelector("[data-held]");
+    expect(held?.querySelectorAll(":scope > img")).toHaveLength(1);
+    expect(held?.querySelector(".stage-foe-image")?.getAttribute("src")).toBe("/p/wight.png");
+
+    // Verify a foe swapped after a beat has ended and rested still wakes the draw loop and repaints.
+    loads = {};
+    const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame");
+    const shortView = render(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={undefined}
+      />,
+    );
+    // Let the 4s beat finish and its RAF loop rest past BED_FADE_MS.
+    await pass(4000 + BED_FADE_MS + 200);
+    const rafCallsBefore = rafSpy.mock.calls.length;
+    shortView.rerender(
+      <TimelinePlayer
+        timeline={foeAssets["t.cave"] as Extract<RuntimeAsset, { type: "timeline" }>}
+        library={foeLib}
+        playing
+        foe={{ id: "wight", ref: "foe-wight" }}
+      />,
+    );
+    await pass(60);
+    expect(rafSpy.mock.calls.length).toBeGreaterThan(rafCallsBefore);
+    expect(shortView.container.querySelector(".stage-foe-image")?.getAttribute("src")).toBe(
+      "/p/wight.png",
+    );
+    rafSpy.mockRestore();
+  });
 });
