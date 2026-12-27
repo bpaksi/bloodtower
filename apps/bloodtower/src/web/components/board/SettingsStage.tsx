@@ -1,7 +1,6 @@
 "use client";
 
 import type { BoardView, SettingView } from "bloodtower-protocols";
-import { useEffect, useRef, useState } from "react";
 import {
   chosenIndex,
   chosenLabel,
@@ -63,75 +62,6 @@ export function SettingsStage({ view }: { view: BoardView }) {
     settings.findIndex((row) => row.id === view.settingFocus),
   );
   const focused = settings[focusedIndex] ?? settings[0];
-  const [chosenIds, setChosenIds] = useState<string[]>([]);
-  const prevStoryRef = useRef<string | undefined>(view.storyTitle);
-  const prevValuesRef = useRef<Record<string, string>>({});
-  const seenFocusRef = useRef<string | undefined>(undefined);
-  const prevHelpRef = useRef<boolean>(Boolean(view.help));
-  const prevGearOpensRef = useRef<number>(view.gear?.opens ?? 0);
-
-  useEffect(() => {
-    const helpOpen = Boolean(view.help);
-    const gearOpens = view.gear?.opens ?? 0;
-    const overlayChanged =
-      helpOpen !== prevHelpRef.current || gearOpens !== prevGearOpensRef.current;
-    prevHelpRef.current = helpOpen;
-    prevGearOpensRef.current = gearOpens;
-
-    if (prevStoryRef.current !== view.storyTitle) {
-      prevStoryRef.current = view.storyTitle;
-      prevValuesRef.current = Object.fromEntries(settings.map((row) => [row.id, row.optionId]));
-      seenFocusRef.current = view.settingFocus;
-      setChosenIds([]);
-      return;
-    }
-    const newlyChosen: string[] = [];
-    for (let i = 0; i < settings.length; i += 1) {
-      const row = settings[i];
-      if (!row) continue;
-      const prev = prevValuesRef.current[row.id];
-      if (prev !== undefined && prev !== row.optionId) {
-        newlyChosen.push(row.id);
-      }
-      if (i < focusedIndex) {
-        newlyChosen.push(row.id);
-      }
-      prevValuesRef.current[row.id] = row.optionId;
-    }
-    // On the last setting (e.g. Hints), a non-overlay repeat broadcast at the same focus means the
-    // player picked an option (including the default value like Hints On): show it in the subtitle.
-    const lastRow = settings.at(-1);
-    if (
-      !overlayChanged &&
-      lastRow &&
-      focusedIndex === settings.length - 1 &&
-      seenFocusRef.current === lastRow.id
-    ) {
-      newlyChosen.push(lastRow.id);
-    }
-    seenFocusRef.current = view.settingFocus ?? focused?.id;
-    if (newlyChosen.length > 0) {
-      setChosenIds((current) => {
-        const next = new Set(current);
-        let changed = false;
-        for (const id of newlyChosen) {
-          if (!next.has(id)) {
-            next.add(id);
-            changed = true;
-          }
-        }
-        return changed ? [...next] : current;
-      });
-    }
-  }, [
-    view.storyTitle,
-    view.settingFocus,
-    view.help,
-    view.gear?.opens,
-    settings,
-    focusedIndex,
-    focused?.id,
-  ]);
 
   if (!focused) {
     return (
@@ -143,7 +73,7 @@ export function SettingsStage({ view }: { view: BoardView }) {
       </div>
     );
   }
-  const chosenSet = new Set(chosenIds);
+  const chosenSet = new Set(view.chosenSettingIds ?? []);
   const subtitle = settings
     .filter((row) => chosenSet.has(row.id))
     .map(settingSummaryPart)

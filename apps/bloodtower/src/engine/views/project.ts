@@ -98,6 +98,9 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
         ? {
             settings: state.settings.map(({ byDevice: _own, ...setting }) => setting),
             ...(state.settingFocus ? { settingFocus: state.settingFocus } : {}),
+            ...(state.chosenSettingIds && state.chosenSettingIds.length > 0
+              ? { chosenSettingIds: state.chosenSettingIds }
+              : {}),
             ...(state.storyTitle ? { storyTitle: state.storyTitle } : {}),
           }
         : {}),

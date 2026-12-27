@@ -115,6 +115,55 @@ test.describe("#1095 one setting per iPad page and progressive TV subtitle", {
     }
   });
 
+  test("TV subtitle ignores other iPads' Help, Menu open/close, joins, and TV reload until Hints is picked", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const { session, one, two, tv, close } = await open(browser, testInfo);
+    const threeContext = await browser.newContext({
+      baseURL: session.baseURL,
+      viewport: { width: 768, height: 1024 },
+      hasTouch: true,
+    });
+    try {
+      // iPad 1 picks 3 players and moves to Hints (nothing picked on Hints yet).
+      await one.locator('button[data-setting="party-size"][data-option="n-3"]').tap();
+      await expect(one.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("3 players");
+
+      // iPad 2 opens and closes Help.
+      await two.locator('[data-action="help"]').tap();
+      await expect(tv.locator("[data-shared-help]")).toBeVisible();
+      await two.locator("[data-help] .bt-menu-close").tap();
+      await expect(tv.locator("[data-shared-help]")).toHaveCount(0);
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("3 players");
+
+      // iPad 2 opens Menu -> Look up and presses Done.
+      await two.getByRole("button", { name: "Menu" }).tap();
+      await two.getByRole("button", { name: "Look up" }).tap();
+      await two.getByRole("button", { name: "Done" }).tap();
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("3 players");
+
+      // A third iPad joins while iPad 1 is still sitting on Hints.
+      const three = await threeContext.newPage();
+      await three.goto(`/join?code=${session.host.joinCode}`);
+      await untilScreen(three, "game-settings");
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("3 players");
+
+      // Reloading the TV keeps the chosen subtitle without inventing Hints.
+      await tv.reload();
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("3 players");
+
+      // Only once iPad 1 explicitly picks Hints On does the TV show "3 players · Hints on".
+      await one.locator('button[data-setting="hints"][data-option="on"]').tap();
+      await expect(tv.locator("[data-settings-subtitle]")).toHaveText("3 players · Hints on");
+      await untilScreen(one, "claim-heroes");
+    } finally {
+      await threeContext.close();
+      await close();
+    }
+  });
+
   test("Help on an iPad is Help on the TV, and goes with its step", async ({
     browser,
   }, testInfo) => {
