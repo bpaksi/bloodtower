@@ -1,6 +1,14 @@
+import { foeSlotSchema } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
 import { BED_FADE_MS, DUCK_GAIN } from "./controller.ts";
-import { frameAt, towerClipsBetween } from "./frame.ts";
+import {
+  COMPOSITE_LAYERS,
+  foeFilterCss,
+  frameAt,
+  type ResolvedFoe,
+  resolveFoeComposite,
+  towerClipsBetween,
+} from "./frame.ts";
 import { beat, bed, line, picture } from "./timeline.fixture.ts";
 
 const two = (into: string) =>
@@ -194,5 +202,46 @@ describe("a loop that comes round (#1324)", () => {
   it("goes to black from the beat before when there is one", () => {
     expect(frameAt(road, 100).veil?.opacity).toBe(1);
     expect(frameAt(road, 100, { over: true }).veil?.opacity).toBeCloseTo(0.2);
+  });
+});
+
+describe("resolveFoeComposite (#1410)", () => {
+  const foe: ResolvedFoe = {
+    id: "wight",
+    assetId: "foe.wight",
+    url: "/p/wight.png",
+    file: "wight.png",
+    effects: [{ kind: "glow", color: "#66ffcc", strength: 1, speed: 1 }],
+  };
+
+  it("returns undefined when either slot or foe is missing", () => {
+    const slot = foeSlotSchema.parse({});
+    expect(resolveFoeComposite(undefined, foe, { imageCount: 1 })).toBeUndefined();
+    expect(resolveFoeComposite(slot, undefined, { imageCount: 1 })).toBeUndefined();
+  });
+
+  it("clamps slotOver to rendered imageCount, exposes 7-layer order, tint filter, and reducedMotion", () => {
+    const slot = foeSlotSchema.parse({
+      anchor: { x: 0.48, y: 0.9 },
+      scale: 0.8,
+      over: 2,
+      tint: { color: "#223344", strength: 0.4, brightness: 0.85, contrast: 1.15 },
+    });
+    const stacked = resolveFoeComposite(slot, foe, { imageCount: 4, reducedMotion: false });
+    expect(stacked?.layers).toEqual(COMPOSITE_LAYERS);
+    expect(stacked?.slotOver).toBe(2);
+    expect(stacked?.filterCss).toBe("brightness(0.85) contrast(1.15)");
+    expect(stacked?.effects).toHaveLength(1);
+
+    const fallback = resolveFoeComposite(slot, foe, {
+      imageCount: 1,
+      reducedMotion: true,
+      effects: false,
+    });
+    expect(fallback?.slotOver).toBe(0);
+    expect(fallback?.reducedMotion).toBe(true);
+    expect(fallback?.effects).toEqual([]);
+    expect(fallback?.shadow.opacity).toBeGreaterThan(0);
+    expect(foeFilterCss(undefined)).toBeUndefined();
   });
 });

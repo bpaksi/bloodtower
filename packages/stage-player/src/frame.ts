@@ -1,7 +1,102 @@
 // What a timeline shows and sounds at one moment (decision 0006). Pure: no DOM, no timers, no
 // library. Playing, jumping and tests all go through `frameAt`, so a jump looks like playing to it.
-import { type ClipOf, clipsOn, type Timeline, transitionMs } from "@dark-tower/pack-core";
+import {
+  type Anchor,
+  type ClipOf,
+  clipsOn,
+  type FoeEffect,
+  type FoeShadow,
+  type FoeSlot,
+  type FoeTint,
+  foeShadowSchema,
+  type Timeline,
+  transitionMs,
+} from "@dark-tower/pack-core";
 import { BED_FADE_MS, DUCK_GAIN } from "./controller.ts";
+
+/** Back-to-front compositing order for dynamic foe encounters (#1410). */
+export const COMPOSITE_LAYERS = [
+  "background",
+  "env-effects",
+  "foe-shadow",
+  "foe",
+  "foe-effects",
+  "foreground",
+  "ui",
+] as const;
+export type CompositeLayer = (typeof COMPOSITE_LAYERS)[number];
+
+/** Runtime foe passed into `<StagePlayer />` or `<TimelinePlayer />` for dynamic compositing. */
+export type StageFoe = {
+  /** Logical encounter foe identifier (used for keying and diagnostics). */
+  readonly id: string;
+  /** Pack asset id (or pool id) resolving to a transparent oil-painted foe `image`. */
+  readonly ref: string;
+};
+
+/** A resolved runtime foe ready for DOM or WebGL compositing. */
+export type ResolvedFoe = {
+  readonly id: string;
+  readonly assetId: string;
+  readonly url: string;
+  readonly file: string;
+  readonly effects: readonly FoeEffect[];
+};
+
+export type FoeCompositeState = {
+  readonly layers: readonly CompositeLayer[];
+  /** Clamped stack index the foe stands in front of (0..imageCount-1). */
+  readonly slotOver: number;
+  readonly anchor: Anchor;
+  /** Foe rendered height as a share of the painting's height. */
+  readonly scale: number;
+  readonly shadow: FoeShadow;
+  readonly tint?: FoeTint | undefined;
+  readonly filterCss?: string | undefined;
+  readonly effects: readonly FoeEffect[];
+  readonly reducedMotion: boolean;
+};
+
+const DEFAULT_SHADOW: FoeShadow = foeShadowSchema.parse({});
+
+/** CSS filter string for environment brightness/contrast grading on a composited foe. */
+export function foeFilterCss(tint: FoeTint | undefined): string | undefined {
+  if (tint === undefined) return undefined;
+  const parts: string[] = [];
+  if (tint.brightness !== 1) parts.push(`brightness(${tint.brightness})`);
+  if (tint.contrast !== 1) parts.push(`contrast(${tint.contrast})`);
+  return parts.length > 0 ? parts.join(" ") : undefined;
+}
+
+/**
+ * Pure compositing specification for one picture clip and an optional runtime foe.
+ * Returns `undefined` when either the clip has no `foeSlot` or no usable foe is present
+ * (ensuring shadow and foe-owned effects are omitted whenever the foe is absent).
+ */
+export function resolveFoeComposite(
+  slot: FoeSlot | undefined,
+  foe: ResolvedFoe | undefined,
+  options: {
+    readonly imageCount: number;
+    readonly reducedMotion?: boolean | undefined;
+    readonly effects?: boolean | undefined;
+  },
+): FoeCompositeState | undefined {
+  if (slot === undefined || foe === undefined) return undefined;
+  const maxIndex = Math.max(0, options.imageCount - 1);
+  const slotOver = Math.min(slot.over ?? maxIndex, maxIndex);
+  return {
+    layers: COMPOSITE_LAYERS,
+    slotOver,
+    anchor: slot.anchor,
+    scale: slot.scale,
+    shadow: slot.shadow ?? DEFAULT_SHADOW,
+    tint: slot.tint,
+    filterCss: foeFilterCss(slot.tint),
+    effects: options.effects === false ? [] : foe.effects,
+    reducedMotion: options.reducedMotion === true,
+  };
+}
 
 export type FrameOptions = {
   /** A flash and a wipe become a crossfade. */

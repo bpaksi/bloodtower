@@ -1,10 +1,14 @@
 // What a living picture shows at one moment (decision 0007). Pure: no DOM, no graphics card. The
 // canvas draws this list as it stands, so the same moment is always the same picture.
 import {
+  type Anchor,
   type CameraMove,
   type ClipOf,
   clipWindow,
   FIGURE_EVERY_MS,
+  type FoeEffectKind,
+  foeShadowSchema,
+  groundTravelAt,
   type Place,
   type StackLayer,
   type Talk,
@@ -13,6 +17,7 @@ import {
   visualLayer,
   visualTravel,
 } from "@dark-tower/pack-core";
+import type { ResolvedFoe } from "../frame.ts";
 import { FLAT_TRAVEL, type Pose, posesAt, STILL } from "../motion.ts";
 import { type Bat, type BatsConfig, batAt, type PageSize } from "./bats.ts";
 import { candleLevel, type Figure, figureAt, figurePass, fireLevel, pick } from "./curves.ts";
@@ -120,7 +125,43 @@ export type OverEffect =
       readonly place: Place;
       readonly seconds: number;
     })
-  | (Shared & { readonly kind: "bat"; readonly placement: Placement; readonly bat: Bat });
+  | (Shared & { readonly kind: "bat"; readonly placement: Placement; readonly bat: Bat })
+  | (Shared & {
+      readonly kind: "foe-shadow";
+      readonly placement: Placement;
+      readonly foeUrl: string;
+      readonly anchor: Anchor;
+      readonly width: number;
+      readonly height: number;
+      readonly blur: number;
+      readonly offsetY: number;
+    })
+  | (Shared & {
+      readonly kind: "foe";
+      readonly placement: Placement;
+      readonly url: string;
+      readonly anchor: Anchor;
+      readonly scale: number;
+      readonly tint?:
+        | {
+            readonly color: readonly [number, number, number];
+            readonly strength: number;
+            readonly brightness: number;
+            readonly contrast: number;
+          }
+        | undefined;
+    })
+  | (Shared & {
+      readonly kind: "foe-effect";
+      readonly placement: Placement;
+      readonly foeUrl: string;
+      readonly effectKind: FoeEffectKind;
+      readonly anchor: Anchor;
+      readonly scale: number;
+      readonly place: Place;
+      readonly color: readonly [number, number, number];
+      readonly seconds: number;
+    });
 
 /** A fire's light, which reaches every image and the mist. */
 export type Glow = {
@@ -175,10 +216,19 @@ export type SceneInput = {
   /** The page, when bats fly only where they fit it. */
   readonly page?: PageSize | undefined;
   readonly mouths?: readonly SceneMouth[] | undefined;
+  /** Optional runtime transparent foe composited into `clip.foeSlot` (#1410). */
+  readonly foe?: ResolvedFoe | undefined;
 };
 
 const WHOLE: Place = { x: 0, y: 0, width: 1, height: 1 };
 const MIST: readonly [number, number, number] = [0.42, 0.384, 0.33];
+const DEFAULT_FOE_SHADOW = foeShadowSchema.parse({});
+const FOE_EFFECT_COLORS: Readonly<Record<FoeEffectKind, readonly [number, number, number]>> = {
+  glow: [0.45, 0.95, 0.8],
+  aura: [0.35, 0.72, 0.9],
+  smoke: [0.22, 0.2, 0.24],
+  sparks: [1.0, 0.65, 0.25],
+};
 
 const colorOf = (hex: string | undefined): readonly [number, number, number] => {
   if (hex === undefined) return MIST;
@@ -244,6 +294,19 @@ export function sceneAt(input: SceneInput): Scene {
   const far = ground === undefined ? -1 : poseIndex(Math.min(ground.far, limit));
   const near = ground === undefined ? -1 : poseIndex(Math.min(ground.near, limit));
 
+  const foeSlot = clip.foeSlot;
+  const foe = foeSlot !== undefined ? input.foe : undefined;
+  const foeLayer =
+    foeSlot !== undefined && foe !== undefined
+      ? Math.min(foeSlot.over ?? count - 1, count - 1)
+      : -1;
+  const foePose =
+    foeLayer < 0 || foeSlot === undefined
+      ? -1
+      : stack[foeLayer]?.ground !== undefined
+        ? poseIndex(Math.min(groundTravelAt(stack[foeLayer].ground, foeSlot.anchor.y), limit))
+        : foeLayer;
+
   const live = !effects
     ? []
     : picture.visuals.flatMap((visual, order) => {
@@ -302,6 +365,7 @@ export function sceneAt(input: SceneInput): Scene {
     ),
   );
   const over: OverEffect[][] = stack.map(() => []);
+  const afterFoe: OverEffect[] = [];
   const glows: Glow[] = [];
   let ambient = 1;
   let mists = 0;
@@ -314,7 +378,11 @@ export function sceneAt(input: SceneInput): Scene {
     const seconds = secondsOf(speed);
     const placement = placementOf(visual.pose);
     const paints = paint[layer] ?? [];
-    const overs = over[layer] ?? [];
+    // Effects on `foeLayer` with no explicit `over` are frontmost by default and draw after the foe.
+    const overs =
+      foeLayer >= 0 && layer === foeLayer && effect.over === undefined
+        ? afterFoe
+        : (over[layer] ?? []);
     switch (effect.kind) {
       case "light":
         paints.push({
@@ -419,6 +487,61 @@ export function sceneAt(input: SceneInput): Scene {
     }
   }
 
+  const activeFoeEffects = foeLayer >= 0 && foe !== undefined && effects ? foe.effects : [];
+  if (foeLayer >= 0 && foeSlot !== undefined && foe !== undefined) {
+    const foePlacement: Placement = { kind: "flat", pose: poseAt(foePose) };
+    const shadow = foeSlot.shadow ?? DEFAULT_FOE_SHADOW;
+    const slotOvers = over[foeLayer] ?? [];
+    if (shadow.opacity > 0) {
+      slotOvers.push({
+        id: `foe-shadow ${foe.id}`,
+        kind: "foe-shadow",
+        strength: shadow.opacity,
+        placement: foePlacement,
+        foeUrl: foe.url,
+        anchor: foeSlot.anchor,
+        width: shadow.width,
+        height: shadow.height,
+        blur: shadow.blur,
+        offsetY: shadow.offsetY,
+      });
+    }
+    slotOvers.push({
+      id: `foe ${foe.id}`,
+      kind: "foe",
+      strength: 1,
+      placement: foePlacement,
+      url: foe.url,
+      anchor: foeSlot.anchor,
+      scale: foeSlot.scale,
+      tint:
+        foeSlot.tint === undefined
+          ? undefined
+          : {
+              color: colorOf(foeSlot.tint.color),
+              strength: foeSlot.tint.strength,
+              brightness: foeSlot.tint.brightness,
+              contrast: foeSlot.tint.contrast,
+            },
+    });
+    for (const [index, fe] of activeFoeEffects.entries()) {
+      slotOvers.push({
+        id: `foe-effect ${foe.id} ${index}`,
+        kind: "foe-effect",
+        strength: fe.strength,
+        placement: foePlacement,
+        foeUrl: foe.url,
+        effectKind: fe.kind,
+        anchor: foeSlot.anchor,
+        scale: foeSlot.scale,
+        place: fe.place ?? WHOLE,
+        color: fe.color === undefined ? FOE_EFFECT_COLORS[fe.kind] : colorOf(fe.color),
+        seconds: secondsOf(fe.speed),
+      });
+    }
+    slotOvers.push(...afterFoe);
+  }
+
   return {
     images: stack.map((layer, index) => ({
       url: layers[index]?.url ?? picture.url,
@@ -433,8 +556,8 @@ export function sceneAt(input: SceneInput): Scene {
     })),
     glows,
     ambient,
-    seconds: live.length === 0 ? 0 : secondsOf(1),
+    seconds: live.length === 0 && activeFoeEffects.length === 0 ? 0 : secondsOf(1),
     // An effect between two passes, such as a figure, still has to come.
-    moving: !reducedMotion && live.length > 0,
+    moving: !reducedMotion && (live.length > 0 || activeFoeEffects.length > 0),
   };
 }

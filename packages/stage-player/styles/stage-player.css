@@ -109,6 +109,102 @@
   max-width: none;
 }
 
+/* Dynamic foe compositing layers (#1410): ground shadow, alpha-masked tinted foe, and foe effects. */
+.stage-foe-shadow {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgb(0 0 0 / 0.85) 0%, rgb(0 0 0 / 0) 72%);
+  pointer-events: none;
+}
+
+.stage-foe-box {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+}
+
+.stage-foe-image {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: none;
+}
+
+.stage-foe-tint {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: multiply;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.stage-foe-effects {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.stage-foe-effect {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: stage-foe-pulse var(--foe-effect-duration, 3000ms) ease-in-out infinite;
+}
+
+.stage-foe-effect--glow {
+  background: radial-gradient(
+    ellipse at center,
+    var(--foe-effect-color, #73f2cc) 0%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+}
+
+.stage-foe-effect--aura {
+  background: radial-gradient(
+    ellipse at center,
+    var(--foe-effect-color, #59b8e6) 0%,
+    transparent 74%
+  );
+  opacity: 0.45;
+}
+
+.stage-foe-effect--smoke {
+  background: radial-gradient(
+    ellipse at center,
+    var(--foe-effect-color, #38333d) 0%,
+    transparent 75%
+  );
+  opacity: 0.5;
+}
+
+.stage-foe-effect--sparks {
+  background: radial-gradient(
+    circle at center,
+    var(--foe-effect-color, #ffa640) 0%,
+    transparent 65%
+  );
+  mix-blend-mode: screen;
+}
+
+.stage-foe-effect[data-reduced-motion="true"] {
+  animation: none;
+}
+
+@keyframes stage-foe-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 .stage-veil {
   z-index: 2;
   opacity: 0;
