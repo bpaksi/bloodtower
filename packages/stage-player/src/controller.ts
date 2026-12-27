@@ -1,6 +1,8 @@
 // The beat playback controller: four persistent channels (backdrop, ambient, music, stage) driven
 // by beats and their steps. Pure functions over an immutable state, so the React player, the
 // engine and tests all step it the same way. Timers and media live in the caller.
+import type { FoeSlot } from "@dark-tower/pack-core";
+import type { ResolvedFoe } from "./frame.ts";
 import type { LivePicture } from "./living/live.ts";
 import type { Quality } from "./living/quality.ts";
 import type { SceneInput } from "./living/scene.ts";
@@ -16,11 +18,22 @@ export const DUCK_GAIN = 0.3;
 /** How long a bed takes to fade in, duck, restore or fade out. */
 export const BED_FADE_MS = 600;
 
+/** A composited foe held across a beat handover (#1410). */
+export type HeldFoe = {
+  readonly foe: ResolvedFoe;
+  readonly slot: FoeSlot;
+  readonly pose: Pose;
+  readonly ratio?: number | undefined;
+  readonly reducedMotion?: boolean | undefined;
+};
+
 /** A picture a timeline left on show. With `poses` it stands where it was, image by image. */
 export type HeldMedia = StageMedia & {
   readonly poses?: readonly Pose[] | undefined;
   /** Its effects go on, on the canvas they were on. */
   readonly living?: HeldLiving | undefined;
+  /** The composited foe standing in this picture when the beat handed over. */
+  readonly foe?: HeldFoe | undefined;
 };
 export type HeldLiving = {
   readonly picture: LivePicture;

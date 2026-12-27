@@ -153,10 +153,10 @@ const openTable = async (
   await act(pad, "continue-pick-story-test", "continue");
   const size = pad.locator('button[data-setting="party-size"][data-option="n-1"]');
   await size.click();
-  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator('.bt-pick[data-setting="hints"]')).toBeVisible();
   const hintsOff = pad.locator('button[data-setting="hints"][data-option="off"]');
   await hintsOff.click();
-  await expect(hintsOff).toHaveAttribute("aria-pressed", "true");
+  await expect(pad.locator("main.bt-device")).toHaveAttribute("data-screen", "claim-heroes");
   await act(pad, "continue-game-settings", "continue");
   await holdHeroesFromTest(pad, ["hero-a"]);
   await act(pad, "continue-claim-heroes", "continue");

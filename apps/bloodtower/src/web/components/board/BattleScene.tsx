@@ -211,17 +211,40 @@ const stepLines = (scene: Scene): Line[] => {
 };
 
 /**
+ * Pure transition for `BattleHorn`:
+ * - Initial mount (`seen === undefined`): records `battleId` without playing (reload/Continue quiet,
+ *   even when mounted while paused).
+ * - `battleId === null` or unchanged `battleId === seen`: never replays (keeps last `seen` across
+ *   transient `null` and pause/unpause).
+ * - New `battleId` while `paused === true`: defers without marking seen, so unpausing plays once.
+ */
+export const nextHornPlay = (
+  seen: string | null | undefined,
+  battleId: string | null,
+  paused: boolean,
+): { seen: string | null; play: boolean } => {
+  if (seen === undefined) return { seen: battleId, play: false };
+  if (battleId === null || battleId === seen) return { seen, play: false };
+  if (paused) return { seen, play: false };
+  return { seen: battleId, play: true };
+};
+
+/**
  * The battle's opening sound plays once at its start (CUE-010), from the running story's pack: a
  * compiled story holds its own sound, or the base pack's when it has none. It plays only on a battle
- * this page saw begin: a board that loads in the middle of one (a reload, a Continue) stays quiet.
- * A refused play is a warning, not an error. `data-cue-plays` counts the plays for the e2e.
+ * this page saw begin: a board that loads in the middle of one (a reload, a Continue) stays quiet,
+ * and pausing/unpausing never replays it. A refused play is a warning, not an error.
+ * `data-cue-plays` counts the plays for the e2e.
  */
 export function BattleHorn({
   battleId,
+  paused = false,
   packId,
   origin,
 }: {
   battleId: string | null;
+  /** True while a pause overlay is up: never replays on unpause, and defers an unseen battle until unpaused. */
+  paused?: boolean;
   /** The running story's pack; null while no beat has said which it is. */
   packId: string | null;
   origin?: string;
@@ -233,9 +256,9 @@ export function BattleHorn({
   const plays = useRef(0);
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => {
-    const previous = seen.current;
-    seen.current = battleId;
-    if (previous === undefined || battleId === null || previous === battleId) return;
+    const step = nextHornPlay(seen.current, battleId, paused);
+    seen.current = step.seen;
+    if (!step.play) return;
     plays.current += 1;
     const node = audio.current;
     if (!node) return;
@@ -250,7 +273,7 @@ export function BattleHorn({
         source: "board",
       });
     });
-  }, [battleId]);
+  }, [battleId, paused]);
   return (
     // biome-ignore lint/a11y/useMediaCaption: a one-shot sound cue has no speech to caption
     <audio

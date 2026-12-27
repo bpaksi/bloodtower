@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bloodtower · The cards we carry</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,#28231d);font:14px/1.45 var(--font-sans,system-ui,sans-serif)}
+main{max-width:900px;margin:auto;container-type:inline-size}
+header,footer,.line,.controls,.top{display:flex;align-items:center;gap:10px;justify-content:space-between}
+header{margin-bottom:10px}
+header b{font:600 18px Georgia,serif}
+button{cursor:pointer;font:inherit;color:inherit;background:transparent;border:1px solid var(--border,#8d867e);border-radius:9px;padding:8px 12px;min-height:40px}
+button:hover{filter:brightness(1.13);box-shadow:inset 0 0 0 1px currentColor}
+button:focus-visible{outline:3px solid #31abaf;outline-offset:3px}
+button[disabled]{opacity:.5;cursor:default}
+nav{display:flex;align-items:center;gap:4px;font-size:12px;margin-bottom:14px}
+nav span{flex:1;border-top:3px solid var(--border,#cac2b6);text-align:center;padding-top:5px}
+nav .now{border-color:#bd8046;font-weight:bold}
+nav .past{border-color:#43887e}
+#tv,#pad{border-radius:14px;overflow:hidden;position:relative}
+#tv{color:#fff2d5;background:radial-gradient(ellipse at 23% 44%,#384953 0%,#1b2a32 40%,#111920 77%);border:1px solid #483b2c;isolation:isolate;box-shadow:inset 0 0 0 5px #0b111899}
+#tv:before{position:absolute;inset:8px;border:1px solid #d2b07066;content:"";pointer-events:none;border-radius:7px}
+.land{position:absolute;inset:auto 0 0;width:100%;z-index:-1;opacity:.72}
+.top{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#edcc91;font-weight:650;padding:21px 25px 0}
+.top span:last-child{text-align:right}
+#scene{min-height:246px;display:flex;align-items:center;padding:14px 6% 24px;gap:6%}
+#scene .image{width:31%;flex:none;filter:drop-shadow(0 10px 14px #0008)}
+#scene .copy{flex:1}
+#scene .label{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:#96dfc8;font-weight:700}
+#scene .danger{color:#ffb398}
+h1,h2,p{margin:0}
+h1{font:normal clamp(26px,5.2cqw,44px)/1.06 Georgia,serif;text-wrap:balance;margin:8px 0 12px;color:#ffedc6}
+.copy p{font:clamp(16px,2.6cqw,22px)/1.4 Georgia,serif;color:#f0e7d9;text-wrap:pretty}
+.hands{width:100%}
+.hand{display:flex;align-items:center;gap:14px;border-top:1px solid #d2b07066;padding:11px 0}
+.hand strong{font:22px Georgia,serif;flex:0 0 88px}
+.hand small,.hands small{display:block;font:12px/1.6 system-ui,sans-serif;color:#c4d9d6}
+#scene .hand .image{max-width:54px}
+.hands h1{font-size:28px}
+#pad{background:#1a1e23;color:#f8f2e6;border:1px solid #373e46;margin-top:10px;padding:16px 19px 18px;min-height:176px}
+#pad .top{padding:0 0 10px;color:#b8c6d1}
+#pad h2{font-size:17px;font-weight:600}
+#pad p{font-size:14px;color:#c8d1dc;margin:4px 0 12px}
+.controls{align-items:stretch;margin-top:12px;flex-wrap:wrap}
+.controls button{border-color:#5a646d;min-height:48px;font-weight:600;flex:1;color:#e9f0f4;background:#2a3039}
+.controls .primary{background:#e5c38c;color:#251e15;border-color:#ffdc9d}
+.controls button small{font-size:12px;display:block;font-weight:450}
+.controls .risk{background:#65392e;color:#ffebde;border-color:#bf8b72}
+footer{font-size:12px;margin:10px 0 2px;align-items:flex-start}
+#lookup{flex:none}
+.meta{opacity:.78;max-width:73%}
+@container(max-width:510px){
+  .top{padding:17px 16px 0;font-size:10px;letter-spacing:1px}
+  #scene{min-height:248px;gap:4%;padding:15px 5% 25px}
+  #scene .image{width:29%}
+  #scene .label{font-size:10px;letter-spacing:1px}
+  #scene h1{font-size:24px}
+  #scene .copy p{font-size:15px}
+  .controls{gap:7px}
+  .controls button{padding:8px;font-size:13px}
+  #pad{padding:14px}
+  #scene .hand .image{display:none}
+  .hand strong{font-size:18px;flex-basis:66px}
+  .hand{font-size:13px}
+  header b{font-size:16px}
+  nav{font-size:11px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><b>The Ruined Keep · Card walkthrough</b><button type="button" id="reset">Restart</button></header>
+<nav aria-label="Walkthrough progress"></nav>
+<section id="tv" aria-label="TV" aria-live="polite">
+<svg viewBox="0 0 760 300" class="land" aria-hidden="true">
+  <defs><linearGradient id="paper" x2=".8" y2="1"><stop stop-color="#fce9b0"/><stop offset=".55" stop-color="#d6a867"/><stop offset="1" stop-color="#996232"/></linearGradient></defs>
+<path fill="#87959a" opacity=".2" d="M0 120L70 58 118 116 217 32 307 132 354 99 486 216 606 118 680 182 760 114V300H0Z"/>
+<path fill="#24373a" d="M0 146L70 101 290 181 364 164 480 228 691 135 760 161V300H0Z"/>
+<path fill="#0b131b" d="M0 214Q120 154 230 218T480 256L619 196 637 201V137H644V147H652V137H659V147H667V137H674V202L699 196 723 167 760 141V300H0Z"/>
+<path stroke="#ebb568" stroke-width="3" d="M648 163v7m13 8v6"/>
+</svg>
+<div class="top"><span>TV &nbsp; ◆ &nbsp; <span id="place"></span></span><span id="day"></span></div>
+<div id="scene"></div>
+</section>
+<section id="pad" aria-label="iPad">
+<div class="top"><span>iPad &nbsp; / &nbsp; Shared</span><span id="mode"></span></div>
+<div id="prompt" aria-live="polite"></div>
+<div id="actions" class="controls"></div>
+</section>
+<footer><span class="meta">Design study · Original symbols stand in for TV paintings. The battle result is fixed to demonstrate a loss.</span><button type="button" id="lookup">Inspect hand</button></footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const map = "Tomas’s Map", sword = "Longswords", road = "Trusted Maps";
+const pictures = {
+  [map]: `<g transform="rotate(-13 90 110)">
+  <path d="M21 49Q28 37 47 48L79 43 111 51 156 44 148 167 117 179 80 166 46 174 20 163 25 119 19 101Z" fill="url(#paper)" stroke="#54341a" stroke-width="3"/>
+  <g fill="none" stroke="#8c572b" stroke-width="1.5"><path d="M31 58L77 52 111 59 146 54 138 160 116 169 80 156 47 166 30 156Z"/><path d="M78 50L81 164M112 53L117 171" opacity=".4"/>
+  <path d="M44 93L57 73 70 94M59 89L68 78 75 92M92 131L101 118 107 126M102 124L111 109 123 127"/></g>
+  <path d="M43 102Q47 84 61 108T100 100 136 101" fill="none" stroke="#437677" stroke-width="3"/>
+  <path d="M45 140Q78 143 67 120T90 102 121 80" fill="none" stroke="#8a3328" stroke-dasharray="5 3" stroke-width="2.6"/>
+  <path d="M114 71L130 87M129 70L115 88" stroke="#872a1f" stroke-width="4"/>
+  <circle cx="46" cy="140" r="4" fill="#8a3328"/></g>
+  <circle cx="131" cy="165" r="20" fill="#8e3025" stroke="#e68755" stroke-width="3"/><path fill="#efac69" d="M131 149L135 161 146 165 135 168 131 181 128 168 116 165 128 161Z"/>`,
+  [sword]: [1,-1].map(d=>`<g transform="rotate(${d*33} 90 110)">
+  <path d="M90 20L101 50 97 140H83L79 50Z" fill="#d5e4de" stroke="#557077" stroke-width="2"/>
+  <path d="M90 20V140H97L101 50Z" fill="#7e979e"/>
+  <path d="M85 144H95V181H85Z" fill="#944b2e"/>
+  <path d="M56 153L64 137H116L124 153 110 146H70Z" fill="url(#paper)"/>
+  <circle cx="90" cy="184" r="8" fill="#cb9352"/><circle cx="90" cy="142" r="7" fill="#20474c" stroke="#ffcf76" stroke-width="3"/></g>`).join(""),
+  [road]: `<g transform="rotate(24 90 110)"><path fill="url(#paper)" d="M62 45H118V176H62Z"/><ellipse cx="90" cy="45" rx="28" ry="9" fill="#efe0ad"/><ellipse cx="90" cy="45" rx="18" ry="5" fill="#705234"/><path stroke="#914732" stroke-width="14" d="M61 96H119"/></g><circle cx="102" cy="133" r="45" stroke="#d9a563" stroke-width="7" fill="#1b3542"/><path fill="#f1db9a" d="M128 99L111 137 75 167 93 127Z"/><circle cx="102" cy="133" r="5" fill="#a74a34"/>`
+};
+function icon(item) {
+  return `<svg viewBox="0 0 180 218" class="image" aria-hidden="true">
+  <rect x="6" y="4" width="168" height="210" rx="14" fill="#132429" stroke="#d0a86a" stroke-width="2"/>
+  <path d="M16 29L31 14H149L164 29V189L149 204H31L16 189Z" fill="#234044" stroke="#a4804e"/>
+  <circle cx="90" cy="108" r="65" stroke="#d0a86a" fill="#193239"/>${pictures[item]}</svg>`;
+}
+
+const heroes = ["Scout","Fighter"];
+let stage, owner, spent, lost, pick, view;
+function reset() {
+  stage=0; owner=""; spent=false; lost=""; pick=""; view="";
+  render();
+}
+function held(hero) {
+  const items=[];
+  if(stage>=2 && hero==="Scout") items.push(...[sword,road].filter(x=>x!==lost));
+  if(hero===owner && !spent) items.push(map);
+  return items;
+}
+function show(item, label, title, line, danger=false) {
+  el("scene").innerHTML=`${icon(item)}<div class="copy"><div class="label ${danger?"danger":""}">${label}</div><h1>${title}</h1><p>${line}</p></div>`;
+}
+function hands() {
+  const rows=heroes.map(hero=>{
+    const cards=held(hero);
+    return `<div class="hand"><strong>${hero}<small>${cards.length} held</small></strong>
+    ${cards.length?icon(cards[0]):""}<div>${cards.join(" · ")||"No cards"}
+    <small>${cards.includes(map)?"Ready in a quest or Tower battle":cards.length?"Passive gear":"Nothing to move"}</small></div></div>`;
+  });
+  el("scene").innerHTML=`<div class="hands"><h1>Held now</h1>${rows.join("")}</div>`;
+}
+function history() {
+  const entries=[];
+  if(owner) entries.push([1,`${owner} took ${map} from quest items.`]);
+  if(stage>=2) entries.push([5,"Scout picked up Longswords and Trusted Maps in earlier rooms."]);
+  if(spent) entries.push([5,`${owner} spent ${map} for +5 Wild.`]);
+  if(lost) entries.push([5,`Scout lost ${lost} to a Melee hit.`]);
+  el("scene").innerHTML=`<div class="hands"><h1>Card history · highlights</h1>${entries.map(([d,n])=>`<div class="hand"><strong>Day ${d}</strong>${n}</div>`).join("")}</div>`;
+}
+function ask(title, hint) {
+  el("prompt").innerHTML=`<h2>${title}</h2><p>${hint}</p>`;
+}
+function option(title, hint, fn, style="") {
+  const b=document.createElement("button");
+  b.type="button";
+  b.className=style;
+  b.innerHTML=title+(hint?`<small>${hint}</small>`:"");
+  b.onclick=()=>{if(!b.isConnected) return; fn(); if(fn!==reset) render()};
+  el("actions").append(b);
+}
+function render() {
+  const step=[0,0,1,2,2,3,3,3,4][stage];
+  const next=()=>stage++;
+  const before=owner==="Scout"?3:4;
+  const net=5-before;
+  const refocus=el("actions").contains(document.activeElement);
+  el("actions").replaceChildren();
+  el("lookup").disabled=!!view||stage===2;
+  el("place").textContent=stage<2?"Egan’s End":"The Barrow";
+  el("day").textContent=stage<2?"Day 1":"Day 5";
+  el("mode").textContent=view?"Look up": ["The Herald","Reward","Look up","Round choice","Round choice","Melee hit","Melee hit","After the hit","Continue"][stage];
+  document.querySelector("nav").innerHTML=["Gain","Hold","Spend","Lose","Restore"].map((s,i)=>`<span class="${i<step?"past":i===step?"now":""}" ${i===step?'aria-current="step"':""}>${s}</span>`).join("");
+  if(view){
+    if(view==="history") history(); else hands();
+    ask("Look up · read only","The current choice stays open. Nothing moves while you look.");
+    if(owner) option(view==="history"?"Held now":"Card history","",()=>view=view==="history"?"hands":"history");
+    option("Back to play","",()=>view="","primary");
+  } else if(stage===0){
+    show(map,"Offered · Quest items",map,"Spend for +5 Wild instead of attacking in one quest or Tower round.");
+    ask("Who will carry the card?","The Herald offered one copy. Choose a hero before anyone takes it.");
+    for(const hero of heroes) option(hero,"Give 1 card",()=>{owner=hero;next()});
+  } else if(stage===1){
+    show(map,"Take 1 · Quest items",`${owner}, take ${map}`,"Place it face up with your cards. Keep it until you spend it.");
+    ask(`${owner} · 1 card held`,"The engine has assigned the copy. The other hero’s hand is unchanged.");
+    option("Continue","Jump to the Barrow",next,"primary");
+  } else if(stage===2){
+    hands();
+    ask("Look up → Items",`Two battles later the Scout has earned two gear cards. Tomas’s Map is still with the ${owner}.`);
+    option("Card history","",()=>view="history");
+    option("Close and fight","Oreks · level 2",next,"primary");
+  } else if(stage===3){
+    show(map,`Ready · ${owner}`,map,`Attack for ${before} or spend for 5 this round. The group gains ${net} strength by spending.`);
+    ask(`${owner} · choose a round action`,"Both heroes attacking gives 7 strength. Spending replaces this hero’s attack and its bonuses.");
+    option("Attack","Keep the card",()=>stage=5);
+    option("Spend…","Compare totals",next,"primary");
+  } else if(stage===4){
+    show(map,"Preview · Still held", `7 → ${7+net} strength`,`${owner} gives up ${before} to add 5. Return the card only after confirming.`);
+    ask(`Spend ${map}?`,"One copy will go back to quest items. The effect lasts this round.");
+    option("Back","",()=>stage=3);
+    option("Spend 1 card","",()=>{spent=true;next()},"primary");
+  } else if(stage===5){
+    show(spent?map:sword,spent?"Spent · Return 1":"Keep · Passive match",spent?`${owner}, return ${map}`:"Longswords added 1",spent?"Put it back with quest items. The +5 still counts for this round.":`Both heroes attack. ${owner} keeps ${map}.`);
+    ask(`Group strength · ${spent?7+net:7}`,"Oreks reveal Melee. The fixed roll of 90% loses this round.");
+    option("Resolve hit","Scout loses 2 HP",next,"primary");
+  } else if(stage===6){
+    show(pick||sword,"Melee · Scout 9 → 7 HP",pick?`Return ${pick}?`:"Scout, choose one gear",pick?(pick===sword?"Lose +1 against Melee foes.":"Lose one move on future turns."):"The hit lands once. Choose which benefit to give up.",true);
+    if(!pick){
+      ask("Scout · 2 gear held","Only the Scout’s gear is at risk. Inspect either card first.");
+      option(sword,"+1 Melee",()=>pick=sword);
+      option(road,"+1 move",()=>pick=road);
+    } else {
+      ask(`Return ${pick}?`,"The other gear stays. This does not change the round already resolved.");
+      option("Back","",()=>pick="");
+      option("Return 1 gear","",()=>{lost=pick;next()},"risk");
+    }
+  } else if(stage===7){
+    show(lost,"Lost to Melee · Gear", `Scout, return ${lost}`,`Keep ${lost===sword?road:sword}. The Scout has one gear left.`,true);
+    ask("Return recorded · 7 HP","Try resuming after the change was saved but before the table acknowledged it.");
+    option("Simulate reconnect","",next,"primary");
+  } else {
+    hands();
+    ask("Already applied · check the table",`Scout has 7 HP. If ${lost} is still in hand, return it to gear. Do not pay the hit twice.`);
+    option("Card history","",()=>view="history");
+    option("Finish walkthrough","Start again",reset,"primary");
+  }
+  if(refocus) el("actions").firstElementChild?.focus({preventScroll:true});
+}
+el("reset").onclick=reset;
+el("lookup").onclick=()=>{view="hands";render()};
+reset();
+</script>
+</body>
+</html>

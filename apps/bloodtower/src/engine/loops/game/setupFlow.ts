@@ -137,6 +137,7 @@ export const screenAfterContinue = (state: ShellState, screen: ShellScreen): She
       state.chosenStoryId = null;
       state.settingValues = {};
       state.setSerial = 0;
+      state.chosenSettings = [];
       return "pick-story";
     }
     // The tower block runs once, in the session Enter (DEC-152).
@@ -163,6 +164,7 @@ export const screenAfterBack = (state: ShellState, screen: ShellScreen): ShellSc
     state.chosenStoryId = null;
     state.settingValues = {};
     state.setSerial = 0;
+    state.chosenSettings = [];
     return "pick-story";
   }
   if (screen === "claim-heroes") {
@@ -191,6 +193,7 @@ export const bindStoryChoice = (state: ShellState, storyId: string): boolean => 
   };
   state.setSerial = 0;
   state.settingFocus = null;
+  state.chosenSettings = [];
   state.holdings = Object.fromEntries(story.heroes.map((hero) => [hero.id, null]));
   refreshSetupSteps(state);
   return true;

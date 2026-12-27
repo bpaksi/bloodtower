@@ -609,6 +609,12 @@ const battleHeroSchema = z.strictObject({
   picked: z.boolean(),
   /** What the pick is, for the summary line "{hero}: {action}" (Copy `pick.summary`). */
   pickLabel: z.string().min(1).max(60).nullable(),
+  /** Committed pick kind while `stage === "actions"` (for iPad local odds preview, #1399/#1401). */
+  pickKind: z.enum(["attack", "guard", "spell", "spend"]).optional(),
+  /** Wild value of the committed `spend` card while `stage === "actions"`. */
+  pickWild: z.number().int().min(1).max(99).optional(),
+  /** Effective attack strength of this hero (fight + counted Advantages, Cursed cap applied). */
+  fight: z.number().int().min(0).max(999).optional(),
   canGuard: z.boolean(),
   spells: z
     .array(
@@ -658,6 +664,23 @@ const battleBeatSchema = z.strictObject({
     .optional(),
   /** A lost round whose card was a Howl: the wounds the foe regrew (DEC-557). */
   regrown: z.number().int().min(0).max(999).optional(),
+  /** All heroes who attacked on a won round, in seat order (empty on a spell kill). */
+  attackers: z.array(heroIdSchema).max(16).optional(),
+  /** True when a guarding hero intercepted a lost round's attack (DEC-319, DEC-556). */
+  guarded: z.boolean().optional(),
+  /** Other standing heroes shielded when a Guard intercepted a Sweep (DEC-319, DEC-557). */
+  shieldedHeroIds: z.array(heroIdSchema).max(16).optional(),
+  /** Total wounds cut by spells in this round (DEC-123, DEC-643). */
+  spellCut: z.number().int().min(0).max(999).optional(),
+  /** The weakest spell cancelled by the foe's Ward this round (DEC-908). */
+  wardCancelled: z
+    .strictObject({
+      heroId: heroIdSchema,
+      spell: z.enum(["magic_missile", "lightning", "fireball"]),
+    })
+    .optional(),
+  /** True when spells alone felled the foe before a roll or card (DEC-643). */
+  bySpell: z.literal(true).optional(),
   /**
    * The Tower's adversary only (C5/08): the phase his painting shows while this beat is on, so the
    * painting changes with the "boss-phase" beat and not before it.
@@ -723,10 +746,14 @@ const battleEndSchema = z.strictObject({
 export const battleSceneSchema = z.strictObject({
   /** One id per battle, so the board plays the horn once per battle, never on a reload. */
   battleId: z.string().min(1).max(120),
+  /** Where the battle is happening, in words (no map on TV). */
+  place: z.string().min(1).max(120).optional(),
   groupId: z.string().min(1).max(80),
   /** `choice`: Fight or Retreat; `actions`: the round picks; `beat`: a result shows; `closed`: over. */
   stage: z.enum(["choice", "actions", "retreat-guard", "beat", "closed"]),
   round: z.number().int().min(0).max(999),
+  /** DEC-312: rough read of the current round's odds in words, never a percent. */
+  odds: z.enum(["Grim", "Even", "Good"]).optional(),
   canRetreat: z.boolean(),
   /** DEC-680: the guard asked whether they cover a retreat's last attack, in `retreat-guard`. */
   guard: heroIdSchema.nullable(),
@@ -743,6 +770,11 @@ export const battleSceneSchema = z.strictObject({
     start: z.number().int().min(0).max(999),
     /** Two chips from DEC-068's set, read from the foe entry (DEC-579). */
     traits: z.array(z.string().min(1).max(20)).max(2),
+    /** DEC-908: whether this foe has Ward and whether it has already cancelled a spell. */
+    ward: z.boolean().optional(),
+    wardUsed: z.boolean().optional(),
+    /** DEC-553: Colossus halves each surviving spell cut, rounded down. */
+    colossus: z.boolean().optional(),
     /** The Tower's adversary only: the phase and what is left of their deck (DEC-567, DEC-909). */
     boss: z
       .strictObject({
@@ -821,6 +853,24 @@ export const battleSceneSchema = z.strictObject({
   end: battleEndSchema.nullable(),
   /** The horn plays once at the battle's start (CUE-010). */
   horn: z.boolean(),
+  /** Flat spell cut values from battle tuning (for iPad local Finisher preview). */
+  spellCuts: z
+    .strictObject({
+      magic_missile: z.number().int().min(0).max(99),
+      lightning: z.number().int().min(0).max(99),
+      fireball: z.number().int().min(0).max(99),
+    })
+    .optional(),
+  /** Round odds parameters from battle tuning (for iPad local preview without duplicating constants). */
+  oddsTuning: z
+    .strictObject({
+      minPercent: z.number().int().min(0).max(100),
+      maxPercent: z.number().int().min(0).max(100),
+      heroesDivisor: z.number().int().min(1).max(99),
+      grimMax: z.number().min(0).max(1),
+      evenMax: z.number().min(0).max(1),
+    })
+    .optional(),
   /** The one standing Cursed hero's last round, for the dimmed row, or null. */
   lastRound: z
     .strictObject({
@@ -1642,6 +1692,8 @@ export const boardViewPayloadSchema = z
     storyTitle: z.string().min(1).max(120).optional(),
     settings: z.array(settingSchema).max(8).optional(),
     settingFocus: z.string().min(1).max(64).optional(),
+    /** Game settings only (#1095): setting ids explicitly picked on an iPad this pass. */
+    chosenSettingIds: z.array(z.string().min(1).max(64)).max(8).optional(),
     /** Help an iPad put on the TV (#1180). */
     /** The TV shows the words and has no use for whose iPad asked. */
     help: sharedHelpSchema.omit({ by: true }).optional(),

@@ -242,3 +242,147 @@ describe("the setup lists and the first move on the iPad (#1115, #1168)", () => 
     expect(html(view([walk]))).not.toContain("data-first-move");
   });
 });
+
+describe("startup flow fixes (#1093, #1094, #1095, #1097)", () => {
+  it("#1093 renders Select Tower, Calibrate Tower, and Play without the Tower in one place", () => {
+    const choiceView = deviceViewPayloadSchema.parse({
+      deviceId: "device-1",
+      screen: "tower-choice",
+      shows: "Use the Tower tonight?",
+      heroes: [],
+      actions: [
+        { promptId: "tower-connect", actionId: "confirm", label: "Use the Tower", open: true },
+        {
+          promptId: "play-without-tower",
+          actionId: "play-without-tower",
+          label: "Play without the Tower",
+          open: true,
+        },
+      ],
+    });
+    const markup = html(choiceView);
+    expect(markup).toContain("Select Tower");
+    expect(markup).toContain("Calibrate Tower");
+    expect(markup).toContain("Play without the Tower");
+    expect(markup).toContain('data-tower-step="calibrate-pending"');
+
+    const calView = deviceViewPayloadSchema.parse({
+      deviceId: "device-1",
+      screen: "tower-wake",
+      shows: "The Tower is awake. Calibrate it from an iPad.",
+      heroes: [],
+      actions: [
+        {
+          promptId: "tower-calibrate",
+          actionId: "tower-calibrate",
+          label: "Calibrate the Tower",
+          open: true,
+        },
+      ],
+    });
+    const calMarkup = html(calView);
+    expect(calMarkup).toContain("Calibrate Tower");
+    expect(calMarkup).not.toContain('data-tower-step="calibrate-pending"');
+  });
+
+  it("#1094 names Tower volume scope, shows unavailable when unknown, and renames Try another", () => {
+    const volView = deviceViewPayloadSchema.parse({
+      deviceId: "device-1",
+      screen: "pick-story",
+      shows: "How loud should the tower be? Press one to hear it.",
+      heroes: [],
+      actions: [
+        { promptId: "volume-0", actionId: "volume-play", label: "Volume 0", open: true },
+        { promptId: "volume-1", actionId: "volume-play", label: "Volume 1", open: true },
+        { promptId: "volume-2", actionId: "volume-play", label: "Volume 2", open: true },
+        {
+          promptId: "volume-keep",
+          actionId: "volume-keep",
+          label: "Keep",
+          open: false,
+          reason: "Play a volume first.",
+        },
+        { promptId: "volume-again", actionId: "volume-again", label: "Try another", open: true },
+      ],
+    });
+    const markup = html(volView);
+    expect(markup).toContain('data-volume-scope="tower"');
+    expect(markup).toContain("physical Tower’s speaker (not TV levels)");
+    expect(markup).toContain("Current Tower volume: unavailable");
+    expect(markup).toContain("Play another level");
+    expect(markup).not.toContain("Try another");
+  });
+
+  it("#1095 shows one setting per iPad page with a selected state and no Continue button", () => {
+    const settingsView = deviceViewPayloadSchema.parse({
+      deviceId: "device-1",
+      screen: "game-settings",
+      shows: "Party size: 4\nHints: Off",
+      heroes: [],
+      settings: [
+        {
+          id: "party-size",
+          label: "Party size",
+          optionId: "n-3",
+          options: [
+            { id: "n-1", label: "1" },
+            { id: "n-2", label: "2" },
+            { id: "n-3", label: "3" },
+            { id: "n-4", label: "4" },
+          ],
+        },
+        {
+          id: "hints",
+          label: "Hints",
+          optionId: "off",
+          options: [
+            { id: "on", label: "On" },
+            { id: "off", label: "Off" },
+          ],
+        },
+      ],
+      actions: [
+        { promptId: "continue-game-settings", actionId: "continue", label: "Continue", open: true },
+        { promptId: "back-game-settings", actionId: "back", label: "Back", open: true },
+      ],
+    });
+    const markup = html(settingsView);
+    expect(markup).toContain('data-setting-page="1"');
+    expect(markup).toContain('data-setting-pages="2"');
+    expect(markup).toContain('data-setting="party-size"');
+    expect(markup).not.toContain('data-setting="hints"');
+    expect(markup).toContain('data-option="n-3"');
+    expect(markup).toContain('data-selected="true"');
+    expect(markup).not.toContain("continue-game-settings");
+    expect(markup).toContain("back-game-settings");
+  });
+
+  it("#1097 renders the iPad hero carousel with Deselect for a picked hero", () => {
+    const joinView = deviceViewPayloadSchema.parse({
+      deviceId: "device-1",
+      screen: "claim-heroes",
+      shows: "1 of 2 picked",
+      heroes: [
+        { id: "hero-a", name: "Halden", claim: "yours", lines: [] },
+        { id: "hero-b", name: "Tilda", claim: "open", lines: [] },
+      ],
+      actions: [
+        { promptId: "continue-claim-heroes", actionId: "continue", label: "Continue", open: true },
+      ],
+    });
+    const markup = renderToStaticMarkup(
+      createElement(CoreDeviceScreen, {
+        live: true,
+        view: joinView,
+        onAct: () => undefined,
+        onHold: () => undefined,
+      }),
+    );
+    expect(markup).toContain('data-hero-carousel=""');
+    expect(markup).toContain('data-action="hero-prev"');
+    expect(markup).toContain('data-action="hero-next"');
+    expect(markup).toContain("Deselect Halden");
+    expect(markup).toContain('data-selected="true"');
+    expect(markup).not.toContain('data-hero-panel="hero-b"');
+  });
+});
