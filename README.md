@@ -4,6 +4,14 @@ A new game built around the *Return to Dark Tower* tower. Unofficial and fan-mad
 
 The game is [apps/bloodtower](apps/bloodtower/). Its design lives in [design/game-design](design/game-design/) as cards, and its stories ship as packs in [packs](packs/). The other apps are tools and proofs of concept made on the way. How work is planned, built, reviewed and merged is in [docs/sdlc.md](docs/sdlc.md); the short rules for agents are in [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md).
 
+## Homage to *Return to Dark Tower*
+
+Bloodtower exists because of *Return to Dark Tower*: the tower on the table, the kingdoms around it, and the night a group spends listening for skulls. We are grateful for that design, for Restoration Games' revival of the Dark Tower, and for the players who keep the physical game alive.
+
+That gratitude does not give us their work. Bloodtower is not affiliated with Restoration Games, not endorsed by them, and not a substitute for owning *Return to Dark Tower*. We use the physical tower. We do not use their artwork, card faces, board scans, rulebook pages, companion-app screens, music, or sound.
+
+Every picture and sound we ship is original Bloodtower work, or open-source material with the credit its licence requires. Unlicensed files do not belong in this repo or in the packs. The licence record is [docs/licensing.md](docs/licensing.md). Each pack lists its own media as original or open source.
+
 ## Apps
 
 Each app's own README holds its current status. This table says only what the app is, so it does not go stale.
@@ -35,6 +43,7 @@ The tower controller POC (`apps/tower-poc`), the funeral POC (`apps/burgomaster-
 │   └── brainstorming/, jev/                      # loose ideas; one experiment on review findings
 ├── docs/
 │   ├── sdlc.md            # the process: gates, CI, review, merging, who does what, where IDs live
+│   ├── licensing.md       # copyright, homage to RtDT, and how licensed material is attributed
 │   ├── art-direction/     # the game's look: game-look.md, tokens.css, fonts, mocks
 │   ├── ui-mocks/          # mocks for single UI pieces
 │   └── deliveries/        # dated notes for delivered art and audio files

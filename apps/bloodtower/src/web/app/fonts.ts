@@ -4,6 +4,7 @@ import localFont from "next/font/local";
  * Illusionist R2 faces (SIL OFL 1.1, google/fonts ofl/).
  * Loaded with next/font/local as docs/art-direction/game-look.md specifies.
  * No Google Fonts CDN: the table runs offline.
+ * Copyright notices and the OFL text sit beside these files (`OFL-*.txt`).
  */
 const cormorantGaramond = localFont({
   src: [
