@@ -143,6 +143,10 @@ export type PieceProps = {
   towerPanel: (clip: Extract<BeatClip, { track: "tower" }>) => React.ReactNode;
   /** The panel of an effect you see. */
   effectPanel: (clip: Extract<BeatClip, { track: "visual" }>) => React.ReactNode;
+  /** The panel of a picture's foe layer. */
+  foePanel: (clip: Extract<BeatClip, { track: "picture" }>) => React.ReactNode;
+  /** Open the foe layer of a picture, and add it when there is none. */
+  onFoe: (picture: string) => void;
   /** What Make or Takes shows, when one of them is open. */
   children?: React.ReactNode;
 };
@@ -652,10 +656,17 @@ export function Piece(props: PieceProps & { tool: Tool; tools: readonly Tool[] }
   const clip = clipOf(timeline, chosen.id);
   if (clip === undefined) return null;
   const join = chosen.join === true && clip.track === "picture";
+  const foe = chosen.foe === true && clip.track === "picture" && clip.foeSlot !== undefined;
   const state = props.stateOf(clip);
   const { start, end } = spanOf(clip, timeline);
   const lane = laneOf(clip, props.assets);
-  const kind = join ? "Transition" : lane ? LANE_NAMES[lane] : TRACK_NAMES[clip.track];
+  const kind = join
+    ? "Transition"
+    : foe
+      ? "Foe layer"
+      : lane
+        ? LANE_NAMES[lane]
+        : TRACK_NAMES[clip.track];
   const title = join
     ? TRANSITION_NAMES[(clip.track === "picture" && clip.in?.kind) || "cut"]
     : clip.track === "mouth"
@@ -666,10 +677,10 @@ export function Piece(props: PieceProps & { tool: Tool; tools: readonly Tool[] }
     <section aria-label={`${kind}: ${title}`}>
       <div className="piece-name">
         <small>{kind}</small>
-        {!join && state && <em className={`is-${state}`}>{STATE_NAMES[state]}</em>}
+        {!join && !foe && state && <em className={`is-${state}`}>{STATE_NAMES[state]}</em>}
         <h2>{title}</h2>
       </div>
-      {!join && <Tabs tools={props.tools} tool={props.tool} onTool={props.onTool} />}
+      {!join && !foe && <Tabs tools={props.tools} tool={props.tool} onTool={props.onTool} />}
       {props.problem && (
         <p className="desk-note refused" role="alert">
           {props.problem}
@@ -679,6 +690,19 @@ export function Piece(props: PieceProps & { tool: Tool; tools: readonly Tool[] }
         props.children
       ) : join && clip.track === "picture" ? (
         <Join {...props} clip={clip} />
+      ) : foe && clip.track === "picture" ? (
+        <>
+          <p className="desk-field">
+            <button
+              type="button"
+              className="pill-button"
+              onClick={() => props.onChoose({ id: clip.id })}
+            >
+              Back to the picture
+            </button>
+          </p>
+          {props.foePanel(clip)}
+        </>
       ) : clip.track === "camera" ? (
         <Movement {...props} clip={clip} />
       ) : clip.track === "dialogue" ? (
@@ -742,6 +766,25 @@ export function Piece(props: PieceProps & { tool: Tool; tools: readonly Tool[] }
             <>
               {props.talksHere(clip)}
               <Depth {...props} clip={clip} />
+              <Field
+                title="Foe"
+                side={
+                  <button
+                    type="button"
+                    className="pill-button"
+                    disabled={locked && !clip.foeSlot}
+                    onClick={() => props.onFoe(clip.id)}
+                  >
+                    {clip.foeSlot ? "Open the foe layer" : "Add a foe layer"}
+                  </button>
+                }
+              >
+                <p className="meta">
+                  {clip.foeSlot
+                    ? "The game stands the foe of the fight in this picture."
+                    : "No foe stands in this picture."}
+                </p>
+              </Field>
               <p className="desk-field">
                 <button
                   type="button"

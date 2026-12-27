@@ -4,6 +4,10 @@
 
 import {
   type Ending,
+  type FoeShadow,
+  type FoeSlot,
+  type FoeTint,
+  foeSlotSchema,
   freeVisualRow,
   type PictureTransition,
   type Place,
@@ -922,6 +926,48 @@ export function placeInside({ x, y, width, height }: Place): Place {
   const w = share(width, 0.01, 1);
   const h = share(height, 0.01, 1);
   return { x: share(x, 0, 1 - w), y: share(y, 0, 1 - h), width: w, height: h };
+}
+
+/** The colour a new tint starts with: cold stone in shade. */
+const FIRST_TINT = "#1c2838";
+export type FoeChange = Partial<Pick<FoeSlot, "anchor" | "scale" | "over">> & {
+  /** What changes of it. The rest stays, or is the schema's own. `undefined` is the usual shadow. */
+  shadow?: Partial<FoeShadow> | undefined;
+  /** `undefined` takes the tint away. */
+  tint?: Partial<FoeTint> | undefined;
+};
+
+/** A picture gets a place for a foe, with the schema's own numbers. */
+export function addFoe(timeline: BeatTimeline, id: string): EditResult {
+  const clip = clipOf(timeline, id);
+  if (clip?.track !== "picture") return { refused: "A foe needs a picture. Add one first." };
+  if (clip.foeSlot) return { timeline, select: id };
+  const next = { ...clip, foeSlot: foeSlotSchema.parse({}) };
+  return done(timeline, replace(timeline, next), { select: id });
+}
+
+/** Change where and how a foe stands in a picture. A field given as `undefined` is taken away. */
+export function setFoe(timeline: BeatTimeline, id: string, change: FoeChange): EditResult {
+  const clip = clipOf(timeline, id);
+  if (clip?.track !== "picture" || clip.foeSlot === undefined) return GONE;
+  const { foeSlot: old } = clip;
+  const made = foeSlotSchema.safeParse(
+    plain({
+      ...old,
+      ...change,
+      ...(change.shadow ? { shadow: { ...old.shadow, ...change.shadow } } : {}),
+      ...(change.tint ? { tint: { color: FIRST_TINT, ...old.tint, ...change.tint } } : {}),
+    }),
+  );
+  if (!made.success) return { refused: "A foe cannot stand like that. Nothing was changed." };
+  return done(timeline, replace(timeline, { ...clip, foeSlot: made.data }), { select: id });
+}
+
+/** Take the place for a foe off its picture. */
+export function removeFoe(timeline: BeatTimeline, id: string): EditResult {
+  const clip = clipOf(timeline, id);
+  if (clip?.track !== "picture") return GONE;
+  return done(timeline, replace(timeline, plain({ ...clip, foeSlot: undefined })), { select: id });
 }
 
 /** What happens when the beat is over. Holding is what a beat with no ending does. */

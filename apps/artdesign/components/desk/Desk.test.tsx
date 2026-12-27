@@ -739,3 +739,68 @@ it("leaves an empty list that others draw from alone, and plays in place of it",
   fireEvent.click(saves() as HTMLElement);
   expect(send.mock.lastCall?.[0]).toMatchObject({ timeline: null, restore: "none" });
 });
+
+it("adds a foe layer, looks at it in other rooms, and saves only the layer (#1435)", async () => {
+  const pack = packWith({
+    "bd.tomb": atomic("image", "img/tomb.webp"),
+    "foe.wight": atomic("image", "img/wight.webp"),
+  });
+  const view = await open({ pack });
+  const tv = () => view.container.querySelector(".tv");
+  const onTv = () => tv()?.querySelector(".stage-picture")?.getAttribute("data-asset-id");
+  const foeOnTv = () => tv()?.querySelector("[data-foe-asset]")?.getAttribute("data-foe-asset");
+  const pick = (label: string, value: string) =>
+    fireEvent.change(tools().getByRole("combobox", { name: label }), { target: { value } });
+  fireEvent.click(piece(/^Road/));
+  expect(foeOnTv()).toBeUndefined();
+  fireEvent.click(button("Add layer"));
+  fireEvent.click(tools().getByRole("button", { name: /^Foe/ }));
+  expect(tools().getByRole("region", { name: "Foe layer: Road" })).toBeTruthy();
+  expect(piece(/^Road.*a foe stands in it/)).toBeTruthy();
+  expect(foeOnTv()).toBe("stand-in foe");
+
+  // Looking around makes no step to undo.
+  fireEvent.click(button("Undo"));
+  expect(foeOnTv()).toBeUndefined();
+  fireEvent.click(button("Redo"));
+  expect(button("Redo").disabled).toBe(true);
+  pick("Foe on the TV", "foe.wight");
+  pick("Room on the TV", "bd.tomb");
+  expect([onTv(), foeOnTv()]).toEqual(["bd.tomb", "foe.wight"]);
+  pick("Room on the TV", "stand-in cave");
+  expect(onTv()).toBe("stand-in cave");
+
+  // An edit while another room shows is the beat's own.
+  fireEvent.change(tools().getByRole("slider", { name: /^Height/ }), { target: { value: "0.5" } });
+  expect(tools().getByRole("region", { name: "Foe layer: Road" })).toBeTruthy();
+  expect(onTv()).toBe("stand-in cave");
+  fireEvent.click(tools().getByRole("button", { name: "Move it on the TV" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: /^The foe's feet/ }), { key: "ArrowLeft" });
+  fireEvent.click(tools().getByRole("button", { name: "On it" }));
+
+  fireEvent.click(tools().getByRole("button", { name: "Back to the picture" }));
+  expect(onTv()).toBe("road");
+  expect(screen.queryByRole("button", { name: /^The foe's feet/ })).toBeNull();
+  fireEvent.click(saves() as HTMLElement);
+  const { timeline, pieces } = sent();
+  expect(timeline.clips.find((clip) => clip.track === "picture")).toMatchObject({
+    ref: "road",
+    foeSlot: {
+      anchor: { x: 0.49, y: 0.88 },
+      scale: 0.5,
+      tint: { color: "#1c2838", strength: 0.35, brightness: 1, contrast: 1 },
+    },
+  });
+  expect(pieces).toEqual({});
+  expect(JSON.stringify(timeline)).not.toMatch(/stand-in|wight|bd\.tomb/);
+  expect(notice).not.toHaveBeenCalled();
+});
+
+it("takes off the foe layer and not its picture", async () => {
+  await open();
+  fireEvent.click(piece(/^Road/));
+  fireEvent.click(tools().getByRole("button", { name: "Add a foe layer" }));
+  fireEvent.click(button("Remove"));
+  expect(piece(/^Road/).getAttribute("aria-label")).not.toContain("foe");
+  expect(tools().getByRole("button", { name: "Add a foe layer" })).toBeTruthy();
+});

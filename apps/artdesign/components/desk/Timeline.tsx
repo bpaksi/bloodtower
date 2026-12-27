@@ -47,7 +47,13 @@ export const clock = (ms: number): string => {
   return `${Math.floor(tenths / 600)}:${seconds.toFixed(1).padStart(4, "0")}`;
 };
 
-export type Chosen = { id: string; join?: true | undefined } | null;
+export type Chosen = {
+  id: string;
+  /** The transition into this picture. */
+  join?: true | undefined;
+  /** The foe layer of this picture. */
+  foe?: true | undefined;
+} | null;
 
 /** Somewhere to drop the next piece after the last one. */
 export const viewMs = (timeline: BeatTimeline): number =>
@@ -160,6 +166,7 @@ export function Timeline(props: {
         ? `from ${(start / 1000).toFixed(1)} seconds, not timed`
         : `${(start / 1000).toFixed(1)} to ${(end / 1000).toFixed(1)} seconds`,
       props.guessed.has(clip.id) && "length is a guess",
+      clip.track === "picture" && clip.foeSlot && "a foe stands in it",
       problem,
     ].filter(Boolean);
     return (

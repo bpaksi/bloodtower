@@ -51,6 +51,28 @@
 .desk .place-corner:focus-visible {
   outline: 3px solid var(--accent);
 }
+/* A foe's handles, over the live picture. */
+.foe-room {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  container-type: size;
+}
+.foe-line {
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px #000a;
+  pointer-events: none;
+}
+.desk .foe-head {
+  cursor: ns-resize;
+}
+.desk .foe-foot {
+  cursor: move;
+}
 /* The mask's white parts, as red over the painting. */
 .mask-over {
   position: absolute;

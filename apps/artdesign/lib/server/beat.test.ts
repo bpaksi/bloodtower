@@ -256,6 +256,43 @@ describe("a saved timeline", () => {
     expect(base().beats[1].pool.refs).toEqual(["beat.arrive"]);
   });
 
+  it("keeps a foe layer, and gives one written by hand the schema's numbers (#1435)", async () => {
+    const [picture] = pictures(5000).clips;
+    const withFoe = (foeSlot: unknown) =>
+      ({ ...pictures(5000), clips: [{ ...picture, foeSlot }] }) as unknown as ReturnType<
+        typeof pictures
+      >;
+    const foeSlot = {
+      anchor: { x: 0.31, y: 0.9 },
+      scale: 1.2,
+      shadow: { opacity: 0.4, width: 0.5, height: 0.1, blur: 0.2, offsetY: -0.02 },
+      tint: { color: "#1c2838", strength: 0.5, brightness: 0.8, contrast: 1.1 },
+    };
+    const reread = async () => {
+      const { rows } = await openWorkspace(packs.config, "base");
+      return rows.find(({ key }) => key === "assets:beat.arrive")?.value;
+    };
+    await apply(save({ timeline: withFoe(foeSlot) }));
+    expect(base().assets["beat.arrive"]).toEqual(withFoe(foeSlot));
+    expect(await reread()).toEqual(withFoe(foeSlot));
+
+    const raw = base();
+    raw.assets["beat.arrive"].clips[0].foeSlot = { tint: { color: "#ffffff" } };
+    writeFileSync(join(packs.baseDir, "pack.json"), JSON.stringify(raw));
+    expect(await reread()).toEqual(
+      withFoe({
+        anchor: { x: 0.5, y: 0.88 },
+        scale: 0.75,
+        tint: { color: "#ffffff", strength: 0.35, brightness: 1, contrast: 1 },
+      }),
+    );
+    const before = bytes();
+    await expect(
+      apply(save({ ref: "beat.arrive", timeline: withFoe({ scale: 9 }), pieces: {} })),
+    ).rejects.toBeInstanceOf(GfError);
+    expect(bytes()).toEqual(before);
+  });
+
   it("goes into the list a beat draws from", async () => {
     await apply(save({ binding: "many", ref: "hall-line", pool: "greetings" }));
     expect(base().assets.greetings.refs).toEqual(["hall-scene", "beat.many"]);

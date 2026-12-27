@@ -33,6 +33,8 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 
 An effect belongs to one picture and has a row under it. It starts as long as its picture. The panel shows only what the kind takes, and **a change shows while the beat plays**: the playhead goes on, and one drag of a slider is one step to undo. A place is a box on the painting, moved by mouse or arrow keys. A mask is a piece of its own, with Make, Takes and approval like any picture, and it is shown in red over its painting. What stands on the ground moves with the ground and says so.
 
+A **foe layer** belongs to one picture too, and is opened from it like a transition (#1435; Bob's ruling 5a on #1405, 2026-12-27). It has no row of its own, because it lasts as long as its picture. The foe is moved on the live TV, so its shadow, its light and the images nearer than it are always seen. Which foe and which room the TV shows is only for looking: it makes no step to undo and is never saved, and a stand-in is called one.
+
 **When it ends** stands on the ruler, where the beat ends: Hold, Loop or Go to, with beats by title. **See the ending** plays the last two seconds and three more. The playhead never leaves the beat.
 
 ### Flags from play
