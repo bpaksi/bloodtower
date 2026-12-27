@@ -104,17 +104,36 @@ export function useLoadedStagePack(packId: string | null): LoadedStagePack | nul
   return packId !== null && current?.packId === packId ? current : null;
 }
 
-/** True while an inner stage beat is actively playing inside the bronze frame (#1365). */
-let stagePlaying = false;
+/**
+ * What plays inside the bronze frame now (#1365): the stage's beat, and each living picture a panel
+ * draws (#1403). The backdrop behind the frame rests while there is one.
+ */
+const playingNow = new Set<symbol>();
+const STAGE_BEAT = Symbol("stage beat");
 const stagePlayingListeners = new Set<() => void>();
 
-export function setStagePlaying(playing: boolean): void {
-  if (stagePlaying === playing) return;
-  stagePlaying = playing;
+const changePlaying = (change: () => void): void => {
+  const before = playingNow.size > 0;
+  change();
+  if (playingNow.size > 0 === before) return;
   for (const listener of stagePlayingListeners) listener();
+};
+
+export function setStagePlaying(playing: boolean): void {
+  changePlaying(() => {
+    if (playing) playingNow.add(STAGE_BEAT);
+    else playingNow.delete(STAGE_BEAT);
+  });
 }
 
-export const isStagePlaying = (): boolean => stagePlaying;
+/** One more picture plays inside the frame. The answer ends it. */
+export function holdStagePlaying(): () => void {
+  const own = Symbol("living picture");
+  changePlaying(() => playingNow.add(own));
+  return () => changePlaying(() => playingNow.delete(own));
+}
+
+export const isStagePlaying = (): boolean => playingNow.size > 0;
 
 export const subscribeStagePlaying = (listener: () => void) => {
   stagePlayingListeners.add(listener);
@@ -279,6 +298,33 @@ export const silentArrivalLibrary = (library: StageLibrary, ref: string | null):
   return { ...library, assets: { ...library.assets, [ref]: { ...chain, steps } } };
 };
 
+/**
+ * The beats whose pictures a panel draws in its own place: the Tomb's view, the Tower's, or a
+ * battle (`roomPicture.ts`). The stage plays their sound and lines only, so no scene is drawn twice.
+ */
+export const drawnByPanel = (beat: string): boolean =>
+  /^(dungeon|tower)\./.test(beat) ||
+  ["finale.approach", "battle.start", "boss.reveal", "boss.phase_change"].includes(beat);
+
+/** The library with the pictures taken out of a timeline, and of every one its endings lead to. */
+export const soundOnlyLibrary = (library: StageLibrary, ref: string | null): StageLibrary => {
+  const start = ref === null ? undefined : planAsset(library, ref).timeline?.id;
+  if (start === undefined) return library;
+  const assets: Record<string, RuntimeAsset> = { ...library.assets };
+  for (const id of beatsFrom(lookupIn(library), start)) {
+    const beat = assets[id];
+    if (beat?.type !== "timeline") continue;
+    assets[id] = {
+      ...beat,
+      clips: beat.clips.filter(
+        ({ track }) =>
+          track !== "picture" && track !== "camera" && track !== "visual" && track !== "mouth",
+      ),
+    };
+  }
+  return { ...library, assets };
+};
+
 /** What the board needs to know of the timeline that plays now. */
 const nowOf = (seq: number, timeline: Timeline): StageTimelineNow => {
   const { clips } = timeline;
@@ -378,7 +424,8 @@ export function StageLayer({
   const pinned = useMemo(() => {
     if (!library || !stage || !picks) return null;
     const own = stage.context.game_start ? silentArrivalLibrary(library, stage.ref) : library;
-    return pinnedStageLibrary(own, picks);
+    const mine = pinnedStageLibrary(own, picks);
+    return drawnByPanel(stage.beat) ? soundOnlyLibrary(mine, stage.ref) : mine;
   }, [library, seq]);
 
   const activeStageBeat =

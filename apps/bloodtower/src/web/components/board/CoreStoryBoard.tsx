@@ -27,6 +27,7 @@ import { OpeningVoice } from "./OpeningVoice.tsx";
 import { OutcomeScene } from "./OutcomeScene";
 import { OutcomeVote } from "./OutcomeVote.tsx";
 import { QuestScene } from "./QuestScene";
+import { battleRoomOf, tombRoomOf, towerRoomOf } from "./roomPicture.ts";
 import { SealBreak } from "./SealBreak";
 import { SharedHelp } from "./SharedHelp.tsx";
 import { SkullCue } from "./SkullCue.tsx";
@@ -404,14 +405,27 @@ export function CoreStoryBoard({
         {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
         {/* The Warden's battle is a card of its own, out of the Tower's halves (C5/08; Bob, 2026-12-07). */}
         {battle && !tomb && (!tower || battle.foe.boss) && !outcome && !paused && !holding ? (
-          <BattleScene scene={battle} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+          <BattleScene
+            scene={battle}
+            room={battleRoomOf(battle.foe, view.stageRoom)}
+            place={tower ? "tower" : "road"}
+            volume={voiceVolume}
+            onLineEnd={onNarrationEnd}
+          />
         ) : null}
         {tomb && !outcome && !paused && !holding ? (
           <TombBoard
             tomb={tomb}
+            room={view.stageRoom}
             battle={
               battle ? (
-                <BattleScene scene={battle} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+                <BattleScene
+                  scene={battle}
+                  place="tomb"
+                  room={tombRoomOf(tomb, view.stageRoom)}
+                  volume={voiceVolume}
+                  onLineEnd={onNarrationEnd}
+                />
               ) : null
             }
           />
@@ -419,11 +433,14 @@ export function CoreStoryBoard({
         {tower && !battle?.foe.boss && !outcome && !paused && !holding ? (
           <TowerBoard
             tower={tower}
+            room={view.stageRoom}
             battle={
               battle ? (
                 <BattleScene
                   scene={battle}
                   framed={false}
+                  place="tower"
+                  room={towerRoomOf(tower, view.stageRoom)}
                   volume={voiceVolume}
                   onLineEnd={onNarrationEnd}
                 />

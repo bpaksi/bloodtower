@@ -62,6 +62,33 @@
   filter: brightness(1.25) saturate(1.1);
 }
 
+/* The Tower's still while a level has no beat of its own: the lower they stand, the darker. */
+.bt-scene-painting[data-grade="basement"] img {
+  filter: brightness(0.4) saturate(0.6);
+}
+
+.bt-scene-painting[data-grade="main"] img {
+  filter: brightness(0.65) saturate(0.8);
+}
+
+/* --- A living picture over its still ---------------------------------------- */
+
+.bt-live-picture,
+.bt-live-canvas,
+.bt-foe-figure {
+  position: absolute;
+  inset: 0;
+}
+
+.bt-live-canvas {
+  overflow: hidden;
+}
+
+/* The still under it is covered, so its own drift would be work nobody sees. */
+.bt-live-picture[data-live="playing"] > .bt-scene-painting img {
+  animation: none;
+}
+
 /* A room underground, behind whatever has just woken in it. */
 .bt-scene-painting[data-grade="crypt"] img {
   filter: brightness(0.75) saturate(0.7);
@@ -372,6 +399,15 @@
   gap: calc(6 * var(--u)) calc(16 * var(--u));
   align-items: baseline;
   width: 58%;
+}
+
+/* The Warden's head is near the top of his painting: whatever the TV's shape, the feet give way. */
+.bt-foe-painting[data-foe-painting^="warden"] .bt-scene-painting img,
+.bt-tower-painting .bt-scene-painting img {
+  object-position: 50% 0;
+  transform-origin: 50% 0;
+  scale: 1;
+  animation: none;
 }
 
 /* The Warden stands taller than the rest: his name and bar keep clear of his face. */
@@ -699,7 +735,7 @@
   animation: bt-strike 0.6s ease-out both;
 }
 
-.bt-battle[data-battle-beat="round-won"] .bt-scene-painting {
+.bt-battle[data-battle-beat="round-won"] :is(.bt-scene-painting, .bt-live-canvas) {
   animation: bt-flinch 0.6s ease-out both;
 }
 
@@ -749,7 +785,19 @@
   animation: bt-scene-in 0.35s ease-out both;
 }
 
-.bt-battle[data-battle-beat="round-lost"] .bt-scene-painting img {
+.bt-battle[data-battle-beat="round-lost"] .bt-live-canvas {
+  scale: 1.1;
+  transform-origin: 50% 42%;
+  animation: bt-lunge-live 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes bt-lunge-live {
+  from {
+    scale: 1;
+  }
+}
+
+.bt-battle:not([data-boss])[data-battle-beat="round-lost"] .bt-scene-painting img {
   scale: 1.16;
   transform-origin: 50% 42%;
   animation:
@@ -775,12 +823,13 @@
 
 /* Victory: the foe's colour goes out, and the light is the party's. */
 .bt-battle:is([data-battle-beat="victory"], [data-battle-beat="reward"], [data-battle-beat="taken"])
-.bt-scene-painting {
+:is(.bt-scene-painting, .bt-live-canvas) {
   filter: grayscale(0.9) brightness(0.42);
   animation: bt-foe-falls 1.6s ease-in both;
 }
 
-.bt-battle:is([data-battle-beat="reward"], [data-battle-beat="taken"]) .bt-scene-painting {
+.bt-battle:is([data-battle-beat="reward"], [data-battle-beat="taken"])
+  :is(.bt-scene-painting, .bt-live-canvas) {
   animation: none;
 }
 
@@ -812,7 +861,7 @@
 }
 
 /* Retreat: the foe is left behind in the cold. It still stands. */
-.bt-battle[data-battle-beat="retreat"] .bt-scene-painting {
+.bt-battle[data-battle-beat="retreat"] :is(.bt-scene-painting, .bt-live-canvas) {
   filter: saturate(0.4) brightness(0.62) hue-rotate(165deg);
   transform: scale(0.82);
   transform-origin: 50% 30%;
@@ -839,7 +888,8 @@
 }
 
 /* A fall: the light goes with them. */
-.bt-battle:is([data-battle-beat="fall"], [data-battle-beat="game-lost"]) .bt-scene-painting {
+.bt-battle:is([data-battle-beat="fall"], [data-battle-beat="game-lost"])
+:is(.bt-scene-painting, .bt-live-canvas) {
   filter: grayscale(0.6) brightness(0.3);
   animation: bt-foe-falls 1.6s ease-in both;
 }
@@ -880,6 +930,8 @@
 
 .bt-crypt {
   --bt-crypt-foot: calc(var(--bt-v4-type) * 1.6);
+  /* The floor plan's half. The room has the wider one: it holds three doors and a battle. */
+  --bt-crypt-plan: 38%;
   position: absolute;
   inset: 0;
   color: var(--bt-bone);
@@ -895,7 +947,7 @@
 
 .bt-crypt .bt-tomb-view {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--bt-crypt-plan);
   display: block;
   overflow: hidden;
 }
@@ -928,6 +980,26 @@
 
 .bt-tomb-bay[data-bay-open] > img {
   filter: brightness(1.2);
+}
+
+/* A room with a beat of its own: it has the view, and its doors stand along the foot. */
+.bt-tomb-view[data-view="corridors"][data-room-beat] .bt-tomb-bays {
+  inset: auto calc(20 * var(--u)) calc(var(--bt-crypt-foot) + 14 * var(--u));
+  gap: calc(14 * var(--u));
+  height: 38%;
+  background: none;
+}
+
+.bt-tomb-view[data-room-beat] .bt-tomb-bay {
+  border: calc(3 * var(--u)) solid var(--bt-bronze-dark);
+}
+
+.bt-tomb-view[data-room-beat] .bt-tomb-bay[data-bay-open] {
+  border-color: var(--bt-bronze);
+}
+
+.bt-tomb-view[data-room-beat] .bt-tomb-bay__name {
+  bottom: calc(6 * var(--u));
 }
 
 /* The light comes from the party: strongest at an open door's sill, gone at the vault. */
@@ -1000,7 +1072,7 @@
 
 /* The three doors keep their names: what was heard is said above them. */
 .bt-tomb-view[data-view="corridors"] .bt-tomb-words {
-  inset: calc(var(--bt-v4-type) * 1.3 + 14 * var(--u)) 38% auto calc(24 * var(--u));
+  inset: calc(var(--bt-v4-type) * 1.3 + 14 * var(--u)) calc(24 * var(--u)) auto;
   padding: calc(8 * var(--u)) calc(20 * var(--u));
   background: rgb(11 8 6 / 0.72);
 }
@@ -1041,10 +1113,21 @@
 }
 
 /* The foe painted in open country keeps its figures and loses its sky. */
-.bt-crypt .bt-foe-painting:not([data-foe-painting^="guardian"]) .bt-scene-painting {
+.bt-crypt
+  .bt-foe-painting[data-foe-art="painting"]:not([data-foe-painting^="guardian"])
+  :is(.bt-scene-painting, .bt-live-canvas),
+.bt-foe-figure .bt-scene-painting {
   background: none;
   filter: grayscale(0.55) brightness(0.62) contrast(1.15);
-  mask-image: radial-gradient(ellipse 30% 46% at 50% 56%, #000 45%, transparent 100%);
+  mask-image: radial-gradient(ellipse 34% 46% at 50% 56%, #000 45%, transparent 100%);
+}
+
+/* Over a cut-out sky the still would show twice. */
+.bt-crypt
+  .bt-foe-painting[data-foe-art="painting"]:not([data-foe-painting^="guardian"])
+  .bt-live-picture[data-live="playing"]
+  > .bt-scene-painting {
+  mask-image: radial-gradient(ellipse 30% 42% at 50% 56%, #000 40%, transparent 100%);
 }
 
 .bt-tomb-shout {
@@ -1082,23 +1165,40 @@
   border: calc(4 * var(--u)) solid var(--bt-bronze);
 }
 
-/* The floor plan: only what the party has found, in the corner through every view. */
+/* The floor plan (#1409): parchment in a bronze edge, north up, only what the party has found. */
 .bt-tomb-map {
   position: absolute;
-  top: calc(var(--bt-v4-type) * 1.3 + 14 * var(--u));
-  right: calc(20 * var(--u));
+  inset: 0 auto var(--bt-crypt-foot) 0;
   z-index: 2;
-  padding: calc(8 * var(--u));
-  border: 1px solid var(--bt-bronze-dark);
-  background: rgb(11 8 6 / 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--bt-crypt-plan);
+  padding: calc(var(--bt-v4-type) * 1.3 + 10 * var(--u)) calc(18 * var(--u)) calc(12 * var(--u));
+  border-right: calc(4 * var(--u)) solid var(--bt-bronze);
+  background: radial-gradient(ellipse at 50% 45%, #e8dcc0, #cbb88c 78%, #a88f5e);
+  color: var(--bt-iron-gall);
+  text-shadow: none;
+}
+
+.bt-crypt .bt-tomb-map__title {
+  font-family: var(--bt-font-title);
+  font-size: max(30px, 40 * var(--u));
+  font-weight: 700;
+  line-height: 1.1;
 }
 
 .bt-tomb-grid {
-  --bt-cell: max(34px, 54 * var(--u));
   display: grid;
-  grid-template-columns: repeat(4, max(58px, 70 * var(--u)));
-  grid-template-rows: repeat(4, var(--bt-cell));
-  gap: calc(6 * var(--u));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: calc(10 * var(--u));
+  width: calc(440 * var(--u));
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
 }
 
 .bt-crypt .bt-tomb-cell {
@@ -1108,17 +1208,51 @@
 }
 
 .bt-crypt .bt-tomb-room {
-  background: #2a2420;
+  position: relative;
+  border-color: #3a2c20;
+  background: #d9c79c;
 }
 
 .bt-crypt .bt-tomb-room[data-current] {
   background: var(--bt-candle, #c9a85a);
-  text-shadow: none;
+  box-shadow: 0 0 calc(22 * var(--u)) calc(4 * var(--u)) #a8641c;
+}
+
+/* The arrow the way the party faces: left, ahead and right count from it. */
+.bt-tomb-room[data-facing]::after {
+  content: "";
+  position: absolute;
+  width: calc(26 * var(--u));
+  height: calc(20 * var(--u));
+  background: #7a1d10;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.bt-tomb-room[data-facing="north"]::after {
+  top: calc(4 * var(--u));
+  left: calc(50% - 13 * var(--u));
+}
+
+.bt-tomb-room[data-facing="south"]::after {
+  bottom: calc(4 * var(--u));
+  left: calc(50% - 13 * var(--u));
+  rotate: 180deg;
+}
+
+.bt-tomb-room[data-facing="east"]::after {
+  top: calc(50% - 10 * var(--u));
+  right: calc(2 * var(--u));
+  rotate: 90deg;
+}
+
+.bt-tomb-room[data-facing="west"]::after {
+  top: calc(50% - 10 * var(--u));
+  left: calc(2 * var(--u));
+  rotate: -90deg;
 }
 
 .bt-tomb-room[data-exit]:not([data-current]) {
   border-style: dashed;
-  color: var(--bt-parchment-dark);
 }
 
 .bt-crypt .bt-tomb-state {
@@ -1151,6 +1285,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bt-scene-painting,
+  .bt-live-canvas,
+  .bt-battle[data-battle-beat] .bt-live-canvas,
   .bt-scene-painting img,
   .bt-scene-painting img:not(:only-child):last-child,
   .bt-tomb-bay::after,

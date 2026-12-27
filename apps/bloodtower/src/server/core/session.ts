@@ -90,6 +90,7 @@ import {
   SaveUnreadableError,
 } from "./shellContinue.ts";
 import { createBeatResolver } from "./stageBeat.ts";
+import { type MadeBeat, roomAfter, roomView, type StageRoom, stageKeeps } from "./stageRoom.ts";
 import { createStageTower, type StageOn, type StageTimer } from "./stageTower.ts";
 
 export const GRACE_MS = 60_000;
@@ -308,6 +309,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   let packedLine: PackedLine | null = null;
   // The Story board's StagePlayer beat (#952), resolved from the engine's `beat` effects.
   let stageBeat: StageBeatView | null = null;
+  // The room the heroes stand in, kept while a Listen or a battle has the stage (#1409).
+  let stageRoom: StageRoom | null = null;
   let beatResolver = createBeatResolver(options.seed);
   let unplacedLogged: PlayState | null = null;
   // What the beat's Tower clips do, and since when it is on the TV (#1325).
@@ -322,6 +325,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   });
   const resolveBeats = (effects: readonly ShellEffect[], live: boolean) => {
     const made: string[] = [];
+    const resolved: MadeBeat[] = [];
+    let on: MadeBeat | null = null;
     let onStage: StageOn | null = null;
     const manifest = options.packs?.().find((pack) => pack.id === state.boundStoryId)?.manifest;
     for (const effect of effects) {
@@ -338,15 +343,20 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           beat: effect.beat,
           context: effect.context,
         });
-        stageBeat = view;
+        const next: MadeBeat = { view, timeline };
+        resolved.push(next);
         made.push(effect.beat);
-        onStage = {
-          seq: view.seq,
-          beat: effect.beat,
-          timeline,
-          manifest,
-          picks: view.picks.assets,
-        };
+        if (!stageKeeps(on, next)) {
+          on = next;
+          stageBeat = view;
+          onStage = {
+            seq: view.seq,
+            beat: effect.beat,
+            timeline,
+            manifest,
+            picks: view.picks.assets,
+          };
+        }
         for (const issue of issues) {
           options.log.error(
             "stage-beat-asset",
@@ -358,7 +368,11 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         options.log.error("stage-beat", `${effect.beat}: ${message}`);
       }
     }
-    // One step can make several beats, and only the last is on the TV. A Continue starts none.
+    // A Continue brings another game, or this one again: what the TV had is not its room.
+    stageRoom = live
+      ? roomAfter(stageRoom, resolved, manifest, state, options.clock.monoMs())
+      : null;
+    // One step can make several beats, and one is on the TV. A Continue starts none.
     if (onStage && live) stageTower.begin(onStage, made);
     // A randomly placed quest that found no space is a pack problem: say so once a game.
     const play = state.play;
@@ -1603,6 +1617,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           : {}),
         ...(packedLine ? { packedLine } : {}),
         ...(stageBeat ? { stage: { ...stageBeat, ...stageClock(stageBeat.seq) } } : {}),
+        ...(stageRoom ? { stageRoom: roomView(stageRoom, options.clock.monoMs()) } : {}),
         levels: [
           {
             id: "join",
@@ -1656,6 +1671,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       };
       beatResolver = createBeatResolver(options.seed);
       stageBeat = null;
+      stageRoom = null;
       stageTower.clear();
       options.onChange();
       return true;

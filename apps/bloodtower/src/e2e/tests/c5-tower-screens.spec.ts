@@ -57,10 +57,13 @@ const buttons = (pad: Page) => deviceMain(pad).locator("[data-tower-picker] butt
 const trapHero = (page: Page, heroId: string) =>
   page.locator(`[data-tower] [data-view="trap"] [data-tower-hero="${heroId}"]`);
 
-const ROOM_PAINTING = "painting.keep-crypt~left-corridor";
+/** The Tower's still, while a level has no beat of its own (#1412). */
+const ROOM_PAINTING = "painting.ch3-the-tower";
 
 const towerArt = (page: Page, assetId: string) =>
-  page.locator(`[data-tower] img[data-tower-art="${assetId}"]`);
+  page.locator(
+    `[data-tower] img[data-tower-art="${assetId}"], [data-tower] [data-scene-painting="${assetId}.webp"] img`,
+  );
 
 /** The painting is on the board and its file decoded: a broken image has no natural width. */
 const expectArt = async (page: Page, assetId: string) => {
@@ -284,8 +287,8 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await checkHelp(game.pad, "tower-screens", HELP);
       await actOn(game.pad, press(game.pad, "open"));
       await expect(line(board(game), "shrine")).toHaveText("A shrine. You can rest here.");
-      // #935: the shrine stays text only.
-      await expect(towerArt(board(game), ROOM_PAINTING)).toHaveCount(0);
+      // #1412: the shrine has the level's own room behind its line.
+      await expectArt(board(game), ROOM_PAINTING);
       await expect(buttons(game.pad)).toHaveText(["Open the next door", "Rest", "Retreat"]);
       await expectToolbar(game.pad);
       await checkHelp(game.pad, "tower-screens", HELP);
@@ -404,7 +407,7 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await winTheStairs(browser, testInfo, game, true);
       // EV-10: the stairs offer Climb and Retreat, and nothing else.
       await expect(line(board(game), "stairs")).toHaveText("The stairs climb on.");
-      await expect(towerArt(board(game), ROOM_PAINTING)).toHaveCount(0);
+      await expectArt(board(game), ROOM_PAINTING);
       await expect(buttons(game.pad)).toHaveText(["Climb", "Retreat"]);
       await expect(deviceMain(game.pad).locator("[data-fight-title]")).toHaveText("Stairs");
       await expectToolbar(game.pad);
@@ -457,16 +460,19 @@ test.describe("C5/07 the Tower's screens", { tag: "@ipad-only" }, () => {
       await actOn(again.pad, press(again.pad, "open"));
       await expect(board(again).locator('[data-room="2-1"][data-cleared]')).toHaveCount(1);
       await actOn(again.pad, press(again.pad, "open"));
-      // EV-14: the normal room panel, with The Warden's phase-1 painting beside the map.
+      // EV-14: the normal room panel, with The Warden's phase-1 painting over the whole TV and no map (#1412).
       await expect(buttons(again.pad)).toHaveText(["Fight", "Retreat"]);
       await expect(deviceMain(again.pad).locator("[data-fight-title]")).toHaveText("The Warden");
       const painting = board(again).locator('[data-tower-painting="foe.warden~phase-1"] img');
       await expect
         .poll(() => painting.evaluate((img: HTMLImageElement) => img.naturalWidth))
         .toBeGreaterThan(0);
-      const map = await board(again).locator("[data-tower-map]").boundingBox();
+      await expect(board(again).locator("[data-tower-map]")).toHaveCount(0);
+      const art = await board(again).locator(".bt-v4-art").boundingBox();
       const shown = await painting.boundingBox();
-      expect((map?.x ?? 0) + (map?.width ?? 0)).toBeLessThanOrEqual(shown?.x ?? 0);
+      // His head is at the top of the painting, so its top edge is on the TV.
+      expect(shown?.y ?? 0).toBeGreaterThanOrEqual((art?.y ?? 0) - 1);
+      expect(shown?.width ?? 0).toBeGreaterThanOrEqual((art?.width ?? 0) - 1);
       // EV-06 to EV-08: the toolbar and help here, and the way up needed neither the gear nor help.
       await expectToolbar(again.pad);
       await expect(board(again).locator("main.bt-board")).toHaveAttribute("data-gear-opens", "0");

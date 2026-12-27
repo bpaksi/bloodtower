@@ -3632,28 +3632,31 @@
 }
 
 .bt-tower-room-art {
-  display: block;
+  position: relative;
   width: 100%;
-  height: 40vh;
-  object-fit: cover;
+  overflow: hidden;
 }
 
-/* A full trap page carries a line and a row for each hero, so its art gives up height. */
-.bt-tomb-view[data-view="trap"] .bt-tower-room-art {
-  height: 14vh;
-}
-
+/* The Warden's room has the whole art, and no floor plan (#1412). */
 .bt-tower-painting {
-  width: 100%;
-  height: 34vh;
+  position: absolute;
+  inset: 0;
   margin: 0;
 }
 
-.bt-tower-painting img {
-  display: block;
+.bt-board .bt-v4-art-content > .bt-tower[data-tower-state="warden"] {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
+  max-height: none;
+}
+
+.bt-tower[data-tower-state="warden"] > .bt-tomb-state {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  background: rgb(11 8 6 / 0.86);
+  text-align: center;
 }
 
 .bt-tower-group {
@@ -4550,14 +4553,7 @@
 .bt-board .bt-v4-art-content .bt-tomb-view .bt-tower-room-art {
   flex: 1 1 0;
   width: 100%;
-  height: auto;
-  max-height: calc(320 * var(--u));
-  object-fit: cover;
-}
-
-.bt-board .bt-v4-art-content .bt-tower-painting {
-  flex: 1 1 0;
-  height: auto;
+  min-height: calc(120 * var(--u));
 }
 
 /* A trap lists every hero: two to a row, name and hit points on one line. */

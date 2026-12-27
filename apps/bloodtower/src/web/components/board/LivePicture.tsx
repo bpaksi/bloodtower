@@ -1,0 +1,138 @@
+"use client";
+
+import { type RuntimeAsset, timelineSchema } from "@dark-tower/pack-core";
+import {
+  type StageErrorCode,
+  type StageFoe,
+  type StageLibrary,
+  StagePlayer,
+} from "@dark-tower/stage-player";
+import { type ReactNode, useEffect, useState } from "react";
+import { hasGraphicsCard } from "../../lib/graphicsCard.ts";
+import type { RoomPicture } from "./roomPicture.ts";
+import { holdStagePlaying, logStageError } from "./StageLayer.tsx";
+
+/*
+ * A living picture inside a panel (#1403, #1409, #1411, #1412): a StagePlayer with no sound over the
+ * still painting. The still stays under it, so the frame is never empty, and it is what shows when
+ * the graphics card is missing or gives up. `StageLayer` alone plays sound.
+ */
+
+/** A page that opens this long after the room began joins it; before that it just begins. */
+const JOIN_AFTER_MS = 1_500;
+
+const BEAT_MS = 60_000;
+
+/** A painting as the smallest living beat: mist over it, and sparks where a fire would throw them. */
+export function atmosphereLibrary(painting: string, sparks: boolean): StageLibrary {
+  const assets: Record<string, RuntimeAsset> = {
+    painting: { type: "atomic", kind: "image", file: painting } as const,
+    beat: timelineSchema.parse({
+      type: "timeline",
+      durationMs: BEAT_MS,
+      clips: [
+        { id: "p1", track: "picture", ref: "painting", startMs: 0, durationMs: BEAT_MS },
+        { id: "mist", track: "visual", picture: "p1", kind: "mist", strength: 0.7 },
+        ...(sparks
+          ? [
+              {
+                id: "sparks",
+                track: "visual",
+                row: 1,
+                picture: "p1",
+                kind: "sparks",
+                place: { x: 0.1, y: 0.35, width: 0.8, height: 0.6 },
+                strength: 0.6,
+              },
+            ]
+          : []),
+      ],
+      ending: { kind: "loop" },
+    }),
+  };
+  return { assets };
+}
+
+export function LivePicture({
+  id,
+  playKey,
+  library,
+  beatRef,
+  elapsedMs = 0,
+  foe,
+  under,
+  fallback,
+}: {
+  /** What it is, for the log and the tests. */
+  id: string;
+  /** Another one starts another picture. */
+  playKey: string;
+  /** Keep it stable: a new object starts the picture again. */
+  library: StageLibrary;
+  beatRef: string;
+  elapsedMs?: number;
+  foe?: StageFoe | undefined;
+  /** The still that shows under it while its own pictures load. */
+  under: ReactNode;
+  /** What shows when it cannot be drawn. Left out: `under`. */
+  fallback?: ReactNode;
+}) {
+  const [lost, setLost] = useState<string | null>(null);
+  // Read once: a later clock of the same picture starts nothing again.
+  const [joined] = useState(() => (elapsedMs >= JOIN_AFTER_MS ? { playKey, elapsedMs } : null));
+  const live = lost !== playKey && hasGraphicsCard();
+  useEffect(() => (live ? holdStagePlaying() : undefined), [live]);
+  const failed = (message: string, code: StageErrorCode) => {
+    logStageError(`${id}: ${message}`, code);
+    // A TV that cannot keep up draws less sharp and goes on.
+    if (code !== "STAGE_SLOW") setLost(playKey);
+  };
+  return (
+    <div className="bt-live-picture" data-live-picture={id} data-live={live ? "playing" : "still"}>
+      {live ? under : (fallback ?? under)}
+      {live ? (
+        <div className="bt-live-canvas" data-foe-cutout={foe?.ref}>
+          <StagePlayer
+            library={library}
+            beat={{
+              id,
+              ref: beatRef,
+              key: playKey,
+              elapsedMs: joined?.playKey === playKey ? joined.elapsedMs : undefined,
+            }}
+            foe={foe}
+            muted
+            cameraMoves
+            onError={failed}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A room's own beat, with its first picture still under it. */
+export function RoomLivePicture({
+  picture,
+  foe,
+  under,
+  fallback,
+}: {
+  picture: RoomPicture;
+  foe?: StageFoe | undefined;
+  under: ReactNode;
+  fallback?: ReactNode;
+}) {
+  return (
+    <LivePicture
+      id={picture.beat}
+      playKey={String(picture.seq)}
+      library={picture.library}
+      beatRef={picture.ref}
+      elapsedMs={picture.elapsedMs}
+      foe={foe}
+      under={under}
+      fallback={fallback}
+    />
+  );
+}

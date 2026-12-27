@@ -15,7 +15,7 @@ Auto-advance: the Falling Rocks result has no Next; the Pit does not auto-advanc
 
 ## Purpose
 
-DEC-583's two halves side by side: the map (found rooms, current glowing, doorways, Exit, Undead Advantage count) and the view (the panning room view). The iPad shows up to three corridor cards plus Listen and Leave (DEC-591). A trap or battle replaces the view (DEC-592). Room art is placeholder (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C4-15).
+DEC-583's two halves side by side: the map (found rooms, current glowing, doorways, Exit, Undead Advantage count) and the view (the panning room view). The iPad shows up to three corridor cards plus Listen and Leave (DEC-591). A trap or battle replaces the view (DEC-592). On the TV the floor plan is on the left at 38% of the width and the room fills the rest, in every view, a battle too; the current room carries an arrow the way the party faces (#1409). The room is the story's own beat when one is bound, and its painting when not. Room art is placeholder (Gamewright pick, approved by Bob 2026-10-31 6:16 PM ET) (Q-C4-15).
 
 ## States and player actions
 
