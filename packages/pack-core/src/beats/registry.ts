@@ -322,6 +322,15 @@ const SPECS: Record<string, Spec> = {
     "The TV shows its startup screens and the Tower is connected.",
     "The title painting with its window, mist and bats.",
   ),
+  "shell.intro": {
+    when: "The player presses Play intro on the landing page, before a story is chosen.",
+    pacing: "blocking",
+    channels: ["backdrop", "ambient", "music", "stage"],
+    expectedKinds: ["image", "music", "voice", "sfx", "caption"],
+    baseDefault: "The full-screen info movie beat, ending by returning to the landing page.",
+    scopes: [],
+    baseOnly: true,
+  },
   "shell.play": {
     when: "A story is active and the TV shows the play board behind the bronze frame.",
     pacing: "non-blocking",

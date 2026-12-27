@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKGROUND_BEATS, isBaseOnlyBeat } from "./background.ts";
+import { BACKGROUND_BEATS, INTRO_BEAT, isBaseOnlyBeat } from "./background.ts";
 import { beatBindingsSchema } from "./binding.ts";
 import {
   BEAT_CHANNELS,
@@ -88,14 +88,19 @@ describe("beat registry", () => {
     expect(isBeatId("boss.reveal")).toBe(true);
   });
 
-  it("keeps the game's own backgrounds for the base pack", () => {
+  it("keeps the game's own backgrounds and intro for the base pack", () => {
     const own = listBeats().filter((beat) => beat.baseOnly);
-    expect(own.map((beat) => beat.id)).toEqual([...BACKGROUND_BEATS]);
+    expect(own.map((beat) => beat.id)).toEqual([...BACKGROUND_BEATS, INTRO_BEAT]);
     for (const beat of own) {
       expect(isBaseOnlyBeat(beat.id)).toBe(true);
       expect(beat.scopes).toEqual([]);
-      expect(beat.channels).toEqual(["backdrop"]);
     }
+    for (const id of BACKGROUND_BEATS) {
+      expect(getBeat(id)?.channels).toEqual(["backdrop"]);
+    }
+    const intro = getBeat(INTRO_BEAT);
+    expect(intro?.pacing).toBe("blocking");
+    expect(intro?.channels).toEqual(["backdrop", "ambient", "music", "stage"]);
     expect(isBaseOnlyBeat("space.arrive")).toBe(false);
     expect(isBaseOnlyBeat("shell.play")).toBe(false);
     expect(isBaseOnlyBeat("constructor")).toBe(false);
