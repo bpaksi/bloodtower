@@ -849,6 +849,75 @@ describe("Story board v4.1 shell (#1056)", () => {
       place: null,
     }) as BoardView;
 
+  describe("#1400 a battle on the board", () => {
+    const fighter = {
+      heroId: "hero-a",
+      name: "Hero A",
+      hp: { hp: 9, max: 9 },
+      out: false,
+      corruptions: 0,
+      picked: false,
+      pickLabel: null,
+      canGuard: false,
+      spells: [],
+      cursed: null,
+      marked: false,
+    };
+    const battle = (beat: unknown) => ({
+      battleId: "hero-a-day-1",
+      groupId: "hero-a",
+      stage: beat ? "beat" : "choice",
+      round: 1,
+      canRetreat: true,
+      guard: null,
+      foe: { id: "f", name: "Road Raiders", level: 1, wounds: 7, start: 7, traits: [] },
+      heroes: [fighter],
+      waiting: [],
+      choice: null,
+      warn: [],
+      pickFor: [],
+      beat,
+      horn: true,
+      lastRound: null,
+      end: null,
+    });
+    const split = [
+      mkGroup("hero-a", "Hero A", [mkHero("hero-a", "Hero A", { hp: 9, max: 9 })]),
+      mkGroup("hero-b", "Hero B", [mkHero("hero-b", "Hero B", { hp: 5, max: 8 })]),
+    ];
+    const draw = (beat: unknown) =>
+      html({
+        ...playView({ groups: split, battle: battle(beat) } as never),
+        narration: { lineId: "boss.phase", text: "The Warden changes." },
+      } as BoardView);
+    const phase = {
+      kind: "boss-phase",
+      round: 1,
+      heroId: null,
+      cut: null,
+      hit: null,
+      holdMs: 4000,
+      lineId: null,
+      waitsForPick: false,
+    };
+
+    it("says the fighting group's hit points once, and keeps the other group's in its rail", () => {
+      const markup = draw(null);
+      const rail = (id: string) =>
+        new RegExp(`data-ledger-hero="${id}"[\\s\\S]*?data-ledger-corruptions`).exec(markup)?.[0];
+      expect(rail("hero-a")).not.toContain("data-health");
+      expect(rail("hero-b")).toContain('data-health="5/8"');
+      expect(markup.match(/data-hp="9\/9"/g)).toHaveLength(1);
+    });
+
+    it("says the phase change once: the scene has it, the caption band stays empty", () => {
+      const captions = (markup: string) => markup.match(/data-caption-line=""/g) ?? [];
+      expect(captions(draw(null))).toHaveLength(1);
+      expect(captions(draw(phase))).toHaveLength(0);
+      expect(draw(phase).match(/The Warden changes\./g)).toHaveLength(1);
+    });
+  });
+
   it("steps the road aside for a chapter's own painting, and keeps it behind other beats", () => {
     const chapterBeat = {
       stage: "card",

@@ -197,25 +197,30 @@ export function CoreStoryBoard({
       : null;
   // The opening said the arrival's words already, and day 1 opens on its picture alone (#1183).
   const said = view.stage?.context.game_start === true;
+  // #1400: the battle scene words a phase change and a voiced beat itself, so the band stays empty.
+  const battleSpeaks =
+    foePanel && battle.beat !== null && (battle.beat.kind === "boss-phase" || !!battle.beat.lineId);
   const captions: readonly string[] = captionHint
     ? [hint?.text ?? ""]
-    : firstMove
-      ? [firstMove.line]
-      : offers.length === 2
-        ? [`Which would serve us better — ${offers.join(" or ")}?`]
-        : visibleQuest
-          ? []
-          : prologue && momentId !== "grey-stair.03"
-            ? [prologue]
-            : layer === "place" && place && !quest
-              ? [place.caption]
-              : timelineLines !== null
-                ? timelineLines
-                : !said && view.stage?.stage.captions && view.stage.stage.captions.length > 0
-                  ? view.stage.stage.captions.slice(0, 2)
-                  : view.narration && !momentId
-                    ? [view.narration.text]
-                    : [];
+    : battleSpeaks
+      ? []
+      : firstMove
+        ? [firstMove.line]
+        : offers.length === 2
+          ? [`Which would serve us better — ${offers.join(" or ")}?`]
+          : visibleQuest
+            ? []
+            : prologue && momentId !== "grey-stair.03"
+              ? [prologue]
+              : layer === "place" && place && !quest
+                ? [place.caption]
+                : timelineLines !== null
+                  ? timelineLines
+                  : !said && view.stage?.stage.captions && view.stage.stage.captions.length > 0
+                    ? view.stage.stage.captions.slice(0, 2)
+                    : view.narration && !momentId
+                      ? [view.narration.text]
+                      : [];
 
   return (
     <main
@@ -359,7 +364,13 @@ export function CoreStoryBoard({
           >
             {table.movesLeft == null ? "Moves unavailable" : `Moves ${table.movesLeft}`}
           </span>
-          <BoardLedger table={table} present={present} bandHero={bandHero} foePanel={foePanel} />
+          <BoardLedger
+            table={table}
+            present={present}
+            bandHero={bandHero}
+            foePanel={foePanel}
+            fighting={foePanel ? new Set(battle?.heroes.map((hero) => hero.heroId)) : undefined}
+          />
         </header>
       ) : null}
 

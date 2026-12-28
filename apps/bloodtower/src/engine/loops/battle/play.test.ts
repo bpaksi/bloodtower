@@ -1359,12 +1359,16 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
       wardCancelled: { heroId: "hero-a", spell: "magic_missile" },
     });
     expect(() => project(projectShellView(s), { kind: "board" })).not.toThrow();
+    // DEC-688: Crushing blow's "+N" is the one of the phase shown, not of the phases already fired.
+    expect(battleOf(s)?.foe.boss?.crushing).toBe(1);
     // Beat 2: boss-phase 2
     s = endWait(s);
     expect(battleOf(s)?.beat).toMatchObject({ kind: "boss-phase", phase: 2 });
+    expect(battleOf(s)?.foe.boss?.crushing).toBe(2);
     // Beat 3: boss-phase 3
     s = endWait(s);
     expect(battleOf(s)?.beat).toMatchObject({ kind: "boss-phase", phase: 3 });
+    expect(battleOf(s)?.foe.boss?.crushing).toBe(3);
     // Beat 4: victory
     s = endWait(s);
     expect(battleOf(s)?.beat).toMatchObject({ kind: "victory", phase: 3 });
