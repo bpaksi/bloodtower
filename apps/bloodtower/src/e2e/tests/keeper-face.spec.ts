@@ -39,6 +39,11 @@ for (const [title, missing, says] of [
     "json",
     "timing for ts-keeper-001",
   ],
+  [
+    "a missing mouth set is logged and toasted, and the portrait stands",
+    "webp",
+    "mouth set could not be loaded",
+  ],
 ] as const) {
   test(title, { tag: "@desktop-only" }, async ({ browser }, testInfo) => {
     test.setTimeout(90_000);
@@ -60,7 +65,8 @@ for (const [title, missing, says] of [
         route.fulfill({ contentType: "audio/wav", body: silence() }),
       );
       if (missing !== undefined) {
-        await board.route(`**/assets/keeper/lines/ts-keeper-001.${missing}`, (route) =>
+        const gone = missing === "webp" ? "mouths.webp" : `lines/ts-keeper-001.${missing}`;
+        await board.route(`**/assets/keeper/${gone}`, (route) =>
           route.fulfill({ status: 404, body: "Not found." }),
         );
       }
@@ -111,15 +117,27 @@ for (const [title, missing, says] of [
             board.evaluate(() => (window as unknown as { mouths: Set<string> }).mouths.size),
           )
           .toBeGreaterThan(4);
+        // Drawn on the TV while he speaks, with its picture loaded, and gone once he has stopped.
+        const mouth = face.locator("[data-mouth]");
+        await expect(face.locator("[data-mouth][data-mouth-frame]")).toBeVisible();
+        expect(
+          await mouth.locator("img").evaluate((img) => (img as HTMLImageElement).naturalWidth),
+        ).toBeGreaterThan(0);
+        await expect(mouth).toBeHidden({ timeout: 15_000 });
         await expect(board.locator("[data-error-code]")).toHaveCount(0);
       } else {
         // The toast comes from the host's log: it is on the board because the error was logged.
-        const toast = board.locator('[data-error-code="keeper-face"]');
+        const code = missing === "webp" ? "keeper-mouth" : "keeper-face";
+        const toast = board.locator(`[data-error-code="${code}"]`);
         await expect(toast).toBeVisible();
-        await expect(toast).toHaveText("keeper-face");
+        await expect(toast).toHaveText(code);
         const log = await fetch(`http://127.0.0.1:${session.host.port}/errors`);
         expect(await log.text()).toContain(says);
-        await expect(face).toHaveCount(0);
+        // A lost mouth set costs the mouth alone. A lost line costs the whole face.
+        if (missing === "webp") {
+          await expect(face.getByRole("img", { name: "The Keeper" })).toBeVisible();
+          await expect(face.locator("[data-mouth]")).toHaveCount(0);
+        } else await expect(face).toHaveCount(0);
       }
       await expect(board.locator("[data-board-caption]")).toHaveText(
         "The Keeper: Light them if you can. The key is at the bottom. It always is.",
