@@ -2,6 +2,8 @@
 
 The words of DEC-1010's three lists. **Placeholders until Bob accepts them.** The counts, names and places come from the pack and the table, so they are in braces here. The TV never shows a map (DEC-189).
 
+**Draft for Milestone 28 (#1390, DEC-1041).** List C below still records the December setup. The new draft marks only Egan's End. Keep 2 quest markers, the Dungeon tokens, Foe tokens and the Adversary token beside the Board. See `ruined-keep-play-copy.md`.
+
 ## List A: The Board (once an evening)
 
 1. Lay out the 4 kingdoms around the middle.
