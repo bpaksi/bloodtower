@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cards, config, hero } from "./fixtures.ts";
-import { choose, pick, startBattle } from "./index.ts";
+import { cards, config, hero, pickAndStrike as pick } from "./fixtures.ts";
+import { choose, startBattle } from "./index.ts";
 
 /** C4 / 05-cursed EV-01 and EV-06 inside the loop: the round's strength, and the record of the 4. */
 

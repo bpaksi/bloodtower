@@ -20,6 +20,7 @@ export const ROUND_COPY = {
   fight: "Fight",
   retreat: "Retreat",
   attack: "Attack",
+  strike: "Strike",
   cast: "Cast a spell",
   advantage: "Spend an Advantage",
   potion: "Drink a potion",
@@ -270,6 +271,39 @@ function ChangePick({
   return children(live && !held);
 }
 
+/**
+ * Strike takes the place of the last pick's button, so it holds for a moment (#673): a double tap
+ * on that pick must not resolve the round.
+ */
+function StrikeButton({
+  action,
+  live,
+  onAct,
+}: {
+  action: Offered;
+  live: boolean;
+  onAct: (promptId: string, actionId: string) => void;
+}) {
+  return (
+    <ChangePick live={live}>
+      {(ready) => (
+        <button
+          type="button"
+          className="bt-primary"
+          data-strike=""
+          data-prompt-id={action.promptId}
+          data-action-id={action.actionId}
+          data-action={action.actionId}
+          disabled={!ready || !action.open}
+          onClick={() => onAct(action.promptId, action.actionId)}
+        >
+          {ROUND_COPY.strike}
+        </button>
+      )}
+    </ChangePick>
+  );
+}
+
 /** One line of a preview, the words that matter first. */
 const previewLine = (lead: string | null, preview: Preview): string =>
   [
@@ -498,6 +532,32 @@ export function RoundPicker({
         )}
         {yes ? press(yes, true) : null}
         {no ? press(no) : null}
+      </section>
+    );
+  }
+
+  if (scene.stage === "strike") {
+    // DEC-331, DEC-560: Strike for the last picker, then every standing hero; the picks stay up.
+    const action = view.actions.find((row) => row.promptId === scene.strike?.promptId);
+    const shown = scene.strike?.shownTo.some((id) => mine.some((hero) => hero.heroId === id));
+    return (
+      <section className="bt-round-picker" data-round-picker="strike">
+        {head(
+          scene.round,
+          shown ? undefined : (
+            <h2 className="bt-title" data-fight-title="" data-see-board="">
+              {ROUND_COPY.seeBoard}
+            </h2>
+          ),
+        )}
+        {mine
+          .filter((hero) => !hero.out)
+          .map((hero) => (
+            <p key={hero.heroId} data-pick-summary="" data-hero-picker={hero.heroId}>
+              {ROUND_COPY.summary(hero.name, hero.pickLabel ?? "")}
+            </p>
+          ))}
+        {shown && action ? <StrikeButton action={action} live={live} onAct={onAct} /> : null}
       </section>
     );
   }

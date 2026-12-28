@@ -593,3 +593,38 @@ describe("#1401 the local preview under each action", () => {
     expect(markup).toContain("A: two corruptions. A third ends the game.");
   });
 });
+
+describe("Strike (#1402, DEC-331, DEC-560)", () => {
+  const prompt = "battle-strike--g--r1";
+  const waiting = (shownTo: string[]) =>
+    scene({
+      stage: "strike",
+      heroes: [
+        hero("a", { picked: true, pickLabel: "Attack" }),
+        hero("b", { picked: true, pickLabel: "Guard", canGuard: true }),
+      ],
+      strike: { promptId: prompt, shownTo },
+    });
+  const render = (held: string[], shownTo: string[]) =>
+    renderToStaticMarkup(
+      createElement(CoreDeviceScreen, {
+        view: view(held, waiting(shownTo), [offer(prompt, "Strike")]),
+        live: true,
+        onAct: () => {},
+      }),
+    );
+
+  it("is drawn on the iPad it is shown to, with that iPad's picks", () => {
+    const html = render(["b"], ["b"]);
+    expect(html).toContain('data-strike=""');
+    expect(html).toContain("B: Guard");
+    expect(html).not.toContain("battle-change");
+  });
+
+  it("is not drawn on another hero's iPad, which keeps its own pick up", () => {
+    const html = render(["a"], ["b"]);
+    expect(html).not.toContain('data-strike=""');
+    expect(html).toContain("A: Attack");
+    expect(html).toContain(ROUND_COPY.seeBoard);
+  });
+});

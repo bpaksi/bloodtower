@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { config, hero } from "./fixtures.ts";
+import { config, hero, pickAndStrike as pick } from "./fixtures.ts";
 import {
   addBossRend,
   type BattleConfig,
@@ -7,7 +7,6 @@ import {
   choose,
   continueBattle,
   deckPiles,
-  pick,
   saveBattle,
   startBattle,
 } from "./index.ts";

@@ -9,6 +9,7 @@ import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
 import type { EncounterLocal } from "../encounter/loop.ts";
 import { configurePicks, ensurePicks, presentGold, setMoves } from "../encounter/picks.ts";
+import { strikeIfAsked } from "../event/fightKit.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { configureQuests, ensureQuests } from "../quest/store.ts";
 import type { ShellEvent } from "../session/events.ts";
@@ -178,13 +179,15 @@ const press = (state: ShellState, suffix: string, device = "pad-1"): ShellState 
   if (!offer) {
     throw new Error(`No offer ends with ${suffix}: ${offers(state).map((o) => o.promptId)}`);
   }
-  return stepShell(state, {
-    kind: "press",
-    v: 1,
-    deviceId: device,
-    promptId: offer.promptId,
-    actionId: offer.actionId,
-  }).state;
+  return strikeIfAsked(
+    stepShell(state, {
+      kind: "press",
+      v: 1,
+      deviceId: device,
+      promptId: offer.promptId,
+      actionId: offer.actionId,
+    }).state,
+  );
 };
 const offered = (state: ShellState, suffix: string) =>
   offers(state).some((o) => o.promptId.endsWith(suffix));

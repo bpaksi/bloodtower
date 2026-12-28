@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { BattleTuning } from "../../rules/battle/index.ts";
 import { VIRTUES } from "../../rules/virtues/index.ts";
 import { closeBattle } from "./close.ts";
-import { config, hero, tuning } from "./fixtures.ts";
+import {
+  config,
+  hero,
+  pickAndStrike as pick,
+  pickForAndStrike as pickFor,
+  tuning,
+} from "./fixtures.ts";
 import { type BossKept, wardenInput } from "./foes.ts";
 import {
   type Action,
@@ -13,8 +19,6 @@ import {
   continueBattle,
   coverRetreat,
   deckPiles,
-  pick,
-  pickFor,
   saveBattle,
   startBattle,
   tick,

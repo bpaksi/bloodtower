@@ -50,7 +50,10 @@ import {
   roundOddsRead,
   type SpellId,
   type SpendCard,
+  STRIKE_FALLBACK_SECONDS,
   startBattle,
+  strike,
+  strikeHeroes,
   tick,
   waitingFor,
 } from "./loop.ts";
@@ -76,6 +79,8 @@ export type { BattleContext };
 export const BATTLE_HORN_SOUND_INDEX = 37;
 export const BATTLE_VICTORY_SOUND_INDEX = 38;
 export const BATTLE_HIT_LIGHT_SEQUENCE = "angryStrobe01";
+/** DEC-616 beat 7: LSQ-002, the flash of a won round, on the Strike tap (DEC-331). */
+export const BATTLE_WON_LIGHT_SEQUENCE = "flareThenFade";
 /**
  * C5/08, DEC-567, DEC-616: the Tower's adversary's shows. Arrival is the horn, then LSQ-020 Whole
  * Tower Breathing; each phase change is the foe event sound (SND-065) with a flare, one command.
@@ -553,6 +558,8 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
       };
       if (!won && regrown === null) {
         towerCue("lighting.sequence", { sequence: BATTLE_HIT_LIGHT_SEQUENCE });
+      } else if (won) {
+        towerCue("lighting.sequence", { sequence: BATTLE_WON_LIGHT_SEQUENCE });
       }
     } else if (row.kind === "boss.phase") {
       // Its show waits for the beat to come on screen (`cueBeat`).
@@ -643,6 +650,14 @@ const cueBeat = (local: BattleLocal): BattleLocal => {
 
 const change = (local: BattleLocal, battle: BattleState): BattleLocal => {
   syncHeroes(playState(), battle);
+  // DEC-331: the lights breathe faster while Strike waits, and stop before the tap's own flash.
+  // Both follow a press; a Continue sends neither (nothing physical happens by itself).
+  const was = local.battle.node === "strike";
+  if (!was && battle.node === "strike") {
+    towerCue("lighting.all-on", { effect: "breatheFast" });
+  } else if (was && battle.node !== "strike") {
+    towerCue("lighting.all-off", {});
+  }
   return takeBeats({ ...local, battle, refusal: null });
 };
 
@@ -663,6 +678,10 @@ export const battlePickForPrompt = (heroId: string, round: number) =>
 export const battleCoverPrompt = (heroId: string, round: number, answer: "yes" | "no") =>
   `battle-cover--${heroId}--r${round}--${answer}`;
 
+/** DEC-331: one Strike for the round; the view says which iPads draw it (DEC-560). */
+export const battleStrikePrompt = (groupId: string, round: number) =>
+  `battle-strike--${groupId}--r${round}`;
+
 /** C4/11 UI-040: "Give to {hero}", one per present hero, while the reward card waits for its taker. */
 export const battleGivePrompt = (heroId: string, round: number) =>
   `battle-give--${heroId}--r${round}`;
@@ -676,6 +695,7 @@ export const battleLabel = (promptId: string, nameOf: (heroId: string) => string
   const last = parts.at(-1) ?? "";
   if (verb === "battle-choose") return last === "retreat" ? "Retreat" : "Fight";
   if (verb === "battle-change") return "Change pick";
+  if (verb === "battle-strike") return "Strike";
   // DEC-680: the guard's answers before a retreat, `button.cover.yes` and `button.cover.no`
   // (packs/base/COPY-battle-and-quest.md).
   if (verb === "battle-cover") return last === "yes" ? "Cover the retreat" : "No cover";
@@ -727,6 +747,10 @@ const offerBattle = (
   if (s.node === "retreat-guard" && s.retreatGuard) {
     offer(battleCoverPrompt(s.retreatGuard, s.round, "yes"));
     offer(battleCoverPrompt(s.retreatGuard, s.round, "no"));
+    return;
+  }
+  if (s.node === "strike") {
+    offer(battleStrikePrompt(local.groupId, s.round));
     return;
   }
   if (s.node !== "actions") return;
@@ -1058,12 +1082,24 @@ export const handleBattlePress = (
 ): BattleLocal => {
   const press = parse(promptId);
   const s = local.battle;
+  // Two iPads may tap Strike at once: the one that lost the race is expected, and changes nothing.
+  if (
+    press?.verb === "battle-strike" &&
+    (press.round < s.round || (press.round === s.round && s.node !== "strike"))
+  ) {
+    return local;
+  }
   if (!press || press.round !== s.round)
     return refused(local, "That press is for a round the battle has moved past.");
   const play = playState();
   const ports = playPorts(play, s.seed, local.groupId);
   if (press.verb === "battle-give") return give(play, local, press.parts[0] ?? "", deviceId);
   try {
+    if (press.verb === "battle-strike") {
+      if (!deviceId) return refused(local);
+      const next = strike(s, deviceId, ports);
+      return next === s ? refused(local) : change(local, next);
+    }
     if (press.verb === "battle-choose") {
       const choice = press.parts[1];
       if (s.node !== "choice" || (choice !== "fight" && choice !== "retreat") || !deviceId) {
@@ -1149,7 +1185,15 @@ export const openBattleSilence = (
   stack: readonly { loopId: string; local: unknown }[],
 ): { key: string; seconds: number } | null => {
   const local = battleFrame(stack)?.local;
-  if (!local || local.beats.length > 0 || local.battle.node !== "actions") return null;
+  if (!local || local.beats.length > 0) return null;
+  // DEC-560: the Strike step's fallback runs on the same host timer as the silent seat's.
+  if (local.battle.node === "strike") {
+    return {
+      key: `battle-${local.groupId}-r${local.battle.round}-strike`,
+      seconds: Math.max(0, STRIKE_FALLBACK_SECONDS - local.battle.silence.elapsed),
+    };
+  }
+  if (local.battle.node !== "actions") return null;
   if (waitingFor(local.battle).length === 0) return null;
   return {
     key: `battle-${local.groupId}-r${local.battle.round}`,
@@ -1217,7 +1261,7 @@ const pickLabelOf = (hero: BattleHero, battle: BattleState): string | null => {
  * have yet to pick add their fight, a spender adds the card's Wild instead (DEC-461, DEC-484).
  */
 const spendTotalOf = (s: BattleState): { spendTotal?: BattleScene["spendTotal"] } => {
-  if (s.node !== "actions") return {};
+  if (s.node !== "actions" && s.node !== "strike") return {};
   const { fight, wild, spendHeroIds } = roundActiveStrength(s);
   return spendHeroIds.length > 0 ? { spendTotal: { fight, wild, heroIds: spendHeroIds } } : {};
 };
@@ -1248,7 +1292,7 @@ const bossViewOf = (
 
 /** DEC-979: the card already face-up, as the screens may show it. Reads the state; draws nothing. */
 export const attackOf = (s: BattleState): Pick<BattleScene, "attack"> => {
-  const card = s.node === "actions" ? revealedCard(s) : null;
+  const card = s.node === "actions" || s.node === "strike" ? revealedCard(s) : null;
   if (!card) return {};
   const room = s.foe.boss ? s.foe.boss.start - s.foe.wounds : Number.POSITIVE_INFINITY;
   return {
@@ -1312,7 +1356,9 @@ export const battleSceneOf = (
       stack,
     );
   const showOdds =
-    !beat && (s.node === "choice" || s.node === "actions") && s.heroes.some((h) => !h.out);
+    !beat &&
+    (s.node === "choice" || s.node === "actions" || s.node === "strike") &&
+    s.heroes.some((h) => !h.out);
   const bands = oddsBandsOf(s.tuning);
   return {
     battleId: local.battleId ?? `${local.groupId}-day-${play.dayNumber}`,
@@ -1322,8 +1368,8 @@ export const battleSceneOf = (
       ? "beat"
       : s.node === "closed"
         ? "closed"
-        : s.node === "actions"
-          ? "actions"
+        : s.node === "actions" || s.node === "strike"
+          ? s.node
           : s.node === "retreat-guard"
             ? "retreat-guard"
             : "choice",
@@ -1353,7 +1399,8 @@ export const battleSceneOf = (
       const cursed = hero.cursed === true;
       const round = lastRow(hero.id);
       const split = countedAdvantages(advantages);
-      const activePick = !beat && s.node === "actions" ? s.picks[hero.id] : undefined;
+      const picking = s.node === "actions" || s.node === "strike";
+      const activePick = !beat && picking ? s.picks[hero.id] : undefined;
       const pickWild =
         activePick?.kind === "spend"
           ? hero.spendable?.find((card) => card.id === activePick.item)?.wild
@@ -1398,6 +1445,14 @@ export const battleSceneOf = (
     ...spendTotalOf(s),
     waiting: waitingFor(s),
     choice: s.choice,
+    ...(!beat && s.node === "strike"
+      ? {
+          strike: {
+            promptId: battleStrikePrompt(local.groupId, s.round),
+            shownTo: strikeHeroes(s),
+          },
+        }
+      : {}),
     warn: s.heroes
       .filter((hero) => !hero.out && hero.corruptions === CORRUPTION_LOSS_LIMIT - 1)
       .map((hero) => hero.id),

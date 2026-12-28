@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
+import { strikeIfAsked } from "../../engine/loops/event/fightKit.ts";
 import { activeOutcome, openOutcomeWait } from "../../engine/loops/game/loop.ts";
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { enterWithoutEvents } from "../../engine/loops/session/enterKit.ts";
@@ -48,7 +49,7 @@ const press = (state: ShellState, suffix: string, deviceId = "ipad-0"): ShellSta
     throw new Error(`No offer ends with ${suffix}: ${open(state).map((row) => row.promptId)}`);
   }
   const { promptId, actionId } = offer;
-  return step(state, { kind: "press", v: 1, deviceId, promptId, actionId });
+  return strikeIfAsked(step(state, { kind: "press", v: 1, deviceId, promptId, actionId }));
 };
 
 const endWaits = (start: ShellState): ShellState => {

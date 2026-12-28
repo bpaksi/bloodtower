@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { cards, config, hero } from "./fixtures.ts";
+import { cards, config, hero, pickAndStrike as pick } from "./fixtures.ts";
 import {
   type Action,
   type BattleConfig,
   type BattleState,
   choose,
   continueBattle,
-  pick,
   type SpellId,
   saveBattle,
   startBattle,

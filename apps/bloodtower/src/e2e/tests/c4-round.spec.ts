@@ -18,6 +18,7 @@ import {
   type Game,
   padsOf,
   playToBattle,
+  pressStrike,
   quitToSession,
   resumeGame,
   tick,
@@ -213,6 +214,7 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         pad2.locator('main.bt-device button[data-prompt-id^="battle-change--"]'),
       ).toHaveCount(1);
       await attack(pad, "hero-c");
+      await pressStrike(game);
       await expect(result(board(game))).toBeVisible({ timeout: WAIT_MS });
       await expect(
         pad2.locator('main.bt-device button[data-prompt-id^="battle-change--"]'),
@@ -438,6 +440,7 @@ test.describe("C4/10 PT-20 the silent seat", { tag: "@ipad-only" }, () => {
       tick(game, 30_000);
       await expect(pickFor(pad)).toHaveCount(1, { timeout: WAIT_MS });
       await actOn(pad, pickFor(pad));
+      await pressStrike(game);
       await expect(result(board(game))).toBeVisible({ timeout: WAIT_MS });
       await expect(pickFor(pad)).toHaveCount(0);
     } finally {
@@ -461,6 +464,7 @@ test.describe("C4/10 PT-20 the silent seat", { tag: "@ipad-only" }, () => {
       await expect(pickFor(pad)).toHaveCount(1, { timeout: WAIT_MS });
       const stale = (await pickFor(pad).getAttribute("data-prompt-id")) ?? "";
       await attack(pad2, "hero-d");
+      await pressStrike(game);
       await expect(result(board(game))).toBeVisible({ timeout: WAIT_MS });
       await expect(pickFor(pad)).toHaveCount(0);
       // A late tap on the old button changes nothing and picks nothing.
@@ -529,6 +533,7 @@ test.describe("C4/10 four iPads, one hero each", { tag: "@ipad-only" }, () => {
       await expectToolbar(d);
       await expect(waiting(board(game))).toHaveText(`Waiting on: ${name}.`);
       await actOn(d, pickFor(d));
+      await pressStrike(game);
       await expect(result(board(game))).toBeVisible({ timeout: WAIT_MS });
     } finally {
       await closeAll(game);
@@ -571,6 +576,7 @@ test.describe("C4/10 four iPads, one hero each", { tag: "@ipad-only" }, () => {
       await expect(result(board(game))).toHaveCount(0);
     });
     await actOn(a, pickForHero(a, "hero-c"));
+    await pressStrike(game);
     await expect(result(board(game))).toBeVisible({ timeout: WAIT_MS });
   };
 

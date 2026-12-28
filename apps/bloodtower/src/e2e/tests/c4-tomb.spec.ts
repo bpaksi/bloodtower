@@ -25,6 +25,7 @@ import {
   passChapterCard,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
+import { strikeIfAsked } from "./support/battle.ts";
 import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
 import { expectUpperCornersClear, showErrorBanner } from "./support/ipadLayout.ts";
@@ -1036,6 +1037,7 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       // On guard the foe strikes first; then the group fights its count-1 foe down.
       await pressBattle(pad, "--fight");
       for (const id of THREE) await pressBattle(pad, `${id}--r1--attack`);
+      await strikeIfAsked(game);
       await tickUntil(game, () => shows(board, '[data-tomb-state="signet"]'));
       // EV-20: the Reveal on the board, one button per present hero, not in the quest scene.
       await expect(tombLine(board, "signet")).toHaveText(SIGNET_LINE);

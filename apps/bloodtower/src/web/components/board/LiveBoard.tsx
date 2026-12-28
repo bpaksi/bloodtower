@@ -61,12 +61,18 @@ export function LiveBoard() {
   const [packedLine, setPackedLine] = useState<PackedLine | null>(null);
 
   const ownBed = useRoomBed();
+  // DEC-331: every bed falls silent while the battle waits for Strike.
+  const clashSilence = state.screen === "play" && state.table?.battle?.stage === "strike";
   useEffect(() => {
     const opening =
       state.narration &&
       isOpeningMomentId(state.narration.lineId) &&
       state.narration.text !== OPENING_PLACEHOLDER;
     const night = opening && moodFile("test", "night-1");
+    if (clashSilence) {
+      audio.update({ ambient: null, music: null });
+      return;
+    }
     audio.update(
       night
         ? { ambient: night, music: null }
@@ -78,7 +84,7 @@ export function LiveBoard() {
               visual: isVisualMoment(state.narration),
             }),
     );
-  }, [audio, state, ownBed]);
+  }, [audio, state, ownBed, clashSilence]);
 
   useEffect(() => {
     return bindStoryBoardAudioErrors((entry) => {
@@ -176,7 +182,7 @@ export function LiveBoard() {
     <>
       <StageLayer
         stage={over ? null : (state.stage ?? null)}
-        muted={voice === 0}
+        muted={voice === 0 || clashSilence}
         onMoment={(moment, seq) => {
           // The host starts the beat's clock by itself after a while, so a miss loses little.
           if (client.current?.sendStageMoment(moment, seq)) return;

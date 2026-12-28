@@ -191,6 +191,7 @@ const questOf = (game: Game) =>
 const winBattle = async (game: Game) => {
   await pressEnding(game, "--r0--fight");
   for (const heroId of HEROES) await pressEnding(game, `battle-act--${heroId}--r1--attack`);
+  await press(game, (id) => id.startsWith("battle-strike--"));
   await settle(game.session());
 };
 
