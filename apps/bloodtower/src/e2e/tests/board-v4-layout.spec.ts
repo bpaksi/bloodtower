@@ -312,6 +312,12 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
       await expectFits(game, "tomb-battle-picks");
       await expectNoOverlaps(game, "tomb-battle-picks");
+      // DEC-680: in a Guard's retreat choice that sentence is the only word of who is waited on,
+      // so only the picking step may hide it.
+      const scene = game.board.locator("[data-battle-scene]");
+      await scene.evaluate((element) => element.setAttribute("data-battle-scene", "retreat-guard"));
+      const box = await game.board.locator("[data-battle-waiting]").boundingBox();
+      expect(box?.width ?? 0).toBeGreaterThan(1);
     } finally {
       await closeAll(game);
     }

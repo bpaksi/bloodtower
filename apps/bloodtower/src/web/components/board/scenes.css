@@ -1504,7 +1504,7 @@
 }
 
 /* Each hero's row already says Picking: the sentence stays for a screen reader. */
-.bt-crypt [data-battle-waiting] {
+.bt-crypt [data-battle-scene="actions"] [data-battle-waiting] {
   position: absolute;
   overflow: hidden;
   width: 1px;
