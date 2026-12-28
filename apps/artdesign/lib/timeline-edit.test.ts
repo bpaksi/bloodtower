@@ -719,6 +719,26 @@ describe("a foe layer (#1435)", () => {
     expect("foeSlot" in (clipOf(edited(removeFoe(withFoe(), "road")), "road") ?? {})).toBe(false);
   });
 
+  it("leaves every time alone, also when a sound outlasts the picture", () => {
+    const loop: BeatTimeline = {
+      type: "timeline",
+      durationMs: 2000,
+      ending: { kind: "loop" },
+      clips: [
+        { id: "p", track: "picture", ref: "road", startMs: 0, durationMs: 500 },
+        { id: "wind", track: "ambience", ref: "wind", startMs: 0, durationMs: 2000 },
+      ],
+    };
+    const added = edited(addFoe(loop, "p"));
+    const changed = edited(setFoe(added, "p", { scale: 1.2 }));
+    for (const now of [added, changed]) {
+      expect(now.durationMs).toBe(2000);
+      expect(now.clips[1]).toEqual(loop.clips[1]);
+      expect(issues(now)).toEqual([]);
+    }
+    expect(edited(removeFoe(changed, "p"))).toEqual(loop);
+  });
+
   it("stands in both halves of a picture that is split", () => {
     const now = edited(splitClip(withFoe(), "road", 6000));
     const halves = now.clips.filter((clip) => clip.track === "picture" && clip.ref === "road");

@@ -54,6 +54,7 @@ import {
   previewTimeline,
   roomChoices,
   STAND_IN_FOE,
+  stillLibrary,
   withStandIns,
 } from "../../lib/foe-preview.ts";
 import {
@@ -553,7 +554,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     const { start, end } = spanOf(clip, timeline);
     const long = clip.track === "picture" ? transitionMs(clip) : 0;
     if (next.join) seek(start + long / 2);
-    else if (clip.track === "picture" && pictureAt(timeline, at)?.id !== clip.id)
+    else if (
+      clip.track === "picture" &&
+      // A foe is placed in a picture that is all there, not in one still coming in from black.
+      (pictureAt(timeline, at)?.id !== clip.id || (next.foe && at < start + long))
+    )
       seek(start + long);
     else if ((clip.track === "dialogue" || clip.track === "mouth") && (at < start || at >= end))
       seek(start);
@@ -849,9 +854,17 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     if (picture?.track !== "picture") return;
     if (picture.foeSlot === undefined) {
       if (locked) return;
+      setRoomSeen(undefined);
       apply(addFoe(timeline, id));
     }
     choose({ id, foe: true });
+  };
+  /** Take the foe layer off. What was looked at goes with it, and the picture is chosen again. */
+  const takeFoeOff = (id: string) => {
+    setFoeAim(false);
+    setRoomSeen(undefined);
+    apply(removeFoe(timeline, id));
+    setChosen({ id });
   };
   const remove = () => {
     if (chosen === null || locked) return;
@@ -860,7 +873,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     stop();
     if (chosen.join) return apply(setTransition(timeline, clip.id, "cut"));
     if (clip.track === "mouth") return apply(setMouth(timeline, clip.follows, undefined));
-    if (foeClip) return apply(removeFoe(timeline, foeClip.id));
+    if (foeClip) return takeFoeOff(foeClip.id);
     apply(removeClip(timeline, clip.id, namer.clip(clip, timeline), open.assets));
   };
   const split = () => {
@@ -1217,6 +1230,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   // The TV's own copy of the beat, with the foe and the room the author is looking at.
   const aiming = foeAim && foeClip !== undefined && !playing && panel === null && now === foeClip;
   const seenIn = panel === null ? foeClip?.id : undefined;
+  const seenLibrary = useMemo(() => (aiming ? stillLibrary(library) : library), [library, aiming]);
   /** The TV shows another room in place of this picture. */
   const elsewhere = (id: string) => id === seenIn && roomSeen !== undefined;
   const seen = useMemo(
@@ -1243,7 +1257,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         setAim={(on) => {
           if (on) {
             stop();
-            if (now?.id !== item.id) seek(item.startMs + transitionMs(item));
+            const whole = item.startMs + transitionMs(item);
+            if (now?.id !== item.id || at < whole) seek(whole);
           }
           setFoeAim(on);
         }}
@@ -1256,10 +1271,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         apply={(change, tag) =>
           apply(setFoe(timeline, item.id, change), undefined, tag && `${tag} ${item.id}`)
         }
-        onRemove={() => {
-          setFoeAim(false);
-          apply(removeFoe(timeline, item.id));
-        }}
+        onRemove={() => takeFoeOff(item.id)}
       />
     );
   };
@@ -2051,7 +2063,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                         : seen
                   }
                   foe={foe}
-                  library={library}
+                  library={seenLibrary}
                   at={at}
                   playing={playing}
                   loop={view.sight?.kind === "loop"}

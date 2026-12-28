@@ -13,6 +13,8 @@ const within = (value: number, low: number, high: number) =>
 /** The head's handle stays in sight for a foe that is taller than the picture. */
 const EDGE = 0.03;
 
+type Grab = { pointer: number; x: number; y: number; from: FoeSlot; tag: string };
+
 export function OnFoe(props: {
   /** The painting, for its shape. */
   url: string | undefined;
@@ -23,27 +25,34 @@ export function OnFoe(props: {
   const { slot } = props;
   const { anchor, scale } = slot;
   const room = useRef<HTMLDivElement>(null);
-  const grab = useRef<{ x: number; y: number; from: FoeSlot; tag: string } | null>(null);
+  const grab = useRef<Grab | null>(null);
   const [ratio, setRatio] = useState(16 / 9);
   const moved = (from: FoeSlot, x: number, y: number, size: boolean): FoeChange =>
     size
       ? { scale: within(from.scale - y, 0.05, 3) }
       : { anchor: { x: within(from.anchor.x + x, 0, 1), y: within(from.anchor.y + y, 0, 1) } };
-  const letGo = () => {
-    grab.current = null;
+  const letGo = (event: React.PointerEvent) => {
+    if (grab.current?.pointer === event.pointerId) grab.current = null;
   };
   const hold = (size: boolean) => ({
     onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
-      if (event.button !== 0) return;
+      // A second finger waits until the first one has let go.
+      if (event.button !== 0 || grab.current) return;
       event.preventDefault();
       event.currentTarget.focus();
       event.currentTarget.setPointerCapture(event.pointerId);
-      grab.current = { x: event.clientX, y: event.clientY, from: slot, tag: `${newHold()} foe` };
+      grab.current = {
+        pointer: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        from: slot,
+        tag: `${newHold()} foe`,
+      };
     },
     onPointerMove: (event: React.PointerEvent) => {
       const box = room.current?.getBoundingClientRect();
       const own = grab.current;
-      if (!box || !own || box.width === 0 || box.height === 0) return;
+      if (!box || own?.pointer !== event.pointerId || box.width === 0 || box.height === 0) return;
       const x = (event.clientX - own.x) / box.width;
       const y = (event.clientY - own.y) / box.height;
       props.onChange(moved(own.from, x, y, size), own.tag);

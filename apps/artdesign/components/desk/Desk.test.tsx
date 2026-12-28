@@ -800,7 +800,51 @@ it("takes off the foe layer and not its picture", async () => {
   await open();
   fireEvent.click(piece(/^Road/));
   fireEvent.click(tools().getByRole("button", { name: "Add a foe layer" }));
+  const room = () => tools().getByRole("combobox", { name: "Room on the TV" });
+  fireEvent.change(room(), { target: { value: "stand-in cave" } });
+  fireEvent.click(tools().getByRole("button", { name: "Move it on the TV" }));
   fireEvent.click(button("Remove"));
   expect(piece(/^Road/).getAttribute("aria-label")).not.toContain("foe");
+  // What was looked at is gone too, whether the layer is brought back or added again.
+  const handles = () => screen.queryByRole("button", { name: /^The foe's feet/ });
+  fireEvent.click(button("Undo"));
+  expect(handles()).toBeNull();
+  fireEvent.click(button("Redo"));
+  fireEvent.click(tools().getByRole("button", { name: "Add a foe layer" }));
+  expect(room()).toHaveProperty("value", "");
+  expect(handles()).toBeNull();
+  fireEvent.click(tools().getByRole("button", { name: "Take the foe layer off" }));
   expect(tools().getByRole("button", { name: "Add a foe layer" })).toBeTruthy();
+});
+
+it("opens a foe layer once its picture has come in from black", async () => {
+  await open({
+    pack: packWith({
+      opening: {
+        type: "timeline",
+        durationMs: 9000,
+        clips: [
+          {
+            id: "p",
+            track: "picture",
+            ref: "road",
+            startMs: 0,
+            durationMs: 9000,
+            in: { kind: "through-black", durationMs: 1000 },
+          },
+        ],
+      },
+    }),
+  });
+  const head = () =>
+    Number(score().getByRole("slider", { name: "Playhead" }).getAttribute("aria-valuenow"));
+  const home = () =>
+    fireEvent.keyDown(score().getByRole("slider", { name: "Playhead" }), { key: "Home" });
+  expect(head()).toBe(0);
+  fireEvent.click(tools().getByRole("button", { name: "Add a foe layer" }));
+  expect(head()).toBe(1000);
+  home();
+  expect(head()).toBe(0);
+  fireEvent.click(tools().getByRole("button", { name: "Move it on the TV" }));
+  expect(head()).toBe(1000);
 });

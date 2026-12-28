@@ -85,6 +85,22 @@ export function roomChoices(pictures: readonly PreviewChoice[], assets: Assets):
 }
 
 /**
+ * The library with no picture moving by itself: without the camera a painting has everywhere, or images
+ * that drift. With no movement on the timeline either, a picture then stands exactly in its frame.
+ */
+export const stillLibrary = (library: StageLibrary): StageLibrary => ({
+  ...library,
+  assets: Object.fromEntries(
+    Object.entries(library.assets).map(([id, asset]) => {
+      if (asset.type !== "atomic") return [id, asset];
+      const { camera: _, ...rest } = asset;
+      const stack = asset.stack?.map(({ drift: __, ...layer }) => layer);
+      return [id, stack === undefined ? rest : { ...rest, stack }];
+    }),
+  ),
+});
+
+/**
  * The timeline as the TV plays it for a look: one picture in another room, or held still while the foe
  * is moved on it. What belongs to the painting itself (its effects, how far its images travel) stays
  * out of another room. The timeline given is never changed.
@@ -99,7 +115,14 @@ export function previewTimeline(
     ...timeline,
     clips: timeline.clips.flatMap((item) => {
       if (item.track === "picture" && item.id === clip)
-        return [other === undefined ? item : { ...item, ref: other }];
+        // Held still it is all there at once, not still coming in from black.
+        return [
+          {
+            ...item,
+            ...(other === undefined ? {} : { ref: other }),
+            ...(still ? { in: { kind: "cut" as const } } : {}),
+          },
+        ];
       if (item.track === "camera" && item.picture === clip) {
         if (still) return [];
         const { travel: _, ...rest } = item;

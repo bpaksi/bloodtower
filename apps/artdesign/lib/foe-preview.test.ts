@@ -1,4 +1,6 @@
 // Looking at any foe in any room (#1435) never changes the beat.
+import type { RuntimeAsset } from "@dark-tower/pack-core";
+import { posesAt } from "@dark-tower/stage-player";
 import { describe, expect, it } from "vitest";
 import type { Assets, BeatTimeline } from "./beat-timeline.ts";
 import {
@@ -6,6 +8,7 @@ import {
   previewTimeline,
   roomChoices,
   STAND_IN_FOE,
+  stillLibrary,
   withStandIns,
 } from "./foe-preview.ts";
 
@@ -82,6 +85,39 @@ it("plays another room, without what belongs to the painting, and leaves the bea
   // Held still for the handles: only its movement goes.
   const still = previewTimeline(beat, { clip: "p", still: true });
   expect(still.clips.map(({ id }) => id)).toEqual(["p", "q", "fog", "far"]);
+  expect(still.clips[0]).toMatchObject({ ref: "own", in: { kind: "cut" } });
   expect(previewTimeline(beat, { clip: "p" })).toBe(beat);
   expect(beat).toEqual(before);
+});
+
+it("holds a painting with a camera of its own, or images that drift, in its frame", () => {
+  const point = { x: 0.5, y: 0.5, zoom: 2 };
+  const own = {
+    ...image,
+    camera: {
+      durationMs: 1000,
+      keyframes: [
+        { at: 0, ...point },
+        { at: 1, ...point },
+      ],
+    },
+    stack: ["back", "mid", "near"].map((name) => ({ file: name, name, travel: 0, drift: 0.01 })),
+  } as unknown as RuntimeAsset;
+  const library = { assets: { own }, characters: {} };
+  const beat: BeatTimeline = {
+    type: "timeline",
+    durationMs: 9000,
+    clips: [{ id: "p", track: "picture", ref: "own", startMs: 0, durationMs: 9000 }],
+  };
+  const poses = (from: typeof library.assets | ReturnType<typeof stillLibrary>["assets"]) => {
+    const asset = from.own;
+    const clip = previewTimeline(beat, { clip: "p", still: true }).clips[0];
+    if (asset?.type !== "atomic" || clip?.track !== "picture") throw new Error("no picture");
+    return posesAt({ timeline: beat, clip, layers: asset.stack, camera: asset.camera }, 3000);
+  };
+  expect(poses(library.assets)[0]?.zoom).toBeGreaterThan(1.5);
+  expect(poses(stillLibrary(library).assets)).toEqual(
+    Array.from({ length: 3 }, () => ({ x: 0, y: 0, zoom: 1 })),
+  );
+  expect(library.assets.own).toBe(own);
 });

@@ -928,6 +928,15 @@ export function placeInside({ x, y, width, height }: Place): Place {
   return { x: share(x, 0, 1 - w), y: share(y, 0, 1 - h), width: w, height: h };
 }
 
+/**
+ * A foe layer has no time of its own, so nothing else is brought in line: a beat whose sound outlasts
+ * its picture keeps its length.
+ */
+const withFoeSlot = (timeline: BeatTimeline, clip: PictureClip, foeSlot?: FoeSlot): Edited => ({
+  timeline: replace(timeline, plain({ ...clip, foeSlot })),
+  select: clip.id,
+});
+
 /** The colour a new tint starts with: cold stone in shade. */
 const FIRST_TINT = "#1c2838";
 export type FoeChange = Partial<Pick<FoeSlot, "anchor" | "scale" | "over">> & {
@@ -942,8 +951,7 @@ export function addFoe(timeline: BeatTimeline, id: string): EditResult {
   const clip = clipOf(timeline, id);
   if (clip?.track !== "picture") return { refused: "A foe needs a picture. Add one first." };
   if (clip.foeSlot) return { timeline, select: id };
-  const next = { ...clip, foeSlot: foeSlotSchema.parse({}) };
-  return done(timeline, replace(timeline, next), { select: id });
+  return withFoeSlot(timeline, clip, foeSlotSchema.parse({}));
 }
 
 /** Change where and how a foe stands in a picture. A field given as `undefined` is taken away. */
@@ -960,14 +968,14 @@ export function setFoe(timeline: BeatTimeline, id: string, change: FoeChange): E
     }),
   );
   if (!made.success) return { refused: "A foe cannot stand like that. Nothing was changed." };
-  return done(timeline, replace(timeline, { ...clip, foeSlot: made.data }), { select: id });
+  return withFoeSlot(timeline, clip, made.data);
 }
 
 /** Take the place for a foe off its picture. */
 export function removeFoe(timeline: BeatTimeline, id: string): EditResult {
   const clip = clipOf(timeline, id);
   if (clip?.track !== "picture") return GONE;
-  return done(timeline, replace(timeline, plain({ ...clip, foeSlot: undefined })), { select: id });
+  return withFoeSlot(timeline, clip);
 }
 
 /** What happens when the beat is over. Holding is what a beat with no ending does. */

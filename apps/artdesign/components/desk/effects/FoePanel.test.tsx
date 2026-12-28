@@ -104,6 +104,16 @@ it("moves the feet and the height by mouse and by keyboard, one tag for a drag",
   const [first, second] = onChange.mock.calls.map(([, tag]) => tag as string);
   expect(first?.startsWith(HELD)).toBe(true);
   expect(second).toBe(first);
+  // A second finger changes nothing of a drag that is going on.
+  onChange.mockClear();
+  fireEvent.pointerDown(feet, { pointerId: 1, button: 0, clientX: 500, clientY: 440 });
+  fireEvent.pointerDown(head, { pointerId: 2, button: 0, clientX: 500, clientY: 65 });
+  fireEvent.pointerMove(head, { pointerId: 2, clientX: 500, clientY: 0 });
+  fireEvent.pointerUp(head, { pointerId: 2 });
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.pointerMove(feet, { pointerId: 1, clientX: 600, clientY: 440 });
+  expect(onChange.mock.lastCall?.[0]).toEqual({ anchor: { x: 0.6, y: 0.88 } });
+  fireEvent.pointerUp(feet, { pointerId: 1 });
   fireEvent.keyDown(head, { key: "ArrowUp", shiftKey: true });
   expect(onChange).toHaveBeenLastCalledWith({ scale: 0.8 }, "foe height");
   fireEvent.keyDown(feet, { key: "ArrowLeft" });
