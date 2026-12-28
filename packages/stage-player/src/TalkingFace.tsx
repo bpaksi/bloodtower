@@ -1,20 +1,23 @@
 "use client";
-// The Keeper's talking face (#1336): a portrait, a whole picture for each mouth, and Rhubarb's timing.
-// It was asset-studio's `TalkingAvatar`, and does the same with the same files.
+
+// The Keeper's talking face (#1336): a portrait, a set of mouths laid on it, and Rhubarb's timing.
+// It was asset-studio's `TalkingAvatar`.
 // MIT License. Copyright (c) 2026 asset-studio contributors. The notice is in ./talking-face.LICENSE.
 
+import type { MouthMapShape } from "@dark-tower/pack-core";
 import {
   type CSSProperties,
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { type AvatarManifest, avatarUrl, mouthFiles, rhubarbSchema } from "./avatar.ts";
+import { type AvatarManifest, avatarUrl, rhubarbSchema } from "./avatar.ts";
 import { faceCaption } from "./caption.ts";
-import { type MouthCue, type MouthShape, shapeAt } from "./lipsync.ts";
+import { type MouthCue, type MouthShape, mouthOfShape, shapeAt } from "./lipsync.ts";
+import { stripTransform } from "./parts.tsx";
+import { MOUTH_FRAMES } from "./portrait.ts";
 
 /** Rhubarb's closed mouth. */
 const REST = "X" satisfies MouthShape;
@@ -87,8 +90,75 @@ export type TalkingFaceProps = {
   readonly onEnd?: (() => void) | undefined;
   /** The line, its timing or its sound cannot be used. The caption still shows. */
   readonly onError?: ((error: Error) => void) | undefined;
+  /** The mouth set did not load. The portrait stands and the line still plays. */
+  readonly onMouthError?: ((error: Error) => void) | undefined;
   readonly className?: string | undefined;
 };
+
+const percent = (share: number): string => `${share * 100}%`;
+
+/**
+ * The mouth set on its place on the portrait. The outer box is the portrait's drawn picture: whole,
+ * centred at the top, as a board that pins the portrait to its own frame shows it. At rest it draws
+ * nothing, for the portrait has a closed mouth.
+ */
+function Mouth(props: {
+  readonly url: string;
+  readonly place: AvatarManifest["mouthSet"];
+  /** The portrait's width over its height. */
+  readonly ratio: number;
+  readonly frame: number | undefined;
+  readonly onError: () => void;
+}) {
+  const { url, place, ratio, frame } = props;
+  return (
+    <div style={{ ...FILL, containerType: "size" }}>
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: "50%",
+          width: `min(100cqw, 100cqh * ${ratio})`,
+          aspectRatio: String(ratio),
+          transform: "translateX(-50%)",
+        }}
+      >
+        <div
+          data-mouth=""
+          {...(frame === undefined ? {} : { "data-mouth-frame": frame })}
+          style={{
+            position: "absolute",
+            left: percent(place.x - place.width / 2),
+            top: percent(place.y - place.height / 2),
+            width: percent(place.width),
+            height: percent(place.height),
+            overflow: "hidden",
+            visibility: frame === undefined ? "hidden" : "visible",
+          }}
+        >
+          <div
+            style={{
+              position: "relative",
+              width: percent(MOUTH_FRAMES),
+              height: "100%",
+              transform: stripTransform(frame ?? 0, MOUTH_FRAMES),
+            }}
+          >
+            <img
+              src={url}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              decoding="sync"
+              style={FILL}
+              onError={props.onError}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function TalkingFace(props: TalkingFaceProps) {
   const { manifest, lineId, baseUrl, className } = props;
@@ -97,7 +167,9 @@ export function TalkingFace(props: TalkingFaceProps) {
   const [needsTap, setNeedsTap] = useState(false);
   const line = manifest.lines.find(({ line_id }) => line_id === lineId);
   const timing = useTimings(manifest, baseUrl).get(lineId);
-  const frames = useMemo(() => mouthFiles(manifest.mouths), [manifest.mouths]);
+  const [ratio, setRatio] = useState(1);
+  const mouthUrl = avatarUrl(baseUrl, manifest.mouthSet.file);
+  const [lost, setLost] = useState<string>();
   const latest = useRef({ props, timing });
   latest.current = { props, timing };
 
@@ -169,7 +241,10 @@ export function TalkingFace(props: TalkingFaceProps) {
     return () => audio?.pause();
   }, []);
 
-  const shown = (manifest.mouths as Record<string, string>)[shape];
+  const loseMouth = () => {
+    setLost(mouthUrl);
+    latest.current.props.onMouthError?.(new Error(`mouth set could not be loaded: ${mouthUrl}`));
+  };
   return (
     <figure
       className={className}
@@ -182,17 +257,19 @@ export function TalkingFace(props: TalkingFaceProps) {
           src={avatarUrl(baseUrl, manifest.portrait)}
           alt={manifest.name}
           style={{ display: "block", width: "100%", height: "auto" }}
+          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+            if (naturalWidth > 0 && naturalHeight > 0) setRatio(naturalWidth / naturalHeight);
+          }}
         />
-        {frames.map((path) => (
-          <img
-            key={path}
-            src={avatarUrl(baseUrl, path)}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            style={{ ...FILL, visibility: path === shown ? "visible" : "hidden" }}
+        {lost !== mouthUrl && (
+          <Mouth
+            url={mouthUrl}
+            place={manifest.mouthSet}
+            ratio={ratio}
+            frame={shape === REST ? undefined : mouthOfShape(shape as MouthMapShape)}
+            onError={loseMouth}
           />
-        ))}
+        )}
         {needsTap && (
           <button
             type="button"

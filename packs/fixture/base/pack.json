@@ -3034,53 +3034,11 @@
       "file": "assets/keeper/portrait.png",
       "status": "final"
     },
-    "img.keeper-mouth-ah": {
+    "img.keeper-mouth-set": {
       "type": "atomic",
-      "kind": "image",
-      "file": "assets/keeper/mouths/AH.png",
-      "status": "final"
-    },
-    "img.keeper-mouth-cons-ee": {
-      "type": "atomic",
-      "kind": "image",
-      "file": "assets/keeper/mouths/CONS-EE.png",
-      "status": "final"
-    },
-    "img.keeper-mouth-eh-ae": {
-      "type": "atomic",
-      "kind": "image",
-      "file": "assets/keeper/mouths/EH-AE.png",
-      "status": "final"
-    },
-    "img.keeper-mouth-fv": {
-      "type": "atomic",
-      "kind": "image",
-      "file": "assets/keeper/mouths/FV.png",
-      "status": "final"
-    },
-    "img.keeper-mouth-mbp": {
-      "type": "atomic",
-      "kind": "image",
-      "file": "assets/keeper/mouths/MBP.png",
-      "status": "final"
-    },
-    "img.keeper-mouth-oh-er": {
-      "type": "atomic",
-      "kind": "image",
-      "file": "assets/keeper/mouths/OH-ER.png",
-      "status": "final"
-    },
-    "img.keeper-mouth-oo-w": {
-      "type": "atomic",
-      "kind": "image",
-      "file": "assets/keeper/mouths/OO-W.png",
-      "status": "final"
-    },
-    "img.keeper-mouth-rest": {
-      "type": "atomic",
-      "kind": "image",
-      "file": "assets/keeper/mouths/REST.png",
-      "status": "final"
+      "kind": "mouth_set",
+      "file": "assets/keeper/mouths.webp",
+      "frames": 8
     },
     "vo.keeper-001": {
       "type": "atomic",

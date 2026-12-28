@@ -1321,6 +1321,12 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
     // Warden with start=9 (phase lines 6 and 3) at 7 wounds: Ward cancels Magic Missile (2), while
     // Fireball + Lightning cut 8 -> 0, crossing both phase lines in one spell kill.
     local.battle.foe.boss = { start: 9 };
+    // A pack may tune Crushing blow past two figures; the view must still parse (DEC-688).
+    local.battle.tuning.warden = {
+      ...local.battle.tuning.warden,
+      crushingHitPoints: 2,
+      crushingPerPhase: 49,
+    };
     local.battle.foe.wounds = 7;
     local.battle.foe.ward = true;
     local.battle.foe.wardUsed = false;
@@ -1359,12 +1365,17 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
       wardCancelled: { heroId: "hero-a", spell: "magic_missile" },
     });
     expect(() => project(projectShellView(s), { kind: "board" })).not.toThrow();
+    // DEC-688: Crushing blow's "+N" is the one of the phase shown, not of the phases already fired.
+    expect(battleOf(s)?.foe.boss?.crushing).toBe(2);
     // Beat 2: boss-phase 2
     s = endWait(s);
     expect(battleOf(s)?.beat).toMatchObject({ kind: "boss-phase", phase: 2 });
+    expect(battleOf(s)?.foe.boss?.crushing).toBe(51);
     // Beat 3: boss-phase 3
     s = endWait(s);
     expect(battleOf(s)?.beat).toMatchObject({ kind: "boss-phase", phase: 3 });
+    expect(battleOf(s)?.foe.boss?.crushing).toBe(100);
+    expect(() => project(projectShellView(s), { kind: "board" })).not.toThrow();
     // Beat 4: victory
     s = endWait(s);
     expect(battleOf(s)?.beat).toMatchObject({ kind: "victory", phase: 3 });

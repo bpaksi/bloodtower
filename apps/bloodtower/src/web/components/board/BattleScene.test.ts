@@ -804,3 +804,169 @@ describe("BattleHorn transition rules (#1399)", () => {
     expect(horn?.props.paused).toBe(true);
   });
 });
+
+describe("#1400 the TV battle read from the couch", () => {
+  const beat = (kind: NonNullable<Scene["beat"]>["kind"], extra = {}) => ({
+    kind,
+    round: 1,
+    heroId: "hero-a",
+    cut: null,
+    hit: null,
+    holdMs: 4000,
+    lineId: null,
+    waitsForPick: false,
+    ...extra,
+  });
+  const pair = [
+    hero("hero-a", "Hero A", {
+      spells: [{ id: "lightning", label: "Lightning", used: true }],
+    }),
+    hero("hero-b", "Hero B"),
+  ];
+  const result = (b: ReturnType<typeof beat>) =>
+    text(html(scene({ stage: "beat", round: 1, heroes: pair, beat: b })));
+  const foe = scene().foe;
+
+  it("says the place and the rough odds, and no odds over a result", () => {
+    const picks = scene({ place: "The Barrow", odds: "Grim" });
+    expect(text(html(picks))).toContain("The Barrow");
+    expect(text(html(picks))).toContain("Odds: Grim");
+    expect(html({ ...picks, stage: "beat", beat: beat("round-won", { cut: 2 }) })).not.toContain(
+      "data-battle-odds",
+    );
+  });
+
+  it("says Picking, Ready or Fallen on each hero's one row", () => {
+    const markup = html(
+      scene({
+        stage: "actions",
+        round: 1,
+        heroes: [
+          hero("hero-a", "Hero A", { picked: true }),
+          hero("hero-b", "Hero B"),
+          hero("hero-c", "Hero C", { out: true, hp: { hp: 0, max: 9 } }),
+        ],
+      }),
+    );
+    expect(markup.match(/data-readiness="(\w+)"/g)).toEqual([
+      'data-readiness="ready"',
+      'data-readiness="picking"',
+      'data-readiness="fallen"',
+    ]);
+    expect(markup).toMatch(/class="bt-visually-hidden" data-battle-picked=""/);
+  });
+
+  it.each([
+    ["party", "Bold", "You strike first and cut 2 from its strength."],
+    ["foe", "On guard", "You go in on guard. It moves first, and touches nobody."],
+  ] as const)("stamps the way in on the arrival (%s)", (by, stamp, line) => {
+    const firstStrike = by === "party" ? { by, cut: 2 } : { by, hits: [] };
+    const markup = text(html(scene({ firstStrike })));
+    expect(markup).toContain(stamp);
+    expect(markup).toContain(line);
+  });
+
+  it("names The party when more than one attacked, and the hero alone when one did", () => {
+    const won = (attackers: string[]) => result(beat("round-won", { cut: 3, attackers }));
+    expect(won(["hero-a", "hero-b"])).toContain("Round 1: The party struck for 3.");
+    expect(won(["hero-a"])).toContain("Round 1: Hero A struck for 3.");
+  });
+
+  it("says who a Guard shielded from a Sweep", () => {
+    const markup = result(
+      beat("round-lost", { hit: 2, guarded: true, shieldedHeroIds: ["hero-b"] }),
+    );
+    expect(markup).toContain("Hero A shields Hero B.");
+  });
+
+  it("says what the spells cut and what the Ward blocked", () => {
+    const markup = result(
+      beat("round-lost", {
+        hit: 2,
+        spellCut: 4,
+        wardCancelled: { heroId: "hero-a", spell: "lightning" },
+      }),
+    );
+    expect(markup).toContain("Spells cut 4.");
+    expect(markup).toContain("The Ward blocked Hero A&#x27;s Lightning.");
+  });
+
+  it("keeps a spell kill's own line, once, and breaks the bar by the cut alone (DEC-643)", () => {
+    const kill = scene({
+      stage: "beat",
+      round: 1,
+      foe: { ...foe, wounds: 0 },
+      beat: beat("round-won", { cut: 4, spellCut: 4, bySpell: true, attackers: [] }),
+    });
+    expect(text(html(kill))).toContain("Round 1: spells struck for 4.");
+    expect(text(html(kill))).not.toContain("Spells cut");
+    expect(html(kill)).toContain('data-foe-cut="4"');
+  });
+
+  it("cuts the bar into one piece a wound, and breaks the Strike's and the spells' pieces", () => {
+    const markup = html(
+      scene({
+        stage: "beat",
+        round: 1,
+        foe: { ...foe, wounds: 3, start: 10 },
+        beat: beat("round-won", { cut: 3, spellCut: 2 }),
+      }),
+    );
+    expect(markup).toContain('data-foe-segments="10"');
+    expect(markup).toMatch(/data-foe-cut="5" style="left:30%;width:50%"/);
+  });
+
+  it("shows the Warden's phase, Crushing blow, Rends left and a Ward, whole then broken", () => {
+    const warden = (wardUsed: boolean) =>
+      html(
+        scene({
+          foe: {
+            ...foe,
+            name: "The Warden",
+            ward: true,
+            wardUsed,
+            boss: {
+              phase: 2,
+              cardsLeft: 6,
+              rendsLeft: 3,
+              crushing: 2,
+              abilities: ["Crushing blow", "Ward"],
+            },
+          },
+        }),
+      );
+    expect(text(warden(false))).toContain("Phase II");
+    expect(text(warden(false))).toContain("Rends left: 3");
+    expect(warden(false)).toMatch(/data-boss-crushing="2"> \+2</);
+    expect(warden(false)).toContain('data-ward="up"');
+    expect(warden(false)).not.toContain("broken");
+    expect(warden(true)).toContain('data-ward="broken"');
+    expect(text(warden(true))).toContain("broken");
+  });
+});
+
+describe("#1400 the bar's break after a Howl", () => {
+  it("falls where the spell cut, not at the end of what was won back", () => {
+    // 8 wounds, Lightning cuts 4, the Howl regrows 2: 6 now, and the cut was from 4 to 8.
+    const markup = html(
+      scene({
+        stage: "beat",
+        round: 1,
+        foe: { ...scene().foe, wounds: 6, start: 10 },
+        beat: {
+          kind: "round-lost",
+          round: 1,
+          heroId: null,
+          cut: null,
+          hit: null,
+          regrown: 2,
+          spellCut: 4,
+          holdMs: 4000,
+          lineId: null,
+          waitsForPick: false,
+        },
+      }),
+    );
+    expect(markup).toMatch(/data-foe-cut="4" style="left:40%;width:40%"/);
+  });
+});

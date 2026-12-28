@@ -5,14 +5,20 @@ packages:
   - "apps/*"
   - "apps/*/src/*"
   - "packages/*"
-# Dependencies allowed to run install scripts (pnpm 10 blocks them by default).
-onlyBuiltDependencies:
-  - esbuild
-  - lefthook
-# better-sqlite3 uses its bundled N-API prebuilds. Running node-gyp rebuild fails on Hammer (no C++ toolchain).
-ignoredBuiltDependencies:
-  - better-sqlite3
+# Which dependencies may run install scripts. pnpm blocks the rest by default.
+allowBuilds:
+  esbuild: true
+  lefthook: true
+  # better-sqlite3 uses its bundled N-API prebuilds. Running node-gyp rebuild fails on Hammer (no C++ toolchain).
+  better-sqlite3: false
+  "@serialport/bindings-cpp": false
+  "@stoprocent/bluetooth-hci-socket": false
+  "@stoprocent/noble": false
+  usb: false
 # @types/better-sqlite3 asks for any @types/node and would take the newest in the workspace
 # (Visuals pins 26.x). The tower service is typed against Node 22, so hold that edge to its pin.
 overrides:
   "@types/better-sqlite3>@types/node": "22.20.5"
+# Refuse a Node or pnpm outside package.json's engines, and save new dependencies as exact pins.
+engineStrict: true
+saveExact: true

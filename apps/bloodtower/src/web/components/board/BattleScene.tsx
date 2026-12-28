@@ -21,6 +21,16 @@ export const BATTLE_COPY = {
   waiting: (names: string) => `Waiting on: ${names}.`,
   picked: (name: string) => `${name} has picked.`,
   won: (round: number, hero: string, cut: number) => `Round ${round}: ${hero} struck for ${cut}.`,
+  /** #1400: two or more heroes strike as one; a spell that fells the foe names no Strike (DEC-643). */
+  party: "The party",
+  spellKill: (round: number, cut: number) => `Round ${round}: spells struck for ${cut}.`,
+  spellCut: (cut: number) => `Spells cut ${cut}.`,
+  wardBlocked: (hero: string, spell: string) => `The Ward blocked ${hero}'s ${spell}.`,
+  shields: (guard: string, heroes: string) => `${guard} shields ${heroes}.`,
+  bold: "Bold",
+  onGuard: "On guard",
+  /** DEC-312: the rough read of the round, a word and never a percent. */
+  odds: (odds: string) => `Odds: ${odds}`,
   lost: (round: number, hero: string) => `Round ${round}: the foe hit ${hero}.`,
   /** DEC-557: a Falter round strikes nobody, so the line names no hero (never `the foe hit .`). */
   faltered: (round: number) => `Round ${round}: the foe faltered.`,
@@ -83,7 +93,12 @@ export const beatLine = (scene: Scene): string | null => {
   if (!beat) return null;
   switch (beat.kind) {
     case "round-won":
-      return BATTLE_COPY.won(beat.round, nameOf(scene, beat.heroId), beat.cut ?? 0);
+      if (beat.bySpell) return BATTLE_COPY.spellKill(beat.round, beat.cut ?? 0);
+      return BATTLE_COPY.won(
+        beat.round,
+        (beat.attackers?.length ?? 0) > 1 ? BATTLE_COPY.party : nameOf(scene, beat.heroId),
+        beat.cut ?? 0,
+      );
     case "round-lost":
       if (beat.regrown !== undefined) return BATTLE_COPY.regrown(beat.round, beat.regrown);
       // A Falter strikes nobody: no swept rows and no hero hit.
@@ -109,6 +124,28 @@ export const beatLine = (scene: Scene): string | null => {
 };
 
 type Line = { key: string; attr: string; text: string };
+
+/** The lines under a round's result that say why it came out so: the Guard, the spells, the Ward. */
+export const beatDetails = (scene: Scene): Line[] => {
+  const beat = scene.beat;
+  if (!beat || (beat.kind !== "round-won" && beat.kind !== "round-lost")) return [];
+  const lines: Line[] = [];
+  const line = (key: string, text: string) => lines.push({ key, attr: `data-battle-${key}`, text });
+  if (beat.guarded && beat.shieldedHeroIds?.length) {
+    const shielded = beat.shieldedHeroIds.map((id) => nameOf(scene, id));
+    line("shield", BATTLE_COPY.shields(nameOf(scene, beat.heroId), joinNames(shielded)));
+  }
+  // A spell kill's own line already gives the cut.
+  if (beat.spellCut && !beat.bySpell) line("spells", BATTLE_COPY.spellCut(beat.spellCut));
+  if (beat.wardCancelled) {
+    const { heroId, spell } = beat.wardCancelled;
+    const label = scene.heroes
+      .find((hero) => hero.heroId === heroId)
+      ?.spells.find((row) => row.id === spell)?.label;
+    line("ward", BATTLE_COPY.wardBlocked(nameOf(scene, heroId), label ?? "spell"));
+  }
+  return lines;
+};
 
 /**
  * C5/08 `boss.opening`: The Warden's first line, before a round is fought. It stands with the first
@@ -141,7 +178,7 @@ const beatVoiceKey = (scene: Scene): string | null => {
 const stepLines = (scene: Scene): Line[] => {
   if (scene.beat) {
     const text = beatLine(scene);
-    return text ? [{ key: "beat", attr: "data-battle-result", text }] : [];
+    return text ? [{ key: "beat", attr: "data-battle-result", text }, ...beatDetails(scene)] : [];
   }
   if (scene.stage === "choice") {
     const lines: { key: string; attr: string; text: string }[] = [
@@ -332,13 +369,24 @@ export function BattleScene({
   const lines = stepLines(scene);
   const attack = scene.attack ? attackWords(scene.attack, Boolean(scene.foe.boss)) : null;
   const firstStrike = firstStrikeWords(scene);
+  const odds =
+    scene.odds && !scene.beat ? (
+      <p className="bt-foe-odds" data-battle-odds={scene.odds}>
+        {BATTLE_COPY.odds(scene.odds)}
+      </p>
+    ) : null;
   const lastRound = useLastRound(scene);
   const cursed = scene.heroes.filter((hero) => hero.cursed && !hero.out);
   const endBeat = scene.beat !== null && isEndBeat(scene.beat.kind);
   const won = scene.beat?.kind === "reward" || scene.beat?.kind === "taken";
   const voiceKey = beatVoiceKey(scene);
   const drawn = lines.map((line) => (
-    <p key={line.key} {...{ [line.attr]: "" }}>
+    <p
+      key={line.key}
+      // The hero's own row says Ready on screen; the sentence stays for a screen reader.
+      className={line.attr === "data-battle-picked" ? "bt-visually-hidden" : undefined}
+      {...{ [line.attr]: "" }}
+    >
       {line.text}
     </p>
   ));
@@ -372,10 +420,20 @@ export function BattleScene({
               <div className="bt-battle-attack" data-battle-attack={scene.attack?.kind}>
                 <p data-attack-name="">{attack.name}</p>
                 <p data-attack-consequence="">{attack.consequence}</p>
+                {odds}
+              </div>
+            ) : (
+              odds
+            )}
+            {/* @bt-visual-ignore: the first strike is optional copy over the first choice */}
+            {firstStrike ? (
+              <div className="bt-battle-stance" data-stance={scene.firstStrike?.by}>
+                <strong>
+                  {scene.firstStrike?.by === "party" ? BATTLE_COPY.bold : BATTLE_COPY.onGuard}
+                </strong>
+                <p data-first-strike={scene.firstStrike?.by}>{firstStrike}</p>
               </div>
             ) : null}
-            {/* @bt-visual-ignore: the first strike is optional copy over the first choice */}
-            {firstStrike ? <p data-first-strike={scene.firstStrike?.by}>{firstStrike}</p> : null}
             {/* @bt-visual-ignore: the last round's line is optional copy over the choice */}
             {scene.stage === "choice" && !scene.beat && lastRound ? (
               <p data-last-round={lastRound.kind}>{lastRound.text}</p>
