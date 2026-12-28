@@ -27,11 +27,14 @@ afterEach(() => {
   logged.mockRestore();
 });
 
-async function open(reply: () => Response) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => (url === "/api/shadows" ? reply() : answer({}))),
+const stale = () =>
+  answer({ error: { code: "GF_SHADOW_STALE", message: "not saved: the painting changed." } }, 409);
+
+async function open(reply: () => Response, save: (body: string) => Response = () => answer({})) {
+  const fetched = vi.fn(async (url: string, init?: RequestInit) =>
+    url === "/api/shadows" ? reply() : save(String(init?.body)),
   );
+  vi.stubGlobal("fetch", fetched);
   const ctx = {
     packId: "base",
     row: { key: "assets:hall-bg", name: "hall-bg" },
@@ -39,11 +42,16 @@ async function open(reply: () => Response) {
     busy: false,
     notify: vi.fn(),
     afterWrite: vi.fn(),
-    run: async (_: string, job: () => Promise<void>) => job().then(() => true),
+    run: async (_: string, job: () => Promise<void>) =>
+      job().then(
+        () => true,
+        () => false,
+      ),
   } as unknown as EditorContext;
   await act(async () => {
     render(<ShadowStudies ctx={ctx} />);
   });
+  return fetched;
 }
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -81,6 +89,47 @@ describe("shadow studies", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save Hungry" }).disabled).toBe(
       false,
     );
+  });
+
+  it("says why a later look failed, keeps the draft and can try again", async () => {
+    let looks = 0;
+    await open(
+      () =>
+        ++looks === 2
+          ? answer({ error: { code: "GF_MEDIA_MISSING", message: "no file." } }, 404)
+          : answer(found()),
+      stale,
+    );
+    press("Hungry");
+    fireEvent.change(opacity(), { target: { value: "0.2" } });
+    await act(async () => press("Save Hungry"));
+    expect(screen.getByRole("alert").textContent).toContain("GF_MEDIA_MISSING");
+    expect(opacity().value).toBe("0.2");
+    await act(async () => press("Try again"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(opacity().value).toBe("0.2");
+  });
+
+  it("keeps what a changed mood was opened with when another tab saved it since", async () => {
+    const next = "b".repeat(64);
+    const theirs = { ...startShadow("furious", next), opacity: 0.1 };
+    let looks = 0;
+    let saves = 0;
+    const fetched = await open(
+      () => answer(++looks === 1 ? found() : { ...found({ furious: theirs }), painting: next }),
+      () => (++saves === 1 ? stale() : answer({})),
+    );
+    press("Furious");
+    fireEvent.change(opacity(), { target: { value: "0.9" } });
+    press("Hungry");
+    fireEvent.change(opacity(), { target: { value: "0.2" } });
+    await act(async () => press("Save Hungry"));
+    press(/^Furious/);
+    press("Use this shape on the new painting");
+    await act(async () => press("Save Furious"));
+    const sent = JSON.parse(String(fetched.mock.calls.at(-1)?.[1]?.body));
+    // Not `theirs`: the server then refuses and the author chooses.
+    expect(sent.opened).toBeNull();
   });
 
   it("says why the painting cannot be opened, with its code", async () => {

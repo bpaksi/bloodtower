@@ -46,15 +46,27 @@ const STEPS: Record<string, readonly [number, number]> = {
 const base = (found: OpenShadows, mood: Mood): Shadow =>
   found.shadows[mood] ?? startShadow(mood, found.painting);
 
-/** A fresh look at the pack keeps the drafts that have unsaved changes. */
-function follow(before: OpenShadows | null, found: OpenShadows, drafts: Drafts | null): Drafts {
-  return Object.fromEntries(
-    MOODS.map((mood) => {
-      const draft = drafts?.[mood];
-      const unsaved = draft && before && !sameShadow(draft.now, base(before, mood));
-      return [mood, unsaved ? draft : editingOf(base(found, mood))];
-    }),
-  ) as Drafts;
+type Studies = { found: OpenShadows; drafts: Drafts };
+
+/**
+ * A fresh look at the pack. A mood with unsaved changes keeps its draft and the saved shape it was
+ * opened with, so a shape saved elsewhere since is still a choice to make and never just replaced.
+ */
+function follow(before: Studies | null, fresh: OpenShadows): Studies {
+  const shadows = { ...fresh.shadows };
+  const drafts = {} as Drafts;
+  for (const mood of MOODS) {
+    const draft = before?.drafts[mood];
+    if (before && draft && !sameShadow(draft.now, base(before.found, mood))) {
+      const opened = before.found.shadows[mood];
+      if (opened) shadows[mood] = opened;
+      else delete shadows[mood];
+      drafts[mood] = draft;
+    } else {
+      drafts[mood] = editingOf(base(fresh, mood));
+    }
+  }
+  return { found: { ...fresh, shadows }, drafts };
 }
 
 /** A painting's own picture, or its shadow studies in its place. */
@@ -87,7 +99,7 @@ export function ShadowSwitch({ ctx, children }: { ctx: EditorContext; children: 
 }
 
 export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
-  const [state, setState] = useState<{ found: OpenShadows; drafts: Drafts } | null>(null);
+  const [state, setState] = useState<Studies | null>(null);
   const [problem, setProblem] = useState<Notice | null>(null);
   const [view, setView] = useState<View>("watching");
   const [picked, setPicked] = useState(0);
@@ -105,10 +117,7 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
         row: row.key,
       });
       setProblem(null);
-      setState((now) => ({
-        found,
-        drafts: follow(now?.found ?? null, found, now?.drafts ?? null),
-      }));
+      setState((now) => follow(now, found));
     } catch (error) {
       const notice = asNotice(error);
       console.error(`[${notice.code}] open shadows: ${notice.message}`);
@@ -143,20 +152,25 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
   };
   const kept = useKept(piece, parts, dirty);
 
-  if (!state) {
-    return problem ? (
-      <div className="card shadows" role="alert">
-        <p>
-          {problem.message} <span className="code">{problem.code}</span>
-        </p>
-        <button type="button" onClick={() => void load()}>
-          Try again
-        </button>
-      </div>
-    ) : (
-      <p className="muted" role="status">
-        Opening the painting…
+  // Also shown over an editor that is already open, when a later look fails.
+  const trouble = problem && (
+    <div className="card" role="alert">
+      <p>
+        {problem.message} <span className="code">{problem.code}</span>
       </p>
+      <button type="button" onClick={() => void load()}>
+        Try again
+      </button>
+    </div>
+  );
+
+  if (!state) {
+    return (
+      trouble || (
+        <p className="muted" role="status">
+          Opening the painting…
+        </p>
+      )
     );
   }
 
@@ -312,6 +326,7 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
           </button>
         ))}
       </div>
+      {trouble}
       <Recovery piece={piece} parts={parts} dirty={dirty} />
       {!kept && dirty && (
         <p role="status">This browser cannot keep a copy of unsaved work. Save before you leave.</p>
@@ -412,7 +427,7 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
                 setPicked(point + 1);
               }}
             >
-              Add point
+              Add point after
             </button>
             <button
               type="button"

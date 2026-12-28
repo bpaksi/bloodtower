@@ -328,7 +328,7 @@ export function FocusEditor(props: {
       </div>
       {inner !== undefined && slots && (
         <section
-          key={`${inner.row.key}:${JSON.stringify(inner.row.editValue ?? inner.row.value)}:${JSON.stringify({ ...ctx.authoring, tags: undefined, artDirection: undefined })}`}
+          key={`${inner.row.key}:${JSON.stringify(inner.row.editValue ?? inner.row.value)}:${JSON.stringify({ ...ctx.authoring, tags: undefined, artDirection: undefined, shadows: undefined })}`}
           aria-label={`Editing ${inner.row.id}`}
         >
           <button type="button" className="back" onClick={() => openRow(row.key)}>
