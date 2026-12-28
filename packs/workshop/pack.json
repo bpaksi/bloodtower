@@ -64,10 +64,10 @@
     "amb.campfire": {
       "type": "atomic",
       "kind": "ambient",
-      "file": "audio/campfire.m4a",
+      "file": "ambient/amb.campfire.m4a",
       "status": "draft",
       "prompt": "Seamless 60 s stereo loop. A small campfire outdoors at night, close: soft steady burn, uneven dry crackle, now and then a log settling. No wind, no music, no voices. Subtle under narration (-30 LUFS).",
-      "lore": "Not made yet. No pack has a fire sound."
+      "lore": "Synthesized from noise by sources/campfire-sound.mjs (#1347), not recorded. Nobody has listened to it yet."
     },
     "tower.wolves": {
       "type": "atomic",
