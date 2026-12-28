@@ -140,6 +140,25 @@ export const stageBeatSchema = z.strictObject({
 });
 export type StageBeatView = z.infer<typeof stageBeatSchema>;
 
+/**
+ * The room the heroes stand in (#1409, #1411, #1412): the last crawl, Tower or boss beat with
+ * pictures, kept while a Listen or a battle has the stage. Only the board has it, and only while
+ * a Tomb, the Tower or a battle is on. A board page from before it refuses a view that has it, so
+ * the TV reloads once after an update.
+ */
+export const stageRoomSchema = z.strictObject({
+  seq: stageBeatSchema.shape.seq,
+  packId: stageBeatSchema.shape.packId,
+  beat: stageBeatSchema.shape.beat,
+  ref: assetIdSchema,
+  /** The beat's phase: the Tower's level, a trap's kind or the boss's phase. */
+  phase: stageBeatSchema.shape.context.shape.phase,
+  picks: stageBeatSchema.shape.picks,
+  /** How long ago the host made it. A page that opens late joins it there. */
+  clock: z.strictObject({ elapsedMs: z.number().int().min(0) }),
+});
+export type StageRoomView = z.infer<typeof stageRoomSchema>;
+
 const placeStillSchema = z.strictObject({
   building: z.enum(["village", "bazaar", "citadel", "sanctuary"]),
   stillId: z.string().min(1).max(80),
@@ -1705,6 +1724,7 @@ export const boardViewPayloadSchema = z
     packedLine: packedLineSchema.nullable().optional(),
     /** The Beat Registry beat on the StagePlayer now (#952). Omitted until the first beat. */
     stage: stageBeatSchema.nullable().optional(),
+    stageRoom: stageRoomSchema.optional(),
   })
   .superRefine((value, ctx) => {
     refuseBoardContent(value, ctx);

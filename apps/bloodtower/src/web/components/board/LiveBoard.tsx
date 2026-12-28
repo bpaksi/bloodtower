@@ -32,7 +32,7 @@ import { CoreStoryBoard } from "./CoreStoryBoard";
 import { PackedLineScene } from "./PackedLineScene.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
-import { useStageTimeline } from "./stageTimeline.ts";
+import { useRoomBed, useStageTimeline } from "./stageTimeline.ts";
 
 /** How long the TV says good night before the landing comes back (#1189). */
 export const FAREWELL_MS = 9_000;
@@ -60,6 +60,7 @@ export function LiveBoard() {
   const seenPlay = useRef<SeenPlay>(undefined);
   const [packedLine, setPackedLine] = useState<PackedLine | null>(null);
 
+  const ownBed = useRoomBed();
   useEffect(() => {
     const opening =
       state.narration &&
@@ -69,13 +70,15 @@ export function LiveBoard() {
     audio.update(
       night
         ? { ambient: night, music: null }
-        : pickLayers({
-            screen: state.screen,
-            packId: audioPackId(state),
-            visual: isVisualMoment(state.narration),
-          }),
+        : ownBed
+          ? { ambient: null, music: null }
+          : pickLayers({
+              screen: state.screen,
+              packId: audioPackId(state),
+              visual: isVisualMoment(state.narration),
+            }),
     );
-  }, [audio, state]);
+  }, [audio, state, ownBed]);
 
   useEffect(() => {
     return bindStoryBoardAudioErrors((entry) => {

@@ -28,6 +28,8 @@ type Event = Parameters<typeof stepShell>[1];
 const towerSent: { capabilityId: string; params: Record<string, unknown> }[] = [];
 /** The beats and the Tower cues with their beats, in the order the steps made them (#1325). */
 const moments: { made: string[]; cues: string[][] }[] = [];
+/** The phase each of his beats is made in, for a pack that binds a timeline to it (#1412). */
+const phasesMade: string[] = [];
 
 const step = (state: ShellState, ...events: Event[]) => {
   let cursor = state;
@@ -40,6 +42,9 @@ const step = (state: ShellState, ...events: Event[]) => {
       ),
     });
     for (const effect of stepped.effects) {
+      if (effect.kind === "beat" && /^boss\.(reveal|phase_change)$/.test(effect.beat)) {
+        phasesMade.push(`${effect.beat} ${effect.context.phase}`);
+      }
       if (effect.kind === "tower-command") {
         towerSent.push({ capabilityId: effect.capabilityId, params: effect.params });
       }
@@ -514,8 +519,12 @@ describe("C5/08 The Warden on screen", () => {
   });
 
   it("EV-04, EV-15: one blow over both lines plays phases 2 and 3 in order, then The Warden falls, and the win is written once", () => {
+    phasesMade.length = 0;
     const fought = fightRound(towardTheFall());
+    // The round's result still shows him unchanged, so no phase beat is made before he is seen to turn.
+    expect(phasesMade).toEqual(["boss.reveal 1"]);
     const walked = walkBeats(fought);
+    expect(phasesMade).toEqual(["boss.reveal 1", "boss.phase_change 2", "boss.phase_change 3"]);
     expect(walked.seen[0]).toBe("round-won:1");
     expect(walked.seen.slice(1, 3)).toEqual(["boss-phase:2", "boss-phase:3"]);
     expect(walked.seen[3]).toBe("victory:3");

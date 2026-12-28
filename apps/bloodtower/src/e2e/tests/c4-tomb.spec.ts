@@ -28,6 +28,7 @@ import {
 import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
 import { expectUpperCornersClear, showErrorBanner } from "./support/ipadLayout.ts";
+import { beds, canvases, drawWithoutCard, intoStepsPacks, livePacks } from "./support/livePacks.ts";
 
 /**
  * C4/12 (the Tomb on screen) and C4/06 EV-14 and EV-17, through the real host. The group stands at
@@ -194,12 +195,17 @@ const grantWakeLock = async (page: Page) => {
 type Host = Awaited<ReturnType<typeof startAcceptanceHost>>;
 type Game = { session: Host; context: BrowserContext; pad: Page; board: Page };
 
-const openTable = async (browser: Browser, session: Host): Promise<Game> => {
+const openTable = async (
+  browser: Browser,
+  session: Host,
+  onBoard?: (board: Page) => Promise<void>,
+): Promise<Game> => {
   const context = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
   const pad = await context.newPage();
   const board = await context.newPage();
   await board.setViewportSize(BOARD_SIZE);
   await installBoardSocket(board);
+  await onBoard?.(board);
   await board.goto("/board");
   await installSessionSocketHook(pad);
   await installSendCounter(pad);
@@ -209,10 +215,11 @@ const openTable = async (browser: Browser, session: Host): Promise<Game> => {
   return { session, context, pad, board };
 };
 
-const hostFor = (testInfo: TestInfo, seed: string, databasePath?: string) =>
+const hostFor = (testInfo: TestInfo, seed: string, databasePath?: string, packsDir?: string) =>
   startAcceptanceHost(testInfo, {
     seed,
     databasePath,
+    ...(packsDir ? { packsDir } : {}),
     lanHost: () => "192.0.2.10",
     seatTogether: true,
     fakeWait: true,
@@ -223,8 +230,13 @@ const startGame = async (
   testInfo: TestInfo,
   seed: string,
   party: readonly string[],
+  packsDir?: string,
 ): Promise<Game> => {
-  const game = await openTable(browser, await hostFor(testInfo, seed));
+  const game = await openTable(
+    browser,
+    await hostFor(testInfo, seed, undefined, packsDir),
+    packsDir ? drawWithoutCard : undefined,
+  );
   const { pad, board, session } = game;
   await enterWithoutTower(pad);
   await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
@@ -527,14 +539,18 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
     const { pad, board } = game;
     try {
       await enterTomb(game);
-      // EV-01, #1191: the room fills the frame, with the plan in its upper right corner.
+      // EV-01, #1409: the plan on the left and the room on the right, side by side.
       await expect(tombLine(board, "title")).toHaveText("The barrow. Rooms found: 1.");
       const map = await board.locator("[data-tomb-map]").boundingBox();
       const view = await board.locator("[data-tomb] [data-view]").boundingBox();
       if (!map || !view) throw new Error("The room or its plan is not drawn.");
-      expect(map.x).toBeGreaterThan(view.x + view.width / 2);
-      expect(map.x + map.width).toBeLessThanOrEqual(view.x + view.width);
-      expect(map.y + map.height).toBeLessThan(view.y + view.height * 0.6);
+      expect(map.x + map.width).toBeLessThanOrEqual(view.x + 1);
+      expect(map.width).toBeGreaterThan(view.width * 0.5);
+      expect(view.width).toBeGreaterThan(map.width);
+      await expect(board.locator('[data-room="1"]')).toHaveAttribute(
+        "data-facing",
+        /north|east|south|west/,
+      );
       await expect(tombLine(board, "corridor")).toHaveText("A cold corridor. Three doors wait.");
       // EV-02: three corridor cards, each with its own presses, and Leave.
       await expect(deviceMain(pad).locator("[data-corridor]")).toHaveCount(3);
@@ -576,6 +592,96 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await tickUntil(game, () => shows(board, '[data-tomb-state="corridors"]'));
     } finally {
       await closeAll(game);
+    }
+  });
+
+  test("#1409, #1411: a room's own beat lives through a listen, a trap and a battle, with one bed", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const { seed, found } = findSeed(
+      "living",
+      `${hpSeed(SOLO, 10)}~test-battle:wounds=1`,
+      wayThroughEverything,
+    );
+    const packs = await livePacks();
+    const game = await startGame(browser, testInfo, seed, SOLO, packs.packsDir);
+    const { pad, board } = game;
+    const living = (beat: string) =>
+      board.locator(`[data-live-picture="${beat}"][data-live="playing"] [data-timeline]`);
+    const oneOfEach = async () => {
+      expect((await beds(board)).length).toBeLessThanOrEqual(1);
+      expect(await canvases(board)).toBeLessThanOrEqual(1);
+    };
+    try {
+      await enterTomb(game);
+      await expect(living("dungeon.enter")).toHaveCount(1, { timeout: 20_000 });
+      await expect.poll(() => beds(board)).toEqual(["amb.wild"]);
+      // The doors still stand in it, each open or walled as the plan has it.
+      await expect(board.locator("[data-bay][data-bay-open]")).toHaveCount(3);
+      await shoot(testInfo, "live-tomb", game);
+      await go(pad, found.listen, "listen");
+      await expect(tombLine(board, "listen-hint")).toBeVisible();
+      await expect(living("dungeon.enter")).toHaveCount(1);
+      await oneOfEach();
+      let room = 1;
+      for (const step of found.steps) {
+        await go(pad, step.direction, step.kind === "battle" ? "bold" : "guard");
+        if (step.kind === "exit") {
+          await expect(tombState(board, "exit")).toBeVisible({ timeout: 20_000 });
+          // Nothing is bound there: its still shows, and not the corridor's beat.
+          await expect(board.locator("[data-tomb] [data-live-picture]")).toHaveCount(0);
+          break;
+        }
+        room += 1;
+        if (step.kind === "trap") {
+          await expect(living("dungeon.trap")).toHaveCount(1, { timeout: 20_000 });
+        }
+        if (step.kind === "battle") {
+          await expect(board.locator("[data-foe-painting]")).toHaveAttribute(
+            "data-foe-art",
+            "cutout",
+            { timeout: 20_000 },
+          );
+          await expect(living("dungeon.corridor")).toHaveCount(1);
+          await expect(board.locator("[data-tomb-map]")).toBeVisible();
+          await shoot(testInfo, "live-tomb-battle", game);
+        }
+        await oneOfEach();
+        await tickUntil(game, () => shows(board, '[data-tomb-state="corridors"]'));
+        await expect(board.locator(`[data-room="${room}"][data-current]`)).toBeVisible();
+        // The trap does not stay behind on the TV.
+        await expect(living("dungeon.trap")).toHaveCount(0);
+        await expect(living("dungeon.corridor")).toHaveCount(1, { timeout: 20_000 });
+        await oneOfEach();
+      }
+    } finally {
+      await closeAll(game);
+      packs.remove();
+    }
+  });
+
+  test("#1409: the Tomb's bed is its own after a beat with the same sound", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const { seed } = findSeed("same-bed", hpSeed(SOLO, 10), () => true);
+    const packs = await intoStepsPacks();
+    const game = await startGame(browser, testInfo, seed, SOLO, packs.packsDir);
+    const { board } = game;
+    try {
+      const before = board.locator('.bt-stage-layer[data-beat="chapter.start"] [data-timeline]');
+      await expect(before).toHaveCount(1, { timeout: 20_000 });
+      await expect.poll(() => beds(board)).toEqual(["amb.wild", "signature"]);
+      await enterTomb(game);
+      await expect(board.locator('.bt-stage-layer[data-beat="dungeon.enter"]')).toHaveCount(1);
+      await expect.poll(() => beds(board)).toEqual(["amb.wild"]);
+      // Also once the other has faded away.
+      await expect(board.locator('audio[data-status="fading-out"]')).toHaveCount(0);
+      await holdsFor(1_000, async () => expect(await beds(board)).toEqual(["amb.wild"]));
+    } finally {
+      await closeAll(game);
+      packs.remove();
     }
   });
 

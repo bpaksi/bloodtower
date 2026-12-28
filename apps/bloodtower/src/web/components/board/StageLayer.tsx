@@ -21,7 +21,12 @@ import { createPortal } from "react-dom";
 import { reportAudioStartRefused } from "../../lib/audio/audioError.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
-import { type StageTimelineNow, setStageLine, setStageTimeline } from "./stageTimeline.ts";
+import {
+  type StageTimelineNow,
+  setRoomBed,
+  setStageLine,
+  setStageTimeline,
+} from "./stageTimeline.ts";
 
 /*
  * The Story board's StagePlayer (#956): the host resolves each engine beat against the bound
@@ -104,17 +109,36 @@ export function useLoadedStagePack(packId: string | null): LoadedStagePack | nul
   return packId !== null && current?.packId === packId ? current : null;
 }
 
-/** True while an inner stage beat is actively playing inside the bronze frame (#1365). */
-let stagePlaying = false;
+/**
+ * What plays inside the bronze frame now (#1365): the stage's beat, and each living picture a panel
+ * draws (#1403). The backdrop behind the frame rests while there is one.
+ */
+const playingNow = new Set<symbol>();
+const STAGE_BEAT = Symbol("stage beat");
 const stagePlayingListeners = new Set<() => void>();
 
-export function setStagePlaying(playing: boolean): void {
-  if (stagePlaying === playing) return;
-  stagePlaying = playing;
+const changePlaying = (change: () => void): void => {
+  const before = playingNow.size > 0;
+  change();
+  if (playingNow.size > 0 === before) return;
   for (const listener of stagePlayingListeners) listener();
+};
+
+export function setStagePlaying(playing: boolean): void {
+  changePlaying(() => {
+    if (playing) playingNow.add(STAGE_BEAT);
+    else playingNow.delete(STAGE_BEAT);
+  });
 }
 
-export const isStagePlaying = (): boolean => stagePlaying;
+/** One more picture plays inside the frame. The answer ends it. */
+export function holdStagePlaying(): () => void {
+  const own = Symbol("living picture");
+  changePlaying(() => playingNow.add(own));
+  return () => changePlaying(() => playingNow.delete(own));
+}
+
+export const isStagePlaying = (): boolean => playingNow.size > 0;
 
 export const subscribeStagePlaying = (listener: () => void) => {
   stagePlayingListeners.add(listener);
@@ -139,6 +163,17 @@ const withoutCaptionText = (
     ]),
   );
 
+/**
+ * One black dot over the whole stage: a held picture of the beat before would be drawn for nobody.
+ * Every library has it, because it is still on the stage as the beat after it comes on. No pack can
+ * have an asset of this name: `#` is not in the grammar of an id.
+ */
+export const PANEL_COVER = "#panel-cover";
+/** The cover alone, for a beat the story binds nothing to. */
+const COVER_BEAT = "#panel-beat";
+const BLACK =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='9'%3E%3Crect width='16' height='9'/%3E%3C/svg%3E";
+
 /** The library a compiled pack gives the StagePlayer, with its media on the host's pack route. */
 export const stageLibraryFor = (
   packId: string,
@@ -146,17 +181,22 @@ export const stageLibraryFor = (
   origin: string = pageServerOrigin(),
 ): StageLibrary => {
   const resolveUrl = (file: string) =>
-    `${origin}/packs/${encodeURIComponent(packId)}/media/${file
-      .split("/")
-      .map(encodeURIComponent)
-      .join("/")}`;
+    file === BLACK
+      ? file
+      : `${origin}/packs/${encodeURIComponent(packId)}/media/${file
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")}`;
   const batsAsset = manifest.assets["data.bats"];
   const batsUrl =
     batsAsset?.type === "atomic" && batsAsset.file !== undefined
       ? resolveUrl(batsAsset.file)
       : `${origin}${BASE_BATS_CONFIG_URL}`;
   return {
-    assets: withoutCaptionText(manifest.assets),
+    assets: {
+      ...withoutCaptionText(manifest.assets),
+      [PANEL_COVER]: { type: "atomic", kind: "image", file: BLACK },
+    },
     characters: manifest.characters,
     batsUrl,
     resolveUrl,
@@ -279,13 +319,67 @@ export const silentArrivalLibrary = (library: StageLibrary, ref: string | null):
   return { ...library, assets: { ...library.assets, [ref]: { ...chain, steps } } };
 };
 
+/**
+ * The beats whose pictures a panel draws in its own place: the Tomb's view, the Tower's, or a
+ * battle (`roomPicture.ts`). The stage plays their sound and lines only, so no scene is drawn twice.
+ */
+export const drawnByPanel = (beat: string): boolean =>
+  /^(dungeon|tower)\./.test(beat) ||
+  ["finale.approach", "battle.start", "boss.reveal", "boss.phase_change"].includes(beat);
+
+/**
+ * A panel's beat as the stage plays it: black in place of the pictures of a timeline, and of every one
+ * its endings lead to. The black lies behind the panel that draws them, and lets the picture before it
+ * go. A beat of steps, or one with nothing bound, begins with a step of black that takes no time.
+ */
+export const soundOnlyBeat = (
+  library: StageLibrary,
+  ref: string | null,
+): { library: StageLibrary; ref: string } => {
+  const assets: Record<string, RuntimeAsset> = { ...library.assets };
+  const start = ref === null ? undefined : planAsset(library, ref).timeline?.id;
+  if (ref === null || start === undefined) {
+    const asset = ref !== null && Object.hasOwn(assets, ref) ? assets[ref] : undefined;
+    const cover = { ref: PANEL_COVER, transition: "cut" as const, durationMs: 0 };
+    assets[COVER_BEAT] =
+      asset?.type === "chain"
+        ? { ...asset, steps: [cover, ...asset.steps] }
+        : {
+            type: "chain",
+            steps: ref === null ? [cover] : [cover, { ref, transition: "cut" as const }],
+          };
+    return { library: { ...library, assets }, ref: COVER_BEAT };
+  }
+  for (const id of beatsFrom(lookupIn(library), start)) {
+    const beat = assets[id];
+    if (beat?.type !== "timeline") continue;
+    assets[id] = {
+      ...beat,
+      clips: [
+        {
+          id: PANEL_COVER,
+          track: "picture",
+          ref: PANEL_COVER,
+          startMs: 0,
+          durationMs: beat.durationMs,
+        },
+        ...beat.clips.filter(
+          ({ track }) =>
+            track !== "picture" && track !== "camera" && track !== "visual" && track !== "mouth",
+        ),
+      ],
+    };
+  }
+  return { library: { ...library, assets }, ref };
+};
+
 /** What the board needs to know of the timeline that plays now. */
 const nowOf = (seq: number, timeline: Timeline): StageTimelineNow => {
   const { clips } = timeline;
   return {
     seq,
     lines: clips.some((clip) => clip.track === "dialogue"),
-    picture: clips.some((clip) => clip.track === "picture"),
+    picture: clips.some((clip) => clip.track === "picture" && clip.ref !== PANEL_COVER),
     line: null,
   };
 };
@@ -303,6 +397,106 @@ export const timelineNow = (
   if (plan?.timeline === undefined) return null;
   const at = positionAt(lookupIn(library), plan.timeline.id, elapsedMs);
   return nowOf(stage.seq, at?.timeline ?? plan.timeline.timeline);
+};
+
+/** An ambience or a music on the stage. */
+export type StageBed = {
+  readonly id: string;
+  /** It goes on from a beat before, or belongs to steps: the player keeps it from beat to beat. */
+  readonly kept: boolean;
+  /** Heard now: not one that is still to come, that ended, or that fades out. */
+  readonly sounds: boolean;
+};
+
+/**
+ * The ambiences and musics each step of a beat brings, in order. A timeline has no steps: its beds play
+ * in elements of their own.
+ */
+export const stepBedsOf = (
+  library: StageLibrary,
+  ref: string | null,
+): readonly (readonly string[])[] =>
+  ref === null
+    ? []
+    : planAsset(library, ref).steps.map(({ ambient, music }) =>
+        [ambient, music].flatMap((media) => media?.id ?? []),
+      );
+
+/**
+ * Whether a room's bed sounds now, and which of the beds on the stage are a room's. A bed is a room's
+ * when a panel's beat brought it, and it stays so under every later beat that lets it sound on. A beat
+ * whose own steps have brought the same sound by now (`brought`) takes it over: a road's becomes the
+ * Tomb's.
+ */
+export const roomBedsNow = (
+  held: ReadonlyMap<string, boolean>,
+  beat: string,
+  beds: readonly StageBed[],
+  brought: readonly string[] = [],
+): { held: ReadonlyMap<string, boolean>; sounds: boolean } => {
+  const now = new Map<string, boolean>();
+  let sounds = false;
+  for (const bed of beds) {
+    const before = brought.includes(bed.id) ? undefined : held.get(bed.id);
+    const room = (bed.kept ? before : undefined) ?? drawnByPanel(beat);
+    // One that fades out has no say over one of the same sound that is heard.
+    if (bed.sounds || (bed.kept && !now.has(bed.id))) now.set(bed.id, room);
+    else if (!now.has(bed.id) && before !== undefined) now.set(bed.id, before);
+    if (bed.sounds && room) sounds = true;
+  }
+  return { held: now, sounds };
+};
+
+const BEDS = ["ambient", "ambience", "music"]
+  .map((channel) => `audio[data-channel="${channel}"]`)
+  .join(", ");
+/** From one beat to the next a bed changes its element, which takes a moment to start. */
+const BED_GAP_MS = 300;
+
+/** Rests the TV's own bed while one of a room sounds on `layer`, by what its elements really do. */
+const watchRoomBeds = (
+  layer: HTMLElement,
+  /** The beat last given to the player, which may still be on the one before it. */
+  given: () => { readonly beat: string; readonly steps: readonly (readonly string[])[] } | null,
+): (() => void) => {
+  let held: ReadonlyMap<string, boolean> = new Map();
+  let gap: ReturnType<typeof setTimeout> | undefined;
+  const look = () => {
+    const player = layer.querySelector<HTMLElement>("[data-stage-player]")?.dataset;
+    const beat = player?.beat ?? "";
+    const beds = [...layer.querySelectorAll<HTMLAudioElement>(BEDS)].map((audio) => ({
+      id: audio.dataset.assetId ?? "",
+      kept: audio.dataset.status !== undefined,
+      sounds: audio.dataset.status !== "fading-out" && !audio.paused && audio.error === null,
+    }));
+    const latest = given();
+    // Only the steps up to the one that plays: a sound still to come is not this beat's yet.
+    const brought =
+      latest?.beat === beat ? latest.steps.slice(0, Number(player?.step ?? -1) + 1).flat() : [];
+    const next = roomBedsNow(held, beat, beds, brought);
+    held = next.held;
+    if (next.sounds) {
+      clearTimeout(gap);
+      gap = undefined;
+      setRoomBed(true);
+    } else gap ??= setTimeout(() => setRoomBed(false), BED_GAP_MS);
+  };
+  const seen = new MutationObserver(look);
+  seen.observe(layer, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["data-status", "data-beat", "data-step"],
+  });
+  // These do not bubble, but they can be caught on the way down.
+  const events = ["play", "pause", "ended", "error"] as const;
+  for (const event of events) layer.addEventListener(event, look, true);
+  look();
+  return () => {
+    seen.disconnect();
+    for (const event of events) layer.removeEventListener(event, look, true);
+    clearTimeout(gap);
+    setRoomBed(false);
+  };
 };
 
 export const logStageError = (
@@ -378,7 +572,10 @@ export function StageLayer({
   const pinned = useMemo(() => {
     if (!library || !stage || !picks) return null;
     const own = stage.context.game_start ? silentArrivalLibrary(library, stage.ref) : library;
-    return pinnedStageLibrary(own, picks);
+    const mine = pinnedStageLibrary(own, picks);
+    return drawnByPanel(stage.beat)
+      ? soundOnlyBeat(mine, stage.ref)
+      : { library: mine, ref: stage.ref };
   }, [library, seq]);
 
   const activeStageBeat =
@@ -410,29 +607,41 @@ export function StageLayer({
       : elapsedMs + performance.now() - atMs;
   };
 
-  const ref = stage?.ref ?? null;
   // Before the browser draws, so nothing of the beat before shows under this one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `elapsedNow` is read as the beat comes on, and not again.
   useLayoutEffect(() => {
     if (!pinned || seq === null) return;
-    setStageTimeline(timelineNow(pinned, { seq, ref }, elapsedNow()));
+    setStageTimeline(timelineNow(pinned.library, { seq, ref: pinned.ref }, elapsedNow()));
     return () => setStageTimeline(null);
-  }, [pinned, seq, ref]);
+  }, [pinned, seq]);
+
+  const [layerNode, setLayerNode] = useState<HTMLElement | null>(null);
+  const given = useRef<{ beat: string; steps: readonly (readonly string[])[] } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `pinned` is made anew for each beat.
+  useLayoutEffect(() => {
+    given.current =
+      stage && pinned ? { beat: stage.beat, steps: stepBedsOf(pinned.library, pinned.ref) } : null;
+  }, [pinned]);
+  useEffect(
+    () => (layerNode ? watchRoomBeds(layerNode, () => given.current) : undefined),
+    [layerNode],
+  );
 
   const slot = useSyncExternalStore(subscribeStageSlot, getStageSlot, getServerStageSlot);
 
   if (!stage || !pinned || loaded?.packId !== stage.packId) return null;
   const layer = (
     <div
+      ref={setLayerNode}
       className={slot ? "bt-stage-layer bt-stage-layer--framed" : "bt-stage-layer"}
       data-beat={stage.beat}
       data-binding={stage.binding ?? ""}
     >
       <StagePlayer
-        library={pinned}
+        library={pinned.library}
         beat={{
           id: stage.beat,
-          ref: stage.ref ?? undefined,
+          ref: pinned.ref ?? undefined,
           key: stage.seq,
           elapsedMs: elapsedNow(),
         }}
@@ -446,9 +655,9 @@ export function StageLayer({
           setStagePlaying(false);
           onMoment?.("ended", stage.seq);
         }}
-        onTimeline={(now) =>
-          setStageTimeline(now === undefined ? null : nowOf(stage.seq, now.timeline))
-        }
+        onTimeline={(now) => {
+          setStageTimeline(now === undefined ? null : nowOf(stage.seq, now.timeline));
+        }}
         onLine={(line) => {
           const caption = line?.captionId && loaded.manifest.assets[line.captionId];
           setStageLine(

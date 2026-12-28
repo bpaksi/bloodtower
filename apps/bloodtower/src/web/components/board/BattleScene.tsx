@@ -1,6 +1,6 @@
 "use client";
 
-import type { BattleScene as Scene } from "bloodtower-protocols";
+import type { BattleScene as Scene, StageRoomView } from "bloodtower-protocols";
 import { useEffect, useRef, useState } from "react";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
@@ -9,9 +9,11 @@ import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { BattleReward } from "./BattleReward";
 import { BOSS_COPY, BossPhaseCue, bossShakes } from "./BossPhase";
-import { FOE_COPY, FoePanel, joinNames } from "./FoePanel";
+import { type BattlePlace, FOE_COPY, FoePanel, joinNames } from "./FoePanel";
+import { HitCue } from "./HitCue.tsx";
 import { OutcomeVoice } from "./OutcomeVoice.tsx";
 import { RetreatResult } from "./RetreatResult";
+import { useRoomPicture } from "./roomPicture.ts";
 
 /** Copy table, C4/09 and C4/10 (Loremaster 2026-11-12). Words in braces are filled in by the app. */
 export const BATTLE_COPY = {
@@ -310,17 +312,23 @@ const useLastRound = (scene: Scene): { kind: string; text: string } | null => {
 export function BattleScene({
   scene,
   framed = true,
+  place = "road",
+  room = null,
   volume = 1,
   onLineEnd,
 }: {
   scene: Scene;
   /** False in the Tower's view half, where the scene has the half and not the frame (C5/07). */
   framed?: boolean;
+  place?: BattlePlace;
+  /** The host's room, when it is the one this battle stands in. */
+  room?: StageRoomView | null;
   /** The board's voice level, 0 to 1. */
   volume?: number;
   /** Sends a narration line's end to the host. False means it did not go. */
   onLineEnd?: ((lineId: string) => boolean) | undefined;
 }) {
+  const picture = useRoomPicture(room);
   const lines = stepLines(scene);
   const attack = scene.attack ? attackWords(scene.attack, Boolean(scene.foe.boss)) : null;
   const firstStrike = firstStrikeWords(scene);
@@ -356,7 +364,7 @@ export function BattleScene({
       data-boss-shake={bossShakes(scene) ? "" : undefined}
     >
       <div className="bt-battle-stage" role="status">
-        <FoePanel scene={scene} heading={onTop ? drawn : undefined}>
+        <FoePanel scene={scene} heading={onTop ? drawn : undefined} room={picture} place={place}>
           <div className="bt-battle-lines" data-battle-lines="">
             {/* DEC-979: the attack coming this round, before the iPads are asked. */}
             {/* @bt-visual-ignore: the attack stands on the "actions" look */}
@@ -389,6 +397,8 @@ export function BattleScene({
       </div>
       {/* @bt-visual-ignore: the phase sound has no picture; the shake is the "boss-phase" variant */}
       {scene.foe.boss ? <BossPhaseCue scene={scene} /> : null}
+      {/* @bt-visual-ignore: the hit sound has no picture */}
+      <HitCue scene={scene} volume={volume} />
       {/* @bt-visual-ignore: the voice draws nothing; it only plays the clip */}
       {voiceKey && scene.beat?.lineId ? (
         <OutcomeVoice

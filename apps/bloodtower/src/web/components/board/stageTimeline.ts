@@ -51,3 +51,19 @@ export const useStageTimeline = (): StageTimelineNow | null =>
     () => now,
     () => null,
   );
+
+let roomBed = false;
+
+/** A room's own ambience or music sounds on the stage, so the TV's signature bed rests (#1409). */
+export const setRoomBed = (on: boolean): void => {
+  if (on === roomBed) return;
+  roomBed = on;
+  for (const listener of listeners) listener();
+};
+
+export const useRoomBed = (): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => roomBed,
+    () => false,
+  );

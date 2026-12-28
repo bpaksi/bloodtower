@@ -1,12 +1,14 @@
 "use client";
 
-import type { TombScene } from "bloodtower-protocols";
+import type { StageRoomView, TombScene } from "bloodtower-protocols";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { questItemName } from "../../../engine/views/questItems.ts";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
+import { RoomLivePicture } from "./LivePicture.tsx";
+import { type RoomPicture, tombRoomOf, useRoomPicture } from "./roomPicture.ts";
 import { ScenePainting } from "./ScenePainting.tsx";
 
 /** Copy table, C4/12 (Loremaster 2026-11-12; the Signet rows Bob, 2026-12-03). Braces are filled in. */
@@ -175,13 +177,57 @@ function ListenSound({ heard }: { heard: TombScene["heard"] }) {
   );
 }
 
+const SIDES = ["north", "east", "south", "west"] as const;
+type Side = (typeof SIDES)[number];
+const BESIDE: Record<Side, { x: number; y: number }> = {
+  north: { x: 0, y: -1 },
+  east: { x: 1, y: 0 },
+  south: { x: 0, y: 1 },
+  west: { x: -1, y: 0 },
+};
+const TURN = { left: 3, ahead: 0, right: 1 } as const;
+
 /**
- * DEC-583, DEC-603: the 4×4 floor plan in the corner of the room: found rooms, the current one
- * glowing, doorways, the Exit. A room not yet found is not drawn, not even as an empty cell.
+ * The way the party faces: the way they came in, since left, ahead and right count from there
+ * (DEC-584). Each room is entered by one door, so the room that opens on this one says it. The
+ * entrance is entered from outside the plan, and there the open corridors say it. Null when neither
+ * does, and then the plan shows no arrow.
+ */
+export const tombFacing = (tomb: Pick<TombScene, "rooms" | "exit" | "corridors">): Side | null => {
+  const room = tomb.rooms.find((row) => row.current);
+  const here = room ?? (tomb.exit.current ? tomb.exit : undefined);
+  if (!here) return null;
+  for (const from of tomb.rooms) {
+    const side = from.doors.find(
+      (door) => from.x + BESIDE[door].x === here.x && from.y + BESIDE[door].y === here.y,
+    );
+    if (side) return side;
+  }
+  const open = tomb.corridors.filter((corridor) => corridor.open);
+  if (!room || open.length === 0) return null;
+  const fits = SIDES.filter((facing, at) => {
+    const behind = { x: here.x - BESIDE[facing].x, y: here.y - BESIDE[facing].y };
+    const outside = behind.x < 0 || behind.y < 0 || behind.x >= GRID || behind.y >= GRID;
+    const ways = open.map(({ direction }) => SIDES[(at + TURN[direction]) % SIDES.length]);
+    return (
+      outside &&
+      ways.length === room.doors.length &&
+      room.doors.every((door) => ways.includes(door))
+    );
+  });
+  return fits.length === 1 ? (fits[0] ?? null) : null;
+};
+
+/**
+ * DEC-583, DEC-603: the 4×4 floor plan beside the room, north up: found rooms, the current one
+ * glowing with an arrow the way the party faces, doorways, the Exit. A room not yet found is not
+ * drawn, not even as an empty cell.
  */
 function TombMap({ tomb }: { tomb: TombScene }) {
+  const facing = tombFacing(tomb);
   return (
     <section className="bt-tomb-map" data-tomb-map="" aria-label={TOMB_COPY.mapLabel}>
+      <p className="bt-tomb-map__title">{TOMB_COPY.mapLabel}</p>
       <div className="bt-tomb-grid">
         {CELLS.map(({ x, y }) => {
           const room = tomb.rooms.find((row) => row.x === x && row.y === y);
@@ -196,6 +242,7 @@ function TombMap({ tomb }: { tomb: TombScene }) {
                 data-room={room.number}
                 data-current={room.current ? "" : undefined}
                 data-doors={room.doors.join(" ")}
+                data-facing={room.current ? (facing ?? undefined) : undefined}
               >
                 <span className="bt-visually-hidden">
                   {room.number === 1 ? TOMB_COPY.entrance : TOMB_COPY.room(room.number)}
@@ -211,6 +258,7 @@ function TombMap({ tomb }: { tomb: TombScene }) {
               data-cell={key}
               data-exit=""
               data-current={tomb.exit.current ? "" : undefined}
+              data-facing={tomb.exit.current ? (facing ?? undefined) : undefined}
             >
               {TOMB_COPY.exitCell}
             </div>
@@ -251,10 +299,10 @@ function Corridors({ tomb }: { tomb: TombScene }) {
   );
 }
 
-function Trap({ trap }: { trap: NonNullable<TombScene["trap"]> }) {
+function Trap({ trap, live }: { trap: NonNullable<TombScene["trap"]>; live: ReactNode }) {
   return (
     <>
-      <TombPicture assetId={`painting.trap-${trap.kind}`} className="bt-tomb-still" />
+      {live ?? <TombPicture assetId={`painting.trap-${trap.kind}`} className="bt-tomb-still" />}
       <div className="bt-tomb-words">
         <p className="bt-tomb-shout" data-tomb-line="trap">
           {TOMB_COPY.trap}
@@ -280,16 +328,33 @@ const descentLine = (tomb: TombScene): string | undefined =>
   tomb.roomsFound === 1 && !tomb.heard ? tombWords(tomb.questId).descent : undefined;
 
 /** What the room in front of the group shows (DEC-584, DEC-592), filling the frame. */
-function TombView({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
+function TombView({
+  tomb,
+  picture,
+  battle,
+}: {
+  tomb: TombScene;
+  /** The room's own beat, when the story has one. Its stills show without it. */
+  picture: RoomPicture | null;
+  battle: ReactNode;
+}) {
+  const live = picture ? (
+    <RoomLivePicture
+      picture={picture}
+      under={<ScenePainting file={picture.still} code={TOMB_PICTURE} still />}
+    />
+  ) : null;
   const descent = tomb.view === "corridors" ? descentLine(tomb) : undefined;
   return (
     <div
       className="bt-tomb-view"
       data-view={tomb.view}
+      data-room-beat={picture?.beat}
       data-descent={descent === undefined ? undefined : ""}
     >
       {tomb.view === "corridors" ? (
         <>
+          {live}
           <Corridors tomb={tomb} />
           {tomb.heard ? (
             <div className="bt-tomb-words">
@@ -304,7 +369,7 @@ function TombView({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
       ) : null}
       {tomb.view === "threshold" ? (
         <>
-          <TombPicture assetId="painting.keep-sealed-door" className="bt-tomb-still" />
+          {live ?? <TombPicture assetId="painting.keep-sealed-door" className="bt-tomb-still" />}
           {tombWords(tomb.questId).threshold ? (
             <div className="bt-tomb-words" role="status">
               <p data-tomb-line="threshold">{tombWords(tomb.questId).threshold}</p>
@@ -312,8 +377,9 @@ function TombView({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
           ) : null}
         </>
       ) : null}
-      {tomb.view === "trap" && tomb.trap ? <Trap trap={tomb.trap} /> : null}
-      {/* The foe comes out of the crypt's own dark, not out of the country it is painted in. */}
+      {tomb.view === "trap" && tomb.trap ? <Trap trap={tomb.trap} live={live} /> : null}
+      {/* The foe comes out of the crypt's own dark, not out of the country it is painted in. The
+          battle draws the room's beat itself, since the foe stands in it (`FoePanel.tsx`). */}
       {tomb.view === "battle" ? (
         <>
           <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="crypt" />
@@ -322,7 +388,7 @@ function TombView({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
       ) : null}
       {tomb.view === "signet" && tomb.signet ? (
         <>
-          <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="dark" />
+          {live ?? <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="dark" />}
           <div className="bt-tomb-words" data-signet-reveal="" role="status">
             <TombPicture assetId={`item.${tomb.signet.item}`} className="bt-tomb-item" />
             <p className="bt-tomb-shout" data-reveal-item={tomb.signet.item}>
@@ -334,7 +400,7 @@ function TombView({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
       ) : null}
       {tomb.view === "exit" ? (
         <>
-          <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="daylight" />
+          {live ?? <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="daylight" />}
           <div className="bt-tomb-words">
             <p className="bt-tomb-shout" data-tomb-line="exit">
               {tombWords(tomb.questId).exit}
@@ -379,11 +445,21 @@ function TombState({ tomb }: { tomb: TombScene }) {
 }
 
 /**
- * The Tomb on the TV (C4/12, #1191): the room the party stands in fills the frame, and its floor
- * plan sits in the corner through every view, a trap and a battle too, so nobody loses their place
- * (DEC-583, DEC-592). Display only: every choice is on the iPads.
+ * The Tomb on the TV (C4/12, #1191, #1409): its floor plan on the left and the room the party stands
+ * in on the right. The plan stays through every view, a trap and a battle too, so nobody loses their
+ * place (DEC-583, DEC-592). Display only: every choice is on the iPads.
  */
-export function TombBoard({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
+export function TombBoard({
+  tomb,
+  room = null,
+  battle,
+}: {
+  tomb: TombScene;
+  /** The host's room. It shows only in the view it belongs to. */
+  room?: StageRoomView | null | undefined;
+  battle: ReactNode;
+}) {
+  const picture = useRoomPicture(tombRoomOf(tomb, room));
   return (
     <section
       {...screenMark(TOMB_SCREEN, tomb.view, {
@@ -398,8 +474,8 @@ export function TombBoard({ tomb, battle }: { tomb: TombScene; battle: ReactNode
       data-trap-line={tomb.trap?.wait?.lineId ?? undefined}
     >
       <ListenSound heard={tomb.heard} />
-      <TombView tomb={tomb} battle={battle} />
       <TombMap tomb={tomb} />
+      <TombView tomb={tomb} picture={picture} battle={battle} />
       <TombState tomb={tomb} />
     </section>
   );

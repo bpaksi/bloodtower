@@ -94,10 +94,10 @@ describe("beats from a step (#954)", () => {
 
   it("a named character boss: reveal on its first battle, a phase change, then the defeat", () => {
     const { play, groupId } = setUp();
-    const battle = (phases: number) => ({
+    const battle = (phase: number) => ({
       serial: "b-1",
       boss: "warden",
-      phases,
+      phase,
       quest: "lost-cairn",
       questType: null,
       spaceId: "N-lodestone-mountains",
@@ -105,7 +105,7 @@ describe("beats from a step (#954)", () => {
     const idle = snapshotOf(play, {
       groups: { [groupId]: { spaceId: "N-lodestone-mountains", inside: false } },
     });
-    const started = { ...idle, battle: battle(0) };
+    const started = { ...idle, battle: battle(1) };
     const start = beatsBetween(shell, idle, started);
     expect(start.map((beat) => beat.beat)).toEqual(["boss.reveal", "battle.start"]);
     expect(start[0]?.context).toMatchObject({
@@ -113,10 +113,11 @@ describe("beats from a step (#954)", () => {
       quest: "lost-cairn",
       kingdom: "N",
       terrain: "mountains",
+      phase: "1",
       first_visit: true,
     });
 
-    const phased = { ...started, battle: battle(1) };
+    const phased = { ...started, battle: battle(2) };
     const phase = beatsBetween(shell, started, phased);
     expect(phase.map((beat) => beat.beat)).toEqual(["boss.phase_change"]);
     expect(phase[0]?.context).toMatchObject({ boss: "warden", phase: "2" });
@@ -126,7 +127,7 @@ describe("beats from a step (#954)", () => {
     expect(end.map((beat) => beat.beat)).toEqual(["battle.victory", "boss.defeat"]);
 
     // A second fight with the same boss is no first reveal.
-    const rematch = { ...idle, battle: { ...battle(0), serial: "b-2" } };
+    const rematch = { ...idle, battle: { ...battle(1), serial: "b-2" } };
     expect(beatsBetween(shell, won, rematch)[0]?.context.first_visit).toBe(false);
   });
 
@@ -136,7 +137,7 @@ describe("beats from a step (#954)", () => {
       battle: {
         serial: "b-1",
         boss: null,
-        phases: 0,
+        phase: 1,
         quest: null,
         questType: null,
         spaceId: null,
@@ -163,6 +164,7 @@ describe("beats from a step (#954)", () => {
       "chapter.start",
       "day.dawn",
       "finale.approach",
+      "tower.door",
       "seal.break",
       "finale.choice",
       "finale.ending",
@@ -238,6 +240,13 @@ describe("beats from a step (#954)", () => {
       "dungeon.corridor",
     ]);
 
+    // Through the trap, or back from the guardian, in the same room: its doors show again (#1409).
+    const throughSnap = snapshotOf(play, { tomb: { ...tombBase, at: "1", step: "room" } });
+    expect(beatsBetween(shell, trapRoomSnap, throughSnap).map((beat) => beat.beat)).toEqual([
+      "dungeon.corridor",
+    ]);
+    expect(beatsBetween(shell, throughSnap, throughSnap)).toEqual([]);
+
     // Threshold before the guardian, then signet after victory, then exit.
     const thresholdSnap = snapshotOf(play, {
       tomb: { ...tombBase, at: "2", step: "threshold" },
@@ -264,16 +273,16 @@ describe("beats from a step (#954)", () => {
     expect(exitBeats[0]?.context).toMatchObject({ quest: "barrow", first_visit: true });
   });
 
-  it("Tower assault: keeps finale.approach last on door entry, emits non-door resume beats, and emits level-scoped transitions", () => {
+  it("Tower assault: names the room after finale.approach on every entry and emits level-scoped transitions", () => {
     const { play } = setUp();
     const idle = snapshotOf(play);
     const basementDoor = snapshotOf(play, {
       tower: { level: "basement", view: "door", roomKey: "0-0" },
     });
-    // Entering at a door keeps finale.approach as the step's last beat so it reaches the TV.
+    // Which of the two has the stage is the host's to say (server/core/stageRoom.test.ts).
     const entered = beatsBetween(shell, idle, basementDoor);
-    expect(entered.map((beat) => beat.beat)).toEqual(["finale.approach"]);
-    expect(entered.at(-1)?.beat).toBe("finale.approach");
+    expect(entered.map((beat) => beat.beat)).toEqual(["finale.approach", "tower.door"]);
+    expect(entered.at(-1)?.context).toMatchObject({ phase: "basement", first_visit: true });
 
     // Re-entering directly onto pending stairs or the opened Warden room follows with that beat.
     const resumeStairs = beatsBetween(

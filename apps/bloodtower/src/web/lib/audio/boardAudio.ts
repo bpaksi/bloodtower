@@ -24,6 +24,8 @@ export const TEST_CLIPS: Record<Channel, { file: AudioFile; seconds: number }> =
 export interface BtAudioHook {
   readonly contextState: AudioContextState | null;
   readonly ambientPlaying: boolean;
+  /** The bed the board asks for now, heard or not. */
+  readonly bed: string | null;
   readonly gains: Levels;
   /** The landing's sound switch is off. */
   readonly muted: boolean;
@@ -91,6 +93,11 @@ export class BoardAudio {
   /** True once the ambient bed's source has started and the layer is still on. */
   get ambientPlaying(): boolean {
     return this.ambientAudible && this.mixer?.current().ambient != null;
+  }
+
+  /** The file of the ambient layer the board last asked for. */
+  get bed(): string | null {
+    return this.pending?.ambient?.url ?? null;
   }
 
   /** Channel gains. Stored levels stand in until the context exists. */
@@ -361,6 +368,9 @@ export const installBtAudioHook = (audio: BoardAudio): void => {
     },
     get ambientPlaying() {
       return audio.ambientPlaying;
+    },
+    get bed() {
+      return audio.bed;
     },
     get gains() {
       return audio.gainValues();

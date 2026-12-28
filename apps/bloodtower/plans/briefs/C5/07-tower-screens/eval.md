@@ -106,7 +106,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: Gamewright's brief check, Q8.
 - Method: playwright
 - How: clear the tower level's rooms 1 and 2 and open the last room (The Warden's), with 1 move left and then with 0.
-- Pass evidence: the iPad shows the normal Tower room panel: the room name, **Fight** and **Retreat**; with 0 moves left only **Fight** shows (DEC-687). The board shows the level map left and The Warden's phase-1 painting (`foe.warden~phase-1`) in the room-view half. Fight starts The Warden's battle, which hands to the round picker (C4 10) and C5/08's screens.
+- Pass evidence: the iPad shows the normal Tower room panel: the room name, **Fight** and **Retreat**; with 0 moves left only **Fight** shows (DEC-687). The TV shows The Warden's phase-1 painting (`foe.warden~phase-1`) over its whole width, his head in the frame, and no level map (#1412). Fight starts The Warden's battle, which hands to the round picker (C4 10) and C5/08's screens.
 - Fails if: the panel shows only Retreat or End turn, Retreat is offered with no move, the board shows another painting or a blank half, or Fight does nothing.
 
 ## Assumptions surfaced

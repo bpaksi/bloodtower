@@ -1,8 +1,11 @@
 "use client";
 
 import type { BattleScene } from "bloodtower-protocols";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
+import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { BOSS_COPY } from "./BossPhase.tsx";
+import { atmosphereLibrary, LivePicture, RoomLivePicture } from "./LivePicture.tsx";
+import { foeInRoom, type RoomPicture } from "./roomPicture.ts";
 import { ScenePainting } from "./ScenePainting.tsx";
 
 /** A foe painting could not be loaded. Logged and toasted on the Story board (decision 0003). */
@@ -51,6 +54,97 @@ export const foePainting = (foe: BattleScene["foe"]): { key: string; file: strin
   return { key: `level-${level}`, file: foePaintingFile(level) };
 };
 
+/** Where a fight stands: out on the road, or in a room underground. */
+export type BattlePlace = "road" | "tomb" | "tower";
+
+/**
+ * The foe's picture (#1403, #1411), the first of these the pack has:
+ * - `cutout`: his transparent picture, standing in the room's own beat;
+ * - `room`: in a Tomb or the Tower, his painting with its sky taken away, over the room's beat;
+ * - `painting`: his painting alone, with mist over it, and sparks underground and round the Warden.
+ * The Warden and a guardian keep their own paintings. The Warden's phase may have a beat of its own.
+ */
+function FoeArt({
+  foe,
+  room,
+  place,
+}: {
+  foe: BattleScene["foe"];
+  room: RoomPicture | null;
+  place: BattlePlace;
+}) {
+  const { key, file } = foePainting(foe);
+  const guardian = key.startsWith("guardian");
+  const sparks = place !== "road" || Boolean(foe.boss);
+  const library = useMemo(
+    () => (file ? atmosphereLibrary(packStillImageUrl(file), sparks) : null),
+    [file, sparks],
+  );
+  const isBoss = Boolean(foe.boss);
+  const headOf = useMemo(
+    () => (file && isBoss ? [packStillImageUrl(file)] : undefined),
+    [file, isBoss],
+  );
+  const painting = file ? <ScenePainting file={file} code={FOE_PAINTING} /> : null;
+  const figure = (art: string, picture: ReactNode) => (
+    <figure
+      className="bt-foe-painting"
+      data-foe-painting={key}
+      data-foe-art={art}
+      aria-hidden="true"
+    >
+      {picture}
+    </figure>
+  );
+  const roomStill = room ? <ScenePainting file={room.still} code={FOE_PAINTING} still /> : null;
+  const inRoom = (
+    <>
+      {roomStill}
+      <div className="bt-foe-figure">{painting}</div>
+    </>
+  );
+  const cutout = foeInRoom(foe, room, guardian);
+  if (room && cutout) {
+    return figure(
+      "cutout",
+      <RoomLivePicture
+        picture={room}
+        foe={cutout}
+        under={roomStill}
+        fallback={place === "road" ? painting : inRoom}
+      />,
+    );
+  }
+  if (room && foe.boss) {
+    return figure(
+      "beat",
+      <RoomLivePicture picture={room} head under={roomStill} fallback={painting} />,
+    );
+  }
+  if (room && !guardian && place !== "road") {
+    return figure(
+      "room",
+      <>
+        <RoomLivePicture picture={room} under={roomStill} />
+        <div className="bt-foe-figure">{painting}</div>
+      </>,
+    );
+  }
+  return figure(
+    "painting",
+    library && file ? (
+      <LivePicture
+        id={`foe-${key}`}
+        playKey={file}
+        library={library}
+        beatRef="beat"
+        headOf={headOf}
+        under={painting}
+      />
+    ) : null,
+  );
+}
+
 /** Hit points at or under a third: one more hit may drop the hero, so the bar says so. */
 const inDanger = (hp: { hp: number; max: number }): boolean => hp.hp > 0 && hp.hp * 3 <= hp.max;
 
@@ -66,14 +160,18 @@ const inDanger = (hp: { hp: number; max: number }): boolean => hp.hp > 0 && hp.h
 export function FoePanel({
   scene,
   heading,
+  room = null,
+  place = "road",
   children,
 }: {
   scene: BattleScene;
   heading?: ReactNode;
+  /** The beat of the place they fight in, when the story has one. */
+  room?: RoomPicture | null;
+  place?: BattlePlace;
   children?: ReactNode;
 }) {
   const { foe } = scene;
-  const { key, file: painting } = foePainting(foe);
   const beat = scene.beat?.kind === "round-lost" ? scene.beat : null;
   /** The hit this hero took on the lost round now shown, or null: a Sweep strikes several. */
   const hitOn = (heroId: string): number | null =>
@@ -93,9 +191,7 @@ export function FoePanel({
       data-foe-cards-left={foe.boss?.cardsLeft}
       data-foe-rends-left={foe.boss?.rendsLeft}
     >
-      <figure className="bt-foe-painting" data-foe-painting={key} aria-hidden="true">
-        {painting ? <ScenePainting file={painting} code={FOE_PAINTING} /> : null}
-      </figure>
+      <FoeArt foe={foe} room={room} place={place} />
       {/* The name and the bar say this on screen; the line is for a screen reader. */}
       {/* @bt-visual-ignore: the round beats and the steps without a heading, named by their variant */}
       {!heading || bossResult ? (

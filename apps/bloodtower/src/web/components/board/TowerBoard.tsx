@@ -1,14 +1,17 @@
 "use client";
 
-import type { TOWER_VIEWS, TowerScene } from "bloodtower-protocols";
-import { type ReactNode, useState } from "react";
+import type { StageRoomView, TOWER_VIEWS, TowerScene } from "bloodtower-protocols";
+import { type ReactNode, useMemo, useState } from "react";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { HeroIcon } from "../HeroIcon.tsx";
 import { DialogFrame } from "./DialogFrame";
-import { FOE_PAINTING } from "./FoePanel.tsx";
+import { FOE_PAINTING, wardenPaintingFile } from "./FoePanel.tsx";
+import { atmosphereLibrary, LivePicture, RoomLivePicture } from "./LivePicture.tsx";
+import { type RoomPicture, towerRoomOf, useRoomPicture } from "./roomPicture.ts";
+import { ScenePainting } from "./ScenePainting.tsx";
 
 type Kind = NonNullable<TowerScene["rooms"][number]["kind"]>;
 
@@ -66,8 +69,8 @@ export const TOWER_SCREEN = defineScreen({
 /** A Tower painting could not be loaded. Logged and toasted (decision 0003). */
 export const TOWER_PICTURE = "tower-picture";
 
-/** The door's and the trap's room view (#935, Bob 2026-12-08). */
-const ROOM_PAINTING = "painting.keep-crypt~left-corridor";
+/** What a room shows while the story has no beat for it: the Tower, darker the lower they stand. */
+const ROOM_PAINTING = "painting.ch3-the-tower.webp";
 
 /** The map half's backdrop, by level: 1 basement, 2 main, 3 top. */
 const MAP_PAINTINGS = [
@@ -142,10 +145,8 @@ function LevelMap({ tower }: { tower: TowerScene }) {
           </div>
         ))}
       </div>
-      {/* The trap's view and a battle's panel list the heroes with their hit points, so they show once.
-          The Warden's room has no Rest and no climb, so no eval reads hit points there (C5/07 EV-05, EV-11),
-          and the mockup tab draws no list. */}
-      {tower.view === "trap" || tower.view === "battle" || tower.view === "warden" ? null : (
+      {/* The trap's view and a battle's panel list the heroes with their hit points, so they show once. */}
+      {tower.view === "trap" || tower.view === "battle" ? null : (
         <div className="bt-tower-group">
           <HitPoints heroes={tower.heroes} />
         </div>
@@ -155,30 +156,53 @@ function LevelMap({ tower }: { tower: TowerScene }) {
 }
 
 /** The Warden's phase-1 painting, shown in their room before the fight (C5/07 EV-14). */
-export const WARDEN_PAINTING = "foe.warden~phase-1.webp";
+export const WARDEN_PAINTING = wardenPaintingFile(1);
 
-function WardenPainting() {
-  const src = packStillImageUrl(WARDEN_PAINTING);
+/** The Warden before the fight: his arrival's own beat, or his painting with mist and sparks. */
+function WardenPainting({ picture }: { picture: RoomPicture | null }) {
+  const library = useMemo(() => atmosphereLibrary(packStillImageUrl(WARDEN_PAINTING), true), []);
+  const headOf = useMemo(() => [packStillImageUrl(WARDEN_PAINTING)], []);
+  const painting = <ScenePainting file={WARDEN_PAINTING} code={FOE_PAINTING} />;
   return (
     <figure
       className="bt-tower-painting"
       data-tower-painting="foe.warden~phase-1"
       aria-hidden="true"
     >
-      {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
-      <img
-        src={src}
-        alt=""
-        onError={() => {
-          void reportPageLog({
-            level: "error",
-            code: FOE_PAINTING,
-            message: `The foe painting ${WARDEN_PAINTING} could not be loaded from ${src}.`,
-            source: "board",
-          });
-        }}
-      />
+      {picture ? (
+        <RoomLivePicture
+          picture={picture}
+          head
+          under={<ScenePainting file={picture.still} code={TOWER_PICTURE} still />}
+          fallback={painting}
+        />
+      ) : (
+        <LivePicture
+          id="warden-arrival"
+          playKey="warden"
+          library={library}
+          beatRef="beat"
+          headOf={headOf}
+          under={painting}
+        />
+      )}
     </figure>
+  );
+}
+
+/** The room in front of the group: the level's own beat for it, or the Tower's still. */
+function RoomArt({ tower, picture }: { tower: TowerScene; picture: RoomPicture | null }) {
+  return (
+    <div className="bt-tower-room-art" data-tower-room={picture ? picture.beat : "still"}>
+      {picture ? (
+        <RoomLivePicture
+          picture={picture}
+          under={<ScenePainting file={picture.still} code={TOWER_PICTURE} still />}
+        />
+      ) : (
+        <ScenePainting file={ROOM_PAINTING} code={TOWER_PICTURE} grade={tower.levelName} />
+      )}
+    </div>
   );
 }
 
@@ -191,16 +215,21 @@ function Line({ id, children }: { id: string; children: ReactNode }) {
 }
 
 /** UI-066, the view half: the room in front of the group. */
-function RoomView({ tower, battle }: { tower: TowerScene; battle: ReactNode }) {
+function RoomView({
+  tower,
+  picture,
+  battle,
+}: {
+  tower: TowerScene;
+  picture: RoomPicture | null;
+  battle: ReactNode;
+}) {
   return (
-    <div className="bt-tomb-view" data-view={tower.view}>
+    <div className="bt-tomb-view" data-view={tower.view} data-room-beat={picture?.beat}>
       {tower.view === "door" && tower.roomsFound === 0 ? (
         <Line id="opening">{TOWER_COPY.opening}</Line>
       ) : null}
-      {tower.view === "door" || tower.view === "trap" ? (
-        <TowerPicture assetId={ROOM_PAINTING} className="bt-tower-room-art" />
-      ) : null}
-      {tower.view === "warden" ? <WardenPainting /> : null}
+      {tower.view === "battle" ? null : <RoomArt tower={tower} picture={picture} />}
       {tower.view === "trap" ? (
         <>
           <div data-tower-line="trap">
@@ -225,11 +254,22 @@ function RoomView({ tower, battle }: { tower: TowerScene; battle: ReactNode }) {
 /**
  * The Tower on the Story board (C5/07, UI-066): the Tomb's two halves, the level's room map and the
  * room view, both on one parchment card. A battle takes the view half and draws its panel there
- * without a frame of its own (the "Guard battle" mockup tab). The Warden's battle is the exception:
- * the board draws it as a card of its own, and no Tower (C5/08; `CoreStoryBoard.tsx`).
+ * without a frame of its own (the "Guard battle" mockup tab). The Warden is the exception: their room
+ * takes the whole TV with no floor plan (#1412), and the board draws their battle as a scene of its
+ * own, and no Tower (C5/08; `CoreStoryBoard.tsx`).
  * Display only: every choice is on the iPads.
  */
-export function TowerBoard({ tower, battle }: { tower: TowerScene; battle: ReactNode }) {
+export function TowerBoard({
+  tower,
+  room = null,
+  battle,
+}: {
+  tower: TowerScene;
+  /** The host's room. It shows only in the view and on the level it belongs to. */
+  room?: StageRoomView | null | undefined;
+  battle: ReactNode;
+}) {
+  const picture = useRoomPicture(towerRoomOf(tower, room));
   const halves = (
     <div className="bt-tomb-halves">
       <div className="bt-tomb-half" data-level={tower.level}>
@@ -240,7 +280,7 @@ export function TowerBoard({ tower, battle }: { tower: TowerScene; battle: React
       </div>
       <div className="bt-tomb-half">
         <p className="bt-label">{TOWER_COPY.view}</p>
-        <RoomView tower={tower} battle={battle} />
+        <RoomView tower={tower} picture={picture} battle={battle} />
       </div>
     </div>
   );
@@ -267,11 +307,18 @@ export function TowerBoard({ tower, battle }: { tower: TowerScene; battle: React
       data-tower={tower.groupId}
       data-tower-state={tower.view}
     >
-      <DialogFrame className="bt-tomb-page">
-        <FightTowerMark />
-        {halves}
-        {state}
-      </DialogFrame>
+      {tower.view === "warden" ? (
+        <>
+          <WardenPainting picture={picture} />
+          {state}
+        </>
+      ) : (
+        <DialogFrame className="bt-tomb-page">
+          <FightTowerMark />
+          {halves}
+          {state}
+        </DialogFrame>
+      )}
     </section>
   );
 }

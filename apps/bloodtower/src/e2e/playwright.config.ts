@@ -50,6 +50,7 @@ const ignored = [
 const desktopOnlySpecs = [
   "**/a1-demo-playback.spec.ts",
   "**/beat-shots.spec.ts",
+  "**/rooms.spec.ts",
   "**/c2-play-again.spec.ts",
   "**/c2-session-enter.spec.ts",
   "**/c2-session-screen.spec.ts",
@@ -120,9 +121,11 @@ export default defineConfig({
       use: { browserName: "chromium", viewport: { width: 1440, height: 900 } },
     },
     {
-      // iOS-style engine, scoped to the hydration guard (#414) and the iPad hunter pick (#1096).
+      // iOS-style engine, scoped to the hydration guard (#414), the iPad hunter pick (#1096) and
+      // the live rooms on the TV, the Tomb's own spec among them (#1409, #1412).
       name: "webkit",
-      testMatch: ["**/join-hydration.spec.ts", "**/ipad-hunter-pick.spec.ts"],
+      // biome-ignore format: scripts/e2e-target.mjs reads this list from one line.
+      testMatch: ["**/join-hydration.spec.ts", "**/ipad-hunter-pick.spec.ts", "**/rooms.spec.ts", "**/c4-tomb.spec.ts"],
       use: {
         browserName: "webkit",
         viewport: { width: 390, height: 844 },

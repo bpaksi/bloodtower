@@ -9,14 +9,27 @@ import {
 } from "bloodtower-protocols";
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pushErrorToast } from "../../lib/errorToasts.ts";
 import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { BattleHorn, BattleScene, beatLine, nextHornPlay } from "./BattleScene.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
 import { FOE_PAINTING, FoePanel, foePaintingFile } from "./FoePanel.tsx";
-import { failPainting, isUnpainted, paintingSrc, ScenePainting } from "./ScenePainting.tsx";
+import { failPainting, isUnpainted, paintingSrc } from "./ScenePainting.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
+
+/** Every painting drawn, with the file and the code it was asked for. */
+const drawn = vi.hoisted(() => [] as { file: string; code: string }[]);
+vi.mock("./ScenePainting.tsx", async (original) => {
+  const real = await original<typeof import("./ScenePainting.tsx")>();
+  return {
+    ...real,
+    ScenePainting: (props: Parameters<typeof real.ScenePainting>[0]) => {
+      drawn.push(props);
+      return real.ScenePainting(props);
+    },
+  };
+});
 
 /** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
 
@@ -582,16 +595,6 @@ const findImages = (
   return out;
 };
 
-const findElements = (node: ReactNode, type: unknown): ReactElement<Record<string, unknown>>[] => {
-  if (Array.isArray(node)) return node.flatMap((child) => findElements(child, type));
-  if (!node || typeof node !== "object" || !("props" in node)) return [];
-  const element = node as ReactElement<Record<string, unknown>>;
-  return [
-    ...(element.type === type ? [element] : []),
-    ...findElements(element.props.children as ReactNode, type),
-  ];
-};
-
 describe("#827 decision 0003: failed board images log an error and toast with their code", () => {
   let clearSocket: (() => void) | null = null;
 
@@ -608,10 +611,11 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     });
 
     // The panel hands its painting to ScenePainting with its own file and code.
-    const paintings = findElements(FoePanel({ scene: scene() }), ScenePainting);
-    const [painting] = paintings;
-    if (!painting || paintings.length > 1) throw new Error("Expected one foe painting.");
-    const { file, code } = painting.props as { file: string; code: string };
+    drawn.length = 0;
+    renderToStaticMarkup(createElement(FoePanel, { scene: scene() }));
+    const [painting] = drawn;
+    if (!painting || drawn.length > 1) throw new Error("Expected one foe painting.");
+    const { file, code } = painting;
     const failed = failPainting(code, [], file);
     expect(paintingSrc(failed, file)).toBeNull();
     expect(code).toBe(FOE_PAINTING);

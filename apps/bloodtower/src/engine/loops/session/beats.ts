@@ -34,7 +34,8 @@ type GroupSnap = { spaceId: string; inside: boolean };
 type BattleSnap = {
   serial: string;
   boss: string | null;
-  phases: number;
+  /** The adversary's phase as the TV shows it now, 1 or more. */
+  phase: number;
   quest: string | null;
   questType: string | null;
   spaceId: string | null;
@@ -153,7 +154,8 @@ export const snapshotBeats = (state: ShellState): BeatSnapshot | null => {
               : battleQuest && Object.hasOwn(bosses, battleQuest)
                 ? (bosses[battleQuest] ?? null)
                 : null,
-          phases: battle.battle.phases ?? 0,
+          // The phase on screen, as `bossViewOf` shows it: a result beat keeps the phase it was made in.
+          phase: battle.beats[0]?.phase ?? (battle.battle.phases ?? 0) + 1,
           quest: battleQuest,
           questType: battleQuest ? questTypeOf(play, battleQuest) : null,
           spaceId: groupOf(battle.groupId)?.spaceId ?? null,
@@ -350,6 +352,13 @@ export const beatsBetween = (
       } else if (after.tomb.step === "signet") {
         const first = visit(play, `dungeon-signet:${after.tomb.questId}`);
         push("dungeon.signet", { ...tombCtx, first_visit: first });
+      } else if (
+        !moved &&
+        after.tomb.step === "room" &&
+        (before.tomb.step === "trap" || before.tomb.step === "threshold")
+      ) {
+        // They stand in the same room again: its doors show, and not the trap they came through.
+        push("dungeon.corridor", tombCtx);
       }
     }
     if (after.tomb.heard !== null && after.tomb.heard !== before.tomb.heard) {
@@ -393,10 +402,9 @@ export const beatsBetween = (
 
   if (after.tower && !before.tower) {
     push("finale.approach", {});
-    // Only the step's last beat reaches the TV (server/core/session.ts), so entering at a closed
-    // door keeps `finale.approach` on stage; resuming directly into stairs, Warden, shrine, or trap
-    // follows with that state's beat.
-    if (after.tower.view !== "door") pushTowerView(after.tower);
+    // The level's own beat names the room. Which of the two plays is the host's to say
+    // (`stageKeeps`, server/core/stageRoom.ts).
+    pushTowerView(after.tower);
   } else if (
     after.tower &&
     before.tower &&
@@ -416,14 +424,18 @@ export const beatsBetween = (
   if (after.battle && (!before.battle || before.battle.serial !== after.battle.serial)) {
     if (after.battle.boss) {
       const first = visit(play, `boss:${after.battle.boss}`);
-      push("boss.reveal", { ...battleCtx(after.battle), first_visit: first });
+      push("boss.reveal", {
+        ...battleCtx(after.battle),
+        phase: String(after.battle.phase),
+        first_visit: first,
+      });
     }
     push("battle.start", battleCtx(after.battle));
   } else if (after.battle && before.battle && after.battle.boss) {
-    if (after.battle.phases > before.battle.phases) {
+    if (after.battle.phase > before.battle.phase) {
       push("boss.phase_change", {
         boss: after.battle.boss,
-        phase: String(after.battle.phases + 1),
+        phase: String(after.battle.phase),
       });
     }
   }
