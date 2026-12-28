@@ -64,7 +64,10 @@ export async function paintingPixels(data: Buffer) {
 
 /** How much of each pixel the shadow covers, from 0 to 255. */
 export async function shadowMask(shadow: Shadow, width: number, height: number): Promise<Buffer> {
-  const { data, info } = await sharp()(Buffer.from(maskSvg(shadow, width, height)), LIMIT)
+  const { svg, margin } = maskSvg(shadow, width, height);
+  // Larger than the painting by its margin, so it has its own limit.
+  const { data, info } = await sharp()(Buffer.from(svg), { limitInputPixels: 128_000_000 })
+    .extract({ left: margin, top: margin, width, height })
     .ensureAlpha()
     .extractChannel("alpha")
     .raw()

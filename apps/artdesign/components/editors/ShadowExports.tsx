@@ -16,12 +16,15 @@ export function ShadowExports({
   ctx,
   saved,
   waiting,
+  onStale,
 }: {
   ctx: EditorContext;
   /** What is saved now. A change asks again whether the last export still shows it. */
   saved: string;
   /** Why nothing can be exported yet, or null. */
   waiting: string | null;
+  /** The painting is not the one on screen: the editor looks again. */
+  onStale: () => void;
 }) {
   const [set, setSet] = useState<ExportState | null>(null);
   const [problem, setProblem] = useState<Notice | null>(null);
@@ -46,11 +49,12 @@ export function ShadowExports({
         const notice = asNotice(error);
         console.error(`[${notice.code}] shadow export: ${notice.message}`);
         setProblem(notice);
+        if (notice.code === "GF_SHADOW_STALE") onStale();
       } finally {
         setBusy(false);
       }
     },
-    [packId, row.key],
+    [packId, row.key, onStale],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: `saved` asks again after a save.
   useEffect(() => {

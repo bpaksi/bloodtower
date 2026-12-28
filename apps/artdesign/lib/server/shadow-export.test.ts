@@ -105,6 +105,23 @@ describe("compositing a shadow", () => {
     expect(pixels).toEqual(before);
   });
 
+  // Review A on #1138: the renderer clipped the outline to the frame before it blurred it.
+  it("keeps a soft shadow solid where it runs off the frame", async () => {
+    for (const softness of [0.25, 1]) {
+      const shadow = { ...startShadow("hungry", "0".repeat(64)), softness };
+      const mask = await shadowMask(shadow, 960, 540);
+      const cover = (x: number, y: number) => mask[y * 960 + x];
+      // The left edge, the bottom edge and the corner between them.
+      for (const [x, y] of [
+        [0, 400],
+        [60, 539],
+        [0, 539],
+      ] as const) {
+        expect(cover(x, y)).toBeGreaterThan(250);
+      }
+    }
+  });
+
   it("draws a hard edge when the softness is nothing", async () => {
     const shadow = { ...startShadow("hungry", "0".repeat(64)), softness: 0 };
     const mask = await shadowMask(shadow, W, H);

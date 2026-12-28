@@ -135,21 +135,31 @@ export function drawnPoints(shadow: Shadow, width: number, height: number): Poin
 
 /**
  * The shadow's outline as the preview draws it, solid white, for the export to read how much of each
- * pixel it covers. Opacity is left to `compositeShadow`.
+ * pixel it covers. Opacity is left to `compositeShadow`. The canvas reaches `margin` pixels past the
+ * frame on every side, to be cut off afterwards: a renderer that clips the outline to its canvas
+ * before blurring would otherwise fade a shadow that runs off the frame.
  */
-export function maskSvg(shadow: Shadow, width: number, height: number): string {
-  const points = drawnPoints(shadow, width, height)
-    .map((point) => `${point.x},${point.y}`)
-    .join(" ");
+export function maskSvg(
+  shadow: Shadow,
+  width: number,
+  height: number,
+): { svg: string; margin: number } {
   const blur = blurOf(shadow.softness, width);
+  // The outline runs 3 blurs outside the frame, and its own edge there blurs 3 more.
+  const margin = Math.ceil(6 * blur);
+  const [across, down] = [width + 2 * margin, height + 2 * margin];
+  const points = drawnPoints(shadow, width, height)
+    .map((point) => `${point.x + margin},${point.y + margin}`)
+    .join(" ");
   // A blur of nothing is left out: some renderers draw nothing at all for it.
   const [filter, use] = blur
     ? [
-        `<filter id="edge" filterUnits="userSpaceOnUse" x="${-width / 2}" y="${-height / 2}" width="${width * 2}" height="${height * 2}"><feGaussianBlur stdDeviation="${blur}"/></filter>`,
+        `<filter id="edge" filterUnits="userSpaceOnUse" x="0" y="0" width="${across}" height="${down}"><feGaussianBlur stdDeviation="${blur}"/></filter>`,
         ' filter="url(#edge)"',
       ]
     : ["", ""];
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${filter}<polygon points="${points}" fill="#fff"${use}/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${down}">${filter}<polygon points="${points}" fill="#fff"${use}/></svg>`;
+  return { svg, margin };
 }
 
 /**
