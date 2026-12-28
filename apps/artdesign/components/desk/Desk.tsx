@@ -102,6 +102,7 @@ import {
   setTransition,
   splitClip,
   transitionMs,
+  wholeAt,
 } from "../../lib/timeline-edit.ts";
 import { cueName, lightsAt } from "../../lib/tower-pieces.ts";
 import { soundLength, type TowerSound } from "../../lib/tower-sound.ts";
@@ -557,9 +558,9 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     else if (
       clip.track === "picture" &&
       // A foe is placed in a picture that is all there, not in one still coming in from black.
-      (pictureAt(timeline, at)?.id !== clip.id || (next.foe && at < start + long))
+      (pictureAt(timeline, at)?.id !== clip.id || (next.foe && at < wholeAt(timeline, clip)))
     )
-      seek(start + long);
+      seek(wholeAt(timeline, clip));
     else if ((clip.track === "dialogue" || clip.track === "mouth") && (at < start || at >= end))
       seek(start);
   };
@@ -1257,7 +1258,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         setAim={(on) => {
           if (on) {
             stop();
-            const whole = item.startMs + transitionMs(item);
+            const whole = wholeAt(timeline, item);
             if (now?.id !== item.id || at < whole) seek(whole);
           }
           setFoeAim(on);

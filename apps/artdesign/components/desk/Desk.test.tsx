@@ -848,3 +848,36 @@ it("opens a foe layer once its picture has come in from black", async () => {
   fireEvent.click(tools().getByRole("button", { name: "Move it on the TV" }));
   expect(head()).toBe(1000);
 });
+
+it("stays in a picture that ends the moment it has come in", async () => {
+  const picture = (id: string, startMs: number, durationMs: number) => ({
+    id,
+    track: "picture" as const,
+    ref: "road",
+    startMs,
+    durationMs,
+  });
+  await open({
+    pack: packWith({
+      opening: {
+        type: "timeline",
+        durationMs: 9000,
+        clips: [
+          { ...picture("p", 0, 1000), in: { kind: "through-black", durationMs: 1000 } },
+          picture("q", 1000, 8000),
+        ],
+      },
+    }),
+  });
+  const playhead = () => score().getByRole("slider", { name: "Playhead" });
+  const handles = () => screen.queryByRole("button", { name: /^The foe's feet/ });
+  fireEvent.click(tools().getByRole("button", { name: "Add a foe layer" }));
+  expect(playhead().getAttribute("aria-valuenow")).toBe("999");
+  fireEvent.click(tools().getByRole("button", { name: "Move it on the TV" }));
+  expect(handles()).toBeTruthy();
+  fireEvent.click(tools().getByRole("button", { name: "Done" }));
+  fireEvent.keyDown(playhead(), { key: "End" });
+  fireEvent.click(tools().getByRole("button", { name: "Move it on the TV" }));
+  expect(playhead().getAttribute("aria-valuenow")).toBe("999");
+  expect(handles()).toBeTruthy();
+});

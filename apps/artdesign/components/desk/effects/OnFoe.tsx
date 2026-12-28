@@ -59,6 +59,8 @@ export function OnFoe(props: {
     },
     onPointerUp: letGo,
     onPointerCancel: letGo,
+    // A drag can lose the pointer without a word of it going up.
+    onLostPointerCapture: letGo,
     onKeyDown: (event: React.KeyboardEvent) => {
       const step = event.shiftKey ? 0.05 : 0.01;
       const by = {

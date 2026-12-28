@@ -97,6 +97,13 @@ export const picturesOf = (timeline: BeatTimeline): PictureClip[] =>
 export const pictureAt = (timeline: BeatTimeline, at: number): PictureClip | undefined =>
   picturesOf(timeline).findLast((clip) => clip.startMs <= at);
 
+/** When a picture has come in, and is still the one on screen: the next can begin at that very moment. */
+export function wholeAt(timeline: BeatTimeline, clip: PictureClip): number {
+  const whole = clip.startMs + transitionMs(clip);
+  const next = picturesOf(timeline).find(({ startMs }) => startMs > clip.startMs);
+  return next ? Math.max(clip.startMs, Math.min(whole, next.startMs - 1)) : whole;
+}
+
 const freshId = (timeline: BeatTimeline, kind: string): string => {
   const taken = new Set(timeline.clips.map((clip) => clip.id));
   for (let n = 1; ; n++) if (!taken.has(`${kind}-${n}`)) return `${kind}-${n}`;

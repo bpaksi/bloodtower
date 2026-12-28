@@ -113,7 +113,15 @@ it("moves the feet and the height by mouse and by keyboard, one tag for a drag",
   expect(onChange).not.toHaveBeenCalled();
   fireEvent.pointerMove(feet, { pointerId: 1, clientX: 600, clientY: 440 });
   expect(onChange.mock.lastCall?.[0]).toEqual({ anchor: { x: 0.6, y: 0.88 } });
-  fireEvent.pointerUp(feet, { pointerId: 1 });
+  // A drag that loses the pointer is over, and the next one can begin.
+  fireEvent.lostPointerCapture(feet, { pointerId: 1 });
+  onChange.mockClear();
+  fireEvent.pointerMove(feet, { pointerId: 1, clientX: 700, clientY: 440 });
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.pointerDown(feet, { pointerId: 3, button: 0, clientX: 500, clientY: 440 });
+  fireEvent.pointerMove(feet, { pointerId: 3, clientX: 400, clientY: 440 });
+  expect(onChange.mock.lastCall?.[0]).toEqual({ anchor: { x: 0.4, y: 0.88 } });
+  fireEvent.pointerUp(feet, { pointerId: 3 });
   fireEvent.keyDown(head, { key: "ArrowUp", shiftKey: true });
   expect(onChange).toHaveBeenLastCalledWith({ scale: 0.8 }, "foe height");
   fireEvent.keyDown(feet, { key: "ArrowLeft" });
