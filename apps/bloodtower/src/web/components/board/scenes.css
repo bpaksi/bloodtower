@@ -1441,34 +1441,49 @@
 }
 
 /*
- * #1400: a room battle has only part of the frame (the Tomb beside its plan, the Tower's view half),
- * and at a small TV the type stops shrinking at 28px. The words pack sideways so nothing overlaps.
+ * #1400, #1447: a room battle has only part of the frame (the Tomb beside its plan, the Tower's view
+ * half), the Warden's words only a narrow column, and at a small TV the type stops shrinking at
+ * 28px. The words pack sideways so nothing overlaps.
  */
-.bt-crypt .bt-foe-panel {
+:is(.bt-crypt, .bt-battle[data-battle-size="half"]) .bt-foe-panel {
   gap: calc(4 * var(--u));
+  padding-inline: calc(6 * var(--u));
 }
 
-.bt-crypt .bt-battle[data-battle-size="full"] .bt-foe-facts {
+:is(.bt-crypt, .bt-battle[data-battle-size="half"]) .bt-foe-hero-line {
+  column-gap: calc(6 * var(--u));
+}
+
+.bt-crypt .bt-battle[data-battle-size="full"] .bt-foe-facts,
+.bt-battle[data-battle-size="half"] .bt-foe-facts {
   gap: calc(2 * var(--u)) calc(12 * var(--u));
   width: auto;
 }
 
-.bt-board .bt-crypt .bt-battle .bt-foe-panel .bt-foe-name {
+.bt-board :is(.bt-crypt, .bt-battle[data-battle-size="half"]) .bt-foe-panel .bt-foe-name {
   font-size: max(28px, 36 * var(--u));
 }
 
-.bt-crypt .bt-foe-heroes {
+.bt-board :is(.bt-crypt, .bt-battle[data-battle-size="half"]) .bt-foe-facts :is(p, .bt-chip) {
+  line-height: 1.05;
+}
+
+/* Each column takes its widest hero, so a long name's row stays on one line when the two fit. */
+:is(.bt-crypt, .bt-battle[data-battle-size="half"]) .bt-foe-heroes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(2 * var(--u)) calc(8 * var(--u));
+  grid-template-columns: repeat(2, auto);
+  gap: calc(2 * var(--u)) calc(4 * var(--u));
 }
 
-.bt-crypt .bt-foe-hero {
+:is(.bt-crypt, .bt-battle[data-battle-size="half"]) .bt-foe-hero {
+  min-width: 0;
   max-width: none;
-  padding-block: 0 calc(2 * var(--u));
+  padding: 0 calc(3 * var(--u)) calc(2 * var(--u));
 }
 
-.bt-board .bt-crypt .bt-battle-attack {
+.bt-board
+  :is(.bt-crypt, .bt-battle[data-battle-size="half"], .bt-battle[data-boss])
+  .bt-battle-attack {
   display: flex;
   flex-wrap: wrap;
   gap: 0 calc(12 * var(--u));
@@ -1478,13 +1493,16 @@
   padding: 0 calc(8 * var(--u));
 }
 
-.bt-board .bt-crypt .bt-foe-panel .bt-battle-attack [data-attack-name] {
+.bt-board
+  :is(.bt-crypt, .bt-battle[data-battle-size="half"], .bt-battle[data-boss])
+  .bt-foe-panel
+  .bt-battle-attack
+  [data-attack-name] {
   font-size: max(28px, 36 * var(--u));
 }
 
 .bt-board
-  .bt-crypt
-  .bt-battle[data-battle-size="full"]
+  :is(.bt-crypt, .bt-battle[data-battle-size="half"], .bt-battle[data-boss])
   .bt-battle-attack
   [data-attack-consequence] {
   order: 1;
@@ -1493,18 +1511,20 @@
   line-height: 1.1;
 }
 
-.bt-board .bt-crypt .bt-battle-stance strong {
+.bt-board :is(.bt-crypt, .bt-battle[data-battle-size="half"]) .bt-battle-stance strong {
   margin-right: calc(10 * var(--u));
   font-size: max(28px, 30 * var(--u));
 }
 
-.bt-board .bt-crypt .bt-battle-stance p {
+.bt-board :is(.bt-crypt, .bt-battle[data-battle-size="half"]) .bt-battle-stance p {
   display: inline;
   line-height: 1.1;
 }
 
 /* Each hero's row already says Picking: the sentence stays for a screen reader. */
-.bt-crypt [data-battle-scene="actions"] [data-battle-waiting] {
+.bt-crypt [data-battle-scene="actions"] [data-battle-waiting],
+.bt-battle:is([data-battle-size="half"], [data-boss])[data-battle-scene="actions"]
+  [data-battle-waiting] {
   position: absolute;
   overflow: hidden;
   width: 1px;

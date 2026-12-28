@@ -163,6 +163,7 @@ const battleOverlaps = (board: Page) =>
       ".bt-threat",
       "[data-battle-place]",
       "[data-foe-name]",
+      "[data-boss-status]",
       ".bt-foe-traits > *",
       ".bt-foe-strength-row",
       "[data-battle-lines] > :not(.bt-visually-hidden)",
@@ -243,7 +244,7 @@ const goBold = async (game: Game, way: string) => {
 
 const towerSeed = () => {
   for (let at = 0; at < 20_000; at += 1) {
-    const seed = `v4-tower-${at}~test-event:none~test-at:N-tower-scar-desert${HP}`;
+    const seed = `v4-tower-${at}~test-event:none~test-at:N-tower-scar-desert${HP}~test-battle:cards=sweep`;
     const { levels } = dealTower(`${seed}${TEST_SEAT_TOGETHER}:tower`, TOWER_TUNING);
     if (levels[0]?.[0] === "trap" && levels[0][1] === "guard") return seed;
   }
@@ -296,7 +297,10 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
   }, testInfo) => {
     test.setTimeout(300_000);
     // A foe Bold cannot fell, so the picks open under the stance's line.
-    const { seed, way } = tombSeed((room) => room.kind === "battle", "~test-battle:wounds=20");
+    const { seed, way } = tombSeed(
+      (room) => room.kind === "battle",
+      "~test-battle:wounds=20+cards=sweep",
+    );
     const game = await startGame(browser, testInfo, { seed });
     try {
       await enterBarrow(game);
@@ -351,6 +355,48 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       ).toBeVisible({ timeout: WAIT_MS });
       await expectFits(game, "tower-battle");
       await expectNoOverlaps(game, "tower-battle");
+      await actOn(game.pad, chooseButton(game.pad, "fight"));
+      await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      await expectFits(game, "tower-battle-picks");
+      await expectNoOverlaps(game, "tower-battle-picks");
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("the Warden's picks in phase II keep clear of each other", async ({ browser }, testInfo) => {
+    test.setTimeout(300_000);
+    // 12 wounds and one won round leave him at 8, between his lines of 15 and 7; then he Sweeps.
+    const game = await startGame(browser, testInfo, {
+      seed: `v4-warden~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=12+rolls=ww+cards=claw-1.sweep${HP}`,
+    });
+    try {
+      for (const verb of ["enter", "open", "fight"]) {
+        await actOn(game.pad, towerPress(game.pad, verb));
+      }
+      await expect(towerPress(game.pad, "fight")).toHaveCount(0, { timeout: WAIT_MS });
+      await actOn(game.pad, chooseButton(game.pad, "fight"));
+      await attackAll(game);
+      const phaseTwo = game.board.locator('[data-foe-phase="2"]');
+      await expect
+        .poll(
+          async () => {
+            if (
+              (await phaseTwo.count()) > 0 &&
+              (await chooseButton(game.pad, "fight").isEnabled())
+            ) {
+              return true;
+            }
+            tick(game, 4_100);
+            return false;
+          },
+          { timeout: WAIT_MS, intervals: [500] },
+        )
+        .toBe(true);
+      await actOn(game.pad, chooseButton(game.pad, "fight"));
+      await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      await expectFits(game, "warden-picks");
+      await expectNoOverlaps(game, "warden-picks");
     } finally {
       await closeAll(game);
     }
