@@ -557,6 +557,15 @@ export function RoundPicker({
               {ROUND_COPY.summary(hero.name, hero.pickLabel ?? "")}
             </p>
           ))}
+        {mine
+          .filter((hero) => hero.out)
+          .map((hero) => (
+            <div key={hero.heroId} data-sitting-out={hero.heroId}>
+              <p className="text-center" data-ipad-sitting-out="">
+                {ROUND_COPY.sittingOut}
+              </p>
+            </div>
+          ))}
         {shown && action ? <StrikeButton action={action} live={live} onAct={onAct} /> : null}
       </section>
     );

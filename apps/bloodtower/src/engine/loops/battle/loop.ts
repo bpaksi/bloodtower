@@ -786,6 +786,19 @@ const toChoice = (s: BattleState): void => {
   beginRound(s);
 };
 
+let replayingAutoResolve = false;
+
+/** A log from before Strike (#1402): the last pick resolves the round, as the engine that wrote it did. */
+export const withAutoResolve = <T>(step: () => T): T => {
+  const before = replayingAutoResolve;
+  replayingAutoResolve = true;
+  try {
+    return step();
+  } finally {
+    replayingAutoResolve = before;
+  }
+};
+
 /** Runs every node that needs no press, stopping at the next prompt or the close. */
 const advance = (s: BattleState, ports: BattlePorts): void => {
   if (s.node === "entry") {
@@ -804,7 +817,7 @@ const advance = (s: BattleState, ports: BattlePorts): void => {
     toChoice(s);
   }
   if (s.node === "actions" && waitingFor(s).length === 0) {
-    if (spellsFell(s)) {
+    if (replayingAutoResolve || spellsFell(s)) {
       resolveRound(s, ports);
       return;
     }

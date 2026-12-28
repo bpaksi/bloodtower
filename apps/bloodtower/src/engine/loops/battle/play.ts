@@ -1188,9 +1188,11 @@ export const openBattleSilence = (
   if (!local || local.beats.length > 0) return null;
   // DEC-560: the Strike step's fallback runs on the same host timer as the silent seat's.
   if (local.battle.node === "strike") {
+    // Run out: there is nothing left to time, so a later pause starts no second timer.
+    if (local.battle.silence.elapsed >= STRIKE_FALLBACK_SECONDS) return null;
     return {
       key: `battle-${local.groupId}-r${local.battle.round}-strike`,
-      seconds: Math.max(0, STRIKE_FALLBACK_SECONDS - local.battle.silence.elapsed),
+      seconds: STRIKE_FALLBACK_SECONDS - local.battle.silence.elapsed,
     };
   }
   if (local.battle.node !== "actions") return null;
@@ -1212,10 +1214,17 @@ export const holdBattleSilence = (
 ): void => {
   const frame = battleFrame(stack);
   if (!frame || openBattleSilence(stack)?.key !== key) return;
+  const { node, silence } = frame.local.battle;
+  // Only the host's expiry, which the log holds, may run the Strike fallback out: a replay
+  // would not see a held count that did.
+  const counted =
+    node === "strike"
+      ? Math.min(elapsedSeconds, Math.max(0, STRIKE_FALLBACK_SECONDS - silence.elapsed - 0.001))
+      : elapsedSeconds;
   frame.local = {
     ...frame.local,
     // The stretch being counted ran while play did, so the clock is running for it.
-    battle: pauseClock(tick(resumeClock(frame.local.battle), elapsedSeconds)),
+    battle: pauseClock(tick(resumeClock(frame.local.battle), counted)),
   };
 };
 
@@ -1224,10 +1233,14 @@ export const applyBattleSilence = (stack: LoopFrame[], key: string): boolean => 
   const frame = battleFrame(stack);
   const open = openBattleSilence(stack);
   if (!frame || !open || open.key !== key) return false;
+  const { node, tuning } = frame.local.battle;
   frame.local = {
     ...frame.local,
     // The host's timer ran out its time: a whole step's seconds covers it with no rounding left over.
-    battle: tick(resumeClock(frame.local.battle), frame.local.battle.tuning.silentSeatSeconds),
+    battle: tick(
+      resumeClock(frame.local.battle),
+      node === "strike" ? STRIKE_FALLBACK_SECONDS : tuning.silentSeatSeconds,
+    ),
   };
   return true;
 };

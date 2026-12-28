@@ -21,6 +21,7 @@ import {
   pressStrike,
   quitToSession,
   resumeGame,
+  strikeButton,
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
@@ -214,7 +215,14 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         pad2.locator('main.bt-device button[data-prompt-id^="battle-change--"]'),
       ).toHaveCount(1);
       await attack(pad, "hero-c");
-      await pressStrike(game);
+      // DEC-331, DEC-560: the last picker's iPad alone, every standing hero's after 5 s.
+      await expect(strikeButton(pad)).toHaveCount(1, { timeout: WAIT_MS });
+      await expect(strikeButton(pad2)).toHaveCount(0);
+      await expect.poll(() => board(game).evaluate(() => window.__btAudio?.bed)).toBeNull();
+      await expect(result(board(game))).toHaveCount(0);
+      tick(game, 5_000);
+      await expect(strikeButton(pad2)).toHaveCount(1, { timeout: WAIT_MS });
+      await actOn(pad2, strikeButton(pad2));
       await expect(result(board(game))).toBeVisible({ timeout: WAIT_MS });
       await expect(
         pad2.locator('main.bt-device button[data-prompt-id^="battle-change--"]'),

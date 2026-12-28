@@ -627,4 +627,25 @@ describe("Strike (#1402, DEC-331, DEC-560)", () => {
     expect(html).toContain("A: Attack");
     expect(html).toContain(ROUND_COPY.seeBoard);
   });
+
+  it("keeps the sitting-out line on an iPad whose hero has fallen", () => {
+    const html = renderToStaticMarkup(
+      createElement(CoreDeviceScreen, {
+        view: view(
+          ["b"],
+          scene({
+            stage: "strike",
+            heroes: [hero("a", { picked: true, pickLabel: "Attack" }), hero("b", { out: true })],
+            strike: { promptId: prompt, shownTo: ["a"] },
+          }),
+          [],
+        ),
+        live: true,
+        onAct: () => {},
+      }),
+    );
+    expect(html).toContain(ROUND_COPY.sittingOut);
+    expect(html).not.toContain('data-strike=""');
+    expect(html).not.toContain("data-pick-summary");
+  });
 });

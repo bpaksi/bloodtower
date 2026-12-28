@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { LoopFrame } from "../../loop/types.ts";
 import { config, hero } from "./fixtures.ts";
 import {
   type BattleState,
@@ -14,7 +15,14 @@ import {
   strikeHeroes,
   tick,
   waitingFor,
+  withAutoResolve,
 } from "./loop.ts";
+import {
+  applyBattleSilence,
+  type BattleLocal,
+  holdBattleSilence,
+  openBattleSilence,
+} from "./play.ts";
 
 /* #1402: DEC-331 (a hero taps Strike), DEC-560 (who is shown it), DEC-643 (a spell kill asks none). */
 
@@ -81,5 +89,54 @@ describe("the round waits for Strike (DEC-331)", () => {
     expect(strikeHeroes(s)).toEqual(["b"]);
     expect(rounds(s)).toBe(0);
     expect(rounds(strike(s, "pad-b"))).toBe(1);
+  });
+});
+
+/** The play loop's frame around a battle at Strike, as the host's timer reads it. */
+const framed = (battle: BattleState): LoopFrame[] => [
+  { loopId: "battle", local: { groupId: "g", beats: [], battle } } as unknown as LoopFrame,
+];
+const inFrame = (stack: LoopFrame[]): BattleState => {
+  const local = stack[0]?.local as BattleLocal;
+  return local.battle;
+};
+
+describe("the host's Strike fallback", () => {
+  it("expires even when the silent seat is tuned shorter than the fallback", () => {
+    const short = ready();
+    short.tuning.silentSeatSeconds = 2;
+    const stack = framed(short);
+    const key = openBattleSilence(stack)?.key ?? "";
+    expect(applyBattleSilence(stack, key)).toBe(true);
+    expect(strikeHeroes(inFrame(stack))).toEqual(["a", "b"]);
+    expect(openBattleSilence(stack)).toBeNull();
+    expect(applyBattleSilence(stack, key)).toBe(false);
+  });
+
+  it("is never run out by a held count alone: only the logged expiry does that", () => {
+    const stack = framed(ready());
+    holdBattleSilence(stack, openBattleSilence(stack)?.key ?? "", 60);
+    expect(strikeHeroes(inFrame(stack))).toEqual(["b"]);
+    expect(openBattleSilence(stack)?.seconds).toBeGreaterThan(0);
+  });
+
+  it("is not asked of a replayed log from before Strike", () => {
+    const s = withAutoResolve(ready);
+    expect(s.node).toBe("choice");
+    expect(rounds(s)).toBe(1);
+    expect(ready().node).toBe("strike");
+  });
+
+  it.each([
+    ["Ward", { ward: true }],
+    ["Colossus", { colossus: true }],
+  ])("still asks Strike when %s keeps the spell from felling the foe", (_name, foe) => {
+    let s = fighting({
+      foe: { ...config().foe, wounds: 4, ...foe },
+      heroes: [hero("a", { spells: ["lightning"] }), hero("b")],
+    });
+    s = pick(s, "a", { kind: "spell", spell: "lightning" });
+    s = pick(s, "b", attack);
+    expect(s.node).toBe("strike");
   });
 });

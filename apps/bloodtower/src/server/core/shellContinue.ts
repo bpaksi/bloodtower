@@ -1,3 +1,5 @@
+import { withAutoResolve } from "../../engine/loops/battle/loop.ts";
+import { type BattleLocal, restoreBattleFrame } from "../../engine/loops/battle/play.ts";
 import { tryChapters } from "../../engine/loops/chapter/chapters.ts";
 import { isFallen, peekClock } from "../../engine/loops/day/clock.ts";
 import type { DayLocal } from "../../engine/loops/day/loop.ts";
@@ -14,6 +16,7 @@ import {
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import {
+  NO_STRIKE_VERSIONS,
   NO_WARDEN_VERSIONS,
   PRESSED_DROPS_VERSIONS,
   RECORDED_LANDINGS_VERSIONS,
@@ -104,11 +107,27 @@ export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVers
   }
   const stepped = () => stepShell(state, read);
   const wardenGated = noWarden ? () => withNoWarden(stepped) : stepped;
-  const landed = recorded ? () => withRecordedLandings(wardenGated) : wardenGated;
+  const struck = NO_STRIKE_VERSIONS.includes(engineVersion)
+    ? () => withAutoResolve(wardenGated)
+    : wardenGated;
+  const landed = recorded ? () => withRecordedLandings(struck) : struck;
   const step = pressed ? () => withPressedDrops(landed) : landed;
   const drawn = unasked ? () => withStoredSkullEvents(step) : step;
   return ROLLED_MOVES_VERSIONS.includes(engineVersion) ? withRolledMoves(drawn) : drawn();
 };
+
+/** A new sitting starts the battle's silence and Strike clocks at 0 (C4/02 EV-19, DEC-560). */
+const withClocksRestarted = (state: ShellState): ShellState => ({
+  ...state,
+  loops: {
+    ...state.loops,
+    stack: state.loops.stack.map((frame) =>
+      frame.loopId === "battle"
+        ? { ...frame, local: restoreBattleFrame(frame.local as BattleLocal) }
+        : frame,
+    ),
+  },
+});
 
 type LoggedEvent = { event: ShellEvent; engineVersion: string };
 
@@ -184,6 +203,7 @@ const applyShellEvents = (start: ShellState, logged: readonly LoggedEvent[]): Sh
           screen: "play",
           stage: "playing",
         };
+        state = withClocksRestarted(state);
         continue;
       }
       if (state.pieceCheck !== null) {
@@ -203,6 +223,7 @@ const applyShellEvents = (start: ShellState, logged: readonly LoggedEvent[]): Sh
       event.promptId === "continue-saved-game" &&
       event.actionId === "continue"
     ) {
+      state = withClocksRestarted(state);
       // If an explicit piece-check-start follows Continue (e.g. Play-without-Tower recovery),
       // let that event apply the tower/pause transition cleanly. Otherwise, if Continue resumed
       // a mid-check tower-lost pause with the tower ready (the next press is a piece-check step
@@ -305,7 +326,8 @@ export const continueShellFromCheckpoint = (
   }
 
   const pending = shellEventsAfter(store, input.gameId, checkpoint.afterEventSeq);
-  state = applyShellEvents(state, pending);
+  // After the replay too: an expiry it replayed belongs to the sitting that ended.
+  state = withClocksRestarted(applyShellEvents(state, pending));
   // Ensure old saves with zero trailing events still initialize Warden state on live Continue (#1161).
   if (state.play && state.play.warden === undefined) {
     ensureWardenOnUpgrade(state.play);

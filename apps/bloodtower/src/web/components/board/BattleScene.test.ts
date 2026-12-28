@@ -980,4 +980,18 @@ describe("#1402 the board while the round waits for Strike (DEC-331)", () => {
     expect(out).toContain("data-battle-waiting");
     expect(out).not.toContain("<button");
   });
+
+  it("keeps the picked heroes' rows on Ready", () => {
+    const rows = scene().heroes.map((hero) => ({ ...hero, picked: true }));
+    const out = text(
+      html(
+        scene({
+          stage: "strike",
+          heroes: rows,
+          strike: { promptId: "battle-strike--g--r1", shownTo: [] },
+        }),
+      ),
+    );
+    expect(out).toContain("Ready");
+  });
 });
