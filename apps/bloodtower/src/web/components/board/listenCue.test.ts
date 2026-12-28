@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LISTEN_PAN, LISTEN_START_MS, playListen, scheduleListen } from "./TombBoard.tsx";
+import {
+  LISTEN_PAN,
+  LISTEN_START_MS,
+  LISTEN_WAKE_MS,
+  playListen,
+  scheduleListen,
+} from "./TombBoard.tsx";
 
 const reported = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/pageLog.ts", () => ({ reportPageLog: reported }));
@@ -92,12 +98,41 @@ describe("a listen's caption", () => {
     expect(done).toHaveBeenCalledOnce();
   });
 
-  it("shows and logs when playback is refused", async () => {
+  it("shows at once when the browser rejects the start, and does not log it twice", () => {
+    const done = vi.fn();
+    playListen(heard, 1, done, {
+      playCue: (_schedule, refused) => {
+        refused?.();
+        return true;
+      },
+    });
+    expect(done).toHaveBeenCalledOnce();
+    expect(reported).not.toHaveBeenCalled();
+  });
+
+  it("shows and logs when the audio never wakes", async () => {
     const done = vi.fn();
     playListen(heard, 1, done, { playCue: () => true });
-    await vi.advanceTimersByTimeAsync(LISTEN_START_MS);
+    await vi.advanceTimersByTimeAsync(LISTEN_WAKE_MS);
     expect(done).toHaveBeenCalledOnce();
     expect(reported).toHaveBeenCalledWith(expect.objectContaining({ level: "error" }));
+  });
+
+  it("starts each replay's sound", async () => {
+    const { context, source } = audioContext();
+    const started = vi.fn();
+    const audio = {
+      playCue: (schedule: (context: AudioContext, out: AudioNode) => void) => {
+        schedule(context as AudioContext, node() as unknown as AudioNode);
+        return true;
+      },
+    };
+    for (let listen = 0; listen < 2; listen += 1) {
+      playListen(heard, 1, vi.fn(), audio, started);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(source.start).toHaveBeenCalledTimes(2);
+    expect(started).toHaveBeenCalledTimes(2);
   });
 
   it("is dropped with its clue when the party moves on", async () => {

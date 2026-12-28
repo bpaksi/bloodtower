@@ -174,8 +174,12 @@ export class BoardAudio {
    * three channel levels, so a muted bed does not mute it, and inside the sound switch, which does.
    * It belongs to its moment. A context still asleep gets `CUE_LATE_MS` to wake; after that the sound
    * is dropped, as a coin that rings a minute late would be a lie. False when the browser has no audio.
+   * `refused` is told when the browser rejects the start, after the rejection is logged here.
    */
-  playCue(schedule: (context: AudioContext, out: AudioNode) => void): boolean {
+  playCue(
+    schedule: (context: AudioContext, out: AudioNode) => void,
+    refused?: () => void,
+  ): boolean {
     this.unlock();
     const context = this.context;
     const out = this.duck;
@@ -201,7 +205,10 @@ export class BoardAudio {
           source: "board",
         });
       })
-      .catch(reportAudioStartRefused);
+      .catch((error: unknown) => {
+        reportAudioStartRefused(error);
+        refused?.();
+      });
     return true;
   }
 

@@ -124,6 +124,16 @@ describe("#1406: the trap's lines say what the stance really costs", () => {
   });
 });
 
+describe("the Tomb's scene on the wire", () => {
+  it("#1406, #1408: requires the trap's stance and loss and each corridor's clue", () => {
+    const { corridors } = tomb();
+    const old = corridors.map(({ heard: _heard, ...corridor }) => corridor);
+    expect(tombSceneSchema.safeParse({ ...tomb(), corridors: old }).success).toBe(false);
+    const trap = { kind: "pit", heroes: [], victims: [], wait: null };
+    expect(tombSceneSchema.safeParse({ ...tomb(), view: "trap", trap }).success).toBe(false);
+  });
+});
+
 describe("#1408: a listened corridor", () => {
   const listened = () => {
     const scene = tomb();

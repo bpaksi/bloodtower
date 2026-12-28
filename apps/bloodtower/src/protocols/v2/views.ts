@@ -928,6 +928,10 @@ const tombHeroPickSchema = z.strictObject({
   promptId: tombPromptSchema,
 });
 
+/*
+ * The Tomb's scene is projected live by the host that serves the pages, so its new fields are
+ * required. A page from before one refuses a view that has it, so it reloads once after an update.
+ */
 /** A listen's sound, by the hint it gives (DEC-586, DEC-618). */
 const tombListenSound = z.enum(["snd.listen-nothing", "snd.listen-trap", "snd.listen-battle"]);
 export type TombListenSound = z.infer<typeof tombListenSound>;

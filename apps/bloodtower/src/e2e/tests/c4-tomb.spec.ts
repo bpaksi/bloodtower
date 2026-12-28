@@ -766,6 +766,10 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await go(pad, found, "listen");
       await expect(cue).toHaveAttribute("data-cue-plays", "2");
       await expect(tombLine(board, "listen-hint")).toBeVisible();
+      // A TV that loads on the listen shows its caption and starts no sound.
+      await board.reload();
+      await expect(tombLine(board, "listen-hint")).toBeVisible({ timeout: 20_000 });
+      await holdsFor(1_000, () => expect(cue).toHaveAttribute("data-cue-asks", "0"));
       await expectToolbar(pad);
       await checkHelp(game, "corridors");
       await shoot(testInfo, "ev05-listen", game);
