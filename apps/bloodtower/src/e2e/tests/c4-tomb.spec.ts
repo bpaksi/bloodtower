@@ -750,7 +750,7 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await expect(tombLine(board, "listen-hint")).toHaveText(
         "You listen at the door. A breath of wind, where no wind should be.",
       );
-      const cue = board.locator("audio[data-tomb-cue]");
+      const cue = board.locator("[data-tomb-cue]");
       await expect(cue).toHaveAttribute("data-tomb-cue", "snd.listen-trap");
       await expect(cue).toHaveAttribute("data-cue-plays", "1");
       expect((await sound).ok()).toBe(true);
@@ -759,6 +759,17 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await expect(corridor(pad, found).locator("[data-tomb-struck] s")).toHaveText("Bold");
       await expect(corridor(pad, found).locator('[data-tomb-press="bold"]')).toHaveCount(0);
       await expect(corridor(pad, found).locator('[data-tomb-press="guard"]')).toBeEnabled();
+      // #1408: listening again is offered, and it sounds again.
+      await expect(corridor(pad, found).locator('[data-tomb-press="listen"]')).toHaveText(
+        "Listen again",
+      );
+      await go(pad, found, "listen");
+      await expect(cue).toHaveAttribute("data-cue-plays", "2");
+      await expect(tombLine(board, "listen-hint")).toBeVisible();
+      // A TV that loads on the listen shows its caption and starts no sound.
+      await board.reload();
+      await expect(tombLine(board, "listen-hint")).toBeVisible({ timeout: 20_000 });
+      await holdsFor(1_000, () => expect(cue).toHaveAttribute("data-cue-asks", "0"));
       await expectToolbar(pad);
       await checkHelp(game, "corridors");
       await shoot(testInfo, "ev05-listen", game);

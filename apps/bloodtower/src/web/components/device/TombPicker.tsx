@@ -82,7 +82,7 @@ export function TombPicker({
       </h2>
     </FightHeading>
   );
-  const seeBoard = (auto: boolean) => (
+  const seeBoard = (auto: boolean, line: string | null = null) => (
     <section
       {...screenMark(TOMB_PICKER_SCREEN, auto ? "see-board-auto" : "see-board", meta)}
       className="bt-tomb-picker"
@@ -93,6 +93,12 @@ export function TombPicker({
           {TOMB_COPY.seeBoard}
         </h2>
       </FightHeading>
+      {/* @bt-visual-ignore: only Falling Rocks says a line here; "see-board-auto" is the look */}
+      {line ? (
+        <p className="text-center" data-tomb-trap-line="">
+          {line}
+        </p>
+      ) : null}
       {auto ? (
         <p className="text-center" data-tick-auto="">
           {TOMB_COPY.auto}
@@ -106,8 +112,14 @@ export function TombPicker({
   if (!mine) return seeBoard(false);
 
   if (tomb.view === "trap") {
-    const victims = tomb.trap?.victims ?? [];
-    if (victims.length === 0) return seeBoard(true);
+    const trap = tomb.trap;
+    if (!trap) return seeBoard(true);
+    const { victims } = trap;
+    // Falling Rocks asks nothing: the iPad says what it took, at this stance.
+    if (victims.length === 0) {
+      const rocks = trap.kind === "falling-rocks";
+      return seeBoard(true, rocks ? TOMB_COPY.trapLine[trap.kind](trap.loss) : null);
+    }
     return (
       <section
         {...screenMark(TOMB_PICKER_SCREEN, "pit", meta)}
@@ -116,7 +128,7 @@ export function TombPicker({
       >
         {head(TOMB_COPY.pitTitle, TOMB_COPY.trapLabel)}
         <p className="text-center" data-tomb-pit-line="">
-          {TOMB_COPY.trapLine.pit}
+          {TOMB_COPY.trapLine.pit(trap.loss)}
         </p>
         {victims.map((pick) => press(pick.promptId, pick.name, `victim-${pick.heroId}`))}
       </section>
@@ -198,7 +210,11 @@ export function TombPicker({
           >
             <p className="bt-label">{name}</p>
             <div className="bt-tomb-card__presses">
-              {press(corridor.listen, TOMB_COPY.listen, "listen")}
+              {press(
+                corridor.listen,
+                corridor.listened ? TOMB_COPY.listenAgain : TOMB_COPY.listen,
+                "listen",
+              )}
               {corridor.listened && !threshold ? (
                 <button type="button" className="bt-secondary" disabled data-tomb-struck="">
                   <s>{TOMB_COPY.bold}</s>

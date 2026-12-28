@@ -21,6 +21,7 @@ const tomb = (over: Partial<TombScene> = {}): TombScene =>
       direction,
       open: direction !== "right",
       listened: false,
+      heard: null,
       listen: null,
       bold: null,
       guard: null,
@@ -51,6 +52,8 @@ const pit = (): TombScene =>
     view: "trap",
     trap: {
       kind: "pit",
+      stance: "bold",
+      loss: 4,
       heroes: [],
       victims: [{ heroId: "hero-a", name: "Hero A", promptId: "p" }],
       wait: null,
@@ -93,6 +96,84 @@ describe("the Tomb's iPad head (shared with the fight screens)", () => {
     expect(pad(tomb())).toMatch(
       /class="bt-tomb-wall"[^>]*data-corridor="right"[^>]*><p class="bt-tomb-wall__side">Right<\/p><p[^>]*data-tomb-wall="">wall</,
     );
+  });
+});
+
+describe("#1406: the trap's lines say what the stance really costs", () => {
+  const sprung = (kind: "pit" | "falling-rocks", stance: "bold" | "on-guard", loss: number) =>
+    tomb({
+      view: "trap",
+      trap: {
+        kind,
+        stance,
+        loss,
+        heroes: [],
+        victims: kind === "pit" ? [{ heroId: "hero-a", name: "Hero A", promptId: "p" }] : [],
+        wait: null,
+      },
+    });
+
+  it.each([
+    ["pit", "bold", 4, "lose 4 hit points."],
+    ["pit", "on-guard", 2, "lose 2 hit points."],
+    ["falling-rocks", "bold", 2, "loses 2 hit points."],
+    ["falling-rocks", "on-guard", 1, "loses 1 hit point."],
+  ] as const)("%s %s on the TV and the iPad", (kind, stance, loss, words) => {
+    expect(board(sprung(kind, stance, loss))).toContain(words);
+    expect(pad(sprung(kind, stance, loss))).toContain(words);
+  });
+});
+
+describe("the Tomb's scene on the wire", () => {
+  it("#1406, #1408: requires the trap's stance and loss and each corridor's clue", () => {
+    const { corridors } = tomb();
+    const old = corridors.map(({ heard: _heard, ...corridor }) => corridor);
+    expect(tombSceneSchema.safeParse({ ...tomb(), corridors: old }).success).toBe(false);
+    const trap = { kind: "pit", heroes: [], victims: [], wait: null };
+    expect(tombSceneSchema.safeParse({ ...tomb(), view: "trap", trap }).success).toBe(false);
+  });
+});
+
+describe("#1408: a listened corridor", () => {
+  const listened = () => {
+    const scene = tomb();
+    const [left, ahead] = scene.corridors;
+    if (!left || !ahead) throw new Error("Expected two corridors.");
+    Object.assign(left, { listened: true, heard: "snd.listen-trap", listen: "p-left" });
+    Object.assign(ahead, { listened: true, heard: "snd.listen-battle", guard: "p-guard" });
+    scene.heard = { direction: "ahead", sound: "snd.listen-battle", serial: 2 };
+    return scene;
+  };
+
+  it("offers Listen again on the iPad, with Bold still struck out", () => {
+    const markup = renderToStaticMarkup(
+      createElement(TombPicker, {
+        view: {
+          ...view,
+          actions: [{ promptId: "p-left", actionId: "tomb", open: true }],
+        } as unknown as DeviceView,
+        tomb: listened(),
+        live: true,
+        onAct: () => undefined,
+      }),
+    );
+    expect(markup).toContain(`>${TOMB_COPY.listenAgain}</button>`);
+    expect(markup).toContain(`<s>${TOMB_COPY.bold}</s>`);
+  });
+
+  it("captions each heard door on the TV; a page that loads on them shows them at once", () => {
+    const markup = board(listened());
+    const doors = [...markup.matchAll(/data-heard-door="([a-z]+)"[^>]*>([^<]*)</g)];
+    expect(doors.map((row) => [row[1], row[2]])).toEqual([
+      ["left", TOMB_COPY.heard["snd.listen-trap"]],
+      ["ahead", TOMB_COPY.heard["snd.listen-battle"]],
+    ]);
+  });
+
+  it("keeps every caption within the caption length", () => {
+    for (const caption of Object.values(TOMB_COPY.heard)) {
+      expect([...caption].length).toBeLessThanOrEqual(120);
+    }
   });
 });
 

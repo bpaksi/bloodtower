@@ -504,12 +504,51 @@ describe("C4/12 the Tomb's view", () => {
     expect(corridor(state, "right")?.open).toBe(true);
   });
 
-  it("EV-08 a listen sends the pack's sound to the board and drops Listen and Bold there", () => {
+  it("EV-08 a listen sends the pack's sound to the board and strikes Bold out there", () => {
     const state = press(visit(), "--listen--ahead");
     expect(parses(state).heard).toMatchObject({ direction: "ahead", sound: "snd.listen-trap" });
-    expect(corridor(state, "ahead")).toMatchObject({ listened: true, listen: null, bold: null });
+    expect(corridor(state, "ahead")).toMatchObject({ listened: true, bold: null });
+    expect(corridor(state, "ahead")?.listen).not.toBeNull();
     expect(corridor(state, "ahead")?.guard).not.toBeNull();
     expect(corridor(state, "left")?.listen).not.toBeNull();
+  });
+
+  it("#1408 offers Listen again on a listened corridor, and each replay sounds", () => {
+    const first = press(visit(), "--listen--ahead");
+    const before = parses(first).heard?.serial as number;
+    const again = press(first, "--listen--ahead");
+    expect(parses(again).heard?.serial).toBeGreaterThan(before);
+    expect(corridor(again, "ahead")).toMatchObject({ listened: true, bold: null });
+  });
+
+  it("#1408 keeps each listened door's clue until the party leaves the room", () => {
+    let state = press(press(visit(), "--listen--left"), "--listen--right");
+    const clues = (at: ShellState) => parses(at).corridors.map((row) => row.heard);
+    expect(clues(state)).toEqual(["snd.listen-trap", null, "snd.listen-nothing"]);
+    expect(clues(saveAndRestore(state))).toEqual(clues(state));
+    state = press(state, "--guard--right");
+    expect(clues(state)).toEqual([null, null, null]);
+    expect(parses(state).heard).toBeNull();
+  });
+
+  it("#1408 restores the last listen's caption from a save made before per-door captions", () => {
+    const state = press(visit(), "--listen--ahead");
+    delete (tomb(state) as Partial<TombLocal>).clues;
+    expect(corridor(saveAndRestore(state), "ahead")?.heard).toBe("snd.listen-trap");
+  });
+
+  it.each([
+    ["left", "pit", "bold", 4],
+    ["left", "pit", "guard", 2],
+    ["ahead", "falling-rocks", "bold", 2],
+    ["ahead", "falling-rocks", "guard", 1],
+  ])("#1406 %s: a %s met %s takes %i", (direction, kind, verb, loss) => {
+    let state = press(visit(), `--${verb}--${direction}`);
+    const stance = verb === "bold" ? "bold" : "on-guard";
+    expect(parses(state).trap).toMatchObject({ kind, stance, loss });
+    if (kind === "pit") state = press(state, "--victim--hero-b");
+    expect(parses(state).trap).toMatchObject({ stance, loss });
+    expect(hp(state, "hero-b")).toBe(10 - loss);
   });
 
   it("EV-07 and EV-15 a Pit shows the trap with one pick per hero, then its beat", () => {

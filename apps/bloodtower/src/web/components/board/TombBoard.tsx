@@ -3,13 +3,18 @@
 import type { StageRoomView, TombScene } from "bloodtower-protocols";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { questItemName } from "../../../engine/views/questItems.ts";
+import type { BoardAudio } from "../../lib/audio/boardAudio.ts";
+import { levelToGain, readLevels } from "../../lib/audio/levels.ts";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
+import { storyBoardAudio } from "../../lib/audio/storyAudio.tsx";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { RoomLivePicture } from "./LivePicture.tsx";
 import { type RoomPicture, tombRoomOf, useRoomPicture } from "./roomPicture.ts";
 import { ScenePainting } from "./ScenePainting.tsx";
+
+const hitPointWords = (count: number): string => `${count} hit point${count === 1 ? "" : "s"}`;
 
 /** Copy table, C4/12 (Loremaster 2026-11-12; the Signet rows Bob, 2026-12-03). Braces are filled in. */
 export const TOMB_COPY = {
@@ -34,6 +39,7 @@ export const TOMB_COPY = {
   direction: { left: "Left", ahead: "Ahead", right: "Right" },
   wall: "wall",
   listen: "Listen",
+  listenAgain: "Listen again",
   bold: "Bold",
   guard: "On guard",
   leave: "Leave",
@@ -44,9 +50,12 @@ export const TOMB_COPY = {
   leaveNote: "Back to the road. The rooms you found stay found.",
   listenLine: "You listen down the corridor.",
   pitTitle: "Who takes the fall?",
+  /** The loss is what this stance really costs: on guard halves it (DEC-607). */
   trapLine: {
-    pit: "The floor gives way. Choose one hero to take the fall and lose 4 hit points.",
-    "falling-rocks": "Stones crash from the ceiling. Every hero loses 2 hit points.",
+    pit: (loss: number) =>
+      `The floor gives way. Choose one hero to take the fall and lose ${hitPointWords(loss)}.`,
+    "falling-rocks": (loss: number) =>
+      `Stones crash from the ceiling. Every hero loses ${hitPointWords(loss)}.`,
   },
   exitTitle: "The Exit",
   auto: "Moves on by itself.",
@@ -137,44 +146,197 @@ function TombPicture({ assetId, className }: { assetId: string; className?: stri
   );
 }
 
+type Heard = NonNullable<TombScene["heard"]>;
+
+/** Where each door stands in the room, for the ears: left, ahead, right. */
+export const LISTEN_PAN: Record<Heard["direction"], number> = { left: -0.6, ahead: 0, right: 0.6 };
+/** The board drops a cue its audio context wakes too late for (400 ms): by now it was refused. */
+export const LISTEN_WAKE_MS = 500;
+/** How long an awake board has to fetch and decode a clue. */
+export const LISTEN_START_MS = 2_000;
+/** How long past its own length a clue may go without saying it ended. */
+const LISTEN_END_GRACE_MS = 1_000;
+
+/** Starts one clue on `context`, panned toward its door where the browser can pan. */
+export const scheduleListen = (
+  context: BaseAudioContext,
+  out: AudioNode,
+  sound: AudioBuffer,
+  direction: Heard["direction"],
+  volume: number,
+): AudioBufferSourceNode => {
+  const source = context.createBufferSource();
+  source.buffer = sound;
+  const gain = context.createGain();
+  gain.gain.value = volume;
+  source.connect(gain);
+  if (typeof context.createStereoPanner === "function") {
+    const panner = context.createStereoPanner();
+    panner.pan.value = LISTEN_PAN[direction];
+    gain.connect(panner);
+    panner.connect(out);
+  } else {
+    gain.connect(out);
+  }
+  source.start();
+  return source;
+};
+
 /**
- * DEC-586, DEC-618: a listen plays the room kind's sound on the board's speakers, once. A page that
- * loads with a listen already made (a reload, a Continue) stays quiet. `data-cue-plays` counts.
+ * Plays one clue on the TV. `done` runs once: when the clue has been heard, at once on a muted
+ * board, or when it cannot be played (logged, decision 0003). `started` runs when its sound starts.
+ * The returned function stops the clue and drops both.
  */
-function ListenSound({ heard }: { heard: TombScene["heard"] }) {
-  const seen = useRef<number | null | undefined>(undefined);
-  const plays = useRef(0);
-  const audio = useRef<HTMLAudioElement>(null);
+export const playListen = (
+  heard: Heard,
+  volume: number,
+  done: () => void,
+  audio: Pick<BoardAudio, "playCue">,
+  started: () => void = () => undefined,
+): (() => void) => {
+  if (volume === 0) {
+    done();
+    return () => undefined;
+  }
+  let source: AudioBufferSourceNode | undefined;
+  let over = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const finish = () => {
+    if (over) return;
+    over = true;
+    clearTimeout(timer);
+    done();
+  };
+  const fail = (error: unknown) => {
+    if (over) return;
+    finish();
+    const detail = error instanceof Error ? error.message : String(error);
+    void reportPageLog({
+      level: "error",
+      code: TOMB_SOUND,
+      message: `The listen sound did not play: ${detail}`,
+      source: "board",
+    });
+  };
+  const giveUp = (after: number, why: string) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fail(new Error(why)), after);
+  };
+  giveUp(LISTEN_WAKE_MS, "The browser refused playback: its audio did not wake.");
+  const url = packedFileUrl("base", heard.sound);
+  const load = (context: AudioContext, out: AudioNode) => {
+    if (over) return;
+    giveUp(LISTEN_START_MS, "The sound was not ready in time.");
+    fetch(url)
+      .then((response) => {
+        if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((bytes) => context.decodeAudioData(bytes))
+      .then((sound) => {
+        if (over) return;
+        clearTimeout(timer);
+        source = scheduleListen(context, out, sound, heard.direction, volume);
+        source.onended = finish;
+        timer = setTimeout(finish, sound.duration * 1000 + LISTEN_END_GRACE_MS);
+        started();
+      })
+      .catch(fail);
+  };
+  // A rejected start is logged by the board's audio: the caption only has to stop waiting.
+  const played = audio.playCue(load, finish);
+  if (!played) fail(new Error("This browser has no audio."));
+  return () => {
+    over = true;
+    clearTimeout(timer);
+    source?.stop();
+  };
+};
+
+/**
+ * DEC-586, DEC-618: a listen plays the room kind's sound on the board's speakers, once, toward its
+ * door. A page that loads with a listen already made (a reload, a Continue) stays quiet and shows
+ * its captions. A listen at another door leaves this one's clue playing. Returns the doors whose new
+ * captions still wait for their sound. `data-cue-asks` counts the listens the page asked a sound for,
+ * `data-cue-plays` the sounds that started.
+ */
+function useListenCue(tomb: TombScene) {
+  const { heard } = tomb;
   const serial = heard?.serial ?? null;
+  const room = tomb.exit.current ? "exit" : String(tomb.rooms.find((row) => row.current)?.number);
+  const [settled, setSettled] = useState<ReadonlySet<number>>(new Set());
+  const seen = useRef(serial);
+  const plays = useRef(0);
+  const asks = useRef(0);
+  const mark = useRef<HTMLSpanElement>(null);
+  const stops = useRef(new Map<Heard["direction"], () => void>());
+  /** This room's captions: the doors shown already, and the listen each other door waits for. */
+  const doors = useRef({
+    room,
+    serial,
+    shown: new Set<Heard["direction"]>(),
+    pending: new Map<Heard["direction"], number>(),
+  });
+  if (doors.current.room !== room) {
+    doors.current = { room, serial, shown: new Set(), pending: new Map() };
+  }
+  const state = doors.current;
+  // Held from the render that first sees the listen, so its caption never flashes early.
+  if (heard && heard.serial !== state.serial) {
+    state.serial = heard.serial;
+    // Hearing a shown caption again does not take it away.
+    if (!state.shown.has(heard.direction)) state.pending.set(heard.direction, heard.serial);
+  }
+  const waiting = new Set(
+    [...state.pending].filter(([, listen]) => !settled.has(listen)).map(([door]) => door),
+  );
+  useEffect(() => {
+    for (const corridor of tomb.corridors) {
+      if (corridor.heard && !waiting.has(corridor.direction)) state.shown.add(corridor.direction);
+    }
+  });
+  // Leaving the room, or the Tomb leaving the screen, stops every clue.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the room is what ends them.
+  useEffect(
+    () => () => {
+      for (const stop of stops.current.values()) stop();
+      stops.current.clear();
+    },
+    [room],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one listen sounds once, at the level it was made at.
   useEffect(() => {
     const previous = seen.current;
     seen.current = serial;
-    if (previous === undefined || serial === null || previous === serial) return;
-    const node = audio.current;
-    if (!node) return;
-    plays.current += 1;
-    node.setAttribute("data-cue-plays", String(plays.current));
-    node.currentTime = 0;
-    node.play().catch((error: unknown) => {
-      const detail = error instanceof Error ? error.message : String(error);
-      void reportPageLog({
-        level: "error",
-        code: TOMB_SOUND,
-        message: `The listen sound did not play: ${detail}`,
-        source: "board",
-      });
-    });
+    if (!heard || previous === serial) return;
+    const levels = readLevels(window.localStorage);
+    const audio = storyBoardAudio(levels);
+    const volume = audio.isMuted ? 0 : levelToGain(levels.voice);
+    stops.current.get(heard.direction)?.();
+    asks.current += 1;
+    mark.current?.setAttribute("data-cue-asks", String(asks.current));
+    const stop = playListen(
+      heard,
+      volume,
+      () => setSettled((done) => new Set(done).add(heard.serial)),
+      audio,
+      () => {
+        plays.current += 1;
+        mark.current?.setAttribute("data-cue-plays", String(plays.current));
+      },
+    );
+    stops.current.set(heard.direction, stop);
   }, [serial]);
-  return (
-    // biome-ignore lint/a11y/useMediaCaption: a one-shot sound cue has no speech to caption
-    <audio
-      ref={audio}
+  const cue = (
+    <span
+      ref={mark}
+      hidden
       data-tomb-cue={heard?.sound ?? ""}
+      data-cue-asks="0"
       data-cue-plays="0"
-      preload="none"
-      src={heard ? packedFileUrl("base", heard.sound) : undefined}
     />
   );
+  return { cue, waiting };
 }
 
 const SIDES = ["north", "east", "south", "west"] as const;
@@ -307,7 +469,7 @@ function Trap({ trap, live }: { trap: NonNullable<TombScene["trap"]>; live: Reac
         <p className="bt-tomb-shout" data-tomb-line="trap">
           {TOMB_COPY.trap}
         </p>
-        <p data-tomb-line="trap-result">{TOMB_COPY.trapLine[trap.kind]}</p>
+        <p data-tomb-line="trap-result">{TOMB_COPY.trapLine[trap.kind](trap.loss)}</p>
         <ul className="bt-list bt-tomb-party">
           {trap.heroes.map((hero) => (
             <li key={hero.heroId} data-trap-hero={hero.heroId}>
@@ -325,15 +487,69 @@ function Trap({ trap, live }: { trap: NonNullable<TombScene["trap"]>; live: Reac
 
 /** The way down is told while the first room is the only one found, a return before that included. */
 const descentLine = (tomb: TombScene): string | undefined =>
-  tomb.roomsFound === 1 && !tomb.heard ? tombWords(tomb.questId).descent : undefined;
+  tomb.roomsFound === 1 && !tomb.heard && !tomb.corridors.some((corridor) => corridor.heard)
+    ? tombWords(tomb.questId).descent
+    : undefined;
+
+/** What was heard at each door, under that door's third of the view, until the party moves on. */
+function HeardCaptions({
+  tomb,
+  waiting,
+}: {
+  tomb: TombScene;
+  waiting: ReadonlySet<Heard["direction"]>;
+}) {
+  const heard = tomb.corridors.flatMap((corridor, at) =>
+    corridor.heard && !waiting.has(corridor.direction)
+      ? [{ direction: corridor.direction, sound: corridor.heard, column: at + 1 }]
+      : [],
+  );
+  if (heard.length === 0) return null;
+  return (
+    <div
+      className="bt-tomb-words"
+      role="status"
+      // One column over each door, and no panel of its own behind a door nothing was heard at.
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+        left: 0,
+        right: 0,
+        padding: 0,
+        background: "none",
+      }}
+    >
+      {heard.map((row) => (
+        <p
+          key={row.direction}
+          data-tomb-line="listen-hint"
+          data-heard-door={row.direction}
+          style={{
+            gridColumn: row.column,
+            gridRow: 1,
+            alignSelf: "stretch",
+            margin: "0 calc(12 * var(--u))",
+            padding: "calc(8 * var(--u)) calc(12 * var(--u))",
+            background: "rgb(11 8 6 / 0.72)",
+          }}
+        >
+          {TOMB_COPY.heard[row.sound]}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 /** What the room in front of the group shows (DEC-584, DEC-592), filling the frame. */
 function TombView({
   tomb,
   picture,
   battle,
+  waiting,
 }: {
   tomb: TombScene;
+  /** The doors whose captions still wait for their sound. */
+  waiting: ReadonlySet<Heard["direction"]>;
   /** The room's own beat, when the story has one. Its stills show without it. */
   picture: RoomPicture | null;
   battle: ReactNode;
@@ -356,11 +572,8 @@ function TombView({
         <>
           {live}
           <Corridors tomb={tomb} />
-          {tomb.heard ? (
-            <div className="bt-tomb-words">
-              <p data-tomb-line="listen-hint">{TOMB_COPY.heard[tomb.heard.sound]}</p>
-            </div>
-          ) : descent ? (
+          <HeardCaptions tomb={tomb} waiting={waiting} />
+          {descent ? (
             <div className="bt-tomb-words" role="status">
               <p data-tomb-line="descent">{descent}</p>
             </div>
@@ -460,6 +673,7 @@ export function TombBoard({
   battle: ReactNode;
 }) {
   const picture = useRoomPicture(tombRoomOf(tomb, room));
+  const { cue, waiting } = useListenCue(tomb);
   return (
     <section
       {...screenMark(TOMB_SCREEN, tomb.view, {
@@ -473,9 +687,9 @@ export function TombBoard({
       data-tomb-state={tomb.view}
       data-trap-line={tomb.trap?.wait?.lineId ?? undefined}
     >
-      <ListenSound heard={tomb.heard} />
+      {cue}
       <TombMap tomb={tomb} />
-      <TombView tomb={tomb} picture={picture} battle={battle} />
+      <TombView tomb={tomb} picture={picture} battle={battle} waiting={waiting} />
       <TombState tomb={tomb} />
     </section>
   );

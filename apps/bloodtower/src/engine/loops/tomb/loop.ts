@@ -62,6 +62,8 @@ export type TombLocal = {
   listened: Door[];
   /** The last listen made from where the group stands: the board says so and plays its sound. */
   heard: { direction: Direction; hint: TombHint; serial: number } | null;
+  /** What was last heard down each way out of this room; emptied when the group leaves it. */
+  clues: Partial<Record<Direction, TombHint>>;
   /** Spells each hero has cast on this visit (DEC-652). */
   usedSpells: Record<string, SpellId[]>;
   serial: number;
@@ -124,7 +126,7 @@ export const tombOffersOf = (
       ...open.flatMap((d) => {
         const listened = local.listened.includes(doors[d] as Door);
         return [
-          // Listening is free and unlimited (DEC-587); the iPad's card drops the button once used.
+          // Listening is free and unlimited (DEC-587).
           ...(step.kind === "room" ? [offer("listen", d)] : []),
           ...(listened ? [] : [offer("bold", d)]),
           offer("guard", d),
@@ -227,7 +229,7 @@ const enter = (local: TombLocal, direction: Direction, stance: TrapStance): Tomb
   }
   if (door === "exit") {
     record.exitFound = true;
-    return toStep(local, { kind: "room" }, { at: door, heard: null });
+    return toStep(local, { kind: "room" }, { at: door, heard: null, clues: {} });
   }
   const room = record.layout.rooms[door];
   if (!room) throw new Error(`The tomb ${local.questId} has no room ${door}.`);
@@ -236,7 +238,7 @@ const enter = (local: TombLocal, direction: Direction, stance: TrapStance): Tomb
     return toStep(local, { kind: "threshold", direction }, { heard: null });
   }
   mark(record.found, door);
-  const moved = { at: door, heard: null };
+  const moved = { at: door, heard: null, clues: {} };
   if (spent || room.kind === "nothing") {
     mark(record.cleared, door);
     return toStep(local, { kind: "room" }, moved);
@@ -326,6 +328,7 @@ export const tombLoop: LoopDefinition<TombLocal, TombDone> = {
       step: { kind: "room" },
       listened: [],
       heard: null,
+      clues: {},
       usedSpells: {},
       serial: 0,
       awaitingPress: false,
@@ -393,6 +396,7 @@ export const handleTombPress = (local: TombLocal, promptId: string): TombLocal =
       {
         listened: local.listened.includes(door) ? local.listened : [...local.listened, door],
         heard: { direction, hint, serial: local.serial + 1 },
+        clues: { ...local.clues, [direction]: hint },
       },
     );
   }
@@ -442,6 +446,8 @@ export const takeTombRefusal = (stack: { loopId: string; local: unknown }[]): st
 /** A restored frame offers its prompts again. */
 export const restoreTombFrame = (local: TombLocal): TombLocal => ({
   ...local,
+  // A save from before per-door captions holds only the last listen.
+  clues: local.clues ?? (local.heard ? { [local.heard.direction]: local.heard.hint } : {}),
   awaitingPress: false,
   refusal: null,
 });
