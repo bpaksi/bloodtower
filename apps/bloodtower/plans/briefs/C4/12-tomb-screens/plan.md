@@ -67,14 +67,15 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 | 11 | `button.right` | Right | screen-spec (exact label) |
 | 12 | `card.wall` | wall | mockup.html (the greyed card's note) |
 | 13 | `button.listen` | Listen | screen-spec (exact label) |
+| 13a | `button.listen-again` | Listen again | #1408 (the issue's own label; DEC-587). On a corridor already listened down |
 | 14 | `button.bold` | Bold | screen-spec (exact label) |
 | 15 | `button.on-guard` | On guard | screen-spec (exact label) |
 | 16 | `button.leave` | Leave | screen-spec (exact label) |
 | 17 | `listen.line` | You listen down the corridor. | locked 2026-10-31 (Loremaster); DEC-618, in screen-spec |
 | 18 | `trap.pit.title` | Who takes the fall? | screen-spec (Gamewright pick; Loremaster keeps it) |
-| 19 | `trap.pit` | The floor gives way. Choose one hero to take the fall and lose 4 hit points. | locked by Loremaster, 2026-10-31 (DEC-606) |
+| 19 | `trap.pit` | The floor gives way. Choose one hero to take the fall and lose 4 hit points. | locked by Loremaster, 2026-10-31 (DEC-606). On guard the number is 2 (DEC-607, #1406) |
 | 20 | `trap.pit.button` | {hero} | screen-spec (the hero's name, nothing else; one per present hero) |
-| 21 | `trap.rocks` | Stones crash from the ceiling. Every hero loses 2 hit points. | locked by Loremaster, 2026-10-31 (DEC-606) |
+| 21 | `trap.rocks` | Stones crash from the ceiling. Every hero loses 2 hit points. | locked by Loremaster, 2026-10-31 (DEC-606). On guard: "1 hit point" (DEC-607, #1406) |
 | 22 | `ipad.exit.title` | The Exit | mockup.html |
 | 23 | `tick.auto` | Moves on by itself. | locked 2026-10-31 (Loremaster) |
 | 24 | `ipad.see-board` | See the Story board. | new - Loremaster (first drawn in mockup.html) |

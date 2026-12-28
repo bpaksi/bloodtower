@@ -34,6 +34,12 @@ DEC-583's two halves side by side: the map (found rooms, current glowing, doorwa
 
 - Signet Reveal and pick (Bob, 2026-12-02, via Warden): when the Barrow's guardian falls, the board shows the Signet Reveal (`item.signet`) with "On one bony hand is a ring with the same crest: the Warden's Signet." (Copy table: pack.board.signet) and the iPad title is "Who takes the Signet?" (Copy table: ipad.signet.title) over one button per present hero, labelled with the hero's name only (Copy table: ipad.signet.button); the group picks the holder (DEC-653, DEC-674). Copy ruled by Bob, 2026-12-03 (#449). The `#signet` mockup tab is a follow-up art issue and does not block EV-20.
 
+## Amendments (#1406, #1408)
+
+- Trap lines say the real loss at the stance taken (DEC-607): Pit 4 hit points Bold, 2 On guard; Falling Rocks 2 Bold, "1 hit point" On guard. The iPad says the Falling Rocks line over "See the Story board."
+- A listened corridor keeps **Listen again** (DEC-587); Bold stays struck out.
+- The TV captions each heard door under its own third of the view until the party leaves the room. The sound comes from that side (left -0.6, ahead 0, right +0.6). A new caption shows when the sound ends, or at once with TV sound muted or playback refused.
+
 ## Tokens
 
 - {N}
