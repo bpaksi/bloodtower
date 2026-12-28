@@ -12,6 +12,8 @@ The words on screen are Loremaster's. This note names slots only. They are in [t
 
 > **Changed 2026-12-22 (Bob, #1183):** setup is three numbered lists with one Done each, not one step at a time (DEC-1010). In The Ruined Keep every hero starts together on Egan's End (DEC-1009), so nothing below about one hero per kingdom, or walking to the herald, still holds. Moves are a fixed 3, with no roll. The full setup guide is in 1.0.
 
+> **Current Ruined Keep start (Bob, 2026-12-26, #1380).** DEC-1038 replaces the Keeper opening with the Narrator and Tomas. DEC-1039 and DEC-1041 supersede the two-job start below. Only Egan's End is marked at setup. Hearing Tomas reveals The Ambush.
+
 > **Changed 2026-12-24 (Bob, #1115):** The Ruined Keep's first-move line offers both chapter 1 quests. The words are in [the script](specs/ruined-keep-start-flow-script.md).
 
 ## Rulings

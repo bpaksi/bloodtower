@@ -1,7 +1,7 @@
 ---
 type: piece
 title: "Dungeon tokens (6)"
-status: parked
+status: decided
 layer: optional
 links:
   - { rel: part-of, to: AREA-006 }
@@ -12,4 +12,4 @@ sources:
 ---
 Mark a dungeon crawl site (E20) when a story turns dungeons on.
 
-**Parked 2026-10-30 (DEC-633):** Dungeon tokens wait for 1.1 (DEC-502). The Tomb sits on a quest marker (DEC-524).
+**The Ruined Keep (Bob, 2026-12-26, DEC-1041)** lifts the DEC-633 hold for this story. Mark The Barrow and The Sunken Grain Cache with one Dungeon token each when Chapter 2 opens.
