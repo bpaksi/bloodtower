@@ -188,6 +188,17 @@ describe("exporting the three backdrops", () => {
     expect(await image("furious")).toEqual(kept);
   });
 
+  it("does not hand over a newer export for the one that was shown", async () => {
+    await saveBoth();
+    const first = (await run()).views.hungry.sha256;
+    const old = startShadow("hungry", await revisionNow());
+    await save("hungry", { ...old, opacity: 0.2 }, old);
+    await run();
+    await expect(exportedImage(root, "base", ROW, "hungry", first)).rejects.toMatchObject({
+      code: "GF_MEDIA_READ",
+    });
+  });
+
   it("refuses a painting that is not 16:9 rather than crop it", async () => {
     packs.write("src/bloodtower-pack-base/img/hall.png", await painting(200, 200));
     await saveBoth();

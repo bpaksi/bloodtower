@@ -32,7 +32,10 @@ export async function GET(request: Request): Promise<Response> {
     if (!isView(view)) throw new GfError("GF_BAD_REQUEST", "Choose a view.");
     // The folder's name is a hash of these, so nothing here can name another file.
     const pack = query.get("pack") ?? "";
-    const data = await exportedImage(workRoot(), pack, query.get("row") ?? "", view);
+    // In turn with exports, which swap the folder these are read from.
+    const data = await serialize(() =>
+      exportedImage(workRoot(), pack, query.get("row") ?? "", view, query.get("v")),
+    );
     return new Response(new Uint8Array(data), {
       headers: {
         "Content-Type": "image/png",

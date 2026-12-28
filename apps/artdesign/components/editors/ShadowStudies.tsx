@@ -479,8 +479,8 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
       <ShadowExports
         ctx={ctx}
         onStale={load}
-        // A save, or a new painting, asks again whether the last export still shows it.
-        saved={JSON.stringify([found.painting, found.shadows])}
+        // A save, a new painting or a saved camera move asks whether the last export still shows it.
+        saved={JSON.stringify([found.painting, found.shadows, ctx.row.value])}
         waiting={
           dirty
             ? "Save your changes first."

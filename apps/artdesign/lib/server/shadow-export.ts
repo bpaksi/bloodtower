@@ -9,7 +9,6 @@ import type { CameraMove } from "@dark-tower/pack-core";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { errorText, GfError } from "../errors.ts";
 import { isObject } from "../objects.ts";
-import type { Row } from "../rows.ts";
 import {
   compositeShadow,
   isBackdropShape,
@@ -87,7 +86,8 @@ const png = (pixels: Uint8Array, width: number, height: number): Promise<Buffer>
 async function source(config: Config, packId: string, rowKey: string) {
   const found = await openShadows(config, packId, rowKey);
   const ws = await openWorkspace(config, packId);
-  const row = ws.rows.find((item) => item.key === rowKey) as Row;
+  const row = ws.rows.find((item) => item.key === rowKey);
+  if (!row) throw new GfError("GF_ROW_UNKNOWN", "This piece is no longer in the pack.");
   const camera = isObject(row.value)
     ? ((row.value.camera as CameraMove | undefined) ?? null)
     : null;
@@ -194,11 +194,22 @@ export async function exportedImage(
   packId: string,
   rowKey: string,
   view: View,
+  /** The picture the caller was shown, so a newer export is not handed over in its place. */
+  expected?: string | null,
 ): Promise<Buffer> {
   const set = await readSet(root, packId, rowKey);
   if (!set) throw new GfError("GF_MEDIA_MISSING", "Nothing has been exported yet.");
-  const data = await readFile(join(folder(root, packId, rowKey), `${view}.png`));
-  if (sha256(data) !== set.views[view].sha256) {
+  let data: Buffer;
+  try {
+    data = await readFile(join(folder(root, packId, rowKey), `${view}.png`));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    throw new GfError("GF_MEDIA_MISSING", "The exported picture is gone. Export again.");
+  }
+  if (
+    sha256(data) !== set.views[view].sha256 ||
+    (expected && expected !== set.views[view].sha256)
+  ) {
     throw new GfError("GF_MEDIA_READ", "The exported picture changed. Export again.");
   }
   return data;

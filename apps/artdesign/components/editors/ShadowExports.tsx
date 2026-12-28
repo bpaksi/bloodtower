@@ -27,7 +27,9 @@ export function ShadowExports({
   onStale: () => void;
 }) {
   const [set, setSet] = useState<ExportState | null>(null);
-  const [problem, setProblem] = useState<Notice | null>(null);
+  // Apart, so that looking again never takes away why an export failed.
+  const [failed, setFailed] = useState<Notice | null>(null);
+  const [unread, setUnread] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<View>("watching");
   const [onTv, setOnTv] = useState(false);
@@ -37,6 +39,8 @@ export function ShadowExports({
   const ask = useCallback(
     async (make: boolean) => {
       setBusy(true);
+      const report = make ? setFailed : setUnread;
+      if (make) setFailed(null);
       try {
         const answer = await call<{ set: ExportState | null }>("/api/shadows/export", "POST", {
           pack: packId,
@@ -44,11 +48,11 @@ export function ShadowExports({
           make,
         });
         setSet(answer.set);
-        setProblem(null);
+        setUnread(null);
       } catch (error) {
         const notice = asNotice(error);
         console.error(`[${notice.code}] shadow export: ${notice.message}`);
-        setProblem(notice);
+        report(notice);
         if (notice.code === "GF_SHADOW_STALE") onStale();
       } finally {
         setBusy(false);
@@ -73,6 +77,14 @@ export function ShadowExports({
       v: set?.views[which].sha256 ?? "",
     })}`;
   const at = VIEWS.indexOf(view);
+  const gone = () => {
+    const notice = {
+      code: "GF_MEDIA_READ",
+      message: "An exported picture cannot be read. Export again.",
+    };
+    console.error(`[${notice.code}] shadow export: ${notice.message}`);
+    setUnread(notice);
+  };
 
   return (
     <section className="shadow-exports" aria-label="Exported backdrops">
@@ -83,10 +95,13 @@ export function ShadowExports({
         {waiting && <span className="muted">{waiting}</span>}
         {busy && <span role="status">Working…</span>}
       </div>
-      {problem && (
-        <p role="alert">
-          {problem.message} <span className="code">{problem.code}</span>
-        </p>
+      {[failed, unread].map(
+        (problem) =>
+          problem && (
+            <p key={problem.code + problem.message} role="alert">
+              {problem.message} <span className="code">{problem.code}</span>
+            </p>
+          ),
       )}
       {set && (
         <>
@@ -100,14 +115,19 @@ export function ShadowExports({
               <li key={name}>
                 <button type="button" aria-pressed={name === view} onClick={() => setView(name)}>
                   {/* biome-ignore lint/performance/noImgElement: a local export, served raw. */}
-                  <img src={url(name)} alt="" />
+                  <img src={url(name)} alt="" onError={gone} />
                   {VIEW_NAMES[name]}
                 </button>
               </li>
             ))}
           </ul>
           {/* biome-ignore lint/performance/noImgElement: a local export, served raw. */}
-          <img className="shadow-large" src={url(view)} alt={`Exported ${VIEW_NAMES[view]}`} />
+          <img
+            className="shadow-large"
+            src={url(view)}
+            alt={`Exported ${VIEW_NAMES[view]}`}
+            onError={gone}
+          />
           <div className="transport">
             <button
               type="button"
