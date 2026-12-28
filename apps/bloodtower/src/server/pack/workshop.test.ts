@@ -20,9 +20,9 @@ beforeAll(async () => {
 });
 afterAll(() => rmSync(packs, { recursive: true, force: true }));
 
-it("compiles, with drafts and the missing fire sound as its only warnings", () => {
+it("compiles, with drafts as its only warnings", () => {
   expect(result.errors).toEqual([]);
-  expect(new Set(result.warnings.map((item) => item.rule))).toEqual(new Set(["A1-19", "A1-20"]));
+  expect(new Set(result.warnings.map((item) => item.rule))).toEqual(new Set(["A1-20"]));
 });
 
 it("roots its trees on the ground, and stands its fire on it", () => {

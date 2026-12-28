@@ -12,6 +12,8 @@ test.afterAll(() => rmSync(workshop, { recursive: true }));
 
 // One Tower for the whole server: a test that fails must not leave it to the next one.
 test.afterEach(async ({ request, baseURL }) => {
+  // One test takes the fire sound away.
+  cpSync(join(REPO_ROOT, "packs/workshop/ambient"), join(workshop, "ambient"), { recursive: true });
   const left = await request.post("/api/tower", {
     data: { action: "disconnect" },
     headers: { origin: String(baseURL) },
@@ -221,6 +223,8 @@ test("full-screen Play shows the desk's unsaved beat alone, and takes the Tower"
 }) => {
   // Two windows, and one plays full screen: a computer without a graphics card draws a frame a second.
   test.setTimeout(90_000);
+  // Something for the TV to report.
+  rmSync(join(workshop, "ambient/amb.campfire.m4a"));
   await page.goto(CAMPFIRE);
   await connect(page);
   const timeline = page.getByRole("region", { name: "Timeline" });
@@ -249,7 +253,7 @@ test("full-screen Play shows the desk's unsaved beat alone, and takes the Tower"
   await expect.poll(() => words(asked).at(-1), { timeout: 15_000 }).toBe("rest");
   // The author's copy is only read.
   await expect(page.getByRole("button", { name: "Save the beat" })).toBeVisible();
-  // The workshop has no fire sound yet. The TV says so once it stands still, and the desk hears it.
+  // The fire sound was taken away above. The TV says so once it stands still, and the desk hears it.
   await expect(tv.getByRole("alert").first()).toContainText("amb.campfire");
   await tv.screenshot({ path: test.info().outputPath("paused.png") });
   await expect(page.getByText(/Full-screen Play: STAGE_/)).toBeVisible();
