@@ -118,7 +118,7 @@ Bloodtower is a workspace of small apps around the *Return to Dark Tower* physic
 - **Play surfaces:** Use Bob's four terms in issues, docs, briefs, and UI copy — **Tower** (physical tower), **Board** (physical game board), **TV** (`/board` / `LiveBoard`, primary visuals & audio), and **iPad** (`/device`, controller), plus the screen ID badge. Don't write "screen", "storyboard", or "map" alone ([glossary](design/game-design/glossary.md#play-surfaces), [README](apps/bloodtower/README.md)).
 - **Commits:** Conventional commits scoped to the app (`feat(bloodtower): …`).
 - **TypeScript & packages:** Parts export TypeScript source with no build step; use `.ts` on relative imports. Apps never import from another app's folder (shared code goes in `packages/`). Biome formats and lints (no ESLint/Prettier).
-- **Pinned versions:** Exact pins (`.npmrc`). `ultimatedarktower` stays at `7.1.2` (`scripts/pinned-versions.json` — Bob only) and TypeScript stays at `6.0.3`.
+- **Pinned versions:** Exact pins (`saveExact` in `pnpm-workspace.yaml`). `ultimatedarktower` stays at `7.1.2` (`scripts/pinned-versions.json` — Bob only) and TypeScript stays at `6.0.3`.
 
 ### Tower safety
 
