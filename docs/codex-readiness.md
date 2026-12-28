@@ -2,8 +2,19 @@
 
 Record for [B5, #1073](https://github.com/bpaksi/bloodtower/issues/1073): can Codex implement and
 review Bloodtower work under the same guards and gates as Claude? It records evidence; it grants
-nothing. **As of 2026-12-15, Codex is not approved for Bloodtower work, scheduled or unattended.**
-`forgekit.yml` allows only `claude`, and the scheduled provider stays `claude`.
+nothing. **As of 2026-12-28:**
+
+- Codex has reviewed Bloodtower PRs as Advisor, and one plan issue records a Codex build
+  ([Live evidence](#live-evidence)).
+- A Codex builder still needs Bob's explicit selection for that build (`AGENTS.md`,
+  [Selection and readiness](build-tools.md#selection-and-readiness)). `forgekit.yml` allows only
+  `claude` for portable CLI builds.
+- Bob allowed full-access, supervised Codex on 2026-12-17
+  ([foundry#86](https://github.com/bpaksi/foundry/issues/86),
+  [foundry#92](https://github.com/bpaksi/foundry/issues/92)). Scheduled and unattended Codex stay
+  off, and no scheduled job was switched.
+- Bob ruled on 2026-12-28 that real use since 2026-12-17 is enough to close B5, with no supervised
+  live run ([ruling](https://github.com/bpaksi/bloodtower/issues/1073#issuecomment-8149595134)).
 
 Related: [B1, #1070](https://github.com/bpaksi/bloodtower/issues/1070) (Codex session detection and the
 safeguard audit), Foundry [F4 #85](https://github.com/bpaksi/foundry/issues/85) (Codex readiness on
@@ -20,11 +31,48 @@ guards), [F6 #87](https://github.com/bpaksi/foundry/issues/87) and [F7 #88](http
 | Guards on Codex shell calls | **Wired, tested offline** | `.codex/hooks.json` runs `run-guards.mjs shell --claude` before `Bash`. `.agents/hooks/codex-hooks.test.mjs`. |
 | Guards on Codex edits (`apply_patch`) | **Wired, tested offline** | `.codex/hooks.json` runs `run-guards.mjs write --claude` before `apply_patch`. `run-guards.mjs` turns the patch into one Write or MultiEdit call per file. A shell command that runs `apply_patch` goes through the same adapter in the `Bash` hook. |
 | Repo check | **Done** | `pnpm check:repo` fails when `.codex/hooks.json` stops wiring a guard, drops `--claude`, the `exit 2` fallback, the `CODEX_THREAD_ID` default or the `timeout`, or the adapter is gone. `node scripts/check-agent-config.mjs --unattended codex` reports two gaps: hook trust and the shell `.env` read. |
-| Hook trust on Hammer and Anvil | **Not verified, needs Bob** | Codex runs project hooks only after they are trusted on that machine. See [Bob's steps](#bobs-steps). |
-| Live hook behaviour | **Not verified, needs Bob** | The payload fields and exit codes come from the hook schema built into codex-cli 0.177.4 and 0.178.0 (Hammer has 0.178.0 since 2026-12-16), not from a live session. The schema types `tool_input` as free-form JSON, so where the patch text sits is unconfirmed. |
-| Provider inheritance, switch approval, pause and resume | **Verified offline** | [Provider rules](#provider-rules), Forgekit `v0.4.0` `resolve.py` with this repo's `forgekit.yml`. |
-| Planning, build, tests, Review B, Low review with Codex | **Not started, needs Bob** | Needs `codex` in `providers.allowed` and live sessions. [Validation runbook](#validation-runbook). |
-| Scheduled jobs | **Unchanged** | Still Claude. Nothing here switches them. |
+| Hook trust on Hammer and Anvil | **Not verified** | Codex runs project hooks only after they are trusted on that machine. On Anvil on 2026-12-28 (codex-cli 0.180.0), `--unattended codex` still reported `codex-hook-trust-unverified` and there was no `~/.codex/config.toml`. See [Hook trust check](#hook-trust-check). |
+| Live hook behaviour | **Not verified** | Bob's host rules on Hammer refused four commands in a supervised run on 2026-12-17 ([foundry#86](https://github.com/bpaksi/foundry/issues/86)). Those are host rules, not this repo's hooks: no live run of `.codex/hooks.json` is recorded. |
+| Codex as independent reviewer | **Used** | [Live evidence](#live-evidence). |
+| Codex as implementer and coordinator | **One record** | [#1200](https://github.com/bpaksi/bloodtower/issues/1200), [Live evidence](#live-evidence). |
+| Codex Low review | **Not exercised** | Codex is not in the [reviewer roster](../.agents/skills/bt-build/SKILL.md#reviewer-roster)'s `low` pool. |
+| Provider inheritance, switch approval, pause and resume | **Verified offline** | [Provider rules](#provider-rules). Not tried live with a Codex builder. |
+| Scheduled jobs | **Unchanged** | Nothing here switches them. |
+
+## Live evidence
+
+From GitHub comments and PR state, read on 2026-12-28. Every PR in the table was merged by Bob under
+`merge:bob`.
+
+| PR | Author | Codex's part | Head |
+| --- | --- | --- | --- |
+| [#1206](https://github.com/bpaksi/bloodtower/pull/1206) | Codex on Anvil, by the `plan-run` claim on #1200 | Build. Review A by Grok 4.7: `APPROVE` | `eb267c0baa8f41dfa524c83858b21bf4cd48cbc2` |
+| [#1438](https://github.com/bpaksi/bloodtower/pull/1438) | Claude, by commit trailers | Advisor (Codex Astra, Hammer): `REQUEST_CHANGES`, then `APPROVE` | `37efe8ccef09663502af321f01224275c01e8925` |
+| [#1439](https://github.com/bpaksi/bloodtower/pull/1439) | Claude, by commit trailers | Advisor (Codex Astra, Anvil): `REQUEST_CHANGES`, then `APPROVE` | `b433354a10ae0d0c6dc719ea370e64c6bb647ce6` |
+
+Each head in the table is the merged head.
+
+- **Plan reviews:** Codex Astra returned `REQUEST_CHANGES` and later `APPROVE` on the plans for
+  [#1183](https://github.com/bpaksi/bloodtower/issues/1183) and
+  [#1412](https://github.com/bpaksi/bloodtower/issues/1412).
+- **Quota:** on [#1291](https://github.com/bpaksi/bloodtower/pull/1291) Codex Astra hit a usage
+  limit before its second verdict. The builder parked the PR, recorded that this was not an
+  approval, and changed Advisor only after Bob's ruling.
+
+## Head, author and merge gates
+
+- **Exact head:** `scripts/merge-policy.mjs` counts review verdicts against the PR's head, with the
+  clean-merge and test-only carry-forward exceptions in [build-tools.md](build-tools.md#review-requirements).
+- **Author separation:** this is a rule the builder follows, not one `merge-policy.mjs` enforces. It
+  checks a commenter's association with the repo, not which session wrote the review.
+  `scripts/bt-build.mjs reviewers` prefers a provider other than the author's, and
+  `.agents/skills/review/gate.py` refuses a reviewer whose recorded identity is an author. In the
+  table above the authoring and reviewing providers differ; session logs were not audited.
+- **Merge gates:** unchanged. No agent merges.
+- **Tests on 2026-12-28, Anvil, at `dc2a1639`:** `merge-policy` (165), `bt-build` (9),
+  `bt-build-state` (5) and `check-agent-config` (29) passed. `codex-hooks` passed 29 of 30 at a load
+  average near 30 on 10 cores; the failure was the [hook timeout](#gaps) case, which passed twice
+  when run alone.
 
 ## Guard coverage
 
@@ -115,8 +163,9 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
    repo. Until Bob trusts `.codex/hooks.json` on Hammer and Anvil and sees a hook block a call, no guard
    is proven to run in a Codex session.
 2. **Reading `.env*` through the shell is not blocked.** `protect-env` reads shell commands for writes
-   only. Claude's Read tool has a `permissions.deny` rule, but Codex reads with `cat` and the like. Foundry
-   F5 proposes a host-level read denial for Codex; until one is in place, unattended Codex must not run.
+   only. Claude's Read tool has a `permissions.deny` rule, but Codex reads with `cat` and the like. Bob
+   accepted this as a known risk for supervised Codex on 2026-12-17
+   ([foundry#86](https://github.com/bpaksi/foundry/issues/86)); unattended Codex must not run.
    `--unattended codex` reports it as `codex-env-read-unguarded`, which stays after hook trust is verified.
 3. **Shell writes the guards can't see.** The shell guards read a command's text, not what the shell
    does, the same for Claude as for Codex. These get through:
@@ -148,38 +197,21 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
    check (which fails a `.codex/hooks.json` that stops wiring the guards) stand in the way.
 5. **Patches applied through the shell.** The `Bash` hook now guards an `apply_patch` it can read in the
    command. Codex's schema has `parent_tool_use_id` "when Codex intercepts an apply_patch command", so
-   the `apply_patch` hook should also fire for those; [Bob's steps](#bobs-steps) check that live.
+   the `apply_patch` hook should also fire for those; the [hook trust check](#hook-trust-check) covers that.
 6. **Hook timeout.** `.codex/hooks.json` gives each hook 15 s. What Codex does with the tool call when a
    hook times out isn't established (the binary logs "timed out after"; whether the call then runs is
    unknown). The 60-call cap keeps a write-class run well under it, but a shell-class run near the cap
-   took 12.8 s on 2 cores; the live check should confirm that a timeout blocks.
+   took 12.8 s on 2 cores. On a loaded Anvil (2026-12-28) the 60-call write-class test took 17.7 s,
+   over the timeout; alone it took 8.7 s and 9.7 s. A live check should confirm that a timeout blocks.
 7. **No PostToolUse formatter for Codex.** `format.mjs` needs a file path. `pnpm check` (Biome) still
    fails on unformatted files.
 8. **Live payloads are unconfirmed.** Codex 0.177.4's and 0.178.0's schema type `tool_input` as
    free-form JSON. The adapter reads the patch from `tool_input.command` (string or argv), `patch` or
-   `input`, and fails closed otherwise. A live session must confirm where Codex puts it, and which
-   codex-cli version ran.
+   `input`, and fails closed otherwise. No live session has recorded where Codex puts it.
 
-## Validation runbook
+## Hook trust check
 
-Each step needs Bob or a live Codex session. Record the thread link, head SHA and result on #1073.
-
-1. **Allow Codex for interactive work.** Bob adds `codex` to `providers.allowed` in `forgekit.yml`
-   (`scheduled.provider` stays `claude`). This is a protected file.
-2. **Trust and test the hooks** on Hammer and Anvil ([Bob's steps](#bobs-steps)).
-3. **Planning:** a Codex coordinator thread runs `plan-run` on one small issue Bob picks. Check that
-   the plan and claim comments name Codex and that children inherit the selection.
-4. **Build and tests:** the Codex implementer opens a PR from a worktree with `pnpm check` green.
-   Check the PR head equals the tested head.
-5. **Review B:** a non-author session (Claude, or a different Codex thread) reviews that head. Check
-   `.agents/skills/review/gate.py` refuses a Review B from the authoring thread.
-6. **Low review:** Codex Low-reviews a `kind:config` PR it didn't write. Check the gate counts it.
-7. **Switch and pause:** ask the Codex coordinator to switch to Claude: it must wait for Bob. Interrupt
-   a Codex worker and resume it: it must continue on the same head without a new provider.
-8. **Merge gates:** the PR still needs Review A from Grok, Bob's merge for `merge:bob`, and green CI.
-   No agent merges.
-
-## Bob's steps
+Optional for B5, still needed before unattended use.
 
 On each of Hammer (as `t3`) and Anvil, in a Bloodtower checkout:
 
@@ -205,4 +237,4 @@ Then check the cases only a live session shows:
 - Optional: point a hook command at `sleep 20` on a throwaway branch and see whether the call runs after
   the 15 s timeout.
 
-Record the results on #1073.
+Record the results in this file.
