@@ -1,4 +1,35 @@
-# Ruined Keep start-flow script (#1091)
+# Ruined Keep start-flow script
+
+## Three beats after Board setup (#1381)
+
+**Draft for Bob.** DEC-1038 and DEC-1039 replace the opening from #1186 and the two first jobs from #1115. The party starts at Egan's End. The last setup press starts the TV story. Any joined iPad can skip to the first move. Continue resumes the saved beat.
+
+| Beat | Speaker | Pack caption | Words | Code points |
+| --- | --- | --- | --- | --- |
+| 1 | Narrator (`Charon`) | `cold-open.01~vo-01.caption` | Storm clouds hang over Greyford. Four carts of winter grain vanished on the forest road. The lord's men won't come. | 115 |
+| 2 | Narrator (`Charon`) | `cold-open.02~vo-01.caption` | You answered the bell. Here you stand in Egan's End with only the coin in your purse and the steel at your side. | 112 |
+| 2 | Narrator (`Charon`) | `cold-open.02~vo-02.caption` | Bring the grain home, or Greyford won't see spring. | 51 |
+| 3 | Tomas (`Schedar`) | `cold-open.03~vo-01.caption` | Tomorrow's the seventh morning. Meet me at the well before the next cart rolls. | 79 |
+
+1. Open on `painting.cover` with `glow.cover`.
+2. Hold `bd.egans-end` through both lines. From the first of these lines, the TV Party Ledger shows the purse wheel's actual gold and `Story items: none`. The words work for every purse and party size.
+3. Show `painting.quest-herald`. Tomas calls from the well. Save his question about taking the job for The Herald.
+
+### First move
+
+| Pack field | Surface | Draft words |
+| --- | --- | --- |
+| `first_move.line` | TV | Hear Tomas at the well in Egan's End. |
+| `first_move.ipad` | Acting iPad | Enter Egan's End and choose Quest to hear Tomas. |
+
+Keep these words provisional until Bob settles #1310. #1384 handles playback and the live ledger. #1392 records the lines, with Tomas pronounced TOM-us. Show the captions even when the TV is muted or a take is missing.
+
+## Earlier versions (#1091 and #1115)
+
+The entries below preserve earlier approvals. Use the three beats and first move above for Milestone 28.
+
+<details>
+<summary>December 15–24 record</summary>
 
 > **What still holds (2026-12-24).** The heroes start together on Egan's End (DEC-1009), there is no Begin step (DEC-962) and moves are not rolled. So these slots are retired: `begin.title`, `begin.now`, `begin.after`, `ipad.begin.hint` and `ipad.begin.locked`. The app's opening has its own lines and pictures (#1186), so `intro.lines` and `ipad.intro` are not used either. The first-move slots below are replaced by these:
 >
@@ -100,3 +131,5 @@ Step 3 ends at once and play goes on to step 4. Nothing else is cut, and the fir
 
 - Order at chapter 1's start: this script assumes intro, then the chapter card and opening narration, then the first-move line. If the first-move line should come before the chapter card, no wording changes: the line does not repeat the card's goal.
 - Egan's End is the herald's village (`N-egans-end`, north kingdom, per the pack's herald quest). Heroes start one per kingdom, so only the northern hero starts near it. The line holds for every hero: all of them head to Egan's End.
+
+</details>
