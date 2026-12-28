@@ -10,7 +10,7 @@ The folders here are test and workshop packs. They hold **no** *Return to Dark T
 
 ## `packs/workshop`
 
-Living-beats workshop. Pictures and sounds are copies or cuts of original pack art, generated workshop drafts, plus a wind bed. All drafts. See [workshop/README.md](workshop/README.md).
+Living-beats workshop. Pictures and sounds are copies or cuts of original pack art, generated workshop drafts, plus a wind bed and a synthesized fire loop. All drafts. See [workshop/README.md](workshop/README.md).
 
 | File | Class |
 |---|---|
@@ -27,6 +27,7 @@ Living-beats workshop. Pictures and sounds are copies or cuts of original pack a
 | `art/village-fore.webp` | Original (generated workshop cutout) |
 | `art/village-windows-mask.png` | Original (generated workshop glow mask) |
 | `audio/wind.m4a` | Original (base pack wind / wild bed) |
+| `ambient/amb.campfire.m4a` | Original (synthesized by `workshop/sources/campfire-sound.mjs`) |
 
 ## `packs/fixture`
 

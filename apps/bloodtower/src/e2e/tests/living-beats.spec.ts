@@ -356,11 +356,10 @@ test("a living picture: the campfire, a rooted foot, and effects inside their ma
     talking,
     onCard,
     onPage,
+    campfire,
   ]) {
     expect(one.problems).toEqual([]);
   }
-  // Nobody has made the campfire's own sound yet, and nothing else is wrong with it.
-  expect(campfire.problems.filter((one) => !one.message.includes("amb.campfire"))).toEqual([]);
 
   const read = (files: string[]) =>
     Promise.all(files.map((file) => pixelsOf(page, readFileSync(file))));

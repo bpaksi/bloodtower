@@ -21,9 +21,9 @@ describe("the workshop pack", () => {
     assert.equal(report.exitCode, 0);
     const release = await packCheck({ packDir: WORKSHOP, cwd: ROOT });
     assert.equal(release.exitCode, 1);
-    // Only drafts and the fire sound nobody has made keep it out of a release.
+    // Only drafts keep it out of a release.
     const rules = release.errors.map((line) => / rule=(\S+)/.exec(line)?.[1]);
-    assert.deepEqual([...new Set(rules)].sort(), ["A1-19", "A1-20"]);
+    assert.deepEqual([...new Set(rules)].sort(), ["A1-20"]);
   });
 
   it("holds only drafts", () => {
