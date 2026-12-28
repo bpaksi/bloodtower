@@ -1,4 +1,5 @@
 import { AUTO_ADVANCE_MS, TOMB_DIRECTIONS, type TombScene } from "../../../protocols/v2/views.ts";
+import { trapLoss } from "../../rules/trap/index.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { heroSheet, peekClock } from "../day/clock.ts";
 import type { Cell, Door } from "./layout.ts";
@@ -55,6 +56,8 @@ const trapOf = (
   nameOf: NameOf,
 ): NonNullable<TombScene["trap"]> => ({
   kind: step.trap,
+  stance: step.stance,
+  loss: step.applied?.loss ?? trapLoss(step.trap, step.stance),
   heroes: heroIds.map((heroId) => {
     const clock = peekClock(play);
     const hp = clock ? heroSheet(clock, heroId).hp : undefined;
@@ -103,12 +106,14 @@ export const tombSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tomb
         door !== undefined &&
         (step.kind === "room" || (step.kind === "threshold" && step.direction === direction));
       const listened = door !== undefined && local.listened.includes(door);
+      const clue = local.clues?.[direction];
       return {
         direction,
         open,
         listened,
-        // The card of a listened corridor drops Listen and strikes Bold out (mockup "After Listen").
-        listen: listened ? null : press("listen", direction),
+        // Listening again is free (DEC-587); only Bold is struck out.
+        listen: press("listen", direction),
+        heard: clue ? (`snd.listen-${clue}` as const) : null,
         bold: press("bold", direction),
         guard: press("guard", direction),
       };

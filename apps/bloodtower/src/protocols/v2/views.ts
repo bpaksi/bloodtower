@@ -928,6 +928,10 @@ const tombHeroPickSchema = z.strictObject({
   promptId: tombPromptSchema,
 });
 
+/** A listen's sound, by the hint it gives (DEC-586, DEC-618). */
+const tombListenSound = z.enum(["snd.listen-nothing", "snd.listen-trap", "snd.listen-battle"]);
+export type TombListenSound = z.infer<typeof tombListenSound>;
+
 /** The Tomb (C4/12): the map, what the view half shows and the presses each part takes. */
 export const tombSceneSchema = z.strictObject({
   questId: z.string().min(1).max(80),
@@ -957,6 +961,8 @@ export const tombSceneSchema = z.strictObject({
         direction: z.enum(TOMB_DIRECTIONS),
         open: z.boolean(),
         listened: z.boolean(),
+        /** What was last heard this way from this room: its caption stays until the party leaves. */
+        heard: tombListenSound.nullable(),
         listen: tombPromptSchema.nullable(),
         bold: tombPromptSchema.nullable(),
         guard: tombPromptSchema.nullable(),
@@ -968,13 +974,16 @@ export const tombSceneSchema = z.strictObject({
   heard: z
     .strictObject({
       direction: z.enum(TOMB_DIRECTIONS),
-      sound: z.enum(["snd.listen-nothing", "snd.listen-trap", "snd.listen-battle"]),
+      sound: tombListenSound,
       serial: z.number().int().min(0),
     })
     .nullable(),
   trap: z
     .strictObject({
       kind: z.enum(["pit", "falling-rocks"]),
+      stance: z.enum(["bold", "on-guard"]),
+      /** Hit points the trap takes from whoever it hits (DEC-606, DEC-607). */
+      loss: z.number().int().min(0).max(999),
       heroes: z
         .array(
           z.strictObject({

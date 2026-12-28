@@ -67,6 +67,7 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 | 11 | `button.right` | Right | screen-spec (exact label) |
 | 12 | `card.wall` | wall | mockup.html (the greyed card's note) |
 | 13 | `button.listen` | Listen | screen-spec (exact label) |
+| 13a | `button.listen-again` | Listen again | #1408 (the issue's own label; DEC-587). On a corridor already listened down |
 | 14 | `button.bold` | Bold | screen-spec (exact label) |
 | 15 | `button.on-guard` | On guard | screen-spec (exact label) |
 | 16 | `button.leave` | Leave | screen-spec (exact label) |
