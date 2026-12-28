@@ -28,7 +28,7 @@ import {
 import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
 import { expectUpperCornersClear, showErrorBanner } from "./support/ipadLayout.ts";
-import { beds, canvases, drawWithoutCard, livePacks } from "./support/livePacks.ts";
+import { beds, canvases, drawWithoutCard, intoStepsPacks, livePacks } from "./support/livePacks.ts";
 
 /**
  * C4/12 (the Tomb on screen) and C4/06 EV-14 and EV-17, through the real host. The group stands at
@@ -655,6 +655,30 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
         await expect(living("dungeon.corridor")).toHaveCount(1, { timeout: 20_000 });
         await oneOfEach();
       }
+    } finally {
+      await closeAll(game);
+      packs.remove();
+    }
+  });
+
+  test("#1409: the Tomb's bed is its own after a beat with the same sound", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const { seed } = findSeed("same-bed", hpSeed(SOLO, 10), () => true);
+    const packs = await intoStepsPacks();
+    const game = await startGame(browser, testInfo, seed, SOLO, packs.packsDir);
+    const { board } = game;
+    try {
+      const before = board.locator('.bt-stage-layer[data-beat="chapter.start"] [data-timeline]');
+      await expect(before).toHaveCount(1, { timeout: 20_000 });
+      await expect.poll(() => beds(board)).toEqual(["amb.wild", "signature"]);
+      await enterTomb(game);
+      await expect(board.locator('.bt-stage-layer[data-beat="dungeon.enter"]')).toHaveCount(1);
+      await expect.poll(() => beds(board)).toEqual(["amb.wild"]);
+      // Also once the other has faded away.
+      await expect(board.locator('audio[data-status="fading-out"]')).toHaveCount(0);
+      await holdsFor(1_000, async () => expect(await beds(board)).toEqual(["amb.wild"]));
     } finally {
       await closeAll(game);
       packs.remove();

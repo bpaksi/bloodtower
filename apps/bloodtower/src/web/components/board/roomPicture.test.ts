@@ -16,6 +16,7 @@ import {
   setStagePlaying,
   soundOnlyBeat,
   stageLibraryFor,
+  stepBedsOf,
 } from "./StageLayer.tsx";
 import { tombFacing } from "./TombBoard.tsx";
 
@@ -81,6 +82,33 @@ describe("one scene, two players: a panel draws it and the stage sounds it", () 
     expect(roomPictureOf(library, drawn)).toMatchObject({ ref: "bare", foeSlot: false });
     expect(roomPictureOf(library, room({ ref: "heard" }))).toBeNull();
     expect(roomPictureOf(library, room({ ref: "bd.1" }))).toBeNull();
+  });
+
+  it("knows every picture the player will draw, through pools in pools (#1412)", () => {
+    const picture = { id: "q", track: "picture", ref: "outer", startMs: 900, durationMs: 900 };
+    const nested = {
+      ...library,
+      assets: {
+        ...library.assets,
+        outer: { type: "pool", refs: ["bd.1", "inner"] },
+        inner: { type: "pool", refs: ["bd.1", "bd.2"] },
+        "pool.outer": { type: "pool", refs: ["pool.room"] },
+        reveal: { type: "timeline", durationMs: 1_800, clips: [bare, picture] },
+        "pool.room": { type: "pool", refs: ["room", "reveal"] },
+      } as unknown as Record<string, RuntimeAsset>,
+    };
+    const assets = { outer: "inner", inner: "bd.2", "pool.outer": "pool.room" };
+    const drawn = roomPictureOf(
+      nested,
+      room({
+        ref: "pool.outer",
+        picks: { assets: { ...assets, "pool.room": "reveal" }, characters: {} },
+      }),
+    );
+    expect(drawn).toMatchObject({
+      ref: "reveal",
+      pictures: ["/packs/test/media/one.webp", "/packs/test/media/two.webp"],
+    });
   });
 
   it("gives the stage the sound, the lines and the Tower's clips only", () => {
@@ -158,6 +186,44 @@ describe("one scene, two players: a panel draws it and the stage sounds it", () 
     expect(rests(["space.arrive", own("birds")])).toBe(false);
     expect(rests(["space.arrive", own("birds")], ["tower.door", kept("birds")])).toBe(false);
     expect(rests(corridor, ["dungeon.exit", kept("wind", false)])).toBe(false);
+  });
+
+  it("gives a sound to the beat whose steps bring it, though the beat before had the same (#1409)", () => {
+    const steps = {
+      assets: {
+        wind: { type: "atomic", kind: "ambient", file: "wind.wav" },
+        vo: { type: "atomic", kind: "voice", file: "vo.wav" },
+        tomb: { type: "chain", steps: [{ ref: "vo", transition: "cut" }], ambient: "wind" },
+      } as unknown as Record<string, RuntimeAsset>,
+    };
+    const covered = soundOnlyBeat(steps, "tomb");
+    const brings = stepBedsOf(covered.library, covered.ref);
+    expect([...brings]).toEqual(["wind"]);
+    expect(stepBedsOf(library, "room").size).toBe(0);
+    expect(stepBedsOf(library, null).size).toBe(0);
+
+    const fading: StageBed = { id: "wind", kept: true, sounds: false };
+    const heard: StageBed = { id: "wind", kept: true, sounds: true };
+    const own: StageBed = { id: "wind", kept: false, sounds: true };
+    const road = roomBedsNow(new Map(), "space.arrive", [own]).held;
+    // The road's fades out beside the Tomb's, or one element goes on for both.
+    for (const beds of [[heard, fading], [fading, heard], [heard]]) {
+      const tomb = roomBedsNow(road, "dungeon.enter", beds, brings);
+      expect(tomb.sounds).toBe(true);
+      // And it stays the Tomb's under a beat that brings none.
+      expect(roomBedsNow(tomb.held, "battle.victory", [heard]).sounds).toBe(true);
+      // Back on the road it is the road's again.
+      expect(roomBedsNow(tomb.held, "space.arrive", beds, brings).sounds).toBe(false);
+    }
+    // A corridor's own bed is a room's, whichever comes first, while the road's fades.
+    for (const beds of [
+      [own, fading],
+      [fading, own],
+    ]) {
+      const corridor = roomBedsNow(road, "dungeon.corridor", beds);
+      expect(corridor.sounds).toBe(true);
+      expect(roomBedsNow(corridor.held, "battle.victory", [heard]).sounds).toBe(true);
+    }
   });
 
   it("does so for the crawls and the battles, and leaves every other beat whole", () => {

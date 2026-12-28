@@ -408,21 +408,35 @@ export type StageBed = {
   readonly sounds: boolean;
 };
 
+/** The ambiences and musics the steps of a beat bring. A timeline's play in elements of their own. */
+export const stepBedsOf = (library: StageLibrary, ref: string | null): ReadonlySet<string> =>
+  new Set(
+    ref === null
+      ? []
+      : planAsset(library, ref).steps.flatMap(({ ambient, music }) =>
+          [ambient, music].flatMap((media) => media?.id ?? []),
+        ),
+  );
+
 /**
  * Whether a room's bed sounds now, and which of the beds on the stage are a room's. A bed is a room's
- * when a panel's beat brought it, and it stays so under every later beat that lets it sound on.
+ * when a panel's beat brought it, and it stays so under every later beat that lets it sound on. A beat
+ * whose own steps bring the same sound (`brings`) takes it over: a road's becomes the Tomb's.
  */
 export const roomBedsNow = (
   held: ReadonlyMap<string, boolean>,
   beat: string,
   beds: readonly StageBed[],
+  brings: ReadonlySet<string> = new Set(),
 ): { held: ReadonlyMap<string, boolean>; sounds: boolean } => {
   const now = new Map<string, boolean>();
   let sounds = false;
   for (const bed of beds) {
-    const room = bed.kept ? (held.get(bed.id) ?? drawnByPanel(beat)) : drawnByPanel(beat);
-    if (bed.kept || bed.sounds) now.set(bed.id, room);
-    else if (!now.has(bed.id) && held.has(bed.id)) now.set(bed.id, held.get(bed.id) === true);
+    const before = brings.has(bed.id) ? undefined : held.get(bed.id);
+    const room = (bed.kept ? before : undefined) ?? drawnByPanel(beat);
+    // One that fades out has no say over one of the same sound that is heard.
+    if (bed.sounds || (bed.kept && !now.has(bed.id))) now.set(bed.id, room);
+    else if (!now.has(bed.id) && before !== undefined) now.set(bed.id, before);
     if (bed.sounds && room) sounds = true;
   }
   return { held: now, sounds };
@@ -435,7 +449,11 @@ const BEDS = ["ambient", "ambience", "music"]
 const BED_GAP_MS = 300;
 
 /** Rests the TV's own bed while one of a room sounds on `layer`, by what its elements really do. */
-const watchRoomBeds = (layer: HTMLElement): (() => void) => {
+const watchRoomBeds = (
+  layer: HTMLElement,
+  /** The beat last given to the player, which may still be on the one before it. */
+  given: () => { readonly beat: string; readonly brings: ReadonlySet<string> } | null,
+): (() => void) => {
   let held: ReadonlyMap<string, boolean> = new Map();
   let gap: ReturnType<typeof setTimeout> | undefined;
   const look = () => {
@@ -445,7 +463,9 @@ const watchRoomBeds = (layer: HTMLElement): (() => void) => {
       kept: audio.dataset.status !== undefined,
       sounds: audio.dataset.status !== "fading-out" && !audio.paused && audio.error === null,
     }));
-    const next = roomBedsNow(held, beat, beds);
+    const latest = given();
+    const brings = latest?.beat === beat ? latest.brings : undefined;
+    const next = roomBedsNow(held, beat, beds, brings);
     held = next.held;
     if (next.sounds) {
       clearTimeout(gap);
@@ -454,7 +474,11 @@ const watchRoomBeds = (layer: HTMLElement): (() => void) => {
     } else gap ??= setTimeout(() => setRoomBed(false), BED_GAP_MS);
   };
   const seen = new MutationObserver(look);
-  seen.observe(layer, { childList: true, subtree: true, attributeFilter: ["data-status"] });
+  seen.observe(layer, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["data-status", "data-beat"],
+  });
   // These do not bubble, but they can be caught on the way down.
   const events = ["play", "pause", "ended", "error"] as const;
   for (const event of events) layer.addEventListener(event, look, true);
@@ -584,7 +608,16 @@ export function StageLayer({
   }, [pinned, seq]);
 
   const [layerNode, setLayerNode] = useState<HTMLElement | null>(null);
-  useEffect(() => (layerNode ? watchRoomBeds(layerNode) : undefined), [layerNode]);
+  const given = useRef<{ beat: string; brings: ReadonlySet<string> } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `pinned` is made anew for each beat.
+  useLayoutEffect(() => {
+    given.current =
+      stage && pinned ? { beat: stage.beat, brings: stepBedsOf(pinned.library, pinned.ref) } : null;
+  }, [pinned]);
+  useEffect(
+    () => (layerNode ? watchRoomBeds(layerNode, () => given.current) : undefined),
+    [layerNode],
+  );
 
   const slot = useSyncExternalStore(subscribeStageSlot, getStageSlot, getServerStageSlot);
 

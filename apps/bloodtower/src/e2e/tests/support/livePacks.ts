@@ -69,7 +69,10 @@ const BOUND: readonly { beat: string; scope?: Record<string, string>; ref: keyof
     { beat: "boss.phase_change", scope: { boss: "warden", phase: "2" }, ref: "live.warden-2" },
   ];
 
-export const livePacks = () =>
+/** The chapter opens as a timeline, and the Tomb after it has steps with the same sound (`seq.dungeon`). */
+const INTO_STEPS: typeof BOUND = [{ beat: "chapter.start", ref: "live.corridor" }];
+
+export const livePacks = (bound = BOUND) =>
   editedPacks(({ test: story }) => {
     const pack = story as unknown as {
       assets: Record<string, unknown>;
@@ -89,10 +92,10 @@ export const livePacks = () =>
         file: "assets/anchor.warden.png",
       };
     }
-    const own = new Set(BOUND.map((row) => row.beat));
+    const own = new Set(bound.map((row) => row.beat));
     pack.beats = [
       ...pack.beats.filter((row) => !own.has(row.beat)),
-      ...BOUND.map(({ beat, scope = {}, ref }, at) => ({
+      ...bound.map(({ beat, scope = {}, ref }, at) => ({
         id: `live-${at}`,
         beat,
         scope,
@@ -100,6 +103,8 @@ export const livePacks = () =>
       })),
     ];
   });
+
+export const intoStepsPacks = () => livePacks(INTO_STEPS);
 
 /**
  * A test browser has no graphics card, so a page must ask for its living pictures. It may refuse

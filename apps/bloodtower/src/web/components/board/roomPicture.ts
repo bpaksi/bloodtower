@@ -1,5 +1,5 @@
 import { type BeatLookup, beatsFrom, clipsOn, type RuntimeAsset } from "@dark-tower/pack-core";
-import type { StageFoe, StageLibrary } from "@dark-tower/stage-player";
+import { resolveAsset, type StageFoe, type StageLibrary } from "@dark-tower/stage-player";
 import type { BattleScene, StageRoomView, TombScene, TowerScene } from "bloodtower-protocols";
 import { useMemo } from "react";
 import { pinnedStageLibrary, useLoadedStagePack } from "./StageLayer.tsx";
@@ -29,23 +29,18 @@ const lookupIn =
   (id) =>
     Object.hasOwn(library.assets, id) ? library.assets[id] : undefined;
 
-/** The timeline a pinned ref plays: a pool the host drew from holds only the variant it gave. */
-const timelineOf = (library: StageLibrary, ref: string): string | null => {
-  const lookup = lookupIn(library);
-  let id: string | undefined = ref;
-  for (let hop = 0; hop < 8 && id !== undefined; hop += 1) {
-    const asset: RuntimeAsset | undefined = lookup(id);
-    if (asset?.type === "timeline") return id;
-    id = asset?.type === "pool" ? asset.refs[0] : undefined;
-  }
-  return null;
-};
+/**
+ * The asset a pinned ref plays, through every pool on the way, as the player finds it: a pool the host
+ * drew from holds only the variant it gave. The player reports a ref that leads nowhere.
+ */
+const playedBy = (library: StageLibrary, ref: string) => resolveAsset(library, ref, {}, []);
 
 /** The room's beat as a panel draws it, or null for one without a picture. */
 export const roomPictureOf = (library: StageLibrary, room: StageRoomView): RoomPicture | null => {
   const pinned = pinnedStageLibrary(library, room.picks);
-  const ref = timelineOf(pinned, room.ref);
-  if (ref === null) return null;
+  const played = playedBy(pinned, room.ref);
+  if (played?.asset.type !== "timeline") return null;
+  const ref = played.id;
   const lookup = lookupIn(pinned);
   const assets: Record<string, RuntimeAsset> = { ...pinned.assets };
   const pictures: string[] = [];
@@ -61,8 +56,7 @@ export const roomPictureOf = (library: StageLibrary, room: StageRoomView): RoomP
     };
     for (const clip of clipsOn(beat, "picture")) {
       if (clip.foeSlot === undefined) foeSlot = false;
-      let picture = lookup(clip.ref);
-      if (picture?.type === "pool") picture = lookup(picture.refs[0] ?? "");
+      const picture = playedBy(pinned, clip.ref)?.asset;
       if (picture?.type === "atomic" && picture.file !== undefined) {
         pictures.push(pinned.resolveUrl?.(picture.file) ?? picture.file);
       }
