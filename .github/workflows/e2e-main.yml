@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: pnpm setup
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: node setup
         uses: actions/setup-node@v4
         with:
@@ -85,7 +85,7 @@ jobs:
       - name: git safe directory
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: pnpm setup
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: node setup
         uses: actions/setup-node@v4
         with:

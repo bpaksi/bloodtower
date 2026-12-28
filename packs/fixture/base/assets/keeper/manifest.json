@@ -4,17 +4,12 @@
   "status": "approved",
   "portrait": "portrait.png",
   "anchor": "anchor.json",
-  "mouthMode": "frame",
-  "mouths": {
-    "X": "mouths/REST.png",
-    "A": "mouths/MBP.png",
-    "B": "mouths/CONS-EE.png",
-    "C": "mouths/EH-AE.png",
-    "D": "mouths/AH.png",
-    "E": "mouths/OH-ER.png",
-    "F": "mouths/OO-W.png",
-    "G": "mouths/FV.png",
-    "H": "mouths/CONS-EE.png"
+  "mouthSet": {
+    "file": "mouths.webp",
+    "x": 0.501953125,
+    "y": 0.61328125,
+    "width": 0.341796875,
+    "height": 0.25
   },
   "voice": {
     "provider": "Gemini TTS (free tier)",
