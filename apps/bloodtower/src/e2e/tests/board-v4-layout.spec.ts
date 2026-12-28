@@ -156,6 +156,37 @@ const expectFits = async (game: Pick<Game, "board">, screen: string, ending = fa
   await board.setViewportSize(SIZES[0]);
 };
 
+/** The longest names a party can bring: no row may count on a short one (#1447). */
+const useLongNames = (board: Page) =>
+  board.locator("[data-battle-hero] .bt-row__title").evaluateAll((titles) => {
+    for (const [at, title] of titles.entries()) {
+      title.textContent = at % 2 === 0 ? "Halden" : "Calder";
+    }
+  });
+
+/** FoePanel's own mark on every hero: a party on two corruptions, the tallest the cards get. */
+const markHeroes = (board: Page) =>
+  board.locator("[data-battle-hero]").evaluateAll((heroes) => {
+    for (const hero of heroes) {
+      const name = hero.querySelector(".bt-row__title")?.textContent;
+      hero.insertAdjacentHTML(
+        "beforeend",
+        `<div class="bt-foe-sub" data-corruption-mark="" role="img">${name} has two corruptions. A third ends the game.</div>`,
+      );
+    }
+  });
+
+/** The odds sit in the middle of the foe's frame while no attack is shown beside them. */
+const expectOddsCentred = async (board: Page) => {
+  const middle = async (selector: string) => {
+    const box = await board.locator(selector).boundingBox();
+    return box ? box.x + box.width / 2 : Number.NaN;
+  };
+  expect(
+    Math.abs((await middle("[data-battle-odds]")) - (await middle("[data-battle-lines]"))),
+  ).toBeLessThan(2);
+};
+
 // Battle words that print over each other (#1400): the facts, each line and the hero rows.
 const battleOverlaps = (board: Page) =>
   board.evaluate(() => {
@@ -163,6 +194,7 @@ const battleOverlaps = (board: Page) =>
       ".bt-threat",
       "[data-battle-place]",
       "[data-foe-name]",
+      "[data-boss-status]",
       ".bt-foe-traits > *",
       ".bt-foe-strength-row",
       "[data-battle-lines] > :not(.bt-visually-hidden)",
@@ -243,7 +275,7 @@ const goBold = async (game: Game, way: string) => {
 
 const towerSeed = () => {
   for (let at = 0; at < 20_000; at += 1) {
-    const seed = `v4-tower-${at}~test-event:none~test-at:N-tower-scar-desert${HP}`;
+    const seed = `v4-tower-${at}~test-event:none~test-at:N-tower-scar-desert${HP}~test-battle:cards=sweep`;
     const { levels } = dealTower(`${seed}${TEST_SEAT_TOGETHER}:tower`, TOWER_TUNING);
     if (levels[0]?.[0] === "trap" && levels[0][1] === "guard") return seed;
   }
@@ -296,7 +328,10 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
   }, testInfo) => {
     test.setTimeout(300_000);
     // A foe Bold cannot fell, so the picks open under the stance's line.
-    const { seed, way } = tombSeed((room) => room.kind === "battle", "~test-battle:wounds=20");
+    const { seed, way } = tombSeed(
+      (room) => room.kind === "battle",
+      "~test-battle:wounds=20+cards=sweep",
+    );
     const game = await startGame(browser, testInfo, { seed });
     try {
       await enterBarrow(game);
@@ -307,9 +342,12 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       await expect(game.board.locator("[data-foe-painting]")).toBeVisible();
       await expectFits(game, "tomb-battle");
       await expectNoOverlaps(game, "tomb-battle");
+      await expectOddsCentred(game.board);
       // The tallest step: the stance, the revealed attack, the odds and who is waited on (#1400).
       await actOn(game.pad, chooseButton(game.pad, "fight"));
       await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      await useLongNames(game.board);
+      await markHeroes(game.board);
       await expectFits(game, "tomb-battle-picks");
       await expectNoOverlaps(game, "tomb-battle-picks");
       // DEC-680: in a Guard's retreat choice that sentence is the only word of who is waited on,
@@ -351,6 +389,57 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       ).toBeVisible({ timeout: WAIT_MS });
       await expectFits(game, "tower-battle");
       await expectNoOverlaps(game, "tower-battle");
+      await expectOddsCentred(game.board);
+      await actOn(game.pad, chooseButton(game.pad, "fight"));
+      await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      await useLongNames(game.board);
+      await markHeroes(game.board);
+      await expectFits(game, "tower-battle-picks");
+      await expectNoOverlaps(game, "tower-battle-picks");
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("the Warden's picks in phase II keep clear of each other", async ({ browser }, testInfo) => {
+    test.setTimeout(300_000);
+    // 12 wounds and one won round leave him at 8, between his lines of 15 and 7; then he Sweeps.
+    const game = await startGame(browser, testInfo, {
+      seed: `v4-warden~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:wounds=12+rolls=ww+cards=claw-1.sweep${HP}`,
+    });
+    try {
+      for (const verb of ["enter", "open", "fight"]) {
+        await actOn(game.pad, towerPress(game.pad, verb));
+      }
+      await expect(towerPress(game.pad, "fight")).toHaveCount(0, { timeout: WAIT_MS });
+      await actOn(game.pad, chooseButton(game.pad, "fight"));
+      await attackAll(game);
+      const phaseTwo = game.board.locator('[data-foe-phase="2"]');
+      await expect
+        .poll(
+          async () => {
+            if (
+              (await phaseTwo.count()) > 0 &&
+              (await chooseButton(game.pad, "fight").isEnabled())
+            ) {
+              return true;
+            }
+            tick(game, 4_100);
+            return false;
+          },
+          { timeout: WAIT_MS, intervals: [500] },
+        )
+        .toBe(true);
+      await actOn(game.pad, chooseButton(game.pad, "fight"));
+      await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      // A spell spends his Ward, and the longer words take another line (FoePanel's own markup).
+      await game.board.locator('[data-ward="up"]').evaluate((ward) => {
+        ward.setAttribute("data-ward", "broken");
+        ward.insertAdjacentHTML("beforeend", "<b> broken</b>");
+      });
+      await useLongNames(game.board);
+      await expectFits(game, "warden-picks");
+      await expectNoOverlaps(game, "warden-picks");
     } finally {
       await closeAll(game);
     }
