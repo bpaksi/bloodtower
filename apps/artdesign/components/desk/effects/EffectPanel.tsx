@@ -12,8 +12,6 @@ import {
   visualLayer,
   visualStands,
 } from "@dark-tower/pack-core";
-import { useId, useRef } from "react";
-import { HELD } from "../../../lib/beat-copy.ts";
 import {
   type Assets,
   type BeatTimeline,
@@ -26,7 +24,7 @@ import {
 import { heading } from "../../../lib/names.ts";
 import { STATE_NAMES } from "../../../lib/piece-names.ts";
 import { type Change, type EffectChange, needsMask, STEP_MS } from "../../../lib/timeline-edit.ts";
-import { Field, Step, Two } from "../fields.tsx";
+import { Field, Slide, Step, Two } from "../fields.tsx";
 
 export const EFFECT_NOTES: Record<VisualKind, string> = {
   light: "A lamp, a window or a moon that glows and wavers",
@@ -52,55 +50,6 @@ export function EffectList(props: { off: boolean; onAdd: (kind: VisualKind) => v
           <small>{EFFECT_NOTES[kind]}</small>
         </button>
       ))}
-    </div>
-  );
-}
-
-/** Drags of any slider, over the whole page: each is a step of its own to undo. */
-let drags = 0;
-
-/** A slider that changes the beat while it moves. One drag is one step, however long it takes. */
-function Slide(props: {
-  name: string;
-  value: number;
-  low: number;
-  high: number;
-  step: number;
-  off: boolean;
-  onChange: (value: number, tag: string) => void;
-}) {
-  const { name, value } = props;
-  const id = useId();
-  const held = useRef<number | null>(null);
-  const letGo = () => {
-    held.current = null;
-  };
-  return (
-    <div className="desk-field slide">
-      <label htmlFor={id}>
-        {name} <b>{Math.round(value * 100)}%</b>
-      </label>
-      <input
-        id={id}
-        type="range"
-        min={props.low}
-        max={props.high}
-        step={props.step}
-        value={value}
-        disabled={props.off}
-        onPointerDown={() => {
-          held.current = ++drags;
-        }}
-        onPointerUp={letGo}
-        onPointerCancel={letGo}
-        onBlur={letGo}
-        onChange={(event) =>
-          props.onChange(
-            Number(event.target.value),
-            held.current === null ? name : `${HELD}${held.current} ${name}`,
-          )
-        }
-      />
     </div>
   );
 }

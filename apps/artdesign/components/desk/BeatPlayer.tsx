@@ -1,7 +1,12 @@
 "use client";
 
 // The beat as the TV plays it: the shared timeline player, on the desk's clock.
-import { type StageErrorCode, type StageLibrary, TimelinePlayer } from "@dark-tower/stage-player";
+import {
+  type StageErrorCode,
+  type StageFoe,
+  type StageLibrary,
+  TimelinePlayer,
+} from "@dark-tower/stage-player";
 import { useMemo } from "react";
 import { type Anchor, own } from "../../lib/authoring.ts";
 import type { BeatTimeline } from "../../lib/beat-timeline.ts";
@@ -20,6 +25,8 @@ export function BeatPlayer(props: {
   playing: boolean;
   /** Start again at the end of a beat that loops. */
   loop?: boolean | undefined;
+  /** Who stands in the pictures that have a place for a foe. */
+  foe?: StageFoe | undefined;
   /** The clip has nothing in it yet, and the desk says so. */
   missing: (clipId: string) => boolean;
   onTime: (ms: number) => void;
@@ -43,6 +50,7 @@ export function BeatPlayer(props: {
       loop={props.loop}
       atMs={props.at}
       atKey={props.jump}
+      foe={props.foe}
       onTime={props.onTime}
       onEnd={props.onEnd}
       onError={(message, code, clipId) => {

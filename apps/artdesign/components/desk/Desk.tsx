@@ -50,6 +50,14 @@ import { timelineHeight } from "../../lib/desk-sizes.ts";
 import { endingProblems, nextBeats } from "../../lib/ending.ts";
 import { flagsOf, flagWords } from "../../lib/flags.ts";
 import {
+  foeChoices,
+  previewTimeline,
+  roomChoices,
+  STAND_IN_FOE,
+  stillLibrary,
+  withStandIns,
+} from "../../lib/foe-preview.ts";
+import {
   type LinePart,
   NARRATOR,
   partsFit,
@@ -75,6 +83,7 @@ import {
 import {
   addClip,
   addEffect,
+  addFoe,
   type Change,
   type EditResult,
   fadeLongBed,
@@ -83,14 +92,17 @@ import {
   pictureAt,
   picturesOf,
   removeClip,
+  removeFoe,
   rowOf,
   setAsset,
   setCue,
   setEffect,
+  setFoe,
   setMouth,
   setTransition,
   splitClip,
   transitionMs,
+  wholeAt,
 } from "../../lib/timeline-edit.ts";
 import { cueName, lightsAt } from "../../lib/tower-pieces.ts";
 import { soundLength, type TowerSound } from "../../lib/tower-sound.ts";
@@ -108,6 +120,8 @@ import { BeatPlayer } from "./BeatPlayer.tsx";
 import { BeatWords, type Style, type WordDrafts } from "./BeatWords.tsx";
 import { Ending, endingWords } from "./Ending.tsx";
 import { type Aim, EffectList, EffectPanel } from "./effects/EffectPanel.tsx";
+import { FoePanel } from "./effects/FoePanel.tsx";
+import { OnFoe } from "./effects/OnFoe.tsx";
 import { OnPicture } from "./effects/OnPicture.tsx";
 import { FlagList, flagAt } from "./Flags.tsx";
 import { Two } from "./fields.tsx";
@@ -283,6 +297,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const [placing, setPlacing] = useState<Placing | null>(null);
   /** The place, the mask or the own picture of an effect, over the painting. */
   const [aim, setAim] = useState<Aim | null>(null);
+  /** The foe is being moved on the TV. */
+  const [foeAim, setFoeAim] = useState(false);
+  /** Who stands on the desk's TV, and in which room. Only for looking: no edit ever reads them. */
+  const [foeSeen, setFoeSeen] = useState<string | null>(STAND_IN_FOE);
+  const [roomSeen, setRoomSeen] = useState<string | undefined>();
   /** Which picture of an effect the dock's tools work on, for one with both. */
   const [partOf, setPartOf] = useState<Record<string, EffectPart>>({});
   /** Recordings GameFoundry is following now, or why it could not. */
@@ -333,7 +352,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   /** Images of a stack the author hides to look behind them. The pack knows nothing of it. */
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const library = useMemo(() => {
-    const all = stageLibraryOf(rows, packId, { assets: open.pieces });
+    const all = withStandIns(stageLibraryOf(rows, packId, { assets: open.pieces }));
     return hidden.size === 0
       ? all
       : {
@@ -457,6 +476,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   const start = (from: number) => {
     tryOut.rest();
     setAim(null);
+    setFoeAim(false);
     setPlaying(true);
     tower.begin(from);
   };
@@ -525,6 +545,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     setPanel(null);
     if (next?.id !== placing?.clip) setPlacing(null);
     if (next?.id !== aim?.clip) setAim(null);
+    setFoeAim(false);
+    if (next?.foe !== true || next.id !== chosen?.id) setRoomSeen(undefined);
     setSaid("");
     setChosen(next);
     const clip = next && clipOf(timeline, next.id);
@@ -533,8 +555,12 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     const { start, end } = spanOf(clip, timeline);
     const long = clip.track === "picture" ? transitionMs(clip) : 0;
     if (next.join) seek(start + long / 2);
-    else if (clip.track === "picture" && pictureAt(timeline, at)?.id !== clip.id)
-      seek(start + long);
+    else if (
+      clip.track === "picture" &&
+      // A foe is placed in a picture that is all there, not in one still coming in from black.
+      (pictureAt(timeline, at)?.id !== clip.id || (next.foe && at < wholeAt(timeline, clip)))
+    )
+      seek(wholeAt(timeline, clip));
     else if ((clip.track === "dialogue" || clip.track === "mouth") && (at < start || at >= end))
       seek(start);
   };
@@ -575,6 +601,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           : {
               id: result.select,
               ...(chosen?.join && chosen.id === result.select ? { join: true } : {}),
+              ...(chosen?.foe && chosen.id === result.select ? { foe: true } : {}),
             },
       );
       setPanel(null);
@@ -822,6 +849,24 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     );
   };
 
+  /** Open the foe layer of a picture. One without it gets it first. */
+  const openFoe = (id: string) => {
+    const picture = clipOf(timeline, id);
+    if (picture?.track !== "picture") return;
+    if (picture.foeSlot === undefined) {
+      if (locked) return;
+      setRoomSeen(undefined);
+      apply(addFoe(timeline, id));
+    }
+    choose({ id, foe: true });
+  };
+  /** Take the foe layer off. What was looked at goes with it, and the picture is chosen again. */
+  const takeFoeOff = (id: string) => {
+    setFoeAim(false);
+    setRoomSeen(undefined);
+    apply(removeFoe(timeline, id));
+    setChosen({ id });
+  };
   const remove = () => {
     if (chosen === null || locked) return;
     const clip = clipOf(timeline, chosen.id);
@@ -829,6 +874,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     stop();
     if (chosen.join) return apply(setTransition(timeline, clip.id, "cut"));
     if (clip.track === "mouth") return apply(setMouth(timeline, clip.follows, undefined));
+    if (foeClip) return takeFoeOff(foeClip.id);
     apply(removeClip(timeline, clip.id, namer.clip(clip, timeline), open.assets));
   };
   const split = () => {
@@ -901,6 +947,9 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
   }, []);
 
   const clip = chosen && clipOf(timeline, chosen.id);
+  /** The picture whose foe layer is open. */
+  const foeClip =
+    chosen?.foe && clip?.track === "picture" && clip.foeSlot !== undefined ? clip : undefined;
   // Undo can take the chosen piece away.
   if (chosen && !clip) setChosen(null);
 
@@ -968,6 +1017,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     note: string;
     row: number;
     fresh: boolean;
+    /** What adds it, when it is not a piece of its own. */
+    go?: () => void;
   }[] = [];
   const next = (track: Track) =>
     Math.max(
@@ -991,6 +1042,18 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       note: `Light, mist, fire and more, on “${namer.clip(now, timeline)}”`,
       row: 0,
       fresh: false,
+    });
+  if (now && now.foeSlot === undefined)
+    layers.push({
+      track: "picture",
+      title: "Foe",
+      note: `A place for a foe in “${namer.clip(now, timeline)}”`,
+      row: 0,
+      fresh: false,
+      go: () => {
+        stop();
+        openFoe(now.id);
+      },
     });
   if (now && still)
     layers.push({
@@ -1161,6 +1224,69 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         }
         mask={aim.what === "mask" ? own : undefined}
         alone={aim.what === "art" ? own : undefined}
+      />
+    );
+  };
+
+  // The TV's own copy of the beat, with the foe and the room the author is looking at.
+  const aiming = foeAim && foeClip !== undefined && !playing && panel === null && now === foeClip;
+  const seenIn = panel === null ? foeClip?.id : undefined;
+  const seenLibrary = useMemo(() => (aiming ? stillLibrary(library) : library), [library, aiming]);
+  /** The TV shows another room in place of this picture. */
+  const elsewhere = (id: string) => id === seenIn && roomSeen !== undefined;
+  const seen = useMemo(
+    () =>
+      seenIn === undefined
+        ? shown
+        : previewTimeline(shown, { clip: seenIn, room: roomSeen, still: aiming }),
+    [shown, seenIn, roomSeen, aiming],
+  );
+  const foe = useMemo(
+    () => (foeSeen === null ? undefined : { id: "the foe on the desk", ref: foeSeen }),
+    [foeSeen],
+  );
+  const foePanel = (item: PictureClip) => {
+    if (item.foeSlot === undefined) return null;
+    const pictures = choicesFor(item);
+    return (
+      <FoePanel
+        slot={item.foeSlot}
+        pictureName={namer.clip(item, timeline)}
+        layers={stackOf(open.assets, item.ref)}
+        locked={locked}
+        aiming={aiming}
+        setAim={(on) => {
+          if (on) {
+            stop();
+            const whole = wholeAt(timeline, item);
+            if (now?.id !== item.id || at < whole) seek(whole);
+          }
+          setFoeAim(on);
+        }}
+        foes={foeChoices(pictures, open.assets)}
+        foe={foeSeen}
+        setFoe={setFoeSeen}
+        rooms={roomChoices(pictures, open.assets)}
+        room={roomSeen}
+        setRoom={setRoomSeen}
+        apply={(change, tag) =>
+          apply(setFoe(timeline, item.id, change), undefined, tag && `${tag} ${item.id}`)
+        }
+        onRemove={() => takeFoeOff(item.id)}
+      />
+    );
+  };
+  /** The foe's handles, over the live TV. */
+  const foeHandles = () => {
+    if (!aiming || foeClip?.foeSlot === undefined) return null;
+    const asset = atomicOf(library.assets as typeof open.assets, roomSeen ?? foeClip.ref);
+    return (
+      <OnFoe
+        url={asset?.file === undefined ? undefined : library.resolveUrl?.(asset.file)}
+        slot={foeClip.foeSlot}
+        onChange={(change, tag) =>
+          apply(setFoe(timeline, foeClip.id, change), undefined, `${tag} ${foeClip.id}`)
+        }
       />
     );
   };
@@ -1475,7 +1601,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     );
   const shownTool: Tool = clip && toolsFor(clip).includes(dock) ? dock : "edit";
   const toolFor = (item: BeatClip): ReactNode => {
-    if (shownTool === "edit" || chosen?.join) return null;
+    if (shownTool === "edit" || chosen?.join || foeClip) return null;
     const key = rowKeyOf(item);
     const row = rows.find((found) => found.key === key);
     if (shownTool === "research" && item.track === "dialogue") {
@@ -1693,9 +1819,11 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         <div className="big">
           {layers.map((item) => (
             <button
-              key={`${item.track} ${item.lane ?? ""}`}
+              key={`${item.track} ${item.lane ?? ""} ${item.title}`}
               type="button"
-              onClick={() => add(item.track, item.row, item.fresh, item.lane)}
+              onClick={() =>
+                item.go ? item.go() : add(item.track, item.row, item.fresh, item.lane)
+              }
             >
               {item.title}
               <small>{item.note}</small>
@@ -1760,7 +1888,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       </section>
     ) : clip && chosen ? (
       <Piece
-        key={`${chosen.id} ${chosen.join ?? ""}`}
+        key={`${chosen.id} ${chosen.join ?? ""} ${chosen.foe ?? ""}`}
         timeline={timeline}
         assets={open.assets}
         chosen={chosen}
@@ -1825,6 +1953,8 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         mouthNeeds={mouthNeeds}
         towerPanel={towerPanel}
         effectPanel={effectPanel}
+        foePanel={foePanel}
+        onFoe={openFoe}
         talksHere={talksHere}
         tools={toolsFor(clip)}
         onPortrait={(character) => props.onDetails(`characters:${character}`)}
@@ -1920,7 +2050,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                 {!used("picture") && (
                   <p className="tv-none">No picture in this beat. The TV keeps the one before.</p>
                 )}
-                {now && stateOf(now) === "missing" && (
+                {now && stateOf(now) === "missing" && !elsewhere(now.id) && (
                   <p className="tv-none">
                     {wordsSaved.context || "This picture is not there yet."}
                   </p>
@@ -1931,9 +2061,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                       ? view.sight.timeline
                       : under && clip && (clip.track === "ambience" || clip.track === "music")
                         ? { ...shown, clips: shown.clips.filter((item) => item !== clip) }
-                        : shown
+                        : seen
                   }
-                  library={library}
+                  foe={foe}
+                  library={seenLibrary}
                   at={at}
                   playing={playing}
                   loop={view.sight?.kind === "loop"}
@@ -1956,7 +2087,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                   jump={jump}
                   missing={(id) => {
                     const clip = clipOf(shown, id);
-                    if (clip) return stateOf(clip) === "missing";
+                    if (clip) return stateOf(clip) === "missing" && !elsewhere(id);
                     // A piece of the beat it goes to.
                     const next = view.sight && clipOf(view.sight.timeline, id);
                     return next ? refsOfClip(next).some((ref) => !there(ref)) : false;
@@ -1964,6 +2095,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
                   onError={props.onNotice}
                 />
                 {aimed()}
+                {foeHandles()}
                 {placing && placedUrl && (
                   <PlaceOnPicture
                     url={placedUrl}

@@ -1,4 +1,4 @@
-import { timelineIssues, VISUAL_KINDS } from "@dark-tower/pack-core";
+import { timelineIssues, timelineSchema, VISUAL_KINDS } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
 import {
   type Assets,
@@ -11,6 +11,7 @@ import {
 import {
   addClip,
   addEffect,
+  addFoe,
   type Edited,
   type EditResult,
   fadeLongBed,
@@ -19,11 +20,13 @@ import {
   needsMask,
   placeInside,
   removeClip,
+  removeFoe,
   setAsset,
   setCue,
   setEffect,
   setEnding,
   setFade,
+  setFoe,
   setMouth,
   setMovement,
   setTransition,
@@ -674,4 +677,71 @@ it("keeps an ending, and holds without one", () => {
   const loop = edited(setEnding(beat(), { kind: "loop" }));
   expect(loop.ending).toEqual({ kind: "loop" });
   expect(edited(setEnding(loop, { kind: "hold" }))).toEqual(beat());
+});
+
+describe("a foe layer (#1435)", () => {
+  const slotOf = (timeline: BeatTimeline, id = "road") => {
+    const clip = clipOf(timeline, id);
+    return clip?.track === "picture" ? clip.foeSlot : undefined;
+  };
+  const withFoe = () => edited(addFoe(beat(), "road"));
+
+  it("starts with the schema's own numbers, and only on a picture", () => {
+    expect(slotOf(withFoe())).toEqual({ anchor: { x: 0.5, y: 0.88 }, scale: 0.75 });
+    const twice = edited(setFoe(withFoe(), "road", { scale: 1.2 }));
+    expect(edited(addFoe(twice, "road"))).toEqual(twice);
+    for (const id of ["nothing", "wind"]) expect(addFoe(beat(), id)).toHaveProperty("refused");
+    expect(setFoe(beat(), "road", { scale: 1 })).toHaveProperty("refused");
+  });
+
+  it("changes one thing, keeps the rest, and still passes the pack's schema and rules", () => {
+    let now = edited(setFoe(withFoe(), "road", { anchor: { x: 0.3, y: 0.9 } }));
+    now = edited(setFoe(now, "road", { shadow: { width: 0.5 } }));
+    now = edited(setFoe(now, "road", { shadow: { opacity: 0.2 } }));
+    now = edited(setFoe(now, "road", { tint: {} }));
+    now = edited(setFoe(now, "road", { tint: { strength: 0.6 } }));
+    expect(slotOf(now)).toEqual({
+      anchor: { x: 0.3, y: 0.9 },
+      scale: 0.75,
+      shadow: { opacity: 0.2, width: 0.5, height: 0.08, blur: 0.35, offsetY: 0 },
+      tint: { color: "#1c2838", strength: 0.6, brightness: 1, contrast: 1 },
+    });
+    expect(timelineSchema.parse(JSON.parse(JSON.stringify(now)))).toEqual(now);
+    expect(issues(now)).toEqual([]);
+    now = edited(setFoe(now, "road", { shadow: undefined, tint: undefined }));
+    expect(slotOf(now)).toEqual({ anchor: { x: 0.3, y: 0.9 }, scale: 0.75 });
+  });
+
+  it("refuses what the schema refuses, and leaves nothing behind when it goes", () => {
+    for (const change of [{ scale: 4 }, { anchor: { x: 2, y: 0 } }, { shadow: { width: 0 } }])
+      expect(setFoe(withFoe(), "road", change)).toHaveProperty("refused");
+    expect(edited(removeFoe(withFoe(), "road"))).toEqual(beat());
+    expect("foeSlot" in (clipOf(edited(removeFoe(withFoe(), "road")), "road") ?? {})).toBe(false);
+  });
+
+  it("leaves every time alone, also when a sound outlasts the picture", () => {
+    const loop: BeatTimeline = {
+      type: "timeline",
+      durationMs: 2000,
+      ending: { kind: "loop" },
+      clips: [
+        { id: "p", track: "picture", ref: "road", startMs: 0, durationMs: 500 },
+        { id: "wind", track: "ambience", ref: "wind", startMs: 0, durationMs: 2000 },
+      ],
+    };
+    const added = edited(addFoe(loop, "p"));
+    const changed = edited(setFoe(added, "p", { scale: 1.2 }));
+    for (const now of [added, changed]) {
+      expect(now.durationMs).toBe(2000);
+      expect(now.clips[1]).toEqual(loop.clips[1]);
+      expect(issues(now)).toEqual([]);
+    }
+    expect(edited(removeFoe(changed, "p"))).toEqual(loop);
+  });
+
+  it("stands in both halves of a picture that is split", () => {
+    const now = edited(splitClip(withFoe(), "road", 6000));
+    const halves = now.clips.filter((clip) => clip.track === "picture" && clip.ref === "road");
+    expect(halves.map((clip) => slotOf(now, clip.id)?.scale)).toEqual([0.75, 0.75]);
+  });
 });
