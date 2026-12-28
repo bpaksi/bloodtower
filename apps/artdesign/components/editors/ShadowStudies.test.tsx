@@ -34,7 +34,10 @@ async function open(reply: () => Response, save: (body: string) => Response = ()
   const fetched = vi.fn(async (url: string, init?: RequestInit) =>
     url === "/api/shadows" ? reply() : save(String(init?.body)),
   );
-  vi.stubGlobal("fetch", fetched);
+  // Nothing has been exported yet: that look is apart from the ones these tests count.
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === "/api/shadows/export" ? Promise.resolve(answer({ set: null })) : fetched(url, init),
+  );
   const ctx = {
     packId: "base",
     row: { key: "assets:hall-bg", name: "hall-bg" },

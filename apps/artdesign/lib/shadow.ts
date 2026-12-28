@@ -24,6 +24,10 @@ export const MAX_POINTS = 32;
 /** The blur of the softest edge, as a part of the painting's width. */
 export const MAX_BLUR = 0.04;
 
+/** What a shadow is made of, in the preview and in the export. */
+export const SHADOW_RGB = [8, 6, 5] as const;
+export const SHADOW_COLOUR = "#080605";
+
 export const SHADOWS_FIELD = "shadows";
 export const shadowKey = (asset: string, mood: Mood): string => `${asset}/${mood}`;
 
@@ -128,6 +132,72 @@ export function drawnPoints(shadow: Shadow, width: number, height: number): Poin
     value <= 0 ? -out : value >= 1 ? size + out : value * size;
   return shadow.points.map((point) => ({ x: place(point.x, width), y: place(point.y, height) }));
 }
+
+/**
+ * The shadow's outline as the preview draws it, solid white, for the export to read how much of each
+ * pixel it covers. Opacity is left to `compositeShadow`. The canvas reaches `margin` pixels past the
+ * frame on every side, to be cut off afterwards: a renderer that clips the outline to its canvas
+ * before blurring would otherwise fade a shadow that runs off the frame.
+ */
+export function maskSvg(
+  shadow: Shadow,
+  width: number,
+  height: number,
+): { svg: string; margin: number } {
+  const blur = blurOf(shadow.softness, width);
+  // The outline runs 3 blurs outside the frame, and its own edge there blurs 3 more.
+  const margin = Math.ceil(6 * blur);
+  const [across, down] = [width + 2 * margin, height + 2 * margin];
+  const points = drawnPoints(shadow, width, height)
+    .map((point) => `${point.x + margin},${point.y + margin}`)
+    .join(" ");
+  // A blur of nothing is left out: some renderers draw nothing at all for it.
+  const [filter, use] = blur
+    ? [
+        `<filter id="edge" filterUnits="userSpaceOnUse" x="0" y="0" width="${across}" height="${down}"><feGaussianBlur stdDeviation="${blur}"/></filter>`,
+        ' filter="url(#edge)"',
+      ]
+    : ["", ""];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${down}">${filter}<polygon points="${points}" fill="#fff"${use}/></svg>`;
+  return { svg, margin };
+}
+
+/**
+ * The shadow laid over a painting, both as raw pixels: `painting` is RGBA and `mask` is one byte of
+ * cover per pixel. Always starts from the painting it is given and returns a copy. A pixel the mask
+ * does not cover is byte for byte the painting's, and alpha is never changed.
+ */
+export function compositeShadow(
+  painting: Uint8Array,
+  mask: Uint8Array,
+  opacity: number,
+): Uint8Array {
+  if (painting.length !== mask.length * 4) {
+    throw new Error("The shadow's mask is not the size of the painting.");
+  }
+  // A copy: `slice` on a Node buffer would be the painting itself.
+  const out = new Uint8Array(painting);
+  for (const [at, cover] of mask.entries()) {
+    const share = (cover / 255) * opacity;
+    if (share === 0) continue;
+    for (const [channel, dark] of SHADOW_RGB.entries()) {
+      const from = painting[at * 4 + channel] as number;
+      out[at * 4 + channel] = Math.round(from + (dark - from) * share);
+    }
+  }
+  return out;
+}
+
+/** The views of an export, from the calmest to the most dangerous (DEC-971). */
+export const VIEWS = ["watching", ...MOODS] as const;
+export type View = (typeof VIEWS)[number];
+export const VIEW_NAMES: Record<View, string> = { watching: "Watching", ...MOOD_NAMES };
+export const isView = (value: unknown): value is View =>
+  (VIEWS as readonly unknown[]).includes(value);
+
+/** A TV backdrop fills a 16:9 frame. Within one part in a hundred, as a painting's pixels round. */
+export const isBackdropShape = (width: number, height: number): boolean =>
+  Math.abs((width * 9) / (height * 16) - 1) < 0.01;
 
 /** One mood being edited. `gesture` names the drag or slider move that is still going on. */
 export type Editing = { now: Shadow; past: Shadow[]; gesture: string | null };
