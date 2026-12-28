@@ -54,6 +54,14 @@ const ROOMS = {
     durationMs: LONG_MS,
     clips: [{ id: "bed", track: "ambience", ref: "amb.wild", startMs: 50_000, durationMs: 10_000 }],
   },
+  // Steps, the last of which brings the very sound the basement has.
+  "live.victory-steps": {
+    type: "chain",
+    steps: [
+      { ref: "bd.wild", transition: "cut", durationMs: 10_000 },
+      { ref: "amb.forest", transition: "cut" },
+    ],
+  },
 } as const;
 
 const BOUND: readonly { beat: string; scope?: Record<string, string>; ref: keyof typeof ROOMS }[] =
@@ -72,8 +80,8 @@ const BOUND: readonly { beat: string; scope?: Record<string, string>; ref: keyof
 /** The chapter opens as a timeline, and the Tomb after it has steps with the same sound (`seq.dungeon`). */
 const INTO_STEPS: typeof BOUND = [{ beat: "chapter.start", ref: "live.corridor" }];
 
-export const livePacks = (bound = BOUND) =>
-  editedPacks(({ test: story }) => {
+export const livePacks = (bound = BOUND, unbound: readonly string[] = []) =>
+  editedPacks(({ base, test: story }) => {
     const pack = story as unknown as {
       assets: Record<string, unknown>;
       beats: { id: string; beat: string; scope: object; pool: { refs: string[] } }[];
@@ -92,6 +100,9 @@ export const livePacks = (bound = BOUND) =>
         file: "assets/anchor.warden.png",
       };
     }
+    // The base pack binds these for every story.
+    const shared = base as unknown as { beats: { beat: string }[] };
+    shared.beats = shared.beats.filter((row) => !unbound.includes(row.beat));
     const own = new Set(bound.map((row) => row.beat));
     pack.beats = [
       ...pack.beats.filter((row) => !own.has(row.beat)),
@@ -103,6 +114,15 @@ export const livePacks = (bound = BOUND) =>
       })),
     ];
   });
+
+/** A fight in the basement with no music of its own, which ends in steps. */
+export const victoryOfStepsPacks = () =>
+  livePacks(
+    BOUND.map((row) =>
+      row.beat === "battle.victory" ? { ...row, ref: "live.victory-steps" } : row,
+    ),
+    ["battle.start"],
+  );
 
 export const intoStepsPacks = () => livePacks(INTO_STEPS);
 

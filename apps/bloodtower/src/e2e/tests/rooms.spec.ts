@@ -12,8 +12,14 @@ import {
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
-import { actOn, deviceMain } from "./support/device.ts";
-import { beds, canvases, drawWithoutCard, livePacks } from "./support/livePacks.ts";
+import { actOn, deviceMain, holdsFor } from "./support/device.ts";
+import {
+  beds,
+  canvases,
+  drawWithoutCard,
+  livePacks,
+  victoryOfStepsPacks,
+} from "./support/livePacks.ts";
 
 /**
  * The Tower's living rooms (#1411, #1412) through the real host, in Chromium and WebKit: a level's
@@ -44,13 +50,27 @@ const guardFirst = (): string => {
   throw new Error("No seed deals a guard behind the first door.");
 };
 
+/** The fight is won and its end is on the TV. */
+const untilVictory = async (game: Game, within: string): Promise<void> => {
+  const victory = game.board.locator(`.bt-stage-layer[data-beat="battle.victory"] ${within}`);
+  await expect
+    .poll(
+      async () => {
+        if ((await victory.count()) === 0) tick(game, 1_000);
+        return victory.count();
+      },
+      { timeout: WAIT_MS, intervals: [500] },
+    )
+    .toBe(1);
+};
+
 const start = async (
   ...[browser, testInfo, options]: Parameters<typeof startGame>
 ): Promise<Game> => {
   const game = await startGame(browser, testInfo, {
     onBoard: drawWithoutCard,
-    ...options,
     packsDir: packs.packsDir,
+    ...options,
   });
   await actOn(game.pad, press(game.pad, "enter"));
   await expect(game.board.locator("[data-tower]")).toBeVisible({ timeout: WAIT_MS });
@@ -108,16 +128,7 @@ test("a level's own room, and its foe standing in it, beside the floor plan", as
       timeout: WAIT_MS,
     });
     // The fight's end has a bed of its own much later: until then the room's sounds on, alone.
-    const victory = board.locator('.bt-stage-layer[data-beat="battle.victory"] [data-timeline]');
-    await expect
-      .poll(
-        async () => {
-          if ((await victory.count()) === 0) tick(game, 1_000);
-          return victory.count();
-        },
-        { timeout: WAIT_MS, intervals: [500] },
-      )
-      .toBe(1);
+    await untilVictory(game, "[data-timeline]");
     await expect.poll(() => beds(board)).toEqual(["amb.forest"]);
     await expect
       .poll(
@@ -132,6 +143,40 @@ test("a level's own room, and its foe standing in it, beside the floor plan", as
     expect(await canvases(board)).toBeLessThanOrEqual(1);
   } finally {
     await closeAll(game);
+  }
+});
+
+test("#1409: a room's bed is its own until the step of the next beat that brings the same", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const own = await victoryOfStepsPacks();
+  const game = await start(browser, testInfo, {
+    seed: guardFirst(),
+    onChapterCard: "~test-tower-open",
+    packsDir: own.packsDir,
+  });
+  const { board, pad } = game;
+  try {
+    await expect.poll(() => beds(board), { timeout: WAIT_MS }).toEqual(["amb.forest"]);
+    await game.session.host.applyTestSeed("~test-battle:wounds=1+rolls=wwwwwwww");
+    await actOn(pad, press(pad, "open"));
+    await actOn(pad, chooseButton(pad, "fight"));
+    await attackAll(game);
+    await untilVictory(game, '[data-stage-player][data-step="0"]');
+    // Longer than the moment the TV's own bed waits before it comes back.
+    await holdsFor(1_500, async () => expect(await beds(board)).toEqual(["amb.forest"]));
+    await expect(board.locator('.bt-stage-layer [data-stage-player][data-step="1"]')).toHaveCount(
+      1,
+      {
+        timeout: WAIT_MS,
+      },
+    );
+    // The fight's end has the sound now, and the TV's bed is back beside it.
+    await expect.poll(() => beds(board)).toEqual(["amb.forest", "signature"]);
+  } finally {
+    await closeAll(game);
+    own.remove();
   }
 });
 

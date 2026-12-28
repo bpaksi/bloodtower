@@ -197,10 +197,21 @@ describe("one scene, two players: a panel draws it and the stage sounds it", () 
       } as unknown as Record<string, RuntimeAsset>,
     };
     const covered = soundOnlyBeat(steps, "tomb");
-    const brings = stepBedsOf(covered.library, covered.ref);
-    expect([...brings]).toEqual(["wind"]);
-    expect(stepBedsOf(library, "room").size).toBe(0);
-    expect(stepBedsOf(library, null).size).toBe(0);
+    const brings = stepBedsOf(covered.library, covered.ref).slice(0, 1).flat();
+    expect(brings).toEqual(["wind"]);
+    expect(stepBedsOf(library, "room")).toEqual([]);
+    expect(stepBedsOf(library, null)).toEqual([]);
+    // One that a later step brings is named at that step, and not before.
+    const late = {
+      assets: {
+        ...steps.assets,
+        end: {
+          type: "chain",
+          steps: ["vo", "wind"].map((ref) => ({ ref, transition: "cut" })),
+        },
+      } as unknown as Record<string, RuntimeAsset>,
+    };
+    expect(stepBedsOf(late, "end")).toEqual([[], ["wind"]]);
 
     const fading: StageBed = { id: "wind", kept: true, sounds: false };
     const heard: StageBed = { id: "wind", kept: true, sounds: true };
