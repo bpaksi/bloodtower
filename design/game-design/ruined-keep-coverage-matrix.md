@@ -1,5 +1,19 @@
 # The Ruined Keep: feature coverage matrix and v1.0 / v1.1 scope recommendation
 
+## Current route
+
+[Milestone 28](https://github.com/bpaksi/bloodtower/milestone/28) · Bob, 2026-12-26 · [AREA-097](cards/AREA-097.md) · #1380. Use these route notes for #1389 and #1152. The audit below records the December 17 build. Its quest counts, site assignments and cutoff assumptions are historical.
+
+| Stage | Required path | Side jobs |
+| --- | --- | --- |
+| Setup and Chapter 1 | Start together at Egan's End. Hear Tomas (The Herald), then resolve The Ambush at Muted Forest by fight or toll. | None. |
+| Chapter 2 | Enter the Inner Kinghills Citadel and choose Quest for The Barrow. Only this standard Tomb reveals the Warden and grants the Signet. | The Sunken Grain Cache is the short Tomb at Utar's Barrows. Its Lantern never substitutes for the Signet. |
+| After The Barrow | Complete The Lock at Howling Desert to open the Tower. Play the full finale. | The Shrine at Greater Tombstones and The Last Stand at the Grass Sea unlock. A live Cache timer continues. |
+
+Use the pack route (DEC-1040, DEC-1043). Retire the six-quest matcher. The TV shows at most one side job (DEC-1039). Each unfinished job expires at zero days or first Tower entry, even if the party retreats (DEC-1042). Chapter changes and The Lock leave live timers alone.
+
+## December 17 audit
+
 **Version 1** (2026-12-17). Design only. Issue #1144, milestone "Ruined Keep" (#1145 to #1153). Written by a coding agent for Bob. **Nothing here is a ruling.** Every keep, defer, remove or add below is a recommendation for Bob; no cut is made until he says so.
 
 **Read against** `main` at `28bd84a5` and `bloodtower-pack-ruined-keep` at `dcd12e77` (pack `0.1.0`, `pack-v3`, one `pack.json`). When either moves, bump this document's version and re-check the rows marked *pack* or *code*.
@@ -20,17 +34,17 @@
 | **sim** | Exercised by the C5-06 headless pass (`apps/bloodtower/src/sim/c5-06-balance-report.md`, 300 games, 0 wins). |
 | **none** | No evidence found. |
 
-**Route IDs.** A route is a repeatable path through the game that tests a feature when the story does not offer it naturally. #1152 turns each route into seeded scenarios, so the "Seed" column holds the route today and #1152 assigns the seed numbers. Until then no row has a seed.
+**Route IDs (paths updated for Milestone 28).** A route is a repeatable path through the game that tests a feature when the story does not offer it naturally. #1152 turns each route into seeded scenarios, so the "Seed" column holds the route today and #1152 assigns the seed numbers. Until then no row has a seed.
 
 | Route | Path |
 |---|---|
-| **R1 Direct** | Herald (Take the job), Ambush (Fight), Barrow, Lock, Tower. Both detours skipped. |
+| **R1 Direct** | Herald (Take the job), Ambush (Fight), Barrow, Lock, Tower. Skip all three side jobs. |
 | **R2 Toll** | Herald (Ask for pay first), Ambush (Pay the toll, 10 gold), Barrow, Lock, Tower. |
-| **R3 Full** | R1 plus the Shrine (either option) and The Last Stand (Hold the line, won), in both orders. |
+| **R3 Full** | R1 with the Cache cleared before The Barrow, then the Shrine (either option) and The Last Stand (won) in either order before expiry. |
 | **R4 Blade** | R1 plus the Shrine, Pray at the altar (oath-blade), then the Warden. |
 | **R5 Rest** | R1 plus the Shrine, Rest at the altar (full heal), then the Warden. |
 | **R6 Last Stand lost or declined** | R1 plus The Last Stand: a loss in battle, a retreat, and "Fall back". |
-| **R7 Early Lock** | Lock first with both detours unfinished, then visit them before first Tower entry. |
+| **R7 Early Lock** | Open The Lock with jobs unfinished. Visit them while days remain and before first Tower entry. |
 | **R8 Tower retreat** | Enter the Tower, retreat, re-enter. Detours stay closed. |
 | **R9 Three losses and the Tower fall** | Skulls, four fallen buildings, a corruption loss, and a party fall inside the Tower (DEC-956), each from a prepared state. |
 | **R10 Continue** | Save and Continue at each mid-state: mid-battle, a pending iPad choice, a Warden strike, the Lock. |
@@ -171,7 +185,7 @@ A feature is "alt" above when a normal game does not reach it. Each needs a rout
 **Untested**
 
 - The Warden strike's iPad pick, a split-party strike, and Continue in the middle of it.
-- Chapter transitions with a detour open (Shrine into chapter 3).
+- Chapter transitions with a detour open (Cache into Chapter 3 under DEC-1042).
 - Potion stock refresh at chapter start under Continue.
 - The Last Stand reward shown once and never repeated after a reload.
 - The revealed foe card after Continue (no second draw).
