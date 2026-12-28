@@ -99,7 +99,10 @@ const show = async (id: string, props: Partial<Parameters<typeof TalkingFace>[0]
     },
     letter: () => figure().dataset.letter,
     /** The frame of the set on show, or `null` while the portrait's own mouth is. */
-    mouth: () => figure().querySelector("[data-mouth]")?.getAttribute("data-mouth-frame") ?? null,
+    mouth: () => {
+      const box = figure().querySelector<HTMLElement>("[data-mouth]");
+      return box?.style.visibility === "visible" ? box.getAttribute("data-mouth-frame") : null;
+    },
     set: () => figure().querySelector<HTMLImageElement>("img[aria-hidden]"),
     portrait: () => figure().querySelector("img[alt='The Keeper']"),
     go: (seconds: number) => {

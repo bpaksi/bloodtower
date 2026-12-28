@@ -117,6 +117,13 @@ for (const [title, missing, says] of [
             board.evaluate(() => (window as unknown as { mouths: Set<string> }).mouths.size),
           )
           .toBeGreaterThan(4);
+        // Drawn on the TV while he speaks, with its picture loaded, and gone once he has stopped.
+        const mouth = face.locator("[data-mouth]");
+        await expect(face.locator("[data-mouth][data-mouth-frame]")).toBeVisible();
+        expect(
+          await mouth.locator("img").evaluate((img) => (img as HTMLImageElement).naturalWidth),
+        ).toBeGreaterThan(0);
+        await expect(mouth).toBeHidden({ timeout: 15_000 });
         await expect(board.locator("[data-error-code]")).toHaveCount(0);
       } else {
         // The toast comes from the host's log: it is on the board because the error was logged.
