@@ -56,6 +56,15 @@ const PICKER_HELP =
 
 const board = (game: Pick<Game, "board">) => game.board;
 const pickFor = (pad: Page) => pad.locator("main.bt-device [data-pick-for]");
+/** How far the iPad's page runs past the room it has (#1401). */
+const overflowOf = (pad: Page) =>
+  pad.locator("main.bt-device [data-round-picker]").evaluate((picker) => {
+    let box: Element | null = picker.parentElement;
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (!box) throw new Error("The iPad page has no scrolling body.");
+    return box.scrollHeight - box.clientHeight;
+  });
+
 /** A silent hero with no other iPad is named on the Story board, never on an iPad (DEC-928). */
 const boardPickFor = (board: Page) => board.locator("[data-board-pick-for]");
 const waiting = (page: Page) => page.locator("[data-battle-waiting]");
@@ -168,8 +177,8 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         pads: padsOf(game),
         pairId: "c4-10-ev04-actions",
       });
-      // One hero's actions at a time, none of them under the toolbar (#673).
-      await expect(pad.locator("main.bt-device [data-hero-picker]")).toHaveCount(1);
+      // Ruling 6a (#1401): the shared iPad asks its three heroes at once, none under the toolbar.
+      await expect(pad.locator("main.bt-device [data-hero-picker]")).toHaveCount(3);
       for (const button of await pad.locator("main.bt-device [data-hero-picker] button").all()) {
         await expectAboveToolbar(pad, button);
       }
@@ -211,6 +220,21 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
     const { pad } = game;
     try {
       await fightFrom(pad);
+      // Ruling 6a (#1401): all four hands at once, with nothing to scroll to.
+      const hands = pad.locator("main.bt-device [data-hands] [data-hero-picker]");
+      await expect(hands).toHaveCount(4, { timeout: WAIT_MS });
+      for (const button of await hands.locator("button").all()) {
+        await expectAboveToolbar(pad, button);
+      }
+      expect(await overflowOf(pad)).toBe(0);
+      await capturePair(testInfo, {
+        board: board(game),
+        pads: padsOf(game),
+        pairId: "c4-10-four-hands",
+      });
+      // Too short for four hands: the iPad asks one hero at a time.
+      await pad.setViewportSize({ width: 768, height: 700 });
+      await expect(pad.locator("main.bt-device [data-hero-picker]")).toHaveCount(1);
       await expect(attackButton(pad, "hero-a")).toBeEnabled({ timeout: WAIT_MS });
       // Taps hero A's Attack, then taps hero B's the moment it takes that place on the page.
       await pad.evaluate(

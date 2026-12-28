@@ -4,7 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CoreDeviceScreen } from "./CoreDeviceScreen.tsx";
 import { HELP_LINES, helpScreenFor } from "./gearMenu.ts";
-import { battleHelpFor, battleSceneFor, ROUND_COPY, showsRoundPicker } from "./RoundPicker.tsx";
+import {
+  battleHelpFor,
+  battleSceneFor,
+  handsFit,
+  previewPick,
+  ROUND_COPY,
+  showsRoundPicker,
+} from "./RoundPicker.tsx";
 
 /** C4/10: the round picker on the iPad, drawn from the structured scene and the host's offers. */
 
@@ -122,21 +129,24 @@ describe("C4/10 EV-01, EV-22 Fight or Retreat first", () => {
   });
 });
 
-describe("#1190 the choice says what is at stake", () => {
-  it("names the foe's strength and this iPad's heroes, and what each press costs", () => {
+describe("#1190, #1401 each way says what it costs, beside its own press", () => {
+  it("has no roster or strength list over the two presses", () => {
     const markup = html(view(["a"], scene({ stage: "choice", round: 0 }), choose()));
-    const stakes = /data-fight-stakes="">(.*?)<\/ul>/.exec(markup)?.[1] ?? "";
-    expect(stakes).toContain("Road Raiders");
-    expect(stakes).toContain("7");
-    expect(stakes).toContain("10");
+    expect(markup).not.toContain("data-fight-stakes");
+    expect(markup).not.toContain("strength 7");
     expect(markup).toContain(ROUND_COPY.fightNote);
     expect(markup).toContain(ROUND_COPY.retreatNote);
+    expect(markup).not.toContain("data-corruption-warning");
   });
   it("says nothing about a Retreat that is not offered", () => {
     const markup = html(
       view(["a"], scene({ stage: "choice", canRetreat: false }), choose().slice(0, 1)),
     );
     expect(markup).not.toContain(ROUND_COPY.retreatNote);
+  });
+  it("warns of a hero with two corruptions", () => {
+    const markup = html(view(["a"], scene({ stage: "choice", warn: ["b"] }), choose()));
+    expect(markup).toContain("B: two corruptions. A third ends the game.");
   });
 });
 
@@ -174,12 +184,28 @@ describe("C4/10 EV-05 the other iPad after the group's Retreat", () => {
 });
 
 describe("C4/10 the actions (Q-C4-16, Q-C4-18)", () => {
-  it("shows Attack, Cast a spell, Spend an Advantage, Drink a potion and Guard, the rest greyed", () => {
+  it("draws no action that can never apply to the hero (#1398)", () => {
     const markup = html(view(["a"], scene(), picks("a")));
-    expect(markup).toMatch(/data-prompt-id="battle-act--a--r1--attack"[^>]*>Attack</);
+    expect(markup).toMatch(/data-prompt-id="battle-act--a--r1--attack"/);
     for (const label of ["Cast a spell", "Spend an Advantage", "Drink a potion", "Guard"]) {
-      expect(markup).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${label}<`));
+      expect(markup).not.toContain(label);
     }
+  });
+  it("tags a used spell as spent, with no Cast a spell once all are used", () => {
+    const used = scene({
+      heroes: [
+        hero("a", { spells: [{ id: "lightning", label: "Lightning", used: true }] }),
+        hero("b"),
+      ],
+    });
+    const markup = html(view(["a"], used, picks("a")));
+    expect(markup).toContain("Lightning spent");
+    expect(markup).not.toContain("data-battle-cast");
+  });
+  it("shows no action as the recommended one", () => {
+    const rich = scene({ heroes: [hero("a", { canGuard: true }), hero("b")] });
+    const markup = html(view(["a"], rich, picks("a", 1, ["guard"])));
+    expect(markup).not.toContain("bt-primary");
   });
   const holding = scene({
     heroes: [
@@ -191,9 +217,8 @@ describe("C4/10 the actions (Q-C4-16, Q-C4-18)", () => {
 
   it("C4/10 EV-27: a held spend card opens Spend an Advantage; the card waits in its list", () => {
     const markup = html(view(["a"], holding, [...picks("a"), mapOffer]));
-    expect(markup).toMatch(
-      /<button(?![^>]*disabled)[^>]*data-battle-advantage=""[^>]*>Spend an Advantage</,
-    );
+    expect(markup).toMatch(/<button(?![^>]*disabled)[^>]*data-battle-advantage=""/);
+    expect(markup).toContain("Spend an Advantage");
     expect(markup).not.toContain("Tomas");
   });
 
@@ -217,8 +242,10 @@ describe("C4/10 the actions (Q-C4-16, Q-C4-18)", () => {
       ],
     });
     const markup = html(view(["a"], rich, picks("a", 1, ["guard", "spell-lightning"])));
-    expect(markup).toMatch(/data-prompt-id="battle-act--a--r1--guard"[^>]*>Guard</);
-    expect(markup).toMatch(/data-battle-cast=""[^>]*>Cast a spell</);
+    expect(markup).toMatch(/data-prompt-id="battle-act--a--r1--guard"/);
+    expect(markup).toMatch(/data-battle-cast=""/);
+    expect(markup).toContain(">Guard<");
+    expect(markup).toContain("Cast a spell");
   });
   it("after picking, the iPad shows the summary and Change pick", () => {
     const picked = scene({
@@ -420,5 +447,128 @@ describe("C4/09 EV-09, C4/10 EV-08 help names this screen", () => {
     expect(HELP_LINES["battle-board"]).toBe(
       "Pick Fight or Retreat on your iPad, then Attack, Cast a spell, Spend an Advantage, Drink a potion or Guard.",
     );
+  });
+});
+
+describe("#1401 ruling 6a: the hands on one iPad", () => {
+  const hands = (markup: string) => markup.match(/data-hero-picker=/g)?.length ?? 0;
+  const all = ["a", "b", "c", "d"].flatMap((id) => picks(id));
+  it("one hero has one page, with its own title", () => {
+    const markup = html(view(["a"], scene(), picks("a")));
+    expect(hands(markup)).toBe(1);
+    expect(markup).not.toContain("data-hands");
+    expect(markup).toContain('data-fight-title=""');
+  });
+  it.each([[["a", "b"]], [["a", "b", "c", "d"]]])("%j are all asked at once", (held) => {
+    const markup = html(view(held, scene(), all));
+    expect(markup).toContain("data-hands");
+    expect(hands(markup)).toBe(held.length);
+    expect(markup.match(/--attack"/g)).toHaveLength(held.length);
+  });
+  it("a picked hero keeps their hand, with Change pick", () => {
+    const next = scene({
+      heroes: [hero("a", { picked: true, pickLabel: "Attack" }), hero("b")],
+      waiting: ["b"],
+    });
+    const markup = html(
+      view(["a", "b"], next, [...picks("b"), offer("battle-change--a--r1", "Change pick")]),
+    );
+    expect(markup).toContain("data-hands");
+    expect(markup).toContain("A: Attack");
+    expect(markup).toMatch(/data-prompt-id="battle-change--a--r1"/);
+    expect(markup).toMatch(/data-prompt-id="battle-act--b--r1--attack"/);
+  });
+  it("holds the hands only on a screen with room for what they hold", () => {
+    const upright = { width: 768, height: 1024 };
+    const sideways = { width: 1180, height: 820 };
+    const short = scene().heroes as unknown as BattleScene["heroes"];
+    const full = ["a", "b", "c", "d"].map((id) =>
+      hero(id, { canGuard: true, spells: [{ id: "lightning", label: "Lightning", used: false }] }),
+    ) as unknown as BattleScene["heroes"];
+    expect(handsFit(short, upright)).toBe(true);
+    expect(handsFit(short, sideways)).toBe(true);
+    expect(handsFit(full, upright)).toBe(true);
+    expect(handsFit(full, sideways)).toBe(false);
+    expect(handsFit(full.slice(0, 2), sideways)).toBe(true);
+    expect(handsFit(short, { width: 768, height: 700 })).toBe(false);
+    expect(handsFit(short.slice(0, 2), { width: 390, height: 844 })).toBe(false);
+    expect(handsFit(short.slice(0, 1), upright)).toBe(false);
+  });
+});
+
+describe("#1401 the local preview under each action", () => {
+  const tuning = {
+    oddsTuning: {
+      minPercent: 10,
+      maxPercent: 90,
+      heroesDivisor: 1,
+      grimMax: 0.42,
+      evenMax: 0.64,
+    },
+    spellCuts: { magic_missile: 2, lightning: 4, fireball: 4 },
+  };
+  const bolt = { id: "lightning" as const, label: "Lightning", used: false };
+  const dart = { id: "magic_missile" as const, label: "Magic Missile", used: false };
+  const two = (foe: Record<string, unknown> = {}, over: Record<string, unknown>[] = []) =>
+    scene({
+      ...tuning,
+      foe: { id: "f", name: "F", level: 1, wounds: 7, start: 7, traits: [], ...foe },
+      heroes: [
+        hero("a", { fight: 3, canGuard: true, spells: [bolt], ...over[0] }),
+        hero("b", { fight: 1, spells: [dart], ...over[1] }),
+      ],
+    }) as unknown as BattleScene;
+
+  it("reads the odds each press would give, unpicked heroes attacking", () => {
+    // Against level 1 and two heroes: 4 strength is Good, 1 is Grim.
+    expect(previewPick(two(), "a", { kind: "attack" }).odds).toBe("Good");
+    expect(previewPick(two(), "a", { kind: "guard" }).odds).toBe("Grim");
+    expect(previewPick(two(), "a", { kind: "spend", wild: 5 }).odds).toBe("Good");
+  });
+  it("leaves odds unsaid when a number is missing", () => {
+    expect(previewPick(two({}, [{ fight: undefined }]), "b", { kind: "attack" }).odds).toBeNull();
+  });
+  it("calls a killing spell the Finisher, with the casts already committed", () => {
+    const committed = two({ wounds: 6 }, [
+      {},
+      { picked: true, pickKind: "spell", pickLabel: "Magic Missile" },
+    ]);
+    expect(previewPick(committed, "a", { kind: "spell", spell: "lightning" }).finisher).toBe(true);
+    expect(
+      previewPick(two({ wounds: 6 }), "a", { kind: "spell", spell: "lightning" }).finisher,
+    ).toBe(false);
+  });
+  it("warns that the Ward stops the weakest spell, once, and halves for a Colossus", () => {
+    const cast = { kind: "spell", spell: "lightning" } as const;
+    expect(previewPick(two({ ward: true, wounds: 4 }), "a", cast)).toMatchObject({
+      ward: true,
+      finisher: false,
+    });
+    expect(previewPick(two({ ward: true, wardUsed: true, wounds: 4 }), "a", cast)).toMatchObject({
+      ward: false,
+      finisher: true,
+    });
+    expect(previewPick(two({ colossus: true, wounds: 4 }), "a", cast).finisher).toBe(false);
+  });
+  it("draws the preview on the buttons and sends nothing to the board", () => {
+    const next = two({ ward: true }) as unknown as ReturnType<typeof scene>;
+    const markup = html(view(["a"], next, picks("a", 1, ["guard", "spell-lightning"])));
+    expect(markup).toContain("+3 fight · Good odds");
+    expect(markup).toContain("Take the hit · Grim odds");
+    expect(markup).toContain("Ward stops it");
+  });
+  it("says how many Advantages count for a Cursed hero, and marks two corruptions", () => {
+    const next = scene({
+      heroes: [
+        hero("a", {
+          marked: true,
+          cursed: { total: 6, limit: 4, counted: [], dimmed: [] },
+        }),
+        hero("b"),
+      ],
+    });
+    const markup = html(view(["a"], next, picks("a")));
+    expect(markup).toContain("Cursed: 4 of 6 count");
+    expect(markup).toContain("A: two corruptions. A third ends the game.");
   });
 });
