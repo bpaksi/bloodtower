@@ -156,6 +156,14 @@ const expectFits = async (game: Pick<Game, "board">, screen: string, ending = fa
   await board.setViewportSize(SIZES[0]);
 };
 
+/** The longest names a party can bring: no row may count on a short one (#1447). */
+const useLongNames = (board: Page) =>
+  board.locator("[data-battle-hero] .bt-row__title").evaluateAll((titles) => {
+    for (const [at, title] of titles.entries()) {
+      title.textContent = at % 2 === 0 ? "Halden" : "Calder";
+    }
+  });
+
 // Battle words that print over each other (#1400): the facts, each line and the hero rows.
 const battleOverlaps = (board: Page) =>
   board.evaluate(() => {
@@ -314,6 +322,7 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       // The tallest step: the stance, the revealed attack, the odds and who is waited on (#1400).
       await actOn(game.pad, chooseButton(game.pad, "fight"));
       await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      await useLongNames(game.board);
       await expectFits(game, "tomb-battle-picks");
       await expectNoOverlaps(game, "tomb-battle-picks");
       // DEC-680: in a Guard's retreat choice that sentence is the only word of who is waited on,
@@ -357,6 +366,7 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       await expectNoOverlaps(game, "tower-battle");
       await actOn(game.pad, chooseButton(game.pad, "fight"));
       await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      await useLongNames(game.board);
       await expectFits(game, "tower-battle-picks");
       await expectNoOverlaps(game, "tower-battle-picks");
     } finally {
@@ -395,6 +405,12 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
         .toBe(true);
       await actOn(game.pad, chooseButton(game.pad, "fight"));
       await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      // A spell spends his Ward, and the longer words take another line (FoePanel's own markup).
+      await game.board.locator('[data-ward="up"]').evaluate((ward) => {
+        ward.setAttribute("data-ward", "broken");
+        ward.insertAdjacentHTML("beforeend", "<b> broken</b>");
+      });
+      await useLongNames(game.board);
       await expectFits(game, "warden-picks");
       await expectNoOverlaps(game, "warden-picks");
     } finally {

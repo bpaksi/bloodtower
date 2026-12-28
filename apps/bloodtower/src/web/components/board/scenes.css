@@ -1521,6 +1521,50 @@
   line-height: 1.1;
 }
 
+/*
+ * A room's picks: one card a hero across the view, name over readiness over hit points. Side by side
+ * they wrapped by the length of the names (#1447).
+ */
+:is(
+  .bt-crypt [data-battle-scene="actions"],
+  .bt-battle[data-battle-size="half"][data-battle-scene="actions"]
+) .bt-foe-heroes {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+:is(
+    .bt-crypt [data-battle-scene="actions"],
+    .bt-battle[data-battle-size="half"][data-battle-scene="actions"]
+  )
+  .bt-foe-hero-line {
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+}
+
+/* The Warden's column is narrow and a spent Ward lengthens it, so his picks draw its lines closer. */
+.bt-battle[data-boss][data-battle-scene="actions"] .bt-foe-facts {
+  gap: calc(2 * var(--u)) calc(12 * var(--u));
+}
+
+.bt-board .bt-battle[data-boss][data-battle-scene="actions"] .bt-foe-panel .bt-foe-name {
+  font-size: max(28px, 44 * var(--u));
+}
+
+.bt-board .bt-battle[data-boss][data-battle-scene="actions"] .bt-foe-facts :is(p, .bt-chip) {
+  line-height: 1.05;
+}
+
+/* In the attack's one row the odds sit beside its name, not at the far side. */
+.bt-board
+  :is(.bt-crypt, .bt-battle[data-battle-size="half"], .bt-battle[data-boss])
+  .bt-foe-panel
+  .bt-foe-odds {
+  margin-inline: 0;
+}
+
 /* Each hero's row already says Picking: the sentence stays for a screen reader. */
 .bt-crypt [data-battle-scene="actions"] [data-battle-waiting],
 .bt-battle:is([data-battle-size="half"], [data-boss])[data-battle-scene="actions"]
