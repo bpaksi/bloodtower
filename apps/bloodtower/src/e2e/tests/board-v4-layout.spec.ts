@@ -164,6 +164,29 @@ const useLongNames = (board: Page) =>
     }
   });
 
+/** FoePanel's own mark on every hero: a party on two corruptions, the tallest the cards get. */
+const markHeroes = (board: Page) =>
+  board.locator("[data-battle-hero]").evaluateAll((heroes) => {
+    for (const hero of heroes) {
+      const name = hero.querySelector(".bt-row__title")?.textContent;
+      hero.insertAdjacentHTML(
+        "beforeend",
+        `<div class="bt-foe-sub" data-corruption-mark="" role="img">${name} has two corruptions. A third ends the game.</div>`,
+      );
+    }
+  });
+
+/** The odds sit in the middle of the foe's frame while no attack is shown beside them. */
+const expectOddsCentred = async (board: Page) => {
+  const middle = async (selector: string) => {
+    const box = await board.locator(selector).boundingBox();
+    return box ? box.x + box.width / 2 : Number.NaN;
+  };
+  expect(
+    Math.abs((await middle("[data-battle-odds]")) - (await middle("[data-battle-lines]"))),
+  ).toBeLessThan(2);
+};
+
 // Battle words that print over each other (#1400): the facts, each line and the hero rows.
 const battleOverlaps = (board: Page) =>
   board.evaluate(() => {
@@ -319,10 +342,12 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       await expect(game.board.locator("[data-foe-painting]")).toBeVisible();
       await expectFits(game, "tomb-battle");
       await expectNoOverlaps(game, "tomb-battle");
+      await expectOddsCentred(game.board);
       // The tallest step: the stance, the revealed attack, the odds and who is waited on (#1400).
       await actOn(game.pad, chooseButton(game.pad, "fight"));
       await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
       await useLongNames(game.board);
+      await markHeroes(game.board);
       await expectFits(game, "tomb-battle-picks");
       await expectNoOverlaps(game, "tomb-battle-picks");
       // DEC-680: in a Guard's retreat choice that sentence is the only word of who is waited on,
@@ -364,9 +389,11 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       ).toBeVisible({ timeout: WAIT_MS });
       await expectFits(game, "tower-battle");
       await expectNoOverlaps(game, "tower-battle");
+      await expectOddsCentred(game.board);
       await actOn(game.pad, chooseButton(game.pad, "fight"));
       await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
       await useLongNames(game.board);
+      await markHeroes(game.board);
       await expectFits(game, "tower-battle-picks");
       await expectNoOverlaps(game, "tower-battle-picks");
     } finally {
