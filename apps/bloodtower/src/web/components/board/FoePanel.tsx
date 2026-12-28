@@ -20,7 +20,26 @@ export const FOE_COPY = {
   cursedLine: (hero: string, total: number) => `${hero} is Cursed: 4 of ${total} count.`,
   cursedChip: (total: number) => `4 of ${total}`,
   corruptionMark: (hero: string) => `${hero} has two corruptions. A third ends the game.`,
+  /** C4.09 couch read (#1400): where the fight is, each hero's state and the Warden's numbers. */
+  ready: "Ready",
+  picking: "Picking",
+  fallen: "Fallen",
+  phase: (phase: number) => `Phase ${["I", "II", "III"][phase - 1] ?? phase}`,
+  wardBroken: "broken",
+  rendsLeft: (rends: number) => `Rends left: ${rends}`,
 } as const;
+
+/** A hero's one word on their row: down, or whether this round's pick is in. Null between picks. */
+const readinessOf = (
+  scene: BattleScene,
+  hero: BattleScene["heroes"][number],
+): { state: "fallen" | "ready" | "picking"; word: string } | null => {
+  if (hero.out) return { state: "fallen", word: FOE_COPY.fallen };
+  if (scene.stage !== "actions") return null;
+  return hero.picked
+    ? { state: "ready", word: FOE_COPY.ready }
+    : { state: "picking", word: FOE_COPY.picking };
+};
 
 /** The names a line joins: "A", "A and B", "A, B and C". */
 export const joinNames = (names: readonly string[]): string =>
@@ -145,6 +164,9 @@ function FoeArt({
   );
 }
 
+/** The strength bar is cut into one piece a wound up to here; past it the pieces would be slivers. */
+const MAX_SEGMENTS = 40;
+
 /** Hit points at or under a third: one more hit may drop the hero, so the bar says so. */
 const inDanger = (hp: { hp: number; max: number }): boolean => hp.hp > 0 && hp.hp * 3 <= hp.max;
 
@@ -182,7 +204,15 @@ export function FoePanel({
     Boolean(foe.boss) && (scene.beat?.kind === "round-won" || scene.beat?.kind === "round-lost");
   const percent = (wounds: number): number =>
     foe.start > 0 ? Math.max(0, Math.min(100, (wounds / foe.start) * 100)) : 0;
-  const cut = scene.beat?.kind === "round-won" ? (scene.beat.cut ?? 0) : 0;
+  /** What came off the bar just now: the Strike's cut and any spell's (DEC-643: a spell kill has one). */
+  const cut =
+    scene.beat?.kind === "round-won"
+      ? (scene.beat.cut ?? 0) + (scene.beat.bySpell ? 0 : (scene.beat.spellCut ?? 0))
+      : scene.beat?.kind === "round-lost"
+        ? (scene.beat.spellCut ?? 0)
+        : 0;
+  // A Howl wins some back after the spells cut, so the cut ended that far below the bar's end.
+  const cutFrom = foe.wounds - (scene.beat?.regrown ?? 0);
   return (
     <div
       className="bt-foe-panel"
@@ -200,6 +230,11 @@ export function FoePanel({
         </p>
       ) : null}
       <div className="bt-foe-facts">
+        {scene.place ? (
+          <p className="bt-foe-place" data-battle-place="">
+            {scene.place}
+          </p>
+        ) : null}
         <p className="bt-foe-name" data-foe-name="">
           {foe.name}
         </p>
@@ -210,26 +245,64 @@ export function FoePanel({
             </span>
           ))}
           {/* DEC-688: the adversary's abilities, apart from the two trait chips (C5/08 `chip.ability`). */}
-          {(foe.boss?.abilities ?? []).map((ability) => (
-            <span
-              key={ability}
-              className="bt-chip"
-              data-foe-ability={ability.toLowerCase().replace(/\s+/g, "-")}
-            >
-              {ability}
+          {(foe.boss?.abilities ?? []).map((ability) => {
+            const broken = ability === "Ward" && foe.wardUsed === true;
+            return (
+              <span
+                key={ability}
+                className="bt-foe-ability"
+                data-ward={ability === "Ward" ? (broken ? "broken" : "up") : undefined}
+              >
+                <span
+                  className="bt-chip"
+                  data-foe-ability={ability.toLowerCase().replace(/\s+/g, "-")}
+                >
+                  {ability}
+                </span>
+                {ability === "Crushing blow" && foe.boss?.crushing !== undefined ? (
+                  <b data-boss-crushing={foe.boss.crushing}>{` +${foe.boss.crushing}`}</b>
+                ) : null}
+                {broken ? <b> {FOE_COPY.wardBroken}</b> : null}
+              </span>
+            );
+          })}
+          {/* An ordinary foe's Ward (DEC-908): the Warden's stands among his abilities. */}
+          {!foe.boss && foe.ward ? (
+            <span className="bt-foe-ability" data-ward={foe.wardUsed ? "broken" : "up"}>
+              <span className="bt-chip">Ward</span>
+              {foe.wardUsed ? <b> {FOE_COPY.wardBroken}</b> : null}
             </span>
-          ))}
+          ) : null}
         </div>
+        {foe.boss ? (
+          <p className="bt-foe-boss" data-boss-status="">
+            <span data-boss-phase={foe.boss.phase}>{FOE_COPY.phase(foe.boss.phase)}</span>
+            <span data-boss-rends={foe.boss.rendsLeft}>
+              {FOE_COPY.rendsLeft(foe.boss.rendsLeft)}
+            </span>
+          </p>
+        ) : null}
         <div className="bt-foe-strength-row">
           <div className="bt-foe-bar" role="img" aria-label={`Strength left ${foe.wounds}`}>
-            {cut > 0 ? (
+            <div className="bt-foe-bar-fill" style={{ width: `${percent(foe.wounds)}%` }} />
+            {foe.start > 1 && foe.start <= MAX_SEGMENTS ? (
               <div
-                className="bt-foe-bar-cut"
-                data-foe-cut={cut}
-                style={{ width: `${percent(foe.wounds + cut)}%` }}
+                className="bt-foe-bar-segments"
+                data-foe-segments={foe.start}
+                style={{ backgroundSize: `${100 / foe.start}% 100%` }}
               />
             ) : null}
-            <div className="bt-foe-bar-fill" style={{ width: `${percent(foe.wounds)}%` }} />
+            {cut > 0 ? (
+              <div
+                key={`${scene.beat?.round}-${foe.wounds}`}
+                className="bt-foe-bar-cut"
+                data-foe-cut={cut}
+                style={{
+                  left: `${percent(cutFrom)}%`,
+                  width: `${percent(cutFrom + cut) - percent(cutFrom)}%`,
+                }}
+              />
+            ) : null}
           </div>
           <p className="bt-foe-strength" data-foe-strength-line="" data-foe-strength={foe.wounds}>
             {FOE_COPY.strength(foe.wounds)}
@@ -249,6 +322,7 @@ export function FoePanel({
         {scene.heroes.map((hero) => {
           const hit = hitOn(hero.heroId);
           const share = hero.hp.max > 0 ? Math.min(100, (hero.hp.hp / hero.hp.max) * 100) : 0;
+          const readiness = readinessOf(scene, hero);
           return (
             <li
               key={hero.heroId}
@@ -261,6 +335,11 @@ export function FoePanel({
             >
               <div className="bt-foe-hero-line">
                 <span className="bt-row__title">{hero.name}</span>
+                {readiness ? (
+                  <span className="bt-foe-ready" data-readiness={readiness.state}>
+                    {readiness.word}
+                  </span>
+                ) : null}
                 <span data-hp={`${hero.hp.hp}/${hero.hp.max}`}>
                   {hero.hp.hp}/{hero.hp.max}
                 </span>

@@ -157,11 +157,14 @@ function LedgerHeroSlot({
   asHeroPanel,
   corruptionRows,
   foePanel,
+  fighting,
 }: {
   hero: LedgerHero;
   asHeroPanel: boolean;
   corruptionRows: readonly CorruptionRow[];
   foePanel: boolean;
+  /** In the fight on screen: the foe panel's row has this hero's hit points. */
+  fighting: boolean;
 }) {
   const isOut = hero.out || (hero.hp !== null && hero.hp.hp === 0);
   return (
@@ -172,7 +175,7 @@ function LedgerHeroSlot({
       data-hero-panel={asHeroPanel ? hero.heroId : undefined}
     >
       <div className="bt-v4-hero-name">{hero.heroName}</div>
-      {isOut ? (
+      {fighting ? null : isOut ? (
         <div
           className="bt-v4-hero-hp"
           data-health={hero.hp ? `${hero.hp.hp}/${hero.hp.max}` : "unavailable"}
@@ -219,11 +222,14 @@ export function BoardLedger({
   present,
   bandHero,
   foePanel,
+  fighting,
 }: {
   table: Table;
   present: readonly PresentHero[];
   bandHero: (heroId: string) => { hp: { hp: number; max: number } | null } | undefined;
   foePanel: boolean;
+  /** The heroes of the battle the foe panel shows; their hit points stand there and not here. */
+  fighting?: ReadonlySet<string> | undefined;
 }) {
   const indexed = table.groups.map((group, index) => ({ group, number: index + 1 }));
   const { left, right } = balanceLedgerGroups(
@@ -276,6 +282,7 @@ export function BoardLedger({
               asHeroPanel={asHeroPanel}
               corruptionRows={corruptionRows}
               foePanel={foePanel}
+              fighting={fighting?.has(hero.heroId) ?? false}
             />
           );
         })}

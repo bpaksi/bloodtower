@@ -186,6 +186,7 @@ describe("C5/02 EV-09 the Ward and the boss deck through the session", () => {
     expect([sceneFoe(state).wounds, sceneFoe(state).level]).toEqual([15, 5]);
     expect(sceneFoe(state).boss).toEqual({
       phase: 2,
+      crushing: 2,
       cardsLeft: 3 + 1,
       rendsLeft: (atReveal?.rendsLeft ?? 0) + 1,
       abilities: ["Crushing blow", "Ward"],

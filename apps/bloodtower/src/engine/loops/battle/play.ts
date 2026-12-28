@@ -1,6 +1,7 @@
 import type { BattleBeatKind, BattleScene } from "../../../protocols/v2/views.ts";
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition, LoopFrame } from "../../loop/types.ts";
+import { crushingBlow } from "../../rules/battle/boss.ts";
 import {
   battleTuningFrom,
   DEFAULT_ODDS_BANDS,
@@ -1233,10 +1234,13 @@ const bossViewOf = (
 ): NonNullable<BattleScene["foe"]["boss"]> => {
   const { cardsLeft, rendsLeft } = deckPiles(s);
   const openingLine = packedLine(play.content.narration, BOSS_LINES.opening);
+  const phase = beat?.phase ?? s.phases + 1;
+  const { crushingHitPoints, crushingPerPhase } = s.tuning.warden;
   return {
-    phase: beat?.phase ?? s.phases + 1,
+    phase,
     cardsLeft,
     rendsLeft,
+    crushing: crushingBlow(crushingHitPoints, crushingPerPhase, phase - 1),
     abilities: [...WARDEN.abilities],
     ...(openingLine ? { openingLine } : {}),
   };
