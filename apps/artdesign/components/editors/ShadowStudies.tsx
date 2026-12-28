@@ -19,10 +19,14 @@ import {
   movePoint,
   type Point,
   removePoint,
+  SHADOW_COLOUR,
   type Shadow,
   sameShadow,
   startShadow,
   undo,
+  VIEW_NAMES,
+  VIEWS,
+  type View,
 } from "../../lib/shadow.ts";
 import { packMediaUrl } from "../../lib/stage.ts";
 import { asNotice, call, type Notice } from "../api.ts";
@@ -30,9 +34,9 @@ import { MediaCanvas } from "../MediaProblem.tsx";
 import { useRemembered } from "./MediaTakesTab.tsx";
 import type { EditorContext } from "./parts.tsx";
 import { Recovery, useKept, valuesPart } from "./Recovery.tsx";
+import { ShadowExports } from "./ShadowExports.tsx";
 import "./shadows.css";
 
-type View = "watching" | Mood;
 type Drafts = Record<Mood, Editing>;
 
 const STEPS: Record<string, readonly [number, number]> = {
@@ -277,7 +281,7 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
         </filter>
         <polygon
           points={shape}
-          fill="#080605"
+          fill={SHADOW_COLOUR}
           fillOpacity={shadow.opacity}
           filter="url(#shadow-edge)"
         />
@@ -311,7 +315,7 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
   return (
     <div className="shadows shadow-editor" data-dirty={dirty}>
       <div className="transport" role="toolbar" aria-label="Which view">
-        {(["watching", ...MOODS] as const).map((name) => (
+        {VIEWS.map((name) => (
           <button
             key={name}
             type="button"
@@ -321,7 +325,7 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
               setPicked(0);
             }}
           >
-            {name === "watching" ? "Watching" : MOOD_NAMES[name]}
+            {VIEW_NAMES[name]}
             {name !== "watching" && unsaved.includes(name) && " •"}
           </button>
         ))}
@@ -472,6 +476,18 @@ export function ShadowStudies({ ctx }: { ctx: EditorContext }) {
           )}
         </>
       )}
+      <ShadowExports
+        ctx={ctx}
+        // A save, or a new painting, asks again whether the last export still shows it.
+        saved={JSON.stringify([found.painting, found.shadows])}
+        waiting={
+          dirty
+            ? "Save your changes first."
+            : MOODS.every((name) => found.shadows[name])
+              ? null
+              : "Save both shadows first."
+        }
+      />
     </div>
   );
 }

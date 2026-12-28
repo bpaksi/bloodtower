@@ -13,7 +13,7 @@ import { MarkTake } from "../../takes/MarkTake.tsx";
 import { useMarks } from "../../takes/marks.ts";
 import { SoundPlayer } from "../../takes/SoundPlayer.tsx";
 import { TakePicture } from "../../takes/TakePicture.tsx";
-import { isSound, type Take, useTakes } from "../../takes/takes.ts";
+import { candidateUrl, isSound, type Take, useTakes } from "../../takes/takes.ts";
 import { type SaveEntry, useTakeActions } from "../../takes/useTakeActions.ts";
 import { BedJoin } from "./BedJoin.tsx";
 import { BringFile } from "./BringFile.tsx";
@@ -338,7 +338,12 @@ export function Takes(props: {
           aria-label="The TV on the first arrival"
           onClose={() => setArriving(false)}
         >
-          <ArrivalPreview key={take.id} item={take.candidate} />
+          <ArrivalPreview
+            key={take.id}
+            pack={take.candidate.pack}
+            row={take.candidate.row}
+            url={candidateUrl(take.candidate)}
+          />
           <form method="dialog">
             <button type="submit" className="pill-button">
               Close

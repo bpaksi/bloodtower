@@ -47,3 +47,37 @@
   gap: 8px;
   align-items: center;
 }
+.shadow-exports {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.shadow-views {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shadows .shadow-views button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 4px;
+}
+.shadows .shadow-views button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.shadow-views img,
+.shadow-large {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.shadow-large {
+  align-self: center;
+  max-width: calc(48vh * 16 / 9);
+}
