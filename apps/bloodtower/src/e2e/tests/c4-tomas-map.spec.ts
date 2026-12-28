@@ -50,7 +50,11 @@ test.describe("C4/10 Tomas's Map", { tag: "@ipad-only" }, () => {
       // Only the holder's Spend an Advantage opens; nobody sees the Map before opening it.
       await expect(advantage(holder)).toBeEnabled({ timeout: WAIT_MS });
       for (const page of [first, ...others]) {
-        await expect(advantage(page)).toBeDisabled({ timeout: WAIT_MS });
+        // UI-027 (#1398): an action with nothing to spend is not drawn.
+        await expect(deviceMain(page).locator("[data-hero-picker]")).toBeVisible({
+          timeout: WAIT_MS,
+        });
+        await expect(advantage(page)).toHaveCount(0);
         await expect(deviceMain(page).locator("[data-spend-row]")).toHaveCount(0);
       }
       await expect(deviceMain(holder).locator("[data-spend-row]")).toHaveCount(0);
