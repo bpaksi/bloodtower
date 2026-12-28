@@ -15,6 +15,7 @@ import {
 import { editableEntry } from "./edit-target.ts";
 import { isObject } from "./objects.ts";
 import type { Row } from "./rows.ts";
+import { type Mood, type Shadow, shadowIssues, shadowKey } from "./shadow.ts";
 
 export const AUTHORING_FILE = "gamefoundry.json";
 /** What an asset the desk makes may be called. */
@@ -82,6 +83,8 @@ export type Authoring = {
   artDirection?: string | undefined;
   /** Asset id → its drop-in tags. */
   tags?: Record<string, AssetTags> | undefined;
+  /** `<asset id>/<mood>` → a shadow drawn over that painting (#1137). */
+  shadows?: Record<string, Shadow> | undefined;
 };
 
 /** One edit of a `gamefoundry.json` (POST /api/authoring). `row` is a row key. */
@@ -92,6 +95,8 @@ export type AuthoringOp =
   | { op: "binding.put"; binding: StoredBinding }
   | { op: "binding.delete"; id: string }
   | { op: "art"; text: string }
+  /** Save one mood's shadow of a painting. `painting` is the revision the author is looking at. */
+  | { op: "shadow"; row: string; mood: Mood; painting: string; shadow: Shadow }
   /** Take a draft Tower cue or an empty mask that nothing uses out of the pack. */
   | { op: "piece.remove"; id: string }
   | BeatOp;
@@ -125,7 +130,7 @@ export type BeatOp =
 export function opTarget(
   op: AuthoringOp,
   rows: readonly Row[],
-  authoring: Pick<Authoring, "anchors" | "artDirection" | "bindings">,
+  authoring: Pick<Authoring, "anchors" | "artDirection" | "bindings" | "shadows">,
 ): { what: string; value: unknown; next: unknown } | undefined {
   switch (op.op) {
     case "prompt": {
@@ -141,6 +146,14 @@ export function opTarget(
         what: `The mouth anchor of ${id}`,
         value: own(authoring.anchors, id) ?? null,
         next: { x: op.x, y: op.y },
+      };
+    }
+    case "shadow": {
+      const id = op.row.replace(/^assets:/, "");
+      return {
+        what: `The ${op.mood} shadow of ${id}`,
+        value: own(authoring.shadows, shadowKey(id, op.mood)) ?? null,
+        next: op.shadow,
       };
     }
     case "art":
@@ -264,9 +277,16 @@ export function parseAuthoring(
   if (raw.version !== 1) issues.push("version: must be 1.");
   for (const key of Object.keys(raw)) {
     if (
-      !["version", "anchors", "history", "disabled", "bindings", "artDirection", "tags"].includes(
-        key,
-      )
+      ![
+        "version",
+        "anchors",
+        "history",
+        "disabled",
+        "bindings",
+        "artDirection",
+        "tags",
+        "shadows",
+      ].includes(key)
     ) {
       issues.push(`${key}: unknown field.`);
     }
@@ -346,6 +366,18 @@ export function parseAuthoring(
       }
     }
   }
+  const shadows = raw.shadows;
+  if (shadows !== undefined) {
+    if (!isObject(shadows)) issues.push("shadows: must be an object.");
+    else {
+      for (const [key, shadow] of Object.entries(shadows)) {
+        if (!/^[^/]+\/(hungry|furious)$/.test(key)) {
+          issues.push(`shadows.${key}: must be named <asset id>/hungry or /furious.`);
+        }
+        for (const issue of shadowIssues(shadow)) issues.push(`shadows.${key}: ${issue}`);
+      }
+    }
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -357,6 +389,7 @@ export function parseAuthoring(
       bindings: bindings as StoredBinding[],
       ...(typeof raw.artDirection === "string" ? { artDirection: raw.artDirection } : {}),
       ...(isObject(tags) ? { tags: tags as Record<string, AssetTags> } : {}),
+      ...(isObject(shadows) ? { shadows: shadows as Record<string, Shadow> } : {}),
     },
   };
 }

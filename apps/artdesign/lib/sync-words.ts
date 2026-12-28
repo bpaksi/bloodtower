@@ -19,6 +19,11 @@ export function nameOf(key: string, titles: ReadonlyMap<string, string>): string
   const plain = titles.get(layer === "overrides" ? `${inner}:${id}` : key) ?? spoken(id);
   if (layer === "overrides") return `${plain} (this story's own version)`;
   if (layer !== "notes") return plain;
+  if (inner === "shadows") {
+    const [asset = id, mood = ""] = id.split("/");
+    const picture = titles.get(`assets:${asset}`) ?? spoken(asset);
+    return `${picture} (${spoken(mood)} shadow)`;
+  }
   return `${inner === "bindings" ? (titles.get(`beats:${id}`) ?? plain) : plain} (${inner === "bindings" ? "the beat" : "notes"})`;
 }
 
