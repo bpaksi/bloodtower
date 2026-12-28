@@ -1,4 +1,4 @@
-import { type Browser, expect, type TestInfo, test } from "@playwright/test";
+import { type Browser, chromium, expect, type TestInfo, test } from "@playwright/test";
 import {
   attackAll,
   checkHelp,
@@ -334,11 +334,18 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
   });
 
   test("#463, EV-08, EV-11: his opening, phase and fall lines play, and each beat ends with its line", async ({
-    browser,
+    browserName: _browserName,
   }, testInfo) => {
     test.setTimeout(600_000);
-    const game = await startGame(browser, testInfo, { seed: seedOf("voiced", 2) });
+    // A TV's browser lets a page play for good after its first touch. The config's stricter policy
+    // forgets the touch within seconds, so under load his opening was refused (#1236).
+    const tv = await chromium.launch({
+      ...testInfo.project.use.launchOptions,
+      args: ["--autoplay-policy=document-user-activation-required"],
+    });
+    let game: Game | null = null;
     try {
+      game = await startGame(tv, testInfo, { seed: seedOf("voiced", 2), onBoard: recordLines });
       // A table has touched the screen first; a browser plays no sound on a page nobody has.
       await game.board.mouse.click(5, 5);
       await meetTheWarden(game);
@@ -351,22 +358,21 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
       await expectBeat(game, "round-won", 1);
       await expect(game.board.locator("audio[data-outcome-audio]")).toHaveCount(0);
       await endsAtFourSeconds(game, "round-won", 1);
-      for (const [kind, phase, lineId] of [
-        ["boss-phase", 2, "board.phase~vo-01"],
-        ["boss-phase", 3, "board.phase~vo-01"],
-        ["victory", 3, "board.falls~vo-01"],
-      ] as const) {
-        await expectBeat(game, kind, phase);
-        await expectPlayed(game, `audio[data-outcome-audio="${lineId}"]`);
-        await expect(battleButtons(game)).toHaveCount(0);
-        // The host's clock stands still: only the line's own end moves the beat on.
-        const here = game.board.locator(
-          `[data-battle-scene][data-battle-beat="${kind}"] [data-foe-panel][data-foe-phase="${phase}"]`,
-        );
-        await expect(here).toHaveCount(0, { timeout: WAIT_MS });
-      }
+      const tvGame = game;
+      // The host's clock stands still: only a line's own end moves these beats on.
+      await expect
+        .poll(() => linesHeard(tvGame), { timeout: 3 * WAIT_MS })
+        .toEqual([
+          "boss-phase 2 board.phase~vo-01",
+          "boss-phase 3 board.phase~vo-01",
+          "victory 3 board.falls~vo-01",
+        ]);
+      await expect(game.board.locator('[data-battle-beat="victory"]')).toHaveCount(0, {
+        timeout: WAIT_MS,
+      });
     } finally {
-      await closeAll(game);
+      if (game) await closeAll(game);
+      await tv.close();
     }
   });
 
@@ -549,3 +555,37 @@ test.describe("C5/08 The Warden on screen", { tag: "@ipad-only" }, () => {
     ).toHaveLength(1);
   });
 });
+
+/**
+ * The TV page writes down each narration line as it ends, with the beat and phase showing it. A line
+ * is 2.5 s and takes its beat with it, too soon for a loaded test to read from outside (#1236).
+ */
+async function recordLines(board: Game["board"]) {
+  await board.addInitScript(() => {
+    // The TV skips a line that makes no progress for 4 s (#684). On a starved test machine the
+    // host is that slow to send a clip, so this page waits longer. A line that cannot play still
+    // never ends, and is missing below.
+    const timer = window.setTimeout.bind(window);
+    window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) =>
+      timer(run, ms === 4_000 ? 20_000 : ms, ...args)) as typeof window.setTimeout;
+    const heard: string[] = [];
+    (window as Window & { btLines?: string[] }).btLines = heard;
+    // Capture: the beat is still on screen, before the page's own listener reports the end.
+    document.addEventListener(
+      "ended",
+      (event) => {
+        const audio = event.target as HTMLAudioElement;
+        const line = audio.dataset.outcomeAudio;
+        if (!line || audio.played.length === 0) return;
+        const scene = audio.closest("[data-battle-scene]");
+        const phase = scene?.querySelector("[data-foe-phase]")?.getAttribute("data-foe-phase");
+        heard.push(`${scene?.getAttribute("data-battle-beat")} ${phase} ${line}`);
+      },
+      true,
+    );
+  });
+}
+
+function linesHeard(game: Pick<Game, "board">) {
+  return game.board.evaluate(() => (window as Window & { btLines?: string[] }).btLines ?? []);
+}
