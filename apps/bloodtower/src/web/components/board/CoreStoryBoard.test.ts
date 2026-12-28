@@ -916,6 +916,19 @@ describe("Story board v4.1 shell (#1056)", () => {
       expect(captions(draw(phase))).toHaveLength(0);
       expect(draw(phase).match(/The Warden changes\./g)).toHaveLength(1);
     });
+
+    it("does not say it again in the band once the phase beat has ended", () => {
+      const stage = {
+        beat: "boss.phase_change",
+        context: {},
+        stage: { captions: ["The Warden changes."] },
+      };
+      const markup = html({
+        ...playView({ groups: split, battle: battle(null) } as never),
+        stage,
+      } as unknown as BoardView);
+      expect(markup).not.toContain('data-caption-line=""');
+    });
   });
 
   it("steps the road aside for a chapter's own painting, and keeps it behind other beats", () => {

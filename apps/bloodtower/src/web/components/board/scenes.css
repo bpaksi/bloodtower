@@ -525,6 +525,7 @@
 }
 
 .bt-board .bt-foe-panel .bt-foe-place {
+  flex: 1 0 100%;
   color: var(--bt-parchment-dark);
   letter-spacing: 0.04em;
 }
@@ -538,6 +539,7 @@
 }
 
 .bt-foe-boss {
+  flex: 1 0 100%;
   display: flex;
   flex-wrap: wrap;
   gap: calc(16 * var(--u));
@@ -1422,6 +1424,11 @@
   .bt-foe-hero-bar i {
     transition: none;
   }
+
+  /* Nothing breaks off the bar: it is simply shorter. */
+  .bt-foe-bar-cut {
+    display: none;
+  }
 }
 
 /* UI-069: who moves first, on turn 1's plate only. */
@@ -1431,4 +1438,77 @@
   font-size: max(30px, 34 * var(--u));
   font-family: var(--bt-font-label);
   letter-spacing: 0.06em;
+}
+
+/*
+ * #1400: a room battle has only part of the frame (the Tomb beside its plan, the Tower's view half),
+ * and at a small TV the type stops shrinking at 28px. The words pack sideways so nothing overlaps.
+ */
+.bt-crypt .bt-foe-panel {
+  gap: calc(4 * var(--u));
+}
+
+.bt-crypt .bt-battle[data-battle-size="full"] .bt-foe-facts {
+  gap: calc(2 * var(--u)) calc(12 * var(--u));
+  width: auto;
+}
+
+.bt-board .bt-crypt .bt-battle .bt-foe-panel .bt-foe-name {
+  font-size: max(28px, 36 * var(--u));
+}
+
+.bt-crypt .bt-foe-heroes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(2 * var(--u)) calc(8 * var(--u));
+}
+
+.bt-crypt .bt-foe-hero {
+  max-width: none;
+  padding-block: 0 calc(2 * var(--u));
+}
+
+.bt-board .bt-crypt .bt-battle-attack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(12 * var(--u));
+  justify-content: center;
+  align-items: center;
+  margin: 0 auto;
+  padding: 0 calc(8 * var(--u));
+}
+
+.bt-board .bt-crypt .bt-foe-panel .bt-battle-attack [data-attack-name] {
+  font-size: max(28px, 36 * var(--u));
+}
+
+.bt-board
+  .bt-crypt
+  .bt-battle[data-battle-size="full"]
+  .bt-battle-attack
+  [data-attack-consequence] {
+  order: 1;
+  flex-basis: 100%;
+  font-size: max(28px, 30 * var(--u));
+  line-height: 1.1;
+}
+
+.bt-board .bt-crypt .bt-battle-stance strong {
+  margin-right: calc(10 * var(--u));
+  font-size: max(28px, 30 * var(--u));
+}
+
+.bt-board .bt-crypt .bt-battle-stance p {
+  display: inline;
+  line-height: 1.1;
+}
+
+/* Each hero's row already says Picking: the sentence stays for a screen reader. */
+.bt-crypt [data-battle-waiting] {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

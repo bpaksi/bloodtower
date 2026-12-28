@@ -801,7 +801,7 @@ export const battleSceneSchema = z.strictObject({
         cardsLeft: z.number().int().min(0).max(99),
         rendsLeft: z.number().int().min(0).max(99),
         /** Crushing blow's "+N" in the phase shown (DEC-688): what it adds to each hit. */
-        crushing: z.number().int().min(0).max(99).optional(),
+        crushing: z.number().int().min(0).optional(),
         /** The abilities the panel names beside the two trait chips (DEC-688, C5/08 `chip.ability`). */
         abilities: z.array(z.string().min(1).max(40)).max(4),
         /** `boss.opening`'s packed voice, while his opening line shows (#463). Absent: caption only. */

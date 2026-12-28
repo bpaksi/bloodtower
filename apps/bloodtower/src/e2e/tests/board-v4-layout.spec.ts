@@ -156,6 +156,48 @@ const expectFits = async (game: Pick<Game, "board">, screen: string, ending = fa
   await board.setViewportSize(SIZES[0]);
 };
 
+// Battle words that print over each other (#1400): the facts, each line and the hero rows.
+const battleOverlaps = (board: Page) =>
+  board.evaluate(() => {
+    const parts = [
+      ".bt-threat",
+      "[data-battle-place]",
+      "[data-foe-name]",
+      ".bt-foe-traits > *",
+      ".bt-foe-strength-row",
+      "[data-battle-lines] > :not(.bt-visually-hidden)",
+      "[data-foe-heroes]",
+    ].flatMap((selector) =>
+      [...document.querySelectorAll(selector)]
+        .map((el) => ({ selector, rect: el.getBoundingClientRect() }))
+        .filter(({ rect }) => rect.width > 1 && rect.height > 1),
+    );
+    return parts.flatMap((a, at) =>
+      parts
+        .slice(at + 1)
+        .filter(
+          (b) =>
+            a.rect.left < b.rect.right - 1 &&
+            b.rect.left < a.rect.right - 1 &&
+            a.rect.top < b.rect.bottom - 1 &&
+            b.rect.top < a.rect.bottom - 1,
+        )
+        .map((b) => `${a.selector} over ${b.selector}`),
+    );
+  });
+
+const expectNoOverlaps = async (game: Pick<Game, "board">, screen: string) => {
+  const { board } = game;
+  for (const size of SIZES) {
+    await board.setViewportSize(size);
+    await waitForBoardAnimationsSettled(board);
+    expect
+      .soft(await battleOverlaps(board), `${screen} at ${size.width}x${size.height}`)
+      .toEqual([]);
+  }
+  await board.setViewportSize(SIZES[0]);
+};
+
 const lantern = (game: Pick<Game, "board">) => game.board.locator("[data-board-lantern]");
 
 const BARROW = "E-utars-barrows";
@@ -164,9 +206,9 @@ const HP = `~test-hp:${FOUR.map((id) => `${id}=30/30`).join(",")}`;
 type TombRoom = ReturnType<typeof buildTomb>["rooms"][number];
 
 /** A Tomb whose entrance has a wanted room behind one door. */
-const tombSeed = (wanted: (room: TombRoom) => boolean) => {
+const tombSeed = (wanted: (room: TombRoom) => boolean, markers = "") => {
   for (let at = 0; at < 20_000; at += 1) {
-    const seed = `v4-tomb-${at}~test-event:none~test-at:${BARROW}~test-quest:${BARROW}=barrow${HP}`;
+    const seed = `v4-tomb-${at}~test-event:none~test-at:${BARROW}~test-quest:${BARROW}=barrow${HP}${markers}`;
     const tomb = buildTomb({
       seed: `${seed}${TEST_SEAT_TOGETHER}:tomb:barrow`,
       tuning: TOMB_TUNING,
@@ -253,7 +295,8 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    const { seed, way } = tombSeed((room) => room.kind === "battle");
+    // A foe Bold cannot fell, so the picks open under the stance's line.
+    const { seed, way } = tombSeed((room) => room.kind === "battle", "~test-battle:wounds=20");
     const game = await startGame(browser, testInfo, { seed });
     try {
       await enterBarrow(game);
@@ -263,6 +306,12 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       });
       await expect(game.board.locator("[data-foe-painting]")).toBeVisible();
       await expectFits(game, "tomb-battle");
+      await expectNoOverlaps(game, "tomb-battle");
+      // The tallest step: the stance, the revealed attack, the odds and who is waited on (#1400).
+      await actOn(game.pad, chooseButton(game.pad, "fight"));
+      await expect(game.board.locator("[data-battle-attack]")).toBeVisible({ timeout: WAIT_MS });
+      await expectFits(game, "tomb-battle-picks");
+      await expectNoOverlaps(game, "tomb-battle-picks");
     } finally {
       await closeAll(game);
     }
@@ -295,6 +344,7 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
         game.board.locator('[data-tower] [data-view="battle"] [data-battle-scene]'),
       ).toBeVisible({ timeout: WAIT_MS });
       await expectFits(game, "tower-battle");
+      await expectNoOverlaps(game, "tower-battle");
     } finally {
       await closeAll(game);
     }
@@ -309,6 +359,7 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       await expectFits(game, "battle-choice");
       await actOn(game.pad, chooseButton(game.pad, "fight"));
       await expectFits(game, "battle-actions");
+      await expectNoOverlaps(game, "battle-actions");
       await attackAll(game);
       await expect(game.board.locator("[data-battle-result]")).toBeVisible({ timeout: WAIT_MS });
       await expectFits(game, "battle-beat");

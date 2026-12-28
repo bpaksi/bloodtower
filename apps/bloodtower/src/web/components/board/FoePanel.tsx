@@ -211,6 +211,8 @@ export function FoePanel({
       : scene.beat?.kind === "round-lost"
         ? (scene.beat.spellCut ?? 0)
         : 0;
+  // A Howl wins some back after the spells cut, so the cut ended that far below the bar's end.
+  const cutFrom = foe.wounds - (scene.beat?.regrown ?? 0);
   return (
     <div
       className="bt-foe-panel"
@@ -296,8 +298,8 @@ export function FoePanel({
                 className="bt-foe-bar-cut"
                 data-foe-cut={cut}
                 style={{
-                  left: `${percent(foe.wounds)}%`,
-                  width: `${percent(foe.wounds + cut) - percent(foe.wounds)}%`,
+                  left: `${percent(cutFrom)}%`,
+                  width: `${percent(cutFrom + cut) - percent(cutFrom)}%`,
                 }}
               />
             ) : null}

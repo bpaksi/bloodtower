@@ -944,3 +944,29 @@ describe("#1400 the TV battle read from the couch", () => {
     expect(text(warden(true))).toContain("broken");
   });
 });
+
+describe("#1400 the bar's break after a Howl", () => {
+  it("falls where the spell cut, not at the end of what was won back", () => {
+    // 8 wounds, Lightning cuts 4, the Howl regrows 2: 6 now, and the cut was from 4 to 8.
+    const markup = html(
+      scene({
+        stage: "beat",
+        round: 1,
+        foe: { ...scene().foe, wounds: 6, start: 10 },
+        beat: {
+          kind: "round-lost",
+          round: 1,
+          heroId: null,
+          cut: null,
+          hit: null,
+          regrown: 2,
+          spellCut: 4,
+          holdMs: 4000,
+          lineId: null,
+          waitsForPick: false,
+        },
+      }),
+    );
+    expect(markup).toMatch(/data-foe-cut="4" style="left:40%;width:40%"/);
+  });
+});

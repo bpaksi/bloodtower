@@ -198,8 +198,12 @@ export function CoreStoryBoard({
   // The opening said the arrival's words already, and day 1 opens on its picture alone (#1183).
   const said = view.stage?.context.game_start === true;
   // #1400: the battle scene words a phase change and a voiced beat itself, so the band stays empty.
+  // The phase change stays the stage after its beat ends, and the band never says it again.
   const battleSpeaks =
-    foePanel && battle.beat !== null && (battle.beat.kind === "boss-phase" || !!battle.beat.lineId);
+    foePanel &&
+    (view.stage?.beat === "boss.phase_change" ||
+      battle.beat?.kind === "boss-phase" ||
+      !!battle.beat?.lineId);
   const captions: readonly string[] = captionHint
     ? [hint?.text ?? ""]
     : battleSpeaks
