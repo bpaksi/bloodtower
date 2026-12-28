@@ -188,7 +188,7 @@ const HOME_NAMES: Record<Home, string> = {
 /** Unsaved edits on the page. Moving between the desk and its Details keeps the desk's own. */
 const dirty = (but?: "desk") =>
   !!document.querySelector(
-    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.desk .take-mark [data-dirty="true"]',
+    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.desk .take-mark [data-dirty="true"],.shadow-editor[data-dirty="true"]',
   ) ||
   (but !== "desk" && !!document.querySelector('.desk[data-dirty="true"]'));
 
@@ -717,7 +717,8 @@ export function Foundry(props: Props) {
               <FocusEditor
                 // Not `tags` or the art direction: no editor shows them, and an import or the Studio
                 // drawer writes them while this one is open with unsaved edits and search results.
-                key={`${fresh.editor}:${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify({ ...props.authoring, tags: undefined, artDirection: undefined })}`}
+                // Nor the shadows: saving one mood must not drop the other's unsaved shape (#1137).
+                key={`${fresh.editor}:${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify({ ...props.authoring, tags: undefined, artDirection: undefined, shadows: undefined })}`}
                 ctx={{
                   row,
                   rows: props.rows,

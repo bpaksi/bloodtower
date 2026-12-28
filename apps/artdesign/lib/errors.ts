@@ -57,6 +57,7 @@ export const ERROR_CODES = {
   GF_SYNC_IDENTITY: "Git does not know who you are.",
   GF_SYNC_STALE: "Something was saved while the pack was being published.",
   GF_SYNC_CHECK: "The pack has a mistake that has to be corrected first.",
+  GF_SHADOW_STALE: "The painting changed since this shadow was drawn.",
   GF_INTERNAL: "An unexpected server error.",
   GF_NETWORK: "The server could not be reached.",
 } as const;

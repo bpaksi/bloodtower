@@ -20,12 +20,14 @@ import {
 import { editableEntry, storedValueFor } from "../edit-target.ts";
 import { errorText, GfError } from "../errors.ts";
 import type { Row } from "../rows.ts";
+import { isMood, type Shadow, shadowIssues, shadowKey } from "../shadow.ts";
 import { applyBeat, parseBeatOp } from "./beat.ts";
 import type { Config } from "./config.ts";
 import { isObject, type Opened, rawOf, refuseStale, rowOf, setIn, writePack } from "./edit.ts";
 import { checkMoving } from "./pack-folder.ts";
 import { openWorkspace, type Workspace } from "./packs.ts";
 import { removePiece } from "./remove-piece.ts";
+import { paintingOf } from "./shadows.ts";
 
 const isUnit = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
@@ -69,6 +71,22 @@ export function parseOp(body: Record<string, unknown>): AuthoringOp {
       return { op: "binding.delete", id: str("id") };
     case "piece.remove":
       return { op: "piece.remove", id: str("id") };
+    case "shadow": {
+      if (!isMood(body.mood)) {
+        throw new GfError("GF_BAD_REQUEST", '"mood" must be hungry or furious.');
+      }
+      const issues = shadowIssues(body.shadow);
+      if (issues.length > 0) {
+        throw new GfError("GF_BAD_REQUEST", `"shadow": ${issues.join(" ")}`);
+      }
+      return {
+        op: "shadow",
+        row: str("row"),
+        mood: body.mood,
+        painting: str("painting"),
+        shadow: body.shadow as Shadow,
+      };
+    }
     case "art":
       if (typeof body.text !== "string") {
         throw new GfError("GF_BAD_REQUEST", '"text" must be a string.');
@@ -79,7 +97,7 @@ export function parseOp(body: Record<string, unknown>): AuthoringOp {
       if (op !== undefined) return op;
       throw new GfError(
         "GF_BAD_REQUEST",
-        '"op" must be anchor, prompt, variant, binding.put, binding.delete, piece.remove, art, beat.timeline, beat.words or pack.style.',
+        '"op" must be anchor, prompt, variant, binding.put, binding.delete, piece.remove, shadow, art, beat.timeline, beat.words or pack.style.',
       );
     }
   }
@@ -170,7 +188,8 @@ async function applyOther(
 ): Promise<void> {
   const target = opTarget(op, ws.rows, { ...ws.active.authoring, bindings: ws.active.bindings });
   // Nothing stored is nothing to lose: a first anchor, or a binding deleted earlier in this save.
-  if (seen !== undefined && target !== undefined && target.value !== null) {
+  // A shadow somebody removed is a change too, so it is always checked.
+  if (seen !== undefined && target !== undefined && (target.value !== null || op.op === "shadow")) {
     refuseStale(target.what, seen, target.value, target.next);
   }
   const next: Authoring = structuredClone(ws.active.authoring);
@@ -230,6 +249,20 @@ async function applyOther(
         next.disabled[row.id] = [...disabled.filter((ref) => ref !== op.ref), op.ref];
       }
       await saveAsset(ws, row, pool);
+      await writeAuthoring(ws, next);
+      return;
+    }
+    case "shadow": {
+      const row = editableRow(ws, op.row);
+      const { painting } = await paintingOf(config, row);
+      if (op.painting !== painting || op.shadow.painting !== painting) {
+        throw new GfError(
+          "GF_SHADOW_STALE",
+          `not saved: the painting of ${row.id} changed. Open its shadows again and look before reusing them.`,
+        );
+      }
+      // Only this mood's own entry changes: the other shadow and the painting are left as they are.
+      next.shadows = { ...next.shadows, [shadowKey(row.id, op.mood)]: op.shadow };
       await writeAuthoring(ws, next);
       return;
     }

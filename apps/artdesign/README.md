@@ -51,6 +51,15 @@ The tools of a piece:
 
 What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards` (pins), `marks` (favourites and notes), `making` and `runs` (copied prompts and their results) and `look-only`. None of it is in a pack or in git.
 
+## Shadow studies
+
+A painting can carry two shadows over it, **Hungry** and **Furious** (#1137, DEC-997). **Watching** is the painting alone. Open a painting's **Details** and press **Shadow studies**.
+
+- Drag a point of the outline, or focus it and use the arrow keys, with Shift for bigger steps. **Add point** and **Remove point** change the outline (3 to 32 points). **Edge softness** and **Opacity** set the rest.
+- Each mood has its own **Undo**, **Reset** (back to the saved shape, or the starting one) and **Save**. Saving one leaves the other and the painting as they are.
+- The shapes are kept in the pack's `gamefoundry.json` under `shadows`, as `<asset id>/<mood>`, with the revision of the painting they were drawn on. The compiler does not read them, and nothing is exported yet (#1138). A checkout older than this refuses a sidecar that has them.
+- When the painting changes, each shadow says so and is not edited or saved until you press **Use this shape on the new painting**.
+
 ## Getting and publishing a pack
 
 There are no pull requests for packs and no git commands (issue #1358). Each pack folder is a clone of its repository on GitHub, on the branch `main`.
