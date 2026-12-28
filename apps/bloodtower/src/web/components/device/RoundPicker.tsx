@@ -30,9 +30,12 @@ export const ROUND_COPY = {
   /** The local preview under each action, from the Council of Four study (#1401, ruling 6a). */
   fightPlus: (fight: number) => `+${fight} fight`,
   guardNote: "Take the hit",
-  cutNote: (cut: number) => `Cut ${cut}, once`,
+  /** DEC-122: Magic Missile is unlimited, so only the other two say "once". */
+  cutNote: (cut: number, spell: string) =>
+    spell === "magic_missile" ? `Cut ${cut}` : `Cut ${cut}, once`,
   odds: (odds: string) => `${odds} odds`,
   finisher: "Finisher",
+  settled: "Spells finish it",
   wardStops: "Ward stops it",
   cursed: (limit: number, total: number) => `Cursed: ${limit} of ${total} count`,
   /** The Story board's own warning (`BattleScene.tsx`), beside the choice and on the hero (PT-17). */
@@ -102,7 +105,16 @@ export type Candidate =
   | { kind: "spell"; spell: SpellId }
   | { kind: "spend"; wild: number };
 
-export type Preview = { finisher: boolean; ward: boolean; odds: BattleScene["odds"] | null };
+/**
+ * `finisher`: this press is what fells the foe. `settled`: the casts already committed fell it, so
+ * nothing this hero presses brings a roll (DEC-643) and no odds are said.
+ */
+export type Preview = {
+  finisher: boolean;
+  settled: boolean;
+  ward: boolean;
+  odds: BattleScene["odds"] | null;
+};
 
 /**
  * The round as it would stand if `heroId` pressed `candidate`, over the picks the host already has:
@@ -133,6 +145,31 @@ export const previewPick = (scene: BattleScene, heroId: string, candidate: Candi
       strength = null;
     }
   }
+  const all = spellTotal(scene, cuts);
+  const others = spellTotal(
+    scene,
+    cuts.filter((row) => row.heroId !== heroId),
+  );
+  const fells = (total: number) => total > 0 && total >= scene.foe.wounds;
+  const settled = fells(others.total);
+  const tuning = scene.oddsTuning;
+  let odds: Preview["odds"] = null;
+  if (tuning && strength !== null) {
+    const against = (scene.foe.level * standing.length) / tuning.heroesDivisor;
+    const raw = strength + against > 0 ? strength / (strength + against) : tuning.minPercent / 100;
+    const chance = Math.min(tuning.maxPercent / 100, Math.max(tuning.minPercent / 100, raw));
+    odds = chance < tuning.grimMax ? "Grim" : chance < tuning.evenMax ? "Even" : "Good";
+  }
+  return {
+    finisher: !settled && fells(all.total),
+    settled,
+    ward: candidate.kind === "spell" && all.warded === heroId,
+    odds: settled ? null : odds,
+  };
+};
+
+/** The wounds these casts cut, and whose the Ward stops (DEC-908, DEC-655). */
+const spellTotal = (scene: BattleScene, cuts: { heroId: string; cut: number }[]) => {
   // DEC-908: the Ward cancels the weakest spell once, a tie going to the first in seat order.
   let left = cuts;
   let warded: string | null = null;
@@ -146,19 +183,7 @@ export const previewPick = (scene: BattleScene, heroId: string, candidate: Candi
     (sum, row) => sum + (scene.foe.colossus ? Math.floor(row.cut / 2) : row.cut),
     0,
   );
-  const tuning = scene.oddsTuning;
-  let odds: Preview["odds"] = null;
-  if (tuning && strength !== null) {
-    const against = (scene.foe.level * standing.length) / tuning.heroesDivisor;
-    const raw = strength + against > 0 ? strength / (strength + against) : tuning.minPercent / 100;
-    const chance = Math.min(tuning.maxPercent / 100, Math.max(tuning.minPercent / 100, raw));
-    odds = chance < tuning.grimMax ? "Grim" : chance < tuning.evenMax ? "Even" : "Good";
-  }
-  return {
-    finisher: total > 0 && total >= scene.foe.wounds,
-    ward: candidate.kind === "spell" && warded === heroId,
-    odds,
-  };
+  return { total, warded };
 };
 
 export type Viewport = { width: number; height: number };
@@ -188,6 +213,25 @@ export const handsFit = (heroes: BattleHeroView[], { width, height }: Viewport):
   const rows = [tall.slice(0, 2), tall.slice(2)].filter((row) => row.length > 0);
   return height >= AROUND_HANDS + rows.reduce((sum, row) => sum + Math.max(...row), 0);
 };
+
+/** A spell or Spend list the player opened, and the pick it belongs to. */
+export type OpenList = {
+  kind: "cast" | "spend";
+  heroId: string;
+  battleId: string;
+  round: number;
+};
+
+/** The list, while its hero still has that round's pick to make; else null. */
+export const liveList = (list: OpenList | null, scene: BattleScene): OpenList | null =>
+  list &&
+  list.battleId === scene.battleId &&
+  list.round === scene.round &&
+  scene.stage === "actions" &&
+  scene.beat === null &&
+  scene.heroes.some((hero) => hero.heroId === list.heroId && !hero.out && !hero.picked)
+    ? list
+    : null;
 
 /** An iPad held upright, for a render with no window (the server, a unit test). */
 const UPRIGHT_IPAD = "768x1024";
@@ -230,7 +274,13 @@ function ChangePick({
 const previewLine = (lead: string | null, preview: Preview): string =>
   [
     preview.ward ? ROUND_COPY.wardStops : lead,
-    preview.finisher ? ROUND_COPY.finisher : preview.odds ? ROUND_COPY.odds(preview.odds) : null,
+    preview.finisher
+      ? ROUND_COPY.finisher
+      : preview.settled
+        ? ROUND_COPY.settled
+        : preview.odds
+          ? ROUND_COPY.odds(preview.odds)
+          : null,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
@@ -255,14 +305,18 @@ export function RoundPicker({
   live: boolean;
   onAct: (promptId: string, actionId: string) => void;
 }) {
-  const [casting, setCasting] = useState<string | null>(null);
-  /** The hero whose Spend list is open. */
-  const [spending, setSpending] = useState<string | null>(null);
+  /** The open spell or Spend list, for one hero's pick of one round. */
+  const [open, setOpen] = useState<OpenList | null>(null);
   const mine = heldHeroes(view, scene);
   const standing = mine.filter((hero) => !hero.out);
   const unpicked = standing.filter((hero) => !hero.picked);
   // An open list keeps its own hero's page, until that hero has picked.
-  const listed = unpicked.find((hero) => hero.heroId === (casting ?? spending));
+  // A list whose hero has picked (their own press or Pick for), or whose round has gone, is shut.
+  const list = liveList(open, scene);
+  if (list !== open) setOpen(list);
+  const listed = unpicked.find((hero) => hero.heroId === list?.heroId);
+  const openList = (kind: OpenList["kind"], heroId: string) =>
+    setOpen({ kind, heroId, battleId: scene.battleId, round: scene.round });
   const current = listed ?? unpicked[0];
   // #673: the next hero's buttons take the place of the last one's, so they hold for a moment and
   // a second tap meant for the hero before picks nobody.
@@ -514,7 +568,10 @@ export function RoundPicker({
     const spent = hero.spells.filter((spell) => spell.used);
     const spellNote = (spell: SpellId) => {
       const cut = scene.spellCuts?.[spell];
-      return note(cut === undefined ? null : ROUND_COPY.cutNote(cut), { kind: "spell", spell });
+      return note(cut === undefined ? null : ROUND_COPY.cutNote(cut, spell), {
+        kind: "spell",
+        spell,
+      });
     };
     /** Cast a spell speaks for its list: a killing spell first, then the Ward, then the first. */
     const castNote = () => {
@@ -529,7 +586,7 @@ export function RoundPicker({
       return best ? previewLine(null, best.preview) || undefined : undefined;
     };
     const [only] = cards.length === 1 ? cards : [];
-    const list = casting === hero.heroId ? "cast" : spending === hero.heroId ? "spend" : null;
+    const showing = list?.heroId === hero.heroId ? list.kind : null;
     const cursed = hero.cursed && hero.cursed.total > hero.cursed.limit ? hero.cursed : null;
     return (
       <div key={hero.heroId} className="bt-round-hero" data-hero-picker={hero.heroId}>
@@ -553,21 +610,21 @@ export function RoundPicker({
             {ROUND_COPY.warning(hero.name)}
           </p>
         ) : null}
-        {list === "cast" ? (
+        {showing === "cast" ? (
           <div className="bt-round-hero" data-spell-list="">
             {spells.map(({ spell, action }) =>
               action
                 ? press(action, false, ready, spellNote(spell.id), () => {
-                    setCasting(null);
+                    setOpen(null);
                     setClosedList(true);
                   })
                 : dead(spell.label, spell.id),
             )}
-            <button type="button" className="bt-secondary" onClick={() => setCasting(null)}>
+            <button type="button" className="bt-secondary" onClick={() => setOpen(null)}>
               {ROUND_COPY.back}
             </button>
           </div>
-        ) : list === "spend" ? (
+        ) : showing === "spend" ? (
           <div className="bt-round-hero" data-spend-list="">
             <p className="bt-label">{ROUND_COPY.advantage}</p>
             {cards.map(({ card, action }) => (
@@ -581,9 +638,9 @@ export function RoundPicker({
                   data-prompt-id={action.promptId}
                   data-action-id={action.actionId}
                   data-action={action.actionId}
-                  disabled={!live || !action.open}
+                  disabled={!ready || !action.open}
                   onClick={() => {
-                    setSpending(null);
+                    setOpen(null);
                     setClosedList(true);
                     onAct(action.promptId, action.actionId);
                   }}
@@ -592,7 +649,7 @@ export function RoundPicker({
                 </button>
               </div>
             ))}
-            <button type="button" className="bt-secondary" onClick={() => setSpending(null)}>
+            <button type="button" className="bt-secondary" onClick={() => setOpen(null)}>
               {ROUND_COPY.back}
             </button>
           </div>
@@ -617,7 +674,7 @@ export function RoundPicker({
                 className="bt-secondary"
                 data-battle-cast=""
                 disabled={!ready}
-                onClick={() => setCasting(hero.heroId)}
+                onClick={() => openList("cast", hero.heroId)}
               >
                 {noted(ROUND_COPY.cast, castNote())}
               </button>
@@ -628,7 +685,7 @@ export function RoundPicker({
                 className="bt-secondary"
                 data-battle-advantage=""
                 disabled={!ready}
-                onClick={() => setSpending(hero.heroId)}
+                onClick={() => openList("spend", hero.heroId)}
               >
                 {noted(
                   ROUND_COPY.advantage,

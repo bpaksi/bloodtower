@@ -8,6 +8,7 @@ import {
   battleHelpFor,
   battleSceneFor,
   handsFit,
+  liveList,
   previewPick,
   ROUND_COPY,
   showsRoundPicker,
@@ -538,6 +539,26 @@ describe("#1401 the local preview under each action", () => {
       previewPick(two({ wounds: 6 }), "a", { kind: "spell", spell: "lightning" }).finisher,
     ).toBe(false);
   });
+  it("does not call other presses the Finisher once the casts have it", () => {
+    const lethal = two({ wounds: 4 }, [
+      { picked: true, pickKind: "spell", pickLabel: "Lightning" },
+    ]);
+    for (const candidate of [{ kind: "attack" }, { kind: "guard" }] as const) {
+      expect(previewPick(lethal, "b", candidate)).toMatchObject({
+        finisher: false,
+        settled: true,
+        odds: null,
+      });
+    }
+  });
+  it("shuts a list once its hero has picked or its round has gone", () => {
+    const list = { kind: "cast", heroId: "a", battleId: "g-day-1", round: 1 } as const;
+    expect(liveList(list, two())).toBe(list);
+    expect(liveList(list, two({}, [{ picked: true }]))).toBeNull();
+    expect(liveList({ ...list, round: 0 }, two())).toBeNull();
+    expect(liveList({ ...list, battleId: "g-day-2" }, two())).toBeNull();
+    expect(liveList({ ...list, kind: "spend" }, { ...two(), stage: "beat" })).toBeNull();
+  });
   it("warns that the Ward stops the weakest spell, once, and halves for a Colossus", () => {
     const cast = { kind: "spell", spell: "lightning" } as const;
     expect(previewPick(two({ ward: true, wounds: 4 }), "a", cast)).toMatchObject({
@@ -550,7 +571,7 @@ describe("#1401 the local preview under each action", () => {
     });
     expect(previewPick(two({ colossus: true, wounds: 4 }), "a", cast).finisher).toBe(false);
   });
-  it("draws the preview on the buttons and sends nothing to the board", () => {
+  it("draws the preview on the buttons", () => {
     const next = two({ ward: true }) as unknown as ReturnType<typeof scene>;
     const markup = html(view(["a"], next, picks("a", 1, ["guard", "spell-lightning"])));
     expect(markup).toContain("+3 fight · Good odds");

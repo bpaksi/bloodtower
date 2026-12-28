@@ -183,6 +183,17 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
         await expectAboveToolbar(pad, button);
       }
       await compare(browser, testInfo, pad, "actions", "c4-10-actions");
+      // #1401: a list opens on its preview and shuts again, and the host hears nothing of either.
+      await pad.locator("main.bt-device [data-battle-cast]").first().click();
+      await expect(pad.locator("main.bt-device [data-spell-list]")).toBeVisible();
+      await pad
+        .locator("main.bt-device [data-spell-list]")
+        .getByRole("button", { name: "Back" })
+        .click();
+      await expect(pad.locator("main.bt-device [data-hero-picker]")).toHaveCount(3);
+      await holdsFor(HOLD_MS, () =>
+        expect(board(game).locator('[data-battle-hero][data-picked="true"]')).toHaveCount(0),
+      );
       // Hero D picks Attack: the board ticks them, the iPad shows the summary and Change pick.
       await attack(pad2, "hero-d");
       await expect(
