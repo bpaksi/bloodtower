@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { Candidate } from "../lib/server/candidates.ts";
 import { asNotice, call } from "./api.ts";
 import "./arrival.css";
 
@@ -24,13 +23,13 @@ async function answers(origin: string, closed: AbortSignal): Promise<boolean> {
   }
 }
 
-export function ArrivalPreview({ item }: { item: Candidate }) {
+/** `url` is this app's own address of the painting to show: a take, or an exported backdrop. */
+export function ArrivalPreview({ pack, row, url }: { pack: string; row: string; url: string }) {
   const [scale, setScale] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const { pack, row, id } = item;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` opens the preview again.
   useEffect(() => {
     let disposed = false;
@@ -85,10 +84,7 @@ export function ArrivalPreview({ item }: { item: Candidate }) {
         return fail(
           "GF_STAGE · Bloodtower is not running on this computer. Start it, then try again.",
         );
-      const response = await fetch(
-        `/api/workbench?${new URLSearchParams({ pack, row, id, size: "full" })}`,
-        { signal: controller.signal, cache: "no-store" },
-      );
+      const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
       if (!response.ok)
         throw {
           code: "GF_MEDIA_READ",
@@ -113,7 +109,7 @@ export function ArrivalPreview({ item }: { item: Candidate }) {
       fail(`${notice.code} · ${notice.message}`);
     });
     return cleanup;
-  }, [pack, row, id, attempt]);
+  }, [pack, row, url, attempt]);
   useEffect(() => {
     if (!src || error) return;
     const container = frame.current?.parentElement;

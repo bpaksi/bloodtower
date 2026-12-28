@@ -41,6 +41,7 @@ import {
 } from "./MediaTakesTab.tsx";
 import type { EditorContext } from "./parts.tsx";
 import { entriesPart, entryPart, type Parts, promptPart } from "./Recovery.tsx";
+import { ShadowSwitch } from "./ShadowStudies.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 type Chain = Extract<SourceAsset, { type: "chain" }>;
@@ -483,23 +484,30 @@ export function LocationEditor(props: {
         {draft.file === undefined ? (
           <p className="card muted">No file yet (missing). Add a take to see it here.</p>
         ) : painting ? (
-          <MediaCanvas key={draft.file} url={packMediaUrl(owner, draft.file)} onError={ctx.notify}>
-            {(src, onLoadError) => (
-              <CameraCanvas
-                src={src}
-                alt={ctx.row.name}
-                packId={ctx.packId}
-                id={ctx.row.id}
-                move={draft.camera}
-                playable={playable}
-                editable={ctx.editable}
-                library={library}
-                onChange={setMove}
-                onLoadError={onLoadError}
-                onError={ctx.notify}
-              />
-            )}
-          </MediaCanvas>
+          // Shadows are drawn over the saved painting, not over a take that is not saved yet.
+          <ShadowSwitch ctx={ctx}>
+            <MediaCanvas
+              key={draft.file}
+              url={packMediaUrl(owner, draft.file)}
+              onError={ctx.notify}
+            >
+              {(src, onLoadError) => (
+                <CameraCanvas
+                  src={src}
+                  alt={ctx.row.name}
+                  packId={ctx.packId}
+                  id={ctx.row.id}
+                  move={draft.camera}
+                  playable={playable}
+                  editable={ctx.editable}
+                  library={library}
+                  onChange={setMove}
+                  onLoadError={onLoadError}
+                  onError={ctx.notify}
+                />
+              )}
+            </MediaCanvas>
+          </ShadowSwitch>
         ) : (
           <MediaCanvas key={draft.file} url={packMediaUrl(owner, draft.file)} onError={ctx.notify}>
             {(src, onLoadError) => (
