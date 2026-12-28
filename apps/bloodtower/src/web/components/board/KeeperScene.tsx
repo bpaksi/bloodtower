@@ -3,7 +3,7 @@
 import {
   type AvatarManifest,
   avatarManifestSchema,
-  mouthFiles,
+  avatarUrl,
   TalkingFace,
 } from "@dark-tower/stage-player";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -26,15 +26,13 @@ import {
 
 const KEEPER_SPEAKER = "The Keeper";
 
+/** A set that does not load is told by the face itself, which shows it. */
 const preloadMouths = (manifest: AvatarManifest, baseUrl: string) => {
   if (typeof Image === "undefined") return;
-  for (const file of mouthFiles(manifest.mouths)) {
-    const image = new Image();
-    image.src = `${baseUrl}${file}`;
-  }
+  new Image().src = avatarUrl(baseUrl, manifest.mouthSet.file);
 };
 
-const report = (code: "keeper-manifest" | "keeper-face", message: string) =>
+const report = (code: "keeper-manifest" | "keeper-face" | "keeper-mouth", message: string) =>
   void reportPageLog({ level: "error", code, message, source: "board", screen: "board" });
 
 const FallbackCaption = ({ lineId, enabled }: { lineId: KeeperLineId; enabled: boolean }) => {
@@ -130,6 +128,12 @@ export function KeeperScene({
     told.current = true;
     report("keeper-face", `The Keeper cannot speak his line. ${error.message}`);
   }, []);
+  const toldMouth = useRef(false);
+  const loseMouth = useCallback((error: Error) => {
+    if (toldMouth.current) return;
+    toldMouth.current = true;
+    report("keeper-mouth", `The Keeper's mouth cannot be drawn. ${error.message}`);
+  }, []);
   const manifestLine = manifest?.lines.find((entry) => entry.line_id === lineId) ?? undefined;
   const scriptText = manifestLine?.text ?? (lineId ? KEEPER_LINE_TEXT[lineId as KeeperLineId] : "");
 
@@ -189,6 +193,7 @@ export function KeeperScene({
         lineId={lineId}
         baseUrl={baseUrl}
         onError={fail}
+        onMouthError={loseMouth}
         onEnd={() => onLineEnded?.(keeperLine)}
       />
       {captionSlot}

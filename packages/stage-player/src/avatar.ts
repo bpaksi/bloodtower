@@ -1,8 +1,8 @@
-// A talking face's own folder: its `manifest.json`, its mouth pictures and its lines (#1336).
+// A talking face's own folder: its `manifest.json`, its portrait, its mouth set and its lines (#1336).
 // Parts of this file are taken from asset-studio's `@asset-studio/formats` and `player` 0.5.0.
 // MIT License. Copyright (c) 2026 asset-studio contributors. The notice is in ./talking-face.LICENSE.
 
-import { MOUTH_MAP_SHAPES, type MouthMapShape } from "@dark-tower/pack-core";
+import { MOUTH_MAP_SHAPES } from "@dark-tower/pack-core";
 import { z } from "zod";
 
 /** Relative to the face's folder, and never out of it. */
@@ -13,6 +13,8 @@ const inFolder = (path: string): boolean =>
   !/^[a-z][a-z0-9+.-]*:/i.test(path) &&
   !path.split("/").includes("..");
 const pathSchema = z.string().min(1).refine(inFolder, "path must be relative to the avatar folder");
+
+const share = z.number().min(0).max(1);
 
 const lineSchema = z.object({
   line_id: z.string().min(1),
@@ -26,9 +28,17 @@ export const avatarManifestSchema = z.object({
   name: z.string().min(1),
   portrait: pathSchema,
   anchor: pathSchema,
-  /** Whole pictures of the face, one for each of Rhubarb's shapes. */
-  mouths: z.record(z.enum(MOUTH_MAP_SHAPES), pathSchema),
-  mouthMode: z.literal("frame").optional(),
+  /**
+   * A set of eight mouths, side by side, as ArtDesign's mouth pictures are (`mouth_set`), and its
+   * place on the portrait: shares of the portrait, `x` and `y` at the middle.
+   */
+  mouthSet: z.object({
+    file: pathSchema,
+    x: share,
+    y: share,
+    width: share.positive(),
+    height: share.positive(),
+  }),
   lines: z.array(lineSchema).superRefine((lines, ctx) => {
     const seen = new Set<string>();
     for (const [index, { line_id }] of lines.entries()) {
@@ -80,8 +90,3 @@ export const rhubarbSchema = z.object({
 /** A path of the manifest under the folder's own address, such as `/avatars/keeper/`. */
 export const avatarUrl = (baseUrl: string, path: string): string =>
   `${baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`}${path.replace(/^(\.\/)+/, "")}`;
-
-/** Each mouth picture once: two shapes may share one. */
-export const mouthFiles = (mouths: Readonly<Record<MouthMapShape, string>>): string[] => [
-  ...new Set(MOUTH_MAP_SHAPES.map((shape) => mouths[shape])),
-];

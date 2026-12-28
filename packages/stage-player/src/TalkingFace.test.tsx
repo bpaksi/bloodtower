@@ -24,9 +24,7 @@ const manifest = (id: string, text = "Go on. [pause 0.5] I'll wait.") =>
     name: "The Keeper",
     portrait: "portrait.png",
     anchor: "anchor.json",
-    mouths: Object.fromEntries(
-      [..."XABCDEFGH"].map((s) => [s, `mouths/${s === "H" ? "B" : s}.png`]),
-    ),
+    mouthSet: { file: "mouths.webp", x: 0.5, y: 0.625, width: 0.25, height: 0.25 },
     lines: ["one", "two"].map((line_id) => ({
       line_id,
       text,
@@ -100,11 +98,10 @@ const show = async (id: string, props: Partial<Parameters<typeof TalkingFace>[0]
       await act(async () => undefined);
     },
     letter: () => figure().dataset.letter,
-    /** The mouth pictures on show. */
-    mouths: () =>
-      [...figure().querySelectorAll<HTMLElement>("img[aria-hidden]")]
-        .filter((img) => img.style.visibility === "visible")
-        .map((img) => img.getAttribute("src")),
+    /** The frame of the set on show, or `null` while the portrait's own mouth is. */
+    mouth: () => figure().querySelector("[data-mouth]")?.getAttribute("data-mouth-frame") ?? null,
+    set: () => figure().querySelector<HTMLImageElement>("img[aria-hidden]"),
+    portrait: () => figure().querySelector("img[alt='The Keeper']"),
     go: (seconds: number) => {
       clock.currentTime = seconds;
       act(() => {
@@ -130,14 +127,15 @@ describe("the Keeper's mouth", () => {
       ]);
     const face = await show("gaps");
     expect(face.letter()).toBe("X");
-    expect(face.mouths()).toEqual(["/gaps/mouths/X.png"]);
+    expect(face.mouth()).toBeNull();
+    expect(face.set()?.getAttribute("src")).toBe("/gaps/mouths.webp");
     fireEvent.playing(face.audio());
     const seen = [0, 0.5, 0.99, 1, 1.5, 2].map((seconds) => {
       face.go(seconds);
       return face.letter();
     });
     expect(seen).toEqual(["X", "D", "D", "X", "X", "H"]);
-    expect(face.mouths()).toEqual(["/gaps/mouths/B.png"]);
+    expect(face.mouth()).toBe("7");
 
     // Its clock may stand inside the last cue.
     clock.ended = true;
@@ -145,6 +143,35 @@ describe("the Keeper's mouth", () => {
     expect(face.letter()).toBe("X");
     expect(face.onEnd).toHaveBeenCalledOnce();
     expect(face.onError).not.toHaveBeenCalled();
+  });
+
+  it("shows each shape's frame of the set, A closed first, and none at rest", async () => {
+    const shapes = [..."XABCDEFGH"];
+    answers = () => rhubarb(shapes.map((shape, at) => [at, at + 1, shape] as Row));
+    const face = await show("set");
+    fireEvent.playing(face.audio());
+    const seen = shapes.map((_, at) => {
+      face.go(at);
+      return face.mouth();
+    });
+    expect(seen).toEqual([null, "0", "1", "2", "3", "4", "5", "6", "7"]);
+    const box = face.figure().querySelector<HTMLElement>("[data-mouth]");
+    expect([box?.style.left, box?.style.top, box?.style.width]).toEqual(["37.5%", "50%", "25%"]);
+    expect(face.set()?.parentElement?.style.transform).toBe("translateX(-87.5%)");
+  });
+
+  it("leaves the portrait standing when the set is missing, and says so", async () => {
+    const onMouthError = vi.fn();
+    const face = await show("lost", { onMouthError });
+    fireEvent.error(face.set() as HTMLImageElement);
+    expect(onMouthError.mock.calls[0]?.[0].message).toBe(
+      "mouth set could not be loaded: /lost/mouths.webp",
+    );
+    expect(face.set()).toBeNull();
+    expect(face.portrait()?.getAttribute("src")).toBe("/lost/portrait.png");
+    expect(face.onError).not.toHaveBeenCalled();
+    fireEvent.playing(face.audio());
+    expect(face.letter()).toBe("D");
   });
 
   it("starts a new line from rest, on the same audio element", async () => {
@@ -230,9 +257,9 @@ describe("a face's manifest", () => {
   it.each([
     ["a path out of the folder", { portrait: "../x.png" }],
     ["an address", { portrait: "https://a.example/x.png" }],
-    ["a mouth that is missing", { mouths: { X: "x.png" } }],
+    ["no mouth set", { mouthSet: undefined }],
+    ["a mouth set off the portrait", { mouthSet: { ...good.mouthSet, x: 2 } }],
     ["a line twice", { lines: [good.lines[0], good.lines[0]] }],
-    ["a mouth mode that nothing draws", { mouthMode: "overlay" }],
   ])("refuses %s", (_, patch) => {
     expect(avatarManifestSchema.safeParse(good).success).toBe(true);
     expect(avatarManifestSchema.safeParse({ ...good, ...patch }).success).toBe(false);
