@@ -158,7 +158,13 @@ import {
   VOLUME_TEST_SOUND,
 } from "./sound.ts";
 import { type HintHold, initialShellState, type ShellState } from "./state.ts";
-import { configureStoryPlay, startedPlayFor, startTuningFor, storyAsStarted } from "./storyPlay.ts";
+import {
+  configureStoryPlay,
+  openingOf,
+  startedPlayFor,
+  startTuningFor,
+  storyAsStarted,
+} from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
 import { captureHintHold, heroName, settingRows } from "./view.ts";
 
@@ -411,7 +417,11 @@ export const pauseIfNeeded = (state: ShellState): void => {
 };
 
 /** After the opening moved: its save, and, once it is over, the play state built from the picks. */
-const afterOpening = (next: ShellState, beforeOpening: number): void => {
+const afterOpening = (
+  next: ShellState,
+  beforeOpening: number,
+  effects: ShellStepResult["effects"],
+): void => {
   // A game continued from inside its opening has no table yet either: it is built here the same way.
   if (openingFinishedIndex(next.openingIndex) && !next.play && next.playContent) {
     const story = next.stories.find((entry) => entry.card.id === next.boundStoryId);
@@ -451,13 +461,16 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
     // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
     applyTowerTestSeed(next.play, next.seed, next.seed);
   }
-  // A story with no opening goes from the last setup press to the table: that press saves day 1.
+  // With no opening to play, reaching the table saves day 1: on the last setup press, or when a save
+  // left in a stair its story has dropped is ended. A replay reads that save's own old stories, so
+  // it could not end the opening again (#1479). The save is an effect of its own, not a request: the
+  // chapter card that starts in this step asks for day 0, and a step that pauses runs no loops.
   if (
     next.openingIndex !== beforeOpening &&
-    (openingActiveIndex(next.openingIndex) || beforeOpening < 0) &&
+    (openingActiveIndex(next.openingIndex) || openingOf(next) === "none") &&
     next.activeGameId
   ) {
-    requestCheckpoint(next.activeGameId, 1);
+    effects.push({ kind: "checkpoint-write", v: 1, gameId: next.activeGameId, day: 1 });
   }
 };
 
@@ -859,7 +872,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       const beforeOpening = next.openingIndex;
       if (endOpeningWait(next, e.waitId)) {
         bindShellState(next);
-        afterOpening(next, beforeOpening);
+        afterOpening(next, beforeOpening, effects);
         resumeLoopsOrPauseOffers(next, eventSeq, effects);
         clearShellState();
         effects.push({ kind: "view-refresh", v: 1 });
@@ -1299,7 +1312,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           });
         }
       }
-      afterOpening(next, beforeOpening);
+      afterOpening(next, beforeOpening, effects);
       if (local.phase === "done" && next.stage === "ended") {
         collapsePlayLoopsOnQuit(next);
         pushQuitRecord(next, effects);
