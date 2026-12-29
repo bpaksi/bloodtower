@@ -19,6 +19,7 @@ import {
 import { stepFoe } from "../../rules/battle/reward.ts";
 import { type Advantage, roundStrength } from "../../rules/battle/strength.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
+import type { OpeningSoftening } from "./lastStand.ts";
 
 /*
  * MEC-038 as one level (C4 / 02-battle-loop). State is plain data: every node is applied once and
@@ -93,8 +94,9 @@ export type FoeInput = {
    * DEC-567, DEC-688: the Tower's adversary. He changes phase at his lines, Crushing blow adds to
    * every hit he lands, and a retreat never steps him up. `countLevel` sizes his wounds when his
    * level is shifted (DEC-569). The rest is what a retreat kept; absent, a first meeting.
+   * `opening` is the Last Stand's softening (DEC-969), which a retreat never keeps.
    */
-  boss?: BossKept & { countLevel?: number };
+  boss?: BossKept & { countLevel?: number; opening?: OpeningSoftening };
 };
 
 export type BattleHeroInput = {
@@ -204,6 +206,8 @@ export type BattleState = {
   cycle: number;
   /** Boss phases fired so far (DEC-909): names each added Rend and seeds each shuffle. */
   phases: number;
+  /** DEC-969: the Last Stand's softening while it waits for the opening attack; gone once spent. */
+  opening?: OpeningSoftening;
   rollSeq: number;
   randSeq: number;
   silence: { elapsed: number; paused: boolean };
@@ -448,11 +452,27 @@ export const revealedCard = (s: BattleState): CardReveal | null => {
   };
 };
 
-/** DEC-688: every hit the foe lands, the boss's Crushing blow included, before any guard's cut. */
+/**
+ * DEC-688: every hit the foe lands, the boss's Crushing blow included, before any guard's cut. The
+ * Last Stand's softening comes off it (DEC-969), never below 1.
+ */
 const foeHit = (s: BattleState, card: RoundCard): number => {
   if (!s.foe.boss) return cardHit(s, card);
   const { crushingHitPoints, crushingPerPhase } = s.tuning.warden;
-  return cardHit(s, card) + crushingBlow(crushingHitPoints, crushingPerPhase, s.phases);
+  const full = cardHit(s, card) + crushingBlow(crushingHitPoints, crushingPerPhase, s.phases);
+  return s.opening ? Math.max(1, full - s.opening.hitPointsOff) : full;
+};
+
+/** A card that takes no hit points from anyone (DEC-557). */
+const harmless = (card: RoundCard): boolean => card.effect === "howl" || card.effect === "falter";
+
+/**
+ * DEC-969: the softening is for the opening attack alone. A card that can hit uses it up, won or
+ * lost; a harmless one does only when the trial setting says so.
+ */
+const spendOpening = (s: BattleState, card: RoundCard | undefined): void => {
+  if (!s.opening || !card) return;
+  if (!harmless(card) || s.opening.harmlessOpener === "spent") delete s.opening;
 };
 
 type HeroHit = { heroId: string; amount: number };
@@ -598,6 +618,8 @@ const retreatGuardOf = (s: BattleState): BattleHero | undefined => {
 
 /** MEC-038's last attack. `coveredBy` is the guard who covers it: a guarded hit on them (DEC-680, DEC-556). */
 const retreat = (s: BattleState, ports: BattlePorts, coveredBy: string | null = null): void => {
+  // DEC-969: walking away gives the softening up; the parting blow is full strength.
+  delete s.opening;
   const card = drawCard(s);
   const guard = coveredBy ? heroById(s, coveredBy) : null;
   const { hits } = landCard(s, card, guard, () => pickTarget(s, standing(s)));
@@ -718,6 +740,7 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
   const card = s.cards.find((c) => c.id === s.deck[s.deckPos - 1]);
   note(s, "round.card", { round: s.round, card: card?.id ?? null, lands: !won });
   if (won) {
+    spendOpening(s, card);
     const cut = wonRoundCut(s.tuning, strength);
     note(s, "round.result", {
       round: s.round,
@@ -736,6 +759,8 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
     if (!card) throw new Error(`Round ${s.round} has no revealed card to land.`);
     const guard = guardOf(s) ?? null;
     const { hits, regrown } = landCard(s, card, guard, () => pickTarget(s, standing(s)));
+    const softened = s.opening !== undefined && hits.length > 0;
+    spendOpening(s, card);
     const shieldedHeroIds =
       guard && card.effect === "sweep" && hits.length > 0
         ? standing(s)
@@ -754,6 +779,7 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
       regrown,
       guarded: Boolean(guard) && hits.length > 0,
       ...(shieldedHeroIds.length > 0 ? { shieldedHeroIds } : {}),
+      ...(softened ? { softened } : {}),
     });
     applyHits(s, hits, ports);
     if (hits.length > 0) landTrait(s, card, ports);
@@ -922,6 +948,7 @@ export const startBattle = (config: BattleConfig, ports: BattlePorts = {}): Batt
       disaster: config.foe.disaster ?? false,
       ...(boss ? { boss: { start: boss.start ?? full } } : {}),
     },
+    ...(boss?.opening ? { opening: { ...boss.opening } } : {}),
     cards: [...structuredClone(config.foe.cards), ...kept],
     heroes,
     stance: config.stance ?? "none",

@@ -29,6 +29,7 @@ import { nextRoom, towerRecordOf } from "../tower/record.ts";
 import { maybeTriggerWardenEntryStrike } from "../warden/state.ts";
 import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
 import { foeEntry, foeInput, GUARDIAN_NAMES, WARDEN, wardenInput } from "./foes.ts";
+import { lastStandOf, lastStandSoftening } from "./lastStand.ts";
 import {
   type Action,
   BATTLE_LOOP_ID,
@@ -105,6 +106,8 @@ export type BattleBeat = {
   guarded?: boolean;
   /** Other standing heroes shielded when a Guard intercepted a Sweep (DEC-319, DEC-557). */
   shieldedHeroIds?: string[];
+  /** The Last Stand took hit points off this lost round's blow (DEC-969). */
+  softened?: true;
   /** Total wounds cut by spells in this round (DEC-123, DEC-643). */
   spellCut?: number;
   /** Weakest spell cancelled by the foe's Ward this round (DEC-908). */
@@ -539,6 +542,7 @@ const takeBeats = (local: BattleLocal): BattleLocal => {
         ...(won && attackers ? { attackers } : {}),
         ...(!won && guarded ? { guarded } : {}),
         ...(!won && shieldedHeroIds ? { shieldedHeroIds } : {}),
+        ...(row.data.softened === true ? { softened: true as const } : {}),
         ...(pendingSpell && pendingSpell.total > 0 ? { spellCut: pendingSpell.total } : {}),
         ...(pendingSpell?.cancelled ? { wardCancelled: pendingSpell.cancelled } : {}),
       };
@@ -876,7 +880,14 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
         tuning,
         foe: {
           ...(warden
-            ? wardenInput(level, warden.countLevel, tuning, warden)
+            ? wardenInput(
+                level,
+                warden.countLevel,
+                tuning,
+                warden,
+                // The Tower gives a count only for a Warden left standing (DEC-969: first meeting).
+                lastStandSoftening(play, input.foe?.wounds === undefined),
+              )
             : foeInput(
                 level,
                 input.disaster,
@@ -1404,7 +1415,7 @@ export const battleSceneOf = (
       colossus: s.foe.colossus,
       ...(s.foe.boss ? { boss: bossViewOf(s, beat, play) } : {}),
     },
-    ...(beat ? {} : { ...attackOf(s), ...firstStrikeOf(s) }),
+    ...(beat ? {} : { ...attackOf(s), ...firstStrikeOf(s), ...lastStandOf(s) }),
     heroes: s.heroes.map((hero) => {
       const sheet = clock ? heroSheet(clock, hero.id) : null;
       // The battle's own list holds a held item's standing bonus too; an older save has none.
@@ -1482,6 +1493,7 @@ export const battleSceneOf = (
           ...(beat.attackers ? { attackers: beat.attackers } : {}),
           ...(beat.guarded ? { guarded: beat.guarded } : {}),
           ...(beat.shieldedHeroIds ? { shieldedHeroIds: beat.shieldedHeroIds } : {}),
+          ...(beat.softened ? { softened: beat.softened } : {}),
           ...(beat.spellCut === undefined ? {} : { spellCut: beat.spellCut }),
           ...(beat.wardCancelled ? { wardCancelled: beat.wardCancelled } : {}),
           ...(beat.bySpell ? { bySpell: beat.bySpell } : {}),

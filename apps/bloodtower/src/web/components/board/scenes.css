@@ -647,6 +647,13 @@
   background: linear-gradient(to right, transparent, rgb(11 8 6 / 0.82) 14% 86%, transparent);
 }
 
+/* DEC-969: the reward the Last Stand earned, in candle light under the blow it lightens. */
+.bt-board .bt-foe-panel .bt-foe-words [data-last-stand] {
+  color: var(--bt-candle);
+  font-weight: 700;
+  font-size: max(28px, 38 * var(--u));
+}
+
 .bt-foe-words [data-first-strike] {
   color: var(--bt-candle);
   font-style: italic;
