@@ -135,7 +135,8 @@ export function CampPicker({
       ) : null}
       {camp.choices.map((choice) => (
         <div key={choice.id} className="bt-tomb-card" data-camp-choice={choice.id}>
-          <p className="bt-label">{choice.label}</p>
+          {/* The button carries the name; a blocked choice has none, so it is said here. */}
+          {choice.blocked ? <p className="bt-label">{choice.label}</p> : null}
           <p className="bt-fight-note">{CAMP_COPY.choiceNote(choice)}</p>
           {choice.blocked ? (
             <p className="bt-fight-note" data-camp-blocked={choice.blocked}>

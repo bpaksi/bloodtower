@@ -191,6 +191,41 @@ describe("encampment defs from a pack", () => {
     expect(loaded.defs.map((def) => def.id)).toEqual(["traders"]);
   });
 
+  it("keeps a side item the camp sells from standing in for the prize", () => {
+    const base = pack(true);
+    const loaded = questsFromPack({
+      ...base,
+      chapters: [
+        {
+          index: 1,
+          quests: [
+            {
+              id: "traders",
+              quest_type: "encampment",
+              dungeon: {
+                type: "encampment" as const,
+                full_temper: "flee" as const,
+                choices: [
+                  {
+                    id: "charm",
+                    label: "Buy the charm",
+                    temper: 0,
+                    gives: { kind: "item" as const, item: "charm" },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+      items: [
+        { id: "charm", from: { quest: "traders" } },
+        { id: "crest", from: { quest: "traders" } },
+      ],
+    });
+    expect(loaded.dungeonDefs[0]?.item).toBe("crest");
+  });
+
   it("plays a quest with a block as a camp", () => {
     const loaded = questsFromPack(pack(true));
     expect(loaded.defs).toEqual([]);

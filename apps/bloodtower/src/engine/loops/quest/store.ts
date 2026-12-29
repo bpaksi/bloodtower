@@ -268,9 +268,26 @@ export type QuestPackData = {
     | undefined;
 };
 
-const itemFromQuest = (story: QuestPackData, questId: string): string | null =>
-  story.items?.find((item) => (item.from as { quest?: string } | undefined)?.quest === questId)
-    ?.id ?? null;
+/** The story items a camp's own choices hand out. */
+const soldItems = (config: Partial<DungeonSetup>): string[] =>
+  config.type === "encampment"
+    ? (config.choices ?? []).flatMap((c) => (c.gives.kind === "item" ? [c.gives.item] : []))
+    : [];
+
+/**
+ * The quest's prize: its first item from that quest. A camp also sells side items by id, and one of
+ * those listed first must not stand in for the prize.
+ */
+const itemFromQuest = (
+  story: QuestPackData,
+  questId: string,
+  sold: readonly string[] = [],
+): string | null => {
+  const ids = (story.items ?? [])
+    .filter((item) => (item.from as { quest?: string } | undefined)?.quest === questId)
+    .map((item) => item.id);
+  return ids.find((id) => !sold.includes(id)) ?? ids[0] ?? null;
+};
 
 /**
  * The quest defs and markers a loaded pack declares: each quest of a type with a dungeon loop, each
@@ -313,7 +330,7 @@ export const questsFromPack = (
         dungeonDefs.push({
           id: quest.id,
           chapter: chapter.index,
-          item: itemFromQuest(story, quest.id),
+          item: itemFromQuest(story, quest.id, soldItems(config as Partial<DungeonSetup>)),
           type,
           ...(quest.dungeon ? { config: config as DungeonSetup } : {}),
         });
