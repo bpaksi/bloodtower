@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { type ChapterPlan, tryChapters } from "../../engine/loops/chapter/chapters.ts";
 import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
 import type { StoryPlayData } from "../../engine/loops/session/storyPlay.ts";
 import {
@@ -6,14 +7,18 @@ import {
   type ColdOpenWords,
   NO_OPENING_WAIT_ID,
   OPENING_MOMENTS,
+  OPENING_SKIP_ACTION,
+  OPENING_SKIP_PROMPT,
   openingWaitId,
 } from "../../protocols/opening.ts";
 import type { EventStore } from "../events/store.ts";
 import type { CoreSession } from "./session.ts";
 import {
   boardOf,
+  dayPhaseOf,
   enter,
   goOn,
+  movesOf,
   type PieceChecks,
   playOf,
   type Seat,
@@ -26,11 +31,22 @@ import {
 // Continue around the cold open (#1384): the saved beat comes back after a host restart, and a
 // story with no opening is saved as day 1.
 
-const storyWith = (opening: StoryPlayData["opening"]): ShellStory => ({
+/** A story with chapters starts its chapter card on the step that ends the opening. */
+const CHAPTERS: ChapterPlan = {
+  sealBreakMin: 2,
+  foeLevel: { chapter1: 1, perChapter: 1 },
+  seals: [{ id: "seal-a", name: "Seal A", glyph: "glyph-a", boon: "boon-a" }],
+  chapters: [{ id: "ch-1", index: 1, kingdoms: ["N"], quests: [] }],
+};
+
+const storyWith = (
+  opening: StoryPlayData["opening"],
+  chapters: ChapterPlan | null = null,
+): ShellStory => ({
   ...TEST_STORY,
   play: {
     quests: { chapters: [], scenes: [] },
-    chapters: null,
+    chapters,
     ...(opening ? { opening } : {}),
   },
 });
@@ -48,6 +64,18 @@ const endOpening = async (host: Table, session: CoreSession, waitId: string) => 
   host.timers.delete(timer);
   timer.fire();
   await session.whenIdle();
+};
+
+/** Ends every wait the host is timing (the chapter card, the day's moves) and says which. */
+const endWaits = async (host: Table, session: CoreSession) => {
+  const ended: string[] = [];
+  for (let guard = 0; guard < 8; guard += 1) {
+    const [timer] = host.timers;
+    if (!timer) return ended;
+    ended.push(timer.waitId);
+    await endOpening(host, session, timer.waitId);
+  }
+  throw new Error(`The waits never ran out: ${ended.join(", ")}.`);
 };
 
 /** Saves the last checkpoint again as a build from before #1384 wrote it: with no opening kept. */
@@ -81,26 +109,38 @@ describe("the opening across a restart (#1384)", () => {
     expect(before.openingLedger?.purse).toBeGreaterThan(0);
   });
 
-  it("a story with no opening quits and continues on day 1", async () => {
-    const stories = [storyWith("none")];
+  it.each([
+    ["no chapters", null],
+    ["chapters", CHAPTERS],
+  ])("a story with no opening and %s quits and continues on day 1", async (_name, chapters) => {
+    const stories = [storyWith("none", chapters)];
     const host = table();
     const first = await host.boot(stories);
     const seat = await sit(first);
     await enter(seat, false);
     await toOpening(first, seat);
     expect(first.state().openingIndex).toBe(OPENING_MOMENTS.length);
+    await endWaits(host, first);
+    expect(playOf(first.state()).dayNumber).toBe(1);
     await quit(seat);
 
     const second = await host.boot(stories);
     await goOn(second);
+    expect(second.state().openingIndex).toBe(OPENING_MOMENTS.length);
     expect(playOf(second.state()).dayNumber).toBe(1);
   });
 
-  it.each([0, 1, 3])(
-    "a save left at moment %i of a stair now gone stays past it on a second Continue (#1479)",
-    async (moment) => {
+  it.each([
+    [0, "its wait", "chapters", CHAPTERS],
+    [1, "its wait", "chapters", CHAPTERS],
+    [3, "its wait", "chapters", CHAPTERS],
+    [1, "Skip", "chapters", CHAPTERS],
+    [1, "its wait", "no chapters", null],
+  ] as const)(
+    "a save at moment %i of a stair now gone, ended by %s, with %s, stays past it (#1479)",
+    async (moment, by, _name, chapters) => {
       const host = table();
-      const old = await host.boot([storyWith(undefined)]);
+      const old = await host.boot([storyWith(undefined, chapters)]);
       const seat = await sit(old);
       await enter(seat, false);
       await toOpening(old, seat);
@@ -111,12 +151,16 @@ describe("the opening across a restart (#1384)", () => {
       await quit(seat);
       forgetKeptOpening(host.store);
 
-      const stories = [storyWith(WORDS)];
+      const stories = [storyWith(WORDS, chapters)];
       const first = await host.boot(stories);
       const firstSeat = await goOn(first);
-      await endOpening(host, first, NO_OPENING_WAIT_ID);
+      if (by === "Skip") await firstSeat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+      else await endOpening(host, first, NO_OPENING_WAIT_ID);
       expect(first.state().openingIndex).toBe(OPENING_MOMENTS.length);
+      // The chapter card and the day's roll pass, so the table waits for its first walk.
+      await endWaits(host, first);
       expect(playOf(first.state()).dayNumber).toBe(1);
+      const before = { phase: dayPhaseOf(first), moves: movesOf(first) };
       await quit(firstSeat);
 
       const second = await host.boot(stories);
@@ -125,7 +169,8 @@ describe("the opening across a restart (#1384)", () => {
       expect(second.state().openingIndex).toBe(OPENING_MOMENTS.length);
       expect([...host.timers].map((row) => row.waitId)).not.toContain(NO_OPENING_WAIT_ID);
       expect(Object.keys(seen)).not.toEqual([]);
-      expect(playOf(second.state()).dayNumber).toBe(1);
+      expect({ phase: dayPhaseOf(second), moves: movesOf(second) }).toEqual(before);
+      expect(Boolean(tryChapters(playOf(second.state())))).toBe(chapters !== null);
     },
   );
 });
