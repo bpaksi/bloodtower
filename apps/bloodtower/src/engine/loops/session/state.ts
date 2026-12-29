@@ -58,6 +58,15 @@ export const NO_STRIKE_VERSIONS: readonly string[] = [...NO_WARDEN_VERSIONS, "0.
 /** Engines from before #1146: a Last Stand victory did not soften The Warden's opening attack. */
 export const NO_LAST_STAND_VERSIONS: readonly string[] = [...NO_STRIKE_VERSIONS, "0.0.0-strike"];
 
+/** Engines from before #1477: The Sunken Grain Cache took no skull off Egan's End. */
+export const NO_CACHE_SKULL_VERSIONS: readonly string[] = [
+  ...NO_LAST_STAND_VERSIONS,
+  // From #1383: a save holds the pack's own route, Tomb lengths and boons, which an older app would
+  // not read. A log written before it replays with no change.
+  "0.0.0-last-stand",
+  "0.0.0-pack-route",
+];
+
 /**
  * Checkpoints written by these engines still load. C3-08 stores corruptions by ID, and a save with
  * only counts is refused, not migrated (DEC-895): every earlier version is gone from this list.
@@ -66,11 +75,8 @@ export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
   // From #1382 and #1385: a save holds the objectives' words, the Board prompts and a quest that
   // waits for another, which an older app would never open. A log from before replays with no change.
-  "0.0.0-pack-route",
-  // From #1383: a save holds the pack's own route, Tomb lengths and boons, which an older app would
-  // not read. A log written before it replays with no change.
-  "0.0.0-last-stand",
-  ...NO_LAST_STAND_VERSIONS,
+  "0.0.0-cache-skull",
+  ...NO_CACHE_SKULL_VERSIONS,
 ];
 
 export type PauseCause = "disconnect" | "tower-lost";

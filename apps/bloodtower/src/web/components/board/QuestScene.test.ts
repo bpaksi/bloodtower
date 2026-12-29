@@ -90,6 +90,16 @@ describe("#842 every Ruined Keep quest has its title and the script's lines", ()
     expect(words("shrine", "end")).toEqual(["Whatever he swore here, he didn't keep it."]);
   });
 
+  it("The Sunken Grain Cache: a skull to take off is said in both closing steps, or not at all", () => {
+    const skull = "Take 1 skull off Egan's End and put it back in the reserve.";
+    const won = words("grain-cache", "rewards", "guardian");
+    const end = words("grain-cache", "end", "guardian");
+    expect([won.length, end.length]).toEqual([1, 1]);
+    expect(words("grain-cache", "rewards", "guardian-skull")).toEqual([...won, skull]);
+    expect(words("grain-cache", "end", "guardian-skull")).toEqual([...end, skull]);
+    expect(skull.length).toBeLessThanOrEqual(120);
+  });
+
   it("The Lock: opening, the Signet's line and the end hook", () => {
     expect(render({ ...base, questId: "lock" })).toContain("The Lock");
     expect(words("lock", "choose")).toEqual([
