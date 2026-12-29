@@ -6,7 +6,7 @@ import type { BattleDone } from "../battle/play.ts";
 import { playPorts } from "../battle/ports.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
-import { ensureQuests } from "../quest/store.ts";
+import { ensureQuests, holdsBoon } from "../quest/store.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
 import { DIRECTIONS, type Direction, type Door, type TombHint } from "./layout.ts";
 import { openTomb, type TombRecord, tombDefOf, tombTuningFrom } from "./record.ts";
@@ -107,11 +107,16 @@ export const doorsAt = (record: TombRecord, at: Door): Partial<Record<Direction,
 
 type Offer = { promptId: string };
 
+/** A listened corridor keeps Bold for a group whose hero holds the Lantern (DEC-1040, over DEC-587). */
+export const listenKeepsBold = (play: PlayState, heroIds: readonly string[]): boolean =>
+  holdsBoon(play, heroIds, "listen-keeps-bold");
+
 /** Every press the step takes, from the tomb as it stands and the heroes in it. */
 export const tombOffersOf = (
   local: TombLocal,
   record: TombRecord,
   heroIds: readonly string[],
+  keepsBold: boolean,
 ): Offer[] => {
   const { groupId, serial, step } = local;
   const offer = (verb: Parameters<typeof tombPrompt>[2], arg?: string): Offer => ({
@@ -128,7 +133,7 @@ export const tombOffersOf = (
         return [
           // Listening is free and unlimited (DEC-587).
           ...(step.kind === "room" ? [offer("listen", d)] : []),
-          ...(listened ? [] : [offer("bold", d)]),
+          ...(listened && !keepsBold ? [] : [offer("bold", d)]),
           offer("guard", d),
         ];
       }),
@@ -140,8 +145,11 @@ export const tombOffersOf = (
   return [];
 };
 
-export const tombOffers = (local: TombLocal): Offer[] =>
-  tombOffersOf(local, recordOf(local), heroesOf(playState(), local.groupId));
+export const tombOffers = (local: TombLocal): Offer[] => {
+  const play = playState();
+  const heroIds = heroesOf(play, local.groupId);
+  return tombOffersOf(local, recordOf(local), heroIds, listenKeepsBold(play, heroIds));
+};
 
 const toStep = (local: TombLocal, step: TombStep, change: Partial<TombLocal> = {}): TombLocal => ({
   ...local,
@@ -233,7 +241,12 @@ const enter = (local: TombLocal, direction: Direction, stance: TrapStance): Tomb
   const record = recordOf(local);
   const door = doorsAt(record, local.at)[direction];
   if (door === undefined) return refused(local, "There is a wall that way.");
-  if (stance === "bold" && local.listened.includes(door)) {
+  const play = playState();
+  if (
+    stance === "bold" &&
+    local.listened.includes(door) &&
+    !listenKeepsBold(play, heroesOf(play, local.groupId))
+  ) {
     return refused(local, "A corridor you listened down is entered on guard.");
   }
   if (door === "exit") {

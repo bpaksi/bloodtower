@@ -31,8 +31,8 @@ export const timedBeatSchema = z.strictObject({
   effects: z.array(effectSchema).min(1),
 });
 
-/** Where a quest stands (DEC-662): a village or a wild space. */
-export const QUEST_PLACE_TYPES = ["village", "wild"] as const;
+/** Where a quest stands (DEC-662, DEC-1040): a village, a citadel or a wild space. */
+export const QUEST_PLACE_TYPES = ["village", "citadel", "wild"] as const;
 
 export const questPlaceSchema = z.strictObject({
   space: spaceIdSchema,

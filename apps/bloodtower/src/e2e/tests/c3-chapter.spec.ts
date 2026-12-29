@@ -340,7 +340,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await stageIs(table, "card");
       await expect(board.locator("[data-chapter-name]")).toHaveText("The Keep");
       await expect(board.locator("[data-chapter-goal]")).toHaveText(
-        "Go down into the barrow under the old keep. Find the shrine on the road beside it.",
+        "Go down into the barrow under the old keep.",
       );
       await expect(pad.locator("[data-set-table]")).toHaveCount(0);
       await expectNoNext(pad);
@@ -350,12 +350,12 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       const rows = deviceMain(pad).locator("[data-set-table] [data-table-row]");
       await expect(rows).toHaveCount(1);
       await expect(rows.first()).toHaveAttribute("data-table-row", "tokens");
-      await expect(rows.first()).toHaveText("Quest tokens: The Barrow, The Shrine");
+      await expect(rows.first()).toHaveText("Quest tokens: The Keep Below, The Shrine");
       // EV-20: the words from the Copy table, on the iPad and the board.
       await expect(pad.locator("[data-table-title]")).toHaveText("Set the table");
       await expect(board.locator("[data-table-title]")).toHaveText("Set the table");
       await expect(board.locator("[data-set-table] [data-table-row]")).toHaveText([
-        "Quest tokens: The Barrow, The Shrine",
+        "Quest tokens: The Keep Below, The Shrine",
       ]);
       await expectUncovered(board, "[data-set-table] [data-table-title]", 1);
       await expectUncovered(board, "[data-set-table] [data-table-row]", 1);
@@ -426,7 +426,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expect(rows.nth(0)).toHaveText(/^(The Road Seal|The Keep Seal|The Warden's Seal)$/);
       // The Tower may hold skulls nobody reported, so the row names no number (DEC-1003).
       await expect(rows.nth(1)).toHaveText("Freed skulls");
-      await expect(rows.nth(2)).toHaveText("Quest tokens: The Barrow, The Shrine");
+      await expect(rows.nth(2)).toHaveText("Quest tokens: The Keep Below, The Shrine");
       await expectUncovered(board, "[data-set-table] [data-table-title]", 1);
       await expectUncovered(board, "[data-set-table] [data-table-row]", 3);
       await shot(board, testInfo, "board-set-table");
@@ -493,7 +493,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
         expect(await menuStates(again.pad)).toEqual(before);
         // EV-23: the same rows, Done offered again, and one press ends the step.
         await expect(again.pad.locator("[data-set-table] [data-table-row]")).toHaveText([
-          "Quest tokens: The Barrow, The Shrine",
+          "Quest tokens: The Keep Below, The Shrine",
         ]);
         await again.pad.locator("button[data-table-done]").click();
         await expect(deviceMain(again.pad)).not.toHaveAttribute("data-chapter-stage", "table", {

@@ -45,6 +45,8 @@ export const TOMB_COPY = {
   leave: "Leave",
   /** #1191: what each press costs, in the picker's own words (DEC-492, DEC-587, DEC-497). */
   listenNote: "Listen: a hint of what waits, but then only On guard is left.",
+  /** The Quartermaster's Lantern: a corridor listened down keeps Bold (DEC-1040). */
+  listenKeptNote: "Listen: a hint of what waits. By the Lantern's light you can still go in Bold.",
   boldNote: "Bold: strike first, but a trap hits in full.",
   guardNote: "On guard: a trap hits softer, but a foe strikes first.",
   leaveNote: "Back to the road. The rooms you found stay found.",
@@ -62,6 +64,7 @@ export const TOMB_COPY = {
   seeBoard: "See the Story board.",
   signet: "On one bony hand is a ring with the same crest: the Warden's Signet.",
   signetTitle: "Who takes the Signet?",
+  itemTitle: (name: string | null) => `Who takes ${name?.replace(/^The /, "the ") ?? "it"}?`,
   /** The headings the approved mockup draws over the screens' parts (EV-05). */
   label: "The Tomb",
   trapLabel: "Trap",
@@ -74,20 +77,20 @@ export const TOMB_COPY = {
 
 type TombWords = { title: string; exit: string; descent?: string; threshold?: string };
 
-/** A pack's own words for its Tomb, by quest id (Copy rows `pack.board.*`). */
-const SKINS: Record<string, TombWords> = {
-  barrow: {
-    title: "The barrow.",
-    exit: "The way out is open.",
-    threshold:
-      "A sealed door, with the shield's missing crest on it. Behind it, something stands up.",
-    // The Barrow's own opening (research/stories/ruined-keep/script.md).
-    descent:
-      "The keep's gate hangs open. Steps go down under it, and the air that comes up is cold.",
-  },
-};
+/**
+ * The Tomb's words: the pack's own (DEC-1043), which the game keeps in its save, else the game's. The
+ * title starts the line along the foot, so it always ends as a sentence.
+ */
+export const tombWords = ({ skin }: Pick<TombScene, "skin">): TombWords => ({
+  title: skin?.title ? skin.title.replace(/(?<![.!?…])$/, ".") : TOMB_COPY.title,
+  exit: skin?.exit ?? TOMB_COPY.exit,
+  ...(skin?.descent ? { descent: skin.descent } : {}),
+  ...(skin?.threshold ? { threshold: skin.threshold } : {}),
+});
 
-export const tombWords = (questId: string): TombWords => SKINS[questId] ?? TOMB_COPY;
+/** The line under the item the guardian leaves. Only the Signet has one of the game's own. */
+export const tombItemLine = (tomb: Pick<TombScene, "skin" | "signet">): string | undefined =>
+  tomb.skin?.item ?? (tomb.signet?.item === "signet" ? TOMB_COPY.signet : undefined);
 
 /** Visual testing (#867): the view half's states (TOMB_VIEWS in the protocol). */
 export const TOMB_VISUAL_STATES = [
@@ -488,7 +491,7 @@ function Trap({ trap, live }: { trap: NonNullable<TombScene["trap"]>; live: Reac
 /** The way down is told while the first room is the only one found, a return before that included. */
 const descentLine = (tomb: TombScene): string | undefined =>
   tomb.roomsFound === 1 && !tomb.heard && !tomb.corridors.some((corridor) => corridor.heard)
-    ? tombWords(tomb.questId).descent
+    ? tombWords(tomb).descent
     : undefined;
 
 /** What was heard at each door, under that door's third of the view, until the party moves on. */
@@ -588,9 +591,9 @@ function TombView({
       {tomb.view === "threshold" ? (
         <>
           {live ?? <TombPicture assetId="painting.keep-sealed-door" className="bt-tomb-still" />}
-          {tombWords(tomb.questId).threshold ? (
+          {tombWords(tomb).threshold ? (
             <div className="bt-tomb-words" role="status">
-              <p data-tomb-line="threshold">{tombWords(tomb.questId).threshold}</p>
+              <p data-tomb-line="threshold">{tombWords(tomb).threshold}</p>
             </div>
           ) : null}
         </>
@@ -612,7 +615,7 @@ function TombView({
             <p className="bt-tomb-shout" data-reveal-item={tomb.signet.item}>
               {questItemName(tomb.signet.item)}
             </p>
-            <p data-tomb-line="signet">{TOMB_COPY.signet}</p>
+            {tombItemLine(tomb) ? <p data-tomb-line="signet">{tombItemLine(tomb)}</p> : null}
           </div>
         </>
       ) : null}
@@ -621,7 +624,7 @@ function TombView({
           {live ?? <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="daylight" />}
           <div className="bt-tomb-words">
             <p className="bt-tomb-shout" data-tomb-line="exit">
-              {tombWords(tomb.questId).exit}
+              {tombWords(tomb).exit}
             </p>
           </div>
         </>
@@ -635,7 +638,7 @@ function TombState({ tomb }: { tomb: TombScene }) {
   return (
     <p className="bt-tomb-state">
       <span data-tomb-line="title">
-        {tombWords(tomb.questId).title}{" "}
+        {tombWords(tomb).title}{" "}
         <span className="bt-tomb-rooms">{TOMB_COPY.rooms(tomb.roomsFound)}</span>
       </span>{" "}
       <span

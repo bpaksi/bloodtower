@@ -10,6 +10,7 @@ import { overrideSchema } from "./inherit.ts";
 import { coverSchema, settingsSchema } from "./metadata.ts";
 import { boardSchema, partialQuestSchema, questSchema, storyBoardSchema } from "./quest.ts";
 import { checkClosedRefs } from "./refs.ts";
+import { checkRoute, packRouteSchema } from "./route.ts";
 import { endingsSchema, plainSceneSchema, sceneItemSchema } from "./scenes.ts";
 import { towerSchema } from "./tower.ts";
 import { tuningSchema } from "./tuning.ts";
@@ -52,6 +53,8 @@ export const storyGameplayFields = {
   items: z.array(sceneItemSchema).optional(),
   endings: endingsSchema.optional(),
   rumours: rumoursSchema.optional(),
+  /** Required quests, side jobs and the Tower's trigger (DEC-1043). `checkRoute` holds its rules. */
+  route: packRouteSchema.optional(),
 };
 
 const common = {
@@ -83,25 +86,27 @@ const assetOverrideSchema = z.discriminatedUnion("op", [
 ]);
 
 /** A story pack extends one base pack. Its own entries add; `overrides` change the base's. */
-export const sourceStoryPackSchema = z.strictObject({
-  ...common,
-  kind: z.literal("story"),
-  extends: idSchema,
-  board: storyBoardSchema.optional(),
-  ...collections,
-  ...storyGameplayFields,
-  /** Beat Registry bindings: the story layer, tried before the base layer. */
-  beats: beatBindingsSchema.default([]),
-  overrides: z
-    .strictObject({
-      characters: z
-        .record(idSchema, overrideSchema(sourceCharacterSchema, partialSourceCharacterSchema))
-        .default({}),
-      assets: z.record(assetIdSchema, assetOverrideSchema).default({}),
-      quests: z.record(idSchema, overrideSchema(questSchema, partialQuestSchema)).default({}),
-    })
-    .default({ characters: {}, assets: {}, quests: {} }),
-});
+export const sourceStoryPackSchema = z
+  .strictObject({
+    ...common,
+    kind: z.literal("story"),
+    extends: idSchema,
+    board: storyBoardSchema.optional(),
+    ...collections,
+    ...storyGameplayFields,
+    /** Beat Registry bindings: the story layer, tried before the base layer. */
+    beats: beatBindingsSchema.default([]),
+    overrides: z
+      .strictObject({
+        characters: z
+          .record(idSchema, overrideSchema(sourceCharacterSchema, partialSourceCharacterSchema))
+          .default({}),
+        assets: z.record(assetIdSchema, assetOverrideSchema).default({}),
+        quests: z.record(idSchema, overrideSchema(questSchema, partialQuestSchema)).default({}),
+      })
+      .default({ characters: {}, assets: {}, quests: {} }),
+  })
+  .superRefine(checkRoute);
 
 export const sourcePackSchema = z.discriminatedUnion("kind", [
   sourceBasePackSchema,

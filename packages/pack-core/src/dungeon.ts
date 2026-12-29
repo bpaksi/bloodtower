@@ -6,7 +6,7 @@ import {
   openLeadEffectSchema,
   setFlagEffectSchema,
 } from "./effects.ts";
-import { idSchema, type questTypeIdSchema } from "./ids.ts";
+import { assetIdSchema, idSchema, type questTypeIdSchema } from "./ids.ts";
 import { TOWER_SIDES } from "./tower-piece.ts";
 
 /*
@@ -54,9 +54,29 @@ const fail = (ctx: Ctx, path: Array<string | number>, message: string): void => 
   ctx.addIssue({ code: "custom", path, message: `P2-1: ${message}` });
 };
 
+/**
+ * A Tomb's own words on the TV (DEC-1043). In a pack each is the id of a caption asset, so the words
+ * are edited in one place; the loader puts the caption's text in its place for the game. One left
+ * out reads as the game's own words.
+ */
+const tombSkinSchema = z.strictObject({
+  title: assetIdSchema.optional(),
+  /** The first room, before anything is chosen. */
+  descent: assetIdSchema.optional(),
+  /** At the guardian's door. */
+  threshold: assetIdSchema.optional(),
+  exit: assetIdSchema.optional(),
+  /** Under the item the guardian leaves. */
+  item: assetIdSchema.optional(),
+});
+export type TombSkin = z.infer<typeof tombSkinSchema>;
+
 /** MEC-026, with the empty-room discoveries of DEC-1048. */
 const tombSchema = z.strictObject({
   type: z.literal("tomb"),
+  /** Absent: standard. A short one has 4 or 5 rooms (DEC-1040). */
+  length: z.enum(["short", "standard"]).optional(),
+  skin: tombSkinSchema.optional(),
   discoveries: z
     .array(z.strictObject({ caption: line, flag: idSchema.optional() }))
     .min(1)
@@ -416,6 +436,12 @@ export function dungeonFlagReads(dungeon: DungeonConfig): string[] {
   if (dungeon.type !== "fortress") return [];
   return dungeon.positions.flatMap((p) => (p.key && "flag" in p.key ? [p.key.flag] : []));
 }
+
+/** The caption assets a Tomb's skin names, by field. */
+export const tombSkinRefs = (dungeon: DungeonConfig): Array<[keyof TombSkin, string]> =>
+  dungeon.type === "tomb"
+    ? (Object.entries(dungeon.skin ?? {}) as Array<[keyof TombSkin, string]>)
+    : [];
 
 /** Every item a dungeon block names, with the path to it inside the block. */
 export function dungeonItemRefs(dungeon: DungeonConfig): Array<{ path: string; item: string }> {

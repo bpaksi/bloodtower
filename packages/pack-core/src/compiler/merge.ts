@@ -18,6 +18,7 @@ type StoryGameplay = Pick<
   | "items"
   | "endings"
   | "rumours"
+  | "route"
   | "playable"
   | "tagline"
   | "engine_min"
@@ -305,6 +306,7 @@ export function mergePacks(
       items: story.items,
       endings: story.endings,
       rumours: story.rumours,
+      route: story.route,
       playable: story.playable,
       tagline: story.tagline,
       engine_min: story.engine_min,

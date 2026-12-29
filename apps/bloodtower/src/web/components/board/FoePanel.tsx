@@ -55,7 +55,10 @@ export const foePaintingFile = (level: number): string | null =>
   PAINTED_LEVELS.includes(level) ? `foe.level-${level}.webp` : null;
 
 /** The pack's own painting of a Tomb's guardian, by quest id (DEC-608). */
-const GUARDIAN_PAINTINGS: Record<string, string> = { barrow: "foe.keep-garrison.webp" };
+const GUARDIAN_PAINTINGS: Record<string, string> = {
+  barrow: "foe.keep-garrison.webp",
+  "grain-cache": "painting.grain-cache.webp",
+};
 
 /** The packed painting of The Warden's phase, `foe.warden~phase-1` to `phase-3` (Q-C5-02). */
 export const wardenPaintingFile = (phase: number): string => `foe.warden~phase-${phase}.webp`;

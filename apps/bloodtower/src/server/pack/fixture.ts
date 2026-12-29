@@ -125,3 +125,78 @@ export const unvoiceStoryLines = (story: SourceJson, lineIds: readonly string[])
     if (seal.voice && lineIds.includes(seal.voice)) delete seal.voice;
   }
 };
+
+/** The captions `routeStory` gives its two Tombs, as The Ruined Keep words them. */
+export const ROUTED_WORDS = {
+  "barrow.title.caption": "The Keep Below",
+  "barrow.descent.caption":
+    "The keep's gate hangs open. Steps go down under it, and the air that comes up is cold.",
+  "barrow.threshold.caption":
+    "A sealed door, with the shield's missing crest on it. Behind it, something stands up.",
+  "barrow.exit.caption": "The way out is open. Behind you, the dead lie where they fell.",
+  "barrow.signet.caption":
+    "From a skeletal hand you take the Warden's Signet, its tower-on-a-shield crest whole and cold.",
+  "grain-cache.title.caption": "The Sunken Grain Cache",
+  "grain-cache.descent.caption":
+    "Under Utar's Barrows a stair drops into a cold cellar. Sealed sacks wait in the dark.",
+  "grain-cache.threshold.caption":
+    "A living quartermaster stands among the sacks. His shield shows no whole crest.",
+  "grain-cache.exit.caption":
+    "You climb out with the cart road open behind you. Egan's End can take the grain home.",
+} as const;
+
+/**
+ * Turns the fixture story, which has the older Ruined Keep's six quests and names no route, into one
+ * that names its own (DEC-1043): The Barrow under the Citadel of Inner Kinghills, The Sunken Grain
+ * Cache at Utar's Barrows, and The Shrine in chapter 3, after The Barrow.
+ */
+export const routeStory = (story: SourceJson): void => {
+  const assets = story.assets as Record<string, unknown>;
+  for (const [id, text] of Object.entries(ROUTED_WORDS)) {
+    assets[id] = { type: "atomic", kind: "caption", text };
+  }
+  type Quest = { id: string } & Record<string, unknown>;
+  const chapters = story.chapters as Array<{ index: number; quests: Quest[] }>;
+  const [, keep, tower] = chapters;
+  const shrine = keep?.quests.find((quest) => quest.id === "shrine");
+  if (!keep || !tower || !shrine) throw new Error("The fixture story has no Shrine to move.");
+  const skin = (quest: string, fields: readonly string[]) =>
+    Object.fromEntries(fields.map((field) => [field, `${quest}.${field}.caption`]));
+  const words = ["title", "descent", "threshold", "exit"];
+  keep.quests = [
+    {
+      id: "barrow",
+      quest_type: "tomb",
+      place: { space: "E-inner-kinghills", type: "citadel" },
+      dungeon: {
+        type: "tomb",
+        length: "standard",
+        skin: { ...skin("barrow", words), item: "barrow.signet.caption" },
+      },
+    },
+    {
+      id: "grain-cache",
+      quest_type: "tomb",
+      place: { space: "E-utars-barrows", type: "wild" },
+      dungeon: { type: "tomb", length: "short", skin: skin("grain-cache", words) },
+    },
+  ];
+  tower.quests = [shrine, ...tower.quests];
+  (story.items as object[]).push({
+    id: "quartermaster-lantern",
+    label: "The Quartermaster's Lantern",
+    from: { quest: "grain-cache" },
+    boon: "listen-keeps-bold",
+  });
+  story.tower = { unlock: { quest_done: "lock" } };
+  story.route = {
+    required: ["herald", "ambush", "barrow", "lock"],
+    detours: [
+      { id: "grain-cache" },
+      { id: "shrine", unlocks_after: "barrow" },
+      { id: "last-stand", unlocks_after: "barrow" },
+    ],
+    unlock_quest: "lock",
+    warden_roams_after: "barrow",
+  };
+};

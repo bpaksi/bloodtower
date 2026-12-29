@@ -2,6 +2,7 @@ import { type DeviceView, type TombScene, tombSceneSchema } from "bloodtower-pro
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { foePainting } from "../board/FoePanel.tsx";
 import { TOMB_COPY, TombBoard } from "../board/TombBoard.tsx";
 import { TombPicker } from "./TombPicker.tsx";
 
@@ -194,5 +195,101 @@ describe("the Tomb's board page", () => {
     expect(line.replace(/<[^>]*>/g, "")).toBe(
       "The Tomb. Rooms found: 3. Undead Advantage: 2. A cold corridor. Two doors wait.",
     );
+  });
+});
+
+describe("#1383: a Tomb with its pack's own words", () => {
+  const skin = {
+    title: "The Keep Below",
+    descent: "Steps go down under the gate.",
+    threshold: "Behind the door, something stands up.",
+    exit: "The way out is open.",
+    item: "You take the ring from a skeletal hand.",
+  };
+  const lineOf = (scene: TombScene, key: string) =>
+    new RegExp(`data-tomb-line="${key}">(.*?)</(?:p|span)>`)
+      .exec(board(scene))?.[1]
+      ?.replace(/<[^>]*>/g, "");
+  const left = (item: string) => ({ item, picks: [] }) as unknown as TombScene["signet"];
+
+  it("shows them on the TV, the title ending as a sentence", () => {
+    expect(lineOf(tomb({ skin, roomsFound: 1 }), "title")).toBe("The Keep Below. Rooms found: 1.");
+    expect(lineOf(tomb({ skin, roomsFound: 1 }), "descent")).toBe(skin.descent);
+    expect(lineOf(tomb({ skin, roomsFound: 2 }), "descent")).toBeUndefined();
+    expect(lineOf(tomb({ skin, view: "threshold" }), "threshold")).toBe(skin.threshold);
+    expect(lineOf(tomb({ skin, view: "exit" }), "exit")).toBe(skin.exit);
+    expect(lineOf(tomb({ skin, view: "signet", signet: left("signet") }), "signet")).toBe(
+      skin.item,
+    );
+    expect(lineOf(tomb({ skin: { title: "Is it empty?" } }), "title")).toMatch(/^Is it empty\? R/);
+  });
+
+  it("falls back to the game's words with no skin, as in an old save", () => {
+    expect(lineOf(tomb(), "title")).toBe("The Tomb. Rooms found: 3.");
+    expect(lineOf(tomb({ roomsFound: 1 }), "descent")).toBeUndefined();
+    expect(lineOf(tomb({ view: "exit" }), "exit")).toBe(TOMB_COPY.exit);
+    expect(lineOf(tomb({ view: "signet", signet: left("signet") }), "signet")).toBe(
+      TOMB_COPY.signet.replace("'", "&#x27;"),
+    );
+  });
+
+  it("never says the Signet's line over another item", () => {
+    const markup = board(tomb({ view: "signet", signet: left("quartermaster-lantern") }));
+    expect(markup).toContain("The Quartermaster&#x27;s Lantern");
+    expect(markup).not.toContain('data-tomb-line="signet"');
+  });
+
+  it("asks on the iPad who takes the item the guardian left", () => {
+    const title = (item: string) => headOf(pad(tomb({ view: "signet", signet: left(item) }))).title;
+    expect(title("signet")).toBe("Who takes the Signet?");
+    expect(title("quartermaster-lantern")).toBe("Who takes the Quartermaster&#x27;s Lantern?");
+    expect(title("not-listed")).toBe("Who takes it?");
+  });
+
+  it("keeps Bold on the iPad after a Listen for the Lantern, and says so", () => {
+    const scene = (kept: boolean) => {
+      const next = tomb(kept ? { boldKept: true } : {});
+      Object.assign(next.corridors[0] ?? {}, {
+        listened: true,
+        listen: "p-listen",
+        bold: kept ? "p-bold" : null,
+        guard: "p-guard",
+      });
+      return next;
+    };
+    const actions = ["p-listen", "p-bold", "p-guard"].map((promptId) => ({
+      promptId,
+      actionId: "tomb",
+      open: true,
+    }));
+    const show = (kept: boolean) =>
+      renderToStaticMarkup(
+        createElement(TombPicker, {
+          view: { ...view, actions } as unknown as DeviceView,
+          tomb: scene(kept),
+          live: true,
+          onAct: () => undefined,
+        }),
+      );
+    const lit = show(true);
+    expect(lit).toContain('data-tomb-press="bold"');
+    expect(lit).not.toContain("<s>");
+    expect(lit).toContain(TOMB_COPY.listenKeptNote.replace("'", "&#x27;"));
+    expect(lit).toContain(TOMB_COPY.boldNote);
+    const dark = show(false);
+    expect(dark).not.toContain('data-tomb-press="bold"');
+    expect(dark).toContain(`<s>${TOMB_COPY.bold}</s>`);
+    expect(dark).toContain(TOMB_COPY.listenNote);
+    expect(dark).not.toContain(TOMB_COPY.boldNote);
+  });
+
+  it("shows the Quartermaster in his own painting at the levels he fights at", () => {
+    for (const level of [2, 3]) {
+      const foe = { level, guardianOf: "grain-cache" } as Parameters<typeof foePainting>[0];
+      expect(foePainting(foe)).toEqual({
+        key: "guardian-grain-cache",
+        file: "painting.grain-cache.webp",
+      });
+    }
   });
 });

@@ -12,6 +12,7 @@ import {
 import { grantWakeLock, quitToSession } from "./support/battle.ts";
 import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, actOn, deviceMain, pressBetween, readStatus } from "./support/device.ts";
+import { routedPacks } from "./support/packs.ts";
 import { walkTo } from "./support/walk.ts";
 
 /**
@@ -19,13 +20,14 @@ import { walkTo } from "./support/walk.ts";
  * seed carries no `~test-` marker: nobody is placed, no event is switched off and no roll is set.
  * One hero walks by the move map to the Herald and the Ambush, fights, opens chapter 2, goes down
  * into the Barrow, is quit and continued there, and comes back up with everything kept. No Tower.
+ * #1383: the pack names the route, so the Barrow is under the Citadel of Inner Kinghills.
  */
 
 const SEED = "route-1192-a";
 const HERO = "hero-a";
 const FOREST = "N-muted-forest";
 const VILLAGE = "N-egans-end";
-const BARROW = "E-utars-barrows";
+const BARROW = "E-inner-kinghills";
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 const WAIT_MS = 20_000;
 /** Of 12: fit enough to pick a fight. */
@@ -184,11 +186,21 @@ const pair = (testInfo: TestInfo, pairId: string, board: Page, pad: Page) =>
   capturePair(testInfo, { board, pads: [pad], pairId });
 
 test.describe("The Ruined Keep, from the Herald to the Barrow", { tag: "@ipad-only" }, () => {
+  let packs: Awaited<ReturnType<typeof routedPacks>>;
+  test.beforeAll(async () => {
+    packs = await routedPacks();
+  });
+  test.afterAll(() => packs?.remove());
+
   test("#1192: a fresh game reaches the Tomb by normal play, survives Continue and returns", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
-    const first = await startAcceptanceHost(testInfo, { seed: SEED, fakeWait: true });
+    const first = await startAcceptanceHost(testInfo, {
+      seed: SEED,
+      packsDir: packs.packsDir,
+      fakeWait: true,
+    });
     const { context, pad, board } = await openTable(browser, first);
     let rooms = 0;
     let gold = "";
@@ -243,9 +255,7 @@ test.describe("The Ruined Keep, from the Herald to the Barrow", { tag: "@ipad-on
       await playOn(pad, clock, async () => (await lead(board, "barrow").count()) > 0);
       await restUp(pad, board, clock);
       await travelTo(pad, clock, BARROW);
-      await expect(pad.locator('main.bt-device button[data-action-id="enter"]')).toContainText(
-        "The Barrow",
-      );
+      await expect(lead(board, "barrow")).toContainText("The Keep Below");
       await pair(testInfo, "route-3-barrow", board, pad);
       await openQuest(pad);
 
@@ -280,6 +290,7 @@ test.describe("The Ruined Keep, from the Herald to the Barrow", { tag: "@ipad-on
 
     const second = await startAcceptanceHost(testInfo, {
       seed: SEED,
+      packsDir: packs.packsDir,
       databasePath: first.databasePath,
       fakeWait: true,
     });

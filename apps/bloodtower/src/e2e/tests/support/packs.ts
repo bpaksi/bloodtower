@@ -1,5 +1,6 @@
 import {
   compileEditedFixture,
+  routeStory,
   type SourceJson,
   unvoiceStoryLines,
 } from "../../../server/pack/fixture.ts";
@@ -18,6 +19,9 @@ export const e2ePacksDir = (): string => {
 
 export const editedPacks = (edit: (packs: { base: SourceJson; test: SourceJson }) => void) =>
   compileEditedFixture(edit);
+
+/** The fixture with a route and two Tombs of its own (#1383). */
+export const routedPacks = () => editedPacks(({ test }) => routeStory(test));
 
 export type { SourceJson };
 export { unvoiceStoryLines };
