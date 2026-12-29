@@ -400,9 +400,11 @@ describe("The Sunken Grain Cache (DEC-1040)", () => {
     expect([...new Set(sizes)].sort()).toEqual([4, 5]);
   });
 
-  it("won through the encounter: the Lantern and 10 gold, no Signet, no Warden, no skull moved", () => {
+  it("won through the encounter: the Lantern, 10 gold and 1 skull off Egan's End, no Signet, no Warden", () => {
     let state = press(build(BARROWS), "--pick--quest");
+    // Played without the Tower, so the app placed both skulls and knows them.
     setBuildingSkulls(playOf(state), "N-egans-end", 2);
+    ensureClock(playOf(state)).supply -= 2;
     const skulls = (at: ShellState) => {
       const { supply, skulls: buildings } = ensureClock(playOf(at));
       return structuredClone({ supply, buildings });
@@ -427,8 +429,11 @@ describe("The Sunken Grain Cache (DEC-1040)", () => {
     expect(quests(state).done).toEqual(["herald", "ambush", "grain-cache"]);
     expect(goldOf(state) - afterBattle).toBe(10);
     expect(playOf(state).warden?.status ?? "unborn").toBe("unborn");
-    expect(skulls(state)).toEqual(before);
-    expect(JSON.stringify(seen?.building?.result)).not.toMatch(/skull/i);
+    expect(skulls(state)).toEqual({
+      supply: before.supply + 1,
+      buildings: { ...before.buildings, "N-egans-end": 1 },
+    });
+    expect(seen?.building?.quest).toMatchObject({ phase: "rewards", optionId: "guardian-skull" });
     expect([seen?.skullsNote, seen?.skullCue, seen?.fallenPick]).toEqual([null, null, null]);
     expect(JSON.stringify(ensureQuests(playOf(state)).items)).not.toContain("signet");
   });
@@ -555,12 +560,12 @@ describe("saves and Continue", () => {
   });
 
   it("an older app refuses the new save, and this one reads the last versions", () => {
-    expect(SHELL_ENGINE_VERSION).toBe("0.0.0-pack-route");
+    expect(SHELL_ENGINE_VERSION).toBe("0.0.0-cache-skull");
     expect(SUPPORTED_CHECKPOINT_VERSIONS).toEqual(
-      expect.arrayContaining(["0.0.0-last-stand", "0.0.0-strike"]),
+      expect.arrayContaining(["0.0.0-pack-route", "0.0.0-last-stand", "0.0.0-strike"]),
     );
     const state = build(BARROWS);
-    for (const version of ["0.0.0-last-stand", "0.0.0-strike"]) {
+    for (const version of ["0.0.0-pack-route", "0.0.0-last-stand", "0.0.0-strike"]) {
       const save = { ...(serializeShellState(state) as object), version };
       expect(() => deserializeShellState(save as never), version).not.toThrow();
     }

@@ -37,6 +37,8 @@ type QuestCopy = {
   endHook: string;
   /** The Herald only: the end hook when the Ambush was dealt with before he was met. */
   endHookRoadClear?: string;
+  /** The Sunken Grain Cache only: said while its two closing steps show, when a skull came off. */
+  skullOff?: string;
 };
 
 /** Copy table, C3/14 (Loremaster 2026-11-12), by quest id. Words in braces are filled in by the app. */
@@ -94,6 +96,7 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
     },
     endHook:
       "You climb out with the cart road open behind you. Egan's End can take the grain home.",
+    skullOff: "Take 1 skull off Egan's End and put it back in the reserve.",
   },
   // The Shrine, The Lock and The Last Stand: research/stories/ruined-keep/script.md. The Last Stand
   // has no end hook in the script.
@@ -153,9 +156,13 @@ export const QUEST_SCENE_COPY = {
   auto: "Moves on by itself.",
 } as const;
 
+/** A Tomb won with a skull off a building ends as `guardian-skull`; its story line is the guardian's. */
+const SKULL_OPTION = "guardian-skull";
+
 /** The quest's words for this step, one line each (SCR-014: every story line shows on the board). */
 export function questWords(quest: Quest, roadClear = false): string[] {
   const copy = QUEST_COPY[quest.questId];
+  const skullOff = quest.optionId === SKULL_OPTION && copy?.skullOff ? [copy.skullOff] : [];
   switch (quest.phase) {
     case "choose":
       return copy?.opening ?? [];
@@ -167,12 +174,13 @@ export function questWords(quest: Quest, roadClear = false): string[] {
       ];
     case "rewards": {
       const short = quest.rewards?.tollShort === true;
-      const line = short ? copy?.outcomeShort : copy?.outcome[quest.optionId ?? ""];
-      return line ? [line] : [];
+      const option = quest.optionId === SKULL_OPTION ? "guardian" : (quest.optionId ?? "");
+      const line = short ? copy?.outcomeShort : copy?.outcome[option];
+      return [...(line ? [line] : []), ...skullOff];
     }
     case "end": {
       const hook = (roadClear && copy?.endHookRoadClear) || copy?.endHook;
-      return hook ? [hook] : [];
+      return [...(hook ? [hook] : []), ...skullOff];
     }
   }
 }

@@ -14,6 +14,7 @@ import {
   tombPrompt,
 } from "./loop.ts";
 import { type TombRecord, tombConfigOf, tombRecordOf } from "./record.ts";
+import { skullRewardOf } from "./skull.ts";
 
 /* The Tomb as the board and the iPads see it (C4/12), read from its loop frame and its record. */
 
@@ -72,6 +73,22 @@ const trapOf = (
       ? { holdMs: step.wait.maxMs ?? AUTO_ADVANCE_MS, lineId: step.wait.lineId }
       : null,
 });
+
+const skullOf = (
+  play: PlayState,
+  local: TombLocal,
+  aside: number,
+): NonNullable<TombScene["skull"]> => {
+  const spaceId = skullRewardOf(play, local.questId);
+  const space = spaceId ? play.content.board.spaceById.get(spaceId) : undefined;
+  if (!space) throw new Error(`The Tomb ${local.questId} asks about a skull on no building.`);
+  return {
+    building: space.name,
+    aside,
+    yes: tombPrompt(local.groupId, local.serial, "skull", "yes"),
+    no: tombPrompt(local.groupId, local.serial, "skull", "no"),
+  };
+};
 
 export const tombSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): TombScene | null => {
   const frame = stack.find((row) => row.loopId === TOMB_LOOP_ID);
@@ -153,6 +170,7 @@ export const tombSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tomb
             })),
           }
         : null,
+    ...(step.kind === "skull" ? { skull: skullOf(play, local, step.aside) } : {}),
   };
 };
 
@@ -168,6 +186,8 @@ export const tombLabel = (promptId: string, nameOf: NameOf): string => {
       return "On guard";
     case "leave":
       return "Leave";
+    case "skull":
+      return arg === "yes" ? "Yes" : "No";
     default:
       return arg ? nameOf(arg) : "Choose";
   }

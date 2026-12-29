@@ -293,3 +293,47 @@ describe("#1383: a Tomb with its pack's own words", () => {
     }
   });
 });
+
+describe("the skull The Sunken Grain Cache takes off a building (#1477)", () => {
+  const asked = (aside: number) =>
+    tomb({ view: "skull", skull: { building: "Egan’s End", aside, yes: "p-yes", no: "p-no" } });
+  const lines = (aside: number) =>
+    [...board(asked(aside)).matchAll(/data-tomb-line="(skull[a-z-]*)">([^<]*)</g)].map(
+      ([, key, words]) => [key, words],
+    );
+  const answer = ["skull-answer", "Answer on the iPad."];
+
+  it("is asked on the TV, with the skulls that go back anyway named first", () => {
+    expect(lines(0)).toEqual([["skull", "Is there a skull on Egan’s End?"], answer]);
+    expect(lines(1)).toEqual([
+      ["skull-aside", "1 skull is one too many and goes back to the reserve. Leave it out."],
+      ["skull", "Is there another skull on Egan’s End?"],
+      answer,
+    ]);
+    expect(lines(2)[0]).toEqual([
+      "skull-aside",
+      "2 skulls are too many and go back to the reserve. Leave them out.",
+    ]);
+  });
+
+  it("is answered on the iPad with Yes or No, under the same words", () => {
+    const actions = ["p-yes", "p-no"].map((promptId) => ({ promptId, actionId: "tomb" }));
+    const markup = (aside: number) =>
+      renderToStaticMarkup(
+        createElement(TombPicker, {
+          view: { ...view, actions } as unknown as DeviceView,
+          tomb: asked(aside),
+          live: true,
+          onAct: () => undefined,
+        }),
+      );
+    expect(headOf(markup(0)).title).toBe("Is there a skull on Egan’s End?");
+    expect(markup(0)).not.toContain("data-tomb-skull-aside");
+    expect(headOf(markup(1)).title).toBe("Is there another skull on Egan’s End?");
+    expect(markup(1)).toContain("goes back to the reserve. Leave it out.");
+    const presses = [...markup(0).matchAll(/data-tomb-press="(skull-[a-z]+)"/g)].map(
+      (row) => row[1],
+    );
+    expect(presses).toEqual(["skull-yes", "skull-no"]);
+  });
+});

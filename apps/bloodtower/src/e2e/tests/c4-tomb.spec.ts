@@ -19,6 +19,7 @@ import {
 } from "../../engine/loops/tomb/layout.ts";
 import {
   enterWithoutTower,
+  enterWithTower,
   finishPieceCheck,
   holdHeroesFromTest,
   installSessionSocketHook,
@@ -237,6 +238,7 @@ const startGame = async (
   seed: string,
   party: readonly string[],
   packsDir?: string,
+  setUp = enterWithoutTower,
 ): Promise<Game> => {
   const game = await openTable(
     browser,
@@ -244,7 +246,7 @@ const startGame = async (
     packsDir ? drawWithoutCard : undefined,
   );
   const { pad, board, session } = game;
-  await enterWithoutTower(pad);
+  await setUp(pad);
   await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   const size = pad.locator(
     `button[data-setting="party-size"][data-option="n-${party.length}"][data-action="set"]`,
@@ -1162,6 +1164,54 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       await expect(rewards).toContainText("10 gold");
       await expect(board.locator("[data-quest-scene]")).not.toContainText(/signet|skull/i);
       await shoot(testInfo, "1383-cache-won", game);
+    } finally {
+      if (game) await closeAll(game);
+      packs.remove();
+    }
+  });
+
+  test("#1477: with the Tower, the Cache asks for a skull on Egan's End, and Yes takes it off", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const { seed, found } = findSeed(
+      "cache-skull",
+      `${hpSeed(THREE, 10)}~test-battle:wounds=1+rolls=w~test-supply:20`,
+      (tomb) => pathTo(tomb, (_door, room) => room?.kind === "guardian"),
+      "grain-cache",
+      { length: "short" },
+    );
+    const packs = await routedPacks();
+    let game: Game | undefined;
+    try {
+      game = await startGame(browser, testInfo, seed, THREE, packs.packsDir, enterWithTower);
+      const { pad, board } = game;
+      const last = found.at(-1) as Direction;
+      await enterTomb(game);
+      await walk(game, found.slice(0, -1));
+      await go(pad, last, "guard");
+      await go(pad, last, "guard");
+      await pressBattle(pad, "--fight");
+      for (const id of THREE) await pressBattle(pad, `${id}--r1--attack`);
+      await strikeIfAsked(game);
+      const playing = game;
+      await tickUntil(playing, () => shows(board, '[data-tomb-state="signet"]'));
+      await tombPress(pad, '[data-tomb-press="signet-hero-b"]');
+
+      const question = "Is there a skull on Egan’s End?";
+      await expect(tombLine(board, "skull")).toHaveText(question);
+      await expect(tombLine(board, "skull-answer")).toHaveText("Answer on the iPad.");
+      await expect(deviceMain(pad).locator("[data-tomb-title]")).toHaveText(question);
+      await expect(deviceMain(pad).locator("[data-tomb-press]")).toHaveText(["Yes", "No"]);
+      await shoot(testInfo, "1477-question", game);
+      await tombPress(pad, '[data-tomb-press="skull-yes"]');
+
+      const scene = board.locator('[data-quest-scene="grain-cache"]');
+      await expect(scene).toBeVisible({ timeout: 20_000 });
+      await expect(scene).toContainText(
+        "Take 1 skull off Egan's End and put it back in the reserve.",
+      );
+      await shoot(testInfo, "1477-take-it-off", game);
     } finally {
       if (game) await closeAll(game);
       packs.remove();

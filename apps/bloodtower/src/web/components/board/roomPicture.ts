@@ -94,6 +94,8 @@ const TOMB_ROOM_BEATS: Record<TombScene["view"], readonly string[]> = {
   // The room they fight in is the one they walked into.
   battle: ["dungeon.enter", "dungeon.corridor", "dungeon.threshold"],
   signet: ["dungeon.signet"],
+  // Asked in the room where the item was taken.
+  skull: ["dungeon.signet"],
   exit: ["dungeon.exit"],
 };
 
