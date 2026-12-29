@@ -46,4 +46,4 @@ Picked from the sound cards' descriptions, not yet heard on the Tower. Swap any 
 | Seal breaks | 112 Tower Seal |
 | Finale: approach / choice / ending | 92 / 104 / 88 |
 
-The game already makes a sound for a new day, entering a dungeon, the tower shrine, and battle start and victory. Beats there, and on a battle hit, use lights only.
+The game already makes a sound for a new day, entering a dungeon, the tower shrine, and battle start and victory. The host leaves that engine sound out when the beat has any Tower clip, lights only included (`leavesOut` in `apps/bloodtower/src/server/core/stageTower.ts`). So #1490 must either put the same sound in each of those timelines or change that rule. A battle hit beat uses lights only.

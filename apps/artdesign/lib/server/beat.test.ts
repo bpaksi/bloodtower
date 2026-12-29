@@ -1,11 +1,12 @@
 // The desk's writes (issues #1297, #1299): what they refuse, and that a refusal writes nothing.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthoringOp, BeatOp } from "../authoring.ts";
 import { GfError } from "../errors.ts";
 import { applyAuthoring, parseOp } from "./authoring.ts";
 import { timelineId } from "./beat.ts";
+import { addRecording } from "./candidates.ts";
 import { openWorkspace } from "./packs.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
 
@@ -19,7 +20,10 @@ beforeEach(() => {
   const file = join(packs.baseDir, "pack.json");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), beats }));
 });
-afterEach(() => packs.cleanup());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  packs.cleanup();
+});
 
 const base = () => JSON.parse(readFileSync(join(packs.baseDir, "pack.json"), "utf8"));
 const bytes = () =>
@@ -162,6 +166,61 @@ it("takes only new, empty pieces, under ids nobody has", async () => {
     { fresh: { type: "chain", steps: [] } },
   ])
     expect(await save(pieces)).toBe("GF_BAD_REQUEST");
+});
+
+it("writes no status, and a placed take drops the old redo note", async () => {
+  vi.stubEnv("BLOODTOWER_HOME", packs.root);
+  const place = (piece: Record<string, unknown>) =>
+    applyAuthoring(
+      packs.config,
+      "base",
+      back({ timeline: timeline as never, restore: undefined, pieces: { boom: piece } as never }),
+      undefined,
+    );
+  await place({ type: "atomic", kind: "sfx", status: "draft" });
+  expect(base().assets.boom).toEqual({ type: "atomic", kind: "sfx" });
+
+  const raw = base();
+  raw.assets.boom.redo = "Louder.";
+  writeFileSync(join(packs.baseDir, "pack.json"), JSON.stringify(raw));
+  const wav = Buffer.alloc(48);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(40, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(4, 40);
+  const take = await addRecording(
+    join(packs.root, ".artdesign"),
+    { pack: "base", row: "assets:boom" },
+    "boom.wav",
+    null,
+    wav,
+  );
+  const now = base().beats[0].pool.refs[0];
+  await applyAuthoring(
+    packs.config,
+    "base",
+    back({
+      ref: now,
+      timeline: timeline as never,
+      restore: undefined,
+      pieces: {
+        boom: { type: "atomic", kind: "sfx", file: `take:${take.id}.wav`, status: "draft" },
+      } as never,
+    }),
+  );
+  expect(base().assets.boom).toEqual({
+    type: "atomic",
+    kind: "sfx",
+    file: `media/${base().assets.boom.file.split("/")[1]}/${take.id}.wav`,
+  });
 });
 
 it("refuses an op that names something the beat does not play", async () => {
@@ -355,7 +414,6 @@ it("gives a story its own style, and never touches the base's", async () => {
 const cue = (tower: object, more: object = {}) => ({
   type: "atomic",
   kind: "tower_cue",
-  status: "draft",
   tower,
   ...more,
 });

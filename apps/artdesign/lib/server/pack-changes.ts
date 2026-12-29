@@ -159,9 +159,6 @@ const signature = (keys: readonly string[], atoms: Atoms, loose = false): string
 
 const named = (keys: readonly string[]) => keys.filter((key) => !key.startsWith("file:"));
 
-const entryOf = (entry: unknown): Json | undefined =>
-  !isObject(entry) ? undefined : isObject(entry.value) && "op" in entry ? entry.value : entry;
-
 const common = (a: readonly string[], b: readonly string[]) => a.filter((key) => b.includes(key));
 /** Entries that both have stand in another order. What was added or removed does not count. */
 const moved = (was: readonly string[], is: readonly string[]) =>

@@ -85,7 +85,7 @@ The measure: a solo designer sits down, enters a creative flow and makes a finis
 
 Start with the open pack and its work. Offer Resume only for an existing row, and keep the library searchable. The home inspector lists release blockers with a time of check. A local preview can succeed while release still has blockers.
 
-Let the work fill the center. In a narrow window put the stage first. Keep search visible and tuck additional filters behind one disclosure. Draft review uses a stable viewing area, a choice of light and dark backgrounds and one explicit decision per take. Preserve the way back to the story.
+Let the work fill the center. In a narrow window put the stage first. Keep search visible and tuck additional filters behind one disclosure. Comparing takes uses a stable viewing area and a choice of light and dark backgrounds. Preserve the way back to the story.
 
 Keep failures beside the affected take. Lead with the action that recovers it, and disclose diagnostic codes on demand. Connect external services only after a request for assistance or references.
 

@@ -160,14 +160,11 @@ export function BeatWords(props: {
               <small>
                 {mouth?.track === "mouth" && `${props.namer.character(mouth.character)}, `}
                 {voice === null ? (
-                  ", caption only"
+                  "caption only"
                 ) : (
-                  <>
-                    {words && ", "}
-                    <span className={voice === "missing" ? "is-missing" : undefined}>
-                      voice {voice === "ready" ? "ready" : voice}
-                    </span>
-                  </>
+                  <span className={voice === "missing" ? "is-missing" : undefined}>
+                    voice {voice}
+                  </span>
                 )}
                 {props.moves(clip) && ", mouth moves"}
               </small>

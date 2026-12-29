@@ -112,6 +112,16 @@ describe("beat-build", () => {
     await refuses({ pieces: { "snd.x": { kind: "sfx", prompt: "A crow." } } }, /has no file yet/);
   });
 
+  it("rewords or drops an existing line only with --rewrite", async () => {
+    const caption = { kind: "caption", text: "The road is short." };
+    await refuses({ pieces: { "vo.test.caption": caption } }, /has words already/);
+    const silent = timeline();
+    silent.clips[1] = { ...silent.clips[1], caption: undefined };
+    await refuses({ timeline: silent }, /leaves out lines the beat plays: vo\.test\.caption/);
+    await put(await open(), "road", { pieces: { "vo.test.caption": caption } }, { rewrite: true });
+    assert.equal(read().assets["vo.test.caption"].text, "The road is short.");
+  });
+
   it("keeps the author's words, the base pack and the compiler's rules", async () => {
     await put(await open(), "road", { context: "Dusk." });
     await refuses({ context: "Dawn." }, /has a context already/);

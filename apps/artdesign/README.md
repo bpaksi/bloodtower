@@ -121,7 +121,7 @@ Pick the pack with the switcher, or `?pack=<id>` in the URL.
 
 ## The list
 
-One dense table across Characters, Assets, Beats and Quests: inline thumbnail or audio player, kind (`atomic` / `pool` / `composite` / `chain`, or `character` / `beat` / `quest`), character and mood, variant count (`0` / `1` / `N`), origin (`base`, `extended`, `overridden`, `story`) and status (`missing`, `draft`, `final`). Filter by section, origin, status and kind; search; group by section, origin, status, kind or character.
+One dense table across Characters, Assets, Beats and Quests: inline thumbnail or audio player, kind (`atomic` / `pool` / `composite` / `chain`, or `character` / `beat` / `quest`), character and mood, variant count (`0` / `1` / `N`), origin (`base`, `extended`, `overridden`, `story`) and status (`missing`, `ready`). Filter by section, origin, status and kind; search; group by section, origin, status, kind or character.
 
 Beats come from the Engine Beat Registry in `@dark-tower/pack-core`. A beat row counts its bindings (from each layer's `pack.json` `beats`, see below); its origin is `story` when the open story binds it.
 
@@ -331,7 +331,7 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 | Path | What |
 | --- | --- |
 | `app/page.tsx` | Server page: opens the pack and builds the rows |
-| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/approve`, `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `making` (prompts to copy, takes that come back), `pictures` (folders for pictures made by hand) |
+| `app/api/*` | Route handlers: `compile`, `entry` (save), `story-action` (extend/override), `authoring` (sidecar edits, bindings), `media`, `studio` (needs, render, redo, one take, glow), `studio/draft` (drop-in), `studio/glow` (mask upload), `gameart`, `gameart/media`, `making` (prompts to copy, takes that come back), `pictures` (folders for pictures made by hand) |
 | `components/Foundry.tsx` | Client UI: what is open, saving, Compile, the way back |
 | `components/desk/` | The desk: `Desk.tsx` for a beat, `PieceDesk.tsx` for a piece no beat plays, and the tools in `tools/` |
 | `components/takes/` | Takes: comparing, playing, marking and using one |

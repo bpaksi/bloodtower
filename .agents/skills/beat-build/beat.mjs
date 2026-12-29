@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What `pnpm beat` does not do for /beat-build (#1316): measure what a beat already plays, and write a
-// whole beat into the pack in one save.
+// whole beat into the pack in one save. It keeps the lines the pack already has unless `--rewrite`.
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -15,7 +15,7 @@ import {
 
 const USAGE = `Usage: node beat.mjs lengths <pack folder> <beat> [--base <folder>]
          how long each sound and voice the beat plays lasts
-       node beat.mjs put <pack folder> <beat> <beat.json> [--base <folder>]
+       node beat.mjs put <pack folder> <beat> <beat.json> [--base <folder>] [--rewrite]
          write the beat: { "context", "style", "timeline", "pieces", "ref" }`;
 
 const FIELDS = ["context", "style", "timeline", "pieces", "ref"];
@@ -40,6 +40,17 @@ function bindingIn(pack, beat) {
       : `${pack.source.id} has no beat called ${beat}.`,
   );
 }
+
+/** The voices and captions that `refs` reach and that say something. */
+const linesOf = (pack, refs) =>
+  reachedFrom(pack, refs).filter((id) => {
+    const asset = own(pack.merged.assets, id);
+    return (
+      asset?.type === "atomic" &&
+      (asset.kind === "voice" || asset.kind === "caption") &&
+      (asset.file !== undefined || asset.text !== undefined)
+    );
+  });
 
 export async function lengths(pack, beat) {
   const { pool } = bindingIn(pack, beat);
@@ -66,7 +77,7 @@ export async function lengths(pack, beat) {
 }
 
 /** Write context, style, new pieces and the timeline in one save, or nothing. */
-export async function put(opened, beat, given) {
+export async function put(opened, beat, given, { rewrite = false } = {}) {
   const pack = { ...opened, raw: structuredClone(opened.raw) };
   if (!isObject(given)) refuse("the beat is not a JSON object.");
   const unknown = Object.keys(given).filter((key) => !FIELDS.includes(key));
@@ -98,6 +109,9 @@ export async function put(opened, beat, given) {
       refuse(`${id} is a piece of the base pack. Use another id.`);
     if (there !== undefined && there.kind !== piece.kind)
       refuse(`${id} is a ${there.kind}, not a ${piece.kind}.`);
+    const says = there?.kind === "caption" || there?.kind === "voice" ? there.text : undefined;
+    if (!rewrite && says !== undefined && piece.text !== undefined && piece.text !== says)
+      refuse(`${id} has words already. Give the new line its own id, or pass --rewrite.`);
     if (there === undefined && piece.kind !== "caption" && piece.kind !== "tower_cue")
       refuse(`${id} has no file yet. Add it with pnpm beat add, then its words here.`);
     assets[id] = { ...there, ...piece, type: "atomic" };
@@ -120,6 +134,18 @@ export async function put(opened, beat, given) {
       id = n === 1 ? `beat.${beat}` : `beat.${beat}~${n}`;
     if (!isObject(given.timeline) || !Array.isArray(given.timeline.clips))
       refuse("the timeline has no clips.");
+    // What a clip names itself, or draws from a pool. A caption nobody names is not on screen.
+    const played = new Set(
+      given.timeline.clips
+        .flatMap((clip) => [clip?.voice, clip?.caption, clip?.ref])
+        .filter((ref) => typeof ref === "string")
+        .flatMap((ref) => [ref, ...(own(pack.merged.assets, ref)?.refs ?? [])]),
+    );
+    const lost = linesOf(opened, old === undefined ? [] : [old]).filter(
+      (line) => !played.has(line),
+    );
+    if (!rewrite && lost.length > 0)
+      refuse(`the timeline leaves out lines the beat plays: ${lost.join(", ")}. Pass --rewrite.`);
     assets[id] = { ...given.timeline, type: "timeline" };
     refs[at] = id;
     written.push(id);
@@ -140,7 +166,7 @@ export async function put(opened, beat, given) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { base: { type: "string" } },
+    options: { base: { type: "string" }, rewrite: { type: "boolean" } },
   });
   const [command, dir, beat, file, ...more] = positionals;
   const wants = { lengths: 3, put: 4 }[command];
@@ -153,7 +179,8 @@ async function main() {
       console.log(`${ms === null ? why : `${ms} ms`}  ${id}  ${kind}`);
     return;
   }
-  const written = await put(pack, beat, JSON.parse(await readFile(file, "utf8")));
+  const given = JSON.parse(await readFile(file, "utf8"));
+  const written = await put(pack, beat, given, { rewrite: values.rewrite });
   console.log(written.length === 0 ? "nothing to write" : `wrote ${written.join(", ")}`);
 }
 

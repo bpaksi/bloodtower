@@ -34,7 +34,8 @@ export async function placeTakes(
         { flag: "wx" },
       );
       piece.file = `media/${basename(dir)}/${name}`;
-      delete piece.status;
+      // What was said of the old take is over.
+      delete piece.redo;
     }
     await write();
   } catch (error) {

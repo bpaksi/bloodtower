@@ -9,7 +9,7 @@ allowed-tools: Bash, Read, Write
 You build one beat in a pack folder. It opens in ArtDesign like any other, where Bob listens and changes it. Works on any provider, with ArtDesign closed.
 
 - **There is no approval** (decision 0008). What you push is what plays. Never write a `status`.
-- **Keep what the pack already has:** do not reword a line, or drop one from a beat, unless Bob asked for it. A new version gets an id of its own.
+- **Keep what the pack already has:** do not reword a line, or drop one from a beat, unless Bob asked for it. `put` refuses both. A new version gets an id of its own, and `--rewrite` is only for a change Bob asked for.
 - **Add no story facts.** What the pack does not say, you do not know.
 - Never write to a story's base pack.
 - **Nothing you do reaches the Tower.** You write its cues down, and Bob plays them in ArtDesign. Never call ArtDesign's `/api/tower`.
@@ -168,7 +168,7 @@ pnpm -s beat ending "$PACK" "$BEAT" go-to chapter-4 --in crossfade --in-for 1s -
 ## 7. Look, and correct yourself
 
 ```bash
-pnpm -s beat check "$PACK" "$BEAT" --base "$BASE" --since HEAD
+pnpm -s beat check "$PACK" "$BEAT" --base "$BASE"
 pnpm -s beat shots "$PACK" "$BEAT" --base "$BASE" --out "$OUT/shots" --at 0.9s,1.5s,3s,8s,13s,15.9s
 git -C "$PACK" diff --stat
 ```

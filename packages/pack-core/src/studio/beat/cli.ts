@@ -254,7 +254,7 @@ async function run(argv: readonly string[], io: BeatIo): Promise<number> {
         : durationMs !== undefined
           ? `, ${durationMs / 1000} s`
           : "";
-    io.out(`draft  ${result.id} (${result.kind}${measured}): ${result.files.join(", ")}\n`);
+    io.out(`added  ${result.id} (${result.kind}${measured}): ${result.files.join(", ")}\n`);
     if (result.rejected.length > 0) io.out(`kept in rejects: ${result.rejected.join(", ")}\n`);
     if (result.masks.length > 0) {
       io.out(`its masks were cut from the old one and need remaking: ${result.masks.join(", ")}\n`);
@@ -341,7 +341,7 @@ async function run(argv: readonly string[], io: BeatIo): Promise<number> {
       startMs,
       forMs: timeOf(args, "--for"),
     });
-    const made = result.made ? `draft  ${cue}: ${result.what}\n` : "";
+    const made = result.made ? `added  ${cue}: ${result.what}\n` : "";
     say(
       args,
       result,
