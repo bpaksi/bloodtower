@@ -826,6 +826,7 @@ const resolveBattlePlace = (
     boss: boolean;
     tower?: boolean;
     tombRoom?: boolean;
+    site?: "cave" | "fortress";
     guardianOf?: string;
     tombQuestId?: string;
   },
@@ -838,6 +839,7 @@ const resolveBattlePlace = (
     const levelName = room ? TOWER_LEVELS[room.level] : undefined;
     return levelName ? `The Tower · ${levelName}` : "The Tower";
   }
+  if (opts.site) return opts.site === "cave" ? "The Cave" : "The Fortress";
   if (opts.guardianOf === "barrow") return "The Barrow · burial vault";
   if (opts.tombRoom) {
     const tombFrame = stack?.find((row) => row.loopId === "tomb")?.local as
@@ -873,7 +875,23 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
     const against = { foeId, allowSpend: Boolean(input.quest || tomb || tower) };
     const seed = battleSeed(play, input.groupId, tomb?.fight ?? tower?.fight);
     const usedSpells = tomb?.usedSpells ?? tower?.usedSpells;
-    const tuning = battleTuning(play);
+    const site = input.site;
+    const base = battleTuning(play);
+    const less = (cut: number): number => Math.max(0, cut - (site?.spellCutLess ?? 0));
+    const tuning = site?.spellCutLess
+      ? {
+          ...base,
+          spellCut: {
+            magic_missile: less(base.spellCut.magic_missile),
+            lightning: less(base.spellCut.lightning),
+            fireball: less(base.spellCut.fireball),
+          },
+        }
+      : base;
+    const traits = site?.traits ?? entry.traits;
+    const full = foeWounds(tuning, level, group.heroIds.length);
+    // A kept count already holds the site's bonus; a fresh foe takes it on top.
+    const wounds = foe.wounds ?? (site?.bonusWounds ? full + site.bonusWounds : undefined);
     const battle = startBattle(
       {
         seed,
@@ -893,12 +911,10 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
                 input.disaster,
                 // DEC-980: The Ruined Keep's ordinary foes draw the eight-card deck from the first
                 // battle; every other story keeps the placeholder Strikes (Bob, 2026-12-17).
-                tryChapters(play)?.plan.route
-                  ? { traits: entry.traits, steppedUp: foe.stepped }
-                  : undefined,
+                tryChapters(play)?.plan.route ? { traits, steppedUp: foe.stepped } : undefined,
               )),
           id: entry.id,
-          ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
+          ...(wounds === undefined ? {} : { wounds }),
           ...(foe.ability ? { wonRoundAbility: foe.ability } : {}),
         },
         // Seat order, however the group was joined (#673).
@@ -934,6 +950,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       boss: Boolean(battle.foe.boss),
       tower: Boolean(tower),
       tombRoom: Boolean(tomb),
+      ...(site ? { site: site.kind } : {}),
       guardianOf: tomb?.guardianOf,
       tombQuestId: tomb?.fight?.split(":")[0],
     });
@@ -942,10 +959,10 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       ...(place ? { place } : {}),
       groupId: input.groupId,
       battle,
-      foeName: entry.name,
+      foeName: site?.foeName ?? entry.name,
       // The adversary's bar keeps the count their first battle started with (DEC-567).
-      foeStart: battle.foe.boss?.start ?? foeWounds(tuning, level, group.heroIds.length),
-      traits: [...entry.traits],
+      foeStart: battle.foe.boss?.start ?? full + (site?.bonusWounds ?? 0),
+      traits: [...traits],
       ...(input.context ? { context: input.context } : {}),
       ...(input.quest ? { quest: true } : {}),
       ...(foe.stepped ? { steppedUp: true } : {}),

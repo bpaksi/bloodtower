@@ -62,8 +62,8 @@ const PACK: QuestPackData = {
         {
           id: "den",
           quest_type: "cave",
+          // No dungeon block: a type that needs one plays as its plain scene.
           scene: "den",
-          dungeon: { type: "cave", behavior: "predator" },
         },
       ],
     },
@@ -220,7 +220,7 @@ const inScene = (questId: "lock" | "ambush"): ShellState =>
   });
 
 describe("dungeon defs from a pack", () => {
-  it("keeps the story's setup on the def, and plays an unbuilt type as its scene", () => {
+  it("keeps the story's setup on the def, and plays a type with no dungeon block as its scene", () => {
     const play = freshPlay();
     const store = configureQuestsFromPack(play, PACK, 2);
     expect(store.dungeonDefs).toEqual([
@@ -250,8 +250,10 @@ describe("dungeon defs from a pack", () => {
 
   it("throws for a saved dungeon no loop plays and no scene covers", () => {
     const play = freshPlay();
-    configureQuests(play, { dungeonDefs: [{ id: "x", chapter: 1, item: null, type: "cave" }] });
-    expect(() => dungeonAt(play, "x")).toThrow(/cave/);
+    configureQuests(play, {
+      dungeonDefs: [{ id: "x", chapter: 1, item: null, type: "lair" as "cave" }],
+    });
+    expect(() => dungeonAt(play, "x")).toThrow(/lair/);
     expect(() => restoreQuests(play, snapshotQuests(play))).not.toThrow();
   });
 });

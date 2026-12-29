@@ -60,6 +60,8 @@ import { type GameStatsInput, gameStatsLines } from "../../views/stats.ts";
 import { DAY_CLOSE_CONTEXT } from "../battle/close.ts";
 import { foeEntry } from "../battle/foes.ts";
 import { BATTLE_ACTION, type BattleLocal, battleLabel, battleSceneOf } from "../battle/play.ts";
+import { CAVE_ACTION, CAVE_LOOP_ID } from "../cave/loop.ts";
+import { caveLabel, caveSceneOf } from "../cave/view.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import { heroCount, heroSheet, isFallen, menuSkulls, peekClock } from "../day/clock.ts";
@@ -87,6 +89,8 @@ import {
   type OptionId,
   refreshLedger,
 } from "../event/index.ts";
+import { FORTRESS_ACTION, FORTRESS_LOOP_ID } from "../fortress/loop.ts";
+import { fortressLabel, fortressSceneOf } from "../fortress/view.ts";
 import { lastChoiceLine, packedLine, QUEST_OPENING_LINES } from "../game/boardLines.ts";
 import { activeOutcome, isOnOutcome } from "../game/loop.ts";
 import {
@@ -261,6 +265,8 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === CAMP_ACTION) return campLabel(promptId, (id) => heroName(state, id));
   if (actionId === RUINS_ACTION) return ruinsLabel(promptId, (id) => heroName(state, id));
   if (actionId === SHRINE_ACTION) return shrineLabel(promptId, (id) => heroName(state, id));
+  if (actionId === CAVE_ACTION) return caveLabel(promptId, (id) => heroName(state, id));
+  if (actionId === FORTRESS_ACTION) return fortressLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOWER_ACTION) return towerLabel(promptId);
   if (actionId === LAST_CHOICE_ACTION) {
     const scene = state.play ? ensureQuests(state.play).towerEnd : undefined;
@@ -888,6 +894,12 @@ const buildRuins = (state: ShellState) =>
 const buildShrine = (state: ShellState) =>
   state.play ? shrineSceneOf(state.play, state.loops.stack, (id) => heroName(state, id)) : null;
 
+/** The Cave (MEC-027) and the Fortress (MEC-029): only while their loop is on the stack. */
+const buildCave = (state: ShellState) =>
+  state.play ? caveSceneOf(state.play, state.loops.stack, (id) => heroName(state, id)) : null;
+const buildFortress = (state: ShellState) =>
+  state.play ? fortressSceneOf(state.play, state.loops.stack, (id) => heroName(state, id)) : null;
+
 /** The event scene (C3/12): only while the day loop is at an event. Words come from the board. */
 const buildEvent = (state: ShellState): EventSceneView | null => {
   // A fight at the event hands the board to the battle (C4/09).
@@ -1186,6 +1198,8 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     camp: ending ? null : buildCamp(state),
     ruins: ending ? null : buildRuins(state),
     shrine: ending ? null : buildShrine(state),
+    cave: ending ? null : buildCave(state),
+    fortress: ending ? null : buildFortress(state),
     tower: ending ? null : towerSceneOf(play, state.loops.stack, (id) => heroName(state, id)),
     ...(lastChoice ? { lastChoice } : {}),
     party: outcome ? null : buildParty(state),
@@ -1279,7 +1293,7 @@ const buildPlace = (state: ShellState): PlaceStill | null => {
   // A quest's battle hands the board from the building's picture to the battle (C4/14).
   if (state.loops.stack.some((frame) => frame.loopId === "battle")) return null;
   // The Tomb's map and view take the whole board (C4/12), and so do the Tower's (C5/07), a camp, a
-  // ruin and a shrine.
+  // ruin, a shrine, a cave and a fortress.
   if (
     state.loops.stack.some(
       (frame) =>
@@ -1287,7 +1301,9 @@ const buildPlace = (state: ShellState): PlaceStill | null => {
         frame.loopId === TOWER_LOOP_ID ||
         frame.loopId === CAMP_LOOP_ID ||
         frame.loopId === RUINS_LOOP_ID ||
-        frame.loopId === SHRINE_LOOP_ID,
+        frame.loopId === SHRINE_LOOP_ID ||
+        frame.loopId === CAVE_LOOP_ID ||
+        frame.loopId === FORTRESS_LOOP_ID,
     )
   )
     return null;

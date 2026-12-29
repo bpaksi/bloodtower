@@ -257,6 +257,68 @@ const FIXTURE_SHRINES: Record<string, DungeonDef> = {
   ]),
 };
 
+/** TEST ONLY (#1423, #1424): caves and fortresses, which no shipped pack has yet. */
+const cave = (
+  id: string,
+  behavior: "predator" | "territorial",
+  extra: { length?: "short" | "standard" | "long"; foe?: string } = {},
+): DungeonDef => ({
+  id,
+  chapter: 1,
+  item: "signet",
+  type: "cave",
+  config: { type: "cave", behavior, ...extra },
+});
+
+const FIXTURE_CAVES: Record<string, DungeonDef> = {
+  cave: cave("cave", "predator"),
+  "cave-territorial": cave("cave-territorial", "territorial"),
+  /** The most chambers, and a Beast the story names. */
+  "cave-long": cave("cave-long", "predator", { length: "long", foe: "the-old-mother-of-the-deep" }),
+};
+
+type FortressPositions = Extract<DungeonDef["config"], { type: "fortress" }>["positions"];
+
+const fortress = (id: string, positions: FortressPositions, commander?: string): DungeonDef => ({
+  id,
+  chapter: 1,
+  item: "signet",
+  type: "fortress",
+  config: { type: "fortress", positions, ...(commander ? { commander } : {}) },
+});
+
+const FIXTURE_FORTRESSES: Record<string, DungeonDef> = {
+  /** Two walls from the gate, a gatehouse shutting one way up, and the Keep behind them. */
+  fortress: fortress("fortress", [
+    { id: "tower", role: "watchtower", joins: ["gate"] },
+    { id: "yard", role: "barracks", joins: ["gate"], key: { item: "tomas-map" } },
+    { id: "stores", role: "armory", joins: ["yard"] },
+    { id: "keep", role: "keep", joins: ["tower", "stores"] },
+  ]),
+  /** Five positions in a chain with the longest words: two gatehouses, each shutting a path. */
+  "fortress-long": fortress(
+    "fortress-long",
+    [
+      {
+        id: "first",
+        role: "gatehouse",
+        joins: ["gate"],
+        shuts: { from: "second", to: "third" },
+      },
+      {
+        id: "second",
+        role: "gatehouse",
+        joins: ["gate", "first"],
+        shuts: { from: "third", to: "fourth" },
+      },
+      { id: "third", role: "watchtower", joins: ["second", "first"] },
+      { id: "fourth", role: "infirmary", joins: ["third", "gate"] },
+      { id: "keep", role: "keep", joins: ["fourth"] },
+    ],
+    "the-warlord-of-the-broken-crown",
+  ),
+};
+
 const MARKER = /~test-quest:([\w-]*)=([\w-]*)/g;
 
 /** TEST ONLY (C4/12 EV-04): every room of every built Tomb is on the map. */
@@ -292,7 +354,11 @@ export const applyQuestTestSeed = (play: PlayState, seed: string): void => {
       store.tombDefs = [...(store.tombDefs ?? []), fixtureTomb];
     }
     const site = quest
-      ? (FIXTURE_CAMPS[quest] ?? FIXTURE_RUINS[quest] ?? FIXTURE_SHRINES[quest])
+      ? (FIXTURE_CAMPS[quest] ??
+        FIXTURE_RUINS[quest] ??
+        FIXTURE_SHRINES[quest] ??
+        FIXTURE_CAVES[quest] ??
+        FIXTURE_FORTRESSES[quest])
       : undefined;
     if (site && !store.dungeonDefs?.some((def) => def.id === site.id)) {
       store.dungeonDefs = [...(store.dungeonDefs ?? []), site];

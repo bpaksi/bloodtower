@@ -86,6 +86,17 @@ export type BoardFoe = {
   spaceId: string;
 };
 
+export type BattleSite = {
+  kind: "cave" | "fortress";
+  /** Extra heads or wounds on a fresh foe (the Barracks); a kept count already includes them. */
+  bonusWounds: number;
+  /** How much less every spell cuts (the Armory). */
+  spellCutLess: number;
+  /** The story's name and traits for this foe, in place of the level's. */
+  foeName?: string;
+  traits?: string[];
+};
+
 export type PlayState = {
   content: PlayContent;
   groups: GroupState[];
@@ -145,7 +156,7 @@ export type PlayState = {
         quest?: boolean;
         /** A Tomb room: the stance of this entry, applied once by the battle (DEC-607). */
         tomb?: {
-          stance: "bold" | "on-guard";
+          stance: "none" | "bold" | "on-guard";
           /** The quest whose guardian this is; absent for an ordinary battle room. */
           guardianOf?: string;
           /** Spells each hero has cast this visit (DEC-652). */
@@ -153,6 +164,11 @@ export type PlayState = {
           /** Names this battle among all the Tomb's, so one day's battles do not repeat. */
           fight: string;
         };
+        /**
+         * A Cave or Fortress battle, which also sets `tomb` for its room rules (MEC-027, MEC-029):
+         * what the site adds to the foe and takes from spells, and the name a story gives its foe.
+         */
+        site?: BattleSite;
         /**
          * A Tower room's battle: spells are once a visit there too (DEC-657). `warden` marks the
          * top room: the level that sizes his wounds, and what an earlier retreat kept (DEC-567).
@@ -167,6 +183,8 @@ export type PlayState = {
     | { kind: "encampment"; groupId: string; questId: string; movesLeft: number }
     | { kind: "ruins"; groupId: string; questId: string; movesLeft: number }
     | { kind: "shrine"; groupId: string; questId: string; movesLeft: number }
+    | { kind: "cave"; groupId: string; questId: string; movesLeft: number }
+    | { kind: "fortress"; groupId: string; questId: string; movesLeft: number }
     | { kind: "tower"; groupId: string; movesLeft: number }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */
