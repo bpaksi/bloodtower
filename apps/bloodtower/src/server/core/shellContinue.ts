@@ -1,3 +1,4 @@
+import { withNoLastStand } from "../../engine/loops/battle/lastStand.ts";
 import { withAutoResolve } from "../../engine/loops/battle/loop.ts";
 import { type BattleLocal, restoreBattleFrame } from "../../engine/loops/battle/play.ts";
 import { tryChapters } from "../../engine/loops/chapter/chapters.ts";
@@ -16,6 +17,7 @@ import {
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import {
+  NO_LAST_STAND_VERSIONS,
   NO_STRIKE_VERSIONS,
   NO_WARDEN_VERSIONS,
   PRESSED_DROPS_VERSIONS,
@@ -107,9 +109,12 @@ export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVers
   }
   const stepped = () => stepShell(state, read);
   const wardenGated = noWarden ? () => withNoWarden(stepped) : stepped;
-  const struck = NO_STRIKE_VERSIONS.includes(engineVersion)
+  const autoResolved = NO_STRIKE_VERSIONS.includes(engineVersion)
     ? () => withAutoResolve(wardenGated)
     : wardenGated;
+  const struck = NO_LAST_STAND_VERSIONS.includes(engineVersion)
+    ? () => withNoLastStand(autoResolved)
+    : autoResolved;
   const landed = recorded ? () => withRecordedLandings(struck) : struck;
   const step = pressed ? () => withPressedDrops(landed) : landed;
   const drawn = unasked ? () => withStoredSkullEvents(step) : step;

@@ -694,6 +694,8 @@ const battleBeatSchema = z.strictObject({
   guarded: z.boolean().optional(),
   /** Other standing heroes shielded when a Guard intercepted a Sweep (DEC-319, DEC-557). */
   shieldedHeroIds: z.array(heroIdSchema).max(16).optional(),
+  /** The Last Stand took hit points off this lost round's blow (DEC-969). */
+  softened: z.literal(true).optional(),
   /** Total wounds cut by spells in this round (DEC-123, DEC-643). */
   spellCut: z.number().int().min(0).max(999).optional(),
   /** The weakest spell cancelled by the foe's Ward this round (DEC-908). */
@@ -845,6 +847,17 @@ export const battleSceneSchema = z.strictObject({
       }),
       z.strictObject({ by: z.literal("party"), cut: z.number().int().min(0).max(999) }),
     ])
+    .optional(),
+  /**
+   * DEC-969: the Last Stand's softening while it waits for The Warden's opening attack. `coming`:
+   * no card is up; `softened`: the card up is lighter; `held`: the card up hits nobody and it waits
+   * on; `wasted`: the card up hits nobody and uses it up.
+   */
+  lastStand: z
+    .strictObject({
+      hitPointsOff: z.number().int().min(0).max(99),
+      opener: z.enum(["coming", "softened", "held", "wasted"]),
+    })
     .optional(),
   heroes: z.array(battleHeroSchema).min(1).max(16),
   /** Heroes standing who have not picked (Copy `board.waiting`). */
