@@ -10,7 +10,7 @@
 | Chapter 2 | Enter the Inner Kinghills Citadel and choose Quest for The Barrow. Only this standard Tomb reveals the Warden and grants the Signet. | The Sunken Grain Cache is the short Tomb at Utar's Barrows. Its Lantern never substitutes for the Signet. |
 | After The Barrow | Complete The Lock at Howling Desert to open the Tower. Play the full finale. | The Shrine at Greater Tombstones and The Last Stand at the Grass Sea unlock. A live Cache timer continues. |
 
-Use the pack route (DEC-1040, DEC-1043). Retire the six-quest matcher. The TV shows at most one side job (DEC-1039). Each unfinished job expires at zero days or first Tower entry, even if the party retreats (DEC-1042). Chapter changes and The Lock leave live timers alone.
+Use the pack route (DEC-1040, DEC-1043). Retire the six-quest matcher. The TV shows at most one side job (DEC-1039), the one with the fewest days left (DEC-1051). Players see The Barrow as The Keep Below (DEC-1050). Each unfinished job expires at zero days or first Tower entry, even if the party retreats (DEC-1042). Chapter changes and The Lock leave live timers alone.
 
 ## December 17 audit
 
