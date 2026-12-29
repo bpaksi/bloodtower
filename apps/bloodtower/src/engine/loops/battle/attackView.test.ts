@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ordinaryDeck } from "../../rules/battle/boss.ts";
-import { config, hero, tuning } from "./fixtures.ts";
+import { config, hero, pickAndStrike as pick, tuning } from "./fixtures.ts";
 import { wardenInput } from "./foes.ts";
 import {
   type BattleConfig,
   type BattleState,
   choose,
   continueBattle,
-  pick,
   saveBattle,
   startBattle,
 } from "./index.ts";

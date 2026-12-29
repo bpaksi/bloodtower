@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hintsForLoops } from "../../hints/registry.ts";
-import { cards, config, hero, tuning } from "./fixtures.ts";
+import { cards, config, hero, pickAndStrike as pick, tuning } from "./fixtures.ts";
 import {
   BATTLE_LOOP_ID,
   type BattleConfig,
@@ -8,7 +8,6 @@ import {
   changePick,
   choose,
   coverRetreat,
-  pick,
   startBattle,
 } from "./index.ts";
 

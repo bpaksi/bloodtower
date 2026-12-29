@@ -1,5 +1,15 @@
 import { battleTuningFrom } from "../../rules/battle/index.ts";
-import type { BattleConfig, BattleHeroInput, RoundCard } from "./index.ts";
+import {
+  type BattleConfig,
+  type BattleHeroInput,
+  type BattlePorts,
+  type BattleState,
+  pick,
+  pickFor,
+  type RoundCard,
+  strike,
+  strikeHeroes,
+} from "./loop.ts";
 
 /** TEST ONLY: the base file's battle numbers (packs/base/tuning.yaml) plus a silent-seat value. */
 export const tuningRoot = (silentSeatSeconds: number | null = 30) => ({
@@ -38,3 +48,18 @@ export const config = (over: Partial<BattleConfig> = {}): BattleConfig => ({
   heroes: [hero("a"), hero("b")],
   ...over,
 });
+
+/** TEST ONLY: taps Strike if the round waits for it (DEC-331), from an iPad that is shown it. */
+export const struck = (state: BattleState, ports: BattlePorts = {}): BattleState => {
+  const [shown] = strikeHeroes(state);
+  const deviceId = state.heroes.find((h) => h.id === shown)?.deviceId;
+  return deviceId === undefined ? state : strike(state, deviceId, ports);
+};
+
+/** TEST ONLY: a pick, and the Strike after it when it was the round's last. */
+export const pickAndStrike = (...[state, heroId, action, ports]: Parameters<typeof pick>) =>
+  struck(pick(state, heroId, action, ports), ports);
+
+/** TEST ONLY: a "Pick for", and the Strike after it when it was the round's last. */
+export const pickForAndStrike = (...[state, press, ports]: Parameters<typeof pickFor>) =>
+  struck(pickFor(state, press, ports), ports);

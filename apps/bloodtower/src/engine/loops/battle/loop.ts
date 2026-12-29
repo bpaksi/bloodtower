@@ -29,6 +29,9 @@ import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 
 export const BATTLE_LOOP_ID = "battle";
 
+/** DEC-560: seconds Strike is the last picker's alone. A placeholder for the tuning file (DEC-500). */
+export const STRIKE_FALLBACK_SECONDS = 5;
+
 export type SpellId = "magic_missile" | "lightning" | "fireball";
 /** DEC-122: a spell limited to once a battle (Lightning, Fireball: DEC-801, DEC-545). */
 const ONCE_SPELLS: readonly SpellId[] = ["lightning", "fireball"];
@@ -156,7 +159,8 @@ export type BattleResult = {
   stepUp: boolean;
 };
 
-export type BattleNode = "entry" | "choice" | "actions" | "retreat-guard" | "closed";
+/** `strike`: every pick is in and the round waits for a hero's Strike (DEC-331). */
+export type BattleNode = "entry" | "choice" | "actions" | "strike" | "retreat-guard" | "closed";
 
 export type BattleState = {
   v: 1;
@@ -193,6 +197,8 @@ export type BattleState = {
   /** The guard asked to cover a retreat's last attack, while the node is `retreat-guard` (DEC-680). */
   retreatGuard?: string | null;
   picks: Record<string, Action>;
+  /** The hero whose pick was the round's last: Strike is theirs first (DEC-560). */
+  lastPicker?: string | null;
   deck: string[];
   deckPos: number;
   cycle: number;
@@ -420,7 +426,7 @@ const revealKind = (card: RoundCard): CardReveal["kind"] => {
 
 /** The card face-up this round, as data, or null before any card is revealed (DEC-649, DEC-979). */
 export const revealedCard = (s: BattleState): CardReveal | null => {
-  if (s.node !== "actions" && s.node !== "closed") return null;
+  if (s.node !== "actions" && s.node !== "strike" && s.node !== "closed") return null;
   const id = s.deckPos > 0 ? s.deck[s.deckPos - 1] : undefined;
   const card = s.cards.find((c) => c.id === id);
   if (!card) return null;
@@ -640,27 +646,44 @@ const guardedHit = (s: BattleState, normal: number): number => {
   return Math.max(1, Math.ceil(normal / (half ? 2 : 4)));
 };
 
-const resolveRound = (s: BattleState, ports: BattlePorts): void => {
-  note(s, "round.actions", { round: s.round, picks: structuredClone(s.picks) });
+type SpellCut = { heroId: string; spell: SpellId; cut: number };
+
+/** What the picked spells cut, and the one the Ward cancels. Reads the state only. */
+const spellCuts = (s: BattleState): { cuts: SpellCut[]; cancelled: SpellCut | null } => {
   // .8: spells cut first, flat cuts before any halving (DEC-655).
-  let cuts: { heroId: string; spell: SpellId; cut: number }[] = [];
+  let cuts: SpellCut[] = [];
   for (const h of standing(s)) {
     const action = s.picks[h.id];
     if (action?.kind !== "spell") continue;
-    h.usedSpells.push(action.spell);
     cuts.push({ heroId: h.id, spell: action.spell, cut: s.tuning.spellCut[action.spell] });
   }
   // DEC-908: (1) the Ward cancels the weakest spell once; the cancelled spell is cast and spent.
   // An equal cut cancels the first in seat order (the heroes' order), never by tap.
-  let cancelled: { heroId: string; spell: SpellId; cut: number } | null = null;
+  let cancelled: SpellCut | null = null;
   if (s.foe.ward && !s.foe.wardUsed && cuts.length > 0) {
     const weakest = Math.min(...cuts.map((c) => c.cut));
     cancelled = cuts.find((c) => c.cut === weakest) ?? null;
-    s.foe.wardUsed = true;
     cuts = cuts.filter((c) => c !== cancelled);
   }
   // (2) the surviving flat cuts, then (3) any halving, rounded down (DEC-655, DEC-553).
   if (s.foe.colossus) cuts = cuts.map((c) => ({ ...c, cut: Math.floor(c.cut / 2) }));
+  return { cuts, cancelled };
+};
+
+/** DEC-643: the picked spells alone take the foe's last strength, so no Strike is asked. */
+const spellsFell = (s: BattleState): boolean => {
+  const total = spellCuts(s).cuts.reduce((sum, c) => sum + c.cut, 0);
+  return total > 0 && total >= s.foe.wounds;
+};
+
+const resolveRound = (s: BattleState, ports: BattlePorts): void => {
+  note(s, "round.actions", { round: s.round, picks: structuredClone(s.picks) });
+  const { cuts, cancelled } = spellCuts(s);
+  for (const h of standing(s)) {
+    const action = s.picks[h.id];
+    if (action?.kind === "spell") h.usedSpells.push(action.spell);
+  }
+  if (cancelled) s.foe.wardUsed = true;
   const total = cuts.reduce((sum, c) => sum + c.cut, 0);
   note(s, "round.spells", { cuts, total, cancelled });
   cutFoe(s, total);
@@ -743,6 +766,7 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
 const beginRound = (s: BattleState): void => {
   s.round += 1;
   s.picks = {};
+  s.lastPicker = null;
   s.silence = { elapsed: 0, paused: false };
   const card = drawCard(s);
   note(s, "round.reveal", { round: s.round, card: card.id });
@@ -762,6 +786,19 @@ const toChoice = (s: BattleState): void => {
   beginRound(s);
 };
 
+let replayingAutoResolve = false;
+
+/** A log from before Strike (#1402): the last pick resolves the round, as the engine that wrote it did. */
+export const withAutoResolve = <T>(step: () => T): T => {
+  const before = replayingAutoResolve;
+  replayingAutoResolve = true;
+  try {
+    return step();
+  } finally {
+    replayingAutoResolve = before;
+  }
+};
+
 /** Runs every node that needs no press, stopping at the next prompt or the close. */
 const advance = (s: BattleState, ports: BattlePorts): void => {
   if (s.node === "entry") {
@@ -779,7 +816,43 @@ const advance = (s: BattleState, ports: BattlePorts): void => {
     if (settle(s, ports)) return;
     toChoice(s);
   }
-  if (s.node === "actions" && waitingFor(s).length === 0) resolveRound(s, ports);
+  if (s.node === "actions" && waitingFor(s).length === 0) {
+    if (replayingAutoResolve || spellsFell(s)) {
+      resolveRound(s, ports);
+      return;
+    }
+    s.node = "strike";
+    s.silence = { elapsed: 0, paused: false };
+    note(s, "round.strike-ready", { round: s.round, lastPicker: s.lastPicker ?? null });
+  }
+};
+
+/**
+ * DEC-560: who is shown Strike. The last picker alone, then every standing hero once the fallback
+ * seconds have run. Empty outside the `strike` node.
+ */
+export const strikeHeroes = (s: BattleState): string[] => {
+  if (s.node !== "strike") return [];
+  const all = standing(s).map((h) => h.id);
+  if (s.silence.elapsed >= STRIKE_FALLBACK_SECONDS) return all;
+  return s.lastPicker && all.includes(s.lastPicker) ? [s.lastPicker] : all;
+};
+
+/**
+ * DEC-331: the tap that resolves the round, once. Outside `strike`, or from an iPad that is not
+ * shown Strike, the state comes back unchanged.
+ */
+export const strike = (
+  state: BattleState,
+  deviceId: string,
+  ports: BattlePorts = {},
+): BattleState => {
+  const shown = strikeHeroes(state);
+  if (!state.heroes.some((h) => h.deviceId === deviceId && shown.includes(h.id))) return state;
+  const s = structuredClone(state);
+  note(s, "round.strike", { round: s.round, by: deviceId });
+  resolveRound(s, ports);
+  return s;
 };
 
 /**
@@ -794,7 +867,7 @@ export const roundActiveStrength = (
   let wild = 0;
   const spendHeroIds: string[] = [];
   for (const hero of standing(s)) {
-    const action = s.node === "actions" ? s.picks[hero.id] : undefined;
+    const action = s.node === "actions" || s.node === "strike" ? s.picks[hero.id] : undefined;
     if (action?.kind === "spend") {
       wild += hero.spendable?.find((card) => card.id === action.item)?.wild ?? 0;
       spendHeroIds.push(hero.id);
@@ -969,6 +1042,7 @@ export const pick = (
   if (s.node !== "actions" || hero.out || s.picks[hero.id]) return s;
   legal(hero, action);
   s.picks[hero.id] = action;
+  s.lastPicker = hero.id;
   advance(s, ports);
   return s;
 };
@@ -1016,16 +1090,18 @@ export const pickFor = (
   const hero = heroById(s, press.heroId);
   const action: Action = hero.canGuard ? { kind: "guard" } : { kind: "attack" };
   s.picks[hero.id] = action;
+  s.lastPicker = hero.id;
   note(s, "round.pick-for", { by: press.deviceId, heroId: hero.id, action: action.kind });
   advance(s, ports);
   return s;
 };
 
-/** The host's clock: seconds since its last call. Only an open, unpaused action step counts. */
+/** The host's clock: seconds since its last call. Only an unpaused action or Strike step counts. */
 export const tick = (state: BattleState, seconds: number): BattleState => {
   if (!(seconds >= 0)) throw new Error("A tick is zero seconds or more.");
   const s = structuredClone(state);
-  if (s.node === "actions" && !s.silence.paused) s.silence.elapsed += seconds;
+  const counting = s.node === "actions" || s.node === "strike";
+  if (counting && !s.silence.paused) s.silence.elapsed += seconds;
   return s;
 };
 
@@ -1054,7 +1130,10 @@ export const continueBattle = (saved: string, ports: BattlePorts = {}): BattleSt
     throw new Error(`The saved battle is not usable: ${message}`);
   }
   const s = raw as BattleState;
-  if (s?.v !== 1 || !["entry", "choice", "actions", "retreat-guard", "closed"].includes(s.node)) {
+  if (
+    s?.v !== 1 ||
+    !["entry", "choice", "actions", "strike", "retreat-guard", "closed"].includes(s.node)
+  ) {
     throw new Error("The saved battle is not usable.");
   }
   s.silence = { elapsed: 0, paused: false };

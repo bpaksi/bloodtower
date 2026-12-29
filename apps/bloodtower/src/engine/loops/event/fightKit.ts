@@ -95,10 +95,24 @@ export const offer = (state: ShellState, suffix: string) => {
   return found;
 };
 
-/** A press on the open offer ending `suffix`, from the iPad that holds `heroId`. */
+/** Taps Strike if the round waits for it (DEC-331), from the first iPad that is shown it. */
+export const strikeIfAsked = (state: ShellState): ShellState => {
+  const strike = offers(state).find((row) => row.promptId.startsWith("battle-strike--"));
+  if (!strike) return state;
+  const [heroId] = projectShellView(state).table?.battle?.strike?.shownTo ?? [];
+  if (!heroId) return state;
+  return step(state, press(strike.promptId, strike.actionId, state.holdings[heroId] ?? ""));
+};
+
+/**
+ * A press on the open offer ending `suffix`, from the iPad that holds `heroId`. A pick that is the
+ * round's last is followed by Strike.
+ */
 export const pressOn = (state: ShellState, suffix: string, heroId = "hero-a"): ShellState => {
   const found = offer(state, suffix);
-  return step(state, press(found.promptId, found.actionId, state.holdings[heroId] ?? ""));
+  return strikeIfAsked(
+    step(state, press(found.promptId, found.actionId, state.holdings[heroId] ?? "")),
+  );
 };
 
 const seeded = (state: ShellState, markers: string): ShellState =>

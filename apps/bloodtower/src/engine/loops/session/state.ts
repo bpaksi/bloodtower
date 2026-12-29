@@ -21,7 +21,7 @@ import type { StartedPlay } from "./storyPlay.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
-export const SHELL_ENGINE_VERSION = "0.0.0-warden-bazaar";
+export const SHELL_ENGINE_VERSION = "0.0.0-strike";
 
 /** Engines that rolled the day's moves (before #1220). A day in their log is replayed with its roll. */
 export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
@@ -52,13 +52,16 @@ export const NO_WARDEN_VERSIONS: readonly string[] = [
   "0.0.0-skull-drops",
 ];
 
+/** Engines from before #1402: the last pick resolved a battle round, with no Strike. */
+export const NO_STRIKE_VERSIONS: readonly string[] = [...NO_WARDEN_VERSIONS, "0.0.0-warden-bazaar"];
+
 /**
  * Checkpoints written by these engines still load. C3-08 stores corruptions by ID, and a save with
  * only counts is refused, not migrated (DEC-895): every earlier version is gone from this list.
  */
 export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
-  ...NO_WARDEN_VERSIONS,
+  ...NO_STRIKE_VERSIONS,
 ];
 
 export type PauseCause = "disconnect" | "tower-lost";

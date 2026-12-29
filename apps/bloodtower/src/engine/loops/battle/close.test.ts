@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LETHAL_FOE_LEVEL } from "../../rules/battle/reward.ts";
 import { type CloseContext, closeBattle, retreatOffered } from "./close.ts";
-import { cards, config, hero } from "./fixtures.ts";
-import { type BattleState, choose, coverRetreat, pick, startBattle } from "./index.ts";
+import { cards, config, hero, pickAndStrike as pick } from "./fixtures.ts";
+import { type BattleState, choose, coverRetreat, startBattle } from "./index.ts";
 
 /** C4 / 03-retreat-fall-reward: EV-01 to EV-10, EV-12, EV-13 and EV-15 (the battle's end). */
 

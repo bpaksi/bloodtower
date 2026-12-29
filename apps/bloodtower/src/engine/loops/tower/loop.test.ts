@@ -7,6 +7,7 @@ import { configureChapters, ensureChapters } from "../chapter/chapters.ts";
 import { initPlayState, type PlayState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
+import { strikeIfAsked } from "../event/fightKit.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { configureQuests, ensureQuests, heroItems } from "../quest/store.ts";
 import type { ShellEvent } from "../session/events.ts";
@@ -162,7 +163,7 @@ const press = (state: ShellState, suffix: string, device = "pad-1"): ShellState 
   if (!offer) {
     throw new Error(`No offer ends with ${suffix}: ${offers(state).map((o) => o.promptId)}`);
   }
-  return send(state, offer.promptId, offer.actionId, device);
+  return strikeIfAsked(send(state, offer.promptId, offer.actionId, device));
 };
 
 const endWait = (state: ShellState): ShellState => {

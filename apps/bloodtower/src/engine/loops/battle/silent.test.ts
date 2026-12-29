@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { config, hero, tuning } from "./fixtures.ts";
+import {
+  config,
+  hero,
+  pickAndStrike as pick,
+  pickForAndStrike as pickFor,
+  tuning,
+} from "./fixtures.ts";
 import {
   type BattleState,
   choose,
   offers,
   pauseClock,
-  pick,
-  pickFor,
   resumeClock,
   startBattle,
   tick,

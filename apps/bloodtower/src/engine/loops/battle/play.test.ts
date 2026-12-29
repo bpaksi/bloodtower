@@ -11,7 +11,7 @@ import { configureChapters } from "../chapter/chapters.ts";
 import { type PlayState, TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
-import { endMoves } from "../event/fightKit.ts";
+import { endMoves, strikeIfAsked } from "../event/fightKit.ts";
 import { enterWithoutEvents } from "../session/enterKit.ts";
 import type { ShellEvent } from "../session/events.ts";
 import { endStats } from "../session/hub.ts";
@@ -46,7 +46,10 @@ const press = (
   return { kind: "press", v: 1, deviceId, promptId, actionId };
 };
 
+/** The events one by one. A round's last pick is followed by Strike; `stepRaw` leaves it waiting. */
 const step = (state: ShellState, ...events: ShellEvent[]): ShellState =>
+  events.reduce((cursor, event) => strikeIfAsked(stepShell(cursor, event).state), state);
+const stepRaw = (state: ShellState, ...events: ShellEvent[]): ShellState =>
   events.reduce((cursor, event) => stepShell(cursor, event).state, state);
 
 /** The test story with a fight number, spells and hit points on every hero card. */
@@ -167,10 +170,10 @@ const endWait = (state: ShellState): ShellState => {
   return step(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
 };
 
-describe("C4/09 EV-06 the tower cues carry the volume the table kept (CUE-010)", () => {
-  const towerCommands = (effects: ReturnType<typeof stepShell>["effects"]) =>
-    effects.filter((effect) => effect.kind === "tower-command");
+const towerCommands = (effects: ReturnType<typeof stepShell>["effects"]) =>
+  effects.filter((effect) => effect.kind === "tower-command");
 
+describe("C4/09 EV-06 the tower cues carry the volume the table kept (CUE-010)", () => {
   it("the horn is sound 37 at the kept volume", () => {
     const state = atEvent();
     state.towerLinked = true;
@@ -223,8 +226,21 @@ describe("the battle's light cues are sequences the tower has (#911)", () => {
       state = next.state;
       return next.effects;
     });
+    // DEC-331: the last pick only sets the lights breathing; no clash goes to the Tower yet.
+    expect(battleOf(state)?.stage).toBe("strike");
+    expect(towerCommands(effects).map((effect) => effect.capabilityId)).toEqual([
+      "lighting.all-on",
+    ]);
+    const strike = offer(state, "--r1");
+    const shown = battleOf(state)?.strike?.shownTo[0] ?? "";
+    const tapped = stepShell(state, press(strike.promptId, "battle", state.holdings[shown]));
+    state = tapped.state;
+    expect(towerCommands(tapped.effects).map((effect) => effect.capabilityId)).toEqual([
+      "lighting.all-off",
+      "lighting.sequence",
+    ]);
     expect(battleOf(state)?.beat?.kind).toBe("round-lost");
-    const lights = effects.filter(
+    const lights = tapped.effects.filter(
       (effect) => effect.kind === "tower-command" && effect.capabilityId === "lighting.sequence",
     );
     expect(lights).toEqual([

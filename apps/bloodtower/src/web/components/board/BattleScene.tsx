@@ -53,6 +53,7 @@ export const BATTLE_VISUAL_STATES = [
   "choice",
   "warn",
   "actions",
+  "strike",
   "retreat-guard",
   "beat",
   "closed",
@@ -204,6 +205,22 @@ const stepLines = (scene: Scene): Line[] => {
         attr: "data-battle-waiting",
         text: BATTLE_COPY.waiting(nameOf(scene, scene.guard)),
       },
+    ];
+  }
+  if (scene.stage === "strike") {
+    // DEC-331: the board is never input (DEC-278); it names who the table waits on.
+    const shown = (scene.strike?.shownTo ?? []).map((id) => nameOf(scene, id));
+    return [
+      { key: "waiting", attr: "data-battle-waiting", text: BATTLE_COPY.waiting(joinNames(shown)) },
+      ...(scene.spendTotal
+        ? [
+            {
+              key: "total",
+              attr: "data-battle-total",
+              text: BATTLE_COPY.total(scene.spendTotal.fight, scene.spendTotal.wild),
+            },
+          ]
+        : []),
     ];
   }
   if (scene.stage === "actions") {

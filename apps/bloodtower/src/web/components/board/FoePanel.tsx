@@ -35,7 +35,7 @@ const readinessOf = (
   hero: BattleScene["heroes"][number],
 ): { state: "fallen" | "ready" | "picking"; word: string } | null => {
   if (hero.out) return { state: "fallen", word: FOE_COPY.fallen };
-  if (scene.stage !== "actions") return null;
+  if (scene.stage !== "actions" && scene.stage !== "strike") return null;
   return hero.picked
     ? { state: "ready", word: FOE_COPY.ready }
     : { state: "picking", word: FOE_COPY.picking };
@@ -331,7 +331,11 @@ export function FoePanel({
               data-out={hero.out ? "true" : undefined}
               data-danger={!hero.out && inDanger(hero.hp) ? "" : undefined}
               data-hit={hit === null ? undefined : ""}
-              data-picked={scene.stage === "actions" && hero.picked ? "true" : undefined}
+              data-picked={
+                (scene.stage === "actions" || scene.stage === "strike") && hero.picked
+                  ? "true"
+                  : undefined
+              }
             >
               <div className="bt-foe-hero-line">
                 <span className="bt-row__title">{hero.name}</span>

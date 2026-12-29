@@ -970,3 +970,28 @@ describe("#1400 the bar's break after a Howl", () => {
     expect(markup).toMatch(/data-foe-cut="4" style="left:40%;width:40%"/);
   });
 });
+
+describe("#1402 the board while the round waits for Strike (DEC-331)", () => {
+  it("names who is shown Strike, and offers no press of its own (DEC-278)", () => {
+    const out = html(
+      scene({ stage: "strike", strike: { promptId: "battle-strike--g--r1", shownTo: ["hero-a"] } }),
+    );
+    expect(out).toContain('data-battle-scene="strike"');
+    expect(out).toContain("data-battle-waiting");
+    expect(out).not.toContain("<button");
+  });
+
+  it("keeps the picked heroes' rows on Ready", () => {
+    const rows = scene().heroes.map((hero) => ({ ...hero, picked: true }));
+    const out = text(
+      html(
+        scene({
+          stage: "strike",
+          heroes: rows,
+          strike: { promptId: "battle-strike--g--r1", shownTo: [] },
+        }),
+      ),
+    );
+    expect(out).toContain("Ready");
+  });
+});

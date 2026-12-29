@@ -6,6 +6,7 @@ import { HINT_IDS, HINTS_AFTER_SETUP, RULES_PAGE_MISSING } from "../../hints/reg
 import { advanceLoops, resumeAfterPrompt, startRootLoop } from "../../loop/runtime.ts";
 import type { LoopFrame } from "../../loop/types.ts";
 import { isPurseAmount } from "../../rules/purse/index.ts";
+import { BATTLE_LOOP_ID } from "../battle/loop.ts";
 import {
   applyBattleSilence,
   BATTLE_ACTION,
@@ -212,6 +213,23 @@ const collapsePlayLoopsOnQuit = (state: ShellState): void => {
   state.loops.stack = state.loops.stack.slice(0, gameIndex + 1);
   state.loops.prompt = null;
   state.loops.childStartRequested = null;
+};
+
+/**
+ * DEC-331: a game left while Strike waits still has the Tower breathing fast. Read before the play
+ * loops collapse; a Tower that is not connected is sent nothing.
+ */
+const strikeLightOn = (state: ShellState): boolean =>
+  state.towerLinked &&
+  !state.towerWithout &&
+  state.tower.connection === "connected" &&
+  state.loops.stack.some(
+    (frame) =>
+      frame.loopId === BATTLE_LOOP_ID && (frame.local as BattleLocal).battle.node === "strike",
+  );
+
+const putOutStrikeLight = (effects: ShellStepResult["effects"]): void => {
+  effects.push({ kind: "tower-command", v: 1, capabilityId: "lighting.all-off", params: {} });
 };
 
 /** One quit record and one autosave write. The autosave stays (DEC-208, DEC-218). */
@@ -1150,6 +1168,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         gameFrame.local = handleGamePress(gameFrame.local as GameLocal, e.promptId, e.actionId);
         if ((gameFrame.local as GameLocal).phase === "done") {
           next.pieceCheck = null;
+          if (strikeLightOn(next)) putOutStrikeLight(effects);
           collapsePlayLoopsOnQuit(next);
           pushQuitRecord(next, effects);
         }
@@ -1169,6 +1188,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           next.skullCount = null;
           next.hint = null;
           next.hintQueue = [];
+          if (strikeLightOn(next)) putOutStrikeLight(effects);
           collapsePlayLoopsOnQuit(next);
           pushQuitRecord(next, effects, true);
         }

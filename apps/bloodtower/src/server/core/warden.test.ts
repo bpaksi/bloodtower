@@ -62,6 +62,16 @@ const press = (state: ShellState, suffix: string, deviceId = "ipad-0"): ShellSta
     throw new Error(`No offer ends with ${suffix}: ${open(state).map((row) => row.promptId)}`);
   }
   const { promptId, actionId } = offer;
+  return strike(step(state, { kind: "press", v: 1, deviceId, promptId, actionId }));
+};
+
+/** Taps Strike if the round waits for it (DEC-331), through `step`, so its cues are recorded. */
+const strike = (state: ShellState): ShellState => {
+  const offer = open(state).find((row) => row.promptId.startsWith("battle-strike--"));
+  const [heroId] = projectShellView(state).table?.battle?.strike?.shownTo ?? [];
+  if (!offer || !heroId) return state;
+  const { promptId, actionId } = offer;
+  const deviceId = state.holdings[heroId] ?? "";
   return step(state, { kind: "press", v: 1, deviceId, promptId, actionId });
 };
 
@@ -431,7 +441,9 @@ const cues = (): string[] =>
   towerSent.map(({ capabilityId, params }) =>
     capabilityId === "lighting.sequence"
       ? [params.sequence, params.soundIndex].filter((part) => part !== undefined).join(" ")
-      : `sound ${params.soundIndex}`,
+      : capabilityId === "sound.play-stateful"
+        ? `sound ${params.soundIndex}`
+        : capabilityId,
   );
 
 const tower = (state: ShellState): ShellState => {
@@ -476,24 +488,26 @@ describe("C5/08 The Warden on screen", () => {
     );
     const horn = "sound 37";
     const arrival = [horn, "wholeTowerBreathing"];
+    // DEC-331: the lights breathe for Strike, then the tap puts them out and flashes the won round.
+    const round = ["lighting.all-on", "lighting.all-off", "flareThenFade"];
     const phaseShow = "flareThenFlicker 65";
     expect(cues()).toEqual(arrival);
     // One blow over both lines. Nothing more is sent while the round result still shows him unchanged.
     let state = fightRound(arrived);
     expect(sceneNow(state)?.beat?.kind).toBe("round-won");
-    expect(cues()).toEqual(arrival);
+    expect(cues()).toEqual([...arrival, ...round]);
     // Each show goes out with its own beat, and the win's sound only once he falls.
     state = endOne(state);
     expect(sceneNow(state)?.beat).toMatchObject({ kind: "boss-phase", phase: 2, show: "tower" });
-    expect(cues()).toEqual([...arrival, phaseShow]);
+    expect(cues()).toEqual([...arrival, ...round, phaseShow]);
     state = endOne(state);
     expect(sceneNow(state)?.beat).toMatchObject({ kind: "boss-phase", phase: 3, show: "tower" });
-    expect(cues()).toEqual([...arrival, phaseShow, phaseShow]);
+    expect(cues()).toEqual([...arrival, ...round, phaseShow, phaseShow]);
     state = endOne(state);
     expect(sceneNow(state)?.beat?.kind).toBe("victory");
-    expect(cues()).toEqual([...arrival, phaseShow, phaseShow, "sound 38"]);
+    expect(cues()).toEqual([...arrival, ...round, phaseShow, phaseShow, "sound 38"]);
     walkBeats(state);
-    expect(cues()).toEqual([...arrival, phaseShow, phaseShow, "sound 38"]);
+    expect(cues()).toEqual([...arrival, ...round, phaseShow, phaseShow, "sound 38"]);
     towerSent.length = 0;
   });
 

@@ -768,8 +768,11 @@ export const battleSceneSchema = z.strictObject({
   /** Where the battle is happening, in words (no map on TV). */
   place: z.string().min(1).max(120).optional(),
   groupId: z.string().min(1).max(80),
-  /** `choice`: Fight or Retreat; `actions`: the round picks; `beat`: a result shows; `closed`: over. */
-  stage: z.enum(["choice", "actions", "retreat-guard", "beat", "closed"]),
+  /**
+   * `choice`: Fight or Retreat; `actions`: the round picks; `strike`: every pick is in and a hero
+   * taps Strike (DEC-331); `beat`: a result shows; `closed`: over.
+   */
+  stage: z.enum(["choice", "actions", "strike", "retreat-guard", "beat", "closed"]),
   round: z.number().int().min(0).max(999),
   /** DEC-312: rough read of the current round's odds in words, never a percent. */
   odds: z.enum(["Grim", "Even", "Good"]).optional(),
@@ -854,6 +857,13 @@ export const battleSceneSchema = z.strictObject({
     .optional(),
   /** The group's pick for the round: the first press decides (DEC-019). */
   choice: z.enum(["fight", "retreat"]).nullable(),
+  /** The Strike button, in `strike` only: whose iPads draw it (DEC-560). */
+  strike: z
+    .strictObject({
+      promptId: z.string().min(1).max(200),
+      shownTo: z.array(heroIdSchema).max(16),
+    })
+    .optional(),
   /** Heroes one corruption from the loss and still standing (PT-17); a sat-out hero is not named. */
   warn: z.array(heroIdSchema).max(16),
   /** PT-20: a silent seat's "Pick for" offers, one per hero who has not picked. */

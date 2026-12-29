@@ -885,8 +885,14 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     // The silent seat's clock is not part of the saved game: it restarts at 0 on Continue (Bob,
     // 2026-11-14, C4/02 EV-19), so its event is never logged and a replay never sees it.
     // What the TV has in focus, and its Help, are the moment's and not the game's (#1180).
+    // Strike's fallback is the exception once taken (#1402): it opens Strike to more iPads, and a
+    // replay must see that before the press it allowed.
+    const strikeExpired =
+      event.kind === "battle-silent" &&
+      event.key.endsWith("-strike") &&
+      !result.logs?.some((line) => line.code === "battle-silent-ignored");
     const passing =
-      event.kind === "battle-silent" ||
+      (event.kind === "battle-silent" && !strikeExpired) ||
       event.kind === "focus-setting" ||
       event.kind === "shared-help" ||
       // The count's taps are the moment's too; only the last press, with every count, is the game's.
@@ -1089,6 +1095,11 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       }
       // Leaving the facing question after a light that failed turns the Tower dark (#1184). At the
       // night's end the same command goes out as the iPads leave: the log and the TV's toast have it.
+      // Strike's faster breathe (#1402): the round still waits for the tap whatever the light did.
+      if (outcome.capabilityId === "lighting.all-on") {
+        if (!ok) tellDevice("The Tower's lights did not change. Nothing was retried.");
+        continue;
+      }
       if (outcome.capabilityId === "lighting.all-off") {
         if (!ok && !state.sessionEnded) {
           tellDevice("The Tower's lights did not go out. Nothing was retried.");

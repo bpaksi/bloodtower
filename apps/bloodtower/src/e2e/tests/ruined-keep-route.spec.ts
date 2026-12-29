@@ -60,7 +60,14 @@ const lead = (board: Page, questId: string) => board.locator(`[data-lead="${ques
  */
 const pressOne = async (pad: Page, onRoad: boolean): Promise<boolean> => {
   const stand = onRoad ? ["--retreat", "--fight"] : ["--fight"];
-  for (const prompt of [...stand, "--attack", "event-choice", "--qhero--", "--next"]) {
+  for (const prompt of [
+    ...stand,
+    "--attack",
+    "battle-strike--",
+    "event-choice",
+    "--qhero--",
+    "--next",
+  ]) {
     if (!(await shown(pad, prompt))) continue;
     const around = prompt === "event-choice" && (await shown(pad, "go-around"));
     await actOn(pad, enabled(pad, around ? "go-around" : prompt));

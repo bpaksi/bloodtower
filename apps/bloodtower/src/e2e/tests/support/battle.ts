@@ -239,10 +239,13 @@ export const reachEvent = async (game: Game) => {
 };
 
 /** The pads, in the order they were opened. */
-export const padsOf = (game: Game): Page[] =>
-  [game.pad, game.pad2, ...game.more.map((row) => row.page)].filter(
-    (page): page is Page => page !== null,
+export const padsOf = (game: Pads): Page[] =>
+  [game.pad, game.pad2, ...(game.more ?? []).map((row) => row.page)].filter((page): page is Page =>
+    Boolean(page),
   );
+
+/** The iPads of a game, however the spec started it. */
+type Pads = Pick<Game, "pad"> & Partial<Pick<Game, "pad2" | "more">>;
 
 /** Presses Fight at the event, on whichever iPad holds a hero of the group. */
 export const pressEventFight = async (game: Game) => {
@@ -303,7 +306,40 @@ export const fightAndAttack = async (game: Game) => {
   await attackAll(game);
 };
 
-/** Every hero a pad holds presses Attack (the picks are all at once, Q-C4-16). */
+export const strikeButton = (pad: Page) => pad.locator("main.bt-device button[data-strike]");
+
+/** DEC-331: taps Strike on the first iPad that is shown it. */
+export const pressStrike = async (game: Pads) => {
+  const pads = padsOf(game);
+  const shown = async () => await Promise.all(pads.map((p) => strikeButton(p).count()));
+  await expect
+    .poll(async () => (await shown()).some((n) => n > 0), { timeout: WAIT_MS })
+    .toBe(true);
+  const page = pads[(await shown()).findIndex((n) => n > 0)];
+  if (!page) throw new Error("No iPad is shown Strike.");
+  await actOn(page, strikeButton(page));
+};
+
+/** Taps Strike once the board asks for it. A round still picking, or one spells ended, has none. */
+export const strikeIfAsked = async (game: Pads & Pick<Game, "board">) => {
+  const stage = () =>
+    game.board
+      .locator("[data-battle-scene]")
+      .evaluateAll((scenes) => scenes[0]?.getAttribute("data-battle-scene") ?? "gone");
+  const settled = await expect
+    .poll(stage, { timeout: 2_000 })
+    .not.toBe("actions")
+    .then(
+      () => true,
+      () => false,
+    );
+  if (settled && (await stage()) === "strike") await pressStrike(game);
+};
+
+/**
+ * Every hero a pad holds presses Attack (the picks are all at once, Q-C4-16), then Strike if the
+ * round waits for it.
+ */
 export const attackAll = async (game: Game) => {
   for (const page of padsOf(game)) {
     const pressed = new Set<string>();
@@ -341,6 +377,7 @@ export const attackAll = async (game: Game) => {
       }
     }
   }
+  await strikeIfAsked(game);
 };
 
 /** C4/11: the Give to buttons of the reward Reveal, on a pad. */

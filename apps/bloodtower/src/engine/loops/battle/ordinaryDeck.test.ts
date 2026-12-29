@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bossDeck, ordinaryDeck } from "../../rules/battle/boss.ts";
-import { config, hero, tuning } from "./fixtures.ts";
+import { config, hero, pickAndStrike as pick, tuning } from "./fixtures.ts";
 import { wardenInput } from "./foes.ts";
 import {
   type BattleConfig,
@@ -9,7 +9,6 @@ import {
   choose,
   continueBattle,
   deckPiles,
-  pick,
   revealedCard,
   saveBattle,
   startBattle,
