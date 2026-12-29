@@ -2,6 +2,7 @@
 
 import {
   type BoardView,
+  isColdOpenMomentId,
   isOpeningMomentId,
   OPENING_PLACEHOLDER,
   type ViewScreen,
@@ -68,7 +69,10 @@ export function LiveBoard() {
       state.narration &&
       isOpeningMomentId(state.narration.lineId) &&
       state.narration.text !== OPENING_PLACEHOLDER;
-    const night = opening && moodFile("test", "night-1");
+    // The cold open sits on the pack's Egan's End bed at dusk (DEC-1038); the stair on its night.
+    const night =
+      opening &&
+      moodFile("test", isColdOpenMomentId(state.narration?.lineId ?? "") ? "startup" : "night-1");
     if (clashSilence) {
       audio.update({ ambient: null, music: null });
       return;

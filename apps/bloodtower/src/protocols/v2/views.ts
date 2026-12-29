@@ -413,6 +413,9 @@ const buildingPanelSchema = z.strictObject({
     // MEC-030, MEC-031: drawn from `ruins` and `shrine`.
     "ruins",
     "shrine",
+    // MEC-027, MEC-029: drawn from `cave` and `fortress`.
+    "cave",
+    "fortress",
   ]),
   heroIds: z.array(heroIdSchema).max(16),
   prompt: z.string().min(1).max(160).nullable(),
@@ -1258,6 +1261,112 @@ export const ruinsSceneSchema = z.strictObject({
 });
 export type RuinsScene = z.infer<typeof ruinsSceneSchema>;
 
+/** A place on a site's drawing, in per cent of it. */
+const sitePlace = z.number().min(0).max(100);
+
+/**
+ * The Cave (MEC-027): the chambers the TV may draw, the Scent, the signs and the presses. Where the
+ * creature is comes only from a Beast Advantage's sign; it is never drawn otherwise.
+ */
+export const caveSceneSchema = z.strictObject({
+  questId: z.string().min(1).max(80),
+  groupId: z.string().min(1).max(80),
+  heroIds: z.array(heroIdSchema).min(1).max(16),
+  view: z.enum(["cave", "found", "battle", "pick"]),
+  scent: z.number().int().min(0).max(6),
+  scentFull: z.number().int().min(1).max(6),
+  chambers: z
+    .array(
+      z.strictObject({
+        number: z.number().int().min(1).max(10),
+        x: sitePlace,
+        y: sitePlace,
+        /** Stood in; an opening seen from one; or drawn only for what marks it. */
+        known: z.enum(["seen", "opening", "marked"]),
+        party: z.boolean(),
+        tracks: z.boolean(),
+        creature: z.boolean(),
+        next: z.boolean(),
+      }),
+    )
+    .max(10),
+  passages: z
+    .array(z.tuple([z.number().int().min(1).max(10), z.number().int().min(1).max(10)]))
+    .max(20),
+  /** The creature is within one passage. */
+  near: z.boolean(),
+  /** What Track found: the passage toward it, or with a Beast Advantage where it is and goes. */
+  sign: z
+    .strictObject({
+      toward: z.number().int().min(1).max(10),
+      creature: z.number().int().min(1).max(10).nullable(),
+      next: z.number().int().min(1).max(10).nullable(),
+    })
+    .nullable(),
+  /** Who strikes first, once the creature has found the party. */
+  strike: z.enum(["none", "bold", "on-guard"]).nullable(),
+  track: campPromptSchema.nullable(),
+  advance: z
+    .array(z.strictObject({ number: z.number().int().min(1).max(10), promptId: campPromptSchema }))
+    .max(3),
+  lure: campPromptSchema.nullable(),
+  leave: campPromptSchema.nullable(),
+  picks: z.array(dungeonPick).max(16),
+  item: campName.nullable(),
+  /** A fight needs every hero's hit points. */
+  hpUnknown: z.boolean(),
+  wait: dungeonWaitView,
+});
+export type CaveScene = z.infer<typeof caveSceneSchema>;
+
+/** The Fortress (MEC-029): every position and path from entry, and the presses. */
+export const fortressSceneSchema = z.strictObject({
+  questId: z.string().min(1).max(80),
+  groupId: z.string().min(1).max(80),
+  heroIds: z.array(heroIdSchema).min(1).max(16),
+  view: z.enum(["fortress", "battle", "banner", "pick"]),
+  columns: z.number().int().min(1).max(6),
+  rows: z.number().int().min(1).max(6),
+  gate: z.strictObject({ column: z.number().int().min(0), row: z.number().int().min(0) }),
+  positions: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        name: campName,
+        column: z.number().int().min(0).max(5),
+        row: z.number().int().min(0).max(5),
+        keep: z.boolean(),
+        /** `standing`, or how it fell. */
+        state: z.enum(["standing", "assault", "key", "breach"]),
+        /** What it gives the others while it stands; the Keep gives none. */
+        benefit: dungeonWords.nullable(),
+        assault: campPromptSchema.nullable(),
+        key: campPromptSchema.nullable(),
+        breach: campPromptSchema.nullable(),
+      }),
+    )
+    .max(5),
+  /** `from` and `to` are position ids, or `gate`. */
+  paths: z
+    .array(
+      z.strictObject({
+        from: z.string().min(1).max(80),
+        to: z.string().min(1).max(80),
+        shut: z.boolean(),
+      }),
+    )
+    .max(15),
+  /** The position whose banner is coming down. */
+  fallen: z.string().min(1).max(80).nullable(),
+  rush: campPromptSchema.nullable(),
+  leave: campPromptSchema.nullable(),
+  picks: z.array(dungeonPick).max(16),
+  item: campName.nullable(),
+  hpUnknown: z.boolean(),
+  wait: dungeonWaitView,
+});
+export type FortressScene = z.infer<typeof fortressSceneSchema>;
+
 /** The Shrine (MEC-031): the three altars, their prices and gifts, and the presses. */
 export const shrineSceneSchema = z.strictObject({
   questId: z.string().min(1).max(80),
@@ -1524,6 +1633,10 @@ const tableBandSchema = z.strictObject({
   ruins: ruinsSceneSchema.nullable().optional(),
   /** The Shrine, only while a group is in one (MEC-031). */
   shrine: shrineSceneSchema.nullable().optional(),
+  /** The Cave, only while a group is in one (MEC-027). */
+  cave: caveSceneSchema.nullable().optional(),
+  /** The Fortress, only while a group is in one (MEC-029). */
+  fortress: fortressSceneSchema.nullable().optional(),
   /** The Tower, only while a group is in it (C5/07). */
   tower: towerSceneSchema.nullable().optional(),
   /** Only while a battle runs or a group is in the Tower. */
@@ -1991,8 +2104,10 @@ export const boardViewPayloadSchema = z
     chance: chanceSchema.nullable().optional(),
     /** The setup list the table is on (DEC-1010). */
     setupList: setupListSchema.optional(),
-    /** The opening ends where the heroes stand together, so its last picture is that place. */
-    opensTogether: z.literal(true).optional(),
+    /** The cold open's Party Ledger (DEC-1038): the starting purse, null when unknown. */
+    openingLedger: z
+      .strictObject({ purse: z.number().int().min(0).max(9999).nullable() })
+      .optional(),
     /** The first-move line and who moves first, until that group moves (DEC-963). */
     firstMove: z
       .strictObject({ line: firstMoveLineSchema, group: z.string().min(1).max(400) })

@@ -17,6 +17,11 @@ import {
   PROVING_GROUNDS_PLAY,
 } from "../../engine/loops/session/playContent.ts";
 import type { StoryPlayData } from "../../engine/loops/session/storyPlay.ts";
+import {
+  COLD_OPEN_MOMENTS,
+  type ColdOpenWords,
+  type StoryOpening,
+} from "../../protocols/opening.ts";
 import { type CompiledPack, type PackLoadIssue, scanPacks } from "../pack/runtime.ts";
 import { attachPackMedia } from "./demoLine.ts";
 
@@ -194,6 +199,36 @@ const unknownStart = (manifest: RuntimePack): string | null =>
     ? manifest.start.space
     : null;
 
+/** The story whose own cold open replaced the stair (DEC-1038): it never plays the stair again. */
+const COLD_OPEN_STORY = "ruined-keep";
+
+/**
+ * The cold open's words, from the pack's `<line id>.caption` assets. All of them: the cold open.
+ * None, and not the Ruined Keep: no cold open, so the stair. Otherwise the words are broken, so
+ * the story plays no opening and the pack is reported.
+ */
+const openingFrom = (pack: CompiledPack, issues: PackLoadIssue[]): StoryOpening => {
+  const { assets } = pack.manifest;
+  const words = COLD_OPEN_MOMENTS.flatMap((id) => {
+    const key = `${id}${CAPTION_SUFFIX}`;
+    const asset = Object.hasOwn(assets, key) ? assets[key] : undefined;
+    return asset?.type === "atomic" && asset.kind === "caption" && asset.text
+      ? [[id, asset.text] as const]
+      : [];
+  });
+  if (words.length === COLD_OPEN_MOMENTS.length) return Object.fromEntries(words) as ColdOpenWords;
+  if (words.length === 0 && pack.id !== COLD_OPEN_STORY) return "stair";
+  const found = new Set<string>(words.map(([id]) => id));
+  const missing = COLD_OPEN_MOMENTS.filter((id) => !found.has(id));
+  issues.push({
+    rule: "cold-open",
+    file: `${pack.id}/manifest.json`,
+    path: "assets",
+    message: `The cold open has no caption for ${missing.join(", ")}, so no opening plays.`,
+  });
+  return "none";
+};
+
 const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayData => {
   const manifest = pack.manifest;
   const tuning = manifest.tuning;
@@ -229,6 +264,7 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
     : storyRouteOf(chapterQuests);
   return {
     narration: narrationFrom(pack),
+    opening: openingFrom(pack, issues),
     quests: { chapters: chapterQuests, scenes: manifest.scenes, items: manifest.items },
     ...(tuning ? { tuning } : {}),
     ...(placements.length > 0 ? { placements } : {}),

@@ -3,7 +3,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
+import {
+  COLD_OPEN_MOMENTS,
+  OPENING_SKIP_ACTION,
+  OPENING_SKIP_PROMPT,
+} from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
@@ -106,6 +110,12 @@ describe("test -> ruined-keep pack-id alias (#957)", () => {
     // 2. Compile the same story with its new pack-v3 id `ruined-keep` and resume the old save.
     const edited = await compileEditedFixture(({ test }) => {
       test.id = "ruined-keep";
+      // The Ruined Keep's pack has its cold open (#1384); without one the loader reports it.
+      for (const id of COLD_OPEN_MOMENTS) {
+        Object.assign(test.assets as object, {
+          [`${id}.caption`]: { type: "atomic", kind: "caption", text: "Words.", status: "final" },
+        });
+      }
     });
     cleanups.push(edited.remove);
     const v3Catalog = loadStoryCatalog(edited.packsDir);

@@ -17,6 +17,10 @@ export const heroesOf = (play: PlayState, groupId: string): string[] => {
   return seatOrder(play, group.heroIds);
 };
 
+/** Whether every hero's hit points are known: without that no trap or battle can be run. */
+export const allHpKnown = (play: PlayState, heroIds: readonly string[]): boolean =>
+  heroIds.every((id) => heroSheet(ensureClock(play), id).hp !== undefined);
+
 /**
  * DEC-771's rule, Wild counting. The game has no per-trait Advantages yet, so a hero holds one with
  * any Advantage or a Wild story item (as at the Encampment).
@@ -83,7 +87,7 @@ const waitingFrame = (stack: Stack, loopIds: readonly string[]) =>
     return step.wait !== undefined && step.waitDone === false;
   }) as { loopId: string; local: Waiting } | undefined;
 
-export const WAITING_DUNGEONS = ["ruins", "shrine"] as const;
+export const WAITING_DUNGEONS = ["ruins", "shrine", "cave", "fortress"] as const;
 
 export const openDungeonWait = (stack: Stack): DungeonWait | null =>
   waitingFrame(stack, WAITING_DUNGEONS)?.local.step.wait ?? null;

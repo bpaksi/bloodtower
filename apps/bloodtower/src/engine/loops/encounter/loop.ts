@@ -1,9 +1,11 @@
 import type { DungeonType } from "@dark-tower/pack-core";
 import type { LoopDefinition } from "../../loop/types.ts";
 import type { BattleDone } from "../battle/play.ts";
+import type { CaveDone } from "../cave/loop.ts";
 import { groupById, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost } from "../day/clock.ts";
 import type { CampDone } from "../encampment/loop.ts";
+import type { FortressDone } from "../fortress/loop.ts";
 import { questResultLine } from "../game/boardLines.ts";
 import {
   applyDungeonEffects,
@@ -117,7 +119,9 @@ export const encounterLoop: LoopDefinition<EncounterLocal, EncounterResult> = {
       step.kind === "tomb" ||
       step.kind === "encampment" ||
       step.kind === "ruins" ||
-      step.kind === "shrine"
+      step.kind === "shrine" ||
+      step.kind === "cave" ||
+      step.kind === "fortress"
     ) {
       if (!step.started) {
         playState().childInput = {
@@ -486,13 +490,15 @@ const questRewards = (
   };
 };
 
-type DungeonDone = TombDone | CampDone | RuinsDone | ShrineDone;
+type DungeonDone = TombDone | CampDone | RuinsDone | ShrineDone | CaveDone | FortressDone;
 
 /** What the rewards panel calls each dungeon's way of being won. */
 const DUNGEON_OPTION: Partial<Record<DungeonType, string>> = {
   encampment: "camp",
   ruins: "vault",
   shrine: "shrine",
+  cave: "creature",
+  fortress: "keep",
 };
 
 /**

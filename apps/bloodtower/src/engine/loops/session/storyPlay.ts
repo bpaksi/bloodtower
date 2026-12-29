@@ -1,3 +1,4 @@
+import type { StoryOpening } from "../../../protocols/opening.ts";
 import { type ChapterPlan, configureChapters } from "../chapter/chapters.ts";
 import type {
   FirstMove,
@@ -14,6 +15,7 @@ import {
   questGoldFromTuning,
 } from "../quest/store.ts";
 import { placeQuests, type RandomPlacement } from "./placement.ts";
+import type { ShellState } from "./state.ts";
 
 /**
  * What a loaded story pack gives a real game (F1/03, DEC-949): its quests and scenes, and the
@@ -35,16 +37,27 @@ export type StoryPlayData = {
   firstMove?: FirstMove & { solo?: string };
   /** Optional detour rumour lines from the story pack (#1147, DEC-974). */
   rumours?: PlayRumours;
+  /** What plays before the first move (DEC-1038). Absent: the stair. */
+  opening?: StoryOpening;
 };
 
-/** Where a story started and its first-move line, kept from the press that started it. */
-export type StartedPlay = { start: StoryStart; firstMove: (FirstMove & { solo?: string }) | null };
+/** Where a story started, its first-move line and its opening, kept from the press that started it. */
+export type StartedPlay = {
+  start: StoryStart;
+  firstMove: (FirstMove & { solo?: string }) | null;
+  /** Absent in a save from before it was kept: that save was left inside the stair. */
+  opening?: StoryOpening;
+};
 
 /** Kept as the story starts, so a pack changed during the opening does not move the heroes. */
 export const startedPlayFor = (
   story: StoryPlayData | undefined,
   fallback: StoryStart,
-): StartedPlay => ({ start: story?.start ?? fallback, firstMove: story?.firstMove ?? null });
+): StartedPlay => ({
+  start: story?.start ?? fallback,
+  firstMove: story?.firstMove ?? null,
+  opening: story?.opening ?? "stair",
+});
 
 /**
  * Puts each randomly placed quest on its drawn space: a chapter quest with that id and no space of
@@ -84,6 +97,20 @@ const withPlacements = (
       : null,
   };
 };
+
+/** What the game's story plays before its first move, as its pack has it now. */
+export const storyOpeningNow = (state: ShellState): StoryOpening => {
+  const id = state.chosenStoryId ?? state.boundStoryId;
+  return state.stories.find((story) => story.card.id === id)?.play?.opening ?? "stair";
+};
+
+/**
+ * The opening this game plays: the one kept as it started. A save from before it was kept was left
+ * inside the stair. A story that has since replaced the stair plays no opening for that save, so no
+ * new words are read over heroes who started somewhere else.
+ */
+export const openingOf = (state: ShellState): StoryOpening =>
+  state.startedPlay?.opening ?? (storyOpeningNow(state) === "stair" ? "stair" : "none");
 
 type StartTuning = { gold?: unknown; skulls?: Record<string, unknown> };
 

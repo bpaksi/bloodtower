@@ -1,6 +1,11 @@
 "use client";
 
-import { type BoardView, isOpeningMomentId, OPENING_PLACEHOLDER } from "bloodtower-protocols";
+import {
+  type BoardView,
+  isColdOpenMomentId,
+  isOpeningMomentId,
+  OPENING_PLACEHOLDER,
+} from "bloodtower-protocols";
 import { joinWarning, pauseText } from "../../lib/boardView";
 import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
@@ -15,12 +20,14 @@ import { BoardBackdropV4, BoardFrame } from "./BoardFrame.tsx";
 import { BoardLedger } from "./BoardLedger.tsx";
 import { BoardLineCue, boardCueOf } from "./BoardLineCue";
 import { BuildingBoardPanel } from "./BuildingBoardPanel";
+import { CaveBoard } from "./CaveBoard.tsx";
 import { ChanceSpin } from "./ChanceSpin";
 import { ChapterCard } from "./ChapterCard";
 import { DayBandExtras, DayPanel, ThreatBar } from "./DayPanels";
 import { DialogFrame } from "./DialogFrame";
 import { EncampmentBoard } from "./EncampmentBoard.tsx";
 import { EventScene } from "./EventScene";
+import { FortressBoard } from "./FortressBoard.tsx";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HintScroll } from "./HintScroll";
 import { OpeningMoment } from "./OpeningMoment";
@@ -152,6 +159,9 @@ export function CoreStoryBoard({
   // A ruin (MEC-030) and a shrine (MEC-031) take it too.
   const ruins = showMove ? (table?.ruins ?? null) : null;
   const shrine = showMove ? (table?.shrine ?? null) : null;
+  // A cave (MEC-027) and a fortress (MEC-029); their fights have the battle's own board.
+  const cave = showMove ? (table?.cave ?? null) : null;
+  const fortress = showMove ? (table?.fortress ?? null) : null;
   // The foe panel is on the board only while play runs: not in a pause, not behind a hint Scroll.
   const foePanel = battle !== null && !table?.outcome && !paused && !holding;
   // A quest in progress replaces the building's still and panel with its own scene (C3/14), and
@@ -188,6 +198,8 @@ export function CoreStoryBoard({
     !camp &&
     !ruins &&
     !shrine &&
+    !cave &&
+    !fortress &&
     !quest &&
     !stagedBeat;
   // Off the road, a panel is up, and the line that says who the table waits for stands under it.
@@ -468,6 +480,10 @@ export function CoreStoryBoard({
         ) : null}
         {ruins && !outcome && !paused && !holding ? <RuinsBoard ruins={ruins} /> : null}
         {shrine && !outcome && !paused && !holding ? <ShrineBoard shrine={shrine} /> : null}
+        {cave && !battle && !outcome && !paused && !holding ? <CaveBoard cave={cave} /> : null}
+        {fortress && !battle && !outcome && !paused && !holding ? (
+          <FortressBoard fortress={fortress} />
+        ) : null}
         {tower && !battle?.foe.boss && !outcome && !paused && !holding ? (
           <TowerBoard
             tower={tower}
@@ -517,6 +533,8 @@ export function CoreStoryBoard({
         !camp &&
         !ruins &&
         !shrine &&
+        !cave &&
+        !fortress &&
         !quest &&
         !beat &&
         !table.skullsNote &&
@@ -534,16 +552,18 @@ export function CoreStoryBoard({
         !camp &&
         !ruins &&
         !shrine &&
+        !cave &&
+        !fortress &&
         !paused &&
         !holding ? (
           <VirtuePanel table={table} />
         ) : null}
         {momentId && layer !== "place" ? (
           <OpeningMoment
-            key={momentId}
+            // One mount for the whole cold open, so its pictures crossfade.
+            key={isColdOpenMomentId(momentId) ? "cold-open" : momentId}
             momentId={momentId}
-            village={Boolean(prologue)}
-            together={view.opensTogether}
+            ledger={view.openingLedger}
             voiceVolume={voiceVolume ?? 1}
           />
         ) : null}
@@ -596,7 +616,7 @@ export function CoreStoryBoard({
         hold={paused !== null || holding}
         volume={voiceVolume ?? 1}
       />
-      {/* #1196: the Keeper speaks an opening caption when the pack has his take of that line. */}
+      {/* #1196: an opening caption is spoken when the pack has the take of that line. */}
       <OpeningVoice
         moment={momentId && prologue ? { lineId: momentId, text: prologue } : null}
         hold={paused !== null}

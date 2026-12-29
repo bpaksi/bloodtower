@@ -274,3 +274,67 @@ test(
     }
   },
 );
+
+/** The pack's cold open (DEC-1038, #1384): its four captions, as the Ruined Keep's pack has them. */
+const COLD_OPEN = [
+  ["cold-open.01~vo-01", "The storm is over Greyford."],
+  ["cold-open.02~vo-01", "You answered the bell."],
+  ["cold-open.02~vo-02", "Bring the grain home."],
+  ["cold-open.03~vo-01", "Meet me at the well."],
+] as const;
+
+test(
+  "the cold open: the pictures, the purse from beat 2, and Skip to the first move",
+  { tag: "@desktop-only" },
+  async ({ browser }, testInfo) => {
+    test.setTimeout(240_000);
+    const packs = await editedPacks((source) => {
+      newFields(source);
+      for (const [id, text] of COLD_OPEN) {
+        Object.assign(source.test.assets as object, {
+          [`${id}.caption`]: { type: "atomic", kind: "caption", text, status: "final" },
+        });
+      }
+    });
+    const session = await startAcceptanceHost(testInfo, {
+      seed: "table-opening-cold~test-event:none",
+      packsDir: packs.packsDir,
+    });
+    const table = await openTable(browser, session.baseURL, session.host.joinCode, 1);
+    const { tv, pads } = table;
+    const [pad] = pads as [Page];
+    try {
+      await enterWithoutTowerKeepSound(pad);
+      await toGameList(pads, 2);
+      await act(pad, "continue-setup-game-list", "continue");
+      await act(pad, "spin-setup-starting-purse", "spin");
+      await expect(pad.getByRole("button", { name: "Begin the story" })).toBeEnabled();
+      await act(pad, "continue-setup-starting-purse", "continue");
+
+      const caption = (text: string) => tv.locator("[data-caption-line]", { hasText: text });
+      const art = (asset: string) => tv.locator(`[data-art="${asset}"][data-active="true"]`);
+      await expect(tvMain(tv)).toHaveAttribute("data-moment", COLD_OPEN[0][0]);
+      await expect(art("painting.cover")).toHaveCount(1);
+      await expect(caption(COLD_OPEN[0][1])).toHaveCount(1);
+      await expect(tv.locator("[data-party-ledger]")).toHaveCount(0);
+
+      // The clock alone moves it on: the party arrives, with its purse.
+      await expect(tvMain(tv)).toHaveAttribute("data-moment", COLD_OPEN[1][0], {
+        timeout: 30_000,
+      });
+      await expect(art("bd.egans-end")).toHaveCount(1);
+      await expect(tv.locator("[data-ledger-purse]")).toHaveText(/^Purse: \d+ gold$/);
+      await expect(tv.locator("[data-ledger-items]")).toHaveText("Story items: none");
+      await expectUncovered(tv, "[data-party-ledger]", 1);
+      await capturePair(testInfo, { board: tv, pads, pairId: "opening-cold-open" });
+
+      await act(pad, "skip-opening", "skip");
+      await expect(firstMove(tv)).toContainText(LINE, { timeout: 30_000 });
+      await expect(tv.locator("[data-party-ledger]")).toHaveCount(0);
+    } finally {
+      await table.close();
+      await session.host.close();
+      packs.remove();
+    }
+  },
+);

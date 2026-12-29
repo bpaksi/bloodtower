@@ -19,9 +19,11 @@ import { ITEMS_EMPTY } from "../board/PartyItemsPanel.tsx";
 import { SetTheTableDevice } from "../board/SetTheTable.tsx";
 import { DeviceErrorBanner, type DeviceErrorBannerModel } from "../errors/DeviceErrorBanner.tsx";
 import { CampPicker, campSceneFor, isCampButton } from "./CampPicker.tsx";
+import { CavePicker, caveSceneFor, isCaveButton } from "./CavePicker.tsx";
 import { ChromeBar } from "./ChromeBar.tsx";
 import { EventChoices, eventSceneFor, isEventChoice, isFightEvent } from "./EventChoices.tsx";
 import { FallenPicker } from "./FallenPicker.tsx";
+import { FortressPicker, fortressSceneFor, isFortressButton } from "./FortressPicker.tsx";
 import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
 import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./RewardTaker.tsx";
@@ -1197,6 +1199,8 @@ export function CoreDeviceScreen({
       !isCampButton(action) &&
       !isRuinsButton(action) &&
       !isShrineButton(action) &&
+      !isCaveButton(action) &&
+      !isFortressButton(action) &&
       // The Tower's presses are its own screen's; Enter the Tower, outside it, stays in the list.
       !(towerSceneFor(view) && action.actionId === TOWER_ACTION_ID) &&
       action.actionId !== LAST_CHOICE_ACTION_ID &&
@@ -1223,6 +1227,9 @@ export function CoreDeviceScreen({
   // A ruin (MEC-030) and a shrine (MEC-031) draw their own pages too.
   const ruinsScene = ruinsSceneFor(view);
   const shrineScene = shrineSceneFor(view);
+  // A cave (MEC-027) and a fortress (MEC-029) as well.
+  const caveScene = caveSceneFor(view);
+  const fortressScene = fortressSceneFor(view);
   // The Tower (C5/07) draws its own page, as the Tomb does.
   const towerScene = towerSceneFor(view);
   // The last choice (C5/09) is a page of its own too.
@@ -1521,6 +1528,8 @@ export function CoreDeviceScreen({
     campScene !== null ||
     ruinsScene !== null ||
     shrineScene !== null ||
+    caveScene !== null ||
+    fortressScene !== null ||
     towerScene !== null ||
     lastChoice !== null ||
     battleScene !== null ||
@@ -2098,6 +2107,12 @@ export function CoreDeviceScreen({
             ) : null}
             {shrineScene ? (
               <ShrinePicker view={view} shrine={shrineScene} live={live} onAct={onAct} />
+            ) : null}
+            {caveScene ? (
+              <CavePicker view={view} cave={caveScene} live={live} onAct={onAct} />
+            ) : null}
+            {fortressScene ? (
+              <FortressPicker view={view} fortress={fortressScene} live={live} onAct={onAct} />
             ) : null}
             {towerScene ? (
               <TowerPicker view={view} tower={towerScene} live={live} onAct={onAct} />

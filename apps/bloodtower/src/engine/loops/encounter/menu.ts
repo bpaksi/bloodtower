@@ -112,6 +112,9 @@ export type BuildingStep =
   | { kind: "encampment"; questId: string; started: boolean }
   /** A ruins visit (MEC-030) and a shrine visit (MEC-031), as the Tomb's. */
   | { kind: "ruins"; questId: string; started: boolean }
+  /** A cave visit (MEC-027) and a fortress assault (MEC-029), as the Tomb's. */
+  | { kind: "cave"; questId: string; started: boolean }
+  | { kind: "fortress"; questId: string; started: boolean }
   | { kind: "shrine"; questId: string; started: boolean }
   | { kind: "result"; result: BuildingResult };
 
@@ -414,6 +417,8 @@ export const buildingModel = (
     step.kind === "tomb" ||
     step.kind === "encampment" ||
     step.kind === "ruins" ||
+    step.kind === "cave" ||
+    step.kind === "fortress" ||
     step.kind === "shrine"
   ) {
     return { ...base, prompt: null, options: [] };

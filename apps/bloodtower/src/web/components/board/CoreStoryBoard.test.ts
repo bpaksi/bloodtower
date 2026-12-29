@@ -12,6 +12,7 @@ import {
 } from "./BoardLantern.tsx";
 import { balanceLedgerGroups } from "./BoardLedger.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
+import { coldOpenPictureAt } from "./OpeningMoment.tsx";
 
 // CU/10 EV-03 second case: the web reads the limit through the engine module, so a mock of it
 // moves the threshold. The mutable holder lets one case run with a limit of 4.
@@ -1291,19 +1292,59 @@ describe("Story board v4.1 shell (#1056)", () => {
   });
 });
 
-describe("The Ruined Keep prologue", () => {
-  it.each([
-    ["grey-stair.01", "painting.ch1-the-roads"],
-    ["grey-stair.02", "painting.quest-herald"],
-    ["grey-stair.04", "place.citadel"],
-  ])("frames %s with a painting and its narration", (lineId, asset) => {
-    const markup = html({
+describe("The Ruined Keep's cold open (DEC-1038, #1384)", () => {
+  const at = (lineId: string, ledger?: { purse: number | null }) =>
+    html({
       ...splashView,
       screen: "play",
       narration: { lineId, text: "Tomorrow makes seven." },
+      ...(ledger ? { openingLedger: ledger } : {}),
     });
-    expect(markup).toContain(`/packs/ruined-keep/asset/${asset}`);
+  const up = (markup: string) => /data-art="([^"]+)" data-active="true"/.exec(markup)?.[1];
+
+  it.each([
+    ["cold-open.01~vo-01", "painting.cover"],
+    ["cold-open.02~vo-01", "bd.egans-end"],
+    ["cold-open.02~vo-02", "bd.egans-end"],
+    ["cold-open.03~vo-01", "painting.quest-herald"],
+  ])("tells %s over its picture, under its words, with no Keeper", (lineId, asset) => {
+    const markup = at(lineId);
+    expect(up(markup)).toBe(asset);
+    expect(markup).toContain(`/packs/test/asset/${asset}`);
     expect(markup).toContain("Tomorrow makes seven.");
+    expect(markup).not.toContain("data-keeper");
     expect(markup).not.toContain("<button");
+    // All three pictures stay on the page, so one can crossfade into the next.
+    expect(markup.match(/data-art=/g)).toHaveLength(3);
+  });
+
+  it("shows the party's purse and no story item, on the ledger the host sends", () => {
+    const markup = at("cold-open.02~vo-01", { purse: 20 });
+    expect(markup).toContain("Purse: 20 gold");
+    expect(markup).toContain("Story items: none");
+    expect(at("cold-open.01~vo-01")).not.toContain("data-party-ledger");
+  });
+
+  it("says an unknown purse is unavailable, never zero", () => {
+    const markup = at("cold-open.03~vo-01", { purse: null });
+    expect(markup).toContain("Purse: unavailable");
+    expect(markup).not.toContain("0 gold");
+  });
+
+  it.each([
+    [[], "cold-open.02", "bd.egans-end"],
+    [["bd.egans-end"], "cold-open.02", "painting.cover"],
+    [["bd.egans-end"], "cold-open.03", "painting.quest-herald"],
+    [["painting.cover", "bd.egans-end"], "cold-open.02", "bd.egans-end"],
+  ])(
+    "keeps the last painted picture up when %j are placeholders, at %s",
+    (unpainted, scene, asset) => {
+      expect(coldOpenPictureAt(scene, unpainted)?.asset).toBe(asset);
+    },
+  );
+
+  it("names Tomas on his own beat only", () => {
+    expect(at("cold-open.03~vo-01")).toContain("bt-cold-open-speaker");
+    expect(at("cold-open.02~vo-02")).not.toContain("bt-cold-open-speaker");
   });
 });

@@ -13,9 +13,9 @@ export const OPENING_VOICE_LOAD = "opening-voice-load";
 type Assets = RuntimePack["assets"];
 
 /**
- * The Keeper's take for an opening moment (#1196): the moment's voice asset whose caption is the
- * line on the TV, word for word. The match picks the one-hero or the party take, and a take of an
- * older wording stays silent. None packed: null, and the caption shows alone.
+ * The take for an opening moment (#1196): the moment's voice asset whose caption is the line on the
+ * TV, word for word. A take of an older wording stays silent. None packed: null, and the caption
+ * shows alone.
  */
 export const openingTake = (assets: Assets, momentId: string, text: string): string | null =>
   Object.keys(assets).find((id) => {
@@ -29,7 +29,7 @@ export const openingTake = (assets: Assets, momentId: string, text: string): str
     );
   }) ?? null;
 
-/** The Keeper's voice over the opening's captions. Mounted all the time, silent off the opening. */
+/** The voices over the opening's captions. Mounted all the time, silent off the opening. */
 export function OpeningVoice({
   moment,
   hold,
@@ -58,7 +58,7 @@ export function OpeningVoice({
         void reportPageLog({
           level: "error",
           code: OPENING_VOICE_LOAD,
-          message: `The Keeper's opening lines could not be found: ${message}. Their captions show.`,
+          message: `The opening's spoken lines could not be found: ${message}. Their captions show.`,
           source: "board",
         });
       });

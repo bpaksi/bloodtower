@@ -63,6 +63,10 @@ export {
 } from "./hostLog.ts";
 export { KEEPER_MOMENT_ID } from "./keeper.ts";
 export {
+  COLD_OPEN_MOMENTS,
+  type ColdOpenMomentId,
+  coldOpenScene,
+  isColdOpenMomentId,
   isOpeningMomentId,
   OPENING_HOLD_MS,
   OPENING_MOMENTS,
