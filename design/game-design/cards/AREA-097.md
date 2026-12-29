@@ -19,6 +19,7 @@ links:
 | [DEC-1043](DEC-1043.md) · A6 | The pack defines the route and Quest and Tomb content. Four Tower cues use light and sound only. |
 | [DEC-1050](DEC-1050.md) · story review | Players see The Barrow as The Keep Below. |
 | [DEC-1051](DEC-1051.md) · story review | The TV shows the side job with the fewest days left. |
+| [DEC-1052](DEC-1052.md) · story review | The Warden took the shard up the Tower. It is no longer beneath the keep. |
 
 **Origins.** A whole 1.0 game that runs every engine loop. It grows the test story's slice (AREA-077) into a full game. Since DEC-660 it is also a real story, from Hommlet (DEC-659): a village, the ruined keep above it, and The Warden (DEC-661).
 
