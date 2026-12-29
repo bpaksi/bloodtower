@@ -558,12 +558,13 @@ const chapterBeatSchema = z.strictObject({
       rows: z
         .array(
           z.strictObject({
-            id: z.enum(["seal", "skulls", "tokens"]),
+            /** `place-N`: a pack's own line for the chapter's pieces (#1385), or else `tokens`. */
+            id: z.enum(["seal", "skulls", "tokens", "place-1", "place-2", "place-3"]),
             label: z.string().min(1).max(200),
           }),
         )
         .min(1)
-        .max(3),
+        .max(5),
       done: z.string().min(1).max(40),
       promptId: z.string().min(1).max(80),
       /** The seal row's tick, kept by the host so it survives a restart (C4/13 EV-05, EV-23). */
@@ -1536,6 +1537,22 @@ const questLeadSchema = z.strictObject({
   detour: z.boolean(),
 });
 
+/** A pack's line once its blank is filled: a caption's limit, with room to spare. */
+const ladderLineSchema = z.string().min(1).max(200);
+/** The words of a side job's countdown; null while the game holds no count, never a 0. */
+const countdownSchema = z.string().min(1).max(120).nullable();
+
+/** DEC-1039: the objective band. `side` is the one job DEC-1051 picks, or null with none open. */
+const objectiveBandSchema = z.strictObject({
+  current: ladderLineSchema,
+  side: z
+    .strictObject({ line: ladderLineSchema, countdown: countdownSchema, lastDay: z.boolean() })
+    .nullable(),
+  goal: ladderLineSchema,
+  /** The Ultimate Goal has turned into its second one. */
+  goalChanged: z.boolean(),
+});
+
 const tableBandSchema = z.strictObject({
   chapter: z.string().min(1).max(120),
   /** Full chapter title (e.g. "Chapter 1: The Roads"), or null when no chapter plan is active (#1054). */
@@ -1555,6 +1572,16 @@ const tableBandSchema = z.strictObject({
       promptId: z.string().min(1).max(120),
     })
     .nullable()
+    .optional(),
+  /** Absent for a story that names no objectives: the band stays as it was. */
+  objectives: objectiveBandSchema.optional(),
+  /** #1385: pieces to put on or take off the Board. The turn waits for its Done. */
+  pieceTask: z
+    .strictObject({
+      title: z.string().min(1).max(60),
+      lines: z.array(ladderLineSchema).min(1).max(3),
+      promptId: z.string().min(1).max(120),
+    })
     .optional(),
   /** DEC-1003: unknown-count Warden arrival skull fallen check (#1161). */
   wardenFallen: z
@@ -1806,8 +1833,28 @@ const gearBoardCheckSchema = z.strictObject({
       }),
     )
     .max(8),
-  /** The Warden: absent from the Board until roaming exists (#1102). */
-  warden: z.strictObject({ onBoard: z.boolean(), line: z.string().min(1).max(120) }),
+  /**
+   * The Warden. Absent while a story with objectives has not told the party of him (DEC-984): its
+   * Check the Board would otherwise name him on day 1.
+   */
+  warden: z.strictObject({ onBoard: z.boolean(), line: z.string().min(1).max(120) }).optional(),
+  /** DEC-1039: the objectives again, every open side job (DEC-1051), and "What you know". */
+  objectives: z
+    .strictObject({
+      current: ladderLineSchema,
+      side: z
+        .array(
+          z.strictObject({
+            id: z.string().min(1).max(80),
+            line: ladderLineSchema,
+            countdown: countdownSchema,
+          }),
+        )
+        .max(16),
+      goal: ladderLineSchema,
+      clues: z.array(ladderLineSchema).max(16),
+    })
+    .optional(),
   quests: z
     .array(
       z.strictObject({
@@ -1815,6 +1862,8 @@ const gearBoardCheckSchema = z.strictObject({
         name: z.string().min(1).max(80),
         place: z.string().min(1).max(120),
         kind: z.enum(["required", "detour"]),
+        /** The piece it stands as, like "Foe token", when the pack says (DEC-1040). */
+        piece: z.string().min(1).max(40).optional(),
         /** `removed`: a detour the first Tower entry closed (DEC-968). */
         status: z.enum(["open", "removed"]),
       }),
@@ -2012,6 +2061,8 @@ export const pieceCheckViewSchema = z.strictObject({
         spaceId: z.string().min(1).max(80),
         spaceName: z.string().min(1).max(80),
         kingdom: z.enum(["N", "E", "S", "W"]),
+        /** The piece it stands as, like "Foe token", when the pack says (DEC-1040). */
+        piece: z.string().min(1).max(40).optional(),
       }),
     )
     .max(16)

@@ -30,6 +30,7 @@ import { EventScene } from "./EventScene";
 import { FortressBoard } from "./FortressBoard.tsx";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HintScroll } from "./HintScroll";
+import { ObjectiveBand } from "./ObjectiveBand";
 import { OpeningMoment } from "./OpeningMoment";
 import { OpeningVoice } from "./OpeningVoice.tsx";
 import { OutcomeScene } from "./OutcomeScene";
@@ -408,7 +409,14 @@ export function CoreStoryBoard({
         </header>
       ) : null}
 
-      <BoardFrame lanternLit={lanternLit} captions={captions} captionHint={captionHint}>
+      <BoardFrame
+        lanternLit={lanternLit}
+        captions={captions}
+        captionHint={captionHint}
+        objectives={
+          showHud && table?.objectives ? <ObjectiveBand objectives={table.objectives} /> : null
+        }
+      >
         {/* @bt-visual-ignore: the painting is part of the "move" look */}
         {onRoad ? (
           <TravelScene

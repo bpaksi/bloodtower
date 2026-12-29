@@ -2017,6 +2017,17 @@ export function CoreDeviceScreen({
                 </div>
               </section>
             ) : null}
+            {view.screen === "play" && view.table?.pieceTask ? (
+              // Its Done is the host's own offer, drawn with the other buttons below.
+              <section className="mt-4" data-piece-task="">
+                <h2 className="text-lg font-medium">{view.table.pieceTask.title}</h2>
+                {view.table.pieceTask.lines.map((line) => (
+                  <p key={line} className="mt-1 text-lg">
+                    {line}
+                  </p>
+                ))}
+              </section>
+            ) : null}
             {view.screen === "play" && view.table?.wardenFallen ? (
               <section className="mt-4" data-warden-fallen="">
                 <h2 className="text-lg font-medium">{view.table.wardenFallen.spaceName}</h2>
@@ -2160,6 +2171,11 @@ export function CoreDeviceScreen({
                 {view.firstMoveHint ? (
                   <p className="bt-first-move" data-first-move="">
                     {view.firstMoveHint}
+                  </p>
+                ) : view.table?.objectives ? (
+                  // DEC-1039: the same next step the TV shows. The first-move line says it on turn 1.
+                  <p className="bt-first-move" data-objective-hint="">
+                    {view.table.objectives.current}
                   </p>
                 ) : null}
                 <p className="bt-tower-up" data-tower-up>

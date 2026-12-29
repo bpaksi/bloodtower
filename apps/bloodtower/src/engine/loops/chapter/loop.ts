@@ -27,6 +27,7 @@ import {
   type SealDef,
   tryChapters,
 } from "./chapters.ts";
+import { placeChapterQuests } from "./pieces.ts";
 import {
   markerBody,
   nextPlayRng,
@@ -199,11 +200,7 @@ const enterChapter = (play: PlayState, store: ChapterStore, chapter: number): vo
   if (play.standingFoes?.length) play.standingFoes = [];
   // DEC-975, #1163: refresh every Bazaar's Healing potion stock to 2 at each new chapter start.
   refreshBazaarStock(play);
-  const quests = ensureQuests(play);
-  for (const quest of def.quests) {
-    store.tokens[quest.spaceId] = quest.id;
-    quests.bySpace[quest.spaceId] = quest.id;
-  }
+  placeChapterQuests(play, store, chapter);
 };
 
 /**
@@ -336,11 +333,13 @@ const placeStep = (
 /** Set the table (PT-21, DEC-929): the next chapter's chores as rows, then one Done (EV-17). */
 const showTable = (play: PlayState, store: ChapterStore, chapter: number): void => {
   goTo(store, "table");
+  const pieces = store.plan.pieces?.onChapter[chapter];
   store.table = {
     chapter,
     seal: store.pending?.seal ?? null,
     skulls: store.placing === true || store.skullsToPlace,
     quests: chapterDef(store, chapter).quests.map((q) => q.id),
+    ...(pieces ? { pieces: [...pieces] } : {}),
   };
   note(store, `table.shown:${chapter}`);
   logEvent(store, "table.shown", chapter);

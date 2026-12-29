@@ -185,22 +185,32 @@ describe("the words of a ladder line", () => {
   const spaces = ["Egan's End", "Greater Tombstones"];
 
   it("wants the blank the game fills, and no other", () => {
-    expect(ladderLineFault("Take the piece off {place}.", "{place}", spaces)).toBeNull();
-    expect(ladderLineFault("Take the piece off.", "{place}", spaces)).toBe("has no {place}");
-    expect(ladderLineFault("{days} days left.", "{days}", spaces)).toBeNull();
-    expect(ladderLineFault("{days} days for {hero}.", "{days}", spaces)).toBe(
+    expect(ladderLineFault("Take the piece off {place}.", { blank: "{place}" }, spaces)).toBeNull();
+    expect(ladderLineFault("Take the piece off.", { blank: "{place}" }, spaces)).toBe(
+      "has no {place}",
+    );
+    expect(ladderLineFault("{days} days left.", { blank: "{days}" }, spaces)).toBeNull();
+    expect(ladderLineFault("{days} days for {hero}.", { blank: "{days}" }, spaces)).toBe(
       "has a blank the game does not fill",
     );
-    expect(ladderLineFault("Go to {place}.", undefined, spaces)).toBe(
+    expect(ladderLineFault("Go to {place}.", {}, spaces)).toBe(
       "has a blank the game does not fill",
     );
   });
 
   it("measures the line with the Board's longest space name in it", () => {
     // "Greater Tombstones (North)" is 26 characters.
-    expect(ladderLineFault(`${"a".repeat(94)}{place}`, "{place}", spaces)).toBeNull();
-    expect(ladderLineFault(`${"a".repeat(95)}{place}`, "{place}", spaces)).toBe(
-      "is 121 characters once {place} is filled in",
+    expect(ladderLineFault(`${"a".repeat(94)}{place}`, { blank: "{place}" }, spaces)).toBeNull();
+    expect(ladderLineFault(`${"a".repeat(95)}{place}`, { blank: "{place}" }, spaces)).toBe(
+      "is 121 characters once {place} is filled in; at most 120",
     );
+  });
+
+  it("keeps the band's lines short enough for the TV, and lets a clue run longer", () => {
+    expect(ladderLineFault("a".repeat(64), { band: true }, spaces)).toBeNull();
+    expect(ladderLineFault("a".repeat(65), { band: true }, spaces)).toBe(
+      "is 65 characters; at most 64 fit the objective band",
+    );
+    expect(ladderLineFault("a".repeat(120), {}, spaces)).toBeNull();
   });
 });

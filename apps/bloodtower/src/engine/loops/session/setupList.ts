@@ -33,6 +33,10 @@ export const listed = (parts: readonly string[]): string =>
     ? (parts[0] ?? "")
     : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 
+/** Names in a box end in ", and": some of them are lists themselves (#1310). */
+const inBox = (parts: readonly string[]): string =>
+  parts.length < 3 ? listed(parts) : `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}`;
+
 const quantity = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** The Tower's list: each row is ticked as the Tower answers, and nothing is sent by the list. */
@@ -67,12 +71,11 @@ const markerRow = ({ placed, held }: SetupManifest["markers"]): string => {
     (row, index) =>
       `${index === 0 ? quantity(row.count, "quest marker") : row.count} on ${boardSpace(row.space)}`,
   );
-  const keep =
-    held > 0 ? `Keep ${held}${down.length > 0 ? "" : " quest markers"} beside the Board.` : "";
+  const keep = held > 0 ? `Keep ${quantity(held, "quest marker")} beside the Board.` : "";
   return [down.length > 0 ? `Put ${listed(down)}.` : "", keep].filter(Boolean).join(" ");
 };
 
-/** "Stand Asha and Berin on Egan's End (North)." One sentence for each place heroes start. */
+/** "Stand the party together on Egan's End (North).", or each hero on their own start space. */
 const heroRow = (state: ShellState): string => {
   const story = state.stories.find((entry) => entry.card.id === state.boundStoryId);
   const start = story?.play?.start ?? state.playContent?.start;
@@ -82,7 +85,7 @@ const heroRow = (state: ShellState): string => {
   if (!start) return "Stand each hero on their start space.";
   const nameOf = (id: string) => seated.find((hero) => hero.id === id)?.name ?? id;
   if (start.mode === "all-same") {
-    return `Stand ${listed(seated.map((hero) => hero.name))} on ${boardSpace(start.space)}.`;
+    return `Stand the party together on ${boardSpace(start.space)}.`;
   }
   const places = seatAtCitadels(
     start.assignments,
@@ -107,7 +110,7 @@ const gameRows = (state: ShellState, setup: SetupManifest): SetupRow[] => {
     `Count ${quantity(inPlay, "skull")} beside the ${tower ? "Tower" : "Board"}.${spare > 0 ? ` Put ${spare} back in the box.` : ""}`,
     "Keep the foe tokens beside the Board.",
     ...(setup.extras ?? []),
-    setup.box.length > 0 ? `Leave in the box: ${listed(setup.box)}.` : "",
+    setup.box.length > 0 ? `Leave in the box: ${inBox(setup.box)}.` : "",
     tower ? "" : "The Tower and its seals can stay in the box.",
   ];
   return rows.filter((text) => text !== "").map(now);

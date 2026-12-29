@@ -27,6 +27,31 @@ const count = (value: number | "unavailable"): string => String(value);
 function BoardCheckPanel({ check }: { check: NonNullable<GearView["boardCheck"]> }) {
   return (
     <div data-board-check="">
+      {check.objectives ? (
+        <>
+          <h3>Objectives</h3>
+          <ul data-board-objectives="">
+            <li data-objective="current">Current: {check.objectives.current}</li>
+            {check.objectives.side.map((job) => (
+              <li key={job.id} data-objective="side" data-side-job={job.id}>
+                Side: {job.line}
+                {job.countdown ? ` ${job.countdown}` : ""}
+              </li>
+            ))}
+            <li data-objective="goal">Ultimate goal: {check.objectives.goal}</li>
+          </ul>
+          {check.objectives.clues.length > 0 ? (
+            <>
+              <h3>What you know</h3>
+              <ul data-board-clues="">
+                {check.objectives.clues.map((clue) => (
+                  <li key={clue}>{clue}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </>
+      ) : null}
       <h3>Groups</h3>
       <ul data-board-groups="">
         {check.groups.map((group) => (
@@ -35,12 +60,15 @@ function BoardCheckPanel({ check }: { check: NonNullable<GearView["boardCheck"]>
           </li>
         ))}
       </ul>
-      <p data-board-warden={check.warden.onBoard ? "on" : "off"}>{check.warden.line}</p>
+      {check.warden ? (
+        <p data-board-warden={check.warden.onBoard ? "on" : "off"}>{check.warden.line}</p>
+      ) : null}
       <h3>Quests</h3>
       <ul data-board-quests="">
         {check.quests.map((quest) => (
           <li key={`${quest.id}-${quest.status}`} data-quest={quest.id} data-status={quest.status}>
-            {quest.name} · {quest.place}
+            {quest.name} · {quest.piece ? `${quest.piece} on ` : ""}
+            {quest.place}
             {quest.kind === "detour" ? " (optional)" : ""}
             {quest.status === "removed" ? " · removed from the Board" : ""}
           </li>

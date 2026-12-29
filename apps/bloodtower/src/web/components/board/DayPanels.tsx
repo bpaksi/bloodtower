@@ -191,6 +191,18 @@ export function DayPanel({ table, storyId }: { table: Table; storyId?: string })
       </DialogFrame>
     );
   }
+  if (table.pieceTask) {
+    return (
+      <DialogFrame size="compact" className="bt-ink-in" id="piece-task" data-day-panel="piece-task">
+        <h2 data-piece-task-title="">{table.pieceTask.title}</h2>
+        {table.pieceTask.lines.map((line) => (
+          <p key={line} data-piece-task-line="">
+            {line}
+          </p>
+        ))}
+      </DialogFrame>
+    );
+  }
   if (table.wardenFallen) {
     return (
       <DialogFrame

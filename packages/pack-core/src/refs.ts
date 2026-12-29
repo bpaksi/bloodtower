@@ -124,7 +124,8 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
   for (const [id, quest] of Object.entries(pack.quests)) checkSkin(["quests", id], quest.dungeon);
   // The objectives' and pieces' words are captions too, and the game fills their blanks (DEC-1039).
   const spaceNames = Object.values(pack.board?.spaces ?? {}).flatMap((row) => row.name ?? []);
-  for (const { path, line, blank } of ladderLines(pack)) {
+  for (const row of ladderLines(pack)) {
+    const { path, line } = row;
     const asset = hasAsset(line) ? pack.assets[line] : undefined;
     if (asset === undefined) {
       missing(path, "asset", line);
@@ -136,7 +137,7 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
         : null;
     const fault =
       shown?.ok && shown.text !== ""
-        ? ladderLineFault(shown.text, blank, spaceNames)
+        ? ladderLineFault(shown.text, row, spaceNames)
         : "is not a caption with words";
     if (fault) {
       ctx.addIssue({ code: "custom", path, message: `P2-2: "${line}" ${fault}.` });

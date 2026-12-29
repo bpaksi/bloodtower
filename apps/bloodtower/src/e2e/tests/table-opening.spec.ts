@@ -134,9 +134,9 @@ const startStory = async (tv: Page, pad: Page) => {
 };
 
 const BOX_ROW =
-  "Leave in the box: all cards, warrior and spirit tokens, virtue tiles, hero boards, dungeon tokens, special tokens and the haggle die.";
+  "Leave in the box: all cards, warrior and spirit tokens, virtue tiles, hero boards, dungeon tokens, special tokens, and the haggle die.";
 const MARKER_ROW =
-  "Put 1 quest marker on Egan’s End (North) and 1 on Muted Forest (North). Keep 1 beside the Board.";
+  "Put 1 quest marker on Egan’s End (North) and 1 on Muted Forest (North). Keep 1 quest marker beside the Board.";
 
 test(
   "without the Tower: the lists, the opening, the first-move line, Continue and Play again",
@@ -163,7 +163,7 @@ test(
 
       await toGameList(pads, 2);
       await expectWholeList(tv, [
-        "Stand Halden and Tilda on Egan’s End (North).",
+        "Stand the party together on Egan’s End (North).",
         MARKER_ROW,
         "Count 22 skulls beside the Board. Put 2 back in the box.",
         "Keep the foe tokens beside the Board.",
@@ -208,7 +208,7 @@ test(
       // The longest list there is: a second game, without the Tower.
       await expectWholeList(tv, [
         "Clear the last game: stand fallen buildings back up.",
-        "Stand Halden and Tilda on Egan’s End (North).",
+        "Stand the party together on Egan’s End (North).",
         MARKER_ROW,
         "Count 22 skulls beside the Board. Put 2 back in the box.",
         "Keep the foe tokens beside the Board.",
@@ -244,7 +244,7 @@ test(
       await enterWithTower(pad);
       await toGameList(pads, 4);
       await expectWholeList(tv, [
-        "Stand Halden, Tilda, Silas and Fenn on Egan’s End (North).",
+        "Stand the party together on Egan’s End (North).",
         MARKER_ROW,
         "Count 22 skulls beside the Tower. Put 2 back in the box.",
         "Keep the foe tokens beside the Board.",

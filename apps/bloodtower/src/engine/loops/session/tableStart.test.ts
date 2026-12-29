@@ -320,11 +320,11 @@ describe("the three setup lists (DEC-1010, #1168, #1183)", () => {
     expect(offered(state)).toEqual(["base-board-done/board-set-up"]);
   });
 
-  it("this game's list names heroes, places and counts, then the purse is rolled", () => {
+  it("this game's list names the place, pieces and counts, then the purse is rolled", () => {
     const state = toSetup(joinAll(run(table(story), ...enterWithoutEvents()).state, 2), 2);
     expect(texts(state)).toEqual([
-      "Stand Hero A and Hero B on Egan’s End (North).",
-      "Put 1 quest marker on Egan’s End (North) and 1 on Muted Forest (North). Keep 1 beside the Board.",
+      "Stand the party together on Egan’s End (North).",
+      "Put 1 quest marker on Egan’s End (North) and 1 on Muted Forest (North). Keep 1 quest marker beside the Board.",
       "Count 22 skulls beside the Board. Put 2 back in the box.",
       "Keep the foe tokens beside the Board.",
       "Leave in the box: all cards and the haggle die.",
@@ -365,8 +365,28 @@ describe("the three setup lists (DEC-1010, #1168, #1183)", () => {
     expect(texts(state)?.[0]).toMatch(/^Stand Hero A on .+ \(North\) and Hero B on .+ \(East\)\.$/);
   });
 
+  it("one marker down keeps two, and a long box row ends in a comma and 'and' (#1310)", () => {
+    const words = storyWith(
+      { start: TOGETHER },
+      {
+        ...MANIFEST,
+        markers: { placed: [{ space: "N-egans-end", count: 1 }], held: 2 },
+        box: ["all cards", "special tokens", "the haggle die"],
+      },
+    );
+    const rows = texts(toSetup(joinAll(run(table(words), ...enterWithoutEvents()).state, 2), 2));
+    expect(rows).toContain(
+      "Put 1 quest marker on Egan’s End (North). Keep 2 quest markers beside the Board.",
+    );
+    expect(rows).toContain("Leave in the box: all cards, special tokens, and the haggle die.");
+  });
+
   it("a hero picked after an iPad left is on the list before the story starts", () => {
-    const listed = toSetup(joinAll(run(table(story), ...enterWithoutEvents()).state, 2), 2);
+    const apart = storyWith(
+      { start: { mode: "one-per-kingdom-citadel", assignments: ASSIGNMENTS } },
+      MANIFEST,
+    );
+    const listed = toSetup(joinAll(run(table(apart), ...enterWithoutEvents()).state, 2), 2);
     const left = run(listed, { kind: "device-drop", v: 1, deviceId: "ipad-1" }).state;
     const picking = run(left, ...setupPresses(left)).state;
     expect(picking.screen).toBe("claim-heroes");
@@ -378,7 +398,7 @@ describe("the three setup lists (DEC-1010, #1168, #1183)", () => {
       press("continue-claim-heroes", "continue"),
     );
     expect(again.state.screen).toBe("setup");
-    expect(texts(again.state)?.[0]).toBe("Stand Hero A and Hero C on Egan’s End (North).");
+    expect(texts(again.state)?.[0]).toMatch(/^Stand Hero A on .+ and Hero C on .+\.$/);
     // The purse is not rolled twice: its press starts the story.
     const last = run(again.state, press("continue-setup-game-list", "continue")).state;
     expect(last.startingPurse).toBe(purse);

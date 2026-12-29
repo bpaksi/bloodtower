@@ -64,7 +64,11 @@ export const SEAL_BREAK_HELP_SCREEN = "seal-break-live";
 
 export type ChapterBeatStage = "card" | "stamp" | "close" | "reveal" | "table" | "seal";
 
-export type ChapterTableRowView = { id: "seal" | "skulls" | "tokens"; label: string };
+/** `place-N` is a pack's own line for the chapter's pieces (#1385); `tokens` names the quests. */
+export type ChapterTableRowView = {
+  id: "seal" | "skulls" | "tokens" | `place-${number}`;
+  label: string;
+};
 
 export type ChapterBeatView = {
   stage: ChapterBeatStage;
@@ -213,10 +217,12 @@ export const buildChapterBeat = (
     ? ([
         ...(store.table.seal ? [{ id: "seal", label: store.table.seal.name }] : []),
         ...(store.table.skulls ? [{ id: "skulls", label: CHAPTER_COPY_LINES.tableSkulls }] : []),
-        {
-          id: "tokens",
-          label: CHAPTER_COPY_LINES.tableTokens(store.table.quests.map(questName)),
-        },
+        ...(store.table.pieces?.map((label, index) => ({ id: `place-${index + 1}`, label })) ?? [
+          {
+            id: "tokens",
+            label: CHAPTER_COPY_LINES.tableTokens(store.table.quests.map(questName)),
+          },
+        ]),
       ] as ChapterTableRowView[])
     : [];
   return {

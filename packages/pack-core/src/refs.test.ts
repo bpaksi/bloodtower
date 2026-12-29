@@ -117,7 +117,7 @@ describe("checkClosedRefs on the words of objectives and pieces (DEC-1039)", () 
       'objectives.timer.days_left: P2-2: "now" has no {days}.',
     ]);
     expect(issues(ladder({ done: "long" }))).toEqual([
-      'pieces.remove.done: P2-2: "long" is 127 characters once {place} is filled in.',
+      'pieces.remove.done: P2-2: "long" is 127 characters once {place} is filled in; at most 120.',
     ]);
   });
 });

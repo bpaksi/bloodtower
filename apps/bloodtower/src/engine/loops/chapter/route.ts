@@ -1,5 +1,6 @@
 import { ensureQuests } from "../quest/store.ts";
 import { type ChapterStore, chapterDef, tryChapters } from "./chapters.ts";
+import { queueRemoval } from "./pieces.ts";
 import type { PlayState } from "./playState.ts";
 
 /*
@@ -89,6 +90,12 @@ export const closeDetours = (play: PlayState): string[] => {
     if (quests.bySpace[row.spaceId] === row.id) delete quests.bySpace[row.spaceId];
     for (const markers of Object.values(quests.markersByChapter ?? {})) {
       if (markers[row.spaceId] === row.id) delete markers[row.spaceId];
+    }
+  }
+  // Only a detour that had opened has a piece on the Board to take off (#1385).
+  for (const row of open) {
+    if (row.state === "open") {
+      queueRemoval(play, store, { id: row.id, spaceId: row.spaceId }, "tower");
     }
   }
   store.detoursClosed = [...(store.detoursClosed ?? []), ...open.map((row) => row.id)];

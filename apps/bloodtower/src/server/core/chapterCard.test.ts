@@ -12,7 +12,13 @@ import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
-import { compileEditedFixture, FIXTURE_PACKS_DIR, routeStory } from "../pack/fixture.ts";
+import {
+  compileEditedFixture,
+  FIXTURE_PACKS_DIR,
+  LADDER_WORDS,
+  ladderStory,
+  routeStory,
+} from "../pack/fixture.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -690,5 +696,56 @@ describe("#1383 a story that names its own route", () => {
       "E-greater-tombstones": "shrine",
       "E-utars-barrows": "grain-cache",
     });
+  });
+});
+
+describe("#1385 a story that names its Board pieces", () => {
+  let packs: Awaited<ReturnType<typeof compileEditedFixture>>;
+  beforeAll(async () => {
+    packs = await compileEditedFixture(({ test }) => ladderStory(test));
+  });
+  afterAll(() => packs.remove());
+
+  /** Chapter 1 is won, then chapter 2 by The Barrow alone, each played on to Set the table. */
+  const toTable = async (game: Game, chapter: 2 | 3) => {
+    await game.tick(4_000);
+    await winChapterOne(game);
+    const waits = async () => {
+      for (let at = 0; at < 8 && beat(game)?.stage !== "table"; at += 1) {
+        await game.tick(4_000);
+        // A broken seal's line is packed, so the Reveal holds until it is heard.
+        const line = wait(game)?.lineId;
+        if (line) {
+          game.session.narrationEnded(line);
+          await game.session.whenIdle();
+        }
+      }
+    };
+    await waits();
+    if (chapter === 2) return;
+    await game.act("table-done--2", "done");
+    await game.session.applyTestSeed("~test-quests-done:barrow");
+    await playOn(game, () => beat(game)?.stage === "stamp");
+    await waits();
+  };
+
+  it("chapter 2 asks for both Dungeon tokens by place, in place of the quests' names", async () => {
+    const game = await realGame(SEED, { catalog: loadStoryCatalog(packs.packsDir) });
+    await toTable(game, 2);
+    const rows = [{ id: "place-1", label: LADDER_WORDS["copy.piece.chapter-1-dungeons"] }];
+    expect(beat(game)?.table?.rows).toEqual(rows);
+    expect(boardBeat(game)?.table?.rows).toEqual(rows);
+  });
+
+  it("chapter 3 with the Tower: the seal, the freed skulls and both lines, on the TV and iPad", async () => {
+    const game = await realGame(SEED, { tower: true, catalog: loadStoryCatalog(packs.packsDir) });
+    await toTable(game, 3);
+    const rows = beat(game)?.table?.rows;
+    expect(rows?.map((row) => row.id)).toEqual(["seal", "skulls", "place-1", "place-2"]);
+    expect(rows?.slice(2).map((row) => row.label)).toEqual([
+      LADDER_WORDS["copy.piece.barrow-unlock"],
+      LADDER_WORDS["copy.piece.barrow-foe"],
+    ]);
+    expect(boardBeat(game)?.table?.rows).toEqual(rows);
   });
 });

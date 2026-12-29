@@ -251,6 +251,8 @@ export const sealsSchema = z
 
 /** Longest number a `{days}` line has to fit; a side job runs for a few days (DEC-1041). */
 const DAYS_SAMPLE = "99";
+/** Longest objective, side job or goal: the TV's band has two short lines for each (DEC-1039). */
+export const OBJECTIVE_LINE_MAX = 64;
 /** What the game writes for `{place}` is the space's name and its side, like "Utar's Barrows (East)". */
 const SIDE_SUFFIX = " (North)";
 
@@ -285,7 +287,7 @@ export const PIECE_LINES_MAX = 3;
 const pieceLinesSchema = z.array(assetIdSchema).min(1).max(PIECE_LINES_MAX);
 
 /**
- * Which piece each quest stands as, and when the table is asked for it (DEC-1040, DEC-1052). A quest
+ * Which piece each quest stands as, and when the table is asked for it (DEC-1040, #1385). A quest
  * with `opens_after` stays off the Board until that quest of the same chapter is done. `remove` holds
  * the line for each way a piece comes off; the game fills in `{place}`.
  */
@@ -441,15 +443,22 @@ export const checkLadder = (pack: LadderInput, ctx: z.RefinementCtx): void => {
   }
 };
 
-/** Every caption the objectives and pieces name, with the blank its words must hold, if any. */
-export const ladderLines = (
-  pack: Pick<LadderInput, "objectives" | "pieces">,
-): Array<{ path: Array<string | number>; line: string; blank?: "{days}" | "{place}" }> => {
+/** A caption the pack names, the blank its words must hold, and whether the TV's band shows it. */
+export type LadderLine = {
+  path: Array<string | number>;
+  line: string;
+  blank?: "{days}" | "{place}";
+  band?: boolean;
+};
+
+/** Every caption the objectives and pieces name. */
+export const ladderLines = (pack: Pick<LadderInput, "objectives" | "pieces">): LadderLine[] => {
   const { objectives, pieces } = pack;
   const rows = (field: "current" | "side" | "clues") =>
     (objectives?.[field] ?? []).map(({ line }, at) => ({
       path: ["objectives", field, at, "line"],
       line,
+      band: field !== "clues",
     }));
   return [
     ...rows("current"),
@@ -457,15 +466,23 @@ export const ladderLines = (
     ...rows("clues"),
     ...(objectives
       ? [
-          { path: ["objectives", "tower"], line: objectives.tower },
-          { path: ["objectives", "goal", "before"], line: objectives.goal.before },
-          { path: ["objectives", "goal", "after"], line: objectives.goal.after },
+          { path: ["objectives", "tower"], line: objectives.tower, band: true },
+          ...(["before", "after"] as const).map((when) => ({
+            path: ["objectives", "goal", when],
+            line: objectives.goal[when],
+            band: true,
+          })),
           {
             path: ["objectives", "timer", "days_left"],
             line: objectives.timer.days_left,
             blank: "{days}" as const,
+            band: true,
           },
-          { path: ["objectives", "timer", "last_day"], line: objectives.timer.last_day },
+          {
+            path: ["objectives", "timer", "last_day"],
+            line: objectives.timer.last_day,
+            band: true,
+          },
         ]
       : []),
     ...(pieces
@@ -489,18 +506,20 @@ export const ladderLines = (
 /** What is wrong with a line's words, or null: its blank is missing, or it is too long once filled. */
 export const ladderLineFault = (
   text: string,
-  blank: "{days}" | "{place}" | undefined,
+  { blank, band }: Pick<LadderLine, "blank" | "band">,
   spaceNames: readonly string[],
 ): string | null => {
-  if (blank === undefined) {
-    return /[{}]/.test(text) ? "has a blank the game does not fill" : null;
-  }
-  if (!text.includes(blank)) return `has no ${blank}`;
+  if (blank !== undefined && !text.includes(blank)) return `has no ${blank}`;
   const longest = spaceNames.reduce((a, b) => ([...b].length > [...a].length ? b : a), "");
-  const filled = text.replaceAll(blank, blank === "{days}" ? DAYS_SAMPLE : longest + SIDE_SUFFIX);
+  const filled = text
+    .replaceAll("{days}", blank === "{days}" ? DAYS_SAMPLE : "{days}")
+    .replaceAll("{place}", blank === "{place}" ? longest + SIDE_SUFFIX : "{place}");
   if (/[{}]/.test(filled)) return "has a blank the game does not fill";
+  const max = band ? OBJECTIVE_LINE_MAX : CAPTION_MAX;
   const length = [...filled].length;
-  return length > CAPTION_MAX ? `is ${length} characters once ${blank} is filled in` : null;
+  if (length <= max) return null;
+  const why = blank ? ` once ${blank} is filled in` : "";
+  return `is ${length} characters${why}; at most ${max}${band ? " fit the objective band" : ""}`;
 };
 
 /** The campaign fields a story pack (and the runtime pack compiled from it) may carry. */
@@ -518,7 +537,7 @@ export const campaignFields = {
   seals: sealsSchema.optional(),
   /** The objective band and what the party knows (DEC-1039). `checkLadder` holds the rules. */
   objectives: packObjectivesSchema.optional(),
-  /** The Board piece of each quest, and its prompts (DEC-1040, DEC-1052). */
+  /** The Board piece of each quest, and its prompts (DEC-1040, #1385). */
   pieces: packPiecesSchema.optional(),
 };
 
