@@ -158,7 +158,13 @@ import {
   VOLUME_TEST_SOUND,
 } from "./sound.ts";
 import { type HintHold, initialShellState, type ShellState } from "./state.ts";
-import { configureStoryPlay, startedPlayFor, startTuningFor, storyAsStarted } from "./storyPlay.ts";
+import {
+  configureStoryPlay,
+  openingOf,
+  startedPlayFor,
+  startTuningFor,
+  storyAsStarted,
+} from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
 import { captureHintHold, heroName, settingRows } from "./view.ts";
 
@@ -451,10 +457,12 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
     // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
     applyTowerTestSeed(next.play, next.seed, next.seed);
   }
-  // A story with no opening goes from the last setup press to the table: that press saves day 1.
+  // With no opening to play, reaching the table saves day 1: on the last setup press, or when a save
+  // left in a stair its story has dropped is ended. A replay reads that save's own old stories, so
+  // it could not end the opening again (#1479).
   if (
     next.openingIndex !== beforeOpening &&
-    (openingActiveIndex(next.openingIndex) || beforeOpening < 0) &&
+    (openingActiveIndex(next.openingIndex) || openingOf(next) === "none") &&
     next.activeGameId
   ) {
     requestCheckpoint(next.activeGameId, 1);
