@@ -292,15 +292,10 @@ export const eventPressDeviceRefusal = (
   return present ? null : "Only the heroes at the event can choose.";
 };
 
-/**
- * `leastDay` is the lowest day a save made by this step is written as. Continue loads the highest
- * day first, and the chapter card that starts in the same step asks for day 0.
- */
 const resumeLoopsOrPauseOffers = (
   next: ShellState,
   eventSeq: number,
   effects: ShellStepResult["effects"],
-  leastDay = 0,
 ): void => {
   if (next.reconnect) {
     ensureReconnectOffers(next);
@@ -326,7 +321,7 @@ const resumeLoopsOrPauseOffers = (
       kind: "checkpoint-write",
       v: 1,
       gameId: checkpoint.gameId,
-      day: Math.max(leastDay, checkpoint.day),
+      day: checkpoint.day,
     });
   }
   const shown = takePendingOutcomeShown();
@@ -421,11 +416,12 @@ export const pauseIfNeeded = (state: ShellState): void => {
   }
 };
 
-/**
- * After the opening moved: its save, and, once it is over, the play state built from the picks.
- * Returns the lowest day that save may be written as, 0 when it asked for none.
- */
-const afterOpening = (next: ShellState, beforeOpening: number): 0 | 1 => {
+/** After the opening moved: its save, and, once it is over, the play state built from the picks. */
+const afterOpening = (
+  next: ShellState,
+  beforeOpening: number,
+  effects: ShellStepResult["effects"],
+): void => {
   // A game continued from inside its opening has no table yet either: it is built here the same way.
   if (openingFinishedIndex(next.openingIndex) && !next.play && next.playContent) {
     const story = next.stories.find((entry) => entry.card.id === next.boundStoryId);
@@ -467,16 +463,15 @@ const afterOpening = (next: ShellState, beforeOpening: number): 0 | 1 => {
   }
   // With no opening to play, reaching the table saves day 1: on the last setup press, or when a save
   // left in a stair its story has dropped is ended. A replay reads that save's own old stories, so
-  // it could not end the opening again (#1479).
+  // it could not end the opening again (#1479). The save is an effect of its own, not a request: the
+  // chapter card that starts in this step asks for day 0, and a step that pauses runs no loops.
   if (
     next.openingIndex !== beforeOpening &&
     (openingActiveIndex(next.openingIndex) || openingOf(next) === "none") &&
     next.activeGameId
   ) {
-    requestCheckpoint(next.activeGameId, 1);
-    return 1;
+    effects.push({ kind: "checkpoint-write", v: 1, gameId: next.activeGameId, day: 1 });
   }
-  return 0;
 };
 
 const withChosen = (chosen: string[], settingId: string): string[] =>
@@ -877,8 +872,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       const beforeOpening = next.openingIndex;
       if (endOpeningWait(next, e.waitId)) {
         bindShellState(next);
-        const openingDay = afterOpening(next, beforeOpening);
-        resumeLoopsOrPauseOffers(next, eventSeq, effects, openingDay);
+        afterOpening(next, beforeOpening, effects);
+        resumeLoopsOrPauseOffers(next, eventSeq, effects);
         clearShellState();
         effects.push({ kind: "view-refresh", v: 1 });
         return withEffects(next, effects);
@@ -1135,7 +1130,6 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     bindShellState(next);
     const top = next.loops.stack.at(-1) as LoopFrame | undefined;
 
-    let openingDay: 0 | 1 = 0;
     const facing = pressFacing(next, e.promptId, e.actionId, effects);
     if (facing === "confirmed") {
       finishFacing(next, effects);
@@ -1318,7 +1312,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           });
         }
       }
-      openingDay = afterOpening(next, beforeOpening);
+      afterOpening(next, beforeOpening, effects);
       if (local.phase === "done" && next.stage === "ended") {
         collapsePlayLoopsOnQuit(next);
         pushQuitRecord(next, effects);
@@ -1476,7 +1470,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       }
     }
 
-    resumeLoopsOrPauseOffers(next, eventSeq, effects, openingDay);
+    resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     ensureSessionHubOffers(next);
     effects.push({ kind: "view-refresh", v: 1 });

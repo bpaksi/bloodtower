@@ -173,4 +173,51 @@ describe("the opening across a restart (#1384)", () => {
       expect(Boolean(tryChapters(playOf(second.state())))).toBe(chapters !== null);
     },
   );
+
+  // Skip can beat the 1 ms wait that ends a dropped stair, and that press finds the Tower not ready.
+  it.each(["go-on-without", "quit-story"])(
+    "a Skip that pauses for the Tower still saves past the dropped stair: %s (#1479)",
+    async (leave) => {
+      let calibrated = true;
+      const host = table({}, (tower) => ({
+        ...tower,
+        snapshot: () => {
+          const now = tower.snapshot();
+          return calibrated ? now : { ...now, calibrated: { state: "known", calibrated: false } };
+        },
+      }));
+      const old = await host.boot([storyWith(undefined, CHAPTERS)]);
+      const seat = await sit(old);
+      await enter(seat, true);
+      await toOpening(old, seat);
+      await quit(seat);
+      forgetKeptOpening(host.store);
+
+      const stories = [storyWith(WORDS, CHAPTERS)];
+      const first = await host.boot(stories);
+      const firstSeat = await goOn(first, {}, true);
+      calibrated = false;
+      first.syncTowerSnapshot();
+      await first.whenIdle();
+      await firstSeat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+      expect(first.state().pause?.cause).toBe("tower-lost");
+      // The pausing step writes its own save: none is left over for a later press to write.
+      const gameId = host.store.getAutosave()?.gameId ?? "";
+      const atPause = host.store.lastCheckpoint(gameId);
+      expect(atPause?.day).toBe(1);
+      expect(JSON.parse(atPause?.stateJson ?? "{}")).toMatchObject({
+        openingIndex: OPENING_MOMENTS.length,
+      });
+      await firstSeat.act(`pause-${first.state().pauseSerial}-${leave}`, leave);
+      await endWaits(host, first);
+      if (leave === "go-on-without") await quit(firstSeat);
+
+      calibrated = true;
+      const second = await host.boot(stories);
+      await goOn(second, {}, leave === "quit-story");
+      expect(second.state().openingIndex).toBe(OPENING_MOMENTS.length);
+      expect([...host.timers].map((row) => row.waitId)).not.toContain(NO_OPENING_WAIT_ID);
+      expect(second.state().pause).toBeNull();
+    },
+  );
 });
