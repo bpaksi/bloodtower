@@ -18,6 +18,7 @@ import { VOTE_COPY } from "../board/OutcomeVote.tsx";
 import { ITEMS_EMPTY } from "../board/PartyItemsPanel.tsx";
 import { SetTheTableDevice } from "../board/SetTheTable.tsx";
 import { DeviceErrorBanner, type DeviceErrorBannerModel } from "../errors/DeviceErrorBanner.tsx";
+import { CampPicker, campSceneFor, isCampButton } from "./CampPicker.tsx";
 import { ChromeBar } from "./ChromeBar.tsx";
 import { EventChoices, eventSceneFor, isEventChoice, isFightEvent } from "./EventChoices.tsx";
 import { FallenPicker } from "./FallenPicker.tsx";
@@ -1191,6 +1192,7 @@ export function CoreDeviceScreen({
       !isEventChoice(action) &&
       !isBattleButton(action) &&
       !isTombButton(action) &&
+      !isCampButton(action) &&
       // The Tower's presses are its own screen's; Enter the Tower, outside it, stays in the list.
       !(towerSceneFor(view) && action.actionId === TOWER_ACTION_ID) &&
       action.actionId !== LAST_CHOICE_ACTION_ID &&
@@ -1212,6 +1214,8 @@ export function CoreDeviceScreen({
   const battleScene = battleSceneFor(view);
   // The Tomb (C4/12): its own presses, and the words and hero lines of the move step aside.
   const tombScene = tombSceneFor(view);
+  // A camp (MEC-028) draws its own page, as the Tomb does.
+  const campScene = campSceneFor(view);
   // The Tower (C5/07) draws its own page, as the Tomb does.
   const towerScene = towerSceneFor(view);
   // The last choice (C5/09) is a page of its own too.
@@ -1507,6 +1511,7 @@ export function CoreDeviceScreen({
   const ownHead =
     inBuilding ||
     tombScene !== null ||
+    campScene !== null ||
     towerScene !== null ||
     lastChoice !== null ||
     battleScene !== null ||
@@ -2075,6 +2080,9 @@ export function CoreDeviceScreen({
             ) : null}
             {tombScene ? (
               <TombPicker view={view} tomb={tombScene} live={live} onAct={onAct} />
+            ) : null}
+            {campScene ? (
+              <CampPicker view={view} camp={campScene} live={live} onAct={onAct} />
             ) : null}
             {towerScene ? (
               <TowerPicker view={view} tower={towerScene} live={live} onAct={onAct} />

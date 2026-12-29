@@ -65,6 +65,8 @@ import { publicMood } from "../day/mood.ts";
 import { partyIsSplit, regroupPicks, regroupQueue } from "../day/regroup.ts";
 import { splitShiftOf } from "../day/roll.ts";
 import { daysLeft } from "../day/rules.ts";
+import { CAMP_ACTION, CAMP_LOOP_ID } from "../encampment/loop.ts";
+import { campLabel, campSceneOf } from "../encampment/view.ts";
 import type { EncounterLocal } from "../encounter/loop.ts";
 import {
   COPY as BUILDING_COPY,
@@ -248,6 +250,7 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);
   if (actionId === BATTLE_ACTION) return battleLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOMB_ACTION) return tombLabel(promptId, (id) => heroName(state, id));
+  if (actionId === CAMP_ACTION) return campLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOWER_ACTION) return towerLabel(promptId);
   if (actionId === LAST_CHOICE_ACTION) {
     const scene = state.play ? ensureQuests(state.play).towerEnd : undefined;
@@ -863,6 +866,12 @@ const buildTomb = (state: ShellState): TombScene | null => {
   return tombSceneOf(state.play, state.loops.stack, (id) => heroName(state, id));
 };
 
+/** The Encampment (MEC-028): only while its loop is on the stack. */
+const buildCamp = (state: ShellState) => {
+  if (!state.play) return null;
+  return campSceneOf(state.play, state.loops.stack, (id) => heroName(state, id));
+};
+
 /** The event scene (C3/12): only while the day loop is at an event. Words come from the board. */
 const buildEvent = (state: ShellState): EventSceneView | null => {
   // A fight at the event hands the board to the battle (C4/09).
@@ -1158,6 +1167,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     event: outcome ? null : buildEvent(state),
     battle: ending ? null : buildBattle(state),
     tomb: ending ? null : buildTomb(state),
+    camp: ending ? null : buildCamp(state),
     tower: ending ? null : towerSceneOf(play, state.loops.stack, (id) => heroName(state, id)),
     ...(lastChoice ? { lastChoice } : {}),
     party: outcome ? null : buildParty(state),
@@ -1250,10 +1260,13 @@ const buildPlace = (state: ShellState): PlaceStill | null => {
   if (isOnOutcome(state.loops.stack)) return null;
   // A quest's battle hands the board from the building's picture to the battle (C4/14).
   if (state.loops.stack.some((frame) => frame.loopId === "battle")) return null;
-  // The Tomb's map and view take the whole board (C4/12), and so do the Tower's (C5/07).
+  // The Tomb's map and view take the whole board (C4/12), and so do the Tower's (C5/07) and a camp.
   if (
     state.loops.stack.some(
-      (frame) => frame.loopId === TOMB_LOOP_ID || frame.loopId === TOWER_LOOP_ID,
+      (frame) =>
+        frame.loopId === TOMB_LOOP_ID ||
+        frame.loopId === TOWER_LOOP_ID ||
+        frame.loopId === CAMP_LOOP_ID,
     )
   )
     return null;

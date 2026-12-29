@@ -193,8 +193,7 @@ const questAt = (play: PlayState, spaceId: string | undefined): string | null =>
 
 const questTypeOf = (play: PlayState, questId: string): string | null => {
   const quests = ensureQuests(play);
-  if ((quests.tombDefs ?? []).some((def) => def.id === questId)) return "tomb";
-  return null;
+  return quests.dungeonDefs?.find((def) => def.id === questId)?.type ?? null;
 };
 
 const chapterId = (play: PlayState, index: number | null): string | undefined => {

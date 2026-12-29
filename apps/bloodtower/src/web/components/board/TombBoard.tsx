@@ -573,6 +573,11 @@ function TombView({
           {live}
           <Corridors tomb={tomb} />
           <HeardCaptions tomb={tomb} waiting={waiting} />
+          {tomb.discovery ? (
+            <div className="bt-tomb-discovery" role="status">
+              <p data-tomb-line="discovery">{tomb.discovery}</p>
+            </div>
+          ) : null}
           {descent ? (
             <div className="bt-tomb-words" role="status">
               <p data-tomb-line="descent">{descent}</p>

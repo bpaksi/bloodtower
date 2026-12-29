@@ -1602,3 +1602,147 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* DEC-1048: an empty room's discovery, along the top so it never covers the listen captions. */
+.bt-tomb-discovery {
+  position: absolute;
+  /* Clear of the threat band along the top. */
+  inset: calc(56 * var(--u)) calc(16 * var(--u)) auto;
+  z-index: 3;
+  text-align: center;
+}
+
+.bt-tomb-discovery p {
+  display: inline-block;
+  padding: calc(8 * var(--u)) calc(16 * var(--u));
+  background: rgb(11 8 6 / 0.78);
+}
+
+/* --- The Encampment (MEC-028). PLACEHOLDER shapes until its paintings exist. ------------------- */
+
+.bt-camp {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#0b0d1a 0%, #171320 55%, #231a12 100%);
+  color: var(--bt-bone);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+  line-height: 1.2;
+  text-shadow: 0 2px 6px #000;
+}
+
+.bt-camp p,
+.bt-camp ul {
+  margin: 0;
+  padding: 0;
+}
+
+.bt-camp-traders {
+  position: absolute;
+  inset: auto 0 46%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: calc(90 * var(--u));
+}
+
+.bt-camp-trader {
+  position: relative;
+  width: calc(110 * var(--u));
+  height: calc(150 * var(--u));
+  border-radius: 50% 50% 12% 12% / 30% 30% 8% 8%;
+  background: #3a2b22;
+  box-shadow: 0 0 calc(30 * var(--u)) rgb(255 130 40 / 0.35);
+  transition:
+    height 0.8s ease,
+    background-color 0.8s ease;
+}
+
+.bt-camp[data-camp-mood="watching"] .bt-camp-trader {
+  height: calc(185 * var(--u));
+  background: #4a3224;
+}
+
+.bt-camp[data-camp-mood="standing"] .bt-camp-trader {
+  height: calc(260 * var(--u));
+  background: #5a2f20;
+}
+
+.bt-camp[data-camp-mood="blades"] .bt-camp-trader {
+  height: calc(280 * var(--u));
+  background: #6e2018;
+}
+
+.bt-camp[data-camp-mood="blades"] .bt-camp-trader::after {
+  content: "";
+  position: absolute;
+  inset: 8% -22% auto auto;
+  width: calc(8 * var(--u));
+  height: 75%;
+  background: #cfd6dd;
+  transform: rotate(32deg);
+}
+
+.bt-camp-fire {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  transform: translateX(-50%);
+}
+
+.bt-camp-fire span {
+  display: block;
+  height: calc(30 * var(--u));
+  width: calc(60 * var(--u));
+  border-radius: 45%;
+  background: rgb(120 70 40 / 0.25);
+}
+
+.bt-camp-fire span:nth-child(1) {
+  width: calc(50 * var(--u));
+}
+
+.bt-camp-fire span:nth-child(n + 4) {
+  width: calc(120 * var(--u));
+}
+
+.bt-camp-fire span[data-lit="true"] {
+  background: radial-gradient(#ffe08a, #e8651d 60%, #8a1e14);
+  box-shadow: 0 0 calc(40 * var(--u)) #e8651d;
+}
+
+.bt-camp-goods {
+  position: absolute;
+  inset: auto 0 13%;
+  display: flex;
+  justify-content: center;
+  gap: calc(24 * var(--u));
+  list-style: none;
+}
+
+.bt-camp-goods li {
+  padding: calc(10 * var(--u)) calc(24 * var(--u));
+  border: 2px solid #8a6a3a;
+  background: #3b1f24;
+}
+
+.bt-camp-goods li[data-gone] {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.bt-camp-words {
+  position: absolute;
+  inset: calc(56 * var(--u)) calc(40 * var(--u)) auto;
+  text-align: center;
+}
+
+.bt-camp-line {
+  font-size: max(30px, 42 * var(--u));
+  font-style: italic;
+}

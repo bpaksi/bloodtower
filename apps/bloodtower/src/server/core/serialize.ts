@@ -15,6 +15,7 @@ import {
 } from "../../engine/loops/day/clock.ts";
 import type { DayLocal } from "../../engine/loops/day/loop.ts";
 import { movesWaitFor } from "../../engine/loops/day/wait.ts";
+import { type CampLocal, restoreCampFrame } from "../../engine/loops/encampment/loop.ts";
 import {
   type PicksStore,
   picksSaved,
@@ -278,7 +279,9 @@ const readShellState = ({
               ? { ...frame, local: restoreTombFrame(frame.local as TombLocal) }
               : frame.loopId === "tower"
                 ? { ...frame, local: restoreTowerFrame(frame.local as TowerLocal) }
-                : frame,
+                : frame.loopId === "encampment"
+                  ? { ...frame, local: restoreCampFrame(frame.local as CampLocal) }
+                  : frame,
     ),
   },
   devices: new Set(row.devices),

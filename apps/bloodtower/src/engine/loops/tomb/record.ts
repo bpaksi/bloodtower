@@ -1,4 +1,5 @@
 import { tuningSchema } from "@dark-tower/pack-core";
+import { createRng } from "@dark-tower/rng";
 import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { ensureQuests, type TombDef } from "../quest/store.ts";
@@ -18,6 +19,32 @@ export type TombRecord = {
   exitFound: boolean;
   /** Battles started in this Tomb, so each deals its own. Absent in a save from before them. */
   battles?: number;
+  /**
+   * The story's discoveries dealt to empty rooms, by room id (DEC-1048). Absent when the story
+   * gives none, and in a save from before them.
+   */
+  discoveries?: Record<string, TombDiscovery>;
+};
+
+export type TombDiscovery = { caption: string; flag?: string };
+
+/**
+ * Deals the story's discoveries to nothing rooms, never the entrance, none twice. Its own seed, so
+ * the layout, the traps and the guardian are the same with or without them.
+ */
+const dealDiscoveries = (
+  seed: string,
+  layout: TombLayout,
+  found: readonly TombDiscovery[],
+): Record<string, TombDiscovery> => {
+  const rng = createRng(seed);
+  const rooms = rng.shuffle(
+    layout.rooms.filter((room) => room.id !== 0 && room.kind === "nothing"),
+  );
+  const deck = rng.shuffle([...found]);
+  return Object.fromEntries(
+    rooms.slice(0, deck.length).map((room, at) => [String(room.id), { ...deck[at]! }]),
+  );
 };
 
 /** The base tuning's `tomb` block, or an error that names the missing piece. */
@@ -46,12 +73,20 @@ export const openTomb = (
 ): TombRecord => {
   const kept = tombRecordOf(play, questId);
   if (kept) return kept;
+  const layout = buildTomb({
+    seed: `${seed}:tomb:${questId}`,
+    tuning: tombTuningFrom(play.content.tuning),
+    ...(length ? { length } : {}),
+  });
+  const config = tombDefOf(play, questId)?.config;
+  const stories = config?.type === "tomb" ? config.discoveries : undefined;
   const record: TombRecord = {
-    layout: buildTomb({
-      seed: `${seed}:tomb:${questId}`,
-      tuning: tombTuningFrom(play.content.tuning),
-      ...(length ? { length } : {}),
-    }),
+    layout,
+    ...(stories
+      ? {
+          discoveries: dealDiscoveries(`${seed}:tomb:${questId}:discoveries`, layout, stories),
+        }
+      : {}),
     level: tryChapters(play)?.foeLevel ?? 1,
     found: [0],
     cleared: [0],

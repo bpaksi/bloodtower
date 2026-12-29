@@ -219,6 +219,15 @@ const spring = (
   });
 };
 
+/** DEC-1048: a discovery's flag is set once, in the step that first clears its room. */
+const reveal = (record: TombRecord, roomId: number): void => {
+  const flag = record.discoveries?.[String(roomId)]?.flag;
+  if (!flag) return;
+  const store = ensureQuests(playState());
+  if (!store.flags.includes(flag)) store.flags.push(flag);
+  store.log.push(`flag:${flag}`);
+};
+
 /** Through a door: the Exit, the guardian's threshold, or the room behind it. */
 const enter = (local: TombLocal, direction: Direction, stance: TrapStance): TombLocal => {
   const record = recordOf(local);
@@ -240,6 +249,7 @@ const enter = (local: TombLocal, direction: Direction, stance: TrapStance): Tomb
   mark(record.found, door);
   const moved = { at: door, heard: null, clues: {} };
   if (spent || room.kind === "nothing") {
+    if (!spent) reveal(record, door);
     mark(record.cleared, door);
     return toStep(local, { kind: "room" }, moved);
   }

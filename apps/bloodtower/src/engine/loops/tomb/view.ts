@@ -92,6 +92,11 @@ export const tombSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tomb
     heroIds: [...heroIds],
     view: viewKind(local),
     roomsFound: record.found.length,
+    // DEC-1048: what this empty room tells, while the party stands in it and chooses.
+    discovery:
+      step.kind === "room" && local.at !== "exit"
+        ? (record.discoveries?.[String(local.at)]?.caption ?? null)
+        : null,
     // DEC-487: what the present heroes bring against the Undead.
     advantage: heroIds.reduce((sum, id) => {
       const clock = peekClock(play);

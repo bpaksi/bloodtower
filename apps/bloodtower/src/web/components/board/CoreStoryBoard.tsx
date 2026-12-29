@@ -19,6 +19,7 @@ import { ChanceSpin } from "./ChanceSpin";
 import { ChapterCard } from "./ChapterCard";
 import { DayBandExtras, DayPanel, ThreatBar } from "./DayPanels";
 import { DialogFrame } from "./DialogFrame";
+import { EncampmentBoard } from "./EncampmentBoard.tsx";
 import { EventScene } from "./EventScene";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HintScroll } from "./HintScroll";
@@ -144,6 +145,8 @@ export function CoreStoryBoard({
   const tomb = showMove ? (table?.tomb ?? null) : null;
   // The Tower (C5/07) takes the board the same way.
   const tower = showMove ? (table?.tower ?? null) : null;
+  // A camp (MEC-028) takes it too; its fight has the battle's own board.
+  const camp = showMove ? (table?.camp ?? null) : null;
   // The foe panel is on the board only while play runs: not in a pause, not behind a hint Scroll.
   const foePanel = battle !== null && !table?.outcome && !paused && !holding;
   // A quest in progress replaces the building's still and panel with its own scene (C3/14), and
@@ -171,7 +174,15 @@ export function CoreStoryBoard({
   // A chapter's or a seal's own painting is on the stage behind its card, so the road steps aside.
   const stagedBeat = beat !== null && /^(chapter|seal)\./.test(view.stage?.beat ?? "");
   const onRoad =
-    showMove && table !== null && !ending && !battle && !tomb && !tower && !quest && !stagedBeat;
+    showMove &&
+    table !== null &&
+    !ending &&
+    !battle &&
+    !tomb &&
+    !tower &&
+    !camp &&
+    !quest &&
+    !stagedBeat;
   // Off the road, a panel is up, and the line that says who the table waits for stands under it.
   const waiting =
     onRoad && !event && !beat && !table.virtue && !table.skullsNote && !paused && !holding;
@@ -445,6 +456,9 @@ export function CoreStoryBoard({
             }
           />
         ) : null}
+        {camp && !battle && !outcome && !paused && !holding ? (
+          <EncampmentBoard camp={camp} />
+        ) : null}
         {tower && !battle?.foe.boss && !outcome && !paused && !holding ? (
           <TowerBoard
             tower={tower}
@@ -491,6 +505,7 @@ export function CoreStoryBoard({
         !battle &&
         !tomb &&
         !tower &&
+        !camp &&
         !quest &&
         !beat &&
         !table.skullsNote &&
@@ -505,6 +520,7 @@ export function CoreStoryBoard({
         !battle &&
         !tomb &&
         !tower &&
+        !camp &&
         !paused &&
         !holding ? (
           <VirtuePanel table={table} />

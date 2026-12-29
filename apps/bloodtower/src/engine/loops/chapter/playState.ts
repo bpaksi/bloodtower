@@ -164,6 +164,7 @@ export type PlayState = {
         };
       }
     | { kind: "tomb"; groupId: string; questId: string; movesLeft: number }
+    | { kind: "encampment"; groupId: string; questId: string; movesLeft: number }
     | { kind: "tower"; groupId: string; movesLeft: number }
     | null;
   /** TEST ONLY: the next battle offers no Retreat (C4/10 EV-22), as a group with no move left. */

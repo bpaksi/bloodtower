@@ -3,6 +3,7 @@ import { BATTLE_ACTION, type BattleLocal, handleBattlePress } from "../battle/pl
 import { type ChapterLocal, handleChapterPress } from "../chapter/loop.ts";
 import type { DayLocal } from "../day/loop.ts";
 import { handleDayPress } from "../day/press.ts";
+import { CAMP_ACTION, type CampLocal, handleCampPress } from "../encampment/loop.ts";
 import type { EncounterLocal } from "../encounter/loop.ts";
 import { handleBuildingPress, handleEncounterLeave } from "../encounter/loop.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
@@ -36,6 +37,12 @@ export const updatePlayFrameOnPress = (
   if (top.loopId === "tomb") {
     // C4/06: listen, a corridor, Leave, who takes the fall and who takes the guardian's item.
     if (actionId === TOMB_ACTION) top.local = handleTombPress(top.local as TombLocal, promptId);
+    return;
+  }
+
+  if (top.loopId === "encampment") {
+    // MEC-028: a choice, Calm them, Leave, the die's face and who takes what.
+    if (actionId === CAMP_ACTION) top.local = handleCampPress(top.local as CampLocal, promptId);
     return;
   }
 

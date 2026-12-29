@@ -27,6 +27,13 @@ import {
 } from "../chapter/playState.ts";
 import { type DayLocal, parseEventChoicePrompt } from "../day/loop.ts";
 import { eventPressRefusal } from "../day/press.ts";
+import {
+  CAMP_ACTION,
+  type CampLocal,
+  endCampWait,
+  restoreCampFrame,
+  takeCampRefusal,
+} from "../encampment/loop.ts";
 import { type EncounterLocal, endBuildingWait, takeBuildingRefusal } from "../encounter/loop.ts";
 import { seedHeroSheets } from "../event/index.ts";
 import { endOpeningWait, endOutcomeWait, type GameLocal, handleGamePress } from "../game/loop.ts";
@@ -850,10 +857,13 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         return withEffects(next, effects);
       }
       const buildingEnded = endBuildingWait(next.loops.stack, e.waitId);
-      // A battle's result beat (C4/09), or a Tomb trap's (C4/12): no Next, it ends on its own wait.
+      // A battle's result beat (C4/09), a Tomb trap's (C4/12) or a camp's change (MEC-028): no
+      // Next, it ends on its own wait.
       const battleEnded =
         !buildingEnded &&
-        (endBattleWait(next.loops.stack, e.waitId) || endTombWait(next.loops.stack, e.waitId));
+        (endBattleWait(next.loops.stack, e.waitId) ||
+          endTombWait(next.loops.stack, e.waitId) ||
+          endCampWait(next.loops.stack, e.waitId));
       const chapterEnded =
         !buildingEnded && !battleEnded && endChapterWait(next.loops.stack, next.play, e.waitId);
       const outcomeEnded =
@@ -1369,6 +1379,21 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
       }
+      if (e.actionId === CAMP_ACTION) {
+        // MEC-028: a press moved temper, gold or goods, so a Continue must see it.
+        const refusal = takeCampRefusal(next.loops.stack);
+        if (refusal) {
+          effects.push({
+            kind: "press-error",
+            v: 1,
+            code: "invalid-state",
+            message: refusal,
+            deviceId: e.deviceId,
+          });
+        } else if (next.play && next.activeGameId) {
+          requestCheckpoint(next.activeGameId, next.play.dayNumber);
+        }
+      }
       if (e.actionId === TOWER_ACTION || e.actionId === LAST_CHOICE_ACTION) {
         // C5/01: as the Tomb. Entering is a group-turn press; the rest are the Tower's own.
         // C5/03: a vote taken is kept for Continue.
@@ -1427,6 +1452,8 @@ export const refreshOffersAfterRestore = (state: ShellState): ShellEffect[] => {
       frame.local = restoreBattleFrame(frame.local as BattleLocal);
     } else if (frame.loopId === "tomb") {
       frame.local = restoreTombFrame(frame.local as TombLocal);
+    } else if (frame.loopId === "encampment") {
+      frame.local = restoreCampFrame(frame.local as CampLocal);
     } else if (frame.loopId === "tower") {
       frame.local = restoreTowerFrame(frame.local as TowerLocal);
     } else if (frame.loopId === "chapter") {

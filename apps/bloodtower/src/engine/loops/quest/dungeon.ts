@@ -1,7 +1,11 @@
 import type { DungeonType } from "@dark-tower/pack-core";
 
 /** What the encounter needs to start a dungeon: the loop, which is also its menu step's kind. */
-export type DungeonLoop = { loopId: "tomb" };
+export type DungeonLoop = {
+  loopId: "tomb" | "encampment";
+  /** Without a `dungeon` block the quest keeps playing its plain scene. */
+  needsConfig?: true;
+};
 
 /**
  * The quest types that play as their own dungeon loop. A new dungeon adds its entry here, its
@@ -9,4 +13,5 @@ export type DungeonLoop = { loopId: "tomb" };
  */
 export const DUNGEON_LOOPS: Partial<Record<DungeonType, DungeonLoop>> = {
   tomb: { loopId: "tomb" },
+  encampment: { loopId: "encampment", needsConfig: true },
 };

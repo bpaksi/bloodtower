@@ -18,6 +18,7 @@ const tomb = (view: TombScene["view"], open: string[] = ["ahead"], over: object 
         questId: "barrow",
         view,
         roomsFound: 2,
+        discovery: null,
         advantage: 0,
         rooms: [
           { number: 1, x: 1, y: 3, doors: ["north"], current: false },
@@ -46,6 +47,7 @@ const tower = (view: TowerScene["view"], level: 1 | 2 | 3 = 1) =>
         level,
         levelName: (["basement", "main", "tower"] as const)[level - 1],
         roomsFound: 1,
+        discovery: null,
         rooms: [{ key: `${level}-1`, kind: "guard", current: true, cleared: false }],
         heroes: [],
       } as unknown as TowerScene,
