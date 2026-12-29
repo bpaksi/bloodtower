@@ -159,13 +159,17 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
   const tuning = manifest.tuning;
   const chapters = manifest.chapters ?? [];
   // A chapter quest with a top-level quest's id is that quest (pack-v3): it takes the top-level
-  // quest's fixed space when the chapter entry names none.
+  // quest's fixed space and dungeon block when the chapter entry names none.
   const chapterQuests = chapters.map((chapter) => ({
     ...chapter,
     quests: chapter.quests.map((quest) => {
       const top = Object.hasOwn(manifest.quests, quest.id) ? manifest.quests[quest.id] : undefined;
-      if (quest.place || !top || top.place.space === "random") return quest;
-      return { ...quest, place: { space: top.place.space, type: "wild" as const } };
+      if (!top) return quest;
+      // Lint reads the same inheritance (compiler/checks.ts), so it checks what the engine plays.
+      const dungeon = quest.dungeon ?? top.dungeon;
+      const placed = dungeon ? { ...quest, dungeon } : quest;
+      if (quest.place || top.place.space === "random") return placed;
+      return { ...placed, place: { space: top.place.space, type: "wild" as const } };
     }),
   }));
   const placements = placementsFrom(manifest);
