@@ -28,17 +28,17 @@ const pack = (merged: ReturnType<typeof mergePacks>["merged"]) =>
   merged.docs["pack.json"] as { assets: Record<string, Entry> } & Entry;
 
 describe("changesOf", () => {
-  it("names what is new, changed and removed, with what is now final first", () => {
+  it("names what is new, changed and removed", () => {
     const now = version(
       "now",
       { a: image("a.png", "final"), c: image("c.png", "draft"), d: image("d.png") },
       { "a.png": "1", "c.png": "1", "d.png": "1", "README.md": "1" },
     );
     expect(changesOf(base, now)).toEqual([
-      { key: "assets:d", what: "new", mark: "unmarked" },
-      { key: "assets:a", what: "changed", mark: "final" },
+      { key: "assets:a", what: "changed" },
       { key: "assets:b", what: "removed" },
       { key: "assets:c", what: "new" },
+      { key: "assets:d", what: "new" },
       { key: "file:README.md", what: "new" },
     ]);
   });
@@ -51,7 +51,7 @@ describe("changesOf", () => {
         ["b.png", "2"],
       ]),
     };
-    expect(changesOf(base, now)).toEqual([{ key: "assets:b", what: "changed", mark: "final" }]);
+    expect(changesOf(base, now)).toEqual([{ key: "assets:b", what: "changed" }]);
   });
 
   it("does not take the order of an entry's fields for a change", () => {
@@ -71,7 +71,7 @@ describe("mergePacks", () => {
   it("keeps what each side did to different pieces", () => {
     const mine = version(
       "mine",
-      { a: image("a.png", "final"), b: image("b.png", "final") },
+      { a: image("a.png", "draft", { prompt: "p" }), b: image("b.png", "final") },
       { "a.png": "1", "b.png": "1" },
     );
     const theirs = version(
@@ -86,17 +86,17 @@ describe("mergePacks", () => {
     const { questions, merged } = mergePacks(base, mine, theirs);
     expect(questions).toEqual([]);
     expect(pack(merged).assets).toEqual({
-      a: image("a.png", "final"),
+      a: image("a.png", "draft", { prompt: "p" }),
       b: image("b.png", "final", { lore: "x" }),
       c: image("c.png", "draft"),
     });
     expect([...merged.files.keys()].sort()).toEqual(["a.png", "b.png", "c.png"]);
   });
 
-  it("asks when a picture is approved here and its bytes change there", () => {
+  it("asks when a picture's words change here and its bytes change there", () => {
     const mine = version(
       "mine",
-      { a: image("a.png", "final"), b: image("b.png", "final") },
+      { a: image("a.png", "draft", { lore: "mine" }), b: image("b.png", "final") },
       { "a.png": "1", "b.png": "1" },
     );
     const theirs = {
@@ -112,17 +112,17 @@ describe("mergePacks", () => {
     const [question] = questions;
     expect(question).toMatchObject({
       key: "assets:a",
-      mine: { commit: "mine", files: ["a.png"], value: { status: "final" } },
-      theirs: { commit: "theirs", files: ["a.png"], value: { status: "draft" } },
+      mine: { commit: "mine", files: ["a.png"], value: { lore: "mine" } },
+      theirs: { commit: "theirs", files: ["a.png"], value: { file: "a.png" } },
     });
     if (!question) throw new Error("no question");
     const ids = { mine: question.mine.id, theirs: question.theirs.id };
     const kept = mergePacks(base, mine, theirs, { "assets:a": { keep: "mine", ...ids } });
     expect(kept.questions).toEqual([]);
-    expect(pack(kept.merged).assets.a).toMatchObject({ status: "final" });
+    expect(pack(kept.merged).assets.a).toMatchObject({ lore: "mine" });
     expect(kept.merged.files.get("a.png")).toBe("1");
     const other = mergePacks(base, mine, theirs, { "assets:a": { keep: "theirs", ...ids } });
-    expect(pack(other.merged).assets.a).toMatchObject({ status: "draft" });
+    expect(pack(other.merged).assets.a).toEqual(image("a.png", "draft"));
     expect(other.merged.files.get("a.png")).toBe("2");
     // A choice made for another version does not count.
     const newer = {
@@ -135,6 +135,25 @@ describe("mergePacks", () => {
     expect(
       mergePacks(base, mine, newer, { "assets:a": { keep: "theirs", ...ids } }).questions,
     ).toHaveLength(1);
+  });
+
+  it("asks nothing when one side changed only the old status", () => {
+    const mine = version(
+      "mine",
+      { a: image("a.png", "final"), b: image("b.png", "final") },
+      { "a.png": "1", "b.png": "1" },
+    );
+    const theirs = {
+      ...base,
+      commit: "theirs",
+      files: new Map([
+        ["a.png", "2"],
+        ["b.png", "1"],
+      ]),
+    };
+    const { questions, merged } = mergePacks(base, mine, theirs);
+    expect(questions).toEqual([]);
+    expect(merged.files.get("a.png")).toBe("2");
   });
 
   it("asks when one side removed what the other changed, and takes either answer", () => {

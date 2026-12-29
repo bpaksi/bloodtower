@@ -1,5 +1,5 @@
 // What the beat desk leaves in a pack when a beat changes (#1340): a Tower cue no beat plays any more, and
-// a mask that never got its picture. Both are drafts of nothing, and each stops a release. Pure.
+// a mask that never got its picture. Both are pieces of nothing. Pure.
 import { towerPieceSchema } from "@dark-tower/pack-core";
 import { opening } from "./names.ts";
 import { isObject } from "./objects.ts";
@@ -26,7 +26,7 @@ export function leftoversOf(
         {
           id: row.id,
           name: said ?? opening(cueName(data)) ?? cueName(data),
-          what: data.kind === "sound" ? "Tower sound, draft" : "Tower lights, draft",
+          what: data.kind === "sound" ? "Tower sound" : "Tower lights",
         },
       ];
     }

@@ -1,7 +1,7 @@
 "use client";
 
 // Takes (#1301): everything that was made or brought in for one piece. Nothing here changes the pack
-// until the author uses a take, and only the author's own approval makes a draft final (DEC-384).
+// until the author uses a take.
 import { useEffect, useRef, useState } from "react";
 import { isObject } from "../../../lib/objects.ts";
 import type { Row } from "../../../lib/rows.ts";
@@ -52,22 +52,12 @@ export function factsOfTake(take: Take, kind: string): string[] {
 }
 
 /** The pictures of the stack in the pack, laid over each other as the TV does at rest. */
-function StackProof(props: {
-  painting: string;
-  layers: string[];
-  alt: string;
-  onSeen: () => void;
-}) {
-  const seen = useRef(new Set<string>());
-  const ready = (url: string) => {
-    seen.current.add(url);
-    if (seen.current.size === new Set([props.painting, ...props.layers]).size) props.onSeen();
-  };
+function StackProof(props: { painting: string; layers: string[]; alt: string }) {
   return (
     <div className="stack-proof">
-      <TakePicture url={props.painting} alt={props.alt} onReady={() => ready(props.painting)} />
+      <TakePicture url={props.painting} alt={props.alt} />
       {props.layers.map((url) => (
-        <TakePicture key={url} url={url} alt="" onReady={() => ready(url)} />
+        <TakePicture key={url} url={url} alt="" />
       ))}
     </div>
   );
@@ -97,9 +87,8 @@ export function Takes(props: {
   );
   const marks = useMarks(ctx.packId, row.key);
   const actions = useTakeActions({ ctx, row, title: name, saveEntry: props.saveEntry });
-  const { asset, exact, stacked } = actions;
+  const { asset, stacked } = actions;
   const [picked, setPicked] = useState<string | null>(null);
-  const [seen, setSeen] = useState("");
   const [comparing, setComparing] = useState(false);
   const [arriving, setArriving] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -108,7 +97,6 @@ export function Takes(props: {
   }, [comparing, arriving]);
   const take =
     takes.find((item) => item.id === picked) ?? takes.find((item) => item.now) ?? takes.at(-1);
-  const proof = take?.now ? exact : null;
   const layers =
     stacked && Array.isArray(asset.stack)
       ? asset.stack.flatMap((layer: unknown) =>
@@ -140,8 +128,8 @@ export function Takes(props: {
   const large = (item: Take) => {
     if (item.missing)
       return <p className="desk-note refused">Its file is gone from this computer.</p>;
-    const url = proof ?? item.url;
-    if (sound) return <SoundPlayer takes={takes} take={item} exact={exact} onOpened={setSeen} />;
+    const url = item.url;
+    if (sound) return <SoundPlayer takes={takes} take={item} />;
     if (item.now && layers.length > 0)
       return (
         <StackProof
@@ -149,10 +137,9 @@ export function Takes(props: {
           painting={url}
           layers={layers}
           alt={item.name}
-          onSeen={() => setSeen(url)}
         />
       );
-    return <TakePicture key={url} url={url} alt={item.name} onReady={() => setSeen(url)} />;
+    return <TakePicture key={url} url={url} alt={item.name} />;
   };
 
   return (
@@ -231,7 +218,7 @@ export function Takes(props: {
         <section className="take-now" aria-label={take.name}>
           {large(take)}
           {props.bedMs !== undefined && !take.missing && (
-            <BedJoin key={take.url} url={proof ?? take.url} clipMs={props.bedMs} />
+            <BedJoin key={take.url} url={take.url} clipMs={props.bedMs} />
           )}
           {factsOfTake(take, row.detail ?? "").map((fact) => (
             <p key={fact} className="meta">
@@ -281,18 +268,7 @@ export function Takes(props: {
                 disabled={ctx.busy}
                 onClick={() => use(take)}
               >
-                Use as draft
-              </button>
-            )}
-            {take.now && actions.editable && row.status === "draft" && (
-              <button
-                type="button"
-                className="pill-button strong"
-                // Only what was seen or could be heard can be approved.
-                disabled={ctx.busy || !proof || seen !== proof}
-                onClick={() => void actions.approve()}
-              >
-                Approve as final
+                Use this take
               </button>
             )}
             {take.now && stacked && actions.editable && (

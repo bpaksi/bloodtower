@@ -17,7 +17,7 @@ export const ORIGINS = ["base", "extended", "overridden", "story"] as const;
 /** Where a row's value comes from, seen from the open pack. */
 export type Origin = (typeof ORIGINS)[number];
 
-export const STATUSES = ["missing", "draft", "final"] as const;
+export const STATUSES = ["missing", "ready"] as const;
 export type Status = (typeof STATUSES)[number];
 
 export type Mode = "base" | "story";
@@ -137,13 +137,13 @@ function assetFacts(
       if (needsFile && asset.file === undefined) {
         return { kind: "atomic", detail: asset.kind, variants: 0, status: "missing" };
       }
-      return { kind: "atomic", detail: asset.kind, variants: 1, status: asset.status ?? "final" };
+      return { kind: "atomic", detail: asset.kind, variants: 1, status: "ready" };
     }
     case "pool":
       return {
         kind: "pool",
         variants: asset.refs.length,
-        status: asset.refs.length === 0 ? "missing" : "final",
+        status: asset.refs.length === 0 ? "missing" : "ready",
       };
     case "composite":
     case "timeline":
@@ -155,7 +155,7 @@ function assetFacts(
         character: speaker?.character,
         mood: speaker?.mood,
         variants: 1,
-        status: broken ? "missing" : "final",
+        status: broken ? "missing" : "ready",
       };
     }
   }
@@ -287,7 +287,7 @@ function characterRows(input: RowInput, assets: Map<string, Owned<SourceAsset>>)
         character: id,
         mood: moods.length > 0 ? moods.join(", ") : undefined,
         variants: portraits.length,
-        status: portraits.length === 0 ? "missing" : "final",
+        status: portraits.length === 0 ? "missing" : "ready",
         media: first ? mediaOf(first.value, first.owner) : undefined,
         value,
         ...placementOf(input, "characters", id),
@@ -339,7 +339,7 @@ function questRows(input: RowInput): Row[] {
         detail: value.type,
         character: value.boss,
         variants: value.scene === undefined ? 0 : 1,
-        status: value.scene === undefined ? "missing" : "final",
+        status: value.scene === undefined ? "missing" : "ready",
         value,
         ...placementOf(input, "quests", id),
       },
@@ -435,7 +435,7 @@ function beatFacts(
         ...(character === undefined ? {} : { key: `characters:${speaker}` }),
         type: character === undefined ? "missing" : "character",
         detail: "character",
-        status: portraits.length === 0 ? "missing" : "final",
+        status: portraits.length === 0 ? "missing" : "ready",
         character: speaker,
         direct: false,
       });

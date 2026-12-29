@@ -5,7 +5,6 @@ import type { Mode, Row } from "../lib/rows.ts";
 import { call, type Notice } from "./api.ts";
 
 export type StudioContext = {
-  revisions?: Record<string, string> | undefined;
   packId: string;
   mode: Mode;
   busy: boolean;
@@ -32,7 +31,7 @@ export type DraftRequest = {
   tags?: AssetTags | undefined;
 };
 
-/** Add a draft asset (a dropped file). Always a draft (DEC-384). */
+/** Add an asset (a dropped file). */
 export async function addDraft(ctx: StudioContext, draft: DraftRequest): Promise<void> {
   const form = new FormData();
   form.set("pack", ctx.packId);

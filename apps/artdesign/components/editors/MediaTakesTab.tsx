@@ -501,7 +501,7 @@ const freeAssetId = (rows: readonly Row[], stem: string): string => {
   return id;
 };
 
-/** Upload or drop one file: it becomes a new draft asset (DEC-384), never a final one. */
+/** Upload or drop one file: it becomes a new asset. */
 function UploadDrop(props: {
   ctx: EditorContext;
   kinds: readonly string[];
@@ -598,7 +598,7 @@ function UploadDrop(props: {
             </label>
           )}
           <button type="button" disabled={ctx.busy || id.trim() === ""} onClick={add}>
-            Add upload as draft
+            Add upload
           </button>
         </div>
       )}
@@ -608,7 +608,7 @@ function UploadDrop(props: {
 
 /**
  * One asset's media work: its takes, upload or drop, and GameArt. Render, Redo, Concept Lab, the AI
- * prompt draft and the confirmed Approve to final are the row studio, which shows under this tab.
+ * prompt draft and more are the row studio, which shows under this tab.
  */
 export function MediaTakesTab(props: {
   ctx: EditorContext;
@@ -625,7 +625,7 @@ export function MediaTakesTab(props: {
         file: string | undefined;
         rejects: readonly string[];
         render: (file: string) => ReactNode;
-        onChange: (next: { file: string | undefined; rejects: string[]; draft: boolean }) => void;
+        onChange: (next: { file: string | undefined; rejects: string[] }) => void;
       }
     | undefined;
   /** A new asset exists: put it where the editor wants it. */
@@ -670,7 +670,7 @@ export function MediaTakesTab(props: {
       />
       {added && (
         <p className="small" role="status">
-          Added {added.id} as a draft.{" "}
+          Added {added.id}.{" "}
           <a href={`/?${new URLSearchParams({ pack: ctx.packId, row: `assets:${added.id}` })}`}>
             Open {added.id}
           </a>
@@ -685,7 +685,6 @@ export function MediaTakesTab(props: {
                     ...(takes.file === undefined ? [] : [takes.file]),
                     ...takes.rejects.filter((file) => file !== added.file),
                   ],
-                  draft: true,
                 });
               }}
             >
@@ -699,12 +698,12 @@ export function MediaTakesTab(props: {
           <a href={`/?${new URLSearchParams({ pack: ctx.packId, row: ctx.row.key })}`}>
             Open {ctx.row.id} on its own
           </a>{" "}
-          to use Render, Redo and Approve to final.
+          to use Render and Redo.
         </p>
       )}
       {!nested && props.dirty && ctx.row.section === "assets" && (
         <p className="muted small" role="note">
-          Save or discard first to use Render, Redo and Approve to final.
+          Save or discard first to use Render and Redo.
         </p>
       )}
     </div>

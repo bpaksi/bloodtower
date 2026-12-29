@@ -56,7 +56,7 @@ const cutOut = () =>
 const field = (prompt: string, name: string) =>
   new RegExp(`^${name}: (\\S+)`, "m").exec(prompt)?.[1] ?? "";
 
-test("a picture saved from a web page becomes a draft only when it is used", async ({ page }) => {
+test("a picture saved from a web page reaches the pack only when it is used", async ({ page }) => {
   await openPicture(page);
   const words = dock(page).getByRole("textbox", { name: "What to make" });
   await words.fill("The herald, close, at dusk");
@@ -74,20 +74,21 @@ test("a picture saved from a web page becomes a draft only when it is used", asy
     .last()
     .click();
   await expect(dock(page).getByText("smaller than the TV's 1920 × 1080")).toBeVisible();
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
-  await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
-  const changed = Object.entries(pack().assets).filter(
-    ([id, value]) =>
-      JSON.stringify(value) !== JSON.stringify(JSON.parse(String(before)).assets[id]),
-  );
-  expect(changed).toHaveLength(1);
-  expect(changed[0]?.[1]).toMatchObject({ status: "draft" });
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
+  const changes = () =>
+    Object.entries(pack().assets).filter(
+      ([id, value]) =>
+        JSON.stringify(value) !== JSON.stringify(JSON.parse(String(before)).assets[id]),
+    );
+  await expect.poll(() => changes().length).toBe(1);
+  const changed = changes();
+  expect(changed[0]?.[1]).not.toHaveProperty("status");
   // The typed words were never saved, so they are still here.
   await tab(page, "Make").click();
   await expect(words).toHaveValue("The herald, close, at dusk");
 });
 
-test("a stack of 4 comes back with one paste, as one draft take", async ({ page }) => {
+test("a stack of 4 comes back with one paste, as one take", async ({ page }) => {
   await openPicture(page);
   const painting = await picture("#345", 1920, 1080);
   await dock(page)
@@ -98,8 +99,7 @@ test("a stack of 4 comes back with one paste, as one draft take", async ({ page 
     .getByRole("button", { name: /^Take \d+$/ })
     .last()
     .click();
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
-  await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
   await tab(page, "Make").click();
   await dock(page).getByRole("textbox", { name: "What to make" }).fill("The well at dusk");
   await dock(page).getByRole("button", { name: "Stack of 4" }).click();
@@ -137,7 +137,7 @@ test("a stack of 4 comes back with one paste, as one draft take", async ({ page 
   await dock(page).getByRole("button", { name: "See the takes" }).click();
   await expect(list).toHaveCount(had + 1);
   await list.last().click();
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
   await expect(dock(page).getByText(`A stack of 4: ${names.join(", ")}`)).toBeVisible();
   await expect
     .poll(() =>
@@ -145,7 +145,7 @@ test("a stack of 4 comes back with one paste, as one draft take", async ({ page 
         (asset) => (asset as { stack?: unknown[] }).stack?.length === 4,
       ),
     )
-    .toEqual([expect.objectContaining({ status: "draft" })]);
+    .toEqual([expect.objectContaining({ file: expect.any(String) })]);
 });
 
 test("a painting is taken apart, and its stack is used and taken off again", async ({ page }) => {
@@ -163,8 +163,7 @@ test("a painting is taken apart, and its stack is used and taken off again", asy
     .getByRole("button", { name: /^Take \d+$/ })
     .last()
     .click();
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
-  await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
 
   await tab(page, "Make").click();
   await dock(page).getByRole("textbox", { name: "What to make" }).fill("The well at dusk");
@@ -207,10 +206,9 @@ test("a painting is taken apart, and its stack is used and taken off again", asy
     .getByRole("button", { name: /^Take \d+$/ })
     .last()
     .click();
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
   await expect(dock(page).getByText("A stack of 3: Sky, Middle, Front")).toBeVisible();
   // Approving waits until the painting and all three images have been shown.
-  await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
   await expect(page.locator(".stack-mark").first()).toBeVisible();
 
   // Its images are listed from front to back, and one can be hidden, replaced or made again alone.

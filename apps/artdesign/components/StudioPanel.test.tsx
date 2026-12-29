@@ -55,7 +55,7 @@ it("adds each file to the asset it is named after, with a voice line's timing", 
     target: { files: names.map((name) => new File(["x"], name)) },
   });
   const result = await screen.findByRole("region", { name: "Added files" });
-  expect(result.textContent).toContain("1 added (draft), 1 failed, 1 skipped.");
+  expect(result.textContent).toContain("1 added, 1 failed, 1 skipped.");
   expect(result.textContent).toContain("GF_STUDIO sage-portrait.png: it is final");
   expect(result.textContent).toContain("holiday.png: no asset");
   expect(sent).toEqual([

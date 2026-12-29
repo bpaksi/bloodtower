@@ -1,10 +1,7 @@
 // `pnpm beat show|add|check` (#1315), on copies of the fixture packs.
-import { execFileSync } from "node:child_process";
 import {
-  chmodSync,
   cpSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -13,8 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addPiece, draftGuard, runBeat, soundMs } from "../index.ts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { addPiece, runBeat, soundMs } from "../index.ts";
 import { loadStudioPack } from "../pack.ts";
 
 const FIXTURE = resolve(import.meta.dirname, "../../../../../packs/fixture");
@@ -120,7 +117,7 @@ describe("beat show", () => {
 });
 
 describe("beat add", () => {
-  it("adds a picture as a draft, and gives it the rest of the beat", async () => {
+  it("adds a picture, and gives it the rest of the beat", async () => {
     edit((pack) => {
       const clips = pack.assets["tl.crossroads"]?.clips ?? [];
       Object.assign(clips.find((one) => one.id === "post") as Json, { durationMs: 4000 });
@@ -131,9 +128,9 @@ describe("beat add", () => {
       ...["--beat", "crossroads", "--at", "7s"],
     );
     expect([code, err]).toEqual([0, ""]);
-    expect(out).toMatch(/draft {2}painting\.dusk \(image, \d+ × \d+\)/);
+    expect(out).toMatch(/painting\.dusk \(image, \d+ × \d+\)/);
     const asset = read().assets["painting.dusk"];
-    expect(asset).toMatchObject({ status: "draft", kind: "image" });
+    expect(asset).toMatchObject({ kind: "image" });
     expect(existsSync(join(story, String(asset?.file)))).toBe(true);
     expect(clip("painting-dusk")).toMatchObject({
       track: "picture",
@@ -154,12 +151,10 @@ describe("beat add", () => {
       ...layer(1, "name=Sky;travel=0.02"),
       ...layer(2, "name=Mist;travel=0.05;drift=0.01"),
       ...layer(3, "name=Post;travel=0.2"),
-      // The fixture's pictures have no status, which counts as final.
-      "--final",
     );
     expect([code, err]).toEqual([0, ""]);
     const asset = read().assets["painting.crossroads"];
-    expect(asset?.status).toBe("draft");
+    expect(asset?.status).toBeUndefined();
     expect(asset?.stack.map((one) => [one.name, one.travel])).toEqual([
       ["Sky", 0.02],
       ["Mist", 0.05],
@@ -187,7 +182,7 @@ describe("beat add", () => {
     );
     expect(rain).toMatchObject({ code: 0, err: "" });
     expect(clip("amb-rain")).toMatchObject({ track: "ambience", startMs: 1000, durationMs: 3200 });
-    expect(read().assets["amb.rain"]?.status).toBe("draft");
+    expect(read().assets["amb.rain"]?.file).toBeDefined();
   });
 
   it("refuses a bad clip by the compiler's own rule, and leaves the pack as it was", async () => {
@@ -228,20 +223,16 @@ describe("beat add", () => {
     expect([text(), files()]).toEqual(before);
   });
 
-  it("replaces an approved piece only with --final", async () => {
+  it("replaces any piece, keeping the old file, and writes no status", async () => {
     edit((pack) => {
       Object.assign(pack.assets["painting.crossroads"] as Json, { status: "final" });
     });
-    const args = [
-      ...["add", "story", "painting.crossroads"],
-      ...["--file", join(MEDIA, "painting.crossroads.png")],
-    ];
-    const before = text();
-    expect((await beat(...args)).code).toBe(1);
-    expect(text()).toBe(before);
-    expect((await beat(...args, "--final")).code).toBe(0);
-    // Even then it is a draft: only Bob approves (DEC-384).
-    expect(read().assets["painting.crossroads"]?.status).toBe("draft");
+    const before = read().assets["painting.crossroads"] as Json;
+    const file = join(MEDIA, "painting.crossroads.png");
+    expect((await beat("add", "story", "painting.crossroads", "--file", file)).code).toBe(0);
+    const asset = read().assets["painting.crossroads"];
+    expect(asset?.status).toBeUndefined();
+    expect(asset?.rejects).toContain(before.file);
   });
 
   it.each([
@@ -252,7 +243,7 @@ describe("beat add", () => {
       "a caption for a clip that is already there",
       [
         ...["painting.crossroads", "--file", join(MEDIA, "painting.crossroads.png")],
-        ...["--beat", "crossroads", "--caption", "no.such", "--final"],
+        ...["--beat", "crossroads", "--caption", "no.such"],
       ],
       1,
       /PS-BEAT-\d: a row and a caption are for a new clip/,
@@ -280,95 +271,11 @@ describe("beat check", () => {
 
   it("leaves out what is about another beat", async () => {
     edit((pack) => {
-      Object.assign(pack.assets["painting.ch1-the-roads"] as Json, { status: "draft" });
-      Object.assign(pack.assets["chapter-win.01~vo-01"] as Json, { status: "draft" });
+      Object.assign(pack.assets["painting.ch1-the-roads"] as Json, { file: "assets/gone.png" });
+      Object.assign(pack.assets["chapter-win.01~vo-01"] as Json, { file: "assets/gone.m4a" });
     });
-    const { code, out } = await beat("check", "story", "crossroads");
-    expect(code).toBe(0);
-    expect(out).toContain("painting.ch1-the-roads");
+    const { out } = await beat("check", "story", "crossroads");
     expect(out).not.toContain("chapter-win.01");
-  });
-});
-
-describe("the draft guard", () => {
-  /** An unlisted picture, a new final one, a new draft and an old picture with another file. */
-  const change = () => {
-    edit((pack) => {
-      const file = "assets/painting.crossroads.png";
-      const image = { type: "atomic", kind: "image", file };
-      Object.assign(pack.assets, {
-        "painting.no-status": { ...image },
-        "painting.approved": { ...image, status: "final" },
-        "painting.new-draft": { ...image, status: "draft" },
-      });
-    });
-    cpSync(LINE, join(story, "assets", "chapter-win.01~vo-01.m4a"));
-    writeFileSync(join(story, "assets", "chapter-win.03~vo-01.m4a"), "another take");
-  };
-  const expected = {
-    refused: ["chapter-win.03~vo-01", "painting.no-status"],
-    finals: ["painting.approved"],
-  };
-  const ids = async (since: string) => {
-    const { refused, finals } = await draftGuard(story, since, root);
-    return {
-      refused: refused.map((item) => item.id).sort(),
-      finals: finals.map((item) => item.id),
-    };
-  };
-
-  it("compares with a folder", async () => {
-    cpSync(story, join(root, "earlier"), { recursive: true });
-    expect(await ids("earlier")).toEqual({ refused: [], finals: [] });
-    change();
-    expect(await ids("earlier")).toEqual(expected);
-    const { code, out } = await beat("check", "story", "crossroads", "--since", "earlier");
-    expect(code).toBe(1);
-    expect(out).toMatch(/error {2}assets\.painting\.no-status .*no status/);
-    expect(out).toMatch(/final {2}assets\.painting\.approved/);
-  });
-
-  it("compares with a commit, from a folder inside the repository", async () => {
-    // A commit hook names its own repository in these.
-    const env = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
-    );
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
-        cwd: root,
-        env,
-        stdio: "pipe",
-      });
-    git("init", "-q");
-    git("add", ".");
-    git("commit", "-q", "-m", "first");
-    expect(await ids("HEAD")).toEqual({ refused: [], finals: [] });
-    change();
-    expect(await ids("HEAD")).toEqual(expected);
-    await expect(ids("no-such-commit")).rejects.toMatchObject({ code: "PS-BEAT-4" });
-    await expect(ids("--output=x")).rejects.toMatchObject({ code: "PS-BEAT-4" });
-
-    // A git that gets no names to read has no pipe to close early, which was an EPIPE now and then.
-    const bin = join(root, "bin");
-    mkdirSync(bin);
-    writeFileSync(
-      join(bin, "git"),
-      [
-        "#!/bin/sh",
-        'case "$*" in *--stdin-paths*) ;; *)',
-        '  [ -c /dev/stdin ] || { echo "stdin is a pipe" >&2; exit 1; } ;;',
-        "esac",
-        `PATH='${process.env.PATH}' exec git "$@"`,
-        "",
-      ].join("\n"),
-    );
-    chmodSync(join(bin, "git"), 0o755);
-    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
-    try {
-      expect(await ids("HEAD")).toEqual(expected);
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 });
 
@@ -433,7 +340,7 @@ it("takes a recording's map and times off with it, and asks for a look at a mout
   writeFileSync(join(story, "assets", "line.mouth.json"), "{}");
   writeFileSync(join(root, "new.wav"), wav(900));
   const id = "chapter-card.01~vo-01";
-  const { code, err } = await beat("add", "story", id, "--file", join(root, "new.wav"), "--final");
+  const { code, err } = await beat("add", "story", id, "--file", join(root, "new.wav"));
   expect(err).toBe("");
   expect(code).toBe(0);
   const line = read().assets[id];

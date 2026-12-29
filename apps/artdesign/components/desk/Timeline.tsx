@@ -271,7 +271,7 @@ export function Timeline(props: {
         <span className="clip-name">
           {name}
           {untimed && <small>Not timed</small>}
-          {state && state !== "final" && <small>{STATE_NAMES[state].toLowerCase()}</small>}
+          {state && state !== "ready" && <small>{STATE_NAMES[state].toLowerCase()}</small>}
         </span>
         {images > 1 && <i className="stack-mark" title={`A stack of ${images} images`} />}
       </button>

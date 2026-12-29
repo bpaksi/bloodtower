@@ -113,7 +113,7 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .agents/skills/plan-run/SKILL.md           # forgekit: work the latest `Plan:` milestone in parallel through T3 (PLAN-FORMAT.md beside it)
 .agents/skills/stitch/SKILL.md             # third-party: drives the `stitch` CLI (Stitch designs, DESIGN.md); project bound in .stitch.json
 .agents/skills/scrollytelling/SKILL.md     # third-party: guidance for scroll-driven pages (layout patterns, accessibility, performance)
-.agents/skills/bt-assets/SKILL.md             # Bloodtower: how a story's media is made in T3 and taken in and approved in ArtDesign
+.agents/skills/bt-assets/SKILL.md             # Bloodtower: how a story's media is made in T3 and taken in by ArtDesign
 .agents/skills/beat-research/SKILL.md         # Bloodtower: choose references for one piece of a beat, from the prompt ArtDesign copies
 .agents/skills/beat-make/SKILL.md             # Bloodtower: take a painting apart into a stack, or make a voice, music or ambience
 .agents/skills/beat-build/SKILL.md            # Bloodtower: build a whole beat in its pack, with ArtDesign closed
@@ -133,14 +133,14 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 | root | `pnpm build` | builds every app |
 | root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json` (see Parallel work) |
 | root | `pnpm card-id <PREFIX> [count]` | reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
-| root | `pnpm beat show <pack> [beat] [--base <folder>] [--json]` | One beat of a Source Pack folder in story order: words, clips with their times, and what is missing or a draft. A story needs `--base` |
-| root | `pnpm beat add <pack> <asset id> --file <file> [--kind <kind>] [--layer …] [--beat <beat> --at 3s]` | Copies a file into the pack as a draft take, and places it on the beat's timeline at its measured length. Never writes to a story's base pack, and never `final` |
+| root | `pnpm beat show <pack> [beat] [--base <folder>] [--json]` | One beat of a Source Pack folder in story order: words, clips with their times, and what is missing. A story needs `--base` |
+| root | `pnpm beat add <pack> <asset id> --file <file> [--kind <kind>] [--layer …] [--beat <beat> --at 3s]` | Copies a file into the pack as a take, and places it on the beat's timeline at its measured length. Never writes to a story's base pack |
 | root | `pnpm beat effect <pack> <beat> <kind> --picture <clip> [--place …] [--mask <id>] [--at 3s] …` | Puts light, mist, fire, sparks, water, a figure or bats on a picture of the beat, for as long as that picture or for a time of its own |
-| root | `pnpm beat tower <pack> <beat> <cue id> --at 3s [--for 5s] [--sound n \| --sequence <name> \| --lights <file>]` | Puts a Tower cue on the beat. A new cue is a draft, and one that is there is never changed. Nothing is sent to a Tower |
+| root | `pnpm beat tower <pack> <beat> <cue id> --at 3s [--for 5s] [--sound n \| --sequence <name> \| --lights <file>]` | Puts a Tower cue on the beat. A cue that is there is never changed. Nothing is sent to a Tower |
 | root | `pnpm beat ending <pack> <beat> hold \| loop \| go-to <beat> [--in crossfade --in-for 1s]` | What happens at the end of the beat |
-| root | `pnpm beat check <pack> [beat] [--since <commit or folder>]` | The compiler's rules on one beat. `--since` refuses new media and Tower cues with no status, and lists what is newly final |
+| root | `pnpm beat check <pack> [beat]` | The compiler's rules on one beat |
 | root | `pnpm beat shots <pack> <beat> [--at 0s,3.5s] [--out <folder>] [--size 1280x720]` | Pictures of a beat at chosen moments, one sheet of them, and `shots.json` saying what was on show, which effects were drawn and how the beat ends. Tower clips are only listed |
-| root | `pnpm pack:lint <pack folder>` | checks one pack. A story's media is made in T3, then taken in and approved in ArtDesign (`bt-assets` skill). |
+| root | `pnpm pack:lint <pack folder>` | checks one pack. A story's media is made in T3, then taken in by ArtDesign (`bt-assets` skill). |
 | root | `pnpm cleanup:worktrees [--apply]` | report the local worktrees and branches whose work is on `origin/main`; with `--apply` remove them (see §8) |
 | root | `pnpm land <branch>` | optional local recheck: rebase on `main`, rerun `pnpm check`, fast-forward the local `main`. Not the merge path; PRs are. Refuses inside an agent session. |
 | root | `pnpm -F <app> <script>` | one app's script (same as running it inside the app folder) |
@@ -149,10 +149,10 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 ## Asset check
 
 Explicit maintenance only; read-only, no commands that write:
-- The packs live in their own repos: `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula`. Read each repo's `pack.json` (with `gh`, read-only) and list the assets whose status isn't `final`. The status is the one artdesign's list shows ([`apps/artdesign/lib/rows.ts`](../apps/artdesign/lib/rows.ts)): `missing` (an atomic asset with no file, an empty pool, a character with no portrait), `draft`, or `final`.
+- The packs live in their own repos: `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula`. Read each repo's `pack.json` (with `gh`, read-only) and list the assets that are missing. The state is the one artdesign's list shows ([`apps/artdesign/lib/rows.ts`](../apps/artdesign/lib/rows.ts)): `missing` (an atomic asset with no file, an empty pool, a character with no portrait) or `ready`.
 - Group them by pack and asset type (for example "Base pack hero portraits"), not one issue per asset. For each group, check whether an open `kind:art` or `kind:story` issue already covers it, and file only the groups none covers. Pictures and voiced lines are `kind:art` for Illusionist; a line with no final text is `kind:story` for Loremaster first.
 - Assets blocked on Bob's art hold get `plan:hitl`. Dracula waits for 1.2 (DEC-812), so its assets don't go into the 1.0 plan.
-- Only Bob sets an asset to `final` (Gamefoundry's Approve, DEC-384). A PR that adds or makes an asset leaves it `draft` or `missing`.
+- There is no approval step ([design decision 0008](../design/decisions/0008-no-approval.md)). An asset with a file is done until play testing says otherwise.
 
 ## App README template
 
@@ -290,7 +290,7 @@ Branch protection on `main` requires the `check` status and an up-to-date branch
 
 **Pack repos (issue #1002).** The three pack repos, `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula`, have no pull requests (Bob, 2026-12-25: "we can't do PRs for the packs"). Work goes straight to each pack's `main`:
 
-- **What runs.** On every push to a pack's `main`, its `.github/workflows/check.yml` calls bloodtower's reusable `.github/workflows/pack-check.yml`: Gitleaks 8.30.1 with bloodtower's `.gitleaks.toml`, then `pnpm pack:check`. It uses the game and the base pack as they are on `main` now (#1358), so a change in the game can turn a pack's check red. A full commit SHA in `bloodtower-ref` or `base-ref` pins one. A draft passes on a push. The push is compared with the last version whose check passed: new or changed media with no status counts as final, so it fails, and keeps failing until it has a status. What is newly final is listed. A pull request, for the few still open, gets the release check. ArtDesign shows the result in its Publish panel. While a pack repo is private on the free GitHub plan nothing can stop a push that fails, so run the check before you push: `pnpm pack:check <pack folder> [--base <base pack folder>] --drafts --since origin/main`. Without `--drafts` it is the release check.
+- **What runs.** On every push to a pack's `main`, its `.github/workflows/check.yml` calls bloodtower's reusable `.github/workflows/pack-check.yml`: Gitleaks 8.30.1 with bloodtower's `.gitleaks.toml`, then `pnpm pack:check`. It uses the game and the base pack as they are on `main` now (#1358), so a change in the game can turn a pack's check red. A full commit SHA in `bloodtower-ref` or `base-ref` pins one. A pull request, for the few still open, gets the release check. ArtDesign shows the result in its Publish panel. While a pack repo is private on the free GitHub plan nothing can stop a push that fails, so run the check before you push: `pnpm pack:check <pack folder> [--base <base pack folder>] --drafts`. Without `--drafts` it is the release check.
 - **The file in each pack.** The name `check` matters: ArtDesign asks for it. The base pack leaves out `with` and `secrets`. The secret is a read-only deploy key of the base pack repo, needed while that repo is private.
 
   ```yaml
@@ -311,7 +311,7 @@ Branch protection on `main` requires the `check` status and an up-to-date branch
         base-deploy-key: ${{ secrets.BASE_PACK_DEPLOY_KEY }}
   ```
 
-- **Who changes a pack.** Bob, in ArtDesign, where opening a pack gets the newest version and **Publish** puts the changes on `main` ([ArtDesign](../apps/artdesign/README.md#getting-and-publishing-a-pack)), and agents when their task needs it. An agent pulls first (`git pull --ff-only`), runs `pnpm pack:check`, commits, and pushes with `git push origin main`. Agents add pictures and sounds as drafts; only Bob makes one final (DEC-384), and a release refuses drafts. Nobody reviews a change first, so a mistake is undone with a new commit.
+- **Who changes a pack.** Bob, in ArtDesign, where opening a pack gets the newest version and **Publish** puts the changes on `main` ([ArtDesign](../apps/artdesign/README.md#getting-and-publishing-a-pack)), and agents when their task needs it. An agent pulls first (`git pull --ff-only`), runs `pnpm pack:check`, commits, and pushes with `git push origin main`. What is on `main` is what plays; a release refuses what is missing. Nobody reviews a change first, so a mistake is undone with a new commit.
 - **What stays refused.** A force push, a reset or deletion of a pack's `main`, and an agent merging a pull request. The guards `no-main-commit` and `no-agent-merge` know a pack by the address of its `origin`, and allow plain lines only (`.agents/hooks/pack-work.mjs`): `git …`, `git -C <folder> …`, or one `cd <full path> &&` first, with everyday options and no variables, comments, loops or subshells. Anything else is judged as in this repo. A commit message with unusual characters goes in a file (`git commit -F`). The game's own `main` still changes only by merged PR.
 
 ### 5. Evidence per batch

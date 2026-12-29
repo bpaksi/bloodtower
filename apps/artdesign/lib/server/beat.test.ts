@@ -4,11 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AuthoringOp, BeatOp } from "../authoring.ts";
 import { GfError } from "../errors.ts";
-import { APPROVE_CONFIRM, approveAsset } from "./approve.ts";
 import { applyAuthoring, parseOp } from "./authoring.ts";
 import { timelineId } from "./beat.ts";
 import { openWorkspace } from "./packs.ts";
-import { releaseSnapshot } from "./review.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
 
 const beats = [
@@ -161,7 +159,6 @@ it("takes only new, empty pieces, under ids nobody has", async () => {
   for (const pieces of [
     { "../up": { type: "atomic", kind: "image" } },
     { fresh: { type: "atomic", kind: "image", file: "img/x.png" } },
-    { fresh: { type: "atomic", kind: "image", status: "final" } },
     { fresh: { type: "chain", steps: [] } },
   ])
     expect(await save(pieces)).toBe("GF_BAD_REQUEST");
@@ -405,16 +402,15 @@ describe("a Tower cue (#1340)", () => {
   const again = (ref: string, pieces = {}) =>
     apply(save({ ref: "beat.arrive", timeline: lit(ref), pieces }));
 
-  it("is written as a draft with its beat, and only when the Tower knows it", async () => {
+  it("is written with its beat, and only when the Tower knows it", async () => {
     await first();
     expect(base().assets["beat.arrive.tower-a"]).toEqual(cue(LIT));
     for (const wrong of [
-      cue(LIT, { status: "final" }),
       cue({ kind: "lights", sequence: "disco" }),
       cue({ kind: "sound", sound: 114 }),
       cue({ kind: "drums", top: "north" }),
       cue(LIT, { file: "x.ogg" }),
-      { type: "atomic", kind: "tower_cue", status: "draft", cue: "battle-flash" },
+      { type: "atomic", kind: "tower_cue", cue: "battle-flash" },
     ])
       expect(
         await refused(save({ ref: "beat.arrive", pieces: { "beat.arrive.tower-b": wrong } })),
@@ -429,32 +425,11 @@ describe("a Tower cue (#1340)", () => {
     expect(base().assets["beat.arrive"].clips[1].ref).toBe("beat.arrive.tower-a");
   });
 
-  it("is approved or removed, and then stops no release", async () => {
+  it("is removed once nothing names it", async () => {
     await first();
     await again("beat.arrive.tower-b", { "beat.arrive.tower-b": cue(HOWL) });
-    const look = async () => {
-      const found = await releaseSnapshot(await openWorkspace(packs.config, "base"));
-      return {
-        revisions: found.revisions,
-        drafts: found.errors.flatMap(({ code, path }) =>
-          code === "asset-draft" && path.includes("tower-") ? [path] : [],
-        ),
-      };
-    };
-    const { revisions, drafts } = await look();
-    expect(drafts).toEqual(["assets.beat.arrive.tower-a", "assets.beat.arrive.tower-b"]);
-    const row = "assets:beat.arrive.tower-b";
-    const approve = (revision: string | undefined) =>
-      approveAsset(packs.config, "base", row, APPROVE_CONFIRM, revision);
-    // Another cue's revision, or one from before a change in another window.
-    expect(await messageOf(() => approve(revisions["assets:beat.arrive.tower-a"]))).toContain(
-      "GF_APPROVE_CONFIRM",
-    );
-    await approve(revisions[row]);
-    expect(base().assets["beat.arrive.tower-b"].status).toBe("final");
     await remove("beat.arrive.tower-a");
     expect(base().assets["beat.arrive.tower-a"]).toBeUndefined();
-    expect((await look()).drafts).toEqual([]);
   });
 
   it("is not saved onto a beat after it was removed, and the clip is named", async () => {
@@ -520,7 +495,7 @@ describe("a Tower cue (#1340)", () => {
 
   it("is the only kind that can be removed, with an empty mask", async () => {
     change(packs.baseDir, (raw) => {
-      raw.assets.done = cue(LIT, { status: "final" });
+      raw.assets.done = { type: "atomic", kind: "image", file: "img/done.png" };
       raw.assets.water = { type: "atomic", kind: "image", mask_of: "keep-bg" };
       raw.assets.drawn = { type: "atomic", kind: "image", mask_of: "keep-bg", file: "img/m.png" };
     });

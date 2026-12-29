@@ -5,7 +5,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PUT as entryPut } from "../../app/api/entry/route.ts";
-import { POST as approvePost } from "../../app/api/studio/approve/route.ts";
 import { POST as studioPost } from "../../app/api/studio/route.ts";
 import { POST as takePost } from "../../app/api/studio/take/route.ts";
 import { GfError } from "../errors.ts";
@@ -92,7 +91,7 @@ describe("write routes compile on save", () => {
     expect(existsSync(manifest("ruined-keep"))).toBe(true);
   });
 
-  it("the studio route compiles after a redo, and the approve route needs confirmation", async () => {
+  it("the studio route compiles after a redo", async () => {
     useEnv();
     vi.spyOn(console, "error").mockImplementation(() => {});
     const redo = await studioPost(
@@ -108,13 +107,7 @@ describe("write routes compile on save", () => {
     expect(body.result).toMatchObject({ id: "keep-bg", rejected: "img/keep.png" });
     expect(body.compile.status).not.toBe("off");
     const story = JSON.parse(readFileSync(join(packs.storyDir, "pack.json"), "utf8"));
-    expect(story.assets["keep-bg"].status).toBe("draft");
-
-    const refused = await approvePost(
-      request("POST", { pack: "ruined-keep", row: "assets:keep-bg" }),
-    );
-    expect(refused.status).toBe(403);
-    expect((await refused.json()).error.code).toBe("GF_APPROVE_CONFIRM");
+    expect(story.assets["keep-bg"].redo).toBe("brighter");
   });
 
   it("a take from a file is written, compiled and answered; a form without one is refused", async () => {
@@ -126,13 +119,11 @@ describe("write routes compile on save", () => {
       return takePost(new Request("http://artdesign.test/api", { method: "POST", body: form }));
     };
     const file = new File([new Uint8Array(png(1920, 1080))], "keep.png");
-    const made = await send({ pack: "ruined-keep", id: "keep-bg", file, final: "true" });
+    const made = await send({ pack: "ruined-keep", id: "keep-bg", file });
     expect(made.status).toBe(200);
     const body = await made.json();
     expect(body.take).toMatchObject({ id: "keep-bg" });
     expect(body.compile.status).toBe("ok");
-    const again = await send({ pack: "ruined-keep", id: "keep-bg", file, final: "yes" });
-    expect(again.status).toBe(400);
     expect((await send({ pack: "ruined-keep", id: "keep-bg" })).status).toBe(400);
     const huge = new File([new Uint8Array(51 * 1024 * 1024)], "keep.png");
     const refused = await send({ pack: "ruined-keep", id: "keep-bg", file: huge });

@@ -352,7 +352,7 @@ export function FocusEditor(props: {
   );
 }
 
-// The Row studio (Render, Redo, the confirmed Approve to final) is the shell's section under this
+// The Row studio (Render, Redo, the glow mask) is the shell's section under this
 // inspector. With tabs it belongs to Media & Takes, and waits while there are unsaved changes.
 const CSS = `
 .inspector-col:has(> .focus-editor) { display: flex; flex-direction: column; }

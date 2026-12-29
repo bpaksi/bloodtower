@@ -15,7 +15,7 @@ const mask = { type: "atomic", kind: "image", mask_of: "art.fire" };
 it("takes a draft Tower cue and a mask with no picture, and nothing else", () => {
   expect(isRemovable(cue)).toBe(true);
   expect(isRemovable(mask)).toBe(true);
-  expect(isRemovable({ ...cue, status: "final" })).toBe(false);
+  expect(isRemovable({ ...cue, status: "final" })).toBe(true);
   expect(isRemovable({ ...cue, tower: undefined })).toBe(false);
   expect(isRemovable({ ...mask, file: "images/a.png" })).toBe(false);
   expect(isRemovable({ type: "atomic", kind: "image" })).toBe(false);
@@ -34,8 +34,8 @@ it("lists only the open pack's own that no beat plays, by name", () => {
     row("m", mask),
   ];
   expect(leftoversOf(rows, new Set(["played"]), () => "The fire")).toEqual([
-    { id: "a", name: "Shadow Wolves", what: "Tower sound, draft" },
-    { id: "b", name: expect.stringContaining("74"), what: "Tower sound, draft" },
+    { id: "a", name: "Shadow Wolves", what: "Tower sound" },
+    { id: "b", name: expect.stringContaining("74"), what: "Tower sound" },
     { id: "m", name: "Mask for The fire", what: "No picture yet" },
   ]);
 });

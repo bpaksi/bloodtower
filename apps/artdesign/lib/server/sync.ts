@@ -68,7 +68,6 @@ const nothing = (pack: string): SyncState => ({
   seen: null,
   waiting: 0,
   moved: false,
-  unmarked: [],
   trouble: null,
   baseChanges: 0,
 });
@@ -128,7 +127,6 @@ export async function lookAt(dir: string, pack: string): Promise<SyncState> {
 /** Bring one folder up to date when nothing in it is unpublished. */
 async function refresh(dir: string, pack: string, keep?: string): Promise<SyncState> {
   let moved = false;
-  let unmarked: string[] = [];
   let trouble: Trouble | null = null;
   try {
     await serialize(async () => {
@@ -154,7 +152,6 @@ async function refresh(dir: string, pack: string, keep?: string): Promise<SyncSt
           if (!(await clean())) return;
           await moveTo(dir, from, to);
           moved = true;
-          unmarked = await unmarkedIn(dir, from, to);
         });
       }
     }
@@ -162,19 +159,12 @@ async function refresh(dir: string, pack: string, keep?: string): Promise<SyncSt
     trouble = troubleOf(error, `get the newest ${pack}`);
   }
   const now = await lookAt(dir, pack);
-  return { ...now, moved, unmarked, trouble: trouble ?? now.trouble };
+  return { ...now, moved, trouble: trouble ?? now.trouble };
 }
-
-/** Media that is newer in `to` and has no status: the game takes it for final (DEC-384). */
-export const unmarkedIn = async (dir: string, from: string, to: string): Promise<string[]> =>
-  changesOf(await versionAt(dir, from), await versionAt(dir, to))
-    .filter((change) => change.mark === "unmarked")
-    .map((change) => change.key);
 
 const withBase = (own: SyncState, base: SyncState | null): SyncState => ({
   ...own,
   moved: own.moved || base?.moved === true,
-  unmarked: [...own.unmarked, ...(base?.unmarked ?? [])],
   trouble:
     own.trouble ??
     (base?.trouble ? { ...base.trouble, message: `The base pack: ${base.trouble.message}` } : null),

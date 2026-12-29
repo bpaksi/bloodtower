@@ -34,7 +34,7 @@ export async function placeTakes(
         { flag: "wx" },
       );
       piece.file = `media/${basename(dir)}/${name}`;
-      piece.status = "draft";
+      delete piece.status;
     }
     await write();
   } catch (error) {

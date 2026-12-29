@@ -1,4 +1,4 @@
-// Drop-in and brainstormed assets: always drafts (DEC-384), story mode writes only the story pack,
+// Drop-in and brainstormed assets: story mode writes only the story pack,
 // ids are checked against everything the pack can see, and a failed pack write leaves no file.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,7 +44,6 @@ describe("addDraftAsset", () => {
     expect(json(packs.baseDir).assets["ghost-knight"]).toEqual({
       type: "atomic",
       kind: "portrait",
-      status: "draft",
       file: "portraits/ghost-knight.png",
     });
     expect(existsSync(join(packs.baseDir, "portraits/ghost-knight.png"))).toBe(true);
@@ -56,14 +55,14 @@ describe("addDraftAsset", () => {
     });
   });
 
-  it("is a draft even when the request smuggles a status", async () => {
+  it("writes no status even when the request smuggles one", async () => {
     await addDraftAsset(packs.config, "base", {
       id: "line-2",
       kind: "caption",
       text: "Hail.",
       status: "final",
     } as never);
-    expect(json(packs.baseDir).assets["line-2"].status).toBe("draft");
+    expect(json(packs.baseDir).assets["line-2"].status).toBeUndefined();
   });
 
   it("appends a brainstormed variant to the story's own pool, leaving base alone", async () => {
@@ -74,7 +73,7 @@ describe("addDraftAsset", () => {
       pool: "assets:greetings",
     });
     const story = json(packs.storyDir);
-    expect(story.assets["keep-greet-2"]).toMatchObject({ kind: "caption", status: "draft" });
+    expect(story.assets["keep-greet-2"]).toMatchObject({ kind: "caption" });
     expect(story.assets.greetings.refs).toEqual(["keep-bg", "keep-greet-2"]);
     baseUnchanged();
   });
@@ -103,7 +102,7 @@ describe("addDraftAsset", () => {
     }
     // `constructor` is a valid id; `own()` keeps it from matching Object.prototype.
     await addDraftAsset(packs.config, "base", { id: "constructor", kind: "sfx" });
-    expect(json(packs.baseDir).assets.constructor).toMatchObject({ status: "draft" });
+    expect(json(packs.baseDir).assets.constructor).toMatchObject({ kind: "sfx" });
   });
 
   it("refuses an inherited base row as the pool in story mode and writes nothing", async () => {

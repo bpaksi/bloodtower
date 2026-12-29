@@ -553,7 +553,7 @@ export function rowsOfBeat(timeline: BeatTimeline, assets: Assets): TimelineRow[
   });
 }
 
-export type PieceState = "missing" | "draft" | "final";
+export type PieceState = "missing" | "ready";
 
 /** A clip's state, from what it plays. A movement has none of its own. */
 export function stateOfClip(
@@ -569,9 +569,5 @@ export function stateOfClip(
   const states = refsOfClip(clip).map(stateOf);
   // Most effects are drawn by the player and play no file.
   if (clip.track === "visual" && states.length === 0) return null;
-  return states.includes("missing") || states.length === 0
-    ? "missing"
-    : states.includes("draft")
-      ? "draft"
-      : "final";
+  return states.includes("missing") || states.length === 0 ? "missing" : "ready";
 }

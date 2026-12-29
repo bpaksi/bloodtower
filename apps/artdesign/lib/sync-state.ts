@@ -5,10 +5,6 @@ export type Change = {
   /** `assets:<id>`, `characters:<id>`, `beats:<id>`, `overrides.assets:<id>`, `setting:<name>` or `file:<path>`. */
   key: string;
   what: "new" | "changed" | "removed";
-  /** Now final, or media with no status, which the game takes for final (DEC-384). */
-  mark?: "final" | "unmarked" | undefined;
-  /** It had no status before either, and still has none. */
-  stillUnmarked?: true | undefined;
 };
 
 /** One side of a question: what the piece is there. */
@@ -48,8 +44,6 @@ export type SyncState = {
   waiting: number;
   /** The folder was brought up to date just now. */
   moved: boolean;
-  /** Pieces that came from GitHub with no status: the game takes them for final. */
-  unmarked: string[];
   trouble: Trouble | null;
   /** How many changes of a story's base are not published. */
   baseChanges: number;

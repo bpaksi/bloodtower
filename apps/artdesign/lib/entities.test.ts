@@ -114,7 +114,7 @@ describe("missingCount", () => {
         row("assets"),
         row("characters"),
         row("quests"),
-        { section: "assets", status: "draft", readOnly: false },
+        { section: "assets", status: "ready", readOnly: false },
         row("beats", { readOnly: true }),
         row("assets", { suppressed: true }),
         row("assets", { readOnly: true }),

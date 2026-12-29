@@ -202,7 +202,7 @@ export const cameraMoveSchema = z
   });
 export type CameraMove = z.infer<typeof cameraMoveSchema>;
 
-/** An asset's review state (R-AST-ORG-7). A missing status is `final`. */
+/** The old review mark. Packs still carry it; nothing reads or writes it (decision 0008). */
 export const assetStatusSchema = z.enum(["draft", "final"]);
 export type AssetStatus = z.infer<typeof assetStatusSchema>;
 
@@ -217,8 +217,7 @@ const talkFields = {
 };
 
 /**
- * Source atomic: authoring fields (`prompt`, `lore`, `status`, `redo` notes and rejected draft
- * files) allowed; the file may not exist yet. The compiler strips every authoring field.
+ * Source atomic: authoring fields (`prompt`, `lore`, `redo` notes and rejected files) allowed; the file may not exist yet. The compiler strips every authoring field.
  */
 export const sourceAtomicSchema = z
   .strictObject({
@@ -250,8 +249,8 @@ export const sourceAtomicSchema = z
 
 /**
  * Runtime atomic: no authoring text; media is always a relative file.
- * `status: "draft"` is retained only in dev compiles so runtime gates (such as `shell.intro`)
- * can fall back while any piece is still a draft; final assets and release compiles omit it.
+ * `missing` is set only by a dev compile, so `shell.intro` can fall back. `status` is kept so a
+ * manifest compiled before decision 0008 still loads.
  */
 export const runtimeAtomicSchema = z
   .strictObject({
@@ -262,6 +261,7 @@ export const runtimeAtomicSchema = z
     cue: z.string().min(1).optional(),
     tower: towerPieceSchema.optional(),
     status: assetStatusSchema.optional(),
+    missing: z.literal(true).optional(),
     camera: cameraMoveSchema.optional(),
     stack: stackSchema.optional(),
     mask_of: assetIdSchema.optional(),

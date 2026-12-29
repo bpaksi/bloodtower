@@ -72,7 +72,7 @@ describe("publishing", () => {
     });
     const state = await lookPack(at.config, "base");
     expect(state.changes).toEqual([
-      { key: "assets:door", what: "changed", mark: "final" },
+      { key: "assets:door", what: "changed" },
       { key: "assets:welcome", what: "changed" },
       { key: "assets:well", what: "new" },
     ]);
@@ -142,9 +142,9 @@ describe("publishing", () => {
     expect(second.questions[0]?.theirs.value).toMatchObject({ text: "Theirs, again." });
   });
 
-  it("never puts an approval on a picture its author has not seen", async () => {
+  it("never puts the author's words on a picture they have not seen", async () => {
     at.author.edit((pack) => {
-      pack.assets.door.status = "final";
+      pack.assets.door.lore = "Mine";
     });
     at.other.write("img/door.png", picture("another door"));
     at.other.push();
@@ -157,7 +157,7 @@ describe("publishing", () => {
     expect(await bytes("mine")).toEqual(picture("door"));
     expect(await bytes("theirs")).toEqual(picture("another door"));
     await publish(keep("theirs", questions));
-    expect(onGitHub().assets.door.status).toBe("draft");
+    expect(onGitHub().assets.door.lore).toBeUndefined();
     await settled();
   });
 
@@ -217,14 +217,14 @@ describe("publishing", () => {
     const shown = await seen();
     const first = await publish({}, shown);
     at.author.edit((pack) => {
-      pack.assets.door.status = "final";
+      pack.assets.door.lore = "A late save.";
     });
     const second = await publish(keep("mine", first.questions), shown);
     expect(second.outcome).toBe("changed");
-    expect(onGitHub().assets.door.status).toBe("draft");
+    expect(onGitHub().assets.door.lore).toBeUndefined();
     // Without a save, the list that was sent still stands, though its commit is made by now.
     at.author.edit((pack) => {
-      pack.assets.door.status = "draft";
+      delete pack.assets.door.lore;
     });
     expect(await publish(keep("mine", first.questions), shown)).toMatchObject({
       outcome: "published",
@@ -315,26 +315,6 @@ describe("a publish that cannot be done", () => {
     at.other.push();
     expect(await publish()).toMatchObject({ outcome: "published" });
     await settled();
-  });
-
-  it("refuses the author's own picture with no status, and only names somebody else's", async () => {
-    newPicture(at.author, "well");
-    expect((await lookPack(at.config, "base")).changes).toEqual([
-      { key: "assets:well", what: "new", mark: "unmarked" },
-    ]);
-    await expect(publish()).rejects.toMatchObject({
-      code: "GF_SYNC_CHECK",
-      message: expect.stringContaining("well"),
-    });
-    at.author.edit((pack) => {
-      pack.assets.well.status = "draft";
-    });
-    newPicture(at.other, "gate");
-    at.other.push();
-    expect(await publish()).toMatchObject({
-      outcome: "published",
-      state: { unmarked: ["assets:gate"] },
-    });
   });
 
   it("refuses a picture that would not go through Git LFS", async () => {

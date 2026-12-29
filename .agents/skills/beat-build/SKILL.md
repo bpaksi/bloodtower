@@ -6,10 +6,10 @@ allowed-tools: Bash, Read, Write
 
 # Beat build
 
-You build one beat in a pack folder. It opens in ArtDesign like any other, where Bob listens, changes and approves. Works on any provider, with ArtDesign closed.
+You build one beat in a pack folder. It opens in ArtDesign like any other, where Bob listens and changes it. Works on any provider, with ArtDesign closed.
 
-- **Every piece you add is a draft.** Only Bob approves. Never use `--final`, and never write `"status": "final"`.
-- **Never change what is approved:** no words of a line, no recording, no final picture. A piece with no `status` counts as approved. A new version gets an id of its own.
+- **There is no approval** (decision 0008). What you push is what plays. Never write a `status`.
+- **Keep what the pack already has:** do not reword a line, or drop one from a beat, unless Bob asked for it. A new version gets an id of its own.
 - **Add no story facts.** What the pack does not say, you do not know.
 - Never write to a story's base pack.
 - **Nothing you do reaches the Tower.** You write its cues down, and Bob plays them in ArtDesign. Never call ArtDesign's `/api/tower`.
@@ -41,9 +41,9 @@ pnpm -s beat check "$PACK" "$BEAT" --base "$BASE"
 node "$S/beat.mjs" lengths "$PACK" "$BEAT" --base "$BASE"
 ```
 
-`show` gives the context, the style, what plays and what is missing. Then, in `pack.json`, read the beat's chapter, scene or quest, and the `lore` and `prompt` of each piece it plays. Look at every picture with Read. A picture of one colour or a few pixels is a placeholder, even when it says final: count it as missing.
+`show` gives the context, the style, what plays and what is missing. Then, in `pack.json`, read the beat's chapter, scene or quest, and the `lore` and `prompt` of each piece it plays. Look at every picture with Read. A picture of one colour or a few pixels is a placeholder: count it as missing.
 
-Tell the author in a few lines what the beat has, what is approved and what it lacks.
+Tell the author in a few lines what the beat has, what it lacks.
 
 ## 2. Context and style
 
@@ -57,7 +57,7 @@ Show a table, a row for each piece, with its time and where it comes from: `in t
 |---|---|---|---|---|
 | Picture | 0 s | 16 s | The Tower road, from black | in the pack |
 | Movement | 0 s | 16 s | A slow drift right | |
-| Line | 2.5 s | 12.8 s | "Open the sealed gate…" | in the pack, approved |
+| Line | 2.5 s | 12.8 s | "Open the sealed gate…" | in the pack |
 | Ambience | 0 s | 16 s | Wind and a low drone | in the pack |
 
 Timing that works:
@@ -65,7 +65,7 @@ Timing that works:
 - Let the picture be seen for 1.5 to 3 seconds before the first line, and stay 2 to 4 seconds after the last one.
 - A voiced line lasts as long as its recording. A caption alone stays up for 50 ms a character, and at least 2.5 seconds.
 - Movement is slow: 10 seconds or more for a whole drift.
-- Nothing approved is left out, and approved lines keep their order.
+- No line the beat has is left out, and they keep their order.
 
 Go on without waiting, unless something is paid or the story does not say what happens.
 
@@ -88,7 +88,7 @@ pnpm -s beat add "$PACK" painting.tower-road --kind image --file "$PAINTING" --b
 ```
 
 - **What stands on the ground has a `foot`,** the height where it touches it, from 0 at the top to 1 at the bottom, and no `travel`. The ground has `ground=<top>:<far>:<near>`: it moves `far` at the height `top` and above, and `near` at the bottom edge. A sky or a hill far behind has a `travel`, no more than `far`. Things that stand at different depths are different images, but **what is joined stays in one image**: a wall and its gate cut apart open a gap as they move. `stack.py` takes the same `ground`, `foot` and `travel` in its outlines, so its pictures to look at move as the beat will.
-- **A final painting that you take apart is not changed.** Add a new image with an id of its own, such as `painting.tower-road`, with the same painting as its `--file`.
+- **A painting that you take apart is not changed.** Add a new image with an id of its own, such as `painting.tower-road`, with the same painting as its `--file`.
 - A stack is made by Claude Opus. On another model, leave the painting whole, move it whole, and name the stack as missing.
 - **Paid** is a voice, music or ambience, and any other tool that charges. Show the price of everything together, wait for a yes, and never run a failed one again by yourself.
 - What nobody can make now is `missing`: leave it out of the timeline and give its prompt at the end. Never fill the place with something that does not suit.
@@ -124,7 +124,7 @@ node "$S/beat.mjs" put "$PACK" "$BEAT" "$OUT/beat.json" --base "$BASE"
 - `pieces` holds the `prompt` and `lore` of each file you added, and any new caption: `"cap.gate": { "kind": "caption", "text": "…" }`, at most 120 characters.
 - A beat that was a `chain` or a `composite` gets its own timeline, `beat.<beat>`. The older one stays in the pack. A beat that draws one of several needs `"ref"`, the one you mean.
 - Effects, Tower cues and the ending may be in here, or go in one at a time with [the commands below](#6-effects-the-tower-and-the-ending).
-- It refuses a change to anything approved, and what the compiler would refuse, and then writes nothing. Correct `beat.json` and run it again. Never go round it by editing `pack.json`.
+- It refuses what the compiler would refuse, and then writes nothing. Correct `beat.json` and run it again. Never go round it by editing `pack.json`.
 
 Every track, field and rule is in decisions [0006](../../../design/decisions/0006-beat-timeline-and-media.md) and [0007](../../../design/decisions/0007-living-beats.md). The ones used most:
 
@@ -143,7 +143,7 @@ Each command saves once, or says why not and changes nothing.
 pnpm -s beat effect "$PACK" "$BEAT" mist --picture road --over 1 --place 0:0.6:1:0.4 --color "#6b6254" --base "$BASE"
 # From 4 s until the picture ends, or --for 3s.
 pnpm -s beat effect "$PACK" "$BEAT" light --picture road --mask mask.road-lamp --at 4s --base "$BASE"
-# A new cue, always a draft. A cue that is there needs only its id and --at.
+# A new cue. A cue that is there needs only its id and --at.
 pnpm -s beat tower "$PACK" "$BEAT" tower.far-wolves --at 3s --sound 74 --base "$BASE"
 pnpm -s beat tower "$PACK" "$BEAT" tower.dread --at 6s --for 4s --sequence dungeonIdle --base "$BASE"
 pnpm -s beat ending "$PACK" "$BEAT" go-to chapter-4 --in crossfade --in-for 1s --base "$BASE"
@@ -160,7 +160,7 @@ pnpm -s beat ending "$PACK" "$BEAT" go-to chapter-4 --in crossfade --in-for 1s -
 | `bats` | nothing | `--every` |
 
 - `--over` is the image of the stack it is in front of, from 0 at the back. Without it, it is in front of everything. A fire that stands on the ground goes over the ground's image, so a near tree still passes in front of it.
-- `--place` is `x:y:width:height`, as shares of the picture from its top left corner. `--strength 1` and `--speed 1` are the approved look.
+- `--place` is `x:y:width:height`, as shares of the picture from its top left corner. `--strength 1` and `--speed 1` are the usual look.
 - **A mask is made for one painting,** and goes in with `pnpm beat add … --kind image --mask-of <painting>`. How to draw one, and how to lift a fire, is in [beat-make](../beat-make/SKILL.md).
 - **The Tower** has 113 sounds and its own light sequences, or lights by name in a file with `--lights`. A sound has no known length, so its clip only marks the start; leave 1.5 s before the next one. Two light cues cannot be on at once. You cannot hear a sound or see a light, so say that somebody has to choose it by ear.
 - **The ending:** `hold` stops the camera while the effects and the ambience go on, which suits a beat that waits for the players. `loop` starts again. `go-to` plays another beat, which has to be a timeline.
@@ -173,7 +173,7 @@ pnpm -s beat shots "$PACK" "$BEAT" --base "$BASE" --out "$OUT/shots" --at 0.9s,1
 git -C "$PACK" diff --stat
 ```
 
-`check` has to end with `0 errors` and list nothing as newly final. Take shots inside every transition (the first half of `through-black` is black), in every line and at both ends of a movement. The list and the sheet name each effect that is on, and say `NOT DRAWN` with the reason when one was not: then you have not seen it. Open the sheet with Read, then each shot that matters at full size. Look for:
+`check` has to end with `0 errors`. Take shots inside every transition (the first half of `through-black` is black), in every line and at both ends of a movement. The list and the sheet name each effect that is on, and say `NOT DRAWN` with the reason when one was not: then you have not seen it. Open the sheet with Read, then each shot that matters at full size. Look for:
 
 - a line that hides a face or the thing the beat is about,
 - an edge, a hole or a double at the ends of a movement,
@@ -185,15 +185,15 @@ Correct it and look again. Stop after three rounds and say what is still wrong. 
 
 ## 8. Put it on the pack's `main`
 
-The packs have no pull requests (`docs/sdlc.md`, Pack repos). Commit only the beat's own files, everything new as a draft. `git status --short` must then print nothing: the check reads the folder, and the push sends only what is committed. Then, one command at a time and with the full path written out, because the guards refuse a variable here:
+The packs have no pull requests (`docs/sdlc.md`, Pack repos). Commit only the beat's own files. `git status --short` must then print nothing: the check reads the folder, and the push sends only what is committed. Then, one command at a time and with the full path written out, because the guards refuse a variable here:
 
 ```bash
 git -C /full/path/to/the/worktree pull --rebase origin main
-pnpm pack:check /full/path/to/the/worktree --base /full/path/to/its/base --drafts --since origin/main
+pnpm pack:check /full/path/to/the/worktree --base /full/path/to/its/base --drafts
 git -C /full/path/to/the/worktree push origin HEAD:main
 ```
 
-The check has to pass and list nothing as newly final. If the push is refused because `main` moved, start again at the pull. If the pull finds a conflict, stop and say so: somebody changed the same beat, or another one, because all beats are in one `pack.json`. Never force a push.
+The check has to pass. If the push is refused because `main` moved, start again at the pull. If the pull finds a conflict, stop and say so: somebody changed the same beat, or another one, because all beats are in one `pack.json`. Never force a push.
 
 A pack in this repository, such as `packs/workshop`, is not one of these. It changes by pull request, like all else here.
 
@@ -202,7 +202,7 @@ Bob sees it when the pack is next opened in ArtDesign, which gets the newest ver
 ## 9. Your answer
 
 1. The sheet of shots, as a picture, and the beat in one or two sentences.
-2. What you added, each a **draft**, and what you left as it was.
+2. What you added, and what you left as it was.
 3. What is missing, each with the prompt to make it from.
 4. **"I have not heard any sound."** Then where to listen first: the first line, and each bed under it.
 5. How long it took, and what was paid.

@@ -403,8 +403,10 @@ export function LocationEditor(props: {
                 onError={ctx.notify}
               />
             ),
-            onChange: ({ file, rejects, draft: isDraft }) => {
-              const next: Atomic = { ...draft, status: isDraft ? "draft" : draft.status };
+            onChange: ({ file, rejects }) => {
+              const next: Atomic = { ...draft };
+              delete next.status;
+              delete next.redo;
               if (file === undefined) delete next.file;
               else next.file = file;
               if (rejects.length > 0) next.rejects = rejects;

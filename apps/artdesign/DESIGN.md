@@ -31,7 +31,7 @@ The approved mockup is [docs/mockups/beat-desk.html](docs/mockups/beat-desk.html
 
 ### Effects you see, and the end
 
-An effect belongs to one picture and has a row under it. It starts as long as its picture. The panel shows only what the kind takes, and **a change shows while the beat plays**: the playhead goes on, and one drag of a slider is one step to undo. A place is a box on the painting, moved by mouse or arrow keys. A mask is a piece of its own, with Make, Takes and approval like any picture, and it is shown in red over its painting. What stands on the ground moves with the ground and says so.
+An effect belongs to one picture and has a row under it. It starts as long as its picture. The panel shows only what the kind takes, and **a change shows while the beat plays**: the playhead goes on, and one drag of a slider is one step to undo. A place is a box on the painting, moved by mouse or arrow keys. A mask is a piece of its own, with Make and Takes like any picture, and it is shown in red over its painting. What stands on the ground moves with the ground and says so.
 
 A **foe layer** belongs to one picture too, and is opened from it like a transition (#1435; Bob's ruling 5a on #1405, 2026-12-27). It has no row of its own, because it lasts as long as its picture. The foe is moved on the live TV, so its shadow, its light and the images nearer than it are always seen. Which foe and which room the TV shows is only for looking: it makes no step to undo and is never saved, and a stand-in is called one.
 
@@ -43,7 +43,7 @@ What a player flagged in the game stands where the work is done: a number on the
 
 ### The Tower and the TV
 
-**Publish** stands in the header first, with the number of changes that are not on GitHub (#1358). Its panel is a list by the pieces' own names, never of files or commits, and what needs the author stands first: no status, then now final. A piece that changed here and on GitHub is shown twice, side by side, and nothing is published until each has a choice. Git's own words are under Details.
+**Publish** stands in the header first, with the number of changes that are not on GitHub (#1358). Its panel is a list by the pieces' own names, never of files or commits, and what needs the author stands first. A piece that changed here and on GitHub is shown twice, side by side, and nothing is published until each has a choice. Git's own words are under Details.
 
 **Tower** stands in the header before GameFoundry, with its state in words. Its panel connects it, sets the TV delay and the volume, and tests the delay. Nothing physical happens without a press there or on Play. Without a Tower, the Tower row says "Skipped: no Tower connected" and the beat plays as before. The Tower has two rows, **Tower lights** and **Tower sounds**, so neither hides the other. A light clip is chosen on an unrolled Tower that also shows what the beat lights at the playhead; a pattern whose movement ArtDesign does not know is named, never invented. A sound is chosen from all of them, with the author's note before an AI's words, and an unknown length reads "Not timed", never zero. **Try it on the Tower** sends one clip at one press. **Full screen**, beside Play, opens the beat alone in its own window: black around it, no controls and no pointer while it plays, and nothing written over the picture.
 
@@ -70,9 +70,9 @@ Approved by Bob on 2026-12-23 ([#1237](https://github.com/bpaksi/bloodtower/issu
 The measure: a solo designer sits down, enters a creative flow and makes a finished piece without thinking like a software engineer.
 
 - **Story order, plain names.** Only a piece that needs the author carries a mark, and the next one leads. The dense list stays one search away.
-- **Machine words stay in Details.** IDs, inheritance, compile and raw data are closed until asked for. `e2e/journey.spec.ts` takes an empty beat to approved, with GameFoundry and without it, and fails on an ID, a path, a code or JSON on screen. An error keeps its code after its sentence (decision 0003).
+- **Machine words stay in Details.** IDs, inheritance, compile and raw data are closed until asked for. `e2e/journey.spec.ts` takes an empty beat to finished, with GameFoundry and without it, and fails on an ID, a path, a code or JSON on screen. An error keeps its code after its sentence (decision 0003).
 - **No interface colour.** Hue belongs to the art. Status is the one exception, and each state also has its word. The accent stays for focus rings.
-- **Sound is a piece too**, with its words or its waveform where the picture would be. Takes play at their own level, because that is what an approval is for. Played equally loud, louder takes are turned down, never up. A take that cannot be measured says so and still plays.
+- **Sound is a piece too**, with its words or its waveform where the picture would be. Takes play at their own level, because that is what choosing one is for. Played equally loud, louder takes are turned down, never up. A take that cannot be measured says so and still plays.
 - **GameFoundry has no console.** It appears as references and sounds, where the work needs them. When it stops, the pinned references, the words and every take stay.
 - **Say what is true.** A stand-in never reads as finished, a simulated answer is labelled, and a preview says when it differs from what players see.
 
@@ -83,7 +83,7 @@ The measure: a solo designer sits down, enters a creative flow and makes a finis
 
 ## Solo workspace
 
-Start with the open pack and its work. Offer Resume only for an existing row, group waiting drafts by owner, and keep the library searchable. The home inspector lists release blockers with a time of check. A local preview can succeed while release still has blockers.
+Start with the open pack and its work. Offer Resume only for an existing row, and keep the library searchable. The home inspector lists release blockers with a time of check. A local preview can succeed while release still has blockers.
 
 Let the work fill the center. In a narrow window put the stage first. Keep search visible and tuck additional filters behind one disclosure. Draft review uses a stable viewing area, a choice of light and dark backgrounds and one explicit decision per take. Preserve the way back to the story.
 
@@ -144,8 +144,7 @@ Status tones are for status only, never decoration. Each state reads as its tone
 | State | Value | Design system token |
 | --- | --- | --- |
 | `missing`, errors | `#FFB4AB` | `error` |
-| `draft` | `#FFB867` | `tertiary` |
-| `final`, success | `#4CB782` | None: the design system defines no success colour |
+| `ready`, success | `#4CB782` | None: the design system defines no success colour |
 
 ### Typography
 
@@ -318,8 +317,8 @@ Gamefoundry helps in context and stays out of the way.
 
 - **Status:** one quiet pill in the top bar.
 - **Pack-wide work:** in the slide-over Studio drawer.
-- **One piece's work:** on the desk, in Research, Make and Takes. Details keeps **Redo** with a note, and **Browse GameArt**, a gallery modal over `/api/art/*` with one-click use as a draft, keeping attribution.
+- **One piece's work:** on the desk, in Research, Make and Takes. Details keeps **Redo** with a note, and **Browse GameArt**, a gallery modal over `/api/art/*` with one-click use, keeping attribution.
 - **Offline:** when Gamefoundry is off, the GameArt actions are hidden cleanly. That is not an error.
-- **Approve to final (DEC-384):** always an explicit action by the author, with a confirmation. A new take, redo, drop-in and GameArt only ever make drafts, and nothing approves automatically.
+- **No approval step** (decision 0008): a new take, redo, drop-in or GameArt pick is what the pack plays.
 
 The existing safeguards stay as [README.md](README.md) describes them: story mode keeps the base pack read-only.

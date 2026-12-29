@@ -1,6 +1,6 @@
 // The Node-only part that works on a pack's files: `@dark-tower/pack-core/studio`. It reads and writes
 // pack-v3 Source Pack folders, so it is never exported from the package root. Nothing in it
-// approves an asset: every take it records is a draft (DEC-384).
+// marks an asset: a take plays as soon as it is recorded (decision 0008).
 
 export {
   type AddLayer,
@@ -11,7 +11,6 @@ export {
 } from "./beat/add.ts";
 export { type BeatCheck, checkBeat } from "./beat/check.ts";
 export { BEAT_USAGE, type BeatIo, beatArgs, parseMs, runBeat } from "./beat/cli.ts";
-export { draftGuard, type GuardItem, type GuardReport } from "./beat/draft-guard.ts";
 export { soundMs } from "./beat/duration.ts";
 export { compilerErrors, timelineId } from "./beat/edit.ts";
 export {

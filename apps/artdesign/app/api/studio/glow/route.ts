@@ -5,8 +5,7 @@ import { errorResponse, saved } from "../../../../lib/server/http.ts";
 import { studioAttachGlow } from "../../../../lib/server/studio.ts";
 
 /**
- * POST multipart { pack, id, file, final? }: put the author's own glow mask on a picture. The mask
- * is a draft (DEC-384).
+ * POST multipart { pack, id, file }: put the author's own glow mask on a picture.
  */
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -26,13 +25,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new GfError("GF_DROP_INVALID", "the mask is too large.");
     }
     const config = loadConfig();
-    const glow = await studioAttachGlow(
-      config,
-      pack,
-      id,
-      new Uint8Array(await file.arrayBuffer()),
-      { final: form.get("final") === "true" },
-    );
+    const glow = await studioAttachGlow(config, pack, id, new Uint8Array(await file.arrayBuffer()));
     return Response.json({ ...(await saved(config, pack)), glow });
   } catch (error) {
     return errorResponse(error, "glow mask");

@@ -1,4 +1,4 @@
-// Taking a piece out of the pack for good (#1340). A draft Tower cue and an empty mask both stop a
+// Taking a piece out of the pack for good (#1340). A Tower cue and an empty mask both stop a
 // release, whether a beat plays them or not, and neither has a file that would go with it. Nothing
 // else can be removed here, and nothing that any pack still names. Server-only.
 import { errorText, GfError } from "../errors.ts";
@@ -31,7 +31,7 @@ export async function removePiece(config: Config, ws: Workspace, id: string): Pr
   if (!isRemovable(assets[id]))
     throw new GfError(
       "GF_NOT_EDITABLE",
-      "Only a draft Tower cue, or a mask with no picture yet, can be removed.",
+      "Only a Tower cue, or a mask with no picture yet, can be removed.",
     );
   delete assets[id];
   for (const pack of await listPacks(config)) {

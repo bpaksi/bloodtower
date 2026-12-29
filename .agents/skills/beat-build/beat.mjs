@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // What `pnpm beat` does not do for /beat-build (#1316): measure what a beat already plays, and write a
-// whole beat into the pack in one save. It refuses to change anything approved, and a piece it writes
-// is always a draft.
+// whole beat into the pack in one save.
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -42,18 +41,6 @@ function bindingIn(pack, beat) {
   );
 }
 
-/** Voices and captions the beat plays that somebody approved. No status counts as final. */
-const approvedLines = (pack, refs) =>
-  reachedFrom(pack, refs).filter((id) => {
-    const asset = own(pack.merged.assets, id);
-    return (
-      asset?.type === "atomic" &&
-      (asset.kind === "voice" || asset.kind === "caption") &&
-      asset.status !== "draft" &&
-      (asset.file !== undefined || asset.text !== undefined)
-    );
-  });
-
 export async function lengths(pack, beat) {
   const { pool } = bindingIn(pack, beat);
   const found = [];
@@ -61,7 +48,7 @@ export async function lengths(pack, beat) {
     const asset = own(pack.merged.assets, id);
     if (asset?.type !== "atomic" || !["voice", "ambient", "music", "sfx"].includes(asset.kind))
       continue;
-    const line = { id, kind: asset.kind, status: asset.status ?? "final" };
+    const line = { id, kind: asset.kind };
     if (asset.file === undefined) found.push({ ...line, ms: null, why: "it has no file" });
     else {
       const file = join(pack.dirs[pack.merged.assetOwner[id]], asset.file);
@@ -109,13 +96,12 @@ export async function put(opened, beat, given) {
     const there = own(assets, id);
     if (there === undefined && own(pack.merged.assets, id) !== undefined)
       refuse(`${id} is a piece of the base pack. Use another id.`);
-    if (there !== undefined && there.status !== "draft")
-      refuse(`${id} is approved, so it is not changed. Give the new piece an id of its own.`);
     if (there !== undefined && there.kind !== piece.kind)
       refuse(`${id} is a ${there.kind}, not a ${piece.kind}.`);
     if (there === undefined && piece.kind !== "caption" && piece.kind !== "tower_cue")
       refuse(`${id} has no file yet. Add it with pnpm beat add, then its words here.`);
-    assets[id] = { ...there, ...piece, type: "atomic", status: "draft" };
+    assets[id] = { ...there, ...piece, type: "atomic" };
+    delete assets[id].status;
     written.push(id);
   }
 
@@ -134,17 +120,6 @@ export async function put(opened, beat, given) {
       id = n === 1 ? `beat.${beat}` : `beat.${beat}~${n}`;
     if (!isObject(given.timeline) || !Array.isArray(given.timeline.clips))
       refuse("the timeline has no clips.");
-    // What a clip names itself, or draws from a pool. A caption nobody names is not on screen.
-    const played = new Set(
-      given.timeline.clips
-        .flatMap((clip) => [clip?.voice, clip?.caption, clip?.ref])
-        .filter((ref) => typeof ref === "string")
-        .flatMap((ref) => [ref, ...(own(pack.merged.assets, ref)?.refs ?? [])]),
-    );
-    const lost = approvedLines(opened, old === undefined ? [] : [old]).filter(
-      (line) => !played.has(line),
-    );
-    if (lost.length > 0) refuse(`the timeline leaves out approved lines: ${lost.join(", ")}.`);
     assets[id] = { ...given.timeline, type: "timeline" };
     refs[at] = id;
     written.push(id);
@@ -174,8 +149,8 @@ async function main() {
     baseDir: values.base === undefined ? undefined : resolve(values.base),
   });
   if (command === "lengths") {
-    for (const { id, kind, status, ms, why } of await lengths(pack, beat))
-      console.log(`${ms === null ? why : `${ms} ms`}  ${id}  ${kind}  ${status}`);
+    for (const { id, kind, ms, why } of await lengths(pack, beat))
+      console.log(`${ms === null ? why : `${ms} ms`}  ${id}  ${kind}`);
     return;
   }
   const written = await put(pack, beat, JSON.parse(await readFile(file, "utf8")));

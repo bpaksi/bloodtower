@@ -3,12 +3,11 @@
 import { towerPieceSchema } from "@dark-tower/pack-core";
 import { isObject } from "./objects.ts";
 
-/** Only what has no file: a draft of what the Tower does, or a mask with no picture yet. */
+/** Only what has no file: what the Tower does, or a mask with no picture yet. */
 export const isRemovable = (asset: unknown): boolean =>
   isObject(asset) &&
   asset.type === "atomic" &&
   asset.file === undefined &&
-  asset.status !== "final" &&
   (asset.kind === "tower_cue"
-    ? asset.status === "draft" && towerPieceSchema.safeParse(asset.tower).success
+    ? towerPieceSchema.safeParse(asset.tower).success
     : asset.kind === "image" && asset.mask_of !== undefined);

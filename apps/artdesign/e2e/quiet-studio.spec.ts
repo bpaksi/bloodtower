@@ -181,7 +181,7 @@ test("tower cue: named, and never driven", async ({ page }) => {
   await expect(stage(page)).toContainText("This preview never drives the tower.");
 });
 
-test("an upload becomes a new draft asset, never a final one", async ({ page }) => {
+test("an upload becomes a new asset", async ({ page }) => {
   const editor = await openRow(page, BASE_ID, "assets:portrait.hero-d", "portrait.hero-d");
   await openTab(editor, "Media & Takes");
   await editor.getByLabel("Choose a file").setInputFiles({
@@ -189,10 +189,10 @@ test("an upload becomes a new draft asset, never a final one", async ({ page }) 
     mimeType: "image/png",
     buffer: png(),
   });
-  await editor.getByRole("button", { name: "Add upload as draft" }).click();
+  await editor.getByRole("button", { name: "Add upload" }).click();
   await expect
     .poll(() => asset(ws.baseDir, "portrait.hero-d-upload"))
-    .toMatchObject({ kind: "portrait", status: "draft" });
+    .toMatchObject({ kind: "portrait" });
   await expect(editor.getByRole("link", { name: "Open portrait.hero-d-upload" })).toBeVisible();
   await idle(page);
 });

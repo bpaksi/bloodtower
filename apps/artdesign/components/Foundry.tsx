@@ -31,7 +31,7 @@ import { Header } from "./Header.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
 import { type Opened, openedAt } from "./opened.ts";
 import { Publish } from "./Publish.tsx";
-import { draftGroups, Release, Review, type Snapshot, standInsOf } from "./Review.tsx";
+import { Release, type Snapshot, standInsOf } from "./Review.tsx";
 import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
@@ -49,7 +49,6 @@ export type PackOption = {
 
 type Props = {
   snapshot?: Snapshot;
-  reviewKey?: string | undefined;
   returnPack?: string | undefined;
   packs: PackOption[];
   mode: Mode;
@@ -269,7 +268,6 @@ export function Foundry(props: Props) {
   const row = props.rows.find((item) => item.key === selected);
   const missing = useMemo(() => missingCount(props.rows), [props.rows]);
 
-  const [review, setReview] = useState(props.reviewKey);
   const [activePack, setActivePack] = useState(props.packId);
   if (activePack !== props.packId) {
     setActivePack(props.packId);
@@ -284,7 +282,6 @@ export function Foundry(props: Props) {
     setBeat(next.place.beat);
     setStart(next.start);
     setReturnTo(null);
-    setReview(props.reviewKey);
     setNotice(null);
   }
   const [recent, setRecent] = useState<string | null>(null);
@@ -295,7 +292,6 @@ export function Foundry(props: Props) {
   /** Where the header shows the open beat's own buttons. */
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const memory = `artdesign.resume.${props.packId}`;
-  const drafts = draftGroups(props.rows);
   const onDesk = (piece: string) =>
     piece.startsWith(`${props.packId} beat `) || piece.startsWith(`${props.packId} piece `);
   const mayLeave = (to?: Pick<Place, "beat" | "piece">) => {
@@ -396,7 +392,7 @@ export function Foundry(props: Props) {
     window.addEventListener("popstate", go);
     return () => window.removeEventListener("popstate", go);
   }, []);
-  const open = (pack: string, key: string, asDraft = false) => {
+  const open = (pack: string, key: string) => {
     if (dirty() || busy) {
       setNotice({
         code: "GF_NOT_EDITABLE",
@@ -412,11 +408,8 @@ export function Foundry(props: Props) {
             pack,
             row: key,
             back: props.packId,
-            ...(asDraft ? { review: key } : {}),
           }),
       );
-    } else if (asDraft && target?.media) {
-      setReview(key);
     } else if (target) {
       select(key);
     } else
@@ -569,7 +562,6 @@ export function Foundry(props: Props) {
   };
 
   const studio: StudioContext = {
-    revisions: props.snapshot?.revisions,
     packId: props.packId,
     mode: props.mode,
     busy,
@@ -653,12 +645,6 @@ export function Foundry(props: Props) {
   /** The pack's own upkeep. Folded away among the artwork. */
   const tools = (
     <>
-      {surface === "beats" &&
-        drafts.map(([pack, items]) => (
-          <button key={pack} type="button" onClick={() => open(pack, items[0]?.key ?? "", true)}>
-            Review {items.length} {pack} {items.length === 1 ? "draft" : "drafts"}
-          </button>
-        ))}
       {surface !== "list" && (
         <button type="button" onClick={() => goHome("list")}>
           All pieces as a list
@@ -899,8 +885,6 @@ export function Foundry(props: Props) {
             recent={recent}
             onOpen={(key) => open(props.packId, key)}
             onList={() => goHome("list")}
-            drafts={drafts}
-            onReview={(pack, items) => open(pack, items[0]?.key ?? "", true)}
           />
         </div>
       )}
@@ -1003,16 +987,6 @@ export function Foundry(props: Props) {
         </div>
       )}
 
-      {review && (
-        <Review
-          ctx={studio}
-          initial={review}
-          close={() => {
-            setReview(undefined);
-            if (props.returnPack) router.push(`/?pack=${encodeURIComponent(props.returnPack)}`);
-          }}
-        />
-      )}
       <StudioDrawer open={studioOpen} onClose={closeStudio}>
         <StudioPanel
           key={props.packId}

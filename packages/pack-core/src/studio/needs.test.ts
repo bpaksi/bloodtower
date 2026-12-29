@@ -16,10 +16,9 @@ const gaps = (needs: Awaited<ReturnType<typeof findNeeds>>) =>
   needs.map((need) => `${need.gap} ${need.path}`).sort();
 
 describe("findNeeds on a base pack", () => {
-  it("finds missing media, drafts, empty pools, empty slots and moods with no voice", async () => {
+  it("finds missing media, empty pools, empty slots and moods with no voice", async () => {
     const pack = await loadStudioPack(packs.base);
     expect(gaps(await findNeeds(pack))).toEqual([
-      "draft assets.hall-voice-2",
       "media-missing assets.hall-voice-1",
       "media-missing assets.sage-sad",
       "mood-voice-missing characters.sage.voice.moods.sad",

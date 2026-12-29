@@ -18,22 +18,20 @@ import { placeTakes } from "./place-takes.ts";
 
 const KINDS = new Set(["image", "voice", "caption", "ambient", "music", "sfx"]);
 
-/** A Tower cue is whole without a file, and a draft until the author approves it. Drums are not made here. */
+/** A Tower cue is whole without a file. Drums are not made here. */
 const isCue = (piece: Json): boolean => {
   const { data } = towerPieceSchema.safeParse(piece.tower);
   return (
     piece.kind === "tower_cue" &&
-    piece.status === "draft" &&
     piece.file === undefined &&
     data !== undefined &&
     data.kind !== "drums"
   );
 };
-/** A piece with nothing in it yet, or with a take from the author's draft. */
+/** A piece with nothing in it yet, or with a take the author placed on the desk. */
 const isEmptyOrTaken = (piece: Json): boolean =>
   KINDS.has(String(piece.kind)) &&
-  (takeOf(piece as unknown as SourceAsset) !== undefined ||
-    (piece.file === undefined && piece.status === undefined));
+  (takeOf(piece as unknown as SourceAsset) !== undefined || piece.file === undefined);
 
 /** What a timeline names that the pack does not have, where nobody but the desk would see it. */
 function goneFrom(

@@ -1,7 +1,6 @@
-// New draft assets: a dropped file the author accepted (drop-in identification) or a brainstormed
-// variant. Server-only. Every asset made here is `status: "draft"` whatever the request says
-// (DEC-384): approving it to final is the author's Approve button. Story mode writes only the
-// story pack; an id the open pack can already see (base included) is refused.
+// New assets: a dropped file the author accepted (drop-in identification) or a brainstormed
+// variant. Server-only. A `status` the request carries is not written. Story mode writes only the
+// story pack.
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
@@ -87,7 +86,7 @@ export function checkDraft(input: DraftInput): { ext?: string } {
   return input.file === undefined ? {} : { ext: fileExtension(input.kind, input.file) };
 }
 
-/** Add one draft atomic asset to the open pack (and to a pool, when `pool` names one). */
+/** Add one atomic asset to the open pack (and to a pool, when `pool` names one). */
 export async function addDraftAsset(
   config: Config,
   packId: string,
@@ -103,8 +102,6 @@ export async function addDraftAsset(
   const entry: Record<string, unknown> = { type: "atomic", kind: input.kind };
   if (input.text !== undefined && input.text !== "") entry.text = input.text;
   if (input.prompt !== undefined && input.prompt !== "") entry.prompt = input.prompt;
-  // DEC-384: a new asset is always a draft.
-  entry.status = "draft";
   let file: string | undefined;
   if (input.file !== undefined && ext !== undefined) {
     file = `${own(KIND_DIR, input.kind) ?? "media"}/${input.id}${ext}`;

@@ -131,7 +131,7 @@ The fire effect can stand anywhere on a ground with flames cut from a painting t
    ```
 
 2. `stack.py lift OUT/fire.json --out OUT` writes `fire-1.webp`: the flames on black, faded out at all four sides. Read it. It refuses a box at the edge of the picture, and an outline with no flame in it.
-3. It is a piece of its own and not a take, so print no block. It goes into the pack as a draft, and then on a beat:
+3. It is a piece of its own and not a take, so print no block. It goes into the pack, and then on a beat:
 
    ```bash
    pnpm -s beat add "$PACK" fire.tavern --kind image --file OUT/fire-1.webp

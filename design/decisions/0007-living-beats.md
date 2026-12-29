@@ -136,7 +136,7 @@ This replaces "never fires the Tower, in a preview or on the TV" in 0006.
 - In a browser without a graphics card the four backgrounds are their painting alone, still from the start.
 - `shell.connected` ends with a Go to the idle beat, so the player does the change and no page times it.
 - The four backgrounds hold pictures and effects only. A page with no such beat, or with a base pack it cannot read, shows a warning state and logs why. It always opens.
-- `shell.intro` may also carry voiced lines, captions, music, ambience and sound effects, but never a `tower` clip, and its ending must either hold or go to `shell.landing` (never loop). While `shell.intro` is unbound or any piece it reaches is still a draft, missing a file, or an empty mask, the landing page falls back to the legacy intro movie.
+- `shell.intro` may also carry voiced lines, captions, music, ambience and sound effects, but never a `tower` clip, and its ending must either hold or go to `shell.landing` (never loop). While `shell.intro` is unbound or any piece it reaches is missing a file, or an empty mask, the landing page falls back to the legacy intro movie.
 
 ### asset-studio
 Bloodtower stops using asset-studio, and then the repository is archived. Until that work is done, 0006's row for it describes what is still in use.

@@ -214,12 +214,12 @@ describe("a stored timeline", () => {
   });
 
   it("takes a clip's state from what it plays", () => {
-    const state = (id: string) => (id === "blank" ? ("missing" as const) : ("draft" as const));
+    const state = (id: string) => (id === "blank" ? ("missing" as const) : ("ready" as const));
     expect(timeline.clips.map((clip) => stateOfClip(clip, timeline, state))).toEqual([
       "missing",
       null,
-      "draft",
-      "draft",
+      "ready",
+      "ready",
     ]);
   });
 });

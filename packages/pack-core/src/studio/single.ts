@@ -1,4 +1,4 @@
-// Render one asset (#1029). The take is a draft (DEC-384), it never writes over an earlier one, and
+// Render one asset (#1029). The take never writes over an earlier one, and
 // a failed render leaves the pack as it was.
 import { mkdir, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -10,7 +10,6 @@ import {
   atomicOf,
   errorText,
   loadStudioPack,
-  markDraft,
   rawAtomic,
   STUDIO_CODE,
   StudioError,
@@ -57,20 +56,6 @@ export const reopen = (pack: StudioPack): Promise<StudioPack> =>
     baseDir: pack.source.kind === "story" ? pack.dirs[pack.source.extends] : undefined,
   });
 
-/** A final take is the author's decision: replacing it needs `final: true`. */
-export function refuseFinal(
-  id: string,
-  entry: { file?: unknown; status?: unknown },
-  final: boolean | undefined,
-): void {
-  // A missing status is final (R-AST-ORG-7); with no file there is nothing final to lose.
-  if (entry.file === undefined || entry.status === "draft" || final === true) return;
-  throw new StudioError(
-    STUDIO_CODE.isFinal,
-    `${id} is final. A new take replaces it with a draft; to do that anyway, tick the final box, or pass --final.`,
-  );
-}
-
 /** The job item for one asset this pack owns, whether or not it already has a file. */
 function jobItem(pack: StudioPack, id: string): JobItem {
   const item = buildJob(pack, [{ gap: "media-missing", id, path: `assets.${id}`, message: "" }])
@@ -99,7 +84,6 @@ export async function renderAsset(
   pack: StudioPack,
   id: string,
   renderer: Renderer,
-  options: { final?: boolean | undefined } = {},
 ): Promise<SingleResult> {
   const before = rawAtomic(pack, id);
   // A mask lives at `masters/glow.<entry>.png` and is put there with `attachGlow`.
@@ -109,7 +93,6 @@ export async function renderAsset(
       `${id} is a glow mask; add it from the picture it masks.`,
     );
   }
-  refuseFinal(id, before, options.final);
   const item = jobItem(pack, id);
   const extensions = MEDIA_EXTENSIONS[item.kind] ?? [];
   const target = await freeTarget(pack, item);
@@ -146,13 +129,13 @@ export async function renderAsset(
 
   const fresh = await reopen(pack);
   const entry = rawAtomic(fresh, id);
-  refuseFinal(id, entry, options.final);
   const replaced = typeof entry.file === "string" && entry.file !== file ? entry.file : undefined;
   if (replaced !== undefined) setAside(entry, [replaced]);
   dropFileData(entry);
   rejectMasksOf(fresh.raw, id);
   entry.file = file;
-  markDraft(entry);
+  delete entry.status;
+  delete entry.redo;
   await saveStudioPack(fresh);
   return {
     id,

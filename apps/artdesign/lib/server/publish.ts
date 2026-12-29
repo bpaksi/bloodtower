@@ -9,7 +9,6 @@ import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { sourcePackSchema } from "@dark-tower/pack-core";
 import { compilePack } from "@dark-tower/pack-core/compiler";
-import { draftGuard } from "@dark-tower/pack-core/studio";
 import { parseAuthoring } from "../authoring.ts";
 import { GfError } from "../errors.ts";
 import { isObject } from "../objects.ts";
@@ -39,7 +38,7 @@ import {
   versionAt,
 } from "./pack-folder.ts";
 import { serialize } from "./serialize.ts";
-import { exclusive, foldersOf, lookPack, unmarkedIn, unpublished } from "./sync.ts";
+import { exclusive, foldersOf, lookPack, unpublished } from "./sync.ts";
 
 const TRIES = 3;
 
@@ -48,8 +47,7 @@ const wrong = (message: string, files?: string[]) =>
 
 function messageFor(pack: string, changes: readonly Change[]): string {
   const lines = changes.map(
-    ({ key, what, mark }) =>
-      `- ${what}: ${key.replace(/^(assets|file|setting):/, "")}${mark === "final" ? " (final)" : ""}`,
+    ({ key, what }) => `- ${what}: ${key.replace(/^(assets|file|setting):/, "")}`,
   );
   const more = lines.length > 60 ? [`- and ${lines.length - 60} more`] : [];
   const count = `${changes.length} ${changes.length === 1 ? "change" : "changes"}`;
@@ -99,8 +97,8 @@ function checkMerged(files: ReadonlyMap<string, string>, docs: PackVersion["docs
   if (!notes.ok) throw wrong(`${SIDECAR} does not fit together: ${notes.issues.join("; ")}.`);
 }
 
-/** The pack as a whole, drafts allowed. */
-async function checkPack(dir: string, baseDir: string | undefined, since: string): Promise<void> {
+/** The pack as a whole, media not there yet allowed. */
+async function checkPack(dir: string, baseDir: string | undefined): Promise<void> {
   const report = await compilePack({ sourceDir: dir, baseDir, mode: "dev", checkOnly: true });
   if (!report.ok) {
     const lines = report.errors.map((issue) => `${issue.path}: ${issue.message}`);
@@ -110,14 +108,9 @@ async function checkPack(dir: string, baseDir: string | undefined, since: string
       { more: { details: lines.join("\n") } },
     );
   }
-  const { refused } = await draftGuard(dir, since);
-  if (refused.length > 0)
-    throw wrong(
-      `These have no status, and the game would take them for final: ${refused.map((item) => item.id).join(", ")}. Mark each as a draft, or approve it.`,
-    );
 }
 
-type Round = { questions: Question[] } | { commit: string; unmarked: string[] };
+type Round = { questions: Question[] } | { commit: string };
 
 /** Bring in what is newer on GitHub, and check the result. Expects `serialize`. */
 async function bringTogether(
@@ -136,10 +129,8 @@ async function bringTogether(
     );
   if (!(await untouched(ours))) throw stale();
   let commit = ours;
-  let unmarked: string[] = [];
   if (!(await isAncestor(dir, remote, ours))) {
     const ancestor = await git(dir, ["merge-base", ours, remote]);
-    unmarked = await unmarkedIn(dir, ancestor, remote);
     if (ancestor === ours) commit = remote;
     else {
       const [base, mine, theirs] = await Promise.all(
@@ -160,9 +151,9 @@ async function bringTogether(
     }
     await moveTo(dir, ours, commit);
   }
-  await checkPack(dir, baseDir, remote);
+  await checkPack(dir, baseDir);
   if (!(await untouched(commit))) throw stale();
-  return { commit, unmarked };
+  return { commit };
 }
 
 async function push(dir: string, commit: string): Promise<"done" | "behind"> {
@@ -198,11 +189,11 @@ export async function publishPack(
   const { dir, base } = await foldersOf(config, packId);
   const answer = async (
     outcome: PublishResult["outcome"],
-    more: { questions?: Question[]; unmarked?: string[] } = {},
+    more: { questions?: Question[] } = {},
   ): Promise<PublishResult> => ({
     outcome,
     questions: more.questions ?? [],
-    state: { ...(await lookPack(config, packId)), unmarked: more.unmarked ?? [] },
+    state: await lookPack(config, packId),
   });
   try {
     return await exclusive(dir, async () => {
@@ -232,7 +223,6 @@ export async function publishPack(
       });
       if (typeof ours === "string") return answer(ours);
       let { commit } = ours;
-      const unmarked = new Set<string>();
       for (let round = 0; round < TRIES; round++) {
         await fetchMain(dir);
         const remote = await remoteOf(dir);
@@ -244,9 +234,7 @@ export async function publishPack(
         );
         if ("questions" in result) return answer("questions", { questions: result.questions });
         commit = result.commit;
-        for (const key of result.unmarked) unmarked.add(key);
-        if ((await push(dir, commit)) === "done")
-          return answer("published", { unmarked: [...unmarked] });
+        if ((await push(dir, commit)) === "done") return answer("published");
       }
       throw new GfError(
         "GF_SYNC_REFUSED",

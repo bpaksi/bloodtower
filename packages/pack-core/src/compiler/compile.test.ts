@@ -178,7 +178,7 @@ describe("full compile", () => {
     expect(text).not.toContain("an old elf");
   });
 
-  it("retains status: draft in dev compiles and marks shell.intro incomplete for draft portraits, empty masks, and missing files", async () => {
+  it("marks shell.intro incomplete in dev for empty masks and missing files, and writes no status", async () => {
     const withIntro = (extraAssets: Record<string, unknown>, extraClips: unknown[] = []) => {
       const base = basePack();
       const introTl = {
@@ -201,31 +201,15 @@ describe("full compile", () => {
       };
     };
 
-    // (a) Draft character portrait reached via mouth clip.
-    const draftBase = withIntro(
-      {
-        "sage-portrait": { ...basePack().assets["sage-portrait"], status: "draft" },
-        "intro-cap": { type: "atomic", kind: "caption", text: "Hello." },
-      },
-      [
-        {
-          id: "d1",
-          track: "dialogue",
-          startMs: 0,
-          durationMs: 1000,
-          voice: "hall-voice",
-          caption: "intro-cap",
-        },
-        { id: "m1", track: "mouth", follows: "d1", character: "sage" },
-      ],
+    // (a) An old status says nothing: a "draft" portrait is ready, and the status is not written.
+    writePack(
+      "src/base",
+      withIntro({ "sage-portrait": { ...basePack().assets["sage-portrait"], status: "draft" } }),
     );
-    writePack("src/base", draftBase);
-    const resDraft = await compilePack(opts({ mode: "dev" }));
-    expect(resDraft.ok).toBe(true);
-    const manifestDraft = runtimePackSchema.parse(manifestOf("base"));
-    expect(manifestDraft.assets["sage-portrait"]).toMatchObject({ status: "draft" });
-    expect(manifestDraft.incompleteBeats).toEqual([INTRO_BEAT]);
-    expect(introBeat(manifestDraft)).toMatchObject({ kind: "draft" });
+    expect((await compilePack(opts({ mode: "dev" }))).ok).toBe(true);
+    expect(runtimePackSchema.parse(manifestOf("base")).assets["sage-portrait"]).not.toHaveProperty(
+      "status",
+    );
 
     // (b) Empty mask dropped by withoutEmptyMasks still marks shell.intro incomplete.
     const maskBase = withIntro(
@@ -238,9 +222,9 @@ describe("full compile", () => {
     const manifestMask = runtimePackSchema.parse(manifestOf("base"));
     expect(manifestMask.assets["empty-mask"]).toBeUndefined();
     expect(manifestMask.incompleteBeats).toEqual([INTRO_BEAT]);
-    expect(introBeat(manifestMask)).toMatchObject({ kind: "draft" });
+    expect(introBeat(manifestMask)).toMatchObject({ kind: "unfinished" });
 
-    // (c) Missing media file with status: "final" still marks shell.intro incomplete in dev.
+    // (c) A missing media file marks shell.intro incomplete in dev.
     const missingBase = withIntro({
       "hall-bg": { type: "atomic", kind: "image", file: "img/missing.png", status: "final" },
     });
@@ -248,11 +232,11 @@ describe("full compile", () => {
     const resMissing = await compilePack(opts({ mode: "dev" }));
     expect(resMissing.ok).toBe(true);
     const manifestMissing = runtimePackSchema.parse(manifestOf("base"));
-    expect(manifestMissing.assets["hall-bg"]).toMatchObject({ status: "draft" });
+    expect(manifestMissing.assets["hall-bg"]).toMatchObject({ missing: true });
     expect(manifestMissing.incompleteBeats).toEqual([INTRO_BEAT]);
-    expect(introBeat(manifestMissing)).toMatchObject({ kind: "draft" });
+    expect(introBeat(manifestMissing)).toMatchObject({ kind: "unfinished" });
 
-    // (d) All final and present: shell.intro is ready and incompleteBeats is omitted.
+    // (d) All present: shell.intro is ready and incompleteBeats is omitted.
     writePack("src/base", withIntro({}));
     const resReady = await compilePack(opts({ mode: "dev" }));
     expect(resReady.ok).toBe(true);
@@ -590,30 +574,15 @@ describe("blocking errors write nothing", () => {
 });
 
 describe("release vs dev mode", () => {
-  const withDraft = () => {
+  it("an old status: draft stops nothing, in a release or a dev compile", async () => {
     const base = basePack();
     base.assets["sage-mouth"] = { ...base.assets["sage-mouth"], status: "draft" } as never;
     writePack("src/base", base);
-  };
-
-  it("A1-20: a draft asset fails a release compile", async () => {
-    withDraft();
-    const result = await compilePack(opts({ mode: "release" }));
-    expect(result.ok).toBe(false);
-    expect(result.errors).toContainEqual(
-      expect.objectContaining({ rule: "A1-20", path: "assets.sage-mouth", severity: "error" }),
-    );
-    expect(existsSync(join(root, "out/base/manifest.json"))).toBe(false);
-  });
-
-  it("A1-20: a draft asset only warns in a dev compile", async () => {
-    withDraft();
-    const result = await compilePack(opts({ mode: "dev" }));
-    expect(result.ok).toBe(true);
-    expect(result.warnings).toContainEqual(
-      expect.objectContaining({ rule: "A1-20", severity: "warning" }),
-    );
-    expect(existsSync(join(root, "out/base/manifest.json"))).toBe(true);
+    for (const mode of ["release", "dev"] as const) {
+      const result = await compilePack(opts({ mode }));
+      expect(result.errors).toEqual([]);
+      expect(result.warnings.map((item) => item.rule)).not.toContain("A1-20");
+    }
   });
 
   it("A1-19: a missing media file fails a release and warns in dev", async () => {

@@ -17,8 +17,8 @@ const png = Buffer.from(
   "base64",
 );
 const read = () => JSON.parse(readFileSync(join(packs.storyDir, "pack.json"), "utf8"));
-const apply = (id: string, expected: unknown, final = true) =>
-  adopt(packs.root, packs.config, target, id, expected, final);
+const apply = (id: string, expected: unknown) =>
+  adopt(packs.root, packs.config, target, id, expected);
 beforeEach(() => {
   packs = makeTestPacks();
   mkdirSync(join(packs.storyDir, "img"), { recursive: true });
@@ -43,12 +43,12 @@ it("reopens and compiles only the selected draft, keeping history and all candid
   await apply(selected.id, expected);
   const ws = await openWorkspace(packs.config, target.pack);
   const entry = read().assets["keep-bg"];
-  expect(ws.active.pack.assets?.["keep-bg"]).toMatchObject({ status: "draft", file: entry.file });
+  expect(ws.active.pack.assets?.["keep-bg"]).toMatchObject({ file: entry.file });
   expect(read()).toEqual({
     ...before,
     assets: {
       ...before.assets,
-      "keep-bg": { ...expected, status: "draft", file: entry.file, rejects: [expected.file] },
+      "keep-bg": { ...expected, file: entry.file, rejects: [expected.file] },
     },
   });
   expect(readFileSync(join(packs.storyDir, expected.file))).toEqual(png);
@@ -65,22 +65,14 @@ it("reopens and compiles only the selected draft, keeping history and all candid
   await expect(apply(selected.id, entry)).rejects.toThrow(/already/);
   expect(readdirSync(join(packs.storyDir, "media"))).toHaveLength(1);
 });
-it("rejects inherited, stale, missing and unconfirmed final selections before writing", async () => {
+it("rejects inherited, stale, missing and unusable selections before writing", async () => {
   const before = read();
   const expected = before.assets["keep-bg"];
   const a = await addCandidate(packs.root, target, "a.png", null, png);
-  await expect(apply(a.id, expected, false)).rejects.toThrow(/final/);
   await expect(apply(a.id, { ...expected, prompt: "other" })).rejects.toThrow(/changed/);
   await expect(apply("missing", expected)).rejects.toThrow();
   await expect(
-    adopt(
-      packs.root,
-      packs.config,
-      { ...target, row: "assets:sage-portrait" },
-      a.id,
-      expected,
-      true,
-    ),
+    adopt(packs.root, packs.config, { ...target, row: "assets:sage-portrait" }, a.id, expected),
   ).rejects.toMatchObject({ code: "GF_BASE_READONLY" });
   expect(read()).toEqual(before);
 });
@@ -100,10 +92,10 @@ it("updates a story replacement without touching the base portrait", async () =>
   await edit.applyStoryAction(packs.config, target.pack, portrait.row, "override");
   const entry = read().overrides.assets["sage-portrait"].value;
   const item = await addCandidate(packs.root, portrait, "portrait.png", null, png);
-  await adopt(packs.root, packs.config, portrait, item.id, entry, true);
+  await adopt(packs.root, packs.config, portrait, item.id, entry);
   expect(read().overrides.assets["sage-portrait"]).toMatchObject({
     op: "replace",
-    value: { status: "draft", file: expect.stringContaining(item.id) },
+    value: { file: expect.stringContaining(item.id) },
   });
   expect(readFileSync(base)).toEqual(before);
 });
@@ -127,7 +119,7 @@ function wav(): Buffer {
   return bytes;
 }
 
-it("a recording becomes a sound's draft by what it is, and never a picture's", async () => {
+it("a recording becomes a sound's take by what it is, and never a picture's", async () => {
   const line = { pack: target.pack, row: "assets:gate-line" };
   const path = join(packs.storyDir, "pack.json");
   const pack = read();
@@ -138,9 +130,9 @@ it("a recording becomes a sound's draft by what it is, and never a picture's", a
   expect(item).toMatchObject({ sound: "wav", width: 0, height: 0 });
   const played = await candidateImage(packs.root, line, item.id);
   expect(played.headers.get("content-type")).toBe("audio/wav");
-  await adopt(packs.root, packs.config, line, item.id, pack.assets["gate-line"], false);
+  await adopt(packs.root, packs.config, line, item.id, pack.assets["gate-line"]);
   const entry = read().assets["gate-line"];
-  expect(entry).toMatchObject({ status: "draft", text: "Who goes there?" });
+  expect(entry).toMatchObject({ text: "Who goes there?" });
   expect(entry.file).toMatch(/\.wav$/);
   expect(readFileSync(join(packs.storyDir, entry.file))).toEqual(wav());
 
@@ -166,14 +158,13 @@ it("puts a take in the base pack when it is the open one, and never from a story
   const before = readFileSync(base);
   const fromStory = { pack: target.pack, row: portrait.row };
   const stray = await addCandidate(packs.root, fromStory, "p.png", null, png);
-  await expect(
-    adopt(packs.root, packs.config, fromStory, stray.id, now(), true),
-  ).rejects.toMatchObject({ code: "GF_BASE_READONLY" });
+  await expect(adopt(packs.root, packs.config, fromStory, stray.id, now())).rejects.toMatchObject({
+    code: "GF_BASE_READONLY",
+  });
   expect(readFileSync(base)).toEqual(before);
   const item = await addCandidate(packs.root, portrait, "p.png", null, png);
-  await adopt(packs.root, packs.config, portrait, item.id, now(), true);
+  await adopt(packs.root, packs.config, portrait, item.id, now());
   expect(now()).toMatchObject({
-    status: "draft",
     file: expect.stringContaining(item.id),
     rejects: ["img/sage.png"],
   });

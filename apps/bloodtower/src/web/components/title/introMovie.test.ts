@@ -78,7 +78,7 @@ describe("landing intro movie", () => {
     expect(cap?.type === "atomic" ? cap.text : undefined).toBe("I watched. I have always watched.");
   });
 
-  it("pickIntroSource latches movie when loading, failed, missing, draft, incomplete, or missing first picture", () => {
+  it("pickIntroSource latches movie when loading, failed, missing, unfinished, incomplete, or missing first picture", () => {
     expect(pickIntroSource(null)).toEqual({ kind: "movie" });
     expect(pickIntroSource("failed")).toEqual({ kind: "movie" });
 
@@ -87,14 +87,14 @@ describe("landing intro movie", () => {
       pickIntroSource({ manifest: unbound, introLibrary: introLibraryFor(unbound, "") }),
     ).toEqual({ kind: "movie" });
 
-    const draft = makeBaseManifest({
+    const unfinished = makeBaseManifest({
       assets: {
-        tower: { type: "atomic", kind: "image", file: "media/base/tower.webp", status: "draft" },
+        tower: { type: "atomic", kind: "image", file: "media/base/tower.webp", missing: true },
       },
     });
-    expect(pickIntroSource({ manifest: draft, introLibrary: introLibraryFor(draft, "") })).toEqual({
-      kind: "movie",
-    });
+    expect(
+      pickIntroSource({ manifest: unfinished, introLibrary: introLibraryFor(unfinished, "") }),
+    ).toEqual({ kind: "movie" });
 
     const incomplete = makeBaseManifest({ incompleteBeats: [INTRO_BEAT] });
     expect(

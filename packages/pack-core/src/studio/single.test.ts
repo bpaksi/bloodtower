@@ -1,5 +1,4 @@
 // One asset at a time (#1029): a single render and a picture's glow mask.
-// Every new take is a draft (DEC-384).
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -46,7 +45,7 @@ function recorder(size = 64): { asked: RenderRequest[]; renderer: Renderer } {
 }
 
 describe("renderAsset", () => {
-  it("renders only the asked asset, as a draft", async () => {
+  it("renders only the asked asset", async () => {
     const { asked, renderer } = recorder();
     const pack = await loadStudioPack(packs.base);
     const result = await renderAsset(pack, "sage-sad", renderer);
@@ -54,7 +53,6 @@ describe("renderAsset", () => {
     expect(asked.map((request) => request.item.id)).toEqual(["sage-sad"]);
     expect(assetsOf(packs.base)["sage-sad"]).toMatchObject({
       file: "portraits/sage-sad.png",
-      status: "draft",
     });
     expect(assetsOf(packs.base)["hall-voice-1"]?.file).toBeUndefined();
   });
@@ -69,21 +67,14 @@ describe("renderAsset", () => {
     expect(assetsOf(packs.base)["hall-voice-2"]).toMatchObject({
       file: "voice/hall-voice-2.2.ogg",
       rejects: ["voice/hall-voice-2.wav"],
-      status: "draft",
     });
   });
 
-  it("needs `final` to render over a final take", async () => {
-    const before = text(packs.base);
-    const { asked, renderer } = recorder();
-    const pack = await loadStudioPack(packs.base);
-    await expect(renderAsset(pack, "sage-portrait", renderer)).rejects.toMatchObject({
-      code: "PS-REDO-1",
-    });
-    expect(asked).toEqual([]);
-    expect(text(packs.base)).toBe(before);
-    await renderAsset(pack, "sage-portrait", renderer, { final: true });
-    expect(assetsOf(packs.base)["sage-portrait"]?.status).toBe("draft");
+  it("renders over any take, keeping the earlier one, and writes no status", async () => {
+    const { renderer } = recorder();
+    const result = await renderAsset(await loadStudioPack(packs.base), "sage-portrait", renderer);
+    expect(result.rejected).toBe("portraits/sage-portrait.png");
+    expect(assetsOf(packs.base)["sage-portrait"]?.status).toBeUndefined();
   });
 
   it("refuses an asset the pack does not own", async () => {
@@ -171,7 +162,7 @@ describe("glow masks", () => {
     });
   });
 
-  it("needs a hand-placed mask (AS-GLOW-2), and lists it as a draft", async () => {
+  it("needs a hand-placed mask (AS-GLOW-2), and lists it", async () => {
     const pack = await loadStudioPack(packs.base);
     await expect(adoptGlow(pack, "painting.hall")).rejects.toMatchObject({ code: "AS-GLOW-2" });
     write(mask(), png(64, 64));
@@ -180,7 +171,6 @@ describe("glow masks", () => {
       type: "atomic",
       kind: "image",
       file: "masters/glow.hall.png",
-      status: "draft",
     });
   });
 
@@ -191,7 +181,7 @@ describe("glow masks", () => {
     expect(assetsOf(packs.base)["glow.hall"]).toBeUndefined();
   });
 
-  it("attaches a PNG of the picture's size as a draft, and no other", async () => {
+  it("attaches a PNG of the picture's size and no other", async () => {
     const pack = await loadStudioPack(packs.base);
     await expect(attachGlow(pack, "painting.hall", png(32, 32))).rejects.toMatchObject({
       code: "PS-GLOW-1",
@@ -201,7 +191,7 @@ describe("glow masks", () => {
     );
     await attachGlow(pack, "painting.hall", png(64, 64));
     expect(readFileSync(mask())).toEqual(png(64, 64));
-    expect(assetsOf(packs.base)["glow.hall"]?.status).toBe("draft");
+    expect(assetsOf(packs.base)["glow.hall"]?.file).toBe("masters/glow.hall.png");
   });
 
   const listMask = (status: "draft" | "final") => {
@@ -213,21 +203,17 @@ describe("glow masks", () => {
     write(mask(), png(64, 64));
   };
 
-  it("needs `final` to point a final mask at the hand-placed file, and keeps the old one", async () => {
+  it("points a listed mask at the hand-placed file, and keeps the old one", async () => {
     listMask("final");
-    const before = text(packs.base);
-    const pack = await loadStudioPack(packs.base);
-    await expect(adoptGlow(pack, "painting.hall")).rejects.toMatchObject({ code: "PS-REDO-1" });
-    expect(text(packs.base)).toBe(before);
-    await adoptGlow(pack, "painting.hall", { final: true });
+    await adoptGlow(await loadStudioPack(packs.base), "painting.hall");
     expect(assetsOf(packs.base)["glow.hall"]).toMatchObject({
       file: "masters/glow.hall.png",
       rejects: ["img/old-glow.png"],
-      status: "draft",
     });
+    expect(assetsOf(packs.base)["glow.hall"]?.status).toBeUndefined();
   });
 
-  it("keeps a draft mask's other file in rejects when it is repointed", async () => {
+  it("keeps a mask's other file in rejects when it is repointed", async () => {
     listMask("draft");
     const pack = await loadStudioPack(packs.base);
     await adoptGlow(pack, "painting.hall");
@@ -266,7 +252,7 @@ describe("a picture's effect masks", () => {
     writeFileSync(file, JSON.stringify(pack));
     write(join(packs.base, "masks/lamp.png"), png(64, 64));
   });
-  const rejected = { mask_of: "sage-portrait", rejects: ["masks/lamp.png"], status: "draft" };
+  const rejected = { mask_of: "sage-portrait", rejects: ["masks/lamp.png"] };
 
   it("go to rejects with a new take", async () => {
     await renderAsset(await loadStudioPack(packs.base), "sage-portrait", recorder().renderer);

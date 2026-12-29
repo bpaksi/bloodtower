@@ -53,7 +53,7 @@ test.beforeEach(() => {
   writeFileSync(join(baseDir, `${picture}.png`), door);
   edit(baseDir, (pack) => {
     const file = `${picture}.png`;
-    pack.assets[picture] = { type: "atomic", kind: "image", file, status: "draft" };
+    pack.assets[picture] = { type: "atomic", kind: "image", file };
   });
   execFileSync("git", ["init", "-q", "--bare", github], { env: env as NodeJS.ProcessEnv });
   git(baseDir, "init", "-q");
@@ -73,7 +73,7 @@ test.afterEach(() => {
 const button = (page: Page) => page.locator(".head-publish > button");
 const panel = (page: Page) => page.getByRole("dialog", { name: "Publish" });
 
-test("another session's draft is there on opening, and an approval goes to GitHub with one button", async ({
+test("another session's work is there on opening, and a saved change goes to GitHub with one button", async ({
   page,
 }) => {
   const bytes = Buffer.concat([door, Buffer.from("a better door")]);
@@ -88,20 +88,19 @@ test("another session's draft is there on opening, and an approval goes to GitHu
   await expect(editor.getByLabel("Spoken text")).toHaveValue("Written elsewhere.");
   expect(readFileSync(join(baseDir, `${picture}.png`)).equals(bytes)).toBe(true);
 
-  await openTab(await openRow(page, BASE_ID, `assets:${picture}`, picture), "Media & Takes");
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByRole("region", { name: "Row studio" })
-    .getByRole("button", { name: "Approve to final" })
-    .click();
+  const art = await openRow(page, BASE_ID, `assets:${picture}`, picture);
+  await openTab(art, "Visual & Motion");
+  await page.getByRole("textbox", { name: "Lore" }).fill("A darker door.");
+  await saveButton(page).click();
+  await idle(page);
   await expect(button(page)).toContainText("1 change");
   await button(page).click();
-  await expect(panel(page).getByRole("listitem")).toContainText("Changed, now final");
-  expect(published().assets[picture].status).toBe("draft");
+  await expect(panel(page).getByRole("listitem")).toHaveCount(1);
+  expect(published().assets[picture].lore).toBeUndefined();
   await panel(page).getByRole("button", { name: "Publish 1 change" }).click();
   await expect(panel(page).getByRole("status")).toContainText("Published.");
   await expect(button(page)).toContainText("Up to date");
-  expect(published().assets[picture].status).toBe("final");
+  expect(published().assets[picture].lore).toBe("A darker door.");
   expect(git(baseDir, "status", "--short")).toBe("");
 });
 

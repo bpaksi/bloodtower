@@ -25,7 +25,7 @@ type Target = { pack: string; row: string };
 type Entry = Record<string, unknown>;
 
 /** The piece as the author sees it, or a refusal when it is not theirs to change or has changed. */
-async function opened(config: Config, target: Target, expected: unknown, final: boolean) {
+async function opened(config: Config, target: Target, expected: unknown) {
   const ws = await openWorkspace(config, target.pack);
   const row = editableRow(ws, target.row);
   if (row.suppressed || !row.editPath)
@@ -39,8 +39,6 @@ async function opened(config: Config, target: Target, expected: unknown, final: 
       "GF_NOT_EDITABLE",
       "This piece has changed. Reload the story and choose again.",
     );
-  if ((asset.status === "final" || (asset.file && asset.status !== "draft")) && !final)
-    throw new GfError("GF_NOT_EDITABLE", "Confirm replacing the final file with a draft.");
   return { ws, row, asset };
 }
 
@@ -116,9 +114,8 @@ export async function adopt(
   target: Target,
   id: string,
   expected: unknown,
-  final: boolean,
 ) {
-  const open = await opened(config, target, expected, final);
+  const open = await opened(config, target, expected);
   const { ws, row, asset } = open;
   const { info, bytes, image, format } = await readCandidate(root, target, id);
   if (
@@ -163,7 +160,8 @@ export async function adopt(
   const dir = await mkdtemp(join(parent, "take-"));
   try {
     const path = (file: string) => `media/${basename(dir)}/${file}`;
-    const next: Entry = { ...asset, status: "draft" };
+    const next: Entry = { ...asset };
+    delete next.status;
     if (info.stack) {
       dropStack(next);
       // The painting stays and its images are new, so nobody has said which one a mouth is on.
@@ -217,11 +215,12 @@ export async function adopt(
 }
 
 /** Take a picture's stack off, so its painting shows as one flat image again. Nothing is deleted. */
-export async function flatten(config: Config, target: Target, expected: unknown, final: boolean) {
-  const open = await opened(config, target, expected, final);
+export async function flatten(config: Config, target: Target, expected: unknown) {
+  const open = await opened(config, target, expected);
   if (open.asset.stack === undefined)
     throw new GfError("GF_NOT_EDITABLE", "This picture is one flat image already.");
-  const next: Entry = { ...open.asset, status: "draft" };
+  const next: Entry = { ...open.asset };
+  delete next.status;
   dropStack(next);
   delete next.redo;
   await store(config, open, target, next, ["status", "rejects", "stack", "talks"]);

@@ -28,28 +28,11 @@ export function nameOf(key: string, titles: ReadonlyMap<string, string>): string
 }
 
 export const WHAT = { new: "New", changed: "Changed", removed: "Removed" } as const;
-export const MARKS = { final: "now final", unmarked: "no status" } as const;
-
-/** What needs the author's eye first: no status, then newly final. */
-export const inOrder = (changes: readonly Change[]): Change[] => {
-  const rank = ({ mark }: Change) => (mark === "unmarked" ? 0 : mark === "final" ? 1 : 2);
-  return [...changes].sort((a, b) => rank(a) - rank(b));
-};
-
 /** An entry, or the one inside a story's own version of it. */
 export const entryIn = (value: unknown): Record<string, unknown> | null => {
   if (!isObject(value)) return null;
   return "op" in value && isObject(value.value) ? value.value : value;
 };
-
-/** The status of a picture, a sound or a Tower cue, as the game takes it. Nothing else has one. */
-export function statusWords(value: unknown): string | null {
-  const entry = entryIn(value);
-  if (!entry || (typeof entry.file !== "string" && entry.kind !== "tower_cue")) return null;
-  if (entry.status === "final" || entry.status === "draft")
-    return entry.status === "final" ? "Final" : "Draft";
-  return "No status: the game takes it for final";
-}
 
 export const countOf = (count: number, one: string): string =>
   `${count} ${one}${count === 1 ? "" : "s"}`;

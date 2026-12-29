@@ -52,13 +52,12 @@ test.beforeEach(async ({ page, context }) => {
   writeFileSync(join(dir, "talk/line.wav"), tone({ ms: 4000 }));
   const data = JSON.parse(String(before));
   Object.assign(data.assets, {
-    "talk.face": { type: "atomic", kind: "image", status: "draft", file: "talk/face.png" },
-    "talk.line": { type: "atomic", kind: "voice", status: "draft", file: "talk/line.wav" },
+    "talk.face": { type: "atomic", kind: "image", file: "talk/face.png" },
+    "talk.line": { type: "atomic", kind: "voice", file: "talk/line.wav" },
     "talk.line.caption": {
       type: "atomic",
       kind: "caption",
       text: "“Winter is here,” the Warden says.",
-      status: "final",
     },
     "tl.mouth": {
       type: "timeline",
@@ -146,10 +145,8 @@ test("somebody in the picture talks, from no mouth at all to one that follows th
   await dock(page)
     .getByLabel("Choose the mouth pictures")
     .setInputFiles(await eightMouths());
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
   await expect.poll(() => pack().assets["talk.face.mouths.warden"].file).toBeTruthy();
-  await dock(page).getByRole("button", { name: "Approve as final" }).click();
-  await expect.poll(() => pack().assets["talk.face.mouths.warden"].status).toBe("final");
 
   await tab(page, "Edit").click();
   await expect(dock(page)).toContainText("is in the picture, close enough to see");
@@ -189,7 +186,7 @@ test("a portrait no beat plays talks too, with its chin and its own mouth pictur
   data.assets["talk.head"] = {
     type: "atomic",
     kind: "portrait",
-    status: "draft",
+
     file: "talk/head.png",
   };
   writeFileSync(file, JSON.stringify(data, null, 2));
@@ -247,10 +244,10 @@ test("a portrait no beat plays talks too, with its chin and its own mouth pictur
   await dock(page)
     .getByLabel("Choose the mouth pictures")
     .setInputFiles(await eightMouths());
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
   await expect
     .poll(() => pack().assets["talk.head.mouths.warden"])
-    .toMatchObject({ kind: "mouth_set", status: "draft", frames: 8, file: expect.any(String) });
+    .toMatchObject({ kind: "mouth_set", frames: 8, file: expect.any(String) });
   await dock(page).getByRole("button", { name: "Back to who talks here" }).click();
   await expect(dock(page)).toContainText("Mouth pictures ready.");
   // The portrait itself is the one that was there.
@@ -261,7 +258,7 @@ test("a line turned off stays off, and a replaced picture closes the mouth until
   page,
 }) => {
   const data = pack();
-  data.assets.mouths = { type: "atomic", kind: "mouth_set", status: "draft", frames: 8 };
+  data.assets.mouths = { type: "atomic", kind: "mouth_set", frames: 8 };
   data.assets["talk.face"].talks = {
     warden: { x: 0.5, y: 0.6, width: 0.07, mouths: "mouths", check: true },
   };

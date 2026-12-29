@@ -147,21 +147,21 @@ test("an open sound is waited for, heard under the beat, placed and saved", asyn
   expect(readFileSync(file)).toEqual(before);
 
   await found.getByRole("button", { name: "Add Mild wind" }).click();
-  await expect(page.getByText("It is on the timeline as a draft.")).toBeVisible();
+  await expect(page.getByText(/^It is on the timeline\./)).toBeVisible();
   await expect(dock(page).getByRole("heading", { name: "Mild wind" })).toBeVisible();
-  await expect(dock(page).locator(".piece-name")).toContainText("Draft");
+  await expect(dock(page).locator(".piece-name")).toContainText("Ready");
   expect(readFileSync(file)).toEqual(before);
 
   // Undo takes it off, and a reload keeps it for the author to bring back.
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(dock(page).locator(".piece-name")).toContainText("Missing");
   await page.getByRole("button", { name: "Redo", exact: true }).click();
-  await expect(dock(page).locator(".piece-name")).toContainText("Draft");
+  await expect(dock(page).locator(".piece-name")).toContainText("Ready");
   await save(page);
   const [added] = Object.entries(pack().assets as Record<string, Record<string, string>>).filter(
     ([id]) => !(id in JSON.parse(String(before)).assets) && id.includes("ambience"),
   );
-  expect(added?.[1]).toMatchObject({ kind: "ambient", status: "draft", lore: "Mild wind" });
+  expect(added?.[1]).toMatchObject({ kind: "ambient", lore: "Mild wind" });
   const saved = join(story, String(added?.[1].file));
   expect(existsSync(saved)).toBe(true);
   const source = JSON.parse(readFileSync(join(dirname(saved), "source.json"), "utf8"));
@@ -196,7 +196,7 @@ test("a zip opens to its sounds, and one is placed as an effect at the playhead"
   // The clip is as long as the sound, which is one second.
   await expect(page.locator('[data-track="effects"]').last()).toHaveAttribute(
     "aria-label",
-    /Boots\/0, draft, 0\.0 to 1\.0 seconds/,
+    /Boots\/0, ready, 0\.0 to 1\.0 seconds/,
   );
   await save(page);
 });

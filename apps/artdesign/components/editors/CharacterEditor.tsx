@@ -182,7 +182,7 @@ function SlotPicker(props: {
             >
               <MediaPreview media={row.media} onError={ctx.notify} brief />
               <span className="mono small">{row.id}</span>
-              {row.status !== "final" && (
+              {row.status !== "ready" && (
                 <span className={`badge status-${row.status}`}>{row.status}</span>
               )}
             </button>
@@ -523,8 +523,10 @@ function DialogLine(props: {
             rejects={asset.rejects ?? []}
             disabled={locked || ctx.busy}
             render={(file) => <Audition src={url(file)} label={file} onError={ctx.notify} />}
-            onChange={({ file, rejects, draft }) => {
-              const next: Atomic = { ...asset, status: draft ? "draft" : asset.status };
+            onChange={({ file, rejects }) => {
+              const next: Atomic = { ...asset };
+              delete next.status;
+              delete next.redo;
               if (file === undefined) delete next.file;
               else next.file = file;
               if (rejects.length > 0) next.rejects = rejects;

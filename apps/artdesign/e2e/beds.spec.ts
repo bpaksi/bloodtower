@@ -12,7 +12,7 @@ const dock = (page: Page) => page.getByRole("complementary", { name: "Tools" });
 const tab = (page: Page, name: string) => dock(page).getByRole("tab", { name, exact: true });
 const field = (prompt: string, name: string) =>
   new RegExp(`^${name}: (\\S+)`, "m").exec(prompt)?.[1] ?? "";
-/** The drafts this test made. */
+/** The takes this test made. */
 const changed = () => {
   const was = JSON.parse(String(before)).assets;
   return Object.entries(pack().assets as Record<string, { type: string }>).flatMap(([id, now]) =>
@@ -79,9 +79,9 @@ test("a bed from T3 and one from a web page are takes, and the join is heard alo
   await dock(page).getByRole("button", { name: "Hear the join" }).click();
   await expect(dock(page).getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(dock(page).getByRole("button", { name: "Hear the join" })).toBeVisible();
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
   await expect(takes.getByRole("button", { name: "Take 1, in use" })).toBeVisible();
-  expect(changed()).toMatchObject([{ kind: "music", status: "draft" }]);
+  expect(changed()).toMatchObject([{ kind: "music" }]);
 });
 
 test("the effects track says where effects come from, and takes a file", async ({ page }) => {
@@ -98,9 +98,9 @@ test("the effects track says where effects come from, and takes a file", async (
   await dock(page)
     .getByLabel("Choose the recording")
     .setInputFiles({ name: "crow.wav", mimeType: "audio/wav", buffer: played(9) });
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
   await expect(dock(page).getByRole("button", { name: /in use/ })).toBeVisible();
-  await expect.poll(changed).toMatchObject([{ kind: "sfx", status: "draft" }]);
+  await expect.poll(changed).toMatchObject([{ kind: "sfx" }]);
   // The clip takes the recording's length, one second.
   await expect(page.locator('[data-track="effects"]').last()).toHaveAttribute(
     "aria-label",

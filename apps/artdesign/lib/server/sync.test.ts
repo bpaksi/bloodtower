@@ -90,15 +90,6 @@ describe("opening a pack", () => {
     expect(existsSync(join(at.author.dir, ".git", NOTE))).toBe(false);
   });
 
-  it("names a picture that came with no status", async () => {
-    at.other.write("img/new.png", picture("new"));
-    at.other.edit((pack) => {
-      pack.assets.fresh = image("img/new.png");
-    });
-    at.other.push();
-    expect((await open()).unmarked).toEqual(["assets:fresh"]);
-  });
-
   it("changes nothing without a connection, and says so", async () => {
     newer();
     const before = at.author.files();

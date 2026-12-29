@@ -311,7 +311,7 @@ describe("a beat's ending", () => {
 });
 
 describe("a replaced painting's masks", () => {
-  it("go to rejects as drafts, in this pack only and for that painting only", () => {
+  it("go to rejects, in this pack only and for that painting only", () => {
     const mask = (file: string, of: string) => ({
       type: "atomic",
       kind: "image",
@@ -331,7 +331,6 @@ describe("a replaced painting's masks", () => {
       type: "atomic",
       kind: "image",
       mask_of: "hall",
-      status: "draft",
       rejects: ["older.png", "light.png"],
     });
     expect(pack.assets.water.file).toBe("water.png");

@@ -26,8 +26,8 @@ const row = (id: string, more: Partial<Row> = {}): Row =>
 
 const rows = [
   row("painting.cover"),
-  row("bd.end", { standIn: true, status: "draft" }),
-  row("item.ring", { status: "draft" }),
+  row("bd.end", { standIn: true }),
+  row("item.ring"),
   row("glow.end", { detail: "sfx", media: undefined }),
 ];
 const piece = (at: number, title: string, words?: string) => ({
@@ -50,17 +50,7 @@ afterEach(cleanup);
 
 const wall = (recent: string | null = null) => {
   const onOpen = vi.fn();
-  render(
-    <Wall
-      rows={rows}
-      groups={groups}
-      recent={recent}
-      onOpen={onOpen}
-      onList={() => {}}
-      drafts={[]}
-      onReview={() => {}}
-    />,
-  );
+  render(<Wall rows={rows} groups={groups} recent={recent} onOpen={onOpen} onList={() => {}} />);
   return onOpen;
 };
 const tile = (name: RegExp) => screen.getByRole("button", { name });
@@ -85,7 +75,7 @@ it("shows no id, and marks only what needs its author", () => {
   const text = document.body.textContent ?? "";
   for (const { id } of rows) expect(text).not.toContain(id);
   expect(document.querySelectorAll('.tile[data-need="art"]')).toHaveLength(1);
-  expect(document.querySelectorAll('.tile[data-need="draft"]')).toHaveLength(1);
+  expect(document.querySelectorAll('.tile[data-need="draft"]')).toHaveLength(0);
 });
 
 it("finds a piece by its words, its id, and inside a folded group", () => {

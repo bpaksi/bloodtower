@@ -60,9 +60,8 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
     const packStyle = { text: style?.style ?? "", from: style?.from ?? null };
     return (
       <Foundry
-        key={JSON.stringify([one(params.row), one(params.review)])}
+        key={JSON.stringify([one(params.row)])}
         snapshot={{ ...snapshot, unreadable }}
-        reviewKey={one(params.review)}
         returnPack={one(params.back)}
         packs={packs.map(optionOf)}
         mode={ws.mode}

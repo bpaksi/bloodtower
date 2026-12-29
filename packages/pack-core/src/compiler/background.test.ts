@@ -305,7 +305,7 @@ describe("shell.intro (#1333): BG-1, BG-2, and introBeat", () => {
     ]);
   });
 
-  it("introBeat resolves ready, draft (including speaker pools and incompleteBeats), missing, and ignores story", () => {
+  it("introBeat resolves ready, unfinished (including speaker pools and incompleteBeats), missing, and ignores story", () => {
     const makeRuntime = (
       assets: object = {},
       beats: object[] = [bind("shell.landing", "idle"), bind(INTRO_BEAT, "intro")],
@@ -338,6 +338,12 @@ describe("shell.intro (#1333): BG-1, BG-2, and introBeat", () => {
       } as unknown as RuntimePack;
     };
 
+    /** As the dev compile marks a file that is not there. */
+    const withGone = (pack: RuntimePack, id: string): RuntimePack => ({
+      ...pack,
+      assets: { ...pack.assets, [id]: { ...pack.assets[id], missing: true } as never },
+    });
+
     expect(introBeat(makeRuntime())).toEqual({ kind: "ready", ref: "intro", landingRef: "idle" });
     expect(introBeat(makeRuntime({}, []))).toMatchObject({ kind: "missing" });
 
@@ -348,16 +354,19 @@ describe("shell.intro (#1333): BG-1, BG-2, and introBeat", () => {
     } as unknown as RuntimePack;
     expect(introBeat(storyOnly)).toMatchObject({ kind: "missing" });
 
-    // Draft atomic asset reached by intro triggers fallback.
-    expect(introBeat(makeRuntime({ vo: { ...voice, status: "draft" } }))).toMatchObject({
-      kind: "draft",
+    // A missing atomic asset reached by intro triggers fallback; an old status does not.
+    expect(introBeat(withGone(makeRuntime(), "vo"))).toMatchObject({
+      kind: "unfinished",
       ref: "intro",
-      drafts: ["vo"],
+      pieces: ["vo"],
+    });
+    expect(introBeat(makeRuntime({ vo: { ...voice, status: "draft" } }))).toMatchObject({
+      kind: "ready",
     });
 
-    // Draft in shell.landing does NOT block shell.intro when intro goes to shell.landing.
-    const landingDraft = makeRuntime({
-      other: { ...ASSETS.other, status: "draft" },
+    // A missing piece in shell.landing does NOT block shell.intro when intro goes to shell.landing.
+    const landingMissing = makeRuntime({
+      other: ASSETS.other,
       idle: {
         type: "timeline",
         durationMs: 4000,
@@ -366,15 +375,19 @@ describe("shell.intro (#1333): BG-1, BG-2, and introBeat", () => {
       },
       intro: introTimeline([], { kind: "go-to", beat: "idle" }),
     });
-    expect(introBeat(landingDraft)).toEqual({ kind: "ready", ref: "intro", landingRef: "idle" });
+    expect(introBeat(withGone(landingMissing, "other"))).toEqual({
+      kind: "ready",
+      ref: "intro",
+      landingRef: "idle",
+    });
 
     // incompleteBeats marker from compiler (e.g., dropped empty mask) triggers fallback.
     expect(introBeat(makeRuntime({}, undefined, { incompleteBeats: [INTRO_BEAT] }))).toMatchObject({
-      kind: "draft",
+      kind: "unfinished",
       ref: "intro",
     });
 
-    // Draft character portrait referenced via mouth clip triggers fallback.
+    // A missing character portrait referenced via mouth clip triggers fallback.
     const withMouth = introTimeline([
       introLine,
       { id: "mo1", track: "mouth", follows: "d1", character: "keeper" },
@@ -391,17 +404,17 @@ describe("shell.intro (#1333): BG-1, BG-2, and introBeat", () => {
         moods: {},
       },
     };
-    const draftPortrait = makeRuntime(
+    const noPortrait = makeRuntime(
       {
         intro: withMouth,
-        kp: { type: "atomic", kind: "portrait", file: "kp.png", status: "draft" },
+        kp: { type: "atomic", kind: "portrait", file: "kp.png" },
       },
       undefined,
       { characters: { keeper } as unknown as RuntimePack["characters"] },
     );
-    expect(introBeat(draftPortrait)).toMatchObject({
-      kind: "draft",
-      drafts: ["kp"],
+    expect(introBeat(withGone(noPortrait, "kp"))).toMatchObject({
+      kind: "unfinished",
+      pieces: ["kp"],
     });
 
     // Empty portrait pool is unfinished unless the speaker's mouth is placed on the picture itself.
@@ -422,7 +435,7 @@ describe("shell.intro (#1333): BG-1, BG-2, and introBeat", () => {
           characters: { keeper: emptyPortraitKeeper } as unknown as RuntimePack["characters"],
         }),
       ),
-    ).toMatchObject({ kind: "draft", drafts: ["character:keeper"] });
+    ).toMatchObject({ kind: "unfinished", pieces: ["character:keeper"] });
 
     // Mouth placed directly on the picture: empty portrait pool is NOT unfinished.
     const talkingTower = {

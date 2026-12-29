@@ -107,7 +107,6 @@ export function BeatWords(props: {
   const lines = timeline.clips
     .filter((clip) => clip.track === "dialogue")
     .sort((a, b) => a.startMs - b.startMs);
-  const status = new Map(props.rows.map((row) => [row.id, row.status]));
   return (
     <aside className="dock words-dock" aria-label="The beat">
       <Words
@@ -148,8 +147,6 @@ export function BeatWords(props: {
           const mouth = timeline.clips.find(
             (other) => other.track === "mouth" && other.follows === clip.id,
           );
-          const caption = clip.caption ?? (clip.voice && `${clip.voice}.caption`) ?? undefined;
-          const approved = caption !== undefined && status.get(caption) === "final";
           const voice = clip.voice === undefined ? null : stateOf(clip.voice);
           return (
             <button
@@ -162,18 +159,13 @@ export function BeatWords(props: {
               {words ?? "This line has no written words."}
               <small>
                 {mouth?.track === "mouth" && `${props.namer.character(mouth.character)}, `}
-                {words && (
-                  <span className={approved ? "is-final" : "is-draft"}>
-                    words {approved ? "approved" : "draft"}
-                  </span>
-                )}
                 {voice === null ? (
                   ", caption only"
                 ) : (
                   <>
                     {words && ", "}
                     <span className={voice === "missing" ? "is-missing" : undefined}>
-                      voice {voice === "final" ? "ready" : voice}
+                      voice {voice === "ready" ? "ready" : voice}
                     </span>
                   </>
                 )}

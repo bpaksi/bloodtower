@@ -286,15 +286,15 @@ export function wallOf(input: {
   );
 }
 
-/** Does a piece need its author: no file, a flat stand-in, or a draft waiting for a decision? */
-export function needOf(row: Row): "art" | "missing" | "draft" | null {
+/** Does a piece need its author: no file, or a flat stand-in? */
+export function needOf(row: Row): "art" | "missing" | null {
   if (row.section !== "assets" || row.readOnly || row.suppressed) return null;
   if (row.standIn) return "art";
   if (row.status === "missing" && lookOf(row) !== "plain") return "missing";
-  return row.status === "draft" && row.media ? "draft" : null;
+  return null;
 }
 
-export const NEED_WORDS = { art: "Needs art", missing: "Nothing yet", draft: "Draft" } as const;
+export const NEED_WORDS = { art: "Needs art", missing: "Nothing yet" } as const;
 
 /** The pieces whose title or saved words hold every word typed. Their ids count too. */
 export function findPieces(groups: readonly WallGroup[], query: string): WallGroup[] {

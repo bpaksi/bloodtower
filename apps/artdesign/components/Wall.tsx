@@ -14,7 +14,6 @@ type Hung = Piece & { row: Row; need: Need | null };
 const LEAD_WORDS: Record<Need, string> = {
   art: "It is still one flat colour.",
   missing: "It has no file yet.",
-  draft: "A draft is waiting for your decision.",
 };
 
 /** Move between tiles with the arrow keys, by where they are on screen. */
@@ -117,7 +116,6 @@ export function Tiles({
 const FILTERS = [
   { need: "art", label: "Needs art" },
   { need: "missing", label: "Nothing yet" },
-  { need: "draft", label: "Drafts" },
 ] as const;
 
 export function Wall(props: {
@@ -127,9 +125,6 @@ export function Wall(props: {
   recent: string | null;
   onOpen: (key: string) => void;
   onList: () => void;
-  /** Drafts to review, by the pack they belong to. */
-  drafts: readonly (readonly [string, Row[]])[];
-  onReview: (pack: string, items: Row[]) => void;
 }) {
   const { groups, rows, recent, onOpen } = props;
   const [query, setQuery] = useState("");
@@ -196,7 +191,7 @@ export function Wall(props: {
             </span>
             <strong>{lead.title}</strong>
             <span>{LEAD_WORDS[lead.need as Need]}</span>
-            <span className="lead-go">{lead.need === "draft" ? "Look at it" : "Start"}</span>
+            <span className="lead-go">Start</span>
           </span>
         </button>
       )}
@@ -220,11 +215,6 @@ export function Wall(props: {
             </button>
           );
         })}
-        {props.drafts.map(([pack, items]) => (
-          <button key={pack} type="button" onClick={() => props.onReview(pack, items)}>
-            Review {items.length} {pack} {items.length === 1 ? "draft" : "drafts"}
-          </button>
-        ))}
       </div>
 
       {/* biome-ignore lint/a11y/noStaticElementInteractions: arrow keys between the buttons inside */}

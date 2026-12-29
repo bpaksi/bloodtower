@@ -1,8 +1,8 @@
-// Gamefoundry's GameArt catalog (#1030): search it, preview its files and import one as a draft.
+// Gamefoundry's GameArt catalog (#1030): search it, preview its files and import one.
 // Server-only. Every request goes to the Gamefoundry origin, on a path built here from a numeric id
 // and a checked file name; the URLs an answer carries are never followed, and a redirect fails.
 //
-// DEC-384: an import goes through `addDraftAsset`, so it is always a draft.
+// An import goes through `addDraftAsset`, as every new file does.
 import { extname } from "node:path";
 import type { AtomicKind } from "@dark-tower/pack-core";
 import { MEDIA_EXTENSIONS } from "@dark-tower/pack-core/compiler";
@@ -201,7 +201,7 @@ export type GameArtImport = {
   pool?: string | undefined;
 };
 
-/** Add one catalog file to the open pack as a draft, with where it came from in the sidecar. */
+/** Add one catalog file to the open pack, with where it came from in the sidecar. */
 export async function importGameArt(
   config: Config,
   packId: string,

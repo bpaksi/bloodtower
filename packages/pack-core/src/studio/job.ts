@@ -39,7 +39,6 @@ export interface JobItem {
   kind: AtomicKind;
   /** Where the new file goes, relative to the pack folder, without its extension. */
   target: string;
-  status?: "draft" | "final";
   prompt?: string;
   lore?: string;
   text?: string;
@@ -145,7 +144,6 @@ export function buildJob(pack: StudioPack, needs: Need[]): StudioJob {
     const asset = atomicOf(pack, need.id);
     if (asset === undefined || !ownsAsset(pack, need.id)) continue;
     const optional = {
-      ...(asset.status === undefined ? {} : { status: asset.status }),
       ...(asset.prompt === undefined ? {} : { prompt: asset.prompt }),
       ...(asset.lore === undefined ? {} : { lore: asset.lore }),
       ...(asset.text === undefined ? {} : { text: asset.text }),

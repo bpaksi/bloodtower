@@ -37,7 +37,7 @@ describe("filterRows", () => {
   it("filters by section, origin, status and kind together", () => {
     const found = filterRows(
       rows,
-      filter({ section: "assets", origin: "story", status: "final", kind: "atomic" }),
+      filter({ section: "assets", origin: "story", status: "ready", kind: "atomic" }),
     );
     expect(keys(found)).toEqual(["assets:keep-bg"]);
   });
@@ -111,14 +111,11 @@ describe("filterBeats", () => {
 
   it("matches a status against every bound asset, and missing also matches unbound beats", () => {
     // building.enter reaches hall-voice, whose file is set; gate-sfx has no file.
-    expect(ids(filterBeats(beatRowsList, beatFilter({ status: "draft" })))).toEqual([
-      "dungeon.enter",
-    ]);
     const missing = ids(filterBeats(beatRowsList, beatFilter({ status: "missing" })));
     expect(missing).toContain("day.dawn");
     expect(missing).toContain("seal.break");
     expect(missing).not.toContain("space.arrive");
-    expect(ids(filterBeats(beatRowsList, beatFilter({ status: "final" })))).toContain(
+    expect(ids(filterBeats(beatRowsList, beatFilter({ status: "ready" })))).toContain(
       "building.enter",
     );
   });
@@ -177,9 +174,9 @@ describe("groupRows", () => {
     ]);
   });
 
-  it("groups by status in missing, draft, final order", () => {
+  it("groups by status in missing, ready order", () => {
     const groups = groupRows(filterRows(rows, filter({ section: "assets" })), "status");
-    expect(groups.map((g) => g.label)).toEqual(["missing", "draft", "final"]);
+    expect(groups.map((g) => g.label)).toEqual(["missing", "ready"]);
   });
 
   it("groups by character, with rows that name none last", () => {

@@ -35,9 +35,9 @@ export type IntroBeat =
       readonly landingRef?: string | undefined;
     }
   | {
-      readonly kind: "draft";
+      readonly kind: "unfinished";
       readonly ref: string;
-      readonly drafts: readonly string[];
+      readonly pieces: readonly string[];
       readonly why: string;
     }
   | { readonly kind: "missing"; readonly why: string };
@@ -71,7 +71,7 @@ type IntroCheckPack = {
 };
 
 /**
- * Unfinished pieces reachable from `shell.intro`: draft atomics, missing media files, empty masks,
+ * Unfinished pieces reachable from `shell.intro`: missing media files, empty masks,
  * and speaker presentation assets (or an empty portrait pool when the speaker's mouth is not placed
  * directly on a picture). Stops before `shell.landing`'s timeline when an ending leads to it.
  */
@@ -125,10 +125,9 @@ export function introUnfinishedAssets(
     visited.add(id);
 
     if (asset.type === "atomic") {
-      const isDraft = asset.status === "draft";
-      const isMissing = missing?.has(id) === true;
+      const isMissing = missing?.has(id) === true || ("missing" in asset && asset.missing === true);
       const isEmptyMask = asset.mask_of !== undefined && asset.file === undefined;
-      if (isDraft || isMissing || isEmptyMask) mark(id);
+      if (isMissing || isEmptyMask) mark(id);
     }
 
     open.push(...refsOf(asset));
@@ -171,14 +170,14 @@ export function introBeat(
   if (beatsFrom(lookup, ref).length === 0) {
     return { kind: "missing", why: `${INTRO_BEAT} plays ${ref}, which is no beat` };
   }
-  const drafts = introUnfinishedAssets(pack);
-  if (drafts.length > 0 || pack.incompleteBeats?.includes(INTRO_BEAT)) {
+  const pieces = introUnfinishedAssets(pack);
+  if (pieces.length > 0 || pack.incompleteBeats?.includes(INTRO_BEAT)) {
     const detail =
-      drafts.length > 0 ? drafts.join(", ") : "dropped empty masks or missing media in dev compile";
+      pieces.length > 0 ? pieces.join(", ") : "dropped empty masks or missing media in dev compile";
     return {
-      kind: "draft",
+      kind: "unfinished",
       ref,
-      drafts,
+      pieces,
       why: `${INTRO_BEAT} has unfinished pieces (${detail})`,
     };
   }

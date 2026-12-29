@@ -197,7 +197,7 @@ it("offers a stack only once there is a picture, and only by hand for a new one"
   );
 });
 
-const row = (value: object, status: "draft" | "final"): Row =>
+const row = (value: object): Row =>
   ({
     key: "assets:road",
     id: "road",
@@ -205,7 +205,7 @@ const row = (value: object, status: "draft" | "final"): Row =>
     section: "assets",
     kind: "atomic",
     detail: "image",
-    status,
+    status: "ready",
     media: { type: "image", pack: "base", file: "a.png" },
     value,
     editPath: ["assets", "road"],
@@ -228,7 +228,6 @@ const context = (over: Partial<StudioContext> = {}): StudioContext => ({
   mode: "base",
   busy: false,
   rows: [],
-  revisions: { "assets:road": "rev" },
   run: async (_, job) => {
     await job();
     return true;
@@ -238,15 +237,15 @@ const context = (over: Partial<StudioContext> = {}): StudioContext => ({
   ...over,
 });
 
-it("uses a take in either pack, says when it is small, and asks before a final one", async () => {
+it("uses a take in either pack, says when it is small, and asks first", async () => {
   answers.list = () => [candidate];
   const confirm = vi.fn(() => true);
   vi.stubGlobal("confirm", confirm);
-  const value = { type: "atomic", kind: "image", file: "a.png", status: "final" };
+  const value = { type: "atomic", kind: "image", file: "a.png" };
   render(
     <Takes
       ctx={context()}
-      row={row(value, "final")}
+      row={row(value)}
       name="Road"
       saveEntry={async () => true}
       onMake={undefined}
@@ -256,41 +255,7 @@ it("uses a take in either pack, says when it is small, and asks before a final o
   );
   fireEvent.click(await screen.findByRole("button", { name: /Take 1/ }));
   expect(screen.getByText("800 × 450, smaller than the TV's 1920 × 1080")).toBeTruthy();
-  press(/Use as draft/);
-  await waitFor(() =>
-    expect(last("adopt")).toMatchObject({ id: candidate.id, expected: value, final: true }),
-  );
-  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Road is final."));
-});
-
-it("approves only what was seen: the painting and every image over it", async () => {
-  answers.list = () => [];
-  const stack = [
-    { name: "Sky", file: "1.png", travel: 0 },
-    { name: "Trees", file: "2.png", travel: 0.2 },
-  ];
-  const { container } = render(
-    <Takes
-      ctx={context()}
-      row={row({ type: "atomic", kind: "image", file: "a.png", status: "draft", stack }, "draft")}
-      name="Road"
-      saveEntry={async () => true}
-      onMake={undefined}
-      pictures={none}
-      nameOf={(who) => who}
-    />,
-  );
-  const approve = (await screen.findByRole("button", {
-    name: "Approve as final",
-  })) as HTMLButtonElement;
-  const images = [...container.querySelectorAll<HTMLImageElement>(".stack-proof img")];
-  expect(images).toHaveLength(3);
-  for (const image of images) {
-    expect(approve.disabled).toBe(true);
-    Object.defineProperty(image, "complete", { value: true });
-    Object.defineProperty(image, "naturalWidth", { value: 1920 });
-    fireEvent.load(image);
-  }
-  expect(approve.disabled).toBe(false);
-  expect(screen.getByRole("button", { name: "Back to one flat image" })).toBeTruthy();
+  press(/Use this take/);
+  await waitFor(() => expect(last("adopt")).toMatchObject({ id: candidate.id, expected: value }));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Use Take 1 for Road?"));
 });

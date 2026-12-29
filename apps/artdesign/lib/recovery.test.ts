@@ -38,7 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const saved = { type: "atomic", text: "Old.", lore: "L", file: "a.png", status: "final" };
+const saved = { type: "atomic", text: "Old.", lore: "L", file: "a.png" };
 
 it("holds only what changed, with what it was", () => {
   expect(changes(saved, { ...saved, text: "New." })).toEqual({
@@ -57,7 +57,7 @@ it("puts the changes on top of a newer version and keeps the rest of it", () => 
 });
 
 it("puts a removed field and a whole take back through storage", () => {
-  const mine = { type: "atomic", text: "Old.", file: "c.png", status: "draft", rejects: ["a.png"] };
+  const mine = { type: "atomic", text: "Old.", file: "c.png", rejects: ["a.png"] };
   const edits = JSON.parse(JSON.stringify(changes(saved, mine)));
   expect(Object.keys(edits).sort()).toEqual(["lore", "take"]);
   expect(withChanges(saved, edits)).toEqual(mine);

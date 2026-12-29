@@ -69,8 +69,7 @@ const useLast = async (page: Page) => {
     .getByRole("button", { name: /^Take \d+$/ })
     .last()
     .click();
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
-  await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
 };
 
 test("one copy and one paste make every missing line, in two voices", async ({ page }) => {
@@ -138,14 +137,14 @@ test("one recording of two voices is used once its parts are marked", async ({ p
   await expect(dock(page).getByText(/Kept\. A recording/)).toBeVisible();
   await dock(page).getByRole("button", { name: "See the takes" }).click();
   await expect(dock(page).getByText(/Say where each part ends/)).toBeVisible();
-  await expect(dock(page).getByRole("button", { name: "Use as draft" })).toHaveCount(0);
+  await expect(dock(page).getByRole("button", { name: "Use this take" })).toHaveCount(0);
   await dock(page).getByRole("slider", { name: "Moment in the recording" }).fill("1200");
   await dock(page)
     .getByRole("button", { name: /Loremaster ends here/ })
     .click();
   await dock(page).getByRole("button", { name: "Keep these" }).click();
   await expect(dock(page).getByText("1.2 to 3.0 s")).toBeVisible();
-  await expect(dock(page).getByRole("button", { name: "Use as draft" })).toBeEnabled();
+  await expect(dock(page).getByRole("button", { name: "Use this take" })).toBeEnabled();
 });
 
 test("a voice is heard, tried on the line, and given to its character", async ({ page }) => {

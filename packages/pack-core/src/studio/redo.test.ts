@@ -16,39 +16,29 @@ const assetsOf = (dir: string): Record<string, Record<string, unknown>> =>
   JSON.parse(readFileSync(join(dir, "pack.json"), "utf8")).assets;
 
 describe("recordRedo", () => {
-  it("keeps the note, moves the take to rejects and makes a draft", async () => {
+  it("keeps the note, and moves the take to rejects", async () => {
     const pack = await loadStudioPack(packs.base);
     const result = await recordRedo(pack, "hall-voice-2", "slower, please");
     expect(result).toEqual({
       id: "hall-voice-2",
-      wasFinal: false,
       rejected: "voice/hall-voice-2.wav",
     });
     expect(assetsOf(packs.base)["hall-voice-2"]).toEqual({
       type: "atomic",
       kind: "voice",
       text: "Sit, traveller.",
-      status: "draft",
       redo: "slower, please",
       rejects: ["voice/hall-voice-2.wav"],
     });
   });
 
-  it("asks for --final before redoing a final asset (a missing status is final)", async () => {
-    const pack = await loadStudioPack(packs.base);
-    await expect(recordRedo(pack, "sage-portrait", "younger")).rejects.toMatchObject({
-      code: "PS-REDO-1",
-    });
-    expect(assetsOf(packs.base)["sage-portrait"]?.file).toBe("portraits/sage-portrait.png");
-
-    const again = await loadStudioPack(packs.base);
-    const result = await recordRedo(again, "sage-portrait", "younger", { final: true });
-    expect(result.wasFinal).toBe(true);
+  it("redoes any take the pack owns, and writes no status", async () => {
+    await recordRedo(await loadStudioPack(packs.base), "sage-portrait", "younger");
     expect(assetsOf(packs.base)["sage-portrait"]).toMatchObject({
-      status: "draft",
       redo: "younger",
       rejects: ["portraits/sage-portrait.png"],
     });
+    expect(assetsOf(packs.base)["sage-portrait"]?.status).toBeUndefined();
   });
 
   it("refuses an id that is not a media asset of this pack", async () => {
@@ -68,7 +58,6 @@ describe("recordRedo", () => {
     await recordRedo(story, "sage-mouth", "wider");
     const raw = JSON.parse(readFileSync(join(packs.story, "pack.json"), "utf8"));
     expect(raw.overrides.assets["sage-mouth"].value).toMatchObject({
-      status: "draft",
       redo: "wider",
     });
   });

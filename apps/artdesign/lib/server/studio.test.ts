@@ -1,16 +1,13 @@
-// Studio actions from Artdesign (needs, a take from a file, redo) and the author's Approve, with the
-// DEC-384 guardrail: a take and a redo only ever make drafts, and only a confirmed Approve makes
-// an asset final. Story mode never writes the base pack.
+// Studio actions from Artdesign (needs, a take from a file, redo). No action writes a `status`
+// (decision 0008), and story mode never writes the base pack.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GfError } from "../errors.ts";
-import { APPROVE_CONFIRM, approveAsset } from "./approve.ts";
 import { DROP_MAX_BYTES } from "./draft.ts";
 import { rememberLookOnly } from "./look-only.ts";
 import { openWorkspace } from "./packs.ts";
 import { workRoot } from "./pair.ts";
-import { takeRevision } from "./review.ts";
 import {
   studioAddTake,
   studioAdoptGlow,
@@ -72,28 +69,21 @@ describe("studio needs", () => {
 });
 
 describe("studio redo", () => {
-  it("needs the final flag for a final asset, then leaves it a draft with the take rejected", async () => {
-    const code = await codeOf(() => studioRedo(packs.config, "base", "sage-portrait", "too dark"));
-    expect(code).toBe("GF_STUDIO");
-    const result = await studioRedo(packs.config, "base", "sage-portrait", "too dark", {
-      final: true,
-    });
-    expect(result).toEqual({ id: "sage-portrait", rejected: "img/sage.png", wasFinal: true });
+  it("notes the redo and sets the take aside", async () => {
+    const result = await studioRedo(packs.config, "base", "sage-portrait", "too dark");
+    expect(result).toEqual({ id: "sage-portrait", rejected: "img/sage.png" });
     expect(asset(packs.baseDir, "sage-portrait")).toEqual({
       type: "atomic",
       kind: "portrait",
-      status: "draft",
       redo: "too dark",
       rejects: ["img/sage.png"],
     });
   });
 
   it("refuses a base asset in story mode (GF_BASE_READONLY)", async () => {
-    expect(
-      await codeOf(() =>
-        studioRedo(packs.config, "ruined-keep", "sage-portrait", "x", { final: true }),
-      ),
-    ).toBe("GF_BASE_READONLY");
+    expect(await codeOf(() => studioRedo(packs.config, "ruined-keep", "sage-portrait", "x"))).toBe(
+      "GF_BASE_READONLY",
+    );
     baseUnchanged();
   });
 
@@ -108,23 +98,19 @@ describe("studio redo", () => {
 });
 
 describe("a take from the author's file", () => {
-  it("records a draft of the asked asset only, never final (DEC-384)", async () => {
+  it("writes the asked asset only", async () => {
     const made = await studioAddTake(packs.config, "base", { id: "gate-sfx", file: file("x.ogg") });
     expect(made).toEqual({ id: "gate-sfx", file: "sfx/gate-sfx.ogg" });
     expect(readFileSync(join(packs.baseDir, "sfx/gate-sfx.ogg"))).toEqual(ogg);
-    expect(asset(packs.baseDir, "gate-sfx")).toMatchObject({ status: "draft", file: made.file });
-    expect(asset(packs.baseDir, "hall-voice").status).toBeUndefined();
+    expect(asset(packs.baseDir, "gate-sfx")).toMatchObject({ file: made.file });
+    expect(asset(packs.baseDir, "gate-sfx").status).toBeUndefined();
   });
 
-  it("replaces a final take only when asked, and keeps the old file in rejects", async () => {
+  it("replaces a take, and keeps the old file in rejects", async () => {
     const input = { id: "sage-portrait", file: file("sage.png") };
-    expect(await codeOf(() => studioAddTake(packs.config, "base", input))).toBe("GF_STUDIO");
-    baseUnchanged();
-    await studioAddTake(packs.config, "base", { ...input, final: true });
-    expect(asset(packs.baseDir, "sage-portrait")).toMatchObject({
-      status: "draft",
-      rejects: ["img/sage.png"],
-    });
+    await studioAddTake(packs.config, "base", input);
+    expect(asset(packs.baseDir, "sage-portrait")).toMatchObject({ rejects: ["img/sage.png"] });
+    expect(asset(packs.baseDir, "sage-portrait").status).toBeUndefined();
   });
 
   it.each<[string, Parameters<typeof studioAddTake>[2], string]>([
@@ -193,12 +179,11 @@ describe("voice lines and line.json", () => {
     id: "hall-voice",
     file: file("hall.ogg"),
     timing: Buffer.from(words),
-    final: true,
   });
 
-  it("records a draft take and serves the timing that came with it", async () => {
+  it("records a take and serves the timing that came with it", async () => {
     const made = await studioAddTake(packs.config, "base", take(JSON.stringify(timing)));
-    expect(asset(packs.baseDir, "hall-voice")).toMatchObject({ file: made.file, status: "draft" });
+    expect(asset(packs.baseDir, "hall-voice")).toMatchObject({ file: made.file });
     await expect(studioLineTiming(packs.config, "base", made.file)).resolves.toEqual({ timing });
   });
 
@@ -252,16 +237,15 @@ describe("glow masks", () => {
     baseUnchanged();
     packs.write("src/bloodtower-pack-base/masters/glow.hall.png", png(64, 64));
     await studioAdoptGlow(packs.config, "base", "painting.hall");
-    expect(asset(packs.baseDir, "glow.hall").status).toBe("draft");
+    expect(asset(packs.baseDir, "glow.hall").file).toBe("masters/glow.hall.png");
   });
 
-  it("attaches a mask as a draft and then shows it", async () => {
+  it("attaches a mask and then shows it", async () => {
     await studioAttachGlow(packs.config, "base", "painting.hall", png(64, 64));
-    expect(asset(packs.baseDir, "glow.hall").status).toBe("draft");
+    expect(asset(packs.baseDir, "glow.hall").file).toBe("masters/glow.hall.png");
     await expect(studioGlow(packs.config, "base", "painting.hall")).resolves.toMatchObject({
       file: "masters/glow.hall.png",
       exists: true,
-      status: "draft",
       pack: "base",
     });
   });
@@ -290,78 +274,5 @@ describe("glow masks", () => {
       ),
     ).toBe("GF_BASE_READONLY");
     baseUnchanged();
-  });
-});
-
-describe("approve to final (DEC-384)", () => {
-  it("refuses without the author's explicit confirmation", async () => {
-    for (const confirm of [undefined, true, "yes", "FINAL"]) {
-      expect(
-        await codeOf(() => approveAsset(packs.config, "base", "assets:sage-mouth", confirm)),
-      ).toBe("GF_APPROVE_CONFIRM");
-    }
-    baseUnchanged();
-  });
-
-  it("approves a draft with a file when the author confirms", async () => {
-    packs.write("src/bloodtower-pack-base/img/sage-mouth.png", png(16, 16));
-    const ws = await openWorkspace(packs.config, "base");
-    const before = await takeRevision(ws, "img/sage-mouth.png");
-    packs.write("src/bloodtower-pack-base/img/sage-mouth.png", png(32, 32));
-    await expect(
-      approveAsset(packs.config, "base", "assets:sage-mouth", APPROVE_CONFIRM, before),
-    ).rejects.toThrow(/changed/);
-    baseUnchanged();
-    await approveAsset(
-      packs.config,
-      "base",
-      "assets:sage-mouth",
-      APPROVE_CONFIRM,
-      await takeRevision(ws, "img/sage-mouth.png"),
-    );
-    expect(asset(packs.baseDir, "sage-mouth").status).toBe("final");
-  });
-
-  it("refuses an asset that is not a draft or has no file", async () => {
-    expect(
-      await codeOf(() =>
-        approveAsset(packs.config, "base", "assets:sage-portrait", APPROVE_CONFIRM),
-      ),
-    ).toBe("GF_NOT_EDITABLE");
-    expect(
-      await codeOf(() => approveAsset(packs.config, "base", "assets:gate-sfx", APPROVE_CONFIRM)),
-    ).toBe("GF_NOT_EDITABLE");
-  });
-
-  it("keeps base read-only in story mode and approves the story's own draft", async () => {
-    expect(
-      await codeOf(() =>
-        approveAsset(packs.config, "ruined-keep", "assets:sage-mouth", APPROVE_CONFIRM),
-      ),
-    ).toBe("GF_BASE_READONLY");
-    baseUnchanged();
-    await studioAddTake(packs.config, "ruined-keep", {
-      id: "keep-bg",
-      file: file("k.png"),
-      final: true,
-    });
-    await approveAsset(
-      packs.config,
-      "ruined-keep",
-      "assets:keep-bg",
-      APPROVE_CONFIRM,
-      await takeRevision(
-        await openWorkspace(packs.config, "ruined-keep"),
-        asset(packs.storyDir, "keep-bg").file,
-      ),
-    );
-    expect(asset(packs.storyDir, "keep-bg").status).toBe("final");
-    baseUnchanged();
-  });
-
-  it("refuses a prototype-named row key", async () => {
-    expect(
-      await codeOf(() => approveAsset(packs.config, "base", "assets:constructor", APPROVE_CONFIRM)),
-    ).toBe("GF_ROW_UNKNOWN");
   });
 });

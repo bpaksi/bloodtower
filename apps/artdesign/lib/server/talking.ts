@@ -60,7 +60,7 @@ export async function placeMouth(
   if (place.mouths === undefined && !place.off) {
     const id = freshId(ws, `${row.id}.mouths.${who}`);
     place.mouths = id;
-    setIn(raw, ["assets", id], { type: "atomic", kind: "mouth_set", status: "draft", frames: 8 });
+    setIn(raw, ["assets", id], { type: "atomic", kind: "mouth_set", frames: 8 });
   }
   const talks = { ...(isObject(asset.talks) ? asset.talks : {}), [who]: place };
   put(raw, row, { ...asset, talks }, ["talks"]);

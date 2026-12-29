@@ -1,5 +1,5 @@
-// DEC-384 in the code's shape: only the Approve route reaches `approveAsset`, and no studio, drop-in
-// or making module ever writes `status: "final"`. Behaviour is covered in studio, draft and making tests.
+// What ArtDesign's code may never do: publish from anywhere but its route, rewrite git history, run
+// outside programs or call a provider.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,37 +21,7 @@ const all = ["app", "lib", "components"].flatMap((dir) => sources(join(app, dir)
 const rel = (path: string) => relative(app, path);
 const text = (path: string) => readFileSync(path, "utf8");
 
-/** The modules that make or change assets for the studio, drop-ins and pasted takes. */
-const NEVER_FINAL = [
-  "lib/server/studio.ts",
-  "lib/server/draft.ts",
-  "lib/server/making.ts",
-  "lib/server/adopt.ts",
-  "lib/server/auto-compile.ts",
-  "lib/server/gameart.ts",
-  "app/api/studio/route.ts",
-  "app/api/studio/draft/route.ts",
-  "app/api/studio/glow/route.ts",
-  "app/api/studio/take/route.ts",
-  "app/api/gameart/route.ts",
-  "app/api/gameart/media/route.ts",
-  "app/api/making/route.ts",
-  "components/StudioPanel.tsx",
-  "components/RowStudio.tsx",
-  "components/AddTake.tsx",
-  "components/studio-context.ts",
-];
-
-const SETS_FINAL = /status\s*(=|:)\s*["']final["']/;
-
-describe("DEC-384 guardrail", () => {
-  it("only the Approve route imports approve.ts", () => {
-    const importers = all
-      .filter((path) => /from\s+["'][^"']*\/approve\.ts["']/.test(text(path)))
-      .map(rel);
-    expect(importers).toEqual(["app/api/studio/approve/route.ts"]);
-  });
-
+describe("ArtDesign guardrails", () => {
   it("only the Publish route imports publish.ts (#1358)", () => {
     const importers = all
       .filter((path) => /from\s+["'][^"']*\/publish\.ts["']/.test(text(path)))
@@ -78,20 +48,6 @@ describe("DEC-384 guardrail", () => {
       const forced = code(path).match(/["'`]-f["'`]/g)?.length ?? 0;
       expect(forced, rel(path)).toBe(rel(path) === "lib/server/pack-folder.ts" ? 1 : 0);
     }
-  });
-
-  it("no studio, drop-in or making module sets status final", () => {
-    for (const path of NEVER_FINAL) {
-      expect(SETS_FINAL.test(text(join(app, path))), path).toBe(false);
-    }
-  });
-
-  it("the only server module that sets status final is approve.ts", () => {
-    const setters = all
-      .filter((path) => rel(path).startsWith("lib/server/") || rel(path).startsWith("app/api/"))
-      .filter((path) => SETS_FINAL.test(text(path)))
-      .map(rel);
-    expect(setters).toEqual(["lib/server/approve.ts"]);
   });
 
   it("nothing here runs an outside program to make a picture or a sound (#1273)", () => {
