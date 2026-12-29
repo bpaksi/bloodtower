@@ -17,4 +17,4 @@ If adopted, the Cave and Fortress would replace their own games (the hunt, MEC-0
 
 **Parked 2026-10-29:** the Cave and Fortress wait for 1.1 (DEC-593). Ideas triage (DEC-612).
 
-**Proposed answer:** DEC-769 (Claude, for Bob, 2026-11-05; 1.1 review).
+**Answered (Bob, 2026-12-26):** not adopted. The Cave (DEC-1044) and the Fortress (DEC-1045) get their own games.
