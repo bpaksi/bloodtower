@@ -21,7 +21,7 @@ import type { StartedPlay } from "./storyPlay.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
-export const SHELL_ENGINE_VERSION = "0.0.0-cache-skull";
+export const SHELL_ENGINE_VERSION = "0.0.0-objectives";
 
 /** Engines that rolled the day's moves (before #1220). A day in their log is replayed with its roll. */
 export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
@@ -73,6 +73,9 @@ export const NO_CACHE_SKULL_VERSIONS: readonly string[] = [
  */
 export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
+  // From #1382 and #1385: a save holds the objectives' words, the Board prompts and a quest that
+  // waits for another, which an older app would never open. A log from before replays with no change.
+  "0.0.0-cache-skull",
   ...NO_CACHE_SKULL_VERSIONS,
 ];
 

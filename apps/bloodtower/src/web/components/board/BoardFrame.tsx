@@ -98,6 +98,7 @@ export function BoardFrame({
   lanternLit,
   captions,
   captionHint,
+  objectives,
   children,
 }: {
   lanternLit: boolean;
@@ -105,6 +106,8 @@ export function BoardFrame({
   captions: readonly string[];
   /** Optional first-time hint metadata when a caption hint is shown in the band. */
   captionHint?: { id: string; holdMs: number } | null;
+  /** The objective band under the captions (DEC-1039), or nothing. */
+  objectives?: ReactNode;
   children: ReactNode;
 }) {
   const stageSlotRef = useRef<HTMLDivElement | null>(null);
@@ -142,6 +145,8 @@ export function BoardFrame({
           </p>
         ))}
       </footer>
+
+      {objectives}
 
       <BoardLantern lit={lanternLit} />
 

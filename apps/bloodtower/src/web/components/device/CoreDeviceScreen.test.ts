@@ -132,6 +132,55 @@ describe("acting iPad move map", () => {
   });
 });
 
+describe("objectives and Board pieces on the acting iPad (#1382, #1385)", () => {
+  const walk = {
+    promptId: "walk--hero-a--N-muted-forest",
+    actionId: "walk",
+    label: "Muted Forest",
+    slot: "NE" as const,
+    open: true as const,
+  };
+  const objectives = {
+    current: "Hear Tomas at the well.",
+    side: null,
+    goal: "Bring the grain home.",
+    goalChanged: false,
+  };
+  const withTable = (extra: Partial<NonNullable<DeviceView["table"]>>, hint?: string) => {
+    const base = view([walk]);
+    if (!base.table) throw new Error("No table.");
+    return html({
+      ...base,
+      ...(hint ? { firstMoveHint: hint } : {}),
+      table: { ...base.table, ...extra },
+    });
+  };
+
+  it("hints at the current objective only, beside the moves", () => {
+    const markup = withTable({ objectives });
+    expect(markup).toContain('data-objective-hint="">Hear Tomas at the well.');
+    expect(markup).not.toContain("Bring the grain home.");
+  });
+
+  it("lets the first-move line speak on turn 1, and says nothing for a story with no objectives", () => {
+    expect(withTable({ objectives }, "Go to the well.")).not.toContain("data-objective-hint");
+    expect(withTable({})).not.toContain("data-objective-hint");
+  });
+
+  it("shows a piece prompt's lines with one Done", () => {
+    const promptId = "pieces-done--herald-done";
+    const base = view([{ promptId, actionId: "continue", label: "Done", open: true }]);
+    if (!base.table) throw new Error("No table.");
+    const lines = ["Take the piece off Egan’s End (North)."];
+    const markup = html({
+      ...base,
+      table: { ...base.table, pieceTask: { title: "Set the table", lines, promptId } },
+    });
+    expect(markup).toContain("Take the piece off Egan’s End (North).");
+    expect(markup.match(/data-prompt-id="pieces-done--herald-done"/g)).toHaveLength(1);
+  });
+});
+
 describe("C3/16 outcome scene on the iPad (SCR-018)", () => {
   it("EV-01, EV-08: renders TowerMark, auto-advance tick, no body buttons, and bottom toolbar", () => {
     const outcomeView = deviceViewPayloadSchema.parse({

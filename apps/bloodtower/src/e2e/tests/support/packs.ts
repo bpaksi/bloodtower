@@ -1,5 +1,6 @@
 import {
   compileEditedFixture,
+  ladderStory,
   routeStory,
   type SourceJson,
   unvoiceStoryLines,
@@ -22,6 +23,9 @@ export const editedPacks = (edit: (packs: { base: SourceJson; test: SourceJson }
 
 /** The fixture with a route and two Tombs of its own (#1383). */
 export const routedPacks = () => editedPacks(({ test }) => routeStory(test));
+
+/** `routedPacks`, with the objectives and Board pieces that story names (#1382, #1385). */
+export const ladderPacks = () => editedPacks(({ test }) => ladderStory(test));
 
 export type { SourceJson };
 export { unvoiceStoryLines };

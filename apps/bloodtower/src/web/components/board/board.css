@@ -4298,6 +4298,140 @@
   -webkit-line-clamp: 2;
 }
 
+/*
+ * The objective band (DEC-1039): the strip left under the captions, between the lantern and the
+ * flourish. It has room for a label and two lines (pack-core OBJECTIVE_LINE_MAX). A window shorter
+ * than a 1080p TV's shape has less than 28px a line there, so its type scales with the stage.
+ */
+.bt-v4-objectives {
+  position: absolute;
+  left: calc(104 * var(--u));
+  top: calc(862 * var(--u) + max(84px, 120 * var(--u)) + 2 * var(--u));
+  width: calc(1660 * var(--u));
+  display: flex;
+  justify-content: center;
+  gap: calc(40 * var(--u));
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+  line-height: 1.08;
+  text-align: center;
+}
+
+.bt-v4-objective {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.bt-v4-objective b {
+  display: block;
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-weight: 400;
+}
+
+.bt-v4-objective p {
+  margin: 0;
+  text-wrap: balance;
+}
+
+.bt-v4-objective[data-last-day="true"] [data-countdown] {
+  color: var(--bt-candle);
+}
+
+/* The changed goal keeps the candle's gold after its one glow. */
+.bt-v4-objective[data-goal-changed="true"] {
+  color: var(--bt-candle);
+}
+
+.bt-v4-objective.is-turning {
+  animation: bt-v4-goal-turns 1.6s ease-in-out 3;
+}
+
+@keyframes bt-v4-goal-turns {
+  50% {
+    text-shadow:
+      0 0 calc(10 * var(--u)) var(--bt-candle),
+      0 0 calc(26 * var(--u)) var(--bt-candle);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-v4-objective.is-turning {
+    animation: none;
+  }
+}
+
+/*
+ * Check the Board during play (#1382): a sheet over the whole paused TV, so the table reads one
+ * thing. Two columns hold chapter 3 with every clue. In the page's flow it sat under the frame, off
+ * the TV.
+ */
+.bt-board--v4 > [data-panel="check-the-board"] {
+  position: absolute;
+  inset: calc(16 * var(--u));
+  z-index: 20;
+  box-sizing: border-box;
+  padding: calc(24 * var(--u)) calc(40 * var(--u));
+  border: 3px double var(--bt-candle);
+  background: var(--bt-grain), #1a1310;
+  color: var(--bt-bone);
+  font-size: var(--bt-v4-type);
+  line-height: 1.15;
+}
+
+[data-panel="check-the-board"] > :is(p, h2) {
+  margin: 0;
+  text-align: center;
+}
+
+.bt-board--v4 [data-board-check] {
+  margin-top: calc(12 * var(--u));
+  columns: 2;
+  column-gap: calc(48 * var(--u));
+}
+
+[data-board-check] h3 {
+  margin: 0.35em 0 0;
+  break-after: avoid;
+  color: var(--bt-candle);
+  font-family: var(--bt-font-label);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+[data-board-check] h3:first-child {
+  margin-top: 0;
+}
+
+[data-board-check] :is(ul, p) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-panel="check-the-board"] > h2 {
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: 1.4em;
+}
+
+.bt-board--v4 [data-board-buildings] {
+  columns: 2;
+}
+
+[data-board-check] li {
+  padding-left: 1em;
+  break-inside: avoid;
+  text-indent: -1em;
+}
+
+@media (max-height: 800px) {
+  .bt-v4-objectives,
+  .bt-board--v4 > [data-panel="check-the-board"] {
+    font-size: calc(27 * var(--u));
+  }
+}
+
 /* Bottom-left lantern (60x129 at 1920x1080) and bottom-right flourish (130x90). */
 .bt-v4-lantern {
   position: absolute;

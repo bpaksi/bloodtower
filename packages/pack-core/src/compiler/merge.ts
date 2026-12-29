@@ -30,6 +30,8 @@ type StoryGameplay = Pick<
   | "game"
   | "chapters"
   | "seals"
+  | "objectives"
+  | "pieces"
 >;
 
 /** Base and story merged into one flat source-shaped pack, not yet stripped or validated. */
@@ -318,6 +320,8 @@ export function mergePacks(
       game: story.game,
       chapters: story.chapters,
       seals: story.seals,
+      objectives: story.objectives,
+      pieces: story.pieces,
       beats: { story: story.beats, base: base.beats },
       assetOwner,
       coverOwner:

@@ -856,6 +856,9 @@ function PieceCheckDiagram({ pieceCheck }: { pieceCheck: PieceCheckView }) {
   );
 }
 
+/** The side of the Board each kingdom is on, as the setup list says it. */
+const KINGDOM_SIDE = { N: "North", E: "East", S: "South", W: "West" } as const;
+
 function PieceCheckPanel({ pieceCheck }: { pieceCheck: PieceCheckView }) {
   return (
     <div
@@ -920,7 +923,9 @@ function PieceCheckPanel({ pieceCheck }: { pieceCheck: PieceCheckView }) {
         <ul className="bt-piece-check-list" data-piece-check-items="">
           {pieceCheck.questTokens.map((token) => (
             <li key={token.spaceId} data-quest-token={token.spaceId}>
-              {token.spaceName} ({token.spaceId})
+              {token.piece
+                ? `${token.piece}: ${token.spaceName} (${KINGDOM_SIDE[token.kingdom]})`
+                : `${token.spaceName} (${token.spaceId})`}
             </li>
           ))}
         </ul>

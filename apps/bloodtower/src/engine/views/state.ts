@@ -289,6 +289,15 @@ export type TableBand = {
     line: string;
     promptId: string;
   } | null;
+  /** DEC-1039. Absent for a story that names no objectives. */
+  objectives?: {
+    current: string;
+    side: { line: string; countdown: string | null; lastDay: boolean } | null;
+    goal: string;
+    goalChanged: boolean;
+  };
+  /** #1385: pieces to move on the Board. The turn waits for its Done. */
+  pieceTask?: { title: string; lines: string[]; promptId: string };
   wardenFallen?: {
     spaceName: string;
     prompt: string;

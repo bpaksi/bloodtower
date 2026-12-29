@@ -200,3 +200,91 @@ export const routeStory = (story: SourceJson): void => {
     warden_roams_after: "barrow",
   };
 };
+
+/** The captions `ladderStory` names, as The Ruined Keep words them (#1390). */
+export const LADDER_WORDS = {
+  "copy.objective.hear-tomas": "Hear Tomas at the well in Egan's End.",
+  "copy.objective.muted-forest": "Clear the forest road at Muted Forest.",
+  "copy.objective.barrow": "Enter Inner Kinghills and descend into The Keep Below.",
+  "copy.objective.lock": "Unlock The Lock at Howling Desert.",
+  "copy.objective.tower": "Climb the Dark Tower.",
+  "copy.side.grain-cache": "The Sunken Grain Cache at Utar's Barrows.",
+  "copy.side.shrine": "The Shrine at Greater Tombstones.",
+  "copy.side.last-stand": "The Last Stand on the Grass Sea.",
+  "copy.goal.before-barrow": "Bring Greyford's winter grain home before spring.",
+  "copy.goal.after-barrow": "Stop the Warden and free Greyford's grain.",
+  "copy.clue.herald":
+    "The stolen carts held Greyford's winter grain. Raiders wait at Muted Forest.",
+  "copy.clue.ambush": "Split wheel-ruts run to Inner Kinghills and to a stash at Utar's Barrows.",
+  "copy.clue.grain-cache":
+    "The tally ledger still bears an unbroken seal. Someone pays to hoard the grain.",
+  "copy.clue.barrow":
+    "The Warden, the keep's lost lord, serves the Tower. He holds the sealed grain in The Keep Below.",
+  "copy.clue.shrine":
+    "The old oath named a guardian. The shard still holds Greyford's dead asleep.",
+  "copy.piece.herald-foe": "Put a Foe token on Muted Forest (North).",
+  "copy.piece.chapter-1-dungeons":
+    "Put a Dungeon token on Inner Kinghills (East) and one on Utar's Barrows (East).",
+  "copy.piece.barrow-unlock":
+    "Put quest markers on Greater Tombstones (East) and Howling Desert (South).",
+  "copy.piece.barrow-foe": "Put a Foe token on the Grass Sea (West).",
+  "copy.piece.remove-done": "Take the piece off {place}. That job is done.",
+  "copy.piece.remove-expired": "Take the piece off {place}. The days ran out.",
+  "copy.piece.remove-tower":
+    "Take the piece off {place}. You entered the Tower, and that job is closed.",
+  "copy.timer.days-left": "{days} days left.",
+  "copy.timer.last-day": "Last day. Finish this job before nightfall.",
+} as const;
+
+/**
+ * `routeStory`, and the objectives and Board pieces The Ruined Keep names on that route (DEC-1039,
+ * DEC-1040): The Ambush waits for The Herald, and each chapter asks for its own pieces.
+ */
+export const ladderStory = (story: SourceJson): void => {
+  routeStory(story);
+  const assets = story.assets as Record<string, unknown>;
+  for (const [id, text] of Object.entries(LADDER_WORDS)) {
+    assets[id] = { type: "atomic", kind: "caption", text };
+  }
+  const lines = (kind: string, ids: Record<string, string>) =>
+    Object.entries(ids).map(([quest, line]) => ({ quest, line: `copy.${kind}.${line}` }));
+  const own = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, id]));
+  story.objectives = {
+    current: lines("objective", {
+      herald: "hear-tomas",
+      ambush: "muted-forest",
+      barrow: "barrow",
+      lock: "lock",
+    }),
+    tower: "copy.objective.tower",
+    side: lines("side", own("grain-cache", "shrine", "last-stand")),
+    goal: {
+      before: "copy.goal.before-barrow",
+      after: "copy.goal.after-barrow",
+      changes_after: "barrow",
+    },
+    clues: lines("clue", own("herald", "ambush", "grain-cache", "barrow", "shrine")),
+    timer: { days_left: "copy.timer.days-left", last_day: "copy.timer.last-day" },
+  };
+  story.pieces = {
+    quests: [
+      { quest: "herald", piece: "quest-marker" },
+      { quest: "ambush", piece: "foe-token", opens_after: "herald" },
+      { quest: "barrow", piece: "dungeon-token" },
+      { quest: "grain-cache", piece: "dungeon-token" },
+      { quest: "shrine", piece: "quest-marker" },
+      { quest: "lock", piece: "quest-marker" },
+      { quest: "last-stand", piece: "foe-token" },
+    ],
+    place: [
+      { quest_done: "herald", lines: ["copy.piece.herald-foe"] },
+      { chapter: 2, lines: ["copy.piece.chapter-1-dungeons"] },
+      { chapter: 3, lines: ["copy.piece.barrow-unlock", "copy.piece.barrow-foe"] },
+    ],
+    remove: {
+      done: "copy.piece.remove-done",
+      expired: "copy.piece.remove-expired",
+      tower: "copy.piece.remove-tower",
+    },
+  };
+};

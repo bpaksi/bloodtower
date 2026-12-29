@@ -73,3 +73,51 @@ describe("checkClosedRefs on a Tomb's skin (DEC-1043)", () => {
     ]);
   });
 });
+
+describe("checkClosedRefs on the words of objectives and pieces (DEC-1039)", () => {
+  const caption = (text: string) => ({ type: "atomic", kind: "caption", text });
+  const assets = {
+    now: caption("Hear Tomas."),
+    days: caption("{days} days left."),
+    off: caption("Take the piece off {place}."),
+    long: caption(`${"a".repeat(100)} {place}`),
+    picture: { type: "atomic", kind: "image", file: "assets/keep.webp" },
+  };
+  const row = (line: string) => [{ quest: "herald", line }];
+  const ladder = (over: { current?: string; days?: string; done?: string }) => ({
+    assets,
+    board: { spaces: { "N-greater-tombstones": { name: "Greater Tombstones" } } },
+    objectives: {
+      current: row(over.current ?? "now"),
+      tower: "now",
+      side: [],
+      goal: { before: "now", after: "now", changes_after: "herald" },
+      clues: [],
+      timer: { days_left: over.days ?? "days", last_day: "now" },
+    },
+    pieces: {
+      quests: [],
+      place: [{ chapter: 2, lines: ["now"] }],
+      remove: { done: over.done ?? "off", expired: "off", tower: "off" },
+    },
+  });
+
+  it("accepts captions of the pack with their blanks", () => {
+    expect(issues(ladder({}))).toEqual([]);
+  });
+
+  it("names a missing caption, a picture, a missing blank and a line too long once filled", () => {
+    expect(issues(ladder({ current: "gone" }))).toEqual([
+      'objectives.current.0.line: asset "gone" does not exist in the pack.',
+    ]);
+    expect(issues(ladder({ current: "picture" }))).toEqual([
+      'objectives.current.0.line: P2-2: "picture" is not a caption with words.',
+    ]);
+    expect(issues(ladder({ days: "now" }))).toEqual([
+      'objectives.timer.days_left: P2-2: "now" has no {days}.',
+    ]);
+    expect(issues(ladder({ done: "long" }))).toEqual([
+      'pieces.remove.done: P2-2: "long" is 127 characters once {place} is filled in; at most 120.',
+    ]);
+  });
+});

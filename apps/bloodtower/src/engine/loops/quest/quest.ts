@@ -1,6 +1,8 @@
 import type { DungeonOutcome } from "@dark-tower/pack-core";
 import { gainCorruption } from "../../rules/corruption/index.ts";
 import { questItemName } from "../../views/questItems.ts";
+import { tryChapters } from "../chapter/chapters.ts";
+import { piecesAfterQuest } from "../chapter/pieces.ts";
 import { groupById, type PlayState } from "../chapter/playState.ts";
 import { isGameLost, markQuestWon } from "../day/clock.ts";
 import { earnGold, ensurePicks, presentGold, spendGold } from "../encounter/picks.ts";
@@ -200,6 +202,8 @@ export const completeQuest = (play: PlayState, groupId: string, questId: string)
   delete store.progress[questId];
   applyDungeonEffects(play, questId, "done");
   markQuestWon(play);
+  const chapters = tryChapters(play);
+  if (chapters) piecesAfterQuest(play, chapters, questId);
   onQuestCompletedForWarden(play, questId);
 };
 

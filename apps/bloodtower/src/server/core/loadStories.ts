@@ -2,11 +2,14 @@ import { basename } from "node:path";
 import {
   captionShownText,
   type DungeonConfig,
+  ladderLineFault,
+  ladderLines,
   type RuntimePack,
   routeFromPack,
   storyRouteOf,
   tombSkinRefs,
 } from "@dark-tower/pack-core";
+import type { ChapterPlan } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayContent, StoryStart } from "../../engine/loops/chapter/playState.ts";
 import { BOARD_LINE_IDS } from "../../engine/loops/game/boardLines.ts";
 import { OUTCOME_LINE_IDS } from "../../engine/loops/game/outcomeLine.ts";
@@ -229,6 +232,107 @@ const openingFrom = (pack: CompiledPack, issues: PackLoadIssue[]): StoryOpening 
   return "none";
 };
 
+/**
+ * The words of one caption, or null when it has none or lacks the blank the game fills. The pack
+ * schema refuses both, so one that gets here comes from a manifest made some other way.
+ */
+const ladderWords = (pack: CompiledPack, issues: PackLoadIssue[]): Map<string, string> | null => {
+  const { assets, board } = pack.manifest;
+  const names = Object.values(board?.spaces ?? {}).flatMap((space) => space.name ?? []);
+  const words = new Map<string, string>();
+  let whole = true;
+  for (const row of ladderLines(pack.manifest)) {
+    const { path, line } = row;
+    const asset = Object.hasOwn(assets, line) ? assets[line] : undefined;
+    const shown =
+      asset?.type === "atomic" && asset.kind === "caption" && asset.text !== undefined
+        ? captionShownText(asset.text)
+        : null;
+    const fault =
+      shown?.ok && shown.text !== ""
+        ? ladderLineFault(shown.text, row, names)
+        : "is not a caption with words";
+    if (shown?.ok && fault === null) {
+      words.set(line, shown.text);
+      continue;
+    }
+    whole = false;
+    issues.push({
+      rule: "P2-2",
+      file: `${pack.id}/manifest.json`,
+      path: path.join("."),
+      message: `P2-2: "${line}" ${fault}, so story ${pack.id} plays without objectives and Board prompts.`,
+    });
+  }
+  return whole ? words : null;
+};
+
+/**
+ * The pack's objectives and Board pieces (DEC-1039, DEC-1040) with each caption's words in place of
+ * its id, as `withSkinWords` does for a Tomb. One broken line drops both, so the table is never sent
+ * to a quest the game does not open.
+ */
+const ladderFrom = (
+  pack: CompiledPack,
+  issues: PackLoadIssue[],
+): Pick<ChapterPlan, "objectives" | "pieces"> => {
+  const { objectives, pieces } = pack.manifest;
+  if (!objectives && !pieces) return {};
+  const words = ladderWords(pack, issues);
+  if (!words) return {};
+  const say = (id: string) => words.get(id) ?? id;
+  const lines = (rows: readonly { quest: string; line: string }[]) =>
+    rows.map(({ quest, line }) => ({ quest, line: say(line) }));
+  return {
+    ...(objectives
+      ? {
+          objectives: {
+            current: lines(objectives.current),
+            tower: say(objectives.tower),
+            side: lines(objectives.side),
+            goal: {
+              before: say(objectives.goal.before),
+              after: say(objectives.goal.after),
+              changesAfter: objectives.goal.changes_after,
+            },
+            clues: lines(objectives.clues),
+            timer: {
+              daysLeft: say(objectives.timer.days_left),
+              lastDay: say(objectives.timer.last_day),
+            },
+          },
+        }
+      : {}),
+    ...(pieces
+      ? {
+          pieces: {
+            quests: Object.fromEntries(
+              pieces.quests.map(({ quest, piece, opens_after: after }) => [
+                quest,
+                { piece, ...(after === undefined ? {} : { opensAfter: after }) },
+              ]),
+            ),
+            onDone: Object.fromEntries(
+              pieces.place.flatMap((row) =>
+                "quest_done" in row ? [[row.quest_done, row.lines.map(say)]] : [],
+              ),
+            ),
+            onChapter: Object.fromEntries(
+              pieces.place.flatMap((row) =>
+                "chapter" in row ? [[row.chapter, row.lines.map(say)]] : [],
+              ),
+            ),
+            remove: {
+              done: say(pieces.remove.done),
+              expired: say(pieces.remove.expired),
+              tower: say(pieces.remove.tower),
+            },
+          },
+        }
+      : {}),
+  };
+};
+
 const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayData => {
   const manifest = pack.manifest;
   const tuning = manifest.tuning;
@@ -285,6 +389,7 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
           seals: sealDefs(pack, issues),
           ...(manifest.tower ? { towerUnlock: manifest.tower.unlock } : {}),
           ...(route ? { route } : {}),
+          ...ladderFrom(pack, issues),
           foeLevel: {
             chapter1: tuning.setup.foe_level_by_chapter.chapter_1,
             perChapter: tuning.setup.foe_level_by_chapter.per_chapter,

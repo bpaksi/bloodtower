@@ -1,7 +1,9 @@
 import type { GearBoardCheck } from "../../../protocols/v2/views.ts";
 import { QUEST_TOKEN_NAMES } from "../../views/chapter.ts";
+import { buildObjectives } from "../../views/objectives.ts";
 import { spaceName } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
+import { pieceName } from "../chapter/pieces.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { detourRows } from "../chapter/route.ts";
 import { captureClock, knownSkulls } from "../day/clock.ts";
@@ -52,8 +54,20 @@ export const checkTheBoard = (
   const chapters = tryChapters(play);
   const detours = new Set(chapters?.plan.route?.detours.map((detour) => detour.id) ?? []);
 
+  const objectives = buildObjectives(play);
+  const warden = wardenBoardCheckRow(play, inTower, (groupId) => {
+    const group = play.groups.find((g) => g.id === groupId);
+    if (!group) return groupId;
+    return group.heroIds.map(nameOf).join(" & ");
+  });
+  const pieceOf = (questId: string) => {
+    const piece = pieceName(chapters, questId);
+    return piece ? { piece } : {};
+  };
+
   const quests: GearBoardCheck["quests"] = [
     ...openQuestTokens(play).map((token) => ({
+      ...pieceOf(token.questId),
       id: token.questId,
       name: questName(token.questId),
       place: token.spaceName,
@@ -82,11 +96,18 @@ export const checkTheBoard = (
         inTower: inside,
       };
     }),
-    warden: wardenBoardCheckRow(play, inTower, (groupId) => {
-      const group = play.groups.find((g) => g.id === groupId);
-      if (!group) return groupId;
-      return group.heroIds.map(nameOf).join(" & ");
-    }),
+    // DEC-984: a story with objectives says nothing of him until its goal turns to him.
+    ...(objectives && !objectives.goalChanged && !warden.onBoard ? {} : { warden }),
+    ...(objectives
+      ? {
+          objectives: {
+            current: objectives.current,
+            side: objectives.side.map(({ id, line, countdown }) => ({ id, line, countdown })),
+            goal: objectives.goal,
+            clues: objectives.clues,
+          },
+        }
+      : {}),
     quests,
     buildings: board.spaces
       .filter((space) => Boolean(space.building))

@@ -188,6 +188,8 @@ function runtimeOf(
     game: pack.game,
     chapters: pack.chapters,
     seals: pack.seals,
+    objectives: pack.objectives,
+    pieces: pack.pieces,
     beats: {
       story: pack.beats.story.map(runtimeBinding),
       base: pack.beats.base.map(runtimeBinding),

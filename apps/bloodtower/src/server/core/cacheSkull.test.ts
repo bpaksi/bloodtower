@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BattleLocal } from "../../engine/loops/battle/play.ts";
+import { ensureChapters } from "../../engine/loops/chapter/chapters.ts";
 import { TEST_SEAT_TOGETHER } from "../../engine/loops/chapter/playState.ts";
 import { type DayClock, ensureClock } from "../../engine/loops/day/clock.ts";
 import type { EncounterLocal } from "../../engine/loops/encounter/loop.ts";
@@ -9,7 +10,7 @@ import { DIRECTIONS, type Direction } from "../../engine/loops/tomb/layout.ts";
 import type { TombLocal } from "../../engine/loops/tomb/loop.ts";
 import { tombRecordOf } from "../../engine/loops/tomb/record.ts";
 import type { StoredCheckpoint } from "../events/store.ts";
-import { compileEditedFixture, routeStory } from "../pack/fixture.ts";
+import { compileEditedFixture, ladderStory, routeStory } from "../pack/fixture.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import type { CoreSession } from "./session.ts";
 import { shellCheckpointFromState } from "./shellCheckpoint.ts";
@@ -696,4 +697,39 @@ it("The Barrow never asks", async () => {
   expect(c.quest()).toMatchObject({ questId: "barrow", optionId: "guardian" });
   // The Warden's own arrival takes 1 out of the reserve.
   expect(c.clock().supply).toBe(19);
+});
+
+describe("a story that names its Board pieces (#1385)", () => {
+  let ladder: typeof routed;
+  let before: typeof catalog;
+  beforeAll(async () => {
+    ladder = await compileEditedFixture(({ test }) => ladderStory(test));
+    before = catalog;
+    catalog = loadStoryCatalog(ladder.packsDir);
+  });
+  afterAll(() => {
+    catalog = before;
+    ladder.remove();
+  });
+
+  it("settles the skull first, then asks for the Dungeon token, over a Continue too", async () => {
+    const c = await start({ tower: true, out: 2, known: null });
+    const token = () => boardOf(c.session).table?.pieceTask?.lines;
+    // The game starts in chapter 1; chapter 2 is what puts the Cache's token down.
+    ensureChapters(playOf(c.state())).tokens[BARROWS] = "grain-cache";
+    c.saveHere();
+    await c.toLantern();
+    expect(c.tomb()).toMatchObject({ view: "skull" });
+    expect(token()).toBeUndefined();
+    await c.press(YES);
+    expect(c.quest()).toMatchObject({ optionId: "guardian-skull" });
+    await c.toBoard();
+    expect(token()).toEqual(["Take the piece off Utar\u2019s Barrows (East). That job is done."]);
+    c.expectReplays();
+    await c.again(true);
+    expect(token()).toHaveLength(1);
+    await c.press("pieces-done--grain-cache-done");
+    expect(token()).toBeUndefined();
+    expect(c.clock().supply).toBe(21);
+  });
 });

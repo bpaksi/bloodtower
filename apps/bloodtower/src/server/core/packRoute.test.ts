@@ -560,12 +560,11 @@ describe("saves and Continue", () => {
   });
 
   it("an older app refuses the new save, and this one reads the last versions", () => {
-    expect(SHELL_ENGINE_VERSION).toBe("0.0.0-cache-skull");
-    expect(SUPPORTED_CHECKPOINT_VERSIONS).toEqual(
-      expect.arrayContaining(["0.0.0-pack-route", "0.0.0-last-stand", "0.0.0-strike"]),
-    );
+    const older = ["0.0.0-cache-skull", "0.0.0-pack-route", "0.0.0-last-stand", "0.0.0-strike"];
+    expect(older).not.toContain(SHELL_ENGINE_VERSION);
+    expect(SUPPORTED_CHECKPOINT_VERSIONS).toEqual(expect.arrayContaining(older));
     const state = build(BARROWS);
-    for (const version of ["0.0.0-pack-route", "0.0.0-last-stand", "0.0.0-strike"]) {
+    for (const version of older) {
       const save = { ...(serializeShellState(state) as object), version };
       expect(() => deserializeShellState(save as never), version).not.toThrow();
     }

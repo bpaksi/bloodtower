@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { assetMapSchema, CAPTION_MAX, sourceAssetSchema } from "./assets.ts";
 import { beatBindingsSchema, styleSchema } from "./beats/binding.ts";
-import { campaignFields } from "./campaign.ts";
+import { campaignFields, checkLadder } from "./campaign.ts";
 import { buildingTypesSchema, questTypesSchema } from "./catalog.ts";
 import { partialSourceCharacterSchema, sourceCharacterSchema } from "./character.ts";
 import { heroesSchema, sealBoonsSchema } from "./heroes.ts";
@@ -106,7 +106,8 @@ export const sourceStoryPackSchema = z
       })
       .default({ characters: {}, assets: {}, quests: {} }),
   })
-  .superRefine(checkRoute);
+  .superRefine(checkRoute)
+  .superRefine(checkLadder);
 
 export const sourcePackSchema = z.discriminatedUnion("kind", [
   sourceBasePackSchema,

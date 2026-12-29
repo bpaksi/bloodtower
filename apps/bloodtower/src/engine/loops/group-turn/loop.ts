@@ -8,14 +8,23 @@ import {
 } from "../../rules/virtues/index.ts";
 import type { BoardGraph } from "../chapter/board.ts";
 import { neighborsOf, spaceName } from "../chapter/board.ts";
+import { tryChapters } from "../chapter/chapters.ts";
+import {
+  confirmPieceTask,
+  openPieceTask,
+  PIECES_ACTION,
+  parsePiecesDone,
+  piecesDonePromptId,
+} from "../chapter/pieces.ts";
 import { endFirstMove, groupById, type PlayState, playState } from "../chapter/playState.ts";
+import { closeDetours } from "../chapter/route.ts";
 import { ENTER_COUNTS, isFallen, isGameLost, recordVisit } from "../day/clock.ts";
 import { dropEndsTurn } from "../day/night.ts";
 import { handleEncounterLeave } from "../encounter/loop.ts";
 import { beginGroupTurn, endGroupTurn, turnHasEnded } from "../encounter/picks.ts";
 import { hasOpenEvent } from "../event/index.ts";
 import { openQuestAt } from "../quest/quest.ts";
-import { recordOffer } from "../session/shellRef.ts";
+import { recordOffer, requestCheckpoint, shellState } from "../session/shellRef.ts";
 import { TOWER_ACTION, type TowerDone, towerEnterPrompt } from "../tower/loop.ts";
 import { towerOpenAt } from "../tower/unlock.ts";
 import {
@@ -212,6 +221,15 @@ const offerWardenPrompts = (
 const hasPendingWarden = (play: PlayState): boolean =>
   Boolean(play.warden?.pendingTokenMove || play.warden?.pendingStrike);
 
+/** The Board prompt this turn waits on (#1385), or null. */
+const pendingPieces = (play: PlayState) => openPieceTask(tryChapters(play));
+
+/** The save after a Board prompt changed, so Continue never asks twice or forgets one. */
+const checkpointPieces = (play: PlayState): void => {
+  const gameId = shellState().activeGameId;
+  if (gameId) requestCheckpoint(gameId, play.dayNumber);
+};
+
 const offerMoveMap = (
   local: GroupTurnLocal,
   ctx: { offerPrompt: (a: string, b: string) => void },
@@ -325,6 +343,17 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
       local = { ...local, movesLeft: 0, landedOnBuildingWithNoMoves: false, undo: [] };
     }
 
+    // #1385: the turn waits while the table moves a quest's piece. It comes after the Warden's
+    // prompts and before the Tower opens, so the Board is right before anything else happens on it.
+    const pieces = pendingPieces(play);
+    if (pieces && local.tower !== "inside" && !hasPendingWarden(play)) {
+      if (local.awaitingPress) return { local, passComplete: false };
+      const promptId = piecesDonePromptId(pieces.id);
+      ctx.offerPrompt(promptId, PIECES_ACTION);
+      recordOffer(promptId, PIECES_ACTION);
+      return { local: { ...local, awaitingPress: true }, passComplete: false };
+    }
+
     if (local.tower === "entered") {
       play.childInput = { kind: "tower", groupId: local.groupId, movesLeft: local.movesLeft };
       ctx.startChild("tower");
@@ -400,7 +429,7 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
   exit: (local) => {
     const play = playState();
     if (isGameLost(play) || local.gameWon) return true;
-    if (hasPendingWarden(play)) return false;
+    if (hasPendingWarden(play) || pendingPieces(play)) return false;
     const group = groupById(play, local.groupId);
     if (group?.insideBuilding || local.tower) return false;
     if (local.landedOnBuildingWithNoMoves && group && !group.insideBuilding) {
@@ -501,7 +530,8 @@ export const isBetweenMoves = (play: PlayState, local: GroupTurnLocal): boolean 
   !local.encounterPending &&
   !local.tower &&
   !groupById(play, local.groupId)?.insideBuilding &&
-  !hasPendingWarden(play);
+  !hasPendingWarden(play) &&
+  !pendingPieces(play);
 
 export const handleGroupTurnPress = (
   local: GroupTurnLocal,
@@ -518,6 +548,16 @@ export const handleGroupTurnPress = (
   const strikePress = parseWardenStrikePrompt(promptId);
   if (actionId === "choose" && strikePress) {
     applyWardenStrikePick(playState(), strikePress.day, strikePress.heroId, strikePress.choice);
+    return { ...local, awaitingPress: false };
+  }
+
+  const pieces = parsePiecesDone(promptId);
+  if (pieces !== null || pendingPieces(playState())) {
+    // Nothing else moves while a prompt is open, and a late Done changes nothing.
+    if (pieces !== null && actionId === PIECES_ACTION) {
+      const play = playState();
+      if (confirmPieceTask(tryChapters(play), pieces)) checkpointPieces(play);
+    }
     return { ...local, awaitingPress: false };
   }
 
@@ -554,7 +594,11 @@ export const handleGroupTurnPress = (
     ) {
       return { ...local, awaitingPress: false };
     }
-    endFirstMove(playState());
+    const play = playState();
+    endFirstMove(play);
+    // DEC-968: the first group in closes the side jobs. A story that names its pieces closes them at
+    // the press, so the table clears the Board before the Tower opens; `openTower` then finds none.
+    if (tryChapters(play)?.plan.pieces && closeDetours(play).length > 0) checkpointPieces(play);
     return {
       ...local,
       movesLeft: local.movesLeft - 1,

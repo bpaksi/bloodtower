@@ -1,6 +1,12 @@
-import { type PackTowerUnlock, type StoryRoute, storyRouteOf } from "@dark-tower/pack-core";
+import {
+  type PackTowerUnlock,
+  type QuestPiece,
+  type StoryRoute,
+  storyRouteOf,
+} from "@dark-tower/pack-core";
 import type { TowerRecord } from "../tower/record.ts";
 import type { KingdomId } from "./board.ts";
+import { holdWaitingQuests, type PieceTask } from "./pieces.ts";
 import type { PlayState } from "./playState.ts";
 
 /*
@@ -36,6 +42,30 @@ export type SealDef = {
   number?: number;
 };
 
+/** A quest and the words the pack gives it. */
+export type QuestLine = { quest: string; line: string };
+
+/** DEC-1039: the pack's objectives with their words, so a save never goes back to the pack. */
+export type PlanObjectives = {
+  /** The required quests in route order; once all are done, `tower`. */
+  current: QuestLine[];
+  tower: string;
+  side: QuestLine[];
+  goal: { before: string; after: string; changesAfter: string };
+  clues: QuestLine[];
+  timer: { daysLeft: string; lastDay: string };
+};
+
+/** DEC-1040, #1385: each quest's piece on the Board, and the words that move them. */
+export type PlanPieces = {
+  quests: Record<string, { piece: QuestPiece; opensAfter?: string }>;
+  /** The lines asked for once a quest is done, by quest. */
+  onDone: Record<string, string[]>;
+  /** The rows of Set the table, by chapter. */
+  onChapter: Record<number, string[]>;
+  remove: { done: string; expired: string; tower: string };
+};
+
 export type ChapterPlan = {
   chapters: ChapterDef[];
   seals: SealDef[];
@@ -46,6 +76,9 @@ export type ChapterPlan = {
    * other story and in a save from before it: a chapter then waits for all its quests.
    */
   route?: StoryRoute;
+  /** Absent for a story that names none, and in a save from before them: nothing new shows or asks. */
+  objectives?: PlanObjectives;
+  pieces?: PlanPieces;
   /** `skulls.seal_break.min`; the top is the skulls held in the tower. */
   sealBreakMin: number;
   /** `foe_level_by_chapter` (DEC-185). */
@@ -95,6 +128,8 @@ export type TableRows = {
   skulls: number | boolean;
   /** The chapter's quest token ids, in pack order. */
   quests: string[];
+  /** The pack's own lines for this chapter's pieces; they take the place of the quests' names. */
+  pieces?: string[];
 };
 
 export type ChapterOutput =
@@ -159,6 +194,10 @@ export type ChapterStore = {
    * reward. A retreat never reopens them. Absent: none closed yet.
    */
   detoursClosed?: string[];
+  /** Pieces the table still has to move, oldest first (#1385). Each waits for its Done. */
+  pieceTasks?: PieceTask[];
+  /** Days left on a side job, by quest (DEC-1042, set from #1386). Absent: the count is not known. */
+  sideJobDays?: Record<string, number>;
   /** The Tower as dealt on the first visit, kept for every group (DEC-360). Absent: never entered. */
   tower?: TowerRecord;
   /** Set by `restoreChapters`; the next chapter loop skips its enter and start (DEC-675). */
@@ -204,6 +243,7 @@ export const configureChapters = (
     resumed: false,
   };
   stores.set(play, created);
+  holdWaitingQuests(play, created);
   return created;
 };
 

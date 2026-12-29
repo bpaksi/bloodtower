@@ -41,6 +41,7 @@ import {
   SEAL_BREAK_HELP_SCREEN,
 } from "../../views/chapter.ts";
 import { comingDrop, dayPhaseView, NIGHT_COPY, rollView } from "../../views/day.ts";
+import { buildObjectives } from "../../views/objectives.ts";
 import { buildOutcomeView, type OutcomeView } from "../../views/outcome.ts";
 import { questItemName } from "../../views/questItems.ts";
 import type {
@@ -64,6 +65,12 @@ import { CAVE_ACTION, CAVE_LOOP_ID } from "../cave/loop.ts";
 import { caveLabel, caveSceneOf } from "../cave/view.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
+import {
+  openPieceTask,
+  parsePiecesDone,
+  pieceName,
+  piecesDonePromptId,
+} from "../chapter/pieces.ts";
 import { heroCount, heroSheet, isFallen, menuSkulls, peekClock } from "../day/clock.ts";
 import { type DayLocal, eventChoicePromptId, parseEventChoicePrompt } from "../day/loop.ts";
 import { publicMood } from "../day/mood.ts";
@@ -275,6 +282,8 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   }
   if (actionId === "build") return buildingLabel(state, promptId);
   if (actionId === "end-turn") return "End turn";
+  // The pieces of a quest that opened or closed are moved (#1385).
+  if (parsePiecesDone(promptId) !== null) return CHAPTER_COPY_LINES.tableDone;
   // Set the table's one Done (C3/15 Copy `table.done`).
   if (actionId === "done" && promptId.startsWith("table-done--"))
     return CHAPTER_COPY_LINES.tableDone;
@@ -557,6 +566,18 @@ const buildDayPanels = (
         promptId: wardenTokenDonePromptId(play.dayNumber, token.reason),
       }
     : null;
+  // Shown only while the turn itself waits on it (#1385): a quest's last scene plays out first,
+  // and the Warden's prompts come before it.
+  const held =
+    state.loops.stack.at(-1)?.loopId === "group-turn" && !token && !play.warden?.pendingStrike;
+  const task = held ? openPieceTask(tryChapters(play)) : null;
+  const pieceTask = task
+    ? {
+        title: CHAPTER_COPY_LINES.tableTitle,
+        lines: [...task.lines],
+        promptId: piecesDonePromptId(task.id),
+      }
+    : null;
   const fallen = play.warden?.pendingFallenCheck ?? null;
   const wardenFallen = fallen
     ? {
@@ -602,6 +623,7 @@ const buildDayPanels = (
     threat: coming === null || questSkipsTonight ? coming : coming + clock.night.owed,
     ...(wardenThreat ? { wardenThreat } : {}),
     ...(wardenToken ? { wardenToken } : {}),
+    ...(pieceTask ? { pieceTask } : {}),
     ...(wardenFallen ? { wardenFallen } : {}),
     ...(wardenStrike ? { wardenStrike } : {}),
     phase,
@@ -1180,6 +1202,8 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   const rolled = actingHeroId ? play.dayRolls[actingHeroId] : undefined;
   const dayPanels = buildDayPanels(state);
   const leads = ending ? [] : questLeads(play, actingHeroId);
+  const ladder = ending ? null : buildObjectives(play);
+  const side = ladder?.side[0];
   const skullsNote = outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId);
 
   return {
@@ -1187,6 +1211,18 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     chapterTitle: buildChapterTitle(play),
     day: play.dayNumber,
     ...dayPanels,
+    ...(ladder
+      ? {
+          objectives: {
+            current: ladder.current,
+            side: side
+              ? { line: side.line, countdown: side.countdown, lastDay: side.lastDay }
+              : null,
+            goal: ladder.goal,
+            goalChanged: ladder.goalChanged,
+          },
+        }
+      : {}),
     mood,
     seals: buildSealsProgress(play),
     quests: buildQuestProgress(play),
@@ -1932,6 +1968,19 @@ const buildFirstMove = (state: ShellState): ViewState["firstMove"] => {
   };
 };
 
+/** Continue's piece check names the piece each quest stands as, when the pack says (DEC-1040). */
+const withPieceNames = <T extends ViewState["pieceCheck"]>(state: ShellState, view: T): T => {
+  if (!view?.questTokens || !state.play) return view;
+  const chapters = tryChapters(state.play);
+  return {
+    ...view,
+    questTokens: view.questTokens.map((token) => {
+      const piece = pieceName(chapters, token.questId);
+      return piece ? { ...token, piece } : token;
+    }),
+  };
+};
+
 const projectGameView = (state: ShellState, stats: GameStatsInput | null): ViewState => {
   const story = chosenOrBound(state);
   const screen = state.screen;
@@ -2026,7 +2075,10 @@ const projectGameView = (state: ShellState, stats: GameStatsInput | null): ViewS
       ? { openingLedger: openingLedger(state, momentId) }
       : {}),
     firstMove: momentId ? null : buildFirstMove(state),
-    pieceCheck: buildPieceCheckView(state, (id) => heroName(state, id)),
+    pieceCheck: withPieceNames(
+      state,
+      buildPieceCheckView(state, (id) => heroName(state, id)),
+    ),
     countToStop: stopNeedsCounts(state),
   };
 };
