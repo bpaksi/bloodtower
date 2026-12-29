@@ -167,20 +167,23 @@ export function RuinsBoard({ ruins }: { ruins: RuinsScene }) {
             </ul>
           )}
         </div>
-        <ul className="bt-ruins-points">
-          {ruins.points.map((point) => (
-            <li
-              key={point.id}
-              data-ruins-point={point.id}
-              data-searched={point.searched ? "" : undefined}
-            >
-              {point.name}
-              {point.searched ? (
-                <span className="bt-visually-hidden"> {RUINS_COPY.searched}</span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        {/* @bt-visual-ignore: the points leave the "wake" and "woken" looks, which need the room for the drums */}
+        {ruins.view === "wake" || ruins.view === "woken" ? null : (
+          <ul className="bt-ruins-points">
+            {ruins.points.map((point) => (
+              <li
+                key={point.id}
+                data-ruins-point={point.id}
+                data-searched={point.searched ? "" : undefined}
+              >
+                {point.name}
+                {point.searched ? (
+                  <span className="bt-visually-hidden"> {RUINS_COPY.searched}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <div className="bt-ruins-evidence">
         <p className="bt-ruins-title">{RUINS_COPY.board}</p>
