@@ -410,6 +410,9 @@ const buildingPanelSchema = z.strictObject({
     "tomb",
     // MEC-028: as the Tomb, drawn from `camp`.
     "encampment",
+    // MEC-030, MEC-031: drawn from `ruins` and `shrine`.
+    "ruins",
+    "shrine",
   ]),
   heroIds: z.array(heroIdSchema).max(16),
   prompt: z.string().min(1).max(160).nullable(),
@@ -1131,6 +1134,137 @@ export const campSceneSchema = z.strictObject({
 });
 export type CampScene = z.infer<typeof campSceneSchema>;
 
+const dungeonPick = z.strictObject({
+  heroId: heroIdSchema,
+  name: campName,
+  promptId: campPromptSchema,
+});
+const dungeonChoice = z.strictObject({
+  id: z.string().min(1).max(80),
+  name: campName,
+  chosen: z.boolean(),
+  promptId: campPromptSchema.nullable(),
+});
+const dungeonWords = z.string().min(1).max(400);
+const dungeonWaitView = z
+  .strictObject({
+    holdMs: z.number().int().positive(),
+    lineId: z.string().min(1).max(80).nullable(),
+  })
+  .nullable();
+
+/** MEC-030: the three tries. */
+export const RUINS_TRY_MARKS = 3;
+
+/** The Ruins (MEC-030): the hall, the evidence, the tries and the presses each part takes. */
+export const ruinsSceneSchema = z.strictObject({
+  questId: z.string().min(1).max(80),
+  groupId: z.string().min(1).max(80),
+  heroIds: z.array(heroIdSchema).min(1).max(16),
+  view: z.enum([
+    "ruins",
+    "victim",
+    "answer",
+    "corrupt",
+    "pick",
+    "wake",
+    "woken",
+    "trap",
+    "wrong",
+    "open",
+  ]),
+  puzzle: z.enum(["dials", "deduction"]),
+  tries: z.number().int().min(0).max(RUINS_TRY_MARKS),
+  points: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        name: campName,
+        searched: z.boolean(),
+        promptId: campPromptSchema.nullable(),
+      }),
+    )
+    .max(5),
+  evidence: z
+    .array(z.strictObject({ source: z.enum(["clue", "hint", "extra"]), text: dungeonWords }))
+    .max(24),
+  /** The three dials, only for 3-Dial Alignment. */
+  dials: z
+    .array(
+      z.strictObject({
+        chosen: campName.nullable(),
+        symbols: z.array(dungeonChoice).max(8),
+      }),
+    )
+    .max(3),
+  /** The names to choose from, only for Clue Deduction. */
+  candidates: z.array(dungeonChoice).max(6),
+  try: campPromptSchema.nullable(),
+  hint: campPromptSchema.nullable(),
+  /** A cost needs every hero's hit points. */
+  hpUnknown: z.boolean(),
+  submit: campPromptSchema.nullable(),
+  back: campPromptSchema.nullable(),
+  leave: campPromptSchema.nullable(),
+  picks: z.array(dungeonPick).max(16),
+  item: campName.nullable(),
+  /** What the last press found, for the TV and the iPad to say. */
+  note: z.enum(["clue", "hint", "extra"]).nullable(),
+  trap: z.enum(["pit", "falling-rocks"]).nullable(),
+  fell: z.array(campName).max(16),
+  wake: campPromptSchema.nullable(),
+  skip: campPromptSchema.nullable(),
+  turnBack: campPromptSchema.nullable(),
+  goOn: campPromptSchema.nullable(),
+  /** Each drum of the payoff: where it goes back to, and whether it is there. */
+  drums: z
+    .array(
+      z.strictObject({
+        level: z.enum(["top", "middle", "bottom"]),
+        home: z.enum(["north", "east", "south", "west"]),
+        state: z.enum(["pending", "turned", "home", "failed"]),
+      }),
+    )
+    .max(3),
+  wait: dungeonWaitView,
+});
+export type RuinsScene = z.infer<typeof ruinsSceneSchema>;
+
+/** The Shrine (MEC-031): the three altars, their prices and gifts, and the presses. */
+export const shrineSceneSchema = z.strictObject({
+  questId: z.string().min(1).max(80),
+  groupId: z.string().min(1).max(80),
+  heroIds: z.array(heroIdSchema).min(1).max(16),
+  view: z.enum(["altars", "confirm", "corrupt", "holder", "flame", "pick"]),
+  lit: z.number().int().min(0).max(3),
+  flames: z.number().int().min(1).max(3),
+  altars: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        name: campName,
+        state: z.enum(["unlit", "lit", "closed"]),
+        asks: dungeonWords,
+        gives: dungeonWords,
+        /** Why the party cannot make this offering now. */
+        blocked: z.enum(["gold", "gold-unknown", "hp-unknown", "corruption", "item"]).nullable(),
+        /** What only Magic shows (MEC-031). */
+        hidden: dungeonWords.nullable(),
+        promptId: campPromptSchema.nullable(),
+      }),
+    )
+    .length(3),
+  /** The altar being offered at. */
+  altarId: z.string().min(1).max(80).nullable(),
+  offer: campPromptSchema.nullable(),
+  back: campPromptSchema.nullable(),
+  leave: campPromptSchema.nullable(),
+  picks: z.array(dungeonPick).max(16),
+  item: campName.nullable(),
+  wait: dungeonWaitView,
+});
+export type ShrineScene = z.infer<typeof shrineSceneSchema>;
+
 /** What the view half of the Tower shows (UI-066). */
 export const TOWER_VIEWS = ["door", "shrine", "stairs", "trap", "battle", "warden"] as const;
 
@@ -1358,6 +1492,10 @@ const tableBandSchema = z.strictObject({
   tomb: tombSceneSchema.nullable().optional(),
   /** The Encampment, only while a group is at a camp (MEC-028). */
   camp: campSceneSchema.nullable().optional(),
+  /** The Ruins, only while a group is in one (MEC-030). */
+  ruins: ruinsSceneSchema.nullable().optional(),
+  /** The Shrine, only while a group is in one (MEC-031). */
+  shrine: shrineSceneSchema.nullable().optional(),
   /** The Tower, only while a group is in it (C5/07). */
   tower: towerSceneSchema.nullable().optional(),
   /** Only while a battle runs or a group is in the Tower. */

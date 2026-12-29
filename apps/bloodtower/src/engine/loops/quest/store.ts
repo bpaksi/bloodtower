@@ -7,8 +7,10 @@ import type {
 } from "@dark-tower/pack-core";
 import type { PlayState } from "../chapter/playState.ts";
 import type { CampRecord } from "../encampment/record.ts";
+import type { RuinsRecord } from "../ruins/record.ts";
 import { type PlainScene, sceneFromPack } from "../scene/scene.ts";
 import { towerEndSceneFrom } from "../scene/vote.ts";
+import type { ShrineRecord } from "../shrine/record.ts";
 import type { TombRecord } from "../tomb/record.ts";
 import { DUNGEON_LOOPS } from "./dungeon.ts";
 
@@ -55,7 +57,9 @@ export type TombDef = Omit<DungeonDef, "type"> & { type?: "tomb" };
 /** One entered dungeon as kept between visits (DEC-151). Each new type adds its own member. */
 export type DungeonRecord =
   | { type: "tomb"; state: TombRecord }
-  | { type: "encampment"; state: CampRecord };
+  | { type: "encampment"; state: CampRecord }
+  | { type: "ruins"; state: RuinsRecord }
+  | { type: "shrine"; state: ShrineRecord };
 
 /** `questGold` is paid once to the group's purse, whatever its size (DEC-827, BE-03). */
 export type QuestTuning = { tollGold: number; tollHitPoints: number; questGold: number };
@@ -268,25 +272,34 @@ export type QuestPackData = {
     | undefined;
 };
 
-/** The story items a camp's own choices hand out. */
-const soldItems = (config: Partial<DungeonSetup>): string[] =>
-  config.type === "encampment"
-    ? (config.choices ?? []).flatMap((c) => (c.gives.kind === "item" ? [c.gives.item] : []))
-    : [];
+/** The story items a camp's own choices, or a shrine's blessings, hand out. */
+const soldItems = (config: Partial<DungeonSetup>): string[] => {
+  if (config.type === "encampment") {
+    return (config.choices ?? []).flatMap((c) => (c.gives.kind === "item" ? [c.gives.item] : []));
+  }
+  if (config.type === "shrine") {
+    return (config.altars ?? []).flatMap((a) =>
+      a.blessing.kind === "item" ? [a.blessing.item] : [],
+    );
+  }
+  return [];
+};
 
 /**
  * The quest's prize: its first item from that quest. A camp also sells side items by id, and one of
- * those listed first must not stand in for the prize.
+ * those listed first must not stand in for the prize. A shrine's blessing item is never its prize,
+ * so a shrine with no other item has none.
  */
 const itemFromQuest = (
   story: QuestPackData,
   questId: string,
   sold: readonly string[] = [],
+  soldMayBePrize = true,
 ): string | null => {
   const ids = (story.items ?? [])
     .filter((item) => (item.from as { quest?: string } | undefined)?.quest === questId)
     .map((item) => item.id);
-  return ids.find((id) => !sold.includes(id)) ?? ids[0] ?? null;
+  return ids.find((id) => !sold.includes(id)) ?? (soldMayBePrize ? ids[0] : null) ?? null;
 };
 
 /**
@@ -330,7 +343,12 @@ export const questsFromPack = (
         dungeonDefs.push({
           id: quest.id,
           chapter: chapter.index,
-          item: itemFromQuest(story, quest.id, soldItems(config as Partial<DungeonSetup>)),
+          item: itemFromQuest(
+            story,
+            quest.id,
+            soldItems(config as Partial<DungeonSetup>),
+            type !== "shrine",
+          ),
           type,
           ...(quest.dungeon ? { config: config as DungeonSetup } : {}),
         });

@@ -1,3 +1,4 @@
+import type { DungeonType } from "@dark-tower/pack-core";
 import type { LoopDefinition } from "../../loop/types.ts";
 import type { BattleDone } from "../battle/play.ts";
 import { groupById, playState } from "../chapter/playState.ts";
@@ -19,7 +20,9 @@ import {
   type QuestView,
 } from "../quest/quest.ts";
 import { ensureQuests } from "../quest/store.ts";
+import type { RuinsDone } from "../ruins/loop.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
+import type { ShrineDone } from "../shrine/loop.ts";
 import type { TombDone } from "../tomb/loop.ts";
 import {
   type BuildingLocal,
@@ -110,7 +113,12 @@ export const encounterLoop: LoopDefinition<EncounterLocal, EncounterResult> = {
       if (!finished?.kind) return { local: current, passComplete: false };
       current = afterQuestBattle(current, step.questId, finished);
       if (current.left || isGameLost(playState())) return { local: current, passComplete: true };
-    } else if (step.kind === "tomb" || step.kind === "encampment") {
+    } else if (
+      step.kind === "tomb" ||
+      step.kind === "encampment" ||
+      step.kind === "ruins" ||
+      step.kind === "shrine"
+    ) {
       if (!step.started) {
         playState().childInput = {
           kind: step.kind,
@@ -121,7 +129,7 @@ export const encounterLoop: LoopDefinition<EncounterLocal, EncounterResult> = {
         ctx.startChild(step.kind);
         return { local: { ...current, step: { ...step, started: true } }, passComplete: false };
       }
-      const finished = ctx.getParentResult() as TombDone | CampDone | undefined;
+      const finished = ctx.getParentResult() as DungeonDone | undefined;
       if (!finished?.outcome) return { local: current, passComplete: false };
       current = afterDungeon(current, finished);
       if (current.left) return { local: current, passComplete: true };
@@ -478,12 +486,21 @@ const questRewards = (
   };
 };
 
+type DungeonDone = TombDone | CampDone | RuinsDone | ShrineDone;
+
+/** What the rewards panel calls each dungeon's way of being won. */
+const DUNGEON_OPTION: Partial<Record<DungeonType, string>> = {
+  encampment: "camp",
+  ruins: "vault",
+  shrine: "shrine",
+};
+
 /**
  * A dungeon visit is over, and the turn with it (DEC-821). Done: the quest pays once
  * (DEC-494, DEC-827) and its rewards show. Left or failed: the group is back on the board, the
  * dungeon kept (DEC-497, DEC-151).
  */
-const afterDungeon = (local: EncounterLocal, finished: TombDone | CampDone): EncounterLocal => {
+const afterDungeon = (local: EncounterLocal, finished: DungeonDone): EncounterLocal => {
   const play = playState();
   loadLive(play, local.groupId, movesOf(local));
   if (finished.outcome !== "done") {
@@ -501,7 +518,7 @@ const afterDungeon = (local: EncounterLocal, finished: TombDone | CampDone): Enc
     quest: {
       phase: "rewards",
       questId: finished.questId,
-      optionId: def?.type === "encampment" ? "camp" : "guardian",
+      optionId: (def && DUNGEON_OPTION[def.type]) ?? "guardian",
       gold: 0,
       questGold: ensureQuests(play).tuning.questGold,
       items: finished.holder && item ? [item] : [],

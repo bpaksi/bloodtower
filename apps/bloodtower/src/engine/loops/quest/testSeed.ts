@@ -104,6 +104,159 @@ const FIXTURE_CAMPS: Record<string, DungeonDef> = {
   },
 };
 
+/** TEST ONLY (#1421, #1422): a ruins and a shrine, which no shipped pack has yet. */
+const DIALS: Extract<DungeonDef["config"], { type: "ruins" }>["puzzle"] = {
+  kind: "dials",
+  dials: [
+    { symbols: ["sun", "moon", "star"], answer: "moon" },
+    { symbols: ["oak", "ash", "yew"], answer: "yew" },
+    { symbols: ["wolf", "stag", "crow"], answer: "stag" },
+  ],
+  clues: [
+    { text: "The first ring is worn where the moon sits.", dial: 0, allows: ["moon"] },
+    { text: "Only yew grows over the second ring.", dial: 1, allows: ["yew"] },
+    { text: "The third ring remembers the hunted stag.", dial: 2, allows: ["stag"] },
+  ],
+  extra_clue: {
+    text: "Fresh scratches: the first ring was turned to the moon.",
+    dial: 0,
+    allows: ["moon"],
+  },
+};
+
+const NAMES: Extract<DungeonDef["config"], { type: "ruins" }>["puzzle"] = {
+  kind: "deduction",
+  candidates: [
+    { id: "aldric", name: "Aldric" },
+    { id: "brenna", name: "Brenna" },
+    { id: "corvin", name: "Corvin" },
+    { id: "dunna", name: "Dunna" },
+  ],
+  answer: "corvin",
+  clues: [
+    { text: "Aldric died before the door was sealed.", rules_out: ["aldric"] },
+    { text: "The builder's hand was a left hand; Brenna's was not.", rules_out: ["brenna"] },
+    { text: "Dunna never learned her letters.", rules_out: ["dunna"] },
+  ],
+};
+
+/** Five point clues and Stealth's, every line at the pack lint's 120 characters (DEC-576). */
+const longLine = (lead: string): string =>
+  `${lead} ${"and the old mason's mark beside it says as much again ".repeat(3)}`.slice(0, 119) +
+  ".";
+const NOT_CORVIN = ["aldric", "brenna", "dunna", "edric", "fenna"];
+const LONG: Extract<DungeonDef["config"], { type: "ruins" }>["puzzle"] = {
+  kind: "deduction",
+  candidates: [...NOT_CORVIN, "corvin"].map((id) => ({
+    id,
+    name: `${id[0]!.toUpperCase()}${id.slice(1)}`,
+  })),
+  answer: "corvin",
+  clues: NOT_CORVIN.map((id) => ({ text: longLine(`Not ${id},`), rules_out: [id] })),
+  extra_clue: { text: longLine("Scratches clear Aldric,"), rules_out: ["aldric"] },
+};
+
+const POINTS = [
+  { id: "statue", name: "Fallen statue" },
+  { id: "altar", name: "Collapsed shrine" },
+  { id: "well", name: "Dry well" },
+  { id: "arch", name: "Broken arch" },
+];
+
+const ruinsFixture = (
+  id: string,
+  puzzle: Extract<DungeonDef["config"], { type: "ruins" }>["puzzle"],
+  drum?: {
+    top?: "north" | "east" | "south" | "west";
+    bottom?: "north" | "east" | "south" | "west";
+  },
+): DungeonDef => ({
+  id,
+  chapter: 1,
+  item: "signet",
+  type: "ruins",
+  config: { type: "ruins", points: POINTS, puzzle, ...(drum ? { drum } : {}) },
+});
+
+const FIXTURE_RUINS: Record<string, DungeonDef> = {
+  "ruins-dials": ruinsFixture("ruins-dials", DIALS),
+  "ruins-names": ruinsFixture("ruins-names", NAMES),
+  "ruins-long": {
+    ...ruinsFixture("ruins-long", LONG),
+    config: {
+      type: "ruins",
+      points: [...POINTS, { id: "stair", name: "Sunken stair" }],
+      puzzle: LONG,
+    },
+  },
+  /** Names drum positions, so a solve offers Wake the vault. */
+  "ruins-vault": ruinsFixture("ruins-vault", DIALS, { top: "east", bottom: "south" }),
+};
+
+type ShrineAltars = Extract<DungeonDef["config"], { type: "shrine" }>["altars"];
+
+const shrineFixture = (id: string, altars: ShrineAltars): DungeonDef => ({
+  id,
+  chapter: 1,
+  item: "signet",
+  type: "shrine",
+  config: { type: "shrine", flames: 2, altars },
+});
+
+const FIXTURE_SHRINES: Record<string, DungeonDef> = {
+  /** Gold, hit points and an oath; the last two are rivals. */
+  shrine: shrineFixture("shrine", [
+    {
+      id: "crown",
+      name: "The crowned figure",
+      offering: { kind: "gold", amount: 3 },
+      blessing: { kind: "gold", amount: 1 },
+      flag: "crown-lit",
+      hidden: "Its eyes close on the road to the north.",
+    },
+    {
+      id: "mother",
+      name: "The mother",
+      offering: { kind: "hp", amount: 2 },
+      blessing: { kind: "heal-full" },
+      flag: "mother-lit",
+      rival: "warden",
+      hidden: "The warden will not forgive it.",
+    },
+    {
+      id: "warden",
+      name: "The warden",
+      offering: { kind: "oath", flag: "sworn-to-the-warden" },
+      blessing: { kind: "gold", amount: 10 },
+      flag: "warden-lit",
+    },
+  ]),
+  /** A story item, a corruption and a gift that someone must carry. */
+  "shrine-trials": shrineFixture("shrine-trials", [
+    {
+      id: "beggar",
+      name: "The beggar",
+      offering: { kind: "item", item: "oath-blade" },
+      blessing: { kind: "gold", amount: 8 },
+      flag: "beggar-lit",
+    },
+    {
+      id: "serpent",
+      name: "The serpent",
+      offering: { kind: "corruption" },
+      blessing: { kind: "item", item: "tomas-map" },
+      flag: "serpent-lit",
+    },
+    {
+      id: "judge",
+      name: "The judge",
+      offering: { kind: "oath", flag: "sworn-to-the-judge" },
+      blessing: { kind: "gold", amount: 2 },
+      flag: "judge-lit",
+    },
+  ]),
+};
+
 const MARKER = /~test-quest:([\w-]*)=([\w-]*)/g;
 
 /** TEST ONLY (C4/12 EV-04): every room of every built Tomb is on the map. */
@@ -138,9 +291,11 @@ export const applyQuestTestSeed = (play: PlayState, seed: string): void => {
     if (fixtureTomb && !store.tombDefs?.some((def) => def.id === fixtureTomb.id)) {
       store.tombDefs = [...(store.tombDefs ?? []), fixtureTomb];
     }
-    const camp = quest ? FIXTURE_CAMPS[quest] : undefined;
-    if (camp && !store.dungeonDefs?.some((def) => def.id === camp.id)) {
-      store.dungeonDefs = [...(store.dungeonDefs ?? []), camp];
+    const site = quest
+      ? (FIXTURE_CAMPS[quest] ?? FIXTURE_RUINS[quest] ?? FIXTURE_SHRINES[quest])
+      : undefined;
+    if (site && !store.dungeonDefs?.some((def) => def.id === site.id)) {
+      store.dungeonDefs = [...(store.dungeonDefs ?? []), site];
     }
     if (quest && store.dungeonDefs?.some((def) => def.id === quest)) {
       store.bySpace[space] = quest;

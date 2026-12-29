@@ -110,6 +110,9 @@ export type BuildingStep =
   | { kind: "tomb"; questId: string; started: boolean }
   /** A camp's visit (MEC-028), as the Tomb's. */
   | { kind: "encampment"; questId: string; started: boolean }
+  /** A ruins visit (MEC-030) and a shrine visit (MEC-031), as the Tomb's. */
+  | { kind: "ruins"; questId: string; started: boolean }
+  | { kind: "shrine"; questId: string; started: boolean }
   | { kind: "result"; result: BuildingResult };
 
 /** The slice of the encounter's local the model reads. */
@@ -405,8 +408,14 @@ export const buildingModel = (
     };
   }
 
-  // The battle, the Tomb or a camp has the screen; the building offers nothing under it.
-  if (step.kind === "quest-battle" || step.kind === "tomb" || step.kind === "encampment") {
+  // The battle or a dungeon has the screen; the building offers nothing under it.
+  if (
+    step.kind === "quest-battle" ||
+    step.kind === "tomb" ||
+    step.kind === "encampment" ||
+    step.kind === "ruins" ||
+    step.kind === "shrine"
+  ) {
     return { ...base, prompt: null, options: [] };
   }
 

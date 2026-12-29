@@ -108,6 +108,8 @@ import {
 } from "../group-turn/loop.ts";
 import { offeredOptions, openQuestAt } from "../quest/quest.ts";
 import { ensureQuests, tryQuests } from "../quest/store.ts";
+import { RUINS_ACTION, RUINS_LOOP_ID } from "../ruins/loop.ts";
+import { ruinsLabel, ruinsSceneOf } from "../ruins/view.ts";
 import {
   LAST_CHOICE_ACTION,
   lastChoiceDevice,
@@ -116,6 +118,8 @@ import {
   voteForPromptsOf,
   votePromptsOf,
 } from "../scene/vote.ts";
+import { SHRINE_ACTION, SHRINE_LOOP_ID } from "../shrine/loop.ts";
+import { shrineLabel, shrineSceneOf } from "../shrine/view.ts";
 import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
 import { tombLabel, tombSceneOf } from "../tomb/view.ts";
 import type { TowerLocal } from "../tower/loop.ts";
@@ -251,6 +255,8 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === BATTLE_ACTION) return battleLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOMB_ACTION) return tombLabel(promptId, (id) => heroName(state, id));
   if (actionId === CAMP_ACTION) return campLabel(promptId, (id) => heroName(state, id));
+  if (actionId === RUINS_ACTION) return ruinsLabel(promptId, (id) => heroName(state, id));
+  if (actionId === SHRINE_ACTION) return shrineLabel(promptId, (id) => heroName(state, id));
   if (actionId === TOWER_ACTION) return towerLabel(promptId);
   if (actionId === LAST_CHOICE_ACTION) {
     const scene = state.play ? ensureQuests(state.play).towerEnd : undefined;
@@ -872,6 +878,12 @@ const buildCamp = (state: ShellState) => {
   return campSceneOf(state.play, state.loops.stack, (id) => heroName(state, id));
 };
 
+/** The Ruins (MEC-030) and the Shrine (MEC-031): only while their loop is on the stack. */
+const buildRuins = (state: ShellState) =>
+  state.play ? ruinsSceneOf(state.play, state.loops.stack, (id) => heroName(state, id)) : null;
+const buildShrine = (state: ShellState) =>
+  state.play ? shrineSceneOf(state.play, state.loops.stack, (id) => heroName(state, id)) : null;
+
 /** The event scene (C3/12): only while the day loop is at an event. Words come from the board. */
 const buildEvent = (state: ShellState): EventSceneView | null => {
   // A fight at the event hands the board to the battle (C4/09).
@@ -1168,6 +1180,8 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     battle: ending ? null : buildBattle(state),
     tomb: ending ? null : buildTomb(state),
     camp: ending ? null : buildCamp(state),
+    ruins: ending ? null : buildRuins(state),
+    shrine: ending ? null : buildShrine(state),
     tower: ending ? null : towerSceneOf(play, state.loops.stack, (id) => heroName(state, id)),
     ...(lastChoice ? { lastChoice } : {}),
     party: outcome ? null : buildParty(state),
@@ -1260,13 +1274,16 @@ const buildPlace = (state: ShellState): PlaceStill | null => {
   if (isOnOutcome(state.loops.stack)) return null;
   // A quest's battle hands the board from the building's picture to the battle (C4/14).
   if (state.loops.stack.some((frame) => frame.loopId === "battle")) return null;
-  // The Tomb's map and view take the whole board (C4/12), and so do the Tower's (C5/07) and a camp.
+  // The Tomb's map and view take the whole board (C4/12), and so do the Tower's (C5/07), a camp, a
+  // ruin and a shrine.
   if (
     state.loops.stack.some(
       (frame) =>
         frame.loopId === TOMB_LOOP_ID ||
         frame.loopId === TOWER_LOOP_ID ||
-        frame.loopId === CAMP_LOOP_ID,
+        frame.loopId === CAMP_LOOP_ID ||
+        frame.loopId === RUINS_LOOP_ID ||
+        frame.loopId === SHRINE_LOOP_ID,
     )
   )
     return null;
