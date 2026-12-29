@@ -96,7 +96,6 @@ function SplashPanel({ view }: { view: BoardView }) {
   const join = joinFromBoard(view);
   return (
     <div data-startup-panel="splash">
-      <p className="bt-kicker">Return to Dark Tower</p>
       <h1 className="bt-startup-title bt-flicker">Blood Tower</h1>
       {join ? (
         <>

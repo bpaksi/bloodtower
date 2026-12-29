@@ -1,4 +1,4 @@
-ca023ea4109f5eec  base/manifest.json
+90994d31baa0efd1  base/manifest.json
 e2700fe6754488a0  base/media/base/assets/anchor.narrator.png
 52028b2d588de9c3  base/media/base/assets/bats/bat-a-sheet.webp
 8cefdf3a19c2cd5a  base/media/base/assets/bats/bat-b-sheet.webp
