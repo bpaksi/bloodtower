@@ -46,8 +46,11 @@ import {
 } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, isVirtuePrompt, virtuePressRefusal } from "../group-turn/loop.ts";
 import { updatePlayFrameOnPress } from "../play/presses.ts";
+import { endDungeonWait, takeDungeonRefusal } from "../quest/dungeonKit.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
+import { noteRuinsDrum, RUINS_ACTION, type RuinsLocal, restoreRuinsFrame } from "../ruins/loop.ts";
 import { LAST_CHOICE_ACTION } from "../scene/vote.ts";
+import { restoreShrineFrame, SHRINE_ACTION, type ShrineLocal } from "../shrine/loop.ts";
 import {
   endTombWait,
   restoreTombFrame,
@@ -780,7 +783,10 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       pieceCheck: state.pieceCheck ? { ...state.pieceCheck } : null,
     };
     const res = applyPieceCheckDrumResult(next, e.drumIndex, e.position, e.ok);
-    if (res.checkpoint && next.play) {
+    // With no piece check open the turn was the Ruins' vault (MEC-030).
+    const vault =
+      !next.pieceCheck && noteRuinsDrum(next.loops.stack, e.drumIndex, e.position, e.ok);
+    if ((res.checkpoint || vault) && next.play) {
       const gameId = next.autosave?.gameId ?? next.activeGameId;
       if (gameId) {
         effects.push({
@@ -863,7 +869,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         !buildingEnded &&
         (endBattleWait(next.loops.stack, e.waitId) ||
           endTombWait(next.loops.stack, e.waitId) ||
-          endCampWait(next.loops.stack, e.waitId));
+          endCampWait(next.loops.stack, e.waitId) ||
+          endDungeonWait(next.loops.stack, e.waitId));
       const chapterEnded =
         !buildingEnded && !battleEnded && endChapterWait(next.loops.stack, next.play, e.waitId);
       const outcomeEnded =
@@ -1394,6 +1401,21 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
       }
+      if (e.actionId === RUINS_ACTION || e.actionId === SHRINE_ACTION) {
+        // MEC-030, MEC-031: a press moved hit points, gold or evidence, so a Continue must see it.
+        const refusal = takeDungeonRefusal(next.loops.stack, e.actionId);
+        if (refusal) {
+          effects.push({
+            kind: "press-error",
+            v: 1,
+            code: "invalid-state",
+            message: refusal,
+            deviceId: e.deviceId,
+          });
+        } else if (next.play && next.activeGameId) {
+          requestCheckpoint(next.activeGameId, next.play.dayNumber);
+        }
+      }
       if (e.actionId === TOWER_ACTION || e.actionId === LAST_CHOICE_ACTION) {
         // C5/01: as the Tomb. Entering is a group-turn press; the rest are the Tower's own.
         // C5/03: a vote taken is kept for Continue.
@@ -1454,6 +1476,10 @@ export const refreshOffersAfterRestore = (state: ShellState): ShellEffect[] => {
       frame.local = restoreTombFrame(frame.local as TombLocal);
     } else if (frame.loopId === "encampment") {
       frame.local = restoreCampFrame(frame.local as CampLocal);
+    } else if (frame.loopId === "ruins") {
+      frame.local = restoreRuinsFrame(frame.local as RuinsLocal);
+    } else if (frame.loopId === "shrine") {
+      frame.local = restoreShrineFrame(frame.local as ShrineLocal);
     } else if (frame.loopId === "tower") {
       frame.local = restoreTowerFrame(frame.local as TowerLocal);
     } else if (frame.loopId === "chapter") {

@@ -250,8 +250,8 @@ describe("dungeon defs from a pack", () => {
 
   it("throws for a saved dungeon no loop plays and no scene covers", () => {
     const play = freshPlay();
-    configureQuests(play, { dungeonDefs: [{ id: "x", chapter: 1, item: null, type: "shrine" }] });
-    expect(() => dungeonAt(play, "x")).toThrow(/shrine/);
+    configureQuests(play, { dungeonDefs: [{ id: "x", chapter: 1, item: null, type: "cave" }] });
+    expect(() => dungeonAt(play, "x")).toThrow(/cave/);
     expect(() => restoreQuests(play, snapshotQuests(play))).not.toThrow();
   });
 });

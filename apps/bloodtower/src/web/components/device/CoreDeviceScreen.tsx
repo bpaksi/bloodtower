@@ -26,7 +26,9 @@ import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
 import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./RewardTaker.tsx";
 import { battleHelpFor, battleSceneFor, isBattleButton, RoundPicker } from "./RoundPicker.tsx";
+import { isRuinsButton, RuinsPicker, ruinsSceneFor } from "./RuinsPicker.tsx";
 import { SettingsPicker } from "./SettingsPicker.tsx";
+import { isShrineButton, ShrinePicker, shrineSceneFor } from "./ShrinePicker.tsx";
 import { SkullCount } from "./SkullCount.tsx";
 import { isSkullButton, isSkullPress, SKULL_TOO_MANY, SkullPresses } from "./SkullPresses.tsx";
 import { Standby } from "./Standby.tsx";
@@ -1193,6 +1195,8 @@ export function CoreDeviceScreen({
       !isBattleButton(action) &&
       !isTombButton(action) &&
       !isCampButton(action) &&
+      !isRuinsButton(action) &&
+      !isShrineButton(action) &&
       // The Tower's presses are its own screen's; Enter the Tower, outside it, stays in the list.
       !(towerSceneFor(view) && action.actionId === TOWER_ACTION_ID) &&
       action.actionId !== LAST_CHOICE_ACTION_ID &&
@@ -1216,6 +1220,9 @@ export function CoreDeviceScreen({
   const tombScene = tombSceneFor(view);
   // A camp (MEC-028) draws its own page, as the Tomb does.
   const campScene = campSceneFor(view);
+  // A ruin (MEC-030) and a shrine (MEC-031) draw their own pages too.
+  const ruinsScene = ruinsSceneFor(view);
+  const shrineScene = shrineSceneFor(view);
   // The Tower (C5/07) draws its own page, as the Tomb does.
   const towerScene = towerSceneFor(view);
   // The last choice (C5/09) is a page of its own too.
@@ -1512,6 +1519,8 @@ export function CoreDeviceScreen({
     inBuilding ||
     tombScene !== null ||
     campScene !== null ||
+    ruinsScene !== null ||
+    shrineScene !== null ||
     towerScene !== null ||
     lastChoice !== null ||
     battleScene !== null ||
@@ -2083,6 +2092,12 @@ export function CoreDeviceScreen({
             ) : null}
             {campScene ? (
               <CampPicker view={view} camp={campScene} live={live} onAct={onAct} />
+            ) : null}
+            {ruinsScene ? (
+              <RuinsPicker view={view} ruins={ruinsScene} live={live} onAct={onAct} />
+            ) : null}
+            {shrineScene ? (
+              <ShrinePicker view={view} shrine={shrineScene} live={live} onAct={onAct} />
             ) : null}
             {towerScene ? (
               <TowerPicker view={view} tower={towerScene} live={live} onAct={onAct} />

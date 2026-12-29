@@ -6,8 +6,10 @@ import type {
   HintView,
   LastChoiceScene,
   PieceCheckView,
+  RuinsScene,
   SetupListView,
   SharedHelp,
+  ShrineScene,
   SkullCountView,
   SkullCueView,
   TombScene,
@@ -242,6 +244,8 @@ export type BuildingPanelView = {
     | "quest-battle"
     | "tomb"
     | "encampment"
+    | "ruins"
+    | "shrine"
     | "result";
   heroIds: string[];
   prompt: string | null;
@@ -325,6 +329,10 @@ export type TableBand = {
   tomb?: TombScene | null;
   /** The Encampment, only while a group is at a camp (MEC-028). */
   camp?: CampScene | null;
+  /** The Ruins, only while a group is in one (MEC-030). */
+  ruins?: RuinsScene | null;
+  /** The Shrine, only while a group is in one (MEC-031). */
+  shrine?: ShrineScene | null;
   /** The Tower, only while a group is in it (C5/07). */
   tower?: TowerScene | null;
   /** The Tower's last choice while it asks (C5/09). */

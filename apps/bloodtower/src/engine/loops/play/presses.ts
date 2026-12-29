@@ -8,7 +8,9 @@ import type { EncounterLocal } from "../encounter/loop.ts";
 import { handleBuildingPress, handleEncounterLeave } from "../encounter/loop.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { handleGroupTurnPress } from "../group-turn/loop.ts";
+import { handleRuinsPress, RUINS_ACTION, type RuinsLocal } from "../ruins/loop.ts";
 import { LAST_CHOICE_ACTION } from "../scene/vote.ts";
+import { handleShrinePress, SHRINE_ACTION, type ShrineLocal } from "../shrine/loop.ts";
 import { handleTombPress, TOMB_ACTION, type TombLocal } from "../tomb/loop.ts";
 import {
   handleLastChoicePress,
@@ -43,6 +45,22 @@ export const updatePlayFrameOnPress = (
   if (top.loopId === "encampment") {
     // MEC-028: a choice, Calm them, Leave, the die's face and who takes what.
     if (actionId === CAMP_ACTION) top.local = handleCampPress(top.local as CampLocal, promptId);
+    return;
+  }
+
+  if (top.loopId === "ruins") {
+    // MEC-030: a search, a hint, an answer, and the vault's own presses.
+    if (actionId === RUINS_ACTION) {
+      top.local = handleRuinsPress(top.local as RuinsLocal, promptId);
+    }
+    return;
+  }
+
+  if (top.loopId === "shrine") {
+    // MEC-031: an altar, Offer or Back, who pays and who carries, Leave.
+    if (actionId === SHRINE_ACTION) {
+      top.local = handleShrinePress(top.local as ShrineLocal, promptId);
+    }
     return;
   }
 

@@ -28,9 +28,11 @@ import { OpeningVoice } from "./OpeningVoice.tsx";
 import { OutcomeScene } from "./OutcomeScene";
 import { OutcomeVote } from "./OutcomeVote.tsx";
 import { QuestScene } from "./QuestScene";
+import { RuinsBoard } from "./RuinsBoard.tsx";
 import { battleRoomOf, tombRoomOf, towerRoomOf } from "./roomPicture.ts";
 import { SealBreak } from "./SealBreak";
 import { SharedHelp } from "./SharedHelp.tsx";
+import { ShrineBoard } from "./ShrineBoard.tsx";
 import { SkullCue } from "./SkullCue.tsx";
 import { StartupBoard } from "./StartupBoard";
 import type { StageTimelineNow } from "./stageTimeline.ts";
@@ -147,6 +149,9 @@ export function CoreStoryBoard({
   const tower = showMove ? (table?.tower ?? null) : null;
   // A camp (MEC-028) takes it too; its fight has the battle's own board.
   const camp = showMove ? (table?.camp ?? null) : null;
+  // A ruin (MEC-030) and a shrine (MEC-031) take it too.
+  const ruins = showMove ? (table?.ruins ?? null) : null;
+  const shrine = showMove ? (table?.shrine ?? null) : null;
   // The foe panel is on the board only while play runs: not in a pause, not behind a hint Scroll.
   const foePanel = battle !== null && !table?.outcome && !paused && !holding;
   // A quest in progress replaces the building's still and panel with its own scene (C3/14), and
@@ -181,6 +186,8 @@ export function CoreStoryBoard({
     !tomb &&
     !tower &&
     !camp &&
+    !ruins &&
+    !shrine &&
     !quest &&
     !stagedBeat;
   // Off the road, a panel is up, and the line that says who the table waits for stands under it.
@@ -459,6 +466,8 @@ export function CoreStoryBoard({
         {camp && !battle && !outcome && !paused && !holding ? (
           <EncampmentBoard camp={camp} />
         ) : null}
+        {ruins && !outcome && !paused && !holding ? <RuinsBoard ruins={ruins} /> : null}
+        {shrine && !outcome && !paused && !holding ? <ShrineBoard shrine={shrine} /> : null}
         {tower && !battle?.foe.boss && !outcome && !paused && !holding ? (
           <TowerBoard
             tower={tower}
@@ -506,6 +515,8 @@ export function CoreStoryBoard({
         !tomb &&
         !tower &&
         !camp &&
+        !ruins &&
+        !shrine &&
         !quest &&
         !beat &&
         !table.skullsNote &&
@@ -521,6 +532,8 @@ export function CoreStoryBoard({
         !tomb &&
         !tower &&
         !camp &&
+        !ruins &&
+        !shrine &&
         !paused &&
         !holding ? (
           <VirtuePanel table={table} />

@@ -25,6 +25,7 @@ import { captureEventState, restoreEventState } from "../../engine/loops/event/i
 import type { GameLocal } from "../../engine/loops/game/loop.ts";
 import { countedEnterOffers } from "../../engine/loops/group-turn/loop.ts";
 import { type QuestStore, restoreQuests, snapshotQuests } from "../../engine/loops/quest/store.ts";
+import { type RuinsLocal, restoreRuinsFrame } from "../../engine/loops/ruins/loop.ts";
 import { normalizeDrumPositions } from "../../engine/loops/session/pieceCheck.ts";
 import { createShellRegistry } from "../../engine/loops/session/registry.ts";
 import {
@@ -33,6 +34,7 @@ import {
   type TonightGame,
 } from "../../engine/loops/session/state.ts";
 import { refreshOffersAfterRestore } from "../../engine/loops/session/stepShell.ts";
+import { restoreShrineFrame, type ShrineLocal } from "../../engine/loops/shrine/loop.ts";
 import { restoreTombFrame, type TombLocal } from "../../engine/loops/tomb/loop.ts";
 import { restoreTowerFrame, type TowerLocal } from "../../engine/loops/tower/loop.ts";
 import { OPENING_MOMENTS, openingActiveIndex } from "../../protocols/opening.ts";
@@ -281,7 +283,11 @@ const readShellState = ({
                 ? { ...frame, local: restoreTowerFrame(frame.local as TowerLocal) }
                 : frame.loopId === "encampment"
                   ? { ...frame, local: restoreCampFrame(frame.local as CampLocal) }
-                  : frame,
+                  : frame.loopId === "ruins"
+                    ? { ...frame, local: restoreRuinsFrame(frame.local as RuinsLocal) }
+                    : frame.loopId === "shrine"
+                      ? { ...frame, local: restoreShrineFrame(frame.local as ShrineLocal) }
+                      : frame,
     ),
   },
   devices: new Set(row.devices),
