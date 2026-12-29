@@ -1,5 +1,12 @@
 import type { z } from "zod";
-import { type RuntimeAsset, refsOf, type SourceAsset, speakersOf } from "./assets.ts";
+import {
+  captionShownText,
+  type RuntimeAsset,
+  refsOf,
+  type SourceAsset,
+  speakersOf,
+} from "./assets.ts";
+import { ladderLineFault, ladderLines, type PackObjectives, type PackPieces } from "./campaign.ts";
 import type { PresentationSlots } from "./character.ts";
 import { type DungeonConfig, tombSkinRefs } from "./dungeon.ts";
 
@@ -23,7 +30,7 @@ interface Closed {
     }
   >;
   heroes?: Array<{ id: string; portrait: string; voice?: string | undefined }> | undefined;
-  board?: { spaces: Record<string, unknown> } | undefined;
+  board?: { spaces: Record<string, { name?: string | undefined }> } | undefined;
   chapters?:
     | Array<{
         id: string;
@@ -41,6 +48,8 @@ interface Closed {
     | undefined;
   tuning?: { skulls: { supply: number } } | undefined;
   seals?: Array<{ id: string; voice?: string | undefined }> | undefined;
+  objectives?: PackObjectives | undefined;
+  pieces?: PackPieces | undefined;
   /** A base pack has one layer; a runtime pack keeps story and base apart. */
   beats?: ClosedBinding[] | { story: ClosedBinding[]; base: ClosedBinding[] } | undefined;
 }
@@ -113,6 +122,26 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
     }
   };
   for (const [id, quest] of Object.entries(pack.quests)) checkSkin(["quests", id], quest.dungeon);
+  // The objectives' and pieces' words are captions too, and the game fills their blanks (DEC-1039).
+  const spaceNames = Object.values(pack.board?.spaces ?? {}).flatMap((row) => row.name ?? []);
+  for (const { path, line, blank } of ladderLines(pack)) {
+    const asset = hasAsset(line) ? pack.assets[line] : undefined;
+    if (asset === undefined) {
+      missing(path, "asset", line);
+      continue;
+    }
+    const shown =
+      asset.type === "atomic" && asset.kind === "caption" && asset.text !== undefined
+        ? captionShownText(asset.text)
+        : null;
+    const fault =
+      shown?.ok && shown.text !== ""
+        ? ladderLineFault(shown.text, blank, spaceNames)
+        : "is not a caption with words";
+    if (fault) {
+      ctx.addIssue({ code: "custom", path, message: `P2-2: "${line}" ${fault}.` });
+    }
+  }
   const chapterQuestIds = new Set<string>();
   for (const [ci, chapter] of (pack.chapters ?? []).entries()) {
     for (const [qi, quest] of chapter.quests.entries()) {

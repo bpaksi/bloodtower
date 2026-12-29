@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CAPTION_MAX } from "./assets.ts";
 import { conditionSchema } from "./conditions.ts";
 import { dungeonSchema } from "./dungeon.ts";
 import { effectSchema } from "./effects.ts";
@@ -11,6 +12,7 @@ import {
   spaceIdSchema,
 } from "./ids.ts";
 import type { PackIssue } from "./lint.ts";
+import type { PackRoute } from "./route.ts";
 import { type PackTower, towerUnlockIssues } from "./tower.ts";
 
 /*
@@ -247,6 +249,260 @@ export const sealsSchema = z
     }
   });
 
+/** Longest number a `{days}` line has to fit; a side job runs for a few days (DEC-1041). */
+const DAYS_SAMPLE = "99";
+/** What the game writes for `{place}` is the space's name and its side, like "Utar's Barrows (East)". */
+const SIDE_SUFFIX = " (North)";
+
+const questLineSchema = z.strictObject({ quest: idSchema, line: assetIdSchema });
+
+/**
+ * What the party is told to do next (DEC-1039). Each line names one of the pack's captions.
+ * `current` is the required quests in route order, then the Tower; `side` has a line for every
+ * detour; the goal changes once, after a required quest; a clue is kept from the quest it came from.
+ */
+export const packObjectivesSchema = z.strictObject({
+  current: z.array(questLineSchema).min(1),
+  tower: assetIdSchema,
+  side: z.array(questLineSchema).default([]),
+  goal: z.strictObject({
+    before: assetIdSchema,
+    after: assetIdSchema,
+    changes_after: idSchema,
+  }),
+  clues: z.array(questLineSchema).default([]),
+  /** The countdown on a side job (DEC-1042): `{days}` left, and its last day. */
+  timer: z.strictObject({ days_left: assetIdSchema, last_day: assetIdSchema }),
+});
+export type PackObjectives = z.infer<typeof packObjectivesSchema>;
+
+/** The piece that marks a quest on the Board (DEC-1040). */
+export const QUEST_PIECES = ["quest-marker", "dungeon-token", "foe-token"] as const;
+export type QuestPiece = (typeof QUEST_PIECES)[number];
+
+/** Most lines one prompt asks for. Set the table has room for these beside its seal and skulls. */
+export const PIECE_LINES_MAX = 3;
+const pieceLinesSchema = z.array(assetIdSchema).min(1).max(PIECE_LINES_MAX);
+
+/**
+ * Which piece each quest stands as, and when the table is asked for it (DEC-1040, DEC-1052). A quest
+ * with `opens_after` stays off the Board until that quest of the same chapter is done. `remove` holds
+ * the line for each way a piece comes off; the game fills in `{place}`.
+ */
+export const packPiecesSchema = z.strictObject({
+  quests: z
+    .array(
+      z.strictObject({
+        quest: idSchema,
+        piece: z.enum(QUEST_PIECES),
+        opens_after: idSchema.optional(),
+      }),
+    )
+    .min(1),
+  place: z
+    .array(
+      z.union([
+        z.strictObject({ quest_done: idSchema, lines: pieceLinesSchema }),
+        z.strictObject({ chapter: z.number().int().min(2), lines: pieceLinesSchema }),
+      ]),
+    )
+    .default([]),
+  remove: z.strictObject({ done: assetIdSchema, expired: assetIdSchema, tower: assetIdSchema }),
+});
+export type PackPieces = z.infer<typeof packPiecesSchema>;
+
+type LadderChapters = ReadonlyArray<{
+  index: number;
+  quests: ReadonlyArray<{ id: string; place?: { space: string } | undefined }>;
+}>;
+export type LadderInput = {
+  route?: PackRoute | undefined;
+  chapters?: LadderChapters | undefined;
+  objectives?: PackObjectives | undefined;
+  pieces?: PackPieces | undefined;
+};
+type LadderIssue = { path: Array<string | number>; message: string };
+
+const repeated = (ids: readonly (string | number)[]) => [
+  ...new Set(ids.filter((id, at) => ids.indexOf(id) !== at)),
+];
+
+const objectiveIssues = (
+  objectives: PackObjectives,
+  route: PackRoute,
+  chapters: LadderChapters,
+): LadderIssue[] => {
+  const issues: LadderIssue[] = [];
+  const add = (path: Array<string | number>, message: string) =>
+    issues.push({ path: ["objectives", ...path], message: `P2-1: ${message}` });
+  const current = objectives.current.map((row) => row.quest);
+  if (current.join() !== route.required.join()) {
+    add(["current"], `current lists the route's required quests in order: ${route.required}.`);
+  }
+  const detours = route.detours.map((detour) => detour.id);
+  const side = objectives.side.map((row) => row.quest);
+  if ([...side].sort().join() !== [...detours].sort().join()) {
+    add(
+      ["side"],
+      `side has one line for each of the route's detours: ${detours.join() || "none"}.`,
+    );
+  }
+  const { changes_after: after } = objectives.goal;
+  if (!route.required.includes(after)) {
+    add(["goal", "changes_after"], `the goal changes after ${after}, which is not required.`);
+  }
+  const listed = chapters.flatMap((chapter) => chapter.quests.map((quest) => quest.id));
+  const clues = objectives.clues.map((row) => row.quest);
+  for (const id of repeated(clues)) add(["clues"], `quest ${id} has more than one clue.`);
+  for (const id of new Set(clues)) {
+    if (!listed.includes(id)) add(["clues"], `a clue names ${id}, which no chapter lists.`);
+  }
+  return issues;
+};
+
+const pieceIssues = (
+  pieces: PackPieces,
+  route: PackRoute,
+  chapters: LadderChapters,
+): LadderIssue[] => {
+  const issues: LadderIssue[] = [];
+  const add = (path: Array<string | number>, message: string) =>
+    issues.push({ path: ["pieces", ...path], message: `P2-1: ${message}` });
+  const chapterOf = new Map(
+    chapters.flatMap((chapter) => chapter.quests.map((quest) => [quest.id, chapter.index])),
+  );
+  const named = pieces.quests.map((row) => row.quest);
+  for (const id of repeated(named)) add(["quests"], `quest ${id} is listed more than once.`);
+  for (const id of new Set(named)) {
+    if (!chapterOf.has(id)) add(["quests"], `${id} has a piece, and no chapter lists it.`);
+  }
+  for (const quest of chapters.flatMap((chapter) => chapter.quests)) {
+    if (quest.place && !named.includes(quest.id)) {
+      add(["quests"], `quest ${quest.id} stands on the Board, so it needs a piece.`);
+    }
+  }
+  const prompted = pieces.place.flatMap((row) => ("quest_done" in row ? [row.quest_done] : []));
+  const set = pieces.place.flatMap((row) => ("chapter" in row ? [row.chapter] : []));
+  for (const id of repeated([...prompted, ...set])) {
+    add(["place"], `${id} asks for pieces more than once.`);
+  }
+  for (const [at, { quest, opens_after: after }] of pieces.quests.entries()) {
+    if (after === undefined) continue;
+    const path = ["quests", at, "opens_after"];
+    // Only a required quest may wait inside its chapter: a detour opens with its chapter (DEC-1040).
+    if (
+      route.required.indexOf(after) < 0 ||
+      route.required.indexOf(quest) <= route.required.indexOf(after) ||
+      chapterOf.get(after) !== chapterOf.get(quest)
+    ) {
+      add(path, `${quest} opens after ${after}: both are required, of one chapter, in that order.`);
+    }
+    if (!prompted.includes(after)) {
+      add(path, `${quest} opens after ${after}, and place never asks for its piece then.`);
+    }
+  }
+  const opens = pieces.quests.map((row) => row.opens_after);
+  for (const id of new Set(prompted)) {
+    if (!opens.includes(id)) add(["place"], `${id} asks for pieces, and no quest opens after it.`);
+  }
+  const first = Math.min(...chapters.map((chapter) => chapter.index));
+  for (const { index } of chapters) {
+    if (index !== first && !set.includes(index)) {
+      add(["place"], `chapter ${index} never asks the table for its pieces.`);
+    }
+  }
+  for (const index of new Set(set)) {
+    if (index === first || !chapters.some((chapter) => chapter.index === index)) {
+      add(["place"], `chapter ${index} is not a chapter after the first.`);
+    }
+  }
+  return issues;
+};
+
+/** What is wrong with a pack's objectives and pieces, both of which go by its route (DEC-1039). */
+export const ladderIssues = (pack: LadderInput): LadderIssue[] => {
+  const { route, objectives, pieces } = pack;
+  const chapters = pack.chapters ?? [];
+  if (!route) {
+    return (["objectives", "pieces"] as const)
+      .filter((field) => pack[field] !== undefined)
+      .map((field) => ({ path: [field], message: `P2-1: ${field} needs the pack's own route.` }));
+  }
+  return [
+    ...(objectives ? objectiveIssues(objectives, route, chapters) : []),
+    ...(pieces ? pieceIssues(pieces, route, chapters) : []),
+  ];
+};
+
+/** The objectives and pieces check as the source and runtime schemas run it. */
+export const checkLadder = (pack: LadderInput, ctx: z.RefinementCtx): void => {
+  for (const { path, message } of ladderIssues(pack)) {
+    ctx.addIssue({ code: "custom", path, message });
+  }
+};
+
+/** Every caption the objectives and pieces name, with the blank its words must hold, if any. */
+export const ladderLines = (
+  pack: Pick<LadderInput, "objectives" | "pieces">,
+): Array<{ path: Array<string | number>; line: string; blank?: "{days}" | "{place}" }> => {
+  const { objectives, pieces } = pack;
+  const rows = (field: "current" | "side" | "clues") =>
+    (objectives?.[field] ?? []).map(({ line }, at) => ({
+      path: ["objectives", field, at, "line"],
+      line,
+    }));
+  return [
+    ...rows("current"),
+    ...rows("side"),
+    ...rows("clues"),
+    ...(objectives
+      ? [
+          { path: ["objectives", "tower"], line: objectives.tower },
+          { path: ["objectives", "goal", "before"], line: objectives.goal.before },
+          { path: ["objectives", "goal", "after"], line: objectives.goal.after },
+          {
+            path: ["objectives", "timer", "days_left"],
+            line: objectives.timer.days_left,
+            blank: "{days}" as const,
+          },
+          { path: ["objectives", "timer", "last_day"], line: objectives.timer.last_day },
+        ]
+      : []),
+    ...(pieces
+      ? [
+          ...pieces.place.flatMap((row, at) =>
+            row.lines.map((line, index) => ({
+              path: ["pieces", "place", at, "lines", index],
+              line,
+            })),
+          ),
+          ...(["done", "expired", "tower"] as const).map((way) => ({
+            path: ["pieces", "remove", way],
+            line: pieces.remove[way],
+            blank: "{place}" as const,
+          })),
+        ]
+      : []),
+  ];
+};
+
+/** What is wrong with a line's words, or null: its blank is missing, or it is too long once filled. */
+export const ladderLineFault = (
+  text: string,
+  blank: "{days}" | "{place}" | undefined,
+  spaceNames: readonly string[],
+): string | null => {
+  if (blank === undefined) {
+    return /[{}]/.test(text) ? "has a blank the game does not fill" : null;
+  }
+  if (!text.includes(blank)) return `has no ${blank}`;
+  const longest = spaceNames.reduce((a, b) => ([...b].length > [...a].length ? b : a), "");
+  const filled = text.replaceAll(blank, blank === "{days}" ? DAYS_SAMPLE : longest + SIDE_SUFFIX);
+  if (/[{}]/.test(filled)) return "has a blank the game does not fill";
+  const length = [...filled].length;
+  return length > CAPTION_MAX ? `is ${length} characters once ${blank} is filled in` : null;
+};
+
 /** The campaign fields a story pack (and the runtime pack compiled from it) may carry. */
 export const campaignFields = {
   playable: z.boolean().optional(),
@@ -260,6 +516,10 @@ export const campaignFields = {
   game: gameEntrySchema.optional(),
   chapters: chaptersSchema.optional(),
   seals: sealsSchema.optional(),
+  /** The objective band and what the party knows (DEC-1039). `checkLadder` holds the rules. */
+  objectives: packObjectivesSchema.optional(),
+  /** The Board piece of each quest, and its prompts (DEC-1040, DEC-1052). */
+  pieces: packPiecesSchema.optional(),
 };
 
 export type EntryPoint = z.infer<typeof entryPointSchema>;

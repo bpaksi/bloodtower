@@ -169,6 +169,49 @@ describe("compiling campaign data, board extras and beats", () => {
     expect(JSON.stringify(manifest.beats)).not.toContain("notes");
   });
 
+  it("carries a story's objectives and pieces, and refuses a line that is no caption", async () => {
+    const story = storyPack();
+    const lines = ["now", "tower", "before", "after", "last"];
+    const caption = (text: string) => ({ type: "atomic", kind: "caption", text });
+    const ladder = {
+      ...story,
+      assets: {
+        ...story.assets,
+        ...Object.fromEntries(lines.map((id) => [id, caption(`The ${id} line.`)])),
+        days: caption("{days} days left."),
+        off: caption("Take the piece off {place}."),
+      },
+      route: { required: ["q-keep"], detours: [], unlock_quest: "q-keep" },
+      objectives: {
+        current: [{ quest: "q-keep", line: "now" }],
+        tower: "tower",
+        side: [],
+        goal: { before: "before", after: "after", changes_after: "q-keep" },
+        clues: [],
+        timer: { days_left: "days", last_day: "last" },
+      },
+      pieces: {
+        quests: [{ quest: "q-keep", piece: "dungeon-token" }],
+        place: [],
+        remove: { done: "off", expired: "off", tower: "off" },
+      },
+    };
+    writePack("src/story", ladder);
+    const result = await compilePack(storyOpts());
+    expect(result.errors).toEqual([]);
+    const manifest = manifestOf("ruined-keep");
+    expect(manifest.objectives).toEqual(ladder.objectives);
+    expect(manifest.pieces).toEqual(ladder.pieces);
+
+    writePack("src/story", {
+      ...ladder,
+      objectives: { ...ladder.objectives, tower: "keep-bg" },
+    });
+    const bad = await compilePack(storyOpts());
+    expect(bad.ok).toBe(false);
+    expect(bad.errors).toContainEqual(expect.objectContaining({ path: "objectives.tower" }));
+  });
+
   it("feeds a compiled pack's beats straight into resolveBeat, story before base", async () => {
     await compilePack(storyOpts());
     const { beats } = manifestOf("ruined-keep");

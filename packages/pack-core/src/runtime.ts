@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { assetMapSchema, runtimeAssetSchema } from "./assets.ts";
 import { runtimeBeatLayersSchema } from "./beats/binding.ts";
+import { checkLadder } from "./campaign.ts";
 import { runtimeCharacterSchema } from "./character.ts";
 import { idSchema, semverSchema } from "./ids.ts";
 import { boardSchema, questSchema } from "./quest.ts";
@@ -38,6 +39,7 @@ export const runtimePackSchema = z
     incompleteBeats: z.array(z.string().min(1)).optional(),
   })
   .superRefine(checkClosedRefs)
-  .superRefine(checkRoute);
+  .superRefine(checkRoute)
+  .superRefine(checkLadder);
 
 export type RuntimePack = z.infer<typeof runtimePackSchema>;
