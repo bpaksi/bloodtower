@@ -140,7 +140,7 @@ const NAMES: Extract<DungeonDef["config"], { type: "ruins" }>["puzzle"] = {
   ],
 };
 
-/** The most evidence a ruins can show, every line at the pack lint's 120 characters (DEC-576). */
+/** Five point clues and Stealth's, every line at the pack lint's 120 characters (DEC-576). */
 const longLine = (lead: string): string =>
   `${lead} ${"and the old mason's mark beside it says as much again ".repeat(3)}`.slice(0, 119) +
   ".";

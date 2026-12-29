@@ -106,6 +106,17 @@ const line = (ruins: RuinsScene): string => {
   }
 };
 
+/** Hints are short and can be many, so they share one entry and the board holds them all. */
+const oneHintEntry = (evidence: RuinsScene["evidence"]): RuinsScene["evidence"] => {
+  const hints = evidence.filter((fact) => fact.source === "hint");
+  return [
+    ...evidence.filter((fact) => fact.source !== "hint"),
+    ...(hints.length > 0
+      ? [{ source: "hint" as const, text: hints.map((fact) => fact.text).join(" ") }]
+      : []),
+  ];
+};
+
 const OPEN_VIEWS: readonly RuinsScene["view"][] = ["open", "pick", "wake", "woken"];
 
 /**
@@ -176,7 +187,7 @@ export function RuinsBoard({ ruins }: { ruins: RuinsScene }) {
         {/* @bt-visual-ignore: the empty board is optional copy under any look */}
         {ruins.evidence.length === 0 ? <p>{RUINS_COPY.empty}</p> : null}
         <ul>
-          {ruins.evidence.map((fact) => (
+          {oneHintEntry(ruins.evidence).map((fact) => (
             <li key={`${fact.source}-${fact.text}`} data-ruins-evidence={fact.source}>
               <span className="bt-ruins-source">{RUINS_COPY.source[fact.source]}</span> {fact.text}
             </li>

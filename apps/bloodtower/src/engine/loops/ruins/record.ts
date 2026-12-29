@@ -110,24 +110,44 @@ export const factFromClue = (
 
 type Known = Pick<RuinsRecord, "contents" | "searched" | "facts">;
 
-/** Everything on the evidence board, in the order it was found: point clues, then the facts. */
-export const evidenceOf = (puzzle: RuinsPuzzle, record: Known) => [
-  ...record.searched.flatMap((id) => {
-    const held = record.contents[id];
-    if (held?.kind !== "clue") return [];
-    const clue = puzzle.clues[held.clue];
-    return clue ? [{ source: "clue" as const, text: clue.text }] : [];
-  }),
-  ...record.facts.map((fact) => ({ source: fact.source, text: fact.text })),
-];
-
-/** Every fact the party holds, clues and bought alike. */
-const knownFacts = (puzzle: RuinsPuzzle, record: Known): RuinsFact[] => [
-  ...record.searched.flatMap((id) => {
+/** The facts in the clues found at the points. */
+const pointFacts = (puzzle: RuinsPuzzle, record: Known): RuinsFact[] =>
+  record.searched.flatMap((id) => {
     const held = record.contents[id];
     const fact = held?.kind === "clue" ? factFromClue(puzzle, held.clue, "hint") : null;
     return fact ? [fact] : [];
-  }),
+  });
+
+/** Whether the story's clues already say all that this bought hint does. */
+const saidAlready = (puzzle: RuinsPuzzle, story: RuinsFact[], hint: RuinsFact): boolean => {
+  if (puzzle.kind === "dials") {
+    const left = puzzle.dials[hint.dial!]!.symbols.filter((symbol) =>
+      story.every((fact) => fact.dial !== hint.dial || fact.allows?.includes(symbol)),
+    );
+    return left.every((symbol) => hint.allows?.includes(symbol));
+  }
+  return (hint.rulesOut ?? []).every((id) => story.some((fact) => fact.rulesOut?.includes(id)));
+};
+
+/**
+ * Everything on the evidence board, in the order it was found: point clues, then the facts. A hint
+ * that found clues have since repeated is left off: it keeps the board within the TV (#1421).
+ */
+export const evidenceOf = (puzzle: RuinsPuzzle, record: Known) => {
+  const found = pointFacts(puzzle, record);
+  // What the story's own clues say: those found, and Stealth's.
+  const story = [...found, ...record.facts.filter((fact) => fact.source === "extra")];
+  return [
+    ...found.map((fact) => ({ source: "clue" as const, text: fact.text })),
+    ...record.facts
+      .filter((fact) => fact.source !== "hint" || !saidAlready(puzzle, story, fact))
+      .map((fact) => ({ source: fact.source, text: fact.text })),
+  ];
+};
+
+/** Every fact the party holds, clues and bought alike. */
+const knownFacts = (puzzle: RuinsPuzzle, record: Known): RuinsFact[] => [
+  ...pointFacts(puzzle, record),
   ...record.facts,
 ];
 

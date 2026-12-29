@@ -135,6 +135,15 @@ describe("ruins: searching", () => {
     expect(offered(table, "--leave")).toBeDefined();
   });
 
+  it("leaves a bought hint off the board once the clues say it", () => {
+    let table = enter(atQuest(ruins(NAMES)));
+    table = press(table, "--hint");
+    expect(scene(table)?.evidence.map((fact) => fact.source)).toEqual(["hint"]);
+    for (const id of pointsHolding(table, "clue")) table = press(table, `--search--${spot(id)}`);
+    expect(scene(table)?.evidence.map((fact) => fact.source)).toEqual(["clue", "clue"]);
+    expect(record(table).facts).toHaveLength(1);
+  });
+
   it("refuses a stale press", () => {
     let table = enter(atQuest(ruins()));
     const old = offered(table, "--try")!;

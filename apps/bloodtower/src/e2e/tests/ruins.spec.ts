@@ -362,13 +362,25 @@ test("the longest evidence the pack lint allows all shows on the TV", async ({
   const game = await startGame(browser, testInfo, seed, databasePath);
   try {
     await enterQuest(game);
-    await searchAll(game, ["statue", "altar", "well", "arch", "stair"]);
+    const hints = game.board.locator('[data-ruins-evidence="hint"]');
+    const hidden = () =>
+      game.board
+        .locator(".bt-ruins-evidence")
+        .evaluate((box) => box.scrollHeight - box.clientHeight);
+    // The most the board can hold: every hint bought first, then all clues but one.
+    for (const name of ["Brenna", "Dunna", "Edric", "Fenna"]) {
+      await ruinsPress(game.pad, "hint");
+      await expect(hints).toContainText(`It is not ${name}.`);
+    }
+    await searchAll(game, ["statue", "altar", "well", "arch"]);
+    await shoot(testInfo, "ruins-5-long-hints", game);
+    expect(await hidden()).toBeLessThanOrEqual(0);
+    await searchAll(game, ["stair"]);
+    // Every clue is found, so the hints say nothing more.
+    await expect(hints).toHaveCount(0);
     await expect(game.board.locator("[data-ruins-evidence]")).toHaveCount(6);
-    await shoot(testInfo, "ruins-5-long", game);
-    const hidden = await game.board
-      .locator(".bt-ruins-evidence")
-      .evaluate((box) => box.scrollHeight - box.clientHeight);
-    expect(hidden).toBeLessThanOrEqual(0);
+    await shoot(testInfo, "ruins-6-long", game);
+    expect(await hidden()).toBeLessThanOrEqual(0);
   } finally {
     await game.close();
   }
