@@ -5,8 +5,10 @@ import type {
   PackItemBonus,
   PackPlainScene,
 } from "@dark-tower/pack-core";
+import type { CaveRecord } from "../cave/record.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import type { CampRecord } from "../encampment/record.ts";
+import type { FortressRecord } from "../fortress/record.ts";
 import type { RuinsRecord } from "../ruins/record.ts";
 import { type PlainScene, sceneFromPack } from "../scene/scene.ts";
 import { towerEndSceneFrom } from "../scene/vote.ts";
@@ -59,7 +61,9 @@ export type DungeonRecord =
   | { type: "tomb"; state: TombRecord }
   | { type: "encampment"; state: CampRecord }
   | { type: "ruins"; state: RuinsRecord }
-  | { type: "shrine"; state: ShrineRecord };
+  | { type: "shrine"; state: ShrineRecord }
+  | { type: "cave"; state: CaveRecord }
+  | { type: "fortress"; state: FortressRecord };
 
 /** `questGold` is paid once to the group's purse, whatever its size (DEC-827, BE-03). */
 export type QuestTuning = { tollGold: number; tollHitPoints: number; questGold: number };

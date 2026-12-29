@@ -1,11 +1,13 @@
 import type { LoopFrame } from "../../loop/types.ts";
 import { BATTLE_ACTION, type BattleLocal, handleBattlePress } from "../battle/play.ts";
+import { CAVE_ACTION, type CaveLocal, handleCavePress } from "../cave/loop.ts";
 import { type ChapterLocal, handleChapterPress } from "../chapter/loop.ts";
 import type { DayLocal } from "../day/loop.ts";
 import { handleDayPress } from "../day/press.ts";
 import { CAMP_ACTION, type CampLocal, handleCampPress } from "../encampment/loop.ts";
 import type { EncounterLocal } from "../encounter/loop.ts";
 import { handleBuildingPress, handleEncounterLeave } from "../encounter/loop.ts";
+import { FORTRESS_ACTION, type FortressLocal, handleFortressPress } from "../fortress/loop.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { handleGroupTurnPress } from "../group-turn/loop.ts";
 import { handleRuinsPress, RUINS_ACTION, type RuinsLocal } from "../ruins/loop.ts";
@@ -60,6 +62,20 @@ export const updatePlayFrameOnPress = (
     // MEC-031: an altar, Offer or Back, who pays and who carries, Leave.
     if (actionId === SHRINE_ACTION) {
       top.local = handleShrinePress(top.local as ShrineLocal, promptId);
+    }
+    return;
+  }
+
+  if (top.loopId === "cave") {
+    // MEC-027: Track, Advance, Lure, Leave and who takes the prize.
+    if (actionId === CAVE_ACTION) top.local = handleCavePress(top.local as CaveLocal, promptId);
+    return;
+  }
+
+  if (top.loopId === "fortress") {
+    // MEC-029: an assault, the rush, a key, a breach, Leave and who takes the prize.
+    if (actionId === FORTRESS_ACTION) {
+      top.local = handleFortressPress(top.local as FortressLocal, promptId);
     }
     return;
   }

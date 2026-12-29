@@ -2,11 +2,13 @@
 
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import { tuningRoot } from "../battle/fixtures.ts";
+import type { BattleLocal } from "../battle/play.ts";
 import { initPlayState, type PlayState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
 import type { EncounterLocal } from "../encounter/loop.ts";
 import { configurePicks, setMoves } from "../encounter/picks.ts";
+import { strikeIfAsked } from "../event/fightKit.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import type { ShellEffect } from "../session/effects.ts";
 import { TEST_STORY } from "../session/pack.ts";
@@ -165,3 +167,53 @@ export const commandsOf = (table: Table) =>
       ? [{ capabilityId: effect.capabilityId, params: effect.params }]
       : [],
   );
+
+export const battleOf = (table: Table) => localOf<BattleLocal>(table, "battle");
+
+/** The next battle's count and rounds, as a test seed would set them. */
+export const nextBattle = (table: Table, wounds?: number, rolls: boolean[] = []): Table => {
+  playOf(table).testBattle = { ...(wounds === undefined ? {} : { wounds }), rolls };
+  return table;
+};
+
+const strike = (table: Table): Table => ({
+  state: strikeIfAsked(table.state),
+  effects: table.effects,
+});
+
+/** Plays the battle out: waits end, Fight is pressed, every standing hero attacks. */
+export const fight = (start: Table): Table => {
+  let table = start;
+  for (let turn = 0; turn < 200 && battleOf(table); turn += 1) {
+    if (battleOf(table)!.beats.length > 0) {
+      table = endWait(table);
+      continue;
+    }
+    if (offered(table, "--fight")) {
+      table = press(table, "--fight");
+      continue;
+    }
+    const attack = table.state.offered.find((o) => o.open && o.promptId.endsWith("--attack"));
+    if (!attack) throw new Error(`The battle offers ${table.state.offered.map((o) => o.promptId)}`);
+    const device = table.state.holdings[attack.promptId.split("--")[1] ?? ""] ?? "";
+    table = strike(
+      step(table, {
+        kind: "press",
+        v: 1,
+        deviceId: device,
+        promptId: attack.promptId,
+        actionId: attack.actionId,
+      }),
+    );
+  }
+  return table;
+};
+
+/** Retreats at the first choice and waits the close out. */
+export const retreat = (start: Table): Table => {
+  let table = start;
+  while (battleOf(table) && !offered(table, "--retreat")) table = endWait(table);
+  table = press(table, "--retreat");
+  while (battleOf(table)) table = endWait(table);
+  return table;
+};

@@ -1,4 +1,5 @@
 import { type BattleLocal, restoreBattleFrame } from "../../engine/loops/battle/play.ts";
+import { type CaveLocal, restoreCaveFrame } from "../../engine/loops/cave/loop.ts";
 import { type BoardGraph, buildBoardGraph } from "../../engine/loops/chapter/board.ts";
 import {
   type ChapterStore,
@@ -22,6 +23,7 @@ import {
   restorePicksStore,
 } from "../../engine/loops/encounter/picks.ts";
 import { captureEventState, restoreEventState } from "../../engine/loops/event/index.ts";
+import { type FortressLocal, restoreFortressFrame } from "../../engine/loops/fortress/loop.ts";
 import type { GameLocal } from "../../engine/loops/game/loop.ts";
 import { countedEnterOffers } from "../../engine/loops/group-turn/loop.ts";
 import { type QuestStore, restoreQuests, snapshotQuests } from "../../engine/loops/quest/store.ts";
@@ -287,7 +289,14 @@ const readShellState = ({
                     ? { ...frame, local: restoreRuinsFrame(frame.local as RuinsLocal) }
                     : frame.loopId === "shrine"
                       ? { ...frame, local: restoreShrineFrame(frame.local as ShrineLocal) }
-                      : frame,
+                      : frame.loopId === "cave"
+                        ? { ...frame, local: restoreCaveFrame(frame.local as CaveLocal) }
+                        : frame.loopId === "fortress"
+                          ? {
+                              ...frame,
+                              local: restoreFortressFrame(frame.local as FortressLocal),
+                            }
+                          : frame,
     ),
   },
   devices: new Set(row.devices),

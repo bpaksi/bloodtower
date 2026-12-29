@@ -4,6 +4,8 @@ import type { BattleLocal } from "../battle/play.ts";
 import type { BoardSpace } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
+import type { FortressLocal } from "../fortress/loop.ts";
+import { fortressConfigOf, keepOf } from "../fortress/record.ts";
 import type { GameLocal } from "../game/loop.ts";
 import { ensureQuests } from "../quest/store.ts";
 import type { TombHint } from "../tomb/layout.ts";
@@ -118,6 +120,12 @@ const towerSnapOf = (play: PlayState, tower: TowerLocal | undefined): TowerSnap 
   return { level: levelOf(next.level), view: "door", roomKey: next.key };
 };
 
+const outerFortressFight = (state: ShellState, play: PlayState): boolean => {
+  const fortress = frame<FortressLocal>(state, "fortress");
+  if (fortress?.step.kind !== "battle") return false;
+  return keepOf(fortressConfigOf(play, fortress.questId)).id !== fortress.step.position;
+};
+
 /** Reads what the beats are made of, or null before play. Copies; never mutates. */
 export const snapshotBeats = (state: ShellState): BeatSnapshot | null => {
   const play = state.play;
@@ -131,6 +139,8 @@ export const snapshotBeats = (state: ShellState): BeatSnapshot | null => {
   const groupOf = (groupId: string) => play.groups.find((group) => group.id === groupId);
   const battleQuest =
     battle?.guardianOf ?? (battle ? questAt(play, groupOf(battle.groupId)?.spaceId) : null);
+  // A Fortress's boss is its commander: an outer position's battle sends no boss beat (MEC-029).
+  const outer = outerFortressFight(state, play);
   const bosses = play.bosses ?? {};
   return {
     play,
@@ -151,7 +161,7 @@ export const snapshotBeats = (state: ShellState): BeatSnapshot | null => {
           boss:
             battle.battle.foe.boss !== undefined
               ? TOWER_BOSS
-              : battleQuest && Object.hasOwn(bosses, battleQuest)
+              : !outer && battleQuest && Object.hasOwn(bosses, battleQuest)
                 ? (bosses[battleQuest] ?? null)
                 : null,
           // The phase on screen, as `bossViewOf` shows it: a result beat keeps the phase it was made in.

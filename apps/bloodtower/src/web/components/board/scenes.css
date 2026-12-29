@@ -1941,3 +1941,201 @@
   justify-content: center;
   gap: 0.6rem;
 }
+
+/* MEC-027, the Cave, and MEC-029, the Fortress. PLACEHOLDER shapes stand in for the paintings. */
+.bt-cave,
+.bt-fortress {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--bt-bone);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+  line-height: 1.2;
+  text-shadow: 0 2px 6px #000;
+}
+
+.bt-cave {
+  background: radial-gradient(ellipse at 40% 40%, #3a2c20 0%, #120d0a 80%);
+}
+
+.bt-fortress {
+  background: linear-gradient(#232a3a 0%, #2b2b30 55%, #2a231a 100%);
+}
+
+.bt-cave p,
+.bt-cave ul,
+.bt-fortress p,
+.bt-fortress ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bt-cave-map {
+  position: absolute;
+  inset: calc(56 * var(--u)) calc(60 * var(--u)) calc(250 * var(--u));
+}
+
+.bt-cave-map svg,
+.bt-fortress-field svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bt-cave-passage {
+  fill: none;
+  stroke: #6d5741;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.bt-cave-rock {
+  fill: #5a4533;
+  stroke: #8a6a4a;
+  stroke-width: 0.4;
+}
+
+.bt-cave-rock[data-known="opening"] {
+  fill: #1d1612;
+}
+
+.bt-cave-rock[data-known="marked"] {
+  fill: #1d1612;
+  stroke-dasharray: 1 1;
+}
+
+.bt-cave-rock[data-party] {
+  fill: #a8702c;
+}
+
+.bt-cave-rock[data-creature] {
+  fill: #6e1f18;
+}
+
+.bt-cave-rock[data-next] {
+  stroke: #e0553f;
+  stroke-width: 0.9;
+}
+
+.bt-cave-map li {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: calc(190 * var(--u));
+  text-align: center;
+}
+
+.bt-cave-map li strong {
+  display: block;
+  font-size: calc(var(--bt-v4-type) * 1.2);
+}
+
+.bt-cave-map li span {
+  display: block;
+  font-size: calc(var(--bt-v4-type) * 0.8);
+  line-height: 1.1;
+}
+
+.bt-cave-words {
+  position: absolute;
+  inset: auto calc(60 * var(--u)) calc(40 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  text-align: center;
+}
+
+.bt-cave-breath {
+  display: inline-flex;
+  gap: calc(8 * var(--u));
+  margin-left: calc(20 * var(--u));
+}
+
+.bt-cave-breath span {
+  width: calc(44 * var(--u));
+  height: calc(18 * var(--u));
+  border-radius: 50%;
+  border: 2px solid #8fb3a8;
+}
+
+.bt-cave-breath span[data-lit="true"] {
+  background: #8fb3a8;
+  box-shadow: 0 0 calc(20 * var(--u)) #8fb3a8;
+}
+
+.bt-fortress-words {
+  position: absolute;
+  inset: calc(40 * var(--u)) calc(40 * var(--u)) auto;
+  text-align: center;
+}
+
+.bt-fortress-field {
+  position: absolute;
+  inset: calc(150 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u));
+}
+
+.bt-fortress-path {
+  stroke: #8a7a64;
+  stroke-width: 0.8;
+}
+
+.bt-fortress-path[data-shut] {
+  stroke: #c24a37;
+  stroke-dasharray: 2 1.5;
+}
+
+.bt-fortress-field ul {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+}
+
+.bt-fortress-position {
+  align-self: center;
+  justify-self: center;
+  width: min(calc(340 * var(--u)), 92%);
+  padding: calc(8 * var(--u)) calc(12 * var(--u));
+  border: calc(4 * var(--u)) solid #8a6a3a;
+  border-radius: calc(12 * var(--u));
+  background: #2b2723;
+  font-size: calc(var(--bt-v4-type) * 0.78);
+  line-height: 1.12;
+  text-align: center;
+}
+
+.bt-fortress-position[data-keep] {
+  border-color: #c9a35a;
+}
+
+.bt-fortress-position[data-state="assault"],
+.bt-fortress-position[data-state="key"],
+.bt-fortress-position[data-state="breach"] {
+  border-color: #55504a;
+  background: #191715;
+}
+
+.bt-fortress-position[data-state="breach"] {
+  border-style: dashed;
+}
+
+.bt-fortress-name {
+  font-size: calc(var(--bt-v4-type) * 0.95);
+}
+
+.bt-fortress-banner {
+  display: inline-block;
+  width: calc(22 * var(--u));
+  height: calc(30 * var(--u));
+  margin-right: calc(10 * var(--u));
+  background: #c24a37;
+  box-shadow: 0 0 calc(22 * var(--u)) #f2b04a;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+}
+
+.bt-fortress-position:not([data-state="standing"]) .bt-fortress-banner {
+  visibility: hidden;
+}

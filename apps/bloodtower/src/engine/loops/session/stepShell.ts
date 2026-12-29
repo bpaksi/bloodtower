@@ -15,6 +15,7 @@ import {
   restoreBattleFrame,
   takeBattleRefusal,
 } from "../battle/play.ts";
+import { type CaveLocal, restoreCaveFrame } from "../cave/loop.ts";
 import { endChapterWait } from "../chapter/chapters.ts";
 import type { ChapterLocal } from "../chapter/loop.ts";
 import {
@@ -36,6 +37,7 @@ import {
 } from "../encampment/loop.ts";
 import { type EncounterLocal, endBuildingWait, takeBuildingRefusal } from "../encounter/loop.ts";
 import { seedHeroSheets } from "../event/index.ts";
+import { type FortressLocal, restoreFortressFrame } from "../fortress/loop.ts";
 import { endOpeningWait, endOutcomeWait, type GameLocal, handleGamePress } from "../game/loop.ts";
 import {
   allHeroesHeld,
@@ -1480,6 +1482,10 @@ export const refreshOffersAfterRestore = (state: ShellState): ShellEffect[] => {
       frame.local = restoreRuinsFrame(frame.local as RuinsLocal);
     } else if (frame.loopId === "shrine") {
       frame.local = restoreShrineFrame(frame.local as ShrineLocal);
+    } else if (frame.loopId === "cave") {
+      frame.local = restoreCaveFrame(frame.local as CaveLocal);
+    } else if (frame.loopId === "fortress") {
+      frame.local = restoreFortressFrame(frame.local as FortressLocal);
     } else if (frame.loopId === "tower") {
       frame.local = restoreTowerFrame(frame.local as TowerLocal);
     } else if (frame.loopId === "chapter") {

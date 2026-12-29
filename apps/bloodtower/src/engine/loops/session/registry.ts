@@ -1,9 +1,11 @@
 import type { LoopRegistry } from "../../loop/types.ts";
 import { battleLoop } from "../battle/play.ts";
+import { caveLoop } from "../cave/loop.ts";
 import { chapterLoop } from "../chapter/loop.ts";
 import { dayLoop } from "../day/loop.ts";
 import { campLoop } from "../encampment/loop.ts";
 import { encounterLoop } from "../encounter/loop.ts";
+import { fortressLoop } from "../fortress/loop.ts";
 import { gameLoop } from "../game/loop.ts";
 import { groupTurnLoop } from "../group-turn/loop.ts";
 import { ruinsLoop } from "../ruins/loop.ts";
@@ -25,6 +27,8 @@ export const createShellRegistry = (): LoopRegistry => ({
   tomb: tombLoop as LoopRegistry[string],
   encampment: campLoop as LoopRegistry[string],
   ruins: ruinsLoop as LoopRegistry[string],
+  cave: caveLoop as LoopRegistry[string],
+  fortress: fortressLoop as LoopRegistry[string],
   shrine: shrineLoop as LoopRegistry[string],
   tower: towerLoop as LoopRegistry[string],
 });

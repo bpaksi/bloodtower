@@ -1,7 +1,9 @@
+import type { CaveLocal } from "../cave/loop.ts";
 import type { ChapterLocal } from "../chapter/loop.ts";
 import type { DayLocal } from "../day/loop.ts";
 import type { CampLocal } from "../encampment/loop.ts";
 import type { EncounterLocal } from "../encounter/loop.ts";
+import type { FortressLocal } from "../fortress/loop.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import type { RuinsLocal } from "../ruins/loop.ts";
 import type { ShrineLocal } from "../shrine/loop.ts";
@@ -32,6 +34,10 @@ export const reofferLoopPrompts = (state: ShellState): void => {
       frame.local = { ...(frame.local as RuinsLocal), awaitingPress: false };
     } else if (frame.loopId === "shrine") {
       frame.local = { ...(frame.local as ShrineLocal), awaitingPress: false };
+    } else if (frame.loopId === "cave") {
+      frame.local = { ...(frame.local as CaveLocal), awaitingPress: false };
+    } else if (frame.loopId === "fortress") {
+      frame.local = { ...(frame.local as FortressLocal), awaitingPress: false };
     } else if (frame.loopId === "tower") {
       frame.local = { ...(frame.local as TowerLocal), awaitingPress: false };
     } else if (frame.loopId === "chapter") {
