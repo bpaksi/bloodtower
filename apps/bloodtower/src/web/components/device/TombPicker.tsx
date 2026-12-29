@@ -14,6 +14,7 @@ export const TOMB_PICKER_VISUAL_STATES = [
   "see-board-auto",
   "pit",
   "signet",
+  "skull",
   "exit",
   "corridors",
   "threshold",
@@ -150,6 +151,27 @@ export function TombPicker({
       >
         {head(itemTitle(tomb.signet?.item))}
         {tomb.signet?.picks.map((pick) => press(pick.promptId, pick.name, `signet-${pick.heroId}`))}
+      </section>
+    );
+  }
+  if (tomb.view === "skull" && tomb.skull) {
+    const { building, aside, yes, no } = tomb.skull;
+    const leaveOut = TOMB_COPY.skullAside(aside);
+    return (
+      <section
+        {...screenMark(TOMB_PICKER_SCREEN, "skull", meta)}
+        className="bt-tomb-picker"
+        data-tomb-picker="skull"
+      >
+        {head(TOMB_COPY.skullQuestion(building, aside))}
+        {/* @bt-visual-ignore: an extra line of copy when a skull goes back anyway; the same look */}
+        {leaveOut ? (
+          <p className="text-center" data-tomb-skull-aside="">
+            {leaveOut}
+          </p>
+        ) : null}
+        {press(yes, TOMB_COPY.yes, "skull-yes")}
+        {press(no, TOMB_COPY.no, "skull-no")}
       </section>
     );
   }

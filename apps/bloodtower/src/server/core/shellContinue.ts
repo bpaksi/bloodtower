@@ -7,6 +7,7 @@ import type { DayLocal } from "../../engine/loops/day/loop.ts";
 import { withRolledMoves } from "../../engine/loops/day/roll.ts";
 import { withPressedDrops, withRecordedLandings } from "../../engine/loops/day/skull.ts";
 import { movesWaitFor } from "../../engine/loops/day/wait.ts";
+import { withoutSkullLine } from "../../engine/loops/encounter/loop.ts";
 import { withStoredSkullEvents } from "../../engine/loops/event/state.ts";
 import { enterPromptId } from "../../engine/loops/group-turn/loop.ts";
 import type { ShellEvent } from "../../engine/loops/session/events.ts";
@@ -17,6 +18,7 @@ import {
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import {
+  NO_CACHE_SKULL_VERSIONS,
   NO_LAST_STAND_VERSIONS,
   NO_STRIKE_VERSIONS,
   NO_WARDEN_VERSIONS,
@@ -27,6 +29,7 @@ import {
   UNASKED_SKULLS_VERSIONS,
 } from "../../engine/loops/session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
+import { carryExtras, withNoCacheSkull } from "../../engine/loops/tomb/skull.ts";
 import { ensureWardenOnUpgrade, withNoWarden } from "../../engine/loops/warden/state.ts";
 import { parseHostPayload } from "../events/kinds.ts";
 import type { AppendEventInput, EventStore, GameMeta } from "../events/store.ts";
@@ -115,11 +118,20 @@ export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVers
   const struck = NO_LAST_STAND_VERSIONS.includes(engineVersion)
     ? () => withNoLastStand(autoResolved)
     : autoResolved;
-  const landed = recorded ? () => withRecordedLandings(struck) : struck;
+  const unrewarded = NO_CACHE_SKULL_VERSIONS.includes(engineVersion)
+    ? () => withNoCacheSkull(struck)
+    : struck;
+  const landed = recorded ? () => withRecordedLandings(unrewarded) : unrewarded;
   const step = pressed ? () => withPressedDrops(landed) : landed;
   const drawn = unasked ? () => withStoredSkullEvents(step) : step;
   return ROLLED_MOVES_VERSIONS.includes(engineVersion) ? withRolledMoves(drawn) : drawn();
 };
+
+/** What Continue takes from the sitting before it, live and in a replay: see `carryExtras`. */
+const withExtrasCarried = (state: ShellState): ShellState => ({
+  ...state,
+  loops: { ...state.loops, stack: carryExtras(state.play, state.loops.stack) },
+});
 
 /** A new sitting starts the battle's silence and Strike clocks at 0 (C4/02 EV-19, DEC-560). */
 const withClocksRestarted = (state: ShellState): ShellState => ({
@@ -275,7 +287,11 @@ const applyShellEvents = (start: ShellState, logged: readonly LoggedEvent[]): Sh
       if (state.screen === "piece-check") ensurePieceCheckOffers(state);
       continue;
     }
-    state = stepLoggedEvent(state, event, logged[i]?.engineVersion ?? SHELL_ENGINE_VERSION).state;
+    const engineVersion = logged[i]?.engineVersion ?? SHELL_ENGINE_VERSION;
+    if (event.kind === "piece-check-start" && !NO_CACHE_SKULL_VERSIONS.includes(engineVersion)) {
+      state = withExtrasCarried(state);
+    }
+    state = stepLoggedEvent(state, event, engineVersion).state;
   }
   return state;
 };
@@ -332,7 +348,9 @@ export const continueShellFromCheckpoint = (
 
   const pending = shellEventsAfter(store, input.gameId, checkpoint.afterEventSeq);
   // After the replay too: an expiry it replayed belongs to the sitting that ended.
-  state = withClocksRestarted(applyShellEvents(state, pending));
+  state = withExtrasCarried(withClocksRestarted(applyShellEvents(state, pending)));
+  // The table was told once to take the Cache's skull off, before the stop (#1477).
+  state = { ...state, loops: { ...state.loops, stack: withoutSkullLine(state.loops.stack) } };
   // Ensure old saves with zero trailing events still initialize Warden state on live Continue (#1161).
   if (state.play && state.play.warden === undefined) {
     ensureWardenOnUpgrade(state.play);

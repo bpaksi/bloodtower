@@ -10,6 +10,7 @@ import { ensureQuests, holdsBoon } from "../quest/store.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
 import { DIRECTIONS, type Direction, type Door, type TombHint } from "./layout.ts";
 import { openTomb, type TombRecord, tombDefOf, tombTuningFrom } from "./record.ts";
+import { giveBackExtras, settleSkullReward, skullRewardNow, skullRewardOf } from "./skull.ts";
 
 /*
  * The Tomb (MEC-026): a group's visit to a Tomb quest. Every visit starts at the entrance of the
@@ -47,7 +48,9 @@ export type TombStep =
     }
   | { kind: "battle"; stance: TrapStance; started: boolean }
   /** The guardian fell: the group picks who holds its item. */
-  | { kind: "signet"; item: string };
+  | { kind: "signet"; item: string }
+  /** The Tomb takes a skull off a building: the table says if one stands there (DEC-1040). */
+  | { kind: "skull"; holder: string | null; aside: number };
 
 export type TombOutcome = "done" | "left" | "failed";
 
@@ -70,6 +73,10 @@ export type TombLocal = {
   awaitingPress: boolean;
   outcome: TombOutcome | null;
   holder: string | null;
+  /** The win put a skull back in the reserve: the reward's words ask the table to take it off. */
+  skull?: boolean;
+  /** Skulls too many, held over a Continue until the Tomb goes on (`carryExtras`). */
+  carried?: number;
   refusal: string | null;
 };
 
@@ -79,6 +86,8 @@ export type TombDone = {
   outcome: TombOutcome;
   /** Who took the guardian's item. */
   holder: string | null;
+  /** A skull went back in the reserve, and the table is told to take it off its building. */
+  skull: boolean;
 };
 
 const REFUSED = "That press does not fit what the Tomb is asking.";
@@ -86,7 +95,7 @@ const REFUSED = "That press does not fit what the Tomb is asking.";
 export const tombPrompt = (
   groupId: string,
   serial: number,
-  verb: "listen" | "bold" | "guard" | "leave" | "victim" | "signet",
+  verb: "listen" | "bold" | "guard" | "leave" | "victim" | "signet" | "skull",
   arg?: string,
 ): string => `tomb--${groupId}--${serial}--${verb}${arg === undefined ? "" : `--${arg}`}`;
 
@@ -142,6 +151,7 @@ export const tombOffersOf = (
   }
   if (step.kind === "trap" && !step.applied) return heroIds.map((id) => offer("victim", id));
   if (step.kind === "signet") return heroIds.map((id) => offer("signet", id));
+  if (step.kind === "skull") return [offer("skull", "yes"), offer("skull", "no")];
   return [];
 };
 
@@ -171,6 +181,35 @@ const finish = (
   awaitingPress: false,
   refusal: null,
 });
+
+/**
+ * The guardian's item is held: the Tomb's skull comes off its building, the table is asked if one
+ * stands there, or there is none and the quest is done. An open question goes through here again, so
+ * a skull that went in, or a count taken since, changes it.
+ */
+const rewardSkull = (local: TombLocal, holder: string | null): TombLocal => {
+  const play = playState();
+  const spaceId = skullRewardOf(play, local.questId);
+  if (!spaceId) return finish(local, "done", holder);
+  const reward = skullRewardNow(play, spaceId, shellState().towerLinked);
+  if (reward.kind === "ask") {
+    const { step } = local;
+    if (step.kind === "skull" && step.aside === reward.aside) return local;
+    return toStep(local, { kind: "skull", holder, aside: reward.aside });
+  }
+  return endSkull(local, holder, spaceId, reward.aside, reward.kind === "take");
+};
+
+const endSkull = (
+  local: TombLocal,
+  holder: string | null,
+  spaceId: string,
+  aside: number,
+  taken: boolean,
+): TombLocal => {
+  settleSkullReward(playState(), spaceId, aside, taken);
+  return { ...finish(local, "done", holder), skull: taken };
+};
 
 const refused = (local: TombLocal, text: string = REFUSED): TombLocal => ({
   ...local,
@@ -326,7 +365,7 @@ const afterBattle = (local: TombLocal, finished: BattleDone): TombLocal => {
     delete record.standing[room.id];
     if (room.kind !== "guardian") return toStep(next, { kind: "room" });
     const item = tombDefOf(play, local.questId)?.item;
-    return item ? toStep(next, { kind: "signet", item }) : finish(next, "done");
+    return item ? toStep(next, { kind: "signet", item }) : rewardSkull(next, null);
   }
   if (finished.foe) record.standing[room.id] = { ...finished.foe };
   return finish(next, finished.kind === "retreated" ? "left" : "failed");
@@ -364,6 +403,10 @@ export const tombLoop: LoopDefinition<TombLocal, TombDone> = {
     // DEC-676: a third corruption stops the visit at once.
     if (isGameLost(playState()) || local.outcome) return { local, passComplete: true };
     let current = local;
+    if (current.carried) {
+      giveBackExtras(playState(), current.carried);
+      current = { ...current, carried: 0 };
+    }
     const step = current.step;
     if (step.kind === "battle") {
       if (!step.started) {
@@ -378,6 +421,8 @@ export const tombLoop: LoopDefinition<TombLocal, TombDone> = {
     } else if (step.kind === "trap" && step.applied) {
       if (!step.waitDone) return { local: current, passComplete: false };
       current = afterTrap(current, step.applied);
+    } else if (step.kind === "skull") {
+      current = rewardSkull(current, step.holder);
     }
     if (current.outcome) return { local: current, passComplete: true };
     if (current.awaitingPress) return { local: current, passComplete: false };
@@ -393,6 +438,7 @@ export const tombLoop: LoopDefinition<TombLocal, TombDone> = {
     questId: local.questId,
     outcome: local.outcome ?? "left",
     holder: local.holder,
+    skull: local.skull === true,
   }),
 };
 
@@ -431,7 +477,13 @@ export const handleTombPress = (local: TombLocal, promptId: string): TombLocal =
     const store = ensureQuests(playState());
     store.items[arg] = [...(store.items[arg] ?? []), step.item];
     store.log.push(`item:${step.item}:${arg}`);
-    return finish(local, "done", arg);
+    return rewardSkull(local, arg);
+  }
+  if (verb === "skull" && step.kind === "skull") {
+    const spaceId = skullRewardOf(playState(), local.questId);
+    if (!spaceId) return finish(local, "done", step.holder);
+    // Every skull that goes in asks anew, with a new serial, so this answers the words now shown.
+    return endSkull(local, step.holder, spaceId, step.aside, arg === "yes");
   }
   return refused(local);
 };

@@ -260,6 +260,10 @@ describe("a view never wears another view's picture", () => {
     expect(tombRoomOf(tomb("trap", "falling-rocks"), pit)).toBeNull();
     expect(tombRoomOf(tomb("corridors"), pit)).toBeNull();
     expect(tombRoomOf(tomb("corridors"), undefined)).toBeNull();
+    // The skull is asked about in the room where the item was taken.
+    const signet = room({ beat: "dungeon.signet" });
+    expect(tombRoomOf(tomb("skull"), signet)).toBe(signet);
+    expect(tombRoomOf(tomb("skull"), pit)).toBeNull();
   });
 
   it("in the Tower, on the level it is about", () => {

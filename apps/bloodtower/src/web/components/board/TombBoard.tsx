@@ -65,6 +65,18 @@ export const TOMB_COPY = {
   signet: "On one bony hand is a ring with the same crest: the Warden's Signet.",
   signetTitle: "Who takes the Signet?",
   itemTitle: (name: string | null) => `Who takes ${name?.replace(/^The /, "the ") ?? "it"}?`,
+  /** The won Cache's skull (DEC-1040). "Too many" is the TV's own word for a skull that goes back. */
+  skullQuestion: (building: string, aside: number) =>
+    aside === 0 ? `Is there a skull on ${building}?` : `Is there another skull on ${building}?`,
+  skullAside: (aside: number) =>
+    aside === 0
+      ? null
+      : aside === 1
+        ? "1 skull is one too many and goes back to the reserve. Leave it out."
+        : `${aside} skulls are too many and go back to the reserve. Leave them out.`,
+  skullAnswer: "Answer on the iPad.",
+  yes: "Yes",
+  no: "No",
   /** The headings the approved mockup draws over the screens' parts (EV-05). */
   label: "The Tomb",
   trapLabel: "Trap",
@@ -99,6 +111,7 @@ export const TOMB_VISUAL_STATES = [
   "trap",
   "battle",
   "signet",
+  "skull",
   "exit",
 ] as const;
 export const TOMB_SCREEN = defineScreen({
@@ -616,6 +629,20 @@ function TombView({
               {questItemName(tomb.signet.item)}
             </p>
             {tombItemLine(tomb) ? <p data-tomb-line="signet">{tombItemLine(tomb)}</p> : null}
+          </div>
+        </>
+      ) : null}
+      {tomb.view === "skull" && tomb.skull ? (
+        <>
+          {live ?? <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="dark" />}
+          <div className="bt-tomb-words" role="status">
+            {TOMB_COPY.skullAside(tomb.skull.aside) ? (
+              <p data-tomb-line="skull-aside">{TOMB_COPY.skullAside(tomb.skull.aside)}</p>
+            ) : null}
+            <p className="bt-tomb-shout" data-tomb-line="skull">
+              {TOMB_COPY.skullQuestion(tomb.skull.building, tomb.skull.aside)}
+            </p>
+            <p data-tomb-line="skull-answer">{TOMB_COPY.skullAnswer}</p>
           </div>
         </>
       ) : null}

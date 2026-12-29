@@ -11,6 +11,7 @@ import {
   trappedFrom,
 } from "../day/clock.ts";
 import { isOnOutcome } from "../game/loop.ts";
+import { countedExtras } from "../tomb/skull.ts";
 import type { SkullCountEvent } from "./events.ts";
 import type { ShellState } from "./state.ts";
 
@@ -97,7 +98,8 @@ export const applySkullCount = (state: ShellState, event: SkullCountEvent): Shel
     const { blank, inside } = tally(play, clock, counts);
     if (blank > 0 || inside === null) return state;
     recordCounts(play, counts);
-    return { ...state, skullCount: null };
+    const stack = countedExtras(play, state.loops.stack);
+    return { ...state, skullCount: null, loops: { ...state.loops, stack } };
   }
   if (event.action === "open") {
     return state.skullCount || !stopNeedsCounts(state)

@@ -220,7 +220,13 @@ const toResult = (
   const quest = fields.quest;
   const questLine =
     quest?.phase === "rewards"
-      ? questResultLine(play.content.narration, quest.questId, quest.optionId, quest.tollShort)
+      ? questResultLine(
+          play.content.narration,
+          quest.questId,
+          // The recorded line is the guardian's; the skull's own line is not voiced.
+          quest.optionId === GUARDIAN_SKULL ? GUARDIAN : quest.optionId,
+          quest.tollShort,
+        )
       : null;
   const result: BuildingResult = {
     ...fields,
@@ -501,6 +507,26 @@ const DUNGEON_OPTION: Partial<Record<DungeonType, string>> = {
   fortress: "keep",
 };
 
+const GUARDIAN = "guardian";
+/** The Tomb also put a skull back in the reserve: the TV says to take it off its building. */
+const GUARDIAN_SKULL = "guardian-skull";
+
+/**
+ * Continue never asks for that skull again: the hand may have moved it before the stop. Only the
+ * words change; the reserve was settled with the win.
+ */
+export const withoutSkullLine = <T extends { loopId: string; local: unknown }>(
+  stack: readonly T[],
+): T[] =>
+  stack.map((frame) => {
+    if (frame.loopId !== "encounter") return frame;
+    const local = frame.local as EncounterLocal;
+    const { step } = local;
+    if (step?.kind !== "result" || step.result.quest?.optionId !== GUARDIAN_SKULL) return frame;
+    const quest = { ...step.result.quest, optionId: GUARDIAN };
+    return { ...frame, local: { ...local, step: { ...step, result: { ...step.result, quest } } } };
+  });
+
 /**
  * A dungeon visit is over, and the turn with it (DEC-821). Done: the quest pays once
  * (DEC-494, DEC-827) and its rewards show. Left or failed: the group is back on the board, the
@@ -524,7 +550,9 @@ const afterDungeon = (local: EncounterLocal, finished: DungeonDone): EncounterLo
     quest: {
       phase: "rewards",
       questId: finished.questId,
-      optionId: (def && DUNGEON_OPTION[def.type]) ?? "guardian",
+      optionId:
+        (def && DUNGEON_OPTION[def.type]) ??
+        ("skull" in finished && finished.skull ? GUARDIAN_SKULL : GUARDIAN),
       gold: 0,
       questGold: ensureQuests(play).tuning.questGold,
       items: finished.holder && item ? [item] : [],

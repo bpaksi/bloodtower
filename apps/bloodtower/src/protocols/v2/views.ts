@@ -944,7 +944,15 @@ export const TOMB_DIRECTIONS = ["left", "ahead", "right"] as const;
 /** The sides of a map cell a doorway can open on. */
 export const TOMB_SIDES = ["north", "east", "south", "west"] as const;
 /** What the view half of the Tomb shows (DEC-583, DEC-592). */
-export const TOMB_VIEWS = ["corridors", "threshold", "trap", "battle", "signet", "exit"] as const;
+export const TOMB_VIEWS = [
+  "corridors",
+  "threshold",
+  "trap",
+  "battle",
+  "signet",
+  "skull",
+  "exit",
+] as const;
 export type TombViewKind = (typeof TOMB_VIEWS)[number];
 
 const tombPromptSchema = z.string().min(1).max(200);
@@ -1069,6 +1077,16 @@ export const tombSceneSchema = z.strictObject({
       picks: z.array(tombHeroPickSchema).max(16),
     })
     .nullable(),
+  /** The won Tomb takes a skull off `building` (DEC-1040), and the table says if one stands there. */
+  skull: z
+    .strictObject({
+      building: z.string().min(1).max(80),
+      /** Skulls too many, which go back to the reserve anyway: the answer leaves them out. */
+      aside: z.number().int().min(0).max(99),
+      yes: tombPromptSchema,
+      no: tombPromptSchema,
+    })
+    .optional(),
 });
 export type TombScene = z.infer<typeof tombSceneSchema>;
 
