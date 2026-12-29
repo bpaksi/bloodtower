@@ -239,3 +239,35 @@ describe("a story's shared start, first-move line and setup manifest (#1166, #11
     }
   });
 });
+
+describe("#1416 a top-level quest's dungeon block", () => {
+  it("reaches the chapter quest the engine reads, and lint checks it there", async () => {
+    const dungeon = { type: "tomb", effects: { done: [{ kind: "set-flag", flag: "deep" }] } };
+    let questId = "";
+    const edited = await compileEditedFixture(({ test }) => {
+      const chapters = test.chapters as Array<{ quests: Array<{ id: string }> }>;
+      questId = chapters[0]?.quests[0]?.id ?? "";
+      const quests = (test.quests ?? {}) as Record<string, object>;
+      test.quests = {
+        ...quests,
+        [questId]: {
+          name: "The Deep",
+          type: "tomb",
+          place: { kingdom: "N", space: "random" },
+          dungeon,
+        },
+      };
+      const entry = chapters[0]?.quests[0] as Record<string, unknown>;
+      entry.quest_type = "tomb";
+    });
+    try {
+      const story = loadStoryCatalog(edited.packsDir).stories.find(
+        (item) => item.card.id === "test",
+      );
+      const quest = story?.play?.quests.chapters[0]?.quests.find((row) => row.id === questId);
+      expect(quest?.dungeon).toEqual(dungeon);
+    } finally {
+      edited.remove();
+    }
+  });
+});

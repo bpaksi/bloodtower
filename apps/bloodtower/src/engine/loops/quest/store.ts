@@ -1,8 +1,15 @@
-import type { PackItemBonus, PackPlainScene } from "@dark-tower/pack-core";
+import type {
+  DungeonConfig,
+  DungeonEffects,
+  DungeonType,
+  PackItemBonus,
+  PackPlainScene,
+} from "@dark-tower/pack-core";
 import type { PlayState } from "../chapter/playState.ts";
 import { type PlainScene, sceneFromPack } from "../scene/scene.ts";
 import { towerEndSceneFrom } from "../scene/vote.ts";
 import type { TombRecord } from "../tomb/record.ts";
+import { DUNGEON_LOOPS } from "./dungeon.ts";
 
 export type QuestProgress = {
   /** The option the group took; null until it chooses. */
@@ -23,13 +30,29 @@ export type QuestDef = {
   scene: PlainScene;
 };
 
-/** A quest played as a Tomb (MEC-026): no plain scene; its fall of the guardian gives `item`. */
-export type TombDef = {
+/** A story's dungeon block as the game keeps it; its effects are kept by quest id. */
+export type DungeonSetup = DungeonConfig extends infer C
+  ? C extends DungeonConfig
+    ? Omit<C, "effects">
+    : never
+  : never;
+
+/** A quest played as a dungeon loop: no plain scene. */
+export type DungeonDef = {
   id: string;
   chapter: number;
   /** The story item the pack takes from this quest (DEC-653), or null. */
   item: string | null;
+  type: DungeonType;
+  /** The story's own setup, copied at the start so a changed pack never alters a game in play. */
+  config?: DungeonSetup;
 };
+
+/** A quest played as a Tomb (MEC-026); its fall of the guardian gives `item`. */
+export type TombDef = Omit<DungeonDef, "type"> & { type?: "tomb" };
+
+/** One entered dungeon as kept between visits (DEC-151). Each new type adds its own member. */
+export type DungeonRecord = { type: "tomb"; state: TombRecord };
 
 /** `questGold` is paid once to the group's purse, whatever its size (DEC-827, BE-03). */
 export type QuestTuning = { tollGold: number; tollHitPoints: number; questGold: number };
@@ -68,15 +91,83 @@ export type QuestStore = {
   flags: string[];
   /** Applied effects in order, as `kind:detail`. */
   log: string[];
-  /** The pack's Tomb quests. Absent when it has none, and in an autosave from before them. */
-  tombDefs?: TombDef[];
-  /** Each entered Tomb, kept across visits (DEC-151, DEC-602). Absent until one is entered. */
-  tombs?: Record<string, TombRecord>;
+  /** The pack's dungeon quests. Absent when it has none, and in an autosave from before them. */
+  dungeonDefs?: DungeonDef[];
+  /** Each entered dungeon, kept across visits (DEC-151, DEC-602). Absent until one is entered. */
+  dungeons?: Record<string, DungeonRecord>;
+  /** The story's outcome effects by quest id. */
+  dungeonEffects?: Record<string, DungeonEffects>;
+  /** Story counters. A counter that was never added to is not listed. */
+  counters?: Record<string, number>;
+  /** Story leads opened, in order. */
+  leads?: string[];
+  /** The Tomb part of `dungeonDefs` and `dungeons`: views that are never saved themselves. */
+  tombDefs?: TombDef[] | undefined;
+  tombs?: Record<string, TombRecord> | undefined;
   /** The scene of the Tower's end hook (DEC-664). Absent when the pack has none. */
   towerEnd?: PlainScene;
 };
 
 const stores = new WeakMap<PlayState, QuestStore>();
+
+const setTombDefs = (store: QuestStore, tombs: TombDef[] | undefined): void => {
+  const next = [
+    ...(store.dungeonDefs ?? []).filter((def) => def.type !== "tomb"),
+    ...(tombs ?? []).map((def): DungeonDef => ({ ...def, type: "tomb" })),
+  ];
+  if (next.length > 0) store.dungeonDefs = next;
+  else delete store.dungeonDefs;
+};
+
+const tombRecords = (store: QuestStore): Array<[string, TombRecord]> =>
+  Object.entries(store.dungeons ?? {}).flatMap(([id, record]) =>
+    record.type === "tomb" ? [[id, record.state] as [string, TombRecord]] : [],
+  );
+
+const setTombs = (store: QuestStore, tombs: Record<string, TombRecord> | undefined): void => {
+  const next = Object.fromEntries<DungeonRecord>([
+    ...Object.entries(store.dungeons ?? {}).filter(([, record]) => record.type !== "tomb"),
+    ...Object.entries(tombs ?? {}).map(
+      ([id, state]) => [id, { type: "tomb", state }] as [string, DungeonRecord],
+    ),
+  ]);
+  if (Object.keys(next).length > 0) store.dungeons = next;
+  else delete store.dungeons;
+};
+
+/**
+ * Puts `tombDefs` and `tombs` on a store as views of the per-type fields, so their readers need no
+ * change. An autosave from before the per-type fields holds its Tombs under these two names; they
+ * move across here. The views are not enumerable, so nothing is saved twice.
+ */
+const withTombViews = (store: QuestStore): QuestStore => {
+  const { tombDefs, tombs } = store;
+  delete store.tombDefs;
+  delete store.tombs;
+  Object.defineProperties(store, {
+    tombDefs: {
+      enumerable: false,
+      configurable: true,
+      get: (): TombDef[] | undefined => {
+        const found = store.dungeonDefs?.filter((def) => def.type === "tomb");
+        return found && found.length > 0 ? (found as TombDef[]) : undefined;
+      },
+      set: (value: TombDef[] | undefined) => setTombDefs(store, value),
+    },
+    tombs: {
+      enumerable: false,
+      configurable: true,
+      get: (): Record<string, TombRecord> | undefined => {
+        const found = tombRecords(store);
+        return found.length > 0 ? Object.fromEntries(found) : undefined;
+      },
+      set: (value: Record<string, TombRecord> | undefined) => setTombs(store, value),
+    },
+  });
+  if (tombDefs) store.tombDefs = tombDefs;
+  if (tombs) store.tombs = tombs;
+  return store;
+};
 
 export const tryQuests = (play: PlayState): QuestStore | null => stores.get(play) ?? null;
 
@@ -94,7 +185,7 @@ export const ensureQuests = (play: PlayState): QuestStore => {
     log: [],
     battles: { won: 0, retreated: 0, fallen: 0 },
   };
-  stores.set(play, created);
+  stores.set(play, withTombViews(created));
   return created;
 };
 
@@ -109,6 +200,8 @@ export const configureQuests = (
   play: PlayState,
   options: {
     defs?: QuestDef[];
+    dungeonDefs?: DungeonDef[];
+    dungeonEffects?: Record<string, DungeonEffects>;
     tombDefs?: TombDef[];
     bySpace?: Record<string, string>;
     markersByChapter?: Record<number, Record<string, string>>;
@@ -126,6 +219,12 @@ export const configureQuests = (
   }
   if (options.defs) store.defs = options.defs;
   if (options.tombDefs && options.tombDefs.length > 0) store.tombDefs = options.tombDefs;
+  if (options.dungeonDefs && options.dungeonDefs.length > 0) {
+    store.dungeonDefs = options.dungeonDefs;
+  }
+  if (options.dungeonEffects && Object.keys(options.dungeonEffects).length > 0) {
+    store.dungeonEffects = options.dungeonEffects;
+  }
   if (options.bySpace) store.bySpace = options.bySpace;
   if (options.markersByChapter) {
     store.markersByChapter = options.markersByChapter;
@@ -157,6 +256,7 @@ export type QuestPackData = {
       quest_type?: string | undefined;
       scene?: string | undefined;
       place?: { space: string } | undefined;
+      dungeon?: DungeonConfig | undefined;
     }>;
   }>;
   scenes?: PackPlainScene[] | undefined;
@@ -170,8 +270,9 @@ const itemFromQuest = (story: QuestPackData, questId: string): string | null =>
     ?.id ?? null;
 
 /**
- * The quest defs and markers a loaded pack declares: each quest with a plain scene and each Tomb,
- * in its chapter, and each placed quest's space. A quest with neither has no def. Lint has already
+ * The quest defs and markers a loaded pack declares: each quest of a type with a dungeon loop, each
+ * other quest with a plain scene, in its chapter, and each placed quest's space. A quest with
+ * neither has no def. Lint has already
  * refused a scene id that is not declared; one that gets here anyway throws, so a broken pack is
  * never played as if the quest were missing.
  */
@@ -179,7 +280,8 @@ export const questsFromPack = (
   story: QuestPackData,
 ): {
   defs: QuestDef[];
-  tombDefs: TombDef[];
+  dungeonDefs: DungeonDef[];
+  dungeonEffects: Record<string, DungeonEffects>;
   bySpace: Record<string, string>;
   markersByChapter: Record<number, Record<string, string>>;
   itemBonuses: Record<string, PackItemBonus>;
@@ -191,18 +293,24 @@ export const questsFromPack = (
     (story.items ?? []).flatMap((item) => (item.bonus ? [[item.id, item.bonus] as const] : [])),
   );
   const defs: QuestDef[] = [];
-  const tombDefs: TombDef[] = [];
+  const dungeonDefs: DungeonDef[] = [];
+  const dungeonEffects: Record<string, DungeonEffects> = {};
   const markersByChapter: Record<number, Record<string, string>> = {};
   for (const chapter of story.chapters) {
     const markers: Record<string, string> = {};
     markersByChapter[chapter.index] = markers;
     for (const quest of chapter.quests) {
       if (quest.place) markers[quest.place.space] = quest.id;
-      if (quest.quest_type === "tomb") {
-        tombDefs.push({
+      const { effects, ...config } = quest.dungeon ?? { effects: undefined };
+      if (effects) dungeonEffects[quest.id] = effects;
+      const type = (quest.quest_type ?? quest.dungeon?.type) as DungeonType | undefined;
+      if (type && DUNGEON_LOOPS[type]) {
+        dungeonDefs.push({
           id: quest.id,
           chapter: chapter.index,
           item: itemFromQuest(story, quest.id),
+          type,
+          ...(quest.dungeon ? { config: config as DungeonSetup } : {}),
         });
         continue;
       }
@@ -218,7 +326,8 @@ export const questsFromPack = (
   const first = Math.min(...story.chapters.map((c) => c.index));
   return {
     defs,
-    tombDefs,
+    dungeonDefs,
+    dungeonEffects,
     bySpace: { ...(markersByChapter[first] ?? {}) },
     markersByChapter,
     itemBonuses,
@@ -254,7 +363,7 @@ export const chapterProgress = (
   chapter: number,
 ): { done: number; total: number } => {
   const store = ensureQuests(play);
-  const ids = [...store.defs, ...(store.tombDefs ?? [])]
+  const ids = [...store.defs, ...(store.dungeonDefs ?? [])]
     .filter((d) => d.chapter === chapter)
     .map((d) => d.id);
   return { done: ids.filter((id) => store.done.includes(id)).length, total: ids.length };
@@ -296,7 +405,7 @@ export const openQuestTokens = (
 export const snapshotQuests = (play: PlayState): string => JSON.stringify(ensureQuests(play));
 
 export const restoreQuests = (play: PlayState, saved: string): QuestStore => {
-  const restored = JSON.parse(saved) as QuestStore;
+  const restored = withTombViews(JSON.parse(saved) as QuestStore);
   stores.set(play, restored);
   return restored;
 };

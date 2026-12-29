@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { conditionSchema } from "./conditions.ts";
+import { dungeonSchema } from "./dungeon.ts";
 import { effectSchema } from "./effects.ts";
 import {
   assetIdSchema,
@@ -54,6 +55,8 @@ export const chapterQuestSchema = z.strictObject({
   scene: idSchema.optional(),
   /** A named character boss (pack-v3). */
   boss: idSchema.optional(),
+  /** What the story says about this dungeon; its `type` is the quest's type. */
+  dungeon: dungeonSchema.optional(),
 });
 
 export const chapterSchema = z.strictObject({

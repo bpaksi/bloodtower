@@ -4,9 +4,11 @@ import { groupById, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost } from "../day/clock.ts";
 import { questResultLine } from "../game/boardLines.ts";
 import {
+  applyDungeonEffects,
   beginQuest,
   chooseOption,
   completeQuest,
+  dungeonAt,
   endQuestBattle,
   leaveQuest,
   openQuestAt,
@@ -420,7 +422,11 @@ const afterQuestBattle = (
   // The move a retreat spent is the turn's own (DEC-313).
   const after = { ...local, movesLeft: movesOf(local) - (finished.moveSpent ? 1 : 0) };
   loadLive(play, after.groupId, movesOf(after));
-  const ended = endQuestBattle(play, after.groupId, questId, { won: false, foe: finished.foe });
+  const ended = endQuestBattle(play, after.groupId, questId, {
+    won: false,
+    fallen: finished.kind === "fallen",
+    foe: finished.foe,
+  });
   if (!ended.ok) return refused(after, QUEST_REFUSALS[ended.reason]);
   // A retreat that fell back left the place: there is no menu of it to show (DEC-313).
   const here = groupById(play, after.groupId)?.spaceId;
@@ -481,6 +487,7 @@ const afterTomb = (local: EncounterLocal, finished: TombDone): EncounterLocal =>
   const play = playState();
   loadLive(play, local.groupId, movesOf(local));
   if (finished.outcome !== "done") {
+    applyDungeonEffects(play, finished.questId, finished.outcome);
     const settled = settleQuestTurn(local);
     handleEncounterLeave(local.groupId);
     return { ...settled, left: true, awaitingPress: false };
@@ -510,10 +517,11 @@ const startQuest = (local: EncounterLocal): EncounterLocal => {
   if (!gate.ok) return refused(local, REFUSALS[gate.reason]);
   const here = groupById(play, local.groupId)?.spaceId;
   const open = here ? openQuestAt(play, here) : null;
-  if (open && tombDefOf(play, open)) {
+  const dungeon = open ? dungeonAt(play, open) : null;
+  if (open && dungeon) {
     spendQuestMove(play, local.groupId);
     const movesLeft = commitLive(play, local.groupId);
-    return toStep({ ...local, movesLeft }, { kind: "tomb", questId: open, started: false });
+    return toStep({ ...local, movesLeft }, { kind: dungeon.loopId, questId: open, started: false });
   }
   const opened = handleQuestPick(local.groupId);
   if (!opened.ok) return refused(local, QUEST_REFUSALS[opened.reason]);
