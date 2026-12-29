@@ -146,6 +146,13 @@ export const itemBonusSchema = z.discriminatedUnion(
   { error: "P2-1: an item bonus is spend, or passive against a named foe (DEC-461, DEC-673)." },
 );
 
+/**
+ * What holding an item changes outside battle. `listen-keeps-bold` (the Quartermaster's Lantern,
+ * DEC-1040): its holder's group may still go Bold down a Tomb corridor it listened down (DEC-587).
+ */
+export const itemBoonSchema = z.enum(["listen-keeps-bold"]);
+export type PackItemBoon = z.infer<typeof itemBoonSchema>;
+
 /** The giving quest and, when that quest is a plain scene, its option (DEC-653). */
 export const sceneItemSchema = z.strictObject({
   id: idSchema,
@@ -155,6 +162,7 @@ export const sceneItemSchema = z.strictObject({
     option: idSchema.optional(),
   }),
   bonus: itemBonusSchema.optional(),
+  boon: itemBoonSchema.optional(),
 });
 
 /** DEC-043: the ways the game is lost. */

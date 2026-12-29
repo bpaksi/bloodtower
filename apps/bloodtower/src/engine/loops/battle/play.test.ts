@@ -1133,7 +1133,7 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
       };
       const barrowLocal = battlePlay.battleLoop.enter({} as never);
       expect(barrowLocal.battleId).toBe("hero-a-day-1-b2");
-      expect(barrowLocal.place).toBe("The Barrow · burial vault");
+      expect(barrowLocal.place).toBe("The Keep Below · burial vault");
 
       first.play.childInput = {
         kind: "battle",
@@ -1143,7 +1143,7 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
         tomb: { stance: "bold", usedSpells: {}, fight: "barrow:3" },
       };
       const barrowRoomLocal = battlePlay.battleLoop.enter({} as never);
-      expect(barrowRoomLocal.place).toBe("The Barrow");
+      expect(barrowRoomLocal.place).toBe("The Keep Below");
 
       first.play.childInput = {
         kind: "battle",

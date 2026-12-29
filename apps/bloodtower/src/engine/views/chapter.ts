@@ -19,7 +19,7 @@ export const CHAPTER_COPY: Record<string, { name: string; goal: string }> = {
   },
   "the-keep": {
     name: "The Keep",
-    goal: "Go down into the barrow under the old keep. Find the shrine on the road beside it.",
+    goal: "Go down into the barrow under the old keep.",
   },
   "the-tower": {
     name: "The Tower",
@@ -34,8 +34,12 @@ export const CLOSE_COPY: Record<string, string> = {
 
 /** Quest token names for `table.row.tokens` (EV-07, EV-17). */
 export const QUEST_TOKEN_NAMES: Record<string, string> = {
-  barrow: "The Barrow",
+  // DEC-1050: players see The Barrow as The Keep Below.
+  barrow: "The Keep Below",
+  "grain-cache": "The Sunken Grain Cache",
   shrine: "The Shrine",
+  lock: "The Lock",
+  "last-stand": "The Last Stand",
 };
 
 export const CHAPTER_COPY_LINES = {

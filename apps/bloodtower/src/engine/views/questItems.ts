@@ -3,6 +3,7 @@ export const QUEST_ITEM_NAMES: Record<string, string> = {
   "tomas-map": "Tomas's Map",
   signet: "The Warden's Signet",
   "oath-blade": "The Warden's oath-blade",
+  "quartermaster-lantern": "The Quartermaster's Lantern",
 };
 
 /** An item the table has no name for reads "unavailable", never the raw id (root CLAUDE.md). */

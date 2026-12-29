@@ -143,6 +143,11 @@
       "kind": "image",
       "file": "assets/item.signet.webp"
     },
+    "item.quartermaster-lantern": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/item.quartermaster-lantern.webp"
+    },
     "item.oath-blade": {
       "type": "atomic",
       "kind": "image",
@@ -182,6 +187,11 @@
       "type": "atomic",
       "kind": "image",
       "file": "assets/foe.warden~phase-3.webp"
+    },
+    "painting.grain-cache": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.grain-cache.webp"
     },
     "foe.keep-garrison": {
       "type": "atomic",

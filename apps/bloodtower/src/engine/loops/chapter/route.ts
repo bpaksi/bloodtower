@@ -3,10 +3,12 @@ import { type ChapterStore, chapterDef, tryChapters } from "./chapters.ts";
 import type { PlayState } from "./playState.ts";
 
 /*
- * DEC-967, DEC-968: The Ruined Keep's route. Four quests carry the story (The Herald and The Ambush,
- * The Barrow, The Lock); The Shrine and The Last Stand are detours the party may take or skip. A
- * detour opens with its chapter, stays on the Board while unfinished, and is closed for the whole
- * party at the first Tower entry. A story with no route (every other pack) waits for all its quests.
+ * DEC-967, DEC-1040: The Ruined Keep's route, which its pack names (DEC-1043). Four quests carry the
+ * story (The Herald and The Ambush, The Barrow, The Lock); The Sunken Grain Cache, The Shrine and The
+ * Last Stand are detours the party may take or skip. A detour opens with its chapter, stays on the
+ * Board while unfinished, and is closed for the whole party at the first Tower entry. One that waits
+ * for a quest stands in a later chapter than that quest (pack-core `routeIssues`), so its chapter is
+ * what opens it. A story with no route (every other pack) waits for all its quests.
  */
 
 /** Where a detour stands now. `unopened`: its chapter has not begun. */

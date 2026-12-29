@@ -61,10 +61,19 @@ export const tombTuningFrom = (tuning: unknown): TombTuning => {
 export const tombDefOf = (play: PlayState, questId: string): TombDef | null =>
   ensureQuests(play).tombDefs?.find((def) => def.id === questId) ?? null;
 
+/** The story's own setup of a Tomb, as the game keeps it. Null when it gives none. */
+export const tombConfigOf = (play: PlayState, questId: string) => {
+  const config = tombDefOf(play, questId)?.config;
+  return config?.type === "tomb" ? config : null;
+};
+
 export const tombRecordOf = (play: PlayState, questId: string): TombRecord | null =>
   ensureQuests(play).tombs?.[questId] ?? null;
 
-/** The tomb as kept, built whole from the game's seed on the first entry only (DEC-602). */
+/**
+ * The tomb as kept, built whole from the game's seed on the first entry only (DEC-602). Its length
+ * is the quest's own (DEC-1040) unless the caller names one.
+ */
 export const openTomb = (
   play: PlayState,
   seed: string,
@@ -73,13 +82,14 @@ export const openTomb = (
 ): TombRecord => {
   const kept = tombRecordOf(play, questId);
   if (kept) return kept;
+  const config = tombConfigOf(play, questId);
+  const size = length ?? config?.length;
   const layout = buildTomb({
     seed: `${seed}:tomb:${questId}`,
     tuning: tombTuningFrom(play.content.tuning),
-    ...(length ? { length } : {}),
+    ...(size ? { length: size } : {}),
   });
-  const config = tombDefOf(play, questId)?.config;
-  const stories = config?.type === "tomb" ? config.discoveries : undefined;
+  const stories = config?.discoveries;
   const record: TombRecord = {
     layout,
     ...(stories

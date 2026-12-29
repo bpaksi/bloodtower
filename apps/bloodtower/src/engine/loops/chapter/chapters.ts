@@ -224,7 +224,8 @@ export const restoreChapters = (play: PlayState, saved: string): ChapterStore =>
   const restored = JSON.parse(saved) as ChapterStore;
   restored.resumed = true;
   // Backfill `wardenRoamsAfter` for Ruined Keep saves created before `0.0.0-warden-bazaar` (#1161).
-  if (restored.plan.route && !restored.plan.route.wardenRoamsAfter) {
+  // Null is a pack's own route saying no quest starts it (DEC-1043), so only an absent one is filled.
+  if (restored.plan.route && restored.plan.route.wardenRoamsAfter === undefined) {
     const inferred = storyRouteOf(restored.plan.chapters);
     if (inferred?.wardenRoamsAfter) {
       restored.plan = {

@@ -838,13 +838,14 @@ const resolveBattlePlace = (
     const levelName = room ? TOWER_LEVELS[room.level] : undefined;
     return levelName ? `The Tower · ${levelName}` : "The Tower";
   }
-  if (opts.guardianOf === "barrow") return "The Barrow · burial vault";
+  if (opts.guardianOf === "barrow") return "The Keep Below · burial vault";
   if (opts.tombRoom) {
     const tombFrame = stack?.find((row) => row.loopId === "tomb")?.local as
       | { questId?: string }
       | undefined;
     const questId = opts.tombQuestId ?? opts.guardianOf ?? tombFrame?.questId;
-    return questId === "barrow" ? "The Barrow" : "The Tomb";
+    if (questId === "barrow") return "The Keep Below";
+    return questId === "grain-cache" ? "The Sunken Grain Cache" : "The Tomb";
   }
   const group = groupById(play, opts.groupId);
   return group ? spaceName(play.content.board, group.spaceId) : undefined;

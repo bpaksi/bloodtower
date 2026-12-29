@@ -1,6 +1,7 @@
 "use client";
 
 import type { DeviceView, TombScene } from "bloodtower-protocols";
+import { QUEST_ITEM_NAMES } from "../../../engine/views/questItems.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { TOMB_COPY } from "../board/TombBoard.tsx";
 import { FightHeading } from "./TowerMark.tsx";
@@ -33,6 +34,12 @@ export const isTombButton = (action: Offered): boolean => action.actionId === TO
 /** The Tomb on the iPad, when this iPad is playing and a group is in one. */
 export const tombSceneFor = (view: DeviceView): TombScene | null =>
   view.screen === "play" ? (view.table?.tomb ?? null) : null;
+
+/** Who the pick is for, by the item the guardian left. */
+const itemTitle = (item: string | undefined): string =>
+  item === "signet"
+    ? TOMB_COPY.signetTitle
+    : TOMB_COPY.itemTitle((item && QUEST_ITEM_NAMES[item]) || null);
 
 const holdsOne = (view: DeviceView, tomb: TombScene): boolean =>
   view.heroes.some((hero) => tomb.heroIds.includes(hero.id));
@@ -141,7 +148,7 @@ export function TombPicker({
         className="bt-tomb-picker"
         data-tomb-picker="signet"
       >
-        {head(TOMB_COPY.signetTitle)}
+        {head(itemTitle(tomb.signet?.item))}
         {tomb.signet?.picks.map((pick) => press(pick.promptId, pick.name, `signet-${pick.heroId}`))}
       </section>
     );
@@ -176,11 +183,11 @@ export function TombPicker({
       ) : null}
       <ul className="bt-tomb-notes" data-tomb-notes="">
         {/* @bt-visual-ignore: a note per kind of press on offer; the cards show the same presses */}
-        {cards.some((corridor) => corridor.listen) ? <li>{TOMB_COPY.listenNote}</li> : null}
-        {/* @bt-visual-ignore: as above, for Bold */}
-        {cards.some((corridor) => corridor.bold && (threshold || !corridor.listened)) ? (
-          <li>{TOMB_COPY.boldNote}</li>
+        {cards.some((corridor) => corridor.listen) ? (
+          <li>{tomb.boldKept ? TOMB_COPY.listenKeptNote : TOMB_COPY.listenNote}</li>
         ) : null}
+        {/* @bt-visual-ignore: as above, for Bold */}
+        {cards.some((corridor) => corridor.bold) ? <li>{TOMB_COPY.boldNote}</li> : null}
         {/* @bt-visual-ignore: as above, for On guard */}
         {cards.some((corridor) => corridor.guard) ? <li>{TOMB_COPY.guardNote}</li> : null}
       </ul>
@@ -215,7 +222,7 @@ export function TombPicker({
                 corridor.listened ? TOMB_COPY.listenAgain : TOMB_COPY.listen,
                 "listen",
               )}
-              {corridor.listened && !threshold ? (
+              {corridor.listened && !corridor.bold && !threshold ? (
                 <button type="button" className="bt-secondary" disabled data-tomb-struck="">
                   <s>{TOMB_COPY.bold}</s>
                 </button>

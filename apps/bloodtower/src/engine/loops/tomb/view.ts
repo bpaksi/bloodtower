@@ -6,13 +6,14 @@ import type { Cell, Door } from "./layout.ts";
 import {
   doorsAt,
   heroesOf,
+  listenKeepsBold,
   TOMB_LOOP_ID,
   type TombLocal,
   type TombStep,
   tombOffersOf,
   tombPrompt,
 } from "./loop.ts";
-import { type TombRecord, tombRecordOf } from "./record.ts";
+import { type TombRecord, tombConfigOf, tombRecordOf } from "./record.ts";
 
 /* The Tomb as the board and the iPads see it (C4/12), read from its loop frame and its record. */
 
@@ -79,7 +80,11 @@ export const tombSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tomb
   const record = tombRecordOf(play, local.questId);
   if (!record) throw new Error(`The Tomb loop runs and ${local.questId} has no tomb.`);
   const heroIds = heroesOf(play, local.groupId);
-  const offered = new Set(tombOffersOf(local, record, heroIds).map((row) => row.promptId));
+  const keepsBold = listenKeepsBold(play, heroIds);
+  const offered = new Set(
+    tombOffersOf(local, record, heroIds, keepsBold).map((row) => row.promptId),
+  );
+  const skin = tombConfigOf(play, local.questId)?.skin;
   const press = (verb: Parameters<typeof tombPrompt>[2], arg?: string): string | null => {
     const id = tombPrompt(local.groupId, local.serial, verb, arg);
     return offered.has(id) ? id : null;
@@ -90,6 +95,8 @@ export const tombSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tomb
     questId: local.questId,
     groupId: local.groupId,
     heroIds: [...heroIds],
+    ...(skin ? { skin: { ...skin } } : {}),
+    ...(keepsBold ? { boldKept: true as const } : {}),
     view: viewKind(local),
     roomsFound: record.found.length,
     // DEC-1048: what this empty room tells, while the party stands in it and chooses.

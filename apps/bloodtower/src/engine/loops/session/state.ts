@@ -21,7 +21,7 @@ import type { StartedPlay } from "./storyPlay.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
-export const SHELL_ENGINE_VERSION = "0.0.0-last-stand";
+export const SHELL_ENGINE_VERSION = "0.0.0-pack-route";
 
 /** Engines that rolled the day's moves (before #1220). A day in their log is replayed with its roll. */
 export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
@@ -64,6 +64,9 @@ export const NO_LAST_STAND_VERSIONS: readonly string[] = [...NO_STRIKE_VERSIONS,
  */
 export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
+  // From #1383: a save holds the pack's own route, Tomb lengths and boons, which an older app would
+  // not read. A log written before it replays with no change.
+  "0.0.0-last-stand",
   ...NO_LAST_STAND_VERSIONS,
 ];
 
