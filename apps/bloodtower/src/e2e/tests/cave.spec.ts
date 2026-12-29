@@ -326,7 +326,7 @@ test("the longest cave fits the TV with every Beast sign and a named creature", 
 }, testInfo) => {
   test.setTimeout(300_000);
   const databasePath = testInfo.outputPath("cave-long.db");
-  const seed = seedFor("cave-long-run", "cave-long", `~test-advantages:${HERO}=1`);
+  const seed = seedFor("cave-long-0", "cave-long", `~test-advantages:${HERO}=1`);
   const game = await startGame(browser, testInfo, seed, databasePath);
   try {
     await enterQuest(game);
@@ -339,6 +339,7 @@ test("the longest cave fits the TV with every Beast sign and a named creature", 
     await expect(game.board.locator("[data-cave-chamber][data-creature]")).toContainText(
       "It is here",
     );
+    // This seed builds a ten-chamber cave; the TV draws the ones the party knows of.
     const chambers = await game.board.locator("[data-cave-chamber]").count();
     await shoot(testInfo, "cave-long-signs", game);
     await allOnTv(game.board, "[data-cave-chamber]", chambers);

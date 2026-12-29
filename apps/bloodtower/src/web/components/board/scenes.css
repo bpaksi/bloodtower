@@ -1974,7 +1974,7 @@
 
 .bt-cave-map {
   position: absolute;
-  inset: calc(56 * var(--u)) calc(60 * var(--u)) calc(250 * var(--u));
+  inset: calc(40 * var(--u)) calc(60 * var(--u)) calc(200 * var(--u));
 }
 
 .bt-cave-map svg,
@@ -2078,6 +2078,7 @@
 }
 
 .bt-fortress-path {
+  fill: none;
   stroke: #8a7a64;
   stroke-width: 0.8;
 }

@@ -121,6 +121,17 @@ describe("cave passages (MEC-027, DEC-603, DEC-605)", () => {
     }
   });
 
+  it("leaves room for every chamber's label on the TV's longest caves", () => {
+    for (let seed = 0; seed < 2000; seed += 1) {
+      const { chambers } = buildCave(createRng(`room-${seed}`), "long");
+      // A label is about 16 by 12 of the drawing's 100 by 64.
+      const crowded = chambers.some((a, i) =>
+        chambers.some((b, j) => j > i && Math.abs(a.x - b.x) < 15 && Math.abs(a.y - b.y) < 12),
+      );
+      expect(crowded, `room-${seed}`).toBe(false);
+    }
+  });
+
   it("does not always give the lair the same number", () => {
     const lairs = new Set(
       Array.from(
@@ -216,6 +227,57 @@ describe("the hunt (MEC-027)", () => {
     ]);
     expect(sheetAdvantages(beast)).toHaveLength(1);
     expect(scene(press(beast, "--advance--5")).sign).toBeNull();
+  });
+});
+
+describe("the Beast's next move (MEC-027)", () => {
+  const habit = cave({ behavior: "territorial" });
+
+  it("is where a territorial creature then goes, round after round, for many seeds", () => {
+    for (let seed = 0; seed < 20; seed += 1) {
+      let table = at({ seed: `den-${seed}`, creature: 2 }, { set: giveAdvantage }, habit);
+      table = press(table, "--track");
+      // Four more rounds stay short of a full Scent; the party never moves.
+      for (let round = 0; round < 3 && local(table).step.kind === "cave"; round += 1) {
+        const shown = scene(table).sign!.next;
+        table = press(table, "--track");
+        expect(record(table).creature + 1).toBe(shown);
+      }
+    }
+  });
+
+  it("is the party's chamber once the Scent is one short of full", () => {
+    let table = at({ creature: 3 }, { set: giveAdvantage }, habit);
+    for (let round = 0; round < 5; round += 1) table = press(table, "--track");
+    expect(local(table).scent).toBe(5);
+    expect(scene(table).sign!.next).toBe(1);
+    expect(record(press(table, "--track")).creature).toBe(0);
+  });
+});
+
+describe("the cave's presses are kept and refused aloud", () => {
+  const saved = (table: Table) =>
+    table.effects.filter((effect) => effect.kind === "checkpoint-write");
+
+  it("writes a checkpoint for a press", () => {
+    const table = at();
+    table.state.activeGameId = "game-1";
+    const next = press(table, "--track");
+    expect(saved(next)).toHaveLength(1);
+    expect(saved(press(next, "--leave"))).toHaveLength(1);
+  });
+
+  it("reports a press the loop refuses", () => {
+    const table = at();
+    // The offer stands while the hit points it needs are lost.
+    const sheet = heroSheet(ensureClock(playOf(table)), "hero-a");
+    const { hp: _, ...rest } = sheet;
+    setHeroSheet(playOf(table), "hero-a", rest);
+    const refused = press(table, "--track");
+    expect(refused.effects).toContainEqual(
+      expect.objectContaining({ kind: "press-error", code: "invalid-state" }),
+    );
+    expect(local(refused).scent).toBe(0);
   });
 });
 

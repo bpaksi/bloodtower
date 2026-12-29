@@ -15,7 +15,7 @@ import {
   restoreBattleFrame,
   takeBattleRefusal,
 } from "../battle/play.ts";
-import { type CaveLocal, restoreCaveFrame } from "../cave/loop.ts";
+import { CAVE_ACTION, type CaveLocal, restoreCaveFrame } from "../cave/loop.ts";
 import { endChapterWait } from "../chapter/chapters.ts";
 import type { ChapterLocal } from "../chapter/loop.ts";
 import {
@@ -37,7 +37,7 @@ import {
 } from "../encampment/loop.ts";
 import { type EncounterLocal, endBuildingWait, takeBuildingRefusal } from "../encounter/loop.ts";
 import { seedHeroSheets } from "../event/index.ts";
-import { type FortressLocal, restoreFortressFrame } from "../fortress/loop.ts";
+import { FORTRESS_ACTION, type FortressLocal, restoreFortressFrame } from "../fortress/loop.ts";
 import { endOpeningWait, endOutcomeWait, type GameLocal, handleGamePress } from "../game/loop.ts";
 import {
   allHeroesHeld,
@@ -1403,8 +1403,13 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           requestCheckpoint(next.activeGameId, next.play.dayNumber);
         }
       }
-      if (e.actionId === RUINS_ACTION || e.actionId === SHRINE_ACTION) {
-        // MEC-030, MEC-031: a press moved hit points, gold or evidence, so a Continue must see it.
+      if (
+        e.actionId === RUINS_ACTION ||
+        e.actionId === SHRINE_ACTION ||
+        e.actionId === CAVE_ACTION ||
+        e.actionId === FORTRESS_ACTION
+      ) {
+        // MEC-027, MEC-029 to MEC-031: a press moved what the site holds, so a Continue must see it.
         const refusal = takeDungeonRefusal(next.loops.stack, e.actionId);
         if (refusal) {
           effects.push({

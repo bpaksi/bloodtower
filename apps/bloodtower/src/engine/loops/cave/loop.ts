@@ -116,9 +116,16 @@ export const caveOffers = (local: CaveLocal): { promptId: string }[] => {
   );
 };
 
-/** Where the creature goes next if the party stays: what a Beast Advantage shows. */
+/**
+ * Where the creature's habit takes it in the round to come, with the party where it is: the round
+ * moves it there, and a Beast Advantage shows it beforehand.
+ */
 export const nextCreatureStep = (play: PlayState, local: CaveLocal, record: CaveRecord): number =>
-  habitStep(caveConfigOf(play, local.questId).behavior, record, local.at);
+  habitStep(
+    caveConfigOf(play, local.questId).behavior,
+    { ...record, moves: record.moves + 1 },
+    local.at,
+  );
 
 const toStep = (local: CaveLocal, step: CaveStep, change: Partial<CaveLocal> = {}): CaveLocal => ({
   ...local,
@@ -169,9 +176,11 @@ const round = (local: CaveLocal, choice: "track" | "lure" | { advance: number })
   }
   const scent = Math.min(CAVE_SCENT_FULL, local.scent + (choice === "lure" ? 2 : 1));
   const next = { ...local, scent, tracked };
-  record.moves += 1;
   // Walking into it: an even fight, before it moves.
-  if (record.creature === next.at) return found(next, "none");
+  if (record.creature === next.at) {
+    record.moves += 1;
+    return found(next, "none");
+  }
   const from = record.creature;
   moveCreature(
     record,
@@ -179,6 +188,7 @@ const round = (local: CaveLocal, choice: "track" | "lure" | { advance: number })
       ? stepToward(record.map, record.creature, next.at)
       : nextCreatureStep(playState(), next, record),
   );
+  record.moves += 1;
   const near = distancesFrom(record.map, next.at)[record.creature]! <= 1;
   if (near && record.creature !== from) {
     dungeonCue("sound.play-stateful", { soundIndex: CAVE_STEPS_SOUND_INDEX });

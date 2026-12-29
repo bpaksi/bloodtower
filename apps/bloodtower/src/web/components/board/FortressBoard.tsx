@@ -78,6 +78,14 @@ export function FortressBoard({ fortress }: { fortress: FortressScene }) {
     id === "gate" ? fortress.gate : fortress.positions.find((p) => p.id === id)!;
   const x = (column: number) => ((column + 0.5) / fortress.columns) * 100;
   const y = (row: number) => ((row + 0.5) / fortress.rows) * 100;
+  /* A join between two places with another between them in the same column bows out past it. */
+  const route = (a: { column: number; row: number }, b: { column: number; row: number }) => {
+    const from = `M ${x(a.column)} ${y(a.row)}`;
+    const to = `${x(b.column)} ${y(b.row)}`;
+    if (a.column !== b.column || Math.abs(a.row - b.row) < 2) return `${from} L ${to}`;
+    const side = a.column === fortress.columns - 1 ? -1 : 1;
+    return `${from} Q ${x(a.column) + side * 25} ${(y(a.row) + y(b.row)) / 2} ${to}`;
+  };
   return (
     <section
       {...screenMark(FORTRESS_SCREEN, fortress.view, { questId: fortress.questId })}
@@ -96,15 +104,12 @@ export function FortressBoard({ fortress }: { fortress: FortressScene }) {
       <div className="bt-fortress-field">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {fortress.paths.map((path) => (
-            <line
+            <path
               key={`${path.from}-${path.to}`}
               className="bt-fortress-path"
               data-fortress-path={`${path.from}-${path.to}`}
               data-shut={path.shut ? "" : undefined}
-              x1={x(spot(path.from).column)}
-              y1={y(spot(path.from).row)}
-              x2={x(spot(path.to).column)}
-              y2={y(spot(path.to).row)}
+              d={route(spot(path.from), spot(path.to))}
             />
           ))}
         </svg>

@@ -24,7 +24,7 @@ export type CaveMap = { chambers: CaveChamber[]; lair: number };
 const CENTER = { x: 50, y: 32 };
 const RADIUS = { x: 39, y: 26 };
 /** A dead end sits this far out from the centre, inside the ring. */
-const INWARD = 0.45;
+const INWARD = 0.55;
 
 const upTo = (rng: Rng, low: number, high: number): number =>
   rng.shuffle(Array.from({ length: high - low + 1 }, (_, i) => low + i))[0]!;

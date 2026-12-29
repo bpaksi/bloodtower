@@ -267,7 +267,7 @@ describe("the assault (MEC-029)", () => {
 
 describe("leaving and falling (MEC-029, DEC-151)", () => {
   it("keeps a foe's count on a retreat, with and without the Barracks after", () => {
-    const table = retreat(nextBattle(press(at(), "--assault--0"), 1, []));
+    const table = retreat(press(nextBattle(at(), 1, []), "--assault--0"));
     expect(local(table)).toBeUndefined();
     expect(flags(table)).toEqual(["fort-left"]);
     const standing = record(table).standing.tower!;
@@ -323,5 +323,66 @@ describe("leaving and falling (MEC-029, DEC-151)", () => {
     const refused = send(table, `fortress--${local(table).groupId}--0--assault--2`, "fortress");
     expect(local(refused).step).toMatchObject({ kind: "fortress" });
     expect(battleOf(refused)).toBeUndefined();
+  });
+});
+
+describe("the fortress's presses are kept and refused aloud", () => {
+  const saved = (table: Table) =>
+    table.effects.filter((effect) => effect.kind === "checkpoint-write");
+
+  it("writes a checkpoint for a key and for Leave", () => {
+    const table = at({ set: giveKeys });
+    table.state.activeGameId = "game-1";
+    const next = press(table, "--key--1");
+    expect(saved(next)).toHaveLength(1);
+    expect(saved(press(endWait(next), "--leave"))).toHaveLength(1);
+  });
+
+  it("reports a press the loop refuses", () => {
+    const table = at();
+    const sheet = heroSheet(ensureClock(playOf(table)), "hero-a");
+    const { hp: _, ...rest } = sheet;
+    setHeroSheet(playOf(table), "hero-a", rest);
+    const refused = press(table, "--rush");
+    expect(refused.effects).toContainEqual(
+      expect.objectContaining({ kind: "press-error", code: "invalid-state" }),
+    );
+    expect(battleOf(refused)).toBeUndefined();
+  });
+});
+
+describe("the planned corners (MEC-029)", () => {
+  it("keeps Rush and the first gate's ways open with two gatehouses", () => {
+    const def = fortress([
+      { id: "one", role: "gatehouse", joins: ["gate"], shuts: { from: "gate", to: "far" } },
+      { id: "two", role: "gatehouse", joins: ["gate"], shuts: { from: "one", to: "far" } },
+      { id: "far", role: "infirmary", joins: ["gate", "one"] },
+      { id: "keep", role: "keep", joins: ["far"] },
+    ]);
+    const table = at({}, def);
+    expect(scene(table).rush).not.toBeNull();
+    expect(position(table, "one").assault).not.toBeNull();
+    expect(position(table, "far").assault).toBeNull();
+  });
+
+  it("stops at once when a third corruption loses the game in the battle", () => {
+    const table = fight(
+      nextBattle(
+        press(
+          at({
+            set: (play) => {
+              setHp(play, 1);
+              const sheet = heroSheet(ensureClock(play), "hero-a");
+              setHeroSheet(play, "hero-a", { ...sheet, corruptions: 2 });
+            },
+          }),
+          "--rush",
+        ),
+        30,
+        [false, false],
+      ),
+    );
+    expect(ensureClock(playOf(table)).outcome).toMatchObject({ lost: true, reason: "corruption" });
+    expect(flags(table)).toEqual([]);
   });
 });

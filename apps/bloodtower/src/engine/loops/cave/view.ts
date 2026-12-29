@@ -43,7 +43,12 @@ export const caveSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Cave
   const { step } = local;
   const tracked = local.tracked && step.kind === "cave";
   const beast = tracked && holdsAdvantage(play, heroIds);
-  const next = beast ? nextCreatureStep(play, local, record) : null;
+  // One Scent short of full, waiting brings it to the party whatever its habit.
+  const next = !beast
+    ? null
+    : local.scent >= CAVE_SCENT_FULL - 1
+      ? local.at
+      : nextCreatureStep(play, local, record);
   const tracks = new Set(record.trail.filter((at) => at !== record.creature));
   const marked = new Set([...tracks, ...(beast ? [record.creature, next!] : [])]);
   const seen = new Set(record.seen);
