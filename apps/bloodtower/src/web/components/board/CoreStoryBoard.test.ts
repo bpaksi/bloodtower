@@ -57,6 +57,7 @@ describe("story board startup chrome", () => {
     expect(markup).toContain('data-join-code="124285"');
     expect(markup).toContain("<h1");
     expect(markup).toContain("Blood Tower");
+    expect(markup).not.toContain("Return to Dark Tower");
     expect(markup).toMatch(/iPad/);
     expect(markup).toMatch(/Join/);
     expect(markup).toContain("data-next-prompt");

@@ -173,6 +173,7 @@ export function TitleScreen() {
   const [introKey, setIntroKey] = useState(0);
   const introOpen = activeIntro !== null;
   const [introState, setIntroState] = useState<IntroState>("idle");
+  const [returning, setReturning] = useState(false);
   const [introError, setIntroError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenNote, setFullscreenNote] = useState<string | null>(null);
@@ -238,6 +239,7 @@ export function TitleScreen() {
   const closeIntro = useCallback(() => {
     videoRef.current?.pause();
     duckRef.current(1);
+    setReturning(false);
     setActiveIntro(null);
     setIntroState("idle");
     setIntroError(null);
@@ -364,7 +366,7 @@ export function TitleScreen() {
       style={titleStrip(shell)}
     >
       <div className="bt-title-backdrop" aria-hidden="true">
-        <ShellBackdrop shell={shell} beat="shell.landing" paused={introOpen} />
+        <ShellBackdrop shell={shell} beat="shell.landing" paused={introOpen && !returning} />
       </div>
       {/* @bt-visual-ignore: an error over the same landing, in its own text; a broken pack, not screen state */}
       {shell.kind === "missing" ? (
@@ -375,7 +377,6 @@ export function TitleScreen() {
         </p>
       ) : null}
       <div className="bt-title-shell bt-ink-in">
-        <p className="bt-title-kicker">Return to Dark Tower</p>
         <div className="bt-title-seal">
           <BloodTowerBanner />
           <KeeperSeal
@@ -468,6 +469,7 @@ export function TitleScreen() {
           className="bt-intro-popover"
           data-intro-popover=""
           data-intro-mode={activeIntro.kind}
+          data-returning={returning && introState === "playing" ? "true" : undefined}
           data-intro-state={introState}
           role="dialog"
           aria-modal="true"
@@ -520,6 +522,11 @@ export function TitleScreen() {
               onPause={(event) => {
                 if (!event.currentTarget.ended) setIntroState("paused");
               }}
+              onTimeUpdate={({ currentTarget: movie }) => {
+                // The last shot is the landing painting. Reveal the live menu under the
+                // music tail, but keep the movie in charge of sound and input until ended.
+                setReturning(movie.duration - movie.currentTime <= 3.6);
+              }}
               onEnded={closeIntro}
               onError={(event) => {
                 void reportPageLog({
@@ -535,7 +542,13 @@ export function TitleScreen() {
                 setIntroError("Intro movie could not be loaded (BT-INTRO-LOAD).");
               }}
             >
-              <track kind="captions" src={INTRO_CAPTIONS_URL} srcLang="en" label="English" />
+              <track
+                default
+                kind="captions"
+                src={INTRO_CAPTIONS_URL}
+                srcLang="en"
+                label="English"
+              />
             </video>
           )}
           {/* A click anywhere on the movie skips it. Skip is the one the keyboard reaches. */}
