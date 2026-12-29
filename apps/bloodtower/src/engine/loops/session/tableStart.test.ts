@@ -1,9 +1,19 @@
 import type { SetupManifest } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
-import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
+import {
+  COLD_OPEN_MOMENTS,
+  type ColdOpenWords,
+  NO_OPENING_WAIT_ID,
+  OPENING_HOLD_MS,
+  OPENING_MOMENTS,
+  OPENING_SKIP_ACTION,
+  OPENING_SKIP_PROMPT,
+  openingWaitId,
+} from "../../../protocols/opening.ts";
 import { project } from "../../views/project.ts";
 import { ensureClock, heroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
+import { openOpeningWait } from "../game/loop.ts";
 import { seatOnContinue } from "./continueSeats.ts";
 import { shellEffectSchema } from "./effects.ts";
 import { enterConnectEvents, enterWithoutEvents } from "./enterKit.ts";
@@ -172,31 +182,6 @@ describe("every hero starts on one space (DEC-1009, #1166)", () => {
     }
   });
 
-  it("the opening's last line says where they stand, as the story started", () => {
-    const lastLine = (story: ShellStory, heroes: number) => {
-      const real = { ...story, card: { ...story.card, id: "ruined-keep" } };
-      const opening = toOpening(story, heroes).state;
-      return tv({
-        ...opening,
-        stories: [real],
-        boundStoryId: "ruined-keep",
-        chosenStoryId: "ruined-keep",
-        openingIndex: 3,
-      });
-    };
-    const party = lastLine(storyWith({ start: TOGETHER }), 4);
-    expect(party.narration?.text).toBe(
-      "Your heroes stand together in Egan’s End. Tomas is at the well, and the forest road is dark. Where first?",
-    );
-    expect(party.opensTogether).toBe(true);
-    expect(lastLine(storyWith({ start: TOGETHER }), 1).narration?.text).toMatch(
-      /^Your hero stands in Egan’s End\./,
-    );
-    const apart = lastLine(storyWith({}), 4);
-    expect(apart.narration?.text).toMatch(/^Your heroes stand at their citadel gates\./);
-    expect(apart.opensTogether).toBeUndefined();
-  });
-
   it("day 1's first turn opens on the arrival scene, once, after the chapter's card", () => {
     const opened = run(toOpening(storyWith({ start: TOGETHER })).state, skip);
     const turn = toTurn(opened.state);
@@ -305,7 +290,6 @@ describe("the first-move line (DEC-963, #1114)", () => {
       const old: Partial<ShellState> = { ...toOpening(storyWith({}), heroes).state };
       delete old.startedPlay;
       const updated = { ...old, stories: [story] } as ShellState;
-      expect(tv(updated).opensTogether).toBeUndefined();
       const state = toTurn(run(seatOnContinue(updated, updated), skip).state).state;
       expect(state.play?.groups).toHaveLength(heroes);
       expect(state.play?.groups.map((group) => group.spaceId)).not.toContain("N-egans-end");
@@ -635,5 +619,161 @@ describe("Game Start sounds the Tower once (CUE-001, #1183)", () => {
 
   it("never without the Tower", () => {
     expect(toOpening(story).commands).toEqual([]);
+  });
+});
+
+describe("the cold open (DEC-1038, #1384)", () => {
+  const WORDS: ColdOpenWords = {
+    "cold-open.01~vo-01": "The storm.",
+    "cold-open.02~vo-01": "You answered.",
+    "cold-open.02~vo-02": "Bring it home.",
+    "cold-open.03~vo-01": "Meet me.",
+  };
+  const story = storyWith({ start: TOGETHER, firstMove: FIRST_MOVE, opening: WORDS });
+  /** The clock's end of the moment the opening is on. */
+  const clock = (state: ShellState) => {
+    const wait = openOpeningWait(state);
+    if (!wait) throw new Error("No opening wait.");
+    return run(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" }).state;
+  };
+  const toMoment = (index: number, heroes = 4, from = story) => {
+    let state = toOpening(from, heroes).state;
+    for (let step = 0; step < index; step += 1) state = clock(state);
+    return state;
+  };
+  const skipPad = press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION, "ipad-1");
+
+  it("has as many moments as the stair, so a saved index means the same", () => {
+    expect(COLD_OPEN_MOMENTS).toHaveLength(OPENING_MOMENTS.length);
+    expect(openingWaitId(COLD_OPEN_MOMENTS[1])).toBe("opening-cold-open-02-vo-01");
+  });
+
+  it.each([1, 4])(
+    "%i: the clock alone tells the three beats in the pack's words, then the first move",
+    (heroes) => {
+      let state = toOpening(story, heroes).state;
+      const purse = state.startingPurse;
+      expect(purse).toBeGreaterThan(0);
+      for (const [index, id] of COLD_OPEN_MOMENTS.entries()) {
+        expect(tv(state).narration).toEqual({ lineId: id, text: WORDS[id] });
+        // The ledger comes with the party, at beat 2, and stays.
+        expect(tv(state).openingLedger).toEqual(index === 0 ? undefined : { purse });
+        expect(tv(state).table).toBeNull();
+        expect(openOpeningWait(state)?.maxMs).toBe(OPENING_HOLD_MS[id]);
+        expect(offered(state)).toContain(`${OPENING_SKIP_PROMPT}/${OPENING_SKIP_ACTION}`);
+        state = clock(state);
+      }
+      expect(tv(state).narration).toBeNull();
+      expect(tv(state).openingLedger).toBeUndefined();
+      expect(state.play?.groups.map((group) => group.spaceId)).toEqual(["N-egans-end"]);
+      expect(tv(toTurn(state).state).firstMove?.line).toBe(
+        heroes === 1 ? "One hero's line." : "The party's line.",
+      );
+    },
+  );
+
+  it("shows an unknown purse as unknown, never as zero", () => {
+    const state = { ...toMoment(1), startingPurse: null };
+    expect(tv(state).openingLedger).toEqual({ purse: null });
+  });
+
+  it.each([0, 1, 2, 3])("Skip from any iPad ends it at moment %i, once", (index) => {
+    const at = toMoment(index);
+    const id = COLD_OPEN_MOMENTS[index];
+    const day = run(at, skipPad).state;
+    expect(day.openingIndex).toBe(OPENING_MOMENTS.length);
+    expect(day.play?.dayNumber).toBe(1);
+    // A second Skip and the skipped moment's late clock change nothing.
+    const late = run(day, skip, {
+      kind: "wait-end",
+      v: 1,
+      waitId: openingWaitId(id ?? ""),
+      cause: "timeout",
+    }).state;
+    expect(late.openingIndex).toBe(OPENING_MOMENTS.length);
+    expect(late.play?.groups).toEqual(day.play?.groups);
+  });
+
+  it("Continue resumes the exact beat in the words it started with", () => {
+    const saved = toMoment(2);
+    const changed = storyWith({
+      start: TOGETHER,
+      opening: { ...WORDS, "cold-open.02~vo-02": "New words." },
+    });
+    const resumed = seatOnContinue(saved, { ...saved, stories: [changed] });
+    expect(tv(resumed).narration).toEqual({ lineId: "cold-open.02~vo-02", text: "Bring it home." });
+    expect(tv(resumed).openingLedger).toEqual({ purse: saved.startingPurse });
+    expect(tv(clock(resumed)).narration?.lineId).toBe("cold-open.03~vo-01");
+  });
+
+  it("a late Skip while an iPad is gone builds no table without its hero", () => {
+    const dropped = run(toMoment(1), { kind: "device-drop", v: 1, deviceId: "ipad-1" }).state;
+    expect(openOpeningWait(dropped)).toBeNull();
+    const late = run(dropped, skip).state;
+    expect(late.openingIndex).toBe(1);
+    expect(late.play).toBeNull();
+    const back = run(
+      late,
+      { kind: "device-join", v: 1, deviceId: "ipad-1" },
+      { kind: "hero-hold", v: 1, deviceId: "ipad-1", heroId: "hero-b", action: "take" },
+    ).state;
+    expect(tv(back).narration?.lineId).toBe("cold-open.02~vo-01");
+    const day = run(back, skip).state;
+    expect(day.play?.groups.flatMap((group) => group.heroIds).sort()).toEqual([
+      "hero-a",
+      "hero-b",
+      "hero-c",
+      "hero-d",
+    ]);
+  });
+
+  it("a story whose words are missing goes to the table on the last press, saved as day 1", () => {
+    const none = storyWith({ start: TOGETHER, opening: "none" });
+    const ready = toSetup(joinAll(run(table(none), ...enterWithoutEvents()).state, 4), 4);
+    const before = run(ready, ...setupPresses(ready).slice(0, -1)).state;
+    const last = setupPresses(ready).at(-1);
+    if (!last) throw new Error("No last press.");
+    const { state, effects } = stepShell(before, last);
+    expect(effects).toContainEqual(expect.objectContaining({ kind: "checkpoint-write", day: 1 }));
+    expect(state.openingIndex).toBe(OPENING_MOMENTS.length);
+    expect(state.play?.dayNumber).toBe(1);
+    expect(tv(state).narration).toBeNull();
+    expect(offered(state)).not.toContain(`${OPENING_SKIP_PROMPT}/${OPENING_SKIP_ACTION}`);
+  });
+
+  /** A save from before the opening was kept: its story played the stair then. */
+  const fromBefore = (state: ShellState, now: StoryPlayData["opening"], withStart = true) => {
+    const old: ShellState = { ...state, stories: [storyWith({ start: TOGETHER, opening: now })] };
+    if (!withStart) delete old.startedPlay;
+    else if (old.startedPlay) {
+      const { opening: _none, ...kept } = old.startedPlay;
+      old.startedPlay = kept;
+    }
+    return old;
+  };
+
+  it.each([
+    ["the cold open now", WORDS],
+    ["no words now", "none" as const],
+  ])("a save left in the stair, with %s, plays no opening and moves no hero", (_name, now) => {
+    for (const withStart of [true, false]) {
+      // The loops change their stack in place, so each save is its own game.
+      const stair = toOpening(storyWith({ start: TOGETHER }), 4).state;
+      const old = fromBefore(clock(stair), now, withStart);
+      expect(tv(old).narration).toBeNull();
+      expect(openOpeningWait(old)).toEqual({ id: NO_OPENING_WAIT_ID, maxMs: 1, lineId: null });
+      const day = clock(old);
+      expect(day.openingIndex).toBe(OPENING_MOMENTS.length);
+      expect(day.play?.groups.map((group) => group.spaceId).includes("N-egans-end")).toBe(
+        withStart,
+      );
+    }
+  });
+
+  it("a save left in the stair of a story that still has it goes on from the same moment", () => {
+    const stair = clock(toOpening(storyWith({ start: TOGETHER }), 4).state);
+    const old = fromBefore(stair, undefined);
+    expect(tv(old).narration?.lineId).toBe("grey-stair.02");
+    expect(tv(old).openingLedger).toBeUndefined();
   });
 });

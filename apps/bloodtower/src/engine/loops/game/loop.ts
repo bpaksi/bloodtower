@@ -1,10 +1,11 @@
 import {
+  NO_OPENING_WAIT_ID,
   OPENING_HOLD_MS,
   OPENING_MOMENTS,
   OPENING_SKIP_ACTION,
   OPENING_SKIP_PROMPT,
-  type OpeningMomentId,
   openingActiveIndex,
+  openingMoments,
   openingWaitId,
 } from "../../../protocols/opening.ts";
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
@@ -36,6 +37,7 @@ import {
   shellState,
 } from "../session/shellRef.ts";
 import type { ShellState } from "../session/state.ts";
+import { openingOf, storyOpeningNow } from "../session/storyPlay.ts";
 import { type GameEnd, gameEndFrom } from "./end.ts";
 import { outcomeLineId } from "./outcomeLine.ts";
 import {
@@ -457,34 +459,22 @@ export const gameLoop: LoopDefinition<GameLocal, GameResult> = {
 const startStory = (shell: ShellState): GameLocal => {
   shell.screen = "play";
   shell.stage = "playing";
-  shell.openingIndex = 0;
+  // A story with no opening to play goes to the table on this press.
+  shell.openingIndex = storyOpeningNow(shell) === "none" ? OPENING_MOMENTS.length : 0;
   if (!shell.activeGameId) shell.activeGameId = `game-${shell.eventSeq}`;
   return { phase: "play", awaitingPress: false, playStarted: false };
 };
 
 export type OpeningWait = { id: string; maxMs: number; lineId: null };
 
-/**
- * How long a moment stays when the Keeper speaks it (#1196): his longest take of it, the time to
- * start, and a beat with the caption after. Only the Ruined Keep's opening is spoken.
- */
-const SPOKEN_HOLD_MS: Partial<Record<OpeningMomentId, number>> = {
-  "grey-stair.01": 13_000,
-  "grey-stair.02": 11_000,
-  "grey-stair.04": 12_500,
-};
-
-const openingHoldMs = (shell: ShellState, momentId: OpeningMomentId): number =>
-  ((shell.chosenStoryId ?? shell.boundStoryId) === "ruined-keep"
-    ? SPOKEN_HOLD_MS[momentId]
-    : undefined) ?? OPENING_HOLD_MS[momentId];
-
 /** The opening moment on the TV and how long it stays, or null. The host runs the clock. */
 export const openOpeningWait = (shell: ShellState): OpeningWait | null => {
-  if (shell.screen !== "play" || shell.pause) return null;
-  const momentId = OPENING_MOMENTS[shell.openingIndex];
-  if (!momentId) return null;
-  return { id: openingWaitId(momentId), maxMs: openingHoldMs(shell, momentId), lineId: null };
+  if (shell.screen !== "play" || shell.pause || !openingActiveIndex(shell.openingIndex))
+    return null;
+  const momentId = openingMoments(openingOf(shell))?.[shell.openingIndex];
+  // A save left inside an opening this story no longer has: one short wait ends all of it.
+  if (!momentId) return { id: NO_OPENING_WAIT_ID, maxMs: 1, lineId: null };
+  return { id: openingWaitId(momentId), maxMs: OPENING_HOLD_MS[momentId], lineId: null };
 };
 
 /** Moves the opening on when `waitId` names its open moment. False means it did not. */
@@ -492,7 +482,8 @@ export const endOpeningWait = (shell: ShellState, waitId: string): boolean => {
   if (openOpeningWait(shell)?.id !== waitId) return false;
   const frame = shell.loops.stack.find((row) => row.loopId === "game");
   if (!frame) return false;
-  shell.openingIndex += 1;
+  shell.openingIndex =
+    waitId === NO_OPENING_WAIT_ID ? OPENING_MOMENTS.length : shell.openingIndex + 1;
   frame.local = { ...(frame.local as GameLocal), awaitingPress: false, playStarted: false };
   return true;
 };
@@ -563,6 +554,8 @@ export const handleGamePress = (
 
   if (actionId === OPENING_SKIP_ACTION && promptId === OPENING_SKIP_PROMPT) {
     if (local.phase !== "play" || !openingActiveIndex(shell.openingIndex)) return local;
+    // A late Skip while a player is missing would build the table without them. It is offered again.
+    if (shell.pause) return { ...local, awaitingPress: false };
     shell.openingIndex = OPENING_MOMENTS.length;
     return { ...local, awaitingPress: false, playStarted: false };
   }

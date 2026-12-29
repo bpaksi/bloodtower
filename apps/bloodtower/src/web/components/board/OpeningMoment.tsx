@@ -1,19 +1,24 @@
 "use client";
 
-import { OPENING_PLACEHOLDER } from "bloodtower-protocols";
+import {
+  type ColdOpenMomentId,
+  coldOpenScene,
+  isColdOpenMomentId,
+  OPENING_PLACEHOLDER,
+} from "bloodtower-protocols";
 import { useEffect, useRef, useState } from "react";
 import { cameraStillImageStyle } from "../../lib/cameraStillStyle.ts";
 import type { CameraTrack } from "../../lib/cameraTrack.ts";
 import { STILL_ASPECT_DEFAULT } from "../../lib/cameraTrack.ts";
+import { DEFAULT_PACK_ID } from "../../lib/packAsset.ts";
 import { fetchCameraTrack, packTrackStillUrl } from "../../lib/packCamera.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { portraitUrl } from "../../lib/portrait.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
 import { GlowPainting } from "./GlowPainting.tsx";
 import { KeeperScene } from "./KeeperScene.tsx";
+import { isUnpainted } from "./ScenePainting.tsx";
 import { logStageError } from "./StageLayer.tsx";
-
-const PACK_ID = "test";
 
 /**
  * grey-stair.04 painting and glow for the engine opening (OPENING_MOMENTS).
@@ -64,13 +69,13 @@ function PanningStill({ momentId }: { momentId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    void fetchCameraTrack(momentId, PACK_ID).then(async (next) => {
+    void fetchCameraTrack(momentId, DEFAULT_PACK_ID).then(async (next) => {
       if (cancelled) return;
       if (!next) {
         setMissing(true);
         return;
       }
-      const src = packTrackStillUrl(next.still, PACK_ID);
+      const src = packTrackStillUrl(next.still, DEFAULT_PACK_ID);
       const ok = await imageLoads(src);
       if (cancelled) return;
       if (!ok) {
@@ -121,7 +126,7 @@ function PanningStill({ momentId }: { momentId: string }) {
     return missing ? <UnavailableStill /> : null;
   }
 
-  const src = packTrackStillUrl(track.still, PACK_ID);
+  const src = packTrackStillUrl(track.still, DEFAULT_PACK_ID);
   const imageStyle = cameraStillImageStyle(track, seconds, reduced, containerAspect, stillAspect);
 
   return (
@@ -175,54 +180,144 @@ function MotionStill() {
   );
 }
 
-const villageScenes: Record<string, [string, string]> = {
-  "grey-stair.01": ["painting.ch1-the-roads", "The Forest Road"],
-  "grey-stair.02": ["painting.quest-herald", "Egan’s End, in the north"],
-  "grey-stair.04": ["place.citadel", "The Citadel"],
+/** The pictures of the cold open (DEC-1038), the pack's own. The cover's windows are lit. */
+const COLD_OPEN_PICTURES = [
+  { scene: "cold-open.01", asset: "painting.cover", glow: "glow.cover" },
+  { scene: "cold-open.02", asset: "bd.egans-end", glow: null },
+  { scene: "cold-open.03", asset: "painting.quest-herald", glow: null },
+] as const;
+
+/** Tomas speaks the last beat himself; a muted table still has to know who says "me". */
+const TOMAS_SCENE = "cold-open.03";
+
+/**
+ * The picture a beat shows: its own, or the last one before it that somebody has painted. When none
+ * has been, its own.
+ */
+export const coldOpenPictureAt = (scene: string, unpainted: readonly string[]) => {
+  const at = COLD_OPEN_PICTURES.findIndex((picture) => picture.scene === scene);
+  return (
+    COLD_OPEN_PICTURES.slice(0, at + 1).findLast((picture) => !unpainted.includes(picture.asset)) ??
+    COLD_OPEN_PICTURES[at]
+  );
 };
 
-/** The last picture when the heroes start in the village together (DEC-1009). */
-const TOGETHER: [string, string] = ["place.village", "Egan’s End"];
+const reportArt = (asset: string) =>
+  void reportPageLog({
+    level: "error",
+    code: "opening-art",
+    source: "board",
+    message: `Could not load ${asset} for the opening.`,
+  });
+
+function ColdOpenPicture({
+  asset,
+  glow,
+  active,
+  onUnpainted,
+}: {
+  asset: string;
+  glow: string | null;
+  active: boolean;
+  onUnpainted: (asset: string) => void;
+}) {
+  const painting = portraitUrl(DEFAULT_PACK_ID, asset);
+  return (
+    <figure className="bt-cold-open-picture" data-art={asset} data-active={active}>
+      <div className="bt-cold-open-frame">
+        {/* biome-ignore lint/performance/noImgElement: compiled pack painting */}
+        <img
+          src={painting}
+          alt=""
+          onLoad={(event) => {
+            if (!isUnpainted(event.currentTarget.naturalWidth)) return;
+            void reportPageLog({
+              level: "debug",
+              code: "opening-art-unpainted",
+              source: "board",
+              message: `${asset} is a placeholder file. The opening keeps the picture before it.`,
+            });
+            onUnpainted(asset);
+          }}
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+            reportArt(asset);
+          }}
+        />
+        {glow && active ? (
+          <div className="bt-motion-glow" data-motion-glow="">
+            <GlowPainting
+              painting={painting}
+              mask={portraitUrl(DEFAULT_PACK_ID, glow)}
+              onError={logStageError}
+            />
+          </div>
+        ) : null}
+      </div>
+    </figure>
+  );
+}
+
+/** The TV's Party Ledger in the cold open: what the party holds before its first move. */
+function PartyLedger({ purse }: { purse: number | null }) {
+  return (
+    <div className="bt-cold-open-ledger" data-party-ledger="">
+      <span data-ledger-purse={purse ?? "unavailable"}>
+        Purse: {purse === null ? "unavailable" : `${purse} gold`}
+      </span>
+      <span data-ledger-items="">Story items: none</span>
+    </div>
+  );
+}
+
+/**
+ * The cold open over its three pictures. It stays mounted from beat to beat, so one picture
+ * crossfades into the next.
+ */
+function ColdOpen({
+  momentId,
+  ledger,
+}: {
+  momentId: ColdOpenMomentId;
+  ledger: { purse: number | null } | null;
+}) {
+  const scene = coldOpenScene(momentId);
+  /** Art nobody has painted yet (a flat placeholder file) leaves the picture before it up. */
+  const [unpainted, setUnpainted] = useState<readonly string[]>([]);
+  const onUnpainted = (asset: string) =>
+    setUnpainted((now) => (now.includes(asset) ? now : [...now, asset]));
+  const shown = coldOpenPictureAt(scene, unpainted);
+  return (
+    <div className="bt-cold-open" data-cold-open={scene}>
+      {COLD_OPEN_PICTURES.map((picture) => (
+        <ColdOpenPicture
+          key={picture.scene}
+          asset={picture.asset}
+          glow={picture.glow}
+          active={picture === shown}
+          onUnpainted={onUnpainted}
+        />
+      ))}
+      {ledger ? <PartyLedger purse={ledger.purse} /> : null}
+      {scene === TOMAS_SCENE ? <p className="bt-cold-open-speaker">Tomas</p> : null}
+    </div>
+  );
+}
 
 export function OpeningMoment({
   momentId,
-  village,
-  together = false,
+  ledger = null,
   voiceVolume = 1,
 }: {
   momentId: string;
-  village?: boolean;
-  /** This game's heroes start as one party, in the village. */
-  together?: boolean;
+  /** The cold open's Party Ledger, from the party's arrival on. */
+  ledger?: { purse: number | null } | null | undefined;
   /** The board's voice level, 0 with the sound off. */
   voiceVolume?: number;
 }) {
+  if (isColdOpenMomentId(momentId)) return <ColdOpen momentId={momentId} ledger={ledger} />;
   if (momentId === "grey-stair.03") {
-    return <KeeperScene keeperLine={village ? 2 : 0} volume={voiceVolume} />;
-  }
-  const scene =
-    village && (together && momentId === "grey-stair.04" ? TOGETHER : villageScenes[momentId]);
-  if (scene) {
-    const [asset, title] = scene;
-    return (
-      <figure className="bt-village-scene">
-        {/* biome-ignore lint/performance/noImgElement: compiled pack painting */}
-        <img
-          src={portraitUrl("ruined-keep", asset)}
-          alt=""
-          onError={(event) => {
-            event.currentTarget.hidden = true;
-            void reportPageLog({
-              level: "error",
-              code: "opening-art",
-              source: "board",
-              message: `Could not load ${asset} for the opening.`,
-            });
-          }}
-        />
-        <figcaption>{title}</figcaption>
-      </figure>
-    );
+    return <KeeperScene keeperLine={0} volume={voiceVolume} />;
   }
   if (momentId === "grey-stair.04") return <MotionStill />;
   return <PanningStill momentId={momentId} />;

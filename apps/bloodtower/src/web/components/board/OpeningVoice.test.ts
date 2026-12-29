@@ -1,8 +1,5 @@
 import type { RuntimePack } from "@dark-tower/pack-core";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { OpeningMoment } from "./OpeningMoment.tsx";
 import { openingTake } from "./OpeningVoice.tsx";
 
 /** #1196: which take the TV speaks over an opening caption. */
@@ -19,7 +16,7 @@ const assets = {
   "grey-stair.02": { type: "atomic", kind: "caption", text: "No take." },
 } as unknown as RuntimePack["assets"];
 
-describe("the Keeper's opening takes (#1196)", () => {
+describe("the opening's takes (#1196)", () => {
   it("picks the one-hero or the party take by the line on the TV", () => {
     expect(openingTake(assets, "grey-stair.04", SOLO)).toBe("grey-stair.04-solo~vo-01");
     expect(openingTake(assets, "grey-stair.04", PARTY)).toBe("grey-stair.04-party~vo-01");
@@ -33,19 +30,15 @@ describe("the Keeper's opening takes (#1196)", () => {
   });
 });
 
-describe("the opening's last picture (#1183)", () => {
-  const last = (together: boolean, momentId = "grey-stair.04") =>
-    renderToStaticMarkup(createElement(OpeningMoment, { momentId, village: true, together }));
+describe("the cold open's takes (#1384)", () => {
+  const takes = {
+    ...voiced("cold-open.02~vo-01", "You answered."),
+    ...voiced("cold-open.02~vo-02", "Bring it home."),
+  } as unknown as RuntimePack["assets"];
 
-  it("is the village when the heroes start there together, and the citadel when they do not", () => {
-    expect(last(true)).toContain("/asset/place.village");
-    expect(last(true)).toContain("Egan’s End");
-    expect(last(false)).toContain("/asset/place.citadel");
-  });
-
-  it("changes no other line's picture", () => {
-    for (const line of ["grey-stair.01", "grey-stair.02"]) {
-      expect(last(true, line)).toBe(last(false, line));
-    }
+  it("picks each line's own take, and none for a line not yet recorded", () => {
+    expect(openingTake(takes, "cold-open.02~vo-01", "You answered.")).toBe("cold-open.02~vo-01");
+    expect(openingTake(takes, "cold-open.02~vo-02", "Bring it home.")).toBe("cold-open.02~vo-02");
+    expect(openingTake(takes, "cold-open.03~vo-01", "Meet me.")).toBeNull();
   });
 });

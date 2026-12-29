@@ -89,7 +89,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
       ...(state.gear ? { gear: state.gear } : {}),
       ...(state.chance ? { chance: state.chance } : {}),
       ...(state.setupList ? { setupList: state.setupList } : {}),
-      ...(state.opensTogether ? { opensTogether: true } : {}),
+      ...(state.openingLedger ? { openingLedger: state.openingLedger } : {}),
       ...(state.firstMove
         ? { firstMove: { line: state.firstMove.line, group: state.firstMove.group } }
         : {}),

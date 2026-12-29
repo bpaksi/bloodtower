@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { OPENING_HOLD_MS, OPENING_MOMENTS } from "../../../protocols/opening.ts";
+import {
+  COLD_OPEN_MOMENTS,
+  type ColdOpenWords,
+  OPENING_HOLD_MS,
+  OPENING_MOMENTS,
+  type StoryOpening,
+} from "../../../protocols/opening.ts";
 import type { EngineEffect } from "../../effects.ts";
 import {
   advanceLoops,
@@ -399,19 +405,20 @@ describe("the win line follows the last choice (EV-03, DEC-664)", () => {
   });
 });
 
-describe("how long an opening moment stays (#1196)", () => {
-  const holds = (storyId: string) => {
+describe("how long an opening moment stays (#1196, #1384)", () => {
+  const holds = (opening: StoryOpening) => {
     const shell = initialShellState({ sessionId: "t", seed: "game-loop" });
     shell.screen = "play";
-    shell.boundStoryId = storyId;
+    shell.startedPlay = { start: PROVING_GROUNDS_PLAY.start, firstMove: null, opening };
     return OPENING_MOMENTS.map((_, index) => {
       shell.openingIndex = index;
       return openOpeningWait(shell)?.maxMs;
     });
   };
 
-  it("gives the Ruined Keep's spoken lines time to finish; another story keeps its caption time", () => {
-    expect(holds("ruined-keep")).toEqual([13_000, 11_000, 9_000, 12_500]);
-    expect(holds("test")).toEqual(OPENING_MOMENTS.map((id) => OPENING_HOLD_MS[id]));
+  it("gives the cold open's captions and takes time; the stair keeps its own", () => {
+    const words = Object.fromEntries(COLD_OPEN_MOMENTS.map((id) => [id, "Words."]));
+    expect(holds(words as ColdOpenWords)).toEqual([11_000, 12_000, 7_000, 10_000]);
+    expect(holds("stair")).toEqual(OPENING_MOMENTS.map((id) => OPENING_HOLD_MS[id]));
   });
 });

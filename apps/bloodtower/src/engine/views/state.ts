@@ -436,8 +436,11 @@ export type ViewState = {
   chance?: ChanceView | null;
   /** The setup list the table is on (DEC-1010), on the TV and every iPad. */
   setupList?: SetupListView | null;
-  /** The opening's last moment is told where the heroes stand together (DEC-1009). TV only. */
-  opensTogether?: boolean;
+  /**
+   * The cold open's Party Ledger (DEC-1038), TV only: the purse the party starts with, null when
+   * unknown. No story item is held yet. Absent outside the cold open's later moments.
+   */
+  openingLedger?: { purse: number | null };
   /**
    * The first-move line (DEC-963): `line` and `group` for the TV, `ipad` for the iPads that hold one
    * of `heroIds`. No other iPad hears of it.
