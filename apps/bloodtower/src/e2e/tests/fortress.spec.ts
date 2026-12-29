@@ -302,6 +302,10 @@ test("a fortress is opened by key and breach, then its commander is rushed", asy
     await expect(position(game.board, "yard")).toContainText("1 more head or wound");
     await expect(position(game.board, "tower")).toContainText("strikes first");
     await shoot(testInfo, "fort-1-entry", game);
+    // The Watchtower's own way to the Keep bows past the Armory standing between them.
+    await expect(
+      game.board.locator('[data-fortress-path*="tower"][data-fortress-path*="keep"]'),
+    ).toHaveAttribute("d", / Q /);
 
     await fortressPress(game.pad, "key-yard");
     await expect(position(game.board, "yard")).toHaveAttribute("data-state", "key");

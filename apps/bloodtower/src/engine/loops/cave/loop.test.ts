@@ -237,7 +237,7 @@ describe("the Beast's next move (MEC-027)", () => {
     for (let seed = 0; seed < 20; seed += 1) {
       let table = at({ seed: `den-${seed}`, creature: 2 }, { set: giveAdvantage }, habit);
       table = press(table, "--track");
-      // Four more rounds stay short of a full Scent; the party never moves.
+      // Three more rounds stay short of a full Scent; the party never moves.
       for (let round = 0; round < 3 && local(table).step.kind === "cave"; round += 1) {
         const shown = scene(table).sign!.next;
         table = press(table, "--track");

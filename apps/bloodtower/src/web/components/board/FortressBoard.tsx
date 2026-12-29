@@ -78,13 +78,31 @@ export function FortressBoard({ fortress }: { fortress: FortressScene }) {
     id === "gate" ? fortress.gate : fortress.positions.find((p) => p.id === id)!;
   const x = (column: number) => ((column + 0.5) / fortress.columns) * 100;
   const y = (row: number) => ((row + 0.5) / fortress.rows) * 100;
-  /* A join between two places with another between them in the same column bows out past it. */
+  /*
+   * A join that would run behind a card standing between its two ends, in their column or their
+   * row, bows out past it: hidden, it would read as two joins through that card.
+   */
+  const places = [fortress.gate, ...fortress.positions];
   const route = (a: { column: number; row: number }, b: { column: number; row: number }) => {
     const from = `M ${x(a.column)} ${y(a.row)}`;
     const to = `${x(b.column)} ${y(b.row)}`;
-    if (a.column !== b.column || Math.abs(a.row - b.row) < 2) return `${from} L ${to}`;
-    const side = a.column === fortress.columns - 1 ? -1 : 1;
-    return `${from} Q ${x(a.column) + side * 25} ${(y(a.row) + y(b.row)) / 2} ${to}`;
+    const between = (at: number, one: number, other: number) =>
+      at > Math.min(one, other) && at < Math.max(one, other);
+    if (
+      a.column === b.column &&
+      places.some((p) => p.column === a.column && between(p.row, a.row, b.row))
+    ) {
+      const side = a.column === fortress.columns - 1 ? -1 : 1;
+      return `${from} Q ${x(a.column) + side * 25} ${(y(a.row) + y(b.row)) / 2} ${to}`;
+    }
+    if (
+      a.row === b.row &&
+      places.some((p) => p.row === a.row && between(p.column, a.column, b.column))
+    ) {
+      const side = a.row < fortress.rows / 2 ? -1 : 1;
+      return `${from} Q ${(x(a.column) + x(b.column)) / 2} ${y(a.row) + (side * 100) / fortress.rows} ${to}`;
+    }
+    return `${from} L ${to}`;
   };
   return (
     <section

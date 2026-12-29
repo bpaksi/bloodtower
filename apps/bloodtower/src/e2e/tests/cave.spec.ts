@@ -294,6 +294,13 @@ test("a creature is tracked, lured in and killed, and the cave is kept between v
     await expect(game.board.locator("[data-cave-sign]")).toContainText("lead toward chamber");
     await expect(game.board.locator("[data-cave-scent]")).toContainText("Scent 1 of 6.");
     await shoot(testInfo, "cave-2-track", game);
+    // Where the creature has been: a new cave shows none, so they prove the cave was kept.
+    const tracks = () =>
+      game.board
+        .locator("[data-cave-chamber][data-tracks]")
+        .evaluateAll((all) => all.map((one) => one.getAttribute("data-cave-chamber")));
+    const left = await tracks();
+    expect(left.length).toBeGreaterThan(0);
     await cavePress(game.pad, "leave");
     await expect(cave(game.board)).toHaveCount(0, { timeout: 20_000 });
 
@@ -301,6 +308,7 @@ test("a creature is tracked, lured in and killed, and the cave is kept between v
     await untilEnterOffered(game);
     await enterQuest(game);
     await expect(game.board.locator("[data-cave-scent]")).toContainText("Scent 0 of 6.");
+    expect(await tracks()).toEqual(left);
     // Three lures at most: the creature comes to the bait, or the Scent is full.
     for (let round = 0; round < 3; round += 1) {
       if ((await game.board.locator('[data-cave-state="cave"]').count()) === 0) break;
