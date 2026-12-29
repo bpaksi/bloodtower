@@ -1,11 +1,13 @@
+import type { DungeonOutcome } from "@dark-tower/pack-core";
 import { gainCorruption } from "../../rules/corruption/index.ts";
 import { questItemName } from "../../views/questItems.ts";
 import { groupById, type PlayState } from "../chapter/playState.ts";
-import { markQuestWon } from "../day/clock.ts";
+import { isGameLost, markQuestWon } from "../day/clock.ts";
 import { earnGold, ensurePicks, presentGold, spendGold } from "../encounter/picks.ts";
 import { eventTuningFrom } from "../event/rules.ts";
 import { type PlainScene, type SceneOption, visibleOptions } from "../scene/scene.ts";
 import { onQuestCompletedForWarden } from "../warden/state.ts";
+import { DUNGEON_LOOPS, type DungeonLoop } from "./dungeon.ts";
 import { ensureQuests, type QuestDef, type QuestProgress, type QuestStore } from "./store.ts";
 
 /*
@@ -142,13 +144,61 @@ const viewOf = (play: PlayState, groupId: string, def: QuestDef): QuestView => {
   };
 };
 
-/** A won quest, a plain scene's or a Tomb's: the group is paid once and the quest is done. */
+/**
+ * The dungeon loop a quest is played in, or null for a plain scene. A saved dungeon quest whose
+ * type has no loop here, and no scene to fall back on, throws rather than doing nothing.
+ */
+export const dungeonAt = (play: PlayState, questId: string): DungeonLoop | null => {
+  const store = ensureQuests(play);
+  const def = store.dungeonDefs?.find((row) => row.id === questId);
+  if (!def) return null;
+  const loop = DUNGEON_LOOPS[def.type];
+  if (loop) return loop;
+  if (defOf(store, questId)) return null;
+  throw new Error(`Quest ${questId} is a ${def.type}, and no dungeon loop plays that type.`);
+};
+
+/**
+ * What the story remembers when a quest ends this way, in the pack's order. It changes the store in
+ * the same engine step as the outcome, so a Continue never runs it again (DEC-675). A lost game
+ * remembers nothing.
+ */
+export const applyDungeonEffects = (
+  play: PlayState,
+  questId: string,
+  outcome: DungeonOutcome,
+): void => {
+  if (isGameLost(play)) return;
+  const store = ensureQuests(play);
+  for (const effect of store.dungeonEffects?.[questId]?.[outcome] ?? []) {
+    if (effect.kind === "set-flag") {
+      if (!store.flags.includes(effect.flag)) store.flags.push(effect.flag);
+      store.log.push(`flag:${effect.flag}`);
+    } else if (effect.kind === "clear-flag") {
+      store.flags = store.flags.filter((flag) => flag !== effect.flag);
+      store.log.push(`clear-flag:${effect.flag}`);
+    } else if (effect.kind === "add-counter") {
+      const total = (store.counters?.[effect.counter] ?? 0) + effect.amount;
+      store.counters = { ...store.counters, [effect.counter]: total };
+      store.log.push(`counter:${effect.counter}:${effect.amount}`);
+    } else {
+      if (!store.leads?.includes(effect.lead)) {
+        store.leads = [...(store.leads ?? []), effect.lead];
+      }
+      store.log.push(`lead:${effect.lead}`);
+    }
+  }
+};
+
+/** A won quest, a plain scene's or a dungeon's: the group is paid once and the quest is done. */
 export const completeQuest = (play: PlayState, groupId: string, questId: string): void => {
   const store = ensureQuests(play);
+  if (store.done.includes(questId)) return;
   // DEC-827 (over DEC-700's 5 a hero): a won quest pays the group 10 gold, whatever its size.
   earnGold(play, groupId, store.tuning.questGold);
   store.done.push(questId);
   delete store.progress[questId];
+  applyDungeonEffects(play, questId, "done");
   markQuestWon(play);
   onQuestCompletedForWarden(play, questId);
 };
@@ -171,6 +221,7 @@ const runEffects = (play: PlayState, groupId: string, def: QuestDef): boolean =>
     if (effect.kind === "leave") {
       delete store.progress[def.id];
       store.log.push(`leave:${def.id}`);
+      applyDungeonEffects(play, def.id, "left");
       return true;
     }
     if (effect.kind === "gold") {
@@ -308,13 +359,13 @@ export const pickHero = (
 /**
  * The taken option's battle ended (MEC-077 .5). Won: its effects apply, once. A retreat or a fall
  * keeps the option and the standing foe with the quest, so the next pick resumes the battle
- * (DEC-685, DEC-151).
+ * (DEC-685, DEC-151). A retreat is the quest left; a fall is the quest failed (MEC-037).
  */
 export const endQuestBattle = (
   play: PlayState,
   groupId: string,
   questId: string,
-  end: { won: true } | { won: false; foe: { level: number; wounds: number } },
+  end: { won: true } | { won: false; fallen?: boolean; foe: { level: number; wounds: number } },
 ): QuestResult => {
   if (!groupById(play, groupId)) return { ok: false, reason: "unknown-group" };
   const store = ensureQuests(play);
@@ -330,13 +381,17 @@ export const endQuestBattle = (
   } else {
     progress.foe = { ...end.foe };
     store.log.push(`battle-left:${questId}`);
+    applyDungeonEffects(play, questId, end.fallen ? "failed" : "left");
   }
   return { ok: true, view: viewOf(play, groupId, def) };
 };
 
 /** Leave mid-quest: progress stays where it is. The board never moved (DEC-084). */
-export const leaveQuest = (play: PlayState, questId: string): boolean =>
-  Boolean(ensureQuests(play).progress[questId]);
+export const leaveQuest = (play: PlayState, questId: string): boolean => {
+  if (!ensureQuests(play).progress[questId]) return false;
+  applyDungeonEffects(play, questId, "left");
+  return true;
+};
 
 /** The quest marker at a space, if it is still open. */
 export const openQuestAt = (play: PlayState, spaceId: string): string | null => {

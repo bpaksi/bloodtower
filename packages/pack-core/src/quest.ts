@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dungeonSchema } from "./dungeon.ts";
 import {
   assetIdSchema,
   idSchema,
@@ -143,6 +144,7 @@ export const questSchema = z
     /** A named character boss. */
     boss: idSchema.optional(),
     scene: assetIdSchema.optional(),
+    dungeon: dungeonSchema.optional(),
   })
   .superRefine((value, ctx) => {
     const { space, kingdom } = value.place;
@@ -161,6 +163,7 @@ export const partialQuestSchema = z
     place: placementSchema,
     boss: idSchema,
     scene: assetIdSchema,
+    dungeon: dungeonSchema,
   })
   .partial();
 

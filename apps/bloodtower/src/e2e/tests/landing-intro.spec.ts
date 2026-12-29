@@ -68,7 +68,7 @@ test("#883 a click or key on the screen ID badge stays on / on a Mac, copied", {
   await expect(dialog).toHaveCount(0);
 
   // Anywhere else on the landing still opens the Story board.
-  await page.locator(".bt-title-kicker").click();
+  await page.locator(".bt-title-omen").click();
   await expect(page).toHaveURL(/\/board$/);
 });
 
@@ -106,6 +106,8 @@ test("the landing page has the intro on request only", async ({ page }, testInfo
   await page.goto("/");
   await expect(page.locator('[data-screen="title"]')).toBeVisible();
 
+  await expect(page.getByText("Return to Dark Tower")).toHaveCount(0);
+
   // Intro movie does NOT autoplay on load.
   await expect(page.locator("[data-intro-popover]")).toHaveCount(0);
   await expect(page.locator("video")).toHaveCount(0);
@@ -136,6 +138,24 @@ test("the landing page has the intro on request only", async ({ page }, testInfo
   expect(mp4Res.status()).toBe(206);
   expect(mp4Res.headers()["content-type"]).toBe("video/mp4");
 
+  const captions = video.locator('track[kind="captions"][default]');
+  await expect(captions).toHaveAttribute("src", "/landing/intro.vtt");
+  const track = await page.request.get("/landing/intro.vtt");
+  expect(track.ok()).toBe(true);
+  expect(await track.text()).toContain("We know.");
+
+  // The live landing resumes under the last shot, while Skip still owns input.
+  await video.evaluate((el: HTMLVideoElement) => {
+    Object.defineProperty(el, "duration", { value: 39 });
+    Object.defineProperty(el, "currentTime", { value: 36 });
+    el.dispatchEvent(new Event("timeupdate"));
+  });
+  await expect(popover).toHaveAttribute("data-returning", "true");
+  await expect(page.locator('[data-beat="shell.landing"].bt-shell-backdrop')).not.toHaveAttribute(
+    "data-paused",
+    "true",
+  );
+
   // The end of the movie is the landing again, with no press.
   await video.evaluate((el: HTMLVideoElement) => {
     el.dispatchEvent(new Event("ended"));
@@ -146,6 +166,7 @@ test("the landing page has the intro on request only", async ({ page }, testInfo
 
   // Skip, Escape and a click on the movie each go back too.
   await playBtn.click();
+  await expect(popover).not.toHaveAttribute("data-returning", "true");
   await popover.locator('[data-action="intro-close"]').click();
   await expect(popover).toHaveCount(0);
 

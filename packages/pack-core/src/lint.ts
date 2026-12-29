@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { CAPTION_RULE, captionCapMessage } from "./assets.ts";
 import { flagReadsInCondition, type PackCondition } from "./conditions.ts";
+import { type DungeonConfig, dungeonFlagReads, dungeonFlagWrites } from "./dungeon.ts";
 
 /** One lint finding: the rule (`P2-1`, `P2-3`, `A1-13`), a dotted path into the pack, and text. */
 export interface PackIssue {
@@ -37,20 +38,35 @@ export interface LintStory {
       scene?: string | undefined;
       place?: { space: string } | undefined;
       when?: PackCondition | undefined;
+      dungeon?: DungeonConfig | undefined;
     }>;
   }>;
   scenes?: Array<{ options: Array<{ effects: LintEffect[] }> }> | undefined;
   endings?: { win: Array<{ when?: PackCondition | undefined }> } | undefined;
 }
 
-/** Quest lint (P2-1): a quest without `quest_type` names a scene; one quest per space. */
+/**
+ * Quest lint (P2-1): a quest without a type names a scene; a dungeon block is of the quest's type;
+ * one quest per space.
+ */
 export function questShapeIssues(story: LintStory): PackIssue[] {
   const issues: PackIssue[] = [];
   const bySpace = new Map<string, string>();
   for (const [ci, chapter] of story.chapters.entries()) {
     for (const [qi, quest] of chapter.quests.entries()) {
       const path = `chapters.${ci}.quests.${qi}`;
-      if (quest.quest_type === undefined && quest.scene === undefined) {
+      if (quest.dungeon && quest.quest_type && quest.dungeon.type !== quest.quest_type) {
+        issues.push({
+          rule: "P2-1",
+          path: `${path}.dungeon.type`,
+          message: `P2-1: quest ${quest.id} is a ${quest.quest_type} but its dungeon block is for a ${quest.dungeon.type}.`,
+        });
+      }
+      if (
+        quest.quest_type === undefined &&
+        quest.scene === undefined &&
+        quest.dungeon === undefined
+      ) {
         issues.push({
           rule: "P2-1",
           path,
@@ -103,6 +119,12 @@ export function flagCoverageIssues(story: LintStory): PackIssue[] {
       walk(beat.effects, beat.when, `${base}.timed_beats.${bi}`);
     }
     for (const [qi, quest] of chapter.quests.entries()) {
+      if (quest.dungeon) {
+        for (const flag of dungeonFlagWrites(quest.dungeon)) writes.add(flag);
+        for (const flag of dungeonFlagReads(quest.dungeon)) {
+          reads.push({ flag, path: `${base}.quests.${qi}.dungeon` });
+        }
+      }
       if (!quest.when) continue;
       for (const flag of flagReadsInCondition(quest.when)) {
         reads.push({ flag, path: `${base}.quests.${qi}.when` });

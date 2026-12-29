@@ -4,6 +4,7 @@ export * from "./campaign.ts";
 export * from "./catalog.ts";
 export * from "./character.ts";
 export * from "./conditions.ts";
+export * from "./dungeon.ts";
 export * from "./effects.ts";
 export * from "./endings.ts";
 export * from "./heroes.ts";

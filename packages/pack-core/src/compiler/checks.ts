@@ -33,6 +33,7 @@ function lintStoryOf(pack: MergedPack) {
     // A quest's `scene` is a presentation asset; it is also a plain scene when one has that id.
     scene: quest.scene !== undefined && plainScenes.has(quest.scene) ? quest.scene : undefined,
     place: quest.place.space === "random" ? undefined : { space: quest.place.space },
+    dungeon: quest.dungeon,
   });
   const chapters = (pack.chapters ?? []).map((chapter) => ({
     ...chapter,
@@ -45,6 +46,7 @@ function lintStoryOf(pack: MergedPack) {
         quest_type: entry.quest_type ?? resolved.quest_type,
         scene: entry.scene ?? resolved.scene,
         place: entry.place ?? resolved.place,
+        dungeon: entry.dungeon ?? resolved.dungeon,
       };
     }),
   }));

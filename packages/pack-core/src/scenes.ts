@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { conditionSchema, flagReadsInCondition } from "./conditions.ts";
+import { type DungeonConfig, dungeonItemRefs } from "./dungeon.ts";
 import { idSchema } from "./ids.ts";
 
 /*
@@ -212,7 +213,11 @@ interface SceneDataIssue {
 /** The parts of a loaded story the scene checks read. */
 export interface SceneDataStory {
   chapters: Array<{
-    quests: Array<{ id: string; scene?: string | undefined }>;
+    quests: Array<{
+      id: string;
+      scene?: string | undefined;
+      dungeon?: DungeonConfig | undefined;
+    }>;
   }>;
   scenes?: PackPlainScene[] | undefined;
   items?: PackSceneItem[] | undefined;
@@ -244,6 +249,15 @@ export const sceneDataIssues = (story: SceneDataStory): SceneDataIssue[] => {
     for (const [qi, quest] of chapter.quests.entries()) {
       questIds.push(quest.id);
       quests.set(quest.id, quest);
+      for (const ref of quest.dungeon ? dungeonItemRefs(quest.dungeon) : []) {
+        if (!declared.has(ref.item)) {
+          add(
+            "P2-2",
+            `chapters.${ci}.quests.${qi}.dungeon.${ref.path}`,
+            `quest ${quest.id}'s dungeon names item ${ref.item}, which is not declared.`,
+          );
+        }
+      }
       if (quest.scene !== undefined && !sceneById.has(quest.scene)) {
         add(
           "P2-2",
