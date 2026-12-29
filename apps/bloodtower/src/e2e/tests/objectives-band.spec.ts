@@ -117,13 +117,19 @@ const shoot = async (game: Pick<Game, "board" | "pad">, name: string) => {
   await game.pad.screenshot({ path: test.info().outputPath(`${name}-ipad.png`) });
 };
 
+/**
+ * What a table presses to play a day out. Not `done`: Set the table offers it, and pressing it
+ * would close the very screen `winChapter` waits for.
+ */
+const DAY_PRESSES = { actions: ["continue", "record", "end-turn"] };
+
 /** Presses what a table presses between turns, or lets a beat run out, until `ready`. */
 const playOn = (game: Pick<Game, "pad" | "session">, ready: () => Promise<boolean>) =>
   expect
     .poll(
       async () => {
         if (await ready()) return true;
-        if (!(await pressBetween(game.pad))) tick(game, 2_000);
+        if (!(await pressBetween(game.pad, DAY_PRESSES))) tick(game, 2_000);
         return false;
       },
       { timeout: 60_000, intervals: [50] },
