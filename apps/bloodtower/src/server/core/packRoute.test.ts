@@ -10,7 +10,7 @@ import {
   snapshotChapters,
 } from "../../engine/loops/chapter/chapters.ts";
 import { initPlayState, type PlayState } from "../../engine/loops/chapter/playState.ts";
-import { requiredQuestIds } from "../../engine/loops/chapter/route.ts";
+import { availableDetours, requiredQuestIds } from "../../engine/loops/chapter/route.ts";
 import {
   ensureClock,
   heroSheet,
@@ -37,6 +37,7 @@ import { projectShellView } from "../../engine/loops/session/view.ts";
 import { DIRECTIONS, type Direction } from "../../engine/loops/tomb/layout.ts";
 import type { TombLocal } from "../../engine/loops/tomb/loop.ts";
 import { tombRecordOf } from "../../engine/loops/tomb/record.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import {
   compileEditedFixture,
   FIXTURE_PACKS_DIR,
@@ -46,6 +47,7 @@ import {
 } from "../pack/fixture.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import { deserializeShellState, serializeShellState } from "./serialize.ts";
+import { enter, goOn, sit, table, toOpening } from "./tableKit.ts";
 
 /*
  * #1383 (DEC-1040, DEC-1043, DEC-1050): The Ruined Keep's route, its two Tombs, their lengths, words
@@ -380,7 +382,11 @@ describe("The Keep Below, under a Citadel (DEC-1050)", () => {
   it("no quest or token is at Greater Tombstones before it is done", () => {
     const play = playOf(build(KEEP));
     expect(ensureQuests(play).bySpace).toEqual({ [KEEP]: "barrow", [BARROWS]: "grain-cache" });
+    const detours = () => availableDetours(play).map((row) => row.id);
+    expect(detours()).toEqual(["grain-cache"]);
+    ensureChapters(play).entered.push(3);
     expect(setQuestChapter(play, 3).bySpace[TOMBSTONES]).toBe("shrine");
+    expect(detours()).toContain("shrine");
   });
 });
 
@@ -501,6 +507,35 @@ describe("saves and Continue", () => {
     expect(quests(state).bySpace[TOMBSTONES]).toBe("shrine");
     const next = ensureChapters(playOf(state)).plan.chapters.find((row) => row.index === 3);
     expect(next?.quests.map((quest) => quest.id)).toEqual(["lock", "last-stand"]);
+  });
+
+  it("a game saved before play began starts on the route of the pack now installed", async () => {
+    const host: NonNullable<Parameters<typeof table>[0]> = {};
+    const { boot } = table(host);
+    const bootOn = async (packsDir: string) => {
+      const { catalog } = storyIn(packsDir);
+      if (!catalog.defaultPlay) throw new Error("no story to play");
+      host.playContent = catalog.defaultPlay;
+      return boot(catalog.stories);
+    };
+
+    // The older pack's game is saved in the opening, before there is a play.
+    const before = await bootOn(FIXTURE_PACKS_DIR);
+    const seat = await sit(before);
+    await enter(seat, false);
+    await toOpening(before, seat);
+    expect(before.state().play).toBeNull();
+
+    const after = await bootOn(routed.packsDir);
+    const again = await goOn(after);
+    expect(after.state().play).toBeNull();
+    expect(before.state().activeGameId).toBeTruthy();
+    expect(after.state().activeGameId).toBe(before.state().activeGameId);
+    await again.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+
+    const chapters = ensureChapters(playOf(after.state()));
+    expect(chapters.plan.route).toEqual(playIn(routed.packsDir).chapters?.route);
+    expect(requiredQuestIds(chapters, 2)).toEqual(["barrow"]);
   });
 
   it("a route with no roaming trigger stays that way, even with the older pack's six quests", () => {
