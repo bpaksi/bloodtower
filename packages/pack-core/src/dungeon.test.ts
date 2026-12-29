@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chapterQuestSchema } from "./campaign.ts";
-import { dungeonFlagWrites, dungeonItemRefs, dungeonSchema } from "./dungeon.ts";
+import { dungeonFlagWrites, dungeonItemRefs, dungeonSchema, tombSkinRefs } from "./dungeon.ts";
 import { flagCoverageIssues, type LintStory, questShapeIssues } from "./lint.ts";
 import { sceneDataIssues } from "./scenes.ts";
 
@@ -224,5 +224,28 @@ describe("dungeon lint", () => {
     expect(found.map((issue) => issue.path)).toContain(
       "chapters.0.quests.0.dungeon.altars.2.offering.item",
     );
+  });
+});
+
+describe("a Tomb's length and skin (DEC-1040, DEC-1043)", () => {
+  const parse = (over: object) => dungeonSchema.safeParse({ type: "tomb", ...over }).success;
+
+  it("takes short or standard, and any of the five skin fields", () => {
+    expect(parse({ length: "short" })).toBe(true);
+    expect(parse({ length: "standard" })).toBe(true);
+    expect(parse({ length: "long" })).toBe(false);
+    expect(parse({ skin: { title: "keep.title.caption", item: "keep.item.caption" } })).toBe(true);
+    expect(parse({ skin: { subtitle: "keep.title.caption" } })).toBe(false);
+  });
+
+  it("lists the captions a skin names", () => {
+    const dungeon = dungeonSchema.parse({ type: "tomb", skin: { exit: "keep.exit.caption" } });
+    expect(tombSkinRefs(dungeon)).toEqual([["exit", "keep.exit.caption"]]);
+    expect(tombSkinRefs(dungeonSchema.parse({ type: "tomb" }))).toEqual([]);
+  });
+
+  it("a chapter quest may stand at a citadel", () => {
+    const quest = { id: "keep", place: { space: "E-inner-kinghills", type: "citadel" } };
+    expect(chapterQuestSchema.safeParse(quest).success).toBe(true);
   });
 });

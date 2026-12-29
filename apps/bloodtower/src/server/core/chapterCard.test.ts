@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { openChapterWait, tryChapters } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayState } from "../../engine/loops/chapter/playState.ts";
 import { ensureClock } from "../../engine/loops/day/clock.ts";
@@ -12,7 +12,7 @@ import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
 import { createHostLogger } from "../log/hostLog.ts";
-import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
+import { compileEditedFixture, FIXTURE_PACKS_DIR, routeStory } from "../pack/fixture.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
@@ -83,8 +83,11 @@ type Game = {
   restart: () => Promise<Game>;
 };
 
-const realGame = async (seed: string, options: { tower?: boolean } = {}): Promise<Game> => {
-  const catalog = catalogs.next;
+const realGame = async (
+  seed: string,
+  options: { tower?: boolean; catalog?: ReturnType<typeof loadStoryCatalog> } = {},
+): Promise<Game> => {
+  const catalog = options.catalog ?? catalogs.next;
   const dir = mkdtempSync(join(tmpdir(), "bloodtower-chapter-card-"));
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
@@ -418,9 +421,7 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     await toTable(game);
     // Chapter 2's card, with Brynthia lit (its enter ran) and no chore before it.
     expect(beat(game)).toMatchObject({ stage: "card", chapter: 2, name: "The Keep" });
-    expect(beat(game)?.goal).toBe(
-      "Go down into the barrow under the old keep. Find the shrine on the road beside it.",
-    );
+    expect(beat(game)?.goal).toBe("Go down into the barrow under the old keep.");
     const store = chapters(game);
     expect(store.bounds).toEqual(["N", "E"]);
     expect(store.nodes.filter((n) => n === "cue:CUE-004:2")).toHaveLength(1);
@@ -430,7 +431,7 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     expect(beat(game)?.stage).toBe("table");
     expect(table).toEqual({
       title: "Set the table",
-      rows: [{ id: "tokens", label: "Quest tokens: The Barrow, The Shrine" }],
+      rows: [{ id: "tokens", label: "Quest tokens: The Keep Below, The Shrine" }],
       done: "Done",
       promptId: "table-done--2",
       sealTick: null,
@@ -488,7 +489,7 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     expect(rows.map((row) => row.label)).toEqual([
       "The Road Seal",
       "Freed skulls",
-      "Quest tokens: The Barrow, The Shrine",
+      "Quest tokens: The Keep Below, The Shrine",
     ]);
     // The iPad draws one Done; the seal row's tick is a press of its own, kept by the host (EV-05).
     expect(beat(game)?.table?.sealTick).toEqual({ promptId: "table-seal--2", ticked: false });
@@ -655,5 +656,39 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     const again = { ...game, pad: joined.deviceId };
     expect(beat(again)?.stage).toBe("table");
     expect(pressable(again).map((a) => a.promptId)).toEqual(["table-done--2"]);
+  });
+});
+
+describe("#1383 a story that names its own route", () => {
+  let packs: Awaited<ReturnType<typeof compileEditedFixture>>;
+  beforeAll(async () => {
+    packs = await compileEditedFixture(({ test }) => routeStory(test));
+  });
+  afterAll(() => packs.remove());
+
+  it("puts The Shrine's token down only after The Barrow, and leaves a skipped Cache where it was", async () => {
+    const game = await realGame(SEED, { catalog: loadStoryCatalog(packs.packsDir) });
+    const spaces = () => ensureQuests(playOf(game)).bySpace;
+    const tokens = () => beat(game)?.table?.rows.find((row) => row.id === "tokens")?.label;
+    await game.tick(4_000);
+    await winChapterOne(game);
+    await game.tick(4_000);
+    await game.tick(4_000);
+    await game.tick(4_000);
+    expect(tokens()).toBe("Quest tokens: The Keep Below, The Sunken Grain Cache");
+    expect(spaces()["E-greater-tombstones"]).toBeUndefined();
+    expect(chapters(game).tokens["E-greater-tombstones"]).toBeUndefined();
+    await game.act("table-done--2", "done");
+
+    // The Barrow alone ends the chapter: the Cache is not done.
+    await game.session.applyTestSeed("~test-quests-done:barrow");
+    await playOn(game, () => beat(game)?.stage === "stamp");
+    expect(beat(game)?.stage).toBe("stamp");
+    for (let at = 0; at < 6 && beat(game)?.stage !== "table"; at += 1) await game.tick(4_000);
+    expect(tokens()).toBe("Quest tokens: The Shrine, The Lock, The Last Stand");
+    expect(spaces()).toMatchObject({
+      "E-greater-tombstones": "shrine",
+      "E-utars-barrows": "grain-cache",
+    });
   });
 });

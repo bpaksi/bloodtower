@@ -176,6 +176,7 @@ function runtimeOf(
     items: pack.items,
     endings: pack.endings,
     rumours: pack.rumours,
+    route: pack.route,
     playable: pack.playable,
     tagline: pack.tagline,
     engine_min: pack.engine_min,

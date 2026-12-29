@@ -948,6 +948,8 @@ export const TOMB_VIEWS = ["corridors", "threshold", "trap", "battle", "signet",
 export type TombViewKind = (typeof TOMB_VIEWS)[number];
 
 const tombPromptSchema = z.string().min(1).max(200);
+/** A caption's text: pack-core holds it to a caption's length (DEC-576). */
+const tombWordsSchema = z.string().min(1).max(500);
 const tombCell = {
   x: z.number().int().min(0).max(3),
   y: z.number().int().min(0).max(3),
@@ -989,6 +991,19 @@ export const tombSceneSchema = z.strictObject({
     )
     .min(1)
     .max(16),
+  /** The story's own words for this Tomb (DEC-1043). One left out reads as the game's own. */
+  skin: z
+    .strictObject({
+      title: tombWordsSchema.optional(),
+      descent: tombWordsSchema.optional(),
+      threshold: tombWordsSchema.optional(),
+      exit: tombWordsSchema.optional(),
+      /** Under the item the guardian leaves. */
+      item: tombWordsSchema.optional(),
+    })
+    .optional(),
+  /** A hero here holds the Lantern: a corridor listened down keeps Bold (DEC-1040). */
+  boldKept: z.literal(true).optional(),
   /** The Exit is always on the map (DEC-487). */
   exit: z.strictObject(tombCell),
   /** The three corridors out of the current room; a wall takes no press. */

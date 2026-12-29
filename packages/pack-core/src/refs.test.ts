@@ -46,3 +46,30 @@ describe("checkClosedRefs on a story's start and setup", () => {
     ]);
   });
 });
+
+describe("checkClosedRefs on a Tomb's skin (DEC-1043)", () => {
+  const assets = {
+    "keep.title.caption": { type: "atomic", kind: "caption", text: "The Keep Below" },
+    "keep.picture": { type: "atomic", kind: "image", file: "assets/keep.webp" },
+  };
+  const tomb = (title: string) => ({ type: "tomb", skin: { title } });
+  const chapters = (title: string) => [
+    { id: "one", quests: [{ id: "keep", dungeon: tomb(title) }] },
+  ];
+
+  it("accepts a caption of the pack", () => {
+    expect(issues({ assets, chapters: chapters("keep.title.caption") })).toEqual([]);
+  });
+
+  it("names a missing asset and one that is no caption, in a chapter and on the quest itself", () => {
+    expect(issues({ assets, chapters: chapters("keep.gone") })).toEqual([
+      'chapters.0.quests.0.dungeon.skin.title: asset "keep.gone" does not exist in the pack.',
+    ]);
+    expect(issues({ assets, chapters: chapters("keep.picture") })).toEqual([
+      expect.stringContaining('names "keep.picture", which is not a caption with words.'),
+    ]);
+    expect(issues({ assets, quests: { keep: { dungeon: tomb("keep.gone") } } })).toEqual([
+      'quests.keep.dungeon.skin.title: asset "keep.gone" does not exist in the pack.',
+    ]);
+  });
+});

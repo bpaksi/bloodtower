@@ -30,6 +30,7 @@ import { capturePair } from "./support/capturePair.ts";
 import { act, actByAction, deviceMain, holdsFor, pressBetween } from "./support/device.ts";
 import { expectUpperCornersClear, showErrorBanner } from "./support/ipadLayout.ts";
 import { beds, canvases, drawWithoutCard, intoStepsPacks, livePacks } from "./support/livePacks.ts";
+import { routedPacks } from "./support/packs.ts";
 
 /**
  * C4/12 (the Tomb on screen) and C4/06 EV-14 and EV-17, through the real host. The group stands at
@@ -43,6 +44,7 @@ const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as con
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 const BARROW = "E-utars-barrows";
+const KEEP = "E-inner-kinghills";
 const SOLO = ["hero-a"] as const;
 const THREE = ["hero-a", "hero-b", "hero-c"] as const;
 
@@ -62,13 +64,16 @@ const findSeed = <T>(
   extra: string,
   wanted: (tomb: TombLayout) => T | null,
   quest = "barrow",
+  where: { space?: string; length?: "short" } = {},
 ): { seed: string; found: T } => {
+  const { space = BARROW, length } = where;
   for (let at = 0; at < 20_000; at += 1) {
     // The quest is in the starting seed: a wild space offers Enter only while a quest is open there.
-    const seed = `c412-${tag}-${at}~test-event:none~test-at:${BARROW}~test-quest:${BARROW}=${quest}${extra}`;
+    const seed = `c412-${tag}-${at}~test-event:none~test-at:${space}~test-quest:${space}=${quest}${extra}`;
     const tomb = buildTomb({
       seed: `${seed}${TEST_SEAT_TOGETHER}:tomb:${quest}`,
       tuning: TOMB_TUNING,
+      ...(length ? { length } : {}),
     });
     const found = wanted(tomb);
     if (found !== null) return { seed, found };
@@ -541,7 +546,7 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
     try {
       await enterTomb(game);
       // EV-01, #1409: the plan on the left and the room on the right, side by side.
-      await expect(tombLine(board, "title")).toHaveText("The barrow. Rooms found: 1.");
+      await expect(tombLine(board, "title")).toHaveText("The Tomb. Rooms found: 1.");
       const map = await board.locator("[data-tomb-map]").boundingBox();
       const view = await board.locator("[data-tomb] [data-view]").boundingBox();
       if (!map || !view) throw new Error("The room or its plan is not drawn.");
@@ -717,8 +722,8 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       }
       // EV-01: the barrow's own words at the Exit.
       await expect(tombState(board, "exit")).toBeVisible({ timeout: 20_000 });
-      await expect(tombLine(board, "title")).toHaveText(`The barrow. Rooms found: ${room}.`);
-      await expect(tombLine(board, "exit")).toHaveText("The way out is open.");
+      await expect(tombLine(board, "title")).toHaveText(`The Tomb. Rooms found: ${room}.`);
+      await expect(tombLine(board, "exit")).toHaveText("The Exit is open.");
       await tombPress(pad, '[data-tomb-press="leave"]');
       await expect(board.locator("[data-tomb]")).toHaveCount(0, { timeout: 20_000 });
       // EV-10: neither came up on the whole way, and the counter does see one when asked for.
@@ -1067,6 +1072,99 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       }
     } finally {
       await closeAll(game);
+    }
+  });
+
+  test("#1383: The Keep Below, under the Citadel, tells the pack's own words", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const { seed } = findSeed("keep-below", hpSeed(SOLO, 10), () => true, "barrow", {
+      space: KEEP,
+    });
+    const packs = await routedPacks();
+    let game: Game | undefined;
+    try {
+      game = await startGame(browser, testInfo, seed, SOLO, packs.packsDir);
+      const { pad, board } = game;
+      await actByAction(pad, "enter");
+      // DEC-1050: the Citadel's own menu, with Quest first.
+      const options = deviceMain(pad).locator("[data-building-option]");
+      await expect(options.first()).toHaveText(/^Quest/);
+      expect(await options.count()).toBeGreaterThan(2);
+      await shoot(testInfo, "1383-citadel", game);
+      await options.first().click();
+      await expect(board.locator('[data-tomb="barrow"]')).toBeVisible({ timeout: 20_000 });
+      await expect(tombLine(board, "title")).toHaveText("The Keep Below. Rooms found: 1.");
+      await expect(tombLine(board, "descent")).toHaveText(
+        "The keep's gate hangs open. Steps go down under it, and the air that comes up is cold.",
+      );
+      await shoot(testInfo, "1383-keep-below", game);
+    } finally {
+      if (game) await closeAll(game);
+      packs.remove();
+    }
+  });
+
+  test("#1383: The Sunken Grain Cache is won for the Lantern, and never for the Signet", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const { seed, found } = findSeed(
+      "cache",
+      `${hpSeed(THREE, 10)}~test-battle:wounds=1+rolls=w`,
+      (tomb) => pathTo(tomb, (_door, room) => room?.kind === "guardian"),
+      "grain-cache",
+      { length: "short" },
+    );
+    const packs = await routedPacks();
+    let game: Game | undefined;
+    try {
+      game = await startGame(browser, testInfo, seed, THREE, packs.packsDir);
+      const { pad, board } = game;
+      const last = found.at(-1) as Direction;
+      await enterTomb(game);
+      await expect(tombLine(board, "title")).toHaveText("The Sunken Grain Cache. Rooms found: 1.");
+      await expect(tombLine(board, "descent")).toHaveText(
+        "Under Utar's Barrows a stair drops into a cold cellar. Sealed sacks wait in the dark.",
+      );
+      await shoot(testInfo, "1383-cache", game);
+      await walk(game, found.slice(0, -1));
+      await go(pad, last, "guard");
+      await expect(tombLine(board, "threshold")).toHaveText(
+        "A living quartermaster stands among the sacks. His shield shows no whole crest.",
+      );
+      await go(pad, last, "guard");
+      await expect(board.locator('[data-foe-painting="guardian-grain-cache"]')).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(board.locator("[data-battle-scene]")).toContainText("The Raider Quartermaster");
+      await shoot(testInfo, "1383-quartermaster", game);
+      await pressBattle(pad, "--fight");
+      for (const id of THREE) await pressBattle(pad, `${id}--r1--attack`);
+      await strikeIfAsked(game);
+      await tickUntil(game, () => shows(board, '[data-tomb-state="signet"]'));
+      await expect(board.locator('[data-reveal-item="quartermaster-lantern"]')).toHaveText(
+        "The Quartermaster's Lantern",
+      );
+      await expect(tombLine(board, "signet")).toHaveCount(0);
+      await expectArt(board, "item.quartermaster-lantern");
+      await expect(deviceMain(pad).locator("[data-tomb-title]")).toHaveText(
+        "Who takes the Quartermaster's Lantern?",
+      );
+      await shoot(testInfo, "1383-lantern", game);
+      await tombPress(pad, '[data-tomb-press="signet-hero-b"]');
+      await expect(board.locator('[data-quest-scene="grain-cache"]')).toBeVisible({
+        timeout: 20_000,
+      });
+      const rewards = board.locator("[data-quest-rewards-line]");
+      await expect(rewards).toContainText("The Quartermaster's Lantern");
+      await expect(rewards).toContainText("10 gold");
+      await expect(board.locator("[data-quest-scene]")).not.toContainText(/signet|skull/i);
+      await shoot(testInfo, "1383-cache-won", game);
+    } finally {
+      if (game) await closeAll(game);
+      packs.remove();
     }
   });
 

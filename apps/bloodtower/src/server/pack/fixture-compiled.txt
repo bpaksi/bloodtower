@@ -133,7 +133,7 @@ a0791b3f7b738d80  dracula/media/base/audio/mus.dawn.m4a
 969db6b1c2bfd90e  dracula/media/base/audio/signature-bed.m4a
 00a8de1959fb6b35  dracula/media/dracula/assets/cover.png
 c8fcef0055fc1c35  test/assets/painting.cover.webp
-0742a2abe2e06770  test/manifest.json
+6d0846a4e5593465  test/manifest.json
 e2700fe6754488a0  test/media/base/assets/anchor.narrator.png
 52028b2d588de9c3  test/media/base/assets/bats/bat-a-sheet.webp
 8cefdf3a19c2cd5a  test/media/base/assets/bats/bat-b-sheet.webp
@@ -225,6 +225,7 @@ f7477337b0525031  test/media/test/assets/foe.warden~phase-2.webp
 f7477337b0525031  test/media/test/assets/foe.warden~phase-3.webp
 f7477337b0525031  test/media/test/assets/glow.cover.webp
 f7477337b0525031  test/media/test/assets/item.oath-blade.webp
+f7477337b0525031  test/media/test/assets/item.quartermaster-lantern.webp
 f7477337b0525031  test/media/test/assets/item.signet.webp
 f7477337b0525031  test/media/test/assets/item.tomas-map.webp
 a0791b3f7b738d80  test/media/test/assets/last-choice.line~vo-01.m4a
@@ -244,6 +245,7 @@ e49a85852d27ad14  test/media/test/assets/painting.crossroads~2.png
 de8bbbcc607c1e53  test/media/test/assets/painting.crossroads~3.png
 f7477337b0525031  test/media/test/assets/painting.finale-loss.webp
 f7477337b0525031  test/media/test/assets/painting.finale-win.webp
+f7477337b0525031  test/media/test/assets/painting.grain-cache.webp
 f7477337b0525031  test/media/test/assets/painting.keep-crypt~ahead-corridor.webp
 f7477337b0525031  test/media/test/assets/painting.keep-crypt~ahead-wall.webp
 f7477337b0525031  test/media/test/assets/painting.keep-crypt~left-corridor.webp

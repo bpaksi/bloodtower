@@ -421,7 +421,7 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
 
       // Set the table (EV-13, EV-17, EV-18, EV-19).
       const rows = deviceMain(table.pad).locator("[data-set-table] [data-table-row]");
-      const words = ["The Road Seal", "Freed skulls", "Quest tokens: The Barrow, The Shrine"];
+      const words = ["The Road Seal", "Freed skulls", "Quest tokens: The Keep Below, The Shrine"];
       await expect(rows).toHaveText(words);
       await expect(table.board.locator("[data-set-table] [data-table-row]")).toHaveText(words);
       // The words must be seen, not only present: nothing on the board lies over them (SCR-014).

@@ -1,5 +1,12 @@
 import { basename } from "node:path";
-import { type RuntimePack, storyRouteOf } from "@dark-tower/pack-core";
+import {
+  captionShownText,
+  type DungeonConfig,
+  type RuntimePack,
+  routeFromPack,
+  storyRouteOf,
+  tombSkinRefs,
+} from "@dark-tower/pack-core";
 import type { PlayContent, StoryStart } from "../../engine/loops/chapter/playState.ts";
 import { BOARD_LINE_IDS } from "../../engine/loops/game/boardLines.ts";
 import { OUTCOME_LINE_IDS } from "../../engine/loops/game/outcomeLine.ts";
@@ -153,6 +160,39 @@ const startFrom = (manifest: RuntimePack): StoryStart | null => {
     : { mode: start.mode, assignments };
 };
 
+/**
+ * A Tomb's skin with each caption's words in place of its id (DEC-1043), so the game's save holds the
+ * words and a changed pack never alters a game in play. The pack schema refuses an id with no caption;
+ * one that gets here anyway is reported, and the Tomb shows the game's own words there.
+ */
+const withSkinWords = (
+  pack: CompiledPack,
+  questId: string,
+  dungeon: DungeonConfig,
+  issues: PackLoadIssue[],
+): DungeonConfig => {
+  if (dungeon.type !== "tomb" || !dungeon.skin) return dungeon;
+  const { assets } = pack.manifest;
+  const skin = Object.fromEntries(
+    tombSkinRefs(dungeon).flatMap(([field, id]) => {
+      const asset = Object.hasOwn(assets, id) ? assets[id] : undefined;
+      const text =
+        asset?.type === "atomic" && asset.kind === "caption" && asset.text !== undefined
+          ? captionShownText(asset.text)
+          : null;
+      if (text?.ok && text.text !== "") return [[field, text.text]];
+      issues.push({
+        rule: "P2-2",
+        file: `${pack.id}/manifest.json`,
+        path: `chapters.quests.${questId}.dungeon.skin.${field}`,
+        message: `P2-2: the ${field} of Tomb ${questId} names "${id}", which is not a caption with words.`,
+      });
+      return [];
+    }),
+  );
+  return { ...dungeon, skin };
+};
+
 /** The space an all-same start names, when the Board has no such space. */
 const unknownStart = (manifest: RuntimePack): string | null =>
   manifest.start?.mode === "all-same" && !PROVING_GROUNDS_BOARD.spaceById.has(manifest.start.space)
@@ -195,7 +235,7 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
   const chapters = manifest.chapters ?? [];
   // A chapter quest with a top-level quest's id is that quest (pack-v3): it takes the top-level
   // quest's fixed space and dungeon block when the chapter entry names none.
-  const chapterQuests = chapters.map((chapter) => ({
+  const listedQuests = chapters.map((chapter) => ({
     ...chapter,
     quests: chapter.quests.map((quest) => {
       const top = Object.hasOwn(manifest.quests, quest.id) ? manifest.quests[quest.id] : undefined;
@@ -207,10 +247,21 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
       return { ...placed, place: { space: top.place.space, type: "wild" as const } };
     }),
   }));
+  const chapterQuests = listedQuests.map((chapter) => ({
+    ...chapter,
+    quests: chapter.quests.map((quest) =>
+      quest.dungeon
+        ? { ...quest, dungeon: withSkinWords(pack, quest.id, quest.dungeon, issues) }
+        : quest,
+    ),
+  }));
   const placements = placementsFrom(manifest);
   const bosses = bossesFrom(manifest);
   const start = startFrom(manifest);
-  const route = storyRouteOf(chapterQuests);
+  // The pack's own route (DEC-1043); an older Ruined Keep pack is known by its six quests.
+  const route = manifest.route
+    ? routeFromPack(manifest.route, chapterQuests)
+    : storyRouteOf(chapterQuests);
   return {
     narration: narrationFrom(pack),
     opening: openingFrom(pack, issues),
@@ -233,7 +284,6 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
           })),
           seals: sealDefs(pack, issues),
           ...(manifest.tower ? { towerUnlock: manifest.tower.unlock } : {}),
-          // DEC-967: The Ruined Keep's required quests and detours; no other story has a route.
           ...(route ? { route } : {}),
           foeLevel: {
             chapter1: tuning.setup.foe_level_by_chapter.chapter_1,

@@ -3,6 +3,7 @@ import type {
   DungeonEffects,
   DungeonType,
   PackItemBonus,
+  PackItemBoon,
   PackPlainScene,
 } from "@dark-tower/pack-core";
 import type { CaveRecord } from "../cave/record.ts";
@@ -99,6 +100,8 @@ export type QuestStore = {
   items: Record<string, string[]>;
   /** The pack's battle bonuses by item id (DEC-461, DEC-673). Absent when no item has one. */
   itemBonuses?: Record<string, PackItemBonus>;
+  /** What holding an item changes outside battle, by item id (DEC-1040). Absent when none does. */
+  itemBoons?: Record<string, PackItemBoon>;
   flags: string[];
   /** Applied effects in order, as `kind:detail`. */
   log: string[];
@@ -220,6 +223,7 @@ export const configureQuests = (
     chapter?: number;
     tuning?: Partial<QuestTuning>;
     itemBonuses?: Record<string, PackItemBonus>;
+    itemBoons?: Record<string, PackItemBoon>;
     towerEnd?: PlainScene;
   },
 ): QuestStore => {
@@ -227,6 +231,9 @@ export const configureQuests = (
   if (options.towerEnd) store.towerEnd = options.towerEnd;
   if (options.itemBonuses && Object.keys(options.itemBonuses).length > 0) {
     store.itemBonuses = options.itemBonuses;
+  }
+  if (options.itemBoons && Object.keys(options.itemBoons).length > 0) {
+    store.itemBoons = options.itemBoons;
   }
   if (options.defs) store.defs = options.defs;
   if (options.tombDefs && options.tombDefs.length > 0) store.tombDefs = options.tombDefs;
@@ -272,7 +279,12 @@ export type QuestPackData = {
   }>;
   scenes?: PackPlainScene[] | undefined;
   items?:
-    | Array<{ id: string; from?: object | undefined; bonus?: PackItemBonus | undefined }>
+    | Array<{
+        id: string;
+        from?: object | undefined;
+        bonus?: PackItemBonus | undefined;
+        boon?: PackItemBoon | undefined;
+      }>
     | undefined;
 };
 
@@ -322,12 +334,16 @@ export const questsFromPack = (
   bySpace: Record<string, string>;
   markersByChapter: Record<number, Record<string, string>>;
   itemBonuses: Record<string, PackItemBonus>;
+  itemBoons: Record<string, PackItemBoon>;
   towerEnd?: PlainScene;
 } => {
   const towerEnd = towerEndSceneFrom(story.scenes ?? []);
   const scenes = new Map((story.scenes ?? []).map((scene) => [scene.id, scene]));
   const itemBonuses = Object.fromEntries(
     (story.items ?? []).flatMap((item) => (item.bonus ? [[item.id, item.bonus] as const] : [])),
+  );
+  const itemBoons = Object.fromEntries(
+    (story.items ?? []).flatMap((item) => (item.boon ? [[item.id, item.boon] as const] : [])),
   );
   const defs: QuestDef[] = [];
   const dungeonDefs: DungeonDef[] = [];
@@ -375,6 +391,7 @@ export const questsFromPack = (
     bySpace: { ...(markersByChapter[first] ?? {}) },
     markersByChapter,
     itemBonuses,
+    itemBoons,
     ...(towerEnd ? { towerEnd } : {}),
   };
 };
@@ -411,6 +428,18 @@ export const chapterProgress = (
     .filter((d) => d.chapter === chapter)
     .map((d) => d.id);
   return { done: ids.filter((id) => store.done.includes(id)).length, total: ids.length };
+};
+
+/** Whether one of these heroes holds an item with this boon. */
+export const holdsBoon = (
+  play: PlayState,
+  heroIds: readonly string[],
+  boon: PackItemBoon,
+): boolean => {
+  const store = tryQuests(play);
+  return heroIds.some((hero) =>
+    (store?.items[hero] ?? []).some((item) => store?.itemBoons?.[item] === boon),
+  );
 };
 
 export const heroItems = (play: PlayState, heroId: string): string[] =>

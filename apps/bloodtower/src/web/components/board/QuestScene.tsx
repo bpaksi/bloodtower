@@ -72,7 +72,7 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
   // The Barrow reaches this scene only when its Tomb is won: the rewards and the end hook
   // (research/stories/ruined-keep/script.md).
   barrow: {
-    title: "The Barrow",
+    title: "The Keep Below",
     opening: [
       "The keep's gate hangs open. Steps go down under it, and the air that comes up is cold.",
     ],
@@ -81,6 +81,19 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
         "The last of the garrison falls. Its shield bears the crest the raiders scratched off: the Warden's.",
     },
     endHook: "You climb back into the daylight. The raiders were never only raiders.",
+  },
+  // Won in its Tomb, like The Barrow. #1387 moves these words to the pack.
+  "grain-cache": {
+    title: "The Sunken Grain Cache",
+    opening: [
+      "Under Utar's Barrows a stair drops into a cold cellar. Sealed sacks wait in the dark.",
+    ],
+    outcome: {
+      guardian:
+        "The tally ledger still bears an unbroken seal. Someone pays these raiders to hoard the grain intact.",
+    },
+    endHook:
+      "You climb out with the cart road open behind you. Egan's End can take the grain home.",
   },
   // The Shrine, The Lock and The Last Stand: research/stories/ruined-keep/script.md. The Last Stand
   // has no end hook in the script.
@@ -178,6 +191,7 @@ const QUEST_PAINTINGS: Record<string, string> = {
   "last-stand": "painting.quest-last-stand",
   lock: "painting.keep-sealed-door",
   barrow: "painting.ch2-the-keep",
+  "grain-cache": "painting.grain-cache",
 };
 
 /** The story pack's art for each quest item, by item id (UI-036). */
@@ -185,6 +199,7 @@ const ITEM_ART: Record<string, string> = {
   "tomas-map": "item.tomas-map",
   signet: "item.signet",
   "oath-blade": "item.oath-blade",
+  "quartermaster-lantern": "item.quartermaster-lantern",
 };
 
 const PAINTING_IMAGE: CSSProperties = {

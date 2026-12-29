@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { type RuntimeAsset, refsOf, type SourceAsset, speakersOf } from "./assets.ts";
 import type { PresentationSlots } from "./character.ts";
+import { type DungeonConfig, tombSkinRefs } from "./dungeon.ts";
 
 interface Closed {
   assets: Record<string, SourceAsset | RuntimeAsset>;
@@ -13,11 +14,25 @@ interface Closed {
       };
     }
   >;
-  quests: Record<string, { boss?: string | undefined; scene?: string | undefined }>;
+  quests: Record<
+    string,
+    {
+      boss?: string | undefined;
+      scene?: string | undefined;
+      dungeon?: DungeonConfig | undefined;
+    }
+  >;
   heroes?: Array<{ id: string; portrait: string; voice?: string | undefined }> | undefined;
   board?: { spaces: Record<string, unknown> } | undefined;
   chapters?:
-    | Array<{ id: string; quests: Array<{ id: string; boss?: string | undefined }> }>
+    | Array<{
+        id: string;
+        quests: Array<{
+          id: string;
+          boss?: string | undefined;
+          dungeon?: DungeonConfig | undefined;
+        }>;
+      }>
     | undefined;
   start?: { space?: string; assignments: Array<{ hero: string }> } | undefined;
   setup?:
@@ -82,10 +97,27 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
       }
     }
   }
+  /** A Tomb's words are captions of this pack (DEC-1043). */
+  const checkSkin = (path: (string | number)[], dungeon: DungeonConfig | undefined): void => {
+    for (const [field, ref] of dungeon ? tombSkinRefs(dungeon) : []) {
+      const at = [...path, "dungeon", "skin", field];
+      const asset = hasAsset(ref) ? pack.assets[ref] : undefined;
+      if (asset === undefined) missing(at, "asset", ref);
+      else if (asset.type !== "atomic" || asset.kind !== "caption" || asset.text === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: at,
+          message: `P2-2: the Tomb's ${field} names "${ref}", which is not a caption with words.`,
+        });
+      }
+    }
+  };
+  for (const [id, quest] of Object.entries(pack.quests)) checkSkin(["quests", id], quest.dungeon);
   const chapterQuestIds = new Set<string>();
   for (const [ci, chapter] of (pack.chapters ?? []).entries()) {
     for (const [qi, quest] of chapter.quests.entries()) {
       chapterQuestIds.add(quest.id);
+      checkSkin(["chapters", ci, "quests", qi], quest.dungeon);
       if (quest.boss !== undefined && !hasCharacter(quest.boss)) {
         missing(["chapters", ci, "quests", qi, "boss"], "character", quest.boss);
       }
