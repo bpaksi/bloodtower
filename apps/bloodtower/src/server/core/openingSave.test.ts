@@ -178,6 +178,7 @@ describe("the opening across a restart (#1384)", () => {
   it.each(["go-on-without", "quit-story"])(
     "a Skip that pauses for the Tower still saves past the dropped stair: %s (#1479)",
     async (leave) => {
+      const prompt = leave === "quit-story" ? "quit" : "go-without";
       let calibrated = true;
       const host = table({}, (tower) => ({
         ...tower,
@@ -208,7 +209,9 @@ describe("the opening across a restart (#1384)", () => {
       expect(JSON.parse(atPause?.stateJson ?? "{}")).toMatchObject({
         openingIndex: OPENING_MOMENTS.length,
       });
-      await firstSeat.act(`pause-${first.state().pauseSerial}-${leave}`, leave);
+      await firstSeat.act(`pause-${first.state().pauseSerial}-${prompt}`, leave);
+      // A press with a wrong id is ignored, and the pause stays up.
+      expect(first.state().screen).toBe(leave === "quit-story" ? "session" : "play");
       await endWaits(host, first);
       if (leave === "go-on-without") await quit(firstSeat);
 
