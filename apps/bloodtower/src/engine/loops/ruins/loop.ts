@@ -139,8 +139,9 @@ export const ruinsPressesOf = (
     case "ruins": {
       const known = hpKnown(play, heroIds);
       return [
+        // A point may hide a trap, which needs every hero's hit points: none is searched without.
         ...config.points.flatMap((point, at) =>
-          record.searched.includes(point.id) ? [] : [{ verb: "search", arg: String(at) }],
+          known && !record.searched.includes(point.id) ? [{ verb: "search", arg: String(at) }] : [],
         ),
         ...(known ? [{ verb: "try" }] : []),
         ...(known && nextFact(puzzle, record, "hint") ? [{ verb: "hint" }] : []),

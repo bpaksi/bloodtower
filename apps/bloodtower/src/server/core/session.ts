@@ -1023,8 +1023,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     // later follow-up in the same apply carries none.
     // Tested in `acked.test.ts`: a single forwarded follow-up (`tower-result`) bumps `acked`
     // exactly once, even when that follow-up throws.
-    // Not tested: two forwarding outcomes in one `apply()` — no public `CoreSession` flow emits
-    // more than one today.
+    // Not tested: two forwarding outcomes in one `apply()`. Wake the vault (#1421) emits one drum
+    // result per drum it turns, so only the first of them takes the ack.
     let forwardedAck = false;
     const forwardAck = (): string | undefined => {
       const next = ack?.forward();

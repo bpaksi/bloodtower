@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlayState } from "../chapter/playState.ts";
+import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import {
   again,
   atQuest,
@@ -119,6 +120,19 @@ describe("ruins: searching", () => {
     expect(scene(table)?.view).toBe("trap");
     table = endWait(table);
     expect(scene(table)?.view).toBe("ruins");
+  });
+
+  it("offers only Leave while a hero's hit points are unknown", () => {
+    const set = (play: PlayState) => {
+      const clock = ensureClock(play);
+      const { hp: _unknown, ...sheet } = heroSheet(clock, "hero-a");
+      setHeroSheet(play, "hero-a", sheet);
+    };
+    const table = enter(atQuest(ruins(), { set }));
+    expect(scene(table)?.points.map((point) => point.promptId)).toEqual([null, null, null, null]);
+    expect(scene(table)?.try).toBeNull();
+    expect(scene(table)?.hpUnknown).toBe(true);
+    expect(offered(table, "--leave")).toBeDefined();
   });
 
   it("refuses a stale press", () => {
