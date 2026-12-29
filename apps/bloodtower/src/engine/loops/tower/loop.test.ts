@@ -851,3 +851,59 @@ describe("C5/07 EV-14 The Warden's room panel", () => {
     expect(verbs(restored)).toEqual(["fight", "retreat"]);
   });
 });
+
+describe("#1146 the Last Stand's softening is The Warden's first meeting's alone (DEC-969)", () => {
+  const handTurn = (state: ShellState, groupId: string): ShellState => {
+    const next: GroupTurnLocal = {
+      groupId,
+      movesLeft: 3,
+      awaitingPress: false,
+      encounterPending: false,
+      landedOnBuildingWithNoMoves: false,
+    };
+    state.loops.stack = [
+      { loopId: "group-turn", phase: "body", local: next, finishing: false },
+    ] as ShellState["loops"]["stack"];
+    state.offered = [];
+    refreshOffersAfterRestore(state);
+    return state;
+  };
+
+  it("is not granted to another group after the first retreated from him", () => {
+    const start = build({ rooms: ["guard", "guard"] });
+    const play = playOf(start);
+    ensureQuests(play).log.push("battle-won:last-stand");
+    const first = play.groups[0];
+    if (!first) throw new Error("no group");
+    play.groups = [
+      { ...first, heroIds: ["hero-a"] },
+      { ...first, id: "second", heroIds: ["hero-b"], order: first.order + 1 },
+    ];
+    for (const id of ["hero-a", "hero-b"]) {
+      const sheet = heroSheet(ensureClock(play), id);
+      setHeroSheet(play, id, { ...sheet, hp: { hp: 200, max: 200 } });
+    }
+    start.holdings = { "hero-a": "pad-1", "hero-b": "pad-1" };
+    // Every room below The Warden's is cleared before the first group goes in.
+    record(start).cleared = record(start)
+      .levels.flatMap((rooms, level) =>
+        rooms.map((kind, room) => ({ kind, key: `${level}-${room}` })),
+      )
+      .filter((room) => room.kind !== "warden")
+      .map((room) => room.key);
+
+    let state = press(enter(start), "--open");
+    state = press(state, "--fight");
+    expect(battle(state)?.battle.opening).toBeDefined();
+    for (let turns = 0; turns < 20 && !offered(state, "--retreat"); turns += 1) {
+      state = endWait(state);
+    }
+    state = press(state, "--retreat");
+    for (let turns = 0; turns < 20 && battle(state); turns += 1) state = endWait(state);
+    expect(Object.values(record(state).standing)[0]?.boss).toBeDefined();
+
+    state = press(enter(handTurn(state, "second")), "--fight");
+    expect(battle(state)?.groupId).toBe("second");
+    expect(battle(state)?.battle.opening).toBeUndefined();
+  });
+});

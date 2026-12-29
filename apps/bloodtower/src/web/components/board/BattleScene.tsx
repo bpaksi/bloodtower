@@ -4,7 +4,7 @@ import type { BattleScene as Scene, StageRoomView } from "bloodtower-protocols";
 import { useEffect, useRef, useState } from "react";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
-import { attackWords, firstStrikeWords } from "../../lib/battleWords.ts";
+import { attackWords, firstStrikeWords, lastStandWords } from "../../lib/battleWords.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { BattleReward } from "./BattleReward";
@@ -27,6 +27,8 @@ export const BATTLE_COPY = {
   spellCut: (cut: number) => `Spells cut ${cut}.`,
   wardBlocked: (hero: string, spell: string) => `The Ward blocked ${hero}'s ${spell}.`,
   shields: (guard: string, heroes: string) => `${guard} shields ${heroes}.`,
+  /** DEC-969: on the lost round whose blow the reward lightened. */
+  softened: "The Last Stand softened the Warden's blow.",
   bold: "Bold",
   onGuard: "On guard",
   /** DEC-312: the rough read of the round, a word and never a percent. */
@@ -136,6 +138,7 @@ export const beatDetails = (scene: Scene): Line[] => {
     const shielded = beat.shieldedHeroIds.map((id) => nameOf(scene, id));
     line("shield", BATTLE_COPY.shields(nameOf(scene, beat.heroId), joinNames(shielded)));
   }
+  if (beat.softened) line("softened", BATTLE_COPY.softened);
   // A spell kill's own line already gives the cut.
   if (beat.spellCut && !beat.bySpell) line("spells", BATTLE_COPY.spellCut(beat.spellCut));
   if (beat.wardCancelled) {
@@ -386,6 +389,7 @@ export function BattleScene({
   const lines = stepLines(scene);
   const attack = scene.attack ? attackWords(scene.attack, Boolean(scene.foe.boss)) : null;
   const firstStrike = firstStrikeWords(scene);
+  const lastStand = lastStandWords(scene);
   const odds =
     scene.odds && !scene.beat ? (
       <p className="bt-foe-odds" data-battle-odds={scene.odds}>
@@ -442,6 +446,8 @@ export function BattleScene({
             ) : (
               odds
             )}
+            {/* @bt-visual-ignore: the Last Stand's reward is optional copy over the first attack */}
+            {lastStand ? <p data-last-stand={scene.lastStand?.opener}>{lastStand}</p> : null}
             {/* @bt-visual-ignore: the first strike is optional copy over the first choice */}
             {firstStrike ? (
               <div className="bt-battle-stance" data-stance={scene.firstStrike?.by}>

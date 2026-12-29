@@ -49,3 +49,20 @@ export const firstStrikeWords = (scene: BattleScene): string | null => {
     .map((row) => `${name(row.heroId)} loses ${row.hit}`)
     .join(", ")}.`;
 };
+
+/** DEC-969: the Last Stand's reward on the TV, while it waits for the opening attack. */
+export const lastStandWords = (scene: BattleScene): string | null => {
+  const reward = scene.lastStand;
+  if (!reward) return null;
+  const off = reward.hitPointsOff;
+  switch (reward.opener) {
+    case "coming":
+      return `The Last Stand held. Fight, and his first blow is up to ${off} hit points lighter.`;
+    case "softened":
+      return `The Last Stand held: this blow is up to ${off} hit points lighter.`;
+    case "held":
+      return "The Last Stand holds until the Warden's first blow.";
+    case "wasted":
+      return "The Warden opens without a blow. The Last Stand's protection is spent.";
+  }
+};
