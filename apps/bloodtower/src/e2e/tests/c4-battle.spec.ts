@@ -1,28 +1,34 @@
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { holdHeroesFromTest } from "./support/acceptance.ts";
 import {
   attackAll,
   attackButton,
   battleBeat,
   battleSeed,
+  captionOverlaps,
   checkHelp,
   closeAll,
   expectToolbar,
   fightAndAttack,
   finishBattleEnd,
   type Game,
+  ipadOverflow,
   padsOf,
   playToBattle,
   pressEventFight,
+  pressStrike,
   quitToSession,
   reachEvent,
   reportNarrationEnded,
   resumeGame,
   shoot,
   startGame,
+  strikeButton,
+  takeBattleErrors,
   tick,
   WAIT_MS,
 } from "./support/battle.ts";
-import { act, deviceMain, holdsFor } from "./support/device.ts";
+import { act, actOn, deviceMain, holdsFor } from "./support/device.ts";
 import { measureMockup } from "./support/mockupDiff.ts";
 
 /**
@@ -32,6 +38,15 @@ import { measureMockup } from "./support/mockupDiff.ts";
  */
 
 const HOLD_MS = 400;
+
+// The TV is tapped once before a game, so its sounds may play. The shared config refuses every
+// play() without a gesture (for the sound specs), which here would log `audio-start-refused`.
+test.use({ launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] } });
+
+// #1404: no test here may leave a console error, a page error or a host log error behind.
+test.afterEach(() => {
+  expect(takeBattleErrors()).toEqual([]);
+});
 /** The board against a state of the C4/09 mockup. */
 const compare = (browser: Browser, testInfo: TestInfo, board: Page, tab: string, name: string) =>
   measureMockup(browser, testInfo, board, {
@@ -592,10 +607,7 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       await expect(deviceMain(pad)).toHaveAttribute("data-paused", "false");
       await expectToolbar(pad);
     } finally {
-      if (resumed) {
-        await resumed.context.close();
-        await resumed.session.host.close();
-      }
+      if (resumed) await closeAll(resumed);
     }
   });
 
@@ -636,10 +648,7 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       await expect(strength(board)).toHaveAttribute("data-foe-strength", wounds ?? "");
       await expect(pad.locator('[data-hero-picker="hero-a"][data-picked="true"]')).toBeVisible();
     } finally {
-      if (resumed) {
-        await resumed.context.close();
-        await resumed.session.host.close();
-      }
+      if (resumed) await closeAll(resumed);
     }
   });
 });
@@ -698,6 +707,194 @@ test.describe("C4/09 the hit and victory cues (CUE-010) with the tower", {
       );
     } finally {
       await closeAll(game);
+    }
+  });
+});
+
+/** The TV keeps its captions off the heroes and each iPad page fits (#1404). */
+const expectLayout = async (game: Game, state: string) => {
+  await expect
+    .poll(async () => (await captionOverlaps(game.board)).faults, {
+      message: `TV captions at ${state}`,
+      timeout: WAIT_MS,
+    })
+    .toEqual([]);
+  const { captions, heroes } = await captionOverlaps(game.board);
+  expect(captions, `TV captions drawn at ${state}`).toBeGreaterThan(0);
+  expect(heroes, `TV heroes drawn at ${state}`).toBeGreaterThan(0);
+  for (const page of padsOf(game)) {
+    await expect
+      .poll(() => ipadOverflow(page), { message: `iPad at ${state}`, timeout: WAIT_MS })
+      .toBe(0);
+  }
+};
+
+const fightChoice = (pad: Page) => pad.locator('main.bt-device button[data-prompt-id$="--fight"]');
+
+test.describe("#1404 the battle UI regression", { tag: "@ipad-only" }, () => {
+  for (const heroes of [2, 4] as const) {
+    test(`layout with ${heroes} heroes: choice, picks, Strike, result and the win`, async ({
+      browser,
+    }, testInfo) => {
+      test.setTimeout(480_000);
+      // Two rounds: the first is lost, the second takes the last strength.
+      const game = await playToBattle(browser, testInfo, {
+        seed: battleSeed(`layout-${heroes}`, "~test-battle:wounds=1+rolls=lw+step=no+cards=claw-1"),
+        heroes,
+      });
+      const { board, pad } = game;
+      try {
+        await expectLayout(game, "choice");
+        await actOn(pad, fightChoice(pad));
+        await expectLayout(game, "picks");
+        const attacks = pad.locator('main.bt-device button[data-prompt-id$="--attack"]');
+        for (let left = heroes; left > 0; left -= 1) await actOn(pad, attacks.first());
+        await expect(strikeButton(pad)).toBeVisible({ timeout: WAIT_MS });
+        await expectLayout(game, "Strike");
+        await pressStrike(game);
+        await expect(board.locator('[data-battle-beat="round-lost"]')).toBeVisible({
+          timeout: WAIT_MS,
+        });
+        await expectLayout(game, "a lost round");
+        tick(game, 4_100);
+        await expect(prompt(board)).toHaveText("Fight or Retreat?", { timeout: WAIT_MS });
+        await expectLayout(game, "the next choice");
+        await fightAndAttack(game);
+        await expect(board.locator('[data-battle-beat="round-won"]')).toBeVisible({
+          timeout: WAIT_MS,
+        });
+        await expectLayout(game, "a won round");
+        await finishBattleEnd(game);
+        await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+      } finally {
+        await closeAll(game);
+      }
+    });
+  }
+
+  for (const heroes of [3, 4] as const) {
+    test(`a short shared iPad with ${heroes} heroes asks one hero at a time and fits`, async ({
+      browser,
+    }, testInfo) => {
+      test.setTimeout(480_000);
+      const game = await playToBattle(browser, testInfo, {
+        seed: battleSeed(`fallback-${heroes}`),
+        heroes,
+      });
+      const { pad } = game;
+      try {
+        // Narrower than two hands need (an iPad in Split View).
+        await pad.setViewportSize({ width: 690, height: 1024 });
+        await actOn(pad, fightChoice(pad));
+        const hands = pad.locator("main.bt-device [data-hero-picker]");
+        const attack = pad.locator('main.bt-device button[data-prompt-id$="--attack"]');
+        for (let left = heroes; left > 0; left -= 1) {
+          await expect(attack).toHaveCount(1, { timeout: WAIT_MS });
+          await expect(pad.locator("main.bt-device [data-hands]")).toHaveCount(0);
+          await expect.poll(() => ipadOverflow(pad)).toBe(0);
+          await actOn(pad, attack);
+        }
+        await expect(strikeButton(pad)).toBeVisible({ timeout: WAIT_MS });
+        await expect(hands).toHaveCount(heroes);
+        await expect.poll(() => ipadOverflow(pad)).toBe(0);
+        await pressStrike(game);
+      } finally {
+        await closeAll(game);
+      }
+    });
+  }
+
+  test("DEC-680: a covered retreat asks the guard on their iPad and shows the retreat", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed(
+        "covered",
+        "~test-virtue-ids:hero-a=guard~test-battle:level=2+step=no+cards=claw-1",
+      ),
+    });
+    const { board, pad } = game;
+    try {
+      await actOn(pad, pad.locator('main.bt-device button[data-prompt-id$="--retreat"]'));
+      await expect(pad.locator('[data-retreat-guard="hero-a"]')).toBeVisible({ timeout: WAIT_MS });
+      await expect.poll(() => ipadOverflow(pad)).toBe(0);
+      await actOn(pad, pad.locator('main.bt-device button[data-prompt-id$="--yes"]'));
+      await expect(board.locator('[data-battle-beat="retreat"]')).toBeVisible({
+        timeout: WAIT_MS,
+      });
+      await expectLayout(game, "the retreat");
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("DEC-643: a spell takes the last strength with no Strike, then the gold is paid", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(420_000);
+    const game = await playToBattle(browser, testInfo, {
+      seed: battleSeed("finisher", "~test-battle:wounds=4+step=no"),
+    });
+    const { board, pad } = game;
+    try {
+      await actOn(pad, fightChoice(pad));
+      for (const heroId of ["hero-a", "hero-c", "hero-d"]) {
+        await actOn(pad, attackButton(pad, heroId));
+      }
+      await pad.locator('[data-hero-picker="hero-b"] [data-battle-cast]').click();
+      await actOn(pad, pad.locator('main.bt-device button[data-prompt-id$="--spell-lightning"]'));
+      await expect(result(board)).toBeVisible({ timeout: WAIT_MS });
+      await expect(strikeButton(pad)).toHaveCount(0);
+      await finishBattleEnd(game);
+      await expect(scene(board)).toHaveCount(0, { timeout: WAIT_MS });
+      // A level-1 win pays 2 gold to the group.
+      await pad.locator('[data-action="menu"]').click();
+      await pad.locator('[data-menu] button[data-gear-item="current-party"]').click();
+      const gold = board.locator(
+        '[data-panel="current-party"] [data-hero]:not([data-holder=""]) [data-gold]',
+      );
+      await expect(gold).toHaveCount(4, { timeout: WAIT_MS });
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("the horn plays once: not again after a pause, nor after a Continue", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(600_000);
+    const seed = battleSeed("horn");
+    const game = await playToBattle(browser, testInfo, { seed, layout: "two-pads" });
+    const { databasePath } = game.session;
+    const horn = (board: Page) => board.locator('audio[data-battle-cue="snd.battle_start"]');
+    try {
+      const pad2 = game.pad2;
+      if (!pad2) throw new Error("This game has no second iPad.");
+      await expect(horn(game.board)).toHaveAttribute("data-cue-plays", "1", { timeout: WAIT_MS });
+      // A dropped iPad pauses the game; its return unpauses it.
+      const url = pad2.url();
+      await pad2.goto("about:blank");
+      await expect(game.board.locator("[data-tower-quiet]")).toBeVisible({ timeout: WAIT_MS });
+      await pad2.goto(url);
+      // DEC-953: the pause picks heroes again; the last one taken ends it.
+      await holdHeroesFromTest(pad2, ["hero-d"]);
+      await expect(scene(game.board)).toBeVisible({ timeout: WAIT_MS });
+      await holdsFor(HOLD_MS, () =>
+        expect(horn(game.board)).toHaveAttribute("data-cue-plays", "1"),
+      );
+      await quitToSession(game.pad);
+    } finally {
+      await closeAll(game);
+    }
+    const resumed = await resumeGame(browser, testInfo, { databasePath, seed });
+    try {
+      await expect(scene(resumed.board)).toBeVisible({ timeout: WAIT_MS });
+      await holdsFor(HOLD_MS, () =>
+        expect(horn(resumed.board)).toHaveAttribute("data-cue-plays", "0"),
+      );
+    } finally {
+      await closeAll(resumed);
     }
   });
 });
