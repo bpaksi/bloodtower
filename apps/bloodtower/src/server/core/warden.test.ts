@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
+import * as battlePlay from "../../engine/loops/battle/play.ts";
 import { type BattleLocal, battleSceneOf } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
-import { ensureClock } from "../../engine/loops/day/clock.ts";
+import { ensureClock, heroSheet } from "../../engine/loops/day/clock.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
 import { activeOutcome, isOnOutcome, openOutcomeWait } from "../../engine/loops/game/loop.ts";
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { enterWithoutEvents } from "../../engine/loops/session/enterKit.ts";
+import { bindShellState, clearShellState } from "../../engine/loops/session/shellRef.ts";
 import { initialShellState, type ShellState } from "../../engine/loops/session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
@@ -88,8 +90,8 @@ const endWaits = (start: ShellState): ShellState => {
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d"];
 
 /** Pick story to the first group turn: four heroes in one group, one iPad each. */
-const toDayOne = (markers: string): ShellState => {
-  const hp = `~test-hp:${HEROES.map((id) => `${id}=60/60`).join(",")}`;
+const toDayOne = (markers: string, hitPoints = "60/60"): ShellState => {
+  const hp = `~test-hp:${HEROES.map((id) => `${id}=${hitPoints}`).join(",")}`;
   const seed = `c502-ev09${hp}${markers}~test-seat-together`;
   let state = stepShell(initialShellState({ sessionId: "s", seed, stories: catalog.stories }), {
     kind: "start-session",
@@ -709,5 +711,270 @@ describe("#463 the last choice's voiced lines (C5/09 last-choice.line, tie.line)
       narration: { lines: state.play.content.narration.lines, clips: [] },
     };
     expect(lastChoice(state)?.line).toBeUndefined();
+  });
+});
+
+/** #1404: the Battle & encounter UI scenarios, through the same step shell on the real packs. */
+
+const clockOf = (state: ShellState) => {
+  if (!state.play) throw new Error("There is no running game.");
+  return ensureClock(state.play);
+};
+const sheetOf = (state: ShellState, heroId: string) => heroSheet(clockOf(state), heroId);
+const logRows = (state: ShellState, kind: string) =>
+  battle(state).battle.log.filter((row) => row.kind === kind);
+const inBattle = (state: ShellState) => state.loops.stack.some((row) => row.loopId === "battle");
+
+/** A foes event in the wild on day one: the first group's turn ends, then Fight at the event. */
+const toOutdoor = (markers: string, hitPoints = "9/9"): ShellState => {
+  const state = toDayOne(`~test-event:foes~test-at:N-the-tundra${markers}`, hitPoints);
+  const end = open(state).find((row) => row.actionId === "end-turn");
+  if (!end) throw new Error("The first group cannot end its turn.");
+  return press(press(state, end.promptId), "--fight");
+};
+
+/** Ends the battle's beats, and takes nothing by hand, until it leaves the stack. */
+const toTheDay = (start: ShellState): ShellState => {
+  let state = start;
+  for (let turns = 0; turns < 8 && inBattle(state); turns += 1) state = endOne(state);
+  return state;
+};
+
+/** The same outdoor frame, entered again as the battle of a Tomb room with its stance (DEC-607). */
+const asBarrowRoom = (
+  state: ShellState,
+  stance: "bold" | "on-guard",
+  script: { cards?: string[]; rolls?: boolean[] } = {},
+): ShellState => {
+  const frame = state.loops.stack.find((row) => row.loopId === "battle");
+  const groupId = state.play?.groups[0]?.id;
+  if (!frame || !state.play || !groupId) throw new Error("There is no battle to enter again.");
+  bindShellState(state);
+  try {
+    // The first entry consumed the test seed's battle part, so the second is given its own.
+    state.play.testBattle = { level: 2, stepUp: false, ...script };
+    state.play.childInput = {
+      kind: "battle",
+      groupId,
+      canRetreat: true,
+      disaster: false,
+      tomb: { stance, guardianOf: "barrow", usedSpells: {}, fight: "barrow:1" },
+    };
+    frame.local = battlePlay.battleLoop.enter({} as never);
+  } finally {
+    clearShellState();
+  }
+  refreshOffersAfterRestore(state);
+  return state;
+};
+
+describe("#1404 the outdoor fight", () => {
+  it("a won round that fells the foe pays its gold to the group, split", () => {
+    let state = toOutdoor("~test-battle:wounds=1+rolls=w");
+    const before = HEROES.reduce((sum, id) => sum + (sheetOf(state, id).gold ?? 0), 0);
+    state = allAttack(state);
+    state = toTheDay(state);
+    expect(inBattle(state)).toBe(false);
+    const after = HEROES.reduce((sum, id) => sum + (sheetOf(state, id).gold ?? 0), 0);
+    expect(after - before).toBe(2);
+  });
+
+  it("DEC-680: a covered retreat asks the guard first and the guard takes the hit", () => {
+    let state = toOutdoor("~test-virtue-ids:hero-a=guard~test-battle:level=2+step=no+cards=claw-1");
+    state = press(state, "--retreat");
+    expect(battle(state).battle.node).toBe("retreat-guard");
+    state = press(state, "--yes", "ipad-0");
+    const rows = logRows(state, "battle.last-attack");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.data).toMatchObject({ heroId: "hero-a", guarded: true });
+    expect(battle(state).battle.result?.kind).toBe("retreated");
+    // A guarded hit is a quarter to half of the level's 2, rounded up (DEC-556).
+    expect(sheetOf(state, "hero-a").hp?.hp).toBe(8);
+    for (const id of HEROES.slice(1)) expect(sheetOf(state, id).hp?.hp).toBe(9);
+  });
+
+  it("DEC-643: a spell that takes the last strength asks no Strike and rolls nothing", () => {
+    let state = toOutdoor("~test-battle:wounds=4");
+    state = press(state, "--fight");
+    for (const id of HEROES.filter((hero) => hero !== "hero-b")) state = act(state, id, "attack");
+    state = act(state, "hero-b", "spell-lightning");
+    expect(battle(state).battle.node).toBe("closed");
+    expect(battle(state).battle.log.map((row) => row.kind)).not.toContain("round.strike-ready");
+    expect(logRows(state, "round.card")).toEqual([]);
+    expect(battle(state).battle.result?.kind).toBe("won");
+    expect(sceneNow(state)?.beat).toMatchObject({ kind: "round-won", bySpell: true });
+  });
+});
+
+describe("#1404 the Barrow door", () => {
+  const outdoor = (hitPoints = "9/9") => toOutdoor("~test-battle:level=2+step=no", hitPoints);
+
+  it("Bold: the party's first strike cuts 1 before the first choice", () => {
+    const state = asBarrowRoom(outdoor(), "bold");
+    const { wounds } = sceneFoe(state);
+    expect(logRows(state, "battle.stance")[0]?.data).toMatchObject({ stance: "bold", cut: 1 });
+    expect(wounds).toBe(battle(state).battle.foe.wounds);
+    expect(sceneNow(state)?.firstStrike).toMatchObject({ by: "party" });
+    expect(sceneNow(state)?.stage).toBe("choice");
+  });
+
+  it("On guard: the foe strikes first, and one hero's hit points are already down", () => {
+    const state = asBarrowRoom(outdoor(), "on-guard", { cards: ["claw-1"] });
+    expect(sceneNow(state)?.firstStrike).toMatchObject({ by: "foe" });
+    const lost = HEROES.map((id) => 9 - (sheetOf(state, id).hp?.hp ?? 9)).filter((hp) => hp > 0);
+    expect(lost).toEqual([2]);
+    expect(sceneNow(state)?.stage).toBe("choice");
+  });
+
+  it("a Guard shields the party from Sweep: only the guard is hurt", () => {
+    let state = asBarrowRoom(
+      toOutdoor("~test-virtue-ids:hero-a=guard~test-battle:level=2+step=no"),
+      "bold",
+      { cards: ["sweep"], rolls: [false] },
+    );
+    state = press(state, "--fight");
+    state = act(state, "hero-a", "guard");
+    for (const id of HEROES.slice(1)) state = act(state, id, "attack");
+    expect(sceneNow(state)?.beat).toMatchObject({
+      kind: "round-lost",
+      guarded: true,
+      shieldedHeroIds: ["hero-b", "hero-c", "hero-d"],
+    });
+    for (const id of HEROES.slice(1)) expect(sheetOf(state, id).hp?.hp).toBe(9);
+    expect(sheetOf(state, "hero-a").hp?.hp).toBeLessThan(9);
+  });
+});
+
+/*
+ * DEC-1011 (#1224, not built yet): a landed Magic or Humanoid card moves its skull at once. These
+ * lock in today's behaviour; #1224 replaces the "no message after the battle" half.
+ */
+describe("#1404 the Tower gate: the skulls a Magic or Humanoid card costs, as they stand today", () => {
+  for (const linked of [false, true]) {
+    for (const trait of ["magic", "humanoid"] as const) {
+      it(`${trait} with ${linked ? "the Tower linked" : "no Tower"}: one skull leaves the reserve`, () => {
+        let state = toOutdoor(`~test-battle:level=4+step=no+rolls=l+cards=trait-${trait}`, "20/20");
+        if (linked) state = tower(state);
+        const before = clockOf(state).supply;
+        const tonight = clockOf(state).night.battle;
+        state = allAttack(state);
+        const [row] = logRows(state, "round.trait");
+        expect(row?.data).toMatchObject({
+          effect: trait === "magic" ? "skull" : "building-skull",
+          applied: true,
+          lost: false,
+        });
+        expect(clockOf(state).supply).toBe(before - 1);
+        // Only a Magic skull goes through the Tower, which senses it as the battle's, not tonight's.
+        expect(clockOf(state).night.battle - tonight).toBe(linked && trait === "magic" ? 1 : 0);
+        // Without the Tower the game places it itself; with it, where it stands is the table's.
+        expect(typeof row?.data.spaceId).toBe(linked ? "object" : "string");
+      });
+    }
+  }
+});
+
+describe("#1404 The Warden's cuts and hits", () => {
+  const warden = (markers: string) =>
+    meetTheWarden(
+      toDayOne(`~test-event:none~test-at:N-tower-scar-desert~test-tower-warden${markers}`),
+    );
+
+  it("the Ward cancels the cheaper spell, whichever hero picked first", () => {
+    let state = press(warden("~test-battle:rolls=w"), "--fight");
+    state = act(state, "hero-c", "spell-magic_missile");
+    state = act(state, "hero-b", "spell-lightning");
+    state = act(state, "hero-a", "attack");
+    state = act(state, "hero-d", "attack");
+    expect(logRows(state, "round.spells")[0]?.data).toMatchObject({
+      total: 4,
+      cancelled: { heroId: "hero-c", spell: "magic_missile" },
+    });
+    expect(battle(state).battle.foe.wardUsed).toBe(true);
+  });
+
+  for (const [phase, wounds, rolls] of [
+    [1, 19, "l"],
+    // A won round cuts 4 across the next line, then the lost round lands his Claw.
+    [2, 16, "wl"],
+    [3, 10, "wl"],
+  ] as const) {
+    it(`phase ${phase}: Crushing blow adds ${phase} to a Claw of his level`, () => {
+      let state = warden(`~test-battle:wounds=${wounds}+rolls=${rolls}+cards=claw-1.claw-2`);
+      if (rolls === "wl") state = allAttack(state);
+      expect(sceneFoe(state).boss).toMatchObject({ phase, crushing: phase });
+      // A phase shuffles its Rend into the draw pile, so the Claw is put back on top.
+      const { deck, deckPos } = battle(state).battle;
+      deck.splice(deckPos, 0, "claw-1");
+      state = allAttack(state);
+      expect(logRows(state, "hero.hit").at(-1)?.data).toMatchObject({ amount: 5 + phase });
+    });
+  }
+});
+
+describe("#1404 the edges: falls, losses, the horn", () => {
+  const fell = "~test-battle:level=3+step=no+rolls=llllllll+cards=claw-1.claw-2.claw-3.claw-4";
+
+  it("DEC-119: a party that falls in the wild comes back; the game is not lost", () => {
+    let state = toOutdoor(fell, "1/9");
+    for (let round = 0; round < 6 && sceneNow(state)?.beat?.kind !== "fall"; round += 1) {
+      state = fightRound(state);
+      if (sceneNow(state)?.beat?.kind === "round-lost") state = endOne(state);
+    }
+    expect(battle(state).battle.result?.kind).toBe("fallen");
+    expect(clockOf(state).outcome).toBeNull();
+    for (const id of HEROES) {
+      expect(sheetOf(state, id).hp?.hp).toBe(1);
+      expect(sheetOf(state, id).corruptions).toBe(1);
+    }
+  });
+
+  it("DEC-956: the same fall inside the Tower loses the game", () => {
+    let state = meetTheWarden(
+      toDayOne(
+        "~test-event:none~test-at:N-tower-scar-desert~test-tower-warden~test-battle:rolls=llllllll",
+        "1/9",
+      ),
+    );
+    for (let round = 0; round < 6 && !clockOf(state).outcome; round += 1) state = allAttack(state);
+    expect(clockOf(state).outcome).toMatchObject({ lost: true, reason: "tower" });
+  });
+
+  it("a third corruption loses the game on the fall that gives it", () => {
+    let state = toOutdoor(`~test-corruption:hero-a=2${fell}`, "1/9");
+    for (let round = 0; round < 6 && !clockOf(state).outcome; round += 1) state = allAttack(state);
+    expect(clockOf(state).outcome).toMatchObject({ lost: true, reason: "corruption" });
+    expect(sheetOf(state, "hero-a").corruptions).toBe(3);
+  });
+
+  it("an emptied skull reserve mid-battle loses at once", () => {
+    let state = toOutdoor(
+      "~test-supply:1~test-battle:level=4+step=no+rolls=l+cards=trait-magic",
+      "20/20",
+    );
+    state = allAttack(state);
+    expect(clockOf(state).supply).toBe(0);
+    expect(clockOf(state).outcome).toMatchObject({ lost: true, reason: "skulls" });
+    expect(open(state).filter((row) => row.actionId === "battle")).toEqual([]);
+  });
+
+  it("the horn: one per battle, none on a restart, a new id for a second battle the same day", () => {
+    const horns = () => cues().filter((cue) => cue === "sound 37").length;
+    towerSent.length = 0;
+    let state = toDayOne("~test-event:foes~test-at:N-the-tundra~test-battle:wounds=30+rolls=w");
+    state = tower(state);
+    const end = open(state).find((row) => row.actionId === "end-turn");
+    if (!end) throw new Error("The first group cannot end its turn.");
+    state = press(press(state, end.promptId), "--fight");
+    const first = sceneNow(state)?.battleId;
+    expect(horns()).toBe(1);
+    // A restart (Continue) and a whole round send no second horn and keep the same battle.
+    state = tower(restart(state));
+    state = endWaits(allAttack(state));
+    expect(horns()).toBe(1);
+    expect(sceneNow(state)?.battleId).toBe(first);
+    const again = sceneNow(asBarrowRoom(state, "bold"))?.battleId;
+    expect(again).not.toBe(first);
+    towerSent.length = 0;
   });
 });
