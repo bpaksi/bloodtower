@@ -449,9 +449,10 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
     // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
     applyTowerTestSeed(next.play, next.seed, next.seed);
   }
+  // A story with no opening goes from the last setup press to the table: that press saves day 1.
   if (
     next.openingIndex !== beforeOpening &&
-    openingActiveIndex(next.openingIndex) &&
+    (openingActiveIndex(next.openingIndex) || beforeOpening < 0) &&
     next.activeGameId
   ) {
     requestCheckpoint(next.activeGameId, 1);

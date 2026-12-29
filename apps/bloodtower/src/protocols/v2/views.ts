@@ -1963,8 +1963,10 @@ export const boardViewPayloadSchema = z
     chance: chanceSchema.nullable().optional(),
     /** The setup list the table is on (DEC-1010). */
     setupList: setupListSchema.optional(),
-    /** The opening ends where the heroes stand together, so its last picture is that place. */
-    opensTogether: z.literal(true).optional(),
+    /** The cold open's Party Ledger (DEC-1038): the starting purse, null when unknown. */
+    openingLedger: z
+      .strictObject({ purse: z.number().int().min(0).max(9999).nullable() })
+      .optional(),
     /** The first-move line and who moves first, until that group moves (DEC-963). */
     firstMove: z
       .strictObject({ line: firstMoveLineSchema, group: z.string().min(1).max(400) })

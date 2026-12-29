@@ -1,8 +1,11 @@
 import {
-  OPENING_MOMENTS,
+  COLD_OPEN_MOMENTS,
+  isColdOpenMomentId,
   OPENING_PLACEHOLDER,
   OPENING_SKIP_PROMPT,
+  type OpeningMomentId,
   openingActiveIndex,
+  openingMoments,
 } from "../../../protocols/opening.ts";
 import {
   AUTO_ADVANCE_MS,
@@ -185,6 +188,7 @@ import { buildSkullCountView, stopNeedsCounts } from "./skullCount.ts";
 import { parseSkullPress, SKULL_PRESS_LABEL, skullCue } from "./skullDrops.ts";
 import { soundActions, soundStepOnBoard, VOLUME_LINE } from "./sound.ts";
 import type { HintHold, ShellState, TonightGame } from "./state.ts";
+import { openingOf } from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
 
 /** Matches protocol v2 setup screens (private lines on these only). */
@@ -1422,37 +1426,35 @@ const statusLevel = (state: ShellState): LoopLevel => ({
 });
 
 /**
- * The grey-stair line is play-screen narration only. Quit leaves `openingIndex` active,
+ * The opening's line is play-screen narration only. Quit leaves `openingIndex` active,
  * and session / goodbye must keep their own shows (including the W8 tower phrase).
  */
-const openingMomentId = (state: ShellState): string | null => {
+const openingMomentId = (state: ShellState): OpeningMomentId | null => {
   if (state.screen !== "play") return null;
   if (!openingActiveIndex(state.openingIndex)) return null;
-  return OPENING_MOMENTS[state.openingIndex] ?? null;
+  return openingMoments(openingOf(state))?.[state.openingIndex] ?? null;
 };
 
-/** The heroes of this story start as one party (DEC-1009), as it was when the story started. */
-const startsTogether = (state: ShellState): boolean =>
-  (state.startedPlay?.start ?? state.playContent?.start)?.mode === "all-same";
+/** The cold open's words come from the pack; the stair has none of its own. */
+const openingText = (state: ShellState, momentId: OpeningMomentId): string => {
+  const opening = openingOf(state);
+  return typeof opening === "object" && isColdOpenMomentId(momentId)
+    ? opening[momentId]
+    : OPENING_PLACEHOLDER;
+};
+
+/** The TV's Party Ledger, from the party's arrival in the cold open on (DEC-1038). */
+const openingLedger = (
+  state: ShellState,
+  momentId: OpeningMomentId,
+): ViewState["openingLedger"] => {
+  if (!isColdOpenMomentId(momentId) || momentId === COLD_OPEN_MOMENTS[0]) return undefined;
+  return { purse: isPurseAmount(state.startingPurse) ? state.startingPurse : null };
+};
 
 const showsFor = (state: ShellState, title: string, story: ShellStory | undefined): string => {
-  if (openingMomentId(state)) {
-    if (story?.card.id !== "ruined-keep") return OPENING_PLACEHOLDER;
-    return (
-      [
-        "Every seventh morning a cart leaves Greyford. Raiders wait on the forest road. Only the horse comes home.",
-        "In the north, at Egan’s End, Tomas the herald waits by the well. Tomorrow is the seventh morning.",
-        "Listen to the Keeper.",
-        startsTogether(state)
-          ? partySize(state) === 1
-            ? "Your hero stands in Egan’s End. Tomas is at the well, and the forest road is dark. Where first?"
-            : "Your heroes stand together in Egan’s End. Tomas is at the well, and the forest road is dark. Where first?"
-          : partySize(state) === 1
-            ? "Your hero stands at the citadel gate. Tomas is at Egan’s End, in the north. Go and find him."
-            : "Your heroes stand at their citadel gates. Tomas is at Egan’s End, in the north. Who can reach him first?",
-      ][state.openingIndex] ?? OPENING_PLACEHOLDER
-    );
-  }
+  const moment = openingMomentId(state);
+  if (moment) return openingText(state, moment);
   if (state.screen === "pause" && state.pause?.cause === "tower-lost") return TOWER_LOST;
   // The disconnect pause counts the seated heroes picked, as the Pick screen does (DEC-953).
   if (state.screen === "pause" && state.pause?.cause === "disconnect") {
@@ -2004,7 +2006,9 @@ const projectGameView = (state: ShellState, stats: GameStatsInput | null): ViewS
     gear: gearSnapshot(state),
     chance: buildChance(state),
     setupList: buildSetupList(state),
-    ...(momentId && startsTogether(state) ? { opensTogether: true } : {}),
+    ...(momentId && openingLedger(state, momentId)
+      ? { openingLedger: openingLedger(state, momentId) }
+      : {}),
     firstMove: momentId ? null : buildFirstMove(state),
     pieceCheck: buildPieceCheckView(state, (id) => heroName(state, id)),
     countToStop: stopNeedsCounts(state),

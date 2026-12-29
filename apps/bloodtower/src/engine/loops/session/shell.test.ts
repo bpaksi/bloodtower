@@ -961,26 +961,6 @@ describe("the opening plays by itself (#1186)", () => {
     state = stepShell(state, press("ipad-0", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)).state;
     expect(state.play?.groups.flatMap((group) => group.heroIds)).toEqual(party);
   });
-
-  it("says one hero's line to a party of one, and the table's to more", () => {
-    const line = (heroes: 1 | 2) => {
-      const base = throughOpening(3);
-      return projectShellView({
-        ...base,
-        boundStoryId: "ruined-keep",
-        chosenStoryId: "ruined-keep",
-        stories: base.stories.map((story) => ({
-          ...story,
-          card: { ...story.card, id: "ruined-keep" },
-        })),
-        settingValues: { ...base.settingValues, "party-size": `n-${heroes}` },
-      }).narration?.text;
-    };
-    expect(line(1)).toContain("Your hero stands");
-    expect(line(2)).toContain("Your heroes stand");
-    for (const text of [line(1), line(2)])
-      expect([...(text ?? "")].length).toBeLessThanOrEqual(120);
-  });
 });
 
 describe("the party the setup chose (#1182)", () => {

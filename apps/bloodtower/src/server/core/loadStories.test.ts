@@ -1,4 +1,12 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +15,7 @@ import { outcomeLineId } from "../../engine/loops/game/outcomeLine.ts";
 import { initialShellState } from "../../engine/loops/session/state.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
 import { project } from "../../engine/views/project.ts";
+import { COLD_OPEN_MOMENTS, type ColdOpenMomentId } from "../../protocols/opening.ts";
 import { compileEditedFixture, FIXTURE_PACKS_DIR, unvoiceStoryLines } from "../pack/fixture.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 
@@ -269,5 +278,58 @@ describe("#1416 a top-level quest's dungeon block", () => {
     } finally {
       edited.remove();
     }
+  });
+});
+
+describe("the cold open's words come from the pack (DEC-1038, #1384)", () => {
+  const caption = (text: string) => ({ type: "atomic", kind: "caption", text, status: "final" });
+  const words = Object.fromEntries(COLD_OPEN_MOMENTS.map((id, index) => [id, `Beat ${index}.`]));
+  const captions = (ids: readonly string[]) =>
+    Object.fromEntries(
+      ids.map((id) => [`${id}.caption`, caption(words[id as ColdOpenMomentId] ?? "")]),
+    );
+
+  /** The fixture's story with these cold open captions, as `id`. */
+  const load = async (ids: readonly string[], id = "test") => {
+    const edited = await compileEditedFixture(({ test }) => {
+      Object.assign(test.assets as object, captions(ids));
+    });
+    try {
+      if (id !== "test") {
+        const folder = join(edited.packsDir, "test");
+        const path = join(folder, "manifest.json");
+        const manifest = JSON.parse(readFileSync(path, "utf8")) as { id: string };
+        writeFileSync(path, JSON.stringify({ ...manifest, id }));
+        renameSync(folder, join(edited.packsDir, id));
+      }
+      const catalog = loadStoryCatalog(edited.packsDir);
+      const story = catalog.stories.find((item) => item.card.id === id);
+      return {
+        opening: story?.play?.opening,
+        issues: catalog.issues.filter((issue) => issue.rule === "cold-open"),
+      };
+    } finally {
+      edited.remove();
+    }
+  };
+
+  it("all four captions make the cold open, for any story", async () => {
+    expect(await load(COLD_OPEN_MOMENTS)).toEqual({ opening: words, issues: [] });
+    expect(await load(COLD_OPEN_MOMENTS, "ruined-keep")).toEqual({ opening: words, issues: [] });
+  });
+
+  it("a story with none keeps the stair, and says nothing", async () => {
+    expect(await load([])).toEqual({ opening: "stair", issues: [] });
+  });
+
+  it.each([
+    ["the Ruined Keep with none", [], "ruined-keep"],
+    ["the Ruined Keep with one missing", COLD_OPEN_MOMENTS.slice(1), "ruined-keep"],
+    ["another story with only some", COLD_OPEN_MOMENTS.slice(0, 2), "test"],
+  ])("%s plays no opening and reports the pack", async (_name, ids, id) => {
+    const loaded = await load(ids, id);
+    expect(loaded.opening).toBe("none");
+    expect(loaded.issues).toHaveLength(1);
+    expect(loaded.issues[0]?.message).toContain("no caption for cold-open.");
   });
 });

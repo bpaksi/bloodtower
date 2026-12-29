@@ -1,6 +1,11 @@
 "use client";
 
-import { type BoardView, isOpeningMomentId, OPENING_PLACEHOLDER } from "bloodtower-protocols";
+import {
+  type BoardView,
+  isColdOpenMomentId,
+  isOpeningMomentId,
+  OPENING_PLACEHOLDER,
+} from "bloodtower-protocols";
 import { joinWarning, pauseText } from "../../lib/boardView";
 import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
@@ -540,10 +545,10 @@ export function CoreStoryBoard({
         ) : null}
         {momentId && layer !== "place" ? (
           <OpeningMoment
-            key={momentId}
+            // One mount for the whole cold open, so its pictures crossfade.
+            key={isColdOpenMomentId(momentId) ? "cold-open" : momentId}
             momentId={momentId}
-            village={Boolean(prologue)}
-            together={view.opensTogether}
+            ledger={view.openingLedger}
             voiceVolume={voiceVolume ?? 1}
           />
         ) : null}
@@ -596,7 +601,7 @@ export function CoreStoryBoard({
         hold={paused !== null || holding}
         volume={voiceVolume ?? 1}
       />
-      {/* #1196: the Keeper speaks an opening caption when the pack has his take of that line. */}
+      {/* #1196: an opening caption is spoken when the pack has the take of that line. */}
       <OpeningVoice
         moment={momentId && prologue ? { lineId: momentId, text: prologue } : null}
         hold={paused !== null}
