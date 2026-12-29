@@ -16,6 +16,7 @@ export const SHRINE_COPY = {
   magic: "Magic shows",
   state: { unlit: "cold", lit: "lit", closed: "closed" },
   wait: "The bowls are cold.",
+  waitLit: "A flame burns.",
   confirm: "A flame cannot be put out.",
   corrupt: "Who takes the corruption?",
   holder: "Who carries the gift?",
@@ -67,7 +68,7 @@ const line = (shrine: ShrineScene): string => {
     case "pick":
       return SHRINE_COPY.pick(shrine.item ?? "unavailable");
     default:
-      return SHRINE_COPY.wait;
+      return shrine.lit > 0 ? SHRINE_COPY.waitLit : SHRINE_COPY.wait;
   }
 };
 

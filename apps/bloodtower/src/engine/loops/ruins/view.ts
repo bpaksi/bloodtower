@@ -38,7 +38,11 @@ export const ruinsSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Rui
     heroIds: [...heroIds],
     view: step.kind === "beat" ? step.beat : step.kind,
     puzzle: puzzle.kind,
-    tries: record.tries,
+    // The third wrong answer puts the tries back for the next visit; this one has none left.
+    tries:
+      step.kind === "corrupt" || (step.kind === "beat" && step.after.kind === "corrupt")
+        ? 0
+        : record.tries,
     points: config.points.map((point, at) => ({
       id: point.id,
       name: point.name,

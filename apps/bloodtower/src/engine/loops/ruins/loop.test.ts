@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PlayState } from "../chapter/playState.ts";
 import {
   again,
   atQuest,
@@ -18,7 +19,7 @@ import {
   type Table,
   viewOf,
 } from "../quest/dungeonTestKit.ts";
-import { type DungeonDef, questsFromPack } from "../quest/store.ts";
+import { type DungeonDef, ensureQuests, questsFromPack } from "../quest/store.ts";
 import type { RuinsLocal } from "./loop.ts";
 import { type RuinsConfig, ruinsRecordOf } from "./record.ts";
 
@@ -71,6 +72,12 @@ const pointsHolding = (table: Table, kind: "clue" | "hazard") =>
   Object.entries(record(table).contents)
     .filter(([, content]) => content.kind === kind)
     .map(([id]) => id);
+
+const markFailed = (play: PlayState) => {
+  ensureQuests(play).dungeonEffects = {
+    ruin: { failed: [{ kind: "set-flag", flag: "ruin-failed" }] },
+  };
+};
 
 const spot = (id: string) => POINTS.findIndex((point) => point.id === id);
 
@@ -165,21 +172,28 @@ describe("ruins: answering", () => {
   });
 
   it("is failed when a wrong answer fells everyone", () => {
-    let table = answer(enter(atQuest(ruins(), { set: (play) => setHp(play, 2) })), WRONG);
+    const set = (play: PlayState) => {
+      markFailed(play);
+      setHp(play, 2);
+    };
+    let table = answer(enter(atQuest(ruins(), { set })), WRONG);
     expect(sheetOf(table).hp?.hp).toBe(1);
     expect(sheetOf(table).corruptions).toBe(1);
     table = endWait(table);
     expect(local(table)).toBeUndefined();
+    expect(questsOf(table).flags).toContain("ruin-failed");
   });
 
   it("keeps 'everyone fell' through a Continue at the third answer's pick", () => {
-    let table = enter(atQuest(ruins()));
+    let table = enter(atQuest(ruins(), { set: markFailed }));
     for (let at = 0; at < 2; at += 1) table = endWait(answer(table, WRONG));
     setHp(table.state.play!, 1);
     table = reload(endWait(answer(table, WRONG)));
     expect(local(table)?.step).toEqual({ kind: "corrupt", allFell: true });
+    expect(scene(table)?.tries).toBe(0);
     table = press(table, "--corrupt--hero-a");
     expect(local(table)).toBeUndefined();
+    expect(questsOf(table).flags).toContain("ruin-failed");
   });
 });
 

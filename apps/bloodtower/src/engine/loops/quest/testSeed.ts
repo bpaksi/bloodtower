@@ -140,6 +140,22 @@ const NAMES: Extract<DungeonDef["config"], { type: "ruins" }>["puzzle"] = {
   ],
 };
 
+/** The most evidence a ruins can show, every line at the pack lint's 120 characters (DEC-576). */
+const longLine = (lead: string): string =>
+  `${lead} ${"and the old mason's mark beside it says as much again ".repeat(3)}`.slice(0, 119) +
+  ".";
+const NOT_CORVIN = ["aldric", "brenna", "dunna", "edric", "fenna"];
+const LONG: Extract<DungeonDef["config"], { type: "ruins" }>["puzzle"] = {
+  kind: "deduction",
+  candidates: [...NOT_CORVIN, "corvin"].map((id) => ({
+    id,
+    name: `${id[0]!.toUpperCase()}${id.slice(1)}`,
+  })),
+  answer: "corvin",
+  clues: NOT_CORVIN.map((id) => ({ text: longLine(`Not ${id},`), rules_out: [id] })),
+  extra_clue: { text: longLine("Scratches clear Aldric,"), rules_out: ["aldric"] },
+};
+
 const POINTS = [
   { id: "statue", name: "Fallen statue" },
   { id: "altar", name: "Collapsed shrine" },
@@ -165,6 +181,14 @@ const ruinsFixture = (
 const FIXTURE_RUINS: Record<string, DungeonDef> = {
   "ruins-dials": ruinsFixture("ruins-dials", DIALS),
   "ruins-names": ruinsFixture("ruins-names", NAMES),
+  "ruins-long": {
+    ...ruinsFixture("ruins-long", LONG),
+    config: {
+      type: "ruins",
+      points: [...POINTS, { id: "stair", name: "Sunken stair" }],
+      puzzle: LONG,
+    },
+  },
   /** Names drum positions, so a solve offers Wake the vault. */
   "ruins-vault": ruinsFixture("ruins-vault", DIALS, { top: "east", bottom: "south" }),
 };

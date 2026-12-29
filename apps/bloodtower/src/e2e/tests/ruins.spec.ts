@@ -212,8 +212,8 @@ const until = (game: Game, view: string) =>
   tickUntil(game, async () => (await state(game.board, view).count()) > 0);
 
 /** Searches every point. A hazard is paid and waited out; a pit takes the one hero. */
-const searchAll = async (game: Game) => {
-  for (const point of ["statue", "altar", "well", "arch"]) {
+const searchAll = async (game: Game, points = ["statue", "altar", "well", "arch"]) => {
+  for (const point of points) {
     await ruinsPress(game.pad, `search-${point}`);
     const victim = deviceMain(game.pad).locator(`[data-ruins-press="hero-${HERO}"]`);
     const searched = game.board.locator(`[data-ruins-point="${point}"][data-searched]`);
@@ -348,6 +348,27 @@ test("the vault is woken on a press and turned back on the next", async ({ brows
     await shoot(testInfo, "ruins-4-woken", game);
     await ruinsPress(game.pad, "turn-back");
     await expect(ruins(game.board)).toHaveCount(0, { timeout: 30_000 });
+  } finally {
+    await game.close();
+  }
+});
+
+test("the longest evidence the pack lint allows all shows on the TV", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  const databasePath = testInfo.outputPath("long.db");
+  const seed = seedFor("ruins-long-run", "ruins-long", `~test-advantages:${HERO}=1`);
+  const game = await startGame(browser, testInfo, seed, databasePath);
+  try {
+    await enterQuest(game);
+    await searchAll(game, ["statue", "altar", "well", "arch", "stair"]);
+    await expect(game.board.locator("[data-ruins-evidence]")).toHaveCount(6);
+    await shoot(testInfo, "ruins-5-long", game);
+    const hidden = await game.board
+      .locator(".bt-ruins-evidence")
+      .evaluate((box) => box.scrollHeight - box.clientHeight);
+    expect(hidden).toBeLessThanOrEqual(0);
   } finally {
     await game.close();
   }
