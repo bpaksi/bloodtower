@@ -98,8 +98,7 @@ export const applySkullCount = (state: ShellState, event: SkullCountEvent): Shel
     const { blank, inside } = tally(play, clock, counts);
     if (blank > 0 || inside === null) return state;
     recordCounts(play, counts);
-    const stack = [...state.loops.stack];
-    countedExtras(play, stack);
+    const stack = countedExtras(play, state.loops.stack);
     return { ...state, skullCount: null, loops: { ...state.loops, stack } };
   }
   if (event.action === "open") {

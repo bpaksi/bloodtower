@@ -8,6 +8,7 @@ import {
   peekClock,
   returnSkull,
 } from "../day/clock.ts";
+import type { ShellState } from "../session/state.ts";
 import type { TombLocal } from "./loop.ts";
 
 /*
@@ -89,25 +90,28 @@ export const settleSkullReward = (
   clock.visits = {};
 };
 
-type Stack = { loopId: string; local: unknown }[];
+type Stack = ShellState["loops"]["stack"];
 
-const rewardFrame = (play: PlayState, stack: Stack) => {
-  const frame = stack.find((row) => row.loopId === "tomb") as
-    | { loopId: string; local: TombLocal }
-    | undefined;
-  return frame && skullRewardOf(play, frame.local.questId) ? frame : null;
-};
+/** The stack with a change to the Tomb's own part. */
+const withTomb = (stack: Stack, change: (local: TombLocal) => TombLocal): Stack =>
+  stack.map((frame) =>
+    frame.loopId === "tomb" ? { ...frame, local: change(frame.local as TombLocal) } : frame,
+  );
 
 /**
- * Continue's piece check drops the skulls too many (`settleLooseSkulls`). After a crash one can still
- * stand on the Board, so a Tomb with this reward holds them until it goes on.
+ * Continue's piece check drops the skulls too many (`settleLooseSkulls`). With counts, it also sets
+ * every building to them, so none is left over. Without, one can still stand on the Board after a
+ * crash, so a Tomb with this reward holds them until it goes on.
  */
-export const carryExtras = (play: PlayState | null, stack: Stack): void => {
-  const night = play ? peekClock(play)?.night : undefined;
-  const frame = play && night && night.extra > 0 ? rewardFrame(play, stack) : null;
-  if (!night || !frame) return;
-  frame.local = { ...frame.local, carried: (frame.local.carried ?? 0) + night.extra };
+export const carryExtras = (play: PlayState | null, stack: Stack): Stack => {
+  const clock = play ? peekClock(play) : null;
+  const tomb = stack.find((frame) => frame.loopId === "tomb")?.local as TombLocal | undefined;
+  if (!play || !tomb || !clock?.landingsUnknown || !skullRewardOf(play, tomb.questId)) return stack;
+  const { night } = clock;
+  const { extra } = night;
+  if (extra < 1) return stack;
   night.extra = 0;
+  return withTomb(stack, (local) => ({ ...local, carried: (local.carried ?? 0) + extra }));
 };
 
 /** The Tomb goes on: the table still owes the skulls it held. */
@@ -118,9 +122,8 @@ export const giveBackExtras = (play: PlayState, carried: number): void => {
 };
 
 /** The table counted the Board and the reserve fits, so no skull is one too many any more. */
-export const countedExtras = (play: PlayState, stack: Stack): void => {
+export const countedExtras = (play: PlayState, stack: Stack): Stack => {
   const night = peekClock(play)?.night;
   if (night) night.extra = 0;
-  const frame = stack.find((row) => row.loopId === "tomb") as { local: TombLocal } | undefined;
-  if (frame?.local.carried) frame.local = { ...frame.local, carried: 0 };
+  return withTomb(stack, (local) => (local.carried ? { ...local, carried: 0 } : local));
 };

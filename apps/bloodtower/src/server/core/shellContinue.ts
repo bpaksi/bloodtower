@@ -128,11 +128,10 @@ export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVers
 };
 
 /** What Continue takes from the sitting before it, live and in a replay: see `carryExtras`. */
-const withExtrasCarried = (state: ShellState): ShellState => {
-  const stack = [...state.loops.stack];
-  carryExtras(state.play, stack);
-  return { ...state, loops: { ...state.loops, stack } };
-};
+const withExtrasCarried = (state: ShellState): ShellState => ({
+  ...state,
+  loops: { ...state.loops, stack: carryExtras(state.play, state.loops.stack) },
+});
 
 /** A new sitting starts the battle's silence and Strike clocks at 0 (C4/02 EV-19, DEC-560). */
 const withClocksRestarted = (state: ShellState): ShellState => ({

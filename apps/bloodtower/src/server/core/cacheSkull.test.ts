@@ -418,6 +418,22 @@ describe("Stop for tonight and Continue", () => {
     c.expectReplays();
   });
 
+  it("a refill that lands on Egan's End, with an early skull still out: two go back for two", async () => {
+    // The old skull is trapped, and tonight's early one stands on the Bazaar.
+    const c = await start({ tower: true, out: 1, known: null });
+    await c.drop();
+    await c.toLantern();
+    expect(c.clock().supply).toBe(20);
+    expect(await c.stop({ [BAZAAR]: 1 })).toBe(1);
+    const seen = await c.again(true);
+    expect(seen["trapped-skulls"]?.trappedSkulls).toBe(1);
+    expect(c.tomb()?.skull).toMatchObject({ aside: 1 });
+    await c.press(YES);
+    expect(c.clock()).toMatchObject({ supply: SUPPLY, night: { extra: 1 } });
+    c.expectReplays();
+    expect(await c.stop({})).toBe(0);
+  });
+
   it("on the reward, the moved skull stays moved and the line is not said again", async () => {
     const c = await start({ tower: true, out: 2, known: null });
     await c.toLantern();
@@ -588,6 +604,42 @@ describe("a skull too many", () => {
     await c.settle("skull-back--");
     expect(c.clock()).toMatchObject({ supply: 21, night: { extra: 0 } });
     expect(await c.stop({ [BAZAAR]: 1 })).toBe(0);
+  });
+
+  it.each([
+    ["Stop, at the question", true, true],
+    ["Stop, in the guardian's battle", true, false],
+    ["a crash, at the question", false, true],
+    ["a crash, in the guardian's battle", false, false],
+  ])("is not asked for again when the counts are known: %s", async (_, stops, asked) => {
+    for (const tower of [true, false]) {
+      const known = { [EGANS_END]: 1 };
+      const c = await start({ tower: true, out: 1, known, quietNight: true });
+      if (asked) await c.toLantern();
+      else await c.fight();
+      await c.drop();
+      expect(c.clock()).toMatchObject({ supply: 21, night: { extra: 1 } });
+      if (stops) {
+        // The counts are known, so Stop asks for none.
+        await c.press("menu-quit");
+        expect(c.state().screen).toBe("session");
+      }
+      const seen = await c.again(tower);
+      // The piece check names every skull that stands, so the one too many is off the Board.
+      expect(seen.skulls?.buildings).toEqual([
+        expect.objectContaining({ spaceId: EGANS_END, skulls: 1 }),
+      ]);
+      c.expectReplays();
+      if (!asked) await c.toLantern();
+      if (tower) {
+        expect(c.tomb()?.skull).toMatchObject({ aside: 0 });
+        await c.press(YES);
+      }
+      expect(c.quest()).toMatchObject({ optionId: "guardian-skull" });
+      expect(c.clock()).toMatchObject({ supply: SUPPLY, night: { extra: 0 } });
+      expect(c.clock().skulls[EGANS_END]).toBe(0);
+      expect(c.cue()?.state).not.toBe("extra");
+    }
   });
 
   it("a count at Stop answers for it, also in the battle a crash came back to", async () => {
