@@ -19,6 +19,7 @@ import {
 } from "./acceptance.ts";
 import { capturePair } from "./capturePair.ts";
 import { act, actOn, deviceMain } from "./device.ts";
+import { fetchHostErrorReport } from "./hostErrors.ts";
 
 /**
  * Shared steps of the C4 battle specs (C4/09 and C4/10): a game on the test pack, four heroes in one
@@ -126,6 +127,23 @@ export const grantWakeLock = async (page: Page) => {
   });
 };
 
+/** #1404: console errors, page errors and host log errors of the games this worker has run. */
+const battleErrors: string[] = [];
+
+export const takeBattleErrors = (): string[] => battleErrors.splice(0);
+
+const watchPage = (page: Page, label: string) => {
+  page.on("pageerror", (error) => battleErrors.push(`${label} pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    // A pack moment need not have a camera track: the board asks, gets a 404 and goes without
+    // (`fetchCameraTrack`), and Chromium still prints it.
+    const noTrack = /\/packs\/[^/]+\/camera\/[^/]+\.json$/.test(message.location().url);
+    if (message.type() === "error" && !noTrack) {
+      battleErrors.push(`${label} console: ${message.text()} ${message.location().url}`);
+    }
+  });
+};
+
 export const startGame = async (browser: Browser, testInfo: TestInfo, options: GameOptions) => {
   const layout = options.layout ?? "together";
   const partySize = options.heroes ?? 4;
@@ -144,6 +162,8 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
   const pad = await context.newPage();
   const board = await context.newPage();
   await board.setViewportSize(BOARD_SIZE);
+  watchPage(pad, "iPad");
+  watchPage(board, "board");
   await installBoardSocket(board);
   await options.onBoard?.(board);
   await board.goto("/board");
@@ -154,6 +174,7 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
   const joinAnother = async () => {
     const other = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
     const page = await other.newPage();
+    watchPage(page, "iPad");
     await installSessionSocketHook(page);
     await installSendCounter(page);
     await grantWakeLock(page);
@@ -278,6 +299,15 @@ export const closeAll = async (
   await game.context.close();
   await game.context2?.close();
   for (const row of game.more ?? []) await row.context.close();
+  try {
+    const report = await fetchHostErrorReport(game.session.host.port);
+    for (const entry of report.entries) {
+      if (entry.level === "error") battleErrors.push(`host: ${JSON.stringify(entry)}`);
+    }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    battleErrors.push(`host: its error report could not be read: ${detail}`);
+  }
   await game.session.host.close();
 };
 
@@ -486,6 +516,8 @@ export const resumeGame = async (
   const pad = await context.newPage();
   const board = await context.newPage();
   await board.setViewportSize(BOARD_SIZE);
+  watchPage(pad, "iPad");
+  watchPage(board, "board");
   await installBoardSocket(board);
   await from.onBoard?.(board);
   await board.goto("/board");
@@ -504,3 +536,52 @@ export const resumeGame = async (
   // One iPad takes every hero back: the shape of a `Game`, so the shared steps take it too.
   return { session, context, pad, board, pad2: null, context2: null, more: [] };
 };
+
+/** How far the iPad's battle page runs past the room it has (#1401). 0 when it fits. */
+export const ipadOverflow = (pad: Page) =>
+  pad.locator("main.bt-device [data-round-picker]").evaluate((node) => {
+    let box: Element | null = node.parentElement;
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (!box) throw new Error("The iPad page has no scrolling body.");
+    return Math.max(0, box.scrollHeight - box.clientHeight);
+  });
+
+/** The TV's captions (the battle's own text and the caption band) that cross a hero's panel. */
+export const captionOverlaps = (board: Page) =>
+  board.evaluate(() => {
+    const shown = (el: Element) => {
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+      if (el.closest(".bt-visually-hidden")) return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 1 && rect.height > 1;
+    };
+    const captions = [
+      ...document.querySelectorAll("[data-battle-scene] *, [data-caption-band] *"),
+    ].filter(
+      (el) =>
+        shown(el) &&
+        !el.closest("[data-battle-hero]") &&
+        [...el.childNodes].some(
+          (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
+        ),
+    );
+    const heroes = [...document.querySelectorAll("[data-battle-hero]")].filter(shown);
+    const faults: string[] = [];
+    for (const caption of captions) {
+      const a = caption.getBoundingClientRect();
+      for (const hero of heroes) {
+        const b = hero.getBoundingClientRect();
+        if (
+          a.left < b.right - 1 &&
+          b.left < a.right - 1 &&
+          a.top < b.bottom - 1 &&
+          b.top < a.bottom - 1
+        ) {
+          faults.push(
+            `"${(caption.textContent ?? "").trim()}" crosses ${hero.getAttribute("data-battle-hero")}`,
+          );
+        }
+      }
+    }
+    return { captions: captions.length, heroes: heroes.length, faults };
+  });
