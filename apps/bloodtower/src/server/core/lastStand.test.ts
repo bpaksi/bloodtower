@@ -337,6 +337,8 @@ describe("#1146 victory, loss and skip at The Last Stand", () => {
     expect(logOf(game)).toContain("battle-left:last-stand");
     expect(logOf(game)).not.toContain("battle-won:last-stand");
     expect(ensureQuests(game.play()).done).not.toContain("last-stand");
+    // A retreat leaves the same log line; the tally says this was a fall.
+    expect(ensureQuests(game.play()).battles).toEqual({ won: 0, retreated: 0, fallen: 1 });
     await game.toWardenDoor(cards);
     const met = await meetWarden(game, full.length);
     expect(met.atArrival).toBeNull();
@@ -347,6 +349,7 @@ describe("#1146 victory, loss and skip at The Last Stand", () => {
     const game = await hostGame("ls-left");
     await game.lastStand("retreated");
     expect(logOf(game)).toContain("battle-left:last-stand");
+    expect(ensureQuests(game.play()).battles).toEqual({ won: 0, retreated: 1, fallen: 0 });
     await game.toWardenDoor("claw-1");
     expect(await meetWarden(game, 1)).toEqual({ atArrival: null, amounts: [CLAW] });
   });
@@ -418,19 +421,28 @@ describe("#1146 no second benefit", () => {
       .filter((row) => row.kind === "shell")
       .map((row) => parseHostPayload("shell", row.payload).event);
     expect(events.length).toBeGreaterThan(0);
-    const replay = (engine: string): ShellState =>
-      events.reduce(
+    // The save as the engine before this one wrote it, which must still load.
+    const saved = JSON.parse(checkpoint.stateJson) as Record<string, unknown>;
+    const replay = (engine: string, upTo = events): ShellState =>
+      upTo.reduce(
         (state, event) => stepLoggedEvent(state, event, engine).state,
-        parseShellCheckpoint(JSON.parse(checkpoint.stateJson) as unknown),
+        parseShellCheckpoint({ ...structuredClone(saved), version: engine }),
       );
+    const fight = (state: ShellState) =>
+      (state.loops.stack.find((row) => row.loopId === "battle")?.local as BattleLocal | undefined)
+        ?.battle;
     const blows = (state: ShellState) =>
-      (
-        state.loops.stack.find((row) => row.loopId === "battle")?.local as BattleLocal | undefined
-      )?.battle.log
-        .filter((row) => row.kind === "round.result")
+      fight(state)
+        ?.log.filter((row) => row.kind === "round.result")
         .map((row) => row.data.amount);
     expect(blows(replay(SHELL_ENGINE_VERSION))).toEqual([SOFT_CLAW]);
     expect(blows(replay("0.0.0-strike"))).toEqual([CLAW]);
+    // That engine had Strike: its picks alone must not resolve the round.
+    const strikeAt = events.findIndex((e) => JSON.stringify(e).includes("battle-strike--"));
+    expect(strikeAt).toBeGreaterThan(0);
+    const picked = replay("0.0.0-strike", events.slice(0, strikeAt));
+    expect(fight(picked)?.node).toBe("strike");
+    expect(blows(picked)).toEqual([]);
   });
 });
 

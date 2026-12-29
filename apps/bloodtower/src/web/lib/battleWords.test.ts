@@ -1,6 +1,6 @@
 import type { BattleScene } from "bloodtower-protocols";
 import { describe, expect, it } from "vitest";
-import { attackWords, firstStrikeWords } from "./battleWords.ts";
+import { attackWords, firstStrikeWords, lastStandWords } from "./battleWords.ts";
 import { leadDistance, signOnTheRoad } from "./questLeads.ts";
 
 type Attack = NonNullable<BattleScene["attack"]>;
@@ -66,6 +66,22 @@ describe("firstStrikeWords", () => {
       "Halden loses 3",
     );
     expect(firstStrikeWords(scene({ by: "foe", hits: [] }))).toContain("touches nobody");
+  });
+});
+
+/** #1146, DEC-969: the Last Stand's reward, for each way the opening attack can find it. */
+describe("lastStandWords", () => {
+  const scene = (lastStand: BattleScene["lastStand"]) => ({ lastStand }) as unknown as BattleScene;
+  it("says nothing without the reward", () => {
+    expect(lastStandWords(scene(undefined))).toBeNull();
+  });
+  it.each<[NonNullable<BattleScene["lastStand"]>["opener"], string]>([
+    ["coming", "The Last Stand held. Fight, and his first blow is up to 3 hit points lighter."],
+    ["softened", "The Last Stand held: this blow is up to 3 hit points lighter."],
+    ["held", "The Last Stand holds until the Warden's first blow."],
+    ["wasted", "The Warden opens without a blow. The Last Stand's protection is spent."],
+  ])("%s", (opener, words) => {
+    expect(lastStandWords(scene({ hitPointsOff: 3, opener }))).toBe(words);
   });
 });
 
