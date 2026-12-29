@@ -2,6 +2,8 @@
 
 **Draft for Bob.** DEC-1039, DEC-1041 and DEC-1042. Words only. Playback belongs to later code issues. Captions stay at most 120 code points (DEC-576). Never name or count heroes (DEC-834). Never name or hint at the Warden in a line that can appear before The Barrow (DEC-984). Places are named in words (DEC-189). First-move wording stays provisional until #1310.
 
+Players see The Barrow as **The Keep Below** (DEC-1050). These notes keep the old name for the quest `barrow`.
+
 The same lines live as draft captions in the Ruined Keep `pack.json`, and the rumours live in `rumours.detours`.
 
 ## Objective ladder
@@ -12,13 +14,13 @@ The TV shows one current objective. The iPad hints at the same step.
 | --- | --- | --- |
 | Hear Tomas | `copy.objective.hear-tomas` | Hear Tomas at the well in Egan's End. |
 | Clear the forest road | `copy.objective.muted-forest` | Clear the forest road at Muted Forest. |
-| The Barrow | `copy.objective.barrow` | Enter Inner Kinghills and descend into The Barrow. |
+| The Keep Below | `copy.objective.barrow` | Enter Inner Kinghills and descend into The Keep Below. |
 | The Lock | `copy.objective.lock` | Unlock The Lock at Howling Desert. |
 | The Tower | `copy.objective.tower` | Climb the Dark Tower. |
 
 ### Side objectives
 
-At most one side objective shows, with its live days remaining.
+At most one side objective shows, with its live days remaining: the one with the fewest days left (DEC-1051). Check the Board lists them all.
 
 | Job | Pack caption | Words |
 | --- | --- | --- |
@@ -42,7 +44,7 @@ Check the Board keeps this trail across Continue. Add one bullet when that site 
 | The Herald | `copy.clue.herald` | The stolen carts held Greyford's winter grain. Raiders wait at Muted Forest. |
 | The Ambush | `copy.clue.ambush` | Split wheel-ruts run to Inner Kinghills and to a stash at Utar's Barrows. |
 | The Sunken Grain Cache | `copy.clue.grain-cache` | The tally ledger still bears an unbroken seal. Someone pays to hoard the grain. |
-| The Barrow | `copy.clue.barrow` | The dead garrison wears the Warden's crest. The sealed grain lies in The Barrow. |
+| The Barrow | `copy.clue.barrow` | The Warden, the keep's lost lord, serves the Tower. He holds the sealed grain in The Keep Below. |
 | The Shrine | `copy.clue.shrine` | The old oath named a guardian. The shard still holds Greyford's dead asleep. |
 
 ## Setup copy
@@ -69,7 +71,7 @@ Lists A and B, the Tower question, and the Done labels stay as in `ruined-keep-s
 | Finish The Barrow | `copy.piece.barrow-adversary` | Put the Adversary token at the Tower edge. |
 | Site finished | `copy.piece.remove-done` | Take the piece off {place}. That job is done. |
 | Job expired | `copy.piece.remove-expired` | Take the piece off {place}. The days ran out. |
-| First Tower entry | `copy.piece.remove-tower` | Take the piece off {place}. The Tower is open. |
+| First Tower entry | `copy.piece.remove-tower` | Take the piece off {place}. You entered the Tower, and that job is closed. |
 
 ## Day countdown and miss penalties
 
@@ -77,8 +79,8 @@ Lists A and B, the Tower question, and the Done labels stay as in `ruined-keep-s
 | --- | --- | --- |
 | Live window | `copy.timer.days-left` | {days} days left. |
 | Last day | `copy.timer.last-day` | Last day. Finish this job before nightfall. |
-| Cache missed | `copy.penalty.grain-cache` | Night fell on the cache. Add 1 skull to Egan's End. |
-| Shrine missed | `copy.penalty.shrine` | The oath-blade is lost. Add 1 skull to Greater Tombstones. |
+| Cache missed | `copy.penalty.grain-cache` | The cache is lost. Add 1 skull to Egan's End. |
+| Shrine missed | `copy.penalty.shrine` | Whatever lay under the shrine's altar is gone. Add 1 skull to Greater Tombstones. |
 | Last Stand missed | `copy.penalty.last-stand` | The sworn guard reinforces the Tower. Drop 1 skull into the Tower. |
 
 ## Rumours

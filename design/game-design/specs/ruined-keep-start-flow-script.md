@@ -6,10 +6,10 @@
 
 | Beat | Speaker | Pack caption | Words | Code points |
 | --- | --- | --- | --- | --- |
-| 1 | Narrator (`Charon`) | `cold-open.01~vo-01.caption` | Storm clouds hang over Greyford. Four carts of winter grain vanished on the forest road. The lord's men won't come. | 115 |
-| 2 | Narrator (`Charon`) | `cold-open.02~vo-01.caption` | You answered the bell. Here you stand in Egan's End with only the coin in your purse and the steel at your side. | 112 |
+| 1 | Narrator (`Charon`) | `cold-open.01~vo-01.caption` | Storm clouds hang over Greyford. Four carts of winter grain went up the forest road. None came back. | 100 |
+| 2 | Narrator (`Charon`) | `cold-open.02~vo-01.caption` | You answered the bell. Here in Egan's End, Greyford's village, you have coin in your purse and steel at your side. | 114 |
 | 2 | Narrator (`Charon`) | `cold-open.02~vo-02.caption` | Bring the grain home, or Greyford won't see spring. | 51 |
-| 3 | Tomas (`Schedar`) | `cold-open.03~vo-01.caption` | Tomorrow's the seventh morning. Meet me at the well before the next cart rolls. | 79 |
+| 3 | Tomas (`Schedar`) | `cold-open.03~vo-01.caption` | The next cart rolls in the morning. Meet me at the well before it goes. | 71 |
 
 1. Open on `painting.cover` with `glow.cover`.
 2. Hold `bd.egans-end` through both lines. From the first of these lines, the TV Party Ledger shows the purse wheel's actual gold and `Story items: none`. The words work for every purse and party size.
