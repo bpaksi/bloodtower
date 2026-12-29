@@ -408,6 +408,8 @@ const buildingPanelSchema = z.strictObject({
     "quest-battle",
     // C4/06: a Tomb visit has the screen, drawn from `tomb`.
     "tomb",
+    // MEC-028: as the Tomb, drawn from `camp`.
+    "encampment",
   ]),
   heroIds: z.array(heroIdSchema).max(16),
   prompt: z.string().min(1).max(160).nullable(),
@@ -953,6 +955,8 @@ export const tombSceneSchema = z.strictObject({
   heroIds: z.array(heroIdSchema).min(1).max(16),
   view: z.enum(TOMB_VIEWS),
   roomsFound: z.number().int().min(1).max(16),
+  /** The story's discovery in this empty room (DEC-1048). pack-core holds it to a caption's length. */
+  discovery: z.string().min(1).max(240).nullable(),
   /** The present heroes' Advantages against the Undead (DEC-487). */
   advantage: z.number().int().min(0).max(999),
   /** Found rooms only, numbered in the order found: the entrance is 1 (DEC-583). */
@@ -1033,6 +1037,99 @@ export const tombSceneSchema = z.strictObject({
     .nullable(),
 });
 export type TombScene = z.infer<typeof tombSceneSchema>;
+
+/** DEC-760: the haggle die's five pictures. */
+export const HAGGLE_FACES = ["plain", "warriors", "potion", "gear", "hooded"] as const;
+export type HaggleFace = (typeof HAGGLE_FACES)[number];
+
+/** MEC-028: the temper meter's steps. */
+export const CAMP_STEPS = 6;
+
+const campPromptSchema = z.string().min(1).max(200);
+const campName = z.string().min(1).max(120);
+
+/** The Encampment (MEC-028): the camp, its temper and the presses each part takes. */
+export const campSceneSchema = z.strictObject({
+  questId: z.string().min(1).max(80),
+  groupId: z.string().min(1).max(80),
+  heroIds: z.array(heroIdSchema).min(1).max(16),
+  view: z.enum(["camp", "die", "pick", "hostile", "fled", "battle"]),
+  temper: z.number().int().min(0).max(CAMP_STEPS),
+  steps: z.literal(CAMP_STEPS),
+  /** The camp's faces and posture as temper rises. */
+  mood: z.enum(["talking", "watching", "standing", "blades"]),
+  /** The goods on the blanket. */
+  goods: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        name: campName,
+        prize: z.boolean(),
+        gone: z.boolean(),
+      }),
+    )
+    .max(8),
+  choices: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        label: campName,
+        price: z.discriminatedUnion("kind", [
+          z.strictObject({ kind: z.literal("free") }),
+          z.strictObject({ kind: z.literal("gold"), gold: z.number().int().min(1).max(999) }),
+          z.strictObject({ kind: z.literal("item"), name: campName }),
+        ]),
+        temper: z.number().int().min(-6).max(6),
+        haggle: z.boolean(),
+        /** Why it cannot be taken now; null when it can. */
+        blocked: z.enum(["closed", "gold", "gold-unknown", "item"]).nullable(),
+        promptId: campPromptSchema.nullable(),
+      }),
+    )
+    .max(3),
+  calm: campPromptSchema.nullable(),
+  leave: campPromptSchema.nullable(),
+  die: z
+    .strictObject({
+      label: campName,
+      /** The price is gold, so the face takes something off it. */
+      discounts: z.boolean(),
+      faces: z
+        .array(z.strictObject({ face: z.enum(HAGGLE_FACES), promptId: campPromptSchema }))
+        .length(HAGGLE_FACES.length),
+    })
+    .nullable(),
+  pick: z
+    .strictObject({
+      award: z.enum(["prize", "item", "potion"]),
+      name: campName,
+      picks: z
+        .array(
+          z.strictObject({
+            heroId: heroIdSchema,
+            name: z.string().min(1).max(80),
+            promptId: campPromptSchema,
+          }),
+        )
+        .max(16),
+    })
+    .nullable(),
+  /** What just happened at the fire. */
+  note: z
+    .strictObject({
+      kind: z.enum(["calmed", "no-sale", "taken", "changed"]),
+      name: campName.nullable(),
+    })
+    .nullable(),
+  /** The camp's change on now: no Next. */
+  wait: z
+    .strictObject({
+      holdMs: z.number().int().min(1).max(60_000),
+      lineId: z.string().min(1).max(80).nullable(),
+    })
+    .nullable(),
+});
+export type CampScene = z.infer<typeof campSceneSchema>;
 
 /** What the view half of the Tower shows (UI-066). */
 export const TOWER_VIEWS = ["door", "shrine", "stairs", "trap", "battle", "warden"] as const;
@@ -1259,6 +1356,8 @@ const tableBandSchema = z.strictObject({
   battle: battleSceneSchema.nullable().optional(),
   /** The Tomb, only while a group is in one (C4/12). */
   tomb: tombSceneSchema.nullable().optional(),
+  /** The Encampment, only while a group is at a camp (MEC-028). */
+  camp: campSceneSchema.nullable().optional(),
   /** The Tower, only while a group is in it (C5/07). */
   tower: towerSceneSchema.nullable().optional(),
   /** Only while a battle runs or a group is in the Tower. */

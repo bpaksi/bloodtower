@@ -12,6 +12,7 @@ import { TEST_STORY } from "../session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { refreshOffersAfterRestore, stepShell } from "../session/stepShell.ts";
+import { projectShellView } from "../session/view.ts";
 import { TOMB_TUNING } from "../tomb/fixtures.ts";
 import type { TombRoom } from "../tomb/layout.ts";
 import type { TombRecord } from "../tomb/record.ts";
@@ -381,5 +382,36 @@ describe("outcome effects", () => {
     expect(beginQuest(play, play.groups[0]?.id ?? "", "den").ok).toBe(true);
     applyDungeonEffects(play, "den", "left");
     expect(ensureQuests(play).flags).toEqual([]);
+  });
+});
+
+describe("a discovery, revealed", () => {
+  const empty: TombRecord = {
+    ...structuredClone(TOMB),
+    layout: {
+      rooms: [
+        room(0, "nothing", { left: 1 }),
+        room(1, "nothing", { ahead: 2 }),
+        room(2, "guardian"),
+      ],
+      exit: { x: 3, y: 3 },
+    },
+    discoveries: { "1": { caption: "A cold hearth.", flag: "saw-hearth" } },
+  };
+
+  it("sets its flag once and shows its caption, through a save", () => {
+    let state = atQuest(BARROW, ["hero-a"], (play) => {
+      configureQuestsFromPack(play, PACK, 2);
+      ensureQuests(play).tombs = { barrow: structuredClone(empty) };
+    });
+    state = press(state, "--pick--quest");
+    expect(projectShellView(state).table?.tomb?.discovery).toBeNull();
+    state = press(state, "--bold--left");
+    expect(quests(state).flags).toEqual(["saw-hearth"]);
+    expect(projectShellView(state).table?.tomb?.discovery).toBe("A cold hearth.");
+    const restored = deserializeShellState(serializeShellState(state));
+    refreshOffersAfterRestore(restored);
+    expect(projectShellView(restored).table?.tomb?.discovery).toBe("A cold hearth.");
+    expect(quests(restored).log.filter((row) => row === "flag:saw-hearth")).toHaveLength(1);
   });
 });

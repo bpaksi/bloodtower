@@ -14,6 +14,7 @@ const tomb = (over: Partial<TombScene> = {}): TombScene =>
     heroIds: ["hero-a"],
     view: "corridors",
     roomsFound: 3,
+    discovery: null,
     advantage: 2,
     rooms: [{ number: 1, x: 0, y: 3, current: true, doors: ["north"] }],
     exit: { x: 3, y: 0, current: false },

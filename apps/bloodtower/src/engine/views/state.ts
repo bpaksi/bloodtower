@@ -1,6 +1,7 @@
 import type { ViewScreen } from "../../protocols/v2/common.ts";
 import type {
   BattleScene,
+  CampScene,
   GearView,
   HintView,
   LastChoiceScene,
@@ -240,6 +241,7 @@ export type BuildingPanelView = {
     | "quest-hero"
     | "quest-battle"
     | "tomb"
+    | "encampment"
     | "result";
   heroIds: string[];
   prompt: string | null;
@@ -321,6 +323,8 @@ export type TableBand = {
   battle?: BattleScene | null;
   /** The Tomb, only while a group is in one (C4/12). */
   tomb?: TombScene | null;
+  /** The Encampment, only while a group is at a camp (MEC-028). */
+  camp?: CampScene | null;
   /** The Tower, only while a group is in it (C5/07). */
   tower?: TowerScene | null;
   /** The Tower's last choice while it asks (C5/09). */

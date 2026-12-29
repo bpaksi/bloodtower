@@ -2,6 +2,7 @@ import type { LoopDefinition } from "../../loop/types.ts";
 import type { BattleDone } from "../battle/play.ts";
 import { groupById, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost } from "../day/clock.ts";
+import type { CampDone } from "../encampment/loop.ts";
 import { questResultLine } from "../game/boardLines.ts";
 import {
   applyDungeonEffects,
@@ -20,7 +21,6 @@ import {
 import { ensureQuests } from "../quest/store.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
 import type { TombDone } from "../tomb/loop.ts";
-import { tombDefOf } from "../tomb/record.ts";
 import {
   type BuildingLocal,
   type BuildingResult,
@@ -110,20 +110,20 @@ export const encounterLoop: LoopDefinition<EncounterLocal, EncounterResult> = {
       if (!finished?.kind) return { local: current, passComplete: false };
       current = afterQuestBattle(current, step.questId, finished);
       if (current.left || isGameLost(playState())) return { local: current, passComplete: true };
-    } else if (step.kind === "tomb") {
+    } else if (step.kind === "tomb" || step.kind === "encampment") {
       if (!step.started) {
         playState().childInput = {
-          kind: "tomb",
+          kind: step.kind,
           groupId: current.groupId,
           questId: step.questId,
           movesLeft: movesOf(current),
         };
-        ctx.startChild("tomb");
+        ctx.startChild(step.kind);
         return { local: { ...current, step: { ...step, started: true } }, passComplete: false };
       }
-      const finished = ctx.getParentResult() as TombDone | undefined;
+      const finished = ctx.getParentResult() as TombDone | CampDone | undefined;
       if (!finished?.outcome) return { local: current, passComplete: false };
-      current = afterTomb(current, finished);
+      current = afterDungeon(current, finished);
       if (current.left) return { local: current, passComplete: true };
     } else if (step.kind === "result" && step.result.auto) {
       // A result with no Next waits for the host's `wait-end`, then moves on (EV-15, EV-16).
@@ -479,11 +479,11 @@ const questRewards = (
 };
 
 /**
- * The Tomb visit is over, and the turn with it (DEC-821). The guardian beaten: the quest pays once
+ * A dungeon visit is over, and the turn with it (DEC-821). Done: the quest pays once
  * (DEC-494, DEC-827) and its rewards show. Left or failed: the group is back on the board, the
- * tomb kept (DEC-497, DEC-151).
+ * dungeon kept (DEC-497, DEC-151).
  */
-const afterTomb = (local: EncounterLocal, finished: TombDone): EncounterLocal => {
+const afterDungeon = (local: EncounterLocal, finished: TombDone | CampDone): EncounterLocal => {
   const play = playState();
   loadLive(play, local.groupId, movesOf(local));
   if (finished.outcome !== "done") {
@@ -493,14 +493,15 @@ const afterTomb = (local: EncounterLocal, finished: TombDone): EncounterLocal =>
     return { ...settled, left: true, awaitingPress: false };
   }
   completeQuest(play, local.groupId, finished.questId);
-  const item = tombDefOf(play, finished.questId)?.item;
+  const def = ensureQuests(play).dungeonDefs?.find((row) => row.id === finished.questId);
+  const item = def?.item;
   return toResult(settleQuestTurn(local), {
     pick: "quest",
     auto: true,
     quest: {
       phase: "rewards",
       questId: finished.questId,
-      optionId: "guardian",
+      optionId: def?.type === "encampment" ? "camp" : "guardian",
       gold: 0,
       questGold: ensureQuests(play).tuning.questGold,
       items: finished.holder && item ? [item] : [],

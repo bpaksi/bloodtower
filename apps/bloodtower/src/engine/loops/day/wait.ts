@@ -1,6 +1,7 @@
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopFrame } from "../../loop/types.ts";
 import { openBattleWait } from "../battle/play.ts";
+import { openCampWait } from "../encampment/loop.ts";
 import { openBuildingWait } from "../encounter/loop.ts";
 import { openTombWait } from "../tomb/loop.ts";
 
@@ -96,4 +97,5 @@ export const openDayWait = (stack: readonly LoopFrame[]): EffectsWait | null =>
   openEffectsWait(stack) ??
   openEventWait(stack) ??
   openBattleWait(stack) ??
-  openTombWait(stack);
+  openTombWait(stack) ??
+  openCampWait(stack);

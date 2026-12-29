@@ -6,6 +6,7 @@ import type {
   PackPlainScene,
 } from "@dark-tower/pack-core";
 import type { PlayState } from "../chapter/playState.ts";
+import type { CampRecord } from "../encampment/record.ts";
 import { type PlainScene, sceneFromPack } from "../scene/scene.ts";
 import { towerEndSceneFrom } from "../scene/vote.ts";
 import type { TombRecord } from "../tomb/record.ts";
@@ -52,7 +53,9 @@ export type DungeonDef = {
 export type TombDef = Omit<DungeonDef, "type"> & { type?: "tomb" };
 
 /** One entered dungeon as kept between visits (DEC-151). Each new type adds its own member. */
-export type DungeonRecord = { type: "tomb"; state: TombRecord };
+export type DungeonRecord =
+  | { type: "tomb"; state: TombRecord }
+  | { type: "encampment"; state: CampRecord };
 
 /** `questGold` is paid once to the group's purse, whatever its size (DEC-827, BE-03). */
 export type QuestTuning = { tollGold: number; tollHitPoints: number; questGold: number };
@@ -304,7 +307,9 @@ export const questsFromPack = (
       const { effects, ...config } = quest.dungeon ?? { effects: undefined };
       if (effects) dungeonEffects[quest.id] = effects;
       const type = (quest.quest_type ?? quest.dungeon?.type) as DungeonType | undefined;
-      if (type && DUNGEON_LOOPS[type]) {
+      const loop = type ? DUNGEON_LOOPS[type] : undefined;
+      // A type that needs its block plays as its plain scene without one, as before it had a loop.
+      if (type && loop && (quest.dungeon || !loop.needsConfig)) {
         dungeonDefs.push({
           id: quest.id,
           chapter: chapter.index,

@@ -1,7 +1,7 @@
 import type { PlayState } from "../chapter/playState.ts";
 import type { PlainScene } from "../scene/scene.ts";
 import { AMBUSH, CURSE, HERALD, ROAD } from "./fixtures.ts";
-import { ensureQuests, type TombDef } from "./store.ts";
+import { type DungeonDef, ensureQuests, type TombDef } from "./store.ts";
 
 /**
  * TEST ONLY (F1/02, EV-09). The marker `~test-quest:<space>=<quest>` loads one of the quest
@@ -23,6 +23,85 @@ const FIXTURE_SCENES: Record<string, PlainScene> = {
 /** TEST ONLY (C4/12): a Tomb that is not The Barrow, so the board shows the plain Tomb lines. */
 const FIXTURE_TOMBS: Record<string, TombDef> = {
   crypt: { id: "crypt", chapter: 1, item: "signet" },
+  /** TEST ONLY (#1420): more discoveries than a tomb has rooms, so every empty room tells one. */
+  relics: {
+    id: "relics",
+    chapter: 1,
+    item: "signet",
+    config: {
+      type: "tomb",
+      discoveries: Array.from({ length: 12 }, (_, at) => ({
+        caption: `A child's shoe, the ${at + 1}. No child came out.`,
+        flag: "saw-the-shoes",
+      })),
+    },
+  },
+};
+
+/** TEST ONLY (#1419): camps for the Encampment, which no shipped pack has yet. */
+const FIXTURE_CAMPS: Record<string, DungeonDef> = {
+  /** The default Buy and Haggle hard; a full temper is a fight. */
+  camp: {
+    id: "camp",
+    chapter: 1,
+    item: "signet",
+    type: "encampment",
+    config: { type: "encampment", full_temper: "fight" },
+  },
+  /** An insult that climbs fast, and a full temper that fights. */
+  "camp-feud": {
+    id: "camp-feud",
+    chapter: 1,
+    item: "signet",
+    type: "encampment",
+    config: {
+      type: "encampment",
+      full_temper: "fight",
+      choices: [
+        {
+          id: "insult",
+          label: "Insult the wares",
+          temper: 3,
+          gives: { kind: "flag", flag: "camp-insulted" },
+        },
+      ],
+    },
+  },
+  /** The story's own words; a full temper sends the camp away with a warning. */
+  "camp-flee": {
+    id: "camp-flee",
+    chapter: 1,
+    item: "signet",
+    type: "encampment",
+    config: {
+      type: "encampment",
+      full_temper: "flee",
+      flee_flag: "camp-warned",
+      choices: [
+        {
+          id: "insult",
+          label: "Insult the wares",
+          temper: 3,
+          gives: { kind: "flag", flag: "camp-insulted" },
+        },
+        {
+          id: "potion",
+          label: "Trade for a potion",
+          price: { gold: 3 },
+          temper: 1,
+          once: true,
+          gives: { kind: "goods", goods: "potion" },
+        },
+        {
+          id: "crest",
+          label: "Buy the crest",
+          price: { gold: 30 },
+          temper: 0,
+          gives: { kind: "prize" },
+        },
+      ],
+    },
+  },
 };
 
 const MARKER = /~test-quest:([\w-]*)=([\w-]*)/g;
@@ -59,7 +138,11 @@ export const applyQuestTestSeed = (play: PlayState, seed: string): void => {
     if (fixtureTomb && !store.tombDefs?.some((def) => def.id === fixtureTomb.id)) {
       store.tombDefs = [...(store.tombDefs ?? []), fixtureTomb];
     }
-    if (quest && store.tombDefs?.some((def) => def.id === quest)) {
+    const camp = quest ? FIXTURE_CAMPS[quest] : undefined;
+    if (camp && !store.dungeonDefs?.some((def) => def.id === camp.id)) {
+      store.dungeonDefs = [...(store.dungeonDefs ?? []), camp];
+    }
+    if (quest && store.dungeonDefs?.some((def) => def.id === quest)) {
       store.bySpace[space] = quest;
       continue;
     }
