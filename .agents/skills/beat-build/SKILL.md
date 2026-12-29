@@ -9,7 +9,7 @@ allowed-tools: Bash, Read, Write
 You build one beat in a pack folder. It opens in ArtDesign like any other, where Bob listens and changes it. Works on any provider, with ArtDesign closed.
 
 - **There is no approval** (decision 0008). What you push is what plays. Never write a `status`.
-- **Keep what the pack already has:** do not reword a line, or drop one from a beat, unless Bob asked for it. `put` refuses both. A new version gets an id of its own, and `--rewrite` is only for a change Bob asked for.
+- **Keep what the pack already has:** do not reword a line, or drop one from a beat, unless Bob asked for it. `put` refuses both. A new version gets an id of its own, and `--rewrite` is only for a change Bob asked for, or to correct a line you added yourself in this session.
 - **Add no story facts.** What the pack does not say, you do not know.
 - Never write to a story's base pack.
 - **Nothing you do reaches the Tower.** You write its cues down, and Bob plays them in ArtDesign. Never call ArtDesign's `/api/tower`.

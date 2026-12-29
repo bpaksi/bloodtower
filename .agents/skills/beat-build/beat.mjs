@@ -41,9 +41,21 @@ function bindingIn(pack, beat) {
   );
 }
 
-/** The voices and captions that `refs` reach and that say something. */
-const linesOf = (pack, refs) =>
-  reachedFrom(pack, refs).filter((id) => {
+/** What a timeline's clips name, and what a pool among them draws. */
+const namedBy = (pack, timeline) =>
+  timeline.clips
+    .flatMap((clip) => [clip?.voice, clip?.caption, clip?.ref])
+    .filter((ref) => typeof ref === "string")
+    .flatMap((ref) => [ref, ...(own(pack.merged.assets, ref)?.refs ?? [])]);
+
+/**
+ * The voices and captions that `id` plays and that say something. A timeline shows only what it
+ * names. An older beat also shows the caption that rides beside a voice.
+ */
+const linesOf = (pack, id) => {
+  const was = own(pack.merged.assets, id);
+  const played = was?.type === "timeline" ? namedBy(pack, was) : reachedFrom(pack, [id]);
+  return [...new Set(played)].filter((id) => {
     const asset = own(pack.merged.assets, id);
     return (
       asset?.type === "atomic" &&
@@ -51,6 +63,7 @@ const linesOf = (pack, refs) =>
       (asset.file !== undefined || asset.text !== undefined)
     );
   });
+};
 
 export async function lengths(pack, beat) {
   const { pool } = bindingIn(pack, beat);
@@ -134,16 +147,9 @@ export async function put(opened, beat, given, { rewrite = false } = {}) {
       id = n === 1 ? `beat.${beat}` : `beat.${beat}~${n}`;
     if (!isObject(given.timeline) || !Array.isArray(given.timeline.clips))
       refuse("the timeline has no clips.");
-    // What a clip names itself, or draws from a pool. A caption nobody names is not on screen.
-    const played = new Set(
-      given.timeline.clips
-        .flatMap((clip) => [clip?.voice, clip?.caption, clip?.ref])
-        .filter((ref) => typeof ref === "string")
-        .flatMap((ref) => [ref, ...(own(pack.merged.assets, ref)?.refs ?? [])]),
-    );
-    const lost = linesOf(opened, old === undefined ? [] : [old]).filter(
-      (line) => !played.has(line),
-    );
+    // A caption nobody names is not on screen.
+    const played = new Set(namedBy(pack, given.timeline));
+    const lost = old === undefined ? [] : linesOf(opened, old).filter((line) => !played.has(line));
     if (!rewrite && lost.length > 0)
       refuse(`the timeline leaves out lines the beat plays: ${lost.join(", ")}. Pass --rewrite.`);
     assets[id] = { ...given.timeline, type: "timeline" };

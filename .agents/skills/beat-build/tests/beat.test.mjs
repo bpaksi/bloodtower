@@ -112,6 +112,19 @@ describe("beat-build", () => {
     await refuses({ pieces: { "snd.x": { kind: "sfx", prompt: "A crow." } } }, /has no file yet/);
   });
 
+  it("retimes a timeline that does not show the caption beside its voice", async () => {
+    const clips = timeline().clips.map((clip) =>
+      clip.id === "line-1" ? { ...clip, caption: "cap.shown" } : clip,
+    );
+    edit((pack) => {
+      pack.assets["cap.shown"] = { type: "atomic", kind: "caption", text: "Shown." };
+      pack.assets["beat.road"] = { type: "timeline", durationMs: 8000, clips };
+      pack.beats.find((one) => one.id === "road").pool.refs = ["beat.road"];
+    });
+    await put(await open(), "road", { timeline: { durationMs: 9000, clips } });
+    assert.equal(read().assets["beat.road"].durationMs, 9000);
+  });
+
   it("rewords or drops an existing line only with --rewrite", async () => {
     const caption = { kind: "caption", text: "The road is short." };
     await refuses({ pieces: { "vo.test.caption": caption } }, /has words already/);
