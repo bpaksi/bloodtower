@@ -1,4 +1,4 @@
-// Issue #1031: the talking avatar. A mood's portrait and mouth set get draft takes in the
+// Issue #1031: the talking avatar. A mood's portrait and mouth set get takes in the
 // character editor, a voice line's file brings its `line.json`, and the stage auditions the line with
 // timed mouth frames in the Character, Audio and Beat editors.
 import { existsSync, writeFileSync } from "node:fs";
@@ -41,7 +41,7 @@ async function expectTimedMouth(editor: Locator): Promise<void> {
 
 test.describe.configure({ mode: "serial" });
 
-test("the character editor adds portrait and mouth set takes as drafts", async ({ page }) => {
+test("the character editor adds portrait and mouth set takes", async ({ page }) => {
   const editor = await openRow(page, BASE_ID, rowKey, "narrator");
   await openTab(editor, "Media & Takes");
   const avatar = editor.getByRole("region", { name: "Talking avatar" });
@@ -49,13 +49,9 @@ test("the character editor adds portrait and mouth set takes as drafts", async (
   const add = async (what: string, id: string) => {
     const item = avatar.getByRole("listitem").filter({ hasText: id });
     const picker = item.getByLabel(`Add a ${what} take of ${id}`);
-    // A final take is not replaced unless the author says so.
-    if ((asset(id)?.status ?? "final") === "final") {
-      await expect(picker).toBeDisabled();
-      await item.getByLabel("Replace a final asset").check();
-    }
+    const was = asset(id)?.file;
     await picker.setInputFiles({ name: "take.png", mimeType: "image/png", buffer: png() });
-    await expect.poll(() => asset(id)?.status).toBe("draft");
+    await expect.poll(() => asset(id)?.file).not.toBe(was);
     await idle(page);
   };
   await add("portrait", "por.narrator~grim");
@@ -79,7 +75,6 @@ test("a voice line's file brings its line.json and the audio editor lip-syncs it
     multipart: {
       pack: BASE_ID,
       id: line,
-      final: "true",
       file: { name: "fall.wav", mimeType: "audio/wav", buffer: silence() },
       timing: {
         name: "fall.line.json",
@@ -89,7 +84,7 @@ test("a voice line's file brings its line.json and the audio editor lip-syncs it
     },
   });
   expect(response.ok(), await response.text()).toBe(true);
-  await expect.poll(() => asset(line)?.status).toBe("draft");
+  await expect.poll(() => asset(line)?.file).toBeTruthy();
   const file = asset(line).file as string;
   expect(existsSync(join(ws.baseDir, file.replace(/\.wav$/, ".line.json")))).toBe(true);
   await openRow(page, BASE_ID, `assets:${line}`, line);

@@ -40,12 +40,11 @@ describe("pack-check", () => {
 
   it("fails on a pack with a compile error", async () => {
     const dir = copyPack("base", (pack) => {
-      const [id] = Object.keys(pack.assets);
-      pack.assets[id].status = "draft";
+      pack.assets["bd.dawn"].file = "assets/no-such.png";
     });
     const report = await packCheck({ packDir: dir, cwd: ROOT });
     assert.equal(report.exitCode, 1);
-    assert.match(report.errors.join("\n"), /rule=A1-20 .*is a draft/);
+    assert.match(report.errors.join("\n"), /rule=A1-19 /);
   });
 
   it("compiles a story against a base pack in another folder with --base", async () => {
@@ -89,8 +88,7 @@ describe("pack-check", () => {
 
   it("runs as a command: exit 1 on an error and the step summary names it", () => {
     const dir = copyPack("base", (pack) => {
-      const [id] = Object.keys(pack.assets);
-      pack.assets[id].status = "draft";
+      pack.assets["bd.dawn"].file = "assets/no-such.png";
     });
     const summaryFile = join(work, "summary.md");
     writeFileSync(summaryFile, "");
@@ -100,42 +98,24 @@ describe("pack-check", () => {
       env: { ...process.env, GITHUB_STEP_SUMMARY: summaryFile, INIT_CWD: ROOT },
     });
     assert.equal(run.status, 1, run.stderr);
-    assert.match(run.stderr, /rule=A1-20 .*is a draft/);
+    assert.match(run.stderr, /rule=A1-19 /);
     const summary = readFileSync(summaryFile, "utf8");
     assert.match(summary, /failed/);
-    assert.match(summary, /is a draft/);
+    assert.match(summary, /no-such/);
   });
 
-  it("with --since, refuses new media with no status and lists what is newly final (#1315)", async () => {
-    const into = join(work, `case-${++counter}`);
-    const dir = copyPack(
-      "base",
-      (pack) => {
-        // A copy of a picture the pack has, under two new ids.
-        const known = pack.assets["bd.dawn"];
-        assert.equal(known.status, undefined);
-        pack.assets["bd.no-status"] = { ...known };
-        pack.assets["bd.approved"] = { ...known, status: "final" };
-      },
-      into,
-    );
-    const plain = await packCheck({ packDir: dir, cwd: ROOT });
-    assert.deepEqual(plain.errors, []);
-
-    // Against its own folder, and against the folder of packs it is in.
-    for (const since of [join(FIXTURE, "base"), FIXTURE]) {
-      const report = await packCheck({ packDir: dir, since, cwd: ROOT });
-      assert.equal(report.exitCode, 1);
-      assert.equal(report.errors.length, 1, report.errors.join("\n"));
-      assert.match(report.errors[0], /bd\.no-status rule=draft-guard .*no status/);
-      assert.equal(report.finals.length, 1);
-      assert.match(summaryMarkdown(report), /### Newly final \(1\)[^#]*bd\.approved/);
-    }
-    // Nothing changed: an asset that never had a status is left alone.
-    const same = await packCheck({ packDir: "packs/fixture", since: "packs/fixture", cwd: ROOT });
-    assert.deepEqual([same.errors, same.finals], [[], []]);
-    const unknown = await packCheck({ packDir: dir, since: "no-such-commit", cwd: ROOT });
-    assert.match(unknown.errors.join("\n"), /cannot compare .* with no-such-commit/);
+  it("passes a release pack whatever status its media carry, and ignores --since", async () => {
+    const dir = copyPack("base", (pack) => {
+      pack.assets["bd.dawn"].status = "draft";
+    });
+    const report = await packCheck({ packDir: dir, cwd: ROOT });
+    assert.deepEqual(report.errors, []);
+    const run = spawnSync(process.execPath, [SCRIPT, dir, "--since", "no-such-commit"], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, INIT_CWD: ROOT },
+    });
+    assert.equal(run.status, 0, run.stderr);
   });
 
   it("reads <pack folder> [--base <folder>] and refuses anything else", () => {
@@ -143,13 +123,12 @@ describe("pack-check", () => {
       packDir: "pack",
       baseDir: undefined,
       drafts: false,
-      since: undefined,
     });
-    const withBase = { packDir: "pack", baseDir: "b", drafts: false, since: undefined };
+    const withBase = { packDir: "pack", baseDir: "b", drafts: false };
     assert.deepEqual(parseArgs(["--", "pack", "--base", "b"]), withBase);
     assert.deepEqual(parseArgs(["--base", "b", "pack"]), withBase);
     assert.equal(parseArgs(["pack", "--drafts"])?.drafts, true);
-    assert.equal(parseArgs(["pack", "--since", "HEAD~1"])?.since, "HEAD~1");
+    assert.deepEqual(parseArgs(["pack", "--since", "HEAD~1"]), parseArgs(["pack"]));
     assert.equal(parseArgs(["pack", "--since"]), undefined);
     assert.equal(parseArgs([]), undefined);
     assert.equal(parseArgs(["pack", "--base"]), undefined);

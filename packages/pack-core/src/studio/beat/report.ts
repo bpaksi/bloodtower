@@ -17,7 +17,6 @@ export interface BeatPiece {
   /** The atomic kind, or the type of anything else. `missing` when the pack has no such asset. */
   kind: string;
   /** Unset for a piece that has no review state of its own. */
-  status?: "draft" | "final" | undefined;
   file?: string | undefined;
   /** The images of a stack. */
   images?: number | undefined;
@@ -110,9 +109,6 @@ function pieceOf(pack: StudioPack, id: string): BeatPiece {
   return {
     id,
     kind: asset.kind,
-    ...(isMediaKind(asset.kind) || asset.status !== undefined
-      ? { status: asset.status ?? "final" }
-      : {}),
     ...(asset.file === undefined ? {} : { file: asset.file }),
     ...(asset.stack === undefined ? {} : { images: asset.stack.length }),
     ...(asset.text === undefined ? {} : { text: asset.text }),
@@ -330,7 +326,6 @@ const pieceLine = (piece: BeatPiece): string =>
     piece.id,
     piece.kind === "missing" ? "NOT IN THE PACK" : piece.kind,
     piece.images === undefined ? undefined : `stack of ${piece.images}`,
-    piece.status === "draft" ? "draft" : undefined,
     piece.text === undefined ? undefined : JSON.stringify(piece.text),
   ]
     .filter((word) => word !== undefined)

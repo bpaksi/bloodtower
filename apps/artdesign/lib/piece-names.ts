@@ -29,7 +29,7 @@ export const TRANSITION_NAMES: Record<TransitionKind, string> = {
   wipe: "Wipe",
 };
 
-export const STATE_NAMES = { missing: "Missing", draft: "Draft", final: "Final" } as const;
+export const STATE_NAMES = { missing: "Missing", ready: "Ready" } as const;
 
 export type Namer = {
   asset: (id: string) => string;

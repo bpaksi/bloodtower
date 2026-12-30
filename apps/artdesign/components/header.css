@@ -299,12 +299,6 @@
   color: var(--soft);
   font-size: 13.5px;
 }
-.publish-list .mark-final {
-  color: var(--ok);
-}
-.publish-list .mark-unmarked {
-  color: var(--bad);
-}
 .publish-small {
   color: var(--soft);
   font-size: 13.5px;

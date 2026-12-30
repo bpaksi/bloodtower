@@ -21,13 +21,12 @@ import { lineTimingFile, readLineJson } from "../line.ts";
 import {
   errorText,
   isMediaKind,
-  markDraft,
   rawAtomic,
   STUDIO_CODE,
   StudioError,
   type StudioPack,
 } from "../pack.ts";
-import { isFile, refuseFinal } from "../single.ts";
+import { isFile } from "../single.ts";
 import { soundMs } from "./duration.ts";
 import { bad, editable, freeClipId, isJson, type Json, ownTimeline, saveEdit } from "./edit.ts";
 
@@ -62,7 +61,6 @@ export interface AddRequest {
   kind?: AtomicKind | undefined;
   /** Makes this image a mask of that painting. */
   maskOf?: string | undefined;
-  final?: boolean | undefined;
   place?: AddPlace | undefined;
 }
 
@@ -249,7 +247,6 @@ export async function addPiece(opened: StudioPack, request: AddRequest): Promise
       `${id} has no painting yet. A stack also needs the whole picture: add it with --file.`,
     );
   }
-  refuseFinal(id, entry, request.final);
   const measured = file === undefined ? {} : await measure(file, kind);
   for (const layer of layers ?? []) await measure(layer.file, kind);
 
@@ -304,7 +301,8 @@ export async function addPiece(opened: StudioPack, request: AddRequest): Promise
       }));
     }
     if (request.maskOf !== undefined) entry.mask_of = request.maskOf;
-    markDraft(entry);
+    delete entry.status;
+    delete entry.redo;
 
     // The timeline may name a piece the merged view does not have yet, so it is placed on the raw one.
     const clip = place(pack, request, kind, measured.durationMs);

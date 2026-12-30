@@ -129,7 +129,7 @@ export async function addTowerCue(opened: StudioPack, request: TowerRequest): Pr
     piece = parsed.data;
     pack.raw.assets = {
       ...(isJson(pack.raw.assets) ? pack.raw.assets : {}),
-      [cue]: { type: "atomic", kind: "tower_cue", status: "draft", tower: piece },
+      [cue]: { type: "atomic", kind: "tower_cue", tower: piece },
     };
   } else if (there.type === "atomic" && there.kind === "tower_cue") {
     piece = towerPieceOf(there);

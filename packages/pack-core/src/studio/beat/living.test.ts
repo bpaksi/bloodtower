@@ -169,13 +169,13 @@ describe("beat effect", () => {
 describe("beat tower", () => {
   const tower = (...args: string[]) => ["tower", "workshop", "campfire", ...args];
 
-  it("writes a new cue as a draft, and only marks the start of a sound", async () => {
+  it("writes a new cue, and only marks the start of a sound", async () => {
     const { code, out } = await beat(...tower("tower.howl", "--at", "8s", "--sound", "12"));
     expect(code).toBe(0);
-    expect(out).toContain("draft  tower.howl: Tower sound 12");
+    expect(out).toContain("tower.howl: Tower sound 12");
     expect(out).toContain("Nothing was sent to a Tower.");
     expect(read().assets["tower.howl"]).toEqual({
-      ...{ type: "atomic", kind: "tower_cue", status: "draft" },
+      ...{ type: "atomic", kind: "tower_cue" },
       tower: { kind: "sound", sound: 12 },
     });
     expect(last()).toEqual({
@@ -279,31 +279,4 @@ describe("beat ending", () => {
     });
     await refused(ending("go-to", "either"), /draws one of beat\.campfire, beat\.next/);
   });
-});
-
-it("names a Tower cue that is approved, or that changed after it was", async () => {
-  const cue = (pack: Pack, id: string) => pack.assets[id] as Json;
-  const sound = { type: "atomic", kind: "tower_cue", tower: { kind: "sound", sound: 5 } };
-  edit((pack) => {
-    pack.assets["tower.approved"] = { ...sound, status: "final" };
-    pack.assets["tower.old"] = { ...sound };
-  });
-  cpSync(join(root, "workshop"), join(root, "earlier"), { recursive: true });
-  const check = async () => (await beat("check", "workshop", "--since", "earlier")).out;
-  expect(await check()).not.toMatch(/^(?:error|final)/m);
-  edit((pack) => {
-    pack.assets["tower.none"] = { ...sound };
-    pack.assets["tower.new"] = { ...sound, status: "final" };
-    pack.assets["tower.fine"] = { ...sound, status: "draft" };
-    cue(pack, "tower.wolves").status = "final";
-    cue(pack, "tower.approved").tower = { kind: "sound", sound: 6 };
-    cue(pack, "tower.approved").lore = "Another note.";
-  });
-  const lines = (await check()).split("\n").filter((line) => /^(?:error|final)/.test(line));
-  expect(lines).toEqual([
-    expect.stringMatching(/^error {2}assets\.tower\.none .*is new and has no status/),
-    expect.stringMatching(/^final {2}assets\.tower\.wolves .*was a draft/),
-    expect.stringMatching(/^final {2}assets\.tower\.approved .*does something else on the Tower/),
-    expect.stringMatching(/^final {2}assets\.tower\.new .*is new/),
-  ]);
 });

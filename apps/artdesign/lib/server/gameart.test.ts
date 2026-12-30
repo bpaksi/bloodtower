@@ -170,7 +170,6 @@ describe("add as draft", () => {
     expect(json(packs.baseDir).assets["hall-art"]).toEqual({
       type: "atomic",
       kind: "image",
-      status: "draft",
       file: "images/hall-art.png",
     });
     expect(json(packs.baseDir, "gamefoundry.json").tags["hall-art"]).toMatchObject({
@@ -199,7 +198,7 @@ describe("add as draft", () => {
   it("writes only the story in story mode", async () => {
     const before = readFileSync(join(packs.baseDir, "pack.json"), "utf8");
     await importGameArt(packs.config, "ruined-keep", wanted, gamefoundry().source);
-    expect(json(packs.storyDir).assets["hall-art"].status).toBe("draft");
+    expect(json(packs.storyDir).assets["hall-art"].status).toBeUndefined();
     expect(readFileSync(join(packs.baseDir, "pack.json"), "utf8")).toBe(before);
     expect(existsSync(join(packs.baseDir, "images/hall-art.png"))).toBe(false);
     // A base id cannot be taken over by an import.

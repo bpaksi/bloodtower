@@ -41,8 +41,8 @@ function tagsOf(form: FormData): AssetTags | undefined {
 }
 
 /**
- * POST multipart { pack, id, kind, file?, text?, prompt?, pool?, tags? }: add a draft asset from a
- * dropped file or a brainstormed variant. It is always a draft (DEC-384).
+ * POST multipart { pack, id, kind, file?, text?, prompt?, pool?, tags? }: add an asset from a
+ * dropped file or a brainstormed variant.
  */
 export async function POST(request: Request): Promise<Response> {
   try {

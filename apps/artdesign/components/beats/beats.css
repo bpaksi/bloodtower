@@ -79,11 +79,8 @@
   color: var(--dim);
   font-size: 13.5px;
 }
-.is-final {
+.is-ready {
   color: var(--ok);
-}
-.is-draft {
-  color: var(--draft);
 }
 .is-missing {
   color: var(--bad);

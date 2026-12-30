@@ -15,7 +15,7 @@ import { hang, Tiles } from "../Wall.tsx";
 import { FlagBar, LooseFlags } from "./WallFlags.tsx";
 import "./beats.css";
 
-export const STATE_WORDS = { missing: "missing", draft: "draft", final: "final" } as const;
+export const STATE_WORDS = { missing: "missing", ready: "ready" } as const;
 
 function Card(props: {
   beat: BeatCard;
@@ -49,7 +49,7 @@ function Card(props: {
         {beat.parts.map((part) => (
           <span key={part.track} className={`is-${part.state}`}>
             {part.name}
-            {part.state !== "final" && ` ${STATE_WORDS[part.state]}`}
+            {part.state !== "ready" && ` ${STATE_WORDS[part.state]}`}
           </span>
         ))}
       </span>

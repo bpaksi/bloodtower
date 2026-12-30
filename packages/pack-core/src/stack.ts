@@ -214,7 +214,7 @@ const isEntry = (value: unknown): value is Entry =>
 /**
  * Send the masks of a painting that is getting another take to their `rejects`: each was cut from
  * the old one and would light the wrong places. `pack` is a whole `pack.json`, edited in place, and
- * only masks this pack holds are touched, never its base's. Each becomes a draft with no file.
+ * only masks this pack holds are touched, never its base's. Each is left with no file.
  * Returns the ids it changed.
  */
 export function rejectMasksOf(pack: Entry, painting: string): string[] {
@@ -227,7 +227,7 @@ export function rejectMasksOf(pack: Entry, painting: string): string[] {
     if (!isEntry(entry) || entry.mask_of !== painting || typeof entry.file !== "string") return [];
     setAside(entry, [entry.file]);
     delete entry.file;
-    entry.status = "draft";
+    delete entry.status;
     return [id];
   });
 }

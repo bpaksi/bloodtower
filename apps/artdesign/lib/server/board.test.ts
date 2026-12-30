@@ -167,7 +167,7 @@ it("keeps open art's credit and licence through Use as draft", async () => {
     licenses: ["CC-BY 3.0"],
   });
   const read = () => JSON.parse(readFileSync(join(packs.storyDir, "pack.json"), "utf8"));
-  await adopt(root, packs.config, piece, take.id, read().assets["keep-bg"], true);
+  await adopt(root, packs.config, piece, take.id, read().assets["keep-bg"]);
   const { file } = read().assets["keep-bg"];
   const beside = JSON.parse(
     readFileSync(join(packs.storyDir, dirname(file), "source.json"), "utf8"),

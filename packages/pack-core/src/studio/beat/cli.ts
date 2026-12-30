@@ -9,7 +9,6 @@ import { type Place, VISUAL_KINDS, type VisualKind } from "../../visual.ts";
 import { errorText, loadStudioPack, STUDIO_CODE, StudioError } from "../pack.ts";
 import { type AddLayer, addPiece } from "./add.ts";
 import { checkBeat } from "./check.ts";
-import { draftGuard } from "./draft-guard.ts";
 import { addEffect, addTowerCue, setEnding } from "./living.ts";
 import { beatIds, beatText, endingWords, reportBeat } from "./report.ts";
 
@@ -22,21 +21,21 @@ export interface BeatIo {
 export const BEAT_USAGE = `Usage: pnpm beat <command> <pack folder> …  (a story also needs --base <folder>)
   show  <pack> [beat] [--json]
         What a beat says, plays and still needs. Without a beat: every beat.
-  add   <pack> <asset id> --file <file> [--kind <kind>] [--final]
+  add   <pack> <asset id> --file <file> [--kind <kind>]
         [--layer "<file>;name=Road;ground=0.5:0.04:0.26"]  (3 or 4, back to front; or travel=, foot=, drift=)
         [--mask-of <painting>] [--beat <beat> [--at 3s] [--for 2s] [--row 1] [--caption <asset id>]]
-        Copy a file in as a draft take, and place it at its measured length.
+        Copy a file in as the take, and place it at its measured length.
   effect <pack> <beat> <light|mist|fire|sparks|water|figure|bats> --picture <clip>
         [--over n] [--mask <asset id>] [--art <asset id>] [--place x:y:width:height] [--foot n]
         [--color "#6b6254"] [--strength n] [--speed n] [--every 80s] [--pass 12s] [--row n]
         [--at 3s [--for 5s]]
         Put an effect on a picture, for as long as the picture. With --at, from then until the picture ends.
   tower <pack> <beat> <cue id> --at 3s [--for 5s] [--sound n | --sequence <name> | --lights <json file>]
-        Put a Tower cue on the beat. A new id needs one of the three, and is a draft. Nothing is sent to a Tower.
+        Put a Tower cue on the beat. A new id needs one of the three. Nothing is sent to a Tower.
   ending <pack> <beat> hold | loop | go-to <beat> [--in crossfade --in-for 1s]
         What happens at the end of the beat.
-  check <pack> [beat] [--since <commit or folder>] [--json]
-        The compiler's rules on the beat. --since also refuses new media and Tower cues with no status.
+  check <pack> [beat] [--json]
+        The compiler's rules on the beat.
   shots <pack> <beat> [--at 0s,3.5s] [--out <folder>] [--size 1280x720]
         Pictures of the beat at chosen moments, and one sheet of them in order.
 `;
@@ -204,7 +203,7 @@ async function run(argv: readonly string[], io: BeatIo): Promise<number> {
         "--row",
         "--caption",
       ],
-      ["--final", "--json"],
+      ["--json"],
     );
     count(args, 2);
     const [, id] = args.positional;
@@ -233,7 +232,6 @@ async function run(argv: readonly string[], io: BeatIo): Promise<number> {
       layers: layers.length === 0 ? undefined : layers,
       kind: kind?.data as AtomicKind | undefined,
       maskOf: args.value("--mask-of"),
-      final: args.has("--final"),
       place:
         beat === undefined
           ? undefined
@@ -256,7 +254,7 @@ async function run(argv: readonly string[], io: BeatIo): Promise<number> {
         : durationMs !== undefined
           ? `, ${durationMs / 1000} s`
           : "";
-    io.out(`draft  ${result.id} (${result.kind}${measured}): ${result.files.join(", ")}\n`);
+    io.out(`added  ${result.id} (${result.kind}${measured}): ${result.files.join(", ")}\n`);
     if (result.rejected.length > 0) io.out(`kept in rejects: ${result.rejected.join(", ")}\n`);
     if (result.masks.length > 0) {
       io.out(`its masks were cut from the old one and need remaking: ${result.masks.join(", ")}\n`);
@@ -343,7 +341,7 @@ async function run(argv: readonly string[], io: BeatIo): Promise<number> {
       startMs,
       forMs: timeOf(args, "--for"),
     });
-    const made = result.made ? `draft  ${cue}: ${result.what}\n` : "";
+    const made = result.made ? `added  ${cue}: ${result.what}\n` : "";
     say(
       args,
       result,
@@ -378,22 +376,19 @@ async function run(argv: readonly string[], io: BeatIo): Promise<number> {
   }
 
   if (command === "check") {
-    const args = beatArgs(rest, ["--base", "--since"], ["--json"]);
+    const args = beatArgs(rest, ["--base"], ["--json"]);
     count(args, 2);
     const pack = await open(args);
     const found = await checkBeat(pack, args.positional[1]);
-    const since = args.value("--since");
-    const guard = since === undefined ? undefined : await draftGuard(pack.dir, since, io.cwd);
-    const failed = found.errors.length > 0 || (guard?.refused.length ?? 0) > 0;
+    const failed = found.errors.length > 0;
     if (args.has("--json")) {
-      io.out(`${JSON.stringify({ ok: !failed, ...found, ...guard }, null, 2)}\n`);
+      io.out(`${JSON.stringify({ ok: !failed, ...found }, null, 2)}
+`);
       return failed ? 1 : 0;
     }
     for (const item of [...found.errors, ...found.warnings]) io.out(issueLine(item));
-    for (const item of guard?.refused ?? []) io.out(`error  assets.${item.id}  ${item.message}\n`);
-    for (const item of guard?.finals ?? []) io.out(`final  assets.${item.id}  ${item.message}\n`);
-    const errors = found.errors.length + (guard?.refused.length ?? 0);
-    io.out(`${errors} errors, ${found.warnings.length} warnings\n`);
+    io.out(`${found.errors.length} errors, ${found.warnings.length} warnings
+`);
     return failed ? 1 : 0;
   }
   throw usage(command === undefined ? "a command is needed." : `unknown command ${command}.`);

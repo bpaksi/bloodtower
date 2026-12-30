@@ -1,5 +1,5 @@
-// Issue #997: redo, a take from a file and drop-in only ever make drafts;
-// approving to final takes the author's confirm dialog, and the route refuses it without one.
+// Issue #997: redo, a take from a file and drop-in from the Row studio and the drawer. None of them
+// writes a `status` (decision 0008).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
@@ -39,7 +39,7 @@ test("the focus editor stays on screen and usable over the Row studio", async ({
   expect(asset(id)).toEqual(before);
 });
 
-test("redo of a final asset makes it a draft with no file", async ({ page }) => {
+test("redo leaves the asset with no file and keeps the take", async ({ page }) => {
   const editor = await openRow(page, BASE_ID, rowKey, id);
   const studio = page.getByRole("region", { name: "Row studio" });
   await openTab(editor, "Media & Takes");
@@ -48,10 +48,6 @@ test("redo of a final asset makes it a draft with no file", async ({ page }) => 
   await expect(note).toBeFocused();
   await page.keyboard.type("Too dark; light the face.");
   await expect(note).toHaveValue("Too dark; light the face.");
-  await expect(studio.getByRole("button", { name: "Redo" })).toBeDisabled();
-  const final = studio.getByLabel("Redo a final asset");
-  await final.check();
-  await expect(final).toBeChecked();
   await studio.getByRole("button", { name: "Redo" }).click();
   // The editor can still be scrolled back into view and used after the studio was.
   await editor.getByLabel("New take file").click();
@@ -63,23 +59,21 @@ test("redo of a final asset makes it a draft with no file", async ({ page }) => 
       kind: "portrait",
       rejects: [`assets/${id}.webp`],
       redo: "Too dark; light the face.",
-      status: "draft",
     });
   await idle(page);
 });
 
-test("a file named after the missing picture becomes its draft", async ({ page }) => {
+test("a file named after the missing picture becomes its take", async ({ page }) => {
   await openList(page, BASE_ID);
   await openStudio(page);
   const panel = page.getByRole("region", { name: "Asset studio" });
   await panel.getByLabel("Add files").setInputFiles({
     name: `${id}.png`,
     mimeType: "image/png",
-    // A picture that opens: only one that does can be approved, below.
     buffer: await picture("#334455", 256, 256),
   });
   await expect(page.getByRole("region", { name: "Added files" })).toContainText(
-    "1 added (draft), 0 failed",
+    "1 added, 0 failed",
   );
   await expect
     .poll(() => asset(id))
@@ -89,8 +83,6 @@ test("a file named after the missing picture becomes its draft", async ({ page }
       // The second take of the asset: the first is in `rejects`.
       file: `portraits/${id}.2.png`,
       rejects: [`assets/${id}.webp`],
-      redo: "Too dark; light the face.",
-      status: "draft",
     });
   expect(existsSync(join(ws.baseDir, "portraits", `${id}.2.png`))).toBe(true);
   // Compile on save put the new take in the runtime pack.
@@ -98,7 +90,7 @@ test("a file named after the missing picture becomes its draft", async ({ page }
   await idle(page);
 });
 
-test("a dropped file is added as a draft", async ({ page }) => {
+test("a dropped file is added to the pack", async ({ page }) => {
   await openList(page, BASE_ID);
   await openStudio(page);
   const drop = page.getByRole("region", { name: "Drop files" });
@@ -109,47 +101,10 @@ test("a dropped file is added as a draft", async ({ page }) => {
   });
   const item = drop.getByRole("group", { name: "e2e-drop.png" });
   await expect(item.getByLabel("Id")).toHaveValue("e2e-drop");
-  await item.getByRole("button", { name: "Add as draft" }).click();
+  await item.getByRole("button", { name: "Add to pack" }).click();
   await expect
     .poll(() => asset("e2e-drop"))
-    .toEqual({ type: "atomic", kind: "image", status: "draft", file: "images/e2e-drop.png" });
+    .toEqual({ type: "atomic", kind: "image", file: "images/e2e-drop.png" });
   expect(existsSync(join(ws.baseDir, "images", "e2e-drop.png"))).toBe(true);
-  await idle(page);
-});
-
-test("approve to final needs the confirm dialog", async ({ page }) => {
-  // The route refuses an approval without the confirmation the button sends.
-  const refused = await page.request.post("/api/studio/approve", {
-    data: { pack: BASE_ID, row: rowKey },
-  });
-  expect(refused.status()).toBe(403);
-  expect((await refused.json()).error.code).toBe("GF_APPROVE_CONFIRM");
-  expect(asset(id).status).toBe("draft");
-
-  await openTab(await openRow(page, BASE_ID, rowKey, id), "Media & Takes");
-  const studio = page.getByRole("region", { name: "Row studio" });
-  const approve = studio.getByRole("button", { name: "Approve to final" });
-
-  // Cancelling the dialog approves nothing.
-  const messages: string[] = [];
-  page.once("dialog", async (dialog) => {
-    messages.push(dialog.message());
-    await dialog.dismiss();
-  });
-  await approve.click();
-  await expect
-    .poll(() => messages)
-    .toEqual([`Approve ${id} to final? It ships in the next release.`]);
-  expect(asset(id).status).toBe("draft");
-
-  page.once("dialog", async (dialog) => {
-    messages.push(dialog.message());
-    await dialog.accept();
-  });
-  await approve.click();
-  await expect.poll(() => asset(id)?.status).toBe("final");
-  expect(messages).toHaveLength(2);
-  expect(asset(id).redo).toBeUndefined();
-  await expect(studio.getByRole("button", { name: "Approve to final" })).toHaveCount(0);
   await idle(page);
 });

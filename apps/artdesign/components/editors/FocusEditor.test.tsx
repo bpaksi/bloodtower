@@ -423,12 +423,12 @@ describe("portrait and mouth set editor", () => {
     });
   });
 
-  it("offers no unconfirmed Approve: only the row studio approves (DEC-384)", () => {
+  it("offers no approval anywhere", () => {
     setup("base", "assets:sage-mouth");
     expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
   });
 
-  it("adds a take: the new file is a draft and the old one is kept as a reject", () => {
+  it("adds a take: the old one is kept as a reject", () => {
     const { ctx } = setup("base", "assets:sage-portrait");
     openTab("Media & Takes");
     type("New take file", "img/sage-2.png");
@@ -438,7 +438,6 @@ describe("portrait and mouth set editor", () => {
     expect(calls(ctx.save)[0]?.[0]).toMatchObject({
       file: "img/sage-2.png",
       rejects: ["img/sage.png"],
-      status: "draft",
     });
   });
 
@@ -467,7 +466,7 @@ describe("portrait and mouth set editor", () => {
     const file = new File(["png"], "sage.png", { type: "image/png" });
     fireEvent.change(screen.getByLabelText("Choose a file"), { target: { files: [file] } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Add upload as draft" }));
+      fireEvent.click(screen.getByRole("button", { name: "Add upload" }));
     });
     const [url, init] = server.fetchMock.mock.calls.find(([, i]) => i?.method === "POST") ?? [];
     expect(url).toBe("/api/studio/draft");
@@ -954,7 +953,7 @@ describe("Browse GameArt", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
   };
   const use = async () =>
-    fireEvent.click(await screen.findByRole("button", { name: "Use as draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add to pack" }));
   const posted = (fetchMock: ReturnType<typeof gameart>) =>
     JSON.parse(String(fetchMock.mock.calls.find((c) => c[1]?.method === "POST")?.[1]?.body));
 
@@ -1000,7 +999,7 @@ describe("Browse GameArt", () => {
     expect(screen.getByText("New result")).toBeTruthy();
     expect(screen.queryByText("Stone Hall!")).toBeNull();
   });
-  it("previews a result, adds it as a draft and puts it in the binding form", async () => {
+  it("previews a result, adds it and puts it in the binding form", async () => {
     const fetchMock = gameart(found("hall.png"));
     const { ctx } = setup("story", "beats:space.arrive");
     await search();
@@ -1109,7 +1108,7 @@ describe("Browse GameArt", () => {
     type("race", "elf");
     openTab("Media & Takes");
     await search();
-    await screen.findByRole("button", { name: "Use as draft" });
+    await screen.findByRole("button", { name: "Add to pack" });
     // What the server sends back after an import: a new asset row and its sidecar tags.
     const json = basePackJson() as { assets: Record<string, unknown> };
     json.assets["stone-hall"] = { type: "atomic", kind: "portrait", status: "draft" };

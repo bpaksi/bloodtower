@@ -1,7 +1,7 @@
 // Comparing and merging versions of a pack by piece (#1358). Pure.
 //
 // A piece is its entry and the files the entry names. It is taken whole from one side or the other:
-// mixing the fields of two versions could put an approval on a picture its author never saw (DEC-384).
+// mixing the fields of two versions could put one version's words on a picture its author never saw.
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { isObject, type Json } from "../objects.ts";
@@ -135,36 +135,29 @@ const canonical = (value: unknown): unknown =>
         }
       : value;
 
-const signature = (keys: readonly string[], atoms: Atoms): string =>
+/** A piece of media without the `status` an older pack wrote on it: it means nothing (decision 0008). */
+const unstatused = (key: string, value: unknown): unknown => {
+  if (!/^(overrides\.)?assets:/.test(key) || !isObject(value)) return value;
+  if ("op" in value && isObject(value.value))
+    return { ...value, value: unstatused(key, value.value) };
+  const { status: _, ...rest } = value;
+  return rest;
+};
+
+/** `loose`: two versions that differ only in an old `status` are the same, and raise no question. */
+const signature = (keys: readonly string[], atoms: Atoms, loose = false): string =>
   createHash("sha256")
     .update(
       JSON.stringify(
         keys.map((key) => {
           const atom = atoms.get(key);
-          return [key, atom ? [canonical(atom.value)] : null];
+          return [key, atom ? [canonical(loose ? unstatused(key, atom.value) : atom.value)] : null];
         }),
       ),
     )
     .digest("hex");
 
 const named = (keys: readonly string[]) => keys.filter((key) => !key.startsWith("file:"));
-
-const entryOf = (entry: unknown): Json | undefined =>
-  !isObject(entry) ? undefined : isObject(entry.value) && "op" in entry ? entry.value : entry;
-
-/** What the game takes the status of a piece of media for. Anything else has none. */
-function statusOf(key: string, atom: Atom | undefined): "draft" | "final" | "unmarked" | undefined {
-  if (!/^(overrides\.)?assets:/.test(key)) return undefined;
-  const value = entryOf(atom?.value);
-  if (!value || (typeof value.file !== "string" && value.kind !== "tower_cue")) return undefined;
-  return value.status === "draft" ? "draft" : value.status === "final" ? "final" : "unmarked";
-}
-
-/** What an approval is of: the files, or what a cue has the Tower do. */
-const does = (atom: Atom | undefined): unknown => {
-  const { file, stack, tower, cue } = entryOf(atom?.value) ?? {};
-  return [file, stack, tower, cue];
-};
 
 const common = (a: readonly string[], b: readonly string[]) => a.filter((key) => b.includes(key));
 /** Entries that both have stand in another order. What was added or removed does not count. */
@@ -200,15 +193,9 @@ export function changesOf(before: PackVersion, now: PackVersion): Change[] {
       if (mine.length === 0 && isDeepStrictEqual(canonical(was?.value), canonical(is?.value)))
         continue;
       for (const file of mine) told.add(file);
-      const status = statusOf(key, is);
-      // Only what this version made so: an old piece with other words is not "now final".
-      const newly =
-        mine.length > 0 || status !== statusOf(key, was) || !isDeepStrictEqual(does(was), does(is));
       changes.push({
         key,
         what: was === undefined ? "new" : is === undefined ? "removed" : "changed",
-        ...(newly && (status === "final" || status === "unmarked") ? { mark: status } : {}),
-        ...(!newly && status === "unmarked" ? { stillUnmarked: true as const } : {}),
       });
     }
     // A file nothing names is a thing of its own.
@@ -223,9 +210,7 @@ export function changesOf(before: PackVersion, now: PackVersion): Change[] {
     const [was, is] = [before, now].map((version) => idsOf(version, name)) as [string[], string[]];
     if (moved(was, is)) changes.push({ key: orderKey(name), what: "changed" });
   }
-  const rank = (change: Change) =>
-    change.mark === "unmarked" ? 0 : change.mark === "final" ? 1 : 2;
-  return changes.sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key));
+  return changes.sort((a, b) => a.key.localeCompare(b.key));
 }
 
 export type Merged = { files: Map<string, string>; docs: Partial<Record<Doc, unknown>> };
@@ -353,7 +338,7 @@ export function mergePacks(
     }
   };
   for (const group of piecesOf([was, own, now])) {
-    const [a, b, c] = [was, own, now].map((atoms) => signature(group, atoms));
+    const [a, b, c] = [was, own, now].map((atoms) => signature(group, atoms, true));
     if (b === a || b === c) {
       take(group, now);
       continue;

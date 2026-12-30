@@ -80,7 +80,7 @@ test("a picture saved in a piece's folder is a take of it", async ({ page }) => 
       said.push(dialog.message());
       void dialog.dismiss();
     });
-    await dock(page).getByRole("button", { name: "Use as draft" }).click();
+    await dock(page).getByRole("button", { name: "Use this take" }).click();
     await expect.poll(() => said).toEqual([expect.stringContaining("Hungry version")]);
     expect(readPack(storyDir).assets["place.gate"].file).toBeUndefined();
 

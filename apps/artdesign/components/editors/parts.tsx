@@ -1,7 +1,6 @@
 "use client";
 
-// Pieces the focus editors share: the editor context, ref pickers, the review status with its
-// Approve button, the take strip and the prompt/seed history.
+// Pieces the focus editors share: the editor context, ref pickers, the take strip and the prompt/seed history.
 import { useId, useState } from "react";
 import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
 import type { Mode, Row } from "../../lib/rows.ts";
@@ -77,37 +76,15 @@ export function RefInput(props: {
 }
 
 /**
- * Review status. Approve is a direct author action only (DEC-384): it is a button the author
- * presses; nothing approves on its own.
- */
-export function StatusField(props: {
-  status: "draft" | "final" | undefined;
-  disabled: boolean;
-  onApprove: () => void;
-}) {
-  const status = props.status ?? "final";
-  return (
-    <p className="status-field">
-      Status <span className={`badge status-${status}`}>{status}</span>{" "}
-      {status === "draft" && (
-        <button type="button" disabled={props.disabled} onClick={props.onApprove}>
-          Approve
-        </button>
-      )}
-    </p>
-  );
-}
-
-/**
- * An atomic's takes: the current file plus its rejected drafts (`rejects`), as a 0/1/N strip.
- * "Use" swaps a take in; "Add take" makes a new draft current and keeps the old file as a reject.
+ * An atomic's takes: the current file plus its earlier files (`rejects`), as a 0/1/N strip.
+ * "Use" swaps a take in; "Add take" makes a new one current and keeps the old file as a reject.
  */
 export function TakeStrip(props: {
   file: string | undefined;
   rejects: readonly string[];
   disabled: boolean;
   render: (file: string) => React.ReactNode;
-  onChange: (next: { file: string | undefined; rejects: string[]; draft: boolean }) => void;
+  onChange: (next: { file: string | undefined; rejects: string[] }) => void;
 }) {
   const [adding, setAdding] = useState("");
   const count = (props.file === undefined ? 0 : 1) + props.rejects.length;
@@ -137,7 +114,6 @@ export function TakeStrip(props: {
                     ...(props.file === undefined ? [] : [props.file]),
                     ...props.rejects.filter((other) => other !== file),
                   ],
-                  draft: true,
                 })
               }
             >
@@ -155,7 +131,6 @@ export function TakeStrip(props: {
           props.onChange({
             file,
             rejects: [...(props.file === undefined ? [] : [props.file]), ...props.rejects],
-            draft: true,
           });
           setAdding("");
         }}

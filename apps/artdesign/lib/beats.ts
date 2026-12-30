@@ -74,7 +74,7 @@ export function statesOf(rows: readonly Row[], pieces: Assets = {}): (id: string
     const piece = Object.hasOwn(pieces, id) ? pieces[id] : undefined;
     // A Tower cue is whole without a file.
     if (piece && (takeOf(piece) || (piece.type === "atomic" && piece.kind === "tower_cue")))
-      return "draft";
+      return "ready";
     return row === undefined || row.standIn || row.suppressed ? "missing" : row.status;
   };
 }
@@ -334,7 +334,7 @@ function cardOf(
     readBeat(ref, look.assets, { lengths: () => 1, portrayed: look.portrayed }),
   );
   const parts = new Map<Track, PieceState>();
-  const rank: PieceState[] = ["final", "draft", "missing"];
+  const rank: PieceState[] = ["ready", "missing"];
   let picture: Media | undefined;
   let line: string | undefined;
   for (const { timeline } of readings) {

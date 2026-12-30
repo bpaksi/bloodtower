@@ -32,8 +32,8 @@ describe("mergeEdits", () => {
     expect(mergeEdits(image, mine, { ...mine, prompt: "x" }).conflicts).toEqual([]);
   });
 
-  it("treats a take and its status as one thing", () => {
-    const theirs = { ...image, file: "b.png", status: "draft", rejects: ["a.png"] };
+  it("treats a take and its rejects as one thing", () => {
+    const theirs = { ...image, file: "b.png", rejects: ["a.png"] };
     expect(mergeEdits(image, theirs, { ...image, rejects: ["c.png"] }).conflicts).toEqual(["take"]);
     expect(mergeEdits(image, theirs, { ...image, lore: "mine" })).toEqual({
       value: { ...theirs, lore: "mine" },

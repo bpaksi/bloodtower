@@ -104,7 +104,6 @@ test("the campfire's Tower rows are changed, saved and played again", async ({ p
   expect(pieces).toContainEqual({
     type: "atomic",
     kind: "tower_cue",
-    status: "draft",
     tower: { kind: "sound", sound: 1 },
     lore: "Ashstrider",
   });
@@ -213,7 +212,7 @@ test("Try lights the Tower for each press, and the lights go back", async ({ pag
   await timeline(page).getByRole("button", { name: "Stop" }).click();
 });
 
-test("a cue is approved in its panel, and one no beat plays is removed", async ({ page }) => {
+test("a changed cue is a new one, and the one no beat plays is removed", async ({ page }) => {
   page.on("dialog", (dialog) => void dialog.accept());
   await page.goto("/?pack=workshop#beat=campfire");
   const lights = timeline(page).locator('[data-lane="lights"] .clip').first();
@@ -229,7 +228,6 @@ test("a cue is approved in its panel, and one no beat plays is removed", async (
     .getByRole("button", { name: /^Ledge, southwest/ })
     .click();
   await save(page);
-  await tools(page).getByRole("button", { name: "Approve as final" }).click();
   const now = () =>
     clips("campfire")
       .filter(({ track }) => track === "tower")
@@ -237,8 +235,8 @@ test("a cue is approved in its panel, and one no beat plays is removed", async (
   const [used] = now().filter((ref) => !first.includes(ref));
   const [left] = first.filter((ref) => !now().includes(ref));
   if (!used || !left) throw new Error("the cue was not replaced");
-  await expect.poll(() => pack().assets[used].status).toBe("final");
-  expect(pack().assets[left].status).toBe("draft");
+  await expect.poll(() => pack().assets[used]).toBeDefined();
+  expect(pack().assets[left]).toBeDefined();
 
   await page.goto("/?pack=workshop");
   const behind = page.getByRole("region", { name: "Left behind by changed beats" });

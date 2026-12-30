@@ -81,7 +81,7 @@ describe("voice renders and line.json", () => {
     const result = await renderAsset(pack, "hall-voice-2", speaks(line()));
     expect(result.timing).toBe("voice/hall-voice-2.2.line.json");
     expect(JSON.parse(readFileSync(timingPath(result.file), "utf8"))).toEqual(line());
-    expect(assetsOf(packs.base)["hall-voice-2"]?.status).toBe("draft");
+    expect(assetsOf(packs.base)["hall-voice-2"]?.file).toBe(result.file);
   });
 
   it("asks no picture render for timing", async () => {

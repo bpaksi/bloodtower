@@ -73,7 +73,7 @@ it("places a mouth, makes a piece for its pictures once, and keeps the picture's
     ...before,
     talks: { sage: { x: 0.5, y: 0.4, width: 0.04, mouths } },
   });
-  expect(asset(mouths)).toEqual({ type: "atomic", kind: "mouth_set", status: "draft", frames: 8 });
+  expect(asset(mouths)).toEqual({ type: "atomic", kind: "mouth_set", frames: 8 });
   await place({ x: 0.6, y: 0.4, width: 0.05, tilt: -4, mouths, off: true });
   expect(asset("keep-bg").talks.sage).toMatchObject({ x: 0.6, tilt: -4, off: true });
   expect(Object.keys(read().assets).filter((id) => id.includes("mouths"))).toEqual([mouths]);
@@ -153,7 +153,7 @@ it("drops the map with its recording, and takes the new one's parts and times", 
   await map();
   const old = asset("line");
   const bare = await addRecording(packs.root, at("line"), "b.wav", null, played(4));
-  await adopt(packs.root, packs.config, at("line"), bare.id, old, true);
+  await adopt(packs.root, packs.config, at("line"), bare.id, old);
   expect(asset("line")).not.toHaveProperty("mouth_map");
   expect(asset("line")).not.toHaveProperty("parts");
   expect(asset("line").rejects).toEqual(expect.arrayContaining([old.file, old.mouth_map]));
@@ -161,11 +161,11 @@ it("drops the map with its recording, and takes the new one's parts and times", 
   const two = await addRecording(packs.root, at("line"), "c.wav", null, played(5), null, {
     parts: told,
   });
-  await expect(
-    adopt(packs.root, packs.config, at("line"), two.id, asset("line"), true),
-  ).rejects.toThrow(/where each part/);
+  await expect(adopt(packs.root, packs.config, at("line"), two.id, asset("line"))).rejects.toThrow(
+    /where each part/,
+  );
   await markParts(packs.root, at("line"), two.id, [300, 900]);
-  await adopt(packs.root, packs.config, at("line"), two.id, asset("line"), true);
+  await adopt(packs.root, packs.config, at("line"), two.id, asset("line"));
   expect(asset("line").parts).toEqual([
     { ...told[0], startMs: 0, endMs: 300 },
     { ...told[1], startMs: 300, endMs: 900 },
@@ -191,9 +191,9 @@ it("closes a mouth when its picture is replaced, and rejects the light mask of t
     null,
     await picture(1920, 1080, "#113355"),
   );
-  await adopt(packs.root, packs.config, at("keep-bg"), other.id, asset("keep-bg"), true);
+  await adopt(packs.root, packs.config, at("keep-bg"), other.id, asset("keep-bg"));
   expect(asset("keep-bg").talks.sage).toMatchObject({ x: 0.5, check: true });
-  expect(asset("glow")).toMatchObject({ status: "draft", rejects: ["img/glow.png"] });
+  expect(asset("glow")).toMatchObject({ rejects: ["img/glow.png"] });
   expect(asset("glow")).not.toHaveProperty("file");
 });
 
@@ -204,12 +204,12 @@ it("takes eight mouths as a mouth's draft, and nothing else", async () => {
     Array.from({ length: 8 }, async (_, n) => ({ file: `${n}.png`, bytes: await picture(40, 30) })),
   );
   const flat = await addCandidate(packs.root, at(id), "flat.png", null, await picture(40, 30));
-  await expect(adopt(packs.root, packs.config, at(id), flat.id, asset(id), true)).rejects.toThrow(
+  await expect(adopt(packs.root, packs.config, at(id), flat.id, asset(id))).rejects.toThrow(
     /mouth pictures/,
   );
   const strip = await addMouths(packs.root, at(id), files);
-  await adopt(packs.root, packs.config, at(id), strip.id, asset(id), true);
-  expect(asset(id)).toMatchObject({ kind: "mouth_set", frames: 8, status: "draft" });
+  await adopt(packs.root, packs.config, at(id), strip.id, asset(id));
+  expect(asset(id)).toMatchObject({ kind: "mouth_set", frames: 8 });
   await map();
   const { errors } = await compileOpenPack(packs.config, PACK);
   expect(errors).toEqual([]);

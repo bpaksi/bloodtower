@@ -18,13 +18,13 @@ Bob, 2026-12-23 and 2026-12-24.
 | Part | Does | Does not |
 | --- | --- | --- |
 | **T3, or a web page by hand** | Makes pictures, stacks, voices, music and ambience from a prompt ArtDesign copies. Chooses references | Change a pack |
-| **ArtDesign** | Copies prompts, takes results in, edits the beat, builds talking faces, reviews, approves, compiles | Make paid calls or hold a provider key |
+| **ArtDesign** | Copies prompts, takes results in, edits the beat, builds talking faces, reviews, compiles | Make paid calls or hold a provider key |
 | **GameFoundry** (optional) | Searches open art and museums, plays sounds, turns a recording into a mouth map with Rhubarb | Make pack media, or run an AI model |
 | **Bloodtower's own player**, `packages/stage-player` | Plays every beat, on the TV and in ArtDesign | Make media |
 | **asset-studio** | Gives Bloodtower the Keeper's `<TalkingAvatar>` and the cleaning of caption text | Play beats, or make images, sounds or avatars |
 
 - Only the author's own pictures and public-domain or CC0 pieces may go with a prompt. The reference library is for looking only.
-- Every result is a draft. Only Bob approves (DEC-384).
+- There is no approval step ([0008](0008-no-approval.md)).
 
 ### The timeline
 An asset of type `timeline` sits beside `composite` and `chain`, which keep playing as they do. A beat binding points at any of them, so bindings do not change. The first edit of an older beat on the beat desk turns it into a timeline that plays the same, with one exception: a first picture that crossfades from the beat before becomes `through-black` with the same length, because TL-5 has nothing for it to come from.

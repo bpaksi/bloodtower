@@ -47,19 +47,12 @@ export async function POST(request: Request) {
     const row = stringField(body, "row");
     if (action === "adopt")
       return await serialize(async () => {
-        await adopt(
-          root,
-          config,
-          { pack, row },
-          stringField(body, "id"),
-          body.expected,
-          body.final === true,
-        );
+        await adopt(root, config, { pack, row }, stringField(body, "id"), body.expected);
         return Response.json(await saved(config, pack));
       });
     if (action === "flatten")
       return await serialize(async () => {
-        await flatten(config, { pack, row }, body.expected, body.final === true);
+        await flatten(config, { pack, row }, body.expected);
         return Response.json(await saved(config, pack));
       });
     if (action === "review" || action === "discard" || action === "accept") {

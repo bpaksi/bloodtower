@@ -133,7 +133,7 @@ describe("beat bindings", () => {
       },
     });
     const arrive = rowOf(rows, "beats:space.arrive");
-    expect(arrive).toMatchObject({ variants: 2, origin: "story", status: "final", readOnly: true });
+    expect(arrive).toMatchObject({ variants: 2, origin: "story", status: "ready", readOnly: true });
     expect(rowOf(rows, "beats:day.dawn")).toMatchObject({ variants: 1, origin: "base" });
     expect(rowOf(rows, "beats:battle.hit")).toMatchObject({ variants: 0, status: "missing" });
   });

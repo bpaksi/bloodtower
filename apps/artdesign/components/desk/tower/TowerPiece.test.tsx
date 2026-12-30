@@ -36,7 +36,6 @@ const show = (own: TowerTry, change: Partial<Parameters<typeof TowerPiece>[0]> =
       onSound={vi.fn()}
       onLength={vi.fn()}
       onRefuse={vi.fn()}
-      approval={undefined}
       {...change}
     />,
   );

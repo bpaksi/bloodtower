@@ -51,7 +51,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await expect(rowOf("battle.defeat")).toBeVisible();
   await page.getByLabel("Beat status").selectOption("missing");
   await expect(rowOf("battle.defeat")).toHaveCount(0);
-  await page.getByLabel("Beat status").selectOption("final");
+  await page.getByLabel("Beat status").selectOption("ready");
   await expect(rowOf("battle.defeat")).toBeVisible();
 
   // Open the beat: its details, bindings and every bound asset with type and status.
@@ -62,7 +62,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   const bound = beat.getByRole("region", { name: "Bound assets" });
   const item = bound.getByRole("listitem").filter({ hasText: id });
   await expect(item).toContainText("audio");
-  await expect(item).toContainText("final");
+  await expect(item).toContainText("ready");
   await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
 
   // Open a bound asset in its own editor, with the live preview still there, and edit it.
@@ -83,7 +83,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await expect(page.getByLabel("Search beats")).toHaveValue("battle.defeat");
   await expect(page.getByLabel("Beat origin")).toHaveValue("base");
   await expect(page.getByLabel("Channel")).toHaveValue("voice");
-  await expect(page.getByLabel("Beat status")).toHaveValue("final");
+  await expect(page.getByLabel("Beat status")).toHaveValue("ready");
   await expect(rowOf("battle.start")).toHaveCount(0);
 });
 

@@ -1,8 +1,7 @@
 "use client";
 
 // The Studio panel: what the open pack still needs and files for it, the pack's art direction and the
-// drop zone for new files. Client code: it reaches the studio only through the API routes. Nothing
-// here approves an asset (DEC-384): every take and every drop is a draft.
+// drop zone for new files. Client code: it reaches the studio only through the API routes.
 import { useState } from "react";
 import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
@@ -96,7 +95,7 @@ export function StudioPanel(props: {
 
   /**
    * Files named after the assets they are for: `<asset id>.png`, and `<asset id>.line.json` beside a
-   * voice line. Each becomes its asset's new draft. A final asset is never replaced from here.
+   * voice line. Each becomes its asset's new take.
    */
   const addFiles = (files: readonly File[]) =>
     ctx.run("add files", async () => {
@@ -233,7 +232,7 @@ export function StudioPanel(props: {
           </label>
           <p className="muted small">
             Name each file after its asset, such as <code>keep-bg.png</code>. A voice line may bring
-            its <code>.line.json</code>. Each one becomes a draft.
+            its <code>.line.json</code>. Each one becomes a take.
           </p>
           {needs && (
             <ul className="needs" aria-label="Needs">
@@ -248,8 +247,8 @@ export function StudioPanel(props: {
           {added && (
             <section aria-label="Added files" className="small">
               <p>
-                {added.made.length} added (draft), {added.failed.length} failed,{" "}
-                {added.skipped.length} skipped.
+                {added.made.length} added, {added.failed.length} failed, {added.skipped.length}{" "}
+                skipped.
               </p>
               <ul className="issues">
                 {added.failed.map((failure) => (
@@ -371,7 +370,7 @@ export function StudioPanel(props: {
               </label>
               <div className="row-actions">
                 <button type="button" disabled={ctx.busy} onClick={() => accept(index)}>
-                  Add as draft
+                  Add to pack
                 </button>
                 <button
                   type="button"

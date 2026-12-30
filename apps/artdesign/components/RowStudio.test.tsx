@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The row studio: Approve to final only after the author confirms (DEC-384), and redo sends its note.
+// The row studio: redo sends its note, a take comes from a file, and the glow mask.
 import { type SourceBasePack, sourceBasePackSchema } from "@dark-tower/pack-core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,57 +49,27 @@ const sent = () =>
   }));
 
 describe("RowStudio", () => {
-  it("approves a draft only after the author confirms", async () => {
-    const ctx = newCtx();
-    const confirm = vi.fn(() => false);
-    const { rerender } = render(
-      <RowStudio ctx={ctx} row={rowOf("assets:sage-mouth")} editable confirm={confirm} />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Approve to final" }));
-    expect(confirm).toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    confirm.mockReturnValue(true);
-    rerender(<RowStudio ctx={ctx} row={rowOf("assets:sage-mouth")} editable confirm={confirm} />);
-    fireEvent.click(screen.getByRole("button", { name: "Approve to final" }));
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(sent()).toEqual([
-      {
-        url: "/api/studio/approve",
-        body: { pack: "base", row: "assets:sage-mouth", confirm: "final" },
-      },
-    ]);
-  });
-
-  it("offers no Approve for a final asset, and redoing it needs the final box", async () => {
+  it("sends a redo with its note, and has no approval", async () => {
     render(<RowStudio ctx={newCtx()} row={rowOf("assets:sage-portrait")} editable />);
-    expect(screen.queryByRole("button", { name: "Approve to final" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Redo note"), { target: { value: "too dark" } });
-    const redo = screen.getByRole("button", { name: "Redo" }) as HTMLButtonElement;
-    expect(redo.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("Redo a final asset"));
-    fireEvent.click(redo);
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(sent()[0]?.body).toEqual({
       pack: "base",
       action: "redo",
       id: "sage-portrait",
       note: "too dark",
-      final: true,
     });
   });
 
-  const studio = (ctx: StudioContext, key: string, confirm = () => true, editable = true) =>
-    render(<RowStudio ctx={ctx} row={rowOf(key)} editable={editable} confirm={confirm} />);
+  const studio = (ctx: StudioContext, key: string, editable = true) =>
+    render(<RowStudio ctx={ctx} row={rowOf(key)} editable={editable} />);
 
-  it("adds a file over a final asset only once the box is ticked", async () => {
+  it("adds a file over the take in use", async () => {
     const ctx = newCtx();
-    const row = rowOf("assets:sage-mouth");
-    const value = { ...(row.value as object), status: "final" };
-    render(<RowStudio ctx={ctx} row={{ ...row, value }} editable />);
+    studio(ctx, "assets:sage-mouth");
     const picker = screen.getByLabelText("Add a take") as HTMLInputElement;
-    expect(picker.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("Replace a final asset"));
     fireEvent.change(picker, { target: { files: [new File(["x"], "mouth.png")] } });
     await vi.waitFor(() => expect(ctx.afterWrite).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -108,7 +78,7 @@ describe("RowStudio", () => {
     expect(["pack", "id", "final"].map((name) => form.get(name))).toEqual([
       "base",
       "sage-mouth",
-      "true",
+      null,
     ]);
   });
 
@@ -128,7 +98,7 @@ describe("RowStudio", () => {
   it("shows a glow mask, and uses a hand-placed one", async () => {
     fetchMock.mockImplementation(async (_url, init) => {
       const { action } = JSON.parse(String((init as RequestInit).body));
-      return Response.json({ glow: { ...glow, exists: action === "adoptGlow", status: "draft" } });
+      return Response.json({ glow: { ...glow, exists: action === "adoptGlow" } });
     });
     const ctx = newCtx();
     studio(ctx, "assets:sage-portrait");
@@ -161,10 +131,10 @@ describe("RowStudio", () => {
 
   it("offers no take or mask change on a read-only row", async () => {
     fetchMock.mockImplementation(async () => Response.json({ glow: { ...glow, exists: false } }));
-    studio(newCtx(), "assets:sage-mouth", () => true, false);
+    studio(newCtx(), "assets:sage-mouth", false);
     expect(screen.queryByLabelText("Add a take")).toBeNull();
     cleanup();
-    studio(newCtx(), "assets:sage-portrait", () => true, false);
+    studio(newCtx(), "assets:sage-portrait", false);
     fireEvent.click(screen.getByRole("button", { name: "Glow mask" }));
     expect(await screen.findByText(/No mask yet/)).toBeTruthy();
     expect(screen.queryByLabelText("Attach mask (PNG)")).toBeNull();

@@ -339,7 +339,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     if (clip.track !== "mouth") return line;
     const mouths = placeOf(clip)?.talk.mouths;
     const strip = mouths === undefined ? line : stateOfAsset(mouths);
-    return [line, strip].includes("missing") ? "missing" : line === "draft" ? line : strip;
+    return [line, strip].includes("missing") ? "missing" : strip;
   };
   const namer = useMemo(
     () => namerOf({ wall: props.wall, rows, assets: open.assets, pieces: open.pieces }),
@@ -724,9 +724,9 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
       ...(empty === id ? open.assets[id] : {}),
       type: "atomic",
       kind: KIND_OF[track] ?? "sfx",
-      status: "draft",
       file: takeFile(take),
-    } as SourceAsset;
+    } as SourceAsset & { status?: unknown };
+    delete asset.status;
     // It took a while, so it goes on what is there now.
     const { timeline: now, apply: put } = latest.current;
     const there = clipOf(now, item.id);
@@ -741,7 +741,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         : {
             ...result,
             timeline: fadeLongBed(result.timeline, result.select ?? item.id, length),
-            said: `It is on the timeline as a draft. Save the beat to keep it. ${said ?? ""}`.trim(),
+            said: `It is on the timeline. Save the beat to keep it. ${said ?? ""}`.trim(),
           },
       { [id]: asset },
     );
@@ -771,7 +771,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     while (Object.hasOwn(open.assets, id));
     return {
       id,
-      pieces: { [id]: { type: "atomic", kind: "tower_cue", status: "draft", tower, lore } },
+      pieces: { [id]: { type: "atomic", kind: "tower_cue", tower, lore } },
     };
   };
   const addSound = (sound: TowerSound) => {
@@ -1000,7 +1000,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
     const mouths = item.track === "mouth" ? placeOf(item)?.talk.mouths : undefined;
     const state =
       item.track !== "mouth" ? stateOf(item) : mouths === undefined ? null : stateOfAsset(mouths);
-    return state === "missing" || state === "draft" ? [{ item, state }] : [];
+    return state === "missing" ? [{ item, state }] : [];
   });
   const rowName = (item: BeatClip) => {
     const lane = laneOf(item, open.assets);
@@ -1148,11 +1148,6 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
         }
         onLength={(lengthMs) => apply(setCue(timeline, item.id, item.ref, { lengthMs }))}
         onRefuse={setSaid}
-        approval={
-          row?.status === "draft" && !Object.hasOwn(open.pieces, item.ref)
-            ? { row, ctx: props.ctx, saveEntry: props.saveEntry }
-            : undefined
-        }
       />
     );
   };
@@ -1376,10 +1371,10 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           {left.length > 0 || timeline.clips.length === 0 ? "What's left" : "Ready"}
           <small>
             {left.length > 0
-              ? `${count("missing")} missing, ${count("draft")} drafts`
+              ? `${count("missing")} missing`
               : timeline.clips.length === 0
                 ? "Nothing in it yet"
-                : "Every piece is final"}
+                : "Every piece is there"}
           </small>
         </span>
       </button>
@@ -1779,7 +1774,7 @@ function OpenDesk(props: DeskProps & { index: number; setIndex: (index: number) 
           <p className="meta">
             {timeline.clips.length === 0
               ? "Everything. Add a layer to begin."
-              : "Nothing. Every piece is final."}
+              : "Nothing. Every piece is there."}
           </p>
         )}
         {[...left]

@@ -24,7 +24,7 @@ const edit = (change) => {
   change(pack);
   writeFileSync(file, `${JSON.stringify(pack, null, 2)}\n`);
 };
-/** An older beat of a picture, then a line that is approved. */
+/** An older beat of a picture, then a line. */
 const OLD = "seq.build-test";
 const start = () =>
   edit((pack) => {
@@ -87,9 +87,9 @@ describe("beat-build", () => {
     assert.deepEqual(beat.pool.refs, ["beat.road"]);
     assert.equal(beat.context, "Dusk.");
     assert.equal(now.assets[OLD].type, "chain");
-    assert.equal(now.assets["cap.new"].status, "draft");
+    assert.equal(now.assets["cap.new"].status, undefined);
     assert.equal(now.assets["painting.new"].lore, "The road.");
-    assert.equal(now.assets["painting.new"].status, "draft");
+    assert.equal(now.assets["painting.new"].status, undefined);
   });
 
   it("writes the same timeline again, unless something else plays it", async () => {
@@ -105,15 +105,34 @@ describe("beat-build", () => {
     assert.equal(read().assets["beat.road~2"].durationMs, 8000);
   });
 
-  it("never changes what is approved, and writes nothing when it refuses", async () => {
+  it("writes no status, takes no media, and writes nothing when it refuses", async () => {
     const caption = { kind: "caption", text: "The road is short." };
-    await refuses({ pieces: { "vo.test.caption": caption } }, /is approved/);
-    const silent = timeline();
-    silent.clips[1] = { ...silent.clips[1], caption: undefined };
-    await refuses({ timeline: silent }, /leaves out approved lines: vo\.test\.caption/);
     await refuses({ pieces: { "cap.x": { ...caption, status: "final" } } }, /holds "status"/);
     await refuses({ pieces: { "snd.x": { kind: "sfx", file: "a.m4a" } } }, /pnpm beat add/);
     await refuses({ pieces: { "snd.x": { kind: "sfx", prompt: "A crow." } } }, /has no file yet/);
+  });
+
+  it("retimes a timeline that does not show the caption beside its voice", async () => {
+    const clips = timeline().clips.map((clip) =>
+      clip.id === "line-1" ? { ...clip, caption: "cap.shown" } : clip,
+    );
+    edit((pack) => {
+      pack.assets["cap.shown"] = { type: "atomic", kind: "caption", text: "Shown." };
+      pack.assets["beat.road"] = { type: "timeline", durationMs: 8000, clips };
+      pack.beats.find((one) => one.id === "road").pool.refs = ["beat.road"];
+    });
+    await put(await open(), "road", { timeline: { durationMs: 9000, clips } });
+    assert.equal(read().assets["beat.road"].durationMs, 9000);
+  });
+
+  it("rewords or drops an existing line only with --rewrite", async () => {
+    const caption = { kind: "caption", text: "The road is short." };
+    await refuses({ pieces: { "vo.test.caption": caption } }, /has words already/);
+    const silent = timeline();
+    silent.clips[1] = { ...silent.clips[1], caption: undefined };
+    await refuses({ timeline: silent }, /leaves out lines the beat plays: vo\.test\.caption/);
+    await put(await open(), "road", { pieces: { "vo.test.caption": caption } }, { rewrite: true });
+    assert.equal(read().assets["vo.test.caption"].text, "The road is short.");
   });
 
   it("keeps the author's words, the base pack and the compiler's rules", async () => {

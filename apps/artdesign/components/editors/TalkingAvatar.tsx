@@ -1,7 +1,7 @@
 "use client";
 
 // The character editor's talking avatar (#1031): give a mood's portrait and mouth set new draft
-// takes, and pick the voice line the live preview speaks. Nothing here approves (DEC-384).
+// takes, and pick the voice line the live preview speaks.
 import type { SourceCharacter } from "@dark-tower/pack-core";
 import type { StageLibrary } from "@dark-tower/stage-player";
 import { moodsOf, slotRefs, speakersByLine } from "../../lib/character.ts";
@@ -63,7 +63,6 @@ export function TalkingAvatar(props: {
           ) : (
             refs.map((id) => {
               const row = rowOf(id);
-              const isFinal = row?.status === "final";
               const readOnly = row === undefined || row.readOnly || row.editPath === undefined;
               return (
                 <li key={`${label}:${id}`}>
@@ -73,13 +72,7 @@ export function TalkingAvatar(props: {
                   </span>
                   {!own && <span className="muted small"> · from default</span>}{" "}
                   {!readOnly && (
-                    <AddTake
-                      ctx={ctx}
-                      id={id}
-                      kind={kind}
-                      label={`Add a ${label} take of ${id}`}
-                      isFinal={isFinal}
-                    />
+                    <AddTake ctx={ctx} id={id} kind={kind} label={`Add a ${label} take of ${id}`} />
                   )}
                   {readOnly && <span className="muted small"> read-only here</span>}
                 </li>

@@ -78,7 +78,7 @@ it("marks flat pictures, and leaves paintings, masks and sounds alone", async ()
     `characters:${character}`,
   ]);
   // It is a mark beside the status, which stays what the pack says.
-  expect(rows.find((row) => row.id === "bd.flat")?.status).toBe("final");
+  expect(rows.find((row) => row.id === "bd.flat")?.status).toBe("ready");
   expect(readFileSync(join(packs.baseDir, "pack.json"))).toEqual(before);
 });
 

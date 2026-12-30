@@ -102,7 +102,7 @@ it("says what a piece needs, and nothing of what another pack owns", () => {
   expect(needOf(cover)).toBeNull();
   expect(needOf({ ...cover, standIn: true })).toBe("art");
   expect(needOf({ ...cover, standIn: true, readOnly: true })).toBeNull();
-  expect(needOf({ ...cover, status: "draft" })).toBe("draft");
+  expect(needOf({ ...cover, status: "ready" })).toBeNull();
   expect(needOf({ ...cover, status: "missing", media: undefined })).toBe("missing");
 });
 

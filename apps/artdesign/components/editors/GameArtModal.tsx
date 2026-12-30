@@ -1,7 +1,7 @@
 "use client";
 
 // Browse GameArt (#1030, #1049): a modal over Gamefoundry's catalog (`/api/art/*`) with one-click
-// "Use as draft", which keeps the file's attribution (DEC-384: always a draft). When Gamefoundry is
+// "Add to pack", which keeps the file's attribution. When Gamefoundry is
 // stopped the action is hidden, which is not an error.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -52,7 +52,7 @@ export const poolsWith = (rows: EditorContext["rows"], id: string): string[] =>
     })
     .map((row) => row.key);
 
-/** One catalog file with its preview, the id and kind it will get, and "Use as draft". */
+/** One catalog file with its preview, the id and kind it will get, and "Add to pack". */
 function ArtFile(props: {
   item: GameArtItem;
   file: string;
@@ -120,7 +120,7 @@ function ArtFile(props: {
         disabled={props.busy || id.trim() === ""}
         onClick={() => props.onAdd(id.trim(), kind)}
       >
-        Use as draft
+        Add to pack
       </button>
     </li>
   );
@@ -305,7 +305,7 @@ export function GameArtModal(props: ModalProps) {
         )}
         {added !== undefined && (
           <p className="small" role="status">
-            Added {added} as a draft.
+            Added {added}.
           </p>
         )}
         {answer !== null && !answer.available && (

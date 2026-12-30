@@ -426,25 +426,6 @@ export function cycleIssues(pack: MergedPack): CompileIssue[] {
   );
 }
 
-/** A1-20 (R-AST-ORG-7): a release ships only final assets. A dev compile only warns. */
-export function draftIssues(pack: MergedPack, mode: CompileMode): CompileIssue[] {
-  const severity = mode === "release" ? "error" : "warning";
-  return Object.entries(pack.assets).flatMap(([id, asset]) =>
-    asset.type === "atomic" && asset.status === "draft"
-      ? [
-          issue(
-            severity,
-            "A1-20",
-            "asset-draft",
-            pack.assetOwner[id] ?? pack.id,
-            `assets.${id}`,
-            `asset ${id} is a draft. A release ships only final assets (R-AST-ORG-7).`,
-          ),
-        ]
-      : [],
-  );
-}
-
 /** An empty pool plays nothing. Allowed (a slot may be empty), so only a warning. */
 export function emptyPoolIssues(pack: MergedPack): CompileIssue[] {
   return Object.entries(pack.assets).flatMap(([id, asset]) =>

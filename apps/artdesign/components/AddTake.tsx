@@ -1,6 +1,6 @@
 "use client";
 
-// One new take of one asset from the author's own file. It becomes the draft at once, and the file
+// One new take of one asset from the author's own file. It becomes the take in use at once, and the file
 // it replaces is kept in the pack.
 import { useState } from "react";
 import type { AutoCompile } from "../lib/compile-report.ts";
@@ -24,7 +24,6 @@ export function sendTake(
   form.set("id", take.id);
   form.set("file", take.file);
   if (take.timing) form.set("timing", take.timing);
-  if (take.final) form.set("final", "true");
   return call<{ compile?: AutoCompile }>("/api/studio/take", "POST", form);
 }
 
@@ -34,11 +33,9 @@ export function AddTake(props: {
   kind: string;
   /** What the picker is called. */
   label: string;
-  isFinal: boolean;
   onDone?: () => void;
 }) {
   const { ctx, id, kind } = props;
-  const [final, setFinal] = useState(false);
   const [timing, setTiming] = useState<File | undefined>(undefined);
   const [added, setAdded] = useState(0);
 
@@ -48,7 +45,6 @@ export function AddTake(props: {
         id,
         file,
         timing,
-        final: props.isFinal && final,
       });
       // The next line needs its own timing: empty the picker too.
       setTiming(undefined);
@@ -59,16 +55,6 @@ export function AddTake(props: {
 
   return (
     <div className="add-take">
-      {props.isFinal && (
-        <label className="field inline">
-          <input
-            type="checkbox"
-            checked={final}
-            onChange={(event) => setFinal(event.target.checked)}
-          />
-          <span>Replace a final asset</span>
-        </label>
-      )}
       {kind === "voice" && (
         <label className="field">
           <span>Lip-sync timing, if you have it (choose it first)</span>
@@ -86,7 +72,7 @@ export function AddTake(props: {
         <input
           type="file"
           accept={acceptFor(kind)}
-          disabled={ctx.busy || (props.isFinal && !final)}
+          disabled={ctx.busy}
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";

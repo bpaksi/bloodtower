@@ -14,7 +14,6 @@ import {
   backgroundIssues,
   type CompileMode,
   cycleIssues,
-  draftIssues,
   emptyPoolIssues,
   maskIssues,
   storyIssues,
@@ -46,7 +45,7 @@ export interface CompileOptions {
   /** The compiled pack goes to `<outDir>/<pack id>/`. */
   outDir: string;
   checkOnly?: false;
-  /** `release` fails on drafts and missing media; `dev` (the default) only warns. */
+  /** `release` fails on missing media; `dev` (the default) only warns. */
   mode?: CompileMode | undefined;
 }
 
@@ -104,9 +103,8 @@ async function readSource(dir: string, issues: CompileIssue[]): Promise<SourcePa
 }
 
 /**
- * Drop authoring-only fields: prompts, lore, final review status, redo notes and rejected drafts.
- * Draft/missing-file status is retained in dev compiles so runtime gates (such as `shell.intro`)
- * can fall back while pieces are unfinished.
+ * Drop authoring-only fields: prompts, lore, the old review mark, redo notes and rejected files.
+ * A dev compile marks a piece whose file is missing, so `shell.intro` can fall back.
  */
 function runtimeAsset(
   id: string,
@@ -115,12 +113,12 @@ function runtimeAsset(
   missing: ReadonlySet<string>,
 ): unknown {
   if (asset.type !== "atomic") return asset;
-  const { prompt: _p, lore: _l, status, redo: _r, rejects: _x, ...rest } = asset;
+  const { prompt: _p, lore: _l, status: _s, redo: _r, rejects: _x, ...rest } = asset;
   const { file, stack, parts, mouth_map, ...kept } = rest;
   const owner = pack.assetOwner[id] ?? pack.id;
   return {
     ...kept,
-    ...(status === "draft" || missing.has(id) ? { status: "draft" } : {}),
+    ...(missing.has(id) ? { missing: true } : {}),
     ...(file === undefined ? {} : { file: mediaPath(owner, file) }),
     ...(stack === undefined
       ? {}
@@ -237,7 +235,6 @@ export async function checkSources(
     ...maskIssues(pack),
     ...backgroundIssues(source, base),
     ...talkIssues(pack),
-    ...draftIssues(pack, mode),
     ...emptyPoolIssues(pack),
     ...kept.issues,
   ];

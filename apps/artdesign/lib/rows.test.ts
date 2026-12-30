@@ -42,19 +42,19 @@ describe("base mode", () => {
       kind: "atomic",
       detail: "portrait",
       variants: 1,
-      status: "final",
+      status: "ready",
       media: { type: "image", pack: "base", file: "img/sage.png" },
     });
-    expect(rows.get("assets:sage-mouth")).toMatchObject({ status: "draft", variants: 1 });
+    expect(rows.get("assets:sage-mouth")).toMatchObject({ status: "ready", variants: 1 });
     expect(rows.get("assets:hall-voice")).toMatchObject({
       media: { type: "audio", pack: "base", file: "vo/hall.ogg" },
     });
     // A file-kind atomic with no file yet is missing, with no variant.
     expect(rows.get("assets:gate-sfx")).toMatchObject({ status: "missing", variants: 0 });
-    expect(rows.get("assets:hall-line")).toMatchObject({ status: "final", variants: 1 });
-    expect(rows.get("assets:greetings")).toMatchObject({ variants: 2, status: "final" });
+    expect(rows.get("assets:hall-line")).toMatchObject({ status: "ready", variants: 1 });
+    expect(rows.get("assets:greetings")).toMatchObject({ variants: 2, status: "ready" });
     expect(rows.get("assets:empty")).toMatchObject({ variants: 0, status: "missing" });
-    expect(rows.get("assets:hall-chain")).toMatchObject({ kind: "chain", status: "final" });
+    expect(rows.get("assets:hall-chain")).toMatchObject({ kind: "chain", status: "ready" });
   });
 
   it("shows the speaker and mood of a composite", () => {
@@ -70,7 +70,7 @@ describe("base mode", () => {
       kind: "character",
       mood: "angry",
       variants: 1,
-      status: "final",
+      status: "ready",
       media: { type: "image", pack: "base", file: "img/sage.png" },
     });
     expect(rows.get("characters:guard")).toMatchObject({ variants: 0, status: "missing" });
@@ -101,7 +101,7 @@ describe("beat rows: bindings and bound assets", () => {
       ["greetings", "hall-line", "hall-scene", "hall-voice", "sage"].sort(),
     );
     const byId = new Map(bound.map((a) => [a.id, a]));
-    expect(byId.get("greetings")).toMatchObject({ type: "pool", status: "final", direct: true });
+    expect(byId.get("greetings")).toMatchObject({ type: "pool", status: "ready", direct: true });
     expect(byId.get("hall-scene")).toMatchObject({ type: "sequence", direct: false });
     expect(byId.get("hall-voice")).toMatchObject({ type: "audio", key: "assets:hall-voice" });
     expect(byId.get("hall-line")).toMatchObject({ type: "atomic" });
@@ -245,7 +245,7 @@ describe("story mode over a read-only base", () => {
       origin: "story",
       character: "sage",
       variants: 1,
-      status: "final",
+      status: "ready",
     });
   });
 

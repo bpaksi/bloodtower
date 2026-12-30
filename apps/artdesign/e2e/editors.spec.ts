@@ -42,7 +42,6 @@ test.describe("focus editors in base mode", () => {
         kind: "portrait",
         file: "assets/portrait.hero-b.webp",
         rejects: ["assets/portrait.hero-a.webp"],
-        status: "draft",
       });
     await idle(page);
 

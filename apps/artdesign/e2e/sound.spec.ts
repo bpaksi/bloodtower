@@ -104,18 +104,14 @@ test("takes switch at the same moment and loudness, and one that cannot be measu
     await expect(play).toBeEnabled();
     expect(readFileSync(pack)).toEqual(before);
 
-    // An approval is for the file, and it is heard at its own level.
+    // The take used is the one picked, and it is heard at its own level.
     await takes(page).nth(0).click();
     page.on("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Use as draft" }).click();
-    await expect.poll(() => readPack(storyDir).assets[id].status).toBe("draft");
+    await page.getByRole("button", { name: "Use this take" }).click();
+    await expect.poll(() => readPack(storyDir).assets[id].file).toBeTruthy();
     expect(readFileSync(join(storyDir, readPack(storyDir).assets[id].file))).toEqual(tone(8, 0.5));
-    const approve = page.getByRole("button", { name: "Approve as final" });
-    await expect(approve).toBeEnabled();
     await play.click();
     await expect.poll(async () => (await heard(page)).at(-1)?.gain).toBe(1);
-    await approve.click();
-    await expect.poll(() => readPack(storyDir).assets[id].status).toBe("final");
   });
 });
 

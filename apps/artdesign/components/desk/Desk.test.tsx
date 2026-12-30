@@ -200,10 +200,10 @@ const sent = () => {
 it("shows an older beat as pieces over time, and looking at it changes nothing", async () => {
   await open();
   expect(clips()).toEqual([
-    expect.stringMatching(/^Road, draft, 0\.0 to 3\.\d seconds$/),
-    expect.stringMatching(/^Keep, draft/),
-    expect.stringMatching(/^Hear the herald\., draft, 0\.0 to 3\.0 seconds$/),
-    expect.stringMatching(/^Wind, final, 0\.0 to/),
+    expect.stringMatching(/^Road, ready, 0\.0 to 3\.\d seconds$/),
+    expect.stringMatching(/^Keep, ready/),
+    expect.stringMatching(/^Hear the herald\., ready, 0\.0 to 3\.0 seconds$/),
+    expect.stringMatching(/^Wind, ready, 0\.0 to/),
   ]);
   fireEvent.click(piece(/^Hear the herald/));
   expect(tools().getByRole("heading", { name: "Hear the herald." })).toBeTruthy();
@@ -218,8 +218,7 @@ it("shows an older beat as pieces over time, and looking at it changes nothing",
 it("shows a line's words to read, with whether they and the voice are ready", async () => {
   await open();
   const line = words().getByRole("button", { name: /^Hear the herald/ });
-  expect(line.textContent).toContain("words approved");
-  expect(line.textContent).toContain("voice draft");
+  expect(line.textContent).toContain("voice ready");
   expect(words().getByText("The words are changed in the story.")).toBeTruthy();
   fireEvent.click(line);
   expect(tools().queryByRole("textbox")).toBeNull();
@@ -642,7 +641,7 @@ it("sends a new piece once, and then calls it what the pack does", async () => {
     [id]: atomic("music", "snd/drums.m4a"),
   });
   view.rerender(<Shell pack={pack} bound={binding(["beat.road-one"])} />);
-  await waitFor(() => expect(clips().join()).toMatch(/Road One, music, draft/));
+  await waitFor(() => expect(clips().join()).toMatch(/Road One, music, ready/));
   fireEvent.click(tools().getByRole("button", { name: "More fades in" }));
   fireEvent.click(saves() as HTMLElement);
   await waitFor(() => expect(saves()).toBeNull());

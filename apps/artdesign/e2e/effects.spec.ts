@@ -177,7 +177,7 @@ test("an effect is added, placed, masked by hand and saved", async ({ page }) =>
     .getByRole("button", { name: /^Take \d+$/ })
     .last()
     .click();
-  await tools(page).getByRole("button", { name: "Use as draft" }).click();
+  await tools(page).getByRole("button", { name: "Use this take" }).click();
   await expect.poll(() => pack().assets[id].file).toBeTruthy();
   await tools(page).getByRole("tab", { name: "Edit" }).click();
   await tools(page).getByRole("button", { name: "Show it on the picture" }).click();

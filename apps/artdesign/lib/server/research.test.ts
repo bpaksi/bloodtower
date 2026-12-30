@@ -266,7 +266,7 @@ it("puts a placed sound in the pack with the saved beat, as a draft with its cre
 
   await applyAuthoring(packs.config, PACK, saveWith(id, takeFile(take)));
   const saved = read().assets[id];
-  expect(saved).toMatchObject({ prompt: "Wind in the reeds", status: "draft" });
+  expect(saved).toMatchObject({ prompt: "Wind in the reeds" });
   expect(saved.file).toMatch(/^media\/take-\w+\/[a-f0-9-]{36}\.wav$/);
   const beside = JSON.parse(
     readFileSync(join(packs.storyDir, dirname(saved.file), "source.json"), "utf8"),
@@ -291,7 +291,6 @@ it("fills an empty piece with only the sound, so words saved since stay as they 
   await applyAuthoring(packs.config, PACK, saveWith(id, takeFile(take), copied));
   expect(read().assets[id]).toMatchObject({
     prompt: "Rain on the reeds",
-    status: "draft",
     file: expect.stringMatching(/^media\//),
   });
 });

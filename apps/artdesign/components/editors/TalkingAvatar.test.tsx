@@ -59,10 +59,7 @@ describe("<TalkingAvatar /> takes", () => {
         onLine={() => {}}
       />,
     );
-    const final = screen.getAllByLabelText("Replace a final asset")[0] as HTMLElement;
     const picker = screen.getAllByLabelText(/^Add a .* take of/)[0] as HTMLInputElement;
-    expect(picker.disabled).toBe(true);
-    fireEvent.click(final);
     fireEvent.change(picker, { target: { files: [new File(["x"], "sage.png")] } });
     await waitFor(() =>
       expect(ctx.afterWrite).toHaveBeenCalledWith({ compile: { status: "off" } }),
@@ -71,10 +68,6 @@ describe("<TalkingAvatar /> takes", () => {
     expect(fetched).toHaveBeenCalledTimes(1);
     const [url, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
     const form = init.body as FormData;
-    expect([url, form.get("id"), form.get("final")]).toEqual([
-      "/api/studio/take",
-      "sage-portrait",
-      "true",
-    ]);
+    expect([url, form.get("id")]).toEqual(["/api/studio/take", "sage-portrait"]);
   });
 });

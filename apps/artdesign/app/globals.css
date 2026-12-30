@@ -612,12 +612,7 @@ table.list {
   border-color: var(--error);
 }
 
-.status-draft {
-  color: var(--warn);
-  border-color: var(--warn);
-}
-
-.status-final {
+.status-ready {
   color: var(--ok);
   border-color: var(--ok);
 }

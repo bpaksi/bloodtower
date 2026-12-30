@@ -1,5 +1,5 @@
 // Issue #1307: a piece no beat plays has the desk to itself, an old link opens where the piece is
-// played, and only the author's own Approve makes anything final.
+// played before it is used.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
@@ -123,31 +123,23 @@ test("drop, paste and choose each add a take, and the pack changes only when one
     await tool(page, "Takes");
     await expect(takes(page)).toHaveCount(start + 3);
     await takes(page).last().click();
-    const use = dock(page).getByRole("button", { name: "Use as draft" });
+    const use = dock(page).getByRole("button", { name: "Use this take" });
     let question = "";
     page.once("dialog", (dialog) => {
       question = dialog.message();
       return dialog.dismiss();
     });
     await use.click();
-    expect(question).toMatch(/is final\. Use .* as its new draft\? The final file is kept\.$/);
+    expect(question).toMatch(/^Use .* for .*\? The earlier file is kept\.$/);
+    expect(question).not.toContain(id);
     expect(readFileSync(file)).toEqual(before);
     page.once("dialog", (dialog) => dialog.accept());
     await use.click();
-    await expect.poll(() => readPack(storyDir).assets[id].status).toBe("draft");
-    expect(readFileSync(join(storyDir, readPack(storyDir).assets[id].file))).toEqual(blue);
-
-    const approve = dock(page).getByRole("button", { name: "Approve as final" });
-    await expect(approve).toBeEnabled();
-    page.once("dialog", (dialog) => {
-      question = dialog.message();
-      return dialog.accept();
-    });
-    await approve.click();
-    await expect.poll(() => readPack(storyDir).assets[id].status).toBe("final");
-    expect(question).toMatch(/as final\? It ships in the next release\.$/);
-    expect(question).not.toContain(id);
-    await expect(approve).toHaveCount(0);
+    // Compared as a yes or no: a poll that prints two pictures' bytes runs out of time.
+    await expect
+      .poll(() => readFileSync(join(storyDir, readPack(storyDir).assets[id].file)).equals(blue))
+      .toBe(true);
+    expect(readPack(storyDir).assets[id]).not.toHaveProperty("status");
   });
 });
 
@@ -260,7 +252,7 @@ test("a line is its words, and a take of a hero's face says what it was asked fo
   }
 });
 
-test("a recording made elsewhere is heard before it can be approved", async ({ page }, info) => {
+test("a recording made elsewhere is heard before it is used", async ({ page }, info) => {
   const line = `vo.piece-spec-${info.repeatEachIndex}-${info.retry}`;
   await onStory(async () => {
     const data = readPack(storyDir);
@@ -280,10 +272,8 @@ test("a recording made elsewhere is heard before it can be approved", async ({ p
       .getByLabel("Choose the recording", { exact: true })
       .setInputFiles({ name: "a.wav", mimeType: "audio/wav", buffer: tone(2, 0.4) });
     await dock(page).getByRole("button", { name: "See the takes" }).click();
-    await dock(page).getByRole("button", { name: "Use as draft" }).click();
-    await expect.poll(() => readPack(storyDir).assets[line].status).toBe("draft");
-    await dock(page).getByRole("button", { name: "Approve as final" }).click();
-    await expect.poll(() => readPack(storyDir).assets[line].status).toBe("final");
+    await dock(page).getByRole("button", { name: "Use this take" }).click();
+    await expect.poll(() => readPack(storyDir).assets[line].file).toBeTruthy();
     await page.goBack();
     await expect(page.getByRole("main", { name: "Wall" })).toBeVisible();
   });

@@ -50,7 +50,7 @@ const show = (
       at={4000}
       pictureName="The road"
       layers={[]}
-      stateOf={() => "draft"}
+      stateOf={() => "ready"}
       masks={[]}
       aim={null}
       setAim={() => {}}

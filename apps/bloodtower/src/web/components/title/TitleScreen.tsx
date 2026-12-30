@@ -475,7 +475,7 @@ export function TitleScreen() {
           aria-modal="true"
           aria-label="Blood Tower intro movie"
         >
-          {/* @bt-visual-ignore: pack readiness (approved shell.intro beat vs legacy movie fallback), not a separate screen variant */}
+          {/* @bt-visual-ignore: pack readiness (finished shell.intro beat vs legacy movie fallback), not a separate screen variant */}
           {activeIntro.kind === "beat" ? (
             introState !== "error" ? (
               <div className="bt-intro-stage">

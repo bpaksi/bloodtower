@@ -31,7 +31,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 }
 
-/** POST { pack, gameartId, file, id, kind, pool? }: import as a draft (DEC-384). */
+/** POST { pack, gameartId, file, id, kind, pool? }: import into the pack. */
 export async function POST(request: Request): Promise<Response> {
   try {
     const body = await jsonBody(request);

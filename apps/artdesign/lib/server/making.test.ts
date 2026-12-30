@@ -15,7 +15,6 @@ import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tone } from "../fixtures-wav.ts";
 import { adopt, flatten } from "./adopt.ts";
-import { approveAsset } from "./approve.ts";
 import { addCandidate, candidates, PICTURE_MAX_BYTES } from "./candidates.ts";
 import { compileOpenPack } from "./compile.ts";
 import { licenceOf } from "./licence.ts";
@@ -31,7 +30,6 @@ import {
   startRun,
 } from "./making.ts";
 import { openWorkspace } from "./packs.ts";
-import { releaseSnapshot } from "./review.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
 
 let packs: TestPacks;
@@ -194,7 +192,7 @@ describe("what may go with a prompt", () => {
       const take = await addCandidate(packs.root, target, "x.png", null, small, null, {
         credit: credit as never,
       });
-      await adopt(packs.root, packs.config, target, take.id, read().assets["keep-bg"], false);
+      await adopt(packs.root, packs.config, target, take.id, read().assets["keep-bg"]);
       return licenceOf(await openWorkspace(packs.config, PACK), "assets:keep-bg");
     };
     expect(await licensed({ licenses: ["Public domain"] })).toMatchObject({ ticked: true });
@@ -332,10 +330,9 @@ describe("a stack", () => {
     if (!take) throw new Error(result?.why);
     expect(take.stack).toHaveLength(3);
     const first = entry();
-    await adopt(packs.root, packs.config, target, take.id, first, false);
+    await adopt(packs.root, packs.config, target, take.id, first);
     expect(entry()).toMatchObject({
       file: "img/keep.png",
-      status: "draft",
       stack: [
         { name: "Sky", travel: 0.02 },
         { name: "Road", travel: 0.1 },
@@ -345,11 +342,11 @@ describe("a stack", () => {
     // The wind is still missing, and that is all the compiler has to say.
     const { errors } = await compileOpenPack(packs.config, PACK);
     expect(errors.map((issue) => issue.path)).toEqual(["assets.wind.file"]);
-    await expect(adopt(packs.root, packs.config, target, take.id, entry(), false)).rejects.toThrow(
+    await expect(adopt(packs.root, packs.config, target, take.id, entry())).rejects.toThrow(
       /already in use/,
     );
     const images = entry().stack.map((layer: { file: string }) => layer.file);
-    await flatten(packs.config, target, entry(), false);
+    await flatten(packs.config, target, entry());
     expect(entry().stack).toBeUndefined();
     expect(entry().file).toBe("img/keep.png");
     expect(entry().rejects).toEqual(images);
@@ -362,7 +359,7 @@ describe("a stack", () => {
     writeFileSync(join(packs.storyDir, "img/keep.png"), small);
     const before = readFileSync(file());
     await expect(
-      adopt(packs.root, packs.config, target, result?.take?.id ?? "", entry(), false),
+      adopt(packs.root, packs.config, target, result?.take?.id ?? "", entry()),
     ).rejects.toThrow(/painting changed/);
     expect(readFileSync(file())).toEqual(before);
   });
@@ -390,29 +387,11 @@ describe("a stack", () => {
     ]);
   });
 
-  it("is approved with exactly the images that were seen", async () => {
-    const { run } = await made();
-    const [result] = await paste(block(run, await clipFor("picture"), [{ files, ...by }]));
-    await adopt(packs.root, packs.config, target, result?.take?.id ?? "", entry(), false);
-    const seen = (await releaseSnapshot(await openWorkspace(packs.config, PACK))).revisions[
-      target.row
-    ];
-    const layer = join(packs.storyDir, entry().stack[2].file);
-    const before = readFileSync(layer);
-    writeFileSync(layer, small);
-    await expect(approveAsset(packs.config, PACK, target.row, "final", seen)).rejects.toMatchObject(
-      { code: "GF_APPROVE_CONFIRM" },
-    );
-    writeFileSync(layer, before);
-    await approveAsset(packs.config, PACK, target.row, "final", seen);
-    expect(entry().status).toBe("final");
-  });
-
   it("gets one image made again, and the others keep their bytes", async () => {
     const first = await made();
     const clip = await clipFor("picture");
     const [whole] = await paste(block(first.run, clip, [{ files, ...by }]));
-    await adopt(packs.root, packs.config, target, whole?.take?.id ?? "", entry(), false);
+    await adopt(packs.root, packs.config, target, whole?.take?.id ?? "", entry());
     const bytes = () =>
       entry().stack.map((layer: { file: string }) =>
         readFileSync(join(packs.storyDir, layer.file)),
@@ -444,7 +423,7 @@ describe("a stack", () => {
     );
     expect(wrong?.why).toMatch(/asked for “Trees”, not “Road”/);
     expect(all?.why).toMatch(/no transparent part/);
-    await adopt(packs.root, packs.config, target, take?.take?.id ?? "", entry(), false);
+    await adopt(packs.root, packs.config, target, take?.take?.id ?? "", entry());
     const after = bytes();
     expect(after[0].equals(before[0]) && after[1].equals(before[1])).toBe(true);
     expect(after[2].equals(other)).toBe(true);
@@ -482,7 +461,7 @@ describe("a stack", () => {
     );
     expect(sliding?.why).toMatch(/"Trees" travels 0.3, and the ground takes it 0.11/);
     expect(footless?.why).toMatch(/no image of the stack is the ground/);
-    await adopt(packs.root, packs.config, target, take?.take?.id ?? "", entry(), false);
+    await adopt(packs.root, packs.config, target, take?.take?.id ?? "", entry());
     const written = [
       { name: "Sky", file: expect.any(String), travel: 0.02 },
       { name: "Road", file: expect.any(String), ground },
@@ -491,17 +470,6 @@ describe("a stack", () => {
     expect(entry().stack).toEqual(written);
     const { errors } = await compileOpenPack(packs.config, PACK);
     expect(errors.map((issue) => issue.path)).toEqual(["assets.wind.file"]);
-
-    // Approved with this ground, and not with another.
-    const seen = async () =>
-      (await releaseSnapshot(await openWorkspace(packs.config, PACK))).revisions[target.row];
-    const before = await seen();
-    const pack = read();
-    pack.assets["keep-bg"].stack[1].ground = { ...ground, near: 0.1 };
-    writeFileSync(file(), JSON.stringify(pack));
-    expect(await seen()).not.toBe(before);
-    pack.assets["keep-bg"].stack[1].ground = ground;
-    writeFileSync(file(), JSON.stringify(pack));
 
     const hand = await bringTake(packs.root, packs.config, {
       pack: PACK,
@@ -513,7 +481,7 @@ describe("a stack", () => {
     const old = entry().stack.map((layer: { file: string }) => layer.file);
     const { rows } = await openWorkspace(packs.config, PACK);
     const now = rows.find((row) => row.key === target.row)?.value;
-    await adopt(packs.root, packs.config, target, hand.id, now, false);
+    await adopt(packs.root, packs.config, target, hand.id, now);
     expect(entry().stack).toEqual(written);
     expect(entry().stack[2].file).not.toBe(old[2]);
   });
@@ -532,7 +500,7 @@ describe("a stack", () => {
     };
     const take = await bringTake(packs.root, packs.config, form);
     expect(take).toMatchObject({ made: { where: "hand" }, stack: [{}, {}, {}] });
-    await adopt(packs.root, packs.config, target, take.id, entry(), false);
+    await adopt(packs.root, packs.config, target, take.id, entry());
     expect(entry().stack).toHaveLength(3);
     await expect(
       bringTake(packs.root, packs.config, { ...form, names: '["A","A","B"]' }),
@@ -629,7 +597,7 @@ describe("a mask", () => {
     const { value } = (await openWorkspace(packs.config, PACK)).rows.find(
       (row) => row.key === mask.row,
     ) ?? { value: undefined };
-    return adopt(packs.root, packs.config, mask, id, value, false);
+    return adopt(packs.root, packs.config, mask, id, value);
   };
 
   it("is asked for with its painting, and says what a mask is", async () => {
@@ -682,7 +650,7 @@ describe("a mask", () => {
       file: new File([new Uint8Array(near)], "lake.png"),
     });
     await use(take.id);
-    expect(read().assets.lake).toMatchObject({ mask_of: "keep-bg", status: "draft" });
+    expect(read().assets.lake).toMatchObject({ mask_of: "keep-bg" });
     const { prompt } = await water({ files: ["piece:assets:keep-bg", "piece:assets:lake"] });
     expect(prompt).toContain("The mask it has now");
   });

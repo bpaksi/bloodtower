@@ -257,13 +257,13 @@ describe("what comes back for a line", () => {
     const target = { pack: PACK, row };
     const value = async () =>
       (await openWorkspace(packs.config, PACK)).rows.find((item) => item.key === row)?.value;
-    const use = async () => adopt(packs.root, packs.config, target, take.id, await value(), false);
+    const use = async () => adopt(packs.root, packs.config, target, take.id, await value());
     await expect(use()).rejects.toThrow(/where each part/);
     await expect(markParts(packs.root, target, take.id, [2000, 1000])).rejects.toThrow(/after/);
     await expect(markParts(packs.root, target, take.id, [3000])).rejects.toThrow(/after/);
     const marked = await markParts(packs.root, target, take.id, [1100, 3000]);
     expect(marked.parts?.[1]).toMatchObject({ who: "tomas", startMs: 1100, endMs: 3000 });
     await use();
-    expect(await value()).toMatchObject({ status: "draft" });
+    expect(await value()).toMatchObject({ file: expect.any(String) });
   });
 });

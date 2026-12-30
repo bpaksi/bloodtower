@@ -1,4 +1,4 @@
-// Issue #1307, the measure of the plan: a beat goes from empty to approved on the desk, with a picture
+// Issue #1307, the measure of the plan: a beat goes from empty to finished on the desk, with a picture
 // taken apart, a line, a transition and a movement, and never an ID, a file path or JSON on screen. Once
 // with GameFoundry and once without. It is simulated, and every file is made by the test.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -45,13 +45,7 @@ const useLast = async (page: Page, count: number) => {
   await expect(takes(page)).toHaveCount(count);
   await takes(page).last().click();
   await plain(page);
-  await dock(page).getByRole("button", { name: "Use as draft" }).click();
-};
-const approve = async (page: Page) => {
-  await dock(page).getByRole("button", { name: "Approve as final" }).click();
-  await expect(dock(page).getByRole("button", { name: "Approve as final" })).toHaveCount(0);
-  await expect(dock(page).locator(".piece-name em")).toHaveText("Final");
-  await plain(page);
+  await dock(page).getByRole("button", { name: "Use this take" }).click();
 };
 /** One image of a stack: a square of colour on nothing. */
 const cut = (left: number) =>
@@ -70,7 +64,7 @@ const cut = (left: number) =>
     .toBuffer();
 
 for (const running of [true, false]) {
-  test(`a beat from empty to approved, GameFoundry ${running ? "running" : "stopped"}`, async ({
+  test(`a beat from empty to ready, GameFoundry ${running ? "running" : "stopped"}`, async ({
     page,
   }, info) => {
     test.setTimeout(60_000);
@@ -150,7 +144,6 @@ for (const running of [true, false]) {
         await useLast(page, 1);
 
         // Depth: the picture as three images.
-        await expect(dock(page).getByRole("button", { name: "Approve as final" })).toBeEnabled();
         await tool(page, "Make");
         await dock(page).getByRole("button", { name: "Stack of 3" }).click();
         await dock(page)
@@ -168,7 +161,6 @@ for (const running of [true, false]) {
           .getByRole("button", { name: /Keep the stack/ })
           .click();
         await useLast(page, 2);
-        await approve(page);
 
         // The line.
         await timeline.getByRole("button", { name: /Add layer/ }).click();
@@ -184,7 +176,6 @@ for (const running of [true, false]) {
           .getByLabel("Choose the recording", { exact: true })
           .setInputFiles({ name: "a.wav", mimeType: "audio/wav", buffer: tone(2, 0.4) });
         await useLast(page, 1);
-        await approve(page);
 
         // The transition, the movement, and how far each image goes.
         await timeline.locator('[data-track="picture"]').first().click();
@@ -199,7 +190,7 @@ for (const running of [true, false]) {
         await saved();
 
         await page.getByRole("button", { name: /^Ready/ }).click();
-        await expect(page.getByText("Nothing. Every piece is final.")).toBeVisible();
+        await expect(page.getByText("Nothing. Every piece is there.")).toBeVisible();
         await plain(page);
         const ref = readPack(storyDir).assets[`list.${beat}`].refs[0];
         const { clips } = mine()[ref];
@@ -209,10 +200,10 @@ for (const running of [true, false]) {
           move: "push-in",
           travel: expect.any(Array),
         });
-        expect(mine()[shown.ref]).toMatchObject({ status: "final", prompt: "A burnt mill." });
+        expect(mine()[shown.ref]).toMatchObject({ prompt: "A burnt mill." });
         expect(mine()[shown.ref].stack).toHaveLength(3);
         const line = clips.find((clip: { track: string }) => clip.track === "dialogue");
-        expect(mine()[line.voice].status).toBe("final");
+        expect(mine()[line.voice]).not.toHaveProperty("status");
         expect(readFileSync(join(storyDir, mine()[line.voice].file))).toEqual(tone(2, 0.4));
         await page.goBack();
         await expect(page.locator(".beat-card").first()).toBeVisible();

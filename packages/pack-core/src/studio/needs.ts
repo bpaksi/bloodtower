@@ -12,8 +12,6 @@ export type Gap =
   | "file-missing"
   /** An image of a picture's stack is not in the pack folder, or cannot be read. */
   | "stack-missing"
-  /** A draft waiting for the person's review. */
-  | "draft"
   /** A pool, or a character's portrait or mouths slot, with no variants. */
   | "pool-empty"
   /** A composite or timeline has a character speak in a mood they do not have. */
@@ -63,7 +61,7 @@ async function fileNeed(pack: StudioPack, id: string, file: string): Promise<Nee
 }
 
 /**
- * Everything this pack still needs: media with no file, files not on disk, drafts, empty pools
+ * Everything this pack still needs: media with no file, files not on disk, empty pools
  * and slots, and moods its composites use that a character lacks. A story pack reports only its
  * own assets and the characters it defines or overrides; its base pack is checked on its own.
  * `withBase` reports the base's too, for a beat that plays both.
@@ -121,10 +119,6 @@ export async function findNeeds(
     const missing = await fileNeed(pack, id, asset.file);
     if (missing) {
       needs.push(missing);
-      continue;
-    }
-    if (asset.status === "draft") {
-      needs.push({ gap: "draft", id, path, message: `${id} is a draft waiting for review.` });
     }
   }
 

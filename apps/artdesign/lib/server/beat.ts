@@ -18,22 +18,20 @@ import { placeTakes } from "./place-takes.ts";
 
 const KINDS = new Set(["image", "voice", "caption", "ambient", "music", "sfx"]);
 
-/** A Tower cue is whole without a file, and a draft until the author approves it. Drums are not made here. */
+/** A Tower cue is whole without a file. Drums are not made here. */
 const isCue = (piece: Json): boolean => {
   const { data } = towerPieceSchema.safeParse(piece.tower);
   return (
     piece.kind === "tower_cue" &&
-    piece.status === "draft" &&
     piece.file === undefined &&
     data !== undefined &&
     data.kind !== "drums"
   );
 };
-/** A piece with nothing in it yet, or with a take from the author's draft. */
+/** A piece with nothing in it yet, or with a take the author placed on the desk. */
 const isEmptyOrTaken = (piece: Json): boolean =>
   KINDS.has(String(piece.kind)) &&
-  (takeOf(piece as unknown as SourceAsset) !== undefined ||
-    (piece.file === undefined && piece.status === undefined));
+  (takeOf(piece as unknown as SourceAsset) !== undefined || piece.file === undefined);
 
 /** What a timeline names that the pack does not have, where nobody but the desk would see it. */
 function goneFrom(
@@ -253,10 +251,12 @@ export async function applyBeat(
       if (!empty && (there !== undefined || rows.has(id)))
         throw new GfError("GF_ASSET_EXISTS", `The pack already has a piece called ${id}.`);
       // The page copied the rest when the sound was placed, and the words may have changed since.
-      const { file, status, lore } = piece as Extract<SourceAsset, { type: "atomic" }>;
+      const { file, lore } = piece as Extract<SourceAsset, { type: "atomic" }>;
       const made = (
-        there === undefined ? piece : { ...(lore ? { lore } : {}), ...there, file, status }
+        there === undefined ? { ...piece } : { ...(lore ? { lore } : {}), ...there, file }
       ) as SourceAsset;
+      // Nothing writes a status (decision 0008), whatever the page still holds.
+      delete (made as { status?: unknown }).status;
       fresh[id] = made;
       assets[id] = made;
     }

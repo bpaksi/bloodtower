@@ -25,10 +25,8 @@
 #   2. `pnpm pack:check` (scripts/pack-check.mjs) from bloodtower at `bloodtower-ref`: the pack-core
 #      compiler plus the pack lint on the pack, against the base pack for a story. Any error fails
 #      the job; warnings are listed in the job summary.
-#      - On a push the pack is still being made, so a draft is fine. The pack is compared with the last
-#        version whose check passed (scripts/pack-check-since.mjs): new or changed media with no status
-#        counts as final and fails, until it has one. What is newly final is listed.
-#      - On a pull request it is the release check: a draft fails.
+#      - On a push the pack is still being made, so a media file not yet there is a warning.
+#      - On a pull request it is the release check: missing media fails.
 #
 # Refs left empty mean `main`: a pack is checked with the game and the base as they are now (Bob,
 # #1358). A full commit SHA pins one. Anything else is refused.
@@ -68,8 +66,6 @@ on:
         required: false
 
 permissions:
-  # The last version whose check passed (scripts/pack-check-since.mjs).
-  actions: read
   contents: read
   # gitleaks-action lists the pull request's commits. Comments stay off (see the step).
   pull-requests: read
@@ -157,26 +153,12 @@ jobs:
       - name: pnpm install
         working-directory: .pack-check/bloodtower
         run: pnpm install --frozen-lockfile
-      - name: what a push is compared with
-        id: since
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PACK_REPO: ${{ github.workspace }}
-          CHECK_WORKFLOW: ${{ github.workflow }}
-          BEFORE: ${{ github.event.before }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          commit="$(node .pack-check/bloodtower/scripts/pack-check-since.mjs)"
-          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
       - name: pack check
         working-directory: .pack-check/bloodtower
         env:
           PACK_DIR: ${{ github.workspace }}/${{ inputs.pack-path }}
           BASE_DIR: ${{ inputs.base-repository != '' && format('{0}/.pack-check/base/{1}', github.workspace, inputs.base-path) || '' }}
           EVENT: ${{ github.event_name }}
-          SINCE: ${{ steps.since.outputs.commit }}
         shell: bash
         run: |
           set -euo pipefail
@@ -184,6 +166,5 @@ jobs:
           if [ -n "$BASE_DIR" ]; then args+=(--base "$BASE_DIR"); fi
           if [ "$EVENT" = push ]; then
             args+=(--drafts)
-            if [ -n "$SINCE" ]; then args+=(--since "$SINCE"); fi
           fi
           pnpm pack:check "${args[@]}"

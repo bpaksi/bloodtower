@@ -63,25 +63,15 @@ function useRecordings(takes: readonly Take[], chosen: string | null, urlOf: (t:
   return { opened, trouble };
 }
 
-export function SoundPlayer(props: {
-  takes: readonly Take[];
-  take: Take;
-  /** The address of exactly the bytes in use, for an approval. */
-  exact: string | null;
-  onOpened: (url: string) => void;
-}) {
-  const { takes, take, exact, onOpened } = props;
+export function SoundPlayer(props: { takes: readonly Take[]; take: Take }) {
+  const { takes, take } = props;
   const [match, setMatch] = useState(false);
   const [error, setError] = useState("");
-  const urlOf = (item: Take) => (item.now && exact ? exact : item.url);
+  const urlOf = (item: Take) => item.url;
   const url = urlOf(take);
   const { opened, trouble } = useRecordings(takes, url, urlOf);
   const found = opened[url];
   const recording = found && found !== "failed" ? found : null;
-  useEffect(() => {
-    if (recording) onOpened(url);
-  }, [recording, url, onOpened]);
-
   const measured = levels(
     takes.map((item) => {
       const one = opened[urlOf(item)];
@@ -109,7 +99,6 @@ export function SoundPlayer(props: {
         controls
         preload="auto"
         src={url}
-        onCanPlay={() => onOpened(url)}
         onError={() => {
           console.error(`[GF_MEDIA_LOAD] cannot play ${url}`);
           setError("This recording does not play. (GF_MEDIA_LOAD)");

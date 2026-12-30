@@ -68,7 +68,7 @@ function firstIntroPainting(
 
 /**
  * Chooses beat vs legacy movie once when Play intro is pressed (#1333).
- * Falls back to the movie while the base pack is loading/failed, unbound, has any draft or
+ * Falls back to the movie while the base pack is loading/failed, unbound, has any missing or
  * unfinished piece, or has no resolvable first picture.
  */
 export function pickIntroSource(

@@ -1,13 +1,10 @@
 "use client";
 
-// The panel of one Tower clip (#1340): its lights or its sound, Try, and its approval.
+// The panel of one Tower clip (#1340): its lights or its sound, Try.
 import type { TowerPiece as Cue } from "@dark-tower/pack-core";
 import { useEffect } from "react";
-import type { Row } from "../../../lib/rows.ts";
 import { commandOf, type Showing, showingOf } from "../../../lib/tower-pieces.ts";
 import type { TowerSound } from "../../../lib/tower-sound.ts";
-import type { StudioContext } from "../../studio-context.ts";
-import { type SaveEntry, useTakeActions } from "../../takes/useTakeActions.ts";
 import type { TowerTry } from "../../tower/useTowerTry.ts";
 import { TowerLights } from "./TowerLights.tsx";
 import { SoundPiece } from "./TowerSounds.tsx";
@@ -26,8 +23,6 @@ export function TowerPiece(props: {
   onSound: (sound: TowerSound) => void;
   onLength: (lengthMs: number | undefined) => void;
   onRefuse: (why: string) => void;
-  /** The pack's own row, when it is saved and still a draft. */
-  approval: { row: Row; ctx: StudioContext; saveEntry: SaveEntry } | undefined;
 }) {
   const { piece, tower, locked } = props;
   // Whoever leaves the clip leaves its light too.
@@ -82,29 +77,6 @@ export function TowerPiece(props: {
           <TryNote tower={tower} doing="Connect it at the top of the screen." />
         </>
       )}
-      {props.approval && <Approve {...props.approval} name={props.name} />}
     </>
-  );
-}
-
-function Approve(props: { row: Row; ctx: StudioContext; saveEntry: SaveEntry; name: string }) {
-  const { editable, revision, approve } = useTakeActions({
-    ctx: props.ctx,
-    row: props.row,
-    title: props.name,
-    saveEntry: props.saveEntry,
-  });
-  if (!editable) return null;
-  return (
-    <p className="beat-saves">
-      <button
-        type="button"
-        className="pill-button"
-        disabled={props.ctx.busy || !revision}
-        onClick={() => void approve()}
-      >
-        Approve as final
-      </button>
-    </p>
   );
 }

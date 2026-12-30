@@ -1,10 +1,6 @@
 // The studio's actions inside Artdesign: needs, a new take from the author's own file, redo and
 // glow masks, through the Node-only `@dark-tower/pack-core/studio`. Server-only. Nothing here makes
 // a picture or a sound, or runs another program: the author brings the file (decision 0006).
-//
-// DEC-384: nothing in this module approves an asset. A take and a redo only ever record drafts (the
-// studio core marks every take `draft`), and this module never writes `status`. Approving to
-// `final` is `approve.ts`, reachable only from the author's Approve button.
 import { writeFile } from "node:fs/promises";
 import type { AtomicKind } from "@dark-tower/pack-core";
 import { imageSize } from "@dark-tower/pack-core/compiler";
@@ -72,21 +68,19 @@ export async function studioNeeds(config: Config, packId: string): Promise<Need[
 }
 
 /**
- * Record a redo note on one of the open pack's media assets: the take moves to `rejects` and the
- * asset becomes a draft. A final asset needs `final: true`. In story mode an inherited base asset
- * is refused (GF_BASE_READONLY).
+ * Record a redo note on one of the open pack's media assets: the take moves to `rejects`. In story
+ * mode an inherited base asset is refused (GF_BASE_READONLY).
  */
 export async function studioRedo(
   config: Config,
   packId: string,
   id: string,
   note: string,
-  options: { final?: boolean | undefined } = {},
-): Promise<{ id: string; rejected?: string | undefined; wasFinal: boolean }> {
+): Promise<{ id: string; rejected?: string | undefined }> {
   const { ws, pack } = await openStudio(config, packId);
   refuseInherited(ws, pack, id, "redo it");
   try {
-    return await recordRedo(pack, id, note, { final: options.final === true });
+    return await recordRedo(pack, id, note);
   } catch (error) {
     throw studioError(error, `redo ${id}`);
   }
@@ -108,7 +102,6 @@ export type TakeInput = {
   file: { name: string; bytes: Uint8Array };
   /** A voice line's lip-sync `line.json`, when there is one. */
   timing?: Uint8Array | undefined;
-  final?: boolean | undefined;
 };
 
 /** The bytes must be what the kind plays: a name can be wrong. */
@@ -122,14 +115,13 @@ function checkBytes(kind: AtomicKind, { name, bytes }: TakeInput["file"]): void 
 }
 
 /**
- * Give one asset the open pack owns a new take from the author's own file, as a draft. The take it
- * had moves to `rejects`. A final asset needs `final: true`. Everything is checked before anything
- * is written.
+ * Give one asset the open pack owns a new take from the author's own file. The take it had moves to
+ * `rejects`. Everything is checked before anything is written.
  */
 export async function studioAddTake(
   config: Config,
   packId: string,
-  { id, file, timing, final }: TakeInput,
+  { id, file, timing }: TakeInput,
 ): Promise<SingleResult> {
   await refuseLookOnly(workRoot(), file.bytes);
   const { ws, pack } = await openStudio(config, packId);
@@ -145,17 +137,12 @@ export async function studioAddTake(
   const ext = fileExtension(kind, file);
   checkBytes(kind, file);
   try {
-    return await renderAsset(
-      pack,
-      id,
-      async (request) => {
-        await writeFile(`${request.out}${ext}`, file.bytes, { flag: "wx" });
-        if (timing !== undefined && request.timing !== undefined) {
-          await writeFile(request.timing, timing, { flag: "wx" });
-        }
-      },
-      { final },
-    );
+    return await renderAsset(pack, id, async (request) => {
+      await writeFile(`${request.out}${ext}`, file.bytes, { flag: "wx" });
+      if (timing !== undefined && request.timing !== undefined) {
+        await writeFile(request.timing, timing, { flag: "wx" });
+      }
+    });
   } catch (error) {
     throw studioError(error, `add a take to ${id}`);
   }
@@ -210,18 +197,17 @@ async function openForGlow(config: Config, packId: string, id: string): Promise<
   return pack;
 }
 
-/** Put the author's own mask in place, as a draft. */
+/** Put the author's own mask in place. */
 export async function studioAttachGlow(
   config: Config,
   packId: string,
   id: string,
   bytes: Uint8Array,
-  options: { final?: boolean | undefined } = {},
 ): Promise<GlowView> {
   await refuseLookOnly(workRoot(), bytes);
   const pack = await openForGlow(config, packId, id);
   try {
-    return glowView(pack, id, await attachGlow(pack, id, bytes, options));
+    return glowView(pack, id, await attachGlow(pack, id, bytes));
   } catch (error) {
     throw studioError(error, `glow mask of ${id}`);
   }
@@ -232,11 +218,10 @@ export async function studioAdoptGlow(
   config: Config,
   packId: string,
   id: string,
-  options: { final?: boolean | undefined } = {},
 ): Promise<GlowView> {
   const pack = await openForGlow(config, packId, id);
   try {
-    return glowView(pack, id, await adoptGlow(pack, id, options));
+    return glowView(pack, id, await adoptGlow(pack, id));
   } catch (error) {
     throw studioError(error, `glow mask of ${id}`);
   }

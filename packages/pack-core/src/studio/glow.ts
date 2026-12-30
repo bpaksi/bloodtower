@@ -1,14 +1,12 @@
 // A picture's glow mask (#1029, DEC-401, DEC-844): `masters/glow.<entry>.png`, a PNG of the
 // picture's own size, listed in `pack.json` as its own image asset `glow.<entry>`. The author makes
-// the mask: nothing here paints one. A new mask is always a draft (DEC-384), and the old one is kept
-// aside.
+// the mask: nothing here paints one. The old mask is kept aside.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { imageSize } from "../compiler/image-size.ts";
 import {
   atomicOf,
   errorText,
-  markDraft,
   ownsAsset,
   rawAtomic,
   STUDIO_CODE,
@@ -16,7 +14,7 @@ import {
   type StudioPack,
   saveStudioPack,
 } from "./pack.ts";
-import { isFile, refuseFinal, reopen } from "./single.ts";
+import { isFile, reopen } from "./single.ts";
 
 export interface Glow {
   /** The mask's asset id. */
@@ -24,7 +22,6 @@ export interface Glow {
   /** The mask's file, relative to the folder of the pack that owns the picture. */
   file: string;
   exists: boolean;
-  status?: "draft" | "final" | undefined;
 }
 
 /** `painting.hall` and `hall` both have the mask `glow.hall`. */
@@ -51,7 +48,6 @@ export async function glowOf(pack: StudioPack, painting: string): Promise<Glow> 
     id: glowId(painting),
     file,
     exists: await isFile(join(folderOf(pack, painting), file)),
-    ...(mask === undefined ? {} : { status: mask.status ?? "final" }),
   };
 }
 
@@ -102,7 +98,7 @@ async function keepAside(pack: StudioPack, painting: string): Promise<string | u
   }
 }
 
-/** List the mask in `pack.json` as a draft image asset. */
+/** List the mask in `pack.json` as an image asset. */
 async function record(
   pack: StudioPack,
   painting: string,
@@ -122,7 +118,8 @@ async function record(
     entry.rejects = [...rejects.filter((old) => !dropped.includes(old as string)), ...dropped];
   }
   entry.file = glowFile(painting);
-  markDraft(entry);
+  delete entry.status;
+  delete entry.redo;
   await saveStudioPack(fresh);
 }
 
@@ -131,10 +128,8 @@ export async function attachGlow(
   pack: StudioPack,
   painting: string,
   bytes: Uint8Array,
-  options: { final?: boolean | undefined } = {},
 ): Promise<Glow> {
   ownPainting(pack, painting);
-  refuseFinal(glowId(painting), maskEntry(pack, painting) ?? {}, options.final);
   await checkMask(pack, painting, bytes);
   const target = join(pack.dir, glowFile(painting));
   await mkdir(dirname(target), { recursive: true });
@@ -145,11 +140,7 @@ export async function attachGlow(
 }
 
 /** Use the mask the author has already put at `masters/glow.<entry>.png`. */
-export async function adoptGlow(
-  pack: StudioPack,
-  painting: string,
-  options: { final?: boolean | undefined } = {},
-): Promise<Glow> {
+export async function adoptGlow(pack: StudioPack, painting: string): Promise<Glow> {
   ownPainting(pack, painting);
   const file = glowFile(painting);
   const target = join(pack.dir, file);
@@ -164,7 +155,6 @@ export async function adoptGlow(
   // The mask is already listed: nothing new was made, so an approval stands. Pointing a final
   // mask at another file is replacing it.
   if (entry?.file !== file) {
-    refuseFinal(glowId(painting), entry ?? {}, options.final);
     await record(pack, painting, undefined);
   }
   return glowOf(await reopen(pack), painting);

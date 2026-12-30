@@ -14,16 +14,7 @@ import type {
   Trouble,
   Version,
 } from "../lib/sync-state.ts";
-import {
-  countOf,
-  entryIn,
-  inOrder,
-  MARKS,
-  nameOf,
-  shortState,
-  statusWords,
-  WHAT,
-} from "../lib/sync-words.ts";
+import { countOf, entryIn, nameOf, shortState, WHAT } from "../lib/sync-words.ts";
 import { asNotice, call } from "./api.ts";
 import { usePop } from "./usePop.ts";
 
@@ -41,13 +32,6 @@ type Props = {
   onMoved: () => void;
 };
 
-/** Without the ones the author has given a status since. */
-const stillUnmarked = (keys: string[], { changes }: SyncState): string[] =>
-  keys.filter(
-    (key) =>
-      !changes.some((item) => item.key === key && item.mark !== "unmarked" && !item.stillUnmarked),
-  );
-
 const troubleFrom = (error: unknown): Trouble => {
   const { code, message, more } = asNotice(error);
   console.error(`[${code}] publish: ${message}`);
@@ -64,8 +48,6 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
   const [askedOf, setAskedOf] = useState<string | null>(null);
   const [picks, setPicks] = useState<Record<string, "mine" | "theirs">>({});
   const [said, setSaid] = useState<string | null>(null);
-  /** Came from GitHub with no status, since this pack was opened. */
-  const [unmarked, setUnmarked] = useState<string[]>([]);
   const [check, setCheck] = useState<CheckRun | null>(null);
   /** Counts the times GitHub's check is worth asking for from the start. */
   const [asked, setAsked] = useState(0);
@@ -76,7 +58,6 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
 
   const take = useCallback((next: SyncState) => {
     setState(next);
-    setUnmarked((now) => stillUnmarked([...new Set([...now, ...next.unmarked])], next));
     if (next.moved) moved.current();
   }, []);
 
@@ -105,7 +86,6 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
     setQuestions([]);
     setPicks({});
     setSaid(null);
-    setUnmarked([]);
     setCheck(null);
     void get("open");
     return () => {
@@ -121,7 +101,6 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
       // A look does not know what the last fetch found out.
       if (mine !== latest.current) return;
       setState((now) => ({ ...next, trouble: next.trouble ?? now?.trouble ?? null }));
-      setUnmarked((now) => stillUnmarked(now, next));
     } catch (error) {
       if (mine === latest.current) setFailed(troubleFrom(error));
     }
@@ -225,11 +204,9 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
         ? { words: `${questions.length} to choose`, dot: "off" }
         : failed && !state
           ? { words: "Cannot be checked", dot: "off" }
-          : unmarked.length > 0 && state?.changes.length === 0
-            ? { words: `${unmarked.length} with no status`, dot: "off" }
-            : check?.state === "failed" && state?.changes.length === 0
-              ? { words: "Check failed", dot: "off" }
-              : shortState(state);
+          : check?.state === "failed" && state?.changes.length === 0
+            ? { words: "Check failed", dot: "off" }
+            : shortState(state);
   const trouble = failed ?? state?.trouble ?? null;
   const open_ = questions.filter(({ key }) => !picks[key]).length;
 
@@ -299,13 +276,6 @@ export function Publish({ pack, rows, titles, onMoved }: Props) {
           ) : (
             state && <Changes state={state} name={name} />
           )}
-          {unmarked.length > 0 && (
-            <p className="publish-warn">
-              Came from GitHub with no status: {unmarked.map(name).join(", ")}. The game takes{" "}
-              {unmarked.length === 1 ? "it" : "them"} for final, and you have not approved{" "}
-              {unmarked.length === 1 ? "it" : "them"}.
-            </p>
-          )}
           {state && state.baseChanges > 0 && (
             <p className="publish-warn">
               The base pack has {countOf(state.baseChanges, "change")} that{" "}
@@ -348,13 +318,10 @@ function Changes({ state, name }: { state: SyncState; name: (key: string) => str
       ) : (
         <>
           <ul className="publish-list" aria-label="Changes">
-            {inOrder(state.changes).map(({ key, what, mark }) => (
+            {state.changes.map(({ key, what }) => (
               <li key={key}>
                 <span>{name(key)}</span>
-                <small className={mark ? `mark-${mark}` : ""}>
-                  {WHAT[what]}
-                  {mark ? `, ${MARKS[mark]}` : ""}
-                </small>
+                <small>{WHAT[what]}</small>
               </li>
             ))}
           </ul>
@@ -481,7 +448,6 @@ function Side(props: {
           const words = entryIn(from)?.text;
           return typeof words === "string" ? words : "";
         };
-        const status = statusWords(value);
         const plain = plainWords(value, props.name);
         return (
           <div key={key}>
@@ -490,7 +456,6 @@ function Side(props: {
               <p>Removed.</p>
             ) : (
               <>
-                {status && <small>{status}</small>}
                 {text(value) && <p>{text(value)}</p>}
                 {plain}
                 {!plain && text(value) === text(valueOn(question, other, key)) && (

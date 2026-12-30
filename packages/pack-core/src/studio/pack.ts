@@ -36,8 +36,6 @@ export const STUDIO_CODE = {
   changed: "PS-PACK-5",
   /** Not an atomic media asset of this pack. */
   unknownId: "PS-ID-1",
-  /** The asset is final; a new take needs a yes. */
-  isFinal: "PS-REDO-1",
   /** The renderer failed or wrote no file for an asset. */
   renderFailed: "PS-RENDER-2",
   /** Bad command-line arguments. */
@@ -207,8 +205,7 @@ export const atomicOf = (
 
 /**
  * Validate the edited raw pack and write it whole. Refuses when `pack.json` is not the one that was
- * read, so an edit made meanwhile, by a person or another session, is never written over. Nothing here ever sets `status: "final"`:
- * approving an asset is the person's decision in the studio UI, never a CLI's (DEC-384).
+ * read, so an edit made meanwhile, by a person or another session, is never written over.
  */
 export async function saveStudioPack(pack: StudioPack): Promise<void> {
   const parsed = sourcePackSchema.safeParse(pack.raw);
@@ -235,8 +232,3 @@ export async function saveStudioPack(pack: StudioPack): Promise<void> {
   await writeAtomic(file, text);
   pack.savedHash = hashOf(text);
 }
-
-/** Mark a raw asset entry as a draft: the only status the studio core ever writes. */
-export const markDraft = (entry: Json): void => {
-  entry.status = "draft";
-};
