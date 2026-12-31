@@ -37,7 +37,7 @@ const openLog = () => {
 const devOrigins = readDevOrigins();
 const log = openLog();
 
-const tower = createBloodtowerTower({ mock: process.env.MOCK === "1" });
+const tower = createBloodtowerTower({ mock: process.env.MOCK === "1", log });
 
 const joinPagePort =
   process.env.DEV_PAGE_PORT === undefined || process.env.DEV_PAGE_PORT === ""

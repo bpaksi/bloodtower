@@ -59,6 +59,8 @@ export type BloodtowerTower = {
 
 export type TowerHostOptions = {
   mock?: boolean;
+  /** Where a lost link and a cleanup that was given up are written. */
+  log?: HostLogger;
 };
 
 export const createBloodtowerTower = (options: TowerHostOptions = {}): BloodtowerTower => {
@@ -67,8 +69,17 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
   const events = createAdapterEventList();
   const diagLog = diagPath ? openDiagLog(resolve(diagPath)) : undefined;
   let mock: ReturnType<typeof createMockTower> | undefined;
+  const recorded = diagLog ? teeEventList(events, diagLog) : events;
   const session = createTowerSession({
-    events: diagLog ? teeEventList(events, diagLog) : events,
+    events: {
+      ...recorded,
+      emit: (event) => {
+        recorded.emit(event);
+        if (event.kind === "lifecycle" && event.name.endsWith(":timeout")) {
+          options.log?.warn("tower-release-timeout", `${event.name}. ${event.detail}`);
+        }
+      },
+    },
     createAdapter: () => {
       if (!useMock) return BluetoothAdapterFactory.create(BluetoothPlatform.NODE);
       mock = createMockTower();
@@ -100,7 +111,15 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
   const notify = () => {
     for (const listener of listeners) listener();
   };
-  session.subscribe(() => notify());
+  /** The link was lost and has not been made again. */
+  let lost = false;
+  session.subscribe((status) => {
+    if (status.error?.code === "unexpected-disconnect") {
+      lost = true;
+      options.log?.error("tower-lost", status.error.message);
+    }
+    notify();
+  });
   session.onTowerReport(() => notify());
 
   const snapshot = () => mapShellTower(session.status());
@@ -127,8 +146,17 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
       if (capabilityId === "tower.connect") {
         // A new night asks for the tower again while the last one's link still holds (DEC-713): it
         // is there, so there is nothing to connect. The tower check that follows still runs.
-        if (session.status().state !== "connected") await session.connect();
+        const again = lost;
+        if (session.status().state !== "connected") {
+          if (again) log.info("tower-reconnect", "Connecting the Tower again.");
+          else log.debug("tower-connect", "Connecting the Tower.");
+          await session.connect();
+        }
         notify();
+        if (session.status().state === "connected") {
+          lost = false;
+          if (again) log.info("tower-reconnect", "The Tower is connected again.");
+        }
         // The session reports a failed attempt in its status and does not throw.
         return ended(capabilityId, session.status().state === "connected", log);
       }

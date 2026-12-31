@@ -180,7 +180,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
   const devOrigins = options.devOrigins ?? [];
   const allowDevPrivateOrigins = devOrigins.length > 0;
   const joinPagePort = options.joinPagePort;
-  const tower = options.tower ?? createBloodtowerTower({ mock: process.env.MOCK === "1" });
+  const tower = options.tower ?? createBloodtowerTower({ mock: process.env.MOCK === "1", log });
   const eventStore = createEventStore(opened.db);
   const dataDir = options.databasePath === ":memory:" ? null : dirname(options.databasePath);
   const tableSettings = createTableSettings(dataDir, log);

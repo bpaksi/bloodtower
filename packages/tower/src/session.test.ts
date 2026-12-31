@@ -309,6 +309,48 @@ describe("tower session: disconnecting", () => {
   });
 });
 
+describe("tower session: a Bluetooth call that never answers (#1507)", () => {
+  const never = () => new Promise<void>(() => {});
+
+  it("reconnects after a drop whose cleanup never returns", async () => {
+    const { session, mock } = setup();
+    await connect(session);
+    // As on macOS: asking a peripheral that is gone to unsubscribe gets no reply.
+    mock.adapter.cleanup = never;
+    mock.dropConnection();
+    void session.reconnect();
+    await advance(60_000);
+    expect(session.status()).toMatchObject({ state: "connected", calibration: "uncalibrated" });
+    expect(session.events.events()).toContainEqual(
+      expect.objectContaining({ name: "session-cleanup:timeout" }),
+    );
+  });
+
+  it("ends a connect that never answers as failed", async () => {
+    const { session, mock } = setup();
+    mock.adapter.connect = never;
+    void session.connect();
+    await advance(60_000);
+    expect(session.status()).toMatchObject({
+      state: "error",
+      error: { code: "connect-failed" },
+    });
+  });
+
+  it("lets go of a connection that arrives after the connect was given up", async () => {
+    const { session, mock } = setup();
+    const real = mock.adapter.connect.bind(mock.adapter);
+    mock.adapter.connect = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 45_000));
+      await real(...args);
+    };
+    void session.connect();
+    await advance(90_000);
+    expect(session.status().state).toBe("error");
+    expect(mock.adapter.isConnected()).toBe(false);
+  });
+});
+
 describe("tower session: no stale drum positions after a reconnect (GAP-HW-006)", () => {
   const firstStatefulWrite = (hexes: string[]) => {
     const write = hexes.find((entry) => entry.startsWith("tx 00") && entry.length === 3 + 40);
