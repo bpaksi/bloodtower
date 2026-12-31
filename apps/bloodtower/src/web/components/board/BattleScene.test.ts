@@ -981,6 +981,14 @@ describe("#1402 the board while the round waits for Strike (DEC-331)", () => {
     expect(out).not.toContain("<button");
   });
 
+  it("asks for the tap by name, never as a wait for a pick (#1472)", () => {
+    const out = (shownTo: string[]) =>
+      text(html(scene({ stage: "strike", strike: { promptId: "battle-strike--g--r1", shownTo } })));
+    expect(out(["hero-a"])).toContain("Hero A: Strike.");
+    expect(out(["hero-a", "hero-b"])).toContain("Hero A and Hero B: Strike.");
+    expect(out(["hero-a"])).not.toContain("Waiting on");
+  });
+
   it("keeps the picked heroes' rows on Ready", () => {
     const rows = scene().heroes.map((hero) => ({ ...hero, picked: true }));
     const out = text(

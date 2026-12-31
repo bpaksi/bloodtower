@@ -8,6 +8,7 @@ import {
   battleHelpFor,
   battleSceneFor,
   handsFit,
+  isShortWide,
   liveList,
   previewPick,
   ROUND_COPY,
@@ -494,6 +495,19 @@ describe("#1401 ruling 6a: the hands on one iPad", () => {
     expect(handsFit(short, { width: 768, height: 700 })).toBe(false);
     expect(handsFit(short.slice(0, 2), { width: 390, height: 844 })).toBe(false);
     expect(handsFit(short.slice(0, 1), upright)).toBe(false);
+  });
+});
+
+describe("#1467 an iPad on its side asks one hero two buttons to a row", () => {
+  it("is only the wide and short screen", () => {
+    expect(isShortWide({ width: 1024, height: 768 })).toBe(true);
+    expect(isShortWide({ width: 1194, height: 834 })).toBe(true);
+    // Upright, and Split View: the column fits.
+    expect(isShortWide({ width: 768, height: 1024 })).toBe(false);
+    expect(isShortWide({ width: 690, height: 1024 })).toBe(false);
+    expect(isShortWide({ width: 1366, height: 1024 })).toBe(false);
+    // Too narrow for two buttons to a row.
+    expect(isShortWide({ width: 690, height: 600 })).toBe(false);
   });
 });
 

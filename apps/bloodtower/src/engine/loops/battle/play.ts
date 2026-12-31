@@ -52,6 +52,7 @@ import {
   type SpellId,
   type SpendCard,
   STRIKE_FALLBACK_SECONDS,
+  spellSpent,
   startBattle,
   strike,
   strikeHeroes,
@@ -767,7 +768,7 @@ const offerBattle = (
     offer(battleActPrompt(hero.id, s.round, "attack"));
     if (hero.canGuard) offer(battleActPrompt(hero.id, s.round, "guard"));
     for (const spell of hero.spells) {
-      if (hero.usedSpells.includes(spell)) continue;
+      if (spellSpent(hero, spell)) continue;
       offer(battleActPrompt(hero.id, s.round, `spell-${spell}`));
     }
     for (const card of hero.spendable ?? []) {
@@ -1462,7 +1463,7 @@ export const battleSceneOf = (
         spells: hero.spells.map((id) => ({
           id,
           label: SPELL_LABEL[id],
-          used: hero.usedSpells.includes(id),
+          used: spellSpent(hero, id),
         })),
         cursed: cursed
           ? {

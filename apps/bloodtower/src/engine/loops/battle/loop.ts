@@ -37,6 +37,10 @@ export type SpellId = "magic_missile" | "lightning" | "fireball";
 /** DEC-122: a spell limited to once a battle (Lightning, Fireball: DEC-801, DEC-545). */
 const ONCE_SPELLS: readonly SpellId[] = ["lightning", "fireball"];
 
+/** True when the hero cannot cast it again. `usedSpells` records every cast, unlimited ones too. */
+export const spellSpent = (hero: { usedSpells: readonly SpellId[] }, spell: SpellId): boolean =>
+  ONCE_SPELLS.includes(spell) && hero.usedSpells.includes(spell);
+
 export type Action =
   | { kind: "attack" }
   | { kind: "guard" }
@@ -107,7 +111,7 @@ export type BattleHeroInput = {
   max: number;
   canGuard: boolean;
   spells?: SpellId[];
-  /** Spells already cast this Tomb visit (DEC-652): not offered again in its next battle. */
+  /** Spells already cast this Tomb visit (DEC-652): a once spell is not offered again in it. */
   usedSpells?: SpellId[];
   corruptions?: number;
   /** The Advantages the hero brings to an attack; all count unless the hero is Cursed (DEC-466). */
@@ -1051,7 +1055,7 @@ const legal = (hero: BattleHero, action: Action): void => {
   if (action.kind === "spell") {
     if (!hero.spells.includes(action.spell))
       throw new Error(`${hero.id} cannot cast ${action.spell}.`);
-    if (ONCE_SPELLS.includes(action.spell) && hero.usedSpells.includes(action.spell)) {
+    if (spellSpent(hero, action.spell)) {
       throw new Error(`${action.spell} is once a battle and ${hero.id} has used it.`);
     }
   }

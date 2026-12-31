@@ -70,6 +70,8 @@ const overflowOf = (pad: Page) =>
 /** A silent hero with no other iPad is named on the Story board, never on an iPad (DEC-928). */
 const boardPickFor = (board: Page) => board.locator("[data-board-pick-for]");
 const waiting = (page: Page) => page.locator("[data-battle-waiting]");
+const heroName = async (board: Page, heroId: string) =>
+  (await board.locator(`[data-battle-hero="${heroId}"] .bt-row__title`).innerText()).trim();
 const result = (page: Page) => page.locator("[data-battle-result]");
 const picker = (pad: Page, state: string) =>
   pad.locator(`main.bt-device [data-round-picker="${state}"]`);
@@ -218,6 +220,9 @@ test.describe("C4/10 Fight or Retreat, then the picks", { tag: "@ipad-only" }, (
       // DEC-331, DEC-560: the last picker's iPad alone, every standing hero's after 5 s.
       await expect(strikeButton(pad)).toHaveCount(1, { timeout: WAIT_MS });
       await expect(strikeButton(pad2)).toHaveCount(0);
+      // #1472: the TV asks the last picker for the tap, not for a pick.
+      const lastPicker = await heroName(board(game), "hero-c");
+      await expect(waiting(board(game))).toHaveText(`${lastPicker}: Strike.`);
       await expect.poll(() => board(game).evaluate(() => window.__btAudio?.bed)).toBeNull();
       await expect(result(board(game))).toHaveCount(0);
       tick(game, 5_000);
@@ -488,8 +493,6 @@ test.describe("C4/10 four iPads, one hero each", { tag: "@ipad-only" }, () => {
   const SITTING_OUT = "You are sitting out this battle. Watch the board.";
   const pickForHero = (pad: Page, heroId: string) =>
     pad.locator(`main.bt-device [data-pick-for="${heroId}"]`);
-  const heroName = async (board: Page, heroId: string) =>
-    (await board.locator(`[data-battle-hero="${heroId}"] .bt-row__title`).innerText()).trim();
   const fourPads = (game: Game): [Page, Page, Page, Page] => {
     const [a, b, c, d] = padsOf(game);
     if (!a || !b || !c || !d) throw new Error("This game has no four iPads.");

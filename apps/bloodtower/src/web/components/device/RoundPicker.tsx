@@ -189,6 +189,13 @@ const spellTotal = (scene: BattleScene, cuts: { heroId: string; cut: number }[])
 
 export type Viewport = { width: number; height: number };
 
+/**
+ * #1467: wide enough for two buttons to a row, too short for one hero's buttons in a column (an iPad
+ * on its side, up to the 11 inch ones). The page then draws as the hands do: no tower, two to a row.
+ */
+export const isShortWide = ({ width, height }: Viewport): boolean =>
+  width >= 700 && height < 900 && width > height;
+
 /** The heights a hand is made of, in CSS pixels, as the iPad draws them with its full-size buttons. */
 const HAND = { head: 90, buttonRow: 115, line: 40 } as const;
 /** The round's head, the corners and toolbar, and room for one Pick for under the hands. */
@@ -361,6 +368,12 @@ export function RoundPicker({
     scene.stage === "actions" &&
     scene.beat === null &&
     handsFit(standing, viewport);
+  const tight = !hands && scene.stage === "actions" && scene.beat === null && isShortWide(viewport);
+  const twoToARow = hands || tight;
+  // A button left alone on the last row takes the whole of it, on the one-hero page.
+  const rows = `grid grid-cols-2 gap-2 [&>button]:px-1!${
+    tight ? " [&>button:last-child:nth-child(odd)]:col-span-2" : ""
+  }`;
   const asked = hands ? null : (current?.heroId ?? null);
   const [armedFor, setArmedFor] = useState(asked);
   useEffect(() => {
@@ -438,7 +451,7 @@ export function RoundPicker({
           {ROUND_COPY.round(round)}
         </p>
       )}
-      {hands ? null : <FightTowerMark />}
+      {twoToARow ? null : <FightTowerMark />}
       {title}
     </div>
   );
@@ -680,7 +693,7 @@ export function RoundPicker({
           </p>
         ) : null}
         {showing === "cast" ? (
-          <div className="bt-round-hero" data-spell-list="">
+          <div className={tight ? rows : "bt-round-hero"} data-spell-list="">
             {spells.map(({ spell, action }) =>
               action
                 ? press(action, false, ready, spellNote(spell.id), () => {
@@ -723,10 +736,7 @@ export function RoundPicker({
             </button>
           </div>
         ) : (
-          <div
-            className={hands ? "grid grid-cols-2 gap-2 [&>button]:px-1!" : "bt-round-hero"}
-            data-battle-actions=""
-          >
+          <div className={twoToARow ? rows : "bt-round-hero"} data-battle-actions="">
             {attack
               ? press(
                   attack,
