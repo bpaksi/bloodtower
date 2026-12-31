@@ -437,9 +437,13 @@ export const spendTowerSkulls = (play: PlayState, count: number): number => {
   return spent;
 };
 
-/** A counted skull is back in the reserve. The counts it wiped stay unknown: they are not guessed. */
+/**
+ * A counted skull is back in the reserve, which never grows past what the game started with:
+ * `returnSkull` can have filled it since the count (#1495). The counts it wiped stay unknown: they
+ * are not guessed.
+ */
 export const unspendTowerSkull = (clock: DayClock): void => {
-  clock.supply += 1;
+  if (clock.supply < clock.tuning.supply) clock.supply += 1;
   clock.log.push({ kind: "tower-undo" });
   clock.events.push({ kind: "skull-undo" });
 };

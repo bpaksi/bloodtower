@@ -522,6 +522,23 @@ describe("tonight's early skull, which any won quest gives back (DEC-1006)", () 
     expect(c.cue()?.state).not.toBe("extra");
     c.expectReplays();
   });
+
+  // #1495: the Cache's Yes returned a skull that "Not a skull" then returns again.
+  it.each([
+    ["the dropped one was the only one out", 0, {}, SUPPLY],
+    ["another skull is still out", 2, { [BAZAAR]: 1 }, SUPPLY - 1],
+  ])("then Not a skull never overfills the reserve: %s", async (_, out, onBoard, want) => {
+    const c = await start({ tower: true, out, known: null, refundsOff: true });
+    await c.drop();
+    await c.toLantern();
+    await c.press(YES);
+    await c.toBoard();
+    await c.settle("skull-undo--");
+    expect(c.clock()).toMatchObject({ supply: want, night: { taken: 0, last: null, extra: 0 } });
+    c.expectReplays();
+    // An honest count: one skull still out stands on the Bazaar, and none is inside the Tower.
+    expect(await c.stop(onBoard)).toBe(0);
+  });
 });
 
 describe("a skull too many", () => {
