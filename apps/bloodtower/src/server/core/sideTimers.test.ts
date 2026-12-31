@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { lastStandSoftening } from "../../engine/loops/battle/lastStand.ts";
 import { completeQuest } from "../../engine/loops/quest/quest.ts";
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { checkTheBoard } from "../../engine/loops/session/boardCheck.ts";
@@ -139,7 +140,7 @@ describe("the days of a side job", () => {
     });
     await c.press("end-turn--");
     expect(c.phase()).toBe("side-jobs");
-    expect(c.offers()).toEqual([expect.stringContaining("skull-fell--"), `${CACHE}-expired`]);
+    expect(c.offers().at(-1)).toBe(`${CACHE}-expired`);
     expect(line() ?? null).toBeNull();
     expect(c.store().detoursClosed).toEqual(["grain-cache"]);
     c.expectReplays();
@@ -163,7 +164,42 @@ describe("chapters, and jobs that are done", () => {
     expect(c.store().sideJobDays).toEqual({ "grain-cache": 2, shrine: 3, "last-stand": 4 });
   });
 
-  it("a job done on its last day costs nothing, that night or at the Tower", async () => {
+  it("keeps the old count through the chapter's last night, until the next chapter opens", async () => {
+    const c = await jobsTable(catalog).start();
+    await c.session.applyTestSeed("~test-quests-done:herald+ambush");
+    await c.toChapter(2);
+    await c.session.applyTestSeed("~test-quests-done:barrow");
+    // What the TV says from nightfall on: the night, then the chapter's close.
+    const shown: { loop: string | undefined; countdown: string | null }[] = [];
+    for (let guard = 0; guard < 40 && c.store().current === 2; guard += 1) {
+      const side = c.table()?.objectives?.side;
+      if (side && c.store().sideJobDays?.["grain-cache"] === 2) {
+        shown.push({ loop: c.top(), countdown: side.countdown });
+      }
+      if (await c.tick()) continue;
+      await c.press(c.has("end-turn--") ? "end-turn--" : "skull-sim-day-");
+    }
+    expect(c.store().sideJobDays?.["grain-cache"]).toBe(2);
+    expect(new Set(shown.map(({ loop }) => loop))).toEqual(new Set(["day", "chapter"]));
+    expect(new Set(shown.map(({ countdown }) => countdown))).toEqual(new Set(["3 days left."]));
+    expect(c.table()?.objectives?.side).toMatchObject({ countdown: "2 days left." });
+  });
+
+  it("a job done on its last day costs nothing at the Tower", async () => {
+    const c = await start({ days: { "last-stand": 1 }, reserve: 9, atTower: true, tower: true });
+    completeQuest(c.play(), c.play().groups[0]?.id ?? "", "last-stand");
+    c.saveHere();
+    await c.press("last-stand-done");
+    await c.enterTower();
+    expect(c.top()).toBe("tower");
+    expect(c.store().pieceTasks ?? []).toEqual([]);
+    expect(c.store().detoursClosed).toBeUndefined();
+    expect(c.clock().supply).toBe(9);
+    expect(c.night()).toMatchObject({ owed: 0, missed: 0 });
+    c.expectReplays();
+  });
+
+  it("a job done on its last day costs nothing that night", async () => {
     const c = await start({ days: { "last-stand": 1 }, reserve: 9, quiet: true });
     completeQuest(c.play(), c.play().groups[0]?.id ?? "", "last-stand");
     c.saveHere();
@@ -233,6 +269,7 @@ describe("a missed Last Stand: its skull goes in with that night's (Bob, 2026-12
     expect(c.skulls()).toBe(1);
     // The job gives nothing: The Warden's opening is not softened.
     expect(ensureQuests(c.play()).done).not.toContain("last-stand");
+    expect(lastStandSoftening(c.play(), true)).toBeNull();
     await c.toMorning();
     expect(c.clock().supply).toBe(6);
     c.expectReplays();
@@ -241,8 +278,14 @@ describe("a missed Last Stand: its skull goes in with that night's (Bob, 2026-12
   it("one that goes in while the prompt is up is one of the night's", async () => {
     const c = await start({ tower: true, days: { "last-stand": 1 }, reserve: 9 });
     await c.endTurn();
+    expect(c.task()?.at(-1)).toBe(STANDS);
     await c.drop();
     expect(c.offers()).toEqual([`${GUARD}-expired`]);
+    // Both are in, so the prompt asks for no third one, and still does not after a restart.
+    const enough = "The night's skulls are all in the Tower. Do not drop another.";
+    expect(c.task()?.at(-1)).toBe(enough);
+    await c.again();
+    expect(c.task()?.at(-1)).toBe(enough);
     await c.press(GUARD);
     expect(c.phase()).toBe("skull-put");
     expect(c.clock().supply).toBe(7);
@@ -431,7 +474,11 @@ describe("a missed Cache or Shrine: its skull goes on a building at Done", () =>
       PENALTY_WORDS[`copy.penalty.${id}`],
       "If that is its 4th skull, report that the building fell.",
     ]);
-    expect(c.offers()).toEqual([`skull-fell--1--${at}`, `${prompt}-expired`]);
+    expect(c.offers()).toEqual([
+      `skull-fell--1--${at}`,
+      `skull-fell--1--${at}--${id}-expired`,
+      `${prompt}-expired`,
+    ]);
     expect(c.clock().supply).toBe(9);
     await c.press(prompt);
     expect(c.clock()).toMatchObject({ supply: 8, landingsUnknown: true, nightDrops: [] });
@@ -448,8 +495,10 @@ describe("a missed Cache or Shrine: its skull goes on a building at Done", () =>
     const c = await start({ ...quiet, days: { "grain-cache": 1, shrine: 2 } });
     const other = await sit(c.session);
     await c.endTurn();
-    const fell = c.find("skull-fell--").promptId;
-    await c.press("skull-fell--");
+    const fell = `skull-fell--1--${EGANS_END}--grain-cache-expired`;
+    // The iPad's "A building fell" sends this job's own press.
+    expect(JSON.stringify(c.table()?.fallenPick)).toContain(fell);
+    await c.press(fell);
     await other.act(`${CACHE}-expired`, "continue");
     await other.act(fell, "record");
     expect(c.clock().supply).toBe(8);
@@ -501,9 +550,36 @@ describe("a missed Cache or Shrine: its skull goes on a building at Done", () =>
     fourth.saveHere();
     await fourth.endTurn();
     await fourth.again();
-    await fourth.press("skull-fell--");
+    await fourth.press("-expired");
     expect(fourth.clock().outcome).toEqual({ lost: true, reason: "buildings" });
     fourth.expectReplays();
+  });
+});
+
+describe("a building that fell before the job was missed", () => {
+  it.each(["the report first", "the Tower first"])("%s: it takes no skull", async (order) => {
+    // Last night's skull felled Egan's End, and 1 is left in the reserve this morning.
+    const c = await start({ tower: true, atTower: true, days: { "grain-cache": 3 }, reserve: 2 });
+    await c.toMorning();
+    const other = await sit(c.session);
+    const report = `skull-fell--2--${EGANS_END}`;
+    expect(c.has(report)).toBe(true);
+    if (order === "the report first") {
+      await other.act(report, "record");
+      await c.enterTower();
+    } else {
+      await c.enterTower();
+      expect(c.task()).toContain(PENALTY_WORDS["copy.penalty.grain-cache"]);
+      await other.act(report, "record");
+    }
+    expect(c.clock()).toMatchObject({ supply: 1, outcome: null });
+    expect(c.clock().skulls[EGANS_END]).toBe(4);
+    expect(c.task()).toEqual([expect.stringContaining("You entered the Tower")]);
+    expect(c.offers()).toEqual([`${CACHE}-tower`]);
+    await c.press(CACHE);
+    expect(c.clock()).toMatchObject({ supply: 1, outcome: null });
+    expect(c.top()).toBe("tower");
+    c.expectReplays();
   });
 });
 
@@ -726,7 +802,8 @@ describe("an extra skull inside the Tower on a won-quest day", () => {
     const c = await start({ tower: true, days: { "grain-cache": 1 }, reserve: 9, quiet: true });
     const other = await sit(c.session);
     await c.endTurn();
-    const fell = c.find("skull-fell--").promptId;
+    const fell = `skull-fell--1--${EGANS_END}--grain-cache-expired`;
+    expect(c.has(fell)).toBe(true);
     await c.drop();
     await other.act(fell, "record");
     expect(c.clock()).toMatchObject({ supply: 9 });
@@ -734,7 +811,7 @@ describe("an extra skull inside the Tower on a won-quest day", () => {
     await c.press("skull-stuck--");
     // With nothing owed to the Tower, a stuck one is a skull too many, as ever.
     expect(c.clock().supply).toBe(8);
-    await c.press("skull-fell--");
+    await c.press(fell);
     expect(c.clock().supply).toBe(7);
     c.expectReplays();
   });

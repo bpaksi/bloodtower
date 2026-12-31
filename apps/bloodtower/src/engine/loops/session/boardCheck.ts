@@ -54,10 +54,7 @@ export const checkTheBoard = (
   const chapters = tryChapters(play);
   const detours = new Set(chapters?.plan.route?.detours.map((detour) => detour.id) ?? []);
 
-  const objectives = buildObjectives(
-    play,
-    state.loops.stack.some((frame) => frame.loopId === "day"),
-  );
+  const objectives = buildObjectives(play);
   const warden = wardenBoardCheckRow(play, inTower, (groupId) => {
     const group = play.groups.find((g) => g.id === groupId);
     if (!group) return groupId;

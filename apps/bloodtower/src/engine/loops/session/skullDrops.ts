@@ -184,7 +184,8 @@ export const pressSkulls = (state: ShellState, promptId: string): boolean => {
   const { play } = state;
   if (!play || pressesDrops()) return false;
   const press = parseSkullPress(promptId);
-  const fell = parseFellPrompt(promptId);
+  const found = parseFellPrompt(promptId);
+  const fell = found?.job === null ? found : null;
   if (press === null && (fell === null || !onTheBoard(state))) return false;
   if (press === "in") oneSkull(state);
   else if (press === "undo") undo(state);

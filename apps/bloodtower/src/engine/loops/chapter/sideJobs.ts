@@ -5,7 +5,9 @@ import {
   isGameLost,
   knownSkulls,
   recordMissedJobSkull,
+  reportFallen,
 } from "../day/clock.ts";
+import { skullsLeftTonight } from "../day/night.ts";
 import { fellPromptId, parseFellPrompt } from "../day/skull.ts";
 import { recordOffer } from "../session/shellRef.ts";
 import { type ChapterStore, tryChapters } from "./chapters.ts";
@@ -26,8 +28,12 @@ import { availableDetours, closeDetours } from "./route.ts";
  * owed to the night (`closeDetours`); one that goes on a building is paid as its prompt is answered.
  */
 
-/** A chapter opens: the days of its own side jobs start. No other count moves. */
+/**
+ * A chapter opens: the days of its own side jobs start. No other count moves. The last chapter's
+ * final night is over, so the table reads each count as it stands (`buildObjectives`).
+ */
 export const startSideJobDays = (store: ChapterStore, chapter: number): void => {
+  delete store.sideJobsDay;
   for (const detour of store.plan.route?.detours ?? []) {
     if (detour.chapter !== chapter || detour.days === undefined) continue;
     store.sideJobDays = { ...store.sideJobDays, [detour.id]: detour.days };
@@ -82,8 +88,12 @@ const skullLine = (play: PlayState, task: PieceTask): string | null => {
     if (skull.paid) {
       return "The skull in the Tower counts as this one, so the night does not ask again.";
     }
-    return clock.questsWon > 0 && clock.tuning.questSkips
-      ? "A quest was won today, so it waits for the next night."
+    if (clock.questsWon > 0 && clock.tuning.questSkips) {
+      return "A quest was won today, so it waits for the next night.";
+    }
+    // It went in while this prompt was up. A skull more would be one too many.
+    return skullsLeftTonight(play, "side-jobs") < 1
+      ? "The night's skulls are all in the Tower. Do not drop another."
       : null;
   }
   const spaceId = buildingOwed(play, task);
@@ -121,7 +131,10 @@ export const offerPieceTask = (play: PlayState, ctx: OfferCtx): void => {
   };
   const spaceId = buildingOwed(play, task);
   if (spaceId && knownSkulls(ensureClock(play), spaceId) === null) {
+    // An iPad may still send the report of an earlier skull it showed before this prompt. The view
+    // shows the last one offered for a building: this job's.
     offer(fellPromptId(play.dayNumber, spaceId), "record");
+    offer(fellPromptId(play.dayNumber, spaceId, task.id), "record");
   }
   // Done last: it is the one a save names as the open prompt.
   offer(piecesDonePromptId(task.id), PIECES_ACTION);
@@ -129,7 +142,8 @@ export const offerPieceTask = (play: PlayState, ctx: OfferCtx): void => {
 
 /**
  * Takes a press at the open prompt. The skull is paid as the prompt leaves, so it is paid once. A
- * late press, or one while an extra skull is unanswered, changes nothing and returns false.
+ * building that had fallen before takes none: the prompt stays, without its cost. A late press, or
+ * one while an extra skull is unanswered, changes nothing and returns false.
  */
 export const pressPieceTask = (play: PlayState, promptId: string, actionId: string): boolean => {
   const store = tryChapters(play);
@@ -143,7 +157,8 @@ export const pressPieceTask = (play: PlayState, promptId: string, actionId: stri
     fell?.spaceId === spaceId &&
     fell.day === play.dayNumber &&
     knownSkulls(ensureClock(play), spaceId) === null;
-  if (!done && !itFell) return false;
+  if (itFell && fell?.job === null) return reportFallen(play, spaceId);
+  if (!done && !(itFell && fell?.job === task.id)) return false;
   if (spaceId) recordMissedJobSkull(play, spaceId, itFell);
   return confirmPieceTask(store, task.id);
 };

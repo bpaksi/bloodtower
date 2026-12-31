@@ -315,7 +315,17 @@ export const jobsTable = (installed: Catalog, options: Parameters<typeof table>[
      * log as the app of that version wrote it.
      */
     expectReplays(version?: string) {
-      const save = version ? { ...saved, engineVersion: version } : saved;
+      // An older app's save has none of the night's new counts.
+      const stateJson = version
+        ? JSON.stringify(
+            JSON.parse(saved.stateJson, (key, value) => {
+              if (key !== "night" || !value) return value;
+              const { missed: _missed, paid: _paid, ...night } = value;
+              return night;
+            }),
+          )
+        : saved.stateJson;
+      const save = version ? { ...saved, engineVersion: version, stateJson } : saved;
       const store = {
         ...t.store,
         lastCheckpoint: () => save,

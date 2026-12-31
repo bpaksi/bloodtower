@@ -58,19 +58,16 @@ export const goalHasChanged = (play: PlayState): boolean => {
 
 /**
  * The party's objectives now, or null for a story that names none: it keeps its Day N band.
- * `inDay` is true while a day is on the table. A side job's count drops at nightfall, and until the
- * morning the table reads the old one, or "Last day" would show as that night's skulls fall.
+ * A side job's count drops at nightfall. Until the morning, or the next chapter, the table reads the
+ * old one, or "Last day" would show as that night's skulls fall.
  */
-export const buildObjectives = (
-  play: PlayState | null | undefined,
-  inDay: boolean,
-): Objectives | null => {
+export const buildObjectives = (play: PlayState | null | undefined): Objectives | null => {
   const store = play ? tryChapters(play) : null;
   const words = store?.plan.objectives;
   if (!play || !store || !words) return null;
   const { done } = ensureQuests(play);
   const goalChanged = goalHasChanged(play);
-  const early = inDay && store.sideJobsDay === play.dayNumber ? 1 : 0;
+  const early = store.sideJobsDay === play.dayNumber ? 1 : 0;
   return {
     current: words.current.find((row) => !done.includes(row.quest))?.line ?? words.tower,
     side: openJobs(play, store).flatMap((row) => {
