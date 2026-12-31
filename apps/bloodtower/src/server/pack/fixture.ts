@@ -288,3 +288,30 @@ export const ladderStory = (story: SourceJson): void => {
     },
   };
 };
+
+/** What a missed side job costs, as The Ruined Keep words it (#1390, #1386). */
+export const PENALTY_WORDS = {
+  "copy.penalty.grain-cache": "The cache is lost. Add 1 skull to Egan's End.",
+  "copy.penalty.shrine":
+    "Whatever lay under the shrine's altar is gone. Add 1 skull to Greater Tombstones.",
+  "copy.penalty.last-stand":
+    "The sworn guard reinforces the Tower. Drop 1 more skull into it with the night's skulls.",
+} as const;
+
+/** `ladderStory`, and the side jobs' days and what a miss costs, as The Ruined Keep has them. */
+export const timedStory = (story: SourceJson): void => {
+  ladderStory(story);
+  const assets = story.assets as Record<string, unknown>;
+  for (const [id, text] of Object.entries(PENALTY_WORDS)) {
+    assets[id] = { type: "atomic", kind: "caption", text };
+  }
+  const timed = (id: string, days: number, skull: string) => ({
+    days,
+    miss: { line: `copy.penalty.${id}`, skull },
+  });
+  (story.route as Record<string, unknown>).detours = [
+    { id: "grain-cache", ...timed("grain-cache", 3, "N-egans-end") },
+    { id: "shrine", unlocks_after: "barrow", ...timed("shrine", 3, "E-greater-tombstones") },
+    { id: "last-stand", unlocks_after: "barrow", ...timed("last-stand", 4, "tower") },
+  ];
+};

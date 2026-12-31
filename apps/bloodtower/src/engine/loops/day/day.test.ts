@@ -37,10 +37,12 @@ import {
   placeTargets,
   rebuildClock,
   recordBuildingDrop,
+  recordMissedJobSkull,
   reportFallen,
   restoreClock,
   setBuildingSkulls,
   setHeroSheet,
+  spendTowerSkulls,
 } from "./clock.ts";
 import { DAY_START_CUE_SOUND_INDEX } from "./cues.ts";
 import { type DayLocal, type DayResult, dayLoop } from "./loop.ts";
@@ -1106,6 +1108,36 @@ describe("CU/03 no-tower skull drop (PT-07)", () => {
     expect(a.length).toBeGreaterThan(0);
     const others = seeds(10).map((seed) => run(seed));
     expect(others.some((row) => row.join() !== a.join())).toBe(true);
+  });
+
+  it("a missed side job's skull is rebuilt from the log, count known or not (#1386)", () => {
+    const h = boot("missed-job", ["a", "b"], false);
+    try {
+      const clock = ensureClock(h.play);
+      const [first, second] = [...h.play.content.board.spaceById.values()]
+        .filter((space) => space.building)
+        .map((space) => space.id);
+      if (!first || !second) throw new Error("no buildings");
+      const same = () =>
+        expect(rebuildClock(dayTuningFrom(), clockLog(h.play))).toEqual({
+          supply: clock.supply,
+          skulls: clock.skulls,
+        });
+      expect(recordMissedJobSkull(h.play, first, false)).toBe(true);
+      expect(clock.skulls[first]).toBe(1);
+      same();
+      // A Tower skull lands where only the Board knows, so the count here is unknown.
+      expect(spendTowerSkulls(h.play, 1)).toBe(1);
+      expect(recordMissedJobSkull(h.play, first, false)).toBe(true);
+      expect(clock.skulls[first]).toBeUndefined();
+      same();
+      // The 4th skull is known by the building falling.
+      expect(recordMissedJobSkull(h.play, second, true)).toBe(true);
+      expect(clock.skulls[second]).toBe(4);
+      same();
+    } finally {
+      closeHarness();
+    }
   });
 
   it("EV-11 the same seed and log land the same skulls after a rebuild", () => {

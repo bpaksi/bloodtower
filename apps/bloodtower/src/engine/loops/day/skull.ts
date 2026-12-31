@@ -54,14 +54,20 @@ export const pressesDrops = (): boolean => replayingPressedDrops || replayingRec
 
 type OfferCtx = { offerPrompt: (promptId: string, actionId: string) => void };
 
-/** The press that says which building took its 4th skull (DEC-1003). It uses the action `record`. */
-export const fellPromptId = (day: number, spaceId: string): string =>
-  `skull-fell--${day}--${spaceId}`;
+/**
+ * The press that says which building took its 4th skull (DEC-1003). It uses the action `record`.
+ * `job` names a missed side job's prompt when that job's own skull is the 4th (#1386). Without it
+ * the press reports an earlier skull, and pays for nothing.
+ */
+export const fellPromptId = (day: number, spaceId: string, job?: string): string =>
+  ["skull-fell", day, spaceId, ...(job ? [job] : [])].join("--");
 
-export const parseFellPrompt = (promptId: string): { day: number; spaceId: string } | null => {
-  const [kind, day, spaceId, ...rest] = promptId.split("--");
-  if (kind !== "skull-fell" || !spaceId || rest.length > 0 || !/^\d+$/.test(day ?? "")) return null;
-  return { day: Number(day), spaceId };
+export const parseFellPrompt = (
+  promptId: string,
+): { day: number; spaceId: string; job: string | null } | null => {
+  const [kind, day, spaceId, ...job] = promptId.split("--");
+  if (kind !== "skull-fell" || !spaceId || !/^\d+$/.test(day ?? "")) return null;
+  return { day: Number(day), spaceId, job: job.join("--") || null };
 };
 
 /** Every standing building can be the one that fell, whatever night its 4th skull landed. */
@@ -79,7 +85,8 @@ export const offerFallen = (day: number, ctx: OfferCtx): void => {
 export const applyFellPress = (promptId: string): boolean => {
   const play = playState();
   const press = parseFellPrompt(promptId);
-  return press !== null && press.day === play.dayNumber && reportFallen(play, press.spaceId);
+  if (press === null || press.job !== null || press.day !== play.dayNumber) return false;
+  return reportFallen(play, press.spaceId);
 };
 
 /** True when a skull can be inside the Tower, so a broken seal can let one out. */

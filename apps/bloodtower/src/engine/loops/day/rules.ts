@@ -150,6 +150,8 @@ export const daysLeft = (
   heroes: number,
   from: number,
   tuning: DayTuning,
+  /** Skulls the first of those nights asks for on top of its own (DEC-1006, DEC-1042). */
+  owed = 0,
 ): number => {
   if (!Number.isInteger(supply) || supply < 0) {
     throw new Error("Days left needs a whole skull supply.");
@@ -160,10 +162,10 @@ export const daysLeft = (
     0,
   );
   if (cycle < 1) throw new Error("The nights drop at least one skull in four.");
-  let left = supply;
+  let left = supply - owed;
   let at = from;
   let days = 0;
-  while (left > 0) {
+  while (days === 0 || left > 0) {
     left -= dropsThisNight(heroes, at, tuning);
     days += 1;
     at += 1;

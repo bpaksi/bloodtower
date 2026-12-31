@@ -1,5 +1,7 @@
 import { playState } from "../chapter/playState.ts";
+import { pressPieceTask } from "../chapter/sideJobs.ts";
 import { eventOptions, eventTuningFrom, refreshLedger } from "../event/index.ts";
+import { requestCheckpoint, shellState } from "../session/shellRef.ts";
 import {
   applyWardenFallenAnswer,
   applyWardenStrikePick,
@@ -33,6 +35,14 @@ export const handleDayPress = (local: DayLocal, promptId: string, actionId: stri
       return { ...local, eventPicked: press.optionId };
     }
     return local;
+  }
+  if (local.phase === "side-jobs") {
+    const play = playState();
+    const gameId = shellState().activeGameId;
+    if (pressPieceTask(play, promptId, actionId) && gameId) {
+      requestCheckpoint(gameId, play.dayNumber);
+    }
+    return { ...local, awaitingPress: false };
   }
   if (local.phase === "warden-token" && actionId === "continue") {
     const press = parseWardenTokenDonePrompt(promptId);

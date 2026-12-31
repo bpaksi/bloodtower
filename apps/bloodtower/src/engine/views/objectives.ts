@@ -29,8 +29,11 @@ export type Objectives = {
   clues: string[];
 };
 
-const daysOf = (store: ChapterStore, row: DetourRow): number | null =>
-  store.sideJobDays?.[row.id] ?? null;
+/** `early`: days the count has already lost to a night the table is still in. */
+const daysOf = (store: ChapterStore, row: DetourRow, early = 0): number | null => {
+  const days = store.sideJobDays?.[row.id];
+  return days === undefined ? null : days + early;
+};
 
 /** Fewest days first, an unknown count last; then the job that opened first, then pack order. */
 const openJobs = (play: PlayState, store: ChapterStore): DetourRow[] => {
@@ -53,19 +56,24 @@ export const goalHasChanged = (play: PlayState): boolean => {
   return goal !== undefined && ensureQuests(play).done.includes(goal.changesAfter);
 };
 
-/** The party's objectives now, or null for a story that names none: it keeps its Day N band. */
+/**
+ * The party's objectives now, or null for a story that names none: it keeps its Day N band.
+ * A side job's count drops at nightfall. Until the morning, or the next chapter, the table reads the
+ * old one, or "Last day" would show as that night's skulls fall.
+ */
 export const buildObjectives = (play: PlayState | null | undefined): Objectives | null => {
   const store = play ? tryChapters(play) : null;
   const words = store?.plan.objectives;
   if (!play || !store || !words) return null;
   const { done } = ensureQuests(play);
   const goalChanged = goalHasChanged(play);
+  const early = store.sideJobsDay === play.dayNumber ? 1 : 0;
   return {
     current: words.current.find((row) => !done.includes(row.quest))?.line ?? words.tower,
     side: openJobs(play, store).flatMap((row) => {
       const line = words.side.find((side) => side.quest === row.id)?.line;
       if (line === undefined) return [];
-      const days = daysOf(store, row);
+      const days = daysOf(store, row, early);
       const lastDay = days !== null && days <= 1;
       return [
         {

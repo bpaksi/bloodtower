@@ -81,7 +81,7 @@ Lists A and B, the Tower question, and the Done labels stay as in `ruined-keep-s
 | Last day | `copy.timer.last-day` | Last day. Finish this job before nightfall. |
 | Cache missed | `copy.penalty.grain-cache` | The cache is lost. Add 1 skull to Egan's End. |
 | Shrine missed | `copy.penalty.shrine` | Whatever lay under the shrine's altar is gone. Add 1 skull to Greater Tombstones. |
-| Last Stand missed | `copy.penalty.last-stand` | The sworn guard reinforces the Tower. Drop 1 skull into the Tower. |
+| Last Stand missed | `copy.penalty.last-stand` | The sworn guard reinforces the Tower. Drop 1 more skull into it with the night's skulls. |
 
 ## Rumours
 

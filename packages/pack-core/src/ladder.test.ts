@@ -3,9 +3,12 @@ import {
   type LadderInput,
   ladderIssues,
   ladderLineFault,
+  ladderLines,
   packObjectivesSchema,
   packPiecesSchema,
   packRouteSchema,
+  routeFromPack,
+  untimedRoute,
 } from "./index.ts";
 
 /* The objectives and Board pieces a pack names (DEC-1039, DEC-1040), on The Ruined Keep's shape. */
@@ -178,6 +181,69 @@ describe("a pack's Board pieces", () => {
       });
       expect(parsed.success, String(count)).toBe(ok);
     }
+  });
+});
+
+describe("a side job's days and what a miss costs (#1386, DEC-1042)", () => {
+  const miss = { line: "miss.cache", skull: "N-herald" };
+  const timed = (detour: object) =>
+    packRouteSchema.safeParse({
+      required: ["herald", "ambush", "barrow", "lock"],
+      detours: [
+        { id: "cache", ...detour },
+        { id: "shrine", unlocks_after: "barrow" },
+      ],
+      unlock_quest: "lock",
+    });
+  const routeWith = (detour: object) => {
+    const parsed = timed(detour);
+    if (!parsed.success) throw new Error("not a route");
+    return parsed.data;
+  };
+
+  it("takes 1 to 99 whole days, and a skull in the Tower or on a space", () => {
+    for (const [detour, ok] of [
+      [{ days: 1 }, true],
+      [{ days: 99, miss }, true],
+      [{ miss: { ...miss, skull: "tower" } }, true],
+      [{ days: 0 }, false],
+      [{ days: 100 }, false],
+      [{ days: 1.5 }, false],
+      [{ miss: { ...miss, skull: "nowhere at all" } }, false],
+      [{ miss: { line: "miss.cache" } }, false],
+      [{ miss: { ...miss, skulls: 2 } }, false],
+    ] as const) {
+      expect(timed(detour).success, JSON.stringify(detour)).toBe(ok);
+    }
+  });
+
+  it("needs the objectives for the days, and the pieces for both", () => {
+    const route = routeWith({ days: 3, miss });
+    const whole = { route, objectives: objectives(), pieces: pieces() };
+    expect(faults(whole)).toEqual([]);
+    const days =
+      "route.detours.0.days: P2-1: cache has days, which needs the pack's objectives and pieces.";
+    expect(faults({ ...whole, objectives: undefined })).toEqual([days]);
+    expect(faults({ ...whole, pieces: undefined })).toEqual([
+      days,
+      "route.detours.0.miss: P2-1: cache has miss, which needs the pack's pieces.",
+    ]);
+  });
+
+  it("names the caption of each cost, and reaches the game with its chapter", () => {
+    const route = routeWith({ days: 3, miss });
+    expect(ladderLines({ route })).toEqual([
+      { path: ["route", "detours", 0, "miss", "line"], line: "miss.cache" },
+    ]);
+    const { detours } = routeFromPack(route, chapters);
+    expect(detours).toEqual([
+      { id: "cache", chapter: 2, days: 3, miss },
+      { id: "shrine", chapter: 3 },
+    ]);
+    expect(untimedRoute(routeFromPack(route, chapters)).detours).toEqual([
+      { id: "cache", chapter: 2 },
+      { id: "shrine", chapter: 3 },
+    ]);
   });
 });
 

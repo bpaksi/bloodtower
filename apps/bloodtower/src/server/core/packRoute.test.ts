@@ -514,7 +514,7 @@ describe("saves and Continue", () => {
     expect(next?.quests.map((quest) => quest.id)).toEqual(["lock", "last-stand"]);
   });
 
-  it("a game saved before play began starts on the route of the pack now installed", async () => {
+  it("a game saved before play began keeps the route it started with (#1386)", async () => {
     const host: NonNullable<Parameters<typeof table>[0]> = {};
     const { boot } = table(host);
     const bootOn = async (packsDir: string) => {
@@ -524,7 +524,8 @@ describe("saves and Continue", () => {
       return boot(catalog.stories);
     };
 
-    // The older pack's game is saved in the opening, before there is a play.
+    // The older pack's game is saved in the opening, before there is a play. Its whole story is in
+    // the save: `sideTimers.test.ts` has the saves from before that.
     const before = await bootOn(FIXTURE_PACKS_DIR);
     const seat = await sit(before);
     await enter(seat, false);
@@ -539,8 +540,8 @@ describe("saves and Continue", () => {
     await again.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
 
     const chapters = ensureChapters(playOf(after.state()));
-    expect(chapters.plan.route).toEqual(playIn(routed.packsDir).chapters?.route);
-    expect(requiredQuestIds(chapters, 2)).toEqual(["barrow"]);
+    expect(chapters.plan.route).toEqual(playIn(FIXTURE_PACKS_DIR).chapters?.route);
+    expect(after.state().startedPlay).not.toHaveProperty("story");
   });
 
   it("a route with no roaming trigger stays that way, even with the older pack's six quests", () => {

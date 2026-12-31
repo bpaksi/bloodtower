@@ -1,3 +1,5 @@
+import { MISS_TOWER } from "@dark-tower/pack-core";
+import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { eventState } from "../event/index.ts";
 import { tryShellState } from "../session/shellRef.ts";
@@ -20,6 +22,7 @@ const BEFORE_CLOSE: readonly DayPhase[] = [
   "groups",
   "event",
   "warden-day-strike",
+  "side-jobs",
 ];
 
 /** A new day: nothing is in yet, and a skull last night still missed is asked for again. */
@@ -99,12 +102,47 @@ export const undoSkull = (play: PlayState): boolean => {
   return true;
 };
 
-/** The extra skull is back in the reserve, which it never left, or stuck in the Tower for good. */
-export const settleExtra = (play: PlayState, stuck: boolean): boolean => {
+/**
+ * True while a missed side job's skull has still to go in: the night asks for one more, or a quest
+ * won today makes it wait for the next (DEC-1042).
+ */
+const missedSkullWaits = (play: PlayState, phase: DayPhase | null): boolean => {
+  const { night, questsWon, tuning } = ensureClock(play);
+  if (night.missed < 1) return false;
+  return (
+    (questsWon > 0 && tuning.questSkips) || (phase !== null && skullsLeftTonight(play, phase) > 0)
+  );
+};
+
+/**
+ * The extra skull is back in the reserve, which it never left, or stuck in the Tower for good. A
+ * stuck one is the skull a missed side job still owes, if one does: no night asks for that again.
+ */
+export const settleExtra = (play: PlayState, stuck: boolean, phase: DayPhase | null): boolean => {
   const { night } = ensureClock(play);
   if (night.extra < 1 || isGameLost(play)) return false;
+  const pays = stuck && missedSkullWaits(play, phase);
   night.extra -= 1;
   night.serial += 1;
   if (stuck) spendTowerSkulls(play, 1);
+  if (!pays) return true;
+  night.owed -= 1;
+  night.missed -= 1;
+  if (!night.paid.includes(play.dayNumber)) night.paid = [...night.paid, play.dayNumber];
+  const store = tryChapters(play);
+  const at = (store?.pieceTasks ?? []).findIndex(
+    ({ skull }) => skull?.to === MISS_TOWER && !skull.paid,
+  );
+  if (store?.pieceTasks) {
+    store.pieceTasks = store.pieceTasks.map((task, index) =>
+      index === at && task.skull ? { ...task, skull: { ...task.skull, paid: true } } : task,
+    );
+  }
   return true;
+};
+
+/** The night cannot be counted yet: an extra skull may be the one a missed side job owes. */
+export const extraBeforeClose = (play: PlayState): boolean => {
+  const { night } = ensureClock(play);
+  return night.extra > 0 && night.missed > 0 && !isGameLost(play);
 };

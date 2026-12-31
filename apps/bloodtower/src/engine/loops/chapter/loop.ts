@@ -37,6 +37,7 @@ import {
   TEST_SEALS,
 } from "./playState.ts";
 import { chapterGoalDone } from "./route.ts";
+import { startSideJobDays } from "./sideJobs.ts";
 
 export type ChapterPhase = ChapterStage | "done";
 
@@ -201,6 +202,7 @@ const enterChapter = (play: PlayState, store: ChapterStore, chapter: number): vo
   // DEC-975, #1163: refresh every Bazaar's Healing potion stock to 2 at each new chapter start.
   refreshBazaarStock(play);
   placeChapterQuests(play, store, chapter);
+  startSideJobDays(store, chapter);
 };
 
 /**

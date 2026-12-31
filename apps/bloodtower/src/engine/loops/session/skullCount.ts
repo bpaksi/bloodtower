@@ -1,6 +1,7 @@
 import type { SkullCountView } from "../../../protocols/v2/views.ts";
 import { buildingTitle } from "../../views/chapter.ts";
 import type { PlayState } from "../chapter/playState.ts";
+import { buildingSkullOwed, missedJobAsks } from "../chapter/sideJobs.ts";
 import {
   type DayClock,
   ENTER_COUNTS,
@@ -11,6 +12,7 @@ import {
   trappedFrom,
 } from "../day/clock.ts";
 import { isOnOutcome } from "../game/loop.ts";
+import type { TombLocal } from "../tomb/loop.ts";
 import { countedExtras } from "../tomb/skull.ts";
 import type { SkullCountEvent } from "./events.ts";
 import type { ShellState } from "./state.ts";
@@ -48,9 +50,33 @@ type Tally = {
 
 const skulls = (count: number): string => `${count} ${count === 1 ? "skull" : "skulls"}`;
 
-const tally = (play: PlayState, clock: DayClock, counts: Record<string, number>): Tally => {
+/**
+ * Why the table cannot count yet (#1386), or null: a missed side job's skull may be half placed, or
+ * an extra skull may be the one it owes. Counts taken now would lose either answer.
+ */
+const unanswered = (state: ShellState, play: PlayState, clock: DayClock): string | null => {
+  const tomb = state.loops.stack.find((frame) => frame.loopId === "tomb")?.local as
+    | TombLocal
+    | undefined;
+  const extra = clock.night.extra + (tomb?.carried ?? 0);
+  if (extra > 0 && (clock.night.missed > 0 || missedJobAsks(play))) {
+    return "First go back to the game and say where the extra skull went.";
+  }
+  return buildingSkullOwed(play)
+    ? "First go back to the game and answer for the lost job’s skull."
+    : null;
+};
+
+const tally = (
+  state: ShellState,
+  play: PlayState,
+  clock: DayClock,
+  counts: Record<string, number>,
+): Tally => {
   const open = standing(play).filter((space) => (clock.skulls[space.id] ?? 0) < 4);
   const blank = open.filter((space) => counts[space.id] === undefined).length;
+  const first = unanswered(state, play, clock);
+  if (first) return { blank, inside: null, problem: first };
   const inside = trappedFrom(clock, counts);
   // Buildings still blank can only add skulls, so too many is wrong before the last one is in.
   if (inside < 0) {
@@ -95,7 +121,7 @@ export const applySkullCount = (state: ShellState, event: SkullCountEvent): Shel
     // The log carries the counts, so a replay needs nothing that was on screen.
     const counts = event.counts ?? state.skullCount?.counts;
     if (!counts || !clock.landingsUnknown || !readable(play, clock, counts)) return state;
-    const { blank, inside } = tally(play, clock, counts);
+    const { blank, inside } = tally(state, play, clock, counts);
     if (blank > 0 || inside === null) return state;
     recordCounts(play, counts);
     const stack = countedExtras(play, state.loops.stack);
@@ -143,6 +169,6 @@ export const buildSkullCountView = (state: ShellState): SkullCountView | null =>
           };
         }),
     })),
-    ...tally(play, clock, counts),
+    ...tally(state, play, clock, counts),
   };
 };

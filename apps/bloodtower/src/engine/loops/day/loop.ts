@@ -1,6 +1,9 @@
 import type { LoopContext, LoopDefinition } from "../../loop/types.ts";
 import type { BattleDone } from "../battle/play.ts";
+import { tryChapters } from "../chapter/chapters.ts";
+import { openPieceTask } from "../chapter/pieces.ts";
 import { nextPlayRng, playState } from "../chapter/playState.ts";
+import { endSideJobDay, offerPieceTask } from "../chapter/sideJobs.ts";
 import {
   chooseOption,
   commitLedger,
@@ -34,7 +37,7 @@ import {
   takeSeedKingdom,
 } from "./clock.ts";
 import { requestDayStartCue } from "./cues.ts";
-import { openNight, skullsLeftTonight } from "./night.ts";
+import { extraBeforeClose, openNight, skullsLeftTonight } from "./night.ts";
 import { applyRegroupQueue, regroupQueue } from "./regroup.ts";
 import { setDayMoves } from "./roll.ts";
 import { dropsThisNight, kingdomFromD4 } from "./rules.ts";
@@ -58,6 +61,8 @@ export type DayPhase =
   | "regroup"
   | "roll"
   | "groups"
+  /** #1386: nightfall. The side jobs lose a day, and the table answers for each one missed. */
+  | "side-jobs"
   /** Skulls are still due: the table drops them in the Tower. */
   | "skull-prompt"
   /** The skulls are in: the table puts the ones that came out on the Board and reports nothing. */
@@ -308,6 +313,7 @@ const startClose = (local: DayLocal, effects: LoopContext<DayLocal>["effects"]):
   if (!pressesDrops()) {
     night.due = drops + night.owed;
     night.owed = 0;
+    night.missed = 0;
   }
   noteNode(play, ".35");
   if (count < 1 || clock.supply <= 0) return afterDrops(local);
@@ -559,7 +565,7 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
       if (local.phase !== "groups") {
         // The event scene is up: its block below runs in this pass.
       } else if (local.groupIndex >= play.turnOrder.length || !groupId) {
-        local = startClose(local, ctx.effects);
+        local = { ...local, phase: "side-jobs", awaitingPress: false };
       } else {
         const moves = play.dayRolls[groupId] ?? clock.tuning.moveFloor;
         noteNode(play, ".5");
@@ -568,6 +574,17 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
         ctx.startChild("group-turn");
         return { local: { ...local, awaitingChild: true }, passComplete: false };
       }
+    }
+
+    // Before the night is counted, so a missed Last Stand's skull goes in with tonight's (DEC-1042).
+    if (local.phase === "side-jobs") {
+      const gameId = shell.activeGameId;
+      if (endSideJobDay(play) && gameId) requestCheckpoint(gameId, play.dayNumber);
+      if (openPieceTask(tryChapters(play)) || extraBeforeClose(play)) {
+        if (!local.awaitingPress) offerPieceTask(play, ctx);
+        return { local: { ...local, awaitingPress: true }, passComplete: false };
+      }
+      local = startClose({ ...local, awaitingPress: false }, ctx.effects);
     }
 
     if (local.phase === "event") return eventScene(local, ctx);
@@ -839,7 +856,12 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
     }
 
     if (local.phase === "done") {
-      if (clock.night.taken > 0 && clock.nightDrops.length === 0) countNightDrop(play.dayNumber);
+      if (
+        (clock.night.taken > 0 && clock.nightDrops.length === 0) ||
+        clock.night.paid.includes(play.dayNumber)
+      ) {
+        countNightDrop(play.dayNumber);
+      }
       const gameId = shell.activeGameId ?? shell.autosave?.gameId ?? "unknown";
       if (shell.autosave) shell.autosave = { ...shell.autosave, day: play.dayNumber };
       requestCheckpoint(gameId, play.dayNumber);
