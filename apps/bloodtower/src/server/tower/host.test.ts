@@ -17,6 +17,7 @@ const seams = vi.hoisted(() => ({
   failConnect: undefined as "not-found" | undefined,
   submits: [] as { commandId: string; capabilityId: string }[],
   dropConnection: undefined as (() => void) | undefined,
+  hangCleanup: undefined as (() => void) | undefined,
 }));
 
 vi.mock("@dark-tower/tower/runtime", async (importOriginal) => {
@@ -27,6 +28,9 @@ vi.mock("@dark-tower/tower/runtime", async (importOriginal) => {
       const [options, ...rest] = args;
       const mock = real.createMockTower({ ...options, failConnect: seams.failConnect }, ...rest);
       seams.dropConnection = mock.dropConnection;
+      seams.hangCleanup = () => {
+        mock.adapter.cleanup = () => new Promise<void>(() => {});
+      };
       const write = mock.adapter.writeCharacteristic;
       mock.adapter.writeCharacteristic = async (data) => {
         if (seams.write === "throw") throw new Error("The write broke.");
@@ -126,6 +130,36 @@ describe("a lost Tower link (#1507)", () => {
     expect(logged().slice(1)).toMatchObject([
       { level: "info", code: "tower-reconnect" },
       { level: "info", code: "tower-reconnect" },
+    ]);
+  });
+});
+
+describe("Tower log lines (#1507)", () => {
+  const start = async (debug: boolean) => {
+    await settled(tower.close());
+    log = createHostLogger({ dataDir, mirror: false, debug });
+    log.subscribe((entry) => lines.push(entry));
+    tower = createBloodtowerTower({ mock: true, log });
+    await connect();
+  };
+
+  it("has a debug line for a first connect", async () => {
+    await start(true);
+    expect(logged()).toContainEqual({
+      level: "debug",
+      code: "tower-connect",
+      message: "Connecting the Tower.",
+    });
+  });
+
+  it("warns when the cleanup of a lost link is given up", async () => {
+    await start(false);
+    seams.hangCleanup?.();
+    seams.dropConnection?.();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(logged()).toMatchObject([
+      { level: "error", code: "tower-lost" },
+      { level: "warn", code: "tower-release-timeout" },
     ]);
   });
 });
