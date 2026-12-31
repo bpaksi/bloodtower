@@ -20,6 +20,8 @@ export const BATTLE_COPY = {
   prompt: "Fight or Retreat?",
   waiting: (names: string) => `Waiting on: ${names}.`,
   picked: (name: string) => `${name} has picked.`,
+  /** #1472 (Bob 2026-12-29): the Strike window asks for the tap; it is not waiting on a pick. */
+  strike: (names: string) => `${names}: Strike.`,
   won: (round: number, hero: string, cut: number) => `Round ${round}: ${hero} struck for ${cut}.`,
   /** #1400: two or more heroes strike as one; a spell that fells the foe names no Strike (DEC-643). */
   party: "The party",
@@ -211,10 +213,10 @@ const stepLines = (scene: Scene): Line[] => {
     ];
   }
   if (scene.stage === "strike") {
-    // DEC-331: the board is never input (DEC-278); it names who the table waits on.
+    // DEC-331: the board is never input (DEC-278); it names who is shown Strike.
     const shown = (scene.strike?.shownTo ?? []).map((id) => nameOf(scene, id));
     return [
-      { key: "waiting", attr: "data-battle-waiting", text: BATTLE_COPY.waiting(joinNames(shown)) },
+      { key: "waiting", attr: "data-battle-waiting", text: BATTLE_COPY.strike(joinNames(shown)) },
       ...(scene.spendTotal
         ? [
             {
