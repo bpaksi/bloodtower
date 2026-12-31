@@ -140,6 +140,17 @@ const toDevice = (info: DeviceInformation): Device => {
 
 const NOT_CONNECTED: ConnectionPayload = { state: "disconnected", calibration: "uncalibrated" };
 
+/** A call that was given up on can still act on the Tower, so nothing new may connect. */
+const STUCK: ConnectionPayload = {
+  state: "error",
+  calibration: "uncalibrated",
+  error: {
+    code: "connect-failed",
+    message: "The tower did not let go of the last connection.",
+    actionable: "Quit and restart this app, then press Connect.",
+  },
+};
+
 /** Where a failed connect leaves the session, and what to tell the person (spec §6). */
 const connectFailure = (error: unknown): ConnectionPayload => {
   if (error instanceof BluetoothDeviceNotFoundError) {
@@ -264,28 +275,62 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
     releasing = taken.catch(() => {});
     return taken;
   };
-  /** Waits for a library call that ends a connection, but not for ever. */
-  const bounded = async (name: string, work: Promise<unknown>) => {
-    // A call given up on can still fail later; that is recorded too.
-    const watched = work.catch((error: unknown) => {
-      events.emit({ kind: "lifecycle", name: `${name}:error`, detail: describe(error) });
-    });
-    if (!(await within(watched, RELEASE_LIMIT_MS))) {
+  const note = (name: string) => (error: unknown) => {
+    events.emit({ kind: "lifecycle", name: `${name}:error`, detail: describe(error) });
+  };
+  /** False when a call that ends a connection gave no answer in time. */
+  const bounded = async (name: string, work: Promise<void>) => {
+    const ended = await within(work, RELEASE_LIMIT_MS);
+    if (!ended) {
       events.emit({
         kind: "lifecycle",
         name: `${name}:timeout`,
-        detail: `No answer within ${RELEASE_LIMIT_MS / 1000} s. The connection was given up.`,
+        detail: `No answer within ${RELEASE_LIMIT_MS / 1000} s.`,
       });
     }
+    return ended;
   };
-  const release = (tower: UltimateDarkTower) => {
+  /** The adapter of each library object. */
+  const adapters = new WeakMap<UltimateDarkTower, IBluetoothAdapter>();
+  /** Given-up calls that may still act on the Tower. */
+  let abandoned = 0;
+  /** `connecting` is a connect that was given up and has not ended. */
+  const release = (tower: UltimateDarkTower, connecting?: Promise<void>) => {
     const radio = held;
     held = undefined;
     releasing = releasing.then(async () => {
-      await bounded("session-cleanup", tower.cleanup());
-      await radio?.release();
+      // Or a connect that ends late starts the library's health timer on a retired object.
+      tower.setConnectionMonitoring(false);
+      const cleanup = tower.cleanup().catch(note("session-cleanup"));
+      const ended = await bounded("session-cleanup", cleanup);
+      const out = connecting ? [connecting] : [];
+      // A hung cleanup on a live link still holds the Tower. On a dead one there is nothing to hold.
+      if (!ended && adapters.get(tower)?.isGattConnected()) out.push(cleanup);
+      if (out.length === 0) {
+        await radio?.release();
+        return;
+      }
+      abandoned += 1;
+      void Promise.all(out)
+        .then(async () => {
+          abandoned -= 1;
+          await radio?.release();
+        })
+        .catch(note("session-late-release"));
     });
     return releasing;
+  };
+
+  /**
+   * After a lost link there is nobody to unsubscribe from: noble on macOS never answers, and a late
+   * answer would disconnect the peripheral object the next connection reuses. The library's
+   * adapter does nothing more with a peripheral it no longer has.
+   */
+  const forgetLostPeripheral = (tower: UltimateDarkTower) => {
+    const adapter = adapters.get(tower);
+    if (adapter && !adapter.isGattConnected() && "peripheral" in adapter) {
+      Reflect.set(adapter, "peripheral", null);
+    }
   };
 
   /** Ends the current connection as lost. */
@@ -302,7 +347,10 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
         actionable: "Check that the tower is on and in range, then press Reconnect.",
       },
     });
-    if (tower) void release(tower);
+    if (tower) {
+      forgetLostPeripheral(tower);
+      void release(tower);
+    }
   };
 
   /** A lost link reported by the library, if it is about the current connection. */
@@ -310,11 +358,9 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
     if (owner === generation && status.state === "connected") endAsLost();
   };
 
-  /** The adapter of each library object, to end a connection that arrives too late. */
-  const adapters = new WeakMap<UltimateDarkTower, IBluetoothAdapter>();
   const build = (owner: number) => {
-    const adapter = instrumentAdapter(options.createAdapter(), emit);
-    const tower = new UltimateDarkTower({ adapter });
+    const adapter = options.createAdapter();
+    const tower = new UltimateDarkTower({ adapter: instrumentAdapter(adapter, emit) });
     adapters.set(tower, adapter);
     // D21: the library would otherwise re-send a failed write up to five times.
     tower.retrySendCommandMax = 0;
@@ -344,20 +390,18 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
     throw new SessionStateError(action, status, reason);
   };
 
+  /** A connect that was given up: it ends by letting go of whatever it reached. */
+  const abandonedConnect = new WeakMap<UltimateDarkTower, Promise<void>>();
   const connectWithin = async (tower: UltimateDarkTower) => {
     const attempt = tower.connect();
     if (await within(attempt, CONNECT_LIMIT_MS)) return;
-    // It may still get through. The session has given it up, so it must not keep the Tower.
-    const letGo = () =>
-      bounded("session-late-connect", adapters.get(tower)?.cleanup() ?? releasing);
-    void attempt.then(letGo, (error: unknown) => {
-      events.emit({
-        kind: "lifecycle",
-        name: "session-late-connect:error",
-        detail: describe(error),
-      });
-      return letGo();
-    });
+    abandonedConnect.set(
+      tower,
+      attempt
+        .catch(note("session-late-connect"))
+        .then(() => adapters.get(tower)?.cleanup())
+        .catch(note("session-late-connect")),
+    );
     throw new Error(`The tower did not finish connecting within ${CONNECT_LIMIT_MS / 1000} s.`);
   };
 
@@ -374,6 +418,12 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
     await releasing;
     // A disconnect or close during the wait has given this attempt up and reported it.
     if (owner !== generation) return;
+    if (abandoned > 0) {
+      generation += 1;
+      current = undefined;
+      set(STUCK);
+      return;
+    }
     if (options.lock) {
       try {
         await hold(options.lock, owner);
@@ -400,7 +450,7 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
       generation += 1;
       current = undefined;
       set(connectFailure(error));
-      await release(tower);
+      await release(tower, abandonedConnect.get(tower));
       return;
     }
     if (owner !== generation) return;
@@ -426,11 +476,13 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
     current = undefined;
     set({ state: "disconnecting", calibration: "uncalibrated" });
     if (tower) {
-      if (tower.isConnected) await bounded("session-disconnect", tower.disconnect());
+      if (tower.isConnected) {
+        await bounded("session-disconnect", tower.disconnect().catch(note("session-disconnect")));
+      }
       // Also ends a connect still in progress: the adapter gives it up.
       await release(tower);
     } else await releasing;
-    if (owner === generation) set(NOT_CONNECTED);
+    if (owner === generation) set(abandoned > 0 ? STUCK : NOT_CONNECTED);
   };
 
   const calibrate = async () => {
@@ -502,7 +554,9 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
       reportListeners.clear();
       batteryListeners.clear();
       if (tower) {
-        if (tower.isConnected) await bounded("session-close", tower.disconnect());
+        if (tower.isConnected) {
+          await bounded("session-close", tower.disconnect().catch(note("session-close")));
+        }
         await release(tower);
       } else await releasing;
       if (openSession === session) openSession = undefined;

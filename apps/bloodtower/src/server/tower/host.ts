@@ -147,8 +147,11 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
         // A new night asks for the tower again while the last one's link still holds (DEC-713): it
         // is there, so there is nothing to connect. The tower check that follows still runs.
         const again = lost;
-        if (again) log.info("tower-reconnect", "Connecting the Tower again.");
-        if (session.status().state !== "connected") await session.connect();
+        if (session.status().state !== "connected") {
+          if (again) log.info("tower-reconnect", "Connecting the Tower again.");
+          else log.debug("tower-connect", "Connecting the Tower.");
+          await session.connect();
+        }
         notify();
         if (session.status().state === "connected") {
           lost = false;
