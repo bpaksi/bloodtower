@@ -784,8 +784,8 @@ test.describe("#1404 the battle UI regression", { tag: "@ipad-only" }, () => {
     }, testInfo) => {
       test.setTimeout(480_000);
       const game = await playToBattle(browser, testInfo, {
-        // A guard gives the first hero asked a third button.
-        seed: battleSeed(`fallback-${heroes}`, "~test-virtue-ids:hero-a=guard"),
+        // hero-b casts, so a guard gives it a third button: the tallest one-hero page.
+        seed: battleSeed(`fallback-${heroes}`, "~test-virtue-ids:hero-b=guard"),
         heroes,
       });
       const { pad } = game;
@@ -794,9 +794,12 @@ test.describe("#1404 the battle UI regression", { tag: "@ipad-only" }, () => {
         await actOn(pad, fightChoice(pad));
         const hands = pad.locator("main.bt-device [data-hero-picker]");
         const attack = pad.locator('main.bt-device button[data-prompt-id$="--attack"]');
+        let mostButtons = 0;
         for (let left = heroes; left > 0; left -= 1) {
           await expect(attack).toHaveCount(1, { timeout: WAIT_MS });
           await expect(pad.locator("main.bt-device [data-hands]")).toHaveCount(0);
+          const buttons = pad.locator("main.bt-device [data-battle-actions] > button");
+          mostButtons = Math.max(mostButtons, await buttons.count());
           await expect.poll(() => ipadOverflow(pad)).toBe(0);
           const cast = pad.locator("main.bt-device [data-battle-cast]");
           if ((await cast.count()) > 0) {
@@ -810,6 +813,7 @@ test.describe("#1404 the battle UI regression", { tag: "@ipad-only" }, () => {
           }
           await actOn(pad, attack);
         }
+        expect(mostButtons).toBe(3);
         await expect(strikeButton(pad)).toBeVisible({ timeout: WAIT_MS });
         await expect(hands).toHaveCount(heroes);
         await expect.poll(() => ipadOverflow(pad)).toBe(0);
