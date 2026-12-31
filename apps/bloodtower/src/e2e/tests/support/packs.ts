@@ -3,6 +3,7 @@ import {
   ladderStory,
   routeStory,
   type SourceJson,
+  timedStory,
   unvoiceStoryLines,
 } from "../../../server/pack/fixture.ts";
 
@@ -26,6 +27,14 @@ export const routedPacks = () => editedPacks(({ test }) => routeStory(test));
 
 /** `routedPacks`, with the objectives and Board pieces that story names (#1382, #1385). */
 export const ladderPacks = () => editedPacks(({ test }) => ladderStory(test));
+
+/** `ladderPacks`, with the side jobs' costs and these days on each (#1386). */
+export const timedPacks = (days: Record<string, number>) =>
+  editedPacks(({ test }) => {
+    timedStory(test);
+    const { detours } = test.route as { detours: { id: string; days: number }[] };
+    for (const detour of detours) detour.days = days[detour.id] ?? detour.days;
+  });
 
 export type { SourceJson };
 export { unvoiceStoryLines };

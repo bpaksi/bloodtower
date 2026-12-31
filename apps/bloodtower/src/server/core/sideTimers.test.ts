@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { completeQuest } from "../../engine/loops/quest/quest.ts";
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
+import { checkTheBoard } from "../../engine/loops/session/boardCheck.ts";
 import {
   compileEditedFixture,
   LADDER_WORDS,
@@ -105,6 +106,24 @@ describe("the days of a side job", () => {
       bare.remove();
       wordless.remove();
     }
+  });
+
+  it("shows the new count from the morning, not while that night's skulls fall", async () => {
+    const c = await start({ days: { shrine: 2, "last-stand": 4 } });
+    const shown = () =>
+      [
+        c.table()?.objectives?.side,
+        ...(checkTheBoard(c.state(), (id) => id)?.objectives?.side ?? []),
+      ].map((row) => row?.countdown);
+    await c.press("end-turn--");
+    expect(c.phase()).toBe("skull-sim");
+    expect(c.store().sideJobDays).toMatchObject({ shrine: 1, "last-stand": 3 });
+    expect(shown()).toEqual(["2 days left.", "2 days left.", "4 days left."]);
+    expect(c.table()?.objectives?.side?.lastDay).toBe(false);
+    await c.toMorning();
+    const last = LADDER_WORDS["copy.timer.last-day"];
+    expect(shown()).toEqual([last, last, "3 days left."]);
+    expect(c.table()?.objectives?.side?.lastDay).toBe(true);
   });
 
   it("counts down each night, says the last day, and asks at nightfall", async () => {

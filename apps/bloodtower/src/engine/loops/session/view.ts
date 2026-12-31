@@ -1209,7 +1209,12 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   const rolled = actingHeroId ? play.dayRolls[actingHeroId] : undefined;
   const dayPanels = buildDayPanels(state);
   const leads = ending ? [] : questLeads(play, actingHeroId);
-  const ladder = ending ? null : buildObjectives(play);
+  const ladder = ending
+    ? null
+    : buildObjectives(
+        play,
+        state.loops.stack.some((frame) => frame.loopId === "day"),
+      );
   const side = ladder?.side[0];
   const skullsNote = outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId);
 

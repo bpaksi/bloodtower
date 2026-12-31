@@ -514,7 +514,7 @@ describe("which side job the TV shows (DEC-1051)", () => {
     const state = build(DESERT, { chapter: 3, done: ["herald", "ambush", "barrow"] });
     ensureChapters(playOf(state)).sideJobDays = days;
     edit?.(state);
-    return buildObjectives(playOf(state))?.side.map((row) => row.id);
+    return buildObjectives(playOf(state), true)?.side.map((row) => row.id);
   };
   const shrineFirst = (state: ShellState) => {
     const route = ensureChapters(playOf(state)).plan.route;
