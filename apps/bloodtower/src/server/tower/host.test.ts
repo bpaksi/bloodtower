@@ -16,6 +16,7 @@ const seams = vi.hoisted(() => ({
   write: "pass" as "pass" | "drop" | "throw" | "hang",
   failConnect: undefined as "not-found" | undefined,
   submits: [] as { commandId: string; capabilityId: string }[],
+  dropConnection: undefined as (() => void) | undefined,
 }));
 
 vi.mock("@dark-tower/tower/runtime", async (importOriginal) => {
@@ -25,6 +26,7 @@ vi.mock("@dark-tower/tower/runtime", async (importOriginal) => {
     createMockTower: (...args: Parameters<typeof real.createMockTower>) => {
       const [options, ...rest] = args;
       const mock = real.createMockTower({ ...options, failConnect: seams.failConnect }, ...rest);
+      seams.dropConnection = mock.dropConnection;
       const write = mock.adapter.writeCharacteristic;
       mock.adapter.writeCharacteristic = async (data) => {
         if (seams.write === "throw") throw new Error("The write broke.");
@@ -107,6 +109,24 @@ describe("skulls the Tower senses (#1188)", () => {
     const real = createBloodtowerTower({ mock: false });
     expect(real.dropMockSkull).toBeUndefined();
     await settled(real.close());
+  });
+});
+
+describe("a lost Tower link (#1507)", () => {
+  it.fails("is logged, and so is the reconnect that follows", async () => {
+    await settled(tower.close());
+    const options = { mock: true, log };
+    tower = createBloodtowerTower(options);
+    await connect();
+    expect(logged()).toEqual([]);
+    seams.dropConnection?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(logged()).toMatchObject([{ level: "error", code: "tower-lost" }]);
+    await connect();
+    expect(logged().slice(1)).toMatchObject([
+      { level: "info", code: "tower-reconnect" },
+      { level: "info", code: "tower-reconnect" },
+    ]);
   });
 });
 
