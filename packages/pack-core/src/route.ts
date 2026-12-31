@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema } from "./ids.ts";
+import { assetIdSchema, idSchema, spaceIdSchema } from "./ids.ts";
 
 /**
  * The route through a story's chapters (DEC-967, DEC-968): which quests a chapter's exit and the
@@ -10,7 +10,7 @@ export type StoryRoute = {
   /** Quests a chapter's exit waits for, by chapter index. A detour is never in the list. */
   required: Record<number, string[]>;
   /** Optional quests: open from their chapter on, closed for good at the first Tower entry. */
-  detours: { id: string; chapter: number }[];
+  detours: StoryDetour[];
   /** The quest whose completion unlocks the Tower (the finale chapter's required quest). */
   unlockQuest: string;
   /**
@@ -19,6 +19,24 @@ export type StoryRoute = {
    */
   wardenRoamsAfter?: string | null;
 };
+
+/** Where a missed job's skull goes (DEC-1042): in with the night's skulls, or on a building's space. */
+export const MISS_TOWER = "tower";
+
+export type StoryDetour = {
+  id: string;
+  chapter: number;
+  /** The days it stays open, counted from its chapter's first (DEC-1042). Absent: no timer. */
+  days?: number;
+  /** What missing it costs. The loader puts the caption's words in `line`. Absent: nothing. */
+  miss?: { line: string; skull: string };
+};
+
+/** The route with no timer and no cost on any side job. */
+export const untimedRoute = (route: StoryRoute): StoryRoute => ({
+  ...route,
+  detours: route.detours.map(({ id, chapter }) => ({ id, chapter })),
+});
 
 /** A story pack's own route (DEC-1043). A quest's chapter is the chapter that lists it. */
 export const packRouteSchema = z.strictObject({
@@ -29,6 +47,15 @@ export const packRouteSchema = z.strictObject({
         id: idSchema,
         /** The required quest, of an earlier chapter, that opens this one (DEC-1040). */
         unlocks_after: idSchema.optional(),
+        /** Days on the Board before the job is missed (DEC-1042). */
+        days: z.number().int().min(1).max(99).optional(),
+        /** The caption that says what a miss costs, and where its 1 skull goes. */
+        miss: z
+          .strictObject({
+            line: assetIdSchema,
+            skull: z.union([z.literal(MISS_TOWER), spaceIdSchema]),
+          })
+          .optional(),
       }),
     )
     .default([]),
@@ -119,8 +146,12 @@ export const routeFromPack = (route: PackRoute, chapters: RouteChapters): StoryR
     }));
   return {
     required: Object.fromEntries(inRoute(route.required).map(({ index, ids }) => [index, ids])),
-    detours: route.detours.flatMap(({ id }) =>
-      inRoute([id]).flatMap(({ index, ids }) => (ids.length > 0 ? [{ id, chapter: index }] : [])),
+    detours: route.detours.flatMap(({ id, days, miss }) =>
+      inRoute([id]).flatMap(({ index, ids }) =>
+        ids.length > 0
+          ? [{ id, chapter: index, ...(days ? { days } : {}), ...(miss ? { miss } : {}) }]
+          : [],
+      ),
     ),
     unlockQuest: route.unlock_quest,
     wardenRoamsAfter: route.warden_roams_after ?? null,

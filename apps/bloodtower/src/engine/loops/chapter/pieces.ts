@@ -11,7 +11,17 @@ import type { PlayState } from "./playState.ts";
  */
 
 /** One prompt: its lines, and one Done for all of them. The id never repeats in a game. */
-export type PieceTask = { id: string; lines: string[] };
+export type PieceTask = {
+  id: string;
+  lines: string[];
+  /** A side job with a timer or a cost was missed (#1386). Absent for every other prompt. */
+  missed?: true;
+  /**
+   * What the miss costs: `line` says it, and `to` is the Tower or a building. `again`: a Continue
+   * came between, so the skull can stand there already. `paid`: one stuck in the Tower was it.
+   */
+  skull?: { to: string; line: string; again?: true; paid?: true };
+};
 
 /** Why a piece comes off: its job is done, its days ran out (#1386), or the Tower was entered. */
 export type RemovalReason = "done" | "expired" | "tower";
@@ -98,12 +108,14 @@ export const queueRemoval = (
   store: ChapterStore,
   quest: ChapterQuest,
   reason: RemovalReason,
+  missed: Pick<PieceTask, "missed" | "skull"> = {},
 ): void => {
   const line = store.plan.pieces?.remove[reason];
   if (!line) return;
   queue(store, {
     id: `${quest.id}-${reason}`,
     lines: [line.replaceAll("{place}", placeOf(play.content.board, quest.spaceId))],
+    ...missed,
   });
 };
 

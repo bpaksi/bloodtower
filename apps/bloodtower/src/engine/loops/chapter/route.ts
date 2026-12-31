@@ -1,6 +1,8 @@
+import { MISS_TOWER } from "@dark-tower/pack-core";
+import { ensureClock } from "../day/clock.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { type ChapterStore, chapterDef, tryChapters } from "./chapters.ts";
-import { queueRemoval } from "./pieces.ts";
+import { queueRemoval, type RemovalReason } from "./pieces.ts";
 import type { PlayState } from "./playState.ts";
 
 /*
@@ -75,14 +77,22 @@ export const availableDetours = (play: PlayState): DetourRow[] =>
   detourRows(play).filter((row) => row.state === "open");
 
 /**
- * DEC-968: the first group into the Tower closes every unfinished detour for the whole party. They
- * stay uncompleted, grant nothing and are never reopened by a retreat. A second call changes nothing.
- * Returns the ids it closed this time.
+ * Closes detours for the whole party: the ones whose days ran out (DEC-1042), or at the first Tower
+ * entry every unfinished one (DEC-968). They stay uncompleted, grant nothing and are never reopened
+ * by a retreat. A second call changes nothing, so a miss costs its skull once. Returns the ids it
+ * closed this time.
  */
-export const closeDetours = (play: PlayState): string[] => {
+export const closeDetours = (
+  play: PlayState,
+  reason: Exclude<RemovalReason, "done"> = "tower",
+  only?: readonly string[],
+): string[] => {
   const store = tryChapters(play);
-  if (!store?.plan.route) return [];
-  const open = detourRows(play).filter((row) => row.state === "open" || row.state === "unopened");
+  const route = store?.plan.route;
+  if (!store || !route) return [];
+  const open = detourRows(play).filter(
+    (row) => (row.state === "open" || row.state === "unopened") && (!only || only.includes(row.id)),
+  );
   if (open.length === 0) return [];
   const quests = ensureQuests(play);
   for (const row of open) {
@@ -92,11 +102,19 @@ export const closeDetours = (play: PlayState): string[] => {
       if (markers[row.spaceId] === row.id) delete markers[row.spaceId];
     }
   }
-  // Only a detour that had opened has a piece on the Board to take off (#1385).
+  // Only a detour that had opened has a piece on the Board to take off (#1385), or was missed.
   for (const row of open) {
-    if (row.state === "open") {
-      queueRemoval(play, store, { id: row.id, spaceId: row.spaceId }, "tower");
-    }
+    if (row.state !== "open") continue;
+    const { days, miss } = route.detours.find((detour) => detour.id === row.id) ?? {};
+    queueRemoval(play, store, { id: row.id, spaceId: row.spaceId }, reason, {
+      ...(days !== undefined || miss ? { missed: true } : {}),
+      ...(miss ? { skull: { to: miss.skull, line: miss.line } } : {}),
+    });
+    if (miss?.skull !== MISS_TOWER) continue;
+    // Bob, 2026-12-30: it goes in with the night's skulls, and a night with none leaves it owed.
+    const { night } = ensureClock(play);
+    night.owed += 1;
+    night.missed += 1;
   }
   store.detoursClosed = [...(store.detoursClosed ?? []), ...open.map((row) => row.id)];
   return open.map((row) => row.id);

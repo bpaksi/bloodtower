@@ -196,8 +196,10 @@ export type ChapterStore = {
   detoursClosed?: string[];
   /** Pieces the table still has to move, oldest first (#1385). Each waits for its Done. */
   pieceTasks?: PieceTask[];
-  /** Days left on a side job, by quest (DEC-1042, set from #1386). Absent: the count is not known. */
+  /** Days left on a side job, by quest (DEC-1042, #1386). Absent: it has no timer. */
   sideJobDays?: Record<string, number>;
+  /** The day those counts last went down, so no Continue takes a day twice. Absent: never. */
+  sideJobsDay?: number;
   /** The Tower as dealt on the first visit, kept for every group (DEC-360). Absent: never entered. */
   tower?: TowerRecord;
   /** Set by `restoreChapters`; the next chapter loop skips its enter and start (DEC-675). */

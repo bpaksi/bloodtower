@@ -274,6 +274,14 @@ describe("D6 01 drop counter", () => {
     ]).toEqual([23, 15, 8, 8, 30, 2, 0]);
   });
 
+  it("a skull owed goes with the first of those nights, even one that drops none (#1386)", () => {
+    const left = (supply: number, from: number, owed: number) =>
+      daysLeft(supply, 2, from, BASE_TUNING, owed);
+    // Two heroes drop 1, 1, 1 and 0.
+    expect([left(3, 1, 0), left(3, 1, 1), left(2, 1, 1), left(1, 1, 1)]).toEqual([3, 2, 1, 1]);
+    expect([left(1, 4, 0), left(1, 4, 1), left(2, 4, 1)]).toEqual([2, 1, 2]);
+  });
+
   it("EV-05 the band reads the counted nights, plus tonight after a won quest", () => {
     const h = boot("d6-ev05", 2, false);
     expect(bandDaysLeft(h)).toBe(29);

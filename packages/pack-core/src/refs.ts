@@ -9,6 +9,7 @@ import {
 import { ladderLineFault, ladderLines, type PackObjectives, type PackPieces } from "./campaign.ts";
 import type { PresentationSlots } from "./character.ts";
 import { type DungeonConfig, tombSkinRefs } from "./dungeon.ts";
+import { MISS_TOWER, type PackRoute } from "./route.ts";
 
 interface Closed {
   assets: Record<string, SourceAsset | RuntimeAsset>;
@@ -42,6 +43,7 @@ interface Closed {
       }>
     | undefined;
   start?: { space?: string; assignments: Array<{ hero: string }> } | undefined;
+  route?: PackRoute | undefined;
   setup?:
     | readonly unknown[]
     | { markers: { placed: Array<{ space: string }> }; skulls: { in_play: number } }
@@ -165,6 +167,12 @@ export function checkClosedRefs(pack: Closed, ctx: z.RefinementCtx): void {
   if (board !== undefined && pack.start?.space !== undefined) {
     const { space } = pack.start;
     if (!Object.hasOwn(board.spaces, space)) missing(["start", "space"], "space", space);
+  }
+  for (const [at, { miss }] of (pack.route?.detours ?? []).entries()) {
+    if (board === undefined || !miss || miss.skull === MISS_TOWER) continue;
+    if (!Object.hasOwn(board.spaces, miss.skull)) {
+      missing(["route", "detours", at, "miss", "skull"], "space", miss.skull);
+    }
   }
   if (setup !== undefined && "markers" in setup) {
     for (const [index, row] of setup.markers.placed.entries()) {

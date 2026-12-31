@@ -4334,11 +4334,8 @@
   text-wrap: balance;
 }
 
-.bt-v4-objective[data-last-day="true"] [data-countdown] {
-  color: var(--bt-candle);
-}
-
-/* The changed goal keeps the candle's gold after its one glow. */
+/* A side job on its last day, and the changed goal, keep the candle's gold after their one glow. */
+.bt-v4-objective[data-last-day="true"],
 .bt-v4-objective[data-goal-changed="true"] {
   color: var(--bt-candle);
 }

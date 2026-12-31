@@ -56,6 +56,8 @@ describe("the objective band on the TV (#1382, DEC-1039)", () => {
     });
     expect(html).toContain('data-last-day="true"');
     expect(html).toContain('data-countdown=""> Last day.');
+    // A TV opened on that day shows it with no glow: it is not news then.
+    expect(html).not.toContain("is-turning");
   });
 
   it("marks a changed goal, without the glow on a TV that opened after the change", () => {

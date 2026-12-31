@@ -4,10 +4,13 @@ import {
   type DungeonConfig,
   ladderLineFault,
   ladderLines,
+  MISS_TOWER,
   type RuntimePack,
   routeFromPack,
+  type StoryRoute,
   storyRouteOf,
   tombSkinRefs,
+  untimedRoute,
 } from "@dark-tower/pack-core";
 import type { ChapterPlan } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayContent, StoryStart } from "../../engine/loops/chapter/playState.ts";
@@ -268,22 +271,53 @@ const ladderWords = (pack: CompiledPack, issues: PackLoadIssue[]): Map<string, s
 };
 
 /**
+ * The side jobs' timers and what a miss costs (DEC-1042), with the caption's words. A job whose skull
+ * goes on a space with no building plays without either, and the load says so.
+ */
+const timedRoute = (
+  pack: CompiledPack,
+  route: StoryRoute,
+  say: (id: string) => string,
+  issues: PackLoadIssue[],
+): StoryRoute => ({
+  ...route,
+  detours: route.detours.map((detour) => {
+    const { id, chapter, miss } = detour;
+    if (!miss) return detour;
+    if (miss.skull !== MISS_TOWER && !PROVING_GROUNDS_BOARD.spaceById.get(miss.skull)?.building) {
+      issues.push({
+        rule: "P2-1",
+        file: `${pack.id}/manifest.json`,
+        path: "route.detours",
+        message: `P2-1: ${id} puts its skull on "${miss.skull}", which has no building, so it has no timer.`,
+      });
+      return { id, chapter };
+    }
+    return { ...detour, miss: { ...miss, line: say(miss.line) } };
+  }),
+});
+
+/**
  * The pack's objectives and Board pieces (DEC-1039, DEC-1040) with each caption's words in place of
  * its id, as `withSkinWords` does for a Tomb. One broken line drops both, so the table is never sent
  * to a quest the game does not open.
  */
 const ladderFrom = (
   pack: CompiledPack,
+  route: StoryRoute | null,
   issues: PackLoadIssue[],
-): Pick<ChapterPlan, "objectives" | "pieces"> => {
+): Pick<ChapterPlan, "route" | "objectives" | "pieces"> => {
   const { objectives, pieces } = pack.manifest;
-  if (!objectives && !pieces) return {};
+  // Without them nothing could show a timer or ask for a cost.
+  const plain = route ? { route: untimedRoute(route) } : {};
+  if (!objectives && !pieces) return plain;
   const words = ladderWords(pack, issues);
-  if (!words) return {};
+  if (!words) return plain;
   const say = (id: string) => words.get(id) ?? id;
   const lines = (rows: readonly { quest: string; line: string }[]) =>
     rows.map(({ quest, line }) => ({ quest, line: say(line) }));
   return {
+    ...(route ? { route: timedRoute(pack, route, say, issues) } : {}),
     ...(objectives
       ? {
           objectives: {
@@ -388,8 +422,7 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
           })),
           seals: sealDefs(pack, issues),
           ...(manifest.tower ? { towerUnlock: manifest.tower.unlock } : {}),
-          ...(route ? { route } : {}),
-          ...ladderFrom(pack, issues),
+          ...ladderFrom(pack, route, issues),
           foeLevel: {
             chapter1: tuning.setup.foe_level_by_chapter.chapter_1,
             perChapter: tuning.setup.foe_level_by_chapter.per_chapter,

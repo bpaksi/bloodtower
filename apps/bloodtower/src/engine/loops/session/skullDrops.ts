@@ -1,9 +1,13 @@
 import type { SkullCueView } from "../../../protocols/v2/views.ts";
 import { SKULL_CUE } from "../../views/day.ts";
+import { tryChapters } from "../chapter/chapters.ts";
+import { openPieceTask } from "../chapter/pieces.ts";
+import { askAgain, missedJobAsks, waitsOnExtra } from "../chapter/sideJobs.ts";
 import { type DayClock, isGameLost, peekClock, reportFallen } from "../day/clock.ts";
 import type { DayLocal, DayPhase } from "../day/loop.ts";
 import {
   countSkull,
+  extraBeforeClose,
   isLastTurn,
   noTurnFrom,
   settleExtra,
@@ -80,12 +84,17 @@ export const senseSkulls = (state: ShellState, count: number): void => {
   }
 };
 
-/** A saved game was set back up: its pieces were all put away, so nothing is waiting any more. */
+/**
+ * A saved game was set back up: its pieces were all put away, so nothing is waiting any more. Only
+ * an extra skull that a missed side job may still be owed stays: the table says where it went.
+ */
 export const settleLooseSkulls = (state: ShellState): void => {
-  const night = state.play ? peekClock(state.play)?.night : undefined;
-  if (!night) return;
+  const { play } = state;
+  const night = play ? peekClock(play)?.night : undefined;
+  if (!play || !night) return;
   night.battle = 0;
-  night.extra = 0;
+  if (night.missed < 1 && !missedJobAsks(play)) night.extra = 0;
+  askAgain(play);
 };
 
 export const SKULL_PRESSES = ["in", "undo", "back", "stuck"] as const;
@@ -115,12 +124,34 @@ const onTheBoard = (state: ShellState): boolean => {
     : openTurn(state) !== null;
 };
 
+/**
+ * True where an extra skull holds up a missed side job's prompt, or the night's count (#1386). Only
+ * the extra's own three answers stand here: a fall belongs to the prompt, which it also pays.
+ */
+const atMissedPrompt = (state: ShellState): boolean => {
+  const { play } = state;
+  const top = state.loops.stack.at(-1);
+  if (!play || !top) return false;
+  const waits = waitsOnExtra(play, openPieceTask(tryChapters(play)));
+  if (top.loopId === "day") {
+    return (top.local as DayLocal).phase === "side-jobs" && (waits || extraBeforeClose(play));
+  }
+  if (top.loopId !== "group-turn" || play.warden?.pendingTokenMove || play.warden?.pendingStrike) {
+    return false;
+  }
+  return waits;
+};
+
 /** What the iPads may say about tonight's skulls, beside what the loops offer. */
 const skullOffers = (state: ShellState): string[] => {
   const { play } = state;
   const clock = play ? peekClock(play) : null;
-  if (!play || !clock || pressesDrops() || isGameLost(play) || !onTheBoard(state)) return [];
+  if (!play || !clock || pressesDrops() || isGameLost(play)) return [];
   const { night } = clock;
+  const answers = [pressId("back", night.serial), pressId("stuck", night.serial)];
+  if (!onTheBoard(state)) {
+    return atMissedPrompt(state) ? [...answers, pressId("undo", night.serial)] : [];
+  }
   const phase = dayOf(state)?.phase ?? "done";
   const turn = openTurn(state);
   const due = turn
@@ -129,7 +160,7 @@ const skullOffers = (state: ShellState): string[] => {
   const undo = night.extra > 0 || night.last !== null;
   return [
     ...(due ? [pressId("in", night.serial)] : []),
-    ...(night.extra > 0 ? [pressId("back", night.serial), pressId("stuck", night.serial)] : []),
+    ...(night.extra > 0 ? answers : []),
     ...(undo ? [pressId("undo", night.serial)] : []),
     // While a counted skull is fresh, it can have been a building's 4th (DEC-1003). A save from
     // before #1188 stands at the placing step with no count of its own.
@@ -157,7 +188,7 @@ export const pressSkulls = (state: ShellState, promptId: string): boolean => {
   if (press === null && (fell === null || !onTheBoard(state))) return false;
   if (press === "in") oneSkull(state);
   else if (press === "undo") undo(state);
-  else if (press !== null) settleExtra(play, press === "stuck");
+  else if (press !== null) settleExtra(play, press === "stuck", dayOf(state)?.phase ?? null);
   else if (fell?.day === play.dayNumber) reportFallen(play, fell.spaceId);
   reofferLoopPrompts(state);
   return true;
@@ -172,6 +203,8 @@ const undo = (state: ShellState): void => {
   // That night's only skull was none, so the game's count of nights with a drop loses it again.
   const { tally } = state;
   if (tally.skullDay !== last.day || !tally.skulls) return;
+  // A stuck skull paid a missed side job's that same night, so it still had one.
+  if (clock.night.paid.includes(last.day)) return;
   tally.skulls -= 1;
   tally.skullDay = null;
 };

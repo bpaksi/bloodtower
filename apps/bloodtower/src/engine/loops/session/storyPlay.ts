@@ -1,3 +1,4 @@
+import { untimedRoute } from "@dark-tower/pack-core";
 import type { StoryOpening } from "../../../protocols/opening.ts";
 import { type ChapterPlan, configureChapters } from "../chapter/chapters.ts";
 import type {
@@ -41,12 +42,18 @@ export type StoryPlayData = {
   opening?: StoryOpening;
 };
 
-/** Where a story started, its first-move line and its opening, kept from the press that started it. */
+/** Where a story started, its first-move line, its opening and the rest, kept as it was started. */
 export type StartedPlay = {
   start: StoryStart;
   firstMove: (FirstMove & { solo?: string }) | null;
   /** Absent in a save from before it was kept: that save was left inside the stair. */
   opening?: StoryOpening;
+  /**
+   * The whole story, until the opening ends and the game is built from it (#1386), so a pack changed
+   * in between cannot give it half a timer. Null: it had none. Absent once the game is built, and in
+   * a save from before it was kept.
+   */
+  story?: StoryPlayData | null;
 };
 
 /** Kept as the story starts, so a pack changed during the opening does not move the heroes. */
@@ -57,7 +64,26 @@ export const startedPlayFor = (
   start: story?.start ?? fallback,
   firstMove: story?.firstMove ?? null,
   opening: story?.opening ?? "stair",
+  story: story ? structuredClone(story) : null,
 });
+
+/**
+ * The story to build the game from: the one it started with. A save that kept none, or whose story
+ * had no numbers to play on, takes the pack as it is now, without the side jobs' timers and costs,
+ * which that game never had.
+ */
+export const storyToBuild = (
+  started: StartedPlay | null | undefined,
+  live: StoryPlayData | undefined,
+): StoryPlayData | undefined => {
+  const kept = started?.story;
+  const gained = kept?.tuning === undefined && live?.tuning !== undefined;
+  if (kept !== undefined && !gained) return kept ?? undefined;
+  const route = live?.chapters?.route;
+  return live?.chapters && route
+    ? { ...live, chapters: { ...live.chapters, route: untimedRoute(route) } }
+    : live;
+};
 
 /**
  * Puts each randomly placed quest on its drawn space: a chapter quest with that id and no space of

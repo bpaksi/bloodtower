@@ -55,6 +55,8 @@ export type DayLogEvent =
   | { kind: "counted"; skulls: Record<string, number>; held: number }
   /** DEC-1016, #1161: The Warden arrived at a standing building and placed 1 skull from the supply. */
   | { kind: "warden-arrival-skull"; spaceId: string }
+  /** #1386: a missed side job's skull, and the count it left there. Null: the app has none. */
+  | { kind: "missed-job-skull"; spaceId: string; skulls: number | null }
   | { kind: "skip-drop" };
 
 export type DayLoss =
@@ -75,8 +77,12 @@ export type NightSkulls = {
   toPlace: boolean;
   /** Skulls too many, and not yet answered for. They have not left the reserve. */
   extra: number;
-  /** Counts undone after their night had closed. The next night asks for them again. */
+  /** Counts undone after their night had closed, and `missed`. The next night asks for them too. */
   owed: number;
+  /** How much of `owed` a missed side job costs (DEC-1042). A skull stuck in the Tower can pay it. */
+  missed: number;
+  /** Days on which a stuck skull paid that, so the day counts as one with a drop. */
+  paid: number[];
   /** Skulls a battle took from the reserve that the Tower has not sensed: they are not tonight's. */
   battle: number;
   /** The counts "Not a skull" can undo, and the day they were made. */
@@ -143,6 +149,8 @@ export const blankNight = (): NightSkulls => ({
   toPlace: false,
   extra: 0,
   owed: 0,
+  missed: 0,
+  paid: [],
   battle: 0,
   last: null,
   serial: 0,
@@ -453,6 +461,39 @@ export const reportFallen = (play: PlayState, spaceId: string): boolean => {
 };
 
 /**
+ * One skull the table puts on a standing building by hand, out of the supply and never through the
+ * Tower. A count known from Enter goes up; an unknown one stays unknown, unless the table says the
+ * building `fell`. It is no drop of the night's. Null when nothing was placed.
+ */
+const putSkullByHand = (
+  play: PlayState,
+  spaceId: string,
+  fell: boolean,
+  logged: (skulls: number | null) => DayLogEvent,
+): { known: number | null } | null => {
+  const clock = ensureClock(play);
+  if (clock.outcome?.lost === true) return null;
+  if (!play.content.board.spaceById.get(spaceId)?.building || isFallen(play, spaceId)) return null;
+  if (!spendSupply(clock)) return null;
+  const known = knownSkulls(clock, spaceId);
+  const skulls = fell ? 4 : known === null ? null : known + 1;
+  if (skulls !== null) clock.skulls[spaceId] = skulls;
+  const event = logged(skulls);
+  clock.log.push(event);
+  clock.events.push({ kind: event.kind });
+  settleLoss(clock);
+  return { known };
+};
+
+/** DEC-1042, #1386: a missed side job's skull is on its building. True when it left the supply. */
+export const recordMissedJobSkull = (play: PlayState, spaceId: string, fell: boolean): boolean =>
+  putSkullByHand(play, spaceId, fell, (skulls) => ({
+    kind: "missed-job-skull",
+    spaceId,
+    skulls,
+  })) !== null;
+
+/**
  * DEC-1016, #1161: The Warden arrived at a standing building and placed 1 skull from the supply.
  * Always spends 1 from `clock.supply`. Branches on `knownSkulls` (never `landingsUnknown`) so a
  * building entered today advances its real count, and keeps out of `nightDrops`/`night.taken`.
@@ -461,18 +502,12 @@ export const recordWardenArrivalSkull = (
   play: PlayState,
   spaceId: string,
 ): { spent: boolean; fell: boolean; known: number | null } => {
-  const clock = ensureClock(play);
-  if (clock.outcome?.lost === true) return { spent: false, fell: false, known: null };
-  if (!play.content.board.spaceById.get(spaceId)?.building || isFallen(play, spaceId)) {
-    return { spent: false, fell: false, known: null };
-  }
-  if (!spendSupply(clock)) return { spent: false, fell: false, known: null };
-  const known = knownSkulls(clock, spaceId);
-  if (known !== null) clock.skulls[spaceId] = known + 1;
-  clock.log.push({ kind: "warden-arrival-skull", spaceId });
-  clock.events.push({ kind: "warden-arrival-skull" });
-  settleLoss(clock);
-  return { spent: true, fell: (clock.skulls[spaceId] ?? 0) >= 4, known };
+  const put = putSkullByHand(play, spaceId, false, () => ({
+    kind: "warden-arrival-skull",
+    spaceId,
+  }));
+  if (!put) return { spent: false, fell: false, known: null };
+  return { spent: true, fell: isFallen(play, spaceId), known: put.known };
 };
 
 /** Before #1222 only: the table said the skull stayed inside. */
@@ -540,6 +575,10 @@ const applyLogged = (clock: DayClock, event: DayLogEvent): void => {
   }
   if (event.kind === "tower-drop") {
     forgetLandings(clock);
+    return;
+  }
+  if (event.kind === "missed-job-skull") {
+    if (event.skulls !== null) clock.skulls[event.spaceId] = event.skulls;
     return;
   }
   const known = knownSkulls(clock, event.spaceId);

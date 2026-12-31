@@ -164,6 +164,7 @@ import {
   startedPlayFor,
   startTuningFor,
   storyAsStarted,
+  storyToBuild,
 } from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
 import { captureHintHold, heroName, settingRows } from "./view.ts";
@@ -429,7 +430,7 @@ const afterOpening = (
       .map((hero) => hero.id)
       .filter((heroId) => next.holdings[heroId] != null)
       .slice(0, partySize(next));
-    const started = storyAsStarted(story?.play, next.startTuning);
+    const started = storyAsStarted(storyToBuild(next.startedPlay, story?.play), next.startTuning);
     const { start, firstMove } = next.startedPlay ?? {
       start: next.playContent.start,
       firstMove: null,
@@ -456,6 +457,10 @@ const afterOpening = (
     );
     // F1/03 (DEC-949): the pack's quests and chapter plan, before the test marker below.
     configureStoryPlay(next.play, started.story, next.seed);
+    if (next.startedPlay) {
+      const { story: _built, ...kept } = next.startedPlay;
+      next.startedPlay = kept;
+    }
     // TEST ONLY (F1/02): `~test-quest:` opens a fixture quest at a space; no marker, no change.
     applyQuestTestSeed(next.play, next.seed);
     // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.

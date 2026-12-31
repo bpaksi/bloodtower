@@ -71,6 +71,7 @@ import {
   pieceName,
   piecesDonePromptId,
 } from "../chapter/pieces.ts";
+import { pieceTaskLines } from "../chapter/sideJobs.ts";
 import { heroCount, heroSheet, isFallen, menuSkulls, peekClock } from "../day/clock.ts";
 import { type DayLocal, eventChoicePromptId, parseEventChoicePrompt } from "../day/loop.ts";
 import { publicMood } from "../day/mood.ts";
@@ -442,7 +443,11 @@ const buildDayPanels = (
   const heroes = heroCount(play);
   const dayFrame = state.loops.stack.find((frame) => frame.loopId === "day");
   const local = dayFrame ? (dayFrame.local as DayLocal) : undefined;
-  const phase = dayPhaseView(local?.phase, (clock?.effects.length ?? 0) > 0);
+  // Nightfall's own prompts stand on the Board, like the turn before them (#1386).
+  const phase = dayPhaseView(
+    local?.phase === "side-jobs" ? "groups" : local?.phase,
+    (clock?.effects.length ?? 0) > 0,
+  );
   if (!clock) {
     return {
       daysLeft: null,
@@ -529,7 +534,8 @@ const buildDayPanels = (
   const left =
     heroes < 1
       ? null
-      : daysLeft(clock.supply + early, heroes, tonight, clock.tuning) + (questSkipsTonight ? 1 : 0);
+      : daysLeft(clock.supply + early, heroes, tonight, clock.tuning, clock.night.owed) +
+        (questSkipsTonight ? 1 : 0);
   const coming = comingDrop({
     heroes,
     night: tonight,
@@ -566,15 +572,16 @@ const buildDayPanels = (
         promptId: wardenTokenDonePromptId(play.dayNumber, token.reason),
       }
     : null;
-  // Shown only while the turn itself waits on it (#1385): a quest's last scene plays out first,
-  // and the Warden's prompts come before it.
-  const held =
-    state.loops.stack.at(-1)?.loopId === "group-turn" && !token && !play.warden?.pendingStrike;
+  // Shown only while the turn, or nightfall, itself waits on it (#1385): a quest's last scene plays
+  // out first, and the Warden's prompts come before it.
+  const top = state.loops.stack.at(-1);
+  const nightfall = top?.loopId === "day" && (top.local as DayLocal).phase === "side-jobs";
+  const held = (top?.loopId === "group-turn" || nightfall) && !token && !play.warden?.pendingStrike;
   const task = held ? openPieceTask(tryChapters(play)) : null;
   const pieceTask = task
     ? {
         title: CHAPTER_COPY_LINES.tableTitle,
-        lines: [...task.lines],
+        lines: pieceTaskLines(play, task),
         promptId: piecesDonePromptId(task.id),
       }
     : null;

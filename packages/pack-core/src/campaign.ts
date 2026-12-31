@@ -421,6 +421,24 @@ const pieceIssues = (
   return issues;
 };
 
+/**
+ * A side job's timer shows in the objective band, and what a miss costs is asked for in the prompt
+ * that takes its piece off (DEC-1042). Without them a job would run out where nobody sees it.
+ */
+const timerIssues = ({ route, objectives, pieces }: LadderInput): LadderIssue[] =>
+  (route?.detours ?? []).flatMap(({ id, days, miss }, at) => {
+    const add = (field: "days" | "miss", needs: string) => ({
+      path: ["route", "detours", at, field],
+      message: `P2-1: ${id} has ${field}, which needs the pack's ${needs}.`,
+    });
+    return [
+      ...(days !== undefined && !(objectives && pieces)
+        ? [add("days", "objectives and pieces")]
+        : []),
+      ...(miss !== undefined && !pieces ? [add("miss", "pieces")] : []),
+    ];
+  });
+
 /** What is wrong with a pack's objectives and pieces, both of which go by its route (DEC-1039). */
 export const ladderIssues = (pack: LadderInput): LadderIssue[] => {
   const { route, objectives, pieces } = pack;
@@ -433,6 +451,7 @@ export const ladderIssues = (pack: LadderInput): LadderIssue[] => {
   return [
     ...(objectives ? objectiveIssues(objectives, route, chapters) : []),
     ...(pieces ? pieceIssues(pieces, route, chapters) : []),
+    ...timerIssues(pack),
   ];
 };
 
@@ -451,9 +470,11 @@ export type LadderLine = {
   band?: boolean;
 };
 
-/** Every caption the objectives and pieces name. */
-export const ladderLines = (pack: Pick<LadderInput, "objectives" | "pieces">): LadderLine[] => {
-  const { objectives, pieces } = pack;
+/** Every caption the objectives, the pieces and the side jobs' costs name. */
+export const ladderLines = (
+  pack: Pick<LadderInput, "route" | "objectives" | "pieces">,
+): LadderLine[] => {
+  const { route, objectives, pieces } = pack;
   const rows = (field: "current" | "side" | "clues") =>
     (objectives?.[field] ?? []).map(({ line }, at) => ({
       path: ["objectives", field, at, "line"],
@@ -500,6 +521,9 @@ export const ladderLines = (pack: Pick<LadderInput, "objectives" | "pieces">): L
           })),
         ]
       : []),
+    ...(route?.detours ?? []).flatMap(({ miss }, at) =>
+      miss ? [{ path: ["route", "detours", at, "miss", "line"], line: miss.line }] : [],
+    ),
   ];
 };
 

@@ -9,15 +9,10 @@ import {
 import type { BoardGraph } from "../chapter/board.ts";
 import { neighborsOf, spaceName } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
-import {
-  confirmPieceTask,
-  openPieceTask,
-  PIECES_ACTION,
-  parsePiecesDone,
-  piecesDonePromptId,
-} from "../chapter/pieces.ts";
+import { openPieceTask, parsePiecesDone } from "../chapter/pieces.ts";
 import { endFirstMove, groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { closeDetours } from "../chapter/route.ts";
+import { offerPieceTask, pressPieceTask } from "../chapter/sideJobs.ts";
 import { ENTER_COUNTS, isFallen, isGameLost, recordVisit } from "../day/clock.ts";
 import { dropEndsTurn } from "../day/night.ts";
 import { handleEncounterLeave } from "../encounter/loop.ts";
@@ -348,9 +343,7 @@ export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
     const pieces = pendingPieces(play);
     if (pieces && local.tower !== "inside" && !hasPendingWarden(play)) {
       if (local.awaitingPress) return { local, passComplete: false };
-      const promptId = piecesDonePromptId(pieces.id);
-      ctx.offerPrompt(promptId, PIECES_ACTION);
-      recordOffer(promptId, PIECES_ACTION);
+      offerPieceTask(play, ctx);
       return { local: { ...local, awaitingPress: true }, passComplete: false };
     }
 
@@ -551,13 +544,10 @@ export const handleGroupTurnPress = (
     return { ...local, awaitingPress: false };
   }
 
-  const pieces = parsePiecesDone(promptId);
-  if (pieces !== null || pendingPieces(playState())) {
+  if (parsePiecesDone(promptId) !== null || pendingPieces(playState())) {
     // Nothing else moves while a prompt is open, and a late Done changes nothing.
-    if (pieces !== null && actionId === PIECES_ACTION) {
-      const play = playState();
-      if (confirmPieceTask(tryChapters(play), pieces)) checkpointPieces(play);
-    }
+    const play = playState();
+    if (pressPieceTask(play, promptId, actionId)) checkpointPieces(play);
     return { ...local, awaitingPress: false };
   }
 
