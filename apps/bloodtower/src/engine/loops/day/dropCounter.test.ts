@@ -9,8 +9,9 @@ import {
 } from "../session/shellRef.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { projectShellView } from "../session/view.ts";
-import { captureClock, ensureClock, markQuestWon, restoreClock } from "./clock.ts";
+import { captureClock, ensureClock, markQuestWon, restoreClock, returnSkull } from "./clock.ts";
 import { type DayLocal, type DayResult, dayLoop } from "./loop.ts";
+import { countSkull } from "./night.ts";
 import { dropAtNight } from "./nightKit.ts";
 import { handleDayPress } from "./press.ts";
 import { BASE_TUNING, daysLeft, dropsThisNight } from "./rules.ts";
@@ -285,6 +286,16 @@ describe("D6 01 drop counter", () => {
     expect(bandDaysLeft(h)).toBe(29);
     ensureClock(h.play).tuning = { ...ensureClock(h.play).tuning, questSkips: false };
     expect(bandDaysLeft(h)).toBe(28);
+  });
+
+  it("#1495: a quest won after tonight's skull was returned leaves the reserve full", () => {
+    const h = boot("d6-1495", 2, true);
+    const clock = ensureClock(h.play);
+    expect(countSkull(h.play, "groups")).toBe("tonight");
+    returnSkull(h.play, "N-dayside");
+    markQuestWon(h.play);
+    expect(clock.supply).toBe(clock.tuning.supply);
+    expect(clock.night).toMatchObject({ taken: 0, extra: 1 });
   });
 
   it("EV-13a Continue keeps N: drops and band match an uninterrupted run", () => {

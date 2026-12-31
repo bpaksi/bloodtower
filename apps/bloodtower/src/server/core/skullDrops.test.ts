@@ -305,6 +305,82 @@ describe("Not a skull (#1188, DEC-1006)", () => {
   });
 });
 
+describe("Not a skull after a returned skull (#1495)", () => {
+  const CITADEL = "N-radiant-mountains";
+
+  /** Moves every group to the citadel. Before the day's roll ends, so the turn offers its Enter. */
+  const toCitadel = async (t: Table, session: CoreSession) => {
+    await session.applyTestSeed(`~test-at:${CITADEL}~test-event:none`);
+    await t.endWait(session);
+  };
+  /** The acting group enters the citadel, says 1 skull stands there, Cleanses it and leaves. */
+  const cleanse = async (t: Table, session: CoreSession, seat: Seat) => {
+    const enter = offers(session).find(
+      (row) => row.actionId === "enter" && row.promptId.endsWith(`--${CITADEL}--1`),
+    );
+    if (!enter) throw new Error("The citadel cannot be entered.");
+    await seat.act(enter.promptId, enter.actionId);
+    const row = offers(session).find((found) => found.promptId.endsWith("--pick--cleanse"));
+    if (!row) throw new Error("No Cleanse is offered.");
+    await seat.act(row.promptId, row.actionId);
+    for (let guard = 0; guard < 4 && !has(session, "leave--"); guard += 1) await t.endWait(session);
+    await press(session, seat, "leave--");
+  };
+  const saveOf = (t: Table, session: CoreSession) => {
+    const saved = t.store.lastCheckpoint(session.state().activeGameId ?? "");
+    if (!saved) throw new Error("No checkpoint.");
+    return saved;
+  };
+  /** The whole log since `saved`, played again: a Stop or a Continue saves too, so those are passed over. */
+  const replayFrom = (t: Table, saved: StoredCheckpoint) =>
+    ensureClock(playOf(continued({ ...t.store, lastCheckpoint: () => saved }, saved)));
+  /** Stop for tonight with no skull on any building. */
+  const stopOnAnEmptyBoard = async (session: CoreSession, seat: Seat) => {
+    await seat.act("skull-count", "open");
+    await seat.act("skull-count", "rest");
+    expect(boardOf(session).skullCount).toMatchObject({ inside: 0, problem: null });
+    await seat.act("skull-count", "done");
+    expect(session.state().screen).toBe("session");
+  };
+
+  it("leaves the reserve full after Cleanse, takes an empty Board at Stop, and replays", async () => {
+    const t = table({ allowTestSeed: true });
+    const session = await t.boot();
+    const seat = await startDayOne(session, true);
+    await toCitadel(t, session);
+    const { supply } = clockOf(session).tuning;
+    const saved = saveOf(t, session);
+    await t.dropSkull(session);
+    expect(clockOf(session).supply).toBe(supply - 1);
+    await cleanse(t, session, seat);
+    expect(clockOf(session).supply).toBe(supply);
+    await press(session, seat, "skull-undo--");
+    const after = { supply, night: { taken: 0, last: null, extra: 0 } };
+    expect(clockOf(session)).toMatchObject(after);
+    expect(replayFrom(t, saved)).toMatchObject(after);
+    await stopOnAnEmptyBoard(session, seat);
+    expect(replayFrom(t, saved)).toMatchObject(after);
+  });
+
+  it("still gives 1 back while another skull is out, and asks for tonight's again", async () => {
+    const { t, session, seat } = await start();
+    const { supply } = clockOf(session).tuning;
+    await t.dropTonight(session, seat);
+    await t.endWait(session);
+    await toCitadel(t, session);
+    const saved = saveOf(t, session);
+    const out = supply - clockOf(session).supply;
+    expect(out).toBe(1);
+    await t.dropSkull(session);
+    await cleanse(t, session, seat);
+    expect(clockOf(session).supply).toBe(supply - 1);
+    await press(session, seat, "skull-undo--");
+    const after = { supply, night: { taken: 0, last: null } };
+    expect(clockOf(session)).toMatchObject(after);
+    expect(replayFrom(t, saved)).toMatchObject(after);
+  });
+});
+
 describe("a skull while the game stands still (#1188)", () => {
   it("is refused before it is logged: the skull count, a lost Tower, the session screen", async () => {
     const { t, session, seat } = await start();
