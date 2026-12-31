@@ -42,14 +42,21 @@ const radio = () => {
     calls,
     answers: true,
     locked: false,
+    /** Set to leave a disconnect asked for but not yet heard of. */
+    lingers: false,
     /** Set to hold up the read of the Tower's device information. */
     information: undefined as Promise<Buffer> | undefined,
   };
+  const dataListeners = new Set<unknown>();
   let onDrop = () => {};
   const characteristic = (uuid: string) => ({
     uuid: uuid.toLowerCase().replaceAll("-", ""),
-    on: () => {},
-    removeListener: () => {},
+    on: (_event: string, listener: unknown) => {
+      dataListeners.add(listener);
+    },
+    removeListener: (_event: string, listener: unknown) => {
+      dataListeners.delete(listener);
+    },
     subscribeAsync: async () => {},
     writeAsync: async () => {},
     unsubscribeAsync: () => {
@@ -73,6 +80,11 @@ const radio = () => {
     },
     disconnectAsync: async () => {
       calls.push("disconnect");
+      if (fake.lingers) {
+        // As noble does: the state moves at once, and the answer comes with the binding's event.
+        peripheral.state = "disconnecting";
+        await new Promise<void>((resolve) => unanswered.push(resolve));
+      }
       peripheral.state = "disconnected";
     },
     discoverAllServicesAndCharacteristicsAsync: async () => ({
@@ -111,6 +123,7 @@ const radio = () => {
   return Object.assign(fake, {
     session,
     peripheral,
+    dataListeners,
     /** The link goes, and nothing sent to the Tower is answered from here on. */
     drop: () => {
       peripheral.state = "disconnected";
@@ -144,6 +157,7 @@ describe("tower session: a lost link (#1507)", () => {
 
     expect(tower.calls).toEqual([]);
     expect(timeouts(tower.session)).toEqual([]);
+    expect(tower.dataListeners.size).toBe(1);
     expect(tower.session.status().state).toBe("connected");
     expect(tower.peripheral.state).toBe("connected");
     await settled(tower.session.close());
@@ -169,6 +183,26 @@ describe("tower session: letting go of a live link hangs (#1507)", () => {
     expect(tower.locked).toBe(false);
     await settled(tower.session.connect());
     expect(tower.session.status().state).toBe("connected");
+    await settled(tower.session.close());
+  });
+
+  it("keeps the Tower while a disconnect is still to be heard of", async () => {
+    const tower = radio();
+    await settled(tower.session.connect());
+    tower.lingers = true;
+    await settled(tower.session.disconnect());
+
+    expect(tower.session.status().state).toBe("error");
+    expect(tower.locked).toBe(true);
+    await settled(tower.session.connect());
+    expect(tower.session.status().state).toBe("error");
+
+    tower.lingers = false;
+    await tower.answer();
+    expect(tower.locked).toBe(false);
+    await settled(tower.session.connect());
+    expect(tower.session.status().state).toBe("connected");
+    expect(tower.peripheral.state).toBe("connected");
     await settled(tower.session.close());
   });
 

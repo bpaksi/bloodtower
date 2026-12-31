@@ -305,7 +305,9 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
       const ended = await bounded("session-cleanup", cleanup);
       const out = connecting ? [connecting] : [];
       // A hung cleanup on a live link still holds the Tower. On a dead one there is nothing to hold.
-      if (!ended && adapters.get(tower)?.isGattConnected()) out.push(cleanup);
+      // `isConnected` stays true until the disconnect has ended; `isGattConnected` is already
+      // false while noble is still waiting to hear of it, and a late answer drops the next link.
+      if (!ended && adapters.get(tower)?.isConnected()) out.push(cleanup);
       if (out.length === 0) {
         await radio?.release();
         return;
@@ -329,6 +331,11 @@ export const createTowerSession = (options: TowerSessionOptions): TowerSession =
   const forgetLostPeripheral = (tower: UltimateDarkTower) => {
     const adapter = adapters.get(tower);
     if (adapter && !adapter.isGattConnected() && "peripheral" in adapter) {
+      // The adapter removes this listener on its way past the peripheral, so it is done here.
+      const rx = Reflect.get(adapter, "rxCharacteristic") as {
+        removeListener: (event: string, listener: unknown) => void;
+      } | null;
+      rx?.removeListener("data", Reflect.get(adapter, "boundDataHandler"));
       Reflect.set(adapter, "peripheral", null);
     }
   };

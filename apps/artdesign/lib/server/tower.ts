@@ -257,7 +257,10 @@ export function createTowerDesk(options: {
           await session.disconnect();
       } finally {
         leaving = false;
-        go("off");
+        // A Tower that did not let go is still held, and the desk goes on saying so.
+        const status = session?.status();
+        const held = status?.state === "error" ? status.error : undefined;
+        go("off", held && problem(held.code, held.message, held.actionable));
       }
     },
     set: async (change) => {

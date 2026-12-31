@@ -90,6 +90,23 @@ it("says what went wrong, and leaves a lost Tower alone", async () => {
   expect(steps().at(-1)).toBe("off");
 });
 
+it("goes on saying a Tower it could not let go of is still held (#1507)", async () => {
+  const { mock, desk, until } = start();
+  await desk.connect();
+  await until("ready");
+  mock.adapter.disconnect = () => new Promise<void>(() => {});
+  mock.adapter.cleanup = () => new Promise<void>(() => {});
+  await desk.disconnect();
+  expect(desk.view()).toMatchObject({
+    step: "off",
+    problem: {
+      code: "connect-failed",
+      message: "The tower did not let go of the last connection.",
+      fix: expect.stringContaining("restart"),
+    },
+  });
+}, 15_000);
+
 it("names the program that has the Tower", async () => {
   const { desk, until } = start({ held: "Bloodtower" });
   await desk.connect();
