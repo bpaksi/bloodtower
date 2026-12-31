@@ -1471,3 +1471,44 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
     expect(view.table?.battle?.odds).toBe("Good");
   });
 });
+
+describe("#1466 DEC-122 an unlimited spell is offered again after it is cast", () => {
+  it("casts Magic Missile in two rounds of one battle, while Fireball stays once", () => {
+    let state = toBattle("~test-battle:level=1+wounds=40+rolls=ww+step=no+cards=claw-1,claw-1");
+    const frame = state.loops.stack.find((row) => row.loopId === "battle");
+    const caster = (frame as { local: BattleLocal } | undefined)?.local.battle.heroes[0];
+    if (!caster) throw new Error("No battle hero.");
+    caster.spells = ["magic_missile", "fireball"];
+
+    const press_ = (suffix: string, heroId: string) => {
+      state = step(
+        state,
+        press(offer(state, suffix).promptId, "battle", state.holdings[heroId] ?? ""),
+      );
+    };
+    const round = (n: number, spell: string) => {
+      state = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+      press_(`hero-a--r${n}--spell-${spell}`, "hero-a");
+      for (const id of ALL.slice(1)) press_(`${id}--r${n}--attack`, id);
+      const tapper = battleOf(state)?.strike?.shownTo[0];
+      if (tapper) press_(`--r${n}`, tapper);
+    };
+    const spellsOnView = () => battleOf(state)?.heroes[0]?.spells;
+
+    round(1, "fireball");
+    state = endWait(state);
+    round(2, "magic_missile");
+    state = endWait(state);
+    state = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+
+    expect(spellsOnView()).toEqual([
+      { id: "magic_missile", label: "Magic Missile", used: false },
+      { id: "fireball", label: "Fireball", used: true },
+    ]);
+    const offered = open(state).map((row) => row.promptId);
+    expect(offered).toContain("battle-act--hero-a--r3--spell-magic_missile");
+    expect(offered).not.toContain("battle-act--hero-a--r3--spell-fireball");
+    press_("hero-a--r3--spell-magic_missile", "hero-a");
+    expect(battleOf(state)?.heroes[0]?.pickLabel).toBe("Magic Missile");
+  });
+});

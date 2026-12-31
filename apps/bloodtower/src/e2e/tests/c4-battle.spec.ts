@@ -772,28 +772,48 @@ test.describe("#1404 the battle UI regression", { tag: "@ipad-only" }, () => {
     });
   }
 
-  for (const heroes of [3, 4] as const) {
-    test(`a short shared iPad with ${heroes} heroes asks one hero at a time and fits`, async ({
+  // Too narrow for two hands (an iPad in Split View), and too short for them (#1467).
+  for (const [heroes, width, height] of [
+    [3, 690, 1024],
+    [4, 690, 1024],
+    [3, 1024, 768],
+    [4, 1024, 768],
+  ] as const) {
+    test(`a shared ${width}×${height} iPad with ${heroes} heroes asks one hero at a time and fits`, async ({
       browser,
     }, testInfo) => {
       test.setTimeout(480_000);
       const game = await playToBattle(browser, testInfo, {
-        seed: battleSeed(`fallback-${heroes}`),
+        // hero-b casts, so a guard gives it a third button: the tallest one-hero page.
+        seed: battleSeed(`fallback-${heroes}`, "~test-virtue-ids:hero-b=guard"),
         heroes,
       });
       const { pad } = game;
       try {
-        // Narrower than two hands need (an iPad in Split View).
-        await pad.setViewportSize({ width: 690, height: 1024 });
+        await pad.setViewportSize({ width, height });
         await actOn(pad, fightChoice(pad));
         const hands = pad.locator("main.bt-device [data-hero-picker]");
         const attack = pad.locator('main.bt-device button[data-prompt-id$="--attack"]');
+        let mostButtons = 0;
         for (let left = heroes; left > 0; left -= 1) {
           await expect(attack).toHaveCount(1, { timeout: WAIT_MS });
           await expect(pad.locator("main.bt-device [data-hands]")).toHaveCount(0);
+          const buttons = pad.locator("main.bt-device [data-battle-actions] > button");
+          mostButtons = Math.max(mostButtons, await buttons.count());
           await expect.poll(() => ipadOverflow(pad)).toBe(0);
+          const cast = pad.locator("main.bt-device [data-battle-cast]");
+          if ((await cast.count()) > 0) {
+            await cast.click();
+            await expect(pad.locator("main.bt-device [data-spell-list]")).toBeVisible();
+            await expect.poll(() => ipadOverflow(pad)).toBe(0);
+            await pad
+              .locator("main.bt-device [data-spell-list]")
+              .getByRole("button", { name: "Back" })
+              .click();
+          }
           await actOn(pad, attack);
         }
+        expect(mostButtons).toBe(3);
         await expect(strikeButton(pad)).toBeVisible({ timeout: WAIT_MS });
         await expect(hands).toHaveCount(heroes);
         await expect.poll(() => ipadOverflow(pad)).toBe(0);
