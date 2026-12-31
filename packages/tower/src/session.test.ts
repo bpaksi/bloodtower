@@ -312,7 +312,7 @@ describe("tower session: disconnecting", () => {
 describe("tower session: a Bluetooth call that never answers (#1507)", () => {
   const never = () => new Promise<void>(() => {});
 
-  it.fails("reconnects after a drop whose cleanup never returns", async () => {
+  it("reconnects after a drop whose cleanup never returns", async () => {
     const { session, mock } = setup();
     await connect(session);
     // As on macOS: asking a peripheral that is gone to unsubscribe gets no reply.
@@ -326,7 +326,7 @@ describe("tower session: a Bluetooth call that never answers (#1507)", () => {
     );
   });
 
-  it.fails("ends a connect that never answers as failed", async () => {
+  it("ends a connect that never answers as failed", async () => {
     const { session, mock } = setup();
     mock.adapter.connect = never;
     void session.connect();
@@ -337,7 +337,7 @@ describe("tower session: a Bluetooth call that never answers (#1507)", () => {
     });
   });
 
-  it.fails("lets go of a connection that arrives after the connect was given up", async () => {
+  it("lets go of a connection that arrives after the connect was given up", async () => {
     const { session, mock } = setup();
     const real = mock.adapter.connect.bind(mock.adapter);
     mock.adapter.connect = async (...args) => {

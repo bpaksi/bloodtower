@@ -113,7 +113,7 @@ describe("skulls the Tower senses (#1188)", () => {
 });
 
 describe("a lost Tower link (#1507)", () => {
-  it.fails("is logged, and so is the reconnect that follows", async () => {
+  it("is logged, and so is the reconnect that follows", async () => {
     await settled(tower.close());
     const options = { mock: true, log };
     tower = createBloodtowerTower(options);
