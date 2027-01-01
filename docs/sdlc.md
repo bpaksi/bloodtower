@@ -119,6 +119,7 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .agents/skills/beat-build/SKILL.md            # Bloodtower: build a whole beat in its pack, with ArtDesign closed
 .agents/skills/bt-build/SKILL.md              # Bloodtower: build plan issues in this T3 thread, delegating only independent reviews, cap 2
 .agents/skills/bt-design-session/SKILL.md     # Bloodtower: a game-design session in its own worktree, one question at a time, one card commit per ruling
+.agents/skills/bt-playtest/SKILL.md           # Bloodtower: review a recorded playtest, assess recording quality and optionally file findings
 .agents/skills/cleanup-worktrees/SKILL.md     # run `pnpm cleanup:worktrees`, show the table, remove the SAFE rows after Bob's OK
 .agents/skills/google-tts/SKILL.md            # text to speech with the Gemini API, for voice lines
 ```
