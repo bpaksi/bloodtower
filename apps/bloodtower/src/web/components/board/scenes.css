@@ -291,6 +291,14 @@
   font-size: max(30px, 38 * var(--u));
 }
 
+.bt-travel-lead-tag {
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-size: var(--bt-v4-type);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
 .bt-travel-leads li[data-road-foe] {
   border-color: #b4402c;
   padding-block: calc(3 * var(--u));
@@ -299,6 +307,34 @@
 .bt-travel-leads li[data-road-foe] b {
   color: #ff9a7d;
   font-size: inherit;
+}
+
+@media (max-width: 1100px), (max-height: 640px) {
+  .bt-travel-plate {
+    padding: calc(70 * var(--u)) calc(32 * var(--u)) calc(18 * var(--u));
+    font-size: clamp(16px, 2vw, 24px);
+  }
+
+  .bt-travel-name {
+    font-size: clamp(24px, 3.6vw, 48px);
+  }
+
+  .bt-travel-moves b {
+    font-size: clamp(44px, 6.5vw, 96px);
+  }
+
+  .bt-travel-leads {
+    top: calc(var(--bt-v4-type) * 1.1 + 10 * var(--u));
+    font-size: clamp(15px, 1.8vw, 22px);
+  }
+
+  .bt-travel-lead-tag {
+    font-size: clamp(13px, 1.4vw, 18px);
+  }
+
+  .bt-travel-leads b {
+    font-size: clamp(18px, 2.2vw, 28px);
+  }
 }
 
 .bt-travel-plate .bt-waiting-pulse {

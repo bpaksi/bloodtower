@@ -117,9 +117,9 @@ export function BoardLantern({ lit }: { lit: boolean }) {
               light is widest at the flame and is gone before the frame and the captions. */}
           <defs>
             <radialGradient id="bt-v4-lantern-halo">
-              <stop offset="0" stopColor="#ffd98a" stopOpacity=".7" />
-              <stop offset=".3" stopColor="#f0a03c" stopOpacity=".32" />
-              <stop offset=".65" stopColor="#e8892b" stopOpacity=".1" />
+              <stop offset="0" stopColor="#ffd98a" stopOpacity=".45" />
+              <stop offset=".38" stopColor="#f0a03c" stopOpacity=".18" />
+              <stop offset=".72" stopColor="#e8892b" stopOpacity=".05" />
               <stop offset="1" stopColor="#e8892b" stopOpacity="0" />
             </radialGradient>
             <linearGradient id="bt-v4-lantern-iron" x1="0" x2="1">
@@ -138,7 +138,7 @@ export function BoardLantern({ lit }: { lit: boolean }) {
             className="bt-v4-lantern-glow"
             cx="30"
             cy="80"
-            r="72"
+            r="46"
             fill="url(#bt-v4-lantern-halo)"
           />
           <path

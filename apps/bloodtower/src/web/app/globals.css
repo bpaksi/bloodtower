@@ -541,10 +541,24 @@ button:has(> :is(.bt-lead-name, .bt-why)) {
   text-align: center;
 }
 
+.bt-skull-presses__help {
+  margin: 0 0 0.75rem;
+  color: var(--bt-muted);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
 .bt-skull-presses__row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 0.75rem;
+}
+
+.bt-skull-presses__consequences {
+  margin: 0.65rem 0 0;
+  color: var(--bt-muted);
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 .bt-pinned {

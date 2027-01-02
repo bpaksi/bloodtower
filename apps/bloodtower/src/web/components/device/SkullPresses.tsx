@@ -37,11 +37,40 @@ export function SkullPresses({
   onFell: () => void;
 }) {
   if (!line && !fell && actions.length === 0) return null;
+  const hasDrop = actions.some((action) => action.promptId.startsWith("skull-in--"));
+  const hasUndo = actions.some((action) => action.promptId.startsWith("skull-undo--"));
+  const hasExtra = actions.some(
+    (action) =>
+      action.promptId.startsWith("skull-back--") || action.promptId.startsWith("skull-stuck--"),
+  );
+  const guidance = hasDrop
+    ? "Drop the skull into the Tower. Only tap Already dropped if the Tower missed a skull you already dropped."
+    : null;
+  const consequences = hasExtra
+    ? hasUndo && fell
+      ? "Not a skull clears an extra count (no new drop is asked). A building fell permanently destroys a building that took its 4th skull."
+      : hasUndo
+        ? "Not a skull clears an extra count (no new drop is asked)."
+        : fell
+          ? "Only if a building took its 4th skull: A building fell permanently destroys it."
+          : null
+    : hasUndo && fell
+      ? "Corrections only — skip these if skulls were placed normally. Not a skull undoes the last count and asks for the drop again. A building fell permanently destroys a building that took its 4th skull."
+      : hasUndo
+        ? "Correction only — skip this if the drop counted normally. Not a skull undoes the last count and asks for the drop again."
+        : fell
+          ? "Only if a building took its 4th skull: A building fell permanently destroys it."
+          : null;
   return (
     <section className="bt-skull-presses" data-skull-presses="" aria-label="Skulls in the Tower">
       {line ? (
         <p className="bt-skull-presses__line" data-skull-cue="" role="status">
           {line}
+        </p>
+      ) : null}
+      {guidance ? (
+        <p className="bt-skull-presses__help" data-skull-guidance="">
+          {guidance}
         </p>
       ) : null}
       <div className="bt-skull-presses__row">
@@ -71,6 +100,11 @@ export function SkullPresses({
           </button>
         ) : null}
       </div>
+      {consequences ? (
+        <p className="bt-skull-presses__consequences" data-skull-consequences="">
+          {consequences}
+        </p>
+      ) : null}
     </section>
   );
 }

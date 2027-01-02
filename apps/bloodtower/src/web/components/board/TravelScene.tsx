@@ -110,6 +110,9 @@ export function TravelScene({
               data-lead-spaces={lead.spaces ?? "unavailable"}
               data-lead-here={lead.spaces === 0 ? "" : undefined}
             >
+              <span className="bt-travel-lead-tag" data-lead-kind="quest">
+                Quest
+              </span>
               <b>{lead.name}</b>
               <span>
                 {lead.spaceName}, {lead.kingdomLabel} · {leadDistance(lead.spaces)}
@@ -118,6 +121,9 @@ export function TravelScene({
           ))}
           {foes.map((foe) => (
             <li key={`${foe.foeId}-${foe.spaceId}-${foe.level}`} data-road-foe={foe.foeId}>
+              <span className="bt-travel-lead-tag" data-lead-kind="foe">
+                Foe
+              </span>
               <span>
                 <b>{foe.name}</b> · level {foe.level} · {foe.spaceName}
               </span>

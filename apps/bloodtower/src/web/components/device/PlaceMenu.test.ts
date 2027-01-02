@@ -232,3 +232,51 @@ describe("#850 the Fight screens are headed by the quest's name, never 'Scene'",
     expect(html).toContain('data-fight-title="">Scene<');
   });
 });
+
+describe("#1528 building arrival acknowledgement and status on the iPad", () => {
+  it("shows arrival, remaining moves, and confirmed skull count in the building menu", () => {
+    const html = render({
+      title: "Village",
+      step: "menu",
+      heroIds: ["hero-a"],
+      prompt: "What will you do here?",
+      options: [
+        {
+          promptId: "r",
+          label: "Rest",
+          detail: "tavern · +3 HP per move",
+          enabled: true,
+          reason: null,
+        },
+      ],
+      result: null,
+      holdMs: 4000,
+      skulls: 0,
+      movesLeft: 3,
+      quest: null,
+    });
+    expect(html).toContain("data-building-status");
+    expect(html).toContain("Inside Village");
+    expect(html).toContain("3 moves left");
+    expect(html).toContain("0 skulls");
+  });
+
+  it("shows unavailable (never 0) when moves or skulls are unknown", () => {
+    const html = render({
+      title: "Village",
+      step: "menu",
+      heroIds: ["hero-a"],
+      prompt: "What will you do here?",
+      options: [],
+      result: null,
+      holdMs: 4000,
+      skulls: null,
+      movesLeft: null,
+      quest: null,
+    });
+    expect(html).toContain("Moves unavailable");
+    expect(html).toContain("Skulls unavailable");
+    expect(html).not.toContain("0 moves");
+    expect(html).not.toContain("0 skulls");
+  });
+});

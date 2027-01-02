@@ -146,7 +146,7 @@ export const reachQuest = (quest: string, markers = ""): ShellState => {
   applyQuestTestSeed(play, `~test-quest:${VILLAGE}=${quest}`);
   state = endMoves(state);
   state = seeded(state, `~test-event:none${everyHero("~test-hp:", "9/9")}${markers}`);
-  state = pressOn(state, `enter--hero-a--${VILLAGE}--0`);
+  state = pressOn(state, `enter--hero-a--${VILLAGE}`);
   return pickQuestRow(state);
 };
 

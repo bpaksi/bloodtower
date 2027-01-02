@@ -147,6 +147,18 @@ export function PlaceMenu({ building, lead = null, heldHeroIds, live, offered, o
       <h2 className={fighting ? "sr-only" : "text-lg font-medium"} data-building-title="">
         {building.title}
       </h2>
+      {mine && !fighting && !quest ? (
+        <p className="mt-1 text-sm text-[var(--bt-muted)]" data-building-status="">
+          Inside {building.title} ·{" "}
+          {building.movesLeft == null
+            ? "Moves unavailable"
+            : `${building.movesLeft} ${building.movesLeft === 1 ? "move" : "moves"} left`}{" "}
+          ·{" "}
+          {building.skulls == null
+            ? "Skulls unavailable"
+            : `${building.skulls} ${building.skulls === 1 ? "skull" : "skulls"}`}
+        </p>
+      ) : null}
       {mine && !fighting && prompt ? (
         <p className="mt-1 italic" data-building-prompt="">
           {prompt}

@@ -28,7 +28,11 @@ import {
   SHELL_ENGINE_VERSION,
   UNASKED_SKULLS_VERSIONS,
 } from "../../engine/loops/session/state.ts";
-import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
+import {
+  refreshOffersAfterRestore,
+  stepShell,
+  withCountedEnterReplay,
+} from "../../engine/loops/session/stepShell.ts";
 import { carryExtras, withNoCacheSkull } from "../../engine/loops/tomb/skull.ts";
 import { ensureWardenOnUpgrade, withNoWarden } from "../../engine/loops/warden/state.ts";
 import { parseHostPayload } from "../events/kinds.ts";
@@ -110,7 +114,7 @@ export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVers
   if (!noWarden && state.play && state.play.warden === undefined) {
     ensureWardenOnUpgrade(state.play);
   }
-  const stepped = () => stepShell(state, read);
+  const stepped = () => withCountedEnterReplay(() => stepShell(state, read));
   const wardenGated = noWarden ? () => withNoWarden(stepped) : stepped;
   const autoResolved = NO_STRIKE_VERSIONS.includes(engineVersion)
     ? () => withAutoResolve(wardenGated)

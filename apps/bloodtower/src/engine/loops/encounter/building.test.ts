@@ -296,4 +296,95 @@ describe("building menu (C3/13)", () => {
     const tried = press(state, heroA!.promptId).state;
     expect(panel(tried)?.step).toBe("who");
   });
+
+  describe("Rest prompts and pre-commitment cost (#1512)", () => {
+    it("asks who rests for multiple heroes and shows HP/benefit before choosing moves", () => {
+      let state = inside("village", "~test-hp:hero-a=9/9,hero-b=4/12", 3);
+      const group = state.play!.groups[0]!;
+      group.heroIds = ["hero-a", "hero-b"];
+      refreshOffersAfterRestore(state);
+
+      state = press(state, optionFor(state, "Rest")!.promptId).state;
+      const who = panel(state);
+      expect(who?.step).toBe("who");
+      expect(who?.prompt).toBe("Who will rest?");
+      expect(who?.prompt).not.toContain("spaces");
+      expect(optionFor(state, "Hero A")?.detail).toBe("HP 9/9 · full HP (0 HP gained)");
+      expect(optionFor(state, "Hero B")?.detail).toBe("HP 4/12 · +3 HP per move");
+
+      // Pick full-HP Hero A: rest-moves clearly communicates zero healing and moves remaining.
+      state = press(state, optionFor(state, "Hero A")!.promptId).state;
+      const fullMoves = panel(state);
+      expect(fullMoves?.step).toBe("rest-moves");
+      expect(fullMoves?.prompt).toContain("How many moves will Hero A spend resting?");
+      expect(fullMoves?.prompt).toContain("full HP (9/9)");
+      expect(fullMoves?.prompt).toContain("0 HP");
+      expect(fullMoves?.options.map((o) => o.label)).toEqual(["1", "2", "3"]);
+      expect(fullMoves?.options.map((o) => o.detail)).toEqual([
+        "0 HP gained (full HP 9/9) · 2 moves left",
+        "0 HP gained (full HP 9/9) · 1 move left",
+        "0 HP gained (full HP 9/9) · 0 moves left (ends turn)",
+      ]);
+
+      // Preserves existing rule: full-HP rest still spends the chosen moves and exhausts the turn.
+      state = press(state, fullMoves!.options[2]!.promptId).state;
+      expect(heroSheet(ensureClock(state.play!), "hero-a").hp).toEqual({ hp: 9, max: 9 });
+      expect(enc(state).movesLeft).toBe(0);
+      // Advancing from the result with 0 moves left exits the encounter.
+      state = press(state, panel(state)!.options[0]!.promptId).state;
+      expect(state.play!.groups[0]!.insideBuilding).toBe(false);
+    });
+
+    it("single injured hero skips who and shows exact healing and remaining moves per option", () => {
+      let state = inside("village", "~test-hp:hero-a=4/12", 3);
+      state = press(state, optionFor(state, "Rest")!.promptId).state;
+      const moves = panel(state);
+      expect(moves?.step).toBe("rest-moves");
+      expect(moves?.prompt).toContain("How many moves will Hero A spend resting?");
+      expect(moves?.prompt).toContain("4/12 HP");
+      expect(moves?.prompt).toContain("3 moves left");
+      expect(moves?.options.map((o) => o.detail)).toEqual([
+        "+3 HP (4→7/12) · 2 moves left",
+        "+6 HP (4→10/12) · 1 move left",
+        "+8 HP (4→12/12) · 0 moves left (ends turn)",
+      ]);
+    });
+
+    it("single full-HP hero skips who and shows zero-benefit state before spending", () => {
+      let state = inside("village", "~test-hp:hero-a=9/9", 2);
+      state = press(state, optionFor(state, "Rest")!.promptId).state;
+      const moves = panel(state);
+      expect(moves?.step).toBe("rest-moves");
+      expect(moves?.prompt).toContain("Already at full HP (9/9)");
+      expect(moves?.options.map((o) => o.detail)).toEqual([
+        "0 HP gained (full HP 9/9) · 1 move left",
+        "0 HP gained (full HP 9/9) · 0 moves left (ends turn)",
+      ]);
+    });
+
+    it("Uncertain corruption previews 0 moves left on Rest 1 of 3, matching execution", () => {
+      let state = inside("village", "~test-hp:hero-a=4/12~test-named:hero-a=uncertain", 3);
+      state = press(state, optionFor(state, "Rest")!.promptId).state;
+      const moves = panel(state);
+      expect(moves?.options[0]?.detail).toBe("+3 HP (4→7/12) · 0 moves left (Uncertain ends turn)");
+      state = press(state, moves!.options[0]!.promptId).state;
+      expect(enc(state).movesLeft).toBe(0);
+      state = press(state, panel(state)!.options[0]!.promptId).state;
+      expect(state.play!.groups[0]!.insideBuilding).toBe(false);
+    });
+
+    it("unused Fortunate previews free pick next on Rest 3 of 3 instead of ends turn, matching execution", () => {
+      let state = inside("village", "~test-hp:hero-a=4/12~test-virtue-ids:hero-a=fortunate", 3);
+      state = press(state, optionFor(state, "Rest")!.promptId).state;
+      const moves = panel(state);
+      expect(moves?.options[2]?.detail).toBe("+8 HP (4→12/12) · 0 moves left · free pick next");
+      expect(moves?.options[2]?.detail).not.toContain("ends turn");
+      state = press(state, moves!.options[2]!.promptId).state;
+      expect(enc(state).movesLeft).toBe(0);
+      // Advancing from result keeps the menu open for the Fortunate free pick.
+      state = press(state, panel(state)!.options[0]!.promptId).state;
+      expect(state.play!.groups[0]!.insideBuilding).toBe(true);
+      expect(panel(state)?.step).toBe("menu");
+    });
+  });
 });

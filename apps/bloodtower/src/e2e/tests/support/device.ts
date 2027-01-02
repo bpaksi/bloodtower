@@ -316,7 +316,9 @@ export const enterBuildingWith = async (
   actOn(
     pad,
     deviceMain(pad).locator(
-      `button[data-action-id="enter"][data-prompt-id$="--${skulls}"]:not([disabled])`,
+      skulls === 0
+        ? 'button[data-action-id="enter"][data-prompt-id$="--0"]:not([disabled]), button[data-action-id="enter"]:not([data-prompt-id$="--1"]):not([data-prompt-id$="--2"]):not([data-prompt-id$="--3"]):not([disabled])'
+        : `button[data-action-id="enter"][data-prompt-id$="--${skulls}"]:not([disabled])`,
     ),
     options,
   );

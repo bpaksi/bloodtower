@@ -34,6 +34,10 @@ export function FallenPicker({
           {kingdom ? "Which building fell?" : "Which kingdom is it in?"}
         </h1>
       </FightHeading>
+      <p className="text-center text-sm text-[var(--bt-muted)]" data-fallen-note="">
+        Only report a building if it just took its 4th skull — it closes for the rest of the game.
+        Tap Back if no building fell.
+      </p>
       <div className="flex w-full flex-col gap-3">
         {kingdom
           ? kingdom.buildings.map((building) => (

@@ -27,6 +27,7 @@ export function BuildingBoardPanel({ table }: { table: Table }) {
       <h2 data-building-board-title="" style={{ marginTop: 0 }}>
         {building.title}
       </h2>
+      <p data-building-board-arrival="">Inside {building.title}</p>
       <p data-building-board-skulls="">{skullWord(building.skulls)}</p>
       <p data-building-board-moves="">
         {building.movesLeft == null
